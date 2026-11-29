@@ -39,6 +39,7 @@ import { ICON, ICON_STROKE } from "../../lib/uiDensity";
 import { formatUiNumber, useUiIntlLocale } from "../../lib/uiIntl";
 import { useWidthTier } from "../../lib/useWidthTier";
 import { ContextMentionMenu } from "./ContextMentionMenu";
+import { resolveComposerKeyboardAction } from "./composerKeyboardModel";
 import { contextItemKey } from "./composerTokens";
 import { COMPOSER_TOOLBAR_BREAKPOINTS, ComposerToolbarTierContext } from "./composerToolbarTier";
 import { MentionEditor, type MentionEditorHandle, type MentionEditorPart } from "./MentionEditor";
@@ -449,119 +450,79 @@ export function Composer({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
-    if (isComposing || event.nativeEvent.isComposing) return;
-    // Shift+Tab rotates Build and Plan modes.
-    if (event.key === "Tab" && event.shiftKey && !slash.isOpen && !isOpen) {
-      event.preventDefault();
-      setMode(cycleComposerMode(mode));
-      return;
-    }
+    const mentionRow = mentionRows[activeIndex];
+    const action = resolveComposerKeyboardAction({
+      key: event.key,
+      ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey,
+      altKey: event.altKey,
+      shiftKey: event.shiftKey,
+      composing: isComposing || event.nativeEvent.isComposing,
+      slashOpen: slash.isOpen,
+      slashSelectionAvailable: slash.items[slash.activeIndex] !== undefined,
+      mentionOpen: isOpen,
+      mentionSelectionAvailable: mentionRow !== undefined && mentionRow.row !== "header",
+      atMentionCategoryRoot: atCategoryRoot,
+      valueEmpty: !value,
+      hasSelectedSkills: selectedSkills.length > 0,
+      hasContextItems: contextItems.length > 0,
+      canCancel: onCancel !== undefined,
+      canAbort: onAbort !== undefined,
+      isRunning,
+      submitting,
+    });
+    if (action.type === "none") return;
+    event.preventDefault();
 
-    if (slash.isOpen && event.key === "ArrowDown") {
-      event.preventDefault();
-      slash.setActiveIndex((index) => (index + 1) % slash.items.length);
-      return;
-    }
-
-    if (!value && event.key === "Backspace") {
-      if (selectedSkills.length > 0) {
-        event.preventDefault();
+    switch (action.type) {
+      case "cycle-mode":
+        setMode(cycleComposerMode(mode));
+        return;
+      case "slash-move": {
+        const count = slash.items.length;
+        slash.setActiveIndex((index) => (index + action.delta + count) % count);
+        return;
+      }
+      case "remove-last-skill":
         setSelectedSkills((current) => current.slice(0, -1));
         return;
-      }
-      const lastContextItem = contextItems.at(-1);
-      if (lastContextItem) {
-        event.preventDefault();
-        const key = contextItemKey(lastContextItem);
-        onContextChange(contextItems.filter((item) => contextItemKey(item) !== key));
+      case "remove-last-context": {
+        const lastContextItem = contextItems.at(-1);
+        if (lastContextItem) {
+          const key = contextItemKey(lastContextItem);
+          onContextChange(contextItems.filter((item) => contextItemKey(item) !== key));
+        }
         return;
       }
-    }
-
-    if (slash.isOpen && event.key === "ArrowUp") {
-      event.preventDefault();
-      slash.setActiveIndex((index) => (index - 1 + slash.items.length) % slash.items.length);
-      return;
-    }
-
-    if (slash.isOpen && event.key === "Escape") {
-      event.preventDefault();
-      editorRef.current?.deleteBeforeCaret((slash.query?.length ?? 0) + 1);
-      return;
-    }
-
-    if (slash.isOpen && (event.key === "Enter" || event.key === "Tab")) {
-      const item = slash.items[slash.activeIndex];
-      if (item) {
-        event.preventDefault();
-        selectSlashItem(item);
+      case "slash-dismiss":
+        editorRef.current?.deleteBeforeCaret((slash.query?.length ?? 0) + 1);
+        return;
+      case "slash-select": {
+        const item = slash.items[slash.activeIndex];
+        if (item) selectSlashItem(item);
         return;
       }
-    }
-
-    if (isOpen && event.key === "ArrowDown") {
-      event.preventDefault();
-      moveActive(1);
-      return;
-    }
-
-    if (isOpen && event.key === "ArrowUp") {
-      event.preventDefault();
-      moveActive(-1);
-      return;
-    }
-
-    // Backspace at a category's empty query pops back to the root @ menu.
-    if (isOpen && atCategoryRoot && event.key === "Backspace") {
-      event.preventDefault();
-      backToRoot();
-      return;
-    }
-
-    if (isOpen && event.key === "Escape") {
-      event.preventDefault();
-      editorRef.current?.deleteBeforeCaret(mention ? mention.query.length + 1 : 0);
-      return;
-    }
-
-    if (isOpen && (event.key === "Enter" || event.key === "Tab")) {
-      const row = mentionRows[activeIndex];
-      if (row && row.row !== "header") {
-        event.preventDefault();
-        selectMentionRow(row);
+      case "mention-move":
+        moveActive(action.delta);
         return;
-      }
-    }
-
-    if (event.key === "Escape" && onCancel && !submitting) {
-      event.preventDefault();
-      onCancel();
-      return;
-    }
-
-    if (event.key === "Escape" && isRunning && onAbort) {
-      event.preventDefault();
-      onAbort();
-      return;
-    }
-
-    if (
-      event.ctrlKey &&
-      !event.metaKey &&
-      !event.altKey &&
-      !event.shiftKey &&
-      event.key.toLowerCase() === "g" &&
-      isRunning &&
-      onAbort
-    ) {
-      event.preventDefault();
-      onAbort();
-      return;
-    }
-
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      send(event.ctrlKey && isRunning ? "steer" : undefined);
+      case "mention-back-to-root":
+        backToRoot();
+        return;
+      case "mention-dismiss":
+        editorRef.current?.deleteBeforeCaret(mention ? mention.query.length + 1 : 0);
+        return;
+      case "mention-select":
+        if (mentionRow && mentionRow.row !== "header") selectMentionRow(mentionRow);
+        return;
+      case "cancel":
+        onCancel?.();
+        return;
+      case "abort":
+        onAbort?.();
+        return;
+      case "send":
+        send(action.steer ? "steer" : undefined);
+        return;
     }
   }
 
