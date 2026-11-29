@@ -1,0 +1,183 @@
+{
+  "cases": [
+    {
+      "name": "arrow right advances",
+      "kind": "next",
+      "input": {
+        "options": ["circle", "roundedSquare", "squircle", "blob"],
+        "from": "circle",
+        "key": "ArrowRight",
+        "disabled": []
+      },
+      "expected": "roundedSquare"
+    },
+    {
+      "name": "arrow down advances",
+      "kind": "next",
+      "input": {
+        "options": ["circle", "roundedSquare", "squircle", "blob"],
+        "from": "circle",
+        "key": "ArrowDown",
+        "disabled": []
+      },
+      "expected": "roundedSquare"
+    },
+    {
+      "name": "arrow left wraps end",
+      "kind": "next",
+      "input": {
+        "options": ["circle", "roundedSquare", "squircle", "blob"],
+        "from": "circle",
+        "key": "ArrowLeft",
+        "disabled": []
+      },
+      "expected": "blob"
+    },
+    {
+      "name": "arrow up wraps end",
+      "kind": "next",
+      "input": {
+        "options": ["circle", "roundedSquare", "squircle", "blob"],
+        "from": "circle",
+        "key": "ArrowUp",
+        "disabled": []
+      },
+      "expected": "blob"
+    },
+    {
+      "name": "arrow right wraps start",
+      "kind": "next",
+      "input": {
+        "options": ["circle", "roundedSquare", "squircle", "blob"],
+        "from": "blob",
+        "key": "ArrowRight",
+        "disabled": []
+      },
+      "expected": "circle"
+    },
+    {
+      "name": "home selects first",
+      "kind": "next",
+      "input": {
+        "options": ["circle", "roundedSquare", "squircle", "blob"],
+        "from": "squircle",
+        "key": "Home",
+        "disabled": []
+      },
+      "expected": "circle"
+    },
+    {
+      "name": "end selects last",
+      "kind": "next",
+      "input": {
+        "options": ["circle", "roundedSquare", "squircle", "blob"],
+        "from": "squircle",
+        "key": "End",
+        "disabled": []
+      },
+      "expected": "blob"
+    },
+    {
+      "name": "unrelated key unavailable",
+      "kind": "next",
+      "input": {
+        "options": ["circle", "roundedSquare", "squircle", "blob"],
+        "from": "circle",
+        "key": "Enter",
+        "disabled": []
+      },
+      "expected": null
+    },
+    {
+      "name": "disabled next skipped",
+      "kind": "next",
+      "input": {
+        "options": ["circle", "roundedSquare", "squircle", "blob"],
+        "from": "circle",
+        "key": "ArrowRight",
+        "disabled": [false, true, false, false]
+      },
+      "expected": "squircle"
+    },
+    {
+      "name": "disabled previous skipped",
+      "kind": "next",
+      "input": {
+        "options": ["circle", "roundedSquare", "squircle", "blob"],
+        "from": "squircle",
+        "key": "ArrowLeft",
+        "disabled": [false, true, false, false]
+      },
+      "expected": "circle"
+    },
+    {
+      "name": "only selected enabled right",
+      "kind": "next",
+      "input": {
+        "options": ["circle", "roundedSquare", "squircle", "blob"],
+        "from": "circle",
+        "key": "ArrowRight",
+        "disabled": [false, true, true, true]
+      },
+      "expected": "circle"
+    },
+    {
+      "name": "only selected enabled home",
+      "kind": "next",
+      "input": {
+        "options": ["circle", "roundedSquare", "squircle", "blob"],
+        "from": "circle",
+        "key": "Home",
+        "disabled": [false, true, true, true]
+      },
+      "expected": "circle"
+    },
+    {
+      "name": "unknown key null",
+      "kind": "next",
+      "input": {
+        "options": ["circle", "roundedSquare", "squircle", "blob"],
+        "from": "blob",
+        "key": "x",
+        "disabled": []
+      },
+      "expected": null
+    },
+    {
+      "name": "humanize roundedSquare",
+      "kind": "humanize",
+      "input": "roundedSquare",
+      "expected": "Rounded square"
+    },
+    {
+      "name": "humanize circle",
+      "kind": "humanize",
+      "input": "circle",
+      "expected": "Circle"
+    },
+    {
+      "name": "humanize ABC",
+      "kind": "humanize",
+      "input": "ABC",
+      "expected": "Abc"
+    },
+    {
+      "name": "humanize already lower",
+      "kind": "humanize",
+      "input": "already lower",
+      "expected": "Already lower"
+    },
+    {
+      "name": "humanize myHTTPServer",
+      "kind": "humanize",
+      "input": "myHTTPServer",
+      "expected": "My httpserver"
+    },
+    {
+      "name": "humanize empty",
+      "kind": "humanize",
+      "input": "",
+      "expected": ""
+    }
+  ]
+}

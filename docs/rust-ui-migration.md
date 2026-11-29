@@ -205,6 +205,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `renderer/features/doom/input-controller.ts`: physical keyboard-code resolution and Doom internal key mapping, including WebView2/accessibility fallbacks, arrows-as-WASD aliases, modifiers, digits, letters, and F1–F12. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/doom-input.cases.json` alongside the TypeScript controller; pointer lock, DOM listener registration, focus restoration, and runtime pause/resume remain host integration concerns.
 
+- `renderer/features/agents/AvatarOptionGroup.tsx`: avatar-picker radio keyboard movement, including cyclic disabled-option skipping and Home/End selection, plus option-label humanization. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/avatar-options.cases.json` alongside the TypeScript component model; focus movement, sliding selection-ring animation, and option rendering remain host interaction concerns.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

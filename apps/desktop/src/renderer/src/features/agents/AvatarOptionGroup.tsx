@@ -24,6 +24,31 @@ export type AvatarOptionGroupProps<T extends string> = {
   variant?: "tile" | "swatch";
 };
 
+/** Next radio option for avatar pickers, skipping disabled options cyclically. */
+export function nextAvatarOption<T extends string>(
+  options: readonly T[],
+  from: T,
+  key: string,
+  isDisabled: (option: NoInfer<T>) => boolean,
+): T | undefined {
+  const enabled = options.filter((option) => option === from || !isDisabled(option));
+  const index = enabled.indexOf(from);
+  switch (key) {
+    case "ArrowRight":
+    case "ArrowDown":
+      return enabled[(index + 1) % enabled.length];
+    case "ArrowLeft":
+    case "ArrowUp":
+      return enabled[(index - 1 + enabled.length) % enabled.length];
+    case "Home":
+      return enabled[0];
+    case "End":
+      return enabled.at(-1);
+    default:
+      return undefined;
+  }
+}
+
 /**
  * One avatar picker row as a radio group: Tab enters on the selected option,
  * arrow keys (and Home / End) move AND select like native radios, disabled
@@ -47,29 +72,9 @@ export function AvatarOptionGroup<T extends string>({
   const swatch = variant === "swatch";
 
   function move(event: KeyboardEvent<HTMLButtonElement>, from: T): void {
-    const enabled = options.filter((option) => option === from || !isDisabled(option));
-    const index = enabled.indexOf(from);
-    let next: T | undefined;
-    switch (event.key) {
-      case "ArrowRight":
-      case "ArrowDown":
-        next = enabled[(index + 1) % enabled.length];
-        break;
-      case "ArrowLeft":
-      case "ArrowUp":
-        next = enabled[(index - 1 + enabled.length) % enabled.length];
-        break;
-      case "Home":
-        next = enabled[0];
-        break;
-      case "End":
-        next = enabled.at(-1);
-        break;
-      default:
-        return;
-    }
-    event.preventDefault();
+    const next = nextAvatarOption(options, from, event.key, isDisabled);
     if (next === undefined) return;
+    event.preventDefault();
     onChange(next);
     refs.current.get(next)?.focus();
   }
