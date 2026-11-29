@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "ascii burst advances proportionally",
+      "input": {
+        "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "index": 0,
+        "elapsed": 16
+      },
+      "expected": 7
+    },
+    {
+      "name": "ascii burst advances monotonically",
+      "input": {
+        "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "index": 7,
+        "elapsed": 16
+      },
+      "expected": 14
+    },
+    {
+      "name": "long elapsed drains tail",
+      "input": {
+        "text": "tailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtailtail",
+        "index": 12,
+        "elapsed": 1000
+      },
+      "expected": 160
+    },
+    {
+      "name": "family grapheme is atomic",
+      "input": {
+        "text": "👨‍👩‍👧‍👦 next",
+        "index": 0,
+        "elapsed": 0
+      },
+      "expected": 11
+    },
+    {
+      "name": "combining mark is atomic",
+      "input": {
+        "text": "éx",
+        "index": 0,
+        "elapsed": 0
+      },
+      "expected": 2
+    },
+    {
+      "name": "flag grapheme is atomic",
+      "input": {
+        "text": "🇧🇷x",
+        "index": 0,
+        "elapsed": 0
+      },
+      "expected": 4
+    },
+    {
+      "name": "skin tone grapheme is atomic",
+      "input": {
+        "text": "👍🏽x",
+        "index": 0,
+        "elapsed": 0
+      },
+      "expected": 4
+    },
+    {
+      "name": "index inside family still lands on boundary",
+      "input": {
+        "text": "👨‍👩‍👧‍👦 next",
+        "index": 3,
+        "elapsed": 0
+      },
+      "expected": 11
+    },
+    {
+      "name": "negative elapsed still advances one grapheme",
+      "input": {
+        "text": "abc",
+        "index": 0,
+        "elapsed": -10
+      },
+      "expected": 1
+    },
+    {
+      "name": "index at end stays at end",
+      "input": {
+        "text": "abc",
+        "index": 3,
+        "elapsed": 16
+      },
+      "expected": 3
+    },
+    {
+      "name": "empty text stays empty",
+      "input": {
+        "text": "",
+        "index": 0,
+        "elapsed": 16
+      },
+      "expected": 0
+    }
+  ]
+}
