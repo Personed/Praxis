@@ -14,13 +14,15 @@ pub const CAPABILITY_LOG: &str = "git.log";
 pub const CAPABILITY_BRANCHES: &str = "git.branches";
 pub const CAPABILITY_CHECKOUT: &str = "git.checkout";
 pub const CAPABILITY_DIFF_STATS: &str = "git.diff-stats";
+pub const CAPABILITY_DIFF_READ: &str = "git.diff-read";
 
-const CAPABILITIES: [&str; 5] = [
+const CAPABILITIES: [&str; 6] = [
   CAPABILITY_IS_REPOSITORY,
   CAPABILITY_LOG,
   CAPABILITY_BRANCHES,
   CAPABILITY_CHECKOUT,
   CAPABILITY_DIFF_STATS,
+  CAPABILITY_DIFF_READ,
 ];
 const LOG_SEP: char = '\u{1f}';
 const MAX_GIT_OUTPUT_BYTES: usize = 20 * 1024 * 1024;
@@ -598,6 +600,22 @@ fn diff_stats(input: &Value) -> PluginResult<Value> {
   }))
 }
 
+fn diff_read(input: &Value) -> PluginResult<Value> {
+  let Some(object) = input.as_object() else { return Err(invalid("diff:read")); };
+  let cwd = cwd_string(object.get("cwd"), "diff:read")?;
+  let path = object.get("path").and_then(Value::as_str).map(str::trim).filter(|path| !path.is_empty());
+  if object.get("path").is_some_and(|value| !value.is_string()) { return Err(invalid("diff:read")); }
+  let mode = match object.get("mode") {
+    None => "unstaged",
+    Some(value) => value.as_str().filter(|mode| ["unstaged", "staged", "working-state"].contains(mode)).ok_or_else(|| invalid("diff:read"))?,
+  };
+  let mut args = vec!["diff"];
+  if mode == "staged" { args.push("--cached"); }
+  if let Some(path) = path { args.push("--"); args.push(path); }
+  let output = run_git(Path::new(cwd), &args)?;
+  Ok(serde_json::json!({"path": path.unwrap_or("."), "diff": output, "mode": mode}))
+}
+
 #[derive(Clone, Copy)]
 enum GitCapabilityKind {
   IsRepository,
@@ -605,6 +623,7 @@ enum GitCapabilityKind {
   Branches,
   Checkout,
   DiffStats,
+  DiffRead,
 }
 
 struct GitCapability {
@@ -620,6 +639,7 @@ impl CapabilityImplementation for GitCapability {
         GitCapabilityKind::Branches => branches(&context),
         GitCapabilityKind::Checkout => checkout(&context),
         GitCapabilityKind::DiffStats => diff_stats(&context),
+        GitCapabilityKind::DiffRead => diff_read(&context),
       }
     })
   }
@@ -669,6 +689,7 @@ impl ModusPlugin for GitPlugin {
           CAPABILITY_BRANCHES => GitCapabilityKind::Branches,
           CAPABILITY_CHECKOUT => GitCapabilityKind::Checkout,
           CAPABILITY_DIFF_STATS => GitCapabilityKind::DiffStats,
+          CAPABILITY_DIFF_READ => GitCapabilityKind::DiffRead,
           _ => unreachable!("unmapped git capability"),
         };
         PluginCapabilityProvider {
@@ -874,6 +895,6 @@ mod tests {
 
   #[test]
   fn manifest() {
-    assert_eq!(GitPlugin::manifest_definition().provides.len(), 5);
+    assert_eq!(GitPlugin::manifest_definition().provides.len(), 6);
   }
 }
