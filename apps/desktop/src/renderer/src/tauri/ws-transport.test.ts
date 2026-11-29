@@ -98,6 +98,26 @@ describe("createWsTransport Tauri-owned channels", () => {
     });
   });
 
+  it("routes skills list, detail, and create channels to Tauri commands", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue(null);
+    await createWsTransport()?.invoke("skills:list", "/repo");
+    expect(invoke).toHaveBeenCalledWith("modus_skills_list", { input: "/repo" });
+    await createWsTransport()?.invoke("skills:get", { cwd: "/repo", path: "/repo/skill/SKILL.md" });
+    expect(invoke).toHaveBeenCalledWith("modus_skills_get", {
+      input: { cwd: "/repo", path: "/repo/skill/SKILL.md" },
+    });
+    await createWsTransport()?.invoke("skills:create", {
+      cwd: "/repo",
+      name: "Review",
+      description: "Review code",
+      body: "Body",
+    });
+    expect(invoke).toHaveBeenCalledWith("modus_skills_create", {
+      input: { cwd: "/repo", name: "Review", description: "Review code", body: "Body" },
+    });
+  });
+
   it("routes preview reads to Tauri and decodes binary responses", async () => {
     window.__MODUS_RPC__ = { port: 1, token: "token" };
     vi.mocked(invoke).mockResolvedValue({ bytes: { __modus_bytes: "AQL/" } });
