@@ -13,12 +13,14 @@ pub const CAPABILITY_IS_REPOSITORY: &str = "git.is-repository";
 pub const CAPABILITY_LOG: &str = "git.log";
 pub const CAPABILITY_BRANCHES: &str = "git.branches";
 pub const CAPABILITY_CHECKOUT: &str = "git.checkout";
+pub const CAPABILITY_DIFF_STATS: &str = "git.diff-stats";
 
-const CAPABILITIES: [&str; 4] = [
+const CAPABILITIES: [&str; 5] = [
   CAPABILITY_IS_REPOSITORY,
   CAPABILITY_LOG,
   CAPABILITY_BRANCHES,
   CAPABILITY_CHECKOUT,
+  CAPABILITY_DIFF_STATS,
 ];
 const LOG_SEP: char = '\u{1f}';
 const MAX_GIT_OUTPUT_BYTES: usize = 20 * 1024 * 1024;
@@ -480,12 +482,129 @@ fn checkout(input: &Value) -> PluginResult<Value> {
   Ok(checkout_result("ok", run_git(root, &["switch", "--track", name])?, None, None))
 }
 
+fn parse_numstat(output: &str) -> Vec<serde_json::Map<String, Value>> {
+  let mut stats = Vec::new();
+  for line in output.split('\n') {
+    if line.trim().is_empty() {
+      continue;
+    }
+    let parts = line.split('\t').collect::<Vec<_>>();
+    if parts.len() < 3 {
+      continue;
+    }
+    let path = parts[2..].join("\t");
+    if path.is_empty() {
+      continue;
+    }
+    let binary = parts[0] == "-" || parts[1] == "-";
+    let mut item = serde_json::Map::new();
+    item.insert("path".to_string(), Value::String(path));
+    item.insert("added".to_string(), serde_json::json!(if binary { 0 } else { parts[0].parse::<u64>().unwrap_or(0) }));
+    item.insert("removed".to_string(), serde_json::json!(if binary { 0 } else { parts[1].parse::<u64>().unwrap_or(0) }));
+    item.insert("untracked".to_string(), Value::Bool(false));
+    item.insert("binary".to_string(), Value::Bool(binary));
+    stats.push(item);
+  }
+  stats
+}
+
+fn count_new_file_lines(cwd: &Path, path: &str) -> (u64, bool) {
+  let Ok(mut file) = std::fs::File::open(cwd.join(path)) else {
+    return (0, false);
+  };
+  let mut bytes = Vec::new();
+  let _ = std::io::Read::take(&mut file, 4 * 1024 * 1024).read_to_end(&mut bytes);
+  let bytes = bytes.as_slice();
+  if bytes.contains(&0) {
+    return (0, true);
+  }
+  if bytes.is_empty() {
+    return (0, false);
+  }
+  let mut lines = bytes.iter().filter(|byte| **byte == b'\n').count() as u64;
+  if bytes.last() != Some(&b'\n') {
+    lines += 1;
+  }
+  (lines, false)
+}
+
+fn stat_number(file: &serde_json::Map<String, Value>, key: &str) -> u64 {
+  file.get(key).and_then(Value::as_u64).unwrap_or(0)
+}
+
+fn diff_stats(input: &Value) -> PluginResult<Value> {
+  let (cwd, base) = if input.as_str().is_some() {
+    (cwd_string(Some(input), "diff:stats")?, "HEAD".to_string())
+  } else if let Some(object) = input.as_object() {
+    let cwd = cwd_string(object.get("cwd"), "diff:stats-since")?;
+    let Some(base) = object
+      .get("base")
+      .and_then(Value::as_str)
+      .map(str::trim)
+      .filter(|base| !base.is_empty())
+    else {
+      return Err(invalid("diff:stats-since"));
+    };
+    (cwd, base.to_string())
+  } else {
+    return Err(invalid("diff:stats"));
+  };
+  let root = Path::new(cwd);
+  let has_base = !run_git_safe(root, &["rev-parse", "--verify", &format!("{base}^{{commit}}")]).is_empty();
+  let mut files = if has_base {
+    parse_numstat(&run_git_safe(root, &["diff", "--numstat", &base, "--"]))
+  } else {
+    Vec::new()
+  };
+  let base_paths = if has_base {
+    run_git_safe(root, &["ls-tree", "-r", "--name-only", "-z", &base])
+      .split('\0')
+      .filter(|path| !path.is_empty())
+      .map(str::to_string)
+      .collect::<std::collections::HashSet<_>>()
+  } else {
+    std::collections::HashSet::new()
+  };
+  for path in run_git_safe(root, &["ls-files", "--others", "--exclude-standard", "-z"])
+    .split('\0')
+    .filter(|path| !path.is_empty())
+  {
+    if base_paths.contains(path) {
+      continue;
+    }
+    let (lines, binary) = count_new_file_lines(root, path);
+    let mut item = serde_json::Map::new();
+    item.insert("path".to_string(), Value::String(path.to_string()));
+    item.insert("added".to_string(), serde_json::json!(lines));
+    item.insert("removed".to_string(), serde_json::json!(0));
+    item.insert("untracked".to_string(), Value::Bool(true));
+    item.insert("binary".to_string(), Value::Bool(binary));
+    files.push(item);
+  }
+  files.sort_by(|a, b| {
+    a.get("path").and_then(Value::as_str).unwrap_or("").cmp(b.get("path").and_then(Value::as_str).unwrap_or(""))
+  });
+  let added = files.iter().map(|file| stat_number(file, "added")).sum::<u64>();
+  let removed = files.iter().map(|file| stat_number(file, "removed")).sum::<u64>();
+  let file_count = files.len();
+  let truncated = file_count > 500;
+  let visible = if truncated { files[..500].to_vec() } else { files };
+  Ok(serde_json::json!({
+    "files": visible,
+    "added": added,
+    "removed": removed,
+    "fileCount": file_count,
+    "truncated": truncated,
+  }))
+}
+
 #[derive(Clone, Copy)]
 enum GitCapabilityKind {
   IsRepository,
   Log,
   Branches,
   Checkout,
+  DiffStats,
 }
 
 struct GitCapability {
@@ -500,6 +619,7 @@ impl CapabilityImplementation for GitCapability {
         GitCapabilityKind::Log => commit_log(&context),
         GitCapabilityKind::Branches => branches(&context),
         GitCapabilityKind::Checkout => checkout(&context),
+        GitCapabilityKind::DiffStats => diff_stats(&context),
       }
     })
   }
@@ -548,6 +668,7 @@ impl ModusPlugin for GitPlugin {
           CAPABILITY_LOG => GitCapabilityKind::Log,
           CAPABILITY_BRANCHES => GitCapabilityKind::Branches,
           CAPABILITY_CHECKOUT => GitCapabilityKind::Checkout,
+          CAPABILITY_DIFF_STATS => GitCapabilityKind::DiffStats,
           _ => unreachable!("unmapped git capability"),
         };
         PluginCapabilityProvider {
@@ -714,6 +835,36 @@ mod tests {
   }
 
   #[test]
+  fn summarizes_working_tree_stats() {
+    let root = temp_root("stats");
+    git(&root, &["init", "-b", "main"]);
+    git(&root, &["config", "user.name", "Modus Test"]);
+    git(&root, &["config", "user.email", "modus@example.com"]);
+    std::fs::write(root.join("tracked.txt"), "one\n").unwrap();
+    git(&root, &["add", "tracked.txt"]);
+    git(&root, &["commit", "-m", "initial"]);
+    std::fs::write(root.join("tracked.txt"), "one\ntwo\nthree").unwrap();
+    std::fs::write(root.join("new.txt"), "new\nlines").unwrap();
+    std::fs::write(root.join("binary.bin"), [0_u8, 1, 2]).unwrap();
+
+    let result = diff_stats(&Value::String(root.to_string_lossy().to_string())).unwrap();
+    assert_eq!(result["fileCount"], 3);
+    assert_eq!(result["added"], 4);
+    assert_eq!(result["removed"], 0);
+    assert_eq!(result["truncated"], false);
+    let files = result["files"].as_array().unwrap();
+    assert_eq!(files[0]["path"], "binary.bin");
+    assert_eq!(files[0]["binary"], true);
+    assert_eq!(files[1]["path"], "new.txt");
+    assert_eq!(files[1]["added"], 2);
+    assert_eq!(files[2]["path"], "tracked.txt");
+    assert_eq!(files[2]["added"], 2);
+    assert!(diff_stats(&serde_json::json!({"cwd": root.to_string_lossy(), "base": "missing"})).is_ok());
+    assert!(diff_stats(&serde_json::json!({"cwd": root.to_string_lossy(), "base": " "})).is_err());
+    let _ = std::fs::remove_dir_all(root);
+  }
+
+  #[test]
   fn validates_git_log_input() {
     assert!(commit_log(&serde_json::json!({"cwd": "/tmp", "limit": 0})).is_err());
     assert!(commit_log(&serde_json::json!({"cwd": "/tmp", "limit": 1.5})).is_err());
@@ -723,6 +874,6 @@ mod tests {
 
   #[test]
   fn manifest() {
-    assert_eq!(GitPlugin::manifest_definition().provides.len(), 4);
+    assert_eq!(GitPlugin::manifest_definition().provides.len(), 5);
   }
 }
