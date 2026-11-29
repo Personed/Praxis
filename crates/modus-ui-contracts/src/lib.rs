@@ -4301,3 +4301,22 @@ pub fn width_tier(width: f64, md: f64, lg: f64) -> &'static str {
     }
     "lg"
 }
+
+#[derive(Default)]
+pub struct SessionScrollMemory {
+    positions: std::collections::HashMap<String, f64>,
+}
+
+impl SessionScrollMemory {
+    pub fn remember(&mut self, session_id: &str, scroll_top: f64) {
+        if session_id.is_empty() {
+            return;
+        }
+        self.positions
+            .insert(session_id.to_string(), scroll_top.max(0.0));
+    }
+
+    pub fn read(&self, session_id: &str) -> Option<f64> {
+        self.positions.get(session_id).copied()
+    }
+}

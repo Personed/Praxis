@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "remembers positions by session",
+      "steps": [
+        { "op": "remember", "sessionId": "a", "scrollTop": 120.5 },
+        { "op": "remember", "sessionId": "b", "scrollTop": 44 },
+        { "op": "read", "sessionId": "a", "expected": 120.5 },
+        { "op": "read", "sessionId": "b", "expected": 44 },
+        { "op": "read", "sessionId": "missing", "expected": null }
+      ]
+    },
+    {
+      "name": "clamps negative positions and ignores empty session ids",
+      "steps": [
+        { "op": "remember", "sessionId": "a", "scrollTop": -20 },
+        { "op": "remember", "sessionId": "", "scrollTop": 99 },
+        { "op": "read", "sessionId": "a", "expected": 0 },
+        { "op": "read", "sessionId": "", "expected": null }
+      ]
+    },
+    {
+      "name": "latest write wins",
+      "steps": [
+        { "op": "remember", "sessionId": "a", "scrollTop": 10 },
+        { "op": "remember", "sessionId": "a", "scrollTop": 30 },
+        { "op": "read", "sessionId": "a", "expected": 30 }
+      ]
+    }
+  ]
+}

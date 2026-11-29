@@ -111,6 +111,7 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 - `features/agent/diff/computeInlineDiff.ts`: pure edit/write inline-diff projection, hunk grouping, line numbering, render caps, and tool target-path extraction. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/inline-diff.cases.json` alongside the TypeScript renderer.
 - `features/agent/FileRefChip.tsx`: whitespace trimming and the lightweight file-reference gate for paths, bare filenames, and Windows separators. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/file-ref.cases.json` alongside the TypeScript renderer.
 - `lib/cn.ts` and `lib/useWidthTier.ts`: class-name joining and width-tier breakpoint resolution for responsive chrome. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/layout-primitives.cases.json` alongside the TypeScript renderer.
+- `features/agent/sessionScrollMemory.ts`: per-session scroll-position memory, including empty-id ignoring, negative clamping, and last-write-wins replacement. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/session-scroll-memory.cases.json` alongside the TypeScript renderer.
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
