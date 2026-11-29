@@ -12,3 +12,5 @@ url = "2.5"
 similar = "3.2"
 unicode-segmentation = "1.13"
 unicode-normalization = "0.1"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+chrono-tz = "0.10"

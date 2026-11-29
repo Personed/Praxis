@@ -193,6 +193,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `components/shell/navigation-state.ts`, `components/sidebar-session-order.ts`, `components/code/lineFlash.ts`, and `components/question/questionPromptText.ts`: primary navigation normalization/settings restoration, session ordering and drag-move projection, editor line clamping, and localized app-authored question prompt copy with stale-main-copy passthrough. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/shell-state.cases.json` alongside the TypeScript renderer; localStorage persistence, editor timers, Base UI interaction, and React locale subscriptions remain host-bound.
 
+- `shared/automation-schedule.ts`: once/daily/weekly occurrence projection, IANA timezone validation, calendar-day scanning, missed-occurrence summarization, local wall-time validation, DST gap rejection, and ambiguous-fold first-instant selection. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/automation-schedule.cases.json` alongside the TypeScript shared module using `chrono`/`chrono-tz`; automation persistence, wake scheduling, and command execution remain host/backend concerns.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
