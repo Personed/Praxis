@@ -3048,3 +3048,44 @@ pub fn file_result_meta(result: &serde_json::Value, locale: Option<&str>) -> Str
     };
     files_search_text_rs(key, locale, &[("count", matches.to_string())])
 }
+
+pub fn detect_todo_changes(
+    previous: &[serde_json::Value],
+    next: &[serde_json::Value],
+) -> Vec<serde_json::Value> {
+    let mut before = std::collections::HashMap::new();
+    for todo in previous {
+        if let (Some(id), Some(status)) = (
+            todo.get("id").and_then(|v| v.as_str()),
+            todo.get("status").and_then(|v| v.as_str()),
+        ) {
+            before.insert(id.to_string(), status.to_string());
+        }
+    }
+    let mut changes = Vec::new();
+    for todo in next {
+        let Some(id) = todo.get("id").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let Some(status) = todo.get("status").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let old_status = before.get(id);
+        if old_status != Some(&status.to_string()) {
+            let mut change = serde_json::Map::new();
+            change.insert("id".to_string(), serde_json::Value::String(id.to_string()));
+            change.insert(
+                "newStatus".to_string(),
+                serde_json::Value::String(status.to_string()),
+            );
+            if let Some(old_status) = old_status {
+                change.insert(
+                    "oldStatus".to_string(),
+                    serde_json::Value::String(old_status.clone()),
+                );
+            }
+            changes.push(serde_json::Value::Object(change));
+        }
+    }
+    changes
+}
