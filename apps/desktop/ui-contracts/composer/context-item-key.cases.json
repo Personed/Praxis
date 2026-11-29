@@ -28,7 +28,11 @@
     },
     {
       "name": "terminal with range",
-      "input": { "type": "terminal", "terminalId": "terminal-123", "range": { "fromLine": 10, "toLine": 12 } },
+      "input": {
+        "type": "terminal",
+        "terminalId": "terminal-123",
+        "range": { "fromLine": 10, "toLine": 12 }
+      },
       "expected": "terminal:terminal-123:10:12"
     },
     {
@@ -88,7 +92,12 @@
     },
     {
       "name": "excerpt with locator",
-      "input": { "type": "excerpt", "path": "docs/spec.pdf", "locator": "p.3", "text": "selected text" },
+      "input": {
+        "type": "excerpt",
+        "path": "docs/spec.pdf",
+        "locator": "p.3",
+        "text": "selected text"
+      },
       "expected": "excerpt:docs/spec.pdf:p.3:selected text"
     }
   ]
