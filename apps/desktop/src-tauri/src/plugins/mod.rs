@@ -1,5 +1,6 @@
 pub mod appearance;
 pub mod browser_recents;
+pub mod checkpoints;
 pub mod docs_sources;
 pub mod groups_migration;
 pub mod uuid;

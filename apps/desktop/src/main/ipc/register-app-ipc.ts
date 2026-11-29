@@ -28,7 +28,6 @@ import {
 import {
   getLastTurnComparison,
   getSessionBaseCheckpoint,
-  listCheckpoints,
   restoreCheckpoint,
 } from "../agent/checkpoint-service";
 import { getHarnessInsights } from "../agent/harness/harness-insights-service";
@@ -1021,11 +1020,6 @@ export function registerAppIpc({
   ipcMain.handle(IPC_CHANNELS.reviewList, (event, cwd: string) => {
     assertTrustedSender(event);
     return listAgentReviews(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.reviewList));
-  });
-
-  ipcMain.handle(IPC_CHANNELS.checkpointList, (event, sessionId: string) => {
-    assertTrustedSender(event);
-    return listCheckpoints(parseIpcInput(sessionIdSchema, sessionId, IPC_CHANNELS.checkpointList));
   });
 
   ipcMain.handle(IPC_CHANNELS.checkpointRestore, async (event, input) => {

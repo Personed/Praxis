@@ -239,6 +239,8 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_groups_migration_dismiss", undefined);
     await createWsTransport()?.invoke("agent:migrated-group-transcript", "session");
     expect(invoke).toHaveBeenCalledWith("modus_groups_migration_transcript", { input: "session" });
+    await createWsTransport()?.invoke("checkpoint:list", "session");
+    expect(invoke).toHaveBeenCalledWith("modus_checkpoints_list", { input: "session" });
   });
 
   it("routes permission settings channels to Tauri commands", async () => {
