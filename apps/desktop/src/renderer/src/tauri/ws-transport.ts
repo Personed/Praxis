@@ -165,6 +165,7 @@ export function createWsTransport(): ModusTransport | null {
     "app:groups-migration-notice-dismiss": "modus_groups_migration_dismiss",
     "agent:migrated-group-transcript": "modus_groups_migration_transcript",
     "checkpoint:list": "modus_checkpoints_list",
+    "checkpoint:restore": "modus_checkpoints_restore",
     "review:list": "modus_reviews_list",
     "agent:list-runs": "modus_agent_runs_list",
     "agent:list": "modus_agent_sessions_list",
@@ -225,6 +226,7 @@ export function createWsTransport(): ModusTransport | null {
     "window:state-event",
     "files:event",
     "git:event",
+    "agent:event",
   ]);
   const tauriEventsHooked = new Set<string>();
 

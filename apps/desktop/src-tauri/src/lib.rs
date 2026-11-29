@@ -1,7 +1,7 @@
 mod plugins;
 
 use modus_plugin_core::PluginHost;
-use plugins::checkpoints::{CAPABILITY_LIST as CHECKPOINTS_CAPABILITY_LIST, CHECKPOINTS_PLUGIN_ID, CheckpointsPlugin};
+use plugins::checkpoints::{CAPABILITY_LIST as CHECKPOINTS_CAPABILITY_LIST, CAPABILITY_RESTORE as CHECKPOINTS_CAPABILITY_RESTORE, CHECKPOINTS_PLUGIN_ID, CheckpointsPlugin};
 use plugins::reviews::{CAPABILITY_LIST as REVIEWS_CAPABILITY_LIST, REVIEWS_PLUGIN_ID, ReviewsPlugin};
 use plugins::agent_runs::{AGENT_RUNS_PLUGIN_ID, AgentRunsPlugin, CAPABILITY_LIST as AGENT_RUNS_CAPABILITY_LIST};
 use plugins::agent_sessions::{
@@ -393,6 +393,11 @@ async fn modus_docs_sources_search(host: tauri::State<'_, PluginHost>, input: se
 #[tauri::command]
 async fn modus_checkpoints_list(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), CHECKPOINTS_CAPABILITY_LIST, input).await
+}
+
+#[tauri::command]
+async fn modus_checkpoints_restore(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), CHECKPOINTS_CAPABILITY_RESTORE, input).await
 }
 
 #[tauri::command]
@@ -813,7 +818,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(BrowserRecentsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(DocsSourcesPlugin)).await?;
         plugin_host.load_plugin(Arc::new(GroupsMigrationPlugin)).await?;
-        plugin_host.load_plugin(Arc::new(CheckpointsPlugin)).await?;
+        plugin_host.load_plugin(Arc::new(CheckpointsPlugin::new(app.handle().clone()))).await?;
         plugin_host.load_plugin(Arc::new(ReviewsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(AgentRunsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(AgentSessionsPlugin)).await?;
@@ -977,6 +982,7 @@ pub fn run() {
       modus_docs_sources_add,
       modus_docs_sources_search,
       modus_checkpoints_list,
+      modus_checkpoints_restore,
       modus_reviews_list,
       modus_agent_runs_list,
       modus_agent_sessions_list,

@@ -241,6 +241,10 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_groups_migration_transcript", { input: "session" });
     await createWsTransport()?.invoke("checkpoint:list", "session");
     expect(invoke).toHaveBeenCalledWith("modus_checkpoints_list", { input: "session" });
+    await createWsTransport()?.invoke("checkpoint:restore", { checkpointId: "checkpoint" });
+    expect(invoke).toHaveBeenCalledWith("modus_checkpoints_restore", {
+      input: { checkpointId: "checkpoint" },
+    });
     await createWsTransport()?.invoke("review:list", "/repo");
     expect(invoke).toHaveBeenCalledWith("modus_reviews_list", { input: "/repo" });
     await createWsTransport()?.invoke("agent:list-runs", "session");

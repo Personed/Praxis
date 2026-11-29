@@ -90,7 +90,7 @@ fn resolve_git_binary() -> &'static str {
   })
 }
 
-fn git_command(cwd: &Path, args: &[String]) -> Command {
+pub(crate) fn git_command(cwd: &Path, args: &[String]) -> Command {
   let mut command = Command::new(resolve_git_binary());
   command
     .arg("-c")
@@ -166,7 +166,7 @@ fn classify_git_error_bytes(stderr: &[u8]) -> PluginError {
   PluginError::execution(classified)
 }
 
-fn run_git_command(mut command: Command) -> Result<String, PluginError> {
+pub(crate) fn run_git_command(mut command: Command) -> Result<String, PluginError> {
   let mut child = command
     .stdout(Stdio::piped())
     .stderr(Stdio::piped())
@@ -188,12 +188,12 @@ fn run_git_command(mut command: Command) -> Result<String, PluginError> {
   Ok(String::from_utf8_lossy(&stdout).to_string())
 }
 
-fn run_git(cwd: &Path, args: &[&str]) -> Result<String, PluginError> {
+pub(crate) fn run_git(cwd: &Path, args: &[&str]) -> Result<String, PluginError> {
   let args = args.iter().map(|arg| (*arg).to_string()).collect::<Vec<_>>();
   run_git_command(git_command(cwd, &args))
 }
 
-fn run_git_safe(cwd: &Path, args: &[&str]) -> String {
+pub(crate) fn run_git_safe(cwd: &Path, args: &[&str]) -> String {
   run_git(cwd, args).map(|output| output.trim().to_string()).unwrap_or_default()
 }
 

@@ -2,12 +2,16 @@ use modus_plugin_core::{
   CapabilityFuture, CapabilityImplementation, ModusPlugin, PluginCapabilityProvider, PluginError,
   PluginManifest, PluginPermissions, PluginRequirements, Result as PluginResult, TrustLevel,
 };
+use rusqlite::OptionalExtension;
 use serde_json::Value;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use tauri::{AppHandle, Emitter};
 
 pub const CHECKPOINTS_PLUGIN_ID: &str = "@modus/checkpoints";
 pub const CAPABILITY_LIST: &str = "checkpoints.list";
-const CAPABILITIES: [&str; 1] = [CAPABILITY_LIST];
+pub const CAPABILITY_RESTORE: &str = "checkpoints.restore";
+const CAPABILITIES: [&str; 2] = [CAPABILITY_LIST, CAPABILITY_RESTORE];
 
 fn invalid(channel: &str) -> PluginError {
   PluginError::execution(format!("Invalid IPC payload for {channel}: expected object"))
@@ -37,7 +41,15 @@ fn ensure_schema(connection: &rusqlite::Connection) -> PluginResult<()> {
          created_at text not null
        );
        create index if not exists idx_agent_checkpoints_session
-         on agent_checkpoints(session_id);",
+         on agent_checkpoints(session_id);
+       create table if not exists agent_events (
+         event_cursor integer primary key autoincrement,
+         id text not null unique,
+         session_id text not null references agent_sessions(id) on delete cascade,
+         type text not null,
+         payload_json text not null,
+         created_at text not null
+       );",
     )
     .map_err(|error| PluginError::execution(format!("could not initialize checkpoints: {error}")))?;
   Ok(())
@@ -99,24 +111,286 @@ fn list_checkpoints(input: &Value) -> PluginResult<Value> {
   list_checkpoints_in(&connect()?, session_id)
 }
 
-struct CheckpointsCapability;
+
+fn checkpoint_query_row(
+  connection: &rusqlite::Connection,
+  sql: &str,
+  params: &[&dyn rusqlite::ToSql],
+) -> PluginResult<Option<Value>> {
+  connection
+    .query_row(sql, params, checkpoint_value)
+    .optional()
+    .map_err(|error| PluginError::execution(format!("could not read checkpoint: {error}")))
+}
+
+fn now_timestamp(connection: &rusqlite::Connection) -> PluginResult<String> {
+  connection
+    .query_row("select strftime('%Y-%m-%dT%H:%M:%fZ', 'now')", [], |row| row.get(0))
+    .map_err(|error| PluginError::execution(format!("could not timestamp checkpoint: {error}")))
+}
+
+fn resolved_path(path: &str) -> PathBuf {
+  let path = Path::new(path);
+  let absolute = if path.is_absolute() {
+    path.to_path_buf()
+  } else {
+    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/")).join(path)
+  };
+  let mut normalized = PathBuf::new();
+  for component in absolute.components() {
+    match component {
+      std::path::Component::CurDir => {}
+      std::path::Component::ParentDir => {
+        normalized.pop();
+      }
+      _ => normalized.push(component.as_os_str()),
+    }
+  }
+  normalized
+}
+
+fn same_path(left: &str, right: &str) -> bool {
+  resolved_path(left).to_string_lossy() == resolved_path(right).to_string_lossy()
+}
+
+fn git_with_env(cwd: &Path, args: &[String], env: &[(&str, &str)]) -> PluginResult<String> {
+  let mut command = crate::plugins::git::git_command(cwd, args);
+  for (key, value) in env {
+    command.env(key, value);
+  }
+  crate::plugins::git::run_git_command(command)
+}
+
+fn is_git_repository(cwd: &Path) -> bool {
+  cwd.exists() && crate::plugins::git::run_git_safe(cwd, &["rev-parse", "--is-inside-work-tree"]) == "true"
+}
+
+fn capture_checkout_snapshot(cwd: &Path, ref_name: &str, message: &str, parent: Option<&str>) -> PluginResult<String> {
+  let index_dir = std::env::temp_dir().join(format!("modus-snapshot-{}", crate::plugins::uuid::random_uuid()));
+  std::fs::create_dir_all(&index_dir)
+    .map_err(|error| PluginError::execution(format!("could not create checkpoint index: {error}")))?;
+  let index_file = index_dir.join("index");
+  let index_file_text = index_file.to_string_lossy().to_string();
+  let result = (|| {
+    let env = [("GIT_INDEX_FILE", index_file_text.as_str())];
+    git_with_env(cwd, &["add".into(), "-A".into(), "--".into(), ".".into()], &env)?;
+    let tree = git_with_env(cwd, &["write-tree".into()], &env)?.trim().to_string();
+    let mut commit_args = vec!["commit-tree".to_string(), tree, "-m".to_string(), message.to_string()];
+    if let Some(parent) = parent {
+      commit_args.push("-p".to_string());
+      commit_args.push(parent.to_string());
+    }
+    let commit_env = [
+      ("GIT_INDEX_FILE", index_file_text.as_str()),
+      ("GIT_AUTHOR_NAME", "Modus"),
+      ("GIT_AUTHOR_EMAIL", "checkpoint@modus.local"),
+      ("GIT_COMMITTER_NAME", "Modus"),
+      ("GIT_COMMITTER_EMAIL", "checkpoint@modus.local"),
+    ];
+    let commit = git_with_env(cwd, &commit_args, &commit_env)?.trim().to_string();
+    crate::plugins::git::run_git(cwd, &["update-ref", ref_name, &commit])?;
+    Ok(commit)
+  })();
+  let _ = std::fs::remove_dir_all(&index_dir);
+  result
+}
+
+fn last_checkpoint_in(connection: &rusqlite::Connection, session_id: &str, cwd: &str) -> PluginResult<Option<Value>> {
+  checkpoint_query_row(
+    connection,
+    "select id, session_id, run_id, user_message_id, cwd, commit_hash, kind, created_at
+     from agent_checkpoints
+     where session_id = ?1 and cwd = ?2
+     order by created_at desc, rowid desc
+     limit 1",
+    &[&session_id, &cwd],
+  )
+}
+
+fn create_checkpoint_in(
+  connection: &rusqlite::Connection,
+  session_id: &str,
+  cwd: &str,
+  kind: &str,
+) -> PluginResult<Option<Value>> {
+  if !is_git_repository(Path::new(cwd)) {
+    return Ok(None);
+  }
+  let previous = last_checkpoint_in(connection, session_id, cwd)?;
+  let parent = previous
+    .as_ref()
+    .and_then(|checkpoint| checkpoint.get("commitHash"))
+    .and_then(Value::as_str);
+  let commit = capture_checkout_snapshot(
+    Path::new(cwd),
+    &format!("refs/modus/checkpoints/{session_id}"),
+    &format!("modus checkpoint ({kind})"),
+    parent,
+  )?;
+  let id = crate::plugins::uuid::random_uuid();
+  let created_at = now_timestamp(connection)?;
+  connection
+    .execute(
+      "insert into agent_checkpoints
+         (id, session_id, run_id, user_message_id, cwd, commit_hash, kind, created_at)
+       values (?1, ?2, null, null, ?3, ?4, ?5, ?6)",
+      rusqlite::params![id, session_id, cwd, commit, kind, created_at],
+    )
+    .map_err(|error| PluginError::execution(format!("could not create checkpoint: {error}")))?;
+  checkpoint_query_row(
+    connection,
+    "select id, session_id, run_id, user_message_id, cwd, commit_hash, kind, created_at
+     from agent_checkpoints where id = ?1",
+    &[&id],
+  )
+}
+
+fn assert_safe_relative_path(path: &str) -> PluginResult<()> {
+  let trimmed = path.trim();
+  if trimmed.is_empty() {
+    return Err(PluginError::execution("File path is required."));
+  }
+  if Path::new(trimmed).is_absolute()
+    || trimmed == "."
+    || trimmed == ".."
+    || trimmed.contains("../")
+    || trimmed.contains("..\\")
+  {
+    return Err(PluginError::execution(format!("Refusing unsafe Git path: {path}")));
+  }
+  Ok(())
+}
+
+fn restore_checkout_snapshot(cwd: &Path, commit: &str) -> PluginResult<()> {
+  let snapshot_output = crate::plugins::git::run_git(cwd, &["ls-tree", "-r", "--name-only", "-z", commit])?;
+  let snapshot_files = snapshot_output
+    .split('\0')
+    .filter(|path| !path.is_empty())
+    .map(ToOwned::to_owned)
+    .collect::<std::collections::HashSet<_>>();
+  let current_output = crate::plugins::git::run_git(cwd, &["ls-files", "--cached", "--others", "--exclude-standard", "-z"])?;
+  for file in current_output.split('\0').filter(|path| !path.is_empty()) {
+    if snapshot_files.contains(file) {
+      continue;
+    }
+    assert_safe_relative_path(file)?;
+    let _ = std::fs::remove_file(cwd.join(file));
+    let _ = crate::plugins::git::run_git(cwd, &["rm", "--cached", "--ignore-unmatch", "--quiet", "--", file]);
+  }
+  if !snapshot_files.is_empty() {
+    crate::plugins::git::run_git(cwd, &["restore", "--source", commit, "--staged", "--worktree", "--", ":/"])?;
+  }
+  Ok(())
+}
+
+fn record_checkpoint_restored_event(connection: &rusqlite::Connection, checkpoint: &Value) -> PluginResult<Value> {
+  let event = serde_json::json!({
+    "type": "checkpoint.restored",
+    "sessionId": checkpoint.get("sessionId").and_then(Value::as_str).unwrap_or(""),
+    "checkpointId": checkpoint.get("id").and_then(Value::as_str).unwrap_or(""),
+  });
+  connection
+    .execute(
+      "insert into agent_events (id, session_id, type, payload_json, created_at)
+       values (?1, ?2, ?3, ?4, ?5)",
+      rusqlite::params![
+        crate::plugins::uuid::random_uuid(),
+        event.get("sessionId").and_then(Value::as_str).unwrap_or(""),
+        "checkpoint.restored",
+        serde_json::to_string(&event).map_err(|error| PluginError::execution(format!("could not encode checkpoint event: {error}")))?,
+        now_timestamp(connection)?,
+      ],
+    )
+    .map_err(|error| PluginError::execution(format!("could not record checkpoint event: {error}")))?;
+  Ok(event)
+}
+
+fn restore_checkpoint(input: &Value) -> PluginResult<Value> {
+  let channel = "checkpoint:restore";
+  let object = input.as_object().ok_or_else(|| invalid(channel))?;
+  let checkpoint_id = object
+    .get("checkpointId")
+    .and_then(Value::as_str)
+    .map(str::trim)
+    .filter(|value| !value.is_empty())
+    .ok_or_else(|| invalid(channel))?;
+  restore_checkpoint_in(&connect()?, checkpoint_id)
+}
+
+fn restore_checkpoint_in(connection: &rusqlite::Connection, checkpoint_id: &str) -> PluginResult<Value> {
+  let Some(checkpoint) = checkpoint_query_row(
+    connection,
+    "select id, session_id, run_id, user_message_id, cwd, commit_hash, kind, created_at
+     from agent_checkpoints where id = ?1",
+    &[&checkpoint_id],
+  )? else {
+    return Err(PluginError::execution(format!("Checkpoint not found: {checkpoint_id}")));
+  };
+  let session_id = checkpoint.get("sessionId").and_then(Value::as_str).unwrap_or("");
+  let cwd = checkpoint.get("cwd").and_then(Value::as_str).unwrap_or("");
+  let current_cwd = connection
+    .query_row("select cwd from agent_sessions where id = ?1", [session_id], |row| row.get::<_, String>(0))
+    .optional()
+    .map_err(|error| PluginError::execution(format!("could not read checkpoint session: {error}")))?;
+  if current_cwd.as_deref().is_none_or(|current| !same_path(current, cwd)) {
+    return Err(PluginError::execution(
+      "This checkpoint belongs to a different project. Move the session back before restoring it.",
+    ));
+  }
+  create_checkpoint_in(connection, session_id, cwd, "restore-backup")?;
+  restore_checkout_snapshot(Path::new(cwd), checkpoint.get("commitHash").and_then(Value::as_str).unwrap_or(""))?;
+  record_checkpoint_restored_event(connection, &checkpoint)?;
+  Ok(checkpoint)
+}
+
+enum CheckpointsCapabilityKind {
+  List,
+  Restore,
+}
+
+struct CheckpointsCapability {
+  kind: CheckpointsCapabilityKind,
+  app: AppHandle,
+}
 
 impl CapabilityImplementation for CheckpointsCapability {
   fn execute<'a>(&'a self, context: Value) -> CapabilityFuture<'a> {
-    Box::pin(async move { list_checkpoints(&context) })
+    Box::pin(async move {
+      match self.kind {
+        CheckpointsCapabilityKind::List => list_checkpoints(&context),
+        CheckpointsCapabilityKind::Restore => {
+          let checkpoint = restore_checkpoint(&context)?;
+          let _ = self.app.emit(
+            "agent:event",
+            serde_json::json!({
+              "type": "checkpoint.restored",
+              "sessionId": checkpoint.get("sessionId").and_then(Value::as_str).unwrap_or(""),
+              "checkpointId": checkpoint.get("id").and_then(Value::as_str).unwrap_or(""),
+            }),
+          );
+          Ok(checkpoint)
+        }
+      }
+    })
   }
 }
 
-pub struct CheckpointsPlugin;
+pub struct CheckpointsPlugin {
+  app: AppHandle,
+}
 
 impl CheckpointsPlugin {
+  pub fn new(app: AppHandle) -> Self {
+    Self { app }
+  }
+
   fn manifest_definition() -> PluginManifest {
     PluginManifest {
       id: CHECKPOINTS_PLUGIN_ID.to_string(),
       name: "Modus Checkpoints".to_string(),
       version: env!("CARGO_PKG_VERSION").to_string(),
       author: "Modus contributors".to_string(),
-      description: "Agent checkpoint listing capability".to_string(),
+      description: "Agent checkpoint listing and restore capabilities".to_string(),
       trust_level: TrustLevel::Core,
       provides: CAPABILITIES
         .iter()
@@ -147,7 +421,14 @@ impl ModusPlugin for CheckpointsPlugin {
       .map(|capability| PluginCapabilityProvider {
         capability_id: (*capability).to_string(),
         capability_api_version: "1.0.0".to_string(),
-        implementation: Arc::new(CheckpointsCapability),
+        implementation: Arc::new(CheckpointsCapability {
+          app: self.app.clone(),
+          kind: if *capability == CAPABILITY_LIST {
+            CheckpointsCapabilityKind::List
+          } else {
+            CheckpointsCapabilityKind::Restore
+          },
+        }),
       })
       .collect()
   }
@@ -174,5 +455,32 @@ mod tests {
     assert_eq!(rows[0]["kind"], "turn-end");
     assert_eq!(rows[1]["kind"], "auto");
     assert!(rows[1].get("runId").is_none());
+  }
+
+  #[test]
+  fn restores_snapshot_after_creating_restore_backup() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    ensure_schema(&connection).unwrap();
+    let root = std::env::temp_dir().join(format!("modus-checkpoint-test-{}", crate::plugins::uuid::random_uuid()));
+    std::fs::create_dir_all(&root).unwrap();
+    crate::plugins::git::run_git(&root, &["init"]).unwrap();
+    let cwd = root.to_string_lossy().to_string();
+    connection.execute("insert into workspaces (id, root_path, display_name, is_git_repository, last_opened_at, created_at) values ('w', ?1, 'repo', 1, 'now', 'now')", [&cwd]).unwrap();
+    connection.execute("insert into agent_sessions (id, workspace_id, title, cwd, status, created_at, updated_at) values ('s', 'w', 'chat', ?1, 'idle', 'now', 'now')", [&cwd]).unwrap();
+    std::fs::write(root.join("tracked.txt"), "original").unwrap();
+
+    let initial = create_checkpoint_in(&connection, "s", &cwd, "auto").unwrap().unwrap();
+    std::fs::write(root.join("tracked.txt"), "changed").unwrap();
+    std::fs::write(root.join("new.txt"), "new").unwrap();
+
+    let restored = restore_checkpoint_in(&connection, initial["id"].as_str().unwrap()).unwrap();
+    assert_eq!(restored["id"], initial["id"]);
+    assert_eq!(std::fs::read_to_string(root.join("tracked.txt")).unwrap(), "original");
+    assert!(!root.join("new.txt").exists());
+    let backups = list_checkpoints_in(&connection, "s").unwrap();
+    let backups = backups.as_array().unwrap();
+    assert_eq!(backups.len(), 2);
+    assert_eq!(backups[1]["kind"], "restore-backup");
+    let _ = std::fs::remove_dir_all(&root);
   }
 }

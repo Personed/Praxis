@@ -13,7 +13,7 @@ import type {
 } from "../../shared/contracts";
 import { listAgentEventPage, recordAgentEvent } from "../agent/agent-event-store";
 import { getAgentSession, updateAgentSessionWorktree } from "../agent/agent-store";
-import { getLastTurnComparison, restoreCheckpoint } from "../agent/checkpoint-service";
+import { getLastTurnComparison } from "../agent/checkpoint-service";
 import { getHarnessInsights } from "../agent/harness/harness-insights-service";
 import {
   cancelProviderAuth,
@@ -174,7 +174,6 @@ import {
   browserNavigateSchema,
   browserTabSchema,
   browserWorkspaceSchema,
-  checkpointRestoreSchema,
   configureProviderSchema,
   contextResolveSchema,
   contextSearchSchema,
@@ -943,20 +942,6 @@ export function registerAppIpc({
       }
       throw error;
     }
-  });
-
-  ipcMain.handle(IPC_CHANNELS.checkpointRestore, async (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(checkpointRestoreSchema, input, IPC_CHANNELS.checkpointRestore);
-    const checkpoint = await restoreCheckpoint(parsed.checkpointId);
-    const restoredEvent = {
-      type: "checkpoint.restored",
-      sessionId: checkpoint.sessionId,
-      checkpointId: checkpoint.id,
-    } as const;
-    recordAgentEvent(restoredEvent);
-    getSenderWindow(event).webContents.send(IPC_CHANNELS.agentEvent, restoredEvent);
-    return checkpoint;
   });
 
   ipcMain.handle(IPC_CHANNELS.mcpList, (event) => {
