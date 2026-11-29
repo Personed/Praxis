@@ -10,6 +10,9 @@ use plugins::ui_language::{
   CAPABILITY_GET_STATE as UI_LANGUAGE_CAPABILITY_GET_STATE,
   CAPABILITY_SET as UI_LANGUAGE_CAPABILITY_SET, UI_LANGUAGE_PLUGIN_ID, UiLanguagePlugin,
 };
+use plugins::image_tools::{
+  CAPABILITY_SAVE_IMAGE, CAPABILITY_WRITE_IMAGE, IMAGE_TOOLS_PLUGIN_ID, ImageToolsPlugin,
+};
 use plugins::shell_info::{
   CAPABILITY_APP_VERSION, CAPABILITY_SECURITY_STATE, SHELL_INFO_PLUGIN_ID, ShellInfoPlugin,
 };
@@ -119,6 +122,33 @@ async fn modus_security_state(
   host: tauri::State<'_, PluginHost>,
 ) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), CAPABILITY_SECURITY_STATE, serde_json::Value::Null).await
+}
+
+#[tauri::command]
+async fn modus_clipboard_write_image(
+  host: tauri::State<'_, PluginHost>,
+  input: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), CAPABILITY_WRITE_IMAGE, input).await
+}
+
+#[tauri::command]
+async fn modus_dialog_save_image(
+  host: tauri::State<'_, PluginHost>,
+  mut input: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+  if let Ok(language) = execute_plugin_capability(
+    host.inner(),
+    UI_LANGUAGE_CAPABILITY_GET_STATE,
+    serde_json::Value::Null,
+  )
+  .await
+    && let Some(locale) = language.get("intlLocale").and_then(serde_json::Value::as_str)
+    && let Some(object) = input.as_object_mut()
+  {
+    object.insert("locale".to_string(), serde_json::Value::String(locale.to_string()));
+  }
+  execute_plugin_capability(host.inner(), CAPABILITY_SAVE_IMAGE, input).await
 }
 
 #[tauri::command]
@@ -374,6 +404,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(ui_language_plugin)).await?;
         plugin_host.load_plugin(appearance_plugin).await?;
         plugin_host.load_plugin(window_controls_plugin).await?;
+        plugin_host.load_plugin(Arc::new(ImageToolsPlugin)).await?;
         plugin_host
           .load_plugin(Arc::new(ShellInfoPlugin::new(app.handle().clone())))
           .await?;
@@ -381,6 +412,7 @@ pub fn run() {
         plugin_host.enable_plugin(UI_LANGUAGE_PLUGIN_ID).await?;
         plugin_host.enable_plugin(APPEARANCE_PLUGIN_ID).await?;
         plugin_host.enable_plugin(WINDOW_CONTROLS_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(IMAGE_TOOLS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SHELL_INFO_PLUGIN_ID).await
       })
       .map_err(|error| std::io::Error::other(error.to_string()))?;
@@ -473,6 +505,8 @@ pub fn run() {
       modus_update_take_restored_ui_state,
       modus_app_version,
       modus_security_state,
+      modus_clipboard_write_image,
+      modus_dialog_save_image,
       modus_window_minimize,
       modus_window_toggle_maximize,
       modus_window_state,

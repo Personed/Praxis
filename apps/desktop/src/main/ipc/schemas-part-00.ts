@@ -41,7 +41,6 @@ import {
   nonEmptyString,
   optionalHeadersSchema,
   optionalNonEmptyString,
-  pngBytesSchema,
   promptImageAttachmentSchema,
   providerCompatibilitySchema,
   restoreDraftSchema,

@@ -75,6 +75,23 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_window_state", undefined);
   });
 
+  it("routes image tools and encodes Uint8Array payloads compactly", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue(null);
+    const png = new Uint8Array([1, 2, 255]);
+
+    await createWsTransport()?.invoke("clipboard:write-image", { png });
+
+    expect(invoke).toHaveBeenCalledWith("modus_clipboard_write_image", {
+      input: { png: { __modus_bytes: "AQL/" } },
+    });
+
+    await createWsTransport()?.invoke("dialog:save-image", { png, defaultName: "chart" });
+    expect(invoke).toHaveBeenCalledWith("modus_dialog_save_image", {
+      input: { png: { __modus_bytes: "AQL/" }, defaultName: "chart" },
+    });
+  });
+
   it("invokes update:take-restored-ui-state without an input payload", async () => {
     window.__MODUS_RPC__ = { port: 1, token: "token" };
     vi.mocked(invoke).mockResolvedValue(null);
