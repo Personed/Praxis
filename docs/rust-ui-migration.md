@@ -57,6 +57,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 - `features/composer/composerSubmissionModel.ts`: pure submission payload construction, provider-safe fallback text, and accepted-draft/context snapshot rules. React still owns asynchronous delivery and editor focus; `modus-ui-contracts` validates payload construction against `apps/desktop/ui-contracts/composer/submission.cases.json` alongside the TypeScript renderer.
 - `features/agent/runCardProjection.ts`: pure read-only projection of the active timeline fold into RunCard steps, including tool display metadata, current-step selection, nested activity flattening, and elapsed-time derivation. `modus-ui-contracts` validates this projection against `apps/desktop/ui-contracts/agent/run-card.cases.json` alongside the TypeScript renderer.
 
+- `features/agents/agentDialogModel.ts`: pure agent-dialog validation and profile-generation gating, including unique-name/model availability rules and IPC-equivalent English validation messages. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agents/agent-dialog.cases.json` alongside the TypeScript renderer.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
