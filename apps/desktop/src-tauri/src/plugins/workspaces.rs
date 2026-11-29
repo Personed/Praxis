@@ -66,6 +66,45 @@ pub(crate) fn ensure_schema(connection: &rusqlite::Connection) -> PluginResult<(
   Ok(())
 }
 
+fn random_uuid() -> String {
+  use rand::RngCore;
+  let mut bytes = [0_u8; 16];
+  rand::rng().fill_bytes(&mut bytes);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  let hex = bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+  format!("{}-{}-{}-{}-{}", &hex[..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..])
+}
+
+pub(crate) fn upsert_workspace_in(
+  connection: &rusqlite::Connection,
+  root_path: &str,
+  is_git_repository: bool,
+) -> PluginResult<()> {
+  ensure_schema(connection)?;
+  let timestamp = now(connection)?;
+  let display_name = Path::new(root_path)
+    .file_name()
+    .map(|name| name.to_string_lossy().to_string())
+    .filter(|name| !name.is_empty())
+    .unwrap_or_else(|| root_path.to_string());
+  connection
+    .execute(
+      "insert into workspaces (id, root_path, display_name, is_git_repository, last_opened_at, created_at)
+       values (?1, ?2, ?3, ?4, ?5, ?5)
+       on conflict(root_path) do update set
+         is_git_repository = excluded.is_git_repository,
+         last_opened_at = excluded.last_opened_at",
+      rusqlite::params![random_uuid(), root_path, display_name, if is_git_repository { 1 } else { 0 }, timestamp],
+    )
+    .map_err(|error| PluginError::execution(format!("could not update workspace store: {error}")))?;
+  Ok(())
+}
+
+pub(crate) fn upsert_workspace(root_path: &str, is_git_repository: bool) -> PluginResult<()> {
+  upsert_workspace_in(&crate::plugins::sqlite::connect()?, root_path, is_git_repository)
+}
+
 fn row_value(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
   let id: String = row.get(0)?;
   let inbox = id == CHATS_WORKSPACE_ID;
@@ -81,6 +120,18 @@ fn row_value(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
     value["inbox"] = Value::Bool(true);
   }
   Ok(value)
+}
+
+fn get_workspace_in(connection: &rusqlite::Connection, id: &str) -> PluginResult<Option<Value>> {
+  ensure_schema(connection)?;
+  let mut statement = connection
+    .prepare(&format!("select {SELECT_COLUMNS} from workspaces where id = ?1"))
+    .map_err(|error| PluginError::execution(format!("could not read workspace: {error}")))?;
+  match statement.query_row([id], row_value) {
+    Ok(value) => Ok(Some(value)),
+    Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+    Err(error) => Err(PluginError::execution(format!("could not read workspace: {error}"))),
+  }
 }
 
 fn list_workspaces_in(connection: &rusqlite::Connection, projects_only: bool) -> PluginResult<Value> {
@@ -117,12 +168,8 @@ fn list_projects(_input: &Value) -> PluginResult<Value> {
   list_workspaces_in(&crate::plugins::sqlite::connect()?, true)
 }
 
-fn pin_project(input: &Value) -> PluginResult<Value> {
-  let object = object_input(input, "workspace:pin")?;
-  let id = required_string(object, "id", "workspace:pin")?;
-  let pinned = object.get("pinned").and_then(Value::as_bool).ok_or_else(|| invalid("workspace:pin"))?;
-  let connection = crate::plugins::sqlite::connect()?;
-  ensure_schema(&connection)?;
+fn pin_project_in(connection: &rusqlite::Connection, id: &str, pinned: bool) -> PluginResult<Value> {
+  ensure_schema(connection)?;
   if pinned {
     connection
       .execute(
@@ -135,7 +182,22 @@ fn pin_project(input: &Value) -> PluginResult<Value> {
       .execute("update workspaces set pinned = 0, pinned_at = null where id = ?1", [id])
       .map_err(|error| PluginError::execution(format!("could not update workspace: {error}")))?;
   }
-  list_workspaces_in(&connection, true)
+  list_workspaces_in(connection, true)
+}
+
+fn pin_project(input: &Value) -> PluginResult<Value> {
+  let object = object_input(input, "workspace:pin")?;
+  let id = required_string(object, "id", "workspace:pin")?;
+  let pinned = object.get("pinned").and_then(Value::as_bool).ok_or_else(|| invalid("workspace:pin"))?;
+  pin_project_in(&crate::plugins::sqlite::connect()?, id, pinned)
+}
+
+fn rename_project_in(connection: &rusqlite::Connection, id: &str, display_name: &str) -> PluginResult<Value> {
+  ensure_schema(connection)?;
+  connection
+    .execute("update workspaces set display_name = ?1 where id = ?2", [display_name, id])
+    .map_err(|error| PluginError::execution(format!("could not rename workspace: {error}")))?;
+  list_workspaces_in(connection, true)
 }
 
 fn rename_project(input: &Value) -> PluginResult<Value> {
@@ -145,22 +207,19 @@ fn rename_project(input: &Value) -> PluginResult<Value> {
   if display_name.encode_utf16().count() > 120 {
     return Err(invalid("workspace:rename"));
   }
-  let connection = crate::plugins::sqlite::connect()?;
-  ensure_schema(&connection)?;
-  connection
-    .execute("update workspaces set display_name = ?1 where id = ?2", [display_name, id])
-    .map_err(|error| PluginError::execution(format!("could not rename workspace: {error}")))?;
-  list_workspaces_in(&connection, true)
+  rename_project_in(&crate::plugins::sqlite::connect()?, id, display_name)
 }
 
-fn ensure_chats(_input: &Value) -> PluginResult<Value> {
-  let connection = crate::plugins::sqlite::connect()?;
-  ensure_schema(&connection)?;
-  let root = crate::plugins::ui_language::user_data_dir().join("inbox-chats");
+fn ensure_chats_in(connection: &rusqlite::Connection, user_data: &Path) -> PluginResult<Value> {
+  ensure_schema(connection)?;
+  if let Some(existing) = get_workspace_in(connection, CHATS_WORKSPACE_ID)? {
+    return Ok(existing);
+  }
+  let root = user_data.join("inbox-chats");
   std::fs::create_dir_all(&root)
     .map_err(|error| PluginError::execution(format!("could not create inbox workspace: {error}")))?;
   let root_path = root.to_string_lossy().to_string();
-  let timestamp = now(&connection)?;
+  let timestamp = now(connection)?;
   connection
     .execute(
       "insert into workspaces (id, root_path, display_name, is_git_repository, last_opened_at, created_at)
@@ -169,12 +228,15 @@ fn ensure_chats(_input: &Value) -> PluginResult<Value> {
       rusqlite::params![CHATS_WORKSPACE_ID, root_path, timestamp],
     )
     .map_err(|error| PluginError::execution(format!("could not update inbox workspace: {error}")))?;
-  let mut statement = connection
-    .prepare(&format!("select {SELECT_COLUMNS} from workspaces where id = ?1"))
-    .map_err(|error| PluginError::execution(format!("could not read inbox workspace: {error}")))?;
-  statement
-    .query_row([CHATS_WORKSPACE_ID], row_value)
-    .map_err(|error| PluginError::execution(format!("could not read inbox workspace: {error}")))
+  get_workspace_in(connection, CHATS_WORKSPACE_ID)?
+    .ok_or_else(|| PluginError::execution("could not read inbox workspace"))
+}
+
+fn ensure_chats(_input: &Value) -> PluginResult<Value> {
+  ensure_chats_in(
+    &crate::plugins::sqlite::connect()?,
+    &crate::plugins::ui_language::user_data_dir(),
+  )
 }
 
 fn reveal_project(input: &Value) -> PluginResult<Value> {
@@ -182,9 +244,11 @@ fn reveal_project(input: &Value) -> PluginResult<Value> {
   let id = required_string(object, "id", "workspace:reveal")?;
   let connection = crate::plugins::sqlite::connect()?;
   ensure_schema(&connection)?;
-  let root = connection
-    .query_row("select root_path from workspaces where id = ?1", [id], |row| row.get::<_, String>(0))
-    .ok();
+  let root = match connection.query_row("select root_path from workspaces where id = ?1", [id], |row| row.get::<_, String>(0)) {
+    Ok(root) => Some(root),
+    Err(rusqlite::Error::QueryReturnedNoRows) => None,
+    Err(error) => return Err(PluginError::execution(format!("could not read workspace: {error}"))),
+  };
   if let Some(root) = root {
     crate::plugins::file_open::open_path(Path::new(&root))?;
   }
@@ -272,6 +336,43 @@ mod tests {
   use super::*;
 
   #[test]
+  fn upserts_workspace_recents_without_renaming_existing_rows() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    upsert_workspace_in(&connection, "/tmp/repo", false).unwrap();
+    connection
+      .execute("update workspaces set display_name = 'Custom' where root_path = '/tmp/repo'", [])
+      .unwrap();
+    upsert_workspace_in(&connection, "/tmp/repo", true).unwrap();
+    let row: (String, i64) = connection
+      .query_row(
+        "select display_name, is_git_repository from workspaces where root_path = '/tmp/repo'",
+        [],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+      )
+      .unwrap();
+    assert_eq!(row, ("Custom".to_string(), 1));
+  }
+
+  #[test]
+  fn ensure_chats_is_idempotent_without_refreshing_existing_rows() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    let root = std::env::temp_dir().join(format!("modus-workspaces-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let first = ensure_chats_in(&connection, &root).unwrap();
+    assert_eq!(first["inbox"], true);
+    assert!(root.join("inbox-chats").is_dir());
+    connection
+      .execute(
+        "update workspaces set last_opened_at = '2026-01-01T00:00:00.000Z' where id = ?1",
+        [CHATS_WORKSPACE_ID],
+      )
+      .unwrap();
+    let second = ensure_chats_in(&connection, &root).unwrap();
+    assert_eq!(second["lastOpenedAt"], "2026-01-01T00:00:00.000Z");
+    let _ = std::fs::remove_dir_all(root);
+  }
+
+  #[test]
   fn pins_renames_and_lists_projects_in_order() {
     let connection = rusqlite::Connection::open_in_memory().unwrap();
     ensure_schema(&connection).unwrap();
@@ -287,8 +388,8 @@ mod tests {
     // Exercise the SQL shapes without touching the user database.
     {
       let connection = &connection;
-      connection.execute("update workspaces set pinned = 1, pinned_at = '2026-01-02T00:00:00.000Z' where id = 'b'", []).unwrap();
-      connection.execute("update workspaces set display_name = 'Renamed' where id = 'a'", []).unwrap();
+      pin_project_in(connection, "b", true).unwrap();
+      rename_project_in(connection, "a", "Renamed").unwrap();
       let rows = list_workspaces_in(&connection, true).unwrap();
       let rows = rows.as_array().unwrap();
       assert_eq!(rows[0]["id"], "b");
