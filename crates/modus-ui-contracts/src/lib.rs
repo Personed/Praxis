@@ -7193,3 +7193,52 @@ pub fn link_mentions_in_markdown(markdown: &str, members: &[serde_json::Value]) 
         })
         .collect()
 }
+
+fn fold_without_diacritics(text: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    text.nfd()
+        .filter(|ch| !unicode_normalization::char::is_combining_mark(*ch))
+        .collect()
+}
+
+pub fn filter_settings_nav(items: &[serde_json::Value], query: &str) -> Vec<serde_json::Value> {
+    let needle = query.trim().to_lowercase();
+    if needle.is_empty() {
+        return items.to_vec();
+    }
+    let needle_folded = fold_without_diacritics(&needle);
+    items
+        .iter()
+        .filter(|item| {
+            let label_lower = item
+                .get("label")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("")
+                .to_lowercase();
+            label_lower.contains(&needle)
+                || fold_without_diacritics(&label_lower).contains(&needle_folded)
+        })
+        .cloned()
+        .collect()
+}
+
+pub fn group_settings_nav(
+    items: &[serde_json::Value],
+    groups: &[serde_json::Value],
+) -> Vec<serde_json::Value> {
+    groups
+        .iter()
+        .map(|group| {
+            let id = group
+                .get("id")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            let grouped = items
+                .iter()
+                .filter(|item| item.get("group").and_then(serde_json::Value::as_str) == Some(id))
+                .cloned()
+                .collect::<Vec<_>>();
+            serde_json::json!({ "group": group, "items": grouped })
+        })
+        .collect()
+}

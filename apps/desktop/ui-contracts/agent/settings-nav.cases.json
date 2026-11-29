@@ -1,0 +1,231 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "empty query returns all items",
+      "operation": "filter",
+      "input": {
+        "items": [
+          {
+            "id": "general",
+            "label": "General",
+            "group": "interface"
+          },
+          {
+            "id": "personalization",
+            "label": "Personalization",
+            "group": "interface"
+          },
+          {
+            "id": "mcp",
+            "label": "MCP & Integrations",
+            "group": "workspace"
+          },
+          {
+            "id": "appe",
+            "label": "Apar\u00eancia",
+            "group": "interface"
+          }
+        ],
+        "query": "  "
+      },
+      "expected": [
+        {
+          "id": "general",
+          "label": "General",
+          "group": "interface"
+        },
+        {
+          "id": "personalization",
+          "label": "Personalization",
+          "group": "interface"
+        },
+        {
+          "id": "mcp",
+          "label": "MCP & Integrations",
+          "group": "workspace"
+        },
+        {
+          "id": "appe",
+          "label": "Apar\u00eancia",
+          "group": "interface"
+        }
+      ]
+    },
+    {
+      "name": "filters case insensitively",
+      "operation": "filter",
+      "input": {
+        "items": [
+          {
+            "id": "general",
+            "label": "General",
+            "group": "interface"
+          },
+          {
+            "id": "personalization",
+            "label": "Personalization",
+            "group": "interface"
+          },
+          {
+            "id": "mcp",
+            "label": "MCP & Integrations",
+            "group": "workspace"
+          },
+          {
+            "id": "appe",
+            "label": "Apar\u00eancia",
+            "group": "interface"
+          }
+        ],
+        "query": "gen"
+      },
+      "expected": [
+        {
+          "id": "general",
+          "label": "General",
+          "group": "interface"
+        }
+      ]
+    },
+    {
+      "name": "matches accents without diacritics",
+      "operation": "filter",
+      "input": {
+        "items": [
+          {
+            "id": "general",
+            "label": "General",
+            "group": "interface"
+          },
+          {
+            "id": "personalization",
+            "label": "Personalization",
+            "group": "interface"
+          },
+          {
+            "id": "mcp",
+            "label": "MCP & Integrations",
+            "group": "workspace"
+          },
+          {
+            "id": "appe",
+            "label": "Apar\u00eancia",
+            "group": "interface"
+          }
+        ],
+        "query": "aparencia"
+      },
+      "expected": [
+        {
+          "id": "appe",
+          "label": "Apar\u00eancia",
+          "group": "interface"
+        }
+      ]
+    },
+    {
+      "name": "matches diacritic query against folded label",
+      "operation": "filter",
+      "input": {
+        "items": [
+          {
+            "id": "general",
+            "label": "General",
+            "group": "interface"
+          },
+          {
+            "id": "personalization",
+            "label": "Personalization",
+            "group": "interface"
+          },
+          {
+            "id": "mcp",
+            "label": "MCP & Integrations",
+            "group": "workspace"
+          },
+          {
+            "id": "appe",
+            "label": "Apar\u00eancia",
+            "group": "interface"
+          }
+        ],
+        "query": "apar\u00eancia"
+      },
+      "expected": [
+        {
+          "id": "appe",
+          "label": "Apar\u00eancia",
+          "group": "interface"
+        }
+      ]
+    },
+    {
+      "name": "groups filtered items and preserves empty groups",
+      "operation": "group",
+      "input": {
+        "items": [
+          {
+            "id": "general",
+            "label": "General",
+            "group": "interface"
+          },
+          {
+            "id": "mcp",
+            "label": "MCP & Integrations",
+            "group": "workspace"
+          }
+        ],
+        "groups": [
+          {
+            "id": "workspace",
+            "title": "Workspace"
+          },
+          {
+            "id": "models",
+            "title": "Models"
+          },
+          {
+            "id": "interface",
+            "title": "Interface"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "group": {
+            "id": "workspace",
+            "title": "Workspace"
+          },
+          "items": [
+            {
+              "id": "mcp",
+              "label": "MCP & Integrations",
+              "group": "workspace"
+            }
+          ]
+        },
+        {
+          "group": {
+            "id": "models",
+            "title": "Models"
+          },
+          "items": []
+        },
+        {
+          "group": {
+            "id": "interface",
+            "title": "Interface"
+          },
+          "items": [
+            {
+              "id": "general",
+              "label": "General",
+              "group": "interface"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
