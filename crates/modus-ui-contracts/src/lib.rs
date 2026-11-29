@@ -3048,3 +3048,235 @@ pub fn file_result_meta(result: &serde_json::Value, locale: Option<&str>) -> Str
     };
     files_search_text_rs(key, locale, &[("count", matches.to_string())])
 }
+
+/// Compact L9 / L9-17 label from a 1-based inclusive line range.
+pub fn format_file_line_range(range: Option<&serde_json::Value>) -> Option<String> {
+    let from = range?.get("fromLine").and_then(serde_json::Value::as_u64)?;
+    let to = range
+        .and_then(|value| value.get("toLine"))
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(from);
+    if from == to {
+        Some(format!("L{from}"))
+    } else {
+        Some(format!("L{from}-{to}"))
+    }
+}
+
+fn chip_basename(path: &str) -> String {
+    path.split(['\\', '/'])
+        .filter(|part| !part.is_empty())
+        .last()
+        .unwrap_or(path)
+        .to_string()
+}
+
+fn insert_if_some(
+    object: &mut serde_json::Map<String, serde_json::Value>,
+    key: &str,
+    value: Option<serde_json::Value>,
+) {
+    if let Some(value) = value {
+        object.insert(key.to_string(), value);
+    }
+}
+
+fn chip_object(kind: &str, label: String) -> serde_json::Map<String, serde_json::Value> {
+    serde_json::Map::from_iter([
+        ("kind".to_string(), serde_json::json!(kind)),
+        ("label".to_string(), serde_json::Value::String(label)),
+    ])
+}
+
+fn finish_chip(object: serde_json::Map<String, serde_json::Value>) -> Option<serde_json::Value> {
+    Some(serde_json::Value::Object(object))
+}
+
+/// Display-only chip for a sent user message or optimistic preview.
+pub fn context_chip_for(item: &serde_json::Value) -> Option<serde_json::Value> {
+    let item_type = item.get("type").and_then(serde_json::Value::as_str)?;
+    match item_type {
+        "file" => {
+            let mut chip = chip_object(
+                "file",
+                chip_basename(
+                    item.get("path")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or(""),
+                ),
+            );
+            insert_if_some(
+                &mut chip,
+                "detail",
+                format_file_line_range(item.get("range")).map(serde_json::Value::String),
+            );
+            finish_chip(chip)
+        }
+        "folder" => finish_chip(chip_object(
+            "folder",
+            format!(
+                "{}/",
+                chip_basename(
+                    item.get("path")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("")
+                )
+            ),
+        )),
+        "doc" => finish_chip(chip_object(
+            "doc",
+            item.get("title")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+        )),
+        "terminal" => {
+            let id = item
+                .get("terminalId")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            finish_chip(chip_object(
+                "terminal",
+                format!("terminal:{}", id.chars().take(6).collect::<String>()),
+            ))
+        }
+        "browser" => finish_chip(chip_object("browser", "browser".to_string())),
+        "git-diff" => finish_chip(chip_object(
+            "git-diff",
+            if item.get("mode").and_then(serde_json::Value::as_str) == Some("branch") {
+                "Branch".to_string()
+            } else {
+                "working diff".to_string()
+            },
+        )),
+        "past-chat" => finish_chip(chip_object(
+            "past-chat",
+            item.get("title")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+        )),
+        "project-summary" => finish_chip(chip_object(
+            "project-summary",
+            "project summary".to_string(),
+        )),
+        "recent-changes" => {
+            finish_chip(chip_object("recent-changes", "recent changes".to_string()))
+        }
+        "rules" => finish_chip(chip_object("rules", "project rules".to_string())),
+        "search" => finish_chip(chip_object(
+            "search",
+            format!(
+                "search:{}",
+                item.get("query")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("")
+            ),
+        )),
+        "design-element" => {
+            let element = item.get("element")?;
+            let label = element
+                .get("label")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            let text = element
+                .get("text")
+                .and_then(serde_json::Value::as_str)
+                .filter(|value| !value.is_empty())
+                .map(|value| {
+                    if value.chars().count() > 24 {
+                        format!(" \"{}…\"", value.chars().take(23).collect::<String>())
+                    } else {
+                        format!(" \"{value}\"")
+                    }
+                })
+                .unwrap_or_default();
+            let detail = element
+                .get("source")
+                .and_then(|source| {
+                    Some(format!(
+                        "{}:{}",
+                        source.get("file").and_then(serde_json::Value::as_str)?,
+                        source.get("line").and_then(serde_json::Value::as_u64)?
+                    ))
+                })
+                .or_else(|| {
+                    element
+                        .get("domPath")
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_string)
+                });
+            let mut chip = chip_object("design-element", format!("{label}{text}"));
+            insert_if_some(&mut chip, "detail", detail.map(serde_json::Value::String));
+            insert_if_some(
+                &mut chip,
+                "color",
+                element
+                    .get("color")
+                    .and_then(serde_json::Value::as_str)
+                    .map(|value| serde_json::Value::String(value.to_string())),
+            );
+            finish_chip(chip)
+        }
+        "design-annotation" => {
+            let annotation = item.get("annotation")?;
+            let width = annotation
+                .get("rect")
+                .and_then(|rect| rect.get("width"))
+                .and_then(serde_json::Value::as_f64)
+                .unwrap_or(0.0)
+                .round() as u64;
+            let height = annotation
+                .get("rect")
+                .and_then(|rect| rect.get("height"))
+                .and_then(serde_json::Value::as_f64)
+                .unwrap_or(0.0)
+                .round() as u64;
+            let mut chip = chip_object(
+                "design-annotation",
+                annotation
+                    .get("label")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+            );
+            chip.insert(
+                "detail".to_string(),
+                serde_json::json!(format!("{width}×{height}")),
+            );
+            insert_if_some(
+                &mut chip,
+                "color",
+                annotation
+                    .get("color")
+                    .and_then(serde_json::Value::as_str)
+                    .map(|value| serde_json::Value::String(value.to_string())),
+            );
+            finish_chip(chip)
+        }
+        "excerpt" => {
+            let mut chip = chip_object(
+                "excerpt",
+                chip_basename(
+                    item.get("path")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or(""),
+                ),
+            );
+            insert_if_some(
+                &mut chip,
+                "detail",
+                item.get("locator")
+                    .and_then(serde_json::Value::as_str)
+                    .map(|value| serde_json::Value::String(value.to_string())),
+            );
+            finish_chip(chip)
+        }
+        _ => None,
+    }
+}
+
+/// Build display chips, dropping unknown/removed context kinds instead of holes.
+pub fn build_context_chips(items: &[serde_json::Value]) -> Vec<serde_json::Value> {
+    items.iter().filter_map(context_chip_for).collect()
+}
