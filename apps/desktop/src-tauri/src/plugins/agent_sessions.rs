@@ -13,7 +13,15 @@ pub const CAPABILITY_LIST_ARCHIVED: &str = "agent-sessions.list-archived";
 pub const CAPABILITY_PIN: &str = "agent-sessions.pin";
 pub const CAPABILITY_RENAME: &str = "agent-sessions.rename";
 pub const CAPABILITY_RESTORE: &str = "agent-sessions.restore";
-const CAPABILITIES: [&str; 5] = [CAPABILITY_LIST, CAPABILITY_LIST_ARCHIVED, CAPABILITY_PIN, CAPABILITY_RENAME, CAPABILITY_RESTORE];
+pub const CAPABILITY_ARCHIVE: &str = "agent-sessions.archive";
+const CAPABILITIES: [&str; 6] = [
+  CAPABILITY_LIST,
+  CAPABILITY_LIST_ARCHIVED,
+  CAPABILITY_PIN,
+  CAPABILITY_RENAME,
+  CAPABILITY_RESTORE,
+  CAPABILITY_ARCHIVE,
+];
 
 fn invalid(channel: &str) -> PluginError {
   PluginError::execution(format!("Invalid IPC payload for {channel}: expected object"))
@@ -490,7 +498,184 @@ fn rename(input: &Value) -> PluginResult<Value> {
   Ok(existing)
 }
 
-fn restore_tree_in(connection: &rusqlite::Connection, session_id: &str) -> PluginResult<()> {
+fn table_exists(connection: &rusqlite::Connection, table: &str) -> bool {
+  connection
+    .query_row(
+      "select count(*) from sqlite_master where type = 'table' and name = ?1",
+      [table],
+      |row| row.get::<_, i64>(0),
+    )
+    .unwrap_or(0)
+    > 0
+}
+
+fn add_project_memory_event(
+  connection: &rusqlite::Connection,
+  memory_id: &str,
+  from_status: Option<&str>,
+  to_status: &str,
+  reason: &str,
+  idempotency_key: Option<&str>,
+) -> Result<(), rusqlite::Error> {
+  connection.execute(
+    "insert or ignore into project_memory_events
+       (id, memory_id, from_status, to_status, actor, reason, idempotency_key, created_at)
+     values (?1, ?2, ?3, ?4, 'run', ?5, ?6, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+    rusqlite::params![
+      crate::plugins::uuid::random_uuid(),
+      memory_id,
+      from_status,
+      to_status,
+      reason,
+      idempotency_key,
+    ],
+  )?;
+  Ok(())
+}
+
+fn transition_project_memory(
+  connection: &rusqlite::Connection,
+  memory_id: &str,
+  to_status: &str,
+  reason: &str,
+  allowed_from: &[&str],
+) -> Result<(), rusqlite::Error> {
+  let status = connection
+    .query_row(
+      "select status from project_memory_records where id = ?1",
+      [memory_id],
+      |row| row.get::<_, String>(0),
+    )
+    .optional()?;
+  let Some(status) = status else { return Ok(()) };
+  if !allowed_from.contains(&status.as_str()) {
+    return Err(rusqlite::Error::SqliteFailure(
+      rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CONSTRAINT),
+      Some(format!("Illegal project memory transition: {status} → {to_status}")),
+    ));
+  }
+  connection.execute(
+    "update project_memory_records set status = ?2, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') where id = ?1",
+    rusqlite::params![memory_id, to_status],
+  )?;
+  add_project_memory_event(connection, memory_id, Some(&status), to_status, reason, None)
+}
+
+fn finalize_project_memory_run(
+  connection: &rusqlite::Connection,
+  session_id: &str,
+  run_id: &str,
+  outcome: &str,
+) -> Result<(), rusqlite::Error> {
+  if !table_exists(connection, "project_memory_records")
+    || !table_exists(connection, "project_memory_evidence")
+    || !table_exists(connection, "project_memory_events")
+  {
+    return Ok(());
+  }
+  let status = connection
+    .query_row(
+      "select status from agent_runs where id = ?1 and session_id = ?2",
+      rusqlite::params![run_id, session_id],
+      |row| row.get::<_, String>(0),
+    )
+    .optional()?;
+  if status.as_deref() != Some(outcome) {
+    return Ok(());
+  }
+  let mut statement = connection.prepare(
+    "select distinct r.id, r.category, r.status, r.supersedes_id from project_memory_records r
+     join project_memory_evidence e on e.memory_id = r.id
+     join agent_runs a on a.id = e.run_id and a.session_id = e.session_id
+     join agent_sessions s on s.id = a.session_id
+     where e.session_id = ?1 and e.run_id = ?2 and s.subagent_worktree_path is null
+       and r.status in ('candidate','needs_review')
+       and exists (
+         select 1 from project_memory_evidence local_e
+         where local_e.memory_id = r.id and local_e.kind != 'external_reference'
+       )",
+  )?;
+  let rows = statement
+    .query_map(rusqlite::params![session_id, run_id], |row| {
+      Ok((
+        row.get::<_, String>(0)?,
+        row.get::<_, String>(1)?,
+        row.get::<_, String>(2)?,
+        row.get::<_, Option<String>>(3)?,
+      ))
+    })?
+    .collect::<Result<Vec<_>, _>>()?;
+  connection.execute_batch("begin")?;
+  let result = (|| {
+    for (memory_id, category, status, supersedes_id) in rows {
+      if outcome == "completed" || category == "failed_attempt" {
+        if let Some(supersedes_id) = supersedes_id {
+          transition_project_memory(
+            connection,
+            &supersedes_id,
+            "superseded",
+            &format!("Superseded by {memory_id}"),
+            &["candidate", "active", "provisional", "needs_review"],
+          )?;
+        }
+        let now = connection.query_row(
+          "select strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+          [],
+          |row| row.get::<_, String>(0),
+        )?;
+        connection.execute(
+          "update project_memory_records
+           set status = 'active', verification = ?2,
+               updated_at = ?3,
+               last_verified_at = case when ?2 = 'agent_observed' then ?3 else null end
+           where id = ?1",
+          rusqlite::params![
+            memory_id,
+            if outcome == "completed" { "agent_observed" } else { "unverified" },
+            now,
+          ],
+        )?;
+        add_project_memory_event(
+          connection,
+          &memory_id,
+          Some(&status),
+          "active",
+          &format!("Run {outcome}"),
+          Some(&format!("finalize:{session_id}:{run_id}:{memory_id}")),
+        )?;
+      }
+    }
+    Ok::<(), rusqlite::Error>(())
+  })();
+  match result {
+    Ok(()) => connection.execute_batch("commit"),
+    Err(error) => {
+      let _ = connection.execute_batch("rollback");
+      Err(error)
+    },
+  }
+}
+
+fn finalize_terminal_project_memory_runs(connection: &rusqlite::Connection, session_id: &str) {
+  let Ok(mut statement) = connection.prepare(
+    "select id, status from agent_runs where session_id = ?1 order by started_at asc",
+  ) else {
+    return;
+  };
+  let Ok(rows) = statement.query_map([session_id], |row| {
+    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+  }) else {
+    return;
+  };
+  for row in rows {
+    let Ok((run_id, status)) = row else { continue };
+    if matches!(status.as_str(), "completed" | "failed" | "cancelled") {
+      let _ = finalize_project_memory_run(connection, session_id, &run_id, &status);
+    }
+  }
+}
+
+fn set_archived_tree_in(connection: &rusqlite::Connection, session_id: &str, archived: bool) -> PluginResult<()> {
   if column_exists(connection, "agent_sessions", "parent_session_id")?
     && column_exists(connection, "agent_sessions", "kind")?
   {
@@ -500,19 +685,27 @@ fn restore_tree_in(connection: &rusqlite::Connection, session_id: &str) -> Plugi
          where parent_session_id = ?1 and kind = 'chat'
          order by created_at asc, rowid asc",
       )
-      .map_err(|error| PluginError::execution(format!("could not restore agent session: {error}")))?;
+      .map_err(|error| PluginError::execution(format!("could not archive agent session: {error}")))?;
     let children = statement
       .query_map([session_id], |row| row.get::<_, String>(0))
-      .map_err(|error| PluginError::execution(format!("could not restore agent session: {error}")))?
+      .map_err(|error| PluginError::execution(format!("could not archive agent session: {error}")))?
       .collect::<Result<Vec<_>, _>>()
-      .map_err(|error| PluginError::execution(format!("could not restore agent session: {error}")))?;
+      .map_err(|error| PluginError::execution(format!("could not archive agent session: {error}")))?;
     for child in children {
-      restore_tree_in(connection, &child)?;
+      set_archived_tree_in(connection, &child, archived)?;
     }
   }
+  if archived {
+    finalize_terminal_project_memory_runs(connection, session_id);
+  }
   connection
-    .execute("update agent_sessions set archived_at = null where id = ?1", [session_id])
-    .map_err(|error| PluginError::execution(format!("could not restore agent session: {error}")))?;
+    .execute(
+      "update agent_sessions
+       set archived_at = case when ?2 then strftime('%Y-%m-%dT%H:%M:%fZ', 'now') else null end
+       where id = ?1",
+      rusqlite::params![session_id, archived],
+    )
+    .map_err(|error| PluginError::execution(format!("could not archive agent session: {error}")))?;
   Ok(())
 }
 
@@ -526,7 +719,21 @@ fn restore(input: &Value) -> PluginResult<Value> {
   add_column_if_missing(&connection, "agent_sessions", "parent_session_id", "text references agent_sessions(id) on delete cascade")?;
   add_column_if_missing(&connection, "agent_sessions", "kind", "text not null default 'chat' check (kind in ('chat','group_member'))")?;
   add_column_if_missing(&connection, "agent_sessions", "archived_at", "text")?;
-  restore_tree_in(&connection, session_id)?;
+  set_archived_tree_in(&connection, session_id, false)?;
+  Ok(Value::Null)
+}
+
+fn archive(input: &Value) -> PluginResult<Value> {
+  let session_id = input
+    .as_str()
+    .map(str::trim)
+    .filter(|value| !value.is_empty())
+    .ok_or_else(|| invalid("agent:archive"))?;
+  let connection = connect()?;
+  add_column_if_missing(&connection, "agent_sessions", "parent_session_id", "text references agent_sessions(id) on delete cascade")?;
+  add_column_if_missing(&connection, "agent_sessions", "kind", "text not null default 'chat' check (kind in ('chat','group_member'))")?;
+  add_column_if_missing(&connection, "agent_sessions", "archived_at", "text")?;
+  set_archived_tree_in(&connection, session_id, true)?;
   Ok(Value::Null)
 }
 
@@ -536,6 +743,7 @@ enum AgentSessionsCapabilityKind {
   Pin,
   Rename,
   Restore,
+  Archive,
 }
 
 struct AgentSessionsCapability {
@@ -551,6 +759,7 @@ impl CapabilityImplementation for AgentSessionsCapability {
         AgentSessionsCapabilityKind::Pin => pin(&context),
         AgentSessionsCapabilityKind::Rename => rename(&context),
         AgentSessionsCapabilityKind::Restore => restore(&context),
+        AgentSessionsCapabilityKind::Archive => archive(&context),
       }
     })
   }
@@ -602,7 +811,8 @@ impl ModusPlugin for AgentSessionsPlugin {
             CAPABILITY_LIST_ARCHIVED => AgentSessionsCapabilityKind::ListArchived,
             CAPABILITY_PIN => AgentSessionsCapabilityKind::Pin,
             CAPABILITY_RENAME => AgentSessionsCapabilityKind::Rename,
-            _ => AgentSessionsCapabilityKind::Restore,
+            CAPABILITY_RESTORE => AgentSessionsCapabilityKind::Restore,
+            _ => AgentSessionsCapabilityKind::Archive,
           },
         }),
       })
@@ -738,7 +948,7 @@ mod tests {
       ).unwrap();
     }
 
-    restore_tree_in(&connection, "parent").unwrap();
+    set_archived_tree_in(&connection, "parent", false).unwrap();
     let rows = connection
       .prepare("select id, archived_at from agent_sessions order by id")
       .unwrap()
@@ -755,6 +965,100 @@ mod tests {
         ("parent".to_string(), None),
       ],
     );
+  }
+
+
+  #[test]
+  fn archive_sets_tree_timestamp_and_finalizes_project_memory_runs() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    ensure_schema(&connection).unwrap();
+    connection.execute_batch(
+      "alter table agent_sessions add column parent_session_id text;
+       alter table agent_sessions add column archived_at text;
+       alter table agent_sessions add column kind text not null default 'chat';
+       alter table agent_sessions add column subagent_worktree_path text;
+       create table agent_runs (
+         id text primary key,
+         session_id text not null,
+         prompt text not null,
+         status text not null,
+         started_at text not null
+       );
+       create table project_memory_records (
+         id text primary key,
+         category text not null,
+         status text not null,
+         verification text not null,
+         updated_at text,
+         last_verified_at text,
+         supersedes_id text
+       );
+       create table project_memory_evidence (
+         id text primary key,
+         memory_id text not null,
+         kind text not null,
+         session_id text,
+         run_id text
+       );
+       create table project_memory_events (
+         id text primary key,
+         memory_id text not null,
+         from_status text,
+         to_status text not null,
+         actor text not null,
+         reason text not null,
+         idempotency_key text,
+         created_at text not null
+       );",
+    ).unwrap();
+    connection.execute("insert into workspaces (id, root_path, display_name, is_git_repository, last_opened_at, created_at) values ('w', '/repo', 'repo', 1, 'now', 'now')", []).unwrap();
+    for (id, parent) in [("parent", None), ("child", Some("parent"))] {
+      connection.execute(
+        "insert into agent_sessions (id, workspace_id, title, cwd, status, created_at, updated_at, parent_session_id, kind)
+         values (?1, 'w', ?1, '/repo', 'idle', 'created', 'updated', ?2, 'chat')",
+        rusqlite::params![id, parent],
+      ).unwrap();
+    }
+    connection.execute_batch(
+      "insert into agent_runs (id, session_id, prompt, status, started_at) values
+       ('r', 'parent', 'prompt', 'completed', 'started');
+       insert into project_memory_records (id, category, status, verification, updated_at, last_verified_at, supersedes_id) values
+       ('old', 'solution', 'active', 'agent_observed', 'before', 'before', null),
+       ('m', 'solution', 'candidate', 'unverified', 'before', null, 'old');
+       insert into project_memory_evidence (id, memory_id, kind, session_id, run_id) values
+       ('e', 'm', 'file', 'parent', 'r');",
+    ).unwrap();
+
+    set_archived_tree_in(&connection, "parent", true).unwrap();
+
+    let archived = connection
+      .prepare("select id, archived_at is not null from agent_sessions order by id")
+      .unwrap()
+      .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?)))
+      .unwrap()
+      .collect::<Result<Vec<_>, _>>()
+      .unwrap();
+    assert_eq!(archived, vec![("child".to_string(), true), ("parent".to_string(), true)]);
+    let memory = connection
+      .query_row(
+        "select status, verification, updated_at = last_verified_at from project_memory_records where id = 'm'",
+        [],
+        |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, bool>(2)?)),
+      )
+      .unwrap();
+    assert_eq!(memory, ("active".to_string(), "agent_observed".to_string(), true));
+    let old_status: String = connection
+      .query_row("select status from project_memory_records where id = 'old'", [], |row| row.get(0))
+      .unwrap();
+    assert_eq!(old_status, "superseded");
+    let event_count: i64 = connection
+      .query_row(
+        "select count(*) from project_memory_events where memory_id = 'm' and idempotency_key = 'finalize:parent:r:m'",
+        [],
+        |row| row.get(0),
+      )
+      .unwrap();
+    assert_eq!(event_count, 1);
   }
 
   #[test]

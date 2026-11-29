@@ -46,7 +46,7 @@ import {
   switchSessionBranch,
 } from "../agent/session-branch";
 import { createSessionBranchDeps } from "../agent/session-branch-deps";
-import { deleteAgentSessionTree, setAgentSessionArchivedTree } from "../agent/session-lifecycle";
+import { deleteAgentSessionTree } from "../agent/session-lifecycle";
 import { getReaSessionManager } from "../agent/tools/rea-tools";
 import {
   resolveAgentTurnModel,
@@ -429,12 +429,6 @@ export function registerAppIpc({
     const parsed = parseIpcInput(sessionMoveSchema, input, IPC_CHANNELS.agentMove);
     const window = getSenderWindow(event);
     return await getAgentRuntime().moveSession(window, parsed);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.agentArchive, async (event, sessionId: string) => {
-    assertTrustedSender(event);
-    const id = parseIpcInput(sessionIdSchema, sessionId, IPC_CHANNELS.agentArchive);
-    await setAgentSessionArchivedTree(id, true);
   });
 
   ipcMain.handle(IPC_CHANNELS.agentDelete, async (event, sessionId: string) => {

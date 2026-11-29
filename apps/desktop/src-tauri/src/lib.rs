@@ -7,6 +7,7 @@ use plugins::agent_runs::{AGENT_RUNS_PLUGIN_ID, AgentRunsPlugin, CAPABILITY_LIST
 use plugins::agent_sessions::{
   AGENT_SESSIONS_PLUGIN_ID, AgentSessionsPlugin,
   CAPABILITY_LIST as AGENT_SESSIONS_CAPABILITY_LIST,
+  CAPABILITY_ARCHIVE as AGENT_SESSIONS_CAPABILITY_ARCHIVE,
   CAPABILITY_LIST_ARCHIVED as AGENT_SESSIONS_CAPABILITY_LIST_ARCHIVED,
   CAPABILITY_PIN as AGENT_SESSIONS_CAPABILITY_PIN,
   CAPABILITY_RENAME as AGENT_SESSIONS_CAPABILITY_RENAME,
@@ -490,6 +491,11 @@ async fn modus_agent_sessions_rename(host: tauri::State<'_, PluginHost>, input: 
 #[tauri::command]
 async fn modus_agent_sessions_restore(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), AGENT_SESSIONS_CAPABILITY_RESTORE, input).await
+}
+
+#[tauri::command]
+async fn modus_agent_sessions_archive(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), AGENT_SESSIONS_CAPABILITY_ARCHIVE, input).await
 }
 
 #[tauri::command]
@@ -1088,6 +1094,7 @@ pub fn run() {
       modus_agent_sessions_pin,
       modus_agent_sessions_rename,
       modus_agent_sessions_restore,
+      modus_agent_sessions_archive,
       modus_agents_list,
       modus_agents_archive,
       modus_agents_open_chat,
