@@ -27,6 +27,8 @@ use plugins::git::{
   CAPABILITY_DIFF_STATS as GIT_CAPABILITY_DIFF_STATS,
   CAPABILITY_DIFF_READ as GIT_CAPABILITY_DIFF_READ,
   CAPABILITY_DIFF_STATUS as GIT_CAPABILITY_DIFF_STATUS,
+  CAPABILITY_DIFF_STAGE as GIT_CAPABILITY_DIFF_STAGE, CAPABILITY_DIFF_UNSTAGE as GIT_CAPABILITY_DIFF_UNSTAGE,
+  CAPABILITY_DIFF_DISCARD_UNSTAGED as GIT_CAPABILITY_DIFF_DISCARD_UNSTAGED,
   CAPABILITY_IS_REPOSITORY as GIT_CAPABILITY_IS_REPOSITORY, CAPABILITY_LOG as GIT_CAPABILITY_LOG,
   GIT_PLUGIN_ID, GitPlugin,
 };
@@ -275,6 +277,19 @@ async fn modus_git_diff_read(host: tauri::State<'_, PluginHost>, input: serde_js
 #[tauri::command]
 async fn modus_git_diff_status(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), GIT_CAPABILITY_DIFF_STATUS, input).await
+}
+
+#[tauri::command]
+async fn modus_git_diff_stage(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), GIT_CAPABILITY_DIFF_STAGE, input).await
+}
+#[tauri::command]
+async fn modus_git_diff_unstage(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), GIT_CAPABILITY_DIFF_UNSTAGE, input).await
+}
+#[tauri::command]
+async fn modus_git_diff_discard_unstaged(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), GIT_CAPABILITY_DIFF_DISCARD_UNSTAGED, input).await
 }
 
 #[tauri::command]
@@ -743,6 +758,9 @@ pub fn run() {
       modus_git_diff_stats,
       modus_git_diff_read,
       modus_git_diff_status,
+      modus_git_diff_stage,
+      modus_git_diff_unstage,
+      modus_git_diff_discard_unstaged,
       modus_preview_read,
       modus_files_list,
       modus_files_read,

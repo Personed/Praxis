@@ -16,8 +16,11 @@ pub const CAPABILITY_CHECKOUT: &str = "git.checkout";
 pub const CAPABILITY_DIFF_STATS: &str = "git.diff-stats";
 pub const CAPABILITY_DIFF_READ: &str = "git.diff-read";
 pub const CAPABILITY_DIFF_STATUS: &str = "git.diff-status";
+pub const CAPABILITY_DIFF_STAGE: &str = "git.diff-stage";
+pub const CAPABILITY_DIFF_UNSTAGE: &str = "git.diff-unstage";
+pub const CAPABILITY_DIFF_DISCARD_UNSTAGED: &str = "git.diff-discard-unstaged";
 
-const CAPABILITIES: [&str; 7] = [
+const CAPABILITIES: [&str; 10] = [
   CAPABILITY_IS_REPOSITORY,
   CAPABILITY_LOG,
   CAPABILITY_BRANCHES,
@@ -25,6 +28,9 @@ const CAPABILITIES: [&str; 7] = [
   CAPABILITY_DIFF_STATS,
   CAPABILITY_DIFF_READ,
   CAPABILITY_DIFF_STATUS,
+  CAPABILITY_DIFF_STAGE,
+  CAPABILITY_DIFF_UNSTAGE,
+  CAPABILITY_DIFF_DISCARD_UNSTAGED,
 ];
 const LOG_SEP: char = '\u{1f}';
 const MAX_GIT_OUTPUT_BYTES: usize = 20 * 1024 * 1024;
@@ -618,8 +624,8 @@ fn diff_read(input: &Value) -> PluginResult<Value> {
   Ok(serde_json::json!({"path": path.unwrap_or("."), "diff": output, "mode": mode}))
 }
 
-fn list_changes(cwd: &Path) -> Vec<Value> {
-  let output = run_git_safe(cwd, &["status", "--porcelain=v1", "-z"]);
+fn list_changes(cwd: &Path) -> PluginResult<Vec<Value>> {
+  let output = run_git(cwd, &["status", "--porcelain=v1", "-z"])?;
   let parts = output.split('\0').filter(|part| !part.is_empty()).collect::<Vec<_>>();
   let mut changes = Vec::new();
   let mut index = 0;
@@ -643,7 +649,7 @@ fn list_changes(cwd: &Path) -> Vec<Value> {
     changes.push(Value::Object(item));
     index += 1;
   }
-  changes
+  Ok(changes)
 }
 
 fn diff_status(input: &Value) -> PluginResult<Value> {
@@ -660,7 +666,7 @@ fn diff_status(input: &Value) -> PluginResult<Value> {
     behind = fields.next().and_then(|v| v.parse().ok()).unwrap_or(0);
     ahead = fields.next().and_then(|v| v.parse().ok()).unwrap_or(0);
   }
-  let changes = list_changes(root);
+  let changes = list_changes(root)?;
   let staged_count = changes.iter().filter(|c| c["staged"].as_bool().unwrap_or(false)).count();
   let unstaged_count = changes.iter().filter(|c| c["unstaged"].as_bool().unwrap_or(false) || c["untracked"].as_bool().unwrap_or(false)).count();
   let merge_in_progress = !run_git_safe(root, &["rev-parse", "--verify", "MERGE_HEAD"]).is_empty();
@@ -683,6 +689,104 @@ fn diff_status(input: &Value) -> PluginResult<Value> {
   Ok(Value::Object(result))
 }
 
+fn validate_diff_path_input(input: &Value, channel: &str) -> PluginResult<(String, String)> {
+  let Some(object) = input.as_object() else { return Err(invalid(channel)); };
+  let cwd = cwd_string(object.get("cwd"), channel)?.to_string();
+  let Some(path) = object.get("path").and_then(Value::as_str).map(str::trim).filter(|path| !path.is_empty()) else {
+    return Err(invalid(channel));
+  };
+  Ok((cwd, path.to_string()))
+}
+
+fn assert_safe_relative_path(path: &str) -> PluginResult<()> {
+  let trimmed = path.trim();
+  if trimmed.is_empty() {
+    return Err(PluginError::execution("File path is required."));
+  }
+  if Path::new(trimmed).is_absolute()
+    || trimmed == "."
+    || trimmed == ".."
+    || trimmed.contains("../")
+    || trimmed.contains("..\\")
+  {
+    return Err(PluginError::execution(format!("Refusing unsafe Git path: {path}")));
+  }
+  Ok(())
+}
+
+fn resolve_repo_git_dir(cwd: &Path) -> Option<(PathBuf, PathBuf)> {
+  let mut current = absolute_normalized(cwd);
+  let home = home_path().map(|path| absolute_normalized(&path));
+  loop {
+    if home.as_ref().is_some_and(|home| *home == current) { return None; }
+    if current.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.ends_with(".git")) && current.join("HEAD").is_file() {
+      return Some((current.clone(), current));
+    }
+    let dot_git = current.join(".git");
+    if dot_git.is_dir() && dot_git.join("HEAD").is_file() {
+      return Some((current, dot_git));
+    }
+    if dot_git.is_file()
+      && let Some(git_dir) = parse_git_file(&dot_git, &current)
+      && git_dir.join("HEAD").is_file()
+    {
+      return Some((current, git_dir));
+    }
+    if !current.pop() { return None; }
+  }
+}
+
+fn assert_writable(cwd: &Path) -> PluginResult<()> {
+  if let Some((_, git_dir)) = resolve_repo_git_dir(cwd)
+    && git_dir.join("index.lock").exists()
+  {
+    return Err(PluginError::execution("Another git operation is in progress (index.lock present). Wait for it to finish and retry."));
+  }
+  Ok(())
+}
+
+fn has_head(cwd: &Path) -> bool {
+  !run_git_safe(cwd, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_empty()
+}
+
+fn diff_file_action(input: &Value, action: &str) -> PluginResult<Value> {
+  let channel = match action {
+    "stage" => "diff:stage",
+    "unstage" => "diff:unstage",
+    _ => "diff:discard-unstaged",
+  };
+  let (cwd, path) = validate_diff_path_input(input, channel)?;
+  assert_safe_relative_path(&path)?;
+  let root = Path::new(&cwd);
+  assert_writable(root)?;
+  match action {
+    "stage" => {
+      run_git(root, &["add", "-A", "--", &path])?;
+    }
+    "unstage" => {
+      if has_head(root) {
+        run_git(root, &["restore", "--staged", "--", &path])?;
+      } else {
+        run_git(root, &["rm", "--cached", "--quiet", "--", &path])?;
+      }
+    }
+    _ => {
+      let change = list_changes(root)?.into_iter().find(|change| change["path"].as_str() == Some(path.as_str()));
+      let Some(change) = change else {
+        return Err(PluginError::execution(format!("No local change found for {path}.")));
+      };
+      if change["untracked"].as_bool().unwrap_or(false) {
+        return Err(PluginError::execution("Discarding untracked files is disabled. Delete the file manually after review."));
+      }
+      if !change["unstaged"].as_bool().unwrap_or(false) {
+        return Err(PluginError::execution(format!("No unstaged change found for {path}.")));
+      }
+      run_git(root, &["restore", "--worktree", "--", &path])?;
+    }
+  }
+  Ok(Value::Null)
+}
+
 #[derive(Clone, Copy)]
 enum GitCapabilityKind {
   IsRepository,
@@ -692,6 +796,9 @@ enum GitCapabilityKind {
   DiffStats,
   DiffRead,
   DiffStatus,
+  DiffStage,
+  DiffUnstage,
+  DiffDiscardUnstaged,
 }
 
 struct GitCapability {
@@ -709,6 +816,9 @@ impl CapabilityImplementation for GitCapability {
         GitCapabilityKind::DiffStats => diff_stats(&context),
         GitCapabilityKind::DiffRead => diff_read(&context),
         GitCapabilityKind::DiffStatus => diff_status(&context),
+        GitCapabilityKind::DiffStage => diff_file_action(&context, "stage"),
+        GitCapabilityKind::DiffUnstage => diff_file_action(&context, "unstage"),
+        GitCapabilityKind::DiffDiscardUnstaged => diff_file_action(&context, "discard"),
       }
     })
   }
@@ -760,6 +870,9 @@ impl ModusPlugin for GitPlugin {
           CAPABILITY_DIFF_STATS => GitCapabilityKind::DiffStats,
           CAPABILITY_DIFF_READ => GitCapabilityKind::DiffRead,
           CAPABILITY_DIFF_STATUS => GitCapabilityKind::DiffStatus,
+          CAPABILITY_DIFF_STAGE => GitCapabilityKind::DiffStage,
+          CAPABILITY_DIFF_UNSTAGE => GitCapabilityKind::DiffUnstage,
+          CAPABILITY_DIFF_DISCARD_UNSTAGED => GitCapabilityKind::DiffDiscardUnstaged,
           _ => unreachable!("unmapped git capability"),
         };
         PluginCapabilityProvider {
@@ -956,6 +1069,26 @@ mod tests {
   }
 
   #[test]
+  fn stages_unstages_and_discards_tracked_changes() {
+    let root = temp_root("file-actions");
+    git(&root, &["init", "-b", "main"]);
+    git(&root, &["config", "user.name", "Modus Test"]);
+    git(&root, &["config", "user.email", "modus@example.com"]);
+    std::fs::write(root.join("tracked.txt"), "one\n").unwrap();
+    git(&root, &["add", "tracked.txt"]);
+    git(&root, &["commit", "-m", "initial"]);
+    std::fs::write(root.join("tracked.txt"), "two\n").unwrap();
+    let input = serde_json::json!({"cwd": root.to_string_lossy(), "path": "tracked.txt"});
+    assert_eq!(diff_file_action(&input, "stage").unwrap(), Value::Null);
+    assert!(diff_file_action(&input, "discard").is_err());
+    assert_eq!(diff_file_action(&input, "unstage").unwrap(), Value::Null);
+    assert_eq!(diff_file_action(&input, "discard").unwrap(), Value::Null);
+    assert_eq!(std::fs::read_to_string(root.join("tracked.txt")).unwrap(), "one\n");
+    assert!(diff_file_action(&serde_json::json!({"cwd": root.to_string_lossy(), "path": "../x"}), "stage").is_err());
+    let _ = std::fs::remove_dir_all(root);
+  }
+
+  #[test]
   fn validates_git_log_input() {
     assert!(commit_log(&serde_json::json!({"cwd": "/tmp", "limit": 0})).is_err());
     assert!(commit_log(&serde_json::json!({"cwd": "/tmp", "limit": 1.5})).is_err());
@@ -965,6 +1098,6 @@ mod tests {
 
   #[test]
   fn manifest() {
-    assert_eq!(GitPlugin::manifest_definition().provides.len(), 7);
+    assert_eq!(GitPlugin::manifest_definition().provides.len(), 10);
   }
 }

@@ -486,11 +486,6 @@ export const browserDesignModeSchema = z.object({
     .optional(),
 });
 
-export const diffPathSchema = z.object({
-  cwd: nonEmptyString,
-  path: nonEmptyString,
-});
-
 export const diffTargetSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("unstaged") }),
   z.object({ type: z.literal("staged") }),
