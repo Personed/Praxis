@@ -167,6 +167,7 @@ export function createWsTransport(): ModusTransport | null {
     "checkpoint:list": "modus_checkpoints_list",
     "review:list": "modus_reviews_list",
     "agent:list-runs": "modus_agent_runs_list",
+    "agent:list-archived": "modus_agent_sessions_list_archived",
     "workspace:list": "modus_workspace_list",
     "workspace:ensure-chats": "modus_workspace_ensure_chats",
     "workspace:pin": "modus_workspace_pin",

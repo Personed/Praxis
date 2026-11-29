@@ -19,7 +19,6 @@ import {
 import {
   getAgentSession,
   listAgentSessions,
-  listArchivedAgentSessions,
   setAgentSessionPinned,
   updateAgentSessionTitle,
   updateAgentSessionWorktree,
@@ -348,12 +347,6 @@ export function registerAppIpc({
     return listAgentSessions(
       parsed?.includeSessionId ? { includeSessionId: parsed.includeSessionId } : {},
     );
-  });
-
-  ipcMain.handle(IPC_CHANNELS.agentListArchived, (event, workspaceId: string) => {
-    assertTrustedSender(event);
-    const id = parseIpcInput(sessionIdSchema, workspaceId, IPC_CHANNELS.agentListArchived);
-    return listArchivedAgentSessions(id);
   });
 
   ipcMain.handle(IPC_CHANNELS.agentListEventPage, (event, input) => {
