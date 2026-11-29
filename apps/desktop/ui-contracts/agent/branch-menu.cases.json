@@ -1,0 +1,142 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "branch menu groups local remote and worktrees",
+      "operation": "groups",
+      "input": {
+        "locals": [
+          {
+            "name": "main",
+            "current": true
+          },
+          {
+            "name": "feature",
+            "worktreePath": "/tmp/wt"
+          },
+          {
+            "name": "busy"
+          }
+        ],
+        "remotes": [
+          {
+            "name": "origin/main"
+          },
+          {
+            "name": "origin/dev"
+          }
+        ],
+        "current": "main",
+        "busy": "busy"
+      },
+      "expected": [
+        {
+          "label": "Local",
+          "items": [
+            {
+              "value": "local:main",
+              "label": "main",
+              "current": true
+            },
+            {
+              "value": "local:feature",
+              "label": "feature",
+              "meta": "worktree"
+            },
+            {
+              "value": "local:busy",
+              "label": "busy\u2026"
+            }
+          ]
+        },
+        {
+          "label": "Remote",
+          "items": [
+            {
+              "value": "remote:origin/main",
+              "label": "origin/main",
+              "meta": "remote"
+            },
+            {
+              "value": "remote:origin/dev",
+              "label": "origin/dev",
+              "meta": "remote"
+            }
+          ]
+        },
+        {
+          "label": "Worktrees",
+          "items": [
+            {
+              "value": "worktree:feature",
+              "label": "feature",
+              "meta": "linked"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "branch menu placeholder without branches",
+      "operation": "groups",
+      "input": {
+        "locals": [],
+        "remotes": [],
+        "current": null,
+        "busy": null
+      },
+      "expected": [
+        {
+          "label": "Local",
+          "items": [
+            {
+              "value": "local:none",
+              "label": "No local branches",
+              "disabled": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "local branch name",
+      "operation": "name",
+      "input": {
+        "value": "local:feature"
+      },
+      "expected": "feature"
+    },
+    {
+      "name": "remote branch name",
+      "operation": "name",
+      "input": {
+        "value": "remote:origin/main"
+      },
+      "expected": "origin/main"
+    },
+    {
+      "name": "placeholder has no branch",
+      "operation": "name",
+      "input": {
+        "value": "local:none"
+      },
+      "expected": null
+    },
+    {
+      "name": "unprefixed value remains name",
+      "operation": "name",
+      "input": {
+        "value": "feature"
+      },
+      "expected": "feature"
+    },
+    {
+      "name": "empty value missing",
+      "operation": "name",
+      "input": {
+        "value": "local:"
+      },
+      "expected": null
+    }
+  ]
+}
