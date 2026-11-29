@@ -1,17 +1,8 @@
 [
   {
     "id": "planner",
-    "capabilityIds": [
-      "plan"
-    ],
-    "supportedTaskKinds": [
-      "code",
-      "docs",
-      "design",
-      "review",
-      "research",
-      "question"
-    ],
+    "capabilityIds": ["plan"],
+    "supportedTaskKinds": ["code", "docs", "design", "review", "research", "question"],
     "name": "Planner",
     "role": "Lead",
     "description": "Breaks the request into tasks, assigns them and follows up.",
@@ -22,13 +13,8 @@
   },
   {
     "id": "builder",
-    "capabilityIds": [
-      "implement",
-      "verify"
-    ],
-    "supportedTaskKinds": [
-      "code"
-    ],
+    "capabilityIds": ["implement", "verify"],
+    "supportedTaskKinds": ["code"],
     "name": "Builder",
     "role": "Builder",
     "description": "Implements in a worktree, with tests, in small safe steps.",
@@ -38,13 +24,8 @@
   },
   {
     "id": "reviewer",
-    "capabilityIds": [
-      "review"
-    ],
-    "supportedTaskKinds": [
-      "code",
-      "review"
-    ],
+    "capabilityIds": ["review"],
+    "supportedTaskKinds": ["code", "review"],
     "name": "Reviewer",
     "role": "Reviewer",
     "description": "Reviews diffs and commits for correctness, edge cases, tests and security.",
@@ -54,14 +35,8 @@
   },
   {
     "id": "explorer",
-    "capabilityIds": [
-      "research"
-    ],
-    "supportedTaskKinds": [
-      "code",
-      "research",
-      "question"
-    ],
+    "capabilityIds": ["research"],
+    "supportedTaskKinds": ["code", "research", "question"],
     "name": "Explorer",
     "role": "Explorer",
     "description": "Maps the codebase and finds where things live, without editing.",
@@ -71,15 +46,8 @@
   },
   {
     "id": "librarian",
-    "capabilityIds": [
-      "research",
-      "docs"
-    ],
-    "supportedTaskKinds": [
-      "docs",
-      "research",
-      "question"
-    ],
+    "capabilityIds": ["research", "docs"],
+    "supportedTaskKinds": ["docs", "research", "question"],
     "name": "Librarian",
     "role": "Librarian",
     "description": "Researches docs and external sources, with citations.",
@@ -89,18 +57,8 @@
   },
   {
     "id": "oracle",
-    "capabilityIds": [
-      "plan",
-      "review",
-      "research"
-    ],
-    "supportedTaskKinds": [
-      "code",
-      "design",
-      "review",
-      "research",
-      "question"
-    ],
+    "capabilityIds": ["plan", "review", "research"],
+    "supportedTaskKinds": ["code", "design", "review", "research", "question"],
     "name": "Oracle",
     "role": "Advisor",
     "description": "Advises on architecture and hard debugging, without editing.",
@@ -110,13 +68,8 @@
   },
   {
     "id": "designer",
-    "capabilityIds": [
-      "implement",
-      "review"
-    ],
-    "supportedTaskKinds": [
-      "design"
-    ],
+    "capabilityIds": ["implement", "review"],
+    "supportedTaskKinds": ["design"],
     "name": "Designer",
     "role": "Designer",
     "description": "Owns UI/UX: states, accessibility and interface copy.",
