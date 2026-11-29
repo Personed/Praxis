@@ -98,6 +98,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/agent/Timeline.tsx`: render-key disambiguation, turn segmentation, consecutive work-activity grouping, run work folding, and blank-block visibility filtering. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/timeline-turns.cases.json` alongside the TypeScript renderer.
 
+- `lib/modelPickerModels.tsx`: Modus-model hiding, selectable model filtering, provider grouping/sorting, and unavailable saved-model preservation. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/model-picker.cases.json` alongside the TypeScript renderer.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

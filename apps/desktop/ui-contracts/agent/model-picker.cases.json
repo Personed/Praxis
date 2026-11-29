@@ -1,0 +1,188 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "groups by provider and preserves input order inside each group",
+      "operation": "groups",
+      "input": {
+        "models": [
+          { "id": "openai/gpt-5", "name": "GPT-5", "provider": "openai", "providerName": "OpenAI" },
+          {
+            "id": "anthropic/claude",
+            "name": "Claude",
+            "provider": "anthropic",
+            "providerName": "Anthropic"
+          },
+          {
+            "id": "openai/gpt-4.1",
+            "name": "GPT-4.1",
+            "provider": "openai",
+            "providerName": "OpenAI"
+          }
+        ],
+        "savedModelId": "openai/gpt-5"
+      },
+      "expected": {
+        "loose": [],
+        "groups": [
+          {
+            "providerId": "anthropic",
+            "label": "Anthropic",
+            "models": [
+              {
+                "id": "anthropic/claude",
+                "name": "Claude",
+                "provider": "anthropic",
+                "providerName": "Anthropic"
+              }
+            ]
+          },
+          {
+            "providerId": "openai",
+            "label": "OpenAI",
+            "models": [
+              {
+                "id": "openai/gpt-5",
+                "name": "GPT-5",
+                "provider": "openai",
+                "providerName": "OpenAI"
+              },
+              {
+                "id": "openai/gpt-4.1",
+                "name": "GPT-4.1",
+                "provider": "openai",
+                "providerName": "OpenAI"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "uses id prefix and provider id when names are absent",
+      "operation": "groups",
+      "input": {
+        "models": [
+          { "id": "zeta/model-b", "name": "B" },
+          { "id": "alpha/model-a", "name": "A", "provider": "", "providerName": "" }
+        ],
+        "savedModelId": null
+      },
+      "expected": {
+        "loose": [],
+        "groups": [
+          {
+            "providerId": "alpha",
+            "label": "alpha",
+            "models": [{ "id": "alpha/model-a", "name": "A", "provider": "", "providerName": "" }]
+          },
+          {
+            "providerId": "zeta",
+            "label": "zeta",
+            "models": [{ "id": "zeta/model-b", "name": "B" }]
+          }
+        ]
+      }
+    },
+    {
+      "name": "hides modus models by provider or legacy id prefix",
+      "operation": "groups",
+      "input": {
+        "models": [
+          {
+            "id": "deepseek/deepseek-flash",
+            "name": "Router",
+            "provider": "modus",
+            "providerName": "Modus"
+          },
+          { "id": "modus/openai/gpt-5", "name": "Legacy" },
+          { "id": "openai/gpt-5", "name": "GPT-5", "provider": "openai", "providerName": "OpenAI" }
+        ],
+        "savedModelId": null
+      },
+      "expected": {
+        "loose": [],
+        "groups": [
+          {
+            "providerId": "openai",
+            "label": "OpenAI",
+            "models": [
+              {
+                "id": "openai/gpt-5",
+                "name": "GPT-5",
+                "provider": "openai",
+                "providerName": "OpenAI"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "preserves unavailable saved model with known display name",
+      "operation": "groups",
+      "input": {
+        "models": [
+          { "id": "openai/gpt-5", "name": "GPT-5", "provider": "openai", "providerName": "OpenAI" },
+          { "id": "modus/openai/gpt-4", "name": "Old Router", "provider": "modus" }
+        ],
+        "savedModelId": "modus/openai/gpt-4"
+      },
+      "expected": {
+        "loose": [{ "id": "modus/openai/gpt-4", "label": "Old Router (unavailable)" }],
+        "groups": [
+          {
+            "providerId": "openai",
+            "label": "OpenAI",
+            "models": [
+              {
+                "id": "openai/gpt-5",
+                "name": "GPT-5",
+                "provider": "openai",
+                "providerName": "OpenAI"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "preserves unknown saved model by raw id",
+      "operation": "groups",
+      "input": {
+        "models": [],
+        "savedModelId": "vendor/missing"
+      },
+      "expected": {
+        "loose": [{ "id": "vendor/missing", "label": "vendor/missing (unavailable)" }],
+        "groups": []
+      }
+    },
+    {
+      "name": "sort ties by provider id",
+      "operation": "groups",
+      "input": {
+        "models": [
+          { "id": "z/one", "name": "One", "provider": "z", "providerName": "Same" },
+          { "id": "a/one", "name": "One", "provider": "a", "providerName": "Same" }
+        ],
+        "savedModelId": null
+      },
+      "expected": {
+        "loose": [],
+        "groups": [
+          {
+            "providerId": "a",
+            "label": "Same",
+            "models": [{ "id": "a/one", "name": "One", "provider": "a", "providerName": "Same" }]
+          },
+          {
+            "providerId": "z",
+            "label": "Same",
+            "models": [{ "id": "z/one", "name": "One", "provider": "z", "providerName": "Same" }]
+          }
+        ]
+      }
+    }
+  ]
+}
