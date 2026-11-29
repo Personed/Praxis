@@ -39,6 +39,13 @@ Two parallel tracks avoid overlapping edits:
 6. **Port composer and settings later.** They are large, state-heavy, and depend on many primitives; porting them early would block the migration on the hardest surfaces.
 7. **Remove the React renderer only after parity.** The React app remains the compatibility implementation until Dioxus plugins pass contract, accessibility, localization, theme, screenshot, and performance checks.
 
+
+## Rust UI kit scaffold
+
+`crates/modus-ui-kit` is the first Rust-native renderer crate. It uses the stable Dioxus 0.7 series and starts with leaf primitives whose React contracts are already small and controlled: `Surface`, `PanelHeader`, and static `EmptyStateContent`. The crate deliberately does not own clipboard access, tooltips, motion runtime, IPC, or host state; those are plugin/runtime concerns and must remain outside reusable visual primitives.
+
+The initial integration boundary is intentionally additive: no React surface is replaced and no `src-tauri` shell capability is claimed yet. SSR regression tests in the crate pin the semantic HTML/classes/data attributes before a UI contribution plugin mounts these components. Shell integration should be serialized with the backend track because `src-tauri/src/lib.rs` and existing service plugins are backend-owned hot paths.
+
 ## Added UI primitives
 
 Two external React components were added under `apps/desktop/src/renderer/src/components/ui/`:
