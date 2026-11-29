@@ -9250,3 +9250,119 @@ pub fn approval_should_prompt(mode: &str, action: &str, dangerous: bool) -> bool
 pub fn is_approval_mode(value: &str) -> bool {
     matches!(value, "request-approval" | "auto" | "full-access")
 }
+
+fn main_text_en(key: &str) -> String {
+    match key {
+        "main.menu.about" => "About {app}".to_string(),
+        "main.menu.services" => "Services".to_string(),
+        "main.menu.hide" => "Hide {app}".to_string(),
+        "main.menu.hideOthers" => "Hide Others".to_string(),
+        "main.menu.unhide" => "Show All".to_string(),
+        "main.menu.quit" => "Quit {app}".to_string(),
+        "main.menu.file" => "File".to_string(),
+        "main.menu.close" => "Close Window".to_string(),
+        "main.menu.edit" => "Edit".to_string(),
+        "main.menu.undo" => "Undo".to_string(),
+        "main.menu.redo" => "Redo".to_string(),
+        "main.menu.cut" => "Cut".to_string(),
+        "main.menu.copy" => "Copy".to_string(),
+        "main.menu.paste" => "Paste".to_string(),
+        "main.menu.pasteAndMatchStyle" => "Paste and Match Style".to_string(),
+        "main.menu.delete" => "Delete".to_string(),
+        "main.menu.selectAll" => "Select All".to_string(),
+        "main.menu.view" => "View".to_string(),
+        "main.menu.reload" => "Reload".to_string(),
+        "main.menu.forceReload" => "Force Reload".to_string(),
+        "main.menu.toggleDevTools" => "Toggle Developer Tools".to_string(),
+        "main.menu.resetZoom" => "Actual Size".to_string(),
+        "main.menu.zoomIn" => "Zoom In".to_string(),
+        "main.menu.zoomOut" => "Zoom Out".to_string(),
+        "main.menu.toggleFullScreen" => "Toggle Full Screen".to_string(),
+        "main.menu.window" => "Window".to_string(),
+        "main.menu.minimize" => "Minimize".to_string(),
+        "main.menu.zoom" => "Zoom".to_string(),
+        "main.menu.front" => "Bring All to Front".to_string(),
+        "main.menu.help" => "Help".to_string(),
+        "main.dialog.openWorkspaceTitle" => "Open Modus Workspace".to_string(),
+        "main.dialog.pngImage" => "PNG Image".to_string(),
+        "main.notification.defaultTitle" => "Modus agent".to_string(),
+        "main.notification.finished" => "Agent finished its task.".to_string(),
+        "main.notification.failed" => "Agent run failed: {message}".to_string(),
+        "main.notification.permission" => "Agent needs permission: {reason}".to_string(),
+        "main.notification.question" => "The agent is waiting for your answer.".to_string(),
+        "main.about.modelAttribution" => "Tool search model: RERANK-03 weights, modified from IBM Granite Embedding (ibm-granite/granite-embedding-97m-multilingual-r2, Copyright IBM), Apache License 2.0. Downloaded on demand with its LICENSE and NOTICE.".to_string(),
+        _ => key.to_string(),
+    }
+}
+
+fn main_text_pt(key: &str) -> String {
+    match key {
+        "main.menu.about" => "Sobre o {app}".to_string(),
+        "main.menu.services" => "Serviços".to_string(),
+        "main.menu.hide" => "Ocultar {app}".to_string(),
+        "main.menu.hideOthers" => "Ocultar Outros".to_string(),
+        "main.menu.unhide" => "Mostrar Tudo".to_string(),
+        "main.menu.quit" => "Encerrar {app}".to_string(),
+        "main.menu.file" => "Arquivo".to_string(),
+        "main.menu.close" => "Fechar Janela".to_string(),
+        "main.menu.edit" => "Editar".to_string(),
+        "main.menu.undo" => "Desfazer".to_string(),
+        "main.menu.redo" => "Refazer".to_string(),
+        "main.menu.cut" => "Recortar".to_string(),
+        "main.menu.copy" => "Copiar".to_string(),
+        "main.menu.paste" => "Colar".to_string(),
+        "main.menu.pasteAndMatchStyle" => "Colar e Manter Estilo".to_string(),
+        "main.menu.delete" => "Apagar".to_string(),
+        "main.menu.selectAll" => "Selecionar Tudo".to_string(),
+        "main.menu.view" => "Visualizar".to_string(),
+        "main.menu.reload" => "Recarregar".to_string(),
+        "main.menu.forceReload" => "Forçar Recarregamento".to_string(),
+        "main.menu.toggleDevTools" => "Ferramentas do Desenvolvedor".to_string(),
+        "main.menu.resetZoom" => "Tamanho Real".to_string(),
+        "main.menu.zoomIn" => "Aumentar Zoom".to_string(),
+        "main.menu.zoomOut" => "Diminuir Zoom".to_string(),
+        "main.menu.toggleFullScreen" => "Tela Cheia".to_string(),
+        "main.menu.window" => "Janela".to_string(),
+        "main.menu.minimize" => "Minimizar".to_string(),
+        "main.menu.zoom" => "Zoom".to_string(),
+        "main.menu.front" => "Trazer Tudo para a Frente".to_string(),
+        "main.menu.help" => "Ajuda".to_string(),
+        "main.dialog.openWorkspaceTitle" => "Abrir workspace do Modus".to_string(),
+        "main.dialog.pngImage" => "Imagem PNG".to_string(),
+        "main.notification.defaultTitle" => "Agente do Modus".to_string(),
+        "main.notification.finished" => "O agente terminou a tarefa.".to_string(),
+        "main.notification.failed" => "A execução do agente falhou: {message}".to_string(),
+        "main.notification.permission" => "O agente precisa de permissão: {reason}".to_string(),
+        "main.notification.question" => "O agente está aguardando sua resposta.".to_string(),
+        "main.about.modelAttribution" => "Modelo de busca de ferramentas: pesos RERANK-03, modificados a partir do IBM Granite Embedding (ibm-granite/granite-embedding-97m-multilingual-r2, Copyright IBM), Licença Apache 2.0. Baixado sob demanda com seus arquivos LICENSE e NOTICE.".to_string(),
+        _ => String::new(),
+    }
+}
+
+pub fn main_text(key: &str, locale: Option<&str>, vars: Option<&serde_json::Value>) -> String {
+    let localized = if resolve_group_room_locale(locale) == "pt" {
+        main_text_pt(key)
+    } else {
+        String::new()
+    };
+    let template = if localized.is_empty() {
+        main_text_en(key)
+    } else {
+        localized
+    };
+    fill_catalog_text(&template, vars)
+}
+
+pub fn modus_text(key: &str, locale: Option<&str>, vars: Option<&serde_json::Value>) -> String {
+    let template = match (key, resolve_group_room_locale(locale)) {
+        ("modus.modelNotFound", "pt") => {
+            "Este modelo não está mais disponível. Escolha outro provedor.".to_string()
+        }
+        ("modus.modelNotFound", "zh") => "此模型已不可用。请选择其他提供商。".to_string(),
+        ("modus.modelNotFound", _) => {
+            "This model is no longer available. Choose another provider.".to_string()
+        }
+        _ => key.to_string(),
+    };
+    fill_catalog_text(&template, vars)
+}

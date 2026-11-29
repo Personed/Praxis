@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "main english interpolation",
+      "operation": "main",
+      "input": {
+        "key": "main.menu.about",
+        "locale": "en-US",
+        "vars": {
+          "app": "Modus"
+        }
+      },
+      "expected": "About Modus"
+    },
+    {
+      "name": "main portuguese interpolation",
+      "operation": "main",
+      "input": {
+        "key": "main.notification.failed",
+        "locale": "pt-BR",
+        "vars": {
+          "message": "erro"
+        }
+      },
+      "expected": "A execução do agente falhou: erro"
+    },
+    {
+      "name": "main zh falls back english",
+      "operation": "main",
+      "input": {
+        "key": "main.menu.file",
+        "locale": "zh-CN"
+      },
+      "expected": "File"
+    },
+    {
+      "name": "main unknown key is key",
+      "operation": "main",
+      "input": {
+        "key": "missing.key",
+        "locale": "en"
+      },
+      "expected": "missing.key"
+    },
+    {
+      "name": "modus english",
+      "operation": "modus",
+      "input": {
+        "key": "modus.modelNotFound",
+        "locale": "en"
+      },
+      "expected": "This model is no longer available. Choose another provider."
+    },
+    {
+      "name": "modus portuguese",
+      "operation": "modus",
+      "input": {
+        "key": "modus.modelNotFound",
+        "locale": "pt-PT"
+      },
+      "expected": "Este modelo não está mais disponível. Escolha outro provedor."
+    },
+    {
+      "name": "modus chinese",
+      "operation": "modus",
+      "input": {
+        "key": "modus.modelNotFound",
+        "locale": "zh-CN"
+      },
+      "expected": "此模型已不可用。请选择其他提供商。"
+    }
+  ]
+}

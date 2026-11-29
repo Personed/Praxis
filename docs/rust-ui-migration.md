@@ -177,6 +177,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `shared/approval.ts`: approval-mode metadata ordering, high/medium action risk, prompt decisions across approval modes, and approval-mode validation. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/approval-model.cases.json` alongside the TypeScript shared module; permission IPC and enforcement remain host/backend concerns.
 
+- `shared/main-text.ts` and `shared/modus-text.ts`: native menu/dialog/notification catalog lookup, pt/zh locale selection with English fallback, placeholder filling, and legacy Modus model-unavailable copy. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/shared-text.cases.json` alongside the TypeScript shared modules; native menu construction and notification delivery remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
