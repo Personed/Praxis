@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "bash output stays unframed and keeps fallback command",
+      "operation": "parse",
+      "input": {
+        "name": "bash",
+        "args": { "command": "printf hello" },
+        "output": "hello\nworld\n"
+      },
+      "expected": { "command": "printf hello", "body": "hello\nworld", "truncated": false }
+    },
+    {
+      "name": "bash strips truncation marker",
+      "operation": "parse",
+      "input": {
+        "name": "bash",
+        "args": { "command": "yes x" },
+        "output": "start\n[earlier output truncated]\nend"
+      },
+      "expected": { "command": "yes x", "body": "start\nend", "truncated": true }
+    },
+    {
+      "name": "terminal run strips command and status framing",
+      "operation": "parse",
+      "input": {
+        "name": "terminal_run",
+        "args": { "command": "npm test" },
+        "output": "$ npm test\n[terminal abc — running; cursor=12]\n\nfirst line\nsecond line\n"
+      },
+      "expected": {
+        "command": "npm test",
+        "status": "running",
+        "body": "first line\nsecond line",
+        "truncated": false
+      }
+    },
+    {
+      "name": "terminal read strips dotted status framing",
+      "operation": "parse",
+      "input": {
+        "name": "terminal_read",
+        "args": { "terminal_id": "abc" },
+        "output": "[terminal abc · exited 0 · pid 123 · cursor=99]\n\noutput body"
+      },
+      "expected": {
+        "command": "terminal abc",
+        "status": "exited 0",
+        "body": "output body",
+        "truncated": false
+      }
+    },
+    {
+      "name": "no new output becomes an empty body",
+      "operation": "parse",
+      "input": {
+        "name": "terminal_read",
+        "args": { "terminal_id": "abc" },
+        "output": "[terminal abc · running · cursor=5]\n\n(no new output)"
+      },
+      "expected": { "command": "terminal abc", "status": "running", "body": "", "truncated": false }
+    },
+    {
+      "name": "missing terminal id omits command",
+      "operation": "parse",
+      "input": {
+        "name": "terminal_read",
+        "args": {},
+        "output": "[terminal abc · running · cursor=5]\n\nbody"
+      },
+      "expected": { "status": "running", "body": "body", "truncated": false }
+    },
+    {
+      "name": "run output command header overrides blank fallback",
+      "operation": "parse",
+      "input": {
+        "name": "terminal_run",
+        "args": { "command": "  " },
+        "output": "$ echo hi\n[terminal abc — exited 0; cursor=7]\n\nhi"
+      },
+      "expected": { "command": "echo hi", "status": "exited 0", "body": "hi", "truncated": false }
+    }
+  ]
+}
