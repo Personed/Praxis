@@ -197,6 +197,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `shared/group-work-state.ts` integration validators: persisted integration preview/record shape validation, SHA/fingerprint bounds, safe-relative changed/conflict path rejection, commit/file-count ceilings, safe-integer versions, status unions, and optional field acceptance. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/group-integration.cases.json` alongside the TypeScript shared module; integration preview generation, Git apply, and database persistence remain host/backend concerns.
 
+- `renderer/lib/agentErrors.ts`: agents IPC error presentation, including known-code localized copy, catalog-missing code fallback, unknown wire-code passthrough, and Electron invocation-prefix stripping. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/agent-errors.cases.json` alongside the TypeScript renderer; IPC construction and error throwing remain host/backend concerns.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

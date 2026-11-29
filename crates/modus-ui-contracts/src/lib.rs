@@ -7,6 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
+mod agent_errors;
 mod agent_roles;
 mod automation_schedule;
 mod group_integration;
@@ -15,6 +16,7 @@ mod shell_state;
 mod text_catalogs;
 mod tool_catalog;
 
+pub use agent_errors::describe_agent_error;
 pub use agent_roles::{
     agent_generation_defaults, agent_roles, agent_templates, allocate_unique_group_avatar_shapes,
     capabilities_for_role, derived_role_id, describe_capabilities, effective_capabilities,

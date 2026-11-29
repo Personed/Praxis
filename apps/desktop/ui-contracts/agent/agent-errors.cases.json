@@ -1,0 +1,68 @@
+{
+  "cases": [
+    {
+      "name": "known english",
+      "input": {
+        "value": "[group-error:group-not-found] missing",
+        "locale": null
+      },
+      "expected": "This group no longer exists."
+    },
+    {
+      "name": "known portuguese",
+      "input": {
+        "value": "[group-error:group-not-found] missing",
+        "locale": "pt"
+      },
+      "expected": "Este grupo não existe mais."
+    },
+    {
+      "name": "known chinese",
+      "input": {
+        "value": "[group-error:group-not-found] missing",
+        "locale": "zh"
+      },
+      "expected": "此群组已不存在。"
+    },
+    {
+      "name": "known fallback code",
+      "input": {
+        "value": "[group-error:session-read-only] blocked",
+        "locale": null
+      },
+      "expected": "session-read-only"
+    },
+    {
+      "name": "unknown wire code",
+      "input": {
+        "value": "[group-error:not-real] raw detail",
+        "locale": null
+      },
+      "expected": "raw detail"
+    },
+    {
+      "name": "no code electron prefix",
+      "input": {
+        "value": "Error invoking remote method 'agents:x': Error: plain failure",
+        "locale": null
+      },
+      "expected": "plain failure"
+    },
+    {
+      "name": "plain text",
+      "input": {
+        "value": "plain failure",
+        "locale": null
+      },
+      "expected": "plain failure"
+    },
+    {
+      "name": "empty",
+      "input": {
+        "value": "",
+        "locale": null
+      },
+      "expected": ""
+    }
+  ]
+}

@@ -54,6 +54,15 @@ fn catalog_text(table: &Value, key: &str, vars: Option<&Value>) -> String {
     fill_catalog_text(template, vars)
 }
 
+pub(crate) fn group_text_key_exists(key: &str) -> bool {
+    catalog(
+        &GROUP_TEXT_EN,
+        include_str!("catalogs/group_room_text_en.json"),
+    )
+    .get(key)
+    .is_some()
+}
+
 pub fn group_text(key: &str, locale: Option<&str>, vars: Option<&Value>) -> String {
     catalog_text(group_catalog(locale), key, vars)
 }
