@@ -70,6 +70,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/agent/searchResultPath.ts`: workspace-safe grep/find result target resolution, POSIX/Windows/UNC normalization, case-comparison rules, and inside/outside classification. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/search-result-path.cases.json` alongside the TypeScript renderer.
 
+- `features/agent/workspaceFileLinks.ts`: workspace file href recognition, file/Windows path normalization with line-citation stripping, and Modus sentinel href serialization/parsing including URI component and query semantics. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/workspace-file-links.cases.json` alongside the TypeScript renderer.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

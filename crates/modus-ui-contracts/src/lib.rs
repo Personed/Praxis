@@ -1589,3 +1589,145 @@ pub fn resolve_search_result_target(
         "path": path,
     })
 }
+/// App-owned https sentinel for workspace file links.
+pub const MODUS_FILE_HREF_PREFIX: &str = "https://modus.workspace/file";
+
+fn href_has_drive_prefix(href: &str, leading_slash: bool) -> bool {
+    let bytes = href.as_bytes();
+    let offset = usize::from(leading_slash);
+    bytes.len() >= offset + 3
+        && (!leading_slash || bytes[0] == b'/')
+        && bytes[offset].is_ascii_alphabetic()
+        && bytes[offset + 1] == b':'
+        && (bytes[offset + 2] == b'/' || bytes[offset + 2] == b'\\')
+}
+
+/// Whether a Markdown href uses a workspace filesystem path grammar.
+pub fn is_workspace_file_href(href: &str) -> bool {
+    href.starts_with("file:")
+        || href_has_drive_prefix(href, false)
+        || href_has_drive_prefix(href, true)
+}
+
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn percent_decode_utf8(input: &str, plus_as_space: bool) -> Option<String> {
+    let bytes = input.as_bytes();
+    let mut output = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            if index + 2 >= bytes.len() {
+                return None;
+            }
+            let high = hex_value(bytes[index + 1])?;
+            let low = hex_value(bytes[index + 2])?;
+            output.push((high << 4) | low);
+            index += 3;
+        } else if plus_as_space && bytes[index] == b'+' {
+            output.push(b' ');
+            index += 1;
+        } else {
+            output.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(output).ok()
+}
+
+fn encode_uri_component(input: &str) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut output = String::new();
+    for &byte in input.as_bytes() {
+        let keep = byte.is_ascii_alphanumeric()
+            || matches!(
+                byte,
+                b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')'
+            );
+        if keep {
+            output.push(char::from(byte));
+        } else {
+            output.push('%');
+            output.push(char::from(HEX[(byte >> 4) as usize]));
+            output.push(char::from(HEX[(byte & 0x0f) as usize]));
+        }
+    }
+    output
+}
+
+fn strip_line_citation(path: &str) -> String {
+    let bytes = path.as_bytes();
+    let Some(colon) = path.rfind(':') else {
+        return path.to_string();
+    };
+    let suffix = &path[colon + 1..];
+    let valid = if let Some((start, end)) = suffix.split_once('-') {
+        !start.is_empty()
+            && !end.is_empty()
+            && start.bytes().all(|byte| byte.is_ascii_digit())
+            && end.bytes().all(|byte| byte.is_ascii_digit())
+    } else {
+        !suffix.is_empty() && suffix.bytes().all(|byte| byte.is_ascii_digit())
+    };
+    if valid && colon + 1 < bytes.len() {
+        path[..colon].to_string()
+    } else {
+        path.to_string()
+    }
+}
+
+/// Normalize a model workspace link target to a filesystem path, dropping line citations.
+pub fn workspace_path_from_href(href: &str) -> Option<String> {
+    if !is_workspace_file_href(href) {
+        return None;
+    }
+    let mut path = href.to_string();
+    if path.starts_with("file:") {
+        if path.len() >= 7 && path[..7].eq_ignore_ascii_case("file://") {
+            path = path[7..].to_string();
+        }
+        path = percent_decode_utf8(&path, false).unwrap_or_default();
+        if path.starts_with('/') {
+            path = path[1..].to_string();
+        }
+    } else if path.starts_with('/') && href_has_drive_prefix(&path, true) {
+        path = path[1..].to_string();
+    }
+    Some(strip_line_citation(&path))
+}
+
+/// Serialize a filesystem path as the app-owned https sentinel.
+pub fn to_modus_file_href(path: &str) -> String {
+    format!(
+        "{MODUS_FILE_HREF_PREFIX}?path={}",
+        encode_uri_component(path)
+    )
+}
+
+fn query_param_decode(input: &str) -> Option<String> {
+    percent_decode_utf8(input, true)
+}
+
+/// Parse the `path` query parameter from an app-owned sentinel href.
+pub fn parse_modus_file_href(href: Option<&str>) -> Option<String> {
+    let href = href?;
+    if !href.starts_with(MODUS_FILE_HREF_PREFIX) {
+        return None;
+    }
+    let without_fragment = href.split('#').next().unwrap_or(href);
+    let query = without_fragment.split('?').nth(1)?;
+    for pair in query.split('&') {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        if query_param_decode(key).as_deref() == Some("path") {
+            return query_param_decode(value);
+        }
+    }
+    None
+}
