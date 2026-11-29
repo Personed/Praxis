@@ -190,6 +190,7 @@ export function createWsTransport(): ModusTransport | null {
     "diff:stats": "modus_git_diff_stats",
     "diff:stats-since": "modus_git_diff_stats",
     "diff:session-stats": "modus_git_diff_session_stats",
+    "agent:run-workspace-revision": "modus_git_run_workspace_revision",
     "preview:read": "modus_preview_read",
     "files:list": "modus_files_list",
     "files:read": "modus_files_read",

@@ -38,3 +38,4 @@ modus-plugin-core = { path = "../../../crates/modus-plugin-core" }
 os_info = "3.15.0"
 window-vibrancy = "0.8.1"
 rusqlite = { version = "0.32", features = ["bundled"] }
+sha2 = "0.10"

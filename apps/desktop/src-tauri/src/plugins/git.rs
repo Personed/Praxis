@@ -7,6 +7,8 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::io::Read;
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+use sha2::{Digest, Sha256};
 use std::sync::{Arc, OnceLock};
 
 pub const GIT_PLUGIN_ID: &str = "@modus/git";
@@ -17,6 +19,7 @@ pub const CAPABILITY_BRANCHES: &str = "git.branches";
 pub const CAPABILITY_CHECKOUT: &str = "git.checkout";
 pub const CAPABILITY_DIFF_STATS: &str = "git.diff-stats";
 pub const CAPABILITY_DIFF_SESSION_STATS: &str = "git.diff-session-stats";
+pub const CAPABILITY_RUN_WORKSPACE_REVISION: &str = "git.run-workspace-revision";
 pub const CAPABILITY_DIFF_READ: &str = "git.diff-read";
 pub const CAPABILITY_DIFF_STATUS: &str = "git.diff-status";
 pub const CAPABILITY_DIFF_STAGE: &str = "git.diff-stage";
@@ -24,7 +27,7 @@ pub const CAPABILITY_DIFF_UNSTAGE: &str = "git.diff-unstage";
 pub const CAPABILITY_DIFF_DISCARD_UNSTAGED: &str = "git.diff-discard-unstaged";
 pub const CAPABILITY_DIFF_COMMIT_OR_PUSH: &str = "git.diff-commit-or-push";
 
-const CAPABILITIES: [&str; 13] = [
+const CAPABILITIES: [&str; 14] = [
   CAPABILITY_IS_REPOSITORY,
   CAPABILITY_INIT,
   CAPABILITY_LOG,
@@ -32,6 +35,7 @@ const CAPABILITIES: [&str; 13] = [
   CAPABILITY_CHECKOUT,
   CAPABILITY_DIFF_STATS,
   CAPABILITY_DIFF_SESSION_STATS,
+  CAPABILITY_RUN_WORKSPACE_REVISION,
   CAPABILITY_DIFF_READ,
   CAPABILITY_DIFF_STATUS,
   CAPABILITY_DIFF_STAGE,
@@ -689,6 +693,205 @@ fn session_base_checkpoint_in(
     .map_err(|error| PluginError::execution(format!("could not read checkpoint base: {error}")))
 }
 
+
+fn run_git_bytes(cwd: &Path, args: &[String]) -> Result<Vec<u8>, ()> {
+  let mut child = git_command(cwd, args)
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped())
+    .spawn()
+    .map_err(|_| ())?;
+  let stdout = child.stdout.take().map(read_capped);
+  let stderr = child.stderr.take().map(read_capped);
+  let start = Instant::now();
+  let status = loop {
+    match child.try_wait() {
+      Ok(Some(status)) => break status,
+      Ok(None) if start.elapsed() < Duration::from_secs(5) => std::thread::sleep(Duration::from_millis(10)),
+      Ok(None) => {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(());
+      }
+      Err(_) => return Err(()),
+    }
+  };
+  let (stdout, stdout_overflow) = stdout.map(|handle| handle.join().unwrap_or_default()).unwrap_or_default();
+  let (_stderr, stderr_overflow) = stderr.map(|handle| handle.join().unwrap_or_default()).unwrap_or_default();
+  if stdout_overflow || stderr_overflow || !status.success() {
+    return Err(());
+  }
+  Ok(stdout)
+}
+
+fn nul_path_list(bytes: &[u8]) -> Option<Vec<String>> {
+  let text = String::from_utf8_lossy(bytes);
+  let paths = text
+    .split('\0')
+    .filter(|path| !path.is_empty())
+    .map(ToOwned::to_owned)
+    .collect::<Vec<_>>();
+  if paths.iter().any(|path| path.contains('\u{fffd}')) {
+    return None;
+  }
+  Some(paths)
+}
+
+fn path_text(path: &Path) -> String {
+  path.to_string_lossy().to_string()
+}
+
+fn same_path_text(left: &str, right: &str) -> bool {
+  if cfg!(windows) {
+    left.to_lowercase() == right.to_lowercase()
+  } else {
+    left == right
+  }
+}
+
+fn contained_path(root: &Path, target: &Path) -> bool {
+  let root_text = path_text(root);
+  let target_text = path_text(target);
+  let prefix = format!("{}{}", root_text, std::path::MAIN_SEPARATOR);
+  if cfg!(windows) {
+    target_text.to_lowercase().starts_with(&prefix.to_lowercase())
+  } else {
+    target_text.starts_with(&prefix)
+  }
+}
+
+fn workspace_source_revision(cwd: &str, base_commit: &str) -> Option<String> {
+  let cwd_path = Path::new(cwd);
+  let top_level = String::from_utf8_lossy(&run_git_bytes(cwd_path, &["rev-parse".into(), "--show-toplevel".into()]).ok()?)
+    .trim()
+    .to_string();
+  if top_level.is_empty() {
+    return None;
+  }
+  let root = std::fs::canonicalize(top_level).ok()?;
+  let real_cwd = std::fs::canonicalize(cwd_path).ok()?;
+  if !contained_path(&root, &real_cwd) && root != real_cwd {
+    return None;
+  }
+  let resolved_base = String::from_utf8_lossy(&run_git_bytes(&root, &["rev-parse".into(), "--verify".into(), format!("{base_commit}^{{commit}}")]).ok()?)
+    .trim()
+    .to_string();
+  if resolved_base.len() < 40 || resolved_base.len() > 64 || !resolved_base.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+    return None;
+  }
+  let tracked = nul_path_list(&run_git_bytes(&root, &["diff".into(), "--name-only".into(), "--no-renames".into(), "-z".into(), resolved_base.clone(), "--".into()]).ok()?)?;
+  let untracked = nul_path_list(&run_git_bytes(&root, &["ls-files".into(), "--others".into(), "--exclude-standard".into(), "-z".into()]).ok()?)?;
+  let mut paths = tracked.into_iter().chain(untracked).collect::<Vec<_>>();
+  paths.sort_by(|left, right| left.as_bytes().cmp(right.as_bytes()));
+  paths.dedup();
+  if paths.len() > 10_000 {
+    return None;
+  }
+
+  let mut hash = Sha256::new();
+  hash.update(b"modus-workspace-source-v1\0");
+  hash.update(path_text(&root).as_bytes());
+  hash.update(b"\0");
+  hash.update(resolved_base.as_bytes());
+  let mut total_bytes = 0_usize;
+  for path in paths {
+    if path.is_empty()
+      || path.contains('\u{fffd}')
+      || path.contains('\0')
+      || Path::new(&path).is_absolute()
+      || path.split(['\\', '/']).any(|part| part == "..")
+    {
+      return None;
+    }
+    let absolute_path = root.join(&path);
+    if !contained_path(&root, &absolute_path) {
+      return None;
+    }
+    hash.update(b"\0path\0");
+    hash.update(path.as_bytes());
+    hash.update(b"\0");
+    let metadata = match std::fs::symlink_metadata(&absolute_path) {
+      Ok(metadata) => metadata,
+      Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+        hash.update(b"deleted\0");
+        continue;
+      }
+      Err(_) => return None,
+    };
+    if !metadata.is_file() || metadata.len() > 8 * 1024 * 1024 {
+      return None;
+    }
+    let real_path = std::fs::canonicalize(&absolute_path).ok()?;
+    if !same_path_text(&path_text(&real_path), &path_text(&absolute_path)) {
+      return None;
+    }
+    let content = std::fs::read(&absolute_path).ok()?;
+    if content.len() > 8 * 1024 * 1024 || total_bytes + content.len() > 64 * 1024 * 1024 {
+      return None;
+    }
+    total_bytes += content.len();
+    #[cfg(unix)]
+    let executable_mode = {
+      use std::os::unix::fs::PermissionsExt;
+      metadata.permissions().mode() & 0o111
+    };
+    #[cfg(not(unix))]
+    let executable_mode = 0;
+    hash.update(executable_mode.to_string().as_bytes());
+    hash.update(b"\0");
+    hash.update(content.len().to_string().as_bytes());
+    hash.update(b"\0");
+    hash.update(content);
+  }
+  Some(format!("{:x}", hash.finalize()))
+}
+
+fn valid_snapshot_id(value: Option<&Value>) -> Option<&str> {
+  let text = value?.as_str()?;
+  if text.is_empty() || text.encode_utf16().count() > 128 || text.chars().all(char::is_whitespace) {
+    return None;
+  }
+  Some(text)
+}
+
+fn run_workspace_revision(input: &Value) -> PluginResult<Value> {
+  let channel = "agent:run-workspace-revision";
+  let Some(object) = input.as_object() else {
+    return Err(invalid(channel));
+  };
+  if object.keys().any(|key| key != "sessionId" && key != "runId") {
+    return Err(invalid(channel));
+  }
+  let Some(session_id) = valid_snapshot_id(object.get("sessionId")) else {
+    return Err(invalid(channel));
+  };
+  let Some(run_id) = valid_snapshot_id(object.get("runId")) else {
+    return Err(invalid(channel));
+  };
+  let connection = crate::plugins::sqlite::connect()?;
+  ensure_agent_checkpoint_schema(&connection)?;
+  let row = connection
+    .query_row(
+      "select c.cwd, s.cwd as current_cwd, c.commit_hash
+       from agent_checkpoints c
+       join agent_sessions s on s.id = c.session_id
+       where c.session_id = ?1 and c.run_id = ?2 and c.kind = 'auto'
+       order by c.rowid asc limit 1",
+      rusqlite::params![session_id, run_id],
+      |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?)),
+    )
+    .optional()
+    .map_err(|error| PluginError::execution(format!("could not read run workspace revision: {error}")))?;
+  let Some((cwd, current_cwd, commit_hash)) = row else {
+    return Ok(Value::Null);
+  };
+  let resolved_cwd = std::fs::canonicalize(&cwd).map(|path| path_text(&path)).unwrap_or(cwd);
+  let resolved_current = std::fs::canonicalize(&current_cwd).map(|path| path_text(&path)).unwrap_or(current_cwd);
+  if !same_path_text(&resolved_cwd, &resolved_current) {
+    return Ok(Value::Null);
+  }
+  Ok(workspace_source_revision(&resolved_cwd, &commit_hash).map(Value::String).unwrap_or(Value::Null))
+}
+
 fn diff_session_stats(input: &Value) -> PluginResult<Value> {
   let Some(session_id) = input
     .as_str()
@@ -1066,6 +1269,7 @@ enum GitCapabilityKind {
   Checkout,
   DiffStats,
   DiffSessionStats,
+  RunWorkspaceRevision,
   DiffRead,
   DiffStatus,
   DiffStage,
@@ -1089,6 +1293,7 @@ impl CapabilityImplementation for GitCapability {
         GitCapabilityKind::Checkout => checkout(&context),
         GitCapabilityKind::DiffStats => diff_stats(&context),
         GitCapabilityKind::DiffSessionStats => diff_session_stats(&context),
+        GitCapabilityKind::RunWorkspaceRevision => run_workspace_revision(&context),
         GitCapabilityKind::DiffRead => diff_read(&context),
         GitCapabilityKind::DiffStatus => diff_status(&context),
         GitCapabilityKind::DiffStage => diff_file_action(&context, "stage"),
@@ -1146,6 +1351,7 @@ impl ModusPlugin for GitPlugin {
           CAPABILITY_CHECKOUT => GitCapabilityKind::Checkout,
           CAPABILITY_DIFF_STATS => GitCapabilityKind::DiffStats,
           CAPABILITY_DIFF_SESSION_STATS => GitCapabilityKind::DiffSessionStats,
+          CAPABILITY_RUN_WORKSPACE_REVISION => GitCapabilityKind::RunWorkspaceRevision,
           CAPABILITY_DIFF_READ => GitCapabilityKind::DiffRead,
           CAPABILITY_DIFF_STATUS => GitCapabilityKind::DiffStatus,
           CAPABILITY_DIFF_STAGE => GitCapabilityKind::DiffStage,
@@ -1468,6 +1674,6 @@ mod tests {
 
   #[test]
   fn manifest() {
-    assert_eq!(GitPlugin::manifest_definition().provides.len(), 13);
+    assert_eq!(GitPlugin::manifest_definition().provides.len(), 14);
   }
 }

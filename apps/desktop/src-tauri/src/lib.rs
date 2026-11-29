@@ -51,6 +51,7 @@ use plugins::git::{
   CAPABILITY_BRANCHES as GIT_CAPABILITY_BRANCHES, CAPABILITY_CHECKOUT as GIT_CAPABILITY_CHECKOUT,
   CAPABILITY_DIFF_STATS as GIT_CAPABILITY_DIFF_STATS,
   CAPABILITY_DIFF_SESSION_STATS as GIT_CAPABILITY_DIFF_SESSION_STATS,
+  CAPABILITY_RUN_WORKSPACE_REVISION as GIT_CAPABILITY_RUN_WORKSPACE_REVISION,
   CAPABILITY_DIFF_READ as GIT_CAPABILITY_DIFF_READ,
   CAPABILITY_DIFF_STATUS as GIT_CAPABILITY_DIFF_STATUS,
   CAPABILITY_DIFF_STAGE as GIT_CAPABILITY_DIFF_STAGE, CAPABILITY_DIFF_UNSTAGE as GIT_CAPABILITY_DIFF_UNSTAGE,
@@ -320,6 +321,11 @@ async fn modus_git_diff_stats(host: tauri::State<'_, PluginHost>, input: serde_j
 #[tauri::command]
 async fn modus_git_diff_session_stats(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), GIT_CAPABILITY_DIFF_SESSION_STATS, input).await
+}
+
+#[tauri::command]
+async fn modus_git_run_workspace_revision(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), GIT_CAPABILITY_RUN_WORKSPACE_REVISION, input).await
 }
 
 #[tauri::command]
@@ -951,6 +957,7 @@ pub fn run() {
       modus_git_checkout,
       modus_git_diff_stats,
       modus_git_diff_session_stats,
+      modus_git_run_workspace_revision,
       modus_git_diff_read,
       modus_git_diff_status,
       modus_git_diff_stage,

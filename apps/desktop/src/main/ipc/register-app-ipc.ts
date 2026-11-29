@@ -11,11 +11,7 @@ import type {
   DiffTarget,
   ReaIntegrationStatus,
 } from "../../shared/contracts";
-import {
-  getRunWorkspaceRevision,
-  listAgentEventPage,
-  recordAgentEvent,
-} from "../agent/agent-event-store";
+import { listAgentEventPage, recordAgentEvent } from "../agent/agent-event-store";
 import { getAgentSession, updateAgentSessionWorktree } from "../agent/agent-store";
 import { getLastTurnComparison, restoreCheckpoint } from "../agent/checkpoint-service";
 import { getHarnessInsights } from "../agent/harness/harness-insights-service";
@@ -167,7 +163,6 @@ import {
   agentPromptSchema,
   agentQueueRemoveSchema,
   agentRollbackSchema,
-  agentRunWorkspaceRevisionSchema,
   agentSetBranchSchema,
   agentSetModelSchema,
   browserBoundsSchema,
@@ -340,16 +335,6 @@ export function registerAppIpc({
       IPC_CHANNELS.agentListEventPage,
     );
     return listAgentEventPage(sessionId, options);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.agentRunWorkspaceRevision, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(
-      agentRunWorkspaceRevisionSchema,
-      input,
-      IPC_CHANNELS.agentRunWorkspaceRevision,
-    );
-    return getRunWorkspaceRevision(parsed.sessionId, parsed.runId);
   });
 
   ipcMain.handle(IPC_CHANNELS.agentEnsure, async (event, sessionId: string) => {

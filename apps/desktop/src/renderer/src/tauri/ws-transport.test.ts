@@ -349,6 +349,13 @@ describe("createWsTransport Tauri-owned channels", () => {
     });
     await createWsTransport()?.invoke("diff:session-stats", "session");
     expect(invoke).toHaveBeenCalledWith("modus_git_diff_session_stats", { input: "session" });
+    await createWsTransport()?.invoke("agent:run-workspace-revision", {
+      sessionId: "session",
+      runId: "run",
+    });
+    expect(invoke).toHaveBeenCalledWith("modus_git_run_workspace_revision", {
+      input: { sessionId: "session", runId: "run" },
+    });
   });
 
   it("routes preview reads to Tauri and decodes binary responses", async () => {
