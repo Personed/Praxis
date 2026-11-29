@@ -195,7 +195,6 @@ import {
 } from "../permissions/permission-store";
 import { onManagedProcessChange } from "../process/managed-process-bus";
 import { killManagedProcess, listManagedProcesses } from "../process/managed-process-facade";
-import { getWorkspaceAgents, listRuleFiles, saveWorkspaceAgents } from "../rules/rules-service";
 import { createSkill, ensureSkillsDir, getSkill, listSkills } from "../skills/skills-service";
 import {
   createTerminal,
@@ -289,7 +288,6 @@ import {
   reaRetrySchema,
   reaSetEnabledSchema,
   reviewStartSchema,
-  rulesSaveAgentsSchema,
   sessionIdSchema,
   sessionMoveSchema,
   sessionPinSchema,
@@ -1419,24 +1417,6 @@ export function registerAppIpc({
     assertTrustedSender(event);
     parseIpcInput(reaRetrySchema, input, IPC_CHANNELS.reaRetry);
     return reaIntegrationStatusSchema.parse(rea.retry());
-  });
-
-  // Detected project rule files (AGENTS.md / CLAUDE.md / .cursorrules /
-  // .cursor/rules/*.mdc) with their apply mode, for the Settings panel.
-  ipcMain.handle(IPC_CHANNELS.rulesList, (event, cwd: string) => {
-    assertTrustedSender(event);
-    return listRuleFiles(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.rulesList));
-  });
-
-  ipcMain.handle(IPC_CHANNELS.rulesGetAgents, (event, cwd: string) => {
-    assertTrustedSender(event);
-    return getWorkspaceAgents(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.rulesGetAgents));
-  });
-
-  ipcMain.handle(IPC_CHANNELS.rulesSaveAgents, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(rulesSaveAgentsSchema, input, IPC_CHANNELS.rulesSaveAgents);
-    return saveWorkspaceAgents(parsed.cwd, parsed.content);
   });
 
   ipcMain.handle(IPC_CHANNELS.skillsList, (event, cwd: string) => {
