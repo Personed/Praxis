@@ -539,3 +539,97 @@ pub fn VortexMark(class: Option<String>) -> Element {
         }
     }
 }
+
+/// Presence states for compact agent activity markers.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AgentPresenceState {
+    Idle,
+    Queued,
+    Working,
+    Waiting,
+    Archived,
+}
+
+impl AgentPresenceState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Queued => "queued",
+            Self::Working => "working",
+            Self::Waiting => "waiting",
+            Self::Archived => "archived",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Idle => "Idle",
+            Self::Queued => "Queued",
+            Self::Working => "Working",
+            Self::Waiting => "Waiting for you",
+            Self::Archived => "Archived",
+        }
+    }
+
+    fn class(self) -> &'static str {
+        match self {
+            Self::Idle => "bg-fg-faint",
+            Self::Queued => "bg-focus-ring-soft",
+            Self::Working => "bg-success animate-pulse",
+            Self::Waiting => "bg-amber-400 animate-pulse",
+            Self::Archived => "bg-fg-faint/60",
+        }
+    }
+}
+
+/// Compact presence marker matching `AgentPresenceDot`.
+///
+/// Activity states use opacity-only pulsing, which is also valid under reduced
+/// motion; live animation delivery remains a host CSS concern.
+#[component]
+pub fn AgentPresenceDot(state: AgentPresenceState, class: Option<String>) -> Element {
+    let class_name = joined_class([
+        "size-2 shrink-0 rounded-full",
+        state.class(),
+        class.as_deref().unwrap_or(""),
+    ]);
+    rsx! {
+        span {
+            aria_hidden: "true",
+            class: class_name,
+            "data-presence": state.as_str(),
+            title: state.label(),
+        }
+    }
+}
+
+/// Initial SSR state of the animated `ThinkingStates` label swapper.
+///
+/// React owns queued label transitions after hydration. This Rust primitive
+/// preserves the stable DOM geometry, shimmer/swap CSS variables, accessible
+/// hiding, and longest-label sizer contract for the currently shown label.
+#[component]
+pub fn ThinkingStates(
+    label: String,
+    class: Option<String>,
+    reduced_motion: Option<bool>,
+) -> Element {
+    let swap_ms = if reduced_motion.unwrap_or(false) {
+        120
+    } else {
+        160
+    };
+    let class_name = joined_class(["t-think", class.as_deref().unwrap_or("")]);
+    let style = format!(
+        "--think-swap:{swap_ms}ms;--think-distance:8px;--think-blur:2px;--think-shimmer:2s"
+    );
+    rsx! {
+        span {
+            aria_hidden: "true",
+            class: class_name,
+            style: style,
+            span { class: "t-think-sizer", "{label}" }
+            span { class: "t-think-text", "data-text": label.clone(), "{label}" }
+        }
+    }
+}
