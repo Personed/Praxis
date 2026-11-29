@@ -2,11 +2,20 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("motion/react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("motion/react")>();
   return { ...actual, useReducedMotion: () => true };
+});
+// Happy DOM's WAAPI differs from browsers; Motion falls back to its JS animator.
+const nativeAnimation = vi.hoisted(() => {
+  const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, "animate");
+  Reflect.deleteProperty(Element.prototype, "animate");
+  return descriptor;
+});
+afterAll(() => {
+  if (nativeAnimation) Object.defineProperty(Element.prototype, "animate", nativeAnimation);
 });
 
 import type { ContextItem, ModelInfo, SkillSelection } from "../../../../shared/contracts";
