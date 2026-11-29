@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "top-level messages split durable transcript from streaming activity",
+      "operation": "split",
+      "input": {
+        "blocks": [
+          { "type": "message", "id": "user", "role": "user", "streaming": false },
+          { "type": "message", "id": "assistant-live", "role": "assistant", "streaming": true },
+          { "type": "message", "id": "assistant-done", "role": "assistant", "streaming": false }
+        ]
+      },
+      "expected": {
+        "transcriptBlocks": [
+          { "type": "message", "id": "user", "role": "user", "streaming": false },
+          { "type": "message", "id": "assistant-done", "role": "assistant", "streaming": false }
+        ],
+        "activityBlocks": [
+          { "type": "message", "id": "assistant-live", "role": "assistant", "streaming": true }
+        ]
+      }
+    },
+    {
+      "name": "successful visual tool is duplicated as transcript visual and summary-only activity",
+      "operation": "split",
+      "input": {
+        "blocks": [{ "type": "tool", "id": "visual-ok", "name": "visual_write", "isError": false }]
+      },
+      "expected": {
+        "transcriptBlocks": [
+          { "type": "tool", "id": "visual-ok", "name": "visual_write", "isError": false }
+        ],
+        "activityBlocks": [
+          {
+            "type": "tool",
+            "id": "visual-ok",
+            "name": "visual_write",
+            "isError": false,
+            "summaryOnly": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "failed visual tool stays out of transcript but remains summary-only",
+      "operation": "split",
+      "input": {
+        "blocks": [
+          { "type": "tool", "id": "visual-error", "name": "visual_write", "isError": true }
+        ]
+      },
+      "expected": {
+        "transcriptBlocks": [],
+        "activityBlocks": [
+          {
+            "type": "tool",
+            "id": "visual-error",
+            "name": "visual_write",
+            "isError": true,
+            "summaryOnly": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "ordinary tool remains unchanged in activity",
+      "operation": "split",
+      "input": {
+        "blocks": [{ "type": "tool", "id": "read-1", "name": "read", "isError": false }]
+      },
+      "expected": {
+        "transcriptBlocks": [],
+        "activityBlocks": [{ "type": "tool", "id": "read-1", "name": "read", "isError": false }]
+      }
+    },
+    {
+      "name": "work fold extracts user messages and projects nested visual tools",
+      "operation": "split",
+      "input": {
+        "blocks": [
+          {
+            "type": "work-fold",
+            "id": "fold-1",
+            "items": [
+              { "type": "message", "id": "nested-user", "role": "user", "streaming": false },
+              { "type": "thought", "id": "thought-1", "text": "inspect" },
+              { "type": "tool", "id": "read-1", "name": "read", "isError": false },
+              {
+                "type": "work-activity-group",
+                "id": "group-1",
+                "items": [
+                  { "type": "tool", "id": "visual-ok", "name": "visual_write", "isError": false },
+                  { "type": "tool", "id": "bash-1", "name": "bash", "isError": false }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "transcriptBlocks": [
+          { "type": "message", "id": "nested-user", "role": "user", "streaming": false },
+          { "type": "tool", "id": "visual-ok", "name": "visual_write", "isError": false }
+        ],
+        "activityBlocks": [
+          {
+            "type": "work-fold",
+            "id": "fold-1",
+            "items": [
+              { "type": "thought", "id": "thought-1", "text": "inspect" },
+              { "type": "tool", "id": "read-1", "name": "read", "isError": false },
+              {
+                "type": "work-activity-group",
+                "id": "group-1",
+                "items": [
+                  {
+                    "type": "tool",
+                    "id": "visual-ok",
+                    "name": "visual_write",
+                    "isError": false,
+                    "summaryOnly": true
+                  },
+                  { "type": "tool", "id": "bash-1", "name": "bash", "isError": false }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown technical blocks stay in activity",
+      "operation": "split",
+      "input": {
+        "blocks": [{ "type": "compaction", "id": "compact-1" }, { "type": "todos", "id": "todo-1" }]
+      },
+      "expected": {
+        "transcriptBlocks": [],
+        "activityBlocks": [
+          { "type": "compaction", "id": "compact-1" },
+          { "type": "todos", "id": "todo-1" }
+        ]
+      }
+    }
+  ]
+}

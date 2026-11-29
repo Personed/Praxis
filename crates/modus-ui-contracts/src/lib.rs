@@ -1731,3 +1731,108 @@ pub fn parse_modus_file_href(href: Option<&str>) -> Option<String> {
     }
     None
 }
+fn timeline_type(value: &serde_json::Value) -> &str {
+    value
+        .get("type")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("")
+}
+
+fn timeline_visual_tool(tool: &serde_json::Value) -> bool {
+    // `visual_write` is currently the only catalog entry whose `render` capability is `visual`.
+    tool.get("name").and_then(serde_json::Value::as_str) == Some("visual_write")
+}
+
+fn project_timeline_tool(
+    tool: &serde_json::Value,
+    transcript_blocks: &mut Vec<serde_json::Value>,
+) -> serde_json::Value {
+    if !timeline_visual_tool(tool) {
+        return tool.clone();
+    }
+    if tool.get("isError").and_then(serde_json::Value::as_bool) != Some(true) {
+        transcript_blocks.push(tool.clone());
+    }
+    let mut projected = tool.clone();
+    if let Some(object) = projected.as_object_mut() {
+        object.insert("summaryOnly".to_string(), serde_json::Value::Bool(true));
+    }
+    projected
+}
+
+/// Split the runtime timeline into the durable conversation and its execution record.
+pub fn split_timeline_presentation(blocks: &[serde_json::Value]) -> serde_json::Value {
+    let mut transcript_blocks = Vec::new();
+    let mut activity_blocks = Vec::new();
+
+    for block in blocks {
+        match timeline_type(block) {
+            "message" => {
+                let is_user = block.get("role").and_then(serde_json::Value::as_str) == Some("user");
+                let streaming =
+                    block.get("streaming").and_then(serde_json::Value::as_bool) == Some(true);
+                if is_user || !streaming {
+                    transcript_blocks.push(block.clone());
+                } else {
+                    activity_blocks.push(block.clone());
+                }
+            }
+            "work-fold" => {
+                let mut activity_items = Vec::new();
+                if let Some(items) = block.get("items").and_then(serde_json::Value::as_array) {
+                    for item in items {
+                        let item_type = timeline_type(item);
+                        if item_type == "message"
+                            && item.get("role").and_then(serde_json::Value::as_str) == Some("user")
+                        {
+                            transcript_blocks.push(item.clone());
+                        } else if item_type == "tool" {
+                            activity_items
+                                .push(project_timeline_tool(item, &mut transcript_blocks));
+                        } else if item_type == "work-activity-group" {
+                            let mut group = item.clone();
+                            if let Some(activities) =
+                                item.get("items").and_then(serde_json::Value::as_array)
+                            {
+                                let projected: Vec<serde_json::Value> = activities
+                                    .iter()
+                                    .map(|activity| {
+                                        if timeline_type(activity) == "tool" {
+                                            project_timeline_tool(activity, &mut transcript_blocks)
+                                        } else {
+                                            activity.clone()
+                                        }
+                                    })
+                                    .collect();
+                                if let Some(object) = group.as_object_mut() {
+                                    object.insert(
+                                        "items".to_string(),
+                                        serde_json::Value::Array(projected),
+                                    );
+                                }
+                            }
+                            activity_items.push(group);
+                        } else {
+                            activity_items.push(item.clone());
+                        }
+                    }
+                }
+                let mut projected_block = block.clone();
+                if let Some(object) = projected_block.as_object_mut() {
+                    object.insert(
+                        "items".to_string(),
+                        serde_json::Value::Array(activity_items),
+                    );
+                }
+                activity_blocks.push(projected_block);
+            }
+            "tool" => activity_blocks.push(project_timeline_tool(block, &mut transcript_blocks)),
+            _ => activity_blocks.push(block.clone()),
+        }
+    }
+
+    serde_json::json!({
+        "transcriptBlocks": transcript_blocks,
+        "activityBlocks": activity_blocks,
+    })
+}
