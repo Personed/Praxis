@@ -2257,3 +2257,82 @@ pub fn visible_subagent_prompt(text: &str) -> String {
     let rest = &text[definition_end..];
     extract_visible_subagent_task(rest).unwrap_or_else(|| rest.trim().to_string())
 }
+
+/// Maximum accepted avatar seed length.
+pub const AGENT_AVATAR_SEED_MAX: usize = 64;
+/// Number of eye sets in `@tryopenbot/agent-avatar` 0.2.0.
+pub const AVATAR_EYE_SET_COUNT: u32 = 27;
+
+const AGENT_FACE_SEEDS_RS: [(&str, &str); 8] = [
+    ("happy", "face-happy-9"),
+    ("curious", "face-curious-14"),
+    ("sleepy", "face-sleepy-2"),
+    ("wink", "face-wink-29"),
+    ("focused", "face-focused-18"),
+    ("cheeky", "face-cheeky-15"),
+    ("calm", "face-calm-40"),
+    ("bright", "face-bright-46"),
+];
+
+/// The seed an agent avatar is drawn with: stored truthy seed, else id.
+pub fn agent_avatar_seed(id: &str, avatar_seed: Option<&str>) -> String {
+    avatar_seed
+        .filter(|seed| !seed.is_empty())
+        .unwrap_or(id)
+        .to_string()
+}
+
+/// Eye-set index chosen by the avatar package's fnv1a + mix hash.
+pub fn avatar_eye_index(seed: &str) -> u32 {
+    let mut hash = 2166136261u32;
+    for unit in format!("{seed}/eyes").encode_utf16() {
+        hash ^= u32::from(unit);
+        hash = hash.wrapping_mul(16777619);
+    }
+    let mut h = hash;
+    h = (h ^ (h >> 16)).wrapping_mul(73244475);
+    h = (h ^ (h >> 13)).wrapping_mul(3266489909);
+    (h ^ (h >> 16)) % AVATAR_EYE_SET_COUNT
+}
+
+/// Deterministic copy seed for an injected random value in the JavaScript `[0, 1)` contract.
+pub fn copy_avatar_seed(id: &str, avatar_seed: Option<&str>, random: f64) -> String {
+    let source_eyes = avatar_eye_index(&agent_avatar_seed(id, avatar_seed));
+    let options: Vec<&str> = AGENT_FACE_SEEDS_RS
+        .iter()
+        .map(|(_, seed)| *seed)
+        .filter(|seed| avatar_eye_index(seed) != source_eyes)
+        .collect();
+    let pool: Vec<&str> = if options.is_empty() {
+        AGENT_FACE_SEEDS_RS.iter().map(|(_, seed)| *seed).collect()
+    } else {
+        options
+    };
+    let index = ((random * pool.len() as f64).floor() as usize).min(pool.len() - 1);
+    pool[index].to_string()
+}
+
+/// The face a picker seed stands for; none for custom/id-derived seeds.
+pub fn face_for_avatar_seed(seed: Option<&str>) -> Option<&'static str> {
+    let seed = seed.filter(|value| !value.is_empty())?;
+    AGENT_FACE_SEEDS_RS
+        .iter()
+        .find(|(_, value)| *value == seed)
+        .map(|(face, _)| *face)
+}
+
+/// Trimmed seed validation: absent/blank is null; bad charset or length is invalid.
+pub fn normalize_avatar_seed(value: Option<&str>) -> Result<Option<String>, &'static str> {
+    let seed = value.unwrap_or("").trim();
+    if seed.is_empty() {
+        return Ok(None);
+    }
+    let valid = seed.len() <= AGENT_AVATAR_SEED_MAX
+        && seed
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-');
+    if !valid {
+        return Err("Invalid avatar seed.");
+    }
+    Ok(Some(seed.to_string()))
+}
