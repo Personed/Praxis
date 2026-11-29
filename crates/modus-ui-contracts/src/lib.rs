@@ -12,6 +12,7 @@ mod agent_roles;
 mod automation_schedule;
 mod avatar_options;
 mod composer_tokens;
+mod design_tokens;
 mod doom_input;
 mod doom_protocol;
 mod group_error_messages;
@@ -34,6 +35,7 @@ pub use group_error_messages::{describe_group_error, group_error_message};
 pub use group_integration::{is_group_integration_preview, is_group_integration_record};
 
 pub use avatar_options::{humanize_avatar_option, next_avatar_option};
+pub use design_tokens::model_chip_class;
 pub use doom_input::{doom_input_dos_key, doom_input_physical_code};
 pub use doom_protocol::{
     doom_keyboard_input, doom_render_size, doom_startup_arguments, doom_volume_from_percent,

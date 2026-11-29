@@ -1,0 +1,15 @@
+{
+  "cases": [
+    {
+      "input": "base",
+      "expected": "inline-flex h-7 min-w-0 flex-none items-center gap-1 rounded-lg border bg-chip-faint px-2 text-xs font-medium select-none"
+    },
+    { "input": "tone", "expected": "border-hairline-soft text-fg-muted" },
+    {
+      "input": "interactive",
+      "expected": "model-chip app-no-drag cursor-pointer touch-manipulation outline-none transition-colors hover:bg-hover hover:text-fg data-popup-open:bg-hover data-popup-open:text-fg data-disabled:pointer-events-none data-disabled:opacity-45"
+    },
+    { "input": "warning", "expected": "model-chip-warning border-transparent text-danger" },
+    { "input": "unknown", "expected": null }
+  ]
+}
