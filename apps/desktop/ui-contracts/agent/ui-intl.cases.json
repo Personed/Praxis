@@ -1,0 +1,3268 @@
+{
+  "cases": [
+    {
+      "name": "compact en-US 0",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 0,
+        "locale": "en-US"
+      },
+      "expected": "1m"
+    },
+    {
+      "name": "compact en-US 30000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 30000,
+        "locale": "en-US"
+      },
+      "expected": "1m"
+    },
+    {
+      "name": "compact en-US 60000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 60000,
+        "locale": "en-US"
+      },
+      "expected": "1m"
+    },
+    {
+      "name": "compact en-US 300000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 300000,
+        "locale": "en-US"
+      },
+      "expected": "5m"
+    },
+    {
+      "name": "compact en-US 3540000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 3540000,
+        "locale": "en-US"
+      },
+      "expected": "59m"
+    },
+    {
+      "name": "compact en-US 3600000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 3600000,
+        "locale": "en-US"
+      },
+      "expected": "1h"
+    },
+    {
+      "name": "compact en-US 7200000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 7200000,
+        "locale": "en-US"
+      },
+      "expected": "2h"
+    },
+    {
+      "name": "compact en-US 82800000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 82800000,
+        "locale": "en-US"
+      },
+      "expected": "23h"
+    },
+    {
+      "name": "compact en-US 86400000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 86400000,
+        "locale": "en-US"
+      },
+      "expected": "1d"
+    },
+    {
+      "name": "compact en-US 259200000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 259200000,
+        "locale": "en-US"
+      },
+      "expected": "3d"
+    },
+    {
+      "name": "compact en-US 1123200000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 1123200000,
+        "locale": "en-US"
+      },
+      "expected": "13d"
+    },
+    {
+      "name": "compact en-US 1209600000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 1209600000,
+        "locale": "en-US"
+      },
+      "expected": "2w"
+    },
+    {
+      "name": "compact en-US 2592000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 2592000000,
+        "locale": "en-US"
+      },
+      "expected": "4w"
+    },
+    {
+      "name": "compact en-US 31536000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 31536000000,
+        "locale": "en-US"
+      },
+      "expected": "52w"
+    },
+    {
+      "name": "compact en-US 86400000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 86400000000,
+        "locale": "en-US"
+      },
+      "expected": "142w"
+    },
+    {
+      "name": "compact en-US 604800000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 604800000000,
+        "locale": "en-US"
+      },
+      "expected": "1,000w"
+    },
+    {
+      "name": "relative week en-US -5000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": -5000,
+        "locale": "en-US",
+        "maxUnit": "week"
+      },
+      "expected": "now"
+    },
+    {
+      "name": "relative week en-US 0",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 0,
+        "locale": "en-US",
+        "maxUnit": "week"
+      },
+      "expected": "now"
+    },
+    {
+      "name": "relative week en-US 30000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 30000,
+        "locale": "en-US",
+        "maxUnit": "week"
+      },
+      "expected": "now"
+    },
+    {
+      "name": "relative week en-US 59999",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 59999,
+        "locale": "en-US",
+        "maxUnit": "week"
+      },
+      "expected": "now"
+    },
+    {
+      "name": "relative week en-US 60000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 60000,
+        "locale": "en-US",
+        "maxUnit": "week"
+      },
+      "expected": "1m ago"
+    },
+    {
+      "name": "relative week en-US 65000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 65000,
+        "locale": "en-US",
+        "maxUnit": "week"
+      },
+      "expected": "1m ago"
+    },
+    {
+      "name": "relative week en-US 120000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 120000,
+        "locale": "en-US",
+        "maxUnit": "week"
+      },
+      "expected": "2m ago"
+    },
+    {
+      "name": "relative week en-US 3540000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3540000,
+        "locale": "en-US",
+        "maxUnit": "week"
+      },
+      "expected": "59m ago"
+    },
+    {
+      "name": "relative week en-US 3600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3600000,
+        "locale": "en-US",
+        "maxUnit": "week"
+      },
+      "expected": "1h ago"
+    },
+    {
+      "name": "relative week en-US 7200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 7200000,
+        "locale": "en-US",
+        "maxUnit": "week"
+      },
+      "expected": "2h ago"
+    },
+    {
+      "name": "relative week en-US 82800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 82800000,
+        "locale": "en-US",
+        "maxUnit": "week"
+      },
+      "expected": "23h ago"
+    },
+    {
+      "name": "relative week en-US 86400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000,
+        "locale": "en-US",
+        "maxUnit": "week"
+      },
+      "expected": "yesterday"
+    },
+    {
+      "name": "relative week en-US 259200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 259200000,
+        "locale": "en-US",
+        "maxUnit": "week"
+      },
+      "expected": "3d ago"
+    },
+    {
+      "name": "relative week en-US 518400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 518400000,
+        "locale": "en-US",
+        "maxUnit": "week"
+      },
+      "expected": "6d ago"
+    },
+    {
+      "name": "relative week en-US 604800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000,
+        "locale": "en-US",
+        "maxUnit": "week"
+      },
+      "expected": "last wk."
+    },
+    {
+      "name": "relative week en-US 864000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 864000000,
+        "locale": "en-US",
+        "maxUnit": "week"
+      },
+      "expected": "last wk."
+    },
+    {
+      "name": "relative week en-US 1209600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 1209600000,
+        "locale": "en-US",
+        "maxUnit": "week"
+      },
+      "expected": "2w ago"
+    },
+    {
+      "name": "relative week en-US 2592000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 2592000000,
+        "locale": "en-US",
+        "maxUnit": "week"
+      },
+      "expected": "4w ago"
+    },
+    {
+      "name": "relative week en-US 86400000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000000,
+        "locale": "en-US",
+        "maxUnit": "week"
+      },
+      "expected": "142w ago"
+    },
+    {
+      "name": "relative week en-US 604800000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000000,
+        "locale": "en-US",
+        "maxUnit": "week"
+      },
+      "expected": "1,000w ago"
+    },
+    {
+      "name": "relative day en-US -5000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": -5000,
+        "locale": "en-US",
+        "maxUnit": "day"
+      },
+      "expected": "now"
+    },
+    {
+      "name": "relative day en-US 0",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 0,
+        "locale": "en-US",
+        "maxUnit": "day"
+      },
+      "expected": "now"
+    },
+    {
+      "name": "relative day en-US 30000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 30000,
+        "locale": "en-US",
+        "maxUnit": "day"
+      },
+      "expected": "now"
+    },
+    {
+      "name": "relative day en-US 59999",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 59999,
+        "locale": "en-US",
+        "maxUnit": "day"
+      },
+      "expected": "now"
+    },
+    {
+      "name": "relative day en-US 60000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 60000,
+        "locale": "en-US",
+        "maxUnit": "day"
+      },
+      "expected": "1m ago"
+    },
+    {
+      "name": "relative day en-US 65000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 65000,
+        "locale": "en-US",
+        "maxUnit": "day"
+      },
+      "expected": "1m ago"
+    },
+    {
+      "name": "relative day en-US 120000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 120000,
+        "locale": "en-US",
+        "maxUnit": "day"
+      },
+      "expected": "2m ago"
+    },
+    {
+      "name": "relative day en-US 3540000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3540000,
+        "locale": "en-US",
+        "maxUnit": "day"
+      },
+      "expected": "59m ago"
+    },
+    {
+      "name": "relative day en-US 3600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3600000,
+        "locale": "en-US",
+        "maxUnit": "day"
+      },
+      "expected": "1h ago"
+    },
+    {
+      "name": "relative day en-US 7200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 7200000,
+        "locale": "en-US",
+        "maxUnit": "day"
+      },
+      "expected": "2h ago"
+    },
+    {
+      "name": "relative day en-US 82800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 82800000,
+        "locale": "en-US",
+        "maxUnit": "day"
+      },
+      "expected": "23h ago"
+    },
+    {
+      "name": "relative day en-US 86400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000,
+        "locale": "en-US",
+        "maxUnit": "day"
+      },
+      "expected": "yesterday"
+    },
+    {
+      "name": "relative day en-US 259200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 259200000,
+        "locale": "en-US",
+        "maxUnit": "day"
+      },
+      "expected": "3d ago"
+    },
+    {
+      "name": "relative day en-US 518400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 518400000,
+        "locale": "en-US",
+        "maxUnit": "day"
+      },
+      "expected": "6d ago"
+    },
+    {
+      "name": "relative day en-US 604800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000,
+        "locale": "en-US",
+        "maxUnit": "day"
+      },
+      "expected": "7d ago"
+    },
+    {
+      "name": "relative day en-US 864000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 864000000,
+        "locale": "en-US",
+        "maxUnit": "day"
+      },
+      "expected": "10d ago"
+    },
+    {
+      "name": "relative day en-US 1209600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 1209600000,
+        "locale": "en-US",
+        "maxUnit": "day"
+      },
+      "expected": "14d ago"
+    },
+    {
+      "name": "relative day en-US 2592000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 2592000000,
+        "locale": "en-US",
+        "maxUnit": "day"
+      },
+      "expected": "30d ago"
+    },
+    {
+      "name": "relative day en-US 86400000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000000,
+        "locale": "en-US",
+        "maxUnit": "day"
+      },
+      "expected": "1,000d ago"
+    },
+    {
+      "name": "relative day en-US 604800000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000000,
+        "locale": "en-US",
+        "maxUnit": "day"
+      },
+      "expected": "7,000d ago"
+    },
+    {
+      "name": "compact en-GB 0",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 0,
+        "locale": "en-GB"
+      },
+      "expected": "1m"
+    },
+    {
+      "name": "compact en-GB 30000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 30000,
+        "locale": "en-GB"
+      },
+      "expected": "1m"
+    },
+    {
+      "name": "compact en-GB 60000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 60000,
+        "locale": "en-GB"
+      },
+      "expected": "1m"
+    },
+    {
+      "name": "compact en-GB 300000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 300000,
+        "locale": "en-GB"
+      },
+      "expected": "5m"
+    },
+    {
+      "name": "compact en-GB 3540000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 3540000,
+        "locale": "en-GB"
+      },
+      "expected": "59m"
+    },
+    {
+      "name": "compact en-GB 3600000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 3600000,
+        "locale": "en-GB"
+      },
+      "expected": "1h"
+    },
+    {
+      "name": "compact en-GB 7200000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 7200000,
+        "locale": "en-GB"
+      },
+      "expected": "2h"
+    },
+    {
+      "name": "compact en-GB 82800000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 82800000,
+        "locale": "en-GB"
+      },
+      "expected": "23h"
+    },
+    {
+      "name": "compact en-GB 86400000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 86400000,
+        "locale": "en-GB"
+      },
+      "expected": "1d"
+    },
+    {
+      "name": "compact en-GB 259200000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 259200000,
+        "locale": "en-GB"
+      },
+      "expected": "3d"
+    },
+    {
+      "name": "compact en-GB 1123200000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 1123200000,
+        "locale": "en-GB"
+      },
+      "expected": "13d"
+    },
+    {
+      "name": "compact en-GB 1209600000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 1209600000,
+        "locale": "en-GB"
+      },
+      "expected": "2w"
+    },
+    {
+      "name": "compact en-GB 2592000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 2592000000,
+        "locale": "en-GB"
+      },
+      "expected": "4w"
+    },
+    {
+      "name": "compact en-GB 31536000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 31536000000,
+        "locale": "en-GB"
+      },
+      "expected": "52w"
+    },
+    {
+      "name": "compact en-GB 86400000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 86400000000,
+        "locale": "en-GB"
+      },
+      "expected": "142w"
+    },
+    {
+      "name": "compact en-GB 604800000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 604800000000,
+        "locale": "en-GB"
+      },
+      "expected": "1,000w"
+    },
+    {
+      "name": "relative week en-GB -5000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": -5000,
+        "locale": "en-GB",
+        "maxUnit": "week"
+      },
+      "expected": "now"
+    },
+    {
+      "name": "relative week en-GB 0",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 0,
+        "locale": "en-GB",
+        "maxUnit": "week"
+      },
+      "expected": "now"
+    },
+    {
+      "name": "relative week en-GB 30000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 30000,
+        "locale": "en-GB",
+        "maxUnit": "week"
+      },
+      "expected": "now"
+    },
+    {
+      "name": "relative week en-GB 59999",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 59999,
+        "locale": "en-GB",
+        "maxUnit": "week"
+      },
+      "expected": "now"
+    },
+    {
+      "name": "relative week en-GB 60000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 60000,
+        "locale": "en-GB",
+        "maxUnit": "week"
+      },
+      "expected": "1 min ago"
+    },
+    {
+      "name": "relative week en-GB 65000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 65000,
+        "locale": "en-GB",
+        "maxUnit": "week"
+      },
+      "expected": "1 min ago"
+    },
+    {
+      "name": "relative week en-GB 120000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 120000,
+        "locale": "en-GB",
+        "maxUnit": "week"
+      },
+      "expected": "2 min ago"
+    },
+    {
+      "name": "relative week en-GB 3540000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3540000,
+        "locale": "en-GB",
+        "maxUnit": "week"
+      },
+      "expected": "59 min ago"
+    },
+    {
+      "name": "relative week en-GB 3600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3600000,
+        "locale": "en-GB",
+        "maxUnit": "week"
+      },
+      "expected": "1 hr ago"
+    },
+    {
+      "name": "relative week en-GB 7200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 7200000,
+        "locale": "en-GB",
+        "maxUnit": "week"
+      },
+      "expected": "2 hr ago"
+    },
+    {
+      "name": "relative week en-GB 82800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 82800000,
+        "locale": "en-GB",
+        "maxUnit": "week"
+      },
+      "expected": "23 hr ago"
+    },
+    {
+      "name": "relative week en-GB 86400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000,
+        "locale": "en-GB",
+        "maxUnit": "week"
+      },
+      "expected": "yesterday"
+    },
+    {
+      "name": "relative week en-GB 259200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 259200000,
+        "locale": "en-GB",
+        "maxUnit": "week"
+      },
+      "expected": "3 days ago"
+    },
+    {
+      "name": "relative week en-GB 518400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 518400000,
+        "locale": "en-GB",
+        "maxUnit": "week"
+      },
+      "expected": "6 days ago"
+    },
+    {
+      "name": "relative week en-GB 604800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000,
+        "locale": "en-GB",
+        "maxUnit": "week"
+      },
+      "expected": "last wk"
+    },
+    {
+      "name": "relative week en-GB 864000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 864000000,
+        "locale": "en-GB",
+        "maxUnit": "week"
+      },
+      "expected": "last wk"
+    },
+    {
+      "name": "relative week en-GB 1209600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 1209600000,
+        "locale": "en-GB",
+        "maxUnit": "week"
+      },
+      "expected": "2 wk ago"
+    },
+    {
+      "name": "relative week en-GB 2592000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 2592000000,
+        "locale": "en-GB",
+        "maxUnit": "week"
+      },
+      "expected": "4 wk ago"
+    },
+    {
+      "name": "relative week en-GB 86400000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000000,
+        "locale": "en-GB",
+        "maxUnit": "week"
+      },
+      "expected": "142 wk ago"
+    },
+    {
+      "name": "relative week en-GB 604800000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000000,
+        "locale": "en-GB",
+        "maxUnit": "week"
+      },
+      "expected": "1,000 wk ago"
+    },
+    {
+      "name": "relative day en-GB -5000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": -5000,
+        "locale": "en-GB",
+        "maxUnit": "day"
+      },
+      "expected": "now"
+    },
+    {
+      "name": "relative day en-GB 0",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 0,
+        "locale": "en-GB",
+        "maxUnit": "day"
+      },
+      "expected": "now"
+    },
+    {
+      "name": "relative day en-GB 30000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 30000,
+        "locale": "en-GB",
+        "maxUnit": "day"
+      },
+      "expected": "now"
+    },
+    {
+      "name": "relative day en-GB 59999",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 59999,
+        "locale": "en-GB",
+        "maxUnit": "day"
+      },
+      "expected": "now"
+    },
+    {
+      "name": "relative day en-GB 60000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 60000,
+        "locale": "en-GB",
+        "maxUnit": "day"
+      },
+      "expected": "1 min ago"
+    },
+    {
+      "name": "relative day en-GB 65000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 65000,
+        "locale": "en-GB",
+        "maxUnit": "day"
+      },
+      "expected": "1 min ago"
+    },
+    {
+      "name": "relative day en-GB 120000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 120000,
+        "locale": "en-GB",
+        "maxUnit": "day"
+      },
+      "expected": "2 min ago"
+    },
+    {
+      "name": "relative day en-GB 3540000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3540000,
+        "locale": "en-GB",
+        "maxUnit": "day"
+      },
+      "expected": "59 min ago"
+    },
+    {
+      "name": "relative day en-GB 3600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3600000,
+        "locale": "en-GB",
+        "maxUnit": "day"
+      },
+      "expected": "1 hr ago"
+    },
+    {
+      "name": "relative day en-GB 7200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 7200000,
+        "locale": "en-GB",
+        "maxUnit": "day"
+      },
+      "expected": "2 hr ago"
+    },
+    {
+      "name": "relative day en-GB 82800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 82800000,
+        "locale": "en-GB",
+        "maxUnit": "day"
+      },
+      "expected": "23 hr ago"
+    },
+    {
+      "name": "relative day en-GB 86400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000,
+        "locale": "en-GB",
+        "maxUnit": "day"
+      },
+      "expected": "yesterday"
+    },
+    {
+      "name": "relative day en-GB 259200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 259200000,
+        "locale": "en-GB",
+        "maxUnit": "day"
+      },
+      "expected": "3 days ago"
+    },
+    {
+      "name": "relative day en-GB 518400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 518400000,
+        "locale": "en-GB",
+        "maxUnit": "day"
+      },
+      "expected": "6 days ago"
+    },
+    {
+      "name": "relative day en-GB 604800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000,
+        "locale": "en-GB",
+        "maxUnit": "day"
+      },
+      "expected": "7 days ago"
+    },
+    {
+      "name": "relative day en-GB 864000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 864000000,
+        "locale": "en-GB",
+        "maxUnit": "day"
+      },
+      "expected": "10 days ago"
+    },
+    {
+      "name": "relative day en-GB 1209600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 1209600000,
+        "locale": "en-GB",
+        "maxUnit": "day"
+      },
+      "expected": "14 days ago"
+    },
+    {
+      "name": "relative day en-GB 2592000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 2592000000,
+        "locale": "en-GB",
+        "maxUnit": "day"
+      },
+      "expected": "30 days ago"
+    },
+    {
+      "name": "relative day en-GB 86400000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000000,
+        "locale": "en-GB",
+        "maxUnit": "day"
+      },
+      "expected": "1,000 days ago"
+    },
+    {
+      "name": "relative day en-GB 604800000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000000,
+        "locale": "en-GB",
+        "maxUnit": "day"
+      },
+      "expected": "7,000 days ago"
+    },
+    {
+      "name": "compact pt-BR 0",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 0,
+        "locale": "pt-BR"
+      },
+      "expected": "1 min"
+    },
+    {
+      "name": "compact pt-BR 30000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 30000,
+        "locale": "pt-BR"
+      },
+      "expected": "1 min"
+    },
+    {
+      "name": "compact pt-BR 60000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 60000,
+        "locale": "pt-BR"
+      },
+      "expected": "1 min"
+    },
+    {
+      "name": "compact pt-BR 300000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 300000,
+        "locale": "pt-BR"
+      },
+      "expected": "5 min"
+    },
+    {
+      "name": "compact pt-BR 3540000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 3540000,
+        "locale": "pt-BR"
+      },
+      "expected": "59 min"
+    },
+    {
+      "name": "compact pt-BR 3600000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 3600000,
+        "locale": "pt-BR"
+      },
+      "expected": "1 h"
+    },
+    {
+      "name": "compact pt-BR 7200000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 7200000,
+        "locale": "pt-BR"
+      },
+      "expected": "2 h"
+    },
+    {
+      "name": "compact pt-BR 82800000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 82800000,
+        "locale": "pt-BR"
+      },
+      "expected": "23 h"
+    },
+    {
+      "name": "compact pt-BR 86400000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 86400000,
+        "locale": "pt-BR"
+      },
+      "expected": "1 dia"
+    },
+    {
+      "name": "compact pt-BR 259200000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 259200000,
+        "locale": "pt-BR"
+      },
+      "expected": "3 dias"
+    },
+    {
+      "name": "compact pt-BR 1123200000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 1123200000,
+        "locale": "pt-BR"
+      },
+      "expected": "13 dias"
+    },
+    {
+      "name": "compact pt-BR 1209600000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 1209600000,
+        "locale": "pt-BR"
+      },
+      "expected": "2 sem."
+    },
+    {
+      "name": "compact pt-BR 2592000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 2592000000,
+        "locale": "pt-BR"
+      },
+      "expected": "4 sem."
+    },
+    {
+      "name": "compact pt-BR 31536000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 31536000000,
+        "locale": "pt-BR"
+      },
+      "expected": "52 sem."
+    },
+    {
+      "name": "compact pt-BR 86400000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 86400000000,
+        "locale": "pt-BR"
+      },
+      "expected": "142 sem."
+    },
+    {
+      "name": "compact pt-BR 604800000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 604800000000,
+        "locale": "pt-BR"
+      },
+      "expected": "1.000 sem."
+    },
+    {
+      "name": "relative week pt-BR -5000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": -5000,
+        "locale": "pt-BR",
+        "maxUnit": "week"
+      },
+      "expected": "agora"
+    },
+    {
+      "name": "relative week pt-BR 0",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 0,
+        "locale": "pt-BR",
+        "maxUnit": "week"
+      },
+      "expected": "agora"
+    },
+    {
+      "name": "relative week pt-BR 30000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 30000,
+        "locale": "pt-BR",
+        "maxUnit": "week"
+      },
+      "expected": "agora"
+    },
+    {
+      "name": "relative week pt-BR 59999",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 59999,
+        "locale": "pt-BR",
+        "maxUnit": "week"
+      },
+      "expected": "agora"
+    },
+    {
+      "name": "relative week pt-BR 60000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 60000,
+        "locale": "pt-BR",
+        "maxUnit": "week"
+      },
+      "expected": "há 1 min."
+    },
+    {
+      "name": "relative week pt-BR 65000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 65000,
+        "locale": "pt-BR",
+        "maxUnit": "week"
+      },
+      "expected": "há 1 min."
+    },
+    {
+      "name": "relative week pt-BR 120000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 120000,
+        "locale": "pt-BR",
+        "maxUnit": "week"
+      },
+      "expected": "há 2 min."
+    },
+    {
+      "name": "relative week pt-BR 3540000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3540000,
+        "locale": "pt-BR",
+        "maxUnit": "week"
+      },
+      "expected": "há 59 min."
+    },
+    {
+      "name": "relative week pt-BR 3600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3600000,
+        "locale": "pt-BR",
+        "maxUnit": "week"
+      },
+      "expected": "há 1 h"
+    },
+    {
+      "name": "relative week pt-BR 7200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 7200000,
+        "locale": "pt-BR",
+        "maxUnit": "week"
+      },
+      "expected": "há 2 h"
+    },
+    {
+      "name": "relative week pt-BR 82800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 82800000,
+        "locale": "pt-BR",
+        "maxUnit": "week"
+      },
+      "expected": "há 23 h"
+    },
+    {
+      "name": "relative week pt-BR 86400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000,
+        "locale": "pt-BR",
+        "maxUnit": "week"
+      },
+      "expected": "ontem"
+    },
+    {
+      "name": "relative week pt-BR 259200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 259200000,
+        "locale": "pt-BR",
+        "maxUnit": "week"
+      },
+      "expected": "há 3 dias"
+    },
+    {
+      "name": "relative week pt-BR 518400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 518400000,
+        "locale": "pt-BR",
+        "maxUnit": "week"
+      },
+      "expected": "há 6 dias"
+    },
+    {
+      "name": "relative week pt-BR 604800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000,
+        "locale": "pt-BR",
+        "maxUnit": "week"
+      },
+      "expected": "semana passada"
+    },
+    {
+      "name": "relative week pt-BR 864000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 864000000,
+        "locale": "pt-BR",
+        "maxUnit": "week"
+      },
+      "expected": "semana passada"
+    },
+    {
+      "name": "relative week pt-BR 1209600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 1209600000,
+        "locale": "pt-BR",
+        "maxUnit": "week"
+      },
+      "expected": "há 2 sem."
+    },
+    {
+      "name": "relative week pt-BR 2592000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 2592000000,
+        "locale": "pt-BR",
+        "maxUnit": "week"
+      },
+      "expected": "há 4 sem."
+    },
+    {
+      "name": "relative week pt-BR 86400000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000000,
+        "locale": "pt-BR",
+        "maxUnit": "week"
+      },
+      "expected": "há 142 sem."
+    },
+    {
+      "name": "relative week pt-BR 604800000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000000,
+        "locale": "pt-BR",
+        "maxUnit": "week"
+      },
+      "expected": "há 1.000 sem."
+    },
+    {
+      "name": "relative day pt-BR -5000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": -5000,
+        "locale": "pt-BR",
+        "maxUnit": "day"
+      },
+      "expected": "agora"
+    },
+    {
+      "name": "relative day pt-BR 0",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 0,
+        "locale": "pt-BR",
+        "maxUnit": "day"
+      },
+      "expected": "agora"
+    },
+    {
+      "name": "relative day pt-BR 30000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 30000,
+        "locale": "pt-BR",
+        "maxUnit": "day"
+      },
+      "expected": "agora"
+    },
+    {
+      "name": "relative day pt-BR 59999",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 59999,
+        "locale": "pt-BR",
+        "maxUnit": "day"
+      },
+      "expected": "agora"
+    },
+    {
+      "name": "relative day pt-BR 60000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 60000,
+        "locale": "pt-BR",
+        "maxUnit": "day"
+      },
+      "expected": "há 1 min."
+    },
+    {
+      "name": "relative day pt-BR 65000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 65000,
+        "locale": "pt-BR",
+        "maxUnit": "day"
+      },
+      "expected": "há 1 min."
+    },
+    {
+      "name": "relative day pt-BR 120000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 120000,
+        "locale": "pt-BR",
+        "maxUnit": "day"
+      },
+      "expected": "há 2 min."
+    },
+    {
+      "name": "relative day pt-BR 3540000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3540000,
+        "locale": "pt-BR",
+        "maxUnit": "day"
+      },
+      "expected": "há 59 min."
+    },
+    {
+      "name": "relative day pt-BR 3600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3600000,
+        "locale": "pt-BR",
+        "maxUnit": "day"
+      },
+      "expected": "há 1 h"
+    },
+    {
+      "name": "relative day pt-BR 7200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 7200000,
+        "locale": "pt-BR",
+        "maxUnit": "day"
+      },
+      "expected": "há 2 h"
+    },
+    {
+      "name": "relative day pt-BR 82800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 82800000,
+        "locale": "pt-BR",
+        "maxUnit": "day"
+      },
+      "expected": "há 23 h"
+    },
+    {
+      "name": "relative day pt-BR 86400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000,
+        "locale": "pt-BR",
+        "maxUnit": "day"
+      },
+      "expected": "ontem"
+    },
+    {
+      "name": "relative day pt-BR 259200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 259200000,
+        "locale": "pt-BR",
+        "maxUnit": "day"
+      },
+      "expected": "há 3 dias"
+    },
+    {
+      "name": "relative day pt-BR 518400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 518400000,
+        "locale": "pt-BR",
+        "maxUnit": "day"
+      },
+      "expected": "há 6 dias"
+    },
+    {
+      "name": "relative day pt-BR 604800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000,
+        "locale": "pt-BR",
+        "maxUnit": "day"
+      },
+      "expected": "há 7 dias"
+    },
+    {
+      "name": "relative day pt-BR 864000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 864000000,
+        "locale": "pt-BR",
+        "maxUnit": "day"
+      },
+      "expected": "há 10 dias"
+    },
+    {
+      "name": "relative day pt-BR 1209600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 1209600000,
+        "locale": "pt-BR",
+        "maxUnit": "day"
+      },
+      "expected": "há 14 dias"
+    },
+    {
+      "name": "relative day pt-BR 2592000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 2592000000,
+        "locale": "pt-BR",
+        "maxUnit": "day"
+      },
+      "expected": "há 30 dias"
+    },
+    {
+      "name": "relative day pt-BR 86400000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000000,
+        "locale": "pt-BR",
+        "maxUnit": "day"
+      },
+      "expected": "há 1.000 dias"
+    },
+    {
+      "name": "relative day pt-BR 604800000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000000,
+        "locale": "pt-BR",
+        "maxUnit": "day"
+      },
+      "expected": "há 7.000 dias"
+    },
+    {
+      "name": "compact pt-PT 0",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 0,
+        "locale": "pt-PT"
+      },
+      "expected": "1 min"
+    },
+    {
+      "name": "compact pt-PT 30000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 30000,
+        "locale": "pt-PT"
+      },
+      "expected": "1 min"
+    },
+    {
+      "name": "compact pt-PT 60000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 60000,
+        "locale": "pt-PT"
+      },
+      "expected": "1 min"
+    },
+    {
+      "name": "compact pt-PT 300000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 300000,
+        "locale": "pt-PT"
+      },
+      "expected": "5 min"
+    },
+    {
+      "name": "compact pt-PT 3540000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 3540000,
+        "locale": "pt-PT"
+      },
+      "expected": "59 min"
+    },
+    {
+      "name": "compact pt-PT 3600000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 3600000,
+        "locale": "pt-PT"
+      },
+      "expected": "1 h"
+    },
+    {
+      "name": "compact pt-PT 7200000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 7200000,
+        "locale": "pt-PT"
+      },
+      "expected": "2 h"
+    },
+    {
+      "name": "compact pt-PT 82800000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 82800000,
+        "locale": "pt-PT"
+      },
+      "expected": "23 h"
+    },
+    {
+      "name": "compact pt-PT 86400000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 86400000,
+        "locale": "pt-PT"
+      },
+      "expected": "1 dia"
+    },
+    {
+      "name": "compact pt-PT 259200000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 259200000,
+        "locale": "pt-PT"
+      },
+      "expected": "3 dias"
+    },
+    {
+      "name": "compact pt-PT 1123200000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 1123200000,
+        "locale": "pt-PT"
+      },
+      "expected": "13 dias"
+    },
+    {
+      "name": "compact pt-PT 1209600000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 1209600000,
+        "locale": "pt-PT"
+      },
+      "expected": "2 sem."
+    },
+    {
+      "name": "compact pt-PT 2592000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 2592000000,
+        "locale": "pt-PT"
+      },
+      "expected": "4 sem."
+    },
+    {
+      "name": "compact pt-PT 31536000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 31536000000,
+        "locale": "pt-PT"
+      },
+      "expected": "52 sem."
+    },
+    {
+      "name": "compact pt-PT 86400000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 86400000000,
+        "locale": "pt-PT"
+      },
+      "expected": "142 sem."
+    },
+    {
+      "name": "compact pt-PT 604800000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 604800000000,
+        "locale": "pt-PT"
+      },
+      "expected": "1000 sem."
+    },
+    {
+      "name": "relative week pt-PT -5000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": -5000,
+        "locale": "pt-PT",
+        "maxUnit": "week"
+      },
+      "expected": "agora"
+    },
+    {
+      "name": "relative week pt-PT 0",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 0,
+        "locale": "pt-PT",
+        "maxUnit": "week"
+      },
+      "expected": "agora"
+    },
+    {
+      "name": "relative week pt-PT 30000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 30000,
+        "locale": "pt-PT",
+        "maxUnit": "week"
+      },
+      "expected": "agora"
+    },
+    {
+      "name": "relative week pt-PT 59999",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 59999,
+        "locale": "pt-PT",
+        "maxUnit": "week"
+      },
+      "expected": "agora"
+    },
+    {
+      "name": "relative week pt-PT 60000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 60000,
+        "locale": "pt-PT",
+        "maxUnit": "week"
+      },
+      "expected": "-1 min"
+    },
+    {
+      "name": "relative week pt-PT 65000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 65000,
+        "locale": "pt-PT",
+        "maxUnit": "week"
+      },
+      "expected": "-1 min"
+    },
+    {
+      "name": "relative week pt-PT 120000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 120000,
+        "locale": "pt-PT",
+        "maxUnit": "week"
+      },
+      "expected": "-2 min"
+    },
+    {
+      "name": "relative week pt-PT 3540000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3540000,
+        "locale": "pt-PT",
+        "maxUnit": "week"
+      },
+      "expected": "-59 min"
+    },
+    {
+      "name": "relative week pt-PT 3600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3600000,
+        "locale": "pt-PT",
+        "maxUnit": "week"
+      },
+      "expected": "-1 h"
+    },
+    {
+      "name": "relative week pt-PT 7200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 7200000,
+        "locale": "pt-PT",
+        "maxUnit": "week"
+      },
+      "expected": "-2 h"
+    },
+    {
+      "name": "relative week pt-PT 82800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 82800000,
+        "locale": "pt-PT",
+        "maxUnit": "week"
+      },
+      "expected": "-23 h"
+    },
+    {
+      "name": "relative week pt-PT 86400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000,
+        "locale": "pt-PT",
+        "maxUnit": "week"
+      },
+      "expected": "ontem"
+    },
+    {
+      "name": "relative week pt-PT 259200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 259200000,
+        "locale": "pt-PT",
+        "maxUnit": "week"
+      },
+      "expected": "-3 dias"
+    },
+    {
+      "name": "relative week pt-PT 518400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 518400000,
+        "locale": "pt-PT",
+        "maxUnit": "week"
+      },
+      "expected": "-6 dias"
+    },
+    {
+      "name": "relative week pt-PT 604800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000,
+        "locale": "pt-PT",
+        "maxUnit": "week"
+      },
+      "expected": "semana passada"
+    },
+    {
+      "name": "relative week pt-PT 864000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 864000000,
+        "locale": "pt-PT",
+        "maxUnit": "week"
+      },
+      "expected": "semana passada"
+    },
+    {
+      "name": "relative week pt-PT 1209600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 1209600000,
+        "locale": "pt-PT",
+        "maxUnit": "week"
+      },
+      "expected": "-2 sem."
+    },
+    {
+      "name": "relative week pt-PT 2592000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 2592000000,
+        "locale": "pt-PT",
+        "maxUnit": "week"
+      },
+      "expected": "-4 sem."
+    },
+    {
+      "name": "relative week pt-PT 86400000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000000,
+        "locale": "pt-PT",
+        "maxUnit": "week"
+      },
+      "expected": "-142 sem."
+    },
+    {
+      "name": "relative week pt-PT 604800000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000000,
+        "locale": "pt-PT",
+        "maxUnit": "week"
+      },
+      "expected": "-1000 sem."
+    },
+    {
+      "name": "relative day pt-PT -5000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": -5000,
+        "locale": "pt-PT",
+        "maxUnit": "day"
+      },
+      "expected": "agora"
+    },
+    {
+      "name": "relative day pt-PT 0",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 0,
+        "locale": "pt-PT",
+        "maxUnit": "day"
+      },
+      "expected": "agora"
+    },
+    {
+      "name": "relative day pt-PT 30000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 30000,
+        "locale": "pt-PT",
+        "maxUnit": "day"
+      },
+      "expected": "agora"
+    },
+    {
+      "name": "relative day pt-PT 59999",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 59999,
+        "locale": "pt-PT",
+        "maxUnit": "day"
+      },
+      "expected": "agora"
+    },
+    {
+      "name": "relative day pt-PT 60000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 60000,
+        "locale": "pt-PT",
+        "maxUnit": "day"
+      },
+      "expected": "-1 min"
+    },
+    {
+      "name": "relative day pt-PT 65000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 65000,
+        "locale": "pt-PT",
+        "maxUnit": "day"
+      },
+      "expected": "-1 min"
+    },
+    {
+      "name": "relative day pt-PT 120000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 120000,
+        "locale": "pt-PT",
+        "maxUnit": "day"
+      },
+      "expected": "-2 min"
+    },
+    {
+      "name": "relative day pt-PT 3540000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3540000,
+        "locale": "pt-PT",
+        "maxUnit": "day"
+      },
+      "expected": "-59 min"
+    },
+    {
+      "name": "relative day pt-PT 3600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3600000,
+        "locale": "pt-PT",
+        "maxUnit": "day"
+      },
+      "expected": "-1 h"
+    },
+    {
+      "name": "relative day pt-PT 7200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 7200000,
+        "locale": "pt-PT",
+        "maxUnit": "day"
+      },
+      "expected": "-2 h"
+    },
+    {
+      "name": "relative day pt-PT 82800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 82800000,
+        "locale": "pt-PT",
+        "maxUnit": "day"
+      },
+      "expected": "-23 h"
+    },
+    {
+      "name": "relative day pt-PT 86400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000,
+        "locale": "pt-PT",
+        "maxUnit": "day"
+      },
+      "expected": "ontem"
+    },
+    {
+      "name": "relative day pt-PT 259200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 259200000,
+        "locale": "pt-PT",
+        "maxUnit": "day"
+      },
+      "expected": "-3 dias"
+    },
+    {
+      "name": "relative day pt-PT 518400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 518400000,
+        "locale": "pt-PT",
+        "maxUnit": "day"
+      },
+      "expected": "-6 dias"
+    },
+    {
+      "name": "relative day pt-PT 604800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000,
+        "locale": "pt-PT",
+        "maxUnit": "day"
+      },
+      "expected": "-7 dias"
+    },
+    {
+      "name": "relative day pt-PT 864000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 864000000,
+        "locale": "pt-PT",
+        "maxUnit": "day"
+      },
+      "expected": "-10 dias"
+    },
+    {
+      "name": "relative day pt-PT 1209600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 1209600000,
+        "locale": "pt-PT",
+        "maxUnit": "day"
+      },
+      "expected": "-14 dias"
+    },
+    {
+      "name": "relative day pt-PT 2592000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 2592000000,
+        "locale": "pt-PT",
+        "maxUnit": "day"
+      },
+      "expected": "-30 dias"
+    },
+    {
+      "name": "relative day pt-PT 86400000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000000,
+        "locale": "pt-PT",
+        "maxUnit": "day"
+      },
+      "expected": "-1000 dias"
+    },
+    {
+      "name": "relative day pt-PT 604800000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000000,
+        "locale": "pt-PT",
+        "maxUnit": "day"
+      },
+      "expected": "-7000 dias"
+    },
+    {
+      "name": "compact zh-CN 0",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 0,
+        "locale": "zh-CN"
+      },
+      "expected": "1分钟"
+    },
+    {
+      "name": "compact zh-CN 30000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 30000,
+        "locale": "zh-CN"
+      },
+      "expected": "1分钟"
+    },
+    {
+      "name": "compact zh-CN 60000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 60000,
+        "locale": "zh-CN"
+      },
+      "expected": "1分钟"
+    },
+    {
+      "name": "compact zh-CN 300000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 300000,
+        "locale": "zh-CN"
+      },
+      "expected": "5分钟"
+    },
+    {
+      "name": "compact zh-CN 3540000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 3540000,
+        "locale": "zh-CN"
+      },
+      "expected": "59分钟"
+    },
+    {
+      "name": "compact zh-CN 3600000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 3600000,
+        "locale": "zh-CN"
+      },
+      "expected": "1小时"
+    },
+    {
+      "name": "compact zh-CN 7200000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 7200000,
+        "locale": "zh-CN"
+      },
+      "expected": "2小时"
+    },
+    {
+      "name": "compact zh-CN 82800000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 82800000,
+        "locale": "zh-CN"
+      },
+      "expected": "23小时"
+    },
+    {
+      "name": "compact zh-CN 86400000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 86400000,
+        "locale": "zh-CN"
+      },
+      "expected": "1天"
+    },
+    {
+      "name": "compact zh-CN 259200000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 259200000,
+        "locale": "zh-CN"
+      },
+      "expected": "3天"
+    },
+    {
+      "name": "compact zh-CN 1123200000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 1123200000,
+        "locale": "zh-CN"
+      },
+      "expected": "13天"
+    },
+    {
+      "name": "compact zh-CN 1209600000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 1209600000,
+        "locale": "zh-CN"
+      },
+      "expected": "2周"
+    },
+    {
+      "name": "compact zh-CN 2592000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 2592000000,
+        "locale": "zh-CN"
+      },
+      "expected": "4周"
+    },
+    {
+      "name": "compact zh-CN 31536000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 31536000000,
+        "locale": "zh-CN"
+      },
+      "expected": "52周"
+    },
+    {
+      "name": "compact zh-CN 86400000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 86400000000,
+        "locale": "zh-CN"
+      },
+      "expected": "142周"
+    },
+    {
+      "name": "compact zh-CN 604800000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 604800000000,
+        "locale": "zh-CN"
+      },
+      "expected": "1,000周"
+    },
+    {
+      "name": "relative week zh-CN -5000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": -5000,
+        "locale": "zh-CN",
+        "maxUnit": "week"
+      },
+      "expected": "现在"
+    },
+    {
+      "name": "relative week zh-CN 0",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 0,
+        "locale": "zh-CN",
+        "maxUnit": "week"
+      },
+      "expected": "现在"
+    },
+    {
+      "name": "relative week zh-CN 30000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 30000,
+        "locale": "zh-CN",
+        "maxUnit": "week"
+      },
+      "expected": "现在"
+    },
+    {
+      "name": "relative week zh-CN 59999",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 59999,
+        "locale": "zh-CN",
+        "maxUnit": "week"
+      },
+      "expected": "现在"
+    },
+    {
+      "name": "relative week zh-CN 60000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 60000,
+        "locale": "zh-CN",
+        "maxUnit": "week"
+      },
+      "expected": "1分钟前"
+    },
+    {
+      "name": "relative week zh-CN 65000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 65000,
+        "locale": "zh-CN",
+        "maxUnit": "week"
+      },
+      "expected": "1分钟前"
+    },
+    {
+      "name": "relative week zh-CN 120000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 120000,
+        "locale": "zh-CN",
+        "maxUnit": "week"
+      },
+      "expected": "2分钟前"
+    },
+    {
+      "name": "relative week zh-CN 3540000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3540000,
+        "locale": "zh-CN",
+        "maxUnit": "week"
+      },
+      "expected": "59分钟前"
+    },
+    {
+      "name": "relative week zh-CN 3600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3600000,
+        "locale": "zh-CN",
+        "maxUnit": "week"
+      },
+      "expected": "1小时前"
+    },
+    {
+      "name": "relative week zh-CN 7200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 7200000,
+        "locale": "zh-CN",
+        "maxUnit": "week"
+      },
+      "expected": "2小时前"
+    },
+    {
+      "name": "relative week zh-CN 82800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 82800000,
+        "locale": "zh-CN",
+        "maxUnit": "week"
+      },
+      "expected": "23小时前"
+    },
+    {
+      "name": "relative week zh-CN 86400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000,
+        "locale": "zh-CN",
+        "maxUnit": "week"
+      },
+      "expected": "昨天"
+    },
+    {
+      "name": "relative week zh-CN 259200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 259200000,
+        "locale": "zh-CN",
+        "maxUnit": "week"
+      },
+      "expected": "3天前"
+    },
+    {
+      "name": "relative week zh-CN 518400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 518400000,
+        "locale": "zh-CN",
+        "maxUnit": "week"
+      },
+      "expected": "6天前"
+    },
+    {
+      "name": "relative week zh-CN 604800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000,
+        "locale": "zh-CN",
+        "maxUnit": "week"
+      },
+      "expected": "上周"
+    },
+    {
+      "name": "relative week zh-CN 864000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 864000000,
+        "locale": "zh-CN",
+        "maxUnit": "week"
+      },
+      "expected": "上周"
+    },
+    {
+      "name": "relative week zh-CN 1209600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 1209600000,
+        "locale": "zh-CN",
+        "maxUnit": "week"
+      },
+      "expected": "2周前"
+    },
+    {
+      "name": "relative week zh-CN 2592000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 2592000000,
+        "locale": "zh-CN",
+        "maxUnit": "week"
+      },
+      "expected": "4周前"
+    },
+    {
+      "name": "relative week zh-CN 86400000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000000,
+        "locale": "zh-CN",
+        "maxUnit": "week"
+      },
+      "expected": "142周前"
+    },
+    {
+      "name": "relative week zh-CN 604800000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000000,
+        "locale": "zh-CN",
+        "maxUnit": "week"
+      },
+      "expected": "1,000周前"
+    },
+    {
+      "name": "relative day zh-CN -5000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": -5000,
+        "locale": "zh-CN",
+        "maxUnit": "day"
+      },
+      "expected": "现在"
+    },
+    {
+      "name": "relative day zh-CN 0",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 0,
+        "locale": "zh-CN",
+        "maxUnit": "day"
+      },
+      "expected": "现在"
+    },
+    {
+      "name": "relative day zh-CN 30000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 30000,
+        "locale": "zh-CN",
+        "maxUnit": "day"
+      },
+      "expected": "现在"
+    },
+    {
+      "name": "relative day zh-CN 59999",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 59999,
+        "locale": "zh-CN",
+        "maxUnit": "day"
+      },
+      "expected": "现在"
+    },
+    {
+      "name": "relative day zh-CN 60000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 60000,
+        "locale": "zh-CN",
+        "maxUnit": "day"
+      },
+      "expected": "1分钟前"
+    },
+    {
+      "name": "relative day zh-CN 65000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 65000,
+        "locale": "zh-CN",
+        "maxUnit": "day"
+      },
+      "expected": "1分钟前"
+    },
+    {
+      "name": "relative day zh-CN 120000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 120000,
+        "locale": "zh-CN",
+        "maxUnit": "day"
+      },
+      "expected": "2分钟前"
+    },
+    {
+      "name": "relative day zh-CN 3540000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3540000,
+        "locale": "zh-CN",
+        "maxUnit": "day"
+      },
+      "expected": "59分钟前"
+    },
+    {
+      "name": "relative day zh-CN 3600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3600000,
+        "locale": "zh-CN",
+        "maxUnit": "day"
+      },
+      "expected": "1小时前"
+    },
+    {
+      "name": "relative day zh-CN 7200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 7200000,
+        "locale": "zh-CN",
+        "maxUnit": "day"
+      },
+      "expected": "2小时前"
+    },
+    {
+      "name": "relative day zh-CN 82800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 82800000,
+        "locale": "zh-CN",
+        "maxUnit": "day"
+      },
+      "expected": "23小时前"
+    },
+    {
+      "name": "relative day zh-CN 86400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000,
+        "locale": "zh-CN",
+        "maxUnit": "day"
+      },
+      "expected": "昨天"
+    },
+    {
+      "name": "relative day zh-CN 259200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 259200000,
+        "locale": "zh-CN",
+        "maxUnit": "day"
+      },
+      "expected": "3天前"
+    },
+    {
+      "name": "relative day zh-CN 518400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 518400000,
+        "locale": "zh-CN",
+        "maxUnit": "day"
+      },
+      "expected": "6天前"
+    },
+    {
+      "name": "relative day zh-CN 604800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000,
+        "locale": "zh-CN",
+        "maxUnit": "day"
+      },
+      "expected": "7天前"
+    },
+    {
+      "name": "relative day zh-CN 864000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 864000000,
+        "locale": "zh-CN",
+        "maxUnit": "day"
+      },
+      "expected": "10天前"
+    },
+    {
+      "name": "relative day zh-CN 1209600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 1209600000,
+        "locale": "zh-CN",
+        "maxUnit": "day"
+      },
+      "expected": "14天前"
+    },
+    {
+      "name": "relative day zh-CN 2592000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 2592000000,
+        "locale": "zh-CN",
+        "maxUnit": "day"
+      },
+      "expected": "30天前"
+    },
+    {
+      "name": "relative day zh-CN 86400000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000000,
+        "locale": "zh-CN",
+        "maxUnit": "day"
+      },
+      "expected": "1,000天前"
+    },
+    {
+      "name": "relative day zh-CN 604800000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000000,
+        "locale": "zh-CN",
+        "maxUnit": "day"
+      },
+      "expected": "7,000天前"
+    },
+    {
+      "name": "compact zh-TW 0",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 0,
+        "locale": "zh-TW"
+      },
+      "expected": "1 分鐘"
+    },
+    {
+      "name": "compact zh-TW 30000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 30000,
+        "locale": "zh-TW"
+      },
+      "expected": "1 分鐘"
+    },
+    {
+      "name": "compact zh-TW 60000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 60000,
+        "locale": "zh-TW"
+      },
+      "expected": "1 分鐘"
+    },
+    {
+      "name": "compact zh-TW 300000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 300000,
+        "locale": "zh-TW"
+      },
+      "expected": "5 分鐘"
+    },
+    {
+      "name": "compact zh-TW 3540000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 3540000,
+        "locale": "zh-TW"
+      },
+      "expected": "59 分鐘"
+    },
+    {
+      "name": "compact zh-TW 3600000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 3600000,
+        "locale": "zh-TW"
+      },
+      "expected": "1 小時"
+    },
+    {
+      "name": "compact zh-TW 7200000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 7200000,
+        "locale": "zh-TW"
+      },
+      "expected": "2 小時"
+    },
+    {
+      "name": "compact zh-TW 82800000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 82800000,
+        "locale": "zh-TW"
+      },
+      "expected": "23 小時"
+    },
+    {
+      "name": "compact zh-TW 86400000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 86400000,
+        "locale": "zh-TW"
+      },
+      "expected": "1 天"
+    },
+    {
+      "name": "compact zh-TW 259200000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 259200000,
+        "locale": "zh-TW"
+      },
+      "expected": "3 天"
+    },
+    {
+      "name": "compact zh-TW 1123200000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 1123200000,
+        "locale": "zh-TW"
+      },
+      "expected": "13 天"
+    },
+    {
+      "name": "compact zh-TW 1209600000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 1209600000,
+        "locale": "zh-TW"
+      },
+      "expected": "2 週"
+    },
+    {
+      "name": "compact zh-TW 2592000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 2592000000,
+        "locale": "zh-TW"
+      },
+      "expected": "4 週"
+    },
+    {
+      "name": "compact zh-TW 31536000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 31536000000,
+        "locale": "zh-TW"
+      },
+      "expected": "52 週"
+    },
+    {
+      "name": "compact zh-TW 86400000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 86400000000,
+        "locale": "zh-TW"
+      },
+      "expected": "142 週"
+    },
+    {
+      "name": "compact zh-TW 604800000000",
+      "kind": "compact",
+      "input": {
+        "elapsedMs": 604800000000,
+        "locale": "zh-TW"
+      },
+      "expected": "1,000 週"
+    },
+    {
+      "name": "relative week zh-TW -5000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": -5000,
+        "locale": "zh-TW",
+        "maxUnit": "week"
+      },
+      "expected": "現在"
+    },
+    {
+      "name": "relative week zh-TW 0",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 0,
+        "locale": "zh-TW",
+        "maxUnit": "week"
+      },
+      "expected": "現在"
+    },
+    {
+      "name": "relative week zh-TW 30000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 30000,
+        "locale": "zh-TW",
+        "maxUnit": "week"
+      },
+      "expected": "現在"
+    },
+    {
+      "name": "relative week zh-TW 59999",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 59999,
+        "locale": "zh-TW",
+        "maxUnit": "week"
+      },
+      "expected": "現在"
+    },
+    {
+      "name": "relative week zh-TW 60000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 60000,
+        "locale": "zh-TW",
+        "maxUnit": "week"
+      },
+      "expected": "1 分鐘前"
+    },
+    {
+      "name": "relative week zh-TW 65000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 65000,
+        "locale": "zh-TW",
+        "maxUnit": "week"
+      },
+      "expected": "1 分鐘前"
+    },
+    {
+      "name": "relative week zh-TW 120000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 120000,
+        "locale": "zh-TW",
+        "maxUnit": "week"
+      },
+      "expected": "2 分鐘前"
+    },
+    {
+      "name": "relative week zh-TW 3540000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3540000,
+        "locale": "zh-TW",
+        "maxUnit": "week"
+      },
+      "expected": "59 分鐘前"
+    },
+    {
+      "name": "relative week zh-TW 3600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3600000,
+        "locale": "zh-TW",
+        "maxUnit": "week"
+      },
+      "expected": "1 小時前"
+    },
+    {
+      "name": "relative week zh-TW 7200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 7200000,
+        "locale": "zh-TW",
+        "maxUnit": "week"
+      },
+      "expected": "2 小時前"
+    },
+    {
+      "name": "relative week zh-TW 82800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 82800000,
+        "locale": "zh-TW",
+        "maxUnit": "week"
+      },
+      "expected": "23 小時前"
+    },
+    {
+      "name": "relative week zh-TW 86400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000,
+        "locale": "zh-TW",
+        "maxUnit": "week"
+      },
+      "expected": "昨天"
+    },
+    {
+      "name": "relative week zh-TW 259200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 259200000,
+        "locale": "zh-TW",
+        "maxUnit": "week"
+      },
+      "expected": "3 天前"
+    },
+    {
+      "name": "relative week zh-TW 518400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 518400000,
+        "locale": "zh-TW",
+        "maxUnit": "week"
+      },
+      "expected": "6 天前"
+    },
+    {
+      "name": "relative week zh-TW 604800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000,
+        "locale": "zh-TW",
+        "maxUnit": "week"
+      },
+      "expected": "上週"
+    },
+    {
+      "name": "relative week zh-TW 864000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 864000000,
+        "locale": "zh-TW",
+        "maxUnit": "week"
+      },
+      "expected": "上週"
+    },
+    {
+      "name": "relative week zh-TW 1209600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 1209600000,
+        "locale": "zh-TW",
+        "maxUnit": "week"
+      },
+      "expected": "2 週前"
+    },
+    {
+      "name": "relative week zh-TW 2592000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 2592000000,
+        "locale": "zh-TW",
+        "maxUnit": "week"
+      },
+      "expected": "4 週前"
+    },
+    {
+      "name": "relative week zh-TW 86400000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000000,
+        "locale": "zh-TW",
+        "maxUnit": "week"
+      },
+      "expected": "142 週前"
+    },
+    {
+      "name": "relative week zh-TW 604800000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000000,
+        "locale": "zh-TW",
+        "maxUnit": "week"
+      },
+      "expected": "1,000 週前"
+    },
+    {
+      "name": "relative day zh-TW -5000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": -5000,
+        "locale": "zh-TW",
+        "maxUnit": "day"
+      },
+      "expected": "現在"
+    },
+    {
+      "name": "relative day zh-TW 0",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 0,
+        "locale": "zh-TW",
+        "maxUnit": "day"
+      },
+      "expected": "現在"
+    },
+    {
+      "name": "relative day zh-TW 30000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 30000,
+        "locale": "zh-TW",
+        "maxUnit": "day"
+      },
+      "expected": "現在"
+    },
+    {
+      "name": "relative day zh-TW 59999",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 59999,
+        "locale": "zh-TW",
+        "maxUnit": "day"
+      },
+      "expected": "現在"
+    },
+    {
+      "name": "relative day zh-TW 60000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 60000,
+        "locale": "zh-TW",
+        "maxUnit": "day"
+      },
+      "expected": "1 分鐘前"
+    },
+    {
+      "name": "relative day zh-TW 65000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 65000,
+        "locale": "zh-TW",
+        "maxUnit": "day"
+      },
+      "expected": "1 分鐘前"
+    },
+    {
+      "name": "relative day zh-TW 120000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 120000,
+        "locale": "zh-TW",
+        "maxUnit": "day"
+      },
+      "expected": "2 分鐘前"
+    },
+    {
+      "name": "relative day zh-TW 3540000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3540000,
+        "locale": "zh-TW",
+        "maxUnit": "day"
+      },
+      "expected": "59 分鐘前"
+    },
+    {
+      "name": "relative day zh-TW 3600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 3600000,
+        "locale": "zh-TW",
+        "maxUnit": "day"
+      },
+      "expected": "1 小時前"
+    },
+    {
+      "name": "relative day zh-TW 7200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 7200000,
+        "locale": "zh-TW",
+        "maxUnit": "day"
+      },
+      "expected": "2 小時前"
+    },
+    {
+      "name": "relative day zh-TW 82800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 82800000,
+        "locale": "zh-TW",
+        "maxUnit": "day"
+      },
+      "expected": "23 小時前"
+    },
+    {
+      "name": "relative day zh-TW 86400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000,
+        "locale": "zh-TW",
+        "maxUnit": "day"
+      },
+      "expected": "昨天"
+    },
+    {
+      "name": "relative day zh-TW 259200000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 259200000,
+        "locale": "zh-TW",
+        "maxUnit": "day"
+      },
+      "expected": "3 天前"
+    },
+    {
+      "name": "relative day zh-TW 518400000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 518400000,
+        "locale": "zh-TW",
+        "maxUnit": "day"
+      },
+      "expected": "6 天前"
+    },
+    {
+      "name": "relative day zh-TW 604800000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000,
+        "locale": "zh-TW",
+        "maxUnit": "day"
+      },
+      "expected": "7 天前"
+    },
+    {
+      "name": "relative day zh-TW 864000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 864000000,
+        "locale": "zh-TW",
+        "maxUnit": "day"
+      },
+      "expected": "10 天前"
+    },
+    {
+      "name": "relative day zh-TW 1209600000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 1209600000,
+        "locale": "zh-TW",
+        "maxUnit": "day"
+      },
+      "expected": "14 天前"
+    },
+    {
+      "name": "relative day zh-TW 2592000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 2592000000,
+        "locale": "zh-TW",
+        "maxUnit": "day"
+      },
+      "expected": "30 天前"
+    },
+    {
+      "name": "relative day zh-TW 86400000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 86400000000,
+        "locale": "zh-TW",
+        "maxUnit": "day"
+      },
+      "expected": "1,000 天前"
+    },
+    {
+      "name": "relative day zh-TW 604800000000",
+      "kind": "relative",
+      "input": {
+        "elapsedMs": 604800000000,
+        "locale": "zh-TW",
+        "maxUnit": "day"
+      },
+      "expected": "7,000 天前"
+    }
+  ]
+}

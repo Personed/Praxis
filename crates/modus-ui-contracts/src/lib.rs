@@ -19,6 +19,7 @@ mod group_room_texts;
 mod shell_state;
 mod text_catalogs;
 mod tool_catalog;
+mod ui_intl;
 
 pub use agent_errors::describe_agent_error;
 pub use agent_roles::{
@@ -35,6 +36,7 @@ pub use doom_input::{doom_input_dos_key, doom_input_physical_code};
 pub use doom_protocol::{
     doom_keyboard_input, doom_render_size, doom_startup_arguments, doom_volume_from_percent,
 };
+pub use ui_intl::{format_ui_compact_age, format_ui_relative_time};
 
 pub use automation_schedule::{
     find_missed_automation_occurrences, local_datetime_to_instant, next_automation_occurrence,
