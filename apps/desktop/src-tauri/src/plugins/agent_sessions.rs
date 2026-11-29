@@ -12,7 +12,8 @@ pub const CAPABILITY_LIST: &str = "agent-sessions.list";
 pub const CAPABILITY_LIST_ARCHIVED: &str = "agent-sessions.list-archived";
 pub const CAPABILITY_PIN: &str = "agent-sessions.pin";
 pub const CAPABILITY_RENAME: &str = "agent-sessions.rename";
-const CAPABILITIES: [&str; 4] = [CAPABILITY_LIST, CAPABILITY_LIST_ARCHIVED, CAPABILITY_PIN, CAPABILITY_RENAME];
+pub const CAPABILITY_RESTORE: &str = "agent-sessions.restore";
+const CAPABILITIES: [&str; 5] = [CAPABILITY_LIST, CAPABILITY_LIST_ARCHIVED, CAPABILITY_PIN, CAPABILITY_RENAME, CAPABILITY_RESTORE];
 
 fn invalid(channel: &str) -> PluginError {
   PluginError::execution(format!("Invalid IPC payload for {channel}: expected object"))
@@ -489,11 +490,52 @@ fn rename(input: &Value) -> PluginResult<Value> {
   Ok(existing)
 }
 
+fn restore_tree_in(connection: &rusqlite::Connection, session_id: &str) -> PluginResult<()> {
+  if column_exists(connection, "agent_sessions", "parent_session_id")?
+    && column_exists(connection, "agent_sessions", "kind")?
+  {
+    let mut statement = connection
+      .prepare(
+        "select id from agent_sessions
+         where parent_session_id = ?1 and kind = 'chat'
+         order by created_at asc, rowid asc",
+      )
+      .map_err(|error| PluginError::execution(format!("could not restore agent session: {error}")))?;
+    let children = statement
+      .query_map([session_id], |row| row.get::<_, String>(0))
+      .map_err(|error| PluginError::execution(format!("could not restore agent session: {error}")))?
+      .collect::<Result<Vec<_>, _>>()
+      .map_err(|error| PluginError::execution(format!("could not restore agent session: {error}")))?;
+    for child in children {
+      restore_tree_in(connection, &child)?;
+    }
+  }
+  connection
+    .execute("update agent_sessions set archived_at = null where id = ?1", [session_id])
+    .map_err(|error| PluginError::execution(format!("could not restore agent session: {error}")))?;
+  Ok(())
+}
+
+fn restore(input: &Value) -> PluginResult<Value> {
+  let session_id = input
+    .as_str()
+    .map(str::trim)
+    .filter(|value| !value.is_empty())
+    .ok_or_else(|| invalid("agent:restore"))?;
+  let connection = connect()?;
+  add_column_if_missing(&connection, "agent_sessions", "parent_session_id", "text references agent_sessions(id) on delete cascade")?;
+  add_column_if_missing(&connection, "agent_sessions", "kind", "text not null default 'chat' check (kind in ('chat','group_member'))")?;
+  add_column_if_missing(&connection, "agent_sessions", "archived_at", "text")?;
+  restore_tree_in(&connection, session_id)?;
+  Ok(Value::Null)
+}
+
 enum AgentSessionsCapabilityKind {
   List,
   ListArchived,
   Pin,
   Rename,
+  Restore,
 }
 
 struct AgentSessionsCapability {
@@ -508,6 +550,7 @@ impl CapabilityImplementation for AgentSessionsCapability {
         AgentSessionsCapabilityKind::ListArchived => list_archived(&context),
         AgentSessionsCapabilityKind::Pin => pin(&context),
         AgentSessionsCapabilityKind::Rename => rename(&context),
+        AgentSessionsCapabilityKind::Restore => restore(&context),
       }
     })
   }
@@ -522,7 +565,7 @@ impl AgentSessionsPlugin {
       name: "Modus Agent Sessions".to_string(),
       version: env!("CARGO_PKG_VERSION").to_string(),
       author: "Modus contributors".to_string(),
-      description: "Agent session listing capabilities".to_string(),
+      description: "Agent session listing and archival capabilities".to_string(),
       trust_level: TrustLevel::Core,
       provides: CAPABILITIES
         .iter()
@@ -558,7 +601,8 @@ impl ModusPlugin for AgentSessionsPlugin {
             CAPABILITY_LIST => AgentSessionsCapabilityKind::List,
             CAPABILITY_LIST_ARCHIVED => AgentSessionsCapabilityKind::ListArchived,
             CAPABILITY_PIN => AgentSessionsCapabilityKind::Pin,
-            _ => AgentSessionsCapabilityKind::Rename,
+            CAPABILITY_RENAME => AgentSessionsCapabilityKind::Rename,
+            _ => AgentSessionsCapabilityKind::Restore,
           },
         }),
       })
@@ -671,6 +715,46 @@ mod tests {
     assert!(plain["activitySnapshot"]["eventCursor"].as_i64().unwrap() > 0);
     assert_eq!(plain["activitySnapshot"]["pendingInputRequestIds"], serde_json::json!(["permission:p1"]));
     assert!(rows[0].get("activitySnapshot").is_none());
+  }
+
+  #[test]
+  fn restore_clears_archived_tree_without_touching_group_members() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    ensure_schema(&connection).unwrap();
+    add_column_if_missing(&connection, "agent_sessions", "parent_session_id", "text").unwrap();
+    add_column_if_missing(&connection, "agent_sessions", "archived_at", "text").unwrap();
+    add_column_if_missing(&connection, "agent_sessions", "kind", "text not null default 'chat'").unwrap();
+    connection.execute("insert into workspaces (id, root_path, display_name, is_git_repository, last_opened_at, created_at) values ('w', '/repo', 'repo', 1, 'now', 'now')", []).unwrap();
+    for (id, parent, kind) in [
+      ("parent", None, "chat"),
+      ("child", Some("parent"), "chat"),
+      ("grandchild", Some("child"), "chat"),
+      ("group", Some("parent"), "group_member"),
+    ] {
+      connection.execute(
+        "insert into agent_sessions (id, workspace_id, title, cwd, status, created_at, updated_at, parent_session_id, archived_at, kind)
+         values (?1, 'w', ?1, '/repo', 'idle', 'created', 'updated', ?2, 'archived', ?3)",
+        rusqlite::params![id, parent, kind],
+      ).unwrap();
+    }
+
+    restore_tree_in(&connection, "parent").unwrap();
+    let rows = connection
+      .prepare("select id, archived_at from agent_sessions order by id")
+      .unwrap()
+      .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)))
+      .unwrap()
+      .collect::<Result<Vec<_>, _>>()
+      .unwrap();
+    assert_eq!(
+      rows,
+      vec![
+        ("child".to_string(), None),
+        ("grandchild".to_string(), None),
+        ("group".to_string(), Some("archived".to_string())),
+        ("parent".to_string(), None),
+      ],
+    );
   }
 
   #[test]

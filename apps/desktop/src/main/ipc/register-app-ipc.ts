@@ -437,12 +437,6 @@ export function registerAppIpc({
     await setAgentSessionArchivedTree(id, true);
   });
 
-  ipcMain.handle(IPC_CHANNELS.agentRestore, async (event, sessionId: string) => {
-    assertTrustedSender(event);
-    const id = parseIpcInput(sessionIdSchema, sessionId, IPC_CHANNELS.agentRestore);
-    await setAgentSessionArchivedTree(id, false);
-  });
-
   ipcMain.handle(IPC_CHANNELS.agentDelete, async (event, sessionId: string) => {
     assertTrustedSender(event);
     const id = parseIpcInput(sessionIdSchema, sessionId, IPC_CHANNELS.agentDelete);
