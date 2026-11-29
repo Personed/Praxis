@@ -112,12 +112,6 @@ import {
 } from "../browser/browser-service";
 import { getComposioService } from "../composio/composio-service-instance";
 import { resolveContext, searchContext } from "../context/context-service";
-import { getDatabase } from "../db/database";
-import {
-  dismissGroupsMigrationNotice,
-  readGroupsMigrationNotice,
-  readMigratedGroupTranscript,
-} from "../db/groups-migration-notice";
 import { isWorkspaceWatched, unwatchWorkspace, watchWorkspace } from "../files/files-watcher";
 import {
   abortSubagentWorktreeApply,
@@ -1147,24 +1141,6 @@ export function registerAppIpc({
       ),
   });
   registerComposioIpcHandlers(ipcMain, assertTrustedSender, getComposioService);
-  // Groups were retired in PR 4 and their runtime removed: only the migration
-  // notice and the migrated transcripts remain.
-  ipcMain.handle(IPC_CHANNELS.groupsMigrationNotice, (event) => {
-    assertTrustedSender(event);
-    return readGroupsMigrationNotice(getDatabase());
-  });
-  ipcMain.handle(IPC_CHANNELS.groupsMigrationNoticeDismiss, (event) => {
-    assertTrustedSender(event);
-    dismissGroupsMigrationNotice(getDatabase());
-  });
-  ipcMain.handle(IPC_CHANNELS.migratedGroupTranscript, (event, sessionId: unknown) => {
-    assertTrustedSender(event);
-    return readMigratedGroupTranscript(
-      getDatabase(),
-      parseIpcInput(sessionIdSchema, sessionId, IPC_CHANNELS.migratedGroupTranscript),
-    );
-  });
-
   registerProjectMemoryIpcHandlers(ipcMain, assertTrustedSender, {
     getProjectMemorySnapshot,
     setProjectMemoryEnabled,

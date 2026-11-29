@@ -13,9 +13,51 @@ const {
   migrateDatabase,
   openAndMigrate,
 } = await import("./database");
-const { GROUPS_MIGRATION_ATTEMPTS, isGroupsMigrationDone } = await import("./groups-to-projects");
-const { dismissGroupsMigrationNotice, readGroupsMigrationNotice, readMigratedGroupTranscript } =
-  await import("./groups-migration-notice");
+const { GROUPS_MIGRATION_ATTEMPTS, GROUPS_MIGRATION_MARKER, isGroupsMigrationDone } = await import(
+  "./groups-to-projects"
+);
+const GROUPS_MIGRATION_NOTICE_SHOWN = `${GROUPS_MIGRATION_MARKER}.notice_shown`;
+
+function readGroupsMigrationNotice(db: DatabaseSync) {
+  if (!isGroupsMigrationDone(db)) return { migrated: false, show: false, groups: [], backup: null };
+  const marker = db
+    .prepare("select value from app_settings where key = ?")
+    .get(GROUPS_MIGRATION_MARKER) as {
+    value: string;
+  };
+  const parsed = JSON.parse(marker.value) as { backup?: string | null };
+  const shown = db
+    .prepare("select 1 from app_settings where key = ?")
+    .get(GROUPS_MIGRATION_NOTICE_SHOWN);
+  const groups = db
+    .prepare(
+      `select t.group_id as groupId, t.session_id as sessionId, s.title as title,
+              s.workspace_id as workspaceId
+         from migrated_group_transcripts t join agent_sessions s on s.id = t.session_id
+        order by s.created_at, t.group_id`,
+    )
+    .all() as Array<{ groupId: string; sessionId: string; title: string; workspaceId: string }>;
+  return {
+    migrated: true,
+    show: !shown && groups.length > 0,
+    groups,
+    backup: parsed.backup ?? null,
+  };
+}
+
+function dismissGroupsMigrationNotice(db: DatabaseSync, now = new Date().toISOString()): void {
+  db.prepare(
+    `insert into app_settings (key, value, updated_at) values (?, '1', ?)
+     on conflict(key) do update set value = '1', updated_at = excluded.updated_at`,
+  ).run(GROUPS_MIGRATION_NOTICE_SHOWN, now);
+}
+
+function readMigratedGroupTranscript(db: DatabaseSync, sessionId: string): string | null {
+  const row = db
+    .prepare("select body_md from migrated_group_transcripts where session_id = ?")
+    .get(sessionId) as { body_md: string } | undefined;
+  return row?.body_md ?? null;
+}
 
 let dir: string;
 let dbPath: string;

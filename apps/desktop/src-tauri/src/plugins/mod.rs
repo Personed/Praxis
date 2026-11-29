@@ -1,6 +1,7 @@
 pub mod appearance;
 pub mod browser_recents;
 pub mod docs_sources;
+pub mod groups_migration;
 pub mod uuid;
 pub mod ui_language;
 pub mod updater;
