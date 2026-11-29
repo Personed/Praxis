@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "permission defaults to none",
+      "operation": "permission",
+      "input": { "events": [] },
+      "expected": null
+    },
+    {
+      "name": "permission returns newest unresolved request",
+      "operation": "permission",
+      "input": {
+        "events": [
+          {
+            "event": {
+              "type": "permission.requested",
+              "request": { "id": "a", "action": "file.read" }
+            }
+          },
+          {
+            "event": {
+              "type": "permission.requested",
+              "request": { "id": "b", "action": "file.write" }
+            }
+          }
+        ]
+      },
+      "expected": { "id": "b", "action": "file.write" }
+    },
+    {
+      "name": "permission resolution removes matching request",
+      "operation": "permission",
+      "input": {
+        "events": [
+          {
+            "event": {
+              "type": "permission.requested",
+              "request": { "id": "a", "action": "file.read" }
+            }
+          },
+          { "event": { "type": "permission.resolved", "requestId": "a" } }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "permission repeated id moves updated request newest",
+      "operation": "permission",
+      "input": {
+        "events": [
+          {
+            "event": { "type": "permission.requested", "request": { "id": "a", "action": "first" } }
+          },
+          {
+            "event": { "type": "permission.requested", "request": { "id": "b", "action": "other" } }
+          },
+          {
+            "event": {
+              "type": "permission.requested",
+              "request": { "id": "a", "action": "updated" }
+            }
+          }
+        ]
+      },
+      "expected": { "id": "a", "action": "updated" }
+    },
+    {
+      "name": "question returns newest unanswered request",
+      "operation": "question",
+      "input": {
+        "events": [
+          { "event": { "type": "question.requested", "request": { "id": "q1", "questions": [] } } },
+          { "event": { "type": "question.requested", "request": { "id": "q2", "questions": [] } } }
+        ]
+      },
+      "expected": { "id": "q2", "questions": [] }
+    },
+    {
+      "name": "question resolution is final even before replayed request",
+      "operation": "question",
+      "input": {
+        "events": [
+          { "event": { "type": "question.resolved", "requestId": "q1" } },
+          { "event": { "type": "question.requested", "request": { "id": "q1", "questions": [] } } }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "run lifecycle clears pending question",
+      "operation": "question",
+      "input": {
+        "events": [
+          { "event": { "type": "question.requested", "request": { "id": "q1", "questions": [] } } },
+          { "event": { "type": "run.completed" } }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "question repeated id uses newest payload",
+      "operation": "question",
+      "input": {
+        "events": [
+          {
+            "event": {
+              "type": "question.requested",
+              "request": { "id": "q1", "questions": [{ "question": "old" }] }
+            }
+          },
+          {
+            "event": {
+              "type": "question.requested",
+              "request": { "id": "q1", "questions": [{ "question": "new" }] }
+            }
+          }
+        ]
+      },
+      "expected": { "id": "q1", "questions": [{ "question": "new" }] }
+    }
+  ]
+}

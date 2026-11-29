@@ -64,6 +64,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/agent/normalizeMathDelimiters.ts`: markdown math-fence normalization from LaTeX delimiters to `$…$`/`$$…$$`, preserving fenced code blocks literally. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/math-delimiters.cases.json` alongside the TypeScript renderer.
 
+- `features/agent/permissionRequests.ts` and `features/agent/questionRequests.ts`: newest-pending permission/question derivation from event streams, including resolution finality, repeated-id reinsertion and run lifecycle clearing. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/request-tracking.cases.json` alongside the TypeScript renderer.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

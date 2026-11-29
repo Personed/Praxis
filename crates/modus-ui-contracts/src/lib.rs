@@ -1265,3 +1265,81 @@ pub fn normalize_math_delimiters(markdown: &str) -> String {
     }
     out
 }
+
+fn json_id(value: &serde_json::Value, key: &str) -> String {
+    value
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("")
+        .to_string()
+}
+
+/// Newest unresolved permission request, preserving the renderer's Map
+/// reinsertion semantics for repeated request ids.
+pub fn latest_pending_permission_request(
+    events: &[serde_json::Value],
+) -> Option<serde_json::Value> {
+    let mut pending: Vec<(String, serde_json::Value)> = Vec::new();
+    for wrapper in events {
+        let Some(event) = wrapper.get("event") else {
+            continue;
+        };
+        match event.get("type").and_then(serde_json::Value::as_str) {
+            Some("permission.requested") => {
+                if let Some(request) = event.get("request") {
+                    let id = json_id(request, "id");
+                    pending.retain(|(existing, _)| existing != &id);
+                    pending.push((id, request.clone()));
+                }
+            }
+            Some("permission.resolved") => {
+                let id = json_id(event, "requestId");
+                pending.retain(|(existing, _)| existing != &id);
+            }
+            _ => {}
+        }
+    }
+    pending.last().map(|(_, request)| request.clone())
+}
+
+/// Newest still-unanswered `ask_user` request. Run lifecycle events clear
+/// pending requests, and a resolution is final even if replay order is odd.
+pub fn latest_pending_question_request(events: &[serde_json::Value]) -> Option<serde_json::Value> {
+    let resolved: std::collections::HashSet<String> = events
+        .iter()
+        .filter_map(|wrapper| wrapper.get("event"))
+        .filter(|event| {
+            event.get("type").and_then(serde_json::Value::as_str) == Some("question.resolved")
+        })
+        .map(|event| json_id(event, "requestId"))
+        .collect();
+    let mut pending: Vec<(String, serde_json::Value)> = Vec::new();
+    for wrapper in events {
+        let Some(event) = wrapper.get("event") else {
+            continue;
+        };
+        match event.get("type").and_then(serde_json::Value::as_str) {
+            Some("run.started")
+            | Some("run.completed")
+            | Some("run.failed")
+            | Some("run.cancelled")
+            | Some("run.blocked") => pending.clear(),
+            Some("question.requested") => {
+                if let Some(request) = event.get("request") {
+                    let id = json_id(request, "id");
+                    if resolved.contains(&id) {
+                        continue;
+                    }
+                    pending.retain(|(existing, _)| existing != &id);
+                    pending.push((id, request.clone()));
+                }
+            }
+            Some("question.resolved") => {
+                let id = json_id(event, "requestId");
+                pending.retain(|(existing, _)| existing != &id);
+            }
+            _ => {}
+        }
+    }
+    pending.last().map(|(_, request)| request.clone())
+}
