@@ -5,9 +5,15 @@
 //! host integration, clipboard actions, tooltips, and motion are supplied by UI
 //! contribution plugins rather than hidden inside these primitives.
 
+mod citation;
+mod menu;
+
 use dioxus::prelude::*;
 
-fn joined_class(parts: impl IntoIterator<Item = impl AsRef<str>>) -> String {
+pub use citation::Citation;
+pub use menu::MenuRow;
+
+pub(crate) fn joined_class(parts: impl IntoIterator<Item = impl AsRef<str>>) -> String {
     parts
         .into_iter()
         .map(|part| part.as_ref().trim().to_string())
