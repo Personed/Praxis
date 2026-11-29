@@ -1,0 +1,206 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "idle hidden",
+      "input": {
+        "state": {
+          "status": "idle"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "checking hidden",
+      "input": {
+        "state": {
+          "status": "checking"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "available install breathes",
+      "input": {
+        "state": {
+          "status": "available",
+          "version": "1.2.0",
+          "action": "install"
+        }
+      },
+      "expected": {
+        "title": "New version 1.2.0 available",
+        "tone": "info",
+        "actions": [
+          {
+            "id": "install",
+            "label": "Install"
+          }
+        ],
+        "dismissible": true,
+        "breathe": true
+      }
+    },
+    {
+      "name": "available download action",
+      "input": {
+        "state": {
+          "status": "available",
+          "version": "1.2.0",
+          "action": "download-page"
+        }
+      },
+      "expected": {
+        "title": "New version 1.2.0 available",
+        "tone": "info",
+        "actions": [
+          {
+            "id": "openReleasePage",
+            "label": "Download"
+          }
+        ],
+        "dismissible": true,
+        "breathe": true
+      }
+    },
+    {
+      "name": "downloading progress",
+      "input": {
+        "state": {
+          "status": "downloading",
+          "version": "1.2.0",
+          "percent": 42
+        }
+      },
+      "expected": {
+        "title": "Downloading 1.2.0",
+        "progress": 42,
+        "tone": "info",
+        "actions": [],
+        "dismissible": false
+      }
+    },
+    {
+      "name": "ready busy",
+      "input": {
+        "state": {
+          "status": "ready",
+          "version": "1.2.0"
+        }
+      },
+      "expected": {
+        "title": "Restarting to update\u2026",
+        "busy": true,
+        "tone": "info",
+        "actions": [],
+        "dismissible": false
+      }
+    },
+    {
+      "name": "waiting agents restart action",
+      "input": {
+        "state": {
+          "status": "waiting-for-agents",
+          "version": "1.2.0"
+        }
+      },
+      "expected": {
+        "title": "Restarts when the agent finishes",
+        "detail": "Version 1.2.0 is ready.",
+        "tone": "info",
+        "actions": [
+          {
+            "id": "restartNow",
+            "label": "Restart now"
+          }
+        ],
+        "dismissible": false
+      }
+    },
+    {
+      "name": "failed applies on quit",
+      "input": {
+        "state": {
+          "status": "failed",
+          "version": "1.2.0",
+          "appliesOnQuit": true
+        }
+      },
+      "expected": {
+        "title": "The update will be applied when Modus closes",
+        "detail": "Version 1.2.0 is ready.",
+        "tone": "info",
+        "actions": [],
+        "dismissible": true
+      }
+    },
+    {
+      "name": "failed retryable",
+      "input": {
+        "state": {
+          "status": "failed",
+          "version": "1.2.0",
+          "retryable": true,
+          "action": "retry"
+        }
+      },
+      "expected": {
+        "title": "Couldn't update to 1.2.0",
+        "tone": "danger",
+        "actions": [
+          {
+            "id": "retry",
+            "label": "Try again"
+          }
+        ],
+        "dismissible": true
+      }
+    },
+    {
+      "name": "failed download page",
+      "input": {
+        "state": {
+          "status": "failed",
+          "version": "1.2.0",
+          "retryable": true,
+          "action": "download-page"
+        }
+      },
+      "expected": {
+        "title": "Couldn't update to 1.2.0",
+        "detail": "Download it from the release page.",
+        "tone": "danger",
+        "actions": [
+          {
+            "id": "openReleasePage",
+            "label": "Download"
+          }
+        ],
+        "dismissible": true
+      }
+    },
+    {
+      "name": "failed nonretryable",
+      "input": {
+        "state": {
+          "status": "failed",
+          "version": "1.2.0",
+          "retryable": false,
+          "action": "retry"
+        }
+      },
+      "expected": {
+        "title": "Couldn't update to 1.2.0",
+        "detail": "Download it from the release page.",
+        "tone": "danger",
+        "actions": [
+          {
+            "id": "openReleasePage",
+            "label": "Download"
+          }
+        ],
+        "dismissible": true
+      }
+    }
+  ]
+}

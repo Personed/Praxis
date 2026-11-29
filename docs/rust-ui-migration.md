@@ -133,6 +133,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/settings/providerLogoRegistry.ts`: provider-logo key normalization, alias resolution, fallback initials, sRGB luminance, theme-safe fill remapping, and provider color selection. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/provider-logo.cases.json` alongside the TypeScript renderer; SVG loading and React rendering remain host-bound.
 
+- `features/update/updateToastContent.ts`: update-toast visibility, copy, tone, progress, actions, dismissal, and restart-state projection. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/update-toast.cases.json` alongside the TypeScript renderer; update-service subscriptions, IPC actions, timers, and toast rendering remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
