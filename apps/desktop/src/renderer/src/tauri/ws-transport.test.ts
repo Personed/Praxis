@@ -243,6 +243,8 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_checkpoints_list", { input: "session" });
     await createWsTransport()?.invoke("review:list", "/repo");
     expect(invoke).toHaveBeenCalledWith("modus_reviews_list", { input: "/repo" });
+    await createWsTransport()?.invoke("agent:list-runs", "session");
+    expect(invoke).toHaveBeenCalledWith("modus_agent_runs_list", { input: "session" });
   });
 
   it("routes permission settings channels to Tauri commands", async () => {

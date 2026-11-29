@@ -1,3 +1,4 @@
+pub mod agent_runs;
 pub mod appearance;
 pub mod browser_recents;
 pub mod checkpoints;

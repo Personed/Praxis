@@ -16,7 +16,6 @@ import {
   listAgentEventPage,
   recordAgentEvent,
 } from "../agent/agent-event-store";
-import { listAgentRuns } from "../agent/agent-run-store";
 import {
   getAgentSession,
   listAgentSessions,
@@ -365,11 +364,6 @@ export function registerAppIpc({
       IPC_CHANNELS.agentListEventPage,
     );
     return listAgentEventPage(sessionId, options);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.agentListRuns, (event, sessionId: string) => {
-    assertTrustedSender(event);
-    return listAgentRuns(parseIpcInput(sessionIdSchema, sessionId, IPC_CHANNELS.agentListRuns));
   });
 
   ipcMain.handle(IPC_CHANNELS.agentRunWorkspaceRevision, (event, input) => {

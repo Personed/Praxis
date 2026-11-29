@@ -3,6 +3,7 @@ mod plugins;
 use modus_plugin_core::PluginHost;
 use plugins::checkpoints::{CAPABILITY_LIST as CHECKPOINTS_CAPABILITY_LIST, CHECKPOINTS_PLUGIN_ID, CheckpointsPlugin};
 use plugins::reviews::{CAPABILITY_LIST as REVIEWS_CAPABILITY_LIST, REVIEWS_PLUGIN_ID, ReviewsPlugin};
+use plugins::agent_runs::{AGENT_RUNS_PLUGIN_ID, AgentRunsPlugin, CAPABILITY_LIST as AGENT_RUNS_CAPABILITY_LIST};
 use plugins::docs_sources::{
   CAPABILITY_ADD as DOCS_SOURCES_CAPABILITY_ADD, CAPABILITY_LIST as DOCS_SOURCES_CAPABILITY_LIST,
   CAPABILITY_SEARCH as DOCS_SOURCES_CAPABILITY_SEARCH, DOCS_SOURCES_PLUGIN_ID, DocsSourcesPlugin,
@@ -384,6 +385,11 @@ async fn modus_checkpoints_list(host: tauri::State<'_, PluginHost>, input: serde
 #[tauri::command]
 async fn modus_reviews_list(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), REVIEWS_CAPABILITY_LIST, input).await
+}
+
+#[tauri::command]
+async fn modus_agent_runs_list(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), AGENT_RUNS_CAPABILITY_LIST, input).await
 }
 
 #[tauri::command]
@@ -776,6 +782,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(GroupsMigrationPlugin)).await?;
         plugin_host.load_plugin(Arc::new(CheckpointsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(ReviewsPlugin)).await?;
+        plugin_host.load_plugin(Arc::new(AgentRunsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(PermissionsPlugin)).await?;
         plugin_host
           .load_plugin(Arc::new(ShellInfoPlugin::new(app.handle().clone())))
@@ -802,6 +809,7 @@ pub fn run() {
         plugin_host.enable_plugin(GROUPS_MIGRATION_PLUGIN_ID).await?;
         plugin_host.enable_plugin(CHECKPOINTS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(REVIEWS_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(AGENT_RUNS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(PERMISSIONS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SHELL_INFO_PLUGIN_ID).await
       })
@@ -934,6 +942,7 @@ pub fn run() {
       modus_docs_sources_search,
       modus_checkpoints_list,
       modus_reviews_list,
+      modus_agent_runs_list,
       modus_groups_migration_notice,
       modus_groups_migration_dismiss,
       modus_groups_migration_transcript,
