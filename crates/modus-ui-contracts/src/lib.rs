@@ -519,3 +519,156 @@ pub fn move_mention_active_index(rows: &[serde_json::Value], index: usize, delta
     }
     index
 }
+
+fn non_empty_string_field<'a>(value: &'a serde_json::Value, key: &str) -> Option<&'a str> {
+    value
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .filter(|text| !text.is_empty())
+}
+
+fn inline_part_label(part: &serde_json::Value) -> Option<String> {
+    match part.get("type").and_then(serde_json::Value::as_str) {
+        Some("context") => {
+            let item = part.get("item")?;
+            match item.get("type").and_then(serde_json::Value::as_str) {
+                Some("design-element") => {
+                    let element = item.get("element")?;
+                    for key in ["componentName", "tagName", "label"] {
+                        if let Some(label) = non_empty_string_field(element, key) {
+                            return Some(label.to_string());
+                        }
+                    }
+                    if element.get("label").is_some() {
+                        Some(String::new())
+                    } else {
+                        None
+                    }
+                }
+                Some("design-annotation") => item
+                    .get("annotation")
+                    .and_then(|annotation| annotation.get("label"))
+                    .and_then(serde_json::Value::as_str)
+                    .map(ToString::to_string),
+                _ => Some(String::new()),
+            }
+        }
+        Some("skill") => part
+            .get("skill")
+            .and_then(|skill| skill.get("name"))
+            .and_then(serde_json::Value::as_str)
+            .map(|name| format!("skill:{name}")),
+        _ => None,
+    }
+}
+
+/// Serialize editor text/token parts to the model-facing prompt body.
+pub fn message_from_parts(parts: Option<&[serde_json::Value]>, fallback: &str) -> String {
+    if parts.is_none_or(<[serde_json::Value]>::is_empty) {
+        return fallback.to_string();
+    }
+    let mut output = String::new();
+    for part in parts.unwrap_or(&[]) {
+        if part.get("type").and_then(serde_json::Value::as_str) == Some("text") {
+            output.push_str(
+                part.get("text")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or(""),
+            );
+            continue;
+        }
+        match inline_part_label(part) {
+            Some(label) if label.is_empty() => {}
+            Some(label) => {
+                output.push('[');
+                output.push_str(&label);
+                output.push(']');
+            }
+            None => output.push_str("[context]"),
+        }
+    }
+    output.replace('\u{a0}', " ").trim().to_string()
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComposerSubmissionInput {
+    pub draft: serde_json::Value,
+    #[serde(default)]
+    pub context_items: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub attachments: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub delivery: Option<String>,
+    pub mode: String,
+    pub can_submit: bool,
+    pub submission_in_flight: bool,
+    pub model_selected: bool,
+}
+
+/// Build the exact composer submission payload, or `None` when the state must
+/// not submit. Context, image, and skill records remain opaque host JSON.
+pub fn build_composer_submission(input: &ComposerSubmissionInput) -> Option<serde_json::Value> {
+    let draft = &input.draft;
+    let value = draft.get("value").and_then(serde_json::Value::as_str)?;
+    let has_text = !value.trim().is_empty();
+    let has_images = draft
+        .get("images")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|images| !images.is_empty());
+    let selected_skills = draft
+        .get("selectedSkills")
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let has_selected_skills = !selected_skills.is_empty();
+    let has_content =
+        has_text || has_images || !input.context_items.is_empty() || has_selected_skills;
+    if !has_content || !input.can_submit || input.submission_in_flight || !input.model_selected {
+        return None;
+    }
+
+    let message = if has_text {
+        let parts = draft
+            .get("parts")
+            .and_then(serde_json::Value::as_array)
+            .map(Vec::as_slice);
+        message_from_parts(parts, value.trim())
+    } else if has_selected_skills {
+        "Use the selected skill(s).".to_string()
+    } else if has_images {
+        "See the attached image(s).".to_string()
+    } else {
+        "Use the selected context.".to_string()
+    };
+
+    let mut payload = serde_json::Map::new();
+    payload.insert("message".to_string(), serde_json::Value::String(message));
+    payload.insert(
+        "contextItems".to_string(),
+        serde_json::Value::Array(input.context_items.clone()),
+    );
+    if let Some(delivery) = &input.delivery {
+        payload.insert(
+            "delivery".to_string(),
+            serde_json::Value::String(delivery.clone()),
+        );
+    }
+    if !input.attachments.is_empty() {
+        payload.insert(
+            "attachments".to_string(),
+            serde_json::Value::Array(input.attachments.clone()),
+        );
+    }
+    if !selected_skills.is_empty() {
+        payload.insert(
+            "skills".to_string(),
+            serde_json::Value::Array(selected_skills),
+        );
+    }
+    payload.insert(
+        "mode".to_string(),
+        serde_json::Value::String(input.mode.clone()),
+    );
+    Some(serde_json::Value::Object(payload))
+}
