@@ -1,27 +1,9 @@
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  statSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, isAbsolute, join, relative, resolve } from "node:path";
-import type {
-  ConfigScope,
-  CreateSubagentInput,
-  SubagentDetail,
-  SubagentInfo,
-  UpdateSubagentInput,
-} from "../../shared/contracts";
+import { basename, join } from "node:path";
+import type { ConfigScope, SubagentDetail } from "../../shared/contracts";
 import { normalizeSkillName, parseFrontmatter } from "../skills/skills-config";
-import {
-  BUILTIN_SUBAGENTS,
-  type BuiltinSubagentProfile,
-  type BuiltinSubagentRole,
-} from "./builtin-subagents";
+import { BUILTIN_SUBAGENTS, type BuiltinSubagentRole } from "./builtin-subagents";
 import { listModels } from "./model-service";
 
 const USER_AGENT_FAMILIES = [".codex", ".claude", ".cursor", ".modus"] as const;
@@ -103,17 +85,6 @@ export function loadWorkspaceSubagents(cwd: string, home: string = homedir()): S
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function loadSubagentsForSettings(cwd: string, home: string = homedir()): SubagentDetail[] {
-  return subagentRoots(cwd, home)
-    .flatMap((root) =>
-      subagentFilesIn(root).flatMap((file) => {
-        const subagent = loadSubagentFromFile(file, root);
-        return subagent ? [subagent] : [];
-      }),
-    )
-    .sort((a, b) => a.name.localeCompare(b.name));
-}
-
 export function resolveSubagent(cwd: string, name: string): SubagentDetail | undefined {
   const normalized = normalizeSkillName(name);
   return loadWorkspaceSubagents(cwd).find((subagent) => subagent.name === normalized);
@@ -183,94 +154,6 @@ function enforceUiUxReadOnlyBoundary(profile: AvailableSubagentProfile): Availab
   };
 }
 
-export function getSubagent(cwd: string, path: string): SubagentDetail | undefined {
-  const fullPath = resolve(path);
-  if (!isManagedSubagentPath(cwd, fullPath)) {
-    return undefined;
-  }
-  let text: string;
-  try {
-    text = readFileSync(fullPath, "utf8");
-  } catch {
-    return undefined;
-  }
-  const root = subagentRoots(cwd).find((item) => isPathInside(item.dir, fullPath));
-  if (!root) {
-    return undefined;
-  }
-  return toSubagentDetail(parseSubagent(text, basename(fullPath, ".md")), fullPath, root);
-}
-
-export function createSubagent(input: CreateSubagentInput): SubagentInfo {
-  const name = normalizeSkillName(input.name);
-  if (!name) {
-    throw new Error("Subagent name must contain at least one letter or number.");
-  }
-  const dir = subagentsDir(input.cwd, input.scope);
-  const path = join(dir, `${name}.md`);
-  if (existsSync(path)) {
-    throw new Error(`A subagent named "${name}" already exists in this location.`);
-  }
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(path, renderSubagentFile({ ...input, name }), "utf8");
-  const created = getSubagent(input.cwd, path);
-  if (!created) {
-    throw new Error("Failed to create subagent.");
-  }
-  return toSubagentInfo(created);
-}
-
-export function updateSubagent(input: UpdateSubagentInput): SubagentInfo {
-  const existing = getSubagent(input.cwd, input.path);
-  if (!existing) {
-    throw new Error("Subagent file is not in a known agents directory.");
-  }
-  writeFileSync(existing.path, renderSubagentFile(input), "utf8");
-  const updated = getSubagent(input.cwd, existing.path);
-  if (!updated) {
-    throw new Error("Failed to update subagent.");
-  }
-  return toSubagentInfo(updated);
-}
-
-export function deleteSubagent(cwd: string, path: string): SubagentInfo[] {
-  const existing = getSubagent(cwd, path);
-  if (!existing) {
-    throw new Error("Subagent file is not in a known agents directory.");
-  }
-  if (!existing.deletable) {
-    throw new Error("Only Modus-managed subagents can be deleted from Settings.");
-  }
-  unlinkSync(existing.path);
-  return listSubagents(cwd);
-}
-
-export function listSubagents(cwd: string, home: string = homedir()): SubagentInfo[] {
-  const markdown = loadSubagentsForSettings(cwd, home).map(toSubagentInfo);
-  const overriddenNames = new Set(markdown.map((agent) => agent.name));
-  const builtins = BUILTIN_SUBAGENTS.filter((profile) => !overriddenNames.has(profile.name)).map(
-    toBuiltinSubagentInfo,
-  );
-  return [...builtins, ...markdown];
-}
-
-function toBuiltinSubagentInfo(profile: BuiltinSubagentProfile): SubagentInfo {
-  return {
-    name: profile.name,
-    description: profile.description,
-    scope: "builtin",
-    source: "builtin",
-    path: `builtin:${profile.name}`,
-    model: profile.model,
-    readOnly: profile.readOnly,
-    tools: profile.tools,
-    disallowedTools: profile.disallowedTools,
-    isolation: profile.isolation,
-    editable: false,
-    deletable: false,
-  };
-}
-
 function composerModelsForPrompt(): Array<{ id: string; name: string }> {
   try {
     return listModels().map((model) => ({ id: model.id, name: model.name }));
@@ -333,22 +216,6 @@ export function resolveSubagentsPrompt(
   return kept.join("\n");
 }
 
-export function subagentsDir(
-  cwd: string,
-  scope: ConfigScope = "workspace",
-  home: string = homedir(),
-): string {
-  return scope === "user" ? join(home, ".modus", "agents") : join(cwd, ".modus", "agents");
-}
-
-export function ensureSubagentsDir(cwd: string, scope: ConfigScope = "workspace"): string {
-  const dir = subagentsDir(cwd, scope);
-  if (!existsSync(dir)) {
-    mkdirSync(dir, { recursive: true });
-  }
-  return dir;
-}
-
 function subagentFilesIn(root: AgentRoot): Array<{ path: string; fallbackName: string }> {
   if (!existsSync(root.dir)) {
     return [];
@@ -407,43 +274,6 @@ function toSubagentDetail(parsed: ParsedSubagent, path: string, root: AgentRoot)
   };
 }
 
-function toSubagentInfo(subagent: SubagentDetail): SubagentInfo {
-  const { body: _body, ...info } = subagent;
-  return info;
-}
-
-function renderSubagentFile(input: CreateSubagentInput): string {
-  const name = normalizeSkillName(input.name);
-  const model = input.model || "inherit";
-  const lines = [
-    "---",
-    `name: ${name}`,
-    `description: ${frontmatterScalar(input.description)}`,
-    `model: ${frontmatterScalar(model)}`,
-    `readonly: ${input.readOnly ? "true" : "false"}`,
-  ];
-  if (input.tools?.length) {
-    lines.push(`tools: [${input.tools.map(frontmatterScalar).join(", ")}]`);
-  }
-  if (input.disallowedTools?.length) {
-    lines.push(`disallowedTools: [${input.disallowedTools.map(frontmatterScalar).join(", ")}]`);
-  }
-  if (input.isolation === "worktree") {
-    lines.push("isolation: worktree");
-  }
-  lines.push("---", "", input.body.trim(), "");
-  return lines.join("\n");
-}
-
-function isManagedSubagentPath(cwd: string, path: string): boolean {
-  return subagentRoots(cwd).some((root) => isPathInside(root.dir, path));
-}
-
-function isPathInside(root: string, path: string): boolean {
-  const diff = relative(resolve(root), resolve(path));
-  return diff === "" || (!!diff && !diff.startsWith("..") && !isAbsolute(diff));
-}
-
 function scalar(value: FrontmatterValue | undefined): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
@@ -491,8 +321,4 @@ function firstNonHeadingLine(body: string): string | undefined {
     }
   }
   return undefined;
-}
-
-function frontmatterScalar(value: string): string {
-  return value.replace(/\r?\n/g, " ").trim();
 }

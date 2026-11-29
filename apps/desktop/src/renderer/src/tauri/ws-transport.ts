@@ -145,6 +145,11 @@ export function createWsTransport(): ModusTransport | null {
     "skills:list": "modus_skills_list",
     "skills:get": "modus_skills_get",
     "skills:create": "modus_skills_create",
+    "subagents:list": "modus_subagents_list",
+    "subagents:get": "modus_subagents_get",
+    "subagents:create": "modus_subagents_create",
+    "subagents:update": "modus_subagents_update",
+    "subagents:delete": "modus_subagents_delete",
     "git:is-repository": "modus_git_is_repository",
     "git:log": "modus_git_log",
     "preview:read": "modus_preview_read",
@@ -191,7 +196,11 @@ export function createWsTransport(): ModusTransport | null {
         ? undefined
         : { input: encodedArgs.length === 1 ? encodedArgs[0] : encodedArgs };
     const result = decodeBinaryPayload(await invoke(command, payload)) as T;
-    return (command === "modus_skills_get" && result === null ? undefined : result) as T;
+    return (
+      (command === "modus_skills_get" || command === "modus_subagents_get") && result === null
+        ? undefined
+        : result
+    ) as T;
   }
 
   return {

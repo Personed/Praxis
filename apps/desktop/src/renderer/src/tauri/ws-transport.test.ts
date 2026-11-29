@@ -118,6 +118,73 @@ describe("createWsTransport Tauri-owned channels", () => {
     });
   });
 
+  it("routes subagent settings channels to Tauri commands", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue(null);
+    await createWsTransport()?.invoke("subagents:list", "/repo");
+    expect(invoke).toHaveBeenCalledWith("modus_subagents_list", { input: "/repo" });
+    await createWsTransport()?.invoke("subagents:get", {
+      cwd: "/repo",
+      path: "/repo/.modus/agents/reviewer.md",
+    });
+    expect(invoke).toHaveBeenCalledWith("modus_subagents_get", {
+      input: { cwd: "/repo", path: "/repo/.modus/agents/reviewer.md" },
+    });
+    await createWsTransport()?.invoke("subagents:create", {
+      cwd: "/repo",
+      name: "Reviewer",
+      description: "Review",
+      readOnly: true,
+      body: "Body",
+    });
+    expect(invoke).toHaveBeenCalledWith("modus_subagents_create", {
+      input: {
+        cwd: "/repo",
+        name: "Reviewer",
+        description: "Review",
+        readOnly: true,
+        body: "Body",
+      },
+    });
+    await createWsTransport()?.invoke("subagents:update", {
+      cwd: "/repo",
+      path: "/repo/.modus/agents/reviewer.md",
+      name: "Reviewer",
+      description: "Review",
+      readOnly: true,
+      body: "Body",
+    });
+    expect(invoke).toHaveBeenCalledWith("modus_subagents_update", {
+      input: {
+        cwd: "/repo",
+        path: "/repo/.modus/agents/reviewer.md",
+        name: "Reviewer",
+        description: "Review",
+        readOnly: true,
+        body: "Body",
+      },
+    });
+    await createWsTransport()?.invoke("subagents:delete", {
+      cwd: "/repo",
+      path: "/repo/.modus/agents/reviewer.md",
+    });
+    expect(invoke).toHaveBeenCalledWith("modus_subagents_delete", {
+      input: { cwd: "/repo", path: "/repo/.modus/agents/reviewer.md" },
+    });
+  });
+
+  it("converts a missing Rust subagent detail back to undefined", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue(null);
+
+    const result = await createWsTransport()?.invoke("subagents:get", {
+      cwd: "/repo",
+      path: "/missing.md",
+    });
+
+    expect(result).toBeUndefined();
+  });
+
   it("routes read-only git channels to Tauri commands", async () => {
     window.__MODUS_RPC__ = { port: 1, token: "token" };
     vi.mocked(invoke).mockResolvedValue(null);
