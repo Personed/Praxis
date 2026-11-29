@@ -30,6 +30,7 @@ use plugins::git::{
   CAPABILITY_DIFF_STAGE as GIT_CAPABILITY_DIFF_STAGE, CAPABILITY_DIFF_UNSTAGE as GIT_CAPABILITY_DIFF_UNSTAGE,
   CAPABILITY_DIFF_DISCARD_UNSTAGED as GIT_CAPABILITY_DIFF_DISCARD_UNSTAGED,
   CAPABILITY_DIFF_COMMIT_OR_PUSH as GIT_CAPABILITY_DIFF_COMMIT_OR_PUSH,
+  CAPABILITY_INIT as GIT_CAPABILITY_INIT,
   CAPABILITY_IS_REPOSITORY as GIT_CAPABILITY_IS_REPOSITORY, CAPABILITY_LOG as GIT_CAPABILITY_LOG,
   GIT_PLUGIN_ID, GitPlugin,
 };
@@ -256,6 +257,11 @@ async fn modus_mcp_entry(host: tauri::State<'_, PluginHost>, input: serde_json::
 #[tauri::command]
 async fn modus_git_is_repository(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), GIT_CAPABILITY_IS_REPOSITORY, input).await
+}
+
+#[tauri::command]
+async fn modus_git_init(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), GIT_CAPABILITY_INIT, input).await
 }
 
 #[tauri::command]
@@ -789,6 +795,7 @@ pub fn run() {
       modus_subagents_delete,
       modus_mcp_entry,
       modus_git_is_repository,
+      modus_git_init,
       modus_git_log,
       modus_git_branches,
       modus_git_checkout,

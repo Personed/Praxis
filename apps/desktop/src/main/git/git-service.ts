@@ -56,13 +56,6 @@ export async function isGitRepository(rootPath: string): Promise<boolean> {
   );
 }
 
-export async function initRepository(cwd: string): Promise<GitActionResult> {
-  if (await isGitRepository(cwd)) {
-    return { output: "Repository already initialized." };
-  }
-  return { output: await git(cwd, ["init"]) };
-}
-
 function parsePorcelainStatus(output: string, maxChanges = Number.POSITIVE_INFINITY): FileChange[] {
   const parts = output.split("\0").filter(Boolean);
   const changes: FileChange[] = [];

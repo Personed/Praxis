@@ -10,6 +10,7 @@ use std::sync::{Arc, OnceLock};
 
 pub const GIT_PLUGIN_ID: &str = "@modus/git";
 pub const CAPABILITY_IS_REPOSITORY: &str = "git.is-repository";
+pub const CAPABILITY_INIT: &str = "git.init";
 pub const CAPABILITY_LOG: &str = "git.log";
 pub const CAPABILITY_BRANCHES: &str = "git.branches";
 pub const CAPABILITY_CHECKOUT: &str = "git.checkout";
@@ -21,8 +22,9 @@ pub const CAPABILITY_DIFF_UNSTAGE: &str = "git.diff-unstage";
 pub const CAPABILITY_DIFF_DISCARD_UNSTAGED: &str = "git.diff-discard-unstaged";
 pub const CAPABILITY_DIFF_COMMIT_OR_PUSH: &str = "git.diff-commit-or-push";
 
-const CAPABILITIES: [&str; 11] = [
+const CAPABILITIES: [&str; 12] = [
   CAPABILITY_IS_REPOSITORY,
+  CAPABILITY_INIT,
   CAPABILITY_LOG,
   CAPABILITY_BRANCHES,
   CAPABILITY_CHECKOUT,
@@ -194,6 +196,75 @@ fn cwd_string<'a>(value: Option<&'a Value>, channel: &str) -> PluginResult<&'a s
     .map(str::trim)
     .filter(|cwd| !cwd.is_empty())
     .ok_or_else(|| invalid(channel))
+}
+
+fn random_uuid() -> String {
+  use rand::RngCore;
+  let mut bytes = [0_u8; 16];
+  rand::rng().fill_bytes(&mut bytes);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  let hex = bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+  format!("{}-{}-{}-{}-{}", &hex[..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..])
+}
+
+fn ensure_workspaces_schema(connection: &rusqlite::Connection) -> PluginResult<()> {
+  connection
+    .execute_batch(
+      "create table if not exists workspaces (
+         id text primary key,
+         root_path text not null unique,
+         display_name text not null,
+         is_git_repository integer not null default 0,
+         last_opened_at text not null,
+         created_at text not null,
+         pinned integer not null default 0,
+         pinned_at text
+       )",
+    )
+    .map_err(|error| PluginError::execution(format!("could not initialize workspace store: {error}")))
+}
+
+fn upsert_workspace_in(connection: &rusqlite::Connection, root_path: &str, is_git_repository: bool) -> PluginResult<()> {
+  ensure_workspaces_schema(connection)?;
+  let now: String = connection
+    .query_row("select strftime('%Y-%m-%dT%H:%M:%fZ', 'now')", [], |row| row.get(0))
+    .map_err(|error| PluginError::execution(format!("could not timestamp workspace store: {error}")))?;
+  let display_name = Path::new(root_path)
+    .file_name()
+    .map(|name| name.to_string_lossy().to_string())
+    .filter(|name| !name.is_empty())
+    .unwrap_or_else(|| root_path.to_string());
+  connection
+    .execute(
+      "insert into workspaces (id, root_path, display_name, is_git_repository, last_opened_at, created_at)
+       values (?1, ?2, ?3, ?4, ?5, ?5)
+       on conflict(root_path) do update set
+         is_git_repository = excluded.is_git_repository,
+         last_opened_at = excluded.last_opened_at",
+      rusqlite::params![random_uuid(), root_path, display_name, if is_git_repository { 1 } else { 0 }, now],
+    )
+    .map_err(|error| PluginError::execution(format!("could not update workspace store: {error}")))?;
+  Ok(())
+}
+
+fn upsert_workspace(root_path: &str, is_git_repository: bool) -> PluginResult<()> {
+  let connection = crate::plugins::sqlite::connect()?;
+  upsert_workspace_in(&connection, root_path, is_git_repository)
+}
+
+fn init_repository(input: &Value) -> PluginResult<Value> {
+  let cwd = cwd_string(Some(input), "git:init")?;
+  let root = Path::new(cwd);
+  let already = root.exists() && run_git_safe(root, &["rev-parse", "--is-inside-work-tree"]) == "true";
+  let output = if already {
+    "Repository already initialized.".to_string()
+  } else {
+    run_git(root, &["init"])?
+  };
+  let is_repository = root.exists() && run_git_safe(root, &["rev-parse", "--is-inside-work-tree"]) == "true";
+  upsert_workspace(cwd, is_repository)?;
+  Ok(serde_json::json!({ "output": output }))
 }
 
 fn is_repository(input: &Value) -> PluginResult<Value> {
@@ -968,6 +1039,7 @@ fn diff_commit_or_push(input: &Value) -> PluginResult<Value> {
 #[derive(Clone, Copy)]
 enum GitCapabilityKind {
   IsRepository,
+  Init,
   Log,
   Branches,
   Checkout,
@@ -989,6 +1061,7 @@ impl CapabilityImplementation for GitCapability {
     Box::pin(async move {
       match self.kind {
         GitCapabilityKind::IsRepository => is_repository(&context),
+        GitCapabilityKind::Init => init_repository(&context),
         GitCapabilityKind::Log => commit_log(&context),
         GitCapabilityKind::Branches => branches(&context),
         GitCapabilityKind::Checkout => checkout(&context),
@@ -1044,6 +1117,7 @@ impl ModusPlugin for GitPlugin {
       .map(|capability| {
         let kind = match *capability {
           CAPABILITY_IS_REPOSITORY => GitCapabilityKind::IsRepository,
+          CAPABILITY_INIT => GitCapabilityKind::Init,
           CAPABILITY_LOG => GitCapabilityKind::Log,
           CAPABILITY_BRANCHES => GitCapabilityKind::Branches,
           CAPABILITY_CHECKOUT => GitCapabilityKind::Checkout,
@@ -1350,7 +1424,27 @@ mod tests {
   }
 
   #[test]
+  fn upserts_workspace_recents_without_renaming_existing_rows() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    upsert_workspace_in(&connection, "/tmp/repo", false).unwrap();
+    connection
+      .execute("update workspaces set display_name = ?1 where root_path = ?2", ["Custom", "/tmp/repo"])
+      .unwrap();
+    upsert_workspace_in(&connection, "/tmp/repo", true).unwrap();
+    let row: (String, i64, String) = connection
+      .query_row(
+        "select display_name, is_git_repository, last_opened_at from workspaces where root_path = ?1",
+        ["/tmp/repo"],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+      )
+      .unwrap();
+    assert_eq!(row.0, "Custom");
+    assert_eq!(row.1, 1);
+    assert!(row.2.ends_with('Z'));
+  }
+
+  #[test]
   fn manifest() {
-    assert_eq!(GitPlugin::manifest_definition().provides.len(), 11);
+    assert_eq!(GitPlugin::manifest_definition().provides.len(), 12);
   }
 }

@@ -127,8 +127,6 @@ import {
   cleanupSubagentWorktree,
   type GitDiffTarget,
   getChangeStatsSince,
-  initRepository,
-  isGitRepository,
   readFilePatch,
   reviewChanges,
 } from "../git/git-service";
@@ -179,7 +177,7 @@ import {
   revealProject,
   setProjectPinned,
 } from "../workspace/workspace-service";
-import { getWorkspace, upsertWorkspace } from "../workspace/workspace-store";
+import { getWorkspace } from "../workspace/workspace-store";
 import { registerAdaptiveHarnessIpcHandlers } from "./adaptive-harness-ipc";
 import { registerAgentsIpcHandlers } from "./agents-ipc";
 import { registerAppearanceIpcHandlers } from "./appearance-ipc";
@@ -965,14 +963,6 @@ export function registerAppIpc({
   ipcMain.handle(IPC_CHANNELS.filesUnwatch, (event, cwd: string) => {
     assertTrustedSender(event);
     unwatchWorkspace(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.filesUnwatch));
-  });
-
-  ipcMain.handle(IPC_CHANNELS.gitInit, async (event, cwd: string) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.gitInit);
-    const result = await initRepository(parsed);
-    upsertWorkspace(parsed, await isGitRepository(parsed));
-    return result;
   });
 
   ipcMain.handle(IPC_CHANNELS.gitWatch, (event, cwd: string) => {

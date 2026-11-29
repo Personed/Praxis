@@ -156,6 +156,7 @@ export function createWsTransport(): ModusTransport | null {
     "permission:get-ask-missing-target": "modus_permission_get_ask_missing_target",
     "permission:set-ask-missing-target": "modus_permission_set_ask_missing_target",
     "git:is-repository": "modus_git_is_repository",
+    "git:init": "modus_git_init",
     "git:log": "modus_git_log",
     "git:branches": "modus_git_branches",
     "git:checkout": "modus_git_checkout",
