@@ -128,7 +128,7 @@ import {
   readMigratedGroupTranscript,
 } from "../db/groups-migration-notice";
 import { addDocSource, listDocSources, searchDocs } from "../docs/docs-service";
-import { listDirectory, readWorkspaceFile, writeWorkspaceFile } from "../files/files-service";
+import { writeWorkspaceFile } from "../files/files-service";
 import {
   emitFilesEvent,
   isWorkspaceWatched,
@@ -263,8 +263,6 @@ import {
   diffStatsSinceSchema,
   docsAddSchema,
   docsSearchSchema,
-  filesListSchema,
-  filesReadSchema,
   filesWriteSchema,
   gitCheckoutSchema,
   gitLogSchema,
@@ -1060,18 +1058,6 @@ export function registerAppIpc({
       push: parsed.push,
       ...(parsed.includeUnstaged !== undefined ? { includeUnstaged: parsed.includeUnstaged } : {}),
     });
-  });
-
-  ipcMain.handle(IPC_CHANNELS.filesList, async (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(filesListSchema, input, IPC_CHANNELS.filesList);
-    return listDirectory(parsed.cwd, parsed.dir);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.filesRead, async (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(filesReadSchema, input, IPC_CHANNELS.filesRead);
-    return readWorkspaceFile(parsed.cwd, parsed.path);
   });
 
   ipcMain.handle(IPC_CHANNELS.filesWrite, async (event, input) => {

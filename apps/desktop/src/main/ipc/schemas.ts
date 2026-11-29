@@ -394,16 +394,6 @@ export const processKillSchema = z.object({
 
 export const cwdSchema = nonEmptyString;
 
-export const filesListSchema = z.object({
-  cwd: nonEmptyString,
-  dir: optionalNonEmptyString,
-});
-
-export const filesReadSchema = z.object({
-  cwd: nonEmptyString,
-  path: nonEmptyString,
-});
-
 export const filesWriteSchema = z.object({
   cwd: nonEmptyString,
   path: nonEmptyString,
