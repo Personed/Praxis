@@ -34,11 +34,32 @@ fn database_path() -> PathBuf {
 }
 
 fn connect() -> PluginResult<Connection> {
-  let connection = Connection::open_with_flags(database_path(), rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
-    .map_err(|error| PluginError::execution(format!("could not open Modus database: {error}")))?;
+  let path = database_path();
+  if let Some(parent) = path.parent() {
+    std::fs::create_dir_all(parent)
+      .map_err(|error| PluginError::execution(format!("could not create Modus data directory: {error}")))?;
+  }
+  let connection = Connection::open_with_flags(
+    path,
+    rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE | rusqlite::OpenFlags::SQLITE_OPEN_CREATE,
+  )
+  .map_err(|error| PluginError::execution(format!("could not open Modus database: {error}")))?;
   connection
     .busy_timeout(std::time::Duration::from_secs(2))
     .map_err(|error| PluginError::execution(format!("could not configure Modus database: {error}")))?;
+  // The TypeScript migrator owns the full schema, but it may still be starting
+  // when the shell receives the first settings call. This table is additive
+  // and idempotent, so creating it here is safe on both fresh and migrated DBs.
+  connection
+    .execute(
+      "create table if not exists app_settings (
+         key text primary key,
+         value text,
+         updated_at text not null
+       )",
+      [],
+    )
+    .map_err(|error| PluginError::execution(format!("could not initialize Modus settings: {error}")))?;
   Ok(connection)
 }
 
