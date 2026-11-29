@@ -34,20 +34,45 @@ fn conversation_rail_matches_shared_typescript_fixture() {
         let i = &case.input;
         let actual = match case.operation.as_str() {
             "preview" => serde_json::Value::String(message_preview(
-                i.get("content").and_then(serde_json::Value::as_str).unwrap_or(""),
+                i.get("content")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or(""),
                 u(i, "maxLength") as usize,
             )),
             "extract" => serde_json::Value::Array(extract_rail_entries(
-                i.get("blocks").and_then(serde_json::Value::as_array).unwrap(),
+                i.get("blocks")
+                    .and_then(serde_json::Value::as_array)
+                    .unwrap(),
             )),
-            "track-height" => serde_json::Value::String(rail_track_height(u(i, "entryCount"), u(i, "tickPitch"))),
-            "hit-test" => rail_entry_index_at_client_y(f(i, "clientY"), f(i, "trackTop"), f(i, "trackHeight"), u(i, "entryCount"))
-                .map_or(serde_json::Value::Null, |v| serde_json::json!(v)),
-            "preview-top" => serde_json::json!(preview_top_for_anchor(f(i, "anchorY"), f(i, "previewHeight"), f(i, "viewportHeight"), f(i, "collisionPadding"))),
-            "preview-left" => serde_json::json!(preview_left_for_rail(f(i, "railRight"), f(i, "previewWidth"), f(i, "viewportWidth"), f(i, "sideOffset"), f(i, "collisionPadding"))),
+            "track-height" => {
+                serde_json::Value::String(rail_track_height(u(i, "entryCount"), u(i, "tickPitch")))
+            }
+            "hit-test" => rail_entry_index_at_client_y(
+                f(i, "clientY"),
+                f(i, "trackTop"),
+                f(i, "trackHeight"),
+                u(i, "entryCount"),
+            )
+            .map_or(serde_json::Value::Null, |v| serde_json::json!(v)),
+            "preview-top" => serde_json::json!(preview_top_for_anchor(
+                f(i, "anchorY"),
+                f(i, "previewHeight"),
+                f(i, "viewportHeight"),
+                f(i, "collisionPadding")
+            )),
+            "preview-left" => serde_json::json!(preview_left_for_rail(
+                f(i, "railRight"),
+                f(i, "previewWidth"),
+                f(i, "viewportWidth"),
+                f(i, "sideOffset"),
+                f(i, "collisionPadding")
+            )),
             operation => panic!("unknown operation {operation}"),
         };
-        if matches!(case.operation.as_str(), "preview-top" | "preview-left" | "hit-test") {
+        if matches!(
+            case.operation.as_str(),
+            "preview-top" | "preview-left" | "hit-test"
+        ) {
             assert_eq!(actual.as_f64(), case.expected.as_f64(), "{}", case.name);
         } else {
             assert_eq!(actual, case.expected, "{}", case.name);
