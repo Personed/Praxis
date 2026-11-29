@@ -2975,7 +2975,7 @@ pub fn parse_search_output(name: &str, output: &str) -> Option<serde_json::Value
     }
 }
 
-fn utf16_len(text: &str) -> usize {
+pub fn utf16_len(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
@@ -6761,4 +6761,160 @@ pub fn member_labels(members: &[serde_json::Value]) -> serde_json::Value {
         }
     }
     serde_json::Value::Object(labels)
+}
+
+fn byte_index_for_utf16(text: &str, utf16_index: usize) -> Option<usize> {
+    if utf16_index == 0 {
+        return Some(0);
+    }
+    let mut units = 0usize;
+    for (byte_index, ch) in text.char_indices() {
+        if units == utf16_index {
+            return Some(byte_index);
+        }
+        units += ch.len_utf16();
+        if units == utf16_index {
+            return Some(byte_index + ch.len_utf8());
+        }
+        if units > utf16_index {
+            return None;
+        }
+    }
+    (units == utf16_index).then_some(text.len())
+}
+
+pub fn active_mention_query(text: &str, caret_index: usize) -> serde_json::Value {
+    let Some(byte_end) = byte_index_for_utf16(text, caret_index) else {
+        return serde_json::Value::Null;
+    };
+    let before = &text[..byte_end];
+    let mut token_start = before.len();
+    for (byte_index, ch) in before.char_indices().rev() {
+        if !ch.is_whitespace() && ch != '@' {
+            token_start = byte_index;
+            continue;
+        }
+        if ch != '@' {
+            return serde_json::Value::Null;
+        }
+        let starts_token = byte_index == 0
+            || before[..byte_index]
+                .chars()
+                .next_back()
+                .is_some_and(char::is_whitespace);
+        if !starts_token {
+            return serde_json::Value::Null;
+        }
+        let query = &before[token_start..];
+        return serde_json::json!({
+            "start": utf16_len(&before[..byte_index]),
+            "query": query,
+        });
+    }
+    serde_json::Value::Null
+}
+
+fn mention_suggestion(
+    member: &serde_json::Value,
+    duplicate_title: bool,
+    suffix: Option<&str>,
+    rank: isize,
+) -> serde_json::Value {
+    let session_id = member
+        .get("sessionId")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let raw_title = member
+        .get("title")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let title = if raw_title.is_empty() {
+        session_id.clone()
+    } else {
+        raw_title.to_string()
+    };
+    let insert = if duplicate_title {
+        session_id.clone()
+    } else {
+        title.clone()
+    };
+    let mut result = serde_json::json!({
+        "sessionId": session_id,
+        "title": title,
+        "insert": insert,
+        "duplicateTitle": duplicate_title,
+        "rank": rank,
+    });
+    if duplicate_title {
+        if let Some(suffix) = suffix {
+            result["suffix"] = serde_json::Value::String(suffix.to_string());
+        }
+    }
+    result
+}
+
+pub fn mention_suggestions(query: &str, members: &[serde_json::Value]) -> Vec<serde_json::Value> {
+    let labels = member_labels(members);
+    let mut counts: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for member in members {
+        let key = member
+            .get("title")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_lowercase();
+        *counts.entry(key).or_default() += 1;
+    }
+    let needle = query.to_lowercase();
+    let mut rows: Vec<(usize, serde_json::Value, isize, bool)> = members
+        .iter()
+        .enumerate()
+        .map(|(index, member)| {
+            let session_id = member
+                .get("sessionId")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let raw_title = member
+                .get("title")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("")
+                .trim();
+            let title = if raw_title.is_empty() {
+                session_id.clone()
+            } else {
+                raw_title.to_string()
+            };
+            let count_key = raw_title.to_lowercase();
+            let duplicate_title = counts.get(&count_key).copied().unwrap_or(0) > 1;
+            let title_key = title.to_lowercase();
+            let rank = title_key
+                .find(&needle)
+                .map(|pos| utf16_len(&title_key[..pos]) as isize)
+                .unwrap_or(-1);
+            let session_prefix = session_id.to_lowercase().starts_with(&needle);
+            let suffix = labels
+                .get(&session_id)
+                .and_then(|label| label.get("suffix"))
+                .and_then(serde_json::Value::as_str);
+            (
+                index,
+                mention_suggestion(member, duplicate_title, suffix, rank),
+                rank,
+                session_prefix,
+            )
+        })
+        .filter(|(_, _, rank, session_prefix)| *rank >= 0 || *session_prefix)
+        .collect();
+    rows.sort_by_key(|(index, _, rank, _)| (if *rank < 0 { 1 } else { *rank }, *index));
+    rows.into_iter()
+        .map(|(_, mut item, _, _)| {
+            if let serde_json::Value::Object(map) = &mut item {
+                map.remove("rank");
+            }
+            item
+        })
+        .collect()
 }

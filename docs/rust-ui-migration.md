@@ -143,6 +143,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/groups/memberLabels.ts`: duplicate-title detection, UTF-16-compatible short-id suffixes, punctuation stripping, and plain label text. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/member-labels.cases.json` alongside the TypeScript renderer; mention rendering and React room state remain host-bound.
 
+- `features/groups/groupMentions.ts`: active `@` query detection with UTF-16 caret positions, punctuation-tolerant typed queries, duplicate-title suggestion insertion, suffixes, and prefix-first ranking. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/group-mentions.cases.json` alongside the TypeScript renderer; markdown splitting/linking and React interaction remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

@@ -1,0 +1,222 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "finds active mention at end",
+      "operation": "active",
+      "input": {
+        "text": "hello @dev",
+        "caret": 10
+      },
+      "expected": {
+        "start": 6,
+        "query": "dev"
+      }
+    },
+    {
+      "name": "allows punctuation in typed query",
+      "operation": "active",
+      "input": {
+        "text": "hello @dev-team.1",
+        "caret": 17
+      },
+      "expected": {
+        "start": 6,
+        "query": "dev-team.1"
+      }
+    },
+    {
+      "name": "uses utf16 caret indexes",
+      "operation": "active",
+      "input": {
+        "text": "\ud83d\ude00 @dev",
+        "caret": 7
+      },
+      "expected": {
+        "start": 3,
+        "query": "dev"
+      }
+    },
+    {
+      "name": "supports empty query after trigger",
+      "operation": "active",
+      "input": {
+        "text": "hello @",
+        "caret": 7
+      },
+      "expected": {
+        "start": 6,
+        "query": ""
+      }
+    },
+    {
+      "name": "rejects mention inside a word",
+      "operation": "active",
+      "input": {
+        "text": "hello x@dev",
+        "caret": 11
+      },
+      "expected": null
+    },
+    {
+      "name": "rejects whitespace before caret",
+      "operation": "active",
+      "input": {
+        "text": "hello @dev ",
+        "caret": 11
+      },
+      "expected": null
+    },
+    {
+      "name": "empty query returns titled members in order",
+      "operation": "suggestions",
+      "input": {
+        "members": [
+          {
+            "sessionId": "s1",
+            "title": "One"
+          },
+          {
+            "sessionId": "s2",
+            "title": "Two"
+          }
+        ],
+        "query": ""
+      },
+      "expected": [
+        {
+          "sessionId": "s1",
+          "title": "One",
+          "insert": "One",
+          "duplicateTitle": false
+        },
+        {
+          "sessionId": "s2",
+          "title": "Two",
+          "insert": "Two",
+          "duplicateTitle": false
+        }
+      ]
+    },
+    {
+      "name": "prefix matches rank before contains matches",
+      "operation": "suggestions",
+      "input": {
+        "members": [
+          {
+            "sessionId": "z",
+            "title": "Zebra"
+          },
+          {
+            "sessionId": "d1",
+            "title": "Devin"
+          },
+          {
+            "sessionId": "d2",
+            "title": "devon"
+          },
+          {
+            "sessionId": "d3",
+            "title": "Another Dev"
+          }
+        ],
+        "query": "dev"
+      },
+      "expected": [
+        {
+          "sessionId": "d1",
+          "title": "Devin",
+          "insert": "Devin",
+          "duplicateTitle": false
+        },
+        {
+          "sessionId": "d2",
+          "title": "devon",
+          "insert": "devon",
+          "duplicateTitle": false
+        },
+        {
+          "sessionId": "d3",
+          "title": "Another Dev",
+          "insert": "Another Dev",
+          "duplicateTitle": false
+        }
+      ]
+    },
+    {
+      "name": "blank title falls back to session id",
+      "operation": "suggestions",
+      "input": {
+        "members": [
+          {
+            "sessionId": "session-1",
+            "title": "  "
+          }
+        ],
+        "query": "sess"
+      },
+      "expected": [
+        {
+          "sessionId": "session-1",
+          "title": "session-1",
+          "insert": "session-1",
+          "duplicateTitle": false
+        }
+      ]
+    },
+    {
+      "name": "duplicate titles insert session ids and suffixes",
+      "operation": "suggestions",
+      "input": {
+        "members": [
+          {
+            "sessionId": "abcd1234",
+            "title": "Reviewer"
+          },
+          {
+            "sessionId": "abce5678",
+            "title": "reviewer"
+          }
+        ],
+        "query": "reviewer"
+      },
+      "expected": [
+        {
+          "sessionId": "abcd1234",
+          "title": "Reviewer",
+          "insert": "abcd1234",
+          "duplicateTitle": true,
+          "suffix": "abcd"
+        },
+        {
+          "sessionId": "abce5678",
+          "title": "reviewer",
+          "insert": "abce5678",
+          "duplicateTitle": true,
+          "suffix": "abce"
+        }
+      ]
+    },
+    {
+      "name": "session id prefix can match even when title does not",
+      "operation": "suggestions",
+      "input": {
+        "members": [
+          {
+            "sessionId": "dev-123",
+            "title": "Assistant"
+          }
+        ],
+        "query": "dev"
+      },
+      "expected": [
+        {
+          "sessionId": "dev-123",
+          "title": "Assistant",
+          "insert": "Assistant",
+          "duplicateTitle": false
+        }
+      ]
+    }
+  ]
+}
