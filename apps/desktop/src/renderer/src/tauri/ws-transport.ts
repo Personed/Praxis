@@ -108,6 +108,7 @@ export function createWsTransport(): ModusTransport | null {
     "window:minimize": "modus_window_minimize",
     "window:toggle-maximize": "modus_window_toggle_maximize",
     "window:state": "modus_window_state",
+    "app:startup-metric": "modus_app_startup_metric",
     "file:open": "modus_file_open",
     "clipboard:write-image": "modus_clipboard_write_image",
     "dialog:save-image": "modus_dialog_save_image",
