@@ -1,0 +1,197 @@
+{
+  "cases": [
+    {
+      "kind": "encode",
+      "input": {
+        "value": ""
+      },
+      "expected": "\u0000modus-empty-option"
+    },
+    {
+      "kind": "encode",
+      "input": {
+        "value": "alpha"
+      },
+      "expected": "alpha"
+    },
+    {
+      "kind": "encode",
+      "input": {
+        "value": "\u0000modus-empty-option"
+      },
+      "expected": "\u0000modus-empty-option"
+    },
+    {
+      "kind": "decode",
+      "input": {
+        "value": "\u0000modus-empty-option"
+      },
+      "expected": ""
+    },
+    {
+      "kind": "decode",
+      "input": {
+        "value": "alpha"
+      },
+      "expected": "alpha"
+    },
+    {
+      "kind": "decode",
+      "input": {
+        "value": ""
+      },
+      "expected": ""
+    },
+    {
+      "kind": "model",
+      "input": {
+        "options": [
+          {
+            "label": "Alpha",
+            "value": "alpha"
+          }
+        ],
+        "groups": [],
+        "value": null,
+        "placeholder": "Pick one"
+      },
+      "expected": {
+        "hasEmptyOption": false,
+        "selectedValue": null,
+        "label": "Pick one"
+      }
+    },
+    {
+      "kind": "model",
+      "input": {
+        "options": [
+          {
+            "label": "Alpha",
+            "value": "alpha"
+          }
+        ],
+        "groups": [],
+        "value": "",
+        "placeholder": "Pick one"
+      },
+      "expected": {
+        "hasEmptyOption": false,
+        "selectedValue": null,
+        "label": "Pick one"
+      }
+    },
+    {
+      "kind": "model",
+      "input": {
+        "options": [
+          {
+            "label": "None",
+            "value": ""
+          },
+          {
+            "label": "Alpha",
+            "value": "alpha"
+          }
+        ],
+        "groups": [],
+        "value": "",
+        "placeholder": "Pick one"
+      },
+      "expected": {
+        "hasEmptyOption": true,
+        "selectedValue": "\u0000modus-empty-option",
+        "label": "None"
+      }
+    },
+    {
+      "kind": "model",
+      "input": {
+        "options": [
+          {
+            "label": "Alpha",
+            "value": "alpha"
+          }
+        ],
+        "groups": [],
+        "value": "alpha",
+        "placeholder": "Pick one"
+      },
+      "expected": {
+        "hasEmptyOption": false,
+        "selectedValue": "alpha",
+        "label": "Alpha"
+      }
+    },
+    {
+      "kind": "model",
+      "input": {
+        "options": [
+          {
+            "label": "Alpha",
+            "value": "alpha"
+          }
+        ],
+        "groups": [],
+        "value": "missing",
+        "placeholder": "Pick one"
+      },
+      "expected": {
+        "hasEmptyOption": false,
+        "selectedValue": "missing",
+        "label": "missing"
+      }
+    },
+    {
+      "kind": "model",
+      "input": {
+        "options": [
+          {
+            "label": "Base",
+            "value": "base"
+          }
+        ],
+        "groups": [
+          {
+            "label": "Group",
+            "options": [
+              {
+                "label": "Grouped",
+                "value": "grouped"
+              }
+            ]
+          }
+        ],
+        "value": "grouped",
+        "placeholder": "Pick one"
+      },
+      "expected": {
+        "hasEmptyOption": false,
+        "selectedValue": "grouped",
+        "label": "Grouped"
+      }
+    },
+    {
+      "kind": "model",
+      "input": {
+        "options": [
+          {
+            "label": "First",
+            "value": "same"
+          },
+          {
+            "label": "Second",
+            "value": "same"
+          }
+        ],
+        "groups": [],
+        "value": "same",
+        "placeholder": "Pick one"
+      },
+      "expected": {
+        "hasEmptyOption": false,
+        "selectedValue": "same",
+        "label": "First"
+      }
+    }
+  ]
+}

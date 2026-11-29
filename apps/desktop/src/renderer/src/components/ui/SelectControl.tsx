@@ -1,7 +1,34 @@
 import { Select } from "@base-ui/react/select";
 import { IconCheck, IconChevronDown } from "@tabler/icons-react";
 
-const EMPTY_OPTION = "\u0000modus-empty-option";
+export const EMPTY_OPTION = "\u0000modus-empty-option";
+
+export function encodeSelectControlValue(value: string): string {
+  return value === "" ? EMPTY_OPTION : value;
+}
+
+export function decodeSelectControlValue(value: string): string {
+  return value === EMPTY_OPTION ? "" : value;
+}
+
+export function selectControlValue(
+  value: string | null | undefined,
+  hasEmptyOption: boolean,
+): string | null {
+  return value == null || (value === "" && !hasEmptyOption)
+    ? null
+    : encodeSelectControlValue(value);
+}
+
+export function selectControlDisplayLabel(
+  options: readonly Pick<SelectControlOption<string>, "label" | "value">[],
+  selected: string | null,
+  placeholder = "",
+): string {
+  if (selected == null) return placeholder;
+  const option = options.find((entry) => encodeSelectControlValue(entry.value) === selected);
+  return option?.label ?? selected;
+}
 
 export type SelectControlOption<T extends string> = {
   label: string;
@@ -48,9 +75,8 @@ export function SelectControl<T extends string>({
 }) {
   const allOptions = [...options, ...groups.flatMap((group) => group.options)];
   const hasEmptyOption = allOptions.some((option) => option.value === "");
-  const encodeValue = (optionValue: string) => (optionValue === "" ? EMPTY_OPTION : optionValue);
-  const selectedValue =
-    value == null || (value === "" && !hasEmptyOption) ? null : encodeValue(value);
+  const encodeValue = encodeSelectControlValue;
+  const selectedValue = selectControlValue(value, hasEmptyOption);
 
   function renderOption(option: SelectControlOption<T>) {
     return (
@@ -79,7 +105,7 @@ export function SelectControl<T extends string>({
       name={name}
       onValueChange={(next) => {
         if (typeof next === "string") {
-          onValueChange((next === EMPTY_OPTION ? "" : next) as T);
+          onValueChange(decodeSelectControlValue(next) as T);
         }
       }}
       required={required}
@@ -95,11 +121,13 @@ export function SelectControl<T extends string>({
         id={id}
       >
         <Select.Value>
-          {(selected) => {
-            if (selected == null) return placeholder ?? "";
-            const option = allOptions.find((entry) => encodeValue(entry.value) === selected);
-            return option?.label ?? String(selected);
-          }}
+          {(selected) =>
+            selectControlDisplayLabel(
+              allOptions,
+              selected == null ? null : String(selected),
+              placeholder ?? "",
+            )
+          }
         </Select.Value>
         <Select.Icon>
           <IconChevronDown className="shrink-0 text-fg-faint" size={14} stroke={1.8} />

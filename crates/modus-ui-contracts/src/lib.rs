@@ -18,6 +18,7 @@ mod doom_protocol;
 mod group_error_messages;
 mod group_integration;
 mod group_room_texts;
+mod select_control;
 mod shell_state;
 mod text_catalogs;
 mod tool_catalog;
@@ -48,6 +49,10 @@ pub use automation_schedule::{
 pub use group_room_texts::{
     files_search_plural_text, files_search_text, group_plural_text, group_text,
     is_legacy_waiting_for_you_body, localize_group_status_body, match_group_status_body,
+};
+pub use select_control::{
+    EMPTY_SELECT_OPTION, decode_select_control_value, encode_select_control_value,
+    select_control_display_label, select_control_model, select_control_value,
 };
 pub use shell_state::{
     clamp_line, close_settings_navigation, initial_primary_navigation,
