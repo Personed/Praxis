@@ -155,6 +155,10 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `modus-ui-kit` leaf expansion: `StreamingCaret` and `SendStopIcon` now have Dioxus SSR counterparts preserving caret activation, grid-slot crossfade state, reduced-motion classes, and Tabler-equivalent glyph geometry. Runtime busy state and composer integration remain host-bound.
 
+- `lib/modelThinking.ts` and `lib/modelIdentity.ts`: exact model lookup, generated/explicit thinking-option projection, variant-first selected-option resolution, budget token labels, and product-facing model identity labels. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/model-thinking.cases.json` alongside the TypeScript renderer; locale-dependent `Intl` host behavior and React state remain host-bound.
+
+- `modus-ui-kit` leaf expansion: `ModusLoadingMark`, `ModusLoadingFallback`, `CopyButton`, and `TaskCheck` now have Dioxus SSR counterparts preserving loading semantics, copied-state attributes, checkbox SVG structure, pop/reduced-motion state attributes, and sizing. Clipboard writes, copied timers, animation-end handling, and interactive task toggling remain host/plugin concerns.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

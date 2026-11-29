@@ -270,3 +270,119 @@ pub fn SendStopIcon(busy: bool, class: Option<String>) -> Element {
         }
     }
 }
+
+/// Centered Modus loading mark used by shell fallbacks.
+#[component]
+pub fn ModusLoadingMark() -> Element {
+    rsx! {
+        div { aria_label: "Loading Modus", class: "modus-loading-mark", role: "img" }
+    }
+}
+
+/// Full-surface centered loading fallback.
+#[component]
+pub fn ModusLoadingFallback() -> Element {
+    rsx! {
+        div { class: "modus-loading-fallback flex h-full min-h-0 min-w-0 flex-1 items-center justify-center",
+            ModusLoadingMark {}
+        }
+    }
+}
+
+/// Visual copy-button primitive. Clipboard writes and the copied timer are host/plugin concerns.
+#[component]
+pub fn CopyButton(
+    label: Option<String>,
+    class: Option<String>,
+    copied: bool,
+    onclick: Option<EventHandler<MouseEvent>>,
+) -> Element {
+    let class_name = joined_class([
+        "copy-button relative flex size-6 items-center justify-center rounded-md text-fg-faint hover:bg-hover hover:text-fg-muted",
+        class.as_deref().unwrap_or(""),
+    ]);
+    let click = move |event: MouseEvent| {
+        if let Some(handler) = onclick {
+            handler.call(event);
+        }
+    };
+    rsx! {
+        button {
+            aria_label: label.unwrap_or_else(|| "Copy".to_string()),
+            class: class_name,
+            "data-copied": if copied { "true" },
+            r#type: "button",
+            onclick: click,
+            svg {
+                "aria-hidden": "true",
+                class: "copy-button-icon copy-button-idle",
+                fill: "none",
+                height: "13",
+                stroke: "currentColor",
+                stroke_linecap: "round",
+                stroke_linejoin: "round",
+                stroke_width: "1.8",
+                view_box: "0 0 24 24",
+                width: "13",
+                xmlns: "http://www.w3.org/2000/svg",
+                path { d: "M7 7m0 2.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667z" }
+                path { d: "M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1" }
+            }
+            svg {
+                "aria-hidden": "true",
+                class: "copy-button-icon copy-button-done",
+                fill: "none",
+                height: "13",
+                stroke: "currentColor",
+                stroke_linecap: "round",
+                stroke_linejoin: "round",
+                stroke_width: "1.9",
+                view_box: "0 0 24 24",
+                width: "13",
+                xmlns: "http://www.w3.org/2000/svg",
+                path { d: "m5 12 5 5 10-10" }
+            }
+        }
+    }
+}
+
+/// Read-only task checkbox glyph. Interactive state transitions are supplied by the host.
+#[component]
+pub fn TaskCheck(
+    checked: bool,
+    aria_label: String,
+    class: Option<String>,
+    size: Option<u32>,
+    pop: Option<bool>,
+    reduced_motion: Option<bool>,
+) -> Element {
+    let size = size.unwrap_or(16);
+    let pop = pop.unwrap_or(false);
+    let reduced_motion = reduced_motion.unwrap_or(false);
+    let class_name = joined_class(["task-check", class.as_deref().unwrap_or("")]);
+    let style = format!("width:{size}px;height:{size}px");
+    let svg_size = size.to_string();
+    rsx! {
+        span {
+            aria_label,
+            class: class_name,
+            "data-pop": if pop { "" },
+            "data-reduced-motion": if reduced_motion { "" },
+            "data-state": if checked { "checked" } else { "unchecked" },
+            role: "img",
+            style,
+            svg {
+                "aria-hidden": "true",
+                fill: "none",
+                height: svg_size.clone(),
+                view_box: "0 0 16 16",
+                width: svg_size,
+                xmlns: "http://www.w3.org/2000/svg",
+                rect { class: "task-check__box", height: "13.5", rx: "3.5", width: "13.5", x: "1.25", y: "1.25" }
+                if checked {
+                    path { class: "task-check__mark", d: "M4.6 8.3 7 10.6l4.4-5", path_length: "1" }
+                }
+            }
+        }
+    }
+}

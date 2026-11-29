@@ -114,3 +114,55 @@ fn send_stop_icon_preserves_busy_crossfade_state() {
     assert!(html.contains("motion-reduce:transition-reduced-fade"));
     assert!(html.contains("scale-100 opacity-100"));
 }
+
+#[test]
+fn loading_fallback_matches_react_semantics() {
+    let html = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::ModusLoadingFallback {}
+    });
+    assert!(html.contains("modus-loading-fallback"));
+    assert!(html.contains("modus-loading-mark"));
+    assert!(html.contains("aria-label=\"Loading Modus\""));
+}
+
+#[test]
+fn copy_button_preserves_visual_state_and_copied_attribute() {
+    let copied = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::CopyButton { copied: true, class: "extra".to_string() }
+    });
+    assert!(copied.contains("copy-button"));
+    assert!(copied.contains("copy-button-idle"));
+    assert!(copied.contains("copy-button-done"));
+    assert!(copied.contains("data-copied=\"true\""));
+    assert!(copied.contains("aria-label=\"Copy\""));
+
+    let idle = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::CopyButton { copied: false }
+    });
+    assert!(!idle.contains("data-copied"));
+}
+
+#[test]
+fn task_check_preserves_checked_and_motion_attributes() {
+    let html = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::TaskCheck {
+            checked: true,
+            aria_label: "Done".to_string(),
+            size: 20,
+            pop: true,
+            reduced_motion: true,
+        }
+    });
+    assert!(html.contains("task-check"));
+    assert!(html.contains("data-state=\"checked\""));
+    assert!(html.contains("data-pop"));
+    assert!(html.contains("data-reduced-motion"));
+    assert!(html.contains("width:20px;height:20px"));
+    assert!(html.contains("task-check__mark"));
+
+    let unchecked = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::TaskCheck { checked: false, aria_label: "Todo".to_string() }
+    });
+    assert!(unchecked.contains("data-state=\"unchecked\""));
+    assert!(!unchecked.contains("task-check__mark"));
+}

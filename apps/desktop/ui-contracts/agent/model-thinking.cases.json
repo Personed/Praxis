@@ -1,0 +1,213 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "lookup finds exact model id",
+      "operation": "lookup",
+      "input": {
+        "models": [
+          {
+            "id": "a"
+          },
+          {
+            "id": "m1"
+          }
+        ],
+        "modelId": "m1"
+      },
+      "expected": {
+        "id": "m1"
+      }
+    },
+    {
+      "name": "lookup rejects missing or empty ids",
+      "operation": "lookup",
+      "input": {
+        "models": [
+          {
+            "id": "a"
+          }
+        ],
+        "modelId": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "generated thinking options come from levels",
+      "operation": "options",
+      "input": {
+        "model": {
+          "id": "m1",
+          "name": "Modus Pro",
+          "thinkingLevel": "high",
+          "thinkingLevels": ["off", "low", "high"],
+          "thinkingVariant": "low",
+          "supportsThinking": true
+        }
+      },
+      "expected": [
+        {
+          "value": "off",
+          "label": "off",
+          "level": "off"
+        },
+        {
+          "value": "low",
+          "label": "low",
+          "level": "low"
+        },
+        {
+          "value": "high",
+          "label": "high",
+          "level": "high"
+        }
+      ]
+    },
+    {
+      "name": "explicit thinking options are preserved",
+      "operation": "options",
+      "input": {
+        "model": {
+          "thinkingLevel": "high",
+          "thinkingVariant": "fast",
+          "thinkingOptions": [
+            {
+              "value": "fast",
+              "label": "Fast",
+              "level": "low"
+            },
+            {
+              "value": "deep",
+              "label": "Deep",
+              "level": "high"
+            }
+          ]
+        }
+      },
+      "expected": [
+        {
+          "value": "fast",
+          "label": "Fast",
+          "level": "low"
+        },
+        {
+          "value": "deep",
+          "label": "Deep",
+          "level": "high"
+        }
+      ]
+    },
+    {
+      "name": "selected option prefers exact variant",
+      "operation": "selected",
+      "input": {
+        "model": {
+          "thinkingLevel": "high",
+          "thinkingVariant": "fast",
+          "thinkingOptions": [
+            {
+              "value": "fast",
+              "label": "Fast",
+              "level": "low"
+            },
+            {
+              "value": "deep",
+              "label": "Deep",
+              "level": "high"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "value": "fast",
+        "label": "Fast",
+        "level": "low"
+      }
+    },
+    {
+      "name": "selected option falls back to current level then first",
+      "operation": "selected",
+      "input": {
+        "model": {
+          "thinkingLevel": "high",
+          "thinkingVariant": "missing",
+          "thinkingOptions": [
+            {
+              "value": "fast",
+              "label": "Fast",
+              "level": "low"
+            },
+            {
+              "value": "deep",
+              "label": "Deep",
+              "level": "high"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "value": "deep",
+        "label": "Deep",
+        "level": "high"
+      }
+    },
+    {
+      "name": "budget thinking label formats token count",
+      "operation": "label",
+      "input": {
+        "model": {
+          "thinkingLevel": "high",
+          "thinkingVariant": "8192",
+          "thinkingBudget": {
+            "max": 8192
+          }
+        }
+      },
+      "expected": "8,192 tokens"
+    },
+    {
+      "name": "budget off or invalid variant is Off",
+      "operation": "label",
+      "input": {
+        "model": {
+          "thinkingLevel": "off",
+          "thinkingVariant": "8192",
+          "thinkingBudget": {
+            "max": 8192
+          }
+        }
+      },
+      "expected": "Off"
+    },
+    {
+      "name": "identity appends non-off thinking label",
+      "operation": "identity",
+      "input": {
+        "model": {
+          "id": "m1",
+          "name": "Modus Pro",
+          "supportsThinking": true,
+          "thinkingLevel": "high",
+          "thinkingLevels": ["off", "high"],
+          "thinkingVariant": "high"
+        }
+      },
+      "expected": "Modus Pro high"
+    },
+    {
+      "name": "identity omits off or unsupported thinking",
+      "operation": "identity",
+      "input": {
+        "model": {
+          "id": "m1",
+          "name": "Modus Pro",
+          "supportsThinking": false,
+          "thinkingLevel": "high",
+          "thinkingLevels": ["off", "high"],
+          "thinkingVariant": "high"
+        }
+      },
+      "expected": "Modus Pro"
+    }
+  ]
+}
