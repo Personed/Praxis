@@ -1,0 +1,473 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "write renders every line as addition",
+      "operation": "write",
+      "input": {
+        "content": "a\nb\nc\n",
+        "options": null
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "add",
+            "newLine": 1,
+            "text": "a"
+          },
+          {
+            "kind": "add",
+            "newLine": 2,
+            "text": "b"
+          },
+          {
+            "kind": "add",
+            "newLine": 3,
+            "text": "c"
+          }
+        ],
+        "added": 3,
+        "removed": 0,
+        "truncated": false,
+        "hiddenLineCount": 0
+      }
+    },
+    {
+      "name": "write empty content",
+      "operation": "write",
+      "input": {
+        "content": "",
+        "options": null
+      },
+      "expected": {
+        "lines": [],
+        "added": 0,
+        "removed": 0,
+        "truncated": false,
+        "hiddenLineCount": 0
+      }
+    },
+    {
+      "name": "write caps rows but keeps count",
+      "operation": "write",
+      "input": {
+        "content": "line 0\nline 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\n",
+        "options": {
+          "maxLines": 5
+        }
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "add",
+            "newLine": 1,
+            "text": "line 0"
+          },
+          {
+            "kind": "add",
+            "newLine": 2,
+            "text": "line 1"
+          },
+          {
+            "kind": "add",
+            "newLine": 3,
+            "text": "line 2"
+          },
+          {
+            "kind": "add",
+            "newLine": 4,
+            "text": "line 3"
+          },
+          {
+            "kind": "add",
+            "newLine": 5,
+            "text": "line 4"
+          }
+        ],
+        "added": 8,
+        "removed": 0,
+        "truncated": true,
+        "hiddenLineCount": 3
+      }
+    },
+    {
+      "name": "edit single line replacement",
+      "operation": "edit",
+      "input": {
+        "edits": [
+          {
+            "oldText": "hello world",
+            "newText": "hello there"
+          }
+        ],
+        "options": null
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "del",
+            "oldLine": 1,
+            "text": "hello world"
+          },
+          {
+            "kind": "add",
+            "newLine": 1,
+            "text": "hello there"
+          }
+        ],
+        "added": 1,
+        "removed": 1,
+        "truncated": false,
+        "hiddenLineCount": 0
+      }
+    },
+    {
+      "name": "edit keeps bounded context around change",
+      "operation": "edit",
+      "input": {
+        "edits": [
+          {
+            "oldText": "1\n2\n3\n4\n5\n6\n7\n8\n9",
+            "newText": "1\n2\n3\n4\nFIVE\n6\n7\n8\n9"
+          }
+        ],
+        "options": {
+          "context": 2
+        }
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "context",
+            "oldLine": 3,
+            "newLine": 3,
+            "text": "3"
+          },
+          {
+            "kind": "context",
+            "oldLine": 4,
+            "newLine": 4,
+            "text": "4"
+          },
+          {
+            "kind": "del",
+            "oldLine": 5,
+            "text": "5"
+          },
+          {
+            "kind": "add",
+            "newLine": 5,
+            "text": "FIVE"
+          },
+          {
+            "kind": "context",
+            "oldLine": 6,
+            "newLine": 6,
+            "text": "6"
+          },
+          {
+            "kind": "context",
+            "oldLine": 7,
+            "newLine": 7,
+            "text": "7"
+          }
+        ],
+        "added": 1,
+        "removed": 1,
+        "truncated": false,
+        "hiddenLineCount": 0
+      }
+    },
+    {
+      "name": "edit separates multiple fragments",
+      "operation": "edit",
+      "input": {
+        "edits": [
+          {
+            "oldText": "alpha",
+            "newText": "ALPHA"
+          },
+          {
+            "oldText": "omega",
+            "newText": "OMEGA"
+          }
+        ],
+        "options": null
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "del",
+            "oldLine": 1,
+            "text": "alpha"
+          },
+          {
+            "kind": "add",
+            "newLine": 1,
+            "text": "ALPHA"
+          },
+          {
+            "kind": "gap",
+            "text": "⋯"
+          },
+          {
+            "kind": "del",
+            "oldLine": 1,
+            "text": "omega"
+          },
+          {
+            "kind": "add",
+            "newLine": 1,
+            "text": "OMEGA"
+          }
+        ],
+        "added": 2,
+        "removed": 2,
+        "truncated": false,
+        "hiddenLineCount": 0
+      }
+    },
+    {
+      "name": "edit elides unchanged regions between hunks",
+      "operation": "edit",
+      "input": {
+        "edits": [
+          {
+            "oldText": "a\n1\nx\nx\nx\nx\nx\nx\n2\nz",
+            "newText": "A\n1\nx\nx\nx\nx\nx\nx\n2\nZ"
+          }
+        ],
+        "options": {
+          "context": 1
+        }
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "del",
+            "oldLine": 1,
+            "text": "a"
+          },
+          {
+            "kind": "add",
+            "newLine": 1,
+            "text": "A"
+          },
+          {
+            "kind": "context",
+            "oldLine": 2,
+            "newLine": 2,
+            "text": "1"
+          },
+          {
+            "kind": "gap",
+            "text": "⋯"
+          },
+          {
+            "kind": "context",
+            "oldLine": 9,
+            "newLine": 9,
+            "text": "2"
+          },
+          {
+            "kind": "del",
+            "oldLine": 10,
+            "text": "z"
+          },
+          {
+            "kind": "add",
+            "newLine": 10,
+            "text": "Z"
+          }
+        ],
+        "added": 2,
+        "removed": 2,
+        "truncated": false,
+        "hiddenLineCount": 0
+      }
+    },
+    {
+      "name": "edit counts trailing newline marker as replacement",
+      "operation": "edit",
+      "input": {
+        "edits": [
+          {
+            "oldText": "x",
+            "newText": "x\n"
+          }
+        ],
+        "options": null
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "del",
+            "oldLine": 1,
+            "text": "x"
+          },
+          {
+            "kind": "add",
+            "newLine": 1,
+            "text": "x"
+          }
+        ],
+        "added": 1,
+        "removed": 1,
+        "truncated": false,
+        "hiddenLineCount": 0
+      }
+    },
+    {
+      "name": "edit caps rows",
+      "operation": "edit",
+      "input": {
+        "edits": [
+          {
+            "oldText": "a\nb\nc\nd",
+            "newText": "A\nB\nC\nD"
+          }
+        ],
+        "options": {
+          "maxLines": 3,
+          "context": 0
+        }
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "del",
+            "oldLine": 1,
+            "text": "a"
+          },
+          {
+            "kind": "del",
+            "oldLine": 2,
+            "text": "b"
+          },
+          {
+            "kind": "del",
+            "oldLine": 3,
+            "text": "c"
+          }
+        ],
+        "added": 4,
+        "removed": 4,
+        "truncated": true,
+        "hiddenLineCount": 5
+      }
+    },
+    {
+      "name": "tool edit args produce diff",
+      "operation": "tool",
+      "input": {
+        "name": "edit",
+        "args": {
+          "path": "src/foo.ts",
+          "edits": [
+            {
+              "oldText": "const a = 1;",
+              "newText": "const a = 2;"
+            }
+          ]
+        },
+        "options": null
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "del",
+            "oldLine": 1,
+            "text": "const a = 1;"
+          },
+          {
+            "kind": "add",
+            "newLine": 1,
+            "text": "const a = 2;"
+          }
+        ],
+        "added": 1,
+        "removed": 1,
+        "truncated": false,
+        "hiddenLineCount": 0
+      }
+    },
+    {
+      "name": "tool write args produce diff",
+      "operation": "tool",
+      "input": {
+        "name": "write",
+        "args": {
+          "path": "new.txt",
+          "content": "x\ny\n"
+        },
+        "options": null
+      },
+      "expected": {
+        "lines": [
+          {
+            "kind": "add",
+            "newLine": 1,
+            "text": "x"
+          },
+          {
+            "kind": "add",
+            "newLine": 2,
+            "text": "y"
+          }
+        ],
+        "added": 2,
+        "removed": 0,
+        "truncated": false,
+        "hiddenLineCount": 0
+      }
+    },
+    {
+      "name": "tool non writer returns undefined",
+      "operation": "tool",
+      "input": {
+        "name": "read",
+        "args": {
+          "path": "x"
+        },
+        "options": null
+      },
+      "expected": null
+    },
+    {
+      "name": "tool malformed edit returns undefined",
+      "operation": "tool",
+      "input": {
+        "name": "edit",
+        "args": {
+          "edits": [
+            {
+              "oldText": "a"
+            }
+          ]
+        },
+        "options": null
+      },
+      "expected": null
+    },
+    {
+      "name": "tool target path trims only blank rejection",
+      "operation": "targetPath",
+      "input": {
+        "args": {
+          "path": "src/app.ts"
+        }
+      },
+      "expected": "src/app.ts"
+    },
+    {
+      "name": "tool target path rejects blank and missing",
+      "operation": "targetPath",
+      "input": {
+        "args": {
+          "path": "  "
+        }
+      },
+      "expected": null
+    }
+  ]
+}

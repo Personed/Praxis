@@ -108,6 +108,7 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 - `lib/codeHighlight.ts`: file-extension to Shiki language-id mapping used by inline diff rendering. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/code-language.cases.json` alongside the TypeScript renderer.
 - `features/agent/ActivityGroup.tsx` and `components/ui/WorkStatusLine.tsx`: elapsed-time formatting for run rows and live work status, including clamping, minute remainder, tenths, and padding. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/elapsed-format.cases.json` alongside the TypeScript renderer.
 
+- `features/agent/diff/computeInlineDiff.ts`: pure edit/write inline-diff projection, hunk grouping, line numbering, render caps, and tool target-path extraction. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/inline-diff.cases.json` alongside the TypeScript renderer.
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
