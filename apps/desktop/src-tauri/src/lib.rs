@@ -17,6 +17,7 @@ use plugins::image_tools::{
   CAPABILITY_SAVE_IMAGE, CAPABILITY_WRITE_IMAGE, IMAGE_TOOLS_PLUGIN_ID, ImageToolsPlugin,
 };
 use plugins::files::{CAPABILITY_LIST as FILES_CAPABILITY_LIST, CAPABILITY_READ as FILES_CAPABILITY_READ, FILES_PLUGIN_ID, FilesPlugin};
+use plugins::preview::{CAPABILITY_READ as PREVIEW_CAPABILITY_READ, PREVIEW_PLUGIN_ID, PreviewPlugin};
 use plugins::config_openers::{
   CAPABILITY_MCP_OPEN_CONFIG, CAPABILITY_SKILLS_OPEN_DIR, CAPABILITY_SUBAGENTS_OPEN_DIR,
   CONFIG_OPENERS_PLUGIN_ID, ConfigOpenersPlugin,
@@ -154,6 +155,11 @@ async fn modus_rules_get_agents(host: tauri::State<'_, PluginHost>, input: serde
 #[tauri::command]
 async fn modus_rules_save_agents(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), RULES_CAPABILITY_SAVE_AGENTS, input).await
+}
+
+#[tauri::command]
+async fn modus_preview_read(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), PREVIEW_CAPABILITY_READ, input).await
 }
 
 #[tauri::command]
@@ -495,6 +501,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(PersonalizationPlugin)).await?;
         plugin_host.load_plugin(Arc::new(ConfigOpenersPlugin)).await?;
         plugin_host.load_plugin(Arc::new(FilesPlugin)).await?;
+        plugin_host.load_plugin(Arc::new(PreviewPlugin)).await?;
         plugin_host.load_plugin(Arc::new(RulesPlugin)).await?;
         plugin_host
           .load_plugin(Arc::new(ShellInfoPlugin::new(app.handle().clone())))
@@ -509,6 +516,7 @@ pub fn run() {
         plugin_host.enable_plugin(PERSONALIZATION_PLUGIN_ID).await?;
         plugin_host.enable_plugin(CONFIG_OPENERS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(FILES_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(PREVIEW_PLUGIN_ID).await?;
         plugin_host.enable_plugin(RULES_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SHELL_INFO_PLUGIN_ID).await
       })
@@ -605,6 +613,7 @@ pub fn run() {
       modus_rules_list,
       modus_rules_get_agents,
       modus_rules_save_agents,
+      modus_preview_read,
       modus_files_list,
       modus_files_read,
       modus_mcp_open_config,

@@ -98,6 +98,20 @@ describe("createWsTransport Tauri-owned channels", () => {
     });
   });
 
+  it("routes preview reads to Tauri and decodes binary responses", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue({ bytes: { __modus_bytes: "AQL/" } });
+    const result = await createWsTransport()?.invoke("preview:read", {
+      cwd: "/repo",
+      path: "a.png",
+    });
+    expect(invoke).toHaveBeenCalledWith("modus_preview_read", {
+      input: { cwd: "/repo", path: "a.png" },
+    });
+    expect((result as { bytes: Uint8Array }).bytes).toBeInstanceOf(Uint8Array);
+    expect([...(result as { bytes: Uint8Array }).bytes]).toEqual([1, 2, 255]);
+  });
+
   it("routes file list and read channels to Tauri commands", async () => {
     window.__MODUS_RPC__ = { port: 1, token: "token" };
     vi.mocked(invoke).mockResolvedValue(null);
