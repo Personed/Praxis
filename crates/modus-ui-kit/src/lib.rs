@@ -796,7 +796,7 @@ pub fn WorkStatusLine(
             if disclosure {
                 ol {
                     class: "work-status-line__steps",
-                    hidden: !open,
+                    hidden: if !open { true },
                     id: list_id,
                     for step in steps {
                         li { "{step}" }
