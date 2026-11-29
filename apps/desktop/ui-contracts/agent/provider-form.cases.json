@@ -1,0 +1,169 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "rows trim and drop incomplete entries",
+      "operation": "rows",
+      "input": {
+        "rows": [
+          {
+            "key": " Authorization ",
+            "value": " Bearer x "
+          },
+          {
+            "key": "empty",
+            "value": " "
+          },
+          {
+            "key": " ",
+            "value": "x"
+          }
+        ]
+      },
+      "expected": {
+        "Authorization": "Bearer x"
+      }
+    },
+    {
+      "name": "empty rows become undefined",
+      "operation": "rows",
+      "input": {
+        "rows": [
+          {
+            "key": "",
+            "value": ""
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "later duplicate trimmed key wins",
+      "operation": "rows",
+      "input": {
+        "rows": [
+          {
+            "key": "x",
+            "value": "first"
+          },
+          {
+            "key": " x ",
+            "value": "second"
+          }
+        ]
+      },
+      "expected": {
+        "x": "second"
+      }
+    },
+    {
+      "name": "positive integer parses commas",
+      "operation": "positive-int",
+      "input": {
+        "value": "1,024"
+      },
+      "expected": 1024
+    },
+    {
+      "name": "positive integer accepts decimal integer",
+      "operation": "positive-int",
+      "input": {
+        "value": "12.0"
+      },
+      "expected": 12
+    },
+    {
+      "name": "positive integer rejects fraction",
+      "operation": "positive-int",
+      "input": {
+        "value": "12.5"
+      },
+      "expected": null
+    },
+    {
+      "name": "positive integer rejects zero",
+      "operation": "positive-int",
+      "input": {
+        "value": "0"
+      },
+      "expected": null
+    },
+    {
+      "name": "positive integer rejects negative",
+      "operation": "positive-int",
+      "input": {
+        "value": "-2"
+      },
+      "expected": null
+    },
+    {
+      "name": "positive integer missing",
+      "operation": "positive-int",
+      "input": {
+        "value": null
+      },
+      "expected": null
+    },
+    {
+      "name": "missing thinking map uses default",
+      "operation": "thinking-preset",
+      "input": {
+        "map": null
+      },
+      "expected": "default"
+    },
+    {
+      "name": "claude thinking map detected",
+      "operation": "thinking-preset",
+      "input": {
+        "map": {
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "max"
+        }
+      },
+      "expected": "claude"
+    },
+    {
+      "name": "openai thinking map detected",
+      "operation": "thinking-preset",
+      "input": {
+        "map": {
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "xhigh"
+        }
+      },
+      "expected": "openai"
+    },
+    {
+      "name": "partial thinking map is custom",
+      "operation": "thinking-preset",
+      "input": {
+        "map": {
+          "low": "low"
+        }
+      },
+      "expected": "custom"
+    },
+    {
+      "name": "unknown thinking key is custom",
+      "operation": "thinking-preset",
+      "input": {
+        "map": {
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "max",
+          "extra": "x"
+        }
+      },
+      "expected": "custom"
+    }
+  ]
+}

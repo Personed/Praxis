@@ -126,6 +126,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 - `features/agent/MarkdownMessage.tsx` streaming reveal indexing: UTF-16-safe proportional reveal advancement that never splits extended grapheme clusters. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/streaming-index.cases.json` alongside the TypeScript renderer; React animation scheduling and component rendering remain host-bound.
 - `features/browser/browserBounds.ts` and the pure restore gates in `features/update/restoreUiState.ts`: browser-view bounds rounding/equality, empty-composer detection, restore-plan filtering, and untouched-navigation detection. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/panel-restore.cases.json` alongside the TypeScript renderer; snapshot byte trimming, generic draft merging, timers, and host persistence remain host-bound.
 
+- `features/settings/provider-form-mapping.ts`: lossless key/value row reduction, positive-integer parsing, and Claude/OpenAI/custom thinking-preset detection. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/provider-form.cases.json` alongside the TypeScript renderer; random row-id creation, localized error text, and React form state remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

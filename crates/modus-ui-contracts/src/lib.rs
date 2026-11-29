@@ -5917,3 +5917,91 @@ pub fn is_navigation_untouched(
     current_session.is_none()
         && (current_workspace.is_none() || current_workspace == default_workspace_id)
 }
+
+pub fn key_value_rows_to_record(rows: &[serde_json::Value]) -> serde_json::Value {
+    let mut result = serde_json::Map::new();
+    for row in rows {
+        let key = row
+            .get("key")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .trim();
+        let value = row
+            .get("value")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .trim();
+        if !key.is_empty() && !value.is_empty() {
+            result.insert(
+                key.to_string(),
+                serde_json::Value::String(value.to_string()),
+            );
+        }
+    }
+    if result.is_empty() {
+        serde_json::Value::Null
+    } else {
+        serde_json::Value::Object(result)
+    }
+}
+
+pub fn parse_positive_integer(value: Option<&str>) -> Option<u64> {
+    let value = value?;
+    let normalized = value.replace(',', "");
+    let parsed = normalized.parse::<f64>().ok()?;
+    if parsed.fract() == 0.0 && parsed > 0.0 && parsed <= u64::MAX as f64 {
+        Some(parsed as u64)
+    } else {
+        None
+    }
+}
+
+fn thinking_levels() -> [&'static str; 6] {
+    ["off", "minimal", "low", "medium", "high", "xhigh"]
+}
+
+fn thinking_map_lookup<'a>(
+    map: &'a serde_json::Value,
+    level: &str,
+) -> Option<&'a serde_json::Value> {
+    map.get(level).filter(|value| !value.is_null())
+}
+
+fn preset_map_equals(map: &serde_json::Value, preset: &serde_json::Value) -> bool {
+    let levels_match = thinking_levels()
+        .iter()
+        .all(|level| thinking_map_lookup(map, level) == thinking_map_lookup(preset, level));
+    let no_unknown_keys = map.as_object().is_some_and(|object| {
+        object
+            .keys()
+            .all(|key| thinking_levels().contains(&key.as_str()))
+    });
+    levels_match && no_unknown_keys
+}
+
+pub fn detect_thinking_preset(map: Option<&serde_json::Value>) -> &'static str {
+    let Some(map) = map else {
+        return "default";
+    };
+    let claude = serde_json::json!({
+        "minimal": null,
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "max",
+    });
+    let openai = serde_json::json!({
+        "minimal": null,
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh",
+    });
+    if preset_map_equals(map, &claude) {
+        "claude"
+    } else if preset_map_equals(map, &openai) {
+        "openai"
+    } else {
+        "custom"
+    }
+}
