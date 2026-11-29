@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "missing usage is unknown",
+      "operation": "percent",
+      "input": { "usage": null },
+      "expected": null
+    },
+    {
+      "name": "explicit percent wins over token ratio",
+      "operation": "percent",
+      "input": { "usage": { "percent": 42.4, "tokens": 10, "contextWindow": 100 } },
+      "expected": 42.4
+    },
+    {
+      "name": "token ratio is used without explicit percent",
+      "operation": "percent",
+      "input": { "usage": { "tokens": 250, "contextWindow": 1000 } },
+      "expected": 25
+    },
+    {
+      "name": "values clamp high and low",
+      "operation": "percent",
+      "input": { "usage": { "percent": 140 } },
+      "expected": 100
+    },
+    {
+      "name": "negative values clamp to zero",
+      "operation": "percent",
+      "input": { "usage": { "percent": -4 } },
+      "expected": 0
+    },
+    {
+      "name": "zero context window is unknown",
+      "operation": "percent",
+      "input": { "usage": { "tokens": 10, "contextWindow": 0 } },
+      "expected": null
+    },
+    {
+      "name": "format rounds percent",
+      "operation": "format",
+      "input": { "value": 42.5 },
+      "expected": "43%"
+    },
+    {
+      "name": "format unknown uses dash",
+      "operation": "format",
+      "input": { "value": null },
+      "expected": "—"
+    },
+    {
+      "name": "clamp nonfinite and bounds",
+      "operation": "clamp",
+      "input": { "value": 101.2 },
+      "expected": 100
+    }
+  ]
+}

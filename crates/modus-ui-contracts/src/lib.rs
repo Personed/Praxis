@@ -3952,3 +3952,34 @@ pub fn detect_todo_changes(
     }
     changes
 }
+
+pub fn clamp_percent(value: Option<f64>) -> f64 {
+    match value {
+        Some(value) if value.is_finite() => value.clamp(0.0, 100.0),
+        _ => 0.0,
+    }
+}
+
+pub fn context_usage_percent(usage: Option<&serde_json::Value>) -> Option<f64> {
+    let usage = usage?;
+    if let Some(percent) = usage.get("percent").and_then(|v| v.as_f64()) {
+        if percent.is_finite() {
+            return Some(clamp_percent(Some(percent)));
+        }
+    }
+    let tokens = usage.get("tokens").and_then(|v| v.as_f64());
+    let window = usage.get("contextWindow").and_then(|v| v.as_f64());
+    if let (Some(tokens), Some(window)) = (tokens, window) {
+        if tokens.is_finite() && window > 0.0 {
+            return Some(clamp_percent(Some(tokens / window * 100.0)));
+        }
+    }
+    None
+}
+
+pub fn format_usage_percent(value: Option<f64>) -> String {
+    match value {
+        Some(value) if value.is_finite() => format!("{}%", value.round() as i64),
+        _ => "—".to_string(),
+    }
+}

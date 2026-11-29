@@ -104,6 +104,7 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/agent/TodosCard.tsx`: id-keyed to-do change detection across snapshots, ignoring pure reordering and preserving old/new statuses. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/todo-changes.cases.json` alongside the TypeScript renderer.
 
+- `lib/contextUsage.tsx`: percent clamping, authoritative context-fill fallback from tokens/window, and compact percent formatting. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/context-usage.cases.json` alongside the TypeScript renderer.
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
