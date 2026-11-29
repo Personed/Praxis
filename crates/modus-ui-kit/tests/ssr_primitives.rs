@@ -85,3 +85,32 @@ fn toolbar_button_preserves_chrome_classes_and_state() {
     assert!(html.contains("disabled"));
     assert!(html.contains("glyph"));
 }
+
+#[test]
+fn streaming_caret_matches_react_semantics() {
+    let active = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::StreamingCaret { active: true, class: "extra".to_string() }
+    });
+    assert!(active.contains("streaming-caret"));
+    assert!(active.contains("extra"));
+    assert!(active.contains("▏"));
+
+    let idle = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::StreamingCaret { active: false }
+    });
+    assert!(!idle.contains("streaming-caret"));
+}
+
+#[test]
+fn send_stop_icon_preserves_busy_crossfade_state() {
+    let html = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::SendStopIcon { busy: true, class: "size-4".to_string() }
+    });
+    assert!(html.contains("inline-grid place-items-center"));
+    assert!(html.contains("size-4"));
+    assert!(html.contains("data-icon=\"send\""));
+    assert!(html.contains("data-icon=\"stop\""));
+    assert!(html.contains("data-visible=\"true\""));
+    assert!(html.contains("motion-reduce:transition-reduced-fade"));
+    assert!(html.contains("scale-100 opacity-100"));
+}

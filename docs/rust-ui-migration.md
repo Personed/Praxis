@@ -153,6 +153,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/composer/restoreQueued.ts`: queued prompt/image restoration into plain and rich composer drafts, including first-text-part merging, non-text prepending, attachment fallback names, and deterministic restored ids. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/restore-queued.cases.json` alongside the TypeScript renderer; wall-clock id generation and editor state remain host-bound.
 
+- `modus-ui-kit` leaf expansion: `StreamingCaret` and `SendStopIcon` now have Dioxus SSR counterparts preserving caret activation, grid-slot crossfade state, reduced-motion classes, and Tabler-equivalent glyph geometry. Runtime busy state and composer integration remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

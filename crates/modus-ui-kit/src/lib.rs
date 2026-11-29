@@ -192,3 +192,81 @@ pub fn EmptyStateContent(
         }
     }
 }
+
+const SEND_STOP_LAYER: &str = "col-start-1 row-start-1 transition-[opacity,transform] duration-(--motion-duration-slow) ease-standard motion-reduce:transition-reduced-fade motion-reduce:scale-100";
+
+/// Streaming caret glyph. Host plugins control activation; idle renders an empty fragment.
+#[component]
+pub fn StreamingCaret(active: bool, class: Option<String>) -> Element {
+    if !active {
+        return rsx! {};
+    }
+    let class_name = joined_class(["streaming-caret", class.as_deref().unwrap_or("")]);
+    rsx! {
+        span { aria_hidden: "true", class: class_name, "▏" }
+    }
+}
+
+/// Composer send/stop icon with the two glyphs sharing one grid slot.
+///
+/// The SVG paths mirror the Tabler arrow-up and filled stop glyphs used by the
+/// React implementation; cross-fade/scale classes and reduced-motion behavior
+/// stay identical. Host plugins only supply sizing through `class`.
+#[component]
+pub fn SendStopIcon(busy: bool, class: Option<String>) -> Element {
+    let class_name = joined_class([
+        "inline-grid place-items-center",
+        class.as_deref().unwrap_or(""),
+    ]);
+    let send_classes = joined_class([
+        SEND_STOP_LAYER,
+        if busy {
+            "scale-50 opacity-0"
+        } else {
+            "scale-100 opacity-100"
+        },
+    ]);
+    let stop_classes = joined_class([
+        SEND_STOP_LAYER,
+        "p-[12%]",
+        if busy {
+            "scale-100 opacity-100"
+        } else {
+            "scale-50 opacity-0"
+        },
+    ]);
+    rsx! {
+        span { aria_hidden: "true", class: class_name,
+            svg {
+                "aria-hidden": "true",
+                class: send_classes,
+                "data-icon": "send",
+                "data-visible": if busy { "false" } else { "true" },
+                fill: "none",
+                height: "100%",
+                stroke: "currentColor",
+                stroke_linecap: "round",
+                stroke_linejoin: "round",
+                stroke_width: "2.2",
+                view_box: "0 0 24 24",
+                width: "100%",
+                xmlns: "http://www.w3.org/2000/svg",
+                path { d: "M12 5v14" }
+                path { d: "m18 11-6-6" }
+                path { d: "m6 11 6-6" }
+            }
+            svg {
+                "aria-hidden": "true",
+                class: stop_classes,
+                "data-icon": "stop",
+                "data-visible": if busy { "true" } else { "false" },
+                fill: "currentColor",
+                height: "100%",
+                view_box: "0 0 24 24",
+                width: "100%",
+                xmlns: "http://www.w3.org/2000/svg",
+                path { d: "M7 7h10v10H7z" }
+            }
+        }
+    }
+}
