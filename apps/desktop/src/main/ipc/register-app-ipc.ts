@@ -74,7 +74,6 @@ import { deleteAgentSessionTree, setAgentSessionArchivedTree } from "../agent/se
 import {
   createSubagent,
   deleteSubagent,
-  ensureSubagentsDir,
   getSubagent,
   listSubagents,
   updateSubagent,
@@ -166,7 +165,6 @@ import {
 import {
   approveMcpServer,
   deleteMcpServer,
-  ensureMcpConfigFile,
   getMcpServerEntry,
   listMcpServers,
   setMcpServerEnabled,
@@ -195,7 +193,7 @@ import {
 } from "../permissions/permission-store";
 import { onManagedProcessChange } from "../process/managed-process-bus";
 import { killManagedProcess, listManagedProcesses } from "../process/managed-process-facade";
-import { createSkill, ensureSkillsDir, getSkill, listSkills } from "../skills/skills-service";
+import { createSkill, getSkill, listSkills } from "../skills/skills-service";
 import {
   createTerminal,
   killTerminal,
@@ -298,7 +296,6 @@ import {
   subagentsCreateSchema,
   subagentsDeleteSchema,
   subagentsGetSchema,
-  subagentsOpenDirSchema,
   subagentsUpdateSchema,
   terminalCreateSchema,
   terminalResizeSchema,
@@ -1363,13 +1360,6 @@ export function registerAppIpc({
     return await approveMcpServer(parsed.cwd, parsed.name, parsed.expectedFingerprint);
   });
 
-  ipcMain.handle(IPC_CHANNELS.mcpOpenConfig, async (event, cwd: string) => {
-    assertTrustedSender(event);
-    const path = ensureMcpConfigFile(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.mcpOpenConfig));
-    await shell.openPath(path);
-    return path;
-  });
-
   ipcMain.handle(IPC_CHANNELS.mcpUpsert, async (event, input) => {
     assertTrustedSender(event);
     const parsed = parseIpcInput(mcpUpsertSchema, input, IPC_CHANNELS.mcpUpsert);
@@ -1436,13 +1426,6 @@ export function registerAppIpc({
     return createSkill(parsed);
   });
 
-  ipcMain.handle(IPC_CHANNELS.skillsOpenDir, async (event, cwd: string) => {
-    assertTrustedSender(event);
-    const dir = ensureSkillsDir(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.skillsOpenDir));
-    await shell.openPath(dir);
-    return dir;
-  });
-
   ipcMain.handle(IPC_CHANNELS.subagentsList, (event, cwd: string) => {
     assertTrustedSender(event);
     return listSubagents(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.subagentsList));
@@ -1484,14 +1467,6 @@ export function registerAppIpc({
     assertTrustedSender(event);
     const parsed = parseIpcInput(subagentsDeleteSchema, input, IPC_CHANNELS.subagentsDelete);
     return deleteSubagent(parsed.cwd, parsed.path);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.subagentsOpenDir, async (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(subagentsOpenDirSchema, input, IPC_CHANNELS.subagentsOpenDir);
-    const dir = ensureSubagentsDir(parsed.cwd, parsed.scope);
-    await shell.openPath(dir);
-    return dir;
   });
 
   ipcMain.handle(IPC_CHANNELS.modelList, (event) => {

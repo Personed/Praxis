@@ -16,6 +16,10 @@ use plugins::file_open::{
 use plugins::image_tools::{
   CAPABILITY_SAVE_IMAGE, CAPABILITY_WRITE_IMAGE, IMAGE_TOOLS_PLUGIN_ID, ImageToolsPlugin,
 };
+use plugins::config_openers::{
+  CAPABILITY_MCP_OPEN_CONFIG, CAPABILITY_SKILLS_OPEN_DIR, CAPABILITY_SUBAGENTS_OPEN_DIR,
+  CONFIG_OPENERS_PLUGIN_ID, ConfigOpenersPlugin,
+};
 use plugins::personalization::{
   CAPABILITY_GET as PERSONALIZATION_CAPABILITY_GET, CAPABILITY_OPEN as PERSONALIZATION_CAPABILITY_OPEN,
   CAPABILITY_SAVE as PERSONALIZATION_CAPABILITY_SAVE, PERSONALIZATION_PLUGIN_ID, PersonalizationPlugin,
@@ -149,6 +153,19 @@ async fn modus_rules_get_agents(host: tauri::State<'_, PluginHost>, input: serde
 #[tauri::command]
 async fn modus_rules_save_agents(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), RULES_CAPABILITY_SAVE_AGENTS, input).await
+}
+
+#[tauri::command]
+async fn modus_mcp_open_config(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), CAPABILITY_MCP_OPEN_CONFIG, input).await
+}
+#[tauri::command]
+async fn modus_skills_open_dir(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), CAPABILITY_SKILLS_OPEN_DIR, input).await
+}
+#[tauri::command]
+async fn modus_subagents_open_dir(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), CAPABILITY_SUBAGENTS_OPEN_DIR, input).await
 }
 
 #[tauri::command]
@@ -466,6 +483,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(FileOpenPlugin)).await?;
         plugin_host.load_plugin(Arc::new(StartupMetricsPlugin::new())).await?;
         plugin_host.load_plugin(Arc::new(PersonalizationPlugin)).await?;
+        plugin_host.load_plugin(Arc::new(ConfigOpenersPlugin)).await?;
         plugin_host.load_plugin(Arc::new(RulesPlugin)).await?;
         plugin_host
           .load_plugin(Arc::new(ShellInfoPlugin::new(app.handle().clone())))
@@ -478,6 +496,7 @@ pub fn run() {
         plugin_host.enable_plugin(FILE_OPEN_PLUGIN_ID).await?;
         plugin_host.enable_plugin(STARTUP_METRICS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(PERSONALIZATION_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(CONFIG_OPENERS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(RULES_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SHELL_INFO_PLUGIN_ID).await
       })
@@ -574,6 +593,9 @@ pub fn run() {
       modus_rules_list,
       modus_rules_get_agents,
       modus_rules_save_agents,
+      modus_mcp_open_config,
+      modus_skills_open_dir,
+      modus_subagents_open_dir,
       modus_personalization_get,
       modus_personalization_save,
       modus_personalization_open,

@@ -98,6 +98,19 @@ describe("createWsTransport Tauri-owned channels", () => {
     });
   });
 
+  it("routes config opener channels to Tauri commands", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue(null);
+    await createWsTransport()?.invoke("mcp:open-config", "/repo");
+    expect(invoke).toHaveBeenCalledWith("modus_mcp_open_config", { input: "/repo" });
+    await createWsTransport()?.invoke("skills:open-dir", "/repo");
+    expect(invoke).toHaveBeenCalledWith("modus_skills_open_dir", { input: "/repo" });
+    await createWsTransport()?.invoke("subagents:open-dir", { cwd: "/repo", scope: "user" });
+    expect(invoke).toHaveBeenCalledWith("modus_subagents_open_dir", {
+      input: { cwd: "/repo", scope: "user" },
+    });
+  });
+
   it("routes personalization channels to Tauri commands", async () => {
     window.__MODUS_RPC__ = { port: 1, token: "token" };
     vi.mocked(invoke).mockResolvedValue(null);

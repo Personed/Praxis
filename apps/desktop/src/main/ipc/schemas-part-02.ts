@@ -112,11 +112,6 @@ export const subagentsDeleteSchema = z.object({
   path: nonEmptyString,
 });
 
-export const subagentsOpenDirSchema = z.object({
-  cwd: nonEmptyString,
-  scope: z.enum(["user", "workspace"]).optional(),
-});
-
 export const diffReadSchema = z.object({
   cwd: nonEmptyString,
   path: optionalNonEmptyString,
