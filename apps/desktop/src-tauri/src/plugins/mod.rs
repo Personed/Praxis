@@ -1,6 +1,7 @@
 pub mod agent_runs;
 pub mod agent_sessions;
 pub mod appearance;
+pub mod automations;
 pub mod browser_recents;
 pub mod checkpoints;
 pub mod reviews;

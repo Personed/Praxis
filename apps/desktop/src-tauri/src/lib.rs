@@ -31,6 +31,12 @@ use plugins::appearance::{
   CAPABILITY_GET_STATE as APPEARANCE_CAPABILITY_GET_STATE,
   CAPABILITY_SET as APPEARANCE_CAPABILITY_SET,
 };
+use plugins::automations::{
+  AUTOMATIONS_PLUGIN_ID, AutomationsPlugin,
+  CAPABILITY_GET as AUTOMATIONS_CAPABILITY_GET,
+  CAPABILITY_HISTORY as AUTOMATIONS_CAPABILITY_HISTORY,
+  CAPABILITY_LIST as AUTOMATIONS_CAPABILITY_LIST,
+};
 use plugins::ui_language::{
   CAPABILITY_GET_STATE as UI_LANGUAGE_CAPABILITY_GET_STATE,
   CAPABILITY_SET as UI_LANGUAGE_CAPABILITY_SET, UI_LANGUAGE_PLUGIN_ID, UiLanguagePlugin,
@@ -477,6 +483,21 @@ async fn modus_agent_sessions_rename(host: tauri::State<'_, PluginHost>, input: 
 }
 
 #[tauri::command]
+async fn modus_automations_list(host: tauri::State<'_, PluginHost>, input: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), AUTOMATIONS_CAPABILITY_LIST, input.unwrap_or(serde_json::Value::Null)).await
+}
+
+#[tauri::command]
+async fn modus_automations_get(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), AUTOMATIONS_CAPABILITY_GET, input).await
+}
+
+#[tauri::command]
+async fn modus_automations_history(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), AUTOMATIONS_CAPABILITY_HISTORY, input).await
+}
+
+#[tauri::command]
 async fn modus_groups_migration_notice(host: tauri::State<'_, PluginHost>) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), GROUPS_MIGRATION_CAPABILITY_NOTICE, serde_json::Value::Null).await
 }
@@ -868,6 +889,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(ReviewsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(AgentRunsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(AgentSessionsPlugin)).await?;
+        plugin_host.load_plugin(Arc::new(AutomationsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(PermissionsPlugin)).await?;
         plugin_host
           .load_plugin(Arc::new(ShellInfoPlugin::new(app.handle().clone())))
@@ -896,6 +918,7 @@ pub fn run() {
         plugin_host.enable_plugin(REVIEWS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(AGENT_RUNS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(AGENT_SESSIONS_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(AUTOMATIONS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(PERMISSIONS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SHELL_INFO_PLUGIN_ID).await
       })
@@ -1037,6 +1060,9 @@ pub fn run() {
       modus_agent_sessions_list_archived,
       modus_agent_sessions_pin,
       modus_agent_sessions_rename,
+      modus_automations_list,
+      modus_automations_get,
+      modus_automations_history,
       modus_groups_migration_notice,
       modus_groups_migration_dismiss,
       modus_groups_migration_transcript,

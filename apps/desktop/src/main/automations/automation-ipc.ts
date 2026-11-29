@@ -5,8 +5,6 @@ import { IPC_CHANNELS } from "../ipc/channels";
 import {
   automationCreateSchema,
   automationDeleteSchema,
-  automationGetSchema,
-  automationHistorySchema,
   automationRunNowSchema,
   automationSetEnabledSchema,
   automationStopSchema,
@@ -33,15 +31,6 @@ export function registerAutomationIpcHandlers(input: {
       return await operation(event, payload);
     });
 
-  handle(IPC_CHANNELS.automationList, () => getService().listDefinitions());
-  handle(IPC_CHANNELS.automationGet, (_event, payload) => {
-    const { id } = parseIpcInput(automationGetSchema, payload, IPC_CHANNELS.automationGet);
-    return getService().getDefinition(id);
-  });
-  handle(IPC_CHANNELS.automationHistory, (_event, payload) => {
-    const parsed = parseIpcInput(automationHistorySchema, payload, IPC_CHANNELS.automationHistory);
-    return getService().listHistory(parsed.id, parsed.limit);
-  });
   handle(IPC_CHANNELS.automationCreate, async (_event, payload) => {
     const parsed = parseIpcInput(automationCreateSchema, payload, IPC_CHANNELS.automationCreate);
     const workspace = requireProject(input.resolveWorkspace(parsed.workspaceId));

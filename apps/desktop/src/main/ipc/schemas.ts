@@ -111,9 +111,6 @@ const automationScheduleSchema = z.discriminatedUnion("kind", [
 ]);
 
 export const automationGetSchema = z.object({ id: nonEmptyString.max(128) }).strict();
-export const automationHistorySchema = z
-  .object({ id: nonEmptyString.max(128), limit: z.number().int().min(1).max(500).optional() })
-  .strict();
 export const automationCreateSchema = z
   .object({
     name: z.string().trim().min(1).max(120),

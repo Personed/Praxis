@@ -78,7 +78,7 @@ describe("automation IPC", () => {
       await expect(handler({ sender: {} }, undefined)).rejects.toThrow("untrusted sender");
     }
 
-    expect(automationHandlers).toHaveLength(9);
+    expect(automationHandlers).toHaveLength(6);
     expect(assertTrustedSender).toHaveBeenCalledTimes(automationHandlers.length);
     expect(service.listDefinitions).not.toHaveBeenCalled();
     expect(service.createDefinition).not.toHaveBeenCalled();

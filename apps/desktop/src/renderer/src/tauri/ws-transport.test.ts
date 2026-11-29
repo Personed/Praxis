@@ -185,6 +185,21 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(result).toBeUndefined();
   });
 
+  it("routes automation read channels to Tauri commands", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue(null);
+    await createWsTransport()?.invoke("automation:list");
+    expect(invoke).toHaveBeenCalledWith("modus_automations_list", undefined);
+    await createWsTransport()?.invoke("automation:get", { id: "automation" });
+    expect(invoke).toHaveBeenCalledWith("modus_automations_get", {
+      input: { id: "automation" },
+    });
+    await createWsTransport()?.invoke("automation:history", { id: "automation", limit: 20 });
+    expect(invoke).toHaveBeenCalledWith("modus_automations_history", {
+      input: { id: "automation", limit: 20 },
+    });
+  });
+
   it("routes workspace settings channels to Tauri commands", async () => {
     window.__MODUS_RPC__ = { port: 1, token: "token" };
     vi.mocked(invoke).mockResolvedValue(null);
