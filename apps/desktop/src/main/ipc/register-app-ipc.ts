@@ -134,7 +134,6 @@ import {
   getWorkingChangeStats,
   initRepository,
   isGitRepository,
-  listBranches,
   readDiff,
   readFilePatch,
   reviewChanges,
@@ -1046,11 +1045,6 @@ export function registerAppIpc({
   ipcMain.handle(IPC_CHANNELS.filesUnwatch, (event, cwd: string) => {
     assertTrustedSender(event);
     unwatchWorkspace(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.filesUnwatch));
-  });
-
-  ipcMain.handle(IPC_CHANNELS.gitBranches, async (event, cwd: string) => {
-    assertTrustedSender(event);
-    return await listBranches(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.gitBranches));
   });
 
   ipcMain.handle(IPC_CHANNELS.gitCheckout, async (event, input) => {

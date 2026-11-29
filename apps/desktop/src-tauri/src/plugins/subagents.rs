@@ -804,7 +804,7 @@ mod tests {
     assert_eq!(reviewers.len(), 2);
     assert_eq!(reviewers[0]["path"], user.to_string_lossy().to_string());
     assert_eq!(reviewers[1]["path"], workspace.to_string_lossy().to_string());
-    assert!(rows.iter().any(|row| row["path"] == "builtin:reviewer") == false);
+    assert!(!rows.iter().any(|row| row["path"] == "builtin:reviewer"));
     let _ = fs::remove_dir_all(cwd);
     let _ = fs::remove_dir_all(home);
   }
