@@ -3048,3 +3048,181 @@ pub fn file_result_meta(result: &serde_json::Value, locale: Option<&str>) -> Str
     };
     files_search_text_rs(key, locale, &[("count", matches.to_string())])
 }
+
+fn regex_replace_all(pattern: &str, text: &str, replacement: &str) -> String {
+    regex::Regex::new(pattern)
+        .map(|re| re.replace_all(text, replacement).to_string())
+        .unwrap_or_else(|_| text.to_string())
+}
+
+/// Plain-text rail preview for a message, bounded by Unicode code points.
+pub fn message_preview(content: &str, max_length: usize) -> String {
+    let mut text = regex_replace_all(r"\[([^\]]+)\]\([^)]+\)", content, "$1");
+    text = regex_replace_all(r"(?m)^#{1,6}\s+", &text, "");
+    text = regex_replace_all(r"(?m)^\s*[-*+]\s+", &text, "");
+    text = regex_replace_all(r"(?m)^>\s?", &text, "");
+    text = regex_replace_all(r"[*_~`]+", &text, "");
+    text = regex_replace_all(r"\s+", &text, " ");
+    let text = text.trim();
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= max_length {
+        return text.to_string();
+    }
+    if max_length <= 3 {
+        return chars[..max_length].iter().collect();
+    }
+    let mut output: String = chars[..max_length - 3].iter().collect();
+    output.push_str("...");
+    output
+}
+
+fn json_f64_copy(
+    target: &mut serde_json::Map<String, serde_json::Value>,
+    key: &str,
+    value: Option<&serde_json::Value>,
+) {
+    if let Some(value) = value.filter(|entry| entry.is_number()) {
+        target.insert(key.to_string(), value.clone());
+    }
+}
+
+/// User/assistant entries shown in the conversation rail.
+pub fn extract_rail_entries(blocks: &[serde_json::Value]) -> Vec<serde_json::Value> {
+    let mut seen: std::collections::HashMap<String, u64> = std::collections::HashMap::new();
+    let keys: Vec<String> = blocks
+        .iter()
+        .map(|block| {
+            let id = block
+                .get("id")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            let n = seen.get(id).copied().unwrap_or(0) + 1;
+            seen.insert(id.to_string(), n);
+            if n == 1 {
+                id.to_string()
+            } else {
+                format!("{id}#{n}")
+            }
+        })
+        .collect();
+    let mut entries: Vec<serde_json::Value> = Vec::new();
+    let mut assistant_texts: Vec<String> = Vec::new();
+    let mut current_entry: Option<usize> = None;
+
+    for (index, block) in blocks.iter().enumerate() {
+        if block.get("type").and_then(serde_json::Value::as_str) != Some("message") {
+            continue;
+        }
+        let content = block
+            .get("content")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("");
+        if content.trim().is_empty() {
+            continue;
+        }
+        match block.get("role").and_then(serde_json::Value::as_str) {
+            Some("user") => {
+                let mut object = serde_json::Map::new();
+                object.insert(
+                    "key".to_string(),
+                    serde_json::Value::String(keys.get(index).cloned().unwrap_or_else(|| {
+                        format!(
+                            "{}:{index}",
+                            block
+                                .get("id")
+                                .and_then(serde_json::Value::as_str)
+                                .unwrap_or("")
+                        )
+                    })),
+                );
+                object.insert(
+                    "userPreview".to_string(),
+                    serde_json::Value::String(message_preview(content, 80)),
+                );
+                json_f64_copy(&mut object, "userCreatedAt", block.get("createdAt"));
+                entries.push(serde_json::Value::Object(object));
+                assistant_texts.push(String::new());
+                current_entry = Some(entries.len() - 1);
+            }
+            Some("assistant") => {
+                let Some(entry_index) = current_entry else {
+                    continue;
+                };
+                if block
+                    .get("streaming")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false)
+                {
+                    continue;
+                }
+                let combined = if assistant_texts[entry_index].is_empty() {
+                    content.to_string()
+                } else {
+                    format!("{}\n\n{}", assistant_texts[entry_index], content)
+                };
+                assistant_texts[entry_index] = combined.clone();
+                if let Some(object) = entries[entry_index].as_object_mut() {
+                    object.insert(
+                        "assistantPreview".to_string(),
+                        serde_json::Value::String(message_preview(&combined, 80)),
+                    );
+                    json_f64_copy(object, "assistantCreatedAt", block.get("createdAt"));
+                }
+            }
+            _ => {}
+        }
+    }
+    entries
+}
+
+/// Pixel clamp for the rail track height.
+pub fn rail_track_height(entry_count: u64, tick_pitch: u64) -> String {
+    format!("min(100%, {}px)", entry_count.saturating_mul(tick_pitch))
+}
+
+/// Rail entry hit-test from a pointer client Y.
+pub fn rail_entry_index_at_client_y(
+    client_y: f64,
+    track_top: f64,
+    track_height: f64,
+    entry_count: u64,
+) -> Option<u64> {
+    if entry_count == 0
+        || track_height <= 0.0
+        || !client_y.is_finite()
+        || !track_top.is_finite()
+        || !track_height.is_finite()
+    {
+        return None;
+    }
+    let offset = client_y - track_top;
+    if offset < 0.0 || offset > track_height {
+        return None;
+    }
+    Some((entry_count - 1).min(((offset / track_height) * entry_count as f64).floor() as u64))
+}
+
+/// Vertically clamp the rail preview beside its anchor.
+pub fn preview_top_for_anchor(
+    anchor_y: f64,
+    preview_height: f64,
+    viewport_height: f64,
+    collision_padding: f64,
+) -> f64 {
+    let preferred_top = anchor_y - preview_height / 2.0;
+    let max_top = collision_padding.max(viewport_height - preview_height - collision_padding);
+    preferred_top.max(collision_padding).min(max_top)
+}
+
+/// Horizontally clamp the rail preview beside the rail.
+pub fn preview_left_for_rail(
+    rail_right: f64,
+    preview_width: f64,
+    viewport_width: f64,
+    side_offset: f64,
+    collision_padding: f64,
+) -> f64 {
+    let preferred_left = rail_right + side_offset;
+    let max_left = collision_padding.max(viewport_width - preview_width - collision_padding);
+    preferred_left.min(max_left)
+}

@@ -92,6 +92,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/agent/searchResults.ts`: grep/find/web_search output parsing, search query labels, localized file-result metadata, and middle path truncation. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/search-results.cases.json` alongside the TypeScript renderer.
 
+- `features/agent/ConversationTimeline.tsx`: rail message previews, user/assistant rail entry projection, track sizing, hit-testing, and preview collision clamping. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/conversation-rail.cases.json` alongside the TypeScript renderer.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
