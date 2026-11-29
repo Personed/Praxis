@@ -6,7 +6,6 @@ use rusqlite::OptionalExtension;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter};
 
 pub const CHECKPOINTS_PLUGIN_ID: &str = "@modus/checkpoints";
 pub const CAPABILITY_LIST: &str = "checkpoints.list";
@@ -350,7 +349,6 @@ enum CheckpointsCapabilityKind {
 
 struct CheckpointsCapability {
   kind: CheckpointsCapabilityKind,
-  app: AppHandle,
 }
 
 impl CapabilityImplementation for CheckpointsCapability {
@@ -358,32 +356,15 @@ impl CapabilityImplementation for CheckpointsCapability {
     Box::pin(async move {
       match self.kind {
         CheckpointsCapabilityKind::List => list_checkpoints(&context),
-        CheckpointsCapabilityKind::Restore => {
-          let checkpoint = restore_checkpoint(&context)?;
-          let _ = self.app.emit(
-            "agent:event",
-            serde_json::json!({
-              "type": "checkpoint.restored",
-              "sessionId": checkpoint.get("sessionId").and_then(Value::as_str).unwrap_or(""),
-              "checkpointId": checkpoint.get("id").and_then(Value::as_str).unwrap_or(""),
-            }),
-          );
-          Ok(checkpoint)
-        }
+        CheckpointsCapabilityKind::Restore => restore_checkpoint(&context),
       }
     })
   }
 }
 
-pub struct CheckpointsPlugin {
-  app: AppHandle,
-}
+pub struct CheckpointsPlugin;
 
 impl CheckpointsPlugin {
-  pub fn new(app: AppHandle) -> Self {
-    Self { app }
-  }
-
   fn manifest_definition() -> PluginManifest {
     PluginManifest {
       id: CHECKPOINTS_PLUGIN_ID.to_string(),
@@ -422,7 +403,6 @@ impl ModusPlugin for CheckpointsPlugin {
         capability_id: (*capability).to_string(),
         capability_api_version: "1.0.0".to_string(),
         implementation: Arc::new(CheckpointsCapability {
-          app: self.app.clone(),
           kind: if *capability == CAPABILITY_LIST {
             CheckpointsCapabilityKind::List
           } else {

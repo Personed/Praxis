@@ -117,7 +117,7 @@ use plugins::updater::{
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 struct SidecarState {
   child: Mutex<Option<Child>>,
@@ -396,8 +396,21 @@ async fn modus_checkpoints_list(host: tauri::State<'_, PluginHost>, input: serde
 }
 
 #[tauri::command]
-async fn modus_checkpoints_restore(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
-  execute_plugin_capability(host.inner(), CHECKPOINTS_CAPABILITY_RESTORE, input).await
+async fn modus_checkpoints_restore(
+  window: tauri::Window,
+  host: tauri::State<'_, PluginHost>,
+  input: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+  let checkpoint = execute_plugin_capability(host.inner(), CHECKPOINTS_CAPABILITY_RESTORE, input).await?;
+  let _ = window.emit(
+    "agent:event",
+    serde_json::json!({
+      "type": "checkpoint.restored",
+      "sessionId": checkpoint.get("sessionId").and_then(serde_json::Value::as_str).unwrap_or(""),
+      "checkpointId": checkpoint.get("id").and_then(serde_json::Value::as_str).unwrap_or(""),
+    }),
+  );
+  Ok(checkpoint)
 }
 
 #[tauri::command]
@@ -818,7 +831,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(BrowserRecentsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(DocsSourcesPlugin)).await?;
         plugin_host.load_plugin(Arc::new(GroupsMigrationPlugin)).await?;
-        plugin_host.load_plugin(Arc::new(CheckpointsPlugin::new(app.handle().clone()))).await?;
+        plugin_host.load_plugin(Arc::new(CheckpointsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(ReviewsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(AgentRunsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(AgentSessionsPlugin)).await?;
