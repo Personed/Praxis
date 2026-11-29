@@ -171,6 +171,7 @@ export function createWsTransport(): ModusTransport | null {
     "checkpoint:restore": "modus_checkpoints_restore",
     "review:list": "modus_reviews_list",
     "agents:list": "modus_agents_list",
+    "agents:archive": "modus_agents_archive",
     "agent:list-runs": "modus_agent_runs_list",
     "agent:list": "modus_agent_sessions_list",
     "agent:list-archived": "modus_agent_sessions_list_archived",

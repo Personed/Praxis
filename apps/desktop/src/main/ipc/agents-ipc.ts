@@ -10,7 +10,6 @@ import { requireAgentModel } from "./agent-model-rule";
 import { IPC_CHANNELS } from "./channels";
 import { toGroupIpcError } from "./group-ipc";
 import {
-  agentsArchiveSchema,
   agentsCreateSchema,
   agentsGenerateProfileSchema,
   agentsIdSchema,
@@ -28,7 +27,6 @@ export type AgentsIpcService = {
   /** Whether `modelId` belongs to a configured provider (listModels). */
   isModelAvailable(modelId: string): boolean;
   updateAgent(agentId: string, input: UpdateAgentInput): unknown;
-  setAgentArchived(agentId: string, archived: boolean): unknown;
   /** Resolves once the agent's sessions are torn down (after the store commit). */
   deleteAgent(agentId: string): void | Promise<void>;
   /** The agent's 1:1 chat, made on first open. */
@@ -99,13 +97,6 @@ export function registerAgentsIpcHandlers(
       );
     }
     service.updateAgent(id, definedFields(fields));
-    return list();
-  });
-
-  ipc.handle(IPC_CHANNELS.agentsArchive, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(agentsArchiveSchema, input, IPC_CHANNELS.agentsArchive);
-    service.setAgentArchived(parsed.id, parsed.archived);
     return list();
   });
 

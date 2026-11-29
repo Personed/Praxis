@@ -14,7 +14,6 @@ vi.mock("electron", () => ({ app: { getPath: () => "/tmp" } }));
 const AGENTS_CHANNELS = [
   "agents:create",
   "agents:update",
-  "agents:archive",
   "agents:delete",
   "agents:open-chat",
   "agents:generate-profile",
@@ -55,7 +54,6 @@ function mockService() {
     getAgent: vi.fn((_id: string): AgentInfo | undefined => ({ ...AGENT, modelId: MODEL })),
     isModelAvailable: vi.fn((modelId: string) => modelId === MODEL),
     updateAgent: vi.fn((_id: string, _input: unknown): AgentInfo => AGENT),
-    setAgentArchived: vi.fn((_id: string, _archived: boolean): AgentInfo => AGENT),
     deleteAgent: vi.fn((_id: string): void => undefined),
     openAgentChat: vi.fn((_id: string): AgentSessionInfo => CHAT),
     generateAgentProfile: vi.fn(
@@ -188,10 +186,6 @@ describe("agents IPC", () => {
         }),
       ).toEqual([AGENT]);
       expect(service.updateAgent).toHaveBeenCalledWith("a-1", { instructions: "Be terse." });
-      expect(handlers.get("agents:archive")?.(trusted, { id: "a-1", archived: true })).toEqual([
-        AGENT,
-      ]);
-      expect(service.setAgentArchived).toHaveBeenCalledWith("a-1", true);
       // Resolves after the agent's sessions are torn down.
       await expect(handlers.get("agents:delete")?.(trusted, { id: "a-1" })).resolves.toEqual([
         AGENT,
@@ -220,7 +214,6 @@ describe("agents IPC", () => {
       expect(call("agents:update", { id: "a-1", avatarColor: "black" })).toThrow(
         /Invalid IPC payload/,
       );
-      expect(call("agents:archive", { id: "a-1" })).toThrow(/Invalid IPC payload/);
       expect(call("agents:delete", {})).toThrow(/Invalid IPC payload/);
       for (const fn of Object.values(service)) expect(fn).not.toHaveBeenCalled();
     } finally {

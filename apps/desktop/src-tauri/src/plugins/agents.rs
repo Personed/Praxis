@@ -3,13 +3,15 @@ use modus_plugin_core::{
   PluginManifest, PluginPermissions, PluginRequirements, Result as PluginResult, TrustLevel,
 };
 use modus_ui_contracts::{effective_capabilities, normalize_group_member_capabilities};
+use rusqlite::OptionalExtension;
 use serde_json::Value;
 use std::sync::Arc;
 
 pub const AGENTS_PLUGIN_ID: &str = "@modus/agents";
 pub const CAPABILITY_LIST: &str = "agents.list";
+pub const CAPABILITY_ARCHIVE: &str = "agents.archive";
 
-const CAPABILITIES: [&str; 1] = [CAPABILITY_LIST];
+const CAPABILITIES: [&str; 2] = [CAPABILITY_LIST, CAPABILITY_ARCHIVE];
 const AGENT_COLUMNS: &str = "id, group_id, name, role, instructions, model_id, default_workspace_id, avatar_face, avatar_color, avatar_shape, template_id, capability_ids_json, supported_task_kinds_json, created_at, updated_at, archived_at, avatar_seed";
 
 fn column_exists(connection: &rusqlite::Connection, table: &str, column: &str) -> PluginResult<bool> {
@@ -84,6 +86,9 @@ pub(crate) fn ensure_schema(connection: &rusqlite::Connection) -> PluginResult<(
        )",
     )
     .map_err(|error| PluginError::execution(format!("could not initialize agents: {error}")))?;
+  add_column_if_missing(connection, "agent_sessions", "kind", "text not null default 'chat' check (kind in ('chat','group_member'))")?;
+  add_column_if_missing(connection, "agent_sessions", "agent_id", "text references agents(id) on delete set null")?;
+  add_column_if_missing(connection, "agent_sessions", "read_only", "integer not null default 0")?;
   add_column_if_missing(connection, "agents", "capability_ids_json", "text not null default '[]'")?;
   add_column_if_missing(connection, "agents", "supported_task_kinds_json", "text not null default '[]'")?;
   add_column_if_missing(connection, "agents", "avatar_seed", "text")?;
@@ -180,8 +185,140 @@ fn list_agents() -> PluginResult<Value> {
   list_agents_in(&connect()?)
 }
 
+fn group_error(code: &str, message: impl std::fmt::Display) -> PluginError {
+  PluginError::execution(format!("[group-error:{code}] {message}"))
+}
+
+fn object_input<'a>(input: &'a Value, channel: &str, keys: &[&str]) -> PluginResult<&'a serde_json::Map<String, Value>> {
+  let object = input.as_object().ok_or_else(|| {
+    PluginError::execution(format!("Invalid IPC payload for {channel}: expected object"))
+  })?;
+  if object.keys().any(|key| !keys.contains(&key.as_str())) {
+    return Err(PluginError::execution(format!(
+      "Invalid IPC payload for {channel}: expected object"
+    )));
+  }
+  Ok(object)
+}
+
+fn required_id(object: &serde_json::Map<String, Value>, channel: &str) -> PluginResult<String> {
+  object
+    .get("id")
+    .and_then(Value::as_str)
+    .map(str::trim)
+    .filter(|value| !value.is_empty() && value.encode_utf16().count() <= 128)
+    .map(ToOwned::to_owned)
+    .ok_or_else(|| PluginError::execution(format!("Invalid IPC payload for {channel}: expected object")))
+}
+
+fn sqlite_now(connection: &rusqlite::Connection) -> PluginResult<String> {
+  connection
+    .query_row("select strftime('%Y-%m-%dT%H:%M:%fZ', 'now')", [], |row| row.get(0))
+    .map_err(|error| PluginError::execution(format!("could not timestamp agent archive: {error}")))
+}
+
+fn name_owner(connection: &rusqlite::Connection, name: &str) -> PluginResult<Option<String>> {
+  connection
+    .query_row(
+      "select id from agents where name = ?1 and group_id is null and archived_at is null",
+      [name],
+      |row| row.get(0),
+    )
+    .optional()
+    .map_err(|error| PluginError::execution(format!("could not read agents: {error}")))
+}
+
+fn suffixed_agent_name(base: &str, n: usize) -> String {
+  let suffix = format!(" {n}");
+  let suffix_units = suffix.encode_utf16().count();
+  let base_units: Vec<u16> = base.encode_utf16().collect();
+  let keep = 80usize.saturating_sub(suffix_units).min(base_units.len());
+  let prefix = String::from_utf16_lossy(&base_units[..keep]);
+  format!("{}{}", prefix.trim_end(), suffix)
+}
+
+fn archive_agent_in(connection: &rusqlite::Connection, input: &Value) -> PluginResult<Value> {
+  let object = object_input(input, "agents:archive", &["id", "archived"])?;
+  let id = required_id(object, "agents:archive")?;
+  let archived = object.get("archived").and_then(Value::as_bool).ok_or_else(|| {
+    PluginError::execution("Invalid IPC payload for agents:archive: expected object")
+  })?;
+  let row = connection
+    .query_row(
+      "select name, group_id, archived_at, updated_at from agents where id = ?1",
+      [&id],
+      |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?, row.get::<_, Option<String>>(2)?, row.get::<_, String>(3)?)),
+    )
+    .optional()
+    .map_err(|error| PluginError::execution(format!("could not read agents: {error}")))?
+    .ok_or_else(|| group_error("agent-not-found", format!("Agent not found: {id}")))?;
+  let (name, group_id, archived_at, updated_at) = row;
+  if archived || archived_at.is_none() {
+    let next_archived_at = if archived {
+      match archived_at {
+        Some(value) => Some(value),
+        None => Some(sqlite_now(connection)?),
+      }
+    } else {
+      None
+    };
+    connection
+      .execute("update agents set archived_at = ?1 where id = ?2", rusqlite::params![next_archived_at, id])
+      .map_err(|error| PluginError::execution(format!("could not archive agent: {error}")))?;
+    return list_agents_in(connection);
+  }
+
+  let mut next_name = name.clone();
+  if group_id.is_none() && name_owner(connection, &name)?.is_some() {
+    let mut n = 2usize;
+    while name_owner(connection, &suffixed_agent_name(&name, n))?.is_some() {
+      n += 1;
+    }
+    next_name = suffixed_agent_name(&name, n);
+  }
+  let now = sqlite_now(connection)?;
+  let next_updated_at = if next_name == name { updated_at } else { now };
+  connection
+    .execute_batch("begin immediate")
+    .map_err(|error| PluginError::execution(format!("could not restore agent: {error}")))?;
+  let result = (|| {
+    connection
+      .execute(
+        "update agents set archived_at = null, name = ?1, updated_at = ?2 where id = ?3",
+        rusqlite::params![next_name, next_updated_at, id],
+      )
+      .map_err(|error| PluginError::execution(format!("could not restore agent: {error}")))?;
+    if next_name != name {
+      connection
+        .execute(
+          "update agent_sessions set title = ?1 where agent_id = ?2 and kind = 'chat' and read_only = 0",
+          rusqlite::params![next_name, id],
+        )
+        .map_err(|error| PluginError::execution(format!("could not restore agent: {error}")))?;
+    }
+    list_agents_in(connection)
+  })();
+  match result {
+    Ok(value) => {
+      connection
+        .execute_batch("commit")
+        .map_err(|error| PluginError::execution(format!("could not restore agent: {error}")))?;
+      Ok(value)
+    }
+    Err(error) => {
+      let _ = connection.execute_batch("rollback");
+      Err(error)
+    }
+  }
+}
+
+fn archive_agent(input: &Value) -> PluginResult<Value> {
+  archive_agent_in(&connect()?, input)
+}
+
 enum AgentsCapabilityKind {
   List,
+  Archive,
 }
 
 struct AgentsCapability {
@@ -191,13 +328,16 @@ struct AgentsCapability {
 impl CapabilityImplementation for AgentsCapability {
   fn execute(&self, context: Value) -> CapabilityFuture<'_> {
     Box::pin(async move {
-      if !context.is_null() {
-        return Err(PluginError::execution(
-          "Invalid IPC payload for agents:list: expected object",
-        ));
-      }
       match self.kind {
-        AgentsCapabilityKind::List => list_agents(),
+        AgentsCapabilityKind::List => {
+          if !context.is_null() {
+            return Err(PluginError::execution(
+              "Invalid IPC payload for agents:list: expected object",
+            ));
+          }
+          list_agents()
+        }
+        AgentsCapabilityKind::Archive => archive_agent(&context),
       }
     })
   }
@@ -212,7 +352,7 @@ impl AgentsPlugin {
       name: "Modus Agents".to_string(),
       version: env!("CARGO_PKG_VERSION").to_string(),
       author: "Modus contributors".to_string(),
-      description: "Agent profile listing capability".to_string(),
+      description: "Agent profile list and archive capabilities".to_string(),
       trust_level: TrustLevel::Core,
       provides: CAPABILITIES
         .iter()
@@ -244,7 +384,10 @@ impl ModusPlugin for AgentsPlugin {
         capability_id: (*capability).to_string(),
         capability_api_version: "1.0.0".to_string(),
         implementation: Arc::new(AgentsCapability {
-          kind: AgentsCapabilityKind::List,
+          kind: match *capability {
+            CAPABILITY_LIST => AgentsCapabilityKind::List,
+            _ => AgentsCapabilityKind::Archive,
+          },
         }),
       })
       .collect()
@@ -325,8 +468,36 @@ mod tests {
     assert!(list_agents_in(&connection).is_err());
   }
 
+
+  #[test]
+  fn archives_idempotently_and_restores_with_deduped_name() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_agent(&connection, "a", "Alpha");
+    let first = archive_agent_in(&connection, &serde_json::json!({"id":"a","archived":true})).unwrap();
+    let archived_at = first.as_array().unwrap()[0]["archivedAt"].as_str().unwrap().to_string();
+    let second = archive_agent_in(&connection, &serde_json::json!({"id":" a ","archived":true})).unwrap();
+    assert_eq!(second.as_array().unwrap()[0]["archivedAt"], archived_at);
+
+    insert_agent(&connection, "b", "Alpha");
+    let restored = archive_agent_in(&connection, &serde_json::json!({"id":"a","archived":false})).unwrap();
+    let rows = restored.as_array().unwrap();
+    let restored_row = rows.iter().find(|row| row["id"] == "a").unwrap();
+    assert_eq!(restored_row["name"], "Alpha 2");
+    assert!(restored_row.get("archivedAt").is_none());
+  }
+
+  #[test]
+  fn archive_rejects_unknown_or_missing_agents_and_bad_input() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    ensure_schema(&connection).unwrap();
+    let error = archive_agent_in(&connection, &serde_json::json!({"id":"missing","archived":true})).unwrap_err();
+    assert!(error.to_string().contains("[group-error:agent-not-found] Agent not found: missing"));
+    assert!(archive_agent_in(&connection, &serde_json::json!({"id":"missing","archived":true,"extra":1})).is_err());
+    assert!(archive_agent_in(&connection, &serde_json::json!({"id":"missing"})).is_err());
+  }
+
   #[test]
   fn manifest_exposes_agents_capabilities() {
-    assert_eq!(AgentsPlugin::manifest_definition().provides.len(), 1);
+    assert_eq!(AgentsPlugin::manifest_definition().provides.len(), 2);
   }
 }

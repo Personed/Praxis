@@ -11,7 +11,10 @@ use plugins::agent_sessions::{
   CAPABILITY_PIN as AGENT_SESSIONS_CAPABILITY_PIN,
   CAPABILITY_RENAME as AGENT_SESSIONS_CAPABILITY_RENAME,
 };
-use plugins::agents::{AGENTS_PLUGIN_ID, AgentsPlugin, CAPABILITY_LIST as AGENTS_CAPABILITY_LIST};
+use plugins::agents::{
+  AGENTS_PLUGIN_ID, AgentsPlugin, CAPABILITY_ARCHIVE as AGENTS_CAPABILITY_ARCHIVE,
+  CAPABILITY_LIST as AGENTS_CAPABILITY_LIST,
+};
 use plugins::docs_sources::{
   CAPABILITY_ADD as DOCS_SOURCES_CAPABILITY_ADD, CAPABILITY_LIST as DOCS_SOURCES_CAPABILITY_LIST,
   CAPABILITY_SEARCH as DOCS_SOURCES_CAPABILITY_SEARCH, DOCS_SOURCES_PLUGIN_ID, DocsSourcesPlugin,
@@ -486,6 +489,11 @@ async fn modus_agent_sessions_rename(host: tauri::State<'_, PluginHost>, input: 
 #[tauri::command]
 async fn modus_agents_list(host: tauri::State<'_, PluginHost>, input: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), AGENTS_CAPABILITY_LIST, input.unwrap_or(serde_json::Value::Null)).await
+}
+
+#[tauri::command]
+async fn modus_agents_archive(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), AGENTS_CAPABILITY_ARCHIVE, input).await
 }
 
 #[tauri::command]
@@ -1069,6 +1077,7 @@ pub fn run() {
       modus_agent_sessions_pin,
       modus_agent_sessions_rename,
       modus_agents_list,
+      modus_agents_archive,
       modus_automations_list,
       modus_automations_get,
       modus_automations_history,

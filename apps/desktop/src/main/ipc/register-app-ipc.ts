@@ -62,7 +62,6 @@ import {
   listAgents,
   openAgentChat,
   requireSessionWritable,
-  setAgentArchived,
   updateAgent,
 } from "../agents/agents-store";
 import type { AppearanceController } from "../appearance/appearance-controller";
@@ -950,7 +949,6 @@ export function registerAppIpc({
     getAgent,
     isModelAvailable,
     updateAgent,
-    setAgentArchived,
     deleteAgent: (agentId) => deleteAgentWithSessions(agentId),
     openAgentChat,
     generateAgentProfile: (input) =>
