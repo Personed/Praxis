@@ -55,6 +55,7 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 - `features/composer/composerKeyboardModel.ts`: pure keyboard decision machine for mode cycling, menu navigation/selection, token removal, cancellation, abort, and send/steer priority. React only maps the returned action to editor and host side effects.
 - `crates/modus-ui-contracts`: Rust ports of renderer UI logic. It implements the composer keyboard decision machine and validates it against `apps/desktop/ui-contracts/composer/keyboard.cases.json`, plus the composer context-item identity key contract validated against `apps/desktop/ui-contracts/composer/context-item-key.cases.json`; both versioned fixtures also run in TypeScript renderer tests.
 - `features/composer/composerSubmissionModel.ts`: pure submission payload construction, provider-safe fallback text, and accepted-draft/context snapshot rules. React still owns asynchronous delivery and editor focus; `modus-ui-contracts` validates payload construction against `apps/desktop/ui-contracts/composer/submission.cases.json` alongside the TypeScript renderer.
+- `features/agent/runCardProjection.ts`: pure read-only projection of the active timeline fold into RunCard steps, including tool display metadata, current-step selection, nested activity flattening, and elapsed-time derivation. `modus-ui-contracts` validates this projection against `apps/desktop/ui-contracts/agent/run-card.cases.json` alongside the TypeScript renderer.
 
 ## Acceptance checks for each migrated UI plugin
 
