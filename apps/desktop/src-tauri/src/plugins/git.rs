@@ -19,8 +19,9 @@ pub const CAPABILITY_DIFF_STATUS: &str = "git.diff-status";
 pub const CAPABILITY_DIFF_STAGE: &str = "git.diff-stage";
 pub const CAPABILITY_DIFF_UNSTAGE: &str = "git.diff-unstage";
 pub const CAPABILITY_DIFF_DISCARD_UNSTAGED: &str = "git.diff-discard-unstaged";
+pub const CAPABILITY_DIFF_COMMIT_OR_PUSH: &str = "git.diff-commit-or-push";
 
-const CAPABILITIES: [&str; 10] = [
+const CAPABILITIES: [&str; 11] = [
   CAPABILITY_IS_REPOSITORY,
   CAPABILITY_LOG,
   CAPABILITY_BRANCHES,
@@ -31,6 +32,7 @@ const CAPABILITIES: [&str; 10] = [
   CAPABILITY_DIFF_STAGE,
   CAPABILITY_DIFF_UNSTAGE,
   CAPABILITY_DIFF_DISCARD_UNSTAGED,
+  CAPABILITY_DIFF_COMMIT_OR_PUSH,
 ];
 const LOG_SEP: char = '\u{1f}';
 const MAX_GIT_OUTPUT_BYTES: usize = 20 * 1024 * 1024;
@@ -117,9 +119,46 @@ fn read_capped<R: Read + Send + 'static>(
   })
 }
 
-fn run_git(cwd: &Path, args: &[&str]) -> Result<String, PluginError> {
-  let args = args.iter().map(|arg| (*arg).to_string()).collect::<Vec<_>>();
-  let mut child = git_command(cwd, &args)
+fn classify_git_error_bytes(stderr: &[u8]) -> PluginError {
+  let raw = String::from_utf8_lossy(stderr).trim().to_string();
+  let lower = raw.to_lowercase();
+  let classified = if lower.contains("index.lock") || lower.contains("another git process") {
+    "Another git operation is in progress (index.lock present). Wait for it to finish and retry.".to_string()
+  } else if lower.contains("could not read from remote")
+    || lower.contains("authentication failed")
+    || lower.contains("permission denied")
+    || lower.contains("terminal prompts disabled")
+    || lower.contains("fatal: could not read")
+  {
+    "Git authentication failed. Configure a credential helper or check your access.".to_string()
+  } else if lower.contains("non-fast-forward")
+    || lower.contains("tip of your current branch is behind")
+    || lower.contains("updates were rejected")
+  {
+    "The remote has commits you do not have locally. Pull (or fetch + rebase) before pushing.".to_string()
+  } else if lower.contains("have diverged") || lower.contains("not possible to fast-forward") {
+    "Local and remote branches have diverged; a fast-forward pull is not possible.".to_string()
+  } else if lower.contains("conflict") || lower.contains("fix conflicts") || lower.contains("needs merge") || lower.contains("unmerged") {
+    "Merge conflicts must be resolved before this operation can continue.".to_string()
+  } else if lower.contains("no upstream") || lower.contains("no tracking information") {
+    "The current branch has no upstream to pull from.".to_string()
+  } else if lower.contains("no configured push destination")
+    || lower.contains("does not appear to be a git repository")
+    || lower.contains("no such remote")
+  {
+    "No git remote is configured. Add a remote before pushing or fetching.".to_string()
+  } else if lower.contains("nothing to commit") || lower.contains("no changes added to commit") {
+    "There are no staged changes to commit.".to_string()
+  } else if raw.is_empty() {
+    "Git command failed.".to_string()
+  } else {
+    raw
+  };
+  PluginError::execution(classified)
+}
+
+fn run_git_command(mut command: Command) -> Result<String, PluginError> {
+  let mut child = command
     .stdout(Stdio::piped())
     .stderr(Stdio::piped())
     .spawn()
@@ -135,43 +174,14 @@ fn run_git(cwd: &Path, args: &[&str]) -> Result<String, PluginError> {
     return Err(PluginError::execution("Git output exceeded the safe preview limit."));
   }
   if !status.success() {
-    let raw = String::from_utf8_lossy(&stderr).trim().to_string();
-    let lower = raw.to_lowercase();
-    let classified = if lower.contains("index.lock") || lower.contains("another git process") {
-      "Another git operation is in progress (index.lock present). Wait for it to finish and retry.".to_string()
-    } else if lower.contains("could not read from remote")
-      || lower.contains("authentication failed")
-      || lower.contains("permission denied")
-      || lower.contains("terminal prompts disabled")
-      || lower.contains("fatal: could not read")
-    {
-      "Git authentication failed. Configure a credential helper or check your access.".to_string()
-    } else if lower.contains("non-fast-forward")
-      || lower.contains("tip of your current branch is behind")
-      || lower.contains("updates were rejected")
-    {
-      "The remote has commits you do not have locally. Pull (or fetch + rebase) before pushing.".to_string()
-    } else if lower.contains("have diverged") || lower.contains("not possible to fast-forward") {
-      "Local and remote branches have diverged; a fast-forward pull is not possible.".to_string()
-    } else if lower.contains("conflict") || lower.contains("fix conflicts") || lower.contains("needs merge") || lower.contains("unmerged") {
-      "Merge conflicts must be resolved before this operation can continue.".to_string()
-    } else if lower.contains("no upstream") || lower.contains("no tracking information") {
-      "The current branch has no upstream to pull from.".to_string()
-    } else if lower.contains("no configured push destination")
-      || lower.contains("does not appear to be a git repository")
-      || lower.contains("no such remote")
-    {
-      "No git remote is configured. Add a remote before pushing or fetching.".to_string()
-    } else if lower.contains("nothing to commit") || lower.contains("no changes added to commit") {
-      "There are no staged changes to commit.".to_string()
-    } else if raw.is_empty() {
-      "Git command failed.".to_string()
-    } else {
-      raw
-    };
-    return Err(PluginError::execution(classified));
+    return Err(classify_git_error_bytes(&stderr));
   }
   Ok(String::from_utf8_lossy(&stdout).to_string())
+}
+
+fn run_git(cwd: &Path, args: &[&str]) -> Result<String, PluginError> {
+  let args = args.iter().map(|arg| (*arg).to_string()).collect::<Vec<_>>();
+  run_git_command(git_command(cwd, &args))
 }
 
 fn run_git_safe(cwd: &Path, args: &[&str]) -> String {
@@ -749,6 +759,63 @@ fn has_head(cwd: &Path) -> bool {
   !run_git_safe(cwd, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_empty()
 }
 
+fn resolve_user_path() -> Option<&'static str> {
+  static USER_PATH: OnceLock<Option<String>> = OnceLock::new();
+  if cfg!(windows) {
+    return None;
+  }
+  USER_PATH
+    .get_or_init(|| {
+      let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".to_string());
+      let fallback = std::env::var("PATH").ok();
+      let child = Command::new(shell)
+        .args(["-lc", "printf %s \"$PATH\""])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn();
+      let mut child = match child {
+        Ok(child) => child,
+        Err(_) => return fallback,
+      };
+      let mut stdout = child.stdout.take();
+      let started = std::time::Instant::now();
+      let output = loop {
+        match child.try_wait() {
+          Ok(Some(status)) => {
+            let mut bytes = Vec::new();
+            if let Some(mut reader) = stdout.take() {
+              let _ = reader.read_to_end(&mut bytes);
+            }
+            break if status.success() { Some(bytes) } else { None };
+          }
+          Ok(None) if started.elapsed() < std::time::Duration::from_millis(2500) => {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+          }
+          Ok(None) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            break None;
+          }
+          Err(_) => break None,
+        }
+      };
+      output
+        .map(|bytes| String::from_utf8_lossy(&bytes).trim().to_string())
+        .filter(|path| !path.is_empty())
+        .or(fallback)
+    })
+    .as_deref()
+}
+
+fn run_git_hook(cwd: &Path, args: &[&str]) -> Result<String, PluginError> {
+  let args = args.iter().map(|arg| (*arg).to_string()).collect::<Vec<_>>();
+  let mut command = git_command(cwd, &args);
+  if let Some(path) = resolve_user_path() {
+    command.env("PATH", path);
+  }
+  run_git_command(command)
+}
+
 fn diff_file_action(input: &Value, action: &str) -> PluginResult<Value> {
   let channel = match action {
     "stage" => "diff:stage",
@@ -787,6 +854,117 @@ fn diff_file_action(input: &Value, action: &str) -> PluginResult<Value> {
   Ok(Value::Null)
 }
 
+fn required_bool(object: &serde_json::Map<String, Value>, key: &str, channel: &str) -> PluginResult<bool> {
+  object.get(key).and_then(Value::as_bool).ok_or_else(|| invalid(channel))
+}
+
+fn stage_all(cwd: &Path) -> PluginResult<()> {
+  assert_writable(cwd)?;
+  run_git(cwd, &["add", "-A"])?;
+  Ok(())
+}
+
+fn commit_changes(cwd: &Path, message: &str) -> PluginResult<String> {
+  assert_writable(cwd)?;
+  let trimmed = message.trim();
+  if trimmed.is_empty() {
+    return Err(PluginError::execution("Commit message is required."));
+  }
+  if run_git(cwd, &["diff", "--cached"])?.trim().is_empty() {
+    return Err(PluginError::execution("No staged changes to commit."));
+  }
+  run_git_hook(cwd, &["commit", "-m", trimmed])
+}
+
+fn push_current_branch(cwd: &Path) -> PluginResult<String> {
+  let summary = diff_status(&Value::String(cwd.to_string_lossy().to_string()))?;
+  let branch = summary["branch"].as_str().ok_or_else(|| {
+    PluginError::execution("HEAD is detached. Check out a branch first.")
+  })?;
+  if !summary["hasRemote"].as_bool().unwrap_or(false) {
+    return Err(PluginError::execution("No git remote is configured. Add a remote before pushing or fetching."));
+  }
+  if summary["hasUpstream"].as_bool().unwrap_or(false) {
+    return run_git_hook(cwd, &["push"]);
+  }
+  let remotes = run_git_safe(cwd, &["remote"])
+    .split('\n')
+    .filter(|remote| !remote.is_empty())
+    .map(str::to_string)
+    .collect::<Vec<_>>();
+  let remote = if remotes.iter().any(|remote| remote == "origin") {
+    "origin".to_string()
+  } else {
+    remotes.first().cloned().unwrap_or_default()
+  };
+  run_git_hook(cwd, &["push", "--set-upstream", &remote, branch])
+}
+
+fn diff_commit_or_push(input: &Value) -> PluginResult<Value> {
+  let Some(object) = input.as_object() else {
+    return Err(invalid("diff:commit-or-push"));
+  };
+  let cwd = cwd_string(object.get("cwd"), "diff:commit-or-push")?;
+  let commit = required_bool(object, "commit", "diff:commit-or-push")?;
+  let push = required_bool(object, "push", "diff:commit-or-push")?;
+  if !commit && !push {
+    return Err(invalid("diff:commit-or-push"));
+  }
+  let include_unstaged = match object.get("includeUnstaged") {
+    None => false,
+    Some(value) => value.as_bool().ok_or_else(|| invalid("diff:commit-or-push"))?,
+  };
+  let message = match object.get("message") {
+    None => None,
+    Some(value) => Some(
+      value
+        .as_str()
+        .map(str::trim)
+        .filter(|message| !message.is_empty())
+        .ok_or_else(|| invalid("diff:commit-or-push"))?,
+    ),
+  };
+  if commit && message.is_none() {
+    return Err(invalid("diff:commit-or-push"));
+  }
+
+  let root = Path::new(cwd);
+  let mut outputs = Vec::new();
+  let mut committed = false;
+  let mut commit_hash: Option<String> = None;
+  if commit {
+    if include_unstaged {
+      stage_all(root)?;
+    }
+    let output = commit_changes(root, message.unwrap_or(""))?;
+    outputs.push(output.trim().to_string());
+    committed = true;
+    let hash = run_git_safe(root, &["rev-parse", "--short", "HEAD"]);
+    if !hash.is_empty() {
+      commit_hash = Some(hash);
+    }
+  }
+  let mut pushed = false;
+  if push {
+    let output = push_current_branch(root)?;
+    if !output.trim().is_empty() {
+      outputs.push(output.trim().to_string());
+    }
+    pushed = true;
+  }
+  let mut result = serde_json::Map::new();
+  result.insert("committed".to_string(), Value::Bool(committed));
+  result.insert("pushed".to_string(), Value::Bool(pushed));
+  if let Some(hash) = commit_hash {
+    result.insert("commit".to_string(), Value::String(hash));
+  }
+  result.insert(
+    "output".to_string(),
+    Value::String(outputs.into_iter().filter(|output| !output.is_empty()).collect::<Vec<_>>().join("\n")),
+  );
+  Ok(Value::Object(result))
+}
+
 #[derive(Clone, Copy)]
 enum GitCapabilityKind {
   IsRepository,
@@ -799,6 +977,7 @@ enum GitCapabilityKind {
   DiffStage,
   DiffUnstage,
   DiffDiscardUnstaged,
+  DiffCommitOrPush,
 }
 
 struct GitCapability {
@@ -819,6 +998,7 @@ impl CapabilityImplementation for GitCapability {
         GitCapabilityKind::DiffStage => diff_file_action(&context, "stage"),
         GitCapabilityKind::DiffUnstage => diff_file_action(&context, "unstage"),
         GitCapabilityKind::DiffDiscardUnstaged => diff_file_action(&context, "discard"),
+        GitCapabilityKind::DiffCommitOrPush => diff_commit_or_push(&context),
       }
     })
   }
@@ -873,6 +1053,7 @@ impl ModusPlugin for GitPlugin {
           CAPABILITY_DIFF_STAGE => GitCapabilityKind::DiffStage,
           CAPABILITY_DIFF_UNSTAGE => GitCapabilityKind::DiffUnstage,
           CAPABILITY_DIFF_DISCARD_UNSTAGED => GitCapabilityKind::DiffDiscardUnstaged,
+          CAPABILITY_DIFF_COMMIT_OR_PUSH => GitCapabilityKind::DiffCommitOrPush,
           _ => unreachable!("unmapped git capability"),
         };
         PluginCapabilityProvider {
@@ -1089,6 +1270,78 @@ mod tests {
   }
 
   #[test]
+  fn commits_and_pushes_with_hook_path() {
+    let root = temp_root("commit-push");
+    let repo = root.join("repo");
+    let remote = root.join("remote.git");
+    std::fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init", "-b", "main"]);
+    git(&repo, &["config", "user.name", "Modus Test"]);
+    git(&repo, &["config", "user.email", "modus@example.com"]);
+    std::fs::write(repo.join("a.txt"), "one\n").unwrap();
+    git(&repo, &["add", "a.txt"]);
+    git(&repo, &["commit", "-m", "initial"]);
+    git(&root, &["init", "--bare", "remote.git"]);
+    git(&repo, &["remote", "add", "origin", remote.to_string_lossy().as_ref()]);
+    std::fs::write(repo.join("a.txt"), "two\n").unwrap();
+
+    let result = diff_commit_or_push(&serde_json::json!({
+      "cwd": repo.to_string_lossy(),
+      "message": "second commit",
+      "commit": true,
+      "push": true,
+      "includeUnstaged": true,
+    }))
+    .unwrap();
+    assert_eq!(result["committed"], true);
+    assert_eq!(result["pushed"], true);
+    assert!(result["commit"].as_str().is_some_and(|hash| !hash.is_empty()));
+    assert_eq!(git(&repo, &["rev-parse", "--abbrev-ref", "@{upstream}"]), "origin/main");
+    assert_eq!(
+      git(&repo, &["rev-parse", "HEAD"]),
+      git(&repo, &["rev-parse", "origin/main"])
+    );
+
+    std::fs::write(repo.join("a.txt"), "three\n").unwrap();
+    std::fs::write(repo.join("unstaged.txt"), "unstaged\n").unwrap();
+    git(&repo, &["add", "a.txt"]);
+    let committed = diff_commit_or_push(&serde_json::json!({
+      "cwd": repo.to_string_lossy(),
+      "message": "staged only",
+      "commit": true,
+      "push": false,
+    }))
+    .unwrap();
+    assert_eq!(committed["committed"], true);
+    let changes = list_changes(&repo).unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0]["path"], "unstaged.txt");
+    diff_commit_or_push(&serde_json::json!({
+      "cwd": repo.to_string_lossy(),
+      "message": "include unstaged",
+      "commit": true,
+      "push": false,
+      "includeUnstaged": true,
+    }))
+    .unwrap();
+    assert!(list_changes(&repo).unwrap().is_empty());
+
+    assert!(diff_commit_or_push(&serde_json::json!({
+      "cwd": repo.to_string_lossy(),
+      "commit": false,
+      "push": false,
+    }))
+    .is_err());
+    assert!(diff_commit_or_push(&serde_json::json!({
+      "cwd": repo.to_string_lossy(),
+      "commit": true,
+      "push": false,
+    }))
+    .is_err());
+    let _ = std::fs::remove_dir_all(root);
+  }
+
+  #[test]
   fn validates_git_log_input() {
     assert!(commit_log(&serde_json::json!({"cwd": "/tmp", "limit": 0})).is_err());
     assert!(commit_log(&serde_json::json!({"cwd": "/tmp", "limit": 1.5})).is_err());
@@ -1098,6 +1351,6 @@ mod tests {
 
   #[test]
   fn manifest() {
-    assert_eq!(GitPlugin::manifest_definition().provides.len(), 10);
+    assert_eq!(GitPlugin::manifest_definition().provides.len(), 11);
   }
 }

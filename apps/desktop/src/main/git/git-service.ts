@@ -14,7 +14,6 @@ import type {
   GitBranch,
   GitBranchSummary,
   GitCommit,
-  GitCommitResult,
   GitStatusSummary,
   ReviewFile,
   SubagentWorktreeInfo,
@@ -648,27 +647,6 @@ export async function discardUnstagedFile(cwd: string, filePath: string): Promis
   await git(cwd, ["restore", "--worktree", "--", filePath]);
 }
 
-/** Stage every working-tree change when the user explicitly includes unstaged files. */
-async function stageAll(cwd: string): Promise<void> {
-  assertWritable(cwd);
-  await git(cwd, ["add", "-A"]);
-}
-
-async function commitChanges(cwd: string, message: string): Promise<string> {
-  assertWritable(cwd);
-  const trimmed = message.trim();
-  if (!trimmed) {
-    throw new Error("Commit message is required.");
-  }
-  const stagedDiff = await git(cwd, ["diff", "--cached"]);
-  if (!stagedDiff.trim()) {
-    throw new Error("No staged changes to commit.");
-  }
-  // Run with the user's login-shell PATH so commit/commit-msg hooks can find
-  // user-installed binaries even in a packaged GUI build.
-  return await runGit(cwd, ["commit", "-m", trimmed], { hookPath: await resolveUserPath() });
-}
-
 /* ── Change stats (numstat summaries for the changes card / composer strip) ─ */
 
 /** Cap the per-file list so IPC payloads stay bounded; totals stay exact. */
@@ -992,70 +970,6 @@ export async function getStatusSummary(cwd: string): Promise<GitStatusSummary> {
     unstagedCount,
     mergeInProgress,
     conflictFiles,
-  };
-}
-
-/**
- * Push the current branch. Sets upstream on first push (mirrors
- * `git push -u origin <branch>` from the reference projects); otherwise a
- * plain `git push`.
- */
-export async function pushCurrentBranch(cwd: string): Promise<string> {
-  const summary = await getStatusSummary(cwd);
-  if (!summary.branch) {
-    throw new GitError("detached-head", messageForCode("detached-head"));
-  }
-  if (!summary.hasRemote) {
-    throw new GitError("no-remote", messageForCode("no-remote"));
-  }
-
-  if (summary.hasUpstream) {
-    return await runGit(cwd, ["push"], { hookPath: await resolveUserPath() });
-  }
-
-  const remotes = (await gitSafe(cwd, ["remote"])).split("\n").filter(Boolean);
-  const remote = remotes.includes("origin") ? "origin" : (remotes[0] as string);
-  return await runGit(cwd, ["push", "--set-upstream", remote, summary.branch], {
-    hookPath: await resolveUserPath(),
-  });
-}
-
-/**
- * High-level entry for the commit dialog. The index is the commit boundary;
- * unstaged files are included only when the user explicitly requests it.
- */
-export async function commitOrPush(
-  cwd: string,
-  options: { message?: string; commit: boolean; push: boolean; includeUnstaged?: boolean },
-): Promise<GitCommitResult> {
-  const outputs: string[] = [];
-  let committed = false;
-  let commitHash: string | undefined;
-
-  if (options.commit) {
-    if (options.includeUnstaged) await stageAll(cwd);
-    const message = options.message?.trim();
-    if (!message) {
-      throw new Error("Commit message is required.");
-    }
-    const commitOutput = await commitChanges(cwd, message);
-    outputs.push(commitOutput.trim());
-    committed = true;
-    commitHash = (await gitSafe(cwd, ["rev-parse", "--short", "HEAD"])) || undefined;
-  }
-
-  let pushed = false;
-  if (options.push) {
-    const pushOutput = await pushCurrentBranch(cwd);
-    if (pushOutput.trim()) outputs.push(pushOutput.trim());
-    pushed = true;
-  }
-
-  return {
-    committed,
-    pushed,
-    ...(commitHash ? { commit: commitHash } : {}),
-    output: outputs.filter(Boolean).join("\n"),
   };
 }
 
