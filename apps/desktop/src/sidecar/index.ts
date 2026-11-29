@@ -35,10 +35,6 @@ import {
 import { disposeAllMcp } from "../main/mcp/mcp-service";
 import { createStartupTimeline } from "../main/startup/startup-timeline";
 import { shutdownTerminals } from "../main/terminal/terminal-service";
-import {
-  saveRestoreSnapshotOnQuit,
-  takeRestoreSnapshotAtStartup,
-} from "../main/updater/update-service";
 import { app, BrowserWindow, mainWebContents, powerMonitor } from "./electron-shim";
 import { startRpcServer } from "./rpc";
 
@@ -92,7 +88,6 @@ async function main(): Promise<void> {
   });
   startupTimeline.mark("sidecar.ipc-registered");
 
-  takeRestoreSnapshotAtStartup();
   const notifyModelCatalogChanged = () => {
     for (const window of BrowserWindow.getAllWindows()) {
       window.webContents.send(IPC_CHANNELS.modelCatalogChanged);
@@ -113,7 +108,6 @@ async function main(): Promise<void> {
   async function shutdown(): Promise<void> {
     if (shutdownStarted) return;
     shutdownStarted = true;
-    saveRestoreSnapshotOnQuit();
     stopLocalModels();
     stopRemoteModelCatalog();
     shutdownTerminals();
