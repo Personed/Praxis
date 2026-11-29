@@ -2603,3 +2603,448 @@ pub fn merge_session_activity_snapshots(
     }
     next
 }
+
+/// Whether the tool uses one of the rich Search Tool parsers.
+pub fn is_search_tool_name(name: &str) -> bool {
+    matches!(name, "grep" | "find" | "web_search")
+}
+
+fn resolve_files_locale(locale: Option<&str>) -> &'static str {
+    let raw = locale.unwrap_or("").trim().to_lowercase().replace('_', "-");
+    if raw.starts_with("pt") {
+        "pt"
+    } else if raw.starts_with("zh") {
+        "zh"
+    } else {
+        "en"
+    }
+}
+
+fn fill_search_template(template: &str, vars: &[(&str, String)]) -> String {
+    let mut output = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(start) = rest.find('{') {
+        output.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        let Some(end) = after.find('}') else {
+            output.push_str(&rest[start..]);
+            return output;
+        };
+        let name = &after[..end];
+        let valid = !name.is_empty()
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
+        if valid {
+            if let Some((_, value)) = vars.iter().find(|(key, _)| *key == name) {
+                output.push_str(value);
+            } else {
+                output.push('{');
+                output.push_str(name);
+                output.push('}');
+            }
+        } else {
+            output.push('{');
+            output.push_str(name);
+            output.push('}');
+        }
+        rest = &after[end + 1..];
+    }
+    output.push_str(rest);
+    output
+}
+
+fn files_search_text_rs(key: &str, locale: Option<&str>, vars: &[(&str, String)]) -> String {
+    let locale = resolve_files_locale(locale);
+    let template = match (locale, key) {
+        ("pt", "search.queryIn") => "{pattern} em {path}",
+        ("zh", "search.queryIn") => "{path} 中的 {pattern}",
+        (_, "search.queryIn") => "{pattern} in {path}",
+        ("zh", "search.line") => "第 {line} 行",
+        (_, "search.line") => "L{line}",
+        ("pt", "search.matches_one") => "{count} ocorrência",
+        ("zh", "search.matches_one") => "{count} 处匹配",
+        (_, "search.matches_one") => "{count} match",
+        ("pt", "search.matches_other") => "{count} ocorrências",
+        ("zh", "search.matches_other") => "{count} 处匹配",
+        (_, "search.matches_other") => "{count} matches",
+        ("pt", "search.dir") => "pasta",
+        ("zh", "search.dir") => "目录",
+        (_, "search.dir") => "dir",
+        _ => key,
+    };
+    fill_search_template(template, vars)
+}
+
+fn js_value_text(value: Option<&serde_json::Value>) -> String {
+    match value {
+        None | Some(serde_json::Value::Null) => String::new(),
+        Some(serde_json::Value::String(text)) => text.clone(),
+        Some(serde_json::Value::Bool(value)) => value.to_string(),
+        Some(serde_json::Value::Number(value)) => value.to_string(),
+        Some(serde_json::Value::Array(values)) => values
+            .iter()
+            .map(|entry| {
+                if entry.is_null() {
+                    String::new()
+                } else {
+                    js_value_text(Some(entry))
+                }
+            })
+            .collect::<Vec<String>>()
+            .join(","),
+        Some(serde_json::Value::Object(_)) => "[object Object]".to_string(),
+    }
+}
+
+fn js_value_truthy(value: Option<&serde_json::Value>) -> bool {
+    match value {
+        None | Some(serde_json::Value::Null) => false,
+        Some(serde_json::Value::Bool(value)) => *value,
+        Some(serde_json::Value::Number(value)) => value.as_f64().is_some_and(|n| n != 0.0),
+        Some(serde_json::Value::String(value)) => !value.is_empty(),
+        Some(serde_json::Value::Array(_) | serde_json::Value::Object(_)) => true,
+    }
+}
+
+/// Query label shown in mono: pattern/query plus where it ran.
+pub fn search_query(name: &str, args: Option<&serde_json::Value>, locale: Option<&str>) -> String {
+    if name == "web_search" {
+        return js_value_text(args.and_then(|value| value.get("query")));
+    }
+    let pattern = js_value_text(args.and_then(|value| value.get("pattern")));
+    let path = args.and_then(|value| value.get("path"));
+    if js_value_truthy(path) {
+        return files_search_text_rs(
+            "search.queryIn",
+            locale,
+            &[("pattern", pattern), ("path", js_value_text(path))],
+        );
+    }
+    let glob = args.and_then(|value| value.get("glob"));
+    if name == "grep" && js_value_truthy(glob) {
+        return files_search_text_rs(
+            "search.queryIn",
+            locale,
+            &[("pattern", pattern), ("path", js_value_text(glob))],
+        );
+    }
+    pattern
+}
+
+fn split_search_notice(output: &str) -> (String, Option<String>) {
+    let trimmed = output.trim_end();
+    if !trimmed.ends_with(']') {
+        return (trimmed.to_string(), None);
+    }
+    let Some(start) = trimmed.rfind("\n\n[") else {
+        return (trimmed.to_string(), None);
+    };
+    let notice = &trimmed[start + 3..trimmed.len() - 1];
+    if notice.is_empty() || notice.contains('\n') || notice.contains('\r') {
+        return (trimmed.to_string(), None);
+    }
+    (
+        trimmed[..start].to_string(),
+        Some(notice.trim().to_string()),
+    )
+}
+
+fn parsed_search_json(
+    results: Vec<serde_json::Value>,
+    notice: Option<String>,
+) -> serde_json::Value {
+    let mut object = serde_json::Map::new();
+    object.insert("results".to_string(), serde_json::Value::Array(results));
+    if let Some(notice) = notice.filter(|value| !value.is_empty()) {
+        object.insert("notice".to_string(), serde_json::Value::String(notice));
+    }
+    serde_json::Value::Object(object)
+}
+
+fn empty_search_output(body: &str) -> bool {
+    matches!(
+        body.trim(),
+        "No matches found" | "No files found matching pattern"
+    )
+}
+
+/// Parse PI grep output into grouped file rows.
+pub fn parse_grep_output(output: &str) -> Option<serde_json::Value> {
+    let (body, notice) = split_search_notice(output);
+    if empty_search_output(&body) {
+        return Some(parsed_search_json(Vec::new(), notice));
+    }
+    if body.trim().is_empty() {
+        return None;
+    }
+    let match_re = regex::Regex::new(r"^(.+?):(\d+): ?(.*)$").ok()?;
+    let context_re = regex::Regex::new(r"^(.+?)-(\d+)- ?").ok()?;
+    let mut results: Vec<serde_json::Value> = Vec::new();
+    for line in body.replace("\r\n", "\n").replace('\r', "\n").split('\n') {
+        if line.trim().is_empty() || line.trim() == "--" {
+            continue;
+        }
+        if let Some(captures) = match_re.captures(line) {
+            let path = captures.get(1)?.as_str().to_string();
+            let line_number = captures.get(2)?.as_str().parse::<u64>().ok()?;
+            let text = captures.get(3).map_or("", |m| m.as_str()).to_string();
+            let match_line = serde_json::json!({ "line": line_number, "text": text });
+            let existing = results.iter_mut().find(|entry| {
+                entry.get("path").and_then(serde_json::Value::as_str) == Some(path.as_str())
+            });
+            if let Some(existing) = existing {
+                let matches = existing
+                    .get("matches")
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or(0)
+                    + 1;
+                existing["matches"] = serde_json::json!(matches);
+                if let Some(lines) = existing
+                    .get_mut("matchLines")
+                    .and_then(serde_json::Value::as_array_mut)
+                {
+                    lines.push(match_line);
+                }
+            } else {
+                results.push(serde_json::json!({
+                    "kind": "file",
+                    "path": path,
+                    "matches": 1,
+                    "line": line_number,
+                    "matchLines": [match_line],
+                }));
+            }
+            continue;
+        }
+        if context_re.is_match(line) {
+            continue;
+        }
+        return None;
+    }
+    if results.is_empty() {
+        return None;
+    }
+    Some(parsed_search_json(results, notice))
+}
+
+/// Parse PI find output: one relative path per line.
+pub fn parse_find_output(output: &str) -> Option<serde_json::Value> {
+    let (body, notice) = split_search_notice(output);
+    if empty_search_output(&body) {
+        return Some(parsed_search_json(Vec::new(), notice));
+    }
+    let prose_re = regex::Regex::new(r"^[A-Za-z]+: ").ok()?;
+    let normalized_body = body.replace("\r\n", "\n").replace('\r', "\n");
+    let lines: Vec<&str> = normalized_body
+        .split('\n')
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    if lines.is_empty() {
+        return None;
+    }
+    if lines.iter().any(|line| prose_re.is_match(line)) {
+        return None;
+    }
+    let results = lines
+        .into_iter()
+        .map(|path| serde_json::json!({ "kind": "file", "path": path }))
+        .collect();
+    Some(parsed_search_json(results, notice))
+}
+
+fn host_of_url(url: &str) -> Option<String> {
+    let parsed = url::Url::parse(url).ok()?;
+    let raw_host = parsed.host_str()?;
+    let host = raw_host.strip_prefix("www.").unwrap_or(raw_host);
+    if host.is_empty() {
+        None
+    } else {
+        Some(host.to_string())
+    }
+}
+
+fn web_result_json(title: &str, url: &str) -> Option<serde_json::Value> {
+    let source = host_of_url(url)?;
+    let title = if title.trim().is_empty() {
+        url.to_string()
+    } else {
+        title.trim().to_string()
+    };
+    Some(serde_json::json!({
+        "kind": "web",
+        "title": title,
+        "url": url,
+        "source": source,
+    }))
+}
+
+fn unique_web_results(results: Vec<serde_json::Value>) -> Vec<serde_json::Value> {
+    let mut seen = std::collections::HashSet::new();
+    results
+        .into_iter()
+        .filter(|result| {
+            seen.insert(
+                result
+                    .get("url")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+            )
+        })
+        .collect()
+}
+
+/// Parse provider text emitted by `web_search`.
+pub fn parse_web_search_output(output: &str) -> Option<serde_json::Value> {
+    let text = output.trim();
+    if text.is_empty() {
+        return None;
+    }
+
+    if text.starts_with('{') || text.starts_with('[') {
+        if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(text) {
+            let list = if parsed.is_array() {
+                parsed.as_array()
+            } else {
+                parsed.get("results").and_then(serde_json::Value::as_array)
+            };
+            if let Some(list) = list {
+                let results: Vec<serde_json::Value> = list
+                    .iter()
+                    .filter_map(|item| {
+                        let url = item.get("url").and_then(serde_json::Value::as_str)?;
+                        let title = item
+                            .get("title")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or("");
+                        web_result_json(title, url)
+                    })
+                    .collect();
+                if !results.is_empty() {
+                    return Some(parsed_search_json(unique_web_results(results), None));
+                }
+            }
+        }
+    }
+
+    let title_re = regex::Regex::new(r"(?i)^Title:\s*(.*)$").ok()?;
+    let url_re = regex::Regex::new(r"(?i)^URL:\s*(\S+)").ok()?;
+    let mut results = Vec::new();
+    let mut pending_title: Option<String> = None;
+    for raw in text.replace("\r\n", "\n").replace('\r', "\n").split('\n') {
+        let line = raw.trim();
+        if let Some(captures) = title_re.captures(line) {
+            pending_title = Some(captures.get(1).map_or("", |m| m.as_str()).to_string());
+            continue;
+        }
+        if let (Some(captures), Some(title)) = (url_re.captures(line), pending_title.take()) {
+            if let Some(result) = web_result_json(&title, captures.get(1)?.as_str()) {
+                results.push(result);
+            }
+        }
+    }
+    if !results.is_empty() {
+        return Some(parsed_search_json(unique_web_results(results), None));
+    }
+
+    let markdown_re =
+        regex::Regex::new(r"(?m)^\s*(?:[-*]|\d+\.)?\s*\[([^\]]+)\]\((https?://[^)\s]+)\)").ok()?;
+    for captures in markdown_re.captures_iter(text) {
+        if let (Some(title), Some(url)) = (captures.get(1), captures.get(2)) {
+            if let Some(result) = web_result_json(title.as_str(), url.as_str()) {
+                results.push(result);
+            }
+        }
+    }
+    if results.is_empty() {
+        None
+    } else {
+        Some(parsed_search_json(unique_web_results(results), None))
+    }
+}
+
+/// Dispatch to the parser for grep/find/web_search output.
+pub fn parse_search_output(name: &str, output: &str) -> Option<serde_json::Value> {
+    match name {
+        "grep" => parse_grep_output(output),
+        "find" => parse_find_output(output),
+        "web_search" => parse_web_search_output(output),
+        _ => None,
+    }
+}
+
+fn utf16_len(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+fn utf16_slice(text: &str, start: usize, end: usize) -> String {
+    String::from_utf16_lossy(
+        &text.encode_utf16().collect::<Vec<u16>>()
+            [start.min(utf16_len(text))..end.min(utf16_len(text))],
+    )
+}
+
+/// Truncate a path in the middle so the filename stays visible.
+pub fn middle_truncate_path(path: &str, max: usize) -> String {
+    if utf16_len(path) <= max {
+        return path.to_string();
+    }
+    let without_trailing = path.trim_end_matches('/');
+    let slash = without_trailing.rfind('/');
+    let (dir, name) = if let Some(slash) = slash {
+        (&path[..slash + 1], &path[slash + 1..])
+    } else {
+        ("", path)
+    };
+    let budget = max as isize - utf16_len(name) as isize - 1;
+    if budget < 2 || dir.is_empty() {
+        let mut result = "…".to_string();
+        result.push_str(&utf16_slice(
+            path,
+            utf16_len(path).saturating_sub(max - 1),
+            utf16_len(path),
+        ));
+        return result;
+    }
+    let budget = budget as usize;
+    let head = budget.div_ceil(2);
+    let tail = budget - head;
+    let mut result = utf16_slice(dir, 0, head);
+    result.push('…');
+    if tail > 0 {
+        result.push_str(&utf16_slice(
+            dir,
+            utf16_len(dir).saturating_sub(tail),
+            utf16_len(dir),
+        ));
+    }
+    result.push_str(name);
+    result
+}
+
+/// Right-hand column for a file row: line, localized match count, or dir.
+pub fn file_result_meta(result: &serde_json::Value, locale: Option<&str>) -> String {
+    let Some(matches) = result.get("matches").and_then(serde_json::Value::as_u64) else {
+        if result
+            .get("path")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|path| path.ends_with('/'))
+        {
+            return files_search_text_rs("search.dir", locale, &[]);
+        }
+        return String::new();
+    };
+    if matches == 1 {
+        if let Some(line) = result.get("line").and_then(serde_json::Value::as_u64) {
+            return files_search_text_rs("search.line", locale, &[("line", line.to_string())]);
+        }
+    }
+    let key = if matches == 1 {
+        "search.matches_one"
+    } else {
+        "search.matches_other"
+    };
+    files_search_text_rs(key, locale, &[("count", matches.to_string())])
+}

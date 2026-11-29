@@ -69,7 +69,7 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/agent/runStage.ts`: live run-stage derivation from newest-first agent events, including tool/MCP detail selection, basename clipping, parallel-tool completion and post-tool thinking fallback. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/run-stage.cases.json` alongside the TypeScript renderer.
 
-- `features/agent/normalizeMathDelimiters.ts`: markdown math-fence normalization from LaTeX delimiters to `$…$`/`$$…$$`, preserving fenced code blocks literally. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/math-delimiters.cases.json` alongside the TypeScript renderer.
+- `features/agent/normalizeMathDelimiters.ts`: markdown math-fence normalization from LaTeX delimiters to `$â€¦$`/`$$â€¦$$`, preserving fenced code blocks literally. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/math-delimiters.cases.json` alongside the TypeScript renderer.
 
 - `features/agent/permissionRequests.ts` and `features/agent/questionRequests.ts`: newest-pending permission/question derivation from event streams, including resolution finality, repeated-id reinsertion and run lifecycle clearing. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/request-tracking.cases.json` alongside the TypeScript renderer.
 
@@ -89,6 +89,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 - `shared/agent-avatar-seeds.ts`: avatar eye-set hashing, deterministic copy-seed selection with injected randomness, face lookup, seed normalization/validation, and truthy seed fallback. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agents/agent-avatar-seeds.cases.json` alongside the TypeScript renderer.
 
 - `features/agent/agentEventHub.ts`: session activity reduction from run/permission/question events, durable snapshot restoration, activity relevance filtering, and snapshot merging. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/session-activity.cases.json` alongside the TypeScript renderer.
+
+- `features/agent/searchResults.ts`: grep/find/web_search output parsing, search query labels, localized file-result metadata, and middle path truncation. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/search-results.cases.json` alongside the TypeScript renderer.
 
 ## Acceptance checks for each migrated UI plugin
 
