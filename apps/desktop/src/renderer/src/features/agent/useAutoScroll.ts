@@ -26,7 +26,7 @@ const AUTO_MARK_MS = 1500;
 export const distanceFromBottom = (el: HTMLElement): number =>
   el.scrollHeight - el.clientHeight - el.scrollTop;
 
-const canScroll = (el: HTMLElement): boolean => el.scrollHeight - el.clientHeight > 1;
+export const canScroll = (el: HTMLElement): boolean => el.scrollHeight - el.clientHeight > 1;
 
 export function shouldShowScrollToLatest(distance: number, viewportHeight: number): boolean {
   return viewportHeight > 0 && distance > viewportHeight;

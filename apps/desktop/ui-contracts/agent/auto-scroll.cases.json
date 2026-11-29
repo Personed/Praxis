@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "distance subtracts viewport and position",
+      "operation": "distance",
+      "input": { "scrollHeight": 1000, "clientHeight": 400, "scrollTop": 125 },
+      "expected": 475.0
+    },
+    {
+      "name": "cannot scroll without overflow",
+      "operation": "can-scroll",
+      "input": { "scrollHeight": 400, "clientHeight": 400 },
+      "expected": false
+    },
+    {
+      "name": "subpixel overflow does not count as scrollable",
+      "operation": "can-scroll",
+      "input": { "scrollHeight": 401, "clientHeight": 400 },
+      "expected": false
+    },
+    {
+      "name": "overflow greater than one pixel is scrollable",
+      "operation": "can-scroll",
+      "input": { "scrollHeight": 402, "clientHeight": 400 },
+      "expected": true
+    },
+    {
+      "name": "scroll latest appears beyond one viewport",
+      "operation": "show-latest",
+      "input": { "distance": 401, "viewportHeight": 400 },
+      "expected": true
+    },
+    {
+      "name": "scroll latest hidden inside one viewport",
+      "operation": "show-latest",
+      "input": { "distance": 400, "viewportHeight": 400 },
+      "expected": false
+    },
+    {
+      "name": "zero viewport never shows latest",
+      "operation": "show-latest",
+      "input": { "distance": 999, "viewportHeight": 0 },
+      "expected": false
+    },
+    {
+      "name": "follows while working and not user scrolled",
+      "operation": "auto-follow",
+      "input": { "working": true, "userScrolled": false },
+      "expected": true
+    },
+    {
+      "name": "user scroll wins over working state",
+      "operation": "auto-follow",
+      "input": { "working": true, "userScrolled": true },
+      "expected": false
+    },
+    {
+      "name": "idle does not follow",
+      "operation": "auto-follow",
+      "input": { "working": false, "userScrolled": false },
+      "expected": false
+    },
+    {
+      "name": "pins once when work ends",
+      "operation": "pin-end",
+      "input": { "wasWorking": true, "working": false, "userScrolled": false },
+      "expected": true
+    },
+    {
+      "name": "does not pin when user scrolled",
+      "operation": "pin-end",
+      "input": { "wasWorking": true, "working": false, "userScrolled": true },
+      "expected": false
+    },
+    {
+      "name": "does not pin while still working",
+      "operation": "pin-end",
+      "input": { "wasWorking": true, "working": true, "userScrolled": false },
+      "expected": false
+    }
+  ]
+}
