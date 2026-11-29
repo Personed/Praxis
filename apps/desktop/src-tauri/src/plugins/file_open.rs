@@ -80,7 +80,7 @@ fn opener() -> &'static str {
   }
 }
 
-fn open_path(path: &Path) -> PluginResult<()> {
+pub(crate) fn open_path(path: &Path) -> PluginResult<()> {
   let mut child = Command::new(opener())
     .arg(path)
     .stdin(Stdio::null())

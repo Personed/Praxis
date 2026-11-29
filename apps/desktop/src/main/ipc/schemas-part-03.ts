@@ -77,10 +77,6 @@ export const mcpSetEnabledSchema = z.object({
   enabled: z.boolean(),
 });
 
-export const personalizationSaveSchema = z.object({
-  content: z.string().max(200_000),
-});
-
 export const rulesSaveAgentsSchema = z.object({
   cwd: nonEmptyString,
   content: z.string().max(200_000),

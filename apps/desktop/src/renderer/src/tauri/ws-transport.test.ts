@@ -85,6 +85,17 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_app_startup_metric", { input });
   });
 
+  it("routes personalization channels to Tauri commands", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue(null);
+    await createWsTransport()?.invoke("personalization:get");
+    expect(invoke).toHaveBeenCalledWith("modus_personalization_get", undefined);
+    await createWsTransport()?.invoke("personalization:save", { content: "x" });
+    expect(invoke).toHaveBeenCalledWith("modus_personalization_save", { input: { content: "x" } });
+    await createWsTransport()?.invoke("personalization:open");
+    expect(invoke).toHaveBeenCalledWith("modus_personalization_open", undefined);
+  });
+
   it("routes file:open to its Tauri command", async () => {
     window.__MODUS_RPC__ = { port: 1, token: "token" };
     vi.mocked(invoke).mockResolvedValue(null);
