@@ -1,0 +1,243 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "system ['pt-BR']",
+      "operation": "resolve-language",
+      "input": {
+        "preference": "system",
+        "systemLocales": ["pt-BR"]
+      },
+      "expected": {
+        "preference": "system",
+        "language": "pt-BR",
+        "intlLocale": "pt-BR",
+        "systemLocales": ["pt-BR"]
+      }
+    },
+    {
+      "name": "system ['pt-PT']",
+      "operation": "resolve-language",
+      "input": {
+        "preference": "system",
+        "systemLocales": ["pt-PT"]
+      },
+      "expected": {
+        "preference": "system",
+        "language": "pt-BR",
+        "intlLocale": "pt-PT",
+        "systemLocales": ["pt-PT"]
+      }
+    },
+    {
+      "name": "system ['pt']",
+      "operation": "resolve-language",
+      "input": {
+        "preference": "system",
+        "systemLocales": ["pt"]
+      },
+      "expected": {
+        "preference": "system",
+        "language": "pt-BR",
+        "intlLocale": "pt",
+        "systemLocales": ["pt"]
+      }
+    },
+    {
+      "name": "system ['pt_BR']",
+      "operation": "resolve-language",
+      "input": {
+        "preference": "system",
+        "systemLocales": ["pt_BR"]
+      },
+      "expected": {
+        "preference": "system",
+        "language": "pt-BR",
+        "intlLocale": "pt-BR",
+        "systemLocales": ["pt_BR"]
+      }
+    },
+    {
+      "name": "system ['en-GB']",
+      "operation": "resolve-language",
+      "input": {
+        "preference": "system",
+        "systemLocales": ["en-GB"]
+      },
+      "expected": {
+        "preference": "system",
+        "language": "en",
+        "intlLocale": "en-GB",
+        "systemLocales": ["en-GB"]
+      }
+    },
+    {
+      "name": "system ['en-US']",
+      "operation": "resolve-language",
+      "input": {
+        "preference": "system",
+        "systemLocales": ["en-US"]
+      },
+      "expected": {
+        "preference": "system",
+        "language": "en",
+        "intlLocale": "en-US",
+        "systemLocales": ["en-US"]
+      }
+    },
+    {
+      "name": "system ['en']",
+      "operation": "resolve-language",
+      "input": {
+        "preference": "system",
+        "systemLocales": ["en"]
+      },
+      "expected": {
+        "preference": "system",
+        "language": "en",
+        "intlLocale": "en",
+        "systemLocales": ["en"]
+      }
+    },
+    {
+      "name": "system ['fr-FR']",
+      "operation": "resolve-language",
+      "input": {
+        "preference": "system",
+        "systemLocales": ["fr-FR"]
+      },
+      "expected": {
+        "preference": "system",
+        "language": "en",
+        "intlLocale": "en-US",
+        "systemLocales": ["fr-FR"]
+      }
+    },
+    {
+      "name": "system ['zh-CN']",
+      "operation": "resolve-language",
+      "input": {
+        "preference": "system",
+        "systemLocales": ["zh-CN"]
+      },
+      "expected": {
+        "preference": "system",
+        "language": "en",
+        "intlLocale": "en-US",
+        "systemLocales": ["zh-CN"]
+      }
+    },
+    {
+      "name": "system []",
+      "operation": "resolve-language",
+      "input": {
+        "preference": "system",
+        "systemLocales": []
+      },
+      "expected": {
+        "preference": "system",
+        "language": "en",
+        "intlLocale": "en-US",
+        "systemLocales": []
+      }
+    },
+    {
+      "name": "system ['', 'not a locale!']",
+      "operation": "resolve-language",
+      "input": {
+        "preference": "system",
+        "systemLocales": ["", "not a locale!"]
+      },
+      "expected": {
+        "preference": "system",
+        "language": "en",
+        "intlLocale": "en-US",
+        "systemLocales": ["", "not a locale!"]
+      }
+    },
+    {
+      "name": "system walks os list in order",
+      "operation": "match-language",
+      "input": {
+        "systemLocales": ["fr-FR", "pt-PT", "en-US"]
+      },
+      "expected": {
+        "language": "pt-BR",
+        "osTag": "pt-PT"
+      }
+    },
+    {
+      "name": "explicit english fallback",
+      "operation": "resolve-language",
+      "input": {
+        "preference": "en",
+        "systemLocales": ["pt-BR"]
+      },
+      "expected": {
+        "preference": "en",
+        "language": "en",
+        "intlLocale": "en-US",
+        "systemLocales": ["pt-BR"]
+      }
+    },
+    {
+      "name": "explicit english keeps os region",
+      "operation": "resolve-language",
+      "input": {
+        "preference": "en",
+        "systemLocales": ["pt-BR", "en-GB"]
+      },
+      "expected": {
+        "preference": "en",
+        "language": "en",
+        "intlLocale": "en-GB",
+        "systemLocales": ["pt-BR", "en-GB"]
+      }
+    },
+    {
+      "name": "explicit portuguese keeps os region",
+      "operation": "resolve-language",
+      "input": {
+        "preference": "pt-BR",
+        "systemLocales": ["pt-PT"]
+      },
+      "expected": {
+        "preference": "pt-BR",
+        "language": "pt-BR",
+        "intlLocale": "pt-PT",
+        "systemLocales": ["pt-PT"]
+      }
+    },
+    {
+      "name": "plan message with todos",
+      "operation": "plan-message",
+      "input": {
+        "plan": {
+          "title": "Migration",
+          "path": "plans/migration.md",
+          "todos": [
+            {
+              "content": "Port contracts"
+            },
+            {
+              "content": "Remove renderer"
+            }
+          ]
+        }
+      },
+      "expected": "Build the approved plan \"Migration\". Read the full plan at plans/migration.md as the single\nsource of truth, then implement it end-to-end and verify against its acceptance criteria\nbefore reporting done.\n\nTo-dos:\n1. Port contracts\n2. Remove renderer"
+    },
+    {
+      "name": "plan message empty todos",
+      "operation": "plan-message",
+      "input": {
+        "plan": {
+          "title": "Empty",
+          "path": "plan.md",
+          "todos": []
+        }
+      },
+      "expected": "Build the approved plan \"Empty\". Read the full plan at plan.md as the single\nsource of truth, then implement it end-to-end and verify against its acceptance criteria\nbefore reporting done.\n\nTo-dos:\n"
+    }
+  ]
+}

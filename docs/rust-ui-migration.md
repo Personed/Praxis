@@ -173,6 +173,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `shared/command-line.ts`, `shared/window-appearance.ts`, and `shared/appearance.ts`: shell-style command splitting/joining, host window material resolution, transparency preference inheritance, accessibility blocking, theme resolution, and glass material projection. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/appearance-command.cases.json` alongside the TypeScript shared modules; OS detection, native window application, and React appearance subscriptions remain host-bound.
 
+- `shared/ui-language.ts` and `shared/plan-message.ts`: OS locale preference matching, explicit-language region preservation, canonical locale fallback, and approved-plan prompt construction. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/ui-language-plan.cases.json` alongside the TypeScript shared modules; persisted language state, DOM locale propagation, and plan IPC remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

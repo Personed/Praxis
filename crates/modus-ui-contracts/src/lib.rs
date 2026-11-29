@@ -9091,3 +9091,132 @@ pub fn window_symbol_color(effective_theme: &str) -> &'static str {
         "#f2f4f8"
     }
 }
+
+fn canonical_ui_locale_tag(tag: &str) -> Option<String> {
+    let raw = tag.trim().replace('_', "-");
+    if raw.is_empty()
+        || !regex::Regex::new(r"^[A-Za-z]{2,3}(?:-[A-Za-z0-9]+)*$")
+            .expect("locale tag regex")
+            .is_match(&raw)
+    {
+        return None;
+    }
+    let mut parts = Vec::new();
+    for (index, part) in raw.split('-').enumerate() {
+        let part = if index == 0 {
+            part.to_lowercase()
+        } else if part.len() == 2 && part.chars().all(|ch| ch.is_ascii_alphabetic()) {
+            part.to_uppercase()
+        } else if part.len() == 4 && part.chars().all(|ch| ch.is_ascii_alphabetic()) {
+            let mut chars = part.chars();
+            chars
+                .next()
+                .map(|first| {
+                    first.to_uppercase().collect::<String>() + &chars.as_str().to_lowercase()
+                })
+                .unwrap_or_default()
+        } else {
+            part.to_string()
+        };
+        parts.push(part);
+    }
+    Some(parts.join("-"))
+}
+
+fn ui_language_of(tag: &str) -> String {
+    tag.split('-').next().unwrap_or("").to_lowercase()
+}
+
+fn ui_language_intl_locale(id: &str) -> &'static str {
+    if id == "pt-BR" { "pt-BR" } else { "en-US" }
+}
+
+pub fn match_system_language(system_locales: &[String]) -> serde_json::Value {
+    for entry in system_locales {
+        let Some(tag) = canonical_ui_locale_tag(entry) else {
+            continue;
+        };
+        if tag.eq_ignore_ascii_case("en") {
+            return serde_json::json!({"language":"en","osTag":tag});
+        }
+        if tag.eq_ignore_ascii_case("pt-BR") {
+            return serde_json::json!({"language":"pt-BR","osTag":tag});
+        }
+        match ui_language_of(&tag).as_str() {
+            "en" => return serde_json::json!({"language":"en","osTag":tag}),
+            "pt" => return serde_json::json!({"language":"pt-BR","osTag":tag}),
+            _ => {}
+        }
+    }
+    serde_json::json!({"language":"en"})
+}
+
+fn os_tag_for_language(id: &str, system_locales: &[String]) -> Option<String> {
+    for entry in system_locales {
+        let Some(tag) = canonical_ui_locale_tag(entry) else {
+            continue;
+        };
+        if ui_language_of(&tag) == ui_language_of(id) {
+            return Some(tag);
+        }
+    }
+    None
+}
+
+pub fn resolve_ui_language(preference: &str, system_locales: &[String]) -> serde_json::Value {
+    if preference != "system" {
+        let intl = os_tag_for_language(preference, system_locales)
+            .unwrap_or_else(|| ui_language_intl_locale(preference).to_string());
+        return serde_json::json!({
+            "preference": preference,
+            "language": preference,
+            "intlLocale": intl,
+            "systemLocales": system_locales,
+        });
+    }
+    let matched = match_system_language(system_locales);
+    let language = matched["language"].as_str().unwrap_or("en").to_string();
+    let intl = matched
+        .get("osTag")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string)
+        .unwrap_or_else(|| ui_language_intl_locale(&language).to_string());
+    serde_json::json!({
+        "preference": preference,
+        "language": language,
+        "intlLocale": intl,
+        "systemLocales": system_locales,
+    })
+}
+
+pub fn build_plan_message(plan: &serde_json::Value) -> String {
+    let title = plan
+        .get("title")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    let path = plan
+        .get("path")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    let todo_lines = plan
+        .get("todos")
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .enumerate()
+        .map(|(index, todo)| {
+            format!(
+                "{}. {}",
+                index + 1,
+                todo.get("content")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("")
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    format!(
+        "Build the approved plan \"{title}\". Read the full plan at {path} as the single\nsource of truth, then implement it end-to-end and verify against its acceptance criteria\nbefore reporting done.\n\nTo-dos:\n{todo_lines}"
+    )
+}
