@@ -204,6 +204,8 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_git_checkout", {
       input: { cwd: "/repo", name: "feature", remote: true },
     });
+    await createWsTransport()?.invoke("diff:status", "/repo");
+    expect(invoke).toHaveBeenCalledWith("modus_git_diff_status", { input: "/repo" });
     await createWsTransport()?.invoke("diff:read", { cwd: "/repo", path: "a.ts", mode: "staged" });
     expect(invoke).toHaveBeenCalledWith("modus_git_diff_read", {
       input: { cwd: "/repo", path: "a.ts", mode: "staged" },

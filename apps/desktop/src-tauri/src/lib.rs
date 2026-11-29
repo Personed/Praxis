@@ -26,6 +26,7 @@ use plugins::git::{
   CAPABILITY_BRANCHES as GIT_CAPABILITY_BRANCHES, CAPABILITY_CHECKOUT as GIT_CAPABILITY_CHECKOUT,
   CAPABILITY_DIFF_STATS as GIT_CAPABILITY_DIFF_STATS,
   CAPABILITY_DIFF_READ as GIT_CAPABILITY_DIFF_READ,
+  CAPABILITY_DIFF_STATUS as GIT_CAPABILITY_DIFF_STATUS,
   CAPABILITY_IS_REPOSITORY as GIT_CAPABILITY_IS_REPOSITORY, CAPABILITY_LOG as GIT_CAPABILITY_LOG,
   GIT_PLUGIN_ID, GitPlugin,
 };
@@ -269,6 +270,11 @@ async fn modus_git_diff_stats(host: tauri::State<'_, PluginHost>, input: serde_j
 #[tauri::command]
 async fn modus_git_diff_read(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), GIT_CAPABILITY_DIFF_READ, input).await
+}
+
+#[tauri::command]
+async fn modus_git_diff_status(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), GIT_CAPABILITY_DIFF_STATUS, input).await
 }
 
 #[tauri::command]
@@ -736,6 +742,7 @@ pub fn run() {
       modus_git_checkout,
       modus_git_diff_stats,
       modus_git_diff_read,
+      modus_git_diff_status,
       modus_preview_read,
       modus_files_list,
       modus_files_read,
