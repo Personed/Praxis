@@ -1,0 +1,236 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "missing cwd is unavailable",
+      "operation": "resolve",
+      "input": {
+        "cwd": null,
+        "searchPath": null,
+        "resultPath": "file.ts"
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "empty result is unavailable",
+      "operation": "resolve",
+      "input": {
+        "cwd": "/repo",
+        "searchPath": null,
+        "resultPath": "   "
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "relative cwd is unavailable",
+      "operation": "resolve",
+      "input": {
+        "cwd": "repo",
+        "searchPath": null,
+        "resultPath": "file.ts"
+      },
+      "expected": {
+        "kind": "unavailable"
+      }
+    },
+    {
+      "name": "absolute printed result inside workspace opens",
+      "operation": "resolve",
+      "input": {
+        "cwd": "/repo",
+        "searchPath": "src",
+        "resultPath": "/repo/src/x.ts"
+      },
+      "expected": {
+        "kind": "open",
+        "path": "/repo/src/x.ts"
+      }
+    },
+    {
+      "name": "relative result resolves against search path",
+      "operation": "resolve",
+      "input": {
+        "cwd": "/repo",
+        "searchPath": "src",
+        "resultPath": "components/a.ts"
+      },
+      "expected": {
+        "kind": "open",
+        "path": "/repo/src/components/a.ts"
+      }
+    },
+    {
+      "name": "absolute search path is the resolution base",
+      "operation": "resolve",
+      "input": {
+        "cwd": "/repo",
+        "searchPath": "/repo/lib",
+        "resultPath": "util.ts"
+      },
+      "expected": {
+        "kind": "open",
+        "path": "/repo/lib/util.ts"
+      }
+    },
+    {
+      "name": "dot dot can remain inside the workspace",
+      "operation": "resolve",
+      "input": {
+        "cwd": "/repo",
+        "searchPath": "src",
+        "resultPath": "../outside.ts"
+      },
+      "expected": {
+        "kind": "open",
+        "path": "/repo/outside.ts"
+      }
+    },
+    {
+      "name": "dot dot escaping workspace is outside",
+      "operation": "resolve",
+      "input": {
+        "cwd": "/repo",
+        "searchPath": "src",
+        "resultPath": "../../outside.ts"
+      },
+      "expected": {
+        "kind": "outside",
+        "path": "/outside.ts"
+      }
+    },
+    {
+      "name": "exact workspace root opens",
+      "operation": "resolve",
+      "input": {
+        "cwd": "/repo",
+        "searchPath": null,
+        "resultPath": "/repo"
+      },
+      "expected": {
+        "kind": "open",
+        "path": "/repo"
+      }
+    },
+    {
+      "name": "posix comparison is case sensitive",
+      "operation": "resolve",
+      "input": {
+        "cwd": "/Repo",
+        "searchPath": null,
+        "resultPath": "/repo/x.ts"
+      },
+      "expected": {
+        "kind": "outside",
+        "path": "/repo/x.ts"
+      }
+    },
+    {
+      "name": "windows relative result normalizes separators",
+      "operation": "resolve",
+      "input": {
+        "cwd": "C:\\Repo",
+        "searchPath": "src",
+        "resultPath": "sub\\a.ts"
+      },
+      "expected": {
+        "kind": "open",
+        "path": "C:\\Repo\\src\\sub\\a.ts"
+      }
+    },
+    {
+      "name": "windows comparison is case insensitive",
+      "operation": "resolve",
+      "input": {
+        "cwd": "C:\\Repo",
+        "searchPath": null,
+        "resultPath": "c:\\repo\\src\\a.ts"
+      },
+      "expected": {
+        "kind": "open",
+        "path": "c:\\repo\\src\\a.ts"
+      }
+    },
+    {
+      "name": "windows escaped path stays outside",
+      "operation": "resolve",
+      "input": {
+        "cwd": "C:\\Repo",
+        "searchPath": "src",
+        "resultPath": "..\\..\\outside.ts"
+      },
+      "expected": {
+        "kind": "outside",
+        "path": "C:\\outside.ts"
+      }
+    },
+    {
+      "name": "unc workspace result normalizes separators",
+      "operation": "resolve",
+      "input": {
+        "cwd": "\\\\server\\share\\repo",
+        "searchPath": "src",
+        "resultPath": "a.ts"
+      },
+      "expected": {
+        "kind": "open",
+        "path": "\\\\server\\share\\repo\\src\\a.ts"
+      }
+    },
+    {
+      "name": "printed result is trimmed before resolution",
+      "operation": "resolve",
+      "input": {
+        "cwd": "/repo",
+        "searchPath": null,
+        "resultPath": "  src/file.ts  "
+      },
+      "expected": {
+        "kind": "open",
+        "path": "/repo/src/file.ts"
+      }
+    },
+    {
+      "name": "search path escaping workspace makes relative result outside",
+      "operation": "resolve",
+      "input": {
+        "cwd": "/repo",
+        "searchPath": "../other",
+        "resultPath": "x.ts"
+      },
+      "expected": {
+        "kind": "outside",
+        "path": "/other/x.ts"
+      }
+    },
+    {
+      "name": "absolute path above filesystem root is outside",
+      "operation": "resolve",
+      "input": {
+        "cwd": "/repo",
+        "searchPath": null,
+        "resultPath": "/../../etc/passwd"
+      },
+      "expected": {
+        "kind": "outside",
+        "path": "/../../etc/passwd"
+      }
+    },
+    {
+      "name": "unc workspace root boundary",
+      "operation": "resolve",
+      "input": {
+        "cwd": "\\\\server\\share",
+        "searchPath": null,
+        "resultPath": "a.ts"
+      },
+      "expected": {
+        "kind": "open",
+        "path": "\\\\server\\share\\a.ts"
+      }
+    }
+  ]
+}
