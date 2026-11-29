@@ -12,7 +12,8 @@ use plugins::ui_language::{
 };
 use plugins::updater::{
   CAPABILITY_CHECK, CAPABILITY_DISMISS, CAPABILITY_GET_STATE, CAPABILITY_INSTALL,
-  CAPABILITY_OPEN_RELEASE, CAPABILITY_RESTART, UPDATE_PLUGIN_ID, UpdaterPlugin,
+  CAPABILITY_OPEN_RELEASE, CAPABILITY_RESTART, CAPABILITY_SAVE_UI_STATE,
+  CAPABILITY_TAKE_RESTORED_UI_STATE, UPDATE_PLUGIN_ID, UpdateRuntime, UpdaterPlugin,
 };
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
@@ -82,6 +83,21 @@ async fn modus_update_open_release(
   host: tauri::State<'_, PluginHost>,
 ) -> Result<serde_json::Value, String> {
   execute_update_capability(host.inner(), CAPABILITY_OPEN_RELEASE).await
+}
+
+#[tauri::command]
+async fn modus_update_save_ui_state(
+  host: tauri::State<'_, PluginHost>,
+  input: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), CAPABILITY_SAVE_UI_STATE, input).await
+}
+
+#[tauri::command]
+async fn modus_update_take_restored_ui_state(
+  host: tauri::State<'_, PluginHost>,
+) -> Result<serde_json::Value, String> {
+  execute_update_capability(host.inner(), CAPABILITY_TAKE_RESTORED_UI_STATE).await
 }
 
 #[tauri::command]
@@ -299,6 +315,7 @@ pub fn run() {
 
       let plugin_host = PluginHost::default();
       let updater_plugin = Arc::new(UpdaterPlugin::new(app.handle().clone()));
+      let updater_runtime = updater_plugin.runtime();
       let ui_language_plugin = UiLanguagePlugin::new(app.handle().clone());
       let ui_language_runtime = ui_language_plugin.runtime();
       let appearance_plugin = Arc::new(AppearancePlugin::new(app.handle().clone()));
@@ -313,6 +330,7 @@ pub fn run() {
       })
       .map_err(|error| std::io::Error::other(error.to_string()))?;
       app.manage(plugin_host);
+      app.manage(updater_runtime);
 
       let (child, port, token) = spawn_sidecar(app)
         .map_err(|e| std::io::Error::other(e.to_string()))?;
@@ -391,6 +409,8 @@ pub fn run() {
       modus_update_dismiss,
       modus_update_restart,
       modus_update_open_release,
+      modus_update_save_ui_state,
+      modus_update_take_restored_ui_state,
       modus_ui_language_get,
       modus_ui_language_set,
       modus_appearance_get,
@@ -399,7 +419,12 @@ pub fn run() {
     .build(tauri::generate_context!())
     .expect("error while building tauri application")
     .run(|app_handle, event| {
-      if matches!(event, tauri::RunEvent::Exit)
+      if matches!(&event, tauri::RunEvent::ExitRequested { .. })
+        && let Some(runtime) = app_handle.try_state::<UpdateRuntime>()
+      {
+        runtime.write_restore_snapshot_on_quit();
+      }
+      if matches!(&event, tauri::RunEvent::Exit)
         && let Some(state) = app_handle.try_state::<SidecarState>()
         && let Some(mut child) = state.child.lock().unwrap().take()
       {

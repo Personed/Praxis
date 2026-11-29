@@ -72,8 +72,8 @@ export function createWsTransport(): ModusTransport | null {
     argv: [],
   };
 
-  // Channels the Tauri shell owns (updater engine). Everything else goes to
-  // the sidecar over the WebSocket.
+  // Channels the Tauri shell owns (updater engine, UI restore snapshots, and
+  // shell services). Everything else goes to the sidecar over the WebSocket.
   const tauriCommands: Record<string, string> = {
     "update:get-state": "modus_update_get_state",
     "update:install": "modus_update_install",
@@ -81,6 +81,8 @@ export function createWsTransport(): ModusTransport | null {
     "update:restart-now": "modus_update_restart",
     "update:open-release-page": "modus_update_open_release",
     "update:dismiss": "modus_update_dismiss",
+    "update:save-ui-state": "modus_update_save_ui_state",
+    "update:take-restored-ui-state": "modus_update_take_restored_ui_state",
     "ui-language:get": "modus_ui_language_get",
     "ui-language:set": "modus_ui_language_set",
     "appearance:get": "modus_appearance_get",

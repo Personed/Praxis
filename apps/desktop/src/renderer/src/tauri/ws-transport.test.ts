@@ -49,4 +49,23 @@ describe("createWsTransport Tauri-owned channels", () => {
 
     expect(invoke).toHaveBeenCalledWith("modus_appearance_set", { input });
   });
+
+  it("invokes update:take-restored-ui-state without an input payload", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue(null);
+
+    await createWsTransport()?.invoke("update:take-restored-ui-state");
+
+    expect(invoke).toHaveBeenCalledWith("modus_update_take_restored_ui_state", undefined);
+  });
+
+  it("wraps the single update:save-ui-state argument as the command input", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    const input = { activeWorkspaceId: "ws-1", settingsOpen: false };
+    vi.mocked(invoke).mockResolvedValue(null);
+
+    await createWsTransport()?.invoke("update:save-ui-state", input);
+
+    expect(invoke).toHaveBeenCalledWith("modus_update_save_ui_state", { input });
+  });
 });
