@@ -109,6 +109,7 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 - `features/agent/ActivityGroup.tsx` and `components/ui/WorkStatusLine.tsx`: elapsed-time formatting for run rows and live work status, including clamping, minute remainder, tenths, and padding. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/elapsed-format.cases.json` alongside the TypeScript renderer.
 
 - `features/agent/diff/computeInlineDiff.ts`: pure edit/write inline-diff projection, hunk grouping, line numbering, render caps, and tool target-path extraction. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/inline-diff.cases.json` alongside the TypeScript renderer.
+- `lib/cn.ts` and `lib/useWidthTier.ts`: class-name joining and width-tier breakpoint resolution for responsive chrome. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/layout-primitives.cases.json` alongside the TypeScript renderer.
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

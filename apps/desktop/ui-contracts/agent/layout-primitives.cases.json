@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "class names drop falsy values and join with spaces",
+      "operation": "classNames",
+      "input": { "values": ["base", null, false, "", "active"] },
+      "expected": "base active"
+    },
+    {
+      "name": "class names empty output",
+      "operation": "classNames",
+      "input": { "values": [null, false, ""] },
+      "expected": ""
+    },
+    {
+      "name": "unmeasured width uses full layout",
+      "operation": "widthTier",
+      "input": { "width": 0, "breakpoints": { "md": 520, "lg": 760 } },
+      "expected": "lg"
+    },
+    {
+      "name": "small width tier",
+      "operation": "widthTier",
+      "input": { "width": 519.9, "breakpoints": { "md": 520, "lg": 760 } },
+      "expected": "sm"
+    },
+    {
+      "name": "medium width tier lower boundary",
+      "operation": "widthTier",
+      "input": { "width": 520, "breakpoints": { "md": 520, "lg": 760 } },
+      "expected": "md"
+    },
+    {
+      "name": "large width tier lower boundary",
+      "operation": "widthTier",
+      "input": { "width": 760, "breakpoints": { "md": 520, "lg": 760 } },
+      "expected": "lg"
+    }
+  ]
+}
