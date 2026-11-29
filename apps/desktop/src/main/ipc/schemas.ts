@@ -6,7 +6,6 @@ import {
   AGENT_AVATAR_SHAPES,
   type ContextItem,
 } from "../../shared/contracts";
-import { STARTUP_RENDERER_MILESTONES } from "../../shared/startup";
 import {
   MAX_RESTORE_DRAFT_CHARS,
   MAX_RESTORE_DRAFTS,
@@ -34,10 +33,6 @@ const mcpReadOnlyToolAllowlistSchema = z
   .max(100)
   .refine((names) => new Set(names).size === names.length, "Tool names must be unique.")
   .optional();
-export const startupMetricSchema = z.object({
-  milestone: z.enum(STARTUP_RENDERER_MILESTONES),
-  rendererElapsedMs: z.number().finite().nonnegative(),
-});
 const modelCostSchema = z
   .object({
     input: z.number().min(0).optional(),

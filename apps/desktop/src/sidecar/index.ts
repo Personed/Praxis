@@ -83,7 +83,6 @@ async function main(): Promise<void> {
   startupTimeline.mark("sidecar.db-open");
 
   registerAppIpc({
-    startupTimeline,
     toolFilter: getToolFilterController(app.getPath("userData")),
   });
   startupTimeline.mark("sidecar.ipc-registered");

@@ -5,7 +5,6 @@ import {
   AGENT_AVATAR_SHAPES,
   type ContextItem,
 } from "../../shared/contracts";
-import { STARTUP_RENDERER_MILESTONES } from "../../shared/startup";
 import {
   MAX_RESTORE_DRAFT_CHARS,
   MAX_RESTORE_DRAFTS,
@@ -52,11 +51,6 @@ import {
   updateRestoreUiStateSchema,
   updateSaveUiStateSchema,
 } from "./schemas-shared";
-
-export const startupMetricSchema = z.object({
-  milestone: z.enum(STARTUP_RENDERER_MILESTONES),
-  rendererElapsedMs: z.number().finite().nonnegative(),
-});
 
 export const agentCreateSchema = z.object({
   workspaceId: nonEmptyString,

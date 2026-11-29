@@ -202,7 +202,6 @@ import { onManagedProcessChange } from "../process/managed-process-bus";
 import { killManagedProcess, listManagedProcesses } from "../process/managed-process-facade";
 import { getWorkspaceAgents, listRuleFiles, saveWorkspaceAgents } from "../rules/rules-service";
 import { createSkill, ensureSkillsDir, getSkill, listSkills } from "../skills/skills-service";
-import type { StartupTimeline } from "../startup/startup-timeline";
 import {
   createTerminal,
   killTerminal,
@@ -304,7 +303,6 @@ import {
   setProviderModelsEnabledSchema,
   skillsCreateSchema,
   skillsGetSchema,
-  startupMetricSchema,
   subagentsCreateSchema,
   subagentsDeleteSchema,
   subagentsGetSchema,
@@ -369,12 +367,10 @@ function getSenderWindow(event: IpcMainInvokeEvent): BrowserWindowType {
 }
 
 export function registerAppIpc({
-  startupTimeline,
   appearance,
   toolFilter,
   reaIntegration,
 }: {
-  startupTimeline?: StartupTimeline;
   appearance?: Pick<AppearanceController, "getState" | "set">;
   toolFilter?: ToolFilterIpcController;
   reaIntegration?: {
@@ -403,12 +399,6 @@ export function registerAppIpc({
     defaultModelId: () => getDefaultModelId(),
     isUsable: (modelId) => isUsableModelId(modelId),
   };
-  ipcMain.handle(IPC_CHANNELS.appStartupMetric, (event, input) => {
-    assertTrustedSender(event);
-    const metric = parseIpcInput(startupMetricSchema, input, IPC_CHANNELS.appStartupMetric);
-    startupTimeline?.mark(metric.milestone, metric.rendererElapsedMs);
-  });
-
   ipcMain.handle(IPC_CHANNELS.workspaceOpen, async (event) => {
     assertTrustedSender(event);
     return await openWorkspace();
