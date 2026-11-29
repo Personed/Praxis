@@ -1432,3 +1432,160 @@ pub fn subagent_activity_label(status: &str, activity: Option<&serde_json::Value
     }
     .to_string()
 }
+fn ui_path_to_slashes(input: &str) -> String {
+    input.replace('\\', "/")
+}
+
+fn ui_path_is_absolute(input: &str) -> bool {
+    input.starts_with('/') || {
+        let bytes = input.as_bytes();
+        bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'/'
+    }
+}
+
+fn ui_path_is_windows(input: &str) -> bool {
+    let bytes = input.as_bytes();
+    (bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'/' || bytes[2] == b'\\'))
+        || input.starts_with("\\\\")
+        || input.contains('\\')
+}
+
+fn ui_path_root(input: &str) -> String {
+    let path = ui_path_to_slashes(input);
+    let bytes = path.as_bytes();
+    if bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'/' {
+        return path[..3].to_string();
+    }
+    if path.starts_with("//") {
+        let remainder = &path[2..];
+        let Some(server_end) = remainder.find('/') else {
+            return String::new();
+        };
+        if server_end == 0 {
+            return String::new();
+        }
+        let share_start = server_end + 1;
+        let share = &remainder[share_start..];
+        if share.is_empty() {
+            return String::new();
+        }
+        let share_end = share.find('/').unwrap_or(share.len());
+        if share_end == 0 {
+            return String::new();
+        }
+        let mut end = 2 + share_start + share_end;
+        let has_trailing_slash = path.as_bytes().get(end) == Some(&b'/');
+        if has_trailing_slash {
+            end += 1;
+        }
+        let mut root = path[..end].to_string();
+        if !has_trailing_slash {
+            root.push('/');
+        }
+        return root;
+    }
+    if path.starts_with('/') {
+        "/".to_string()
+    } else {
+        String::new()
+    }
+}
+
+fn ui_path_normalize_slashes(input: &str) -> Option<String> {
+    let input = ui_path_to_slashes(input);
+    let root = ui_path_root(&input);
+    let mut parts: Vec<&str> = Vec::new();
+    let rest = if root.len() > input.len() {
+        ""
+    } else {
+        &input[root.len()..]
+    };
+    for part in rest.split('/') {
+        if part.is_empty() || part == "." {
+            continue;
+        }
+        if part == ".." {
+            if parts.pop().is_none() {
+                return None;
+            }
+        } else {
+            parts.push(part);
+        }
+    }
+    Some(format!("{}{}", root, parts.join("/")))
+}
+
+fn ui_path_join(base: &str, rest: &str) -> String {
+    if rest.is_empty() {
+        base.to_string()
+    } else {
+        format!("{}/{}", base.trim_end_matches('/'), rest)
+    }
+}
+
+/// Resolve a printed search result as a workspace root, file, or outside-workspace link.
+pub fn resolve_search_result_target(
+    cwd: Option<&str>,
+    search_path: Option<&str>,
+    result_path: &str,
+) -> serde_json::Value {
+    let unavailable = || serde_json::json!({ "kind": "unavailable" });
+    let cwd = cwd.unwrap_or("").trim();
+    let printed_input = result_path.trim();
+    if cwd.is_empty() || printed_input.is_empty() {
+        return unavailable();
+    }
+    let is_windows = ui_path_is_windows(cwd);
+    let Some(root) = ui_path_normalize_slashes(cwd) else {
+        return unavailable();
+    };
+    if !ui_path_is_absolute(&root) {
+        return unavailable();
+    }
+
+    let printed = ui_path_to_slashes(printed_input);
+    let full = if ui_path_is_absolute(&printed) {
+        printed.clone()
+    } else {
+        let search = ui_path_to_slashes(search_path.unwrap_or("").trim());
+        let base = if ui_path_is_absolute(&search) {
+            search
+        } else {
+            ui_path_join(&root, &search)
+        };
+        ui_path_join(&base, &printed)
+    };
+    let normalized = ui_path_normalize_slashes(&full);
+    let display = if is_windows {
+        printed.replace('/', "\\")
+    } else {
+        printed.clone()
+    };
+    let Some(normalized) = normalized else {
+        return serde_json::json!({ "kind": "outside", "path": display });
+    };
+
+    let root_key_source = root.trim_end_matches('/');
+    let full_key_source = normalized.trim_end_matches('/');
+    let (root_key, full_key) = if is_windows {
+        (
+            root_key_source.to_lowercase(),
+            full_key_source.to_lowercase(),
+        )
+    } else {
+        (root_key_source.to_string(), full_key_source.to_string())
+    };
+    let inside = full_key == root_key || full_key.starts_with(&format!("{root_key}/"));
+    let path = if is_windows {
+        normalized.replace('/', "\\")
+    } else {
+        normalized
+    };
+    serde_json::json!({
+        "kind": if inside { "open" } else { "outside" },
+        "path": path,
+    })
+}
