@@ -181,6 +181,7 @@ export function createWsTransport(): ModusTransport | null {
     "agent:restore": "modus_agent_sessions_restore",
     "agent:archive": "modus_agent_sessions_archive",
     "workspace:archive-chats": "modus_agent_sessions_archive_workspace_chats",
+    "workspace:open": "modus_workspace_open",
     "workspace:list": "modus_workspace_list",
     "workspace:ensure-chats": "modus_workspace_ensure_chats",
     "workspace:pin": "modus_workspace_pin",
@@ -252,7 +253,8 @@ export function createWsTransport(): ModusTransport | null {
     return (
       (command === "modus_skills_get" ||
         command === "modus_subagents_get" ||
-        command === "modus_mcp_entry") &&
+        command === "modus_mcp_entry" ||
+        command === "modus_workspace_open") &&
       result === null
         ? undefined
         : result

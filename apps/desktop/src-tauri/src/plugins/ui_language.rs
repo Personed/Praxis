@@ -6,7 +6,7 @@ use modus_plugin_core::{
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use tauri::{AppHandle, Emitter};
 
 pub const UI_LANGUAGE_PLUGIN_ID: &str = "@modus/ui-language";
@@ -21,6 +21,7 @@ const CAPABILITIES: [&str; 3] = [CAPABILITY_GET_STATE, CAPABILITY_SET, CAPABILIT
 const UI_LANGUAGE_FILE_NAME: &str = "ui-language.json";
 const DEFAULT_PREFERENCE: &str = "en";
 const FALLBACK_LANGUAGE: &str = "en";
+static CURRENT_LANGUAGE: OnceLock<Mutex<String>> = OnceLock::new();
 
 #[derive(Debug, Clone, serde::Serialize, PartialEq, Eq)]
 pub struct UiLanguageState {
@@ -144,6 +145,20 @@ pub fn user_data_dir() -> PathBuf {
     .join("modus")
 }
 
+fn remember_current_language(language: &str) {
+  if let Ok(mut current) = CURRENT_LANGUAGE.get_or_init(|| Mutex::new(language.to_string())).lock() {
+    *current = language.to_string();
+  }
+}
+
+pub(crate) fn current_language() -> String {
+  if let Some(current) = CURRENT_LANGUAGE.get().and_then(|language| language.lock().ok()) {
+    return current.clone();
+  }
+  let preference = read_preference(&user_data_dir().join(UI_LANGUAGE_FILE_NAME));
+  resolve_ui_language(&preference, &preferred_system_locales()).language
+}
+
 fn preferred_system_locales() -> Vec<String> {
   sys_locale::get_locales().collect()
 }
@@ -194,6 +209,7 @@ impl UiLanguageRuntime {
   fn with_file_path(app: AppHandle, file_path: PathBuf) -> Self {
     let preference = read_preference(&file_path);
     let state = resolve_ui_language(&preference, &preferred_system_locales());
+    remember_current_language(&state.language);
     Self {
       app,
       file_path,
@@ -224,6 +240,7 @@ impl UiLanguageRuntime {
       .map_err(|_| PluginError::execution("ui language state lock poisoned"))?;
     let changed = *state != next;
     *state = next;
+    remember_current_language(&state.language);
     let value = state.to_value();
     drop(state);
     if changed {

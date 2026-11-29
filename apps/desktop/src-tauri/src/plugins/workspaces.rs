@@ -12,13 +12,15 @@ pub const CAPABILITY_ENSURE_CHATS: &str = "workspaces.ensure-chats";
 pub const CAPABILITY_PIN: &str = "workspaces.pin";
 pub const CAPABILITY_RENAME: &str = "workspaces.rename";
 pub const CAPABILITY_REVEAL: &str = "workspaces.reveal";
+pub const CAPABILITY_OPEN: &str = "workspaces.open";
 
-const CAPABILITIES: [&str; 5] = [
+const CAPABILITIES: [&str; 6] = [
   CAPABILITY_LIST,
   CAPABILITY_ENSURE_CHATS,
   CAPABILITY_PIN,
   CAPABILITY_RENAME,
   CAPABILITY_REVEAL,
+  CAPABILITY_OPEN,
 ];
 const CHATS_WORKSPACE_ID: &str = "modus-inbox-chats";
 const SELECT_COLUMNS: &str = "id, root_path, display_name, is_git_repository, last_opened_at, pinned";
@@ -70,7 +72,7 @@ pub(crate) fn upsert_workspace_in(
   connection: &rusqlite::Connection,
   root_path: &str,
   is_git_repository: bool,
-) -> PluginResult<()> {
+) -> PluginResult<Value> {
   ensure_schema(connection)?;
   let timestamp = now(connection)?;
   let display_name = Path::new(root_path)
@@ -88,10 +90,15 @@ pub(crate) fn upsert_workspace_in(
       rusqlite::params![crate::plugins::uuid::random_uuid(), root_path, display_name, if is_git_repository { 1 } else { 0 }, timestamp],
     )
     .map_err(|error| PluginError::execution(format!("could not update workspace store: {error}")))?;
-  Ok(())
+  let mut statement = connection
+    .prepare(&format!("select {SELECT_COLUMNS} from workspaces where root_path = ?1"))
+    .map_err(|error| PluginError::execution(format!("could not read workspace store: {error}")))?;
+  statement
+    .query_row([root_path], row_value)
+    .map_err(|error| PluginError::execution(format!("could not read workspace store: {error}")))
 }
 
-pub(crate) fn upsert_workspace(root_path: &str, is_git_repository: bool) -> PluginResult<()> {
+pub(crate) fn upsert_workspace(root_path: &str, is_git_repository: bool) -> PluginResult<Value> {
   upsert_workspace_in(&crate::plugins::sqlite::connect()?, root_path, is_git_repository)
 }
 
@@ -246,6 +253,28 @@ fn reveal_project(input: &Value) -> PluginResult<Value> {
   Ok(Value::Null)
 }
 
+fn open_workspace_title() -> &'static str {
+  if crate::plugins::ui_language::current_language() == "pt-BR" {
+    "Abrir workspace do Modus"
+  } else {
+    "Open Modus Workspace"
+  }
+}
+
+fn open_workspace_in(connection: &rusqlite::Connection, root_path: &Path) -> PluginResult<Value> {
+  let root = root_path.to_string_lossy().to_string();
+  let is_repository = root_path.exists()
+    && crate::plugins::git::run_git_safe(root_path, &["rev-parse", "--is-inside-work-tree"]) == "true";
+  upsert_workspace_in(connection, &root, is_repository)
+}
+
+fn open_workspace(_input: &Value) -> PluginResult<Value> {
+  let Some(path) = rfd::FileDialog::new().set_title(open_workspace_title()).pick_folder() else {
+    return Ok(Value::Null);
+  };
+  open_workspace_in(&crate::plugins::sqlite::connect()?, &path)
+}
+
 #[derive(Clone, Copy)]
 enum WorkspaceCapabilityKind {
   List,
@@ -253,6 +282,7 @@ enum WorkspaceCapabilityKind {
   Pin,
   Rename,
   Reveal,
+  Open,
 }
 
 struct WorkspaceCapability {
@@ -268,6 +298,7 @@ impl CapabilityImplementation for WorkspaceCapability {
         WorkspaceCapabilityKind::Pin => pin_project(&context),
         WorkspaceCapabilityKind::Rename => rename_project(&context),
         WorkspaceCapabilityKind::Reveal => reveal_project(&context),
+        WorkspaceCapabilityKind::Open => open_workspace(&context),
       }
     })
   }
@@ -282,7 +313,7 @@ impl ModusPlugin for WorkspacesPlugin {
       name: "Modus Workspaces".to_string(),
       version: env!("CARGO_PKG_VERSION").to_string(),
       author: "Modus contributors".to_string(),
-      description: "Workspace recents, pinning, renaming, inbox setup, and reveal actions".to_string(),
+      description: "Workspace recents, pinning, renaming, inbox setup, open, and reveal actions".to_string(),
       trust_level: TrustLevel::Core,
       provides: CAPABILITIES
         .iter()
@@ -310,7 +341,8 @@ impl ModusPlugin for WorkspacesPlugin {
           CAPABILITY_ENSURE_CHATS => WorkspaceCapabilityKind::EnsureChats,
           CAPABILITY_PIN => WorkspaceCapabilityKind::Pin,
           CAPABILITY_RENAME => WorkspaceCapabilityKind::Rename,
-          _ => WorkspaceCapabilityKind::Reveal,
+          CAPABILITY_REVEAL => WorkspaceCapabilityKind::Reveal,
+          _ => WorkspaceCapabilityKind::Open,
         };
         PluginCapabilityProvider {
           capability_id: (*capability).to_string(),
@@ -387,5 +419,30 @@ mod tests {
       assert_eq!(rows[1]["displayName"], "Renamed");
       assert!(rows.iter().all(|row| row.get("inbox").is_none()));
     }
+  }
+
+  #[test]
+  fn open_workspace_path_upserts_and_returns_workspace_info() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    let root = std::env::temp_dir().join(format!("modus-open-workspace-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+
+    let opened = open_workspace_in(&connection, &root).unwrap();
+    assert_eq!(opened["rootPath"], root.to_string_lossy().to_string());
+    assert_eq!(opened["displayName"], root.file_name().unwrap().to_string_lossy().to_string());
+    assert_eq!(opened["isGitRepository"], false);
+    assert_eq!(opened["pinned"], false);
+    assert!(opened["id"].as_str().is_some_and(|id| !id.is_empty()));
+
+    connection
+      .execute("update workspaces set display_name = 'Custom', pinned = 1 where root_path = ?1", [root.to_string_lossy().to_string()])
+      .unwrap();
+    let reopened = open_workspace_in(&connection, &root).unwrap();
+    assert_eq!(reopened["id"], opened["id"]);
+    assert_eq!(reopened["displayName"], "Custom");
+    assert_eq!(reopened["pinned"], true);
+
+    let _ = std::fs::remove_dir_all(&root);
   }
 }

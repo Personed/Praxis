@@ -1,22 +1,6 @@
-import { dialog } from "electron";
 import type { WorkspaceInfo } from "../../shared/contracts";
-import { mainText } from "../../shared/main-text";
 import { archiveWorkspaceSessions, deleteWorkspaceSessions } from "../agent/session-lifecycle";
-import { isGitRepository } from "../git/git-service";
-import { currentUiLocale } from "../locale/ui-language-controller";
-import { listProjectWorkspaces, removeWorkspace, upsertWorkspace } from "./workspace-store";
-
-export async function openWorkspace(): Promise<WorkspaceInfo | undefined> {
-  const result = await dialog.showOpenDialog({
-    title: mainText("main.dialog.openWorkspaceTitle", currentUiLocale()),
-    properties: ["openDirectory"],
-  });
-  const rootPath = result.filePaths[0];
-  if (result.canceled || !rootPath) {
-    return undefined;
-  }
-  return upsertWorkspace(rootPath, await isGitRepository(rootPath));
-}
+import { listProjectWorkspaces, removeWorkspace } from "./workspace-store";
 
 /** Soft-archive a project's visible chats. Returns count archived. */
 export async function archiveProjectChats(id: string): Promise<number> {

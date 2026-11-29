@@ -272,6 +272,8 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_agent_sessions_archive_workspace_chats", {
       input: { id: "workspace" },
     });
+    await createWsTransport()?.invoke("workspace:open");
+    expect(invoke).toHaveBeenCalledWith("modus_workspace_open", undefined);
     await createWsTransport()?.invoke("agent:archive", "session");
     expect(invoke).toHaveBeenCalledWith("modus_agent_sessions_archive", {
       input: "session",

@@ -102,7 +102,8 @@ use plugins::startup_metrics::{
 };
 use plugins::workspaces::{
   CAPABILITY_ENSURE_CHATS as WORKSPACE_CAPABILITY_ENSURE_CHATS,
-  CAPABILITY_LIST as WORKSPACE_CAPABILITY_LIST, CAPABILITY_PIN as WORKSPACE_CAPABILITY_PIN,
+  CAPABILITY_LIST as WORKSPACE_CAPABILITY_LIST, CAPABILITY_OPEN as WORKSPACE_CAPABILITY_OPEN,
+  CAPABILITY_PIN as WORKSPACE_CAPABILITY_PIN,
   CAPABILITY_RENAME as WORKSPACE_CAPABILITY_RENAME, CAPABILITY_REVEAL as WORKSPACE_CAPABILITY_REVEAL,
   WORKSPACES_PLUGIN_ID, WorkspacesPlugin,
 };
@@ -402,6 +403,10 @@ async fn modus_git_diff_review(
   result
 }
 
+#[tauri::command]
+async fn modus_workspace_open(host: tauri::State<'_, PluginHost>) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), WORKSPACE_CAPABILITY_OPEN, serde_json::Value::Null).await
+}
 #[tauri::command]
 async fn modus_workspace_list(host: tauri::State<'_, PluginHost>) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), WORKSPACE_CAPABILITY_LIST, serde_json::Value::Null).await
@@ -1083,6 +1088,7 @@ pub fn run() {
       modus_files_list,
       modus_files_read,
       modus_files_write,
+      modus_workspace_open,
       modus_workspace_list,
       modus_workspace_ensure_chats,
       modus_workspace_pin,
