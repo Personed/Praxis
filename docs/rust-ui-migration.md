@@ -131,6 +131,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 - `features/diff/changeScopes.ts` and `features/diff/fileTree.ts`: change-scope validation, status badge priority, path splitting, compact change-tree construction, and collapsed-row flattening. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/change-tree.cases.json` alongside the TypeScript renderer; the tree remains a projection contract and is not yet consumed by a Rust UI plugin.
 - `lib/theme.ts`: theme-preference resolution, including system light/dark fallback and the `dark-plus` downgrade under the new look. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/theme.cases.json` alongside the TypeScript renderer; storage, media listeners, DOM attributes, and native synchronization remain host-bound.
 
+- `features/settings/providerLogoRegistry.ts`: provider-logo key normalization, alias resolution, fallback initials, sRGB luminance, theme-safe fill remapping, and provider color selection. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/provider-logo.cases.json` alongside the TypeScript renderer; SVG loading and React rendering remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

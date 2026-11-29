@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "normalize provider logo key",
+      "operation": "normalize",
+      "input": {
+        "value": " Google Gemini! "
+      },
+      "expected": "google-gemini"
+    },
+    {
+      "name": "normalize separators and words",
+      "operation": "normalize",
+      "input": {
+        "value": "A&B+C"
+      },
+      "expected": "a-and-b-c"
+    },
+    {
+      "name": "resolver uses provider alias",
+      "operation": "resolve",
+      "input": {
+        "available": ["amazon-bedrock"],
+        "provider": "aws-bedrock",
+        "name": null
+      },
+      "expected": "amazon-bedrock"
+    },
+    {
+      "name": "resolver uses display name alias",
+      "operation": "resolve",
+      "input": {
+        "available": ["google"],
+        "provider": "custom",
+        "name": "Gemini"
+      },
+      "expected": "google"
+    },
+    {
+      "name": "resolver falls back synthetic",
+      "operation": "resolve",
+      "input": {
+        "available": ["synthetic"],
+        "provider": "unknown",
+        "name": null
+      },
+      "expected": "synthetic"
+    },
+    {
+      "name": "resolver missing",
+      "operation": "resolve",
+      "input": {
+        "available": [],
+        "provider": "unknown",
+        "name": null
+      },
+      "expected": null
+    },
+    {
+      "name": "fallback uses display name",
+      "operation": "fallback",
+      "input": {
+        "provider": "openai",
+        "name": " Gemini "
+      },
+      "expected": "G"
+    },
+    {
+      "name": "fallback uses provider",
+      "operation": "fallback",
+      "input": {
+        "provider": "openai",
+        "name": " "
+      },
+      "expected": "O"
+    },
+    {
+      "name": "black luminance",
+      "operation": "luminance",
+      "input": {
+        "color": "#000"
+      },
+      "expected": 0.0
+    },
+    {
+      "name": "white luminance",
+      "operation": "luminance",
+      "input": {
+        "color": "#ffffff"
+      },
+      "expected": 1.0
+    },
+    {
+      "name": "nonhex luminance missing",
+      "operation": "luminance",
+      "input": {
+        "color": "var(--color-fg)"
+      },
+      "expected": null
+    },
+    {
+      "name": "near white fill remaps",
+      "operation": "fill",
+      "input": {
+        "color": "#fff"
+      },
+      "expected": "var(--color-fg)"
+    },
+    {
+      "name": "near black fill remaps",
+      "operation": "fill",
+      "input": {
+        "color": "#000000"
+      },
+      "expected": "var(--color-fg)"
+    },
+    {
+      "name": "midtone fill unchanged",
+      "operation": "fill",
+      "input": {
+        "color": "#10a37f"
+      },
+      "expected": "#10a37f"
+    },
+    {
+      "name": "current color unchanged",
+      "operation": "fill",
+      "input": {
+        "color": "currentColor"
+      },
+      "expected": "currentColor"
+    },
+    {
+      "name": "provider alias color",
+      "operation": "color",
+      "input": {
+        "provider": "gemini",
+        "logoKey": "google"
+      },
+      "expected": "#8ab4f8"
+    },
+    {
+      "name": "unknown provider color current",
+      "operation": "color",
+      "input": {
+        "provider": "unknown",
+        "logoKey": "missing"
+      },
+      "expected": "currentColor"
+    }
+  ]
+}
