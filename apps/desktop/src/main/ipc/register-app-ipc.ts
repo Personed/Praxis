@@ -132,7 +132,6 @@ import {
   getStatusSummary,
   initRepository,
   isGitRepository,
-  readDiff,
   readFilePatch,
   reviewChanges,
   stageFile,
@@ -237,7 +236,6 @@ import {
   diffCommitOrPushSchema,
   diffFilePatchSchema,
   diffPathSchema,
-  diffReadSchema,
   diffReviewSchema,
   docsAddSchema,
   docsSearchSchema,
@@ -949,12 +947,6 @@ export function registerAppIpc({
     } finally {
       if (reviewControllers.get(senderId) === controller) reviewControllers.delete(senderId);
     }
-  });
-
-  ipcMain.handle(IPC_CHANNELS.diffRead, async (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(diffReadSchema, input, IPC_CHANNELS.diffRead);
-    return await readDiff(parsed.cwd, parsed.path, parsed.mode);
   });
 
   ipcMain.handle(IPC_CHANNELS.diffFilePatch, async (event, input) => {

@@ -486,12 +486,6 @@ export const browserDesignModeSchema = z.object({
     .optional(),
 });
 
-export const diffReadSchema = z.object({
-  cwd: nonEmptyString,
-  path: optionalNonEmptyString,
-  mode: z.enum(["unstaged", "staged", "working-state"]).optional(),
-});
-
 export const diffPathSchema = z.object({
   cwd: nonEmptyString,
   path: nonEmptyString,
