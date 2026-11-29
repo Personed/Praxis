@@ -86,15 +86,6 @@ export const skillSelectionSchema = z.object({
 
 export const hexColor = z.string().trim().min(1).max(64);
 
-/**
- * Open a workspace file in the OS default app. `path` is the tool's reported
- * path (relative to cwd or absolute); the handler resolves + sandboxes it.
- */
-export const fileOpenSchema = z.object({
-  cwd: nonEmptyString,
-  path: nonEmptyString,
-});
-
 /** Recent commit history for the All commits scope. */
 export const gitLogSchema = z.object({
   cwd: nonEmptyString,

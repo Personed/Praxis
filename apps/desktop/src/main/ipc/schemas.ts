@@ -585,15 +585,6 @@ export const diffStatsSinceSchema = z.object({
   base: nonEmptyString,
 });
 
-/**
- * Open a workspace file in the OS default app. `path` is the tool's reported
- * path (relative to cwd or absolute); the handler resolves + sandboxes it.
- */
-export const fileOpenSchema = z.object({
-  cwd: nonEmptyString,
-  path: nonEmptyString,
-});
-
 export const diffFilePatchSchema = z.object({
   cwd: nonEmptyString,
   path: nonEmptyString,

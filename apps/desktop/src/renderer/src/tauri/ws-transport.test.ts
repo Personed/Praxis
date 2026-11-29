@@ -75,6 +75,17 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_window_state", undefined);
   });
 
+  it("routes file:open to its Tauri command", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue(null);
+
+    await createWsTransport()?.invoke("file:open", { cwd: "/repo/project", path: "src/a.ts" });
+
+    expect(invoke).toHaveBeenCalledWith("modus_file_open", {
+      input: { cwd: "/repo/project", path: "src/a.ts" },
+    });
+  });
+
   it("routes image tools and encodes Uint8Array payloads compactly", async () => {
     window.__MODUS_RPC__ = { port: 1, token: "token" };
     vi.mocked(invoke).mockResolvedValue(null);
