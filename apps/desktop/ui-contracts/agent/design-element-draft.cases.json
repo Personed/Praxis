@@ -1,0 +1,311 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "single selection adds context image and seed text",
+      "operation": "add-design-element",
+      "input": {
+        "draft": {
+          "value": "",
+          "images": [],
+          "selectedSkills": [],
+          "contextItems": [],
+          "mode": "build"
+        },
+        "event": {
+          "type": "browser.design-select",
+          "seedText": " inspect ",
+          "element": {
+            "id": "el1",
+            "label": "Button",
+            "tabId": "tab",
+            "url": "https://x",
+            "tagName": "button",
+            "screenshotDataUrl": "data:image/png;base64,abc"
+          }
+        }
+      },
+      "expected": {
+        "value": "inspect",
+        "images": [
+          {
+            "id": "el1",
+            "name": "Button.png",
+            "mimeType": "image/png",
+            "dataUrl": "data:image/png;base64,abc"
+          }
+        ],
+        "selectedSkills": [],
+        "contextItems": [
+          {
+            "type": "design-element",
+            "element": {
+              "id": "el1",
+              "label": "Button",
+              "tabId": "tab",
+              "url": "https://x",
+              "tagName": "button",
+              "screenshotDataUrl": "data:image/png;base64,abc"
+            }
+          }
+        ],
+        "mode": "build"
+      }
+    },
+    {
+      "name": "multi selection projects referenced elements into ordered inline parts",
+      "operation": "add-design-element",
+      "input": {
+        "draft": {
+          "value": "",
+          "images": [],
+          "selectedSkills": [],
+          "contextItems": [],
+          "mode": "build"
+        },
+        "event": {
+          "type": "browser.design-select",
+          "element": {
+            "id": "sel",
+            "label": "Toolbar",
+            "tabId": "tab",
+            "url": "https://x",
+            "screenshotDataUrl": "data:image/png;base64,abc",
+            "elements": [
+              {
+                "id": "inner-a",
+                "label": "A",
+                "tagName": "button"
+              },
+              {
+                "id": "inner-b",
+                "label": "B",
+                "tagName": "input"
+              }
+            ],
+            "contentParts": [
+              {
+                "type": "text",
+                "text": "Compare "
+              },
+              {
+                "type": "element",
+                "index": 0
+              },
+              {
+                "type": "text",
+                "text": " vs "
+              },
+              {
+                "type": "element",
+                "index": 1
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "value": "",
+        "images": [
+          {
+            "id": "sel",
+            "name": "Toolbar.png",
+            "mimeType": "image/png",
+            "dataUrl": "data:image/png;base64,abc"
+          }
+        ],
+        "selectedSkills": [],
+        "contextItems": [
+          {
+            "type": "design-element",
+            "element": {
+              "id": "sel:0",
+              "label": "A",
+              "tagName": "button",
+              "tabId": "tab",
+              "url": "https://x",
+              "elements": [
+                {
+                  "id": "inner-a",
+                  "label": "A",
+                  "tagName": "button"
+                },
+                {
+                  "id": "inner-b",
+                  "label": "B",
+                  "tagName": "input"
+                }
+              ],
+              "screenshotDataUrl": "data:image/png;base64,abc"
+            }
+          },
+          {
+            "type": "design-element",
+            "element": {
+              "id": "sel:1",
+              "label": "B",
+              "tagName": "input",
+              "tabId": "tab",
+              "url": "https://x"
+            }
+          }
+        ],
+        "mode": "build",
+        "parts": [
+          {
+            "type": "text",
+            "text": "Compare "
+          },
+          {
+            "type": "context",
+            "item": {
+              "type": "design-element",
+              "element": {
+                "id": "sel:0",
+                "label": "A",
+                "tagName": "button",
+                "tabId": "tab",
+                "url": "https://x",
+                "elements": [
+                  {
+                    "id": "inner-a",
+                    "label": "A",
+                    "tagName": "button"
+                  },
+                  {
+                    "id": "inner-b",
+                    "label": "B",
+                    "tagName": "input"
+                  }
+                ],
+                "screenshotDataUrl": "data:image/png;base64,abc"
+              }
+            }
+          },
+          {
+            "type": "text",
+            "text": " vs "
+          },
+          {
+            "type": "context",
+            "item": {
+              "type": "design-element",
+              "element": {
+                "id": "sel:1",
+                "label": "B",
+                "tagName": "input",
+                "tabId": "tab",
+                "url": "https://x"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalid element references are skipped but repeated inline references repeat",
+      "operation": "add-design-element",
+      "input": {
+        "draft": {
+          "value": "",
+          "images": [],
+          "selectedSkills": [],
+          "contextItems": [],
+          "mode": "build"
+        },
+        "event": {
+          "type": "browser.design-select",
+          "element": {
+            "id": "sel",
+            "label": "Toolbar",
+            "tabId": "tab",
+            "url": "https://x",
+            "screenshotDataUrl": "data:image/png;base64,abc",
+            "elements": [
+              {
+                "id": "inner-a",
+                "label": "A",
+                "tagName": "button"
+              },
+              {
+                "id": "inner-b",
+                "label": "B",
+                "tagName": "input"
+              }
+            ],
+            "contentParts": [
+              {
+                "type": "element",
+                "index": 1
+              },
+              {
+                "type": "element",
+                "index": 1
+              },
+              {
+                "type": "element",
+                "index": 99
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "value": "",
+        "images": [
+          {
+            "id": "sel",
+            "name": "Toolbar.png",
+            "mimeType": "image/png",
+            "dataUrl": "data:image/png;base64,abc"
+          }
+        ],
+        "selectedSkills": [],
+        "contextItems": [
+          {
+            "type": "design-element",
+            "element": {
+              "id": "sel:1",
+              "label": "B",
+              "tagName": "input",
+              "tabId": "tab",
+              "url": "https://x",
+              "screenshotDataUrl": "data:image/png;base64,abc"
+            }
+          }
+        ],
+        "mode": "build",
+        "parts": [
+          {
+            "type": "context",
+            "item": {
+              "type": "design-element",
+              "element": {
+                "id": "sel:1",
+                "label": "B",
+                "tagName": "input",
+                "tabId": "tab",
+                "url": "https://x",
+                "screenshotDataUrl": "data:image/png;base64,abc"
+              }
+            }
+          },
+          {
+            "type": "context",
+            "item": {
+              "type": "design-element",
+              "element": {
+                "id": "sel:1",
+                "label": "B",
+                "tagName": "input",
+                "tabId": "tab",
+                "url": "https://x",
+                "screenshotDataUrl": "data:image/png;base64,abc"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
