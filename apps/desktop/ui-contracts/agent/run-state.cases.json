@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "defaults to idle before any status event",
+      "operation": "latest",
+      "input": { "events": [] },
+      "expected": { "type": "idle" }
+    },
+    {
+      "name": "uses newest session status",
+      "operation": "latest",
+      "input": {
+        "events": [
+          { "event": { "type": "session.status", "status": { "type": "idle" } } },
+          { "event": { "type": "session.status", "status": { "type": "busy" } } }
+        ]
+      },
+      "expected": { "type": "busy" }
+    },
+    {
+      "name": "newest idle clears earlier busy status",
+      "operation": "latest",
+      "input": {
+        "events": [
+          { "event": { "type": "session.status", "status": { "type": "busy" } } },
+          { "event": { "type": "session.status", "status": { "type": "idle" } } }
+        ]
+      },
+      "expected": { "type": "idle" }
+    },
+    {
+      "name": "preserves retry status payload",
+      "operation": "latest",
+      "input": {
+        "events": [
+          {
+            "event": {
+              "type": "session.status",
+              "status": {
+                "type": "retry",
+                "attempt": 2,
+                "maxAttempts": 4,
+                "message": "rate limited",
+                "nextAt": 12345
+              }
+            }
+          }
+        ]
+      },
+      "expected": {
+        "type": "retry",
+        "attempt": 2,
+        "maxAttempts": 4,
+        "message": "rate limited",
+        "nextAt": 12345
+      }
+    },
+    {
+      "name": "busy status locks chat",
+      "operation": "running",
+      "input": { "status": { "type": "busy" }, "aborting": false, "pendingPrompt": false },
+      "expected": true
+    },
+    {
+      "name": "retry status locks chat",
+      "operation": "running",
+      "input": {
+        "status": { "type": "retry", "attempt": 1, "maxAttempts": 3, "message": "x", "nextAt": 1 },
+        "aborting": false,
+        "pendingPrompt": false
+      },
+      "expected": true
+    },
+    {
+      "name": "pending prompt locks idle chat",
+      "operation": "running",
+      "input": { "status": { "type": "idle" }, "aborting": false, "pendingPrompt": true },
+      "expected": true
+    },
+    {
+      "name": "aborting hides busy state immediately",
+      "operation": "running",
+      "input": { "status": { "type": "busy" }, "aborting": true, "pendingPrompt": true },
+      "expected": false
+    },
+    {
+      "name": "settled idle chat is not running",
+      "operation": "running",
+      "input": { "status": { "type": "idle" }, "aborting": false, "pendingPrompt": false },
+      "expected": false
+    }
+  ]
+}

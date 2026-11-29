@@ -1030,3 +1030,26 @@ pub fn agent_dialog_error(
 pub fn needs_profile_generation(instructions: &str, custom: bool) -> bool {
     custom && instructions.trim().is_empty()
 }
+
+/// Latest authoritative session run status from newest-first scan of recorded
+/// `session.status` events. Events and status payloads are opaque host JSON.
+pub fn latest_session_status(events: &[serde_json::Value]) -> serde_json::Value {
+    for wrapper in events.iter().rev() {
+        let event = wrapper.get("event").unwrap_or(&serde_json::Value::Null);
+        if event.get("type").and_then(serde_json::Value::as_str) == Some("session.status") {
+            return event
+                .get("status")
+                .cloned()
+                .unwrap_or_else(|| serde_json::json!({ "type": "idle" }));
+        }
+    }
+    serde_json::json!({ "type": "idle" })
+}
+
+/// Composer lock/working indicator rule: busy/retry or a prompt still being
+/// sent counts unless an abort is already in flight.
+pub fn is_chat_running(status: &serde_json::Value, aborting: bool, pending_prompt: bool) -> bool {
+    !aborting
+        && (status.get("type").and_then(serde_json::Value::as_str) != Some("idle")
+            || pending_prompt)
+}
