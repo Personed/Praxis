@@ -1,0 +1,648 @@
+{
+  "cases": [
+    {
+      "name": "normalize settings",
+      "operation": "normalize",
+      "input": {
+        "value": "settings"
+      },
+      "expected": "settings"
+    },
+    {
+      "name": "normalize automations",
+      "operation": "normalize",
+      "input": {
+        "value": "automations"
+      },
+      "expected": "automations"
+    },
+    {
+      "name": "normalize groups",
+      "operation": "normalize",
+      "input": {
+        "value": "groups"
+      },
+      "expected": "direct-messages"
+    },
+    {
+      "name": "normalize direct-messages",
+      "operation": "normalize",
+      "input": {
+        "value": "direct-messages"
+      },
+      "expected": "direct-messages"
+    },
+    {
+      "name": "normalize unknown",
+      "operation": "normalize",
+      "input": {
+        "value": "unknown"
+      },
+      "expected": "direct-messages"
+    },
+    {
+      "name": "normalize None",
+      "operation": "normalize",
+      "input": {
+        "value": null
+      },
+      "expected": "direct-messages"
+    },
+    {
+      "name": "visible direct active",
+      "operation": "visible",
+      "input": {
+        "destination": "direct-messages",
+        "activeSessionId": "s1",
+        "sessionId": "s1"
+      },
+      "expected": true
+    },
+    {
+      "name": "hidden direct other",
+      "operation": "visible",
+      "input": {
+        "destination": "direct-messages",
+        "activeSessionId": "s2",
+        "sessionId": "s1"
+      },
+      "expected": false
+    },
+    {
+      "name": "hidden automations active",
+      "operation": "visible",
+      "input": {
+        "destination": "automations",
+        "activeSessionId": "s1",
+        "sessionId": "s1"
+      },
+      "expected": false
+    },
+    {
+      "name": "hidden missing active",
+      "operation": "visible",
+      "input": {
+        "destination": "direct-messages",
+        "activeSessionId": null,
+        "sessionId": "s1"
+      },
+      "expected": false
+    },
+    {
+      "name": "initial navigation",
+      "operation": "initial",
+      "input": {},
+      "expected": {
+        "active": "direct-messages",
+        "settingsReturnTo": "direct-messages"
+      }
+    },
+    {
+      "name": "navigate automations to settings",
+      "operation": "navigate",
+      "input": {
+        "current": {
+          "active": "automations",
+          "settingsReturnTo": "direct-messages"
+        },
+        "destination": "settings"
+      },
+      "expected": {
+        "active": "settings",
+        "settingsReturnTo": "automations"
+      }
+    },
+    {
+      "name": "navigate settings to settings",
+      "operation": "navigate",
+      "input": {
+        "current": {
+          "active": "settings",
+          "settingsReturnTo": "automations"
+        },
+        "destination": "settings"
+      },
+      "expected": {
+        "active": "settings",
+        "settingsReturnTo": "automations"
+      }
+    },
+    {
+      "name": "navigate settings to automations",
+      "operation": "navigate",
+      "input": {
+        "current": {
+          "active": "settings",
+          "settingsReturnTo": "automations"
+        },
+        "destination": "automations"
+      },
+      "expected": {
+        "active": "automations",
+        "settingsReturnTo": "automations"
+      }
+    },
+    {
+      "name": "navigate initial direct",
+      "operation": "navigate",
+      "input": {
+        "current": {
+          "active": "direct-messages",
+          "settingsReturnTo": "direct-messages"
+        },
+        "destination": "direct-messages"
+      },
+      "expected": {
+        "active": "direct-messages",
+        "settingsReturnTo": "direct-messages"
+      }
+    },
+    {
+      "name": "close settings",
+      "operation": "close",
+      "input": {
+        "current": {
+          "active": "settings",
+          "settingsReturnTo": "automations"
+        }
+      },
+      "expected": {
+        "active": "automations",
+        "settingsReturnTo": "automations"
+      }
+    },
+    {
+      "name": "close non settings",
+      "operation": "close",
+      "input": {
+        "current": {
+          "active": "automations",
+          "settingsReturnTo": "direct-messages"
+        }
+      },
+      "expected": {
+        "active": "automations",
+        "settingsReturnTo": "direct-messages"
+      }
+    },
+    {
+      "name": "restore settings open",
+      "operation": "restore",
+      "input": {
+        "current": {
+          "active": "settings",
+          "settingsReturnTo": "automations"
+        },
+        "restored": {
+          "settingsOpen": true,
+          "activeSessionId": "s1"
+        }
+      },
+      "expected": {
+        "active": "settings",
+        "settingsReturnTo": "direct-messages"
+      }
+    },
+    {
+      "name": "restore settings closed",
+      "operation": "restore",
+      "input": {
+        "current": {
+          "active": "settings",
+          "settingsReturnTo": "automations"
+        },
+        "restored": {
+          "settingsOpen": false,
+          "activeSessionId": "s1"
+        }
+      },
+      "expected": {
+        "active": "direct-messages",
+        "settingsReturnTo": "automations"
+      }
+    },
+    {
+      "name": "order ranked and missing stable",
+      "operation": "orderSessions",
+      "input": {
+        "sessions": [
+          {
+            "id": "a",
+            "label": "A"
+          },
+          {
+            "id": "b",
+            "label": "B"
+          },
+          {
+            "id": "c",
+            "label": "C"
+          },
+          {
+            "id": "d",
+            "label": "D"
+          }
+        ],
+        "order": ["c", "a"]
+      },
+      "expected": [
+        {
+          "id": "b",
+          "label": "B"
+        },
+        {
+          "id": "d",
+          "label": "D"
+        },
+        {
+          "id": "c",
+          "label": "C"
+        },
+        {
+          "id": "a",
+          "label": "A"
+        }
+      ]
+    },
+    {
+      "name": "order empty rank stable",
+      "operation": "orderSessions",
+      "input": {
+        "sessions": [
+          {
+            "id": "a",
+            "label": "A"
+          },
+          {
+            "id": "b",
+            "label": "B"
+          },
+          {
+            "id": "c",
+            "label": "C"
+          },
+          {
+            "id": "d",
+            "label": "D"
+          }
+        ],
+        "order": []
+      },
+      "expected": [
+        {
+          "id": "a",
+          "label": "A"
+        },
+        {
+          "id": "b",
+          "label": "B"
+        },
+        {
+          "id": "c",
+          "label": "C"
+        },
+        {
+          "id": "d",
+          "label": "D"
+        }
+      ]
+    },
+    {
+      "name": "order duplicate last rank wins",
+      "operation": "orderSessions",
+      "input": {
+        "sessions": [
+          {
+            "id": "a",
+            "label": "A"
+          },
+          {
+            "id": "b",
+            "label": "B"
+          },
+          {
+            "id": "c",
+            "label": "C"
+          },
+          {
+            "id": "d",
+            "label": "D"
+          }
+        ],
+        "order": ["c", "a", "c"]
+      },
+      "expected": [
+        {
+          "id": "b",
+          "label": "B"
+        },
+        {
+          "id": "d",
+          "label": "D"
+        },
+        {
+          "id": "a",
+          "label": "A"
+        },
+        {
+          "id": "c",
+          "label": "C"
+        }
+      ]
+    },
+    {
+      "name": "move middle before middle",
+      "operation": "moveBefore",
+      "input": {
+        "ids": ["a", "b", "c", "d"],
+        "source": "b",
+        "before": "d"
+      },
+      "expected": ["a", "c", "b", "d"]
+    },
+    {
+      "name": "move middle to end",
+      "operation": "moveBefore",
+      "input": {
+        "ids": ["a", "b", "c", "d"],
+        "source": "b",
+        "before": null
+      },
+      "expected": ["a", "c", "d", "b"]
+    },
+    {
+      "name": "move missing source",
+      "operation": "moveBefore",
+      "input": {
+        "ids": ["a", "b", "c", "d"],
+        "source": "x",
+        "before": "c"
+      },
+      "expected": ["a", "b", "c", "d"]
+    },
+    {
+      "name": "move same source before",
+      "operation": "moveBefore",
+      "input": {
+        "ids": ["a", "b", "c", "d"],
+        "source": "b",
+        "before": "b"
+      },
+      "expected": ["a", "b", "c", "d"]
+    },
+    {
+      "name": "move missing before falls to end",
+      "operation": "moveBefore",
+      "input": {
+        "ids": ["a", "b", "c", "d"],
+        "source": "c",
+        "before": "x"
+      },
+      "expected": ["a", "b", "d", "c"]
+    },
+    {
+      "name": "clamp 1 in 10",
+      "operation": "clamp",
+      "input": {
+        "line": 1,
+        "lineCount": 10
+      },
+      "expected": 1
+    },
+    {
+      "name": "clamp 4.9 in 10",
+      "operation": "clamp",
+      "input": {
+        "line": 4.9,
+        "lineCount": 10
+      },
+      "expected": 4
+    },
+    {
+      "name": "clamp 0 in 10",
+      "operation": "clamp",
+      "input": {
+        "line": 0,
+        "lineCount": 10
+      },
+      "expected": 1
+    },
+    {
+      "name": "clamp -2 in 10",
+      "operation": "clamp",
+      "input": {
+        "line": -2,
+        "lineCount": 10
+      },
+      "expected": 1
+    },
+    {
+      "name": "clamp 99 in 10",
+      "operation": "clamp",
+      "input": {
+        "line": 99,
+        "lineCount": 10
+      },
+      "expected": 10
+    },
+    {
+      "name": "clamp 3 in 0",
+      "operation": "clamp",
+      "input": {
+        "line": 3,
+        "lineCount": 0
+      },
+      "expected": 1
+    },
+    {
+      "name": "clamp 3 in 2.8",
+      "operation": "clamp",
+      "input": {
+        "line": 3,
+        "lineCount": 2.8
+      },
+      "expected": 2
+    },
+    {
+      "name": "question clarify en",
+      "operation": "questionDisplay",
+      "input": {
+        "question": {
+          "id": "intent-clarification",
+          "header": "What requirement or target should guide this task?",
+          "detail": "Type a brief answer, choose the conservative default, or cancel this turn."
+        },
+        "locale": "en"
+      },
+      "expected": {
+        "header": "What requirement or target should guide this task?",
+        "detail": "Type a brief answer, choose the conservative default, or cancel this turn."
+      }
+    },
+    {
+      "name": "question clarify pt",
+      "operation": "questionDisplay",
+      "input": {
+        "question": {
+          "id": "intent-clarification",
+          "header": "What requirement or target should guide this task?",
+          "detail": "Type a brief answer, choose the conservative default, or cancel this turn."
+        },
+        "locale": "pt-BR"
+      },
+      "expected": {
+        "header": "Qual requisito ou objetivo deve guiar esta tarefa?",
+        "detail": "Digite uma resposta curta, escolha o padrão conservador ou cancele este turno."
+      }
+    },
+    {
+      "name": "question confirm pt",
+      "operation": "questionDisplay",
+      "input": {
+        "question": {
+          "id": "intent-confirmation",
+          "header": "Confirm consequential action",
+          "detail": "This request may have consequential effects. Confirm before the agent proceeds."
+        },
+        "locale": "pt"
+      },
+      "expected": {
+        "header": "Confirmar ação com consequências",
+        "detail": "Este pedido pode ter efeitos importantes. Confirme antes de o agente continuar."
+      }
+    },
+    {
+      "name": "question stale header passthrough",
+      "operation": "questionDisplay",
+      "input": {
+        "question": {
+          "id": "intent-clarification",
+          "header": "Changed main copy",
+          "detail": "Type a brief answer, choose the conservative default, or cancel this turn."
+        },
+        "locale": "pt"
+      },
+      "expected": {
+        "header": "Changed main copy",
+        "detail": "Type a brief answer, choose the conservative default, or cancel this turn."
+      }
+    },
+    {
+      "name": "question stale detail passthrough detail",
+      "operation": "questionDisplay",
+      "input": {
+        "question": {
+          "id": "intent-clarification",
+          "header": "What requirement or target should guide this task?",
+          "detail": "Changed detail"
+        },
+        "locale": "pt"
+      },
+      "expected": {
+        "header": "Qual requisito ou objetivo deve guiar esta tarefa?",
+        "detail": "Changed detail"
+      }
+    },
+    {
+      "name": "question missing detail null",
+      "operation": "questionDisplay",
+      "input": {
+        "question": {
+          "id": "intent-clarification",
+          "header": "What requirement or target should guide this task?"
+        },
+        "locale": "pt"
+      },
+      "expected": {
+        "header": "Qual requisito ou objetivo deve guiar esta tarefa?",
+        "detail": null
+      }
+    },
+    {
+      "name": "question agent passthrough",
+      "operation": "questionDisplay",
+      "input": {
+        "question": {
+          "id": "ask_user",
+          "header": "Model question",
+          "detail": "Model detail"
+        },
+        "locale": "pt"
+      },
+      "expected": {
+        "header": "Model question",
+        "detail": "Model detail"
+      }
+    },
+    {
+      "name": "question option Use a conservative default",
+      "operation": "questionOption",
+      "input": {
+        "question": {
+          "id": "intent-clarification",
+          "header": "What requirement or target should guide this task?",
+          "detail": "Type a brief answer, choose the conservative default, or cancel this turn."
+        },
+        "label": "Use a conservative default",
+        "locale": "pt"
+      },
+      "expected": "Usar um padrão conservador"
+    },
+    {
+      "name": "question option Cancel this turn",
+      "operation": "questionOption",
+      "input": {
+        "question": {
+          "id": "intent-clarification",
+          "header": "What requirement or target should guide this task?",
+          "detail": "Type a brief answer, choose the conservative default, or cancel this turn."
+        },
+        "label": "Cancel this turn",
+        "locale": "pt"
+      },
+      "expected": "Cancelar este turno"
+    },
+    {
+      "name": "question option Other label",
+      "operation": "questionOption",
+      "input": {
+        "question": {
+          "id": "intent-clarification",
+          "header": "What requirement or target should guide this task?",
+          "detail": "Type a brief answer, choose the conservative default, or cancel this turn."
+        },
+        "label": "Other label",
+        "locale": "pt"
+      },
+      "expected": "Other label"
+    },
+    {
+      "name": "question option confirm cancel pt",
+      "operation": "questionOption",
+      "input": {
+        "question": {
+          "id": "intent-confirmation",
+          "header": "Confirm consequential action",
+          "detail": "This request may have consequential effects. Confirm before the agent proceeds."
+        },
+        "label": "Cancel",
+        "locale": "pt"
+      },
+      "expected": "Cancelar"
+    },
+    {
+      "name": "question option unknown prompt passthrough",
+      "operation": "questionOption",
+      "input": {
+        "question": {
+          "id": "ask_user",
+          "header": "Model question",
+          "detail": "Model detail"
+        },
+        "label": "Proceed",
+        "locale": "pt"
+      },
+      "expected": "Proceed"
+    }
+  ]
+}

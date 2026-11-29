@@ -191,6 +191,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `modus-ui-kit` leaf expansion: `WorkingText`, `ComposerRunningSweep`, `RevealOnMount`, and `VortexMark` now have Dioxus SSR counterparts preserving mode/data attributes, static versus live reveal semantics, composer running chrome, generated dot-grid geometry, and reduced-motion CSS contracts. Motion playback, Base UI coordination, and feature integration remain host/plugin concerns.
 
+- `components/shell/navigation-state.ts`, `components/sidebar-session-order.ts`, `components/code/lineFlash.ts`, and `components/question/questionPromptText.ts`: primary navigation normalization/settings restoration, session ordering and drag-move projection, editor line clamping, and localized app-authored question prompt copy with stale-main-copy passthrough. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/shell-state.cases.json` alongside the TypeScript renderer; localStorage persistence, editor timers, Base UI interaction, and React locale subscriptions remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
