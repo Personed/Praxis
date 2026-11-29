@@ -2,7 +2,22 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("motion/react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("motion/react")>();
+  return { ...actual, useReducedMotion: () => true };
+});
+// Happy DOM's WAAPI differs from browsers; Motion falls back to its JS animator.
+const nativeAnimation = vi.hoisted(() => {
+  const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, "animate");
+  Reflect.deleteProperty(Element.prototype, "animate");
+  return descriptor;
+});
+afterAll(() => {
+  if (nativeAnimation) Object.defineProperty(Element.prototype, "animate", nativeAnimation);
+});
+
 import type { ContextItem, ModelInfo, SkillSelection } from "../../../../shared/contracts";
 import { ImageViewerProvider } from "../../components/ui/ImageViewer";
 import { type ComposerDraft, createEmptyComposerDraft } from "./Composer";
@@ -247,6 +262,18 @@ describe("Composer draft admission", () => {
 
     resolveAdmission();
     await waitFor(() => expect(screen.getByTestId("draft-state").textContent).toBe(""));
+  });
+});
+
+describe("Home composer suggestions", () => {
+  it("fills the controlled draft from a suggestion chip", async () => {
+    const user = userEvent.setup();
+    render(<Harness defaultModelId="openai/gpt-5" onSend={vi.fn()} />);
+
+    await user.click(screen.getByRole("button", { name: "Plan a new feature" }));
+
+    expect(screen.getByRole("textbox").textContent).toContain("Plan a new feature");
+    expect(screen.queryByRole("button", { name: "Fix a bug" })).toBeNull();
   });
 });
 

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import AISuggestions, { type AISuggestion } from "../../components/ui/ai-suggestions";
 import { modelThinkingOptions, selectedThinkingOption } from "../../lib/modelThinking";
 import { useShellText } from "../../lib/shellText";
 import { Composer, type ComposerProps } from "./Composer";
@@ -29,6 +30,9 @@ export function HomeComposer({
   onHeroModelChange,
   onSubmit,
   models,
+  contextItems,
+  draft,
+  onDraftChange,
   ...rest
 }: HomeComposerProps) {
   const t = useShellText();
@@ -41,28 +45,57 @@ export function HomeComposer({
       ? options.find((option) => option.value === effort.value)
       : undefined;
   const current = model && (selected ?? selectedThinkingOption(model));
+  const suggestions: AISuggestion[] = [
+    { id: "plan-feature", label: t("shell.homeSuggestion.planFeature") },
+    { id: "fix-bug", label: t("shell.homeSuggestion.fixBug") },
+    { id: "review-project", label: t("shell.homeSuggestion.reviewProject") },
+    { id: "explain-codebase", label: t("shell.homeSuggestion.explainCodebase") },
+  ];
+  const composerEmpty =
+    draft !== undefined &&
+    draft.value.trim().length === 0 &&
+    draft.images.length === 0 &&
+    draft.selectedSkills.length === 0 &&
+    contextItems.length === 0;
+
+  function selectSuggestion(suggestion: AISuggestion): void {
+    if (!onDraftChange) return;
+    onDraftChange((current) => ({ ...current, value: suggestion.label, parts: undefined }));
+  }
 
   return (
-    <Composer
-      {...rest}
-      selectors={{
-        modelLabel:
-          model && isPickableModel(models, modelId)
-            ? heroModel
-              ? model.name
-              : t("shell.modelDefault", { name: model.name })
-            : t("shell.pickModel"),
-        onModelChange: (next) => {
-          if (next !== modelId) setEffort(undefined);
-          onHeroModelChange(next);
-        },
-        efforts: options.length > 1 ? options : [],
-        effort: current?.value,
-        onEffortChange: (value) => setEffort({ modelId, value }),
-      }}
-      model={modelId}
-      onSubmit={(...args) => (selected ? onSubmit(...args, selected.value) : onSubmit(...args))}
-      models={models}
-    />
+    <div className="flex min-w-0 flex-col gap-3">
+      {composerEmpty && onDraftChange ? (
+        <AISuggestions
+          label={t("shell.homeSuggestions")}
+          onSelect={selectSuggestion}
+          suggestions={suggestions}
+        />
+      ) : null}
+      <Composer
+        {...rest}
+        contextItems={contextItems}
+        {...(draft === undefined ? {} : { draft })}
+        {...(onDraftChange ? { onDraftChange } : {})}
+        selectors={{
+          modelLabel:
+            model && isPickableModel(models, modelId)
+              ? heroModel
+                ? model.name
+                : t("shell.modelDefault", { name: model.name })
+              : t("shell.pickModel"),
+          onModelChange: (next) => {
+            if (next !== modelId) setEffort(undefined);
+            onHeroModelChange(next);
+          },
+          efforts: options.length > 1 ? options : [],
+          effort: current?.value,
+          onEffortChange: (value) => setEffort({ modelId, value }),
+        }}
+        model={modelId}
+        onSubmit={(...args) => (selected ? onSubmit(...args, selected.value) : onSubmit(...args))}
+        models={models}
+      />
+    </div>
   );
 }

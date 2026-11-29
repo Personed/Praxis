@@ -8,8 +8,10 @@ import {
   prependAgentEventPage,
 } from "../../../../shared/agent-events";
 import type { AgentInfo, PlanRef } from "../../../../shared/contracts";
+import { RunCard } from "../../components/ui/run-card";
 import { useShellText } from "../../lib/shellText";
 import type { AgentEventHub } from "./agentEventHub";
+import { projectActivityRunCard } from "./runCardProjection";
 import { buildVisibleTimelineBlocks, Timeline } from "./Timeline";
 import { splitTimelinePresentation } from "./timelinePresentation";
 
@@ -225,6 +227,7 @@ export function ActivityTimeline({
     () => splitTimelinePresentation(buildVisibleTimelineBlocks(events)).activityBlocks,
     [events],
   );
+  const runCardProjection = useMemo(() => projectActivityRunCard(activityBlocks), [activityBlocks]);
 
   // Older page failed: retry that page. First page failed: reload from the top.
   const retry = (): void => {
@@ -284,6 +287,37 @@ export function ActivityTimeline({
             {SKELETON_WIDTHS.map((width) => (
               <span className="activity-skeleton__bar" key={width} style={{ width }} />
             ))}
+          </div>
+        ) : null}
+        {runCardProjection ? (
+          <div className="px-2 pb-2" data-testid="activity-run-card">
+            <RunCard
+              key={runCardProjection.startedAt}
+              accent="var(--color-accent)"
+              accentText="var(--color-on-accent)"
+              askColor="var(--color-dialog-warning)"
+              askSurface="var(--color-chip)"
+              background="var(--color-card)"
+              border="var(--color-hairline)"
+              color="var(--color-fg)"
+              controls={false}
+              current={runCardProjection.current}
+              danger="var(--color-danger)"
+              dangerSurface="var(--color-chip)"
+              font="var(--font-sans)"
+              iconColor="var(--color-icon-muted)"
+              idleSurface="var(--color-chip)"
+              maxRows={3}
+              muted="var(--color-fg-muted)"
+              secondary="var(--color-chip)"
+              size={1}
+              status="running"
+              steps={runCardProjection.steps}
+              success="var(--color-success)"
+              successText="var(--color-on-accent)"
+              surface="var(--color-chip)"
+              title={t("shell.activity")}
+            />
           </div>
         ) : null}
         {sessionId && activityBlocks.length > 0 ? (
