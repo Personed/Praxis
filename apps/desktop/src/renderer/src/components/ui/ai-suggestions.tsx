@@ -3,6 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useMemo } from "react";
 import { cn } from "../../lib/cn";
+import { reducedFade } from "../../lib/motion";
 
 const SPRING_DEFAULT = {
   bounce: 0.1,
@@ -58,21 +59,17 @@ const AISuggestions = ({ className, label, onSelect, suggestions }: AISuggestion
           {suggestions.map((suggestion, index) => (
             <motion.li
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={
-                shouldReduceMotion
-                  ? { opacity: 0, transition: { duration: 0 } }
-                  : { opacity: 0, scale: 0.94 }
-              }
-              initial={
-                shouldReduceMotion
-                  ? { opacity: 1, scale: 1, y: 0 }
-                  : { opacity: 0, scale: 0.94, y: 6 }
-              }
+              exit={{ opacity: 0, scale: shouldReduceMotion ? 1 : 0.94 }}
+              initial={{
+                opacity: 0,
+                scale: shouldReduceMotion ? 1 : 0.94,
+                y: shouldReduceMotion ? 0 : 6,
+              }}
               key={suggestion.id}
               layout={!shouldReduceMotion}
               transition={
                 shouldReduceMotion
-                  ? { duration: 0 }
+                  ? reducedFade
                   : {
                       ...SPRING_DEFAULT,
                       delay: (delays[index] ?? 0) * STAGGER_SECONDS,
@@ -82,7 +79,7 @@ const AISuggestions = ({ className, label, onSelect, suggestions }: AISuggestion
               <motion.button
                 className="cursor-pointer rounded-full border border-border bg-background px-3 py-1.5 text-left text-foreground text-sm transition-colors hover:border-foreground/30 hover:bg-muted"
                 onClick={() => onSelect?.(suggestion)}
-                transition={shouldReduceMotion ? { duration: 0 } : SPRING_DEFAULT}
+                transition={shouldReduceMotion ? reducedFade : SPRING_DEFAULT}
                 type="button"
                 {...(shouldReduceMotion ? {} : { whileTap: { scale: 0.97 } })}
               >
