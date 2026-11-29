@@ -1993,3 +1993,204 @@ pub fn member_avatar(member: &serde_json::Value) -> serde_json::Value {
         "seed": seed,
     })
 }
+fn finite_json_number(value: Option<&serde_json::Value>) -> Option<f64> {
+    value
+        .and_then(serde_json::Value::as_f64)
+        .filter(|number| number.is_finite())
+}
+
+/// Only a fully numeric provider-reported token block counts; anything else is absent.
+pub fn read_run_token_usage(value: &serde_json::Value) -> Option<serde_json::Value> {
+    let object = value.as_object()?;
+    const KEYS: [&str; 5] = ["input", "output", "cacheRead", "cacheWrite", "totalTokens"];
+    for key in KEYS {
+        finite_json_number(object.get(key))?;
+    }
+    Some(serde_json::json!({
+        "input": object.get("input").cloned().unwrap_or(serde_json::Value::Null),
+        "output": object.get("output").cloned().unwrap_or(serde_json::Value::Null),
+        "cacheRead": object.get("cacheRead").cloned().unwrap_or(serde_json::Value::Null),
+        "cacheWrite": object.get("cacheWrite").cloned().unwrap_or(serde_json::Value::Null),
+        "totalTokens": object.get("totalTokens").cloned().unwrap_or(serde_json::Value::Null),
+    }))
+}
+
+/// Defensively read provider-reported model identity for a settled run.
+pub fn read_run_response_model(value: &serde_json::Value) -> Option<serde_json::Value> {
+    let object = value.as_object()?;
+    let provider = object.get("provider")?.as_str()?;
+    let model = object.get("model")?.as_str()?;
+    let mut output = serde_json::json!({
+        "provider": provider,
+        "model": model,
+    });
+    if let Some(response_model) = object
+        .get("responseModel")
+        .and_then(serde_json::Value::as_str)
+        .filter(|entry| !entry.is_empty())
+    {
+        output
+            .as_object_mut()?
+            .insert("responseModel".to_string(), response_model.into());
+    }
+    Some(output)
+}
+
+/// The provider-reported total — never a locally summed component estimate.
+pub fn token_usage_total(usage: &serde_json::Value) -> Option<f64> {
+    finite_json_number(usage.get("totalTokens"))
+}
+
+/// Usage is shown only when the reported total is positive.
+pub fn has_positive_token_usage(usage: Option<&serde_json::Value>) -> bool {
+    usage
+        .and_then(token_usage_total)
+        .is_some_and(|total| total > 0.0)
+}
+
+/// The footer renders while answer copy, usage, or model metadata exists.
+pub fn has_turn_footer_content(
+    answer: Option<&str>,
+    usage: Option<&serde_json::Value>,
+    model_label: Option<&str>,
+) -> bool {
+    answer.is_some_and(|value| !value.is_empty()) || usage.is_some() || model_label.is_some()
+}
+
+/// Effective model label for a turn, preferring provider `responseModel` then requested model.
+pub fn resolve_run_model_label(
+    models: Option<&[serde_json::Value]>,
+    response_model: Option<&serde_json::Value>,
+) -> Option<String> {
+    let response_model = response_model?;
+    let reported = response_model
+        .get("responseModel")
+        .and_then(serde_json::Value::as_str)
+        .filter(|value| !value.is_empty());
+    let requested = response_model
+        .get("model")
+        .and_then(serde_json::Value::as_str)
+        .filter(|value| !value.is_empty());
+    let effective_id = reported.or(requested)?;
+    if let Some(catalog) = models.and_then(|entries| {
+        entries
+            .iter()
+            .find(|model| model.get("id").and_then(serde_json::Value::as_str) == Some(effective_id))
+    }) {
+        if let Some(name) = catalog.get("name").and_then(serde_json::Value::as_str) {
+            return Some(name.to_string());
+        }
+    }
+    let provider = response_model
+        .get("provider")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    if provider.is_empty() {
+        Some(effective_id.to_string())
+    } else {
+        Some(format!("{provider}/{effective_id}"))
+    }
+}
+
+/// Elapsed run clock in the renderer's compact `Ns` / `Nm` / `Nm Ns` form.
+pub fn format_elapsed(end: f64, start: f64) -> String {
+    let seconds = ((end - start) / 1000.0).round().max(0.0) as u64;
+    if seconds < 60 {
+        return format!("{seconds}s");
+    }
+    let minutes = seconds / 60;
+    let rest = seconds % 60;
+    if rest == 0 {
+        format!("{minutes}m")
+    } else {
+        format!("{minutes}m {rest}s")
+    }
+}
+
+/// Turn duration from prompt send time when available, otherwise run start time.
+pub fn format_run_duration(
+    started_at: f64,
+    user_message_created_at: Option<f64>,
+    completed_at: Option<f64>,
+) -> Option<serde_json::Value> {
+    let completed_at = completed_at.filter(|value| value.is_finite())?;
+    if let Some(prompt_at) = user_message_created_at.filter(|value| value.is_finite()) {
+        return Some(serde_json::json!({
+            "label": format_elapsed(completed_at, prompt_at),
+            "fromPrompt": true,
+        }));
+    }
+    Some(serde_json::json!({
+        "label": format_elapsed(completed_at, started_at),
+        "fromPrompt": false,
+    }))
+}
+
+fn cmp_positive_f64_to_rational(
+    value: f64,
+    numerator: u64,
+    denominator: u64,
+) -> std::cmp::Ordering {
+    let bits = value.to_bits();
+    let exponent_bits = ((bits >> 52) & 0x7ff) as i32;
+    let fraction = bits & ((1u64 << 52) - 1);
+    let mantissa = if exponent_bits == 0 {
+        fraction
+    } else {
+        (1u64 << 52) | fraction
+    };
+    let exponent = if exponent_bits == 0 {
+        -1074
+    } else {
+        exponent_bits - 1075
+    };
+    let mut left = (mantissa as u128) * (denominator as u128);
+    let mut right = numerator as u128;
+    if exponent >= 0 {
+        left <<= exponent as u32;
+    } else {
+        right <<= (-exponent) as u32;
+    }
+    left.cmp(&right)
+}
+
+fn javascript_to_fixed_one_decimal(scaled: f64) -> String {
+    let mut tenths = (scaled * 10.0).floor() as u64;
+    while cmp_positive_f64_to_rational(scaled, tenths + 1, 10) != std::cmp::Ordering::Less {
+        tenths += 1;
+    }
+    while tenths > 0 && cmp_positive_f64_to_rational(scaled, tenths, 10) == std::cmp::Ordering::Less
+    {
+        tenths -= 1;
+    }
+    let rounded =
+        if cmp_positive_f64_to_rational(scaled, tenths * 2 + 1, 20) == std::cmp::Ordering::Less {
+            tenths
+        } else {
+            tenths + 1
+        };
+    format!("{}.{}", rounded / 10, rounded % 10)
+}
+
+/// Compact token magnitude for timeline chrome.
+pub fn format_token_count(value: f64) -> String {
+    if !value.is_finite() || value < 0.0 {
+        return String::new();
+    }
+    if value < 1000.0 {
+        return format!("{}", value.round() as u64);
+    }
+    for (size, suffix) in [(1_000_000_000.0, "B"), (1_000_000.0, "M"), (1_000.0, "k")] {
+        if value < size {
+            continue;
+        }
+        let scaled = value / size;
+        if scaled >= 100.0 {
+            return format!("{}{}", scaled.round() as u64, suffix);
+        }
+        let text = javascript_to_fixed_one_decimal(scaled);
+        let text = text.strip_suffix(".0").unwrap_or(&text);
+        return format!("{text}{suffix}");
+    }
+    format!("{}", value.round() as u64)
+}
