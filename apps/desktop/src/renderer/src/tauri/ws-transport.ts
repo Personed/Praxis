@@ -83,8 +83,10 @@ export function createWsTransport(): ModusTransport | null {
     "update:dismiss": "modus_update_dismiss",
     "ui-language:get": "modus_ui_language_get",
     "ui-language:set": "modus_ui_language_set",
+    "appearance:get": "modus_appearance_get",
+    "appearance:set": "modus_appearance_set",
   };
-  const tauriEvents = new Set(["update:state-event", "ui-language:event"]);
+  const tauriEvents = new Set(["update:state-event", "ui-language:event", "appearance:event"]);
   const tauriEventsHooked = new Set<string>();
 
   async function tauriInvoke<T>(command: string, args: unknown[]): Promise<T> {

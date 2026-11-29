@@ -30,4 +30,23 @@ describe("createWsTransport Tauri-owned channels", () => {
 
     expect(invoke).toHaveBeenCalledWith("modus_ui_language_set", { input });
   });
+
+  it("invokes appearance:get without an input payload", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue({ glass: true });
+
+    await createWsTransport()?.invoke("appearance:get");
+
+    expect(invoke).toHaveBeenCalledWith("modus_appearance_get", undefined);
+  });
+
+  it("wraps the single appearance:set argument as the command input", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    const input = { transparency: "off" };
+    vi.mocked(invoke).mockResolvedValue({ glass: false });
+
+    await createWsTransport()?.invoke("appearance:set", input);
+
+    expect(invoke).toHaveBeenCalledWith("modus_appearance_set", { input });
+  });
 });
