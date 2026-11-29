@@ -1,0 +1,145 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "minimal prompt emits four optimistic events",
+      "input": {
+        "sessionId": "s",
+        "userMessageId": "m",
+        "message": "hello",
+        "createdAt": "2026-01-01T00:00:00.000Z"
+      },
+      "expected": [
+        {
+          "id": "optimistic:m:started",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "optimistic": true,
+          "event": { "type": "message.started", "sessionId": "s", "messageId": "m", "role": "user" }
+        },
+        {
+          "id": "optimistic:m:delta",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "optimistic": true,
+          "event": { "type": "message.delta", "sessionId": "s", "messageId": "m", "delta": "hello" }
+        },
+        {
+          "id": "optimistic:m:completed",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "optimistic": true,
+          "event": { "type": "message.completed", "sessionId": "s", "messageId": "m" }
+        },
+        {
+          "id": "optimistic:s:status",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "optimistic": true,
+          "event": { "type": "session.status", "sessionId": "s", "status": { "type": "busy" } }
+        }
+      ]
+    },
+    {
+      "name": "attachments skills context and chips are included only when non-empty",
+      "input": {
+        "sessionId": "s",
+        "userMessageId": "m",
+        "message": "look",
+        "createdAt": "fixed",
+        "attachments": [{ "type": "image", "name": "a.png", "mimeType": "image/png", "data": "x" }],
+        "skills": [{ "name": "review", "path": "/skills/review/SKILL.md" }],
+        "contextItems": [{ "type": "file", "path": "src/main.ts" }],
+        "contextChips": [{ "kind": "file", "label": "main.ts" }]
+      },
+      "expected": [
+        {
+          "id": "optimistic:m:started",
+          "createdAt": "fixed",
+          "optimistic": true,
+          "event": {
+            "type": "message.started",
+            "sessionId": "s",
+            "messageId": "m",
+            "role": "user",
+            "attachments": [
+              { "type": "image", "name": "a.png", "mimeType": "image/png", "data": "x" }
+            ],
+            "skills": [{ "name": "review", "path": "/skills/review/SKILL.md" }],
+            "contextItems": [{ "type": "file", "path": "src/main.ts" }],
+            "contextChips": [{ "kind": "file", "label": "main.ts" }]
+          }
+        },
+        {
+          "id": "optimistic:m:delta",
+          "createdAt": "fixed",
+          "optimistic": true,
+          "event": { "type": "message.delta", "sessionId": "s", "messageId": "m", "delta": "look" }
+        },
+        {
+          "id": "optimistic:m:completed",
+          "createdAt": "fixed",
+          "optimistic": true,
+          "event": { "type": "message.completed", "sessionId": "s", "messageId": "m" }
+        },
+        {
+          "id": "optimistic:s:status",
+          "createdAt": "fixed",
+          "optimistic": true,
+          "event": { "type": "session.status", "sessionId": "s", "status": { "type": "busy" } }
+        }
+      ]
+    },
+    {
+      "name": "context chips derive from context items",
+      "input": {
+        "sessionId": "s",
+        "userMessageId": "m",
+        "message": "x",
+        "createdAt": "fixed",
+        "contextItems": [
+          {
+            "type": "file",
+            "path": "apps/desktop/src/main.ts",
+            "range": { "fromLine": 2, "toLine": 4 }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "optimistic:m:started",
+          "createdAt": "fixed",
+          "optimistic": true,
+          "event": {
+            "type": "message.started",
+            "sessionId": "s",
+            "messageId": "m",
+            "role": "user",
+            "contextItems": [
+              {
+                "type": "file",
+                "path": "apps/desktop/src/main.ts",
+                "range": { "fromLine": 2, "toLine": 4 }
+              }
+            ],
+            "contextChips": [{ "kind": "file", "label": "main.ts", "detail": "L2-4" }]
+          }
+        },
+        {
+          "id": "optimistic:m:delta",
+          "createdAt": "fixed",
+          "optimistic": true,
+          "event": { "type": "message.delta", "sessionId": "s", "messageId": "m", "delta": "x" }
+        },
+        {
+          "id": "optimistic:m:completed",
+          "createdAt": "fixed",
+          "optimistic": true,
+          "event": { "type": "message.completed", "sessionId": "s", "messageId": "m" }
+        },
+        {
+          "id": "optimistic:s:status",
+          "createdAt": "fixed",
+          "optimistic": true,
+          "event": { "type": "session.status", "sessionId": "s", "status": { "type": "busy" } }
+        }
+      ]
+    }
+  ]
+}

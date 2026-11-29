@@ -4725,3 +4725,83 @@ pub fn should_auto_follow(working: bool, user_scrolled: bool) -> bool {
 pub fn should_pin_on_end(was_working: bool, working: bool, user_scrolled: bool) -> bool {
     was_working && !working && !user_scrolled
 }
+
+fn nonempty_json_array<'a>(value: Option<&'a serde_json::Value>) -> Option<&'a serde_json::Value> {
+    value.filter(|value| value.as_array().is_some_and(|items| !items.is_empty()))
+}
+
+pub fn optimistic_user_prompt_events(input: &serde_json::Value) -> Vec<serde_json::Value> {
+    let created_at = input
+        .get("createdAt")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let session_id = input
+        .get("sessionId")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    let user_message_id = input
+        .get("userMessageId")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    let context_items = nonempty_json_array(input.get("contextItems"));
+    let context_chips = nonempty_json_array(input.get("contextChips"))
+        .cloned()
+        .or_else(|| {
+            context_items.map(|items| {
+                serde_json::Value::Array(build_context_chips(
+                    items.as_array().map(Vec::as_slice).unwrap_or(&[]),
+                ))
+            })
+        });
+    let mut started = serde_json::json!({
+        "type": "message.started",
+        "sessionId": session_id,
+        "messageId": user_message_id,
+        "role": "user",
+    });
+    for key in ["attachments", "skills", "contextItems"] {
+        if let Some(value) = nonempty_json_array(input.get(key)) {
+            started = json_set(&started, key, value.clone());
+        }
+    }
+    if let Some(chips) = context_chips {
+        started = json_set(&started, "contextChips", chips);
+    }
+    let item = |id: String, event: serde_json::Value| {
+        serde_json::json!({
+            "id": id,
+            "event": event,
+            "createdAt": created_at,
+            "optimistic": true,
+        })
+    };
+    vec![
+        item(format!("optimistic:{user_message_id}:started"), started),
+        item(
+            format!("optimistic:{user_message_id}:delta"),
+            serde_json::json!({
+                "type": "message.delta",
+                "sessionId": session_id,
+                "messageId": user_message_id,
+                "delta": input.get("message").and_then(serde_json::Value::as_str).unwrap_or(""),
+            }),
+        ),
+        item(
+            format!("optimistic:{user_message_id}:completed"),
+            serde_json::json!({
+                "type": "message.completed",
+                "sessionId": session_id,
+                "messageId": user_message_id,
+            }),
+        ),
+        item(
+            format!("optimistic:{session_id}:status"),
+            serde_json::json!({
+                "type": "session.status",
+                "sessionId": session_id,
+                "status": { "type": "busy" },
+            }),
+        ),
+    ]
+}
