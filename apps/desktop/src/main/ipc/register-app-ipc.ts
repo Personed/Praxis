@@ -118,7 +118,7 @@ import {
   readGroupsMigrationNotice,
   readMigratedGroupTranscript,
 } from "../db/groups-migration-notice";
-import { addDocSource, listDocSources, searchDocs } from "../docs/docs-service";
+import { searchDocs } from "../docs/docs-service";
 import { isWorkspaceWatched, unwatchWorkspace, watchWorkspace } from "../files/files-watcher";
 import {
   abortSubagentWorktreeApply,
@@ -208,7 +208,6 @@ import {
   cwdSchema,
   diffFilePatchSchema,
   diffReviewSchema,
-  docsAddSchema,
   docsSearchSchema,
   mcpApproveSchema,
   mcpServerNameSchema,
@@ -966,22 +965,6 @@ export function registerAppIpc({
     assertTrustedSender(event);
     const parsed = parseIpcInput(contextResolveSchema, input, IPC_CHANNELS.contextResolve);
     return await resolveContext(parsed.cwd, parsed.items);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.docsList, (event, workspaceId: string) => {
-    assertTrustedSender(event);
-    return listDocSources(parseIpcInput(sessionIdSchema, workspaceId, IPC_CHANNELS.docsList));
-  });
-
-  ipcMain.handle(IPC_CHANNELS.docsAdd, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(docsAddSchema, input, IPC_CHANNELS.docsAdd);
-    return addDocSource({
-      workspaceId: parsed.workspaceId,
-      title: parsed.title,
-      ...(parsed.path !== undefined ? { path: parsed.path } : {}),
-      ...(parsed.url !== undefined ? { url: parsed.url } : {}),
-    });
   });
 
   ipcMain.handle(IPC_CHANNELS.docsSearch, (event, input) => {

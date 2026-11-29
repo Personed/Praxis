@@ -66,16 +66,6 @@ pub(crate) fn ensure_schema(connection: &rusqlite::Connection) -> PluginResult<(
   Ok(())
 }
 
-fn random_uuid() -> String {
-  use rand::RngCore;
-  let mut bytes = [0_u8; 16];
-  rand::rng().fill_bytes(&mut bytes);
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  let hex = bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
-  format!("{}-{}-{}-{}-{}", &hex[..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..])
-}
-
 pub(crate) fn upsert_workspace_in(
   connection: &rusqlite::Connection,
   root_path: &str,
@@ -95,7 +85,7 @@ pub(crate) fn upsert_workspace_in(
        on conflict(root_path) do update set
          is_git_repository = excluded.is_git_repository,
          last_opened_at = excluded.last_opened_at",
-      rusqlite::params![random_uuid(), root_path, display_name, if is_git_repository { 1 } else { 0 }, timestamp],
+      rusqlite::params![crate::plugins::uuid::random_uuid(), root_path, display_name, if is_git_repository { 1 } else { 0 }, timestamp],
     )
     .map_err(|error| PluginError::execution(format!("could not update workspace store: {error}")))?;
   Ok(())

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, extname, join, relative } from "node:path";
-import type { AddDocInput, DocHit, DocSource } from "../../shared/contracts";
+import type { DocHit, DocSource } from "../../shared/contracts";
 import { getDatabase } from "../db/database";
 
 type DocSourceRow = {
@@ -26,25 +26,6 @@ type DocChunkRow = {
 
 const DOC_GLOBS = new Set(["README.md", "README.zh-CN.md"]);
 const MAX_DOC_BYTES = 512 * 1024;
-
-function toSource(row: DocSourceRow): DocSource {
-  const source: DocSource = {
-    id: row.id,
-    workspaceId: row.workspace_id,
-    title: row.title,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
-
-  if (row.path !== null) {
-    source.path = row.path;
-  }
-  if (row.url !== null) {
-    source.url = row.url;
-  }
-
-  return source;
-}
 
 function docHitFromRow(row: DocChunkRow, snippet: string, score: number): DocHit {
   const hit: DocHit = {
@@ -120,19 +101,6 @@ function splitMarkdown(content: string): Array<{ heading?: string; content: stri
   return chunks.filter((chunk) => chunk.content.length > 0);
 }
 
-export function listDocSources(workspaceId: string): DocSource[] {
-  const rows = getDatabase()
-    .prepare(
-      `select id, workspace_id, title, path, url, created_at, updated_at
-       from docs_sources
-       where workspace_id = ?
-       order by title`,
-    )
-    .all(workspaceId) as DocSourceRow[];
-
-  return rows.map(toSource);
-}
-
 export async function indexWorkspaceDocs(workspaceId: string, cwd: string): Promise<DocSource[]> {
   const files = await walkMarkdown(cwd);
   const sources: DocSource[] = [];
@@ -184,40 +152,6 @@ export async function indexWorkspaceDocs(workspaceId: string, cwd: string): Prom
   }
 
   return sources;
-}
-
-export function addDocSource(input: AddDocInput): DocSource {
-  const now = new Date().toISOString();
-  const source: DocSource = {
-    id: randomUUID(),
-    workspaceId: input.workspaceId,
-    title: input.title,
-    createdAt: now,
-    updatedAt: now,
-  };
-  if (input.path !== undefined) {
-    source.path = input.path;
-  }
-  if (input.url !== undefined) {
-    source.url = input.url;
-  }
-
-  getDatabase()
-    .prepare(
-      `insert into docs_sources (id, workspace_id, title, path, url, created_at, updated_at)
-       values (?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(
-      source.id,
-      source.workspaceId,
-      source.title,
-      source.path ?? null,
-      source.url ?? null,
-      now,
-      now,
-    );
-
-  return source;
 }
 
 export function searchDocs(workspaceId: string, query: string): DocHit[] {

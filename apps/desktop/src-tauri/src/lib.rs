@@ -1,6 +1,10 @@
 mod plugins;
 
 use modus_plugin_core::PluginHost;
+use plugins::docs_sources::{
+  CAPABILITY_ADD as DOCS_SOURCES_CAPABILITY_ADD, CAPABILITY_LIST as DOCS_SOURCES_CAPABILITY_LIST,
+  DOCS_SOURCES_PLUGIN_ID, DocsSourcesPlugin,
+};
 use plugins::browser_recents::{
   BROWSER_RECENTS_PLUGIN_ID, BrowserRecentsPlugin,
   CAPABILITY_DELETE as BROWSER_RECENTS_CAPABILITY_DELETE,
@@ -343,6 +347,15 @@ async fn modus_workspace_rename(host: tauri::State<'_, PluginHost>, input: serde
 #[tauri::command]
 async fn modus_workspace_reveal(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), WORKSPACE_CAPABILITY_REVEAL, input).await
+}
+
+#[tauri::command]
+async fn modus_docs_sources_list(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), DOCS_SOURCES_CAPABILITY_LIST, input).await
+}
+#[tauri::command]
+async fn modus_docs_sources_add(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), DOCS_SOURCES_CAPABILITY_ADD, input).await
 }
 
 #[tauri::command]
@@ -718,6 +731,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(McpConfigPlugin)).await?;
         plugin_host.load_plugin(Arc::new(WorkspacesPlugin)).await?;
         plugin_host.load_plugin(Arc::new(BrowserRecentsPlugin)).await?;
+        plugin_host.load_plugin(Arc::new(DocsSourcesPlugin)).await?;
         plugin_host.load_plugin(Arc::new(PermissionsPlugin)).await?;
         plugin_host
           .load_plugin(Arc::new(ShellInfoPlugin::new(app.handle().clone())))
@@ -740,6 +754,7 @@ pub fn run() {
         plugin_host.enable_plugin(MCP_CONFIG_PLUGIN_ID).await?;
         plugin_host.enable_plugin(WORKSPACES_PLUGIN_ID).await?;
         plugin_host.enable_plugin(BROWSER_RECENTS_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(DOCS_SOURCES_PLUGIN_ID).await?;
         plugin_host.enable_plugin(PERMISSIONS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SHELL_INFO_PLUGIN_ID).await
       })
@@ -866,6 +881,8 @@ pub fn run() {
       modus_workspace_pin,
       modus_workspace_rename,
       modus_workspace_reveal,
+      modus_docs_sources_list,
+      modus_docs_sources_add,
       modus_browser_recents_list,
       modus_browser_recents_delete,
       modus_permission_get_mode,
