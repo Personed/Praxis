@@ -61,6 +61,20 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_security_state", undefined);
   });
 
+  it("invokes window controls without input payloads", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue(null);
+
+    await createWsTransport()?.invoke("window:minimize");
+    expect(invoke).toHaveBeenCalledWith("modus_window_minimize", undefined);
+
+    await createWsTransport()?.invoke("window:toggle-maximize");
+    expect(invoke).toHaveBeenCalledWith("modus_window_toggle_maximize", undefined);
+
+    await createWsTransport()?.invoke("window:state");
+    expect(invoke).toHaveBeenCalledWith("modus_window_state", undefined);
+  });
+
   it("invokes update:take-restored-ui-state without an input payload", async () => {
     window.__MODUS_RPC__ = { port: 1, token: "token" };
     vi.mocked(invoke).mockResolvedValue(null);
