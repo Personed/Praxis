@@ -3983,3 +3983,39 @@ pub fn format_usage_percent(value: Option<f64>) -> String {
         _ => "—".to_string(),
     }
 }
+
+pub fn language_for_path(path: Option<&str>) -> Option<&'static str> {
+    let ext = path?.rsplit('.').next()?.to_ascii_lowercase();
+    match ext.as_str() {
+        "ts" | "mts" | "cts" => Some("typescript"),
+        "tsx" => Some("tsx"),
+        "js" | "mjs" | "cjs" => Some("javascript"),
+        "jsx" => Some("jsx"),
+        "json" => Some("json"),
+        "jsonc" => Some("jsonc"),
+        "html" | "htm" => Some("html"),
+        "vue" => Some("vue"),
+        "svelte" => Some("svelte"),
+        "css" => Some("css"),
+        "scss" => Some("scss"),
+        "less" => Some("less"),
+        "md" | "mdx" => Some("markdown"),
+        "py" => Some("python"),
+        "rs" => Some("rust"),
+        "go" => Some("go"),
+        "java" => Some("java"),
+        "kt" => Some("kotlin"),
+        "c" | "h" => Some("c"),
+        "cpp" | "hpp" => Some("cpp"),
+        "cs" => Some("csharp"),
+        "rb" => Some("ruby"),
+        "php" => Some("php"),
+        "sh" | "bash" | "zsh" => Some("shellscript"),
+        "yml" | "yaml" => Some("yaml"),
+        "toml" => Some("toml"),
+        "sql" => Some("sql"),
+        "xml" => Some("xml"),
+        "swift" => Some("swift"),
+        _ => None,
+    }
+}
