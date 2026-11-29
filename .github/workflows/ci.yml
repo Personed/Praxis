@@ -29,9 +29,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install Electron runtime for desktop tests
-        run: npm exec -- install-electron
-
       - name: Biome + typecheck
         # `npm run check` = `biome check .` then workspace typecheck
         run: npm run check
@@ -100,9 +97,6 @@ jobs:
           apps/desktop/src/renderer/src/features/plan/PlanAcceptanceCriteria.test.tsx
           apps/desktop/src/renderer/src/features/plan/PlanAcceptanceCriteria.tsx
           apps/desktop/src/shared/contracts-parts/contracts-part-06.ts
-
-      - name: Install Electron runtime for desktop tests
-        run: npm exec -- install-electron
 
       - name: Run A17 runtime and evidence regressions
         run: >
@@ -248,9 +242,6 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
-
-      - name: Install Electron runtime for desktop tests
-        run: npm exec -- install-electron
 
       - name: Pi SDK extension containment sentinel
         run: npx vitest run --root . --no-file-parallelism --maxWorkers=1 --testTimeout=20000 apps/desktop/src/main/agent/pi-sdk-extension-containment.test.ts
