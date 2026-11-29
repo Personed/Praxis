@@ -85,7 +85,7 @@ import {
   toggleBrowserDevtools,
 } from "../browser/browser-service";
 import { getComposioService } from "../composio/composio-service-instance";
-import { resolveContext, searchContext } from "../context/context-service";
+import { resolveContext } from "../context/context-service";
 import { isWorkspaceWatched, unwatchWorkspace, watchWorkspace } from "../files/files-watcher";
 import {
   abortSubagentWorktreeApply,
@@ -159,7 +159,6 @@ import {
   browserWorkspaceSchema,
   configureProviderSchema,
   contextResolveSchema,
-  contextSearchSchema,
   cwdSchema,
   mcpApproveSchema,
   mcpServerNameSchema,
@@ -757,17 +756,6 @@ export function registerAppIpc({
         parsed.skipped,
       ) ?? null
     );
-  });
-
-  ipcMain.handle(IPC_CHANNELS.contextSearch, async (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(contextSearchSchema, input, IPC_CHANNELS.contextSearch);
-    return await searchContext({
-      workspaceId: parsed.workspaceId,
-      cwd: parsed.cwd,
-      query: parsed.query,
-      ...(parsed.kind !== undefined ? { kind: parsed.kind } : {}),
-    });
   });
 
   ipcMain.handle(IPC_CHANNELS.contextResolve, async (event, input) => {

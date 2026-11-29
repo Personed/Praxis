@@ -18,6 +18,9 @@ use plugins::agents::{
   AGENTS_PLUGIN_ID, AgentsPlugin, CAPABILITY_ARCHIVE as AGENTS_CAPABILITY_ARCHIVE,
   CAPABILITY_LIST as AGENTS_CAPABILITY_LIST, CAPABILITY_OPEN_CHAT as AGENTS_CAPABILITY_OPEN_CHAT,
 };
+use plugins::context_search::{
+  CAPABILITY_SEARCH as CONTEXT_CAPABILITY_SEARCH, CONTEXT_SEARCH_PLUGIN_ID, ContextSearchPlugin,
+};
 use plugins::docs_sources::{
   CAPABILITY_ADD as DOCS_SOURCES_CAPABILITY_ADD, CAPABILITY_LIST as DOCS_SOURCES_CAPABILITY_LIST,
   CAPABILITY_SEARCH as DOCS_SOURCES_CAPABILITY_SEARCH, DOCS_SOURCES_PLUGIN_ID, DocsSourcesPlugin,
@@ -405,6 +408,11 @@ async fn modus_git_diff_review(
     return Ok(serde_json::json!({"state":"superseded"}));
   }
   result
+}
+
+#[tauri::command]
+async fn modus_context_search(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), CONTEXT_CAPABILITY_SEARCH, input).await
 }
 
 #[tauri::command]
@@ -935,6 +943,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(ModelConfigPlugin)).await?;
         plugin_host.load_plugin(Arc::new(WorkspacesPlugin)).await?;
         plugin_host.load_plugin(Arc::new(BrowserRecentsPlugin)).await?;
+        plugin_host.load_plugin(Arc::new(ContextSearchPlugin)).await?;
         plugin_host.load_plugin(Arc::new(DocsSourcesPlugin)).await?;
         plugin_host.load_plugin(Arc::new(GroupsMigrationPlugin)).await?;
         plugin_host.load_plugin(Arc::new(CheckpointsPlugin)).await?;
@@ -966,6 +975,7 @@ pub fn run() {
         plugin_host.enable_plugin(MODEL_CONFIG_PLUGIN_ID).await?;
         plugin_host.enable_plugin(WORKSPACES_PLUGIN_ID).await?;
         plugin_host.enable_plugin(BROWSER_RECENTS_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(CONTEXT_SEARCH_PLUGIN_ID).await?;
         plugin_host.enable_plugin(DOCS_SOURCES_PLUGIN_ID).await?;
         plugin_host.enable_plugin(GROUPS_MIGRATION_PLUGIN_ID).await?;
         plugin_host.enable_plugin(CHECKPOINTS_PLUGIN_ID).await?;
@@ -1099,6 +1109,7 @@ pub fn run() {
       modus_files_list,
       modus_files_read,
       modus_files_write,
+      modus_context_search,
       modus_model_custom_provider_config,
       modus_workspace_open,
       modus_workspace_list,

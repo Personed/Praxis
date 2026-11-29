@@ -161,6 +161,7 @@ export function createWsTransport(): ModusTransport | null {
     "docs:list": "modus_docs_sources_list",
     "docs:add": "modus_docs_sources_add",
     "docs:search": "modus_docs_sources_search",
+    "context:search": "modus_context_search",
     "automation:list": "modus_automations_list",
     "automation:get": "modus_automations_get",
     "automation:history": "modus_automations_history",

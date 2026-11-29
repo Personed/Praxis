@@ -56,7 +56,7 @@ fn add_column_if_missing(
   Ok(())
 }
 
-fn ensure_schema(connection: &rusqlite::Connection) -> PluginResult<()> {
+pub(crate) fn ensure_schema(connection: &rusqlite::Connection) -> PluginResult<()> {
   crate::plugins::workspaces::ensure_schema(connection)?;
   connection
     .execute_batch(

@@ -5,6 +5,7 @@ pub mod appearance;
 pub mod automations;
 pub mod browser_recents;
 pub mod checkpoints;
+pub mod context_search;
 pub mod reviews;
 pub mod docs_sources;
 pub mod groups_migration;
