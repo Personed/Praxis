@@ -1,0 +1,59 @@
+# Rust UI Migration Plan — Renderer and UI Plugins
+
+Date: 2026-11-29
+Scope: the React renderer (`apps/desktop/src/renderer`) and its migration path into Rust-native UI contribution plugins. This is the renderer-side complement to `docs/tauri-migration.md`; service plugins, IPC, capabilities, `src-tauri`, `src/main`, and `src/sidecar` remain owned by the backend migration track.
+
+## Current renderer inventory
+
+The renderer has about 445 TypeScript/TSX files. Its largest migration domains are:
+
+| Domain | Approx. files | Migration notes |
+| --- | ---: | --- |
+| `features/agent` | 95 | Conversation timeline, run state, activity, permissions, subagents; the highest-value UI plugin slice. |
+| `components` | 73 | Shared design-system primitives; port after feature contracts are stable. |
+| `features/settings` | 57 | Large but mostly forms/state; good independent vertical slice after shell services. |
+| `lib` | 48 | Shared formatting, motion, theme, model and UI utilities; move pure logic first. |
+| `features/composer` | 33 | Prompt input, mentions, slash commands, queue and model selectors; depends on design-system primitives. |
+| smaller feature slices | 139 | Plan, preview, agents, groups, files, diff, process, update, browser, inspector, git, automations, projects, terminal. |
+
+## Division of migration work
+
+Two parallel tracks avoid overlapping edits:
+
+- **Backend/Rust track** (session `devin-0fa543b137a2430a87b469b157d3694d`): `apps/desktop/src-tauri/**`, `apps/desktop/src/main/**`, `apps/desktop/src/sidecar/**`, IPC/capability contracts, and production service plugins.
+- **Renderer/UI track** (this session): `apps/desktop/src/renderer/**` except `renderer/src/tauri/ws-transport*` while PR #374 is open, shared UI primitives, the React→Dioxus inventory, and this plan.
+
+`docs/tauri-migration.md` is temporarily backend-owned while PR #374 is open; renderer-specific detail lives here to avoid conflicting edits.
+
+## Migration order for the renderer
+
+1. **Stabilize component contracts in React.** New UI pieces should be self-contained, controlled by props, free of Electron imports, and localizable. This keeps them mechanically portable.
+2. **Extract pure UI logic.** Move formatting, state reduction, timeline projection, keyboard/menus, and model-selection logic into renderer-local pure modules that can be ported or reused without depending on React runtime details.
+3. **Define UI contribution plugin boundaries.** Each feature plugin owns its manifest, capability requirements, commands/events it consumes, and the UI regions it contributes to. Candidate first plugins:
+   - `ui.run-card`: run/activity status visualization and controls.
+   - `ui.prompt-suggestions`: prompt/follow-up suggestion chips.
+   - `ui.activity-timeline`: execution history projection.
+   - `ui.composer`: prompt input and mention/slash-menu contributions.
+4. **Port leaf primitives to Dioxus first.** Start with stateless/low-state components (`CopyButton`, `ToolbarButton`, `Tooltip`, `Panel`, `Surface`, `SelectControl`) and design tokens. Keep visual output byte-equivalent screenshots where practical.
+5. **Port vertical feature slices.** Use `ui.run-card` + activity projection as the first end-to-end feature because it exercises events, timers, permissions, cancellation, reduced motion, localization, and theme tokens without depending on the full composer.
+6. **Port composer and settings later.** They are large, state-heavy, and depend on many primitives; porting them early would block the migration on the hardest surfaces.
+7. **Remove the React renderer only after parity.** The React app remains the compatibility implementation until Dioxus plugins pass contract, accessibility, localization, theme, screenshot, and performance checks.
+
+## Added UI primitives
+
+Two external React components were added under `apps/desktop/src/renderer/src/components/ui/`:
+
+- `run-card.tsx`: self-contained animated run card. It is intentionally renderer-only and controlled through props, so a future Rust `run` plugin can drive it through explicit status/step/elapsed/permission state. It is mounted read-only in the Activity panel while concrete work items are running; pause/resume controls stay hidden until those actions exist as stable backend contracts.
+- `ai-suggestions.tsx`: animated prompt suggestion chips, adapted to the existing `motion/react` package and local `cn` helper. It is mounted in the home composer empty state and inserts the selected prompt into the controlled draft.
+
+No `framer-motion` dependency was added; the repository already standardizes on `motion/react`.
+
+## Acceptance checks for each migrated UI plugin
+
+- No Electron or Node runtime import in renderer/plugin UI code.
+- Same visible strings and locale coverage (`en`, `pt`, `zh`) unless a user-approved copy change exists.
+- Same keyboard, focus, reduced-motion, and screen-reader behavior.
+- Theme tokens only; no hard-coded light-only colors in integrated surfaces.
+- Contract tests for every command/event consumed from Rust capabilities.
+- Screenshot or DOM-level regression coverage for the React implementation before replacement.
+- Cancellation is wired end-to-end; no visual control may be rendered without a working backend action.
