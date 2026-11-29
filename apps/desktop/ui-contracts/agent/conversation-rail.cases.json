@@ -1,0 +1,187 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "preview strips markdown and truncates",
+      "operation": "preview",
+      "input": {
+        "content": "# Title\n\nSee [docs](https://x.test) **now** please. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "maxLength": 80
+      },
+      "expected": "Title See docs now please. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx..."
+    },
+    {
+      "name": "preview max three uses exact prefix",
+      "operation": "preview",
+      "input": {
+        "content": "abcdef",
+        "maxLength": 3
+      },
+      "expected": "abc"
+    },
+    {
+      "name": "preview keeps unicode text",
+      "operation": "preview",
+      "input": {
+        "content": "olá `mundo`",
+        "maxLength": 80
+      },
+      "expected": "olá mundo"
+    },
+    {
+      "name": "rail entries pair user and assistant",
+      "operation": "extract",
+      "input": {
+        "blocks": [
+          {
+            "id": "u1",
+            "type": "message",
+            "role": "user",
+            "content": "**Question**",
+            "createdAt": 1
+          },
+          {
+            "id": "a1",
+            "type": "message",
+            "role": "assistant",
+            "content": "First",
+            "createdAt": 2
+          },
+          {
+            "id": "a2",
+            "type": "message",
+            "role": "assistant",
+            "content": "Second",
+            "createdAt": 3
+          }
+        ]
+      },
+      "expected": [
+        {
+          "key": "u1",
+          "userPreview": "Question",
+          "userCreatedAt": 1,
+          "assistantPreview": "First Second",
+          "assistantCreatedAt": 3
+        }
+      ]
+    },
+    {
+      "name": "rail entries skip streaming and blank",
+      "operation": "extract",
+      "input": {
+        "blocks": [
+          {
+            "id": "u1",
+            "type": "message",
+            "role": "user",
+            "content": "Go"
+          },
+          {
+            "id": "a1",
+            "type": "message",
+            "role": "assistant",
+            "content": "partial",
+            "streaming": true
+          },
+          {
+            "id": "a2",
+            "type": "message",
+            "role": "assistant",
+            "content": "   "
+          }
+        ]
+      },
+      "expected": [
+        {
+          "key": "u1",
+          "userPreview": "Go"
+        }
+      ]
+    },
+    {
+      "name": "rail duplicate ids use render suffix",
+      "operation": "extract",
+      "input": {
+        "blocks": [
+          {
+            "id": "x",
+            "type": "message",
+            "role": "user",
+            "content": "one"
+          },
+          {
+            "id": "x",
+            "type": "message",
+            "role": "user",
+            "content": "two"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "key": "x",
+          "userPreview": "one"
+        },
+        {
+          "key": "x#2",
+          "userPreview": "two"
+        }
+      ]
+    },
+    {
+      "name": "track height is clamped pixels",
+      "operation": "track-height",
+      "input": {
+        "entryCount": 7,
+        "tickPitch": 14
+      },
+      "expected": "min(100%, 98px)"
+    },
+    {
+      "name": "hit test middle entry",
+      "operation": "hit-test",
+      "input": {
+        "clientY": 50,
+        "trackTop": 10,
+        "trackHeight": 100,
+        "entryCount": 4
+      },
+      "expected": 1
+    },
+    {
+      "name": "hit test outside track",
+      "operation": "hit-test",
+      "input": {
+        "clientY": 5,
+        "trackTop": 10,
+        "trackHeight": 100,
+        "entryCount": 4
+      },
+      "expected": null
+    },
+    {
+      "name": "preview top clamps to viewport bottom",
+      "operation": "preview-top",
+      "input": {
+        "anchorY": 190,
+        "previewHeight": 100,
+        "viewportHeight": 200,
+        "collisionPadding": 12
+      },
+      "expected": 88
+    },
+    {
+      "name": "preview left clamps to viewport edge",
+      "operation": "preview-left",
+      "input": {
+        "railRight": 900,
+        "previewWidth": 320,
+        "viewportWidth": 1000,
+        "sideOffset": 12,
+        "collisionPadding": 12
+      },
+      "expected": 668
+    }
+  ]
+}
