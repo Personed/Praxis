@@ -166,3 +166,65 @@ fn task_check_preserves_checked_and_motion_attributes() {
     assert!(unchecked.contains("data-state=\"unchecked\""));
     assert!(!unchecked.contains("task-check__mark"));
 }
+
+#[test]
+fn working_text_preserves_mode_contract() {
+    let sweep = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::WorkingText { class: "extra".to_string(), text: "Working".to_string() }
+    });
+    assert!(sweep.contains("working-text"));
+    assert!(sweep.contains("working-text--sweep"));
+    assert!(sweep.contains("data-working-text=\"sweep\""));
+    assert!(sweep.contains("extra"));
+
+    let pulse = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::WorkingText { reduced_motion: true, text: "Working".to_string() }
+    });
+    assert!(pulse.contains("working-text--pulse"));
+    assert!(pulse.contains("data-working-text=\"pulse\""));
+
+    let paused = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::WorkingText { paused: true, reduced_motion: true, text: "Working".to_string() }
+    });
+    assert!(paused.contains("data-working-text=\"static\""));
+    assert!(!paused.contains("working-text--"));
+}
+
+#[test]
+fn composer_running_sweep_matches_react_semantics() {
+    let html = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::ComposerRunningSweep {}
+    });
+    assert!(html.contains("composer-running-sweep"));
+    assert!(html.contains("aria-hidden=\"true\""));
+    assert!(html.contains("data-composer-running"));
+}
+
+#[test]
+fn reveal_on_mount_preserves_static_and_enter_modes() {
+    let entered = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::RevealOnMount { animate: true, class: "row".to_string(), "new block" }
+    });
+    assert!(entered.contains("data-reveal=\"enter\""));
+    assert!(entered.contains("row"));
+    assert!(entered.contains("new block"));
+
+    let durable = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::RevealOnMount { animate: false, "old block" }
+    });
+    assert!(durable.contains("data-reveal=\"static\""));
+}
+
+#[test]
+fn vortex_mark_preserves_generated_dot_grid_and_reduced_motion_style() {
+    let html = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::VortexMark { class: "size-4".to_string() }
+    });
+    assert!(html.contains("vortex-mark text-fg"));
+    assert!(html.contains("size-4"));
+    assert!(html.contains("0 0 56 56"));
+    assert!(html.contains("vortex-mark-breathe"));
+    assert!(html.matches("href=\"#vortex-b\"").count() == 25);
+    assert!(html.matches("class=\"vl ").count() == 25);
+    assert!(html.contains("d44"));
+}

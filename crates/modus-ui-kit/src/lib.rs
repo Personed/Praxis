@@ -386,3 +386,156 @@ pub fn TaskCheck(
         }
     }
 }
+
+/// Shared working-copy text treatment. The sweep/pulse animation itself is CSS/host
+/// motion; this primitive owns the mode attribute and class contract.
+#[component]
+pub fn WorkingText(
+    text: String,
+    class: Option<String>,
+    paused: Option<bool>,
+    reduced_motion: Option<bool>,
+) -> Element {
+    let mode = if paused.unwrap_or(false) {
+        "static"
+    } else if reduced_motion.unwrap_or(false) {
+        "pulse"
+    } else {
+        "sweep"
+    };
+    let animated_class = if mode == "static" {
+        ""
+    } else {
+        match mode {
+            "pulse" => "working-text--pulse",
+            _ => "working-text--sweep",
+        }
+    };
+    let class_name = joined_class([
+        "working-text",
+        animated_class,
+        class.as_deref().unwrap_or(""),
+    ]);
+    rsx! {
+        span { class: class_name, "data-working-text": mode, "{text}" }
+    }
+}
+
+/// Thin running indicator along the composer's top edge.
+#[component]
+pub fn ComposerRunningSweep() -> Element {
+    rsx! {
+        span {
+            aria_hidden: "true",
+            class: "composer-running-sweep",
+            "data-composer-running": "",
+        }
+    }
+}
+
+/// One-shot/static timeline reveal wrapper. Runtime enter/exit animation is host
+/// motion; the DOM contract distinguishes blocks that arrived live from durable blocks.
+#[component]
+pub fn RevealOnMount(children: Element, animate: bool, class: Option<String>) -> Element {
+    let mode = if animate { "enter" } else { "static" };
+    rsx! {
+        div { class, "data-reveal": mode, {children} }
+    }
+}
+
+fn vortex_inner_html() -> String {
+    let mut inner = String::from(
+        r#"<title>Vortex</title><defs><circle id="vortex-b" opacity="0.08" r="2.4" fill="currentColor"></circle><circle id="vortex-l" r="3.1"></circle></defs><style>
+        .vortex-mark .vl {
+          fill: currentColor;
+          opacity: 0;
+          animation: vortex-mark-k 2400ms linear infinite both;
+        }
+        @keyframes vortex-mark-k {
+          0% { opacity: 0; }
+          4% { opacity: 0.85; }
+          26% { opacity: 0.08; }
+          100% { opacity: 0; }
+        }
+        @keyframes vortex-mark-breathe {
+          0%, 100% { opacity: 0.25; }
+          50% { opacity: 0.6; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .vortex-mark .vl { animation-name: vortex-mark-breathe; animation-timing-function: ease-in-out; animation-delay: 0ms !important; }
+        }
+        .vortex-mark .d00, .vortex-mark .d11, .vortex-mark .d22 { animation-delay: 0ms; }
+        .vortex-mark .d01 { animation-delay: 150ms; }
+        .vortex-mark .d02, .vortex-mark .d21 { animation-delay: 300ms; }
+        .vortex-mark .d03 { animation-delay: 450ms; }
+        .vortex-mark .d04, .vortex-mark .d31 { animation-delay: 600ms; }
+        .vortex-mark .d10 { animation-delay: 2250ms; }
+        .vortex-mark .d12, .vortex-mark .d20 { animation-delay: 2100ms; }
+        .vortex-mark .d13, .vortex-mark .d40 { animation-delay: 1800ms; }
+        .vortex-mark .d14 { animation-delay: 750ms; }
+        .vortex-mark .d23, .vortex-mark .d42 { animation-delay: 1500ms; }
+        .vortex-mark .d24, .vortex-mark .d32 { animation-delay: 900ms; }
+        .vortex-mark .d30 { animation-delay: 1950ms; }
+        .vortex-mark .d33, .vortex-mark .d44 { animation-delay: 1200ms; }
+        .vortex-mark .d34 { animation-delay: 1050ms; }
+        .vortex-mark .d41 { animation-delay: 1650ms; }
+        .vortex-mark .d43 { animation-delay: 1350ms; }
+      </style>"#,
+    );
+    for y in [6, 17, 28, 39, 50] {
+        for x in [6, 17, 28, 39, 50] {
+            inner.push_str(&format!(
+                r##"<use href="#vortex-b" x="{x}" y="{y}"></use>"##
+            ));
+        }
+    }
+    const DOTS: [(&str, u8, u8); 25] = [
+        ("d00", 6, 6),
+        ("d01", 17, 6),
+        ("d02", 28, 6),
+        ("d03", 39, 6),
+        ("d04", 50, 6),
+        ("d10", 6, 17),
+        ("d11", 17, 17),
+        ("d12", 28, 17),
+        ("d13", 39, 17),
+        ("d14", 50, 17),
+        ("d20", 6, 28),
+        ("d21", 17, 28),
+        ("d22", 28, 28),
+        ("d23", 39, 28),
+        ("d24", 50, 28),
+        ("d30", 6, 39),
+        ("d31", 17, 39),
+        ("d32", 28, 39),
+        ("d33", 39, 39),
+        ("d34", 50, 39),
+        ("d40", 6, 50),
+        ("d41", 17, 50),
+        ("d42", 28, 50),
+        ("d43", 39, 50),
+        ("d44", 50, 50),
+    ];
+    for (delay, x, y) in DOTS {
+        inner.push_str(&format!(
+            r##"<use class="vl {delay}" href="#vortex-l" x="{x}" y="{y}"></use>"##
+        ));
+    }
+    inner
+}
+
+/// Counter-rotating dot-grid loader for subagent rows.
+#[component]
+pub fn VortexMark(class: Option<String>) -> Element {
+    let class_name = joined_class(["vortex-mark text-fg", class.as_deref().unwrap_or("")]);
+    let inner = vortex_inner_html();
+    rsx! {
+        svg {
+            "aria-hidden": "true",
+            class: class_name,
+            dangerous_inner_html: inner,
+            role: "img",
+            view_box: "0 0 56 56",
+        }
+    }
+}

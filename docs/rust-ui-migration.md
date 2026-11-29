@@ -189,6 +189,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `shared/tools.ts`: embedded builtin/terminal/app/web/browser/subagent tool UI catalogs, profile membership projection, builtin/MCP/goal/render-kind metadata resolution, MCP server-prefix presentation, and shared group-member tool names. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/tool-catalog.cases.json` alongside the TypeScript shared module; tool execution, permission classification, MCP bridging, and timeline rendering remain host/backend concerns.
 
+- `modus-ui-kit` leaf expansion: `WorkingText`, `ComposerRunningSweep`, `RevealOnMount`, and `VortexMark` now have Dioxus SSR counterparts preserving mode/data attributes, static versus live reveal semantics, composer running chrome, generated dot-grid geometry, and reduced-motion CSS contracts. Motion playback, Base UI coordination, and feature integration remain host/plugin concerns.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
