@@ -10,8 +10,9 @@ use std::sync::Arc;
 pub const AGENTS_PLUGIN_ID: &str = "@modus/agents";
 pub const CAPABILITY_LIST: &str = "agents.list";
 pub const CAPABILITY_ARCHIVE: &str = "agents.archive";
+pub const CAPABILITY_OPEN_CHAT: &str = "agents.open-chat";
 
-const CAPABILITIES: [&str; 2] = [CAPABILITY_LIST, CAPABILITY_ARCHIVE];
+const CAPABILITIES: [&str; 3] = [CAPABILITY_LIST, CAPABILITY_ARCHIVE, CAPABILITY_OPEN_CHAT];
 const AGENT_COLUMNS: &str = "id, group_id, name, role, instructions, model_id, default_workspace_id, avatar_face, avatar_color, avatar_shape, template_id, capability_ids_json, supported_task_kinds_json, created_at, updated_at, archived_at, avatar_seed";
 
 fn column_exists(connection: &rusqlite::Connection, table: &str, column: &str) -> PluginResult<bool> {
@@ -86,6 +87,8 @@ pub(crate) fn ensure_schema(connection: &rusqlite::Connection) -> PluginResult<(
        )",
     )
     .map_err(|error| PluginError::execution(format!("could not initialize agents: {error}")))?;
+  add_column_if_missing(connection, "agent_sessions", "runtime", "text not null default 'pi-sdk'")?;
+  add_column_if_missing(connection, "agent_sessions", "model", "text")?;
   add_column_if_missing(connection, "agent_sessions", "kind", "text not null default 'chat' check (kind in ('chat','group_member'))")?;
   add_column_if_missing(connection, "agent_sessions", "agent_id", "text references agents(id) on delete set null")?;
   add_column_if_missing(connection, "agent_sessions", "read_only", "integer not null default 0")?;
@@ -316,9 +319,78 @@ fn archive_agent(input: &Value) -> PluginResult<Value> {
   archive_agent_in(&connect()?, input)
 }
 
+fn open_chat_in(connection: &rusqlite::Connection, input: &Value) -> PluginResult<Value> {
+  let object = object_input(input, "agents:open-chat", &["id"])?;
+  let id = required_id(object, "agents:open-chat")?;
+  let agent = connection
+    .query_row(
+      "select name, model_id, default_workspace_id from agents where id = ?1",
+      [&id],
+      |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?, row.get::<_, Option<String>>(2)?)),
+    )
+    .optional()
+    .map_err(|error| PluginError::execution(format!("could not read agents: {error}")))?
+    .ok_or_else(|| group_error("agent-not-found", format!("Agent not found: {id}")))?;
+  let (name, model_id, default_workspace_id) = agent;
+  if let Some(session_id) = connection
+    .query_row(
+      "select id from agent_sessions
+       where agent_id = ?1 and kind = 'chat' and read_only = 0
+       order by updated_at desc, id desc limit 1",
+      [&id],
+      |row| row.get::<_, String>(0),
+    )
+    .optional()
+    .map_err(|error| PluginError::execution(format!("could not read agent chat: {error}")))?
+  {
+    return crate::plugins::agent_sessions::session_by_id_in(connection, &session_id)?
+      .ok_or_else(|| group_error("session-not-found", format!("Session not found: {session_id}")));
+  }
+
+  let project = if let Some(workspace_id) = default_workspace_id {
+    connection
+      .query_row(
+        "select id, root_path from workspaces where id = ?1",
+        [workspace_id],
+        |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+      )
+      .optional()
+      .map_err(|error| PluginError::execution(format!("could not read agent workspace: {error}")))?
+  } else {
+    None
+  };
+  let (workspace_id, root_path) = match project {
+    Some(project) => project,
+    None => {
+      let inbox = crate::plugins::workspaces::ensure_chats_workspace_in(connection)?;
+      (
+        inbox.get("id").and_then(Value::as_str).unwrap_or_default().to_string(),
+        inbox.get("rootPath").and_then(Value::as_str).unwrap_or_default().to_string(),
+      )
+    }
+  };
+  let session_id = crate::plugins::uuid::random_uuid();
+  let timestamp = sqlite_now(connection)?;
+  connection
+    .execute(
+      "insert into agent_sessions
+         (id, workspace_id, title, cwd, status, runtime, model, kind, agent_id, created_at, updated_at)
+       values (?1, ?2, ?3, ?4, 'idle', 'pi-sdk', ?5, 'chat', ?6, ?7, ?7)",
+      rusqlite::params![session_id, workspace_id, name, root_path, model_id, id, timestamp],
+    )
+    .map_err(|error| PluginError::execution(format!("could not create agent chat: {error}")))?;
+  crate::plugins::agent_sessions::session_by_id_in(connection, &session_id)?
+    .ok_or_else(|| group_error("session-not-found", format!("Session not found: {session_id}")))
+}
+
+fn open_chat(input: &Value) -> PluginResult<Value> {
+  open_chat_in(&connect()?, input)
+}
+
 enum AgentsCapabilityKind {
   List,
   Archive,
+  OpenChat,
 }
 
 struct AgentsCapability {
@@ -338,6 +410,7 @@ impl CapabilityImplementation for AgentsCapability {
           list_agents()
         }
         AgentsCapabilityKind::Archive => archive_agent(&context),
+        AgentsCapabilityKind::OpenChat => open_chat(&context),
       }
     })
   }
@@ -352,7 +425,7 @@ impl AgentsPlugin {
       name: "Modus Agents".to_string(),
       version: env!("CARGO_PKG_VERSION").to_string(),
       author: "Modus contributors".to_string(),
-      description: "Agent profile list and archive capabilities".to_string(),
+      description: "Agent profile list, archive, and chat capabilities".to_string(),
       trust_level: TrustLevel::Core,
       provides: CAPABILITIES
         .iter()
@@ -386,7 +459,8 @@ impl ModusPlugin for AgentsPlugin {
         implementation: Arc::new(AgentsCapability {
           kind: match *capability {
             CAPABILITY_LIST => AgentsCapabilityKind::List,
-            _ => AgentsCapabilityKind::Archive,
+            CAPABILITY_ARCHIVE => AgentsCapabilityKind::Archive,
+            _ => AgentsCapabilityKind::OpenChat,
           },
         }),
       })
@@ -496,8 +570,49 @@ mod tests {
     assert!(archive_agent_in(&connection, &serde_json::json!({"id":"missing"})).is_err());
   }
 
+
+  #[test]
+  fn opens_and_reuses_agent_chat_in_default_workspace() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    ensure_schema(&connection).unwrap();
+    connection
+      .execute(
+        "insert into workspaces (id, root_path, display_name, is_git_repository, last_opened_at, created_at)
+         values ('w', '/repo', 'Repo', 1, '2025-01-01T00:00:00.000Z', '2025-01-01T00:00:00.000Z')",
+        [],
+      )
+      .unwrap();
+    insert_agent(&connection, "a", "Alpha");
+    connection
+      .execute("update agents set model_id = 'model', default_workspace_id = 'w' where id = 'a'", [])
+      .unwrap();
+
+    let opened = open_chat_in(&connection, &serde_json::json!({"id":" a "})).unwrap();
+    assert_eq!(opened["workspaceId"], "w");
+    assert_eq!(opened["title"], "Alpha");
+    assert_eq!(opened["cwd"], "/repo");
+    assert_eq!(opened["status"], "idle");
+    assert_eq!(opened["runtime"], "pi-sdk");
+    assert_eq!(opened["model"], "model");
+    assert_eq!(opened["agentId"], "a");
+    assert!(opened.get("kind").is_none());
+    assert!(opened.get("readOnly").is_none());
+
+    let reopened = open_chat_in(&connection, &serde_json::json!({"id":"a"})).unwrap();
+    assert_eq!(reopened["id"], opened["id"]);
+  }
+
+  #[test]
+  fn open_chat_rejects_missing_agents_and_bad_input() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    ensure_schema(&connection).unwrap();
+    let error = open_chat_in(&connection, &serde_json::json!({"id":"missing"})).unwrap_err();
+    assert!(error.to_string().contains("[group-error:agent-not-found] Agent not found: missing"));
+    assert!(open_chat_in(&connection, &serde_json::json!({"id":"missing","extra":true})).is_err());
+  }
+
   #[test]
   fn manifest_exposes_agents_capabilities() {
-    assert_eq!(AgentsPlugin::manifest_definition().provides.len(), 2);
+    assert_eq!(AgentsPlugin::manifest_definition().provides.len(), 3);
   }
 }

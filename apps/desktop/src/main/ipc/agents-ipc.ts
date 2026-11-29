@@ -1,6 +1,5 @@
 import type {
   AgentInfo,
-  AgentSessionInfo,
   GenerateAgentProfileInput,
   GeneratedAgentProfile,
   NewGroupAgentInput,
@@ -29,8 +28,6 @@ export type AgentsIpcService = {
   updateAgent(agentId: string, input: UpdateAgentInput): unknown;
   /** Resolves once the agent's sessions are torn down (after the store commit). */
   deleteAgent(agentId: string): void | Promise<void>;
-  /** The agent's 1:1 chat, made on first open. */
-  openAgentChat(agentId: string): AgentSessionInfo;
   /** Role + instructions from the chosen model; never rejects (falls back instead). */
   generateAgentProfile(input: GenerateAgentProfileInput): Promise<GeneratedAgentProfile>;
 };
@@ -98,12 +95,6 @@ export function registerAgentsIpcHandlers(
     }
     service.updateAgent(id, definedFields(fields));
     return list();
-  });
-
-  ipc.handle(IPC_CHANNELS.agentsOpenChat, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(agentsIdSchema, input, IPC_CHANNELS.agentsOpenChat);
-    return service.openAgentChat(parsed.id);
   });
 
   // Only a custom agent needs this, so its model rule applies (a model of a

@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type {
   AgentInfo,
-  AgentSessionInfo,
   GenerateAgentProfileInput,
   GeneratedAgentProfile,
 } from "../../shared/contracts";
@@ -15,7 +14,6 @@ const AGENTS_CHANNELS = [
   "agents:create",
   "agents:update",
   "agents:delete",
-  "agents:open-chat",
   "agents:generate-profile",
 ];
 
@@ -34,17 +32,6 @@ const AGENT: AgentInfo = {
 
 type Handler = (event: TrustedSenderEvent, input?: unknown) => unknown;
 
-const CHAT: AgentSessionInfo = {
-  id: "chat-1",
-  workspaceId: "ws-1",
-  title: "Jennie",
-  cwd: "/repo",
-  status: "idle",
-  agentId: "a-1",
-  createdAt: "2026-01-01T00:00:00.000Z",
-  updatedAt: "2026-01-01T00:00:00.000Z",
-};
-
 const MODEL = "openai/gpt-5";
 
 function mockService() {
@@ -55,7 +42,6 @@ function mockService() {
     isModelAvailable: vi.fn((modelId: string) => modelId === MODEL),
     updateAgent: vi.fn((_id: string, _input: unknown): AgentInfo => AGENT),
     deleteAgent: vi.fn((_id: string): void => undefined),
-    openAgentChat: vi.fn((_id: string): AgentSessionInfo => CHAT),
     generateAgentProfile: vi.fn(
       async (_input: GenerateAgentProfileInput): Promise<GeneratedAgentProfile> => ({
         role: "Tester",
@@ -280,19 +266,6 @@ describe("agents IPC", () => {
       service.getAgent.mockReturnValue({ ...AGENT, templateId: "planner" });
       update({ modelId: null })();
       expect(service.updateAgent).toHaveBeenCalledTimes(2);
-    } finally {
-      unregister();
-    }
-  });
-
-  it("agents:open-chat returns the agent's 1:1 chat", async () => {
-    const service = mockService();
-    const handlers = await register(service);
-    const { trusted, unregister } = await trustedEvent();
-    try {
-      expect(handlers.get("agents:open-chat")?.(trusted, { id: "a-1" })).toEqual(CHAT);
-      expect(service.openAgentChat).toHaveBeenCalledWith("a-1");
-      expect(() => handlers.get("agents:open-chat")?.(trusted, { id: "" })).toThrow();
     } finally {
       unregister();
     }

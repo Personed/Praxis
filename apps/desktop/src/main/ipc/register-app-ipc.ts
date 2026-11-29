@@ -60,7 +60,6 @@ import {
   createProfile,
   getAgent,
   listAgents,
-  openAgentChat,
   requireSessionWritable,
   updateAgent,
 } from "../agents/agents-store";
@@ -950,7 +949,6 @@ export function registerAppIpc({
     isModelAvailable,
     updateAgent,
     deleteAgent: (agentId) => deleteAgentWithSessions(agentId),
-    openAgentChat,
     generateAgentProfile: (input) =>
       generateAgentProfile(
         {

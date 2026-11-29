@@ -172,6 +172,7 @@ export function createWsTransport(): ModusTransport | null {
     "review:list": "modus_reviews_list",
     "agents:list": "modus_agents_list",
     "agents:archive": "modus_agents_archive",
+    "agents:open-chat": "modus_agents_open_chat",
     "agent:list-runs": "modus_agent_runs_list",
     "agent:list": "modus_agent_sessions_list",
     "agent:list-archived": "modus_agent_sessions_list_archived",

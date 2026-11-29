@@ -179,7 +179,7 @@ const SESSION_COLUMN_NAMES: [(&str, &str); 26] = [
   ("updated_at", "null"),
 ];
 
-fn session_select_columns(connection: &rusqlite::Connection) -> PluginResult<String> {
+pub(crate) fn session_select_columns(connection: &rusqlite::Connection) -> PluginResult<String> {
   let mut columns = Vec::new();
   for (column, fallback) in SESSION_COLUMN_NAMES {
     if column_exists(connection, "agent_sessions", column)? {
@@ -189,6 +189,19 @@ fn session_select_columns(connection: &rusqlite::Connection) -> PluginResult<Str
     }
   }
   Ok(columns.join(", "))
+}
+
+
+pub(crate) fn session_by_id_in(connection: &rusqlite::Connection, session_id: &str) -> PluginResult<Option<Value>> {
+  ensure_schema(connection)?;
+  let columns = session_select_columns(connection)?;
+  let mut statement = connection
+    .prepare(&format!("select {columns} from agent_sessions where id = ?1"))
+    .map_err(|error| PluginError::execution(format!("could not read agent session: {error}")))?;
+  statement
+    .query_row([session_id], session_value)
+    .optional()
+    .map_err(|error| PluginError::execution(format!("could not read agent session: {error}")))
 }
 
 fn list_archived_in(connection: &rusqlite::Connection, workspace_id: &str) -> PluginResult<Value> {

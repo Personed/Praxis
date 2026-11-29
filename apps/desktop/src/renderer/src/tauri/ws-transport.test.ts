@@ -268,6 +268,10 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_agents_archive", {
       input: { id: "agent", archived: true },
     });
+    await createWsTransport()?.invoke("agents:open-chat", { id: "agent" });
+    expect(invoke).toHaveBeenCalledWith("modus_agents_open_chat", {
+      input: { id: "agent" },
+    });
     await createWsTransport()?.invoke("agent:list-runs", "session");
     expect(invoke).toHaveBeenCalledWith("modus_agent_runs_list", { input: "session" });
     await createWsTransport()?.invoke("agent:list", { includeSessionId: "session" });

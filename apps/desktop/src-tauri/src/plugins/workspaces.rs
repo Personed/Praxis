@@ -222,11 +222,12 @@ fn ensure_chats_in(connection: &rusqlite::Connection, user_data: &Path) -> Plugi
     .ok_or_else(|| PluginError::execution("could not read inbox workspace"))
 }
 
+pub(crate) fn ensure_chats_workspace_in(connection: &rusqlite::Connection) -> PluginResult<Value> {
+  ensure_chats_in(connection, &crate::plugins::ui_language::user_data_dir())
+}
+
 fn ensure_chats(_input: &Value) -> PluginResult<Value> {
-  ensure_chats_in(
-    &crate::plugins::sqlite::connect()?,
-    &crate::plugins::ui_language::user_data_dir(),
-  )
+  ensure_chats_workspace_in(&crate::plugins::sqlite::connect()?)
 }
 
 fn reveal_project(input: &Value) -> PluginResult<Value> {

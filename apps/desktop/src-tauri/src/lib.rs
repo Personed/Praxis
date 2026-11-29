@@ -13,7 +13,7 @@ use plugins::agent_sessions::{
 };
 use plugins::agents::{
   AGENTS_PLUGIN_ID, AgentsPlugin, CAPABILITY_ARCHIVE as AGENTS_CAPABILITY_ARCHIVE,
-  CAPABILITY_LIST as AGENTS_CAPABILITY_LIST,
+  CAPABILITY_LIST as AGENTS_CAPABILITY_LIST, CAPABILITY_OPEN_CHAT as AGENTS_CAPABILITY_OPEN_CHAT,
 };
 use plugins::docs_sources::{
   CAPABILITY_ADD as DOCS_SOURCES_CAPABILITY_ADD, CAPABILITY_LIST as DOCS_SOURCES_CAPABILITY_LIST,
@@ -494,6 +494,11 @@ async fn modus_agents_list(host: tauri::State<'_, PluginHost>, input: Option<ser
 #[tauri::command]
 async fn modus_agents_archive(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), AGENTS_CAPABILITY_ARCHIVE, input).await
+}
+
+#[tauri::command]
+async fn modus_agents_open_chat(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), AGENTS_CAPABILITY_OPEN_CHAT, input).await
 }
 
 #[tauri::command]
@@ -1078,6 +1083,7 @@ pub fn run() {
       modus_agent_sessions_rename,
       modus_agents_list,
       modus_agents_archive,
+      modus_agents_open_chat,
       modus_automations_list,
       modus_automations_get,
       modus_automations_history,
