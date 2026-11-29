@@ -22,6 +22,26 @@ export function rectsOverlap(a: ClientRectBox, b: ClientRectBox): boolean {
   return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 }
 
+/** Normalize a drag vector into a document-space rectangle. */
+export function normalizedDragBox(
+  originX: number,
+  originY: number,
+  clientX: number,
+  clientY: number,
+): ClientRectBox {
+  return {
+    left: Math.min(originX, clientX),
+    top: Math.min(originY, clientY),
+    right: Math.max(originX, clientX),
+    bottom: Math.max(originY, clientY),
+  };
+}
+
+/** Tiny accidental drags never become excerpts. */
+export function dragBoxMeetsMinimum(box: ClientRectBox, minimum = 4): boolean {
+  return box.right - box.left >= minimum && box.bottom - box.top >= minimum;
+}
+
 /** Collect TextLayer span text whose boxes intersect `box` (document order). */
 export function textInClientRect(
   host: HTMLElement,
@@ -141,19 +161,14 @@ export function attachPdfRectExcerpt(
 
   const onPointerMove = (event: PointerEvent): void => {
     if (!dragging) return;
-    box = {
-      left: Math.min(originX, event.clientX),
-      top: Math.min(originY, event.clientY),
-      right: Math.max(originX, event.clientX),
-      bottom: Math.max(originY, event.clientY),
-    };
+    box = normalizedDragBox(originX, originY, event.clientX, event.clientY);
     paintMarquee();
   };
 
   const onPointerUp = (): void => {
     if (!dragging) return;
     dragging = false;
-    if (!box || box.right - box.left < 4 || box.bottom - box.top < 4) {
+    if (!box || !dragBoxMeetsMinimum(box)) {
       clearBox();
       return;
     }

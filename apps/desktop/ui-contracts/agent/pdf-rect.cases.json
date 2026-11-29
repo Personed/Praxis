@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "overlapping rectangles",
+      "operation": "overlap",
+      "input": {
+        "a": { "left": 0, "top": 0, "right": 10, "bottom": 10 },
+        "b": { "left": 9, "top": 9, "right": 20, "bottom": 20 }
+      },
+      "expected": true
+    },
+    {
+      "name": "touching edges do not overlap",
+      "operation": "overlap",
+      "input": {
+        "a": { "left": 0, "top": 0, "right": 10, "bottom": 10 },
+        "b": { "left": 10, "top": 0, "right": 20, "bottom": 10 }
+      },
+      "expected": false
+    },
+    {
+      "name": "reverse drag normalizes corners",
+      "operation": "normalize",
+      "input": { "originX": 50, "originY": 60, "clientX": 20, "clientY": 30 },
+      "expected": { "left": 20, "top": 30, "right": 50, "bottom": 60 }
+    },
+    {
+      "name": "forward drag normalizes corners",
+      "operation": "normalize",
+      "input": { "originX": 20, "originY": 30, "clientX": 50, "clientY": 60 },
+      "expected": { "left": 20, "top": 30, "right": 50, "bottom": 60 }
+    },
+    {
+      "name": "tiny drag rejected",
+      "operation": "minimum",
+      "input": { "box": { "left": 0, "top": 0, "right": 3.9, "bottom": 8 }, "minimum": 4 },
+      "expected": false
+    },
+    {
+      "name": "minimum boundary accepted",
+      "operation": "minimum",
+      "input": { "box": { "left": 0, "top": 0, "right": 4, "bottom": 4 }, "minimum": 4 },
+      "expected": true
+    }
+  ]
+}
