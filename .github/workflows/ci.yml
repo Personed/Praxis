@@ -160,6 +160,23 @@ jobs:
       - name: Test managed PTY process-tree cancellation
         run: cargo test --locked -p modus-pty-host
 
+  plugin-core-tests:
+    name: Rust plugin core tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Check plugin core formatting
+        run: cargo fmt --manifest-path crates/modus-plugin-core/Cargo.toml -- --check
+
+      - name: Test plugin core lifecycle and capability registry
+        run: cargo test --locked -p modus-plugin-core
+
   rea-process-supervisor-tests:
     name: REA process supervisor · ${{ matrix.os }}
     runs-on: ${{ matrix.os }}

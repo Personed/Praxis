@@ -18,9 +18,33 @@ Tauri 3 shell (Rust)          Node sidecar (TS, Electron-free)
 - Renderer shim: `src/renderer/src/tauri/modus-shim.ts` installs real `createModusApi(wsTransport)` when `window.__MODUS_RPC__` is injected; falls back to stubs otherwise.
 - Tauri spawn: Rust spawns sidecar with MODUS_RPC_PORT+TOKEN; renderer discovers via injected `window.__MODUS_RPC__`.
 
+## Rust-native plugin target (2026-11-29)
+
+The Electron migration is now only the compatibility layer. The next target is a Rust-native application in which **every application feature is a plugin**:
+
+```
+Tauri 3 shell (runtime/packaging only)
+  └─ PluginHost + CapabilityRegistry (crates/modus-plugin-core)
+       ├─ core service plugins: updater, appearance, settings, storage/db, workspaces,
+       │  files, git, terminal/process, browser, notifications, automations, updates
+       ├─ agent plugins: runtime, harness, memory, model providers, MCP, tools, context
+       └─ UI contribution plugins (Rust/Dioxus, compiled to WASM)
+```
+
+Decisions and migration rules:
+
+- Tauri remains the desktop runtime/packaging layer; Dioxus is the Rust replacement for the React renderer because its component/RSX model is closest to the existing React UI and preserves the current HTML/CSS design system. Tauri and Dioxus solve different layers.
+- No feature or visual redesign is part of the migration. Each port must keep IPC/event contracts and user-visible behavior byte-compatible until the TypeScript compatibility layer is removed.
+- `crates/modus-plugin-core` owns manifests, trust levels, permissions, capability registration, multi-provider activation/fallback, lifecycle transitions, dependency validation, quarantine, execution provenance, and error semantics. It mirrors the TypeScript harness plugin model but is independent of Node/Electron/Tauri.
+- Built-in features are compiled Rust plugins first. External/dynamic plugins reuse the existing Rust/WASM isolation work instead of bypassing the host boundary.
+- Migration order: (1) shell-owned services, (2) sidecar service domains in vertical slices, (3) agent/runtime domains, (4) renderer components and design system to Dioxus, (5) delete the Node sidecar and TypeScript runtime path, (6) conformance/performance hardening.
+- Optimization is a migration requirement, not a behavior change: prefer streaming, bounded memory, cancellation, zero-copy where safe, measured startup/IPC improvements, and Rust-native concurrency while preserving outputs.
+
 ## Done
 
 - Tauri 3 scaffold: `apps/desktop/src-tauri/` (member of root Cargo workspace), `tauri.conf.json` identifier `dev.modus.desktop`.
+- **Rust plugin foundation**: `crates/modus-plugin-core` implements manifest validation, capability/provider registration, semver dependency checks, multi-provider activation and fallback, quarantine, lifecycle management, execution provenance, and rollback of failed loads. Covered by integration tests.
+- **Updater as a production Rust plugin**: the Tauri updater behavior now lives in `src-tauri/src/plugins/updater.rs` behind `PluginHost` capabilities (`update.get-state`, `update.check`, `update.install`, `update.dismiss`, `update.restart`, `update.open-release`). The existing `modus_update_*` commands and `update:state-event` contract remain unchanged for the renderer.
 - Standalone renderer build: `vite.renderer.config.ts` → `out/renderer-web`; scripts `build:renderer-web`, `dev:renderer-web`, `dev:tauri`, `build:tauri`.
 - Renderer boots inside Tauri/WebKitGTK (Doom easter egg renders). Needed: `requestIdleCallback` polyfill (WebKitGTK lacks it) + `window.modus` stub.
 - `createModusApi` transport refactor (typecheck+biome clean); split into `src/preload/api.ts` (Electron-free) + `src/preload/index.ts` (Electron entry).
