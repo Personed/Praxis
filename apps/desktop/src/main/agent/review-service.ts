@@ -28,18 +28,6 @@ const reviewOutputSchema = z.object({
   issues: z.array(reviewIssueSchema).default([]),
 });
 
-type AgentReviewRow = {
-  id: string;
-  session_id: string | null;
-  workspace_id: string | null;
-  cwd: string;
-  depth: AgentReviewDepth;
-  status: AgentReviewResult["status"];
-  summary: string;
-  issues_json: string;
-  created_at: string;
-};
-
 function toReviewIssue(
   issue: z.infer<typeof reviewIssueSchema> & { id?: string },
 ): AgentReviewIssue {
@@ -51,32 +39,6 @@ function toReviewIssue(
     ...(issue.file !== undefined ? { file: issue.file } : {}),
     ...(issue.line !== undefined ? { line: issue.line } : {}),
   };
-}
-
-function safeParseIssues(raw: string): AgentReviewIssue[] {
-  try {
-    return z
-      .array(reviewIssueSchema.extend({ id: z.string().trim().min(1) }))
-      .parse(JSON.parse(raw))
-      .map(toReviewIssue);
-  } catch {
-    return [];
-  }
-}
-
-function toReview(row: AgentReviewRow): AgentReviewResult {
-  const review: AgentReviewResult = {
-    id: row.id,
-    cwd: row.cwd,
-    depth: row.depth,
-    status: row.status,
-    summary: row.summary,
-    issues: safeParseIssues(row.issues_json),
-    createdAt: row.created_at,
-  };
-  if (row.session_id !== null) review.sessionId = row.session_id;
-  if (row.workspace_id !== null) review.workspaceId = row.workspace_id;
-  return review;
 }
 
 function persistReview(review: AgentReviewResult): AgentReviewResult {
@@ -271,19 +233,6 @@ export async function startAgentReview(input: {
       issues,
     });
   }
-}
-
-export function listAgentReviews(cwd: string): AgentReviewResult[] {
-  const rows = getDatabase()
-    .prepare(
-      `select id, session_id, workspace_id, cwd, depth, status, summary, issues_json, created_at
-       from agent_reviews
-       where cwd = ?
-       order by created_at desc
-       limit 20`,
-    )
-    .all(cwd) as AgentReviewRow[];
-  return rows.map(toReview);
 }
 
 export function inspectDiff(diff: string): AgentReviewIssue[] {

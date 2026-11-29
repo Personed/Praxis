@@ -59,7 +59,7 @@ import {
   refreshProviderLimits,
   setCodexLimitsEnabled,
 } from "../agent/provider-limits-service";
-import { listAgentReviews, startAgentReview } from "../agent/review-service";
+import { startAgentReview } from "../agent/review-service";
 import { rollbackToUserMessage } from "../agent/rollback-service";
 import { getAgentRuntime } from "../agent/runtime-registry";
 import {
@@ -1015,11 +1015,6 @@ export function registerAppIpc({
       }
       throw error;
     }
-  });
-
-  ipcMain.handle(IPC_CHANNELS.reviewList, (event, cwd: string) => {
-    assertTrustedSender(event);
-    return listAgentReviews(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.reviewList));
   });
 
   ipcMain.handle(IPC_CHANNELS.checkpointRestore, async (event, input) => {

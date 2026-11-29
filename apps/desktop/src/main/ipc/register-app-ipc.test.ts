@@ -69,7 +69,6 @@ vi.mock("../agent/tools/plan-tools", () => ({
 }));
 vi.mock("../agent/runtime-registry", () => ({ getAgentRuntime: mocks.getAgentRuntime }));
 vi.mock("../agent/review-service", () => ({
-  listAgentReviews: vi.fn(() => []),
   startAgentReview: mocks.startAgentReview,
 }));
 vi.mock("../plan/plan-store", () => ({

@@ -165,6 +165,7 @@ export function createWsTransport(): ModusTransport | null {
     "app:groups-migration-notice-dismiss": "modus_groups_migration_dismiss",
     "agent:migrated-group-transcript": "modus_groups_migration_transcript",
     "checkpoint:list": "modus_checkpoints_list",
+    "review:list": "modus_reviews_list",
     "workspace:list": "modus_workspace_list",
     "workspace:ensure-chats": "modus_workspace_ensure_chats",
     "workspace:pin": "modus_workspace_pin",
