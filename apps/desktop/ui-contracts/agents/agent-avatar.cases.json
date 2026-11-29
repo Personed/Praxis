@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "agent-1 deterministic avatar",
+      "operation": "derive",
+      "input": { "id": "agent-1" },
+      "expected": { "avatarFace": "happy", "avatarColor": "grape", "avatarShape": "capsule" }
+    },
+    {
+      "name": "linear-bot deterministic avatar",
+      "operation": "derive",
+      "input": { "id": "linear-bot" },
+      "expected": { "avatarFace": "focused", "avatarColor": "cyan", "avatarShape": "hexagon" }
+    },
+    {
+      "name": "unicode id uses UTF-16 deterministic avatar",
+      "operation": "derive",
+      "input": { "id": "ágent" },
+      "expected": { "avatarFace": "calm", "avatarColor": "amber", "avatarShape": "shield" }
+    },
+    {
+      "name": "idle animated presentation",
+      "operation": "presentation",
+      "input": { "color": "red", "shape": "circle", "state": "idle", "animated": true },
+      "expected": { "fill": "#f87171", "shape": "pebble", "state": "idle", "paused": false }
+    },
+    {
+      "name": "working paused presentation",
+      "operation": "presentation",
+      "input": { "color": "blue", "shape": "squircle", "state": "working", "animated": false },
+      "expected": { "fill": "#60a5fa", "shape": "squircle", "state": "working", "paused": true }
+    },
+    {
+      "name": "waiting triangle maps to wedge",
+      "operation": "presentation",
+      "input": { "color": "pink", "shape": "triangle", "state": "waiting", "animated": true },
+      "expected": { "fill": "#f472b6", "shape": "wedge", "state": "waiting", "paused": false }
+    },
+    {
+      "name": "archived presentation is grey idle and paused",
+      "operation": "presentation",
+      "input": { "color": "mint", "shape": "capsule", "state": "archived", "animated": true },
+      "expected": { "fill": "#71717a", "shape": "tablet", "state": "idle", "paused": true }
+    },
+    {
+      "name": "missing activity is idle",
+      "operation": "state",
+      "input": { "activity": null, "archived": false },
+      "expected": "idle"
+    },
+    {
+      "name": "queued activity displays idle",
+      "operation": "state",
+      "input": { "activity": "queued", "archived": false },
+      "expected": "idle"
+    },
+    {
+      "name": "waiting activity displays waiting",
+      "operation": "state",
+      "input": { "activity": "waiting", "archived": false },
+      "expected": "waiting"
+    },
+    {
+      "name": "archived wins over activity",
+      "operation": "state",
+      "input": { "activity": "working", "archived": true },
+      "expected": "archived"
+    },
+    {
+      "name": "member explicit avatar fields win",
+      "operation": "member",
+      "input": {
+        "member": {
+          "agentId": "agent-1",
+          "avatarFace": "wink",
+          "avatarColor": "pink",
+          "avatarShape": "blob",
+          "avatarSeed": "custom-seed"
+        }
+      },
+      "expected": { "face": "wink", "color": "pink", "shape": "blob", "seed": "custom-seed" }
+    },
+    {
+      "name": "member null avatar fields fall back to deterministic id avatar",
+      "operation": "member",
+      "input": {
+        "member": {
+          "agentId": "agent-1",
+          "avatarFace": null,
+          "avatarColor": null,
+          "avatarShape": null,
+          "avatarSeed": null
+        }
+      },
+      "expected": { "face": "happy", "color": "grape", "shape": "capsule", "seed": "agent-1" }
+    },
+    {
+      "name": "member partial fields merge with deterministic fallback",
+      "operation": "member",
+      "input": {
+        "member": {
+          "agentId": "linear-bot",
+          "avatarColor": "green"
+        }
+      },
+      "expected": { "face": "focused", "color": "green", "shape": "hexagon", "seed": "linear-bot" }
+    },
+    {
+      "name": "empty stored seed falls back to agent id",
+      "operation": "member",
+      "input": {
+        "member": {
+          "agentId": "builder",
+          "avatarSeed": ""
+        }
+      },
+      "expected": { "face": "happy", "color": "emerald", "shape": "hexagon", "seed": "builder" }
+    }
+  ]
+}
