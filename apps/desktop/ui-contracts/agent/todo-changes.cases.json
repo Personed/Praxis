@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "reordering without status changes produces no changes",
+      "input": {
+        "previous": [{ "id": "a", "status": "pending" }, { "id": "b", "status": "in_progress" }],
+        "next": [{ "id": "b", "status": "in_progress" }, { "id": "a", "status": "pending" }]
+      },
+      "expected": []
+    },
+    {
+      "name": "new changed and unchanged rows keyed by id",
+      "input": {
+        "previous": [
+          { "id": "keep", "status": "pending" },
+          { "id": "advance", "status": "pending" },
+          { "id": "removed", "status": "completed" }
+        ],
+        "next": [
+          { "id": "keep", "status": "pending" },
+          { "id": "advance", "status": "in_progress" },
+          { "id": "new", "status": "blocked" }
+        ]
+      },
+      "expected": [
+        { "id": "advance", "newStatus": "in_progress", "oldStatus": "pending" },
+        { "id": "new", "newStatus": "blocked" }
+      ]
+    },
+    {
+      "name": "all statuses can transition",
+      "input": {
+        "previous": [{ "id": "task", "status": "blocked" }],
+        "next": [{ "id": "task", "status": "completed" }]
+      },
+      "expected": [{ "id": "task", "newStatus": "completed", "oldStatus": "blocked" }]
+    }
+  ]
+}

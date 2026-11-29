@@ -102,6 +102,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/agent/terminal/parseTerminal.ts`: terminal command fallback labels, framed/unframed output parsing, status extraction, truncation-marker stripping, and empty incremental-output normalization. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/terminal-output.cases.json` alongside the TypeScript renderer.
 
+- `features/agent/TodosCard.tsx`: id-keyed to-do change detection across snapshots, ignoring pure reordering and preserving old/new statuses. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/todo-changes.cases.json` alongside the TypeScript renderer.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
