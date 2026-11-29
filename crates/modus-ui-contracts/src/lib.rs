@@ -2336,3 +2336,270 @@ pub fn normalize_avatar_seed(value: Option<&str>) -> Result<Option<String>, &'st
     }
     Ok(Some(seed.to_string()))
 }
+
+fn object_string_array(value: Option<&serde_json::Value>) -> Vec<String> {
+    value
+        .and_then(serde_json::Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn activity_bool(activity: &serde_json::Value, key: &str) -> bool {
+    activity
+        .get(key)
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+}
+
+fn activity_with_cursor(
+    mut activity: serde_json::Value,
+    event_cursor: Option<u64>,
+) -> serde_json::Value {
+    if let (Some(object), Some(cursor)) = (activity.as_object_mut(), event_cursor) {
+        object.insert("eventCursor".to_string(), serde_json::json!(cursor));
+    }
+    activity
+}
+
+fn idle_session_activity() -> serde_json::Value {
+    serde_json::json!({
+        "running": false,
+        "needsInput": false,
+        "unread": false,
+        "failed": false,
+    })
+}
+
+fn reset_session_activity(running: bool, unread: bool, failed: bool) -> serde_json::Value {
+    serde_json::json!({
+        "running": running,
+        "needsInput": false,
+        "unread": unread,
+        "failed": failed,
+        "pendingInputRequestIds": [],
+        "resolvedInputRequestIds": [],
+    })
+}
+
+fn request_key_for_activity_event(event: &serde_json::Value) -> Option<String> {
+    match event.get("type").and_then(serde_json::Value::as_str) {
+        Some("permission.requested") => event
+            .get("request")
+            .and_then(|request| request.get("id"))
+            .and_then(serde_json::Value::as_str)
+            .map(|id| format!("permission:{id}")),
+        Some("question.requested") => event
+            .get("request")
+            .and_then(|request| request.get("id"))
+            .and_then(serde_json::Value::as_str)
+            .map(|id| format!("question:{id}")),
+        Some("permission.resolved") => event
+            .get("requestId")
+            .and_then(serde_json::Value::as_str)
+            .map(|id| format!("permission:{id}")),
+        Some("question.resolved") => event
+            .get("requestId")
+            .and_then(serde_json::Value::as_str)
+            .map(|id| format!("question:{id}")),
+        _ => None,
+    }
+}
+
+/// Fold one event into the sidebar activity summary for a session.
+pub fn reduce_session_activity(
+    current: Option<&serde_json::Value>,
+    event: &serde_json::Value,
+    watched: bool,
+) -> serde_json::Value {
+    let activity = current.cloned().unwrap_or_else(idle_session_activity);
+    let event_cursor = event
+        .get("eventCursor")
+        .and_then(serde_json::Value::as_u64)
+        .filter(|cursor| *cursor <= (i64::MAX as u64));
+    if let (Some(cursor), Some(existing)) = (
+        event_cursor,
+        activity
+            .get("eventCursor")
+            .and_then(serde_json::Value::as_u64),
+    ) {
+        if cursor <= existing {
+            return activity;
+        }
+    }
+    let event_type = event.get("type").and_then(serde_json::Value::as_str);
+    match event_type {
+        Some("run.started") => {
+            activity_with_cursor(reset_session_activity(true, false, false), event_cursor)
+        }
+        Some("permission.requested") | Some("question.requested") => {
+            let Some(request_key) = request_key_for_activity_event(event) else {
+                return activity_with_cursor(activity, event_cursor);
+            };
+            let pending = object_string_array(activity.get("pendingInputRequestIds"));
+            let resolved = object_string_array(activity.get("resolvedInputRequestIds"));
+            if resolved.iter().any(|id| id == &request_key)
+                || pending.iter().any(|id| id == &request_key)
+            {
+                return activity_with_cursor(activity, event_cursor);
+            }
+            let mut next = activity.clone();
+            if let Some(object) = next.as_object_mut() {
+                let mut pending = pending;
+                pending.push(request_key);
+                object.insert(
+                    "pendingInputRequestIds".to_string(),
+                    serde_json::json!(pending),
+                );
+                object.insert("needsInput".to_string(), serde_json::Value::Bool(true));
+                object.insert(
+                    "unread".to_string(),
+                    serde_json::Value::Bool(if watched {
+                        activity_bool(&activity, "unread")
+                    } else {
+                        true
+                    }),
+                );
+            }
+            activity_with_cursor(next, event_cursor)
+        }
+        Some("permission.resolved") | Some("question.resolved") => {
+            let Some(request_key) = request_key_for_activity_event(event) else {
+                return activity_with_cursor(activity, event_cursor);
+            };
+            let pending: Vec<String> = object_string_array(activity.get("pendingInputRequestIds"))
+                .into_iter()
+                .filter(|id| id != &request_key)
+                .collect();
+            let mut resolved: Vec<String> =
+                object_string_array(activity.get("resolvedInputRequestIds"))
+                    .into_iter()
+                    .filter(|id| id != &request_key)
+                    .collect();
+            resolved.push(request_key);
+            if resolved.len() > 64 {
+                resolved = resolved.split_off(resolved.len() - 64);
+            }
+            let mut next = activity.clone();
+            if let Some(object) = next.as_object_mut() {
+                object.insert(
+                    "pendingInputRequestIds".to_string(),
+                    serde_json::json!(pending.clone()),
+                );
+                object.insert(
+                    "resolvedInputRequestIds".to_string(),
+                    serde_json::json!(resolved),
+                );
+                object.insert(
+                    "needsInput".to_string(),
+                    serde_json::Value::Bool(!pending.is_empty()),
+                );
+            }
+            activity_with_cursor(next, event_cursor)
+        }
+        Some("run.completed") => {
+            activity_with_cursor(reset_session_activity(false, !watched, false), event_cursor)
+        }
+        Some("run.failed") => {
+            activity_with_cursor(reset_session_activity(false, !watched, true), event_cursor)
+        }
+        Some("run.cancelled") | Some("run.blocked") => {
+            let mut next = activity.clone();
+            if let Some(object) = next.as_object_mut() {
+                object.insert("running".to_string(), serde_json::Value::Bool(false));
+                object.insert("needsInput".to_string(), serde_json::Value::Bool(false));
+                object.insert("pendingInputRequestIds".to_string(), serde_json::json!([]));
+                object.insert("resolvedInputRequestIds".to_string(), serde_json::json!([]));
+            }
+            activity_with_cursor(next, event_cursor)
+        }
+        _ => activity_with_cursor(activity, event_cursor),
+    }
+}
+
+/// Whether this event can change the sidebar activity summary.
+pub fn affects_session_activity(event: &serde_json::Value) -> bool {
+    matches!(
+        event.get("type").and_then(serde_json::Value::as_str),
+        Some(
+            "run.started"
+                | "run.completed"
+                | "run.failed"
+                | "run.cancelled"
+                | "run.blocked"
+                | "permission.requested"
+                | "permission.resolved"
+                | "question.requested"
+                | "question.resolved"
+        )
+    )
+}
+
+/// Apply a durable activity snapshot unless live state is newer.
+pub fn session_activity_from_snapshot(
+    current: Option<&serde_json::Value>,
+    snapshot: &serde_json::Value,
+    session_status: &str,
+) -> serde_json::Value {
+    let snapshot_cursor = snapshot
+        .get("eventCursor")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
+    if let Some(current) = current {
+        let newer = match current
+            .get("eventCursor")
+            .and_then(serde_json::Value::as_u64)
+        {
+            None => true,
+            Some(cursor) => cursor > snapshot_cursor,
+        };
+        if newer {
+            return current.clone();
+        }
+    }
+    serde_json::json!({
+        "running": session_status == "running" || session_status == "starting",
+        "needsInput": !object_string_array(snapshot.get("pendingInputRequestIds")).is_empty(),
+        "unread": current.and_then(|activity| activity.get("unread")).and_then(serde_json::Value::as_bool).unwrap_or(false),
+        "failed": session_status == "failed" || session_status == "error",
+        "pendingInputRequestIds": object_string_array(snapshot.get("pendingInputRequestIds")),
+        "resolvedInputRequestIds": [],
+        "eventCursor": snapshot_cursor,
+    })
+}
+
+/// Merge durable snapshots for many sessions into the renderer activity map.
+pub fn merge_session_activity_snapshots(
+    current: &serde_json::Value,
+    sessions: &[serde_json::Value],
+) -> serde_json::Value {
+    let mut next = current.clone();
+    for session in sessions {
+        let Some(snapshot) = session
+            .get("activitySnapshot")
+            .filter(|value| !value.is_null())
+        else {
+            continue;
+        };
+        let Some(id) = session.get("id").and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+        let status = session
+            .get("status")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("");
+        let existing = next.get(id);
+        let activity = session_activity_from_snapshot(existing, snapshot, status);
+        if existing != Some(&activity) {
+            if let Some(object) = next.as_object_mut() {
+                object.insert(id.to_string(), activity);
+            }
+        }
+    }
+    next
+}
