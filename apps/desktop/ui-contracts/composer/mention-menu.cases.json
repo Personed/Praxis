@@ -1,0 +1,630 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "mention query at start",
+      "operation": "query",
+      "input": "@abc",
+      "expected": {
+        "start": 0,
+        "query": "abc"
+      }
+    },
+    {
+      "name": "mention query after whitespace",
+      "operation": "query",
+      "input": "hello @ab",
+      "expected": {
+        "start": 6,
+        "query": "ab"
+      }
+    },
+    {
+      "name": "empty mention token",
+      "operation": "query",
+      "input": "hello @",
+      "expected": {
+        "start": 6,
+        "query": ""
+      }
+    },
+    {
+      "name": "email-like token does not open",
+      "operation": "query",
+      "input": "a@b",
+      "expected": null
+    },
+    {
+      "name": "root rows keep fixed entries then inline results then navigation",
+      "operation": "rows",
+      "input": {
+        "view": "root",
+        "query": "",
+        "results": [
+          {
+            "id": "s1",
+            "type": "file",
+            "label": "file1.ts",
+            "detail": "src/file1.ts",
+            "item": {
+              "type": "file",
+              "path": "src/file1.ts"
+            }
+          },
+          {
+            "id": "s2",
+            "type": "file",
+            "label": "file2.ts",
+            "detail": "src/file2.ts",
+            "item": {
+              "type": "file",
+              "path": "src/file2.ts"
+            }
+          },
+          {
+            "id": "s3",
+            "type": "file",
+            "label": "file3.ts",
+            "detail": "src/file3.ts",
+            "item": {
+              "type": "file",
+              "path": "src/file3.ts"
+            }
+          },
+          {
+            "id": "s4",
+            "type": "file",
+            "label": "file4.ts",
+            "detail": "src/file4.ts",
+            "item": {
+              "type": "file",
+              "path": "src/file4.ts"
+            }
+          },
+          {
+            "id": "s5",
+            "type": "file",
+            "label": "file5.ts",
+            "detail": "src/file5.ts",
+            "item": {
+              "type": "file",
+              "path": "src/file5.ts"
+            }
+          }
+        ],
+        "expanded": false,
+        "workspaceId": "ws-1"
+      },
+      "expected": [
+        {
+          "row": "add",
+          "id": "branch",
+          "label": "Branch",
+          "detail": "Use current branch diff as context",
+          "icon": "git-diff",
+          "item": {
+            "type": "git-diff",
+            "mode": "branch"
+          }
+        },
+        {
+          "row": "add",
+          "id": "browser",
+          "label": "Browser",
+          "detail": "Enable browser tools",
+          "icon": "browser",
+          "item": {
+            "type": "browser",
+            "workspaceId": "ws-1"
+          }
+        },
+        {
+          "row": "add",
+          "id": "s1",
+          "label": "file1.ts",
+          "detail": "src/file1.ts",
+          "icon": "file",
+          "item": {
+            "type": "file",
+            "path": "src/file1.ts"
+          }
+        },
+        {
+          "row": "add",
+          "id": "s2",
+          "label": "file2.ts",
+          "detail": "src/file2.ts",
+          "icon": "file",
+          "item": {
+            "type": "file",
+            "path": "src/file2.ts"
+          }
+        },
+        {
+          "row": "add",
+          "id": "s3",
+          "label": "file3.ts",
+          "detail": "src/file3.ts",
+          "icon": "file",
+          "item": {
+            "type": "file",
+            "path": "src/file3.ts"
+          }
+        },
+        {
+          "row": "nav",
+          "id": "nav:file",
+          "label": "Files & Folders",
+          "icon": "folder",
+          "target": "file"
+        },
+        {
+          "row": "nav",
+          "id": "nav:past-chat",
+          "label": "Past Chats",
+          "icon": "past-chat",
+          "target": "past-chat"
+        }
+      ]
+    },
+    {
+      "name": "root query filters fixed entries and navigation but not already supplied results",
+      "operation": "rows",
+      "input": {
+        "view": "root",
+        "query": "past",
+        "results": [
+          {
+            "id": "s1",
+            "type": "file",
+            "label": "file1.ts",
+            "detail": "src/file1.ts",
+            "item": {
+              "type": "file",
+              "path": "src/file1.ts"
+            }
+          },
+          {
+            "id": "s2",
+            "type": "file",
+            "label": "file2.ts",
+            "detail": "src/file2.ts",
+            "item": {
+              "type": "file",
+              "path": "src/file2.ts"
+            }
+          },
+          {
+            "id": "s3",
+            "type": "file",
+            "label": "file3.ts",
+            "detail": "src/file3.ts",
+            "item": {
+              "type": "file",
+              "path": "src/file3.ts"
+            }
+          },
+          {
+            "id": "s4",
+            "type": "file",
+            "label": "file4.ts",
+            "detail": "src/file4.ts",
+            "item": {
+              "type": "file",
+              "path": "src/file4.ts"
+            }
+          },
+          {
+            "id": "s5",
+            "type": "file",
+            "label": "file5.ts",
+            "detail": "src/file5.ts",
+            "item": {
+              "type": "file",
+              "path": "src/file5.ts"
+            }
+          }
+        ],
+        "expanded": false
+      },
+      "expected": [
+        {
+          "row": "add",
+          "id": "s1",
+          "label": "file1.ts",
+          "detail": "src/file1.ts",
+          "icon": "file",
+          "item": {
+            "type": "file",
+            "path": "src/file1.ts"
+          }
+        },
+        {
+          "row": "add",
+          "id": "s2",
+          "label": "file2.ts",
+          "detail": "src/file2.ts",
+          "icon": "file",
+          "item": {
+            "type": "file",
+            "path": "src/file2.ts"
+          }
+        },
+        {
+          "row": "add",
+          "id": "s3",
+          "label": "file3.ts",
+          "detail": "src/file3.ts",
+          "icon": "file",
+          "item": {
+            "type": "file",
+            "path": "src/file3.ts"
+          }
+        },
+        {
+          "row": "nav",
+          "id": "nav:past-chat",
+          "label": "Past Chats",
+          "icon": "past-chat",
+          "target": "past-chat"
+        }
+      ]
+    },
+    {
+      "name": "category rows are paged with show more",
+      "operation": "rows",
+      "input": {
+        "view": "file",
+        "query": "",
+        "results": [
+          {
+            "id": "s1",
+            "type": "file",
+            "label": "file1.ts",
+            "detail": "src/file1.ts",
+            "item": {
+              "type": "file",
+              "path": "src/file1.ts"
+            }
+          },
+          {
+            "id": "s2",
+            "type": "file",
+            "label": "file2.ts",
+            "detail": "src/file2.ts",
+            "item": {
+              "type": "file",
+              "path": "src/file2.ts"
+            }
+          },
+          {
+            "id": "s3",
+            "type": "file",
+            "label": "file3.ts",
+            "detail": "src/file3.ts",
+            "item": {
+              "type": "file",
+              "path": "src/file3.ts"
+            }
+          },
+          {
+            "id": "s4",
+            "type": "file",
+            "label": "file4.ts",
+            "detail": "src/file4.ts",
+            "item": {
+              "type": "file",
+              "path": "src/file4.ts"
+            }
+          },
+          {
+            "id": "s5",
+            "type": "file",
+            "label": "file5.ts",
+            "detail": "src/file5.ts",
+            "item": {
+              "type": "file",
+              "path": "src/file5.ts"
+            }
+          }
+        ],
+        "expanded": false
+      },
+      "expected": [
+        {
+          "row": "header",
+          "id": "header",
+          "label": "Files & Folders"
+        },
+        {
+          "row": "add",
+          "id": "s1",
+          "label": "file1.ts",
+          "detail": "src/file1.ts",
+          "icon": "file",
+          "item": {
+            "type": "file",
+            "path": "src/file1.ts"
+          }
+        },
+        {
+          "row": "add",
+          "id": "s2",
+          "label": "file2.ts",
+          "detail": "src/file2.ts",
+          "icon": "file",
+          "item": {
+            "type": "file",
+            "path": "src/file2.ts"
+          }
+        },
+        {
+          "row": "add",
+          "id": "s3",
+          "label": "file3.ts",
+          "detail": "src/file3.ts",
+          "icon": "file",
+          "item": {
+            "type": "file",
+            "path": "src/file3.ts"
+          }
+        },
+        {
+          "row": "more",
+          "id": "more",
+          "label": "Show 2 more"
+        }
+      ]
+    },
+    {
+      "name": "expanded category rows omit show more",
+      "operation": "rows",
+      "input": {
+        "view": "file",
+        "query": "",
+        "results": [
+          {
+            "id": "s1",
+            "type": "file",
+            "label": "file1.ts",
+            "detail": "src/file1.ts",
+            "item": {
+              "type": "file",
+              "path": "src/file1.ts"
+            }
+          },
+          {
+            "id": "s2",
+            "type": "file",
+            "label": "file2.ts",
+            "detail": "src/file2.ts",
+            "item": {
+              "type": "file",
+              "path": "src/file2.ts"
+            }
+          },
+          {
+            "id": "s3",
+            "type": "file",
+            "label": "file3.ts",
+            "detail": "src/file3.ts",
+            "item": {
+              "type": "file",
+              "path": "src/file3.ts"
+            }
+          },
+          {
+            "id": "s4",
+            "type": "file",
+            "label": "file4.ts",
+            "detail": "src/file4.ts",
+            "item": {
+              "type": "file",
+              "path": "src/file4.ts"
+            }
+          },
+          {
+            "id": "s5",
+            "type": "file",
+            "label": "file5.ts",
+            "detail": "src/file5.ts",
+            "item": {
+              "type": "file",
+              "path": "src/file5.ts"
+            }
+          }
+        ],
+        "expanded": true
+      },
+      "expected": [
+        {
+          "row": "header",
+          "id": "header",
+          "label": "Files & Folders"
+        },
+        {
+          "row": "add",
+          "id": "s1",
+          "label": "file1.ts",
+          "detail": "src/file1.ts",
+          "icon": "file",
+          "item": {
+            "type": "file",
+            "path": "src/file1.ts"
+          }
+        },
+        {
+          "row": "add",
+          "id": "s2",
+          "label": "file2.ts",
+          "detail": "src/file2.ts",
+          "icon": "file",
+          "item": {
+            "type": "file",
+            "path": "src/file2.ts"
+          }
+        },
+        {
+          "row": "add",
+          "id": "s3",
+          "label": "file3.ts",
+          "detail": "src/file3.ts",
+          "icon": "file",
+          "item": {
+            "type": "file",
+            "path": "src/file3.ts"
+          }
+        },
+        {
+          "row": "add",
+          "id": "s4",
+          "label": "file4.ts",
+          "detail": "src/file4.ts",
+          "icon": "file",
+          "item": {
+            "type": "file",
+            "path": "src/file4.ts"
+          }
+        },
+        {
+          "row": "add",
+          "id": "s5",
+          "label": "file5.ts",
+          "detail": "src/file5.ts",
+          "icon": "file",
+          "item": {
+            "type": "file",
+            "path": "src/file5.ts"
+          }
+        }
+      ]
+    },
+    {
+      "name": "menu opens only when root has selectable rows",
+      "operation": "open",
+      "input": {
+        "ready": true,
+        "view": "root",
+        "rows": []
+      },
+      "expected": false
+    },
+    {
+      "name": "menu opens in category even before rows",
+      "operation": "open",
+      "input": {
+        "ready": true,
+        "view": "file",
+        "rows": []
+      },
+      "expected": true
+    },
+    {
+      "name": "normalize skips header",
+      "operation": "normalize",
+      "input": {
+        "rows": [
+          {
+            "row": "header",
+            "id": "header",
+            "label": "Files & Folders"
+          },
+          {
+            "row": "add",
+            "id": "a",
+            "label": "A",
+            "icon": "file",
+            "item": {
+              "type": "file",
+              "path": "a"
+            }
+          },
+          {
+            "row": "more",
+            "id": "more",
+            "label": "Show 1 more"
+          }
+        ],
+        "index": 0
+      },
+      "expected": 1
+    },
+    {
+      "name": "normalize returns minus one without selectable rows",
+      "operation": "normalize",
+      "input": {
+        "rows": [
+          {
+            "row": "header",
+            "id": "header",
+            "label": "Files & Folders"
+          }
+        ],
+        "index": 0
+      },
+      "expected": -1
+    },
+    {
+      "name": "move down skips header cyclically",
+      "operation": "move",
+      "input": {
+        "rows": [
+          {
+            "row": "header",
+            "id": "header",
+            "label": "Files & Folders"
+          },
+          {
+            "row": "add",
+            "id": "a",
+            "label": "A",
+            "icon": "file",
+            "item": {
+              "type": "file",
+              "path": "a"
+            }
+          },
+          {
+            "row": "more",
+            "id": "more",
+            "label": "Show 1 more"
+          }
+        ],
+        "index": 2,
+        "delta": 1
+      },
+      "expected": 1
+    },
+    {
+      "name": "move up skips header cyclically",
+      "operation": "move",
+      "input": {
+        "rows": [
+          {
+            "row": "header",
+            "id": "header",
+            "label": "Files & Folders"
+          },
+          {
+            "row": "add",
+            "id": "a",
+            "label": "A",
+            "icon": "file",
+            "item": {
+              "type": "file",
+              "path": "a"
+            }
+          },
+          {
+            "row": "more",
+            "id": "more",
+            "label": "Show 1 more"
+          }
+        ],
+        "index": 1,
+        "delta": -1
+      },
+      "expected": 2
+    }
+  ]
+}

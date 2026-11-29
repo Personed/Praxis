@@ -339,3 +339,183 @@ pub fn build_slash_menu_items(input: &SlashMenuInput) -> Vec<serde_json::Value> 
 
     items
 }
+
+pub const MENTION_PAGE_SIZE: usize = 3;
+pub const MENTION_ROOT_FILE_MATCHES: usize = 3;
+
+/// Active when the text immediately before the caret ends in `@token`.
+/// Returned indexes are byte offsets; the shared renderer contract exercises
+/// ASCII input, where they match JavaScript string indexes.
+pub fn get_mention_query(value: &str) -> Option<(usize, String)> {
+    for (index, _) in value.match_indices('@') {
+        let before_ok = value[..index]
+            .chars()
+            .next_back()
+            .map_or(true, char::is_whitespace);
+        let query = &value[index + 1..];
+        if before_ok && !query.chars().any(char::is_whitespace) {
+            return Some((index, query.to_string()));
+        }
+    }
+    None
+}
+
+fn row_is_selectable_value(row: &serde_json::Value) -> bool {
+    row.get("row").and_then(serde_json::Value::as_str) != Some("header")
+}
+
+pub fn row_is_selectable(row: &serde_json::Value) -> bool {
+    row_is_selectable_value(row)
+}
+
+pub fn is_mention_menu_open(ready: bool, view: &str, rows: &[serde_json::Value]) -> bool {
+    ready && (view != "root" || rows.iter().any(row_is_selectable_value))
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MentionRowsInput {
+    pub view: String,
+    pub query: String,
+    #[serde(default)]
+    pub results: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub expanded: bool,
+    #[serde(default)]
+    pub workspace_id: Option<String>,
+}
+
+fn suggestion_row(item: &serde_json::Value) -> serde_json::Value {
+    let mut row = serde_json::Map::new();
+    row.insert(
+        "row".to_string(),
+        serde_json::Value::String("add".to_string()),
+    );
+    for key in ["id", "label"] {
+        row.insert(
+            key.to_string(),
+            item.get(key).cloned().unwrap_or(serde_json::Value::Null),
+        );
+    }
+    if let Some(detail) = item.get("detail") {
+        row.insert("detail".to_string(), detail.clone());
+    }
+    for key in ["type", "item"] {
+        let output_key = if key == "type" { "icon" } else { key };
+        row.insert(
+            output_key.to_string(),
+            item.get(key).cloned().unwrap_or(serde_json::Value::Null),
+        );
+    }
+    serde_json::Value::Object(row)
+}
+
+fn root_nav_row(label: &str, icon: &str, target: &str) -> serde_json::Value {
+    serde_json::json!({
+        "row": "nav",
+        "id": format!("nav:{target}"),
+        "label": label,
+        "icon": icon,
+        "target": target,
+    })
+}
+
+/// Project mention search results and navigation state into flat menu rows.
+/// Suggestions and context items are opaque JSON because their host contract
+/// is broad; this port preserves row ordering, paging, and labels exactly.
+pub fn build_mention_rows(input: &MentionRowsInput) -> Vec<serde_json::Value> {
+    let needle = input.query.to_lowercase();
+    if input.view == "root" {
+        let mut out = Vec::new();
+        let branch = serde_json::json!({
+            "row": "add",
+            "id": "branch",
+            "label": "Branch",
+            "detail": "Use current branch diff as context",
+            "icon": "git-diff",
+            "item": { "type": "git-diff", "mode": "branch" },
+        });
+        let browser_item = match &input.workspace_id {
+            Some(workspace_id) => {
+                serde_json::json!({ "type": "browser", "workspaceId": workspace_id })
+            }
+            None => serde_json::json!({ "type": "browser" }),
+        };
+        let browser = serde_json::json!({
+            "row": "add",
+            "id": "browser",
+            "label": "Browser",
+            "detail": "Enable browser tools",
+            "icon": "browser",
+            "item": browser_item,
+        });
+        for entry in [branch, browser] {
+            if needle.is_empty() || value_text(&entry, "label").to_lowercase().contains(&needle) {
+                out.push(entry);
+            }
+        }
+        for item in input.results.iter().take(MENTION_ROOT_FILE_MATCHES) {
+            out.push(suggestion_row(item));
+        }
+        for (label, icon, target) in [
+            ("Files & Folders", "folder", "file"),
+            ("Past Chats", "past-chat", "past-chat"),
+        ] {
+            if needle.is_empty() || label.to_lowercase().contains(&needle) {
+                out.push(root_nav_row(label, icon, target));
+            }
+        }
+        return out;
+    }
+
+    let header = if input.view == "past-chat" {
+        "Past Chats"
+    } else {
+        "Files & Folders"
+    };
+    let mut out = vec![serde_json::json!({"row":"header","id":"header","label":header})];
+    let shown: Vec<_> = if input.expanded {
+        input.results.iter().collect()
+    } else {
+        input.results.iter().take(MENTION_PAGE_SIZE).collect()
+    };
+    for item in shown {
+        out.push(suggestion_row(item));
+    }
+    if !input.expanded && input.results.len() > MENTION_PAGE_SIZE {
+        out.push(serde_json::json!({
+            "row": "more",
+            "id": "more",
+            "label": format!("Show {} more", input.results.len() - MENTION_PAGE_SIZE),
+        }));
+    }
+    out
+}
+
+pub fn normalize_mention_active_index(rows: &[serde_json::Value], index: isize) -> isize {
+    if index >= 0
+        && rows
+            .get(index as usize)
+            .is_some_and(row_is_selectable_value)
+    {
+        return index;
+    }
+    rows.iter()
+        .position(row_is_selectable_value)
+        .map_or(-1, |index| index as isize)
+}
+
+pub fn move_mention_active_index(rows: &[serde_json::Value], index: usize, delta: isize) -> usize {
+    let count = rows.len();
+    if count == 0 {
+        return 0;
+    }
+    let mut next = index as isize;
+    for _ in 0..count {
+        next = (next + delta).rem_euclid(count as isize);
+        if rows.get(next as usize).is_some_and(row_is_selectable_value) {
+            return next as usize;
+        }
+    }
+    index
+}
