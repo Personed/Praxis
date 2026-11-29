@@ -1,0 +1,510 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "group text row.replyingTo en",
+      "operation": "groupText",
+      "input": {
+        "key": "row.replyingTo",
+        "locale": "en",
+        "vars": {
+          "name": "Ana"
+        }
+      },
+      "expected": "Replying to Ana"
+    },
+    {
+      "name": "group text row.replyingTo pt-BR",
+      "operation": "groupText",
+      "input": {
+        "key": "row.replyingTo",
+        "locale": "pt-BR",
+        "vars": {
+          "name": "Ana"
+        }
+      },
+      "expected": "Respondendo a Ana"
+    },
+    {
+      "name": "group text row.replyingTo zh-CN",
+      "operation": "groupText",
+      "input": {
+        "key": "row.replyingTo",
+        "locale": "zh-CN",
+        "vars": {
+          "name": "Ana"
+        }
+      },
+      "expected": "回复 Ana"
+    },
+    {
+      "name": "group text row.replyingTo fr",
+      "operation": "groupText",
+      "input": {
+        "key": "row.replyingTo",
+        "locale": "fr",
+        "vars": {
+          "name": "Ana"
+        }
+      },
+      "expected": "Replying to Ana"
+    },
+    {
+      "name": "group text integration.title default",
+      "operation": "groupText",
+      "input": {
+        "key": "integration.title",
+        "locale": null
+      },
+      "expected": "Integrate task"
+    },
+    {
+      "name": "group text integration.title pt",
+      "operation": "groupText",
+      "input": {
+        "key": "integration.title",
+        "locale": "pt"
+      },
+      "expected": "Integrar tarefa"
+    },
+    {
+      "name": "group text integration.title zh",
+      "operation": "groupText",
+      "input": {
+        "key": "integration.title",
+        "locale": "zh"
+      },
+      "expected": "集成任务"
+    },
+    {
+      "name": "group text error.group-max-members en",
+      "operation": "groupText",
+      "input": {
+        "key": "error.group-max-members",
+        "locale": "en"
+      },
+      "expected": "A group can have at most 10 agents."
+    },
+    {
+      "name": "group text error.group-max-members pt-BR",
+      "operation": "groupText",
+      "input": {
+        "key": "error.group-max-members",
+        "locale": "pt-BR"
+      },
+      "expected": "Um grupo pode ter no máximo 10 agentes."
+    },
+    {
+      "name": "group text error.group-max-members zh-TW",
+      "operation": "groupText",
+      "input": {
+        "key": "error.group-max-members",
+        "locale": "zh-TW"
+      },
+      "expected": "一个群组最多只能有 10 个智能体。"
+    },
+    {
+      "name": "group text taskDetails.omittedDependencies pt",
+      "operation": "groupText",
+      "input": {
+        "key": "taskDetails.omittedDependencies",
+        "locale": "pt",
+        "vars": {
+          "count": 4
+        }
+      },
+      "expected": "Mais 4 tarefas omitidas desta lista."
+    },
+    {
+      "name": "group text taskDetails.omittedDependencies zh",
+      "operation": "groupText",
+      "input": {
+        "key": "taskDetails.omittedDependencies",
+        "locale": "zh",
+        "vars": {
+          "count": 4
+        }
+      },
+      "expected": "列表中另有 4 个任务未显示。"
+    },
+    {
+      "name": "group plural 1 en",
+      "operation": "groupPlural",
+      "input": {
+        "base": "list.newMessages",
+        "count": 1,
+        "locale": "en"
+      },
+      "expected": "1 new message"
+    },
+    {
+      "name": "group plural 3 en",
+      "operation": "groupPlural",
+      "input": {
+        "base": "list.newMessages",
+        "count": 3,
+        "locale": "en"
+      },
+      "expected": "3 new messages"
+    },
+    {
+      "name": "group plural 3 pt",
+      "operation": "groupPlural",
+      "input": {
+        "base": "list.newMessages",
+        "count": 3,
+        "locale": "pt"
+      },
+      "expected": "3 novas mensagens"
+    },
+    {
+      "name": "group plural 1 zh",
+      "operation": "groupPlural",
+      "input": {
+        "base": "list.newMessages",
+        "count": 1,
+        "locale": "zh"
+      },
+      "expected": "1 条新消息"
+    },
+    {
+      "name": "group plural 2 fr",
+      "operation": "groupPlural",
+      "input": {
+        "base": "list.newMessages",
+        "count": 2,
+        "locale": "fr"
+      },
+      "expected": "2 new messages"
+    },
+    {
+      "name": "group plural vars override count",
+      "operation": "groupPlural",
+      "input": {
+        "base": "list.newMessages",
+        "count": 2,
+        "locale": "en",
+        "vars": {
+          "count": 7
+        }
+      },
+      "expected": "7 new messages"
+    },
+    {
+      "name": "files text files.dialogTitle pt-BR",
+      "operation": "filesText",
+      "input": {
+        "key": "files.dialogTitle",
+        "locale": "pt-BR",
+        "vars": {
+          "name": "a.ts"
+        }
+      },
+      "expected": "Salvar as alterações em a.ts?"
+    },
+    {
+      "name": "files text files.dialogTitle zh-TW",
+      "operation": "filesText",
+      "input": {
+        "key": "files.dialogTitle",
+        "locale": "zh-TW",
+        "vars": {
+          "name": "a.ts"
+        }
+      },
+      "expected": "保存对 a.ts 的更改？"
+    },
+    {
+      "name": "files text files.dialogTitle fr",
+      "operation": "filesText",
+      "input": {
+        "key": "files.dialogTitle",
+        "locale": "fr",
+        "vars": {
+          "name": "a.ts"
+        }
+      },
+      "expected": "Save changes to a.ts?"
+    },
+    {
+      "name": "files text search.dir en",
+      "operation": "filesText",
+      "input": {
+        "key": "search.dir",
+        "locale": "en"
+      },
+      "expected": "dir"
+    },
+    {
+      "name": "files text search.dir pt",
+      "operation": "filesText",
+      "input": {
+        "key": "search.dir",
+        "locale": "pt"
+      },
+      "expected": "pasta"
+    },
+    {
+      "name": "files text search.dir zh",
+      "operation": "filesText",
+      "input": {
+        "key": "search.dir",
+        "locale": "zh"
+      },
+      "expected": "目录"
+    },
+    {
+      "name": "files plural search.found 1 en",
+      "operation": "filesPlural",
+      "input": {
+        "base": "search.found",
+        "count": 1,
+        "locale": "en"
+      },
+      "expected": "Found 1 result"
+    },
+    {
+      "name": "files plural search.found 4 en",
+      "operation": "filesPlural",
+      "input": {
+        "base": "search.found",
+        "count": 4,
+        "locale": "en"
+      },
+      "expected": "Found 4 results"
+    },
+    {
+      "name": "files plural search.found 4 pt",
+      "operation": "filesPlural",
+      "input": {
+        "base": "search.found",
+        "count": 4,
+        "locale": "pt"
+      },
+      "expected": "4 resultados encontrados"
+    },
+    {
+      "name": "files plural search.matches 1 pt",
+      "operation": "filesPlural",
+      "input": {
+        "base": "search.matches",
+        "count": 1,
+        "locale": "pt"
+      },
+      "expected": "1 ocorrência"
+    },
+    {
+      "name": "files plural search.matches 2 zh",
+      "operation": "filesPlural",
+      "input": {
+        "base": "search.matches",
+        "count": 2,
+        "locale": "zh"
+      },
+      "expected": "2 处匹配"
+    },
+    {
+      "name": "match status Worktree ready: `feat/x`",
+      "operation": "matchStatus",
+      "input": {
+        "body": "Worktree ready: `feat/x`"
+      },
+      "expected": {
+        "key": "status.worktreeReady",
+        "vars": {
+          "branch": "feat/x"
+        }
+      }
+    },
+    {
+      "name": "match status Planner is archived",
+      "operation": "matchStatus",
+      "input": {
+        "body": "Planner is archived"
+      },
+      "expected": {
+        "key": "status.archived",
+        "vars": {
+          "name": "Planner"
+        }
+      }
+    },
+    {
+      "name": "match status Turn failed",
+      "operation": "matchStatus",
+      "input": {
+        "body": "Turn failed"
+      },
+      "expected": {
+        "key": "status.turnFailed",
+        "vars": {}
+      }
+    },
+    {
+      "name": "match status Turn stopped",
+      "operation": "matchStatus",
+      "input": {
+        "body": "Turn stopped"
+      },
+      "expected": {
+        "key": "status.turnStopped",
+        "vars": {}
+      }
+    },
+    {
+      "name": "match status Stopped by you",
+      "operation": "matchStatus",
+      "input": {
+        "body": "Stopped by you"
+      },
+      "expected": {
+        "key": "status.stoppedByYou",
+        "vars": {}
+      }
+    },
+    {
+      "name": "match status No next owner — @mention someo",
+      "operation": "matchStatus",
+      "input": {
+        "body": "No next owner — @mention someone or agree a proposal"
+      },
+      "expected": null
+    },
+    {
+      "name": "match status Automatic handoff paused: this",
+      "operation": "matchStatus",
+      "input": {
+        "body": "Automatic handoff paused: this chain reached the 5 agent-message limit. Queued turns will still finish."
+      },
+      "expected": null
+    },
+    {
+      "name": "match status Automatic handoff paused: a me",
+      "operation": "matchStatus",
+      "input": {
+        "body": "Automatic handoff paused: a member in this chain has already been woken 3 times. Queued turns will still finish."
+      },
+      "expected": null
+    },
+    {
+      "name": "match status Automatic handoff paused: this",
+      "operation": "matchStatus",
+      "input": {
+        "body": "Automatic handoff paused: this chain used the estimated 12k token group prompt budget. Queued turns will still finish."
+      },
+      "expected": null
+    },
+    {
+      "name": "match status Automatic handoff paused: this",
+      "operation": "matchStatus",
+      "input": {
+        "body": "Automatic handoff paused: this message exceeds the estimated 9k token group context for one turn. Queued turns will still finish."
+      },
+      "expected": null
+    },
+    {
+      "name": "match unknown status",
+      "operation": "matchStatus",
+      "input": {
+        "body": "Something else"
+      },
+      "expected": null
+    },
+    {
+      "name": "localize status Worktree ready: `feat/x` pt",
+      "operation": "localizeStatus",
+      "input": {
+        "body": "Worktree ready: `feat/x`",
+        "locale": "pt"
+      },
+      "expected": "Worktree pronta: `feat/x`"
+    },
+    {
+      "name": "localize status Planner is archived zh",
+      "operation": "localizeStatus",
+      "input": {
+        "body": "Planner is archived",
+        "locale": "zh"
+      },
+      "expected": "Planner 已归档"
+    },
+    {
+      "name": "localize status Turn failed pt",
+      "operation": "localizeStatus",
+      "input": {
+        "body": "Turn failed",
+        "locale": "pt"
+      },
+      "expected": "Turno falhou"
+    },
+    {
+      "name": "localize status Something else pt",
+      "operation": "localizeStatus",
+      "input": {
+        "body": "Something else",
+        "locale": "pt"
+      },
+      "expected": "Something else"
+    },
+    {
+      "name": "legacy waiting Waiting for you pt",
+      "operation": "localizeStatus",
+      "input": {
+        "body": "Waiting for you",
+        "locale": "pt"
+      },
+      "expected": "Aguardando você"
+    },
+    {
+      "name": "legacy waiting Waiting for you zh",
+      "operation": "localizeStatus",
+      "input": {
+        "body": "Waiting for you",
+        "locale": "zh"
+      },
+      "expected": "等待你"
+    },
+    {
+      "name": "legacy waiting   Waiting for you — approve the plan pt",
+      "operation": "localizeStatus",
+      "input": {
+        "body": "  Waiting for you — approve the plan",
+        "locale": "pt"
+      },
+      "expected": "Aguardando você — approve the plan"
+    },
+    {
+      "name": "legacy waiting Turn failed pt",
+      "operation": "localizeStatus",
+      "input": {
+        "body": "Turn failed",
+        "locale": "pt"
+      },
+      "expected": "Turno falhou"
+    },
+    {
+      "name": "legacy detect Waiting for you",
+      "operation": "legacyWaiting",
+      "input": {
+        "body": "Waiting for you"
+      },
+      "expected": true
+    },
+    {
+      "name": "legacy detect   Waiting for you — approve the plan",
+      "operation": "legacyWaiting",
+      "input": {
+        "body": "  Waiting for you — approve the plan"
+      },
+      "expected": true
+    },
+    {
+      "name": "legacy detect Turn failed",
+      "operation": "legacyWaiting",
+      "input": {
+        "body": "Turn failed"
+      },
+      "expected": false
+    }
+  ]
+}

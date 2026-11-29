@@ -185,6 +185,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `shared/group-capabilities.ts`, `shared/group-avatar-shapes.ts`, `shared/agent-templates.ts`, and `shared/agent-roles.ts`: canonical capability/task-kind normalization, collision-stable avatar shape allocation, embedded agent template data, role/template resolution, effective work-type derivation, custom-work detection, plain-language capability descriptions, and generated-agent fallback copy. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/agent-roles.cases.json` alongside the TypeScript shared modules; group persistence, routing, and room orchestration remain host/backend concerns.
 
+- `shared/group-room-text.ts`, `shared/files-search-text.ts`, and the catalog helpers in `shared/group-room-locale.ts`: complete embedded group-room/files-search copy catalogs, locale selection, placeholder/plural merging, persisted English status-body matching, render-time localization, and legacy waiting-for-you detection. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/group-room-text.cases.json` alongside the TypeScript shared modules; `Intl` canonicalization/date formatting, persisted status writes, and room rendering remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
