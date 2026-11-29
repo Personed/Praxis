@@ -209,3 +209,133 @@ pub fn context_item_key(item: &serde_json::Value) -> Option<String> {
         _ => Some(item_type.to_string()),
     }
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SlashCommand {
+    pub name: String,
+    pub description: String,
+    pub prefix: String,
+}
+
+pub fn builtin_slash_commands() -> Vec<SlashCommand> {
+    vec![
+        SlashCommand {
+            name: "explain".to_string(),
+            description: "Explain without changing code".to_string(),
+            prefix: "Explain the following without changing any code:\n\n".to_string(),
+        },
+        SlashCommand {
+            name: "code-review".to_string(),
+            description: "Review code instead of editing it".to_string(),
+            prefix: "Review the code or diff below instead of editing it. Call out bugs, risks, and concrete improvements:\n\n".to_string(),
+        },
+        SlashCommand {
+            name: "write-tests".to_string(),
+            description: "Write or update tests for the target".to_string(),
+            prefix: "Write or update tests for the following. Cover edge cases and failure paths:\n\n".to_string(),
+        },
+        SlashCommand {
+            name: "find-bug".to_string(),
+            description: "Hunt down the root cause of a bug".to_string(),
+            prefix: "Investigate and find the root cause of this bug. Read the relevant code before proposing a fix:\n\n".to_string(),
+        },
+    ]
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SlashMenuInput {
+    pub query: String,
+    #[serde(default)]
+    pub actions: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub skills: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub commands: Option<Vec<SlashCommand>>,
+}
+
+fn matches_query(name: &str, description: &str, query: &str) -> bool {
+    let needle = query.to_lowercase();
+    needle.is_empty()
+        || name.to_lowercase().contains(&needle)
+        || description.to_lowercase().contains(&needle)
+}
+
+fn value_text<'a>(value: &'a serde_json::Value, key: &str) -> &'a str {
+    value
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("")
+}
+
+pub fn filter_slash_commands(query: &str, commands: &[SlashCommand]) -> Vec<SlashCommand> {
+    commands
+        .iter()
+        .filter(|command| matches_query(&command.name, &command.description, query))
+        .cloned()
+        .collect()
+}
+
+/// Project slash actions, skills, and commands in the composer display order.
+/// Host actions and skill records are opaque JSON values because React-specific
+/// callbacks and the evolving `SkillInfo` contract are not portable Rust types;
+/// the model only reads `name`, `description`, and `path` while preserving the
+/// original object in the projected item.
+pub fn build_slash_menu_items(input: &SlashMenuInput) -> Vec<serde_json::Value> {
+    let commands = input
+        .commands
+        .clone()
+        .unwrap_or_else(builtin_slash_commands);
+    let mut items = Vec::new();
+
+    items.extend(
+        input
+            .actions
+            .iter()
+            .filter(|action| {
+                matches_query(
+                    value_text(action, "name"),
+                    value_text(action, "description"),
+                    &input.query,
+                )
+            })
+            .cloned(),
+    );
+
+    items.extend(
+        input
+            .skills
+            .iter()
+            .filter(|skill| {
+                matches_query(
+                    value_text(skill, "name"),
+                    value_text(skill, "description"),
+                    &input.query,
+                )
+            })
+            .map(|skill| {
+                serde_json::json!({
+                    "kind": "skill",
+                    "key": format!("skill:{}", value_text(skill, "path")),
+                    "name": value_text(skill, "name"),
+                    "description": value_text(skill, "description"),
+                    "skill": skill,
+                })
+            }),
+    );
+
+    items.extend(
+        filter_slash_commands(&input.query, &commands)
+            .iter()
+            .map(|command| {
+                serde_json::json!({
+                    "kind": "command",
+                    "key": format!("command:{}", command.name),
+                    "name": command.name,
+                    "description": command.description,
+                    "command": command,
+                })
+            }),
+    );
+
+    items
+}
