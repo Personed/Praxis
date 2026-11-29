@@ -2,12 +2,15 @@ use modus_plugin_core::{
   CapabilityFuture, CapabilityImplementation, ModusPlugin, PluginCapabilityProvider, PluginError,
   PluginManifest, PluginPermissions, PluginRequirements, Result as PluginResult, TrustLevel,
 };
+use rusqlite::OptionalExtension;
 use serde_json::Value;
 use std::sync::Arc;
 
 pub const AGENT_SESSIONS_PLUGIN_ID: &str = "@modus/agent-sessions";
 pub const CAPABILITY_LIST_ARCHIVED: &str = "agent-sessions.list-archived";
-const CAPABILITIES: [&str; 1] = [CAPABILITY_LIST_ARCHIVED];
+pub const CAPABILITY_PIN: &str = "agent-sessions.pin";
+pub const CAPABILITY_RENAME: &str = "agent-sessions.rename";
+const CAPABILITIES: [&str; 3] = [CAPABILITY_LIST_ARCHIVED, CAPABILITY_PIN, CAPABILITY_RENAME];
 
 fn invalid(channel: &str) -> PluginError {
   PluginError::execution(format!("Invalid IPC payload for {channel}: expected object"))
@@ -23,6 +26,21 @@ fn column_exists(connection: &rusqlite::Connection, table: &str, column: &str) -
     .collect::<Result<Vec<_>, _>>()
     .map_err(|error| PluginError::execution(format!("could not inspect agent sessions: {error}")))?;
   Ok(names.iter().any(|name| name == column))
+}
+
+
+fn add_column_if_missing(
+  connection: &rusqlite::Connection,
+  table: &str,
+  column: &str,
+  definition: &str,
+) -> PluginResult<()> {
+  if !column_exists(connection, table, column)? {
+    connection
+      .execute_batch(&format!("alter table {table} add column {column} {definition}"))
+      .map_err(|error| PluginError::execution(format!("could not migrate agent sessions: {error}")))?;
+  }
+  Ok(())
 }
 
 fn ensure_schema(connection: &rusqlite::Connection) -> PluginResult<()> {
@@ -200,11 +218,92 @@ fn list_archived(input: &Value) -> PluginResult<Value> {
   list_archived_in(&connect()?, workspace_id)
 }
 
-struct AgentSessionsCapability;
+
+fn get_session_in(connection: &rusqlite::Connection, session_id: &str) -> PluginResult<Option<Value>> {
+  ensure_schema(connection)?;
+  let columns = session_select_columns(connection)?;
+  connection
+    .query_row(
+      &format!(
+        "select {columns}
+         from agent_sessions
+         where id = ?1"
+      ),
+      [session_id],
+      session_value,
+    )
+    .optional()
+    .map_err(|error| PluginError::execution(format!("could not read agent session: {error}")))
+}
+
+fn required_trimmed_string<'a>(object: &'a serde_json::Map<String, Value>, key: &str, channel: &str) -> PluginResult<&'a str> {
+  object
+    .get(key)
+    .and_then(Value::as_str)
+    .map(str::trim)
+    .filter(|value| !value.is_empty())
+    .ok_or_else(|| invalid(channel))
+}
+
+fn pin(input: &Value) -> PluginResult<Value> {
+  let channel = "agent:pin";
+  let object = input.as_object().ok_or_else(|| invalid(channel))?;
+  let session_id = required_trimmed_string(object, "id", channel)?;
+  let pinned = object
+    .get("pinned")
+    .and_then(Value::as_bool)
+    .ok_or_else(|| invalid(channel))?;
+  let connection = connect()?;
+  add_column_if_missing(&connection, "agent_sessions", "pinned_at", "text")?;
+  connection
+    .execute(
+      "update agent_sessions
+       set pinned_at = case when ?2 then strftime('%Y-%m-%dT%H:%M:%fZ', 'now') else null end
+       where id = ?1",
+      rusqlite::params![session_id, pinned],
+    )
+    .map_err(|error| PluginError::execution(format!("could not pin agent session: {error}")))?;
+  Ok(get_session_in(&connection, session_id)?.unwrap_or(Value::Null))
+}
+
+fn rename(input: &Value) -> PluginResult<Value> {
+  let channel = "agent:rename";
+  let object = input.as_object().ok_or_else(|| invalid(channel))?;
+  let session_id = required_trimmed_string(object, "id", channel)?;
+  let title = required_trimmed_string(object, "title", channel)?;
+  if title.encode_utf16().count() > 200 {
+    return Err(invalid(channel));
+  }
+  let connection = connect()?;
+  let Some(mut existing) = get_session_in(&connection, session_id)? else {
+    return Ok(Value::Null);
+  };
+  connection
+    .execute("update agent_sessions set title = ?2 where id = ?1", rusqlite::params![session_id, title])
+    .map_err(|error| PluginError::execution(format!("could not rename agent session: {error}")))?;
+  existing["title"] = Value::String(title.to_string());
+  Ok(existing)
+}
+
+enum AgentSessionsCapabilityKind {
+  ListArchived,
+  Pin,
+  Rename,
+}
+
+struct AgentSessionsCapability {
+  kind: AgentSessionsCapabilityKind,
+}
 
 impl CapabilityImplementation for AgentSessionsCapability {
   fn execute<'a>(&'a self, context: Value) -> CapabilityFuture<'a> {
-    Box::pin(async move { list_archived(&context) })
+    Box::pin(async move {
+      match self.kind {
+        AgentSessionsCapabilityKind::ListArchived => list_archived(&context),
+        AgentSessionsCapabilityKind::Pin => pin(&context),
+        AgentSessionsCapabilityKind::Rename => rename(&context),
+      }
+    })
   }
 }
 
@@ -248,7 +347,13 @@ impl ModusPlugin for AgentSessionsPlugin {
       .map(|capability| PluginCapabilityProvider {
         capability_id: (*capability).to_string(),
         capability_api_version: "1.0.0".to_string(),
-        implementation: Arc::new(AgentSessionsCapability),
+        implementation: Arc::new(AgentSessionsCapability {
+          kind: match *capability {
+            CAPABILITY_LIST_ARCHIVED => AgentSessionsCapabilityKind::ListArchived,
+            CAPABILITY_PIN => AgentSessionsCapabilityKind::Pin,
+            _ => AgentSessionsCapabilityKind::Rename,
+          },
+        }),
       })
       .collect()
   }
@@ -320,5 +425,29 @@ mod tests {
     assert_eq!(row["subagentWorktree"]["changedFiles"], serde_json::json!(["a", "b"]));
     assert_eq!(row["subagentWorktree"]["conflictFiles"], serde_json::json!([]));
     assert!(row.get("kind").is_none());
+  }
+
+  #[test]
+  fn pin_and_rename_updates_do_not_touch_updated_at() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    ensure_schema(&connection).unwrap();
+    add_column_if_missing(&connection, "agent_sessions", "pinned_at", "text").unwrap();
+    connection.execute("insert into workspaces (id, root_path, display_name, is_git_repository, last_opened_at, created_at) values ('w', '/repo', 'repo', 1, 'now', 'now')", []).unwrap();
+    connection.execute(
+      "insert into agent_sessions (id, workspace_id, title, cwd, status, created_at, updated_at)
+       values ('s', 'w', 'old', '/repo', 'idle', 'created', 'updated')",
+      [],
+    ).unwrap();
+    connection.execute(
+      "update agent_sessions
+       set pinned_at = case when ?2 then strftime('%Y-%m-%dT%H:%M:%fZ', 'now') else null end
+       where id = ?1",
+      rusqlite::params!["s", true],
+    ).unwrap();
+    connection.execute("update agent_sessions set title = ?2 where id = ?1", rusqlite::params!["s", "new"]).unwrap();
+    let row = get_session_in(&connection, "s").unwrap().unwrap();
+    assert!(row["pinnedAt"].as_str().unwrap().ends_with('Z'));
+    assert_eq!(row["title"], "new");
+    assert_eq!(row["updatedAt"], "updated");
   }
 }

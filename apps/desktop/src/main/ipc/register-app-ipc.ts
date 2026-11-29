@@ -19,8 +19,6 @@ import {
 import {
   getAgentSession,
   listAgentSessions,
-  setAgentSessionPinned,
-  updateAgentSessionTitle,
   updateAgentSessionWorktree,
 } from "../agent/agent-store";
 import { getLastTurnComparison, restoreCheckpoint } from "../agent/checkpoint-service";
@@ -212,8 +210,6 @@ import {
   reviewStartSchema,
   sessionIdSchema,
   sessionMoveSchema,
-  sessionPinSchema,
-  sessionTitleSchema,
   setProviderModelsEnabledSchema,
   terminalCreateSchema,
   terminalResizeSchema,
@@ -508,18 +504,6 @@ export function registerAppIpc({
     const parsed = parseIpcInput(sessionMoveSchema, input, IPC_CHANNELS.agentMove);
     const window = getSenderWindow(event);
     return await getAgentRuntime().moveSession(window, parsed);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.agentPin, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(sessionPinSchema, input, IPC_CHANNELS.agentPin);
-    return setAgentSessionPinned(parsed.id, parsed.pinned);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.agentRename, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(sessionTitleSchema, input, IPC_CHANNELS.agentRename);
-    return updateAgentSessionTitle(parsed.id, parsed.title);
   });
 
   ipcMain.handle(IPC_CHANNELS.agentArchive, async (event, sessionId: string) => {

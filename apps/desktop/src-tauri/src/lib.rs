@@ -4,7 +4,12 @@ use modus_plugin_core::PluginHost;
 use plugins::checkpoints::{CAPABILITY_LIST as CHECKPOINTS_CAPABILITY_LIST, CHECKPOINTS_PLUGIN_ID, CheckpointsPlugin};
 use plugins::reviews::{CAPABILITY_LIST as REVIEWS_CAPABILITY_LIST, REVIEWS_PLUGIN_ID, ReviewsPlugin};
 use plugins::agent_runs::{AGENT_RUNS_PLUGIN_ID, AgentRunsPlugin, CAPABILITY_LIST as AGENT_RUNS_CAPABILITY_LIST};
-use plugins::agent_sessions::{AGENT_SESSIONS_PLUGIN_ID, AgentSessionsPlugin, CAPABILITY_LIST_ARCHIVED as AGENT_SESSIONS_CAPABILITY_LIST_ARCHIVED};
+use plugins::agent_sessions::{
+  AGENT_SESSIONS_PLUGIN_ID, AgentSessionsPlugin,
+  CAPABILITY_LIST_ARCHIVED as AGENT_SESSIONS_CAPABILITY_LIST_ARCHIVED,
+  CAPABILITY_PIN as AGENT_SESSIONS_CAPABILITY_PIN,
+  CAPABILITY_RENAME as AGENT_SESSIONS_CAPABILITY_RENAME,
+};
 use plugins::docs_sources::{
   CAPABILITY_ADD as DOCS_SOURCES_CAPABILITY_ADD, CAPABILITY_LIST as DOCS_SOURCES_CAPABILITY_LIST,
   CAPABILITY_SEARCH as DOCS_SOURCES_CAPABILITY_SEARCH, DOCS_SOURCES_PLUGIN_ID, DocsSourcesPlugin,
@@ -396,6 +401,16 @@ async fn modus_agent_runs_list(host: tauri::State<'_, PluginHost>, input: serde_
 #[tauri::command]
 async fn modus_agent_sessions_list_archived(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), AGENT_SESSIONS_CAPABILITY_LIST_ARCHIVED, input).await
+}
+
+#[tauri::command]
+async fn modus_agent_sessions_pin(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), AGENT_SESSIONS_CAPABILITY_PIN, input).await
+}
+
+#[tauri::command]
+async fn modus_agent_sessions_rename(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), AGENT_SESSIONS_CAPABILITY_RENAME, input).await
 }
 
 #[tauri::command]
@@ -952,6 +967,8 @@ pub fn run() {
       modus_reviews_list,
       modus_agent_runs_list,
       modus_agent_sessions_list_archived,
+      modus_agent_sessions_pin,
+      modus_agent_sessions_rename,
       modus_groups_migration_notice,
       modus_groups_migration_dismiss,
       modus_groups_migration_transcript,

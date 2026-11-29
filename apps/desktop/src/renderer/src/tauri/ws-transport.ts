@@ -168,6 +168,8 @@ export function createWsTransport(): ModusTransport | null {
     "review:list": "modus_reviews_list",
     "agent:list-runs": "modus_agent_runs_list",
     "agent:list-archived": "modus_agent_sessions_list_archived",
+    "agent:pin": "modus_agent_sessions_pin",
+    "agent:rename": "modus_agent_sessions_rename",
     "workspace:list": "modus_workspace_list",
     "workspace:ensure-chats": "modus_workspace_ensure_chats",
     "workspace:pin": "modus_workspace_pin",

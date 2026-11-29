@@ -249,6 +249,14 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_agent_sessions_list_archived", {
       input: "workspace",
     });
+    await createWsTransport()?.invoke("agent:pin", { id: "session", pinned: true });
+    expect(invoke).toHaveBeenCalledWith("modus_agent_sessions_pin", {
+      input: { id: "session", pinned: true },
+    });
+    await createWsTransport()?.invoke("agent:rename", { id: "session", title: "title" });
+    expect(invoke).toHaveBeenCalledWith("modus_agent_sessions_rename", {
+      input: { id: "session", title: "title" },
+    });
   });
 
   it("routes permission settings channels to Tauri commands", async () => {
