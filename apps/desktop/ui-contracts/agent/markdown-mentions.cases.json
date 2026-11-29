@@ -1,0 +1,243 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "splits title mentions case insensitively",
+      "operation": "split",
+      "input": {
+        "text": "hi @Reviewer and @reviewer",
+        "members": [
+          {
+            "sessionId": "abcd1234",
+            "title": "Reviewer"
+          },
+          {
+            "sessionId": "abce5678",
+            "title": "reviewer"
+          },
+          {
+            "sessionId": "d1",
+            "title": "Devon"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "text",
+          "text": "hi "
+        },
+        {
+          "kind": "mention",
+          "text": "@Reviewer",
+          "sessionIds": ["abcd1234", "abce5678"],
+          "label": "Reviewer"
+        },
+        {
+          "kind": "text",
+          "text": " and "
+        },
+        {
+          "kind": "mention",
+          "text": "@reviewer",
+          "sessionIds": ["abcd1234", "abce5678"],
+          "label": "Reviewer"
+        }
+      ]
+    },
+    {
+      "name": "longest handles win overlaps",
+      "operation": "split",
+      "input": {
+        "text": "go @Devon",
+        "members": [
+          {
+            "sessionId": "dev",
+            "title": "Devon"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "text",
+          "text": "go "
+        },
+        {
+          "kind": "mention",
+          "text": "@Devon",
+          "sessionIds": ["dev"],
+          "label": "Devon"
+        }
+      ]
+    },
+    {
+      "name": "dot does not block a mention but hyphen does",
+      "operation": "split",
+      "input": {
+        "text": "@Devon. @Devon-x",
+        "members": [
+          {
+            "sessionId": "abcd1234",
+            "title": "Reviewer"
+          },
+          {
+            "sessionId": "abce5678",
+            "title": "reviewer"
+          },
+          {
+            "sessionId": "d1",
+            "title": "Devon"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "mention",
+          "text": "@Devon",
+          "sessionIds": ["d1"],
+          "label": "Devon"
+        },
+        {
+          "kind": "text",
+          "text": ". @Devon-x"
+        }
+      ]
+    },
+    {
+      "name": "session id mention uses member label",
+      "operation": "split",
+      "input": {
+        "text": "ping @abcd1234",
+        "members": [
+          {
+            "sessionId": "abcd1234",
+            "title": "Reviewer"
+          },
+          {
+            "sessionId": "abce5678",
+            "title": "reviewer"
+          },
+          {
+            "sessionId": "d1",
+            "title": "Devon"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "text",
+          "text": "ping "
+        },
+        {
+          "kind": "mention",
+          "text": "@abcd1234",
+          "sessionIds": ["abcd1234"],
+          "label": "Reviewer \u00b7 abcd"
+        }
+      ]
+    },
+    {
+      "name": "links mentions outside inline code",
+      "operation": "link",
+      "input": {
+        "markdown": "hi @Devon `@Devon` end",
+        "members": [
+          {
+            "sessionId": "abcd1234",
+            "title": "Reviewer"
+          },
+          {
+            "sessionId": "abce5678",
+            "title": "reviewer"
+          },
+          {
+            "sessionId": "d1",
+            "title": "Devon"
+          }
+        ]
+      },
+      "expected": "hi [@Devon](https://modus.workspace/mention?id=d1) `@Devon` end"
+    },
+    {
+      "name": "links duplicate title with all session ids",
+      "operation": "link",
+      "input": {
+        "markdown": "@reviewer",
+        "members": [
+          {
+            "sessionId": "abcd1234",
+            "title": "Reviewer"
+          },
+          {
+            "sessionId": "abce5678",
+            "title": "reviewer"
+          },
+          {
+            "sessionId": "d1",
+            "title": "Devon"
+          }
+        ]
+      },
+      "expected": "[@Reviewer](https://modus.workspace/mention?id=abcd1234,abce5678)"
+    },
+    {
+      "name": "does not link fenced code",
+      "operation": "link",
+      "input": {
+        "markdown": "before ```\n@Devon\n``` after @Devon",
+        "members": [
+          {
+            "sessionId": "abcd1234",
+            "title": "Reviewer"
+          },
+          {
+            "sessionId": "abce5678",
+            "title": "reviewer"
+          },
+          {
+            "sessionId": "d1",
+            "title": "Devon"
+          }
+        ]
+      },
+      "expected": "before ```\n@Devon\n``` after [@Devon](https://modus.workspace/mention?id=d1)"
+    },
+    {
+      "name": "escapes markdown label brackets",
+      "operation": "link",
+      "input": {
+        "markdown": "@[Dev]",
+        "members": [
+          {
+            "sessionId": "s1",
+            "title": "[Dev]"
+          }
+        ]
+      },
+      "expected": "[@\\[Dev\\]](https://modus.workspace/mention?id=s1)"
+    },
+    {
+      "name": "encodes mention href ids",
+      "operation": "href",
+      "input": {
+        "ids": ["id 1", "\u00fcmlaut"]
+      },
+      "expected": "https://modus.workspace/mention?id=id%201,%C3%BCmlaut"
+    },
+    {
+      "name": "recognizes mention href",
+      "operation": "isHref",
+      "input": {
+        "href": "https://modus.workspace/mention?id=a"
+      },
+      "expected": true
+    },
+    {
+      "name": "rejects other href",
+      "operation": "isHref",
+      "input": {
+        "href": "https://example.com"
+      },
+      "expected": false
+    }
+  ]
+}

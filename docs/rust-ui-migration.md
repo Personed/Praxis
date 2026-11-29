@@ -145,6 +145,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/groups/groupMentions.ts`: active `@` query detection with UTF-16 caret positions, punctuation-tolerant typed queries, duplicate-title suggestion insertion, suffixes, and prefix-first ranking. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/group-mentions.cases.json` alongside the TypeScript renderer; markdown splitting/linking and React interaction remain host-bound.
 
+- `features/groups/groupMentions.ts` markdown projection: longest-first case-insensitive mention splitting, overlap handling, mention href encoding/recognition, Markdown label escaping, and code-span exclusion. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/markdown-mentions.cases.json` alongside the TypeScript renderer; rendered chips and message interaction remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
