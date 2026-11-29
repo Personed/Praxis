@@ -14,13 +14,15 @@ pub const CAPABILITY_PIN: &str = "agent-sessions.pin";
 pub const CAPABILITY_RENAME: &str = "agent-sessions.rename";
 pub const CAPABILITY_RESTORE: &str = "agent-sessions.restore";
 pub const CAPABILITY_ARCHIVE: &str = "agent-sessions.archive";
-const CAPABILITIES: [&str; 6] = [
+pub const CAPABILITY_ARCHIVE_WORKSPACE_CHATS: &str = "agent-sessions.archive-workspace-chats";
+const CAPABILITIES: [&str; 7] = [
   CAPABILITY_LIST,
   CAPABILITY_LIST_ARCHIVED,
   CAPABILITY_PIN,
   CAPABILITY_RENAME,
   CAPABILITY_RESTORE,
   CAPABILITY_ARCHIVE,
+  CAPABILITY_ARCHIVE_WORKSPACE_CHATS,
 ];
 
 fn invalid(channel: &str) -> PluginError {
@@ -737,6 +739,36 @@ fn archive(input: &Value) -> PluginResult<Value> {
   Ok(Value::Null)
 }
 
+fn archive_workspace_chats_in(connection: &rusqlite::Connection, workspace_id: &str) -> PluginResult<Value> {
+  add_column_if_missing(connection, "agent_sessions", "parent_session_id", "text references agent_sessions(id) on delete cascade")?;
+  add_column_if_missing(connection, "agent_sessions", "kind", "text not null default 'chat' check (kind in ('chat','group_member'))")?;
+  add_column_if_missing(connection, "agent_sessions", "archived_at", "text")?;
+  add_column_if_missing(connection, "agent_sessions", "pinned_at", "text")?;
+  let mut statement = connection
+    .prepare(
+      "select id from agent_sessions
+       where workspace_id = ?1 and archived_at is null and kind = 'chat' and parent_session_id is null
+       order by pinned_at is null, pinned_at desc, updated_at desc",
+    )
+    .map_err(|error| PluginError::execution(format!("could not archive workspace chats: {error}")))?;
+  let session_ids = statement
+    .query_map([workspace_id], |row| row.get::<_, String>(0))
+    .map_err(|error| PluginError::execution(format!("could not archive workspace chats: {error}")))?
+    .collect::<Result<Vec<_>, _>>()
+    .map_err(|error| PluginError::execution(format!("could not archive workspace chats: {error}")))?;
+  let count = session_ids.len();
+  for session_id in session_ids {
+    set_archived_tree_in(connection, &session_id, true)?;
+  }
+  Ok(Value::Number(count.into()))
+}
+
+fn archive_workspace_chats(input: &Value) -> PluginResult<Value> {
+  let object = input.as_object().ok_or_else(|| invalid("workspace:archive-chats"))?;
+  let workspace_id = required_trimmed_string(object, "id", "workspace:archive-chats")?;
+  archive_workspace_chats_in(&connect()?, workspace_id)
+}
+
 enum AgentSessionsCapabilityKind {
   List,
   ListArchived,
@@ -744,6 +776,7 @@ enum AgentSessionsCapabilityKind {
   Rename,
   Restore,
   Archive,
+  ArchiveWorkspaceChats,
 }
 
 struct AgentSessionsCapability {
@@ -760,6 +793,7 @@ impl CapabilityImplementation for AgentSessionsCapability {
         AgentSessionsCapabilityKind::Rename => rename(&context),
         AgentSessionsCapabilityKind::Restore => restore(&context),
         AgentSessionsCapabilityKind::Archive => archive(&context),
+        AgentSessionsCapabilityKind::ArchiveWorkspaceChats => archive_workspace_chats(&context),
       }
     })
   }
@@ -812,7 +846,8 @@ impl ModusPlugin for AgentSessionsPlugin {
             CAPABILITY_PIN => AgentSessionsCapabilityKind::Pin,
             CAPABILITY_RENAME => AgentSessionsCapabilityKind::Rename,
             CAPABILITY_RESTORE => AgentSessionsCapabilityKind::Restore,
-            _ => AgentSessionsCapabilityKind::Archive,
+            CAPABILITY_ARCHIVE => AgentSessionsCapabilityKind::Archive,
+            _ => AgentSessionsCapabilityKind::ArchiveWorkspaceChats,
           },
         }),
       })
@@ -1059,6 +1094,54 @@ mod tests {
       )
       .unwrap();
     assert_eq!(event_count, 1);
+  }
+
+  #[test]
+  fn archive_workspace_chats_counts_only_active_root_chats() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    ensure_schema(&connection).unwrap();
+    connection.execute_batch(
+      "alter table agent_sessions add column parent_session_id text;
+       alter table agent_sessions add column archived_at text;
+       alter table agent_sessions add column kind text not null default 'chat';
+       alter table agent_sessions add column pinned_at text;",
+    ).unwrap();
+    connection.execute("insert into workspaces (id, root_path, display_name, is_git_repository, last_opened_at, created_at) values ('w', '/repo', 'repo', 1, 'now', 'now'), ('other', '/other', 'other', 1, 'now', 'now')", []).unwrap();
+    for (id, workspace, parent, archived, kind) in [
+      ("root-a", "w", None, None, "chat"),
+      ("root-b", "w", None, None, "chat"),
+      ("child", "w", Some("root-a"), None, "chat"),
+      ("archived", "w", None, Some("already"), "chat"),
+      ("group", "w", None, None, "group_member"),
+      ("other", "other", None, None, "chat"),
+    ] {
+      connection.execute(
+        "insert into agent_sessions (id, workspace_id, title, cwd, status, created_at, updated_at, parent_session_id, archived_at, kind)
+         values (?1, ?2, ?1, '/repo', 'idle', 'created', 'updated', ?3, ?4, ?5)",
+        rusqlite::params![id, workspace, parent, archived, kind],
+      ).unwrap();
+    }
+
+    let count = archive_workspace_chats_in(&connection, "w").unwrap();
+    assert_eq!(count, 2);
+    let rows = connection
+      .prepare("select id, archived_at is not null from agent_sessions order by id")
+      .unwrap()
+      .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?)))
+      .unwrap()
+      .collect::<Result<Vec<_>, _>>()
+      .unwrap();
+    assert_eq!(
+      rows,
+      vec![
+        ("archived".to_string(), true),
+        ("child".to_string(), true),
+        ("group".to_string(), false),
+        ("other".to_string(), false),
+        ("root-a".to_string(), true),
+        ("root-b".to_string(), true),
+      ],
+    );
   }
 
   #[test]

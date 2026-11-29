@@ -128,12 +128,7 @@ import {
   writeTerminal,
 } from "../terminal/terminal-service";
 import { getUpdateService } from "../updater/update-service";
-import {
-  archiveProjectChats,
-  deleteProjectChats,
-  openWorkspace,
-  removeProject,
-} from "../workspace/workspace-service";
+import { deleteProjectChats, openWorkspace, removeProject } from "../workspace/workspace-service";
 import { getWorkspace } from "../workspace/workspace-store";
 import { registerAdaptiveHarnessIpcHandlers } from "./adaptive-harness-ipc";
 import { registerAgentsIpcHandlers } from "./agents-ipc";
@@ -246,12 +241,6 @@ export function registerAppIpc({
   ipcMain.handle(IPC_CHANNELS.workspaceOpen, async (event) => {
     assertTrustedSender(event);
     return await openWorkspace();
-  });
-
-  ipcMain.handle(IPC_CHANNELS.workspaceArchiveChats, async (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(workspaceIdSchema, input, IPC_CHANNELS.workspaceArchiveChats);
-    return await archiveProjectChats(parsed.id);
   });
 
   ipcMain.handle(IPC_CHANNELS.workspaceDeleteChats, async (event, input) => {
