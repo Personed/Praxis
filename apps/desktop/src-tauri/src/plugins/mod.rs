@@ -18,3 +18,4 @@ pub mod git;
 pub mod subagents;
 pub mod permissions;
 pub mod sqlite;
+pub mod workspaces;

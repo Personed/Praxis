@@ -58,6 +58,12 @@ use plugins::rules::{
 use plugins::startup_metrics::{
   CAPABILITY_RECORD as STARTUP_CAPABILITY_RECORD, STARTUP_METRICS_PLUGIN_ID, StartupMetricsPlugin,
 };
+use plugins::workspaces::{
+  CAPABILITY_ENSURE_CHATS as WORKSPACE_CAPABILITY_ENSURE_CHATS,
+  CAPABILITY_LIST as WORKSPACE_CAPABILITY_LIST, CAPABILITY_PIN as WORKSPACE_CAPABILITY_PIN,
+  CAPABILITY_RENAME as WORKSPACE_CAPABILITY_RENAME, CAPABILITY_REVEAL as WORKSPACE_CAPABILITY_REVEAL,
+  WORKSPACES_PLUGIN_ID, WorkspacesPlugin,
+};
 use plugins::permissions::{
   CAPABILITY_CLEAR_PROJECT_MODE as PERMISSIONS_CAPABILITY_CLEAR_PROJECT_MODE,
   CAPABILITY_GET_ASK_MISSING_TARGET as PERMISSIONS_CAPABILITY_GET_ASK_MISSING_TARGET,
@@ -310,6 +316,27 @@ async fn modus_git_diff_discard_unstaged(host: tauri::State<'_, PluginHost>, inp
 #[tauri::command]
 async fn modus_git_diff_commit_or_push(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), GIT_CAPABILITY_DIFF_COMMIT_OR_PUSH, input).await
+}
+
+#[tauri::command]
+async fn modus_workspace_list(host: tauri::State<'_, PluginHost>) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), WORKSPACE_CAPABILITY_LIST, serde_json::Value::Null).await
+}
+#[tauri::command]
+async fn modus_workspace_ensure_chats(host: tauri::State<'_, PluginHost>) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), WORKSPACE_CAPABILITY_ENSURE_CHATS, serde_json::Value::Null).await
+}
+#[tauri::command]
+async fn modus_workspace_pin(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), WORKSPACE_CAPABILITY_PIN, input).await
+}
+#[tauri::command]
+async fn modus_workspace_rename(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), WORKSPACE_CAPABILITY_RENAME, input).await
+}
+#[tauri::command]
+async fn modus_workspace_reveal(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), WORKSPACE_CAPABILITY_REVEAL, input).await
 }
 
 #[tauri::command]
@@ -669,6 +696,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(GitPlugin)).await?;
         plugin_host.load_plugin(Arc::new(SubagentsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(McpConfigPlugin)).await?;
+        plugin_host.load_plugin(Arc::new(WorkspacesPlugin)).await?;
         plugin_host.load_plugin(Arc::new(PermissionsPlugin)).await?;
         plugin_host
           .load_plugin(Arc::new(ShellInfoPlugin::new(app.handle().clone())))
@@ -689,6 +717,7 @@ pub fn run() {
         plugin_host.enable_plugin(GIT_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SUBAGENTS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(MCP_CONFIG_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(WORKSPACES_PLUGIN_ID).await?;
         plugin_host.enable_plugin(PERMISSIONS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SHELL_INFO_PLUGIN_ID).await
       })
@@ -810,6 +839,11 @@ pub fn run() {
       modus_files_list,
       modus_files_read,
       modus_files_write,
+      modus_workspace_list,
+      modus_workspace_ensure_chats,
+      modus_workspace_pin,
+      modus_workspace_rename,
+      modus_workspace_reveal,
       modus_permission_get_mode,
       modus_permission_set_mode,
       modus_permission_clear_project_mode,

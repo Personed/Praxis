@@ -185,6 +185,25 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(result).toBeUndefined();
   });
 
+  it("routes workspace settings channels to Tauri commands", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue(null);
+    await createWsTransport()?.invoke("workspace:list");
+    expect(invoke).toHaveBeenCalledWith("modus_workspace_list", undefined);
+    await createWsTransport()?.invoke("workspace:ensure-chats");
+    expect(invoke).toHaveBeenCalledWith("modus_workspace_ensure_chats", undefined);
+    await createWsTransport()?.invoke("workspace:pin", { id: "w", pinned: true });
+    expect(invoke).toHaveBeenCalledWith("modus_workspace_pin", {
+      input: { id: "w", pinned: true },
+    });
+    await createWsTransport()?.invoke("workspace:rename", { id: "w", displayName: "Name" });
+    expect(invoke).toHaveBeenCalledWith("modus_workspace_rename", {
+      input: { id: "w", displayName: "Name" },
+    });
+    await createWsTransport()?.invoke("workspace:reveal", { id: "w" });
+    expect(invoke).toHaveBeenCalledWith("modus_workspace_reveal", { input: { id: "w" } });
+  });
+
   it("routes permission settings channels to Tauri commands", async () => {
     window.__MODUS_RPC__ = { port: 1, token: "token" };
     vi.mocked(invoke).mockResolvedValue(null);

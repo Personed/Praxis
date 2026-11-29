@@ -50,16 +50,6 @@ export const agentCreateSchema = z.object({
   thinkingVariant: optionalNonEmptyString,
 });
 
-export const workspacePinSchema = z.object({
-  id: nonEmptyString,
-  pinned: z.boolean(),
-});
-
-export const workspaceRenameSchema = z.object({
-  id: nonEmptyString,
-  displayName: z.string().trim().min(1).max(120),
-});
-
 export const workspaceIdSchema = z.object({
   id: nonEmptyString,
 });

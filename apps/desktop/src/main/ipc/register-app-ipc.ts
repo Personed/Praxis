@@ -169,13 +169,8 @@ import { getUpdateService } from "../updater/update-service";
 import {
   archiveProjectChats,
   deleteProjectChats,
-  ensureChatsWorkspace,
-  getRecentWorkspaces,
   openWorkspace,
   removeProject,
-  renameProject,
-  revealProject,
-  setProjectPinned,
 } from "../workspace/workspace-service";
 import { getWorkspace } from "../workspace/workspace-store";
 import { registerAdaptiveHarnessIpcHandlers } from "./adaptive-harness-ipc";
@@ -247,8 +242,6 @@ import {
   updateModelConfigSchema,
   upsertCustomProviderSchema,
   workspaceIdSchema,
-  workspacePinSchema,
-  workspaceRenameSchema,
 } from "./schemas";
 import { registerToolFilterIpcHandlers, type ToolFilterIpcController } from "./tool-filter-ipc";
 import { assertTrustedSender } from "./trusted-sender";
@@ -336,28 +329,6 @@ export function registerAppIpc({
     return await openWorkspace();
   });
 
-  ipcMain.handle(IPC_CHANNELS.workspaceList, (event) => {
-    assertTrustedSender(event);
-    return getRecentWorkspaces();
-  });
-
-  ipcMain.handle(IPC_CHANNELS.workspaceEnsureChats, (event) => {
-    assertTrustedSender(event);
-    return ensureChatsWorkspace();
-  });
-
-  ipcMain.handle(IPC_CHANNELS.workspacePin, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(workspacePinSchema, input, IPC_CHANNELS.workspacePin);
-    return setProjectPinned(parsed.id, parsed.pinned);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.workspaceRename, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(workspaceRenameSchema, input, IPC_CHANNELS.workspaceRename);
-    return renameProject(parsed.id, parsed.displayName);
-  });
-
   ipcMain.handle(IPC_CHANNELS.workspaceArchiveChats, async (event, input) => {
     assertTrustedSender(event);
     const parsed = parseIpcInput(workspaceIdSchema, input, IPC_CHANNELS.workspaceArchiveChats);
@@ -376,12 +347,6 @@ export function registerAppIpc({
     const workspaces = await removeProject(parsed.id);
     clearSelectedWorkspace(parsed.id);
     return workspaces;
-  });
-
-  ipcMain.handle(IPC_CHANNELS.workspaceReveal, async (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(workspaceIdSchema, input, IPC_CHANNELS.workspaceReveal);
-    await revealProject(parsed.id);
   });
 
   ipcMain.handle(IPC_CHANNELS.agentCreate, async (event, input) => {
