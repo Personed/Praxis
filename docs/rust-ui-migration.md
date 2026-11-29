@@ -181,6 +181,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `shared/permission-summary.ts` and `shared/update-restore.ts`: browser/file/tool approval descriptions, exact edit diffs without model-written prose, and downloaded-update quit/restart detection. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/permission-update.cases.json` alongside the TypeScript shared modules; approval enforcement, update lifecycle, and native restart behavior remain host/backend concerns.
 
+- `shared/shell-text.ts` and `shared/settings-text.ts`: complete embedded shell/settings copy catalogs for en/pt/zh shell text and en/pt settings text, per-key English fallback, placeholder interpolation, and settings plural selection/count merging. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/shell-settings-text.cases.json` alongside the TypeScript shared modules; the initial embedded tables are exact snapshots of the shared TypeScript catalogs, while native settings/shell rendering remains host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

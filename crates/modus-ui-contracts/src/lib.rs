@@ -7,6 +7,10 @@
 
 use serde::{Deserialize, Serialize};
 
+mod text_catalogs;
+
+pub use text_catalogs::{settings_plural_text, settings_text, shell_text};
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ComposerKeyboardInput {

@@ -1,0 +1,381 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "shell shell.projects default",
+      "operation": "shell",
+      "input": {
+        "key": "shell.projects",
+        "locale": null
+      },
+      "expected": "Projects"
+    },
+    {
+      "name": "shell shell.projects pt-BR",
+      "operation": "shell",
+      "input": {
+        "key": "shell.projects",
+        "locale": "pt-BR"
+      },
+      "expected": "Projetos"
+    },
+    {
+      "name": "shell shell.projects zh-CN",
+      "operation": "shell",
+      "input": {
+        "key": "shell.projects",
+        "locale": "zh-CN"
+      },
+      "expected": "项目"
+    },
+    {
+      "name": "shell shell.noProject pt-BR",
+      "operation": "shell",
+      "input": {
+        "key": "shell.noProject",
+        "locale": "pt-BR"
+      },
+      "expected": "Sem projeto"
+    },
+    {
+      "name": "shell shell.newProfile default",
+      "operation": "shell",
+      "input": {
+        "key": "shell.newProfile",
+        "locale": null
+      },
+      "expected": "New Agent"
+    },
+    {
+      "name": "shell shell.newProfile pt-BR",
+      "operation": "shell",
+      "input": {
+        "key": "shell.newProfile",
+        "locale": "pt-BR"
+      },
+      "expected": "Novo agente"
+    },
+    {
+      "name": "shell shell.newProfile zh-CN",
+      "operation": "shell",
+      "input": {
+        "key": "shell.newProfile",
+        "locale": "zh-CN"
+      },
+      "expected": "新建智能体"
+    },
+    {
+      "name": "shell shell.editProfile default",
+      "operation": "shell",
+      "input": {
+        "key": "shell.editProfile",
+        "locale": null
+      },
+      "expected": "Edit profile"
+    },
+    {
+      "name": "shell shell.editProfile pt-BR",
+      "operation": "shell",
+      "input": {
+        "key": "shell.editProfile",
+        "locale": "pt-BR"
+      },
+      "expected": "Editar perfil"
+    },
+    {
+      "name": "shell shell.editProfile zh-CN",
+      "operation": "shell",
+      "input": {
+        "key": "shell.editProfile",
+        "locale": "zh-CN"
+      },
+      "expected": "编辑档案"
+    },
+    {
+      "name": "shell model default en",
+      "operation": "shell",
+      "input": {
+        "key": "shell.modelDefault",
+        "locale": null,
+        "vars": {
+          "name": "Claude"
+        }
+      },
+      "expected": "Default (Claude)"
+    },
+    {
+      "name": "shell model default pt-BR",
+      "operation": "shell",
+      "input": {
+        "key": "shell.modelDefault",
+        "locale": "pt-BR",
+        "vars": {
+          "name": "Claude"
+        }
+      },
+      "expected": "Padrão (Claude)"
+    },
+    {
+      "name": "shell model default zh-CN",
+      "operation": "shell",
+      "input": {
+        "key": "shell.modelDefault",
+        "locale": "zh-CN",
+        "vars": {
+          "name": "Claude"
+        }
+      },
+      "expected": "默认（Claude）"
+    },
+    {
+      "name": "shell restored interpolation",
+      "operation": "shell",
+      "input": {
+        "key": "shell.profileRestoredAs",
+        "locale": "zh-CN",
+        "vars": {
+          "name": "Ana 2"
+        }
+      },
+      "expected": "已恢复为“Ana 2”"
+    },
+    {
+      "name": "shell unknown key fallback",
+      "operation": "shell",
+      "input": {
+        "key": "shell.unknownContractKey",
+        "locale": "pt-BR"
+      },
+      "expected": "shell.unknownContractKey"
+    },
+    {
+      "name": "settings settings.question.submit default",
+      "operation": "settings",
+      "input": {
+        "key": "settings.question.submit",
+        "locale": null
+      },
+      "expected": "Submit"
+    },
+    {
+      "name": "settings settings.question.submit en-US",
+      "operation": "settings",
+      "input": {
+        "key": "settings.question.submit",
+        "locale": "en-US"
+      },
+      "expected": "Submit"
+    },
+    {
+      "name": "settings settings.question.submit pt-BR",
+      "operation": "settings",
+      "input": {
+        "key": "settings.question.submit",
+        "locale": "pt-BR"
+      },
+      "expected": "Enviar"
+    },
+    {
+      "name": "settings settings.question.submit zh-CN",
+      "operation": "settings",
+      "input": {
+        "key": "settings.question.submit",
+        "locale": "zh-CN"
+      },
+      "expected": "Submit"
+    },
+    {
+      "name": "settings settings.window.back default",
+      "operation": "settings",
+      "input": {
+        "key": "settings.window.back",
+        "locale": null
+      },
+      "expected": "Back"
+    },
+    {
+      "name": "settings settings.window.back pt-BR",
+      "operation": "settings",
+      "input": {
+        "key": "settings.window.back",
+        "locale": "pt-BR"
+      },
+      "expected": "Voltar"
+    },
+    {
+      "name": "settings settings.appearance.themeDark default",
+      "operation": "settings",
+      "input": {
+        "key": "settings.appearance.themeDark",
+        "locale": null
+      },
+      "expected": "Dark"
+    },
+    {
+      "name": "settings settings.appearance.themeDark pt-BR",
+      "operation": "settings",
+      "input": {
+        "key": "settings.appearance.themeDark",
+        "locale": "pt-BR"
+      },
+      "expected": "Escuro"
+    },
+    {
+      "name": "settings settings.mcp.pageTitle default",
+      "operation": "settings",
+      "input": {
+        "key": "settings.mcp.pageTitle",
+        "locale": null
+      },
+      "expected": "MCP"
+    },
+    {
+      "name": "settings settings.mcp.pageTitle pt-BR",
+      "operation": "settings",
+      "input": {
+        "key": "settings.mcp.pageTitle",
+        "locale": "pt-BR"
+      },
+      "expected": "MCP"
+    },
+    {
+      "name": "settings settings.integrations.titleComposio default",
+      "operation": "settings",
+      "input": {
+        "key": "settings.integrations.titleComposio",
+        "locale": null
+      },
+      "expected": "Composio"
+    },
+    {
+      "name": "settings settings.integrations.titleComposio pt-BR",
+      "operation": "settings",
+      "input": {
+        "key": "settings.integrations.titleComposio",
+        "locale": "pt-BR"
+      },
+      "expected": "Composio"
+    },
+    {
+      "name": "settings settings.skillsRules.skillsTitle default",
+      "operation": "settings",
+      "input": {
+        "key": "settings.skillsRules.skillsTitle",
+        "locale": null
+      },
+      "expected": "Skills"
+    },
+    {
+      "name": "settings settings.skillsRules.skillsTitle pt-BR",
+      "operation": "settings",
+      "input": {
+        "key": "settings.skillsRules.skillsTitle",
+        "locale": "pt-BR"
+      },
+      "expected": "Skills"
+    },
+    {
+      "name": "settings settings.toolFilter.modelReady default",
+      "operation": "settings",
+      "input": {
+        "key": "settings.toolFilter.modelReady",
+        "locale": null
+      },
+      "expected": "On. Requests send only the relevant tools."
+    },
+    {
+      "name": "settings settings.toolFilter.modelReady pt-BR",
+      "operation": "settings",
+      "input": {
+        "key": "settings.toolFilter.modelReady",
+        "locale": "pt-BR"
+      },
+      "expected": "Ativado. As solicitações enviam apenas as ferramentas relevantes."
+    },
+    {
+      "name": "settings placeholders pt",
+      "operation": "settings",
+      "input": {
+        "key": "settings.question.pageOf",
+        "locale": "pt-BR",
+        "vars": {
+          "index": 2,
+          "total": 3
+        }
+      },
+      "expected": "2 de 3"
+    },
+    {
+      "name": "settings unknown key fallback",
+      "operation": "settings",
+      "input": {
+        "key": "settings.unknownContractKey",
+        "locale": "pt-BR"
+      },
+      "expected": "settings.unknownContractKey"
+    },
+    {
+      "name": "plural asked 1 en",
+      "operation": "settingsPlural",
+      "input": {
+        "base": "settings.question.asked",
+        "count": 1,
+        "locale": null
+      },
+      "expected": "Asked 1 question"
+    },
+    {
+      "name": "plural asked 3 en",
+      "operation": "settingsPlural",
+      "input": {
+        "base": "settings.question.asked",
+        "count": 3,
+        "locale": null
+      },
+      "expected": "Asked 3 questions"
+    },
+    {
+      "name": "plural asked 1 pt-BR",
+      "operation": "settingsPlural",
+      "input": {
+        "base": "settings.question.asked",
+        "count": 1,
+        "locale": "pt-BR"
+      },
+      "expected": "Fez 1 pergunta"
+    },
+    {
+      "name": "plural asked 3 pt-BR",
+      "operation": "settingsPlural",
+      "input": {
+        "base": "settings.question.asked",
+        "count": 3,
+        "locale": "pt-BR"
+      },
+      "expected": "Fez 3 perguntas"
+    },
+    {
+      "name": "plural asked 2 zh-CN",
+      "operation": "settingsPlural",
+      "input": {
+        "base": "settings.question.asked",
+        "count": 2,
+        "locale": "zh-CN"
+      },
+      "expected": "Asked 2 questions"
+    },
+    {
+      "name": "plural explicit vars override count",
+      "operation": "settingsPlural",
+      "input": {
+        "base": "settings.question.asked",
+        "count": 2,
+        "locale": null,
+        "vars": {
+          "count": 7
+        }
+      },
+      "expected": "Asked 7 questions"
+    }
+  ]
+}
