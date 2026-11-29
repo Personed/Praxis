@@ -7529,3 +7529,54 @@ pub fn model_identity_label(model: &serde_json::Value) -> String {
         format!("{name} {thinking}")
     }
 }
+
+pub fn resolve_group_room_locale(tag: Option<&str>) -> &'static str {
+    let raw = tag.unwrap_or("").trim().to_lowercase().replace('_', "-");
+    if raw.starts_with("pt") {
+        "pt"
+    } else if raw.starts_with("zh") {
+        "zh"
+    } else {
+        "en"
+    }
+}
+
+pub fn lookup_catalog_text(
+    english: &serde_json::Value,
+    localized: Option<&serde_json::Value>,
+    key: &str,
+) -> String {
+    if let Some(value) = localized
+        .and_then(|table| table.get(key))
+        .and_then(serde_json::Value::as_str)
+        .filter(|value| !value.is_empty())
+    {
+        return value.to_string();
+    }
+    english
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or(key)
+        .to_string()
+}
+
+pub fn fill_catalog_text(template: &str, vars: Option<&serde_json::Value>) -> String {
+    let Some(vars) = vars.and_then(serde_json::Value::as_object) else {
+        return template.to_string();
+    };
+    regex::Regex::new(r"\{(\w+)\}")
+        .expect("placeholder regex")
+        .replace_all(template, |captures: &regex::Captures<'_>| {
+            let whole = captures.get(0).expect("whole").as_str();
+            let name = captures.get(1).expect("name").as_str();
+            vars.get(name)
+                .and_then(|value| {
+                    value
+                        .as_str()
+                        .map(ToOwned::to_owned)
+                        .or_else(|| value.as_f64().map(|v| v.to_string()))
+                })
+                .unwrap_or_else(|| whole.to_string())
+        })
+        .into_owned()
+}

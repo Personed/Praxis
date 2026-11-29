@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "locale resolves portuguese prefixes",
+      "operation": "locale",
+      "input": {
+        "tag": "pt-BR"
+      },
+      "expected": "pt"
+    },
+    {
+      "name": "locale resolves chinese aliases",
+      "operation": "locale",
+      "input": {
+        "tag": "zh_Hans"
+      },
+      "expected": "zh"
+    },
+    {
+      "name": "unknown and missing locales fall back english",
+      "operation": "locale",
+      "input": {
+        "tag": "fr-FR"
+      },
+      "expected": "en"
+    },
+    {
+      "name": "localized non-empty text wins",
+      "operation": "lookup",
+      "input": {
+        "english": {
+          "title": "Title"
+        },
+        "localized": {
+          "title": "T\u00edtulo"
+        },
+        "key": "title"
+      },
+      "expected": "T\u00edtulo"
+    },
+    {
+      "name": "empty localized text falls back english",
+      "operation": "lookup",
+      "input": {
+        "english": {
+          "title": "Title"
+        },
+        "localized": {
+          "title": ""
+        },
+        "key": "title"
+      },
+      "expected": "Title"
+    },
+    {
+      "name": "missing english falls back key",
+      "operation": "lookup",
+      "input": {
+        "english": {},
+        "localized": {},
+        "key": "missing.key"
+      },
+      "expected": "missing.key"
+    },
+    {
+      "name": "fills strings numbers and preserves unknown placeholders",
+      "operation": "fill",
+      "input": {
+        "template": "{name} has {count} files and {unknown}",
+        "vars": {
+          "name": "Ana",
+          "count": 3
+        }
+      },
+      "expected": "Ana has 3 files and {unknown}"
+    },
+    {
+      "name": "missing vars leave template unchanged",
+      "operation": "fill",
+      "input": {
+        "template": "Hello {name}",
+        "vars": null
+      },
+      "expected": "Hello {name}"
+    }
+  ]
+}

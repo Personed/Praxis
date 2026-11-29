@@ -157,6 +157,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `lib/modelThinking.ts` and `lib/modelIdentity.ts`: exact model lookup, generated/explicit thinking-option projection, variant-first selected-option resolution, budget token labels, and product-facing model identity labels. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/model-thinking.cases.json` alongside the TypeScript renderer; locale-dependent `Intl` host behavior and React state remain host-bound.
 
+- `shared/group-room-locale.ts` and `shared/i18n-catalog.ts`: locale normalization (`pt*`/`zh*`/English fallback), per-key localized catalog fallback, empty-string fallback, and `{name}` placeholder filling. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/i18n-catalog.cases.json` alongside the TypeScript shared modules; full localized catalog tables and React locale state remain host/shared data.
+
 - `modus-ui-kit` leaf expansion: `ModusLoadingMark`, `ModusLoadingFallback`, `CopyButton`, and `TaskCheck` now have Dioxus SSR counterparts preserving loading semantics, copied-state attributes, checkbox SVG structure, pop/reduced-motion state attributes, and sizing. Clipboard writes, copied timers, animation-end handling, and interactive task toggling remain host/plugin concerns.
 
 ## Acceptance checks for each migrated UI plugin
