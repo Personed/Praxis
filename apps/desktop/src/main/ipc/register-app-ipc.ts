@@ -16,11 +16,7 @@ import {
   listAgentEventPage,
   recordAgentEvent,
 } from "../agent/agent-event-store";
-import {
-  getAgentSession,
-  listAgentSessions,
-  updateAgentSessionWorktree,
-} from "../agent/agent-store";
+import { getAgentSession, updateAgentSessionWorktree } from "../agent/agent-store";
 import { getLastTurnComparison, restoreCheckpoint } from "../agent/checkpoint-service";
 import { getHarnessInsights } from "../agent/harness/harness-insights-service";
 import {
@@ -168,7 +164,6 @@ import {
   agentCreateSchema,
   agentCycleModelSchema,
   agentEventPageRequestSchema,
-  agentListSchema,
   agentPromptSchema,
   agentQueueRemoveSchema,
   agentRollbackSchema,
@@ -335,14 +330,6 @@ export function registerAppIpc({
       ...(parsed.model !== undefined ? { model: parsed.model } : {}),
       ...(parsed.thinkingVariant !== undefined ? { thinkingVariant: parsed.thinkingVariant } : {}),
     });
-  });
-
-  ipcMain.handle(IPC_CHANNELS.agentList, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(agentListSchema, input, IPC_CHANNELS.agentList);
-    return listAgentSessions(
-      parsed?.includeSessionId ? { includeSessionId: parsed.includeSessionId } : {},
-    );
   });
 
   ipcMain.handle(IPC_CHANNELS.agentListEventPage, (event, input) => {

@@ -245,6 +245,10 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_reviews_list", { input: "/repo" });
     await createWsTransport()?.invoke("agent:list-runs", "session");
     expect(invoke).toHaveBeenCalledWith("modus_agent_runs_list", { input: "session" });
+    await createWsTransport()?.invoke("agent:list", { includeSessionId: "session" });
+    expect(invoke).toHaveBeenCalledWith("modus_agent_sessions_list", {
+      input: { includeSessionId: "session" },
+    });
     await createWsTransport()?.invoke("agent:list-archived", "workspace");
     expect(invoke).toHaveBeenCalledWith("modus_agent_sessions_list_archived", {
       input: "workspace",

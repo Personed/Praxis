@@ -4,13 +4,15 @@ use modus_plugin_core::{
 };
 use rusqlite::OptionalExtension;
 use serde_json::Value;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 pub const AGENT_SESSIONS_PLUGIN_ID: &str = "@modus/agent-sessions";
+pub const CAPABILITY_LIST: &str = "agent-sessions.list";
 pub const CAPABILITY_LIST_ARCHIVED: &str = "agent-sessions.list-archived";
 pub const CAPABILITY_PIN: &str = "agent-sessions.pin";
 pub const CAPABILITY_RENAME: &str = "agent-sessions.rename";
-const CAPABILITIES: [&str; 3] = [CAPABILITY_LIST_ARCHIVED, CAPABILITY_PIN, CAPABILITY_RENAME];
+const CAPABILITIES: [&str; 4] = [CAPABILITY_LIST, CAPABILITY_LIST_ARCHIVED, CAPABILITY_PIN, CAPABILITY_RENAME];
 
 fn invalid(channel: &str) -> PluginError {
   PluginError::execution(format!("Invalid IPC payload for {channel}: expected object"))
@@ -58,6 +60,18 @@ fn ensure_schema(connection: &rusqlite::Connection) -> PluginResult<()> {
        )",
     )
     .map_err(|error| PluginError::execution(format!("could not initialize agent sessions: {error}")))?;
+  connection
+    .execute_batch(
+      "create table if not exists agent_events (
+         event_cursor integer primary key autoincrement,
+         id text not null unique,
+         session_id text not null references agent_sessions(id) on delete cascade,
+         type text not null,
+         payload_json text not null,
+         created_at text not null
+       )",
+    )
+    .map_err(|error| PluginError::execution(format!("could not initialize agent events: {error}")))?;
   Ok(())
 }
 
@@ -219,6 +233,183 @@ fn list_archived(input: &Value) -> PluginResult<Value> {
 }
 
 
+
+#[derive(Default)]
+struct ActivitySnapshot {
+  event_cursor: i64,
+  pending_input_request_ids: Vec<String>,
+}
+
+fn activity_snapshots_in(
+  connection: &rusqlite::Connection,
+  session_ids: &[String],
+) -> PluginResult<HashMap<String, ActivitySnapshot>> {
+  let mut snapshots = session_ids
+    .iter()
+    .map(|id| (id.clone(), ActivitySnapshot::default()))
+    .collect::<HashMap<_, _>>();
+  if session_ids.is_empty() {
+    return Ok(snapshots);
+  }
+  let ids_json = serde_json::to_string(session_ids)
+    .map_err(|error| PluginError::execution(format!("could not encode session ids: {error}")))?;
+  let mut cursors = connection
+    .prepare(
+      "select session_id, coalesce(max(rowid), 0) as event_cursor
+       from agent_events
+       where session_id in (select value from json_each(?1))
+       group by session_id",
+    )
+    .map_err(|error| PluginError::execution(format!("could not read session activity: {error}")))?;
+  let cursor_rows = cursors
+    .query_map([&ids_json], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))
+    .map_err(|error| PluginError::execution(format!("could not read session activity: {error}")))?
+    .collect::<Result<Vec<_>, _>>()
+    .map_err(|error| PluginError::execution(format!("could not read session activity: {error}")))?;
+  for (session_id, event_cursor) in cursor_rows {
+    if let Some(snapshot) = snapshots.get_mut(&session_id) {
+      snapshot.event_cursor = event_cursor;
+    }
+  }
+
+  let mut pending = connection
+    .prepare(
+      "select request.session_id, request.type,
+              json_extract(request.payload_json, '$.request.id') as request_id
+       from agent_events request
+       where request.session_id in (select value from json_each(?1))
+         and request.type in ('permission.requested', 'question.requested')
+         and json_valid(request.payload_json)
+         and json_type(request.payload_json, '$.request.id') = 'text'
+         and not exists (
+           select 1 from agent_events resolution
+           where resolution.session_id = request.session_id
+             and resolution.rowid > request.rowid
+             and resolution.type = case request.type
+               when 'permission.requested' then 'permission.resolved'
+               else 'question.resolved' end
+             and json_valid(resolution.payload_json)
+             and json_extract(resolution.payload_json, '$.requestId') =
+               json_extract(request.payload_json, '$.request.id')
+         )
+         and (request.type <> 'question.requested' or not exists (
+           select 1 from agent_events boundary
+           where boundary.session_id = request.session_id
+             and boundary.rowid > request.rowid
+             and boundary.type in (
+               'run.started', 'run.completed', 'run.failed', 'run.cancelled', 'run.blocked'
+             )
+         ))
+       order by request.session_id, request.rowid",
+    )
+    .map_err(|error| PluginError::execution(format!("could not read pending session input: {error}")))?;
+  let pending_rows = pending
+    .query_map([&ids_json], |row| {
+      Ok((
+        row.get::<_, String>(0)?,
+        row.get::<_, String>(1)?,
+        row.get::<_, String>(2)?,
+      ))
+    })
+    .map_err(|error| PluginError::execution(format!("could not read pending session input: {error}")))?
+    .collect::<Result<Vec<_>, _>>()
+    .map_err(|error| PluginError::execution(format!("could not read pending session input: {error}")))?;
+  for (session_id, kind, request_id) in pending_rows {
+    let Some(snapshot) = snapshots.get_mut(&session_id) else { continue };
+    let prefix = if kind == "permission.requested" { "permission" } else { "question" };
+    let id = format!("{prefix}:{request_id}");
+    if !snapshot.pending_input_request_ids.contains(&id) {
+      snapshot.pending_input_request_ids.push(id);
+    }
+  }
+  Ok(snapshots)
+}
+
+fn attach_activity_snapshots(
+  connection: &rusqlite::Connection,
+  sessions: &mut [Value],
+) -> PluginResult<()> {
+  let ids = sessions
+    .iter()
+    .filter_map(|session| session.get("id").and_then(Value::as_str).map(ToOwned::to_owned))
+    .collect::<Vec<_>>();
+  let snapshots = activity_snapshots_in(connection, &ids)?;
+  for session in sessions {
+    let Some(id) = session.get("id").and_then(Value::as_str) else { continue };
+    let Some(snapshot) = snapshots.get(id) else { continue };
+    if snapshot.event_cursor > 0 {
+      session["activitySnapshot"] = serde_json::json!({
+        "eventCursor": snapshot.event_cursor,
+        "pendingInputRequestIds": snapshot.pending_input_request_ids,
+      });
+    }
+  }
+  Ok(())
+}
+
+fn list_active_in(connection: &rusqlite::Connection, include_session_id: Option<&str>) -> PluginResult<Value> {
+  ensure_schema(connection)?;
+  let columns = session_select_columns(connection)?;
+  let archived_filter = if column_exists(connection, "agent_sessions", "archived_at")? {
+    "archived_at is null"
+  } else {
+    "1 = 1"
+  };
+  let kind_filter = if column_exists(connection, "agent_sessions", "kind")? {
+    " and kind = 'chat'"
+  } else {
+    ""
+  };
+  let pinned_order = if column_exists(connection, "agent_sessions", "pinned_at")? {
+    "pinned_at is null, pinned_at desc, "
+  } else {
+    ""
+  };
+  let mut statement = connection
+    .prepare(&format!(
+      "select {columns}
+       from agent_sessions
+       where {archived_filter}{kind_filter}
+       order by {pinned_order}updated_at desc"
+    ))
+    .map_err(|error| PluginError::execution(format!("could not read agent sessions: {error}")))?;
+  let mut sessions = statement
+    .query_map([], session_value)
+    .map_err(|error| PluginError::execution(format!("could not read agent sessions: {error}")))?
+    .collect::<Result<Vec<_>, _>>()
+    .map_err(|error| PluginError::execution(format!("could not read agent sessions: {error}")))?;
+
+  if let Some(include_session_id) = include_session_id
+    && !sessions.iter().any(|session| session.get("id").and_then(Value::as_str) == Some(include_session_id))
+    && let Some(included) = get_session_in(connection, include_session_id)?
+    && included.get("kind").and_then(Value::as_str) != Some("group_member")
+  {
+    sessions.push(included);
+  }
+  attach_activity_snapshots(connection, &mut sessions)?;
+  Ok(Value::Array(sessions))
+}
+
+fn list_active(input: &Value) -> PluginResult<Value> {
+  let channel = "agent:list";
+  let include_session_id = if input.is_null() {
+    None
+  } else {
+    let object = input.as_object().ok_or_else(|| invalid(channel))?;
+    match object.get("includeSessionId") {
+      None => None,
+      Some(value) => Some(
+        value
+          .as_str()
+          .map(str::trim)
+          .filter(|value| !value.is_empty())
+          .ok_or_else(|| invalid(channel))?,
+      ),
+    }
+  };
+  list_active_in(&connect()?, include_session_id)
+}
+
 fn get_session_in(connection: &rusqlite::Connection, session_id: &str) -> PluginResult<Option<Value>> {
   ensure_schema(connection)?;
   let columns = session_select_columns(connection)?;
@@ -286,6 +477,7 @@ fn rename(input: &Value) -> PluginResult<Value> {
 }
 
 enum AgentSessionsCapabilityKind {
+  List,
   ListArchived,
   Pin,
   Rename,
@@ -299,6 +491,7 @@ impl CapabilityImplementation for AgentSessionsCapability {
   fn execute<'a>(&'a self, context: Value) -> CapabilityFuture<'a> {
     Box::pin(async move {
       match self.kind {
+        AgentSessionsCapabilityKind::List => list_active(&context),
         AgentSessionsCapabilityKind::ListArchived => list_archived(&context),
         AgentSessionsCapabilityKind::Pin => pin(&context),
         AgentSessionsCapabilityKind::Rename => rename(&context),
@@ -349,6 +542,7 @@ impl ModusPlugin for AgentSessionsPlugin {
         capability_api_version: "1.0.0".to_string(),
         implementation: Arc::new(AgentSessionsCapability {
           kind: match *capability {
+            CAPABILITY_LIST => AgentSessionsCapabilityKind::List,
             CAPABILITY_LIST_ARCHIVED => AgentSessionsCapabilityKind::ListArchived,
             CAPABILITY_PIN => AgentSessionsCapabilityKind::Pin,
             _ => AgentSessionsCapabilityKind::Rename,
@@ -425,6 +619,45 @@ mod tests {
     assert_eq!(row["subagentWorktree"]["changedFiles"], serde_json::json!(["a", "b"]));
     assert_eq!(row["subagentWorktree"]["conflictFiles"], serde_json::json!([]));
     assert!(row.get("kind").is_none());
+  }
+
+  #[test]
+  fn lists_active_sessions_with_include_and_activity_snapshots() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    ensure_schema(&connection).unwrap();
+    connection.execute_batch(
+      "alter table agent_sessions add column pinned_at text;
+       alter table agent_sessions add column archived_at text;
+       alter table agent_sessions add column kind text not null default 'chat';",
+    ).unwrap();
+    connection.execute("insert into workspaces (id, root_path, display_name, is_git_repository, last_opened_at, created_at) values ('w', '/repo', 'repo', 1, 'now', 'now')", []).unwrap();
+    for (id, pinned, archived, kind, updated) in [
+      ("plain", None, None, "chat", "2024-01-01T00:00:01.000Z"),
+      ("pinned", Some("2024-01-01T00:00:03.000Z"), None, "chat", "2024-01-01T00:00:00.000Z"),
+      ("archived", None, Some("2024-01-01T00:00:04.000Z"), "chat", "2024-01-01T00:00:05.000Z"),
+      ("group", None, None, "group_member", "2024-01-01T00:00:06.000Z"),
+    ] {
+      connection.execute(
+        "insert into agent_sessions (id, workspace_id, title, cwd, status, created_at, updated_at, pinned_at, archived_at, kind)
+         values (?1, 'w', ?1, '/repo', 'idle', 'created', ?4, ?2, ?3, ?5)",
+        rusqlite::params![id, pinned, archived, updated, kind],
+      ).unwrap();
+    }
+    connection.execute_batch(
+      "insert into agent_events (id, session_id, type, payload_json, created_at) values
+       ('e1', 'plain', 'permission.requested', '{\"request\":{\"id\":\"p1\"}}', 'now'),
+       ('e2', 'plain', 'question.requested', '{\"request\":{\"id\":\"q1\"}}', 'now'),
+       ('e3', 'plain', 'run.started', '{\"runId\":\"r\"}', 'now');",
+    ).unwrap();
+
+    let rows = list_active_in(&connection, Some("archived")).unwrap();
+    let rows = rows.as_array().unwrap();
+    let ids = rows.iter().map(|row| row["id"].as_str().unwrap()).collect::<Vec<_>>();
+    assert_eq!(ids, ["pinned", "plain", "archived"]);
+    let plain = &rows[1];
+    assert!(plain["activitySnapshot"]["eventCursor"].as_i64().unwrap() > 0);
+    assert_eq!(plain["activitySnapshot"]["pendingInputRequestIds"], serde_json::json!(["permission:p1"]));
+    assert!(rows[0].get("activitySnapshot").is_none());
   }
 
   #[test]
