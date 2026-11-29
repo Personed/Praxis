@@ -40,17 +40,23 @@ import { formatUiNumber, useUiIntlLocale } from "../../lib/uiIntl";
 import { useWidthTier } from "../../lib/useWidthTier";
 import { ContextMentionMenu } from "./ContextMentionMenu";
 import { resolveComposerKeyboardAction } from "./composerKeyboardModel";
+import {
+  buildComposerSubmission,
+  type ComposerDraft,
+  type ComposerDraftUpdate,
+  createEmptyComposerDraft,
+  isContextSnapshot,
+  isDraftSnapshot,
+  messageFromParts,
+  shouldResetSubmittedDraft,
+} from "./composerSubmissionModel";
 import { contextItemKey } from "./composerTokens";
 import { COMPOSER_TOOLBAR_BREAKPOINTS, ComposerToolbarTierContext } from "./composerToolbarTier";
 import { MentionEditor, type MentionEditorHandle, type MentionEditorPart } from "./MentionEditor";
 import type { MentionRow } from "./mentionMenuModel";
 import { type ComposerSelectors, usePromptBarModels } from "./SessionModelPicker";
 import { SlashMenu } from "./SlashMenu";
-import {
-  type ComposerImage,
-  type ComposerImageUpdate,
-  useComposerImages,
-} from "./useComposerImages";
+import { type ComposerImageUpdate, useComposerImages } from "./useComposerImages";
 import { useComposerMentions } from "./useComposerMentions";
 import { type SlashActionItem, type SlashItem, useComposerSlash } from "./useComposerSlash";
 
@@ -108,82 +114,16 @@ export type ComposerProps = {
   onDraftChange?(update: ComposerDraftUpdate): void;
 };
 
+export type { ComposerDraft, ComposerDraftUpdate };
+export { createEmptyComposerDraft, messageFromParts };
+
 export function cycleComposerMode(mode: AgentMode): AgentMode {
   if (mode === "build") return "plan";
   return "build";
 }
 
-export type ComposerDraft = {
-  value: string;
-  images: ComposerImage[];
-  selectedSkills: SkillSelection[];
-  parts?: MentionEditorPart[] | undefined;
-};
-
-export type ComposerDraftUpdate = ComposerDraft | ((current: ComposerDraft) => ComposerDraft);
-
-export function createEmptyComposerDraft(): ComposerDraft {
-  return { value: "", images: [], selectedSkills: [] };
-}
-
-function inlinePartLabel(part: MentionEditorPart): string | undefined {
-  if (part.type === "context") {
-    // Design marks keep a short in-flow label. Every other context kind is shown
-    // via chips; the model payload travels on `context[]` IPC — omit from body.
-    // Returning undefined used to become the literal "[context]" placeholder.
-    if (part.item.type === "design-element") {
-      return (
-        part.item.element.componentName || part.item.element.tagName || part.item.element.label
-      );
-    }
-    if (part.item.type === "design-annotation") {
-      return part.item.annotation.label;
-    }
-    return "";
-  }
-  if (part.type === "skill") {
-    return `skill:${part.skill.name}`;
-  }
-  return undefined;
-}
-
-export function messageFromParts(parts: MentionEditorPart[] | undefined, fallback: string): string {
-  if (!parts || parts.length === 0) {
-    return fallback;
-  }
-  return parts
-    .map((part) => {
-      if (part.type === "text") {
-        return part.text;
-      }
-      const label = inlinePartLabel(part);
-      if (label === "") {
-        return "";
-      }
-      return `[${label ?? "context"}]`;
-    })
-    .join("")
-    .replace(/\u00a0/g, " ")
-    .trim();
-}
-
 function resolveUpdate<T>(update: T | ((current: T) => T), current: T): T {
   return typeof update === "function" ? (update as (value: T) => T)(current) : update;
-}
-
-function isDraftSnapshot(current: ComposerDraft, submitted: ComposerDraft): boolean {
-  return (
-    current.value === submitted.value &&
-    current.images === submitted.images &&
-    current.selectedSkills === submitted.selectedSkills &&
-    current.parts === submitted.parts
-  );
-}
-
-function isContextSnapshot(current: ContextItem[], submitted: ContextItem[]): boolean {
-  return (
-    current.length === submitted.length && current.every((item, index) => item === submitted[index])
-  );
 }
 
 export function Composer({
@@ -314,27 +254,20 @@ export function Composer({
   async function send(
     delivery: PromptDelivery = isRunning ? "follow-up" : "normal",
   ): Promise<void> {
-    if (!hasContent || !canSubmit || submissionInFlightRef.current || !model) {
+    const payload = buildComposerSubmission({
+      draft: activeDraft,
+      contextItems,
+      attachments: toAttachments(),
+      delivery,
+      mode,
+      canSubmit,
+      submissionInFlight: submissionInFlightRef.current,
+      modelSelected: Boolean(model),
+    });
+    if (!payload) {
       return;
     }
     submissionInFlightRef.current = true;
-    // Providers reject empty text blocks, so image-only sends get a stub line.
-    const message = hasText
-      ? messageFromParts(activeDraft.parts, value.trim())
-      : hasSelectedSkills
-        ? "Use the selected skill(s)."
-        : hasImages
-          ? "See the attached image(s)."
-          : "Use the selected context.";
-    const attachments = toAttachments();
-    const payload = {
-      message,
-      contextItems,
-      delivery,
-      attachments: attachments.length > 0 ? attachments : undefined,
-      skills: selectedSkills.length > 0 ? selectedSkills : undefined,
-      mode,
-    } as const;
 
     const submittedDraft = activeDraft;
     const submittedContext = contextItems;
@@ -354,11 +287,15 @@ export function Composer({
       // A new prompt clears only the exact snapshot accepted by its destination.
       if (!isInlineEdit) {
         const submittedDraftIsCurrent = isDraftSnapshot(activeDraftRef.current, submittedDraft);
-        setDraft((current) => {
-          return submittedDraftIsCurrent && isDraftSnapshot(current, submittedDraft)
+        setDraft((current) =>
+          shouldResetSubmittedDraft({
+            current,
+            submitted: submittedDraft,
+            submittedDraftIsCurrent,
+          })
             ? createEmptyComposerDraft()
-            : current;
-        });
+            : current,
+        );
         if (
           submittedDraftIsCurrent &&
           isContextSnapshot(contextItemsRef.current, submittedContext)

@@ -54,6 +54,7 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 - `features/composer/slashMenuModel.ts`: pure slash-token parsing plus filtering/order projection for actions, workspace skills, and built-in commands. It keeps host-specific action rendering out of the model so Rust can reuse the same ordering and filtering semantics.
 - `features/composer/composerKeyboardModel.ts`: pure keyboard decision machine for mode cycling, menu navigation/selection, token removal, cancellation, abort, and send/steer priority. React only maps the returned action to editor and host side effects.
 - `crates/modus-ui-contracts`: first Rust port of renderer UI logic. It implements the same composer keyboard decision machine and validates it against `apps/desktop/ui-contracts/composer/keyboard.cases.json`, a versioned cross-language conformance fixture also executed by the TypeScript renderer tests.
+- `features/composer/composerSubmissionModel.ts`: pure submission payload construction, provider-safe fallback text, and accepted-draft/context snapshot rules. React still owns asynchronous delivery and editor focus, while this model is the portable boundary for a Rust composer plugin.
 
 ## Acceptance checks for each migrated UI plugin
 
