@@ -1,0 +1,378 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "change scope accepts valid value",
+      "operation": "scope",
+      "input": {
+        "value": "last-turn"
+      },
+      "expected": true
+    },
+    {
+      "name": "change scope rejects unknown value",
+      "operation": "scope",
+      "input": {
+        "value": "everything"
+      },
+      "expected": false
+    },
+    {
+      "name": "untracked change is new",
+      "operation": "badge",
+      "input": {
+        "change": {
+          "path": "new.ts",
+          "status": "??",
+          "untracked": true
+        }
+      },
+      "expected": "new"
+    },
+    {
+      "name": "added letter dominates combined status",
+      "operation": "badge",
+      "input": {
+        "change": {
+          "path": "added.ts",
+          "status": "AM"
+        }
+      },
+      "expected": "new"
+    },
+    {
+      "name": "rename status is renamed",
+      "operation": "badge",
+      "input": {
+        "change": {
+          "path": "renamed.ts",
+          "status": "RM"
+        }
+      },
+      "expected": "renamed"
+    },
+    {
+      "name": "delete status is deleted",
+      "operation": "badge",
+      "input": {
+        "change": {
+          "path": "deleted.ts",
+          "status": " D"
+        }
+      },
+      "expected": "deleted"
+    },
+    {
+      "name": "plain modification falls through",
+      "operation": "badge",
+      "input": {
+        "change": {
+          "path": "modified.ts",
+          "status": "M"
+        }
+      },
+      "expected": "modified"
+    },
+    {
+      "name": "split normalizes windows separators",
+      "operation": "split",
+      "input": {
+        "path": "src\\features\\Chat.tsx"
+      },
+      "expected": {
+        "dir": "src/features/",
+        "name": "Chat.tsx"
+      }
+    },
+    {
+      "name": "split root file has no directory",
+      "operation": "split",
+      "input": {
+        "path": "README.md"
+      },
+      "expected": {
+        "dir": "",
+        "name": "README.md"
+      }
+    },
+    {
+      "name": "tree compacts single-child folder chains",
+      "operation": "tree",
+      "input": {
+        "changes": [
+          {
+            "path": "root.ts",
+            "status": "M"
+          },
+          {
+            "path": "src/features/agent/Chat.tsx",
+            "status": "M"
+          },
+          {
+            "path": "src/features/agent/useAutoScroll.ts",
+            "status": "A"
+          },
+          {
+            "path": "src/features/composer/Composer.tsx",
+            "status": "D"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "dir",
+          "name": "src/features",
+          "path": "src/features",
+          "children": [
+            {
+              "kind": "dir",
+              "name": "agent",
+              "path": "src/features/agent",
+              "children": [
+                {
+                  "kind": "file",
+                  "change": {
+                    "path": "src/features/agent/Chat.tsx",
+                    "status": "M"
+                  }
+                },
+                {
+                  "kind": "file",
+                  "change": {
+                    "path": "src/features/agent/useAutoScroll.ts",
+                    "status": "A"
+                  }
+                }
+              ]
+            },
+            {
+              "kind": "dir",
+              "name": "composer",
+              "path": "src/features/composer",
+              "children": [
+                {
+                  "kind": "file",
+                  "change": {
+                    "path": "src/features/composer/Composer.tsx",
+                    "status": "D"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "file",
+          "change": {
+            "path": "root.ts",
+            "status": "M"
+          }
+        }
+      ]
+    },
+    {
+      "name": "flatten includes expanded descendants",
+      "operation": "flatten",
+      "input": {
+        "nodes": [
+          {
+            "kind": "dir",
+            "name": "src/features",
+            "path": "src/features",
+            "children": [
+              {
+                "kind": "dir",
+                "name": "agent",
+                "path": "src/features/agent",
+                "children": [
+                  {
+                    "kind": "file",
+                    "change": {
+                      "path": "src/features/agent/Chat.tsx",
+                      "status": "M"
+                    }
+                  },
+                  {
+                    "kind": "file",
+                    "change": {
+                      "path": "src/features/agent/useAutoScroll.ts",
+                      "status": "A"
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "dir",
+                "name": "composer",
+                "path": "src/features/composer",
+                "children": [
+                  {
+                    "kind": "file",
+                    "change": {
+                      "path": "src/features/composer/Composer.tsx",
+                      "status": "D"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "file",
+            "change": {
+              "path": "root.ts",
+              "status": "M"
+            }
+          }
+        ],
+        "collapsed": []
+      },
+      "expected": [
+        {
+          "kind": "dir",
+          "name": "src/features",
+          "path": "src/features",
+          "depth": 0
+        },
+        {
+          "kind": "dir",
+          "name": "agent",
+          "path": "src/features/agent",
+          "depth": 1
+        },
+        {
+          "kind": "file",
+          "change": {
+            "path": "src/features/agent/Chat.tsx",
+            "status": "M"
+          },
+          "depth": 2
+        },
+        {
+          "kind": "file",
+          "change": {
+            "path": "src/features/agent/useAutoScroll.ts",
+            "status": "A"
+          },
+          "depth": 2
+        },
+        {
+          "kind": "dir",
+          "name": "composer",
+          "path": "src/features/composer",
+          "depth": 1
+        },
+        {
+          "kind": "file",
+          "change": {
+            "path": "src/features/composer/Composer.tsx",
+            "status": "D"
+          },
+          "depth": 2
+        },
+        {
+          "kind": "file",
+          "change": {
+            "path": "root.ts",
+            "status": "M"
+          },
+          "depth": 0
+        }
+      ]
+    },
+    {
+      "name": "flatten hides collapsed descendants",
+      "operation": "flatten",
+      "input": {
+        "nodes": [
+          {
+            "kind": "dir",
+            "name": "src/features",
+            "path": "src/features",
+            "children": [
+              {
+                "kind": "dir",
+                "name": "agent",
+                "path": "src/features/agent",
+                "children": [
+                  {
+                    "kind": "file",
+                    "change": {
+                      "path": "src/features/agent/Chat.tsx",
+                      "status": "M"
+                    }
+                  },
+                  {
+                    "kind": "file",
+                    "change": {
+                      "path": "src/features/agent/useAutoScroll.ts",
+                      "status": "A"
+                    }
+                  }
+                ]
+              },
+              {
+                "kind": "dir",
+                "name": "composer",
+                "path": "src/features/composer",
+                "children": [
+                  {
+                    "kind": "file",
+                    "change": {
+                      "path": "src/features/composer/Composer.tsx",
+                      "status": "D"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "file",
+            "change": {
+              "path": "root.ts",
+              "status": "M"
+            }
+          }
+        ],
+        "collapsed": ["src/features/agent"]
+      },
+      "expected": [
+        {
+          "kind": "dir",
+          "name": "src/features",
+          "path": "src/features",
+          "depth": 0
+        },
+        {
+          "kind": "dir",
+          "name": "agent",
+          "path": "src/features/agent",
+          "depth": 1
+        },
+        {
+          "kind": "dir",
+          "name": "composer",
+          "path": "src/features/composer",
+          "depth": 1
+        },
+        {
+          "kind": "file",
+          "change": {
+            "path": "src/features/composer/Composer.tsx",
+            "status": "D"
+          },
+          "depth": 2
+        },
+        {
+          "kind": "file",
+          "change": {
+            "path": "root.ts",
+            "status": "M"
+          },
+          "depth": 0
+        }
+      ]
+    }
+  ]
+}
