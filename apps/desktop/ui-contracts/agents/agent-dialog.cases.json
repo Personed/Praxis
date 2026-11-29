@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "requires a nonblank name first",
+      "operation": "error",
+      "input": {
+        "draft": { "name": "   ", "role": "", "instructions": "", "modelId": "" },
+        "context": { "custom": true, "takenNames": [], "availableModelIds": [] }
+      },
+      "expected": "Give the agent a name."
+    },
+    {
+      "name": "rejects duplicate names case-insensitively after trimming",
+      "operation": "error",
+      "input": {
+        "draft": { "name": "Builder", "role": "", "instructions": "", "modelId": "" },
+        "context": { "custom": true, "takenNames": [" builder "], "availableModelIds": [] }
+      },
+      "expected": "Another agent already has that name."
+    },
+    {
+      "name": "custom agents require a model",
+      "operation": "error",
+      "input": {
+        "draft": { "name": "Builder", "role": "", "instructions": "", "modelId": "  " },
+        "context": { "custom": true, "takenNames": [], "availableModelIds": ["gpt-5"] }
+      },
+      "expected": "Choose a model for this agent."
+    },
+    {
+      "name": "template agents may omit a model",
+      "operation": "error",
+      "input": {
+        "draft": { "name": "Builder", "role": "", "instructions": "", "modelId": "" },
+        "context": { "custom": false, "takenNames": [], "availableModelIds": [] }
+      },
+      "expected": null
+    },
+    {
+      "name": "rejects an unavailable replacement model",
+      "operation": "error",
+      "input": {
+        "draft": { "name": "Builder", "role": "", "instructions": "", "modelId": "missing" },
+        "context": { "custom": false, "takenNames": [], "availableModelIds": ["gpt-5"] }
+      },
+      "expected": "That model is not available. Connect its provider or choose another."
+    },
+    {
+      "name": "keeps the saved model even when unavailable now",
+      "operation": "error",
+      "input": {
+        "draft": { "name": "Builder", "role": "", "instructions": "", "modelId": "legacy" },
+        "context": {
+          "custom": true,
+          "takenNames": [],
+          "availableModelIds": ["gpt-5"],
+          "savedModelId": "legacy"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "accepts an available configured model",
+      "operation": "error",
+      "input": {
+        "draft": { "name": "Builder", "role": "", "instructions": "", "modelId": "gpt-5" },
+        "context": { "custom": true, "takenNames": [], "availableModelIds": ["gpt-5"] }
+      },
+      "expected": null
+    },
+    {
+      "name": "custom agents with blank instructions need profile generation",
+      "operation": "profile",
+      "input": { "instructions": " \n", "custom": true },
+      "expected": true
+    },
+    {
+      "name": "template agents never need profile generation",
+      "operation": "profile",
+      "input": { "instructions": "", "custom": false },
+      "expected": false
+    },
+    {
+      "name": "custom agents with instructions do not need generation",
+      "operation": "profile",
+      "input": { "instructions": "Review pull requests", "custom": true },
+      "expected": false
+    }
+  ]
+}

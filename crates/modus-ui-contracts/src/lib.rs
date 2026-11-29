@@ -960,3 +960,73 @@ pub fn project_activity_run_card(
     output.insert("steps".to_string(), serde_json::Value::Array(steps));
     Some(serde_json::Value::Object(output))
 }
+
+pub const AGENT_NAME_REQUIRED: &str = "Give the agent a name.";
+pub const AGENT_NAME_TAKEN: &str = "Another agent already has that name.";
+pub const AGENT_MODEL_REQUIRED: &str = "Choose a model for this agent.";
+pub const AGENT_MODEL_UNAVAILABLE: &str =
+    "That model is not available. Connect its provider or choose another.";
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentDialogDraft {
+    pub name: String,
+    #[serde(default)]
+    pub role: String,
+    #[serde(default)]
+    pub instructions: String,
+    #[serde(default)]
+    pub model_id: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentDialogContext {
+    pub custom: bool,
+    #[serde(default)]
+    pub taken_names: Vec<String>,
+    #[serde(default)]
+    pub available_model_ids: Vec<String>,
+    #[serde(default)]
+    pub saved_model_id: Option<String>,
+}
+
+/// First blocking validation problem of the agent dialog draft, using the same
+/// ordering and English IPC-equivalent messages as the renderer model.
+pub fn agent_dialog_error(
+    draft: &AgentDialogDraft,
+    context: &AgentDialogContext,
+) -> Option<&'static str> {
+    let name = draft.name.trim();
+    if name.is_empty() {
+        return Some(AGENT_NAME_REQUIRED);
+    }
+    let key = name.to_lowercase();
+    if context
+        .taken_names
+        .iter()
+        .any(|taken| taken.trim().to_lowercase() == key)
+    {
+        return Some(AGENT_NAME_TAKEN);
+    }
+    let model_id = draft.model_id.as_str();
+    if context.custom && model_id.trim().is_empty() {
+        return Some(AGENT_MODEL_REQUIRED);
+    }
+    if !model_id.is_empty()
+        && Some(model_id) != context.saved_model_id.as_deref()
+        && !context
+            .available_model_ids
+            .iter()
+            .any(|available| available == model_id)
+    {
+        return Some(AGENT_MODEL_UNAVAILABLE);
+    }
+    None
+}
+
+/// Whether creating a custom agent requires generated profile instructions
+/// before submission.
+pub fn needs_profile_generation(instructions: &str, custom: bool) -> bool {
+    custom && instructions.trim().is_empty()
+}
