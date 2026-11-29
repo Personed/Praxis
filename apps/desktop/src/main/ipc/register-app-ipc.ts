@@ -160,11 +160,6 @@ import {
 } from "../git/git-service";
 import { emitGitEvent, unwatchRepo, watchRepo } from "../git/git-watcher";
 import {
-  ensurePersonalizationFile,
-  getPersonalization,
-  savePersonalization,
-} from "../guidance/guidance-service";
-import {
   denyPendingQuestionRequests,
   resolveQuestionRequest,
 } from "../interaction/question-broker";
@@ -282,7 +277,6 @@ import {
   mcpUpsertSchema,
   parseIpcInput,
   permissionDecideSchema,
-  personalizationSaveSchema,
   previewReadSchema,
   processKillSchema,
   processListSchema,
@@ -1425,28 +1419,6 @@ export function registerAppIpc({
     assertTrustedSender(event);
     parseIpcInput(reaRetrySchema, input, IPC_CHANNELS.reaRetry);
     return reaIntegrationStatusSchema.parse(rea.retry());
-  });
-
-  ipcMain.handle(IPC_CHANNELS.personalizationGet, (event) => {
-    assertTrustedSender(event);
-    return getPersonalization();
-  });
-
-  ipcMain.handle(IPC_CHANNELS.personalizationSave, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(
-      personalizationSaveSchema,
-      input,
-      IPC_CHANNELS.personalizationSave,
-    );
-    return savePersonalization(parsed.content);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.personalizationOpen, async (event) => {
-    assertTrustedSender(event);
-    const path = ensurePersonalizationFile();
-    await shell.openPath(path);
-    return path;
   });
 
   // Detected project rule files (AGENTS.md / CLAUDE.md / .cursorrules /

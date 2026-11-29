@@ -16,6 +16,10 @@ use plugins::file_open::{
 use plugins::image_tools::{
   CAPABILITY_SAVE_IMAGE, CAPABILITY_WRITE_IMAGE, IMAGE_TOOLS_PLUGIN_ID, ImageToolsPlugin,
 };
+use plugins::personalization::{
+  CAPABILITY_GET as PERSONALIZATION_CAPABILITY_GET, CAPABILITY_OPEN as PERSONALIZATION_CAPABILITY_OPEN,
+  CAPABILITY_SAVE as PERSONALIZATION_CAPABILITY_SAVE, PERSONALIZATION_PLUGIN_ID, PersonalizationPlugin,
+};
 use plugins::startup_metrics::{
   CAPABILITY_RECORD as STARTUP_CAPABILITY_RECORD, STARTUP_METRICS_PLUGIN_ID, StartupMetricsPlugin,
 };
@@ -128,6 +132,21 @@ async fn modus_security_state(
   host: tauri::State<'_, PluginHost>,
 ) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), CAPABILITY_SECURITY_STATE, serde_json::Value::Null).await
+}
+
+#[tauri::command]
+async fn modus_personalization_get(host: tauri::State<'_, PluginHost>) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), PERSONALIZATION_CAPABILITY_GET, serde_json::Value::Null).await
+}
+
+#[tauri::command]
+async fn modus_personalization_save(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), PERSONALIZATION_CAPABILITY_SAVE, input).await
+}
+
+#[tauri::command]
+async fn modus_personalization_open(host: tauri::State<'_, PluginHost>) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), PERSONALIZATION_CAPABILITY_OPEN, serde_json::Value::Null).await
 }
 
 #[tauri::command]
@@ -429,6 +448,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(ImageToolsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(FileOpenPlugin)).await?;
         plugin_host.load_plugin(Arc::new(StartupMetricsPlugin::new())).await?;
+        plugin_host.load_plugin(Arc::new(PersonalizationPlugin)).await?;
         plugin_host
           .load_plugin(Arc::new(ShellInfoPlugin::new(app.handle().clone())))
           .await?;
@@ -439,6 +459,7 @@ pub fn run() {
         plugin_host.enable_plugin(IMAGE_TOOLS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(FILE_OPEN_PLUGIN_ID).await?;
         plugin_host.enable_plugin(STARTUP_METRICS_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(PERSONALIZATION_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SHELL_INFO_PLUGIN_ID).await
       })
       .map_err(|error| std::io::Error::other(error.to_string()))?;
@@ -531,6 +552,9 @@ pub fn run() {
       modus_update_take_restored_ui_state,
       modus_app_version,
       modus_security_state,
+      modus_personalization_get,
+      modus_personalization_save,
+      modus_personalization_open,
       modus_app_startup_metric,
       modus_file_open,
       modus_clipboard_write_image,

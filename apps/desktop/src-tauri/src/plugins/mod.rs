@@ -6,3 +6,4 @@ pub mod window_controls;
 pub mod image_tools;
 pub mod file_open;
 pub mod startup_metrics;
+pub mod personalization;
