@@ -1,0 +1,193 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "selection with seed text uses fallback message and strips image data prefix",
+      "input": {
+        "type": "browser.design-select",
+        "seedText": " inspect ",
+        "element": {
+          "id": "el1",
+          "label": "Button",
+          "tabId": "tab",
+          "url": "https://x",
+          "tagName": "button",
+          "screenshotDataUrl": "data:image/png;base64,abc"
+        }
+      },
+      "expected": {
+        "message": "inspect",
+        "context": [
+          {
+            "type": "design-element",
+            "element": {
+              "id": "el1",
+              "label": "Button",
+              "tabId": "tab",
+              "url": "https://x",
+              "tagName": "button",
+              "screenshotDataUrl": "data:image/png;base64,abc"
+            }
+          }
+        ],
+        "attachments": [
+          {
+            "type": "image",
+            "data": "abc",
+            "mimeType": "image/png",
+            "name": "Button.png"
+          }
+        ],
+        "mode": "build"
+      }
+    },
+    {
+      "name": "multi selection inline parts serialize design labels",
+      "input": {
+        "type": "browser.design-select",
+        "element": {
+          "id": "sel",
+          "label": "Toolbar",
+          "tabId": "tab",
+          "url": "https://x",
+          "screenshotDataUrl": "data:image/png;base64,abc",
+          "elements": [
+            {
+              "id": "inner-a",
+              "label": "A",
+              "tagName": "button"
+            },
+            {
+              "id": "inner-b",
+              "label": "B",
+              "tagName": "input"
+            }
+          ],
+          "contentParts": [
+            {
+              "type": "text",
+              "text": "Compare "
+            },
+            {
+              "type": "element",
+              "index": 0
+            },
+            {
+              "type": "text",
+              "text": " vs "
+            },
+            {
+              "type": "element",
+              "index": 1
+            }
+          ]
+        }
+      },
+      "expected": {
+        "message": "Compare [button] vs [input]",
+        "context": [
+          {
+            "type": "design-element",
+            "element": {
+              "id": "sel:0",
+              "label": "A",
+              "tagName": "button",
+              "tabId": "tab",
+              "url": "https://x",
+              "elements": [
+                {
+                  "id": "inner-a",
+                  "label": "A",
+                  "tagName": "button"
+                },
+                {
+                  "id": "inner-b",
+                  "label": "B",
+                  "tagName": "input"
+                }
+              ],
+              "screenshotDataUrl": "data:image/png;base64,abc"
+            }
+          },
+          {
+            "type": "design-element",
+            "element": {
+              "id": "sel:1",
+              "label": "B",
+              "tagName": "input",
+              "tabId": "tab",
+              "url": "https://x"
+            }
+          }
+        ],
+        "attachments": [
+          {
+            "type": "image",
+            "data": "abc",
+            "mimeType": "image/png",
+            "name": "Toolbar.png"
+          }
+        ],
+        "mode": "build"
+      }
+    },
+    {
+      "name": "annotation seed text serializes inline annotation label",
+      "input": {
+        "type": "browser.design-annotate",
+        "annotation": {
+          "id": "ann1",
+          "label": "Hero",
+          "seedText": "why this?",
+          "screenshotDataUrl": "data:image/png;base64,abc"
+        }
+      },
+      "expected": {
+        "message": "[Hero]why this?",
+        "context": [
+          {
+            "type": "design-annotation",
+            "annotation": {
+              "id": "ann1",
+              "label": "Hero",
+              "seedText": "why this?",
+              "screenshotDataUrl": "data:image/png;base64,abc"
+            }
+          }
+        ],
+        "attachments": [
+          {
+            "type": "image",
+            "data": "abc",
+            "mimeType": "image/png",
+            "name": "Hero.png"
+          }
+        ],
+        "mode": "build"
+      }
+    },
+    {
+      "name": "annotation without text or image uses generic context prompt",
+      "input": {
+        "type": "browser.design-annotate",
+        "annotation": {
+          "id": "ann2",
+          "label": "Empty note"
+        }
+      },
+      "expected": {
+        "message": "Use the selected design context.",
+        "context": [
+          {
+            "type": "design-annotation",
+            "annotation": {
+              "id": "ann2",
+              "label": "Empty note"
+            }
+          }
+        ],
+        "mode": "build"
+      }
+    }
+  ]
+}

@@ -5295,3 +5295,61 @@ pub fn add_design_element_to_draft(
     }
     serde_json::Value::Object(out)
 }
+
+pub fn design_event_to_prompt_input(event: &serde_json::Value) -> serde_json::Value {
+    let draft =
+        if event.get("type").and_then(serde_json::Value::as_str) == Some("browser.design-select") {
+            add_design_element_to_draft(&create_empty_chat_composer_draft(), event)
+        } else {
+            add_design_annotation_to_draft(&create_empty_chat_composer_draft(), event)
+        };
+    let parts = draft.get("parts").and_then(serde_json::Value::as_array);
+    let has_inline_text = parts.is_some_and(|parts| {
+        parts.iter().any(|part| {
+            part.get("type").and_then(serde_json::Value::as_str) == Some("text")
+                && !part
+                    .get("text")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("")
+                    .trim()
+                    .is_empty()
+        })
+    });
+    let draft_value = draft
+        .get("value")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    let images = json_array(draft.get("images"));
+    let message = if !draft_value.trim().is_empty() || has_inline_text {
+        message_from_parts(parts.map(Vec::as_slice), draft_value.trim())
+    } else if !images.is_empty() {
+        "See the selected design context.".to_string()
+    } else {
+        "Use the selected design context.".to_string()
+    };
+    let attachments = images
+        .iter()
+        .map(|image| {
+            let data_url = image
+                .get("dataUrl")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            let data_start = data_url.find(',').map(|index| index + 1).unwrap_or(0);
+            serde_json::json!({
+                "type": "image",
+                "data": &data_url[data_start..],
+                "mimeType": image.get("mimeType").cloned().unwrap_or(serde_json::Value::Null),
+                "name": image.get("name").cloned().unwrap_or(serde_json::Value::Null),
+            })
+        })
+        .collect::<Vec<_>>();
+    let mut out = serde_json::json!({
+        "message": message,
+        "context": draft.get("contextItems").cloned().unwrap_or_else(|| serde_json::json!([])),
+        "mode": draft.get("mode").cloned().unwrap_or_else(|| serde_json::json!("build")),
+    });
+    if !attachments.is_empty() {
+        out = json_set(&out, "attachments", serde_json::Value::Array(attachments));
+    }
+    out
+}

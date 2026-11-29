@@ -120,6 +120,7 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 - `features/agent/ChatPane.tsx`: pane model fallback, composer/prompt submit gates, and plan source projection. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/chat-submit.cases.json` alongside the TypeScript renderer.
 - `features/agent/ChatPane.tsx`: empty chat composer draft construction, context item insertion/deduplication, and design annotation draft reduction. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/composer-draft.cases.json` alongside the TypeScript renderer.
 - `features/agent/ChatPane.tsx`: design element draft reduction, including multi-element references, screenshots, inline parts, and duplicate suppression. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/design-element-draft.cases.json` alongside the TypeScript renderer.
+- `features/agent/ChatPane.tsx`: design event to prompt input projection, including inline design labels, image attachment decoding, and fallback prompt copy. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/design-prompt.cases.json` alongside the TypeScript renderer.
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
