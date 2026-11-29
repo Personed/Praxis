@@ -1,0 +1,202 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "room labels localize thinking state",
+      "operation": "room",
+      "input": {
+        "key": "working",
+        "locale": "pt-BR"
+      },
+      "expected": "Trabalhando…"
+    },
+    {
+      "name": "room labels fall back to english",
+      "operation": "room",
+      "input": {
+        "key": "ready",
+        "locale": "fr"
+      },
+      "expected": "Ready for you"
+    },
+    {
+      "name": "waiting label strips one at sign",
+      "operation": "waiting",
+      "input": {
+        "name": "@Planner",
+        "locale": "en"
+      },
+      "expected": "Waiting for @Planner…"
+    },
+    {
+      "name": "waiting blank name uses ellipsis",
+      "operation": "waiting",
+      "input": {
+        "name": "@  ",
+        "locale": "zh-CN"
+      },
+      "expected": "等待 @……"
+    },
+    {
+      "name": "empty working names use generic localized label",
+      "operation": "working",
+      "input": {
+        "names": [],
+        "locale": "pt"
+      },
+      "expected": "Trabalhando…"
+    },
+    {
+      "name": "single working name uses singular copy",
+      "operation": "working",
+      "input": {
+        "names": ["@Planner"],
+        "locale": "en"
+      },
+      "expected": "Planner is working…"
+    },
+    {
+      "name": "two working names use english conjunction",
+      "operation": "working",
+      "input": {
+        "names": ["Planner", "Reviewer"],
+        "locale": "en"
+      },
+      "expected": "Planner and Reviewer are working…"
+    },
+    {
+      "name": "three working names use portuguese conjunction",
+      "operation": "working",
+      "input": {
+        "names": ["A", "B", "C"],
+        "locale": "pt"
+      },
+      "expected": "A, B e C estão a trabalhar…"
+    },
+    {
+      "name": "three working names use chinese list separator",
+      "operation": "working",
+      "input": {
+        "names": ["A", "B", "C"],
+        "locale": "zh"
+      },
+      "expected": "A、B、C 工作中…"
+    },
+    {
+      "name": "blocked presence wins waiting for you",
+      "operation": "state",
+      "input": {
+        "phase": "Working",
+        "presenceState": "blocked"
+      },
+      "expected": "waitingForYou"
+    },
+    {
+      "name": "queued exact phase wins",
+      "operation": "state",
+      "input": {
+        "phase": " queued "
+      },
+      "expected": "queued"
+    },
+    {
+      "name": "test activity wins running tests",
+      "operation": "state",
+      "input": {
+        "phase": "Working",
+        "activity": "vitest run"
+      },
+      "expected": "runningTests"
+    },
+    {
+      "name": "tool read-like activity wins exploring before implementing",
+      "operation": "state",
+      "input": {
+        "phase": "Implementing",
+        "presenceState": "running_tool",
+        "activity": "read files"
+      },
+      "expected": "exploring"
+    },
+    {
+      "name": "tool write-like activity wins implementing",
+      "operation": "state",
+      "input": {
+        "phase": "Working",
+        "presenceState": "running_tool",
+        "activity": "apply patch"
+      },
+      "expected": "implementing"
+    },
+    {
+      "name": "writing presence wins",
+      "operation": "state",
+      "input": {
+        "phase": "Working",
+        "presenceState": "writing"
+      },
+      "expected": "working"
+    },
+    {
+      "name": "file activity wins reading",
+      "operation": "state",
+      "input": {
+        "phase": "Inspecting",
+        "activity": "open file"
+      },
+      "expected": "reading"
+    },
+    {
+      "name": "terminal states map exactly",
+      "operation": "state",
+      "input": {
+        "phase": "failed"
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "unknown empty state waits on model",
+      "operation": "state",
+      "input": {
+        "phase": ""
+      },
+      "expected": "waitingOnModel"
+    },
+    {
+      "name": "still working overrides all other state",
+      "operation": "state",
+      "input": {
+        "phase": "failed",
+        "stillWorking": true
+      },
+      "expected": "stillWorking"
+    },
+    {
+      "name": "status strips ellipsis for live reused states",
+      "operation": "status",
+      "input": {
+        "key": "queued",
+        "locale": "pt"
+      },
+      "expected": "Na fila"
+    },
+    {
+      "name": "completed status localizes chinese",
+      "operation": "status",
+      "input": {
+        "key": "completed",
+        "locale": "zh"
+      },
+      "expected": "已完成"
+    },
+    {
+      "name": "model count localizes",
+      "operation": "count",
+      "input": {
+        "count": 3,
+        "locale": "pt"
+      },
+      "expected": "3 modelos"
+    }
+  ]
+}

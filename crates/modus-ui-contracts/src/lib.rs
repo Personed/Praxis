@@ -7580,3 +7580,228 @@ pub fn fill_catalog_text(template: &str, vars: Option<&serde_json::Value>) -> St
         })
         .into_owned()
 }
+
+fn strip_one_at(name: &str) -> &str {
+    name.strip_prefix('@').unwrap_or(name)
+}
+
+fn room_label(locale: &str, key: &str) -> &'static str {
+    match (locale, key) {
+        ("pt", "thinking") => "Pensando…",
+        ("pt", "waitingOnModel") => "Aguardando o modelo…",
+        ("pt", "exploring") => "Explorando…",
+        ("pt", "reading") => "Lendo arquivos…",
+        ("pt", "runningTests") => "Executando testes…",
+        ("pt", "reviewing") => "Revisando…",
+        ("pt", "writing") => "Escrevendo…",
+        ("pt", "implementing") => "Implementando…",
+        ("pt", "working") => "Trabalhando…",
+        ("pt", "queued") => "Na fila…",
+        ("pt", "waiting") => "Aguardando…",
+        ("pt", "waitingForYou") => "Aguardando você…",
+        ("pt", "stillWorking") => "Ainda trabalhando…",
+        ("pt", "ready") => "Pronto para você",
+        ("pt", "done") => "Concluído",
+        ("pt", "failed") => "Falhou",
+        ("pt", "stopped") => "Parado",
+        ("zh", "thinking") => "思考中…",
+        ("zh", "waitingOnModel") => "等待模型…",
+        ("zh", "exploring") => "探索中…",
+        ("zh", "reading") => "读取文件…",
+        ("zh", "runningTests") => "运行测试…",
+        ("zh", "reviewing") => "审查中…",
+        ("zh", "writing") => "撰写中…",
+        ("zh", "implementing") => "实现中…",
+        ("zh", "working") => "工作中…",
+        ("zh", "queued") => "排队中…",
+        ("zh", "waiting") => "等待中…",
+        ("zh", "waitingForYou") => "等待你…",
+        ("zh", "stillWorking") => "仍在工作…",
+        ("zh", "ready") => "等待你确认",
+        ("zh", "done") => "完成",
+        ("zh", "failed") => "失败",
+        ("zh", "stopped") => "已停止",
+        (_, "thinking") => "Thinking…",
+        (_, "waitingOnModel") => "Waiting on model…",
+        (_, "exploring") => "Exploring…",
+        (_, "reading") => "Reading files…",
+        (_, "runningTests") => "Running tests…",
+        (_, "reviewing") => "Reviewing…",
+        (_, "writing") => "Writing…",
+        (_, "implementing") => "Implementing…",
+        (_, "working") => "Working…",
+        (_, "queued") => "Queued…",
+        (_, "waiting") => "Waiting…",
+        (_, "waitingForYou") => "Waiting for you…",
+        (_, "stillWorking") => "Still working…",
+        (_, "ready") => "Ready for you",
+        (_, "done") => "Done",
+        (_, "failed") => "Failed",
+        (_, "stopped") => "Stopped",
+        _ => "",
+    }
+}
+
+pub fn group_room_label(key: &str, locale: Option<&str>) -> String {
+    room_label(resolve_group_room_locale(locale), key).to_string()
+}
+
+pub fn group_waiting_for_agent_label(name: &str, locale: Option<&str>) -> String {
+    let stripped = strip_one_at(name).trim();
+    let clean = if stripped.is_empty() { "…" } else { stripped };
+    match resolve_group_room_locale(locale) {
+        "pt" => format!("Aguardando @{clean}…"),
+        "zh" => format!("等待 @{clean}…"),
+        _ => format!("Waiting for @{clean}…"),
+    }
+}
+
+pub fn group_agent_working_label(names: &[String], locale: Option<&str>) -> String {
+    let catalog = resolve_group_room_locale(locale);
+    let cleaned: Vec<String> = names
+        .iter()
+        .map(|name| strip_one_at(name).trim().to_string())
+        .filter(|name| !name.is_empty())
+        .collect();
+    if cleaned.is_empty() {
+        return group_room_label("working", locale);
+    }
+    if cleaned.len() == 1 {
+        return match catalog {
+            "pt" => format!("{} está a trabalhar…", cleaned[0]),
+            "zh" => format!("{} 工作中…", cleaned[0]),
+            _ => format!("{} is working…", cleaned[0]),
+        };
+    }
+    let last = cleaned.last().expect("nonempty names");
+    let first = cleaned[..cleaned.len() - 1].join(", ");
+    let list = match catalog {
+        "zh" => cleaned.join("、"),
+        "pt" => format!("{first} e {last}"),
+        _ => format!("{first} and {last}"),
+    };
+    match catalog {
+        "pt" => format!("{list} estão a trabalhar…"),
+        "zh" => format!("{list} 工作中…"),
+        _ => format!("{list} are working…"),
+    }
+}
+
+pub fn thinking_state_key_from_live(input: &serde_json::Value) -> &'static str {
+    if input
+        .get("stillWorking")
+        .and_then(serde_json::Value::as_bool)
+        == Some(true)
+    {
+        return "stillWorking";
+    }
+    let phase = input
+        .get("phase")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_lowercase();
+    let activity = input
+        .get("activity")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("")
+        .to_lowercase();
+    let presence = input
+        .get("presenceState")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("")
+        .to_lowercase();
+    if presence == "waiting_for_agent" || phase == "waiting" {
+        return "waiting";
+    }
+    if presence == "blocked" || phase.contains("waiting for you") {
+        return "waitingForYou";
+    }
+    if presence == "queued" || phase == "queued" {
+        return "queued";
+    }
+    if regex::Regex::new(r"test|vitest|jest|pytest|spec")
+        .expect("test regex")
+        .is_match(&activity)
+        || phase.contains("test")
+    {
+        return "runningTests";
+    }
+    if presence == "exploring" || phase.starts_with("explor") {
+        return "exploring";
+    }
+    if presence == "reviewing" || phase.starts_with("review") {
+        return "reviewing";
+    }
+    if presence == "running_tool" || phase.starts_with("implement") || phase == "working" {
+        if regex::Regex::new(r"read|search|list|find|grep|glob")
+            .expect("explore regex")
+            .is_match(&activity)
+        {
+            return "exploring";
+        }
+        if activity.contains("read") {
+            return "reading";
+        }
+        if regex::Regex::new(r"edit|writ|patch|bash|run|implement")
+            .expect("implement regex")
+            .is_match(&activity)
+        {
+            return "implementing";
+        }
+        return "working";
+    }
+    if presence == "writing" || phase.starts_with("writ") {
+        return "writing";
+    }
+    if phase.starts_with("read")
+        || regex::Regex::new(r"read|file")
+            .expect("read regex")
+            .is_match(&activity)
+    {
+        return "reading";
+    }
+    if phase == "done" {
+        return "done";
+    }
+    if phase == "failed" {
+        return "failed";
+    }
+    if phase == "stopped" {
+        return "stopped";
+    }
+    "waitingOnModel"
+}
+
+pub fn group_status_label(key: &str, locale: Option<&str>) -> String {
+    if matches!(key, "queued" | "waitingForYou" | "failed") {
+        let label = group_room_label(key, locale);
+        return label.strip_suffix('…').unwrap_or(&label).to_string();
+    }
+    match (resolve_group_room_locale(locale), key) {
+        ("pt", "completed") => "Concluído",
+        ("pt", "cancelled") => "Cancelado",
+        ("pt", "interrupted") => "Interrompido",
+        ("zh", "completed") => "已完成",
+        ("zh", "cancelled") => "已取消",
+        ("zh", "interrupted") => "已中断",
+        (_, "completed") => "Completed",
+        (_, "cancelled") => "Cancelled",
+        (_, "interrupted") => "Interrupted",
+        _ => key,
+    }
+    .to_string()
+}
+
+pub fn group_model_count_label(count: f64, locale: Option<&str>) -> String {
+    let count = if count.fract() == 0.0 {
+        (count as i64).to_string()
+    } else {
+        count.to_string()
+    };
+    match resolve_group_room_locale(locale) {
+        "pt" => format!("{count} modelos"),
+        "zh" => format!("{count} 个模型"),
+        _ => format!("{count} models"),
+    }
+}
