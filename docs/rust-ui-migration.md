@@ -76,6 +76,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/agents/agentAvatarModel.ts`: deterministic avatar derivation, fill/shape presentation, archived/activity state projection, and member fallback/seed selection. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agents/agent-avatar.cases.json` alongside the TypeScript renderer.
 
+- `features/agent/runMetadata.ts` plus `lib/tokenUsage.ts`: provider token/model metadata parsing, catalog-aware run labels, footer visibility, duration formatting, and JavaScript-compatible compact token magnitudes including `toFixed` tie behavior. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/run-metadata.cases.json` alongside the TypeScript renderer.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

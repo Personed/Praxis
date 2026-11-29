@@ -1,0 +1,384 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "fully numeric usage is preserved",
+      "operation": "read-usage",
+      "input": {
+        "value": {
+          "input": 10,
+          "output": 5,
+          "cacheRead": 2,
+          "cacheWrite": 1,
+          "totalTokens": 18
+        }
+      },
+      "expected": {
+        "input": 10,
+        "output": 5,
+        "cacheRead": 2,
+        "cacheWrite": 1,
+        "totalTokens": 18
+      }
+    },
+    {
+      "name": "usage missing a numeric field is absent",
+      "operation": "read-usage",
+      "input": {
+        "value": {
+          "input": 10,
+          "output": 5,
+          "cacheRead": 2,
+          "cacheWrite": 1
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "nonobject usage is absent",
+      "operation": "read-usage",
+      "input": {
+        "value": 10
+      },
+      "expected": null
+    },
+    {
+      "name": "response model keeps nonempty effective model",
+      "operation": "read-model",
+      "input": {
+        "value": {
+          "provider": "openai",
+          "model": "requested",
+          "responseModel": "actual"
+        }
+      },
+      "expected": {
+        "provider": "openai",
+        "model": "requested",
+        "responseModel": "actual"
+      }
+    },
+    {
+      "name": "empty response model is omitted",
+      "operation": "read-model",
+      "input": {
+        "value": {
+          "provider": "openai",
+          "model": "requested",
+          "responseModel": ""
+        }
+      },
+      "expected": {
+        "provider": "openai",
+        "model": "requested"
+      }
+    },
+    {
+      "name": "model missing provider is absent",
+      "operation": "read-model",
+      "input": {
+        "value": {
+          "model": "requested"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "token total uses provider total",
+      "operation": "token-total",
+      "input": {
+        "usage": {
+          "input": 10,
+          "output": 5,
+          "cacheRead": 2,
+          "cacheWrite": 1,
+          "totalTokens": 18
+        }
+      },
+      "expected": 18
+    },
+    {
+      "name": "positive usage true",
+      "operation": "positive-usage",
+      "input": {
+        "usage": {
+          "totalTokens": 1
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "zero usage is not positive",
+      "operation": "positive-usage",
+      "input": {
+        "usage": {
+          "totalTokens": 0
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "footer exists for answer copy",
+      "operation": "footer",
+      "input": {
+        "answer": "done",
+        "usage": null,
+        "modelLabel": null
+      },
+      "expected": true
+    },
+    {
+      "name": "footer exists for usage even without answer",
+      "operation": "footer",
+      "input": {
+        "answer": "",
+        "usage": {
+          "totalTokens": 0
+        },
+        "modelLabel": null
+      },
+      "expected": true
+    },
+    {
+      "name": "footer exists for model label even when empty string",
+      "operation": "footer",
+      "input": {
+        "answer": null,
+        "usage": null,
+        "modelLabel": ""
+      },
+      "expected": true
+    },
+    {
+      "name": "footer absent without content",
+      "operation": "footer",
+      "input": {
+        "answer": null,
+        "usage": null,
+        "modelLabel": null
+      },
+      "expected": false
+    },
+    {
+      "name": "catalog label uses reported response model",
+      "operation": "model-label",
+      "input": {
+        "models": [
+          {
+            "id": "gpt-5",
+            "name": "GPT-5"
+          }
+        ],
+        "responseModel": {
+          "provider": "openai",
+          "model": "requested",
+          "responseModel": "gpt-5"
+        }
+      },
+      "expected": "GPT-5"
+    },
+    {
+      "name": "catalog label falls back to requested model",
+      "operation": "model-label",
+      "input": {
+        "models": [
+          {
+            "id": "gpt-5",
+            "name": "GPT-5"
+          }
+        ],
+        "responseModel": {
+          "provider": "openai",
+          "model": "gpt-5"
+        }
+      },
+      "expected": "GPT-5"
+    },
+    {
+      "name": "missing catalog uses provider slash effective id",
+      "operation": "model-label",
+      "input": {
+        "models": [],
+        "responseModel": {
+          "provider": "openai",
+          "model": "o1"
+        }
+      },
+      "expected": "openai/o1"
+    },
+    {
+      "name": "empty provider uses bare effective id",
+      "operation": "model-label",
+      "input": {
+        "models": [],
+        "responseModel": {
+          "provider": "",
+          "model": "o1"
+        }
+      },
+      "expected": "o1"
+    },
+    {
+      "name": "no effective model has no label",
+      "operation": "model-label",
+      "input": {
+        "models": [],
+        "responseModel": {
+          "provider": "openai",
+          "model": ""
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "duration from prompt uses minutes and seconds",
+      "operation": "duration",
+      "input": {
+        "startedAt": 10000,
+        "userMessageCreatedAt": 0,
+        "completedAt": 61000
+      },
+      "expected": {
+        "label": "1m 1s",
+        "fromPrompt": true
+      }
+    },
+    {
+      "name": "duration drops zero seconds",
+      "operation": "duration",
+      "input": {
+        "startedAt": 10000,
+        "userMessageCreatedAt": 0,
+        "completedAt": 60000
+      },
+      "expected": {
+        "label": "1m",
+        "fromPrompt": true
+      }
+    },
+    {
+      "name": "duration without prompt uses run start",
+      "operation": "duration",
+      "input": {
+        "startedAt": 10000,
+        "userMessageCreatedAt": null,
+        "completedAt": 70000
+      },
+      "expected": {
+        "label": "1m",
+        "fromPrompt": false
+      }
+    },
+    {
+      "name": "unsettled run has no duration",
+      "operation": "duration",
+      "input": {
+        "startedAt": 10000,
+        "userMessageCreatedAt": 0,
+        "completedAt": null
+      },
+      "expected": null
+    },
+    {
+      "name": "negative duration clamps to zero",
+      "operation": "duration",
+      "input": {
+        "startedAt": 10000,
+        "userMessageCreatedAt": 20000,
+        "completedAt": 10000
+      },
+      "expected": {
+        "label": "0s",
+        "fromPrompt": true
+      }
+    },
+    {
+      "name": "token count exact below one thousand",
+      "operation": "token-count",
+      "input": {
+        "value": 999.4
+      },
+      "expected": "999"
+    },
+    {
+      "name": "token count rounds before threshold branch",
+      "operation": "token-count",
+      "input": {
+        "value": 999.5
+      },
+      "expected": "1000"
+    },
+    {
+      "name": "token count one thousand",
+      "operation": "token-count",
+      "input": {
+        "value": 1000
+      },
+      "expected": "1k"
+    },
+    {
+      "name": "token count one decimal kilo",
+      "operation": "token-count",
+      "input": {
+        "value": 1200
+      },
+      "expected": "1.2k"
+    },
+    {
+      "name": "token count drops decimal zero",
+      "operation": "token-count",
+      "input": {
+        "value": 2000
+      },
+      "expected": "2k"
+    },
+    {
+      "name": "token count hundred kilo",
+      "operation": "token-count",
+      "input": {
+        "value": 100000
+      },
+      "expected": "100k"
+    },
+    {
+      "name": "token count million",
+      "operation": "token-count",
+      "input": {
+        "value": 1250000
+      },
+      "expected": "1.3M"
+    },
+    {
+      "name": "token count billion",
+      "operation": "token-count",
+      "input": {
+        "value": 2000000000
+      },
+      "expected": "2B"
+    },
+    {
+      "name": "negative token count empty",
+      "operation": "token-count",
+      "input": {
+        "value": -1
+      },
+      "expected": ""
+    },
+    {
+      "name": "zero token count is zero",
+      "operation": "token-count",
+      "input": {
+        "value": 0
+      },
+      "expected": "0"
+    },
+    {
+      "name": "token count binary fifteen tie follows javascript",
+      "operation": "token-count",
+      "input": {
+        "value": 1150
+      },
+      "expected": "1.1k"
+    }
+  ]
+}
