@@ -1,0 +1,439 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "split separates whitespace",
+      "operation": "split",
+      "input": {
+        "line": "npx -y @scope/server ."
+      },
+      "expected": ["npx", "-y", "@scope/server", "."]
+    },
+    {
+      "name": "split keeps quoted segments",
+      "operation": "split",
+      "input": {
+        "line": "node \"C:\\My Tools\\server.js\" --flag"
+      },
+      "expected": ["node", "C:\\My Tools\\server.js", "--flag"]
+    },
+    {
+      "name": "split keeps empty quoted token",
+      "operation": "split",
+      "input": {
+        "line": "cmd  \"\"   tail"
+      },
+      "expected": ["cmd", "", "tail"]
+    },
+    {
+      "name": "split unicode whitespace",
+      "operation": "split",
+      "input": {
+        "line": "a b  c"
+      },
+      "expected": ["a", "b", "c"]
+    },
+    {
+      "name": "join quotes spaces",
+      "operation": "join",
+      "input": {
+        "parts": ["node", "C:\\My Tools\\server.js"]
+      },
+      "expected": "node \"C:\\My Tools\\server.js\""
+    },
+    {
+      "name": "join represents empty token",
+      "operation": "join",
+      "input": {
+        "parts": ["a", ""]
+      },
+      "expected": "a \"\""
+    },
+    {
+      "name": "join quote concatenation round trip",
+      "operation": "join",
+      "input": {
+        "parts": ["npx", "a\"b"]
+      },
+      "expected": "npx \"a\"'\"'\"b\""
+    },
+    {
+      "name": "window darwin native",
+      "operation": "window",
+      "input": {
+        "platform": "darwin",
+        "systemVersion": "15.0.0"
+      },
+      "expected": {
+        "chrome": "macos",
+        "glass": "native"
+      }
+    },
+    {
+      "name": "window win11 native",
+      "operation": "window",
+      "input": {
+        "platform": "win32",
+        "systemVersion": "10.0.22621"
+      },
+      "expected": {
+        "chrome": "windows-overlay",
+        "glass": "native"
+      }
+    },
+    {
+      "name": "window win10 solid",
+      "operation": "window",
+      "input": {
+        "platform": "win32",
+        "systemVersion": "10.0.19045"
+      },
+      "expected": {
+        "chrome": "windows-overlay",
+        "glass": "solid"
+      }
+    },
+    {
+      "name": "window unknown win version solid",
+      "operation": "window",
+      "input": {
+        "platform": "win32",
+        "systemVersion": "unknown"
+      },
+      "expected": {
+        "chrome": "windows-overlay",
+        "glass": "solid"
+      }
+    },
+    {
+      "name": "window linux solid",
+      "operation": "window",
+      "input": {
+        "platform": "linux",
+        "systemVersion": "6.12.0"
+      },
+      "expected": {
+        "chrome": "system",
+        "glass": "solid"
+      }
+    },
+    {
+      "name": "theme source system",
+      "operation": "theme-source",
+      "input": {
+        "theme": "system"
+      },
+      "expected": "system"
+    },
+    {
+      "name": "theme source light",
+      "operation": "theme-source",
+      "input": {
+        "theme": "light"
+      },
+      "expected": "light"
+    },
+    {
+      "name": "theme source dark plus",
+      "operation": "theme-source",
+      "input": {
+        "theme": "dark-plus"
+      },
+      "expected": "dark"
+    },
+    {
+      "name": "effective theme system dark",
+      "operation": "effective-theme",
+      "input": {
+        "theme": "system",
+        "osDark": true
+      },
+      "expected": "dark"
+    },
+    {
+      "name": "effective theme system light",
+      "operation": "effective-theme",
+      "input": {
+        "theme": "system",
+        "osDark": false
+      },
+      "expected": "light"
+    },
+    {
+      "name": "effective theme dark plus",
+      "operation": "effective-theme",
+      "input": {
+        "theme": "dark-plus",
+        "osDark": false
+      },
+      "expected": "dark"
+    },
+    {
+      "name": "transparency unchosen defaults full",
+      "operation": "effective-transparency",
+      "input": {
+        "preferences": {
+          "transparency": "sidebar",
+          "look": "new"
+        }
+      },
+      "expected": "full"
+    },
+    {
+      "name": "transparency chosen sidebar stays",
+      "operation": "effective-transparency",
+      "input": {
+        "preferences": {
+          "transparency": "sidebar",
+          "transparencyChosen": true,
+          "look": "new"
+        }
+      },
+      "expected": "sidebar"
+    },
+    {
+      "name": "transparency off counts chosen",
+      "operation": "effective-transparency",
+      "input": {
+        "preferences": {
+          "transparency": "off",
+          "look": "new"
+        }
+      },
+      "expected": "off"
+    },
+    {
+      "name": "apply input preserves unchosen transparency",
+      "operation": "apply-input",
+      "input": {
+        "preferences": {
+          "theme": "dark",
+          "transparency": "sidebar",
+          "look": "new"
+        },
+        "input": {
+          "theme": "light"
+        }
+      },
+      "expected": {
+        "theme": "light",
+        "transparency": "sidebar",
+        "look": "new"
+      }
+    },
+    {
+      "name": "apply input marks picked transparency",
+      "operation": "apply-input",
+      "input": {
+        "preferences": {
+          "theme": "dark",
+          "transparency": "sidebar",
+          "look": "new"
+        },
+        "input": {
+          "transparency": "sidebar"
+        }
+      },
+      "expected": {
+        "theme": "dark",
+        "transparency": "sidebar",
+        "look": "new",
+        "transparencyChosen": true
+      }
+    },
+    {
+      "name": "apply input keeps existing chosen flag",
+      "operation": "apply-input",
+      "input": {
+        "preferences": {
+          "theme": "dark",
+          "transparency": "full",
+          "look": "new",
+          "transparencyChosen": true
+        },
+        "input": {}
+      },
+      "expected": {
+        "theme": "dark",
+        "transparency": "full",
+        "look": "new",
+        "transparencyChosen": true
+      }
+    },
+    {
+      "name": "resolve mac sidebar glass",
+      "operation": "resolve",
+      "input": {
+        "window": {
+          "chrome": "macos",
+          "glass": "native"
+        },
+        "preferences": {
+          "theme": "dark",
+          "transparency": "sidebar",
+          "look": "new",
+          "transparencyChosen": true
+        },
+        "os": {
+          "dark": true,
+          "reducedTransparency": false,
+          "highContrast": false
+        }
+      },
+      "expected": {
+        "theme": "dark",
+        "transparency": "sidebar",
+        "look": "new",
+        "effectiveTheme": "dark",
+        "glassMode": "sidebar",
+        "glass": true,
+        "material": "vibrancy",
+        "blockedBy": null,
+        "os": {
+          "dark": true,
+          "reducedTransparency": false,
+          "highContrast": false
+        }
+      }
+    },
+    {
+      "name": "resolve os reduced transparency blocks",
+      "operation": "resolve",
+      "input": {
+        "window": {
+          "chrome": "macos",
+          "glass": "native"
+        },
+        "preferences": {
+          "theme": "system",
+          "transparency": "full",
+          "look": "new",
+          "transparencyChosen": true
+        },
+        "os": {
+          "dark": false,
+          "reducedTransparency": true,
+          "highContrast": false
+        }
+      },
+      "expected": {
+        "theme": "system",
+        "transparency": "full",
+        "look": "new",
+        "effectiveTheme": "light",
+        "glassMode": "off",
+        "glass": false,
+        "material": "none",
+        "blockedBy": "os-reduced-transparency",
+        "os": {
+          "dark": false,
+          "reducedTransparency": true,
+          "highContrast": false
+        }
+      }
+    },
+    {
+      "name": "resolve platform blocks before user",
+      "operation": "resolve",
+      "input": {
+        "window": {
+          "chrome": "system",
+          "glass": "solid"
+        },
+        "preferences": {
+          "theme": "dark",
+          "transparency": "sidebar",
+          "look": "new"
+        },
+        "os": {
+          "dark": true,
+          "reducedTransparency": false,
+          "highContrast": false
+        }
+      },
+      "expected": {
+        "theme": "dark",
+        "transparency": "full",
+        "look": "new",
+        "effectiveTheme": "dark",
+        "glassMode": "off",
+        "glass": false,
+        "material": "none",
+        "blockedBy": "platform",
+        "os": {
+          "dark": true,
+          "reducedTransparency": false,
+          "highContrast": false
+        }
+      }
+    },
+    {
+      "name": "resolve user off blocks acrylic",
+      "operation": "resolve",
+      "input": {
+        "window": {
+          "chrome": "windows-overlay",
+          "glass": "native"
+        },
+        "preferences": {
+          "theme": "dark-plus",
+          "transparency": "off",
+          "look": "new",
+          "transparencyChosen": true
+        },
+        "os": {
+          "dark": true,
+          "reducedTransparency": false,
+          "highContrast": false
+        }
+      },
+      "expected": {
+        "theme": "dark-plus",
+        "transparency": "off",
+        "look": "new",
+        "effectiveTheme": "dark",
+        "glassMode": "off",
+        "glass": false,
+        "material": "none",
+        "blockedBy": "user",
+        "os": {
+          "dark": true,
+          "reducedTransparency": false,
+          "highContrast": false
+        }
+      }
+    },
+    {
+      "name": "solid dark background",
+      "operation": "solid-bg",
+      "input": {
+        "effectiveTheme": "dark"
+      },
+      "expected": "#0f1520"
+    },
+    {
+      "name": "solid light background",
+      "operation": "solid-bg",
+      "input": {
+        "effectiveTheme": "light"
+      },
+      "expected": "#f6f8fb"
+    },
+    {
+      "name": "symbol dark color",
+      "operation": "symbol",
+      "input": {
+        "effectiveTheme": "dark"
+      },
+      "expected": "#f2f4f8"
+    },
+    {
+      "name": "symbol light color",
+      "operation": "symbol",
+      "input": {
+        "effectiveTheme": "light"
+      },
+      "expected": "#161c27"
+    }
+  ]
+}

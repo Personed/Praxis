@@ -8865,3 +8865,229 @@ pub fn collect_run_sources(
     collector.append(items)?;
     collector.finish()
 }
+
+pub fn split_command_line(line: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut current = String::new();
+    let mut quote: Option<char> = None;
+    let mut has_token = false;
+    for ch in line.chars() {
+        if let Some(active_quote) = quote {
+            if ch == active_quote {
+                quote = None;
+            } else {
+                current.push(ch);
+            }
+            continue;
+        }
+        if ch == '"' || ch == '\'' {
+            quote = Some(ch);
+            has_token = true;
+            continue;
+        }
+        if ch.is_whitespace() {
+            if has_token {
+                parts.push(std::mem::take(&mut current));
+                has_token = false;
+            }
+            continue;
+        }
+        current.push(ch);
+        has_token = true;
+    }
+    if has_token {
+        parts.push(current);
+    }
+    parts
+}
+
+pub fn join_command_line(parts: &[String]) -> String {
+    let literal_double_quote = "\"'\"'\"";
+    parts
+        .iter()
+        .map(|part| {
+            if part.is_empty() {
+                return "\"\"".to_string();
+            }
+            if part
+                .chars()
+                .any(|ch| ch.is_whitespace() || ch == '"' || ch == '\'')
+            {
+                format!("\"{}\"", part.replace('"', literal_double_quote))
+            } else {
+                part.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn windows_build(system_version: &str) -> Option<f64> {
+    let captures = regex::Regex::new(r"^(\d+)\.(\d+)\.(\d+)")
+        .expect("windows version regex")
+        .captures(system_version.trim())?;
+    let major = captures.get(1)?.as_str().parse::<f64>().ok()?;
+    let minor = captures.get(2)?.as_str().parse::<f64>().ok()?;
+    let build = captures.get(3)?.as_str().parse::<f64>().ok()?;
+    if !(major.fract() == 0.0 && minor.fract() == 0.0 && build.fract() == 0.0) {
+        return None;
+    }
+    if major > 10.0 {
+        return Some(9_007_199_254_740_991.0);
+    }
+    if major != 10.0 || minor != 0.0 {
+        return None;
+    }
+    Some(build)
+}
+
+pub fn resolve_window_appearance(platform: &str, system_version: &str) -> serde_json::Value {
+    if platform == "darwin" {
+        return serde_json::json!({"chrome":"macos","glass":"native"});
+    }
+    if platform == "win32" {
+        return serde_json::json!({
+            "chrome":"windows-overlay",
+            "glass": if windows_build(system_version).unwrap_or(0.0) >= 22_621.0 { "native" } else { "solid" },
+        });
+    }
+    serde_json::json!({"chrome":"system","glass":"solid"})
+}
+
+pub fn theme_source_for(theme: &str) -> &'static str {
+    match theme {
+        "system" => "system",
+        "light" => "light",
+        _ => "dark",
+    }
+}
+
+pub fn appearance_effective_theme(theme: &str, os_dark: bool) -> &'static str {
+    if theme == "system" {
+        return if os_dark { "dark" } else { "light" };
+    }
+    if theme == "light" { "light" } else { "dark" }
+}
+
+pub fn effective_transparency(preferences: &serde_json::Value) -> String {
+    let transparency = preferences
+        .get("transparency")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("sidebar");
+    let chosen = preferences
+        .get("transparencyChosen")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+        || transparency != "sidebar";
+    if chosen {
+        transparency.to_string()
+    } else {
+        "full".to_string()
+    }
+}
+
+pub fn apply_appearance_input(
+    preferences: &serde_json::Value,
+    input: &serde_json::Value,
+) -> serde_json::Value {
+    let chosen = preferences
+        .get("transparencyChosen")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+        || input.get("transparency").is_some();
+    let theme = input
+        .get("theme")
+        .and_then(serde_json::Value::as_str)
+        .or_else(|| preferences.get("theme").and_then(serde_json::Value::as_str))
+        .unwrap_or("dark");
+    let transparency = input
+        .get("transparency")
+        .and_then(serde_json::Value::as_str)
+        .or_else(|| {
+            preferences
+                .get("transparency")
+                .and_then(serde_json::Value::as_str)
+        })
+        .unwrap_or("sidebar");
+    let mut output = serde_json::json!({
+        "theme": theme,
+        "transparency": transparency,
+        "look": "new",
+    });
+    if chosen {
+        output["transparencyChosen"] = serde_json::Value::Bool(true);
+    }
+    output
+}
+
+pub fn resolve_appearance(
+    window: &serde_json::Value,
+    preferences: &serde_json::Value,
+    os: &serde_json::Value,
+) -> serde_json::Value {
+    let theme = preferences
+        .get("theme")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("dark");
+    let transparency = effective_transparency(preferences);
+    let os_dark = os
+        .get("dark")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    let effective_theme = appearance_effective_theme(theme, os_dark);
+    let supported = window.get("glass").and_then(serde_json::Value::as_str) == Some("native");
+    let blocked_by: Option<&str> = if !supported {
+        Some("platform")
+    } else if os
+        .get("reducedTransparency")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+    {
+        Some("os-reduced-transparency")
+    } else if os
+        .get("highContrast")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+    {
+        Some("os-high-contrast")
+    } else if transparency == "off" {
+        Some("user")
+    } else {
+        None
+    };
+    let glass = blocked_by.is_none();
+    let material = if !glass {
+        "none"
+    } else if window.get("chrome").and_then(serde_json::Value::as_str) == Some("macos") {
+        "vibrancy"
+    } else {
+        "acrylic"
+    };
+    serde_json::json!({
+        "theme": theme,
+        "transparency": transparency,
+        "look": "new",
+        "effectiveTheme": effective_theme,
+        "glassMode": if glass { transparency.as_str() } else { "off" },
+        "glass": glass,
+        "material": material,
+        "blockedBy": blocked_by,
+        "os": os,
+    })
+}
+
+pub fn solid_window_background(effective_theme: &str) -> &'static str {
+    if effective_theme == "light" {
+        "#f6f8fb"
+    } else {
+        "#0f1520"
+    }
+}
+
+pub fn window_symbol_color(effective_theme: &str) -> &'static str {
+    if effective_theme == "light" {
+        "#161c27"
+    } else {
+        "#f2f4f8"
+    }
+}

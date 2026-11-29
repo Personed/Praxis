@@ -171,6 +171,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/sources/runSources.ts`: bounded UTF-8/URL scanning helpers, integration/tool classification, source-key projection, recursive argument-reference collection, and target-run source attribution/release lifecycle. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/run-source-helpers.cases.json` and `apps/desktop/ui-contracts/agent/run-source-collector.cases.json` alongside the TypeScript renderer; production event streaming and React source rendering remain host-bound.
 
+- `shared/command-line.ts`, `shared/window-appearance.ts`, and `shared/appearance.ts`: shell-style command splitting/joining, host window material resolution, transparency preference inheritance, accessibility blocking, theme resolution, and glass material projection. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/appearance-command.cases.json` alongside the TypeScript shared modules; OS detection, native window application, and React appearance subscriptions remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
