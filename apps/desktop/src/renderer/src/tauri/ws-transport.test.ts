@@ -274,6 +274,10 @@ describe("createWsTransport Tauri-owned channels", () => {
     });
     await createWsTransport()?.invoke("workspace:open");
     expect(invoke).toHaveBeenCalledWith("modus_workspace_open", undefined);
+    await createWsTransport()?.invoke("model:custom-provider-config", "custom");
+    expect(invoke).toHaveBeenCalledWith("modus_model_custom_provider_config", {
+      input: "custom",
+    });
     await createWsTransport()?.invoke("agent:archive", "session");
     expect(invoke).toHaveBeenCalledWith("modus_agent_sessions_archive", {
       input: "session",

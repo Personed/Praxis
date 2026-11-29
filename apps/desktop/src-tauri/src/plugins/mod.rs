@@ -29,3 +29,4 @@ pub mod subagents;
 pub mod permissions;
 pub mod sqlite;
 pub mod workspaces;
+pub mod model_config;

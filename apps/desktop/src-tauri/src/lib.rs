@@ -100,6 +100,10 @@ use plugins::rules::{
 use plugins::startup_metrics::{
   CAPABILITY_RECORD as STARTUP_CAPABILITY_RECORD, STARTUP_METRICS_PLUGIN_ID, StartupMetricsPlugin,
 };
+use plugins::model_config::{
+  CAPABILITY_CUSTOM_PROVIDER_CONFIG as MODEL_CONFIG_CAPABILITY_CUSTOM_PROVIDER_CONFIG,
+  MODEL_CONFIG_PLUGIN_ID, ModelConfigPlugin,
+};
 use plugins::workspaces::{
   CAPABILITY_ENSURE_CHATS as WORKSPACE_CAPABILITY_ENSURE_CHATS,
   CAPABILITY_LIST as WORKSPACE_CAPABILITY_LIST, CAPABILITY_OPEN as WORKSPACE_CAPABILITY_OPEN,
@@ -401,6 +405,11 @@ async fn modus_git_diff_review(
     return Ok(serde_json::json!({"state":"superseded"}));
   }
   result
+}
+
+#[tauri::command]
+async fn modus_model_custom_provider_config(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), MODEL_CONFIG_CAPABILITY_CUSTOM_PROVIDER_CONFIG, input).await
 }
 
 #[tauri::command]
@@ -923,6 +932,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(GitPlugin)).await?;
         plugin_host.load_plugin(Arc::new(SubagentsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(McpConfigPlugin)).await?;
+        plugin_host.load_plugin(Arc::new(ModelConfigPlugin)).await?;
         plugin_host.load_plugin(Arc::new(WorkspacesPlugin)).await?;
         plugin_host.load_plugin(Arc::new(BrowserRecentsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(DocsSourcesPlugin)).await?;
@@ -953,6 +963,7 @@ pub fn run() {
         plugin_host.enable_plugin(GIT_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SUBAGENTS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(MCP_CONFIG_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(MODEL_CONFIG_PLUGIN_ID).await?;
         plugin_host.enable_plugin(WORKSPACES_PLUGIN_ID).await?;
         plugin_host.enable_plugin(BROWSER_RECENTS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(DOCS_SOURCES_PLUGIN_ID).await?;
@@ -1088,6 +1099,7 @@ pub fn run() {
       modus_files_list,
       modus_files_read,
       modus_files_write,
+      modus_model_custom_provider_config,
       modus_workspace_open,
       modus_workspace_list,
       modus_workspace_ensure_chats,

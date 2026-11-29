@@ -15,7 +15,6 @@ import {
   configureProvider,
   deleteCustomProvider,
   disconnectProvider,
-  getCustomProviderConfig,
   getDefaultModelId,
   getModelSettings,
   getProviderAuthState,
@@ -1018,13 +1017,6 @@ export function registerAppIpc({
     assertTrustedSender(event);
     await disconnectProvider(
       parseIpcInput(sessionIdSchema, provider, IPC_CHANNELS.modelDisconnectProvider),
-    );
-  });
-
-  ipcMain.handle(IPC_CHANNELS.modelCustomProviderConfig, (event, provider: string) => {
-    assertTrustedSender(event);
-    return getCustomProviderConfig(
-      parseIpcInput(sessionIdSchema, provider, IPC_CHANNELS.modelCustomProviderConfig),
     );
   });
 
