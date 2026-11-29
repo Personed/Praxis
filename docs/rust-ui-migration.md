@@ -135,6 +135,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/update/updateToastContent.ts`: update-toast visibility, copy, tone, progress, actions, dismissal, and restart-state projection. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/update-toast.cases.json` alongside the TypeScript renderer; update-service subscriptions, IPC actions, timers, and toast rendering remain host-bound.
 
+- `features/plan/planState.ts`: legacy `PlanRef` default filling and reconciliation of stale persisted `building` state against live session work. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/plan-state.cases.json` alongside the TypeScript renderer; plan persistence and React rendering remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

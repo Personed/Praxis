@@ -6447,3 +6447,42 @@ pub fn update_toast_content(state: &serde_json::Value) -> serde_json::Value {
         _ => serde_json::Value::Null,
     }
 }
+
+pub fn normalize_plan(plan: &serde_json::Value) -> serde_json::Value {
+    if plan.get("blocks").is_some()
+        && plan.get("todos").is_some()
+        && plan.get("buildStatus").is_some()
+        && plan.get("overview").is_some()
+    {
+        return plan.clone();
+    }
+    let mut result = plan.clone();
+    if result.get("blocks").is_none() {
+        result["blocks"] = serde_json::json!([{ "type": "markdown", "content": plan.get("content").cloned().unwrap_or(serde_json::Value::Null) }]);
+    }
+    if result.get("overview").is_none() {
+        result["overview"] = serde_json::Value::String(String::new());
+    }
+    if result.get("todos").is_none() {
+        result["todos"] = serde_json::json!([]);
+    }
+    if result.get("buildStatus").is_none() {
+        result["buildStatus"] = serde_json::Value::String("not_built".to_string());
+    }
+    result
+}
+
+pub fn effective_build_status(
+    plan: &serde_json::Value,
+    session_working: bool,
+) -> serde_json::Value {
+    let status = plan
+        .get("buildStatus")
+        .cloned()
+        .unwrap_or(serde_json::Value::Null);
+    if status.as_str() == Some("building") && !session_working {
+        serde_json::Value::String("not_built".to_string())
+    } else {
+        status
+    }
+}

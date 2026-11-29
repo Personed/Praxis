@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "complete plan stays complete",
+      "operation": "normalize",
+      "input": {
+        "plan": {
+          "content": "Body",
+          "blocks": [
+            {
+              "type": "markdown",
+              "content": "Body"
+            }
+          ],
+          "overview": "Overview",
+          "todos": [],
+          "buildStatus": "passed",
+          "id": "p1"
+        }
+      },
+      "expected": {
+        "content": "Body",
+        "blocks": [
+          {
+            "type": "markdown",
+            "content": "Body"
+          }
+        ],
+        "overview": "Overview",
+        "todos": [],
+        "buildStatus": "passed",
+        "id": "p1"
+      }
+    },
+    {
+      "name": "legacy plan gains defaults",
+      "operation": "normalize",
+      "input": {
+        "plan": {
+          "content": "Body",
+          "id": "p1"
+        }
+      },
+      "expected": {
+        "content": "Body",
+        "id": "p1",
+        "blocks": [
+          {
+            "type": "markdown",
+            "content": "Body"
+          }
+        ],
+        "overview": "",
+        "todos": [],
+        "buildStatus": "not_built"
+      }
+    },
+    {
+      "name": "normalize preserves explicit fields",
+      "operation": "normalize",
+      "input": {
+        "plan": {
+          "content": "Body",
+          "overview": "Custom",
+          "todos": [
+            {
+              "id": "t"
+            }
+          ],
+          "buildStatus": "building"
+        }
+      },
+      "expected": {
+        "content": "Body",
+        "overview": "Custom",
+        "todos": [
+          {
+            "id": "t"
+          }
+        ],
+        "buildStatus": "building",
+        "blocks": [
+          {
+            "type": "markdown",
+            "content": "Body"
+          }
+        ]
+      }
+    },
+    {
+      "name": "idle building becomes not built",
+      "operation": "effective",
+      "input": {
+        "plan": {
+          "buildStatus": "building"
+        },
+        "sessionWorking": false
+      },
+      "expected": "not_built"
+    },
+    {
+      "name": "working building remains building",
+      "operation": "effective",
+      "input": {
+        "plan": {
+          "buildStatus": "building"
+        },
+        "sessionWorking": true
+      },
+      "expected": "building"
+    },
+    {
+      "name": "passed unaffected by idle",
+      "operation": "effective",
+      "input": {
+        "plan": {
+          "buildStatus": "passed"
+        },
+        "sessionWorking": false
+      },
+      "expected": "passed"
+    }
+  ]
+}
