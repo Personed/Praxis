@@ -42,7 +42,7 @@ Two parallel tracks avoid overlapping edits:
 
 ## Rust UI kit scaffold
 
-`crates/modus-ui-kit` is the first Rust-native renderer crate. It uses the stable Dioxus 0.7 series and starts with leaf primitives whose React contracts are already small and controlled: `Surface`, `PanelHeader`, and static `EmptyStateContent`. The crate deliberately does not own clipboard access, tooltips, motion runtime, IPC, or host state; those are plugin/runtime concerns and must remain outside reusable visual primitives.
+`crates/modus-ui-kit` is the first Rust-native renderer crate. It uses the stable Dioxus 0.7 series and starts with leaf primitives whose React contracts are already small and controlled: `Surface`, `PanelHeader`, `ToolbarButton`, and static `EmptyStateContent`. The crate deliberately does not own clipboard access, tooltips, motion runtime, IPC, or host state; those are plugin/runtime concerns and must remain outside reusable visual primitives.
 
 The initial integration boundary is intentionally additive: no React surface is replaced and no `src-tauri` shell capability is claimed yet. SSR regression tests in the crate pin the semantic HTML/classes/data attributes before a UI contribution plugin mounts these components. Shell integration should be serialized with the backend track because `src-tauri/src/lib.rs` and existing service plugins are backend-owned hot paths.
 

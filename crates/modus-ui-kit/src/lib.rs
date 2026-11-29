@@ -79,6 +79,64 @@ pub fn PanelHeader(title: String, children: Option<Element>) -> Element {
     }
 }
 
+/// Shared toolbar icon button matching `ToolbarButton.tsx` classes and state.
+///
+/// Tooltip/portal behavior is intentionally supplied by the host UI plugin;
+/// this primitive owns the button semantics, hit area classes, active/disabled
+/// visuals, and click event wiring.
+#[component]
+pub fn ToolbarButton(
+    children: Element,
+    label: String,
+    active: Option<bool>,
+    disabled: Option<bool>,
+    pressed: Option<bool>,
+    onclick: Option<EventHandler<MouseEvent>>,
+) -> Element {
+    let active = active.unwrap_or(false);
+    let disabled = disabled.unwrap_or(false);
+    let class_name = joined_class([
+        "toolbar-icon-button app-no-drag flex items-center justify-center rounded-md transition-colors hover:bg-hover",
+        if active { "bg-active" } else { "" },
+        if disabled {
+            "cursor-not-allowed opacity-40 hover:bg-transparent"
+        } else {
+            ""
+        },
+    ]);
+    let click = move |event: MouseEvent| {
+        if let Some(handler) = onclick {
+            handler.call(event);
+        }
+    };
+    if let Some(pressed) = pressed {
+        rsx! {
+            button {
+                aria_label: label,
+                aria_pressed: if pressed { "true" } else { "false" },
+                class: class_name,
+                "data-active": active.to_string(),
+                disabled,
+                r#type: "button",
+                onclick: click,
+                {children}
+            }
+        }
+    } else {
+        rsx! {
+            button {
+                aria_label: label,
+                class: class_name,
+                "data-active": active.to_string(),
+                disabled,
+                r#type: "button",
+                onclick: click,
+                {children}
+            }
+        }
+    }
+}
+
 /// Static empty-state content without entrance motion.
 ///
 /// Motion is deliberately a host concern: Dioxus plugins must apply the

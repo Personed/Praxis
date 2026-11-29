@@ -1,5 +1,5 @@
 use dioxus::prelude::*;
-use modus_ui_kit::{EmptyStateContent, PanelHeader, Surface, SurfaceTone};
+use modus_ui_kit::{EmptyStateContent, PanelHeader, Surface, SurfaceTone, ToolbarButton};
 
 #[test]
 fn surface_matches_react_semantics() {
@@ -61,4 +61,27 @@ fn empty_state_content_preserves_compact_copy_classes() {
     assert!(html.contains("max-w-[300px]"));
     assert!(html.contains("icon"));
     assert!(html.contains("cta"));
+}
+
+#[test]
+fn toolbar_button_preserves_chrome_classes_and_state() {
+    let html = dioxus_ssr::render_element(rsx! {
+        ToolbarButton {
+            label: "Open inspector".to_string(),
+            active: true,
+            disabled: true,
+            pressed: true,
+            span { "glyph" }
+        }
+    });
+
+    assert!(html.contains("toolbar-icon-button"));
+    assert!(html.contains("app-no-drag"));
+    assert!(html.contains("bg-active"));
+    assert!(html.contains("cursor-not-allowed opacity-40"));
+    assert!(html.contains("aria-label=\"Open inspector\""));
+    assert!(html.contains("aria-pressed=\"true\""));
+    assert!(html.contains("data-active=\"true\""));
+    assert!(html.contains("disabled"));
+    assert!(html.contains("glyph"));
 }
