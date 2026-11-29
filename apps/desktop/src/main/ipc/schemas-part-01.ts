@@ -15,7 +15,6 @@ import {
 import {
   agentFields,
   agentIdString,
-  gitLogSchema,
   groupDeleteDecisionSchema,
   groupIdString,
   groupMessageCursorSchema,

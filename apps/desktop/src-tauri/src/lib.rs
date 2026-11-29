@@ -22,6 +22,10 @@ use plugins::skills::{
   CAPABILITY_CREATE as SKILLS_CAPABILITY_CREATE, CAPABILITY_GET as SKILLS_CAPABILITY_GET,
   CAPABILITY_LIST as SKILLS_CAPABILITY_LIST, SKILLS_PLUGIN_ID, SkillsPlugin,
 };
+use plugins::git::{
+  CAPABILITY_IS_REPOSITORY as GIT_CAPABILITY_IS_REPOSITORY, CAPABILITY_LOG as GIT_CAPABILITY_LOG,
+  GIT_PLUGIN_ID, GitPlugin,
+};
 use plugins::config_openers::{
   CAPABILITY_MCP_OPEN_CONFIG, CAPABILITY_SKILLS_OPEN_DIR, CAPABILITY_SUBAGENTS_OPEN_DIR,
   CONFIG_OPENERS_PLUGIN_ID, ConfigOpenersPlugin,
@@ -193,6 +197,16 @@ async fn modus_skills_get(host: tauri::State<'_, PluginHost>, input: serde_json:
 #[tauri::command]
 async fn modus_skills_create(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), SKILLS_CAPABILITY_CREATE, input).await
+}
+
+#[tauri::command]
+async fn modus_git_is_repository(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), GIT_CAPABILITY_IS_REPOSITORY, input).await
+}
+
+#[tauri::command]
+async fn modus_git_log(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), GIT_CAPABILITY_LOG, input).await
 }
 
 #[tauri::command]
@@ -528,6 +542,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(PreviewPlugin)).await?;
         plugin_host.load_plugin(Arc::new(RulesPlugin)).await?;
         plugin_host.load_plugin(Arc::new(SkillsPlugin::new(app.handle().clone()))).await?;
+        plugin_host.load_plugin(Arc::new(GitPlugin)).await?;
         plugin_host
           .load_plugin(Arc::new(ShellInfoPlugin::new(app.handle().clone())))
           .await?;
@@ -544,6 +559,7 @@ pub fn run() {
         plugin_host.enable_plugin(PREVIEW_PLUGIN_ID).await?;
         plugin_host.enable_plugin(RULES_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SKILLS_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(GIT_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SHELL_INFO_PLUGIN_ID).await
       })
       .map_err(|error| std::io::Error::other(error.to_string()))?;
@@ -642,6 +658,8 @@ pub fn run() {
       modus_skills_list,
       modus_skills_get,
       modus_skills_create,
+      modus_git_is_repository,
+      modus_git_log,
       modus_preview_read,
       modus_files_list,
       modus_files_read,

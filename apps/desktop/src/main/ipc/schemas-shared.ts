@@ -86,12 +86,6 @@ export const skillSelectionSchema = z.object({
 
 export const hexColor = z.string().trim().min(1).max(64);
 
-/** Recent commit history for the All commits scope. */
-export const gitLogSchema = z.object({
-  cwd: nonEmptyString,
-  limit: z.number().int().positive().max(500).optional(),
-});
-
 export const stringRecordSchema = z.record(z.string(), z.string());
 
 export const restoreIdSchema = z.string().min(1).max(256);

@@ -118,6 +118,17 @@ describe("createWsTransport Tauri-owned channels", () => {
     });
   });
 
+  it("routes read-only git channels to Tauri commands", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue(null);
+    await createWsTransport()?.invoke("git:is-repository", "/repo");
+    expect(invoke).toHaveBeenCalledWith("modus_git_is_repository", { input: "/repo" });
+    await createWsTransport()?.invoke("git:log", { cwd: "/repo", limit: 25 });
+    expect(invoke).toHaveBeenCalledWith("modus_git_log", {
+      input: { cwd: "/repo", limit: 25 },
+    });
+  });
+
   it("routes preview reads to Tauri and decodes binary responses", async () => {
     window.__MODUS_RPC__ = { port: 1, token: "token" };
     vi.mocked(invoke).mockResolvedValue({ bytes: { __modus_bytes: "AQL/" } });

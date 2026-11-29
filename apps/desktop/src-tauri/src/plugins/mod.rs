@@ -12,3 +12,4 @@ pub mod config_openers;
 pub mod files;
 pub mod preview;
 pub mod skills;
+pub mod git;
