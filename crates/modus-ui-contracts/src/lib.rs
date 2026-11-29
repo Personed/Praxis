@@ -12,6 +12,7 @@ mod agent_roles;
 mod automation_schedule;
 mod doom_input;
 mod doom_protocol;
+mod group_error_messages;
 mod group_integration;
 mod group_room_texts;
 mod shell_state;
@@ -25,6 +26,7 @@ pub use agent_roles::{
     get_agent_role, get_agent_template, group_capability_ids, group_supported_task_kinds,
     has_custom_work_types, normalize_group_member_capabilities, role_id_for_label,
 };
+pub use group_error_messages::{describe_group_error, group_error_message};
 pub use group_integration::{is_group_integration_preview, is_group_integration_record};
 
 pub use doom_input::{doom_input_dos_key, doom_input_physical_code};

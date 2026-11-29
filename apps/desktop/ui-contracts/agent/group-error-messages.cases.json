@@ -1,0 +1,949 @@
+{
+  "cases": [
+    {
+      "name": "message en group-not-found",
+      "kind": "message",
+      "input": {
+        "code": "group-not-found",
+        "locale": "en"
+      },
+      "expected": "This group no longer exists."
+    },
+    {
+      "name": "message en workspace-not-found",
+      "kind": "message",
+      "input": {
+        "code": "workspace-not-found",
+        "locale": "en"
+      },
+      "expected": "The selected project no longer exists."
+    },
+    {
+      "name": "message en session-not-found",
+      "kind": "message",
+      "input": {
+        "code": "session-not-found",
+        "locale": "en"
+      },
+      "expected": "One of the selected chats no longer exists."
+    },
+    {
+      "name": "message en message-not-found",
+      "kind": "message",
+      "input": {
+        "code": "message-not-found",
+        "locale": "en"
+      },
+      "expected": "That message isn't part of this group."
+    },
+    {
+      "name": "message en task-not-found",
+      "kind": "message",
+      "input": {
+        "code": "task-not-found",
+        "locale": "en"
+      },
+      "expected": "That task no longer exists."
+    },
+    {
+      "name": "message en decision-not-found",
+      "kind": "message",
+      "input": {
+        "code": "decision-not-found",
+        "locale": "en"
+      },
+      "expected": "That decision no longer exists."
+    },
+    {
+      "name": "message en workspace-mismatch",
+      "kind": "message",
+      "input": {
+        "code": "workspace-mismatch",
+        "locale": "en"
+      },
+      "expected": "Every member must belong to the group's project (or have no folder when the group has no project)."
+    },
+    {
+      "name": "message en already-in-group",
+      "kind": "message",
+      "input": {
+        "code": "already-in-group",
+        "locale": "en"
+      },
+      "expected": "One of the selected chats is already in another group."
+    },
+    {
+      "name": "message en subagent-session",
+      "kind": "message",
+      "input": {
+        "code": "subagent-session",
+        "locale": "en"
+      },
+      "expected": "Subagent chats can't join a group."
+    },
+    {
+      "name": "message en archived-session",
+      "kind": "message",
+      "input": {
+        "code": "archived-session",
+        "locale": "en"
+      },
+      "expected": "Archived chats can't join a group. Restore the chat first."
+    },
+    {
+      "name": "message en not-a-member",
+      "kind": "message",
+      "input": {
+        "code": "not-a-member",
+        "locale": "en"
+      },
+      "expected": "That chat isn't a member of this group."
+    },
+    {
+      "name": "message en invalid-value",
+      "kind": "message",
+      "input": {
+        "code": "invalid-value",
+        "locale": "en"
+      },
+      "expected": "Some of the group details are invalid."
+    },
+    {
+      "name": "message en not-owner",
+      "kind": "message",
+      "input": {
+        "code": "not-owner",
+        "locale": "en"
+      },
+      "expected": "Only the task's owner can do that."
+    },
+    {
+      "name": "message en not-reviewer",
+      "kind": "message",
+      "input": {
+        "code": "not-reviewer",
+        "locale": "en"
+      },
+      "expected": "Only the task's reviewer can do that."
+    },
+    {
+      "name": "message en task-taken",
+      "kind": "message",
+      "input": {
+        "code": "task-taken",
+        "locale": "en"
+      },
+      "expected": "That task already has an owner."
+    },
+    {
+      "name": "message en invalid-transition",
+      "kind": "message",
+      "input": {
+        "code": "invalid-transition",
+        "locale": "en"
+      },
+      "expected": "That task can't move to that status from where it is."
+    },
+    {
+      "name": "message en verification-required",
+      "kind": "message",
+      "input": {
+        "code": "verification-required",
+        "locale": "en"
+      },
+      "expected": "Complete the task's required verification before closing it."
+    },
+    {
+      "name": "message en permission-denied",
+      "kind": "message",
+      "input": {
+        "code": "permission-denied",
+        "locale": "en"
+      },
+      "expected": "Allow Git access before applying or aborting this task integration."
+    },
+    {
+      "name": "message en stale-task",
+      "kind": "message",
+      "input": {
+        "code": "stale-task",
+        "locale": "en"
+      },
+      "expected": "The task changed. Refresh it and try again."
+    },
+    {
+      "name": "message en dependency-cycle",
+      "kind": "message",
+      "input": {
+        "code": "dependency-cycle",
+        "locale": "en"
+      },
+      "expected": "The task dependencies contain a cycle."
+    },
+    {
+      "name": "message en invalid-dependency",
+      "kind": "message",
+      "input": {
+        "code": "invalid-dependency",
+        "locale": "en"
+      },
+      "expected": "Choose tasks in this group as dependencies."
+    },
+    {
+      "name": "message en stale-evidence",
+      "kind": "message",
+      "input": {
+        "code": "stale-evidence",
+        "locale": "en"
+      },
+      "expected": "The task evidence is out of date. Run verification again."
+    },
+    {
+      "name": "message en self-review",
+      "kind": "message",
+      "input": {
+        "code": "self-review",
+        "locale": "en"
+      },
+      "expected": "A task's owner can't review their own task."
+    },
+    {
+      "name": "message en ambiguous-member",
+      "kind": "message",
+      "input": {
+        "code": "ambiguous-member",
+        "locale": "en"
+      },
+      "expected": "More than one member has that name. Pick the chat by its id."
+    },
+    {
+      "name": "message en no-git-project",
+      "kind": "message",
+      "input": {
+        "code": "no-git-project",
+        "locale": "en"
+      },
+      "expected": "Member worktrees need the group's Project to be a Git repository."
+    },
+    {
+      "name": "message en branch-checked-out",
+      "kind": "message",
+      "input": {
+        "code": "branch-checked-out",
+        "locale": "en"
+      },
+      "expected": "The member's branch is checked out in another folder. Switch that checkout to another branch first."
+    },
+    {
+      "name": "message en call-alone",
+      "kind": "message",
+      "input": {
+        "code": "call-alone",
+        "locale": "en"
+      },
+      "expected": "The member must start its worktree with a message that makes no other tool call."
+    },
+    {
+      "name": "message en invalid-text",
+      "kind": "message",
+      "input": {
+        "code": "invalid-text",
+        "locale": "en"
+      },
+      "expected": "A decision needs 1 to 500 characters of text."
+    },
+    {
+      "name": "message en limit-reached",
+      "kind": "message",
+      "input": {
+        "code": "limit-reached",
+        "locale": "en"
+      },
+      "expected": "This group already has 100 decisions. Delete one first."
+    },
+    {
+      "name": "message en not-coordinator",
+      "kind": "message",
+      "input": {
+        "code": "not-coordinator",
+        "locale": "en"
+      },
+      "expected": "Only the group's Lead can assign tasks."
+    },
+    {
+      "name": "message en coordinator-off",
+      "kind": "message",
+      "input": {
+        "code": "coordinator-off",
+        "locale": "en"
+      },
+      "expected": "Coordinator mode is off, or the group has no Lead."
+    },
+    {
+      "name": "message en agent-not-found",
+      "kind": "message",
+      "input": {
+        "code": "agent-not-found",
+        "locale": "en"
+      },
+      "expected": "That agent no longer exists."
+    },
+    {
+      "name": "message en agent-name-taken",
+      "kind": "message",
+      "input": {
+        "code": "agent-name-taken",
+        "locale": "en"
+      },
+      "expected": "Another agent already has that name."
+    },
+    {
+      "name": "message en agent-avatar-shape-taken",
+      "kind": "message",
+      "input": {
+        "code": "agent-avatar-shape-taken",
+        "locale": "en"
+      },
+      "expected": "Another agent in this group already uses that shape."
+    },
+    {
+      "name": "message en group-project-required",
+      "kind": "message",
+      "input": {
+        "code": "group-project-required",
+        "locale": "en"
+      },
+      "expected": "Choose a folder to continue this group."
+    },
+    {
+      "name": "message en member-archived",
+      "kind": "message",
+      "input": {
+        "code": "member-archived",
+        "locale": "en"
+      },
+      "expected": "That agent is archived. Restore it first."
+    },
+    {
+      "name": "message en group-min-members",
+      "kind": "message",
+      "input": {
+        "code": "group-min-members",
+        "locale": "en"
+      },
+      "expected": "A group needs at least 2 agents."
+    },
+    {
+      "name": "message en group-max-members",
+      "kind": "message",
+      "input": {
+        "code": "group-max-members",
+        "locale": "en"
+      },
+      "expected": "A group can have at most 10 agents."
+    },
+    {
+      "name": "message en agent-model-required",
+      "kind": "message",
+      "input": {
+        "code": "agent-model-required",
+        "locale": "en"
+      },
+      "expected": "Choose a model for this agent."
+    },
+    {
+      "name": "message en agent-model-unavailable",
+      "kind": "message",
+      "input": {
+        "code": "agent-model-unavailable",
+        "locale": "en"
+      },
+      "expected": "That model is not available. Connect its provider or choose another."
+    },
+    {
+      "name": "message en session-read-only",
+      "kind": "message",
+      "input": {
+        "code": "session-read-only",
+        "locale": "en"
+      },
+      "expected": "session-read-only"
+    },
+    {
+      "name": "message null group-not-found",
+      "kind": "message",
+      "input": {
+        "code": "group-not-found",
+        "locale": null
+      },
+      "expected": "This group no longer exists."
+    },
+    {
+      "name": "message null invalid-value",
+      "kind": "message",
+      "input": {
+        "code": "invalid-value",
+        "locale": null
+      },
+      "expected": "Some of the group details are invalid."
+    },
+    {
+      "name": "message null permission-denied",
+      "kind": "message",
+      "input": {
+        "code": "permission-denied",
+        "locale": null
+      },
+      "expected": "Allow Git access before applying or aborting this task integration."
+    },
+    {
+      "name": "message null not-coordinator",
+      "kind": "message",
+      "input": {
+        "code": "not-coordinator",
+        "locale": null
+      },
+      "expected": "Only the group's Lead can assign tasks."
+    },
+    {
+      "name": "message null agent-model-required",
+      "kind": "message",
+      "input": {
+        "code": "agent-model-required",
+        "locale": null
+      },
+      "expected": "Choose a model for this agent."
+    },
+    {
+      "name": "message null session-read-only",
+      "kind": "message",
+      "input": {
+        "code": "session-read-only",
+        "locale": null
+      },
+      "expected": "session-read-only"
+    },
+    {
+      "name": "message null no-git-project",
+      "kind": "message",
+      "input": {
+        "code": "no-git-project",
+        "locale": null
+      },
+      "expected": "Member worktrees need the group's Project to be a Git repository."
+    },
+    {
+      "name": "message null limit-reached",
+      "kind": "message",
+      "input": {
+        "code": "limit-reached",
+        "locale": null
+      },
+      "expected": "This group already has 100 decisions. Delete one first."
+    },
+    {
+      "name": "message pt-BR group-not-found",
+      "kind": "message",
+      "input": {
+        "code": "group-not-found",
+        "locale": "pt-BR"
+      },
+      "expected": "Este grupo não existe mais."
+    },
+    {
+      "name": "message pt-BR invalid-value",
+      "kind": "message",
+      "input": {
+        "code": "invalid-value",
+        "locale": "pt-BR"
+      },
+      "expected": "Alguns dados do grupo são inválidos."
+    },
+    {
+      "name": "message pt-BR permission-denied",
+      "kind": "message",
+      "input": {
+        "code": "permission-denied",
+        "locale": "pt-BR"
+      },
+      "expected": "Permita o acesso ao Git antes de aplicar ou abortar esta integração."
+    },
+    {
+      "name": "message pt-BR not-coordinator",
+      "kind": "message",
+      "input": {
+        "code": "not-coordinator",
+        "locale": "pt-BR"
+      },
+      "expected": "Só o Lead do grupo pode atribuir tarefas."
+    },
+    {
+      "name": "message pt-BR agent-model-required",
+      "kind": "message",
+      "input": {
+        "code": "agent-model-required",
+        "locale": "pt-BR"
+      },
+      "expected": "Escolha um modelo para este agente."
+    },
+    {
+      "name": "message pt-BR session-read-only",
+      "kind": "message",
+      "input": {
+        "code": "session-read-only",
+        "locale": "pt-BR"
+      },
+      "expected": "session-read-only"
+    },
+    {
+      "name": "message pt-BR no-git-project",
+      "kind": "message",
+      "input": {
+        "code": "no-git-project",
+        "locale": "pt-BR"
+      },
+      "expected": "As worktrees dos membros exigem que o projeto do grupo seja um repositório Git."
+    },
+    {
+      "name": "message pt-BR limit-reached",
+      "kind": "message",
+      "input": {
+        "code": "limit-reached",
+        "locale": "pt-BR"
+      },
+      "expected": "Este grupo já tem 100 decisões. Exclua uma primeiro."
+    },
+    {
+      "name": "message pt-PT group-not-found",
+      "kind": "message",
+      "input": {
+        "code": "group-not-found",
+        "locale": "pt-PT"
+      },
+      "expected": "Este grupo não existe mais."
+    },
+    {
+      "name": "message pt-PT invalid-value",
+      "kind": "message",
+      "input": {
+        "code": "invalid-value",
+        "locale": "pt-PT"
+      },
+      "expected": "Alguns dados do grupo são inválidos."
+    },
+    {
+      "name": "message pt-PT permission-denied",
+      "kind": "message",
+      "input": {
+        "code": "permission-denied",
+        "locale": "pt-PT"
+      },
+      "expected": "Permita o acesso ao Git antes de aplicar ou abortar esta integração."
+    },
+    {
+      "name": "message pt-PT not-coordinator",
+      "kind": "message",
+      "input": {
+        "code": "not-coordinator",
+        "locale": "pt-PT"
+      },
+      "expected": "Só o Lead do grupo pode atribuir tarefas."
+    },
+    {
+      "name": "message pt-PT agent-model-required",
+      "kind": "message",
+      "input": {
+        "code": "agent-model-required",
+        "locale": "pt-PT"
+      },
+      "expected": "Escolha um modelo para este agente."
+    },
+    {
+      "name": "message pt-PT session-read-only",
+      "kind": "message",
+      "input": {
+        "code": "session-read-only",
+        "locale": "pt-PT"
+      },
+      "expected": "session-read-only"
+    },
+    {
+      "name": "message pt-PT no-git-project",
+      "kind": "message",
+      "input": {
+        "code": "no-git-project",
+        "locale": "pt-PT"
+      },
+      "expected": "As worktrees dos membros exigem que o projeto do grupo seja um repositório Git."
+    },
+    {
+      "name": "message pt-PT limit-reached",
+      "kind": "message",
+      "input": {
+        "code": "limit-reached",
+        "locale": "pt-PT"
+      },
+      "expected": "Este grupo já tem 100 decisões. Exclua uma primeiro."
+    },
+    {
+      "name": "message zh-CN group-not-found",
+      "kind": "message",
+      "input": {
+        "code": "group-not-found",
+        "locale": "zh-CN"
+      },
+      "expected": "此群组已不存在。"
+    },
+    {
+      "name": "message zh-CN invalid-value",
+      "kind": "message",
+      "input": {
+        "code": "invalid-value",
+        "locale": "zh-CN"
+      },
+      "expected": "部分群组信息无效。"
+    },
+    {
+      "name": "message zh-CN permission-denied",
+      "kind": "message",
+      "input": {
+        "code": "permission-denied",
+        "locale": "zh-CN"
+      },
+      "expected": "应用或中止此任务集成前，请允许访问 Git。"
+    },
+    {
+      "name": "message zh-CN not-coordinator",
+      "kind": "message",
+      "input": {
+        "code": "not-coordinator",
+        "locale": "zh-CN"
+      },
+      "expected": "只有群组的 Lead 可以分配任务。"
+    },
+    {
+      "name": "message zh-CN agent-model-required",
+      "kind": "message",
+      "input": {
+        "code": "agent-model-required",
+        "locale": "zh-CN"
+      },
+      "expected": "请为此智能体选择一个模型。"
+    },
+    {
+      "name": "message zh-CN session-read-only",
+      "kind": "message",
+      "input": {
+        "code": "session-read-only",
+        "locale": "zh-CN"
+      },
+      "expected": "session-read-only"
+    },
+    {
+      "name": "message zh-CN no-git-project",
+      "kind": "message",
+      "input": {
+        "code": "no-git-project",
+        "locale": "zh-CN"
+      },
+      "expected": "成员 worktree 需要群组的项目是 Git 仓库。"
+    },
+    {
+      "name": "message zh-CN limit-reached",
+      "kind": "message",
+      "input": {
+        "code": "limit-reached",
+        "locale": "zh-CN"
+      },
+      "expected": "此群组已有 100 条决策。请先删除一条。"
+    },
+    {
+      "name": "message zh-TW group-not-found",
+      "kind": "message",
+      "input": {
+        "code": "group-not-found",
+        "locale": "zh-TW"
+      },
+      "expected": "此群组已不存在。"
+    },
+    {
+      "name": "message zh-TW invalid-value",
+      "kind": "message",
+      "input": {
+        "code": "invalid-value",
+        "locale": "zh-TW"
+      },
+      "expected": "部分群组信息无效。"
+    },
+    {
+      "name": "message zh-TW permission-denied",
+      "kind": "message",
+      "input": {
+        "code": "permission-denied",
+        "locale": "zh-TW"
+      },
+      "expected": "应用或中止此任务集成前，请允许访问 Git。"
+    },
+    {
+      "name": "message zh-TW not-coordinator",
+      "kind": "message",
+      "input": {
+        "code": "not-coordinator",
+        "locale": "zh-TW"
+      },
+      "expected": "只有群组的 Lead 可以分配任务。"
+    },
+    {
+      "name": "message zh-TW agent-model-required",
+      "kind": "message",
+      "input": {
+        "code": "agent-model-required",
+        "locale": "zh-TW"
+      },
+      "expected": "请为此智能体选择一个模型。"
+    },
+    {
+      "name": "message zh-TW session-read-only",
+      "kind": "message",
+      "input": {
+        "code": "session-read-only",
+        "locale": "zh-TW"
+      },
+      "expected": "session-read-only"
+    },
+    {
+      "name": "message zh-TW no-git-project",
+      "kind": "message",
+      "input": {
+        "code": "no-git-project",
+        "locale": "zh-TW"
+      },
+      "expected": "成员 worktree 需要群组的项目是 Git 仓库。"
+    },
+    {
+      "name": "message zh-TW limit-reached",
+      "kind": "message",
+      "input": {
+        "code": "limit-reached",
+        "locale": "zh-TW"
+      },
+      "expected": "此群组已有 100 条决策。请先删除一条。"
+    },
+    {
+      "name": "describe en encoded",
+      "kind": "describe",
+      "input": {
+        "text": "[group-error:group-not-found] Store detail",
+        "locale": "en"
+      },
+      "expected": "This group no longer exists."
+    },
+    {
+      "name": "describe en electron prefix",
+      "kind": "describe",
+      "input": {
+        "text": "Error invoking remote method 'group:get': Error: [group-error:permission-denied] Store detail",
+        "locale": "en"
+      },
+      "expected": "Allow Git access before applying or aborting this task integration."
+    },
+    {
+      "name": "describe en unknown wire code",
+      "kind": "describe",
+      "input": {
+        "text": "[group-error:not-real] Store detail",
+        "locale": "en"
+      },
+      "expected": "Store detail"
+    },
+    {
+      "name": "describe en plain",
+      "kind": "describe",
+      "input": {
+        "text": "plain failure",
+        "locale": "en"
+      },
+      "expected": "plain failure"
+    },
+    {
+      "name": "describe en empty",
+      "kind": "describe",
+      "input": {
+        "text": "",
+        "locale": "en"
+      },
+      "expected": ""
+    },
+    {
+      "name": "describe en unknown electron",
+      "kind": "describe",
+      "input": {
+        "text": "Error invoking remote method 'group:get': Error: plain failure",
+        "locale": "en"
+      },
+      "expected": "plain failure"
+    },
+    {
+      "name": "describe en encoded empty",
+      "kind": "describe",
+      "input": {
+        "text": "[group-error:invalid-value] ",
+        "locale": "en"
+      },
+      "expected": "Some of the group details are invalid."
+    },
+    {
+      "name": "describe en malformed",
+      "kind": "describe",
+      "input": {
+        "text": "[group-error:] nope",
+        "locale": "en"
+      },
+      "expected": "[group-error:] nope"
+    },
+    {
+      "name": "describe pt-BR encoded",
+      "kind": "describe",
+      "input": {
+        "text": "[group-error:group-not-found] Store detail",
+        "locale": "pt-BR"
+      },
+      "expected": "Este grupo não existe mais."
+    },
+    {
+      "name": "describe pt-BR electron prefix",
+      "kind": "describe",
+      "input": {
+        "text": "Error invoking remote method 'group:get': Error: [group-error:permission-denied] Store detail",
+        "locale": "pt-BR"
+      },
+      "expected": "Permita o acesso ao Git antes de aplicar ou abortar esta integração."
+    },
+    {
+      "name": "describe pt-BR unknown wire code",
+      "kind": "describe",
+      "input": {
+        "text": "[group-error:not-real] Store detail",
+        "locale": "pt-BR"
+      },
+      "expected": "Store detail"
+    },
+    {
+      "name": "describe pt-BR plain",
+      "kind": "describe",
+      "input": {
+        "text": "plain failure",
+        "locale": "pt-BR"
+      },
+      "expected": "plain failure"
+    },
+    {
+      "name": "describe pt-BR empty",
+      "kind": "describe",
+      "input": {
+        "text": "",
+        "locale": "pt-BR"
+      },
+      "expected": ""
+    },
+    {
+      "name": "describe pt-BR unknown electron",
+      "kind": "describe",
+      "input": {
+        "text": "Error invoking remote method 'group:get': Error: plain failure",
+        "locale": "pt-BR"
+      },
+      "expected": "plain failure"
+    },
+    {
+      "name": "describe pt-BR encoded empty",
+      "kind": "describe",
+      "input": {
+        "text": "[group-error:invalid-value] ",
+        "locale": "pt-BR"
+      },
+      "expected": "Alguns dados do grupo são inválidos."
+    },
+    {
+      "name": "describe pt-BR malformed",
+      "kind": "describe",
+      "input": {
+        "text": "[group-error:] nope",
+        "locale": "pt-BR"
+      },
+      "expected": "[group-error:] nope"
+    },
+    {
+      "name": "describe zh-CN encoded",
+      "kind": "describe",
+      "input": {
+        "text": "[group-error:group-not-found] Store detail",
+        "locale": "zh-CN"
+      },
+      "expected": "此群组已不存在。"
+    },
+    {
+      "name": "describe zh-CN electron prefix",
+      "kind": "describe",
+      "input": {
+        "text": "Error invoking remote method 'group:get': Error: [group-error:permission-denied] Store detail",
+        "locale": "zh-CN"
+      },
+      "expected": "应用或中止此任务集成前，请允许访问 Git。"
+    },
+    {
+      "name": "describe zh-CN unknown wire code",
+      "kind": "describe",
+      "input": {
+        "text": "[group-error:not-real] Store detail",
+        "locale": "zh-CN"
+      },
+      "expected": "Store detail"
+    },
+    {
+      "name": "describe zh-CN plain",
+      "kind": "describe",
+      "input": {
+        "text": "plain failure",
+        "locale": "zh-CN"
+      },
+      "expected": "plain failure"
+    },
+    {
+      "name": "describe zh-CN empty",
+      "kind": "describe",
+      "input": {
+        "text": "",
+        "locale": "zh-CN"
+      },
+      "expected": ""
+    },
+    {
+      "name": "describe zh-CN unknown electron",
+      "kind": "describe",
+      "input": {
+        "text": "Error invoking remote method 'group:get': Error: plain failure",
+        "locale": "zh-CN"
+      },
+      "expected": "plain failure"
+    },
+    {
+      "name": "describe zh-CN encoded empty",
+      "kind": "describe",
+      "input": {
+        "text": "[group-error:invalid-value] ",
+        "locale": "zh-CN"
+      },
+      "expected": "部分群组信息无效。"
+    },
+    {
+      "name": "describe zh-CN malformed",
+      "kind": "describe",
+      "input": {
+        "text": "[group-error:] nope",
+        "locale": "zh-CN"
+      },
+      "expected": "[group-error:] nope"
+    }
+  ]
+}
