@@ -225,6 +225,21 @@ describe("createWsTransport Tauri-owned channels", () => {
     });
   });
 
+  it("routes mcp:entry to Tauri and preserves undefined for missing entries", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue(null);
+
+    const result = await createWsTransport()?.invoke("mcp:entry", {
+      cwd: "/repo",
+      name: "filesystem",
+    });
+
+    expect(invoke).toHaveBeenCalledWith("modus_mcp_entry", {
+      input: { cwd: "/repo", name: "filesystem" },
+    });
+    expect(result).toBeUndefined();
+  });
+
   it("routes config opener channels to Tauri commands", async () => {
     window.__MODUS_RPC__ = { port: 1, token: "token" };
     vi.mocked(invoke).mockResolvedValue(null);

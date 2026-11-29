@@ -149,7 +149,6 @@ import {
 import {
   approveMcpServer,
   deleteMcpServer,
-  getMcpServerEntry,
   listMcpServers,
   setMcpServerEnabled,
   syncWorkspaceMcp,
@@ -1311,12 +1310,6 @@ export function registerAppIpc({
     assertTrustedSender(event);
     const parsed = parseIpcInput(mcpSetEnabledSchema, input, IPC_CHANNELS.mcpSetEnabled);
     return await setMcpServerEnabled(parsed.cwd, parsed.name, parsed.enabled);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.mcpEntry, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(mcpServerNameSchema, input, IPC_CHANNELS.mcpEntry);
-    return getMcpServerEntry(parsed.cwd, parsed.name);
   });
 
   ipcMain.handle(IPC_CHANNELS.reaGetStatus, (event, input) => {

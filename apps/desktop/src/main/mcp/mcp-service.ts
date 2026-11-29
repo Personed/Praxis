@@ -13,19 +13,13 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { TSchema } from "typebox";
-import type {
-  McpServerInfo,
-  McpServerUpsertInput,
-  McpToolInfo,
-  RawMcpEntry,
-} from "../../shared/contracts";
+import type { McpServerInfo, McpServerUpsertInput, McpToolInfo } from "../../shared/contracts";
 import { getActiveAgentRun } from "../agent/agent-run-store";
 import { registerMcpCitations } from "../agent/harness/mcp-citation-registry";
 import { toolRegistry } from "../agent/tools/registry";
 import { resolveAgentToolContext } from "../agent/tools/tool-context";
 import {
   defaultMcpConfigPath,
-  findRawMcpEntry,
   loadWorkspaceMcpConfig,
   MCP_CONFIG_TEMPLATE,
   type McpServerConfig,
@@ -990,11 +984,6 @@ export async function setMcpServerEnabled(
 ): Promise<McpServerInfo[]> {
   setMcpServerEnabledEntry(cwd, name, enabled);
   return await syncWorkspaceMcp(cwd);
-}
-
-/** Raw (un-interpolated) entry for the edit form. */
-export function getMcpServerEntry(cwd: string, name: string): RawMcpEntry | undefined {
-  return findRawMcpEntry(cwd, name);
 }
 
 /** App-shutdown cleanup: close every transport (kills stdio children). */
