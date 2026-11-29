@@ -16,7 +16,7 @@ import { Fragment } from "react";
 import type { ContextKind } from "../../../../shared/contracts";
 import { cn } from "../../lib/cn";
 import { materialIconForFile } from "../files/fileIcons";
-import type { MentionRow } from "./useComposerMentions";
+import type { MentionRow } from "./mentionMenuModel";
 
 type ContextMentionMenuProps = {
   rows: MentionRow[];

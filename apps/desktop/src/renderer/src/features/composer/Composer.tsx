@@ -42,6 +42,7 @@ import { ContextMentionMenu } from "./ContextMentionMenu";
 import { contextItemKey } from "./composerTokens";
 import { COMPOSER_TOOLBAR_BREAKPOINTS, ComposerToolbarTierContext } from "./composerToolbarTier";
 import { MentionEditor, type MentionEditorHandle, type MentionEditorPart } from "./MentionEditor";
+import type { MentionRow } from "./mentionMenuModel";
 import { type ComposerSelectors, usePromptBarModels } from "./SessionModelPicker";
 import { SlashMenu } from "./SlashMenu";
 import {
@@ -49,7 +50,7 @@ import {
   type ComposerImageUpdate,
   useComposerImages,
 } from "./useComposerImages";
-import { type MentionRow, useComposerMentions } from "./useComposerMentions";
+import { useComposerMentions } from "./useComposerMentions";
 import { type SlashActionItem, type SlashItem, useComposerSlash } from "./useComposerSlash";
 
 const ATTACHMENT_SOURCES = [
