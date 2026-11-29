@@ -112,6 +112,8 @@ export function createWsTransport(): ModusTransport | null {
     "rules:list": "modus_rules_list",
     "rules:get-agents": "modus_rules_get_agents",
     "rules:save-agents": "modus_rules_save_agents",
+    "files:list": "modus_files_list",
+    "files:read": "modus_files_read",
     "mcp:open-config": "modus_mcp_open_config",
     "skills:open-dir": "modus_skills_open_dir",
     "subagents:open-dir": "modus_subagents_open_dir",
