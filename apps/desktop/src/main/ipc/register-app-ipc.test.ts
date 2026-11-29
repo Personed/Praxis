@@ -59,8 +59,6 @@ vi.mock("../files/files-watcher", async (importOriginal) => ({
 }));
 vi.mock("../agent/checkpoint-service", () => ({
   getLastTurnComparison: vi.fn(),
-  getSessionBaseCheckpoint: vi.fn(),
-  listCheckpoints: vi.fn(),
   restoreCheckpoint: mocks.restoreCheckpoint,
 }));
 vi.mock("../agent/tools/plan-tools", () => ({

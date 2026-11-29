@@ -25,11 +25,7 @@ import {
   updateAgentSessionTitle,
   updateAgentSessionWorktree,
 } from "../agent/agent-store";
-import {
-  getLastTurnComparison,
-  getSessionBaseCheckpoint,
-  restoreCheckpoint,
-} from "../agent/checkpoint-service";
+import { getLastTurnComparison, restoreCheckpoint } from "../agent/checkpoint-service";
 import { getHarnessInsights } from "../agent/harness/harness-insights-service";
 import {
   cancelProviderAuth,
@@ -117,7 +113,6 @@ import {
   applySubagentWorktree,
   cleanupSubagentWorktree,
   type GitDiffTarget,
-  getChangeStatsSince,
   readFilePatch,
   reviewChanges,
 } from "../git/git-service";
@@ -878,16 +873,6 @@ export function registerAppIpc({
       untracked: parsed.untracked,
       ignoreWhitespace: parsed.ignoreWhitespace,
     });
-  });
-
-  ipcMain.handle(IPC_CHANNELS.diffSessionStats, async (event, sessionId: string) => {
-    assertTrustedSender(event);
-    const id = parseIpcInput(sessionIdSchema, sessionId, IPC_CHANNELS.diffSessionStats);
-    const base = getSessionBaseCheckpoint(id);
-    if (!base) {
-      return { files: [], added: 0, removed: 0, fileCount: 0, truncated: false };
-    }
-    return await getChangeStatsSince(base.cwd, base.commitHash);
   });
 
   ipcMain.handle(IPC_CHANNELS.filesWatch, (event, cwd: string) => {

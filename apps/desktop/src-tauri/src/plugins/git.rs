@@ -2,6 +2,7 @@ use modus_plugin_core::{
   CapabilityFuture, CapabilityImplementation, ModusPlugin, PluginCapabilityProvider, PluginError,
   PluginManifest, PluginPermissions, PluginRequirements, Result as PluginResult, TrustLevel,
 };
+use rusqlite::OptionalExtension;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::io::Read;
@@ -15,6 +16,7 @@ pub const CAPABILITY_LOG: &str = "git.log";
 pub const CAPABILITY_BRANCHES: &str = "git.branches";
 pub const CAPABILITY_CHECKOUT: &str = "git.checkout";
 pub const CAPABILITY_DIFF_STATS: &str = "git.diff-stats";
+pub const CAPABILITY_DIFF_SESSION_STATS: &str = "git.diff-session-stats";
 pub const CAPABILITY_DIFF_READ: &str = "git.diff-read";
 pub const CAPABILITY_DIFF_STATUS: &str = "git.diff-status";
 pub const CAPABILITY_DIFF_STAGE: &str = "git.diff-stage";
@@ -22,13 +24,14 @@ pub const CAPABILITY_DIFF_UNSTAGE: &str = "git.diff-unstage";
 pub const CAPABILITY_DIFF_DISCARD_UNSTAGED: &str = "git.diff-discard-unstaged";
 pub const CAPABILITY_DIFF_COMMIT_OR_PUSH: &str = "git.diff-commit-or-push";
 
-const CAPABILITIES: [&str; 12] = [
+const CAPABILITIES: [&str; 13] = [
   CAPABILITY_IS_REPOSITORY,
   CAPABILITY_INIT,
   CAPABILITY_LOG,
   CAPABILITY_BRANCHES,
   CAPABILITY_CHECKOUT,
   CAPABILITY_DIFF_STATS,
+  CAPABILITY_DIFF_SESSION_STATS,
   CAPABILITY_DIFF_READ,
   CAPABILITY_DIFF_STATUS,
   CAPABILITY_DIFF_STAGE,
@@ -568,32 +571,16 @@ fn stat_number(file: &serde_json::Map<String, Value>, key: &str) -> u64 {
   file.get(key).and_then(Value::as_u64).unwrap_or(0)
 }
 
-fn diff_stats(input: &Value) -> PluginResult<Value> {
-  let (cwd, base) = if input.as_str().is_some() {
-    (cwd_string(Some(input), "diff:stats")?, "HEAD".to_string())
-  } else if let Some(object) = input.as_object() {
-    let cwd = cwd_string(object.get("cwd"), "diff:stats-since")?;
-    let Some(base) = object
-      .get("base")
-      .and_then(Value::as_str)
-      .map(str::trim)
-      .filter(|base| !base.is_empty())
-    else {
-      return Err(invalid("diff:stats-since"));
-    };
-    (cwd, base.to_string())
-  } else {
-    return Err(invalid("diff:stats"));
-  };
+fn diff_stats_for(cwd: &str, base: &str) -> PluginResult<Value> {
   let root = Path::new(cwd);
   let has_base = !run_git_safe(root, &["rev-parse", "--verify", &format!("{base}^{{commit}}")]).is_empty();
   let mut files = if has_base {
-    parse_numstat(&run_git_safe(root, &["diff", "--numstat", &base, "--"]))
+    parse_numstat(&run_git_safe(root, &["diff", "--numstat", base, "--"]))
   } else {
     Vec::new()
   };
   let base_paths = if has_base {
-    run_git_safe(root, &["ls-tree", "-r", "--name-only", "-z", &base])
+    run_git_safe(root, &["ls-tree", "-r", "--name-only", "-z", base])
       .split('\0')
       .filter(|path| !path.is_empty())
       .map(str::to_string)
@@ -632,6 +619,95 @@ fn diff_stats(input: &Value) -> PluginResult<Value> {
     "fileCount": file_count,
     "truncated": truncated,
   }))
+}
+
+fn diff_stats(input: &Value) -> PluginResult<Value> {
+  let (cwd, base) = if input.as_str().is_some() {
+    (cwd_string(Some(input), "diff:stats")?, "HEAD".to_string())
+  } else if let Some(object) = input.as_object() {
+    let cwd = cwd_string(object.get("cwd"), "diff:stats-since")?;
+    let Some(base) = object
+      .get("base")
+      .and_then(Value::as_str)
+      .map(str::trim)
+      .filter(|base| !base.is_empty())
+    else {
+      return Err(invalid("diff:stats-since"));
+    };
+    (cwd, base.to_string())
+  } else {
+    return Err(invalid("diff:stats"));
+  };
+  diff_stats_for(cwd, &base)
+}
+
+fn ensure_agent_checkpoint_schema(connection: &rusqlite::Connection) -> PluginResult<()> {
+  crate::plugins::workspaces::ensure_schema(connection)?;
+  connection
+    .execute_batch(
+      "create table if not exists agent_sessions (
+         id text primary key,
+         workspace_id text not null references workspaces(id) on delete cascade,
+         title text not null,
+         cwd text not null,
+         status text not null,
+         created_at text not null,
+         updated_at text not null
+       );
+       create table if not exists agent_checkpoints (
+         id text primary key,
+         session_id text not null references agent_sessions(id) on delete cascade,
+         run_id text,
+         user_message_id text,
+         cwd text not null,
+         commit_hash text not null,
+         kind text not null default 'auto',
+         created_at text not null
+       );",
+    )
+    .map_err(|error| PluginError::execution(format!("could not initialize checkpoint base: {error}")))?;
+  Ok(())
+}
+
+fn session_base_checkpoint_in(
+  connection: &rusqlite::Connection,
+  session_id: &str,
+) -> PluginResult<Option<(String, String)>> {
+  ensure_agent_checkpoint_schema(connection)?;
+  connection
+    .query_row(
+      "select cwd, commit_hash
+       from agent_checkpoints
+       where session_id = ?1 and kind = 'auto'
+         and cwd = (select cwd from agent_sessions where id = ?1)
+       order by created_at asc, rowid asc
+       limit 1",
+      [session_id],
+      |row| Ok((row.get(0)?, row.get(1)?)),
+    )
+    .optional()
+    .map_err(|error| PluginError::execution(format!("could not read checkpoint base: {error}")))
+}
+
+fn diff_session_stats(input: &Value) -> PluginResult<Value> {
+  let Some(session_id) = input
+    .as_str()
+    .map(str::trim)
+    .filter(|value| !value.is_empty())
+  else {
+    return Err(invalid("diff:session-stats"));
+  };
+  let connection = crate::plugins::sqlite::connect()?;
+  let Some((cwd, base)) = session_base_checkpoint_in(&connection, session_id)? else {
+    return Ok(serde_json::json!({
+      "files": [],
+      "added": 0,
+      "removed": 0,
+      "fileCount": 0,
+      "truncated": false,
+    }));
+  };
+  diff_stats_for(&cwd, &base)
 }
 
 fn diff_read(input: &Value) -> PluginResult<Value> {
@@ -989,6 +1065,7 @@ enum GitCapabilityKind {
   Branches,
   Checkout,
   DiffStats,
+  DiffSessionStats,
   DiffRead,
   DiffStatus,
   DiffStage,
@@ -1011,6 +1088,7 @@ impl CapabilityImplementation for GitCapability {
         GitCapabilityKind::Branches => branches(&context),
         GitCapabilityKind::Checkout => checkout(&context),
         GitCapabilityKind::DiffStats => diff_stats(&context),
+        GitCapabilityKind::DiffSessionStats => diff_session_stats(&context),
         GitCapabilityKind::DiffRead => diff_read(&context),
         GitCapabilityKind::DiffStatus => diff_status(&context),
         GitCapabilityKind::DiffStage => diff_file_action(&context, "stage"),
@@ -1067,6 +1145,7 @@ impl ModusPlugin for GitPlugin {
           CAPABILITY_BRANCHES => GitCapabilityKind::Branches,
           CAPABILITY_CHECKOUT => GitCapabilityKind::Checkout,
           CAPABILITY_DIFF_STATS => GitCapabilityKind::DiffStats,
+          CAPABILITY_DIFF_SESSION_STATS => GitCapabilityKind::DiffSessionStats,
           CAPABILITY_DIFF_READ => GitCapabilityKind::DiffRead,
           CAPABILITY_DIFF_STATUS => GitCapabilityKind::DiffStatus,
           CAPABILITY_DIFF_STAGE => GitCapabilityKind::DiffStage,
@@ -1370,7 +1449,25 @@ mod tests {
 
 
   #[test]
+  fn session_base_checkpoint_matches_current_cwd_and_excludes_restore_backups() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    ensure_agent_checkpoint_schema(&connection).unwrap();
+    connection.execute("insert into workspaces (id, root_path, display_name, is_git_repository, last_opened_at, created_at) values ('w', '/target', 'target', 1, 'now', 'now')", []).unwrap();
+    connection.execute("insert into agent_sessions (id, workspace_id, title, cwd, status, created_at, updated_at) values ('s', 'w', 'chat', '/target', 'idle', 'now', 'now')", []).unwrap();
+    connection.execute("insert into agent_checkpoints (id, session_id, cwd, commit_hash, kind, created_at) values ('backup', 's', '/target', 'h0', 'restore-backup', '2024-01-01T00:00:00.000Z')", []).unwrap();
+    connection.execute("insert into agent_checkpoints (id, session_id, cwd, commit_hash, kind, created_at) values ('first', 's', '/target', 'h1', 'auto', '2024-01-01T00:00:01.000Z')", []).unwrap();
+    connection.execute("insert into agent_checkpoints (id, session_id, cwd, commit_hash, kind, created_at) values ('second', 's', '/target', 'h2', 'auto', '2024-01-01T00:00:02.000Z')", []).unwrap();
+
+    assert_eq!(
+      session_base_checkpoint_in(&connection, "s").unwrap(),
+      Some(("/target".to_string(), "h1".to_string()))
+    );
+    connection.execute("update agent_sessions set cwd = '/source' where id = 's'", []).unwrap();
+    assert_eq!(session_base_checkpoint_in(&connection, "s").unwrap(), None);
+  }
+
+  #[test]
   fn manifest() {
-    assert_eq!(GitPlugin::manifest_definition().provides.len(), 12);
+    assert_eq!(GitPlugin::manifest_definition().provides.len(), 13);
   }
 }

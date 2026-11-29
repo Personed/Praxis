@@ -13,13 +13,8 @@ vi.mock("electron", () => ({
 
 const { getDatabase } = await import("../db/database");
 const { createAgentRun, updateAgentRunStatus } = await import("./agent-run-store");
-const {
-  getLastTurnComparison,
-  createCheckpoint,
-  deleteSessionCheckpoints,
-  getSessionBaseCheckpoint,
-  restoreCheckpoint,
-} = await import("./checkpoint-service");
+const { getLastTurnComparison, createCheckpoint, deleteSessionCheckpoints, restoreCheckpoint } =
+  await import("./checkpoint-service");
 
 beforeAll(async () => {
   userData = await mkdtemp(join(tmpdir(), "modus-checkpoint-test-"));
@@ -181,15 +176,6 @@ describe("checkpoints after a workspace move", () => {
         ),
       ).toThrow();
     }
-  });
-
-  it("does not display a previous project's baseline as current session changes", async () => {
-    const f = await twoRepositories();
-    await createCheckpoint({ sessionId: f.id, cwd: f.source });
-    getDatabase().prepare("update agent_sessions set cwd = ? where id = ?").run(f.target, f.id);
-    expect(getSessionBaseCheckpoint(f.id)).toBeUndefined();
-    const moved = await createCheckpoint({ sessionId: f.id, cwd: f.target });
-    expect(getSessionBaseCheckpoint(f.id)?.id).toBe(moved?.id);
   });
 
   it("refuses restoration into an old project after a move without changing its files", async () => {

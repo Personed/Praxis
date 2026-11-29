@@ -184,6 +184,7 @@ export function createWsTransport(): ModusTransport | null {
     "diff:commit-or-push": "modus_git_diff_commit_or_push",
     "diff:stats": "modus_git_diff_stats",
     "diff:stats-since": "modus_git_diff_stats",
+    "diff:session-stats": "modus_git_diff_session_stats",
     "preview:read": "modus_preview_read",
     "files:list": "modus_files_list",
     "files:read": "modus_files_read",
