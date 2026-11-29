@@ -1,0 +1,190 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "puts queued prompts before typed text and images first",
+      "operation": "restore",
+      "input": {
+        "idBase": 123,
+        "draft": {
+          "value": "Typed now.",
+          "images": [
+            {
+              "id": "a",
+              "name": "old.png",
+              "mimeType": "image/png",
+              "dataUrl": "data:image/png;base64,b2xk"
+            }
+          ],
+          "selectedSkills": []
+        },
+        "restored": [
+          {
+            "text": "First queued.",
+            "attachments": []
+          },
+          {
+            "text": "Second queued.",
+            "attachments": [
+              {
+                "type": "image",
+                "data": "aW1n",
+                "mimeType": "image/png",
+                "name": "shot.png"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "value": "First queued.\n\nSecond queued.\n\nTyped now.",
+        "images": [
+          {
+            "id": "restored-123-1-0",
+            "name": "shot.png",
+            "mimeType": "image/png",
+            "dataUrl": "data:image/png;base64,aW1n"
+          },
+          {
+            "id": "a",
+            "name": "old.png",
+            "mimeType": "image/png",
+            "dataUrl": "data:image/png;base64,b2xk"
+          }
+        ],
+        "selectedSkills": []
+      }
+    },
+    {
+      "name": "empty restore returns draft unchanged",
+      "operation": "restore",
+      "input": {
+        "idBase": 123,
+        "draft": {
+          "value": "Hi",
+          "images": [],
+          "selectedSkills": []
+        },
+        "restored": []
+      },
+      "expected": {
+        "value": "Hi",
+        "images": [],
+        "selectedSkills": []
+      }
+    },
+    {
+      "name": "merges queued text into first text part",
+      "operation": "restore",
+      "input": {
+        "idBase": 123,
+        "draft": {
+          "value": "Hi",
+          "images": [],
+          "selectedSkills": [],
+          "parts": [
+            {
+              "type": "text",
+              "text": "Hi"
+            }
+          ]
+        },
+        "restored": [
+          {
+            "text": "Queued.",
+            "attachments": []
+          }
+        ]
+      },
+      "expected": {
+        "value": "Queued.\n\nHi",
+        "images": [],
+        "selectedSkills": [],
+        "parts": [
+          {
+            "type": "text",
+            "text": "Queued.\n\nHi"
+          }
+        ]
+      }
+    },
+    {
+      "name": "prepends text part before nontext part",
+      "operation": "restore",
+      "input": {
+        "idBase": 123,
+        "draft": {
+          "value": "Hi",
+          "images": [],
+          "selectedSkills": [],
+          "parts": [
+            {
+              "type": "skill",
+              "skill": {
+                "name": "review"
+              }
+            }
+          ]
+        },
+        "restored": [
+          {
+            "text": "Queued.",
+            "attachments": []
+          }
+        ]
+      },
+      "expected": {
+        "value": "Queued.\n\nHi",
+        "images": [],
+        "selectedSkills": [],
+        "parts": [
+          {
+            "type": "text",
+            "text": "Queued.\n\n"
+          },
+          {
+            "type": "skill",
+            "skill": {
+              "name": "review"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "blank queued text and unnamed attachment fallbacks",
+      "operation": "restore",
+      "input": {
+        "idBase": 123,
+        "draft": {
+          "value": "Typed",
+          "images": [],
+          "selectedSkills": []
+        },
+        "restored": [
+          {
+            "text": "  ",
+            "attachments": [
+              {
+                "data": "AAAA",
+                "mimeType": "image/jpeg"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "value": "Typed",
+        "images": [
+          {
+            "id": "restored-123-0-0",
+            "name": "image-1",
+            "mimeType": "image/jpeg",
+            "dataUrl": "data:image/jpeg;base64,AAAA"
+          }
+        ],
+        "selectedSkills": []
+      }
+    }
+  ]
+}

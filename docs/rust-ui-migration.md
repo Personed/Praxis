@@ -151,6 +151,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - Utility gates: live-files watch capability detection, width-stable PDF refit skipping, and enabled/thinking/standard provider-model grouping. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/utility-gates.cases.json` alongside the TypeScript renderer; localization callbacks, DOM measurement, and React hooks remain host-bound.
 
+- `features/composer/restoreQueued.ts`: queued prompt/image restoration into plain and rich composer drafts, including first-text-part merging, non-text prepending, attachment fallback names, and deterministic restored ids. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/restore-queued.cases.json` alongside the TypeScript renderer; wall-clock id generation and editor state remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
