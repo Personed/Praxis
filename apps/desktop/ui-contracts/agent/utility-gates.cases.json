@@ -1,0 +1,169 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "groups enabled thinking and standard models",
+      "operation": "models",
+      "input": {
+        "models": [
+          {
+            "id": "m1",
+            "enabled": true,
+            "reasoning": false
+          },
+          {
+            "id": "m2",
+            "enabled": false,
+            "reasoning": true
+          },
+          {
+            "id": "m3",
+            "enabled": false,
+            "reasoning": false
+          }
+        ],
+        "labels": {
+          "enabledTitle": "Enabled custom",
+          "enabledDescription": "On",
+          "thinkingTitle": "Thinking custom",
+          "thinkingDescription": "Reason",
+          "standardTitle": "Standard custom",
+          "standardDescription": "Base"
+        }
+      },
+      "expected": [
+        {
+          "id": "enabled",
+          "title": "Enabled custom",
+          "description": "On",
+          "models": [
+            {
+              "id": "m1",
+              "enabled": true,
+              "reasoning": false
+            }
+          ]
+        },
+        {
+          "id": "thinking",
+          "title": "Thinking custom",
+          "description": "Reason",
+          "models": [
+            {
+              "id": "m2",
+              "enabled": false,
+              "reasoning": true
+            }
+          ]
+        },
+        {
+          "id": "standard",
+          "title": "Standard custom",
+          "description": "Base",
+          "models": [
+            {
+              "id": "m3",
+              "enabled": false,
+              "reasoning": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "omits empty model groups",
+      "operation": "models",
+      "input": {
+        "models": [
+          {
+            "id": "m3",
+            "enabled": false,
+            "reasoning": false
+          }
+        ],
+        "labels": {
+          "enabledTitle": "Enabled custom",
+          "enabledDescription": "On",
+          "thinkingTitle": "Thinking custom",
+          "thinkingDescription": "Reason",
+          "standardTitle": "Standard custom",
+          "standardDescription": "Base"
+        }
+      },
+      "expected": [
+        {
+          "id": "standard",
+          "title": "Standard custom",
+          "description": "Base",
+          "models": [
+            {
+              "id": "m3",
+              "enabled": false,
+              "reasoning": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "watch requires all three methods",
+      "operation": "watch",
+      "input": {
+        "watch": true,
+        "unwatch": true,
+        "onChanged": true
+      },
+      "expected": true
+    },
+    {
+      "name": "watch rejects missing methods",
+      "operation": "watch",
+      "input": {
+        "watch": true,
+        "unwatch": false,
+        "onChanged": true
+      },
+      "expected": false
+    },
+    {
+      "name": "first pdf paint never skips",
+      "operation": "pdf",
+      "input": {
+        "lastFitWidth": 0,
+        "fitWidth": 100,
+        "epsilon": 24
+      },
+      "expected": false
+    },
+    {
+      "name": "small pdf width delta skips",
+      "operation": "pdf",
+      "input": {
+        "lastFitWidth": 500,
+        "fitWidth": 520,
+        "epsilon": 24
+      },
+      "expected": true
+    },
+    {
+      "name": "exact epsilon does not skip",
+      "operation": "pdf",
+      "input": {
+        "lastFitWidth": 500,
+        "fitWidth": 524,
+        "epsilon": 24
+      },
+      "expected": false
+    },
+    {
+      "name": "large pdf width delta does not skip",
+      "operation": "pdf",
+      "input": {
+        "lastFitWidth": 500,
+        "fitWidth": 400,
+        "epsilon": 24
+      },
+      "expected": false
+    }
+  ]
+}

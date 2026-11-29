@@ -149,6 +149,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/settings/settingsNav.ts`: case-insensitive filtering with NFD diacritic folding and stable group projection including empty groups. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/settings-nav.cases.json` alongside the TypeScript renderer; settings window state and React navigation remain host-bound.
 
+- Utility gates: live-files watch capability detection, width-stable PDF refit skipping, and enabled/thinking/standard provider-model grouping. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/utility-gates.cases.json` alongside the TypeScript renderer; localization callbacks, DOM measurement, and React hooks remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
