@@ -32,6 +32,9 @@ use plugins::subagents::{
   CAPABILITY_LIST as SUBAGENTS_CAPABILITY_LIST, CAPABILITY_UPDATE as SUBAGENTS_CAPABILITY_UPDATE,
   SUBAGENTS_PLUGIN_ID, SubagentsPlugin,
 };
+use plugins::mcp_config::{
+  CAPABILITY_ENTRY as MCP_CAPABILITY_ENTRY, MCP_CONFIG_PLUGIN_ID, McpConfigPlugin,
+};
 use plugins::config_openers::{
   CAPABILITY_MCP_OPEN_CONFIG, CAPABILITY_SKILLS_OPEN_DIR, CAPABILITY_SUBAGENTS_OPEN_DIR,
   CONFIG_OPENERS_PLUGIN_ID, ConfigOpenersPlugin,
@@ -228,6 +231,11 @@ async fn modus_subagents_update(host: tauri::State<'_, PluginHost>, input: serde
 #[tauri::command]
 async fn modus_subagents_delete(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), SUBAGENTS_CAPABILITY_DELETE, input).await
+}
+
+#[tauri::command]
+async fn modus_mcp_entry(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), MCP_CAPABILITY_ENTRY, input).await
 }
 
 #[tauri::command]
@@ -575,6 +583,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(SkillsPlugin::new(app.handle().clone()))).await?;
         plugin_host.load_plugin(Arc::new(GitPlugin)).await?;
         plugin_host.load_plugin(Arc::new(SubagentsPlugin)).await?;
+        plugin_host.load_plugin(Arc::new(McpConfigPlugin)).await?;
         plugin_host
           .load_plugin(Arc::new(ShellInfoPlugin::new(app.handle().clone())))
           .await?;
@@ -593,6 +602,7 @@ pub fn run() {
         plugin_host.enable_plugin(SKILLS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(GIT_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SUBAGENTS_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(MCP_CONFIG_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SHELL_INFO_PLUGIN_ID).await
       })
       .map_err(|error| std::io::Error::other(error.to_string()))?;
@@ -696,6 +706,7 @@ pub fn run() {
       modus_subagents_create,
       modus_subagents_update,
       modus_subagents_delete,
+      modus_mcp_entry,
       modus_git_is_repository,
       modus_git_log,
       modus_preview_read,

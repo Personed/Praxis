@@ -12,6 +12,7 @@ pub mod config_openers;
 pub mod files;
 pub mod preview;
 pub mod markdown_config;
+pub mod mcp_config;
 pub mod skills;
 pub mod git;
 pub mod subagents;

@@ -156,6 +156,7 @@ export function createWsTransport(): ModusTransport | null {
     "files:list": "modus_files_list",
     "files:read": "modus_files_read",
     "files:write": "modus_files_write",
+    "mcp:entry": "modus_mcp_entry",
     "mcp:open-config": "modus_mcp_open_config",
     "skills:open-dir": "modus_skills_open_dir",
     "subagents:open-dir": "modus_subagents_open_dir",
@@ -197,7 +198,10 @@ export function createWsTransport(): ModusTransport | null {
         : { input: encodedArgs.length === 1 ? encodedArgs[0] : encodedArgs };
     const result = decodeBinaryPayload(await invoke(command, payload)) as T;
     return (
-      (command === "modus_skills_get" || command === "modus_subagents_get") && result === null
+      (command === "modus_skills_get" ||
+        command === "modus_subagents_get" ||
+        command === "modus_mcp_entry") &&
+      result === null
         ? undefined
         : result
     ) as T;
