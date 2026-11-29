@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "run seconds",
+      "operation": "run",
+      "input": { "start": 1000, "end": 42000 },
+      "expected": "41s"
+    },
+    {
+      "name": "run exact minutes",
+      "operation": "run",
+      "input": { "start": 0, "end": 120000 },
+      "expected": "2m"
+    },
+    {
+      "name": "run minutes seconds",
+      "operation": "run",
+      "input": { "start": 500, "end": 126000 },
+      "expected": "2m 6s"
+    },
+    {
+      "name": "run clamps negative",
+      "operation": "run",
+      "input": { "start": 2000, "end": 1000 },
+      "expected": "0s"
+    },
+    {
+      "name": "status tenths",
+      "operation": "status",
+      "input": { "seconds": 12.34 },
+      "expected": "12.3s"
+    },
+    {
+      "name": "status minute padded",
+      "operation": "status",
+      "input": { "seconds": 65 },
+      "expected": "1m 05.0s"
+    },
+    {
+      "name": "status longer",
+      "operation": "status",
+      "input": { "seconds": 125.04 },
+      "expected": "2m 05.0s"
+    },
+    {
+      "name": "status clamps negative",
+      "operation": "status",
+      "input": { "seconds": -2 },
+      "expected": "0.0s"
+    }
+  ]
+}

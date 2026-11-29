@@ -4019,3 +4019,27 @@ pub fn language_for_path(path: Option<&str>) -> Option<&'static str> {
         _ => None,
     }
 }
+
+pub fn format_run_elapsed(end: f64, start: f64) -> String {
+    let seconds = ((end - start) / 1000.0).round().max(0.0) as u64;
+    if seconds < 60 {
+        return format!("{seconds}s");
+    }
+    let minutes = seconds / 60;
+    let rest = seconds % 60;
+    if rest == 0 {
+        format!("{minutes}m")
+    } else {
+        format!("{minutes}m {rest}s")
+    }
+}
+
+pub fn format_work_status_elapsed(seconds: f64) -> String {
+    let tenths = (seconds.max(0.0) * 10.0).round() as u64;
+    if tenths < 600 {
+        return format!("{:.1}s", tenths as f64 / 10.0);
+    }
+    let minutes = tenths / 600;
+    let rest = (tenths - minutes * 600) as f64 / 10.0;
+    format!("{minutes}m {:04.1}s", rest)
+}

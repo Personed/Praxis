@@ -106,6 +106,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `lib/contextUsage.tsx`: percent clamping, authoritative context-fill fallback from tokens/window, and compact percent formatting. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/context-usage.cases.json` alongside the TypeScript renderer.
 - `lib/codeHighlight.ts`: file-extension to Shiki language-id mapping used by inline diff rendering. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/code-language.cases.json` alongside the TypeScript renderer.
+- `features/agent/ActivityGroup.tsx` and `components/ui/WorkStatusLine.tsx`: elapsed-time formatting for run rows and live work status, including clamping, minute remainder, tenths, and padding. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/elapsed-format.cases.json` alongside the TypeScript renderer.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
