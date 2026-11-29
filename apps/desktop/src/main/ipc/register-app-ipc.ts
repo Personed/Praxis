@@ -125,7 +125,6 @@ import {
   abortSubagentWorktreeApply,
   applySubagentWorktree,
   cleanupSubagentWorktree,
-  commitOrPush,
   type GitDiffTarget,
   getChangeStatsSince,
   initRepository,
@@ -229,7 +228,6 @@ import {
   contextResolveSchema,
   contextSearchSchema,
   cwdSchema,
-  diffCommitOrPushSchema,
   diffFilePatchSchema,
   diffReviewSchema,
   docsAddSchema,
@@ -964,17 +962,6 @@ export function registerAppIpc({
       return { files: [], added: 0, removed: 0, fileCount: 0, truncated: false };
     }
     return await getChangeStatsSince(base.cwd, base.commitHash);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.diffCommitOrPush, async (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(diffCommitOrPushSchema, input, IPC_CHANNELS.diffCommitOrPush);
-    return await commitOrPush(parsed.cwd, {
-      ...(parsed.message !== undefined ? { message: parsed.message } : {}),
-      commit: parsed.commit,
-      push: parsed.push,
-      ...(parsed.includeUnstaged !== undefined ? { includeUnstaged: parsed.includeUnstaged } : {}),
-    });
   });
 
   ipcMain.handle(IPC_CHANNELS.filesWatch, (event, cwd: string) => {

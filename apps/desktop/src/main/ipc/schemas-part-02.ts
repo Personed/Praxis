@@ -95,21 +95,6 @@ export const diffFilePatchSchema = z.object({
   ignoreWhitespace: z.boolean(),
 });
 
-export const diffCommitOrPushSchema = z
-  .object({
-    cwd: nonEmptyString,
-    message: optionalNonEmptyString,
-    commit: z.boolean(),
-    push: z.boolean(),
-    includeUnstaged: z.boolean().optional(),
-  })
-  .refine((value) => value.commit || value.push, {
-    message: "At least one of commit or push must be requested.",
-  })
-  .refine((value) => !value.commit || (value.message?.trim().length ?? 0) > 0, {
-    message: "Commit message is required when committing.",
-  });
-
 export const permissionDecideSchema = z.object({
   requestId: nonEmptyString,
   sessionId: optionalNonEmptyString,

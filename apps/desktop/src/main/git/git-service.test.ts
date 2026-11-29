@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, realpathSync, writeFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -12,7 +12,6 @@ import {
   applySubagentWorktree,
   checkoutBranch,
   cleanupSubagentWorktree,
-  commitOrPush,
   createGitMemoryContextReader,
   createSubagentWorktree,
   defaultBranch,
@@ -303,69 +302,6 @@ describe("git-service", () => {
     expect(summary.stagedCount).toBe(1);
     expect(summary.unstagedCount).toBe(1);
     expect(summary.added).toBeGreaterThan(0);
-  });
-
-  it("rejects commitOrPush with nothing to commit", async () => {
-    await expect(
-      commitOrPush(repo, { message: "no changes", commit: true, push: false }),
-    ).rejects.toThrow("No staged changes");
-  });
-
-  it("commits only the index by default", async () => {
-    await writeFile(join(repo, "tracked.txt"), "changed\n");
-    await writeFile(join(repo, "new.txt"), "new\n");
-    await stageFile(repo, "tracked.txt");
-
-    const result = await commitOrPush(repo, {
-      message: "commit staged",
-      commit: true,
-      push: false,
-    });
-
-    expect(result.committed).toBe(true);
-    expect(result.pushed).toBe(false);
-    expect(result.commit).toMatch(/^[0-9a-f]{7,}$/);
-    expect((await listChanges(repo)).map((change) => change.path)).toEqual(["new.txt"]);
-  });
-
-  it("includes unstaged files only when explicitly requested", async () => {
-    await writeFile(join(repo, "tracked.txt"), "changed\n");
-    await writeFile(join(repo, "new.txt"), "new\n");
-
-    await commitOrPush(repo, {
-      message: "commit everything",
-      commit: true,
-      push: false,
-      includeUnstaged: true,
-    });
-
-    expect(await listChanges(repo)).toEqual([]);
-  });
-
-  it("commits and pushes to a configured remote, setting upstream", async () => {
-    const remote = await mkdtemp(join(tmpdir(), "modus-git-remote-"));
-    try {
-      await execFileAsync("git", ["init", "--bare"], { cwd: remote, windowsHide: true });
-      await git(["remote", "add", "origin", remote]);
-
-      await writeFile(join(repo, "tracked.txt"), "changed\n");
-      await stageFile(repo, "tracked.txt");
-      const result = await commitOrPush(repo, {
-        message: "push me",
-        commit: true,
-        push: true,
-      });
-
-      expect(result.committed).toBe(true);
-      expect(result.pushed).toBe(true);
-
-      const summary = await getStatusSummary(repo);
-      expect(summary.hasRemote).toBe(true);
-      expect(summary.hasUpstream).toBe(true);
-      expect(summary.ahead).toBe(0);
-    } finally {
-      await rm(remote, { recursive: true, force: true });
-    }
   });
 
   it("summarizes per-file change stats including new untracked files", async () => {
@@ -897,11 +833,15 @@ describe("git-service", () => {
 
     const branches = await listBranches(repo);
     const childBranch = branches.local.find((branch) => branch.name === worktree.branch);
-    expect(childBranch?.worktreePath?.replace(/\\/g, "/")).toBe(worktree.path.replace(/\\/g, "/"));
+    expect(childBranch?.worktreePath?.replace(/\\/g, "/")).toBe(
+      realpathSync(worktree.path).replace(/\\/g, "/"),
+    );
 
     const result = await checkoutBranch(repo, worktree.branch);
     expect(result.kind).toBe("worktree");
-    expect(result.worktreePath?.replace(/\\/g, "/")).toBe(worktree.path.replace(/\\/g, "/"));
+    expect(result.worktreePath?.replace(/\\/g, "/")).toBe(
+      realpathSync(worktree.path).replace(/\\/g, "/"),
+    );
     expect((await git(["symbolic-ref", "--short", "HEAD"])).trim()).toBe(current);
   });
 
