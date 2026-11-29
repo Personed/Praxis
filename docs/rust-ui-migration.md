@@ -62,6 +62,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/agent/runStage.ts`: live run-stage derivation from newest-first agent events, including tool/MCP detail selection, basename clipping, parallel-tool completion and post-tool thinking fallback. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/run-stage.cases.json` alongside the TypeScript renderer.
 
+- `features/agent/normalizeMathDelimiters.ts`: markdown math-fence normalization from LaTeX delimiters to `$…$`/`$$…$$`, preserving fenced code blocks literally. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/math-delimiters.cases.json` alongside the TypeScript renderer.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
