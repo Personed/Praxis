@@ -1,0 +1,430 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "browser bounds round positive values",
+      "operation": "bounds",
+      "input": {
+        "rect": {
+          "left": 10.4,
+          "top": 20.5,
+          "width": 300.6,
+          "height": 200.2
+        }
+      },
+      "expected": {
+        "x": 10,
+        "y": 21,
+        "width": 301,
+        "height": 200
+      }
+    },
+    {
+      "name": "browser bounds clamp negatives",
+      "operation": "bounds",
+      "input": {
+        "rect": {
+          "left": -2.2,
+          "top": -1.6,
+          "width": -10,
+          "height": 5.5
+        }
+      },
+      "expected": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 6
+      }
+    },
+    {
+      "name": "same browser bounds matches",
+      "operation": "same-bounds",
+      "input": {
+        "previous": {
+          "x": 1,
+          "y": 2,
+          "width": 3,
+          "height": 4
+        },
+        "next": {
+          "x": 1,
+          "y": 2,
+          "width": 3,
+          "height": 4
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "same browser bounds rejects movement",
+      "operation": "same-bounds",
+      "input": {
+        "previous": {
+          "x": 1,
+          "y": 2,
+          "width": 3,
+          "height": 4
+        },
+        "next": {
+          "x": 1,
+          "y": 3,
+          "width": 3,
+          "height": 4
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "same browser bounds rejects null previous",
+      "operation": "same-bounds",
+      "input": {
+        "previous": null,
+        "next": {
+          "x": 1,
+          "y": 2,
+          "width": 3,
+          "height": 4
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "empty composer draft is empty",
+      "operation": "draft-empty",
+      "input": {
+        "draft": {
+          "value": "  ",
+          "images": [],
+          "selectedSkills": [],
+          "contextItems": [],
+          "parts": [
+            {
+              "type": "text",
+              "text": " \n"
+            }
+          ]
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "missing composer collections are empty",
+      "operation": "draft-empty",
+      "input": {
+        "draft": {
+          "value": "",
+          "images": [],
+          "selectedSkills": []
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "composer text is not empty",
+      "operation": "draft-empty",
+      "input": {
+        "draft": {
+          "value": "hello",
+          "images": [],
+          "selectedSkills": []
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "composer image is not empty",
+      "operation": "draft-empty",
+      "input": {
+        "draft": {
+          "value": "",
+          "images": ["data"],
+          "selectedSkills": []
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "composer context item is not empty",
+      "operation": "draft-empty",
+      "input": {
+        "draft": {
+          "value": "",
+          "images": [],
+          "selectedSkills": [],
+          "contextItems": [
+            {
+              "id": "x"
+            }
+          ]
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "non-text composer part is not empty",
+      "operation": "draft-empty",
+      "input": {
+        "draft": {
+          "value": "",
+          "images": [],
+          "selectedSkills": [],
+          "parts": [
+            {
+              "type": "mention",
+              "text": ""
+            }
+          ]
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "filled text composer part is not empty",
+      "operation": "draft-empty",
+      "input": {
+        "draft": {
+          "value": "",
+          "images": [],
+          "selectedSkills": [],
+          "parts": [
+            {
+              "type": "text",
+              "text": "hello"
+            }
+          ]
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "restore plan filters unknown drafts",
+      "operation": "restore-plan",
+      "input": {
+        "state": {
+          "activeWorkspaceId": "w1",
+          "activeSessionId": "s1",
+          "drafts": {
+            "s1": {
+              "text": "hello",
+              "mode": "agent"
+            },
+            "s2": {
+              "text": "gone",
+              "mode": "agent"
+            }
+          },
+          "hero": {
+            "text": "hero draft",
+            "mode": "build"
+          },
+          "sidebar": {
+            "open": true,
+            "width": 320
+          },
+          "inspector": {
+            "open": false,
+            "width": 480,
+            "tab": "plan"
+          },
+          "settingsOpen": false
+        },
+        "workspaceIds": ["w1"],
+        "sessionIds": ["s1"]
+      },
+      "expected": {
+        "navigation": {
+          "activeWorkspaceId": "w1",
+          "activeSessionId": "s1"
+        },
+        "drafts": {
+          "s1": {
+            "text": "hello",
+            "mode": "agent"
+          }
+        },
+        "hero": {
+          "text": "hero draft",
+          "mode": "build"
+        },
+        "layout": {
+          "sidebar": {
+            "open": true,
+            "width": 320
+          },
+          "inspector": {
+            "open": false,
+            "width": 480,
+            "tab": "plan"
+          },
+          "settingsOpen": false
+        }
+      }
+    },
+    {
+      "name": "restore plan drops missing workspace navigation",
+      "operation": "restore-plan",
+      "input": {
+        "state": {
+          "activeWorkspaceId": "missing",
+          "activeSessionId": "s1",
+          "drafts": {
+            "s1": {
+              "text": "hello",
+              "mode": "agent"
+            },
+            "s2": {
+              "text": "gone",
+              "mode": "agent"
+            }
+          },
+          "hero": {
+            "text": "hero draft",
+            "mode": "build"
+          },
+          "sidebar": {
+            "open": true,
+            "width": 320
+          },
+          "inspector": {
+            "open": false,
+            "width": 480,
+            "tab": "plan"
+          },
+          "settingsOpen": false
+        },
+        "workspaceIds": ["w1"],
+        "sessionIds": ["s1"]
+      },
+      "expected": {
+        "navigation": null,
+        "drafts": {
+          "s1": {
+            "text": "hello",
+            "mode": "agent"
+          }
+        },
+        "hero": {
+          "text": "hero draft",
+          "mode": "build"
+        },
+        "layout": {
+          "sidebar": {
+            "open": true,
+            "width": 320
+          },
+          "inspector": {
+            "open": false,
+            "width": 480,
+            "tab": "plan"
+          },
+          "settingsOpen": false
+        }
+      }
+    },
+    {
+      "name": "restore plan omits empty hero",
+      "operation": "restore-plan",
+      "input": {
+        "state": {
+          "activeWorkspaceId": "w1",
+          "activeSessionId": "s1",
+          "drafts": {
+            "s1": {
+              "text": "hello",
+              "mode": "agent"
+            },
+            "s2": {
+              "text": "gone",
+              "mode": "agent"
+            }
+          },
+          "hero": {
+            "text": "",
+            "mode": "build"
+          },
+          "sidebar": {
+            "open": true,
+            "width": 320
+          },
+          "inspector": {
+            "open": false,
+            "width": 480,
+            "tab": "plan"
+          },
+          "settingsOpen": false
+        },
+        "workspaceIds": ["w1"],
+        "sessionIds": ["s1"]
+      },
+      "expected": {
+        "navigation": {
+          "activeWorkspaceId": "w1",
+          "activeSessionId": "s1"
+        },
+        "drafts": {
+          "s1": {
+            "text": "hello",
+            "mode": "agent"
+          }
+        },
+        "hero": null,
+        "layout": {
+          "sidebar": {
+            "open": true,
+            "width": 320
+          },
+          "inspector": {
+            "open": false,
+            "width": 480,
+            "tab": "plan"
+          },
+          "settingsOpen": false
+        }
+      }
+    },
+    {
+      "name": "navigation untouched at default workspace",
+      "operation": "navigation-untouched",
+      "input": {
+        "current": {
+          "workspaceId": "w1"
+        },
+        "defaultWorkspaceId": "w1"
+      },
+      "expected": true
+    },
+    {
+      "name": "navigation untouched before workspace load",
+      "operation": "navigation-untouched",
+      "input": {
+        "current": {},
+        "defaultWorkspaceId": "w1"
+      },
+      "expected": true
+    },
+    {
+      "name": "navigation touched by session selection",
+      "operation": "navigation-untouched",
+      "input": {
+        "current": {
+          "workspaceId": "w1",
+          "sessionId": "s1"
+        },
+        "defaultWorkspaceId": "w1"
+      },
+      "expected": false
+    },
+    {
+      "name": "navigation touched by workspace switch",
+      "operation": "navigation-untouched",
+      "input": {
+        "current": {
+          "workspaceId": "w2"
+        },
+        "defaultWorkspaceId": "w1"
+      },
+      "expected": false
+    }
+  ]
+}

@@ -5793,3 +5793,127 @@ pub fn next_streaming_index(text: &str, index: usize, elapsed: f64) -> usize {
     }
     target
 }
+
+pub fn compute_browser_view_bounds(rect: &serde_json::Value) -> serde_json::Value {
+    let rounded = |key: &str| {
+        rect.get(key)
+            .and_then(serde_json::Value::as_f64)
+            .unwrap_or(0.0)
+            .round()
+            .max(0.0) as i64
+    };
+    serde_json::json!({
+        "x": rounded("left"),
+        "y": rounded("top"),
+        "width": rounded("width"),
+        "height": rounded("height"),
+    })
+}
+
+pub fn same_browser_bounds(previous: &serde_json::Value, next: &serde_json::Value) -> bool {
+    if previous.is_null() {
+        return false;
+    }
+    ["x", "y", "width", "height"].iter().all(|key| {
+        previous.get(key).and_then(serde_json::Value::as_f64)
+            == next.get(key).and_then(serde_json::Value::as_f64)
+    })
+}
+
+pub fn is_composer_draft_empty(draft: &serde_json::Value) -> bool {
+    let text_empty = draft
+        .get("value")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .is_empty();
+    let empty_array = |key: &str| {
+        draft
+            .get(key)
+            .and_then(serde_json::Value::as_array)
+            .map_or(0, Vec::len)
+            == 0
+    };
+    let parts_empty = draft
+        .get("parts")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .all(|part| {
+            part.get("type").and_then(serde_json::Value::as_str) == Some("text")
+                && part
+                    .get("text")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("")
+                    .trim()
+                    .is_empty()
+        });
+    text_empty
+        && empty_array("images")
+        && empty_array("selectedSkills")
+        && empty_array("contextItems")
+        && parts_empty
+}
+
+pub fn plan_ui_restore(
+    state: &serde_json::Value,
+    workspace_ids: &[String],
+    session_ids: &[String],
+) -> serde_json::Value {
+    let id_is_known = |value: Option<&str>, known: &[String]| {
+        value.is_none_or(|id| known.iter().any(|known_id| known_id == id))
+    };
+    let active_workspace_id = state
+        .get("activeWorkspaceId")
+        .and_then(serde_json::Value::as_str);
+    let active_session_id = state
+        .get("activeSessionId")
+        .and_then(serde_json::Value::as_str);
+    let navigation_ok = id_is_known(active_workspace_id, workspace_ids)
+        && id_is_known(active_session_id, session_ids);
+    let mut drafts = serde_json::Map::new();
+    if let Some(input_drafts) = state.get("drafts").and_then(serde_json::Value::as_object) {
+        for (session_id, draft) in input_drafts {
+            if session_ids.iter().any(|known_id| known_id == session_id) {
+                drafts.insert(session_id.clone(), draft.clone());
+            }
+        }
+    }
+    let hero = state
+        .get("hero")
+        .cloned()
+        .unwrap_or(serde_json::Value::Null);
+    let hero_has_text = hero
+        .get("text")
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|text| !text.is_empty());
+    serde_json::json!({
+        "navigation": if navigation_ok {
+            serde_json::json!({
+                "activeWorkspaceId": state.get("activeWorkspaceId").cloned().unwrap_or(serde_json::Value::Null),
+                "activeSessionId": state.get("activeSessionId").cloned().unwrap_or(serde_json::Value::Null),
+            })
+        } else {
+            serde_json::Value::Null
+        },
+        "drafts": drafts,
+        "hero": if hero_has_text { hero } else { serde_json::Value::Null },
+        "layout": {
+            "sidebar": state.get("sidebar").cloned().unwrap_or(serde_json::Value::Null),
+            "inspector": state.get("inspector").cloned().unwrap_or(serde_json::Value::Null),
+            "settingsOpen": state.get("settingsOpen").cloned().unwrap_or(serde_json::Value::Null),
+        },
+    })
+}
+
+pub fn is_navigation_untouched(
+    current: &serde_json::Value,
+    default_workspace_id: Option<&str>,
+) -> bool {
+    let current_workspace = current
+        .get("workspaceId")
+        .and_then(serde_json::Value::as_str);
+    let current_session = current.get("sessionId").and_then(serde_json::Value::as_str);
+    current_session.is_none()
+        && (current_workspace.is_none() || current_workspace == default_workspace_id)
+}
