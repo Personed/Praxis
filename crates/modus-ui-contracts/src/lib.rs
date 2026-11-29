@@ -6163,3 +6163,28 @@ pub fn flatten_change_tree(
     }
     rows
 }
+
+pub fn resolve_theme_preference(
+    preference: &str,
+    system_prefers_light: bool,
+    active_look: &str,
+) -> &'static str {
+    let resolved = if preference == "system" {
+        if system_prefers_light {
+            "light"
+        } else {
+            "dark"
+        }
+    } else {
+        preference
+    };
+    if resolved == "dark-plus" && active_look == "new" {
+        "dark"
+    } else if resolved == "light" {
+        "light"
+    } else if resolved == "dark-plus" {
+        "dark-plus"
+    } else {
+        "dark"
+    }
+}

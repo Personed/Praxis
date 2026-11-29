@@ -129,6 +129,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 - `features/settings/provider-form-mapping.ts`: lossless key/value row reduction, positive-integer parsing, and Claude/OpenAI/custom thinking-preset detection. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/provider-form.cases.json` alongside the TypeScript renderer; random row-id creation, localized error text, and React form state remain host-bound.
 
 - `features/diff/changeScopes.ts` and `features/diff/fileTree.ts`: change-scope validation, status badge priority, path splitting, compact change-tree construction, and collapsed-row flattening. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/change-tree.cases.json` alongside the TypeScript renderer; the tree remains a projection contract and is not yet consumed by a Rust UI plugin.
+- `lib/theme.ts`: theme-preference resolution, including system light/dark fallback and the `dark-plus` downgrade under the new look. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/theme.cases.json` alongside the TypeScript renderer; storage, media listeners, DOM attributes, and native synchronization remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

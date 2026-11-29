@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "dark stays dark",
+      "input": {
+        "preference": "dark",
+        "systemPrefersLight": true,
+        "activeLook": "new"
+      },
+      "expected": "dark"
+    },
+    {
+      "name": "light stays light",
+      "input": {
+        "preference": "light",
+        "systemPrefersLight": false,
+        "activeLook": "new"
+      },
+      "expected": "light"
+    },
+    {
+      "name": "system resolves light",
+      "input": {
+        "preference": "system",
+        "systemPrefersLight": true,
+        "activeLook": "new"
+      },
+      "expected": "light"
+    },
+    {
+      "name": "system resolves dark",
+      "input": {
+        "preference": "system",
+        "systemPrefersLight": false,
+        "activeLook": "new"
+      },
+      "expected": "dark"
+    },
+    {
+      "name": "dark plus survives classic look",
+      "input": {
+        "preference": "dark-plus",
+        "systemPrefersLight": false,
+        "activeLook": "classic"
+      },
+      "expected": "dark-plus"
+    },
+    {
+      "name": "dark plus downgrades in new look",
+      "input": {
+        "preference": "dark-plus",
+        "systemPrefersLight": false,
+        "activeLook": "new"
+      },
+      "expected": "dark"
+    }
+  ]
+}
