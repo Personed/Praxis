@@ -195,6 +195,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `shared/automation-schedule.ts`: once/daily/weekly occurrence projection, IANA timezone validation, calendar-day scanning, missed-occurrence summarization, local wall-time validation, DST gap rejection, and ambiguous-fold first-instant selection. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/automation-schedule.cases.json` alongside the TypeScript shared module using `chrono`/`chrono-tz`; automation persistence, wake scheduling, and command execution remain host/backend concerns.
 
+- `shared/group-work-state.ts` integration validators: persisted integration preview/record shape validation, SHA/fingerprint bounds, safe-relative changed/conflict path rejection, commit/file-count ceilings, safe-integer versions, status unions, and optional field acceptance. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/group-integration.cases.json` alongside the TypeScript shared module; integration preview generation, Git apply, and database persistence remain host/backend concerns.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
