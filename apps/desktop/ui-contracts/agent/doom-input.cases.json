@@ -1,0 +1,289 @@
+{
+  "cases": [
+    {
+      "name": "dosKey Escape",
+      "kind": "dosKey",
+      "input": "Escape",
+      "expected": 256
+    },
+    {
+      "name": "dosKey Enter",
+      "kind": "dosKey",
+      "input": "Enter",
+      "expected": 257
+    },
+    {
+      "name": "dosKey Tab",
+      "kind": "dosKey",
+      "input": "Tab",
+      "expected": 258
+    },
+    {
+      "name": "dosKey Backspace",
+      "kind": "dosKey",
+      "input": "Backspace",
+      "expected": 259
+    },
+    {
+      "name": "dosKey ArrowRight",
+      "kind": "dosKey",
+      "input": "ArrowRight",
+      "expected": 68
+    },
+    {
+      "name": "dosKey ArrowLeft",
+      "kind": "dosKey",
+      "input": "ArrowLeft",
+      "expected": 65
+    },
+    {
+      "name": "dosKey ArrowDown",
+      "kind": "dosKey",
+      "input": "ArrowDown",
+      "expected": 83
+    },
+    {
+      "name": "dosKey ArrowUp",
+      "kind": "dosKey",
+      "input": "ArrowUp",
+      "expected": 87
+    },
+    {
+      "name": "dosKey ShiftLeft",
+      "kind": "dosKey",
+      "input": "ShiftLeft",
+      "expected": 340
+    },
+    {
+      "name": "dosKey ShiftRight",
+      "kind": "dosKey",
+      "input": "ShiftRight",
+      "expected": 344
+    },
+    {
+      "name": "dosKey ControlLeft",
+      "kind": "dosKey",
+      "input": "ControlLeft",
+      "expected": 341
+    },
+    {
+      "name": "dosKey ControlRight",
+      "kind": "dosKey",
+      "input": "ControlRight",
+      "expected": 345
+    },
+    {
+      "name": "dosKey AltLeft",
+      "kind": "dosKey",
+      "input": "AltLeft",
+      "expected": 342
+    },
+    {
+      "name": "dosKey AltRight",
+      "kind": "dosKey",
+      "input": "AltRight",
+      "expected": 346
+    },
+    {
+      "name": "dosKey Space",
+      "kind": "dosKey",
+      "input": "Space",
+      "expected": 32
+    },
+    {
+      "name": "dosKey KeyA",
+      "kind": "dosKey",
+      "input": "KeyA",
+      "expected": 65
+    },
+    {
+      "name": "dosKey KeyW",
+      "kind": "dosKey",
+      "input": "KeyW",
+      "expected": 87
+    },
+    {
+      "name": "dosKey KeyZ",
+      "kind": "dosKey",
+      "input": "KeyZ",
+      "expected": 90
+    },
+    {
+      "name": "dosKey Keyw",
+      "kind": "dosKey",
+      "input": "Keyw",
+      "expected": null
+    },
+    {
+      "name": "dosKey Digit0",
+      "kind": "dosKey",
+      "input": "Digit0",
+      "expected": 48
+    },
+    {
+      "name": "dosKey Digit9",
+      "kind": "dosKey",
+      "input": "Digit9",
+      "expected": 57
+    },
+    {
+      "name": "dosKey F1",
+      "kind": "dosKey",
+      "input": "F1",
+      "expected": 290
+    },
+    {
+      "name": "dosKey F9",
+      "kind": "dosKey",
+      "input": "F9",
+      "expected": 298
+    },
+    {
+      "name": "dosKey F12",
+      "kind": "dosKey",
+      "input": "F12",
+      "expected": 301
+    },
+    {
+      "name": "dosKey F13",
+      "kind": "dosKey",
+      "input": "F13",
+      "expected": null
+    },
+    {
+      "name": "dosKey F01",
+      "kind": "dosKey",
+      "input": "F01",
+      "expected": null
+    },
+    {
+      "name": "dosKey Unknown",
+      "kind": "dosKey",
+      "input": "Unknown",
+      "expected": null
+    },
+    {
+      "name": "dosKey (empty)",
+      "kind": "dosKey",
+      "input": "",
+      "expected": null
+    },
+    {
+      "name": "physical KeyQ/q",
+      "kind": "physical",
+      "input": {
+        "code": "KeyQ",
+        "key": "q"
+      },
+      "expected": "KeyQ"
+    },
+    {
+      "name": "physical (empty)/q",
+      "kind": "physical",
+      "input": {
+        "code": "",
+        "key": "q"
+      },
+      "expected": "KeyQ"
+    },
+    {
+      "name": "physical (empty)/Q",
+      "kind": "physical",
+      "input": {
+        "code": "",
+        "key": "Q"
+      },
+      "expected": "KeyQ"
+    },
+    {
+      "name": "physical (empty)/7",
+      "kind": "physical",
+      "input": {
+        "code": "",
+        "key": "7"
+      },
+      "expected": "Digit7"
+    },
+    {
+      "name": "physical (empty)/ ",
+      "kind": "physical",
+      "input": {
+        "code": "",
+        "key": " "
+      },
+      "expected": "Space"
+    },
+    {
+      "name": "physical (empty)/Control",
+      "kind": "physical",
+      "input": {
+        "code": "",
+        "key": "Control"
+      },
+      "expected": "ControlLeft"
+    },
+    {
+      "name": "physical (empty)/Shift",
+      "kind": "physical",
+      "input": {
+        "code": "",
+        "key": "Shift"
+      },
+      "expected": "ShiftLeft"
+    },
+    {
+      "name": "physical (empty)/Alt",
+      "kind": "physical",
+      "input": {
+        "code": "",
+        "key": "Alt"
+      },
+      "expected": "AltLeft"
+    },
+    {
+      "name": "physical (empty)/Escape",
+      "kind": "physical",
+      "input": {
+        "code": "",
+        "key": "Escape"
+      },
+      "expected": "Escape"
+    },
+    {
+      "name": "physical (empty)/Enter",
+      "kind": "physical",
+      "input": {
+        "code": "",
+        "key": "Enter"
+      },
+      "expected": "Enter"
+    },
+    {
+      "name": "physical (empty)/Unidentified",
+      "kind": "physical",
+      "input": {
+        "code": "",
+        "key": "Unidentified"
+      },
+      "expected": "Unidentified"
+    },
+    {
+      "name": "physical  /q",
+      "kind": "physical",
+      "input": {
+        "code": " ",
+        "key": "q"
+      },
+      "expected": " "
+    },
+    {
+      "name": "physical (empty)/é",
+      "kind": "physical",
+      "input": {
+        "code": "",
+        "key": "é"
+      },
+      "expected": "é"
+    }
+  ]
+}

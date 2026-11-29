@@ -26,7 +26,7 @@ const specialKeys: Record<string, number> = {
   Space: 32,
 };
 
-function dosKey(code: string): number | undefined {
+export function dosKey(code: string): number | undefined {
   if (specialKeys[code] !== undefined) return specialKeys[code];
   if (/^Key[A-Z]$/.test(code)) return code.charCodeAt(3);
   if (/^Digit[0-9]$/.test(code)) return code.charCodeAt(5);
@@ -34,7 +34,7 @@ function dosKey(code: string): number | undefined {
   return undefined;
 }
 
-function physicalCode(event: KeyboardEvent): string {
+export function physicalCode(event: Pick<KeyboardEvent, "code" | "key">): string {
   if (event.code) return event.code;
   // Some WebView2/accessibility inputs provide key but leave code empty.
   if (/^[a-z]$/i.test(event.key)) return `Key${event.key.toUpperCase()}`;

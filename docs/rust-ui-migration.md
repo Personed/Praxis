@@ -201,6 +201,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `renderer/features/doom/wide-protocol.ts` and `volume.ts`: widescreen render sizing, Doom keyboard-event mapping, deterministic GZDoom startup arguments, and volume validation/conversion. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/doom-protocol.cases.json` alongside the TypeScript runtime helpers; canvas/runtime ownership, pointer lock, process lifecycle, and audio routing remain host integration concerns.
 
+- `renderer/features/doom/input-controller.ts`: physical keyboard-code resolution and Doom internal key mapping, including WebView2/accessibility fallbacks, arrows-as-WASD aliases, modifiers, digits, letters, and F1–F12. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/doom-input.cases.json` alongside the TypeScript controller; pointer lock, DOM listener registration, focus restoration, and runtime pause/resume remain host integration concerns.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

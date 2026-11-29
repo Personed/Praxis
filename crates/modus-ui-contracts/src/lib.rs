@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 mod agent_errors;
 mod agent_roles;
 mod automation_schedule;
+mod doom_input;
 mod doom_protocol;
 mod group_integration;
 mod group_room_texts;
@@ -26,6 +27,7 @@ pub use agent_roles::{
 };
 pub use group_integration::{is_group_integration_preview, is_group_integration_record};
 
+pub use doom_input::{doom_input_dos_key, doom_input_physical_code};
 pub use doom_protocol::{
     doom_keyboard_input, doom_render_size, doom_startup_arguments, doom_volume_from_percent,
 };
