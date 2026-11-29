@@ -283,3 +283,73 @@ fn thinking_states_preserves_initial_sizer_and_swap_contract() {
     });
     assert!(reduced.contains("--think-swap:120ms"));
 }
+
+#[test]
+fn format_work_elapsed_matches_react_status_line() {
+    assert_eq!(modus_ui_kit::format_work_elapsed(0.0), "0.0s");
+    assert_eq!(modus_ui_kit::format_work_elapsed(12.34), "12.3s");
+    assert_eq!(modus_ui_kit::format_work_elapsed(59.96), "1m 00.0s");
+    assert_eq!(modus_ui_kit::format_work_elapsed(65.0), "1m 05.0s");
+}
+
+#[test]
+fn work_status_line_preserves_working_crossfade_contract() {
+    let html = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::WorkStatusLine {
+            working: true,
+            label: "Reviewing evidence".to_string(),
+            done_label: "Worked".to_string(),
+            class: "extra".to_string(),
+            reduced_motion: true,
+        }
+    });
+    assert!(html.contains("work-status-line"));
+    assert!(html.contains("extra"));
+    assert!(html.contains("data-state=\"working\""));
+    assert!(html.contains("work-status-line__labels"));
+    assert!(html.contains("data-reduced"));
+    assert!(html.contains("data-layer=\"working\""));
+    assert!(html.contains("data-visible=\"true\""));
+    assert!(html.contains("data-layer=\"done\""));
+    assert!(html.contains("work-status-line__glyph"));
+    assert!(html.contains("data-working"));
+    assert!(html.contains("data-working-text=\"pulse\""));
+    assert!(html.contains("role=\"status\""));
+    assert!(html.contains("Reviewing evidence"));
+    assert!(!html.contains("work-status-line__toggle"));
+}
+
+#[test]
+fn work_status_line_preserves_done_disclosure_timer_and_steps() {
+    let html = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::WorkStatusLine {
+            working: false,
+            label: "Working".to_string(),
+            done_label: "Worked for".to_string(),
+            steps: vec!["planned".to_string(), "verified".to_string()],
+            default_open: true,
+            show_timer: true,
+            elapsed: 65.0,
+            shimmer: false,
+            font_size: 14.0,
+            color: "rgb(1 2 3)".to_string(),
+            list_id: "steps-id".to_string(),
+        }
+    });
+    assert!(html.contains("data-state=\"done\""));
+    assert!(html.contains("work-status-line__toggle"));
+    assert!(html.contains("aria-controls=\"steps-id\""));
+    assert!(html.contains("aria-expanded=\"true\""));
+    assert!(html.contains("work-status-line__chevron"));
+    assert!(html.contains("data-open"));
+    assert!(html.contains("work-status-line__steps"));
+    assert!(html.contains("id=\"steps-id\""));
+    assert!(!html.contains("hidden"));
+    assert!(html.contains("planned"));
+    assert!(html.contains("verified"));
+    assert!(html.contains("Worked for 1m 05.0s"));
+    assert!(html.contains("font-size:14px"));
+    assert!(html.contains("color:rgb(1 2 3)"));
+    assert!(html.contains("width=\"15\""));
+    assert!(html.contains("height=\"15\""));
+}

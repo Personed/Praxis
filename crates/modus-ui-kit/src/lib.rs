@@ -633,3 +633,177 @@ pub fn ThinkingStates(
         }
     }
 }
+
+/// `12.3s` under a minute, `1m 05.0s` from a minute on.
+pub fn format_work_elapsed(seconds: f64) -> String {
+    let tenths = (seconds.max(0.0) * 10.0).round() as i64;
+    if tenths < 600 {
+        return format!("{:.1}s", tenths as f64 / 10.0);
+    }
+    let minutes = tenths / 600;
+    let rest = (tenths - minutes * 600) as f64 / 10.0;
+    format!("{minutes}m {rest:04.1}s")
+}
+
+fn optional_px(value: f64) -> String {
+    if value.fract() == 0.0 {
+        format!("{}px", value as i64)
+    } else {
+        format!("{value}px")
+    }
+}
+
+/// Initial SSR state of the agent working/done status line.
+///
+/// The React component owns disclosure toggling and live timer ticks after
+/// hydration; this primitive owns the stable crossfade layers, announcement,
+/// disclosure semantics, step list, icons, and initial open state.
+#[component]
+pub fn WorkStatusLine(
+    working: bool,
+    label: Option<String>,
+    done_label: Option<String>,
+    steps: Option<Vec<String>>,
+    collapsible: Option<bool>,
+    default_open: Option<bool>,
+    show_timer: Option<bool>,
+    elapsed: Option<f64>,
+    shimmer: Option<bool>,
+    font_size: Option<f64>,
+    color: Option<String>,
+    class: Option<String>,
+    reduced_motion: Option<bool>,
+    list_id: Option<String>,
+) -> Element {
+    let label = label.unwrap_or_else(|| "Working…".to_string());
+    let done_label = done_label.unwrap_or_else(|| "Done".to_string());
+    let steps = steps.unwrap_or_default();
+    let collapsible = collapsible.unwrap_or(true);
+    let open = default_open.unwrap_or(false);
+    let reduced_motion = reduced_motion.unwrap_or(false);
+    let font_size_value = font_size.unwrap_or(13.0);
+    let timer = if !working && show_timer.unwrap_or(false) {
+        elapsed.map(format_work_elapsed)
+    } else {
+        None
+    };
+    let done_text = timer
+        .as_ref()
+        .map(|timer| format!("{done_label} {timer}"))
+        .unwrap_or(done_label);
+    let announcement = if working {
+        label.clone()
+    } else {
+        done_text.clone()
+    };
+    let disclosure = collapsible && !steps.is_empty() && !working;
+    let glyph_size = (font_size_value * 1.05).round() as i64;
+    let mut style_parts = Vec::new();
+    if let Some(font_size) = font_size {
+        style_parts.push(format!("font-size:{}", optional_px(font_size)));
+    }
+    if let Some(color) = color {
+        style_parts.push(format!("color:{color}"));
+    }
+    let style = style_parts.join(";");
+    let class_name = joined_class(["work-status-line", class.as_deref().unwrap_or("")]);
+    let list_id = list_id.unwrap_or_else(|| "work-status-line-steps".to_string());
+
+    let working_label = if shimmer.unwrap_or(true) {
+        rsx! {
+            WorkingText {
+                class: "text-inherit".to_string(),
+                reduced_motion,
+                text: label.clone(),
+            }
+        }
+    } else {
+        rsx! { "{label}" }
+    };
+
+    let labels = rsx! {
+        span { class: "work-status-line__labels",
+            "data-reduced": if reduced_motion { "" },
+            span {
+                class: "work-status-line__label",
+                "data-layer": "working",
+                "data-visible": if working { "true" } else { "false" },
+                aria_hidden: if !working { "true" },
+                {working_label}
+            }
+            span {
+                class: "work-status-line__label",
+                "data-layer": "done",
+                "data-visible": if working { "false" } else { "true" },
+                aria_hidden: if working { "true" },
+                "{done_text}"
+            }
+        }
+    };
+    let glyph = rsx! {
+        svg {
+            "aria-hidden": "true",
+            class: "work-status-line__glyph",
+            fill: "none",
+            height: glyph_size.to_string(),
+            stroke: "currentColor",
+            stroke_linecap: "round",
+            stroke_linejoin: "round",
+            stroke_width: "1.7",
+            view_box: "0 0 24 24",
+            width: glyph_size.to_string(),
+            xmlns: "http://www.w3.org/2000/svg",
+            "data-working": if working { "" },
+            path { d: "M16 18a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2m0 -12a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2m-7 12a6 6 0 0 1 6 -6a6 6 0 0 1 -6 -6a6 6 0 0 1 -6 6a6 6 0 0 1 6 6" }
+        }
+    };
+
+    rsx! {
+        div {
+            class: class_name,
+            "data-state": if working { "working" } else { "done" },
+            style: if !style.is_empty() { style },
+            if disclosure {
+                button {
+                    aria_controls: list_id.clone(),
+                    aria_expanded: if open { "true" } else { "false" },
+                    class: "work-status-line__row work-status-line__toggle",
+                    r#type: "button",
+                    {glyph}
+                    {labels}
+                    svg {
+                        "aria-hidden": "true",
+                        class: "work-status-line__chevron",
+                        fill: "none",
+                        height: "12",
+                        stroke: "currentColor",
+                        stroke_linecap: "round",
+                        stroke_linejoin: "round",
+                        stroke_width: "1.8",
+                        view_box: "0 0 24 24",
+                        width: "12",
+                        xmlns: "http://www.w3.org/2000/svg",
+                        "data-open": if open { "" },
+                        path { d: "M9 6l6 6l-6 6" }
+                    }
+                }
+            } else {
+                div { class: "work-status-line__row",
+                    {glyph}
+                    {labels}
+                }
+            }
+            if disclosure {
+                ol {
+                    class: "work-status-line__steps",
+                    hidden: !open,
+                    id: list_id,
+                    for step in steps {
+                        li { "{step}" }
+                    }
+                }
+            }
+            span { class: "sr-only", role: "status", "{announcement}" }
+        }
+    }
+}
