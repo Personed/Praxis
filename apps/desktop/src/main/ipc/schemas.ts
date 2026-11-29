@@ -1027,30 +1027,6 @@ export const updateModelConfigSchema = z.object({
   maxTokens: z.number().int().min(1).max(1_000_000).optional(),
 });
 
-/** PNG bytes from renderer canvas.encode — Uint8Array survives Electron IPC clone. */
-const pngBytesSchema = z.custom<Uint8Array>(
-  (value): value is Uint8Array => {
-    if (value instanceof Uint8Array) {
-      return value.byteLength > 0 && value.byteLength <= 50_000_000;
-    }
-    // Some Electron builds surface cloned bytes as Buffer on the main side.
-    if (typeof Buffer !== "undefined" && Buffer.isBuffer(value)) {
-      return value.byteLength > 0 && value.byteLength <= 50_000_000;
-    }
-    return false;
-  },
-  { message: "png bytes required" },
-);
-
-export const clipboardWriteImageSchema = z.object({
-  png: pngBytesSchema,
-});
-
-export const dialogSaveImageSchema = z.object({
-  png: pngBytesSchema,
-  defaultName: z.string().trim().min(1).max(200).optional(),
-});
-
 export function parseIpcInput<T>(schema: z.ZodType<T>, value: unknown, channel: string): T {
   const result = schema.safeParse(value);
   if (!result.success) {

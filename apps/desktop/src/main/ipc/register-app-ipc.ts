@@ -1,14 +1,9 @@
-import { writeFile } from "node:fs/promises";
 import { isAbsolute, resolve, sep } from "node:path";
 import {
   BrowserWindow,
   type BrowserWindow as BrowserWindowType,
-  ClipboardItem,
-  clipboard,
-  dialog,
   type IpcMainInvokeEvent,
   ipcMain,
-  nativeImage,
   shell,
 } from "electron";
 import type {
@@ -17,7 +12,6 @@ import type {
   DiffTarget,
   ReaIntegrationStatus,
 } from "../../shared/contracts";
-import { mainText } from "../../shared/main-text";
 import {
   getRunWorkspaceRevision,
   listAgentEventPage,
@@ -174,7 +168,6 @@ import {
   denyPendingQuestionRequests,
   resolveQuestionRequest,
 } from "../interaction/question-broker";
-import { currentUiLocale } from "../locale/ui-language-controller";
 import {
   approveMcpServer,
   deleteMcpServer,
@@ -267,12 +260,10 @@ import {
   browserTabSchema,
   browserWorkspaceSchema,
   checkpointRestoreSchema,
-  clipboardWriteImageSchema,
   configureProviderSchema,
   contextResolveSchema,
   contextSearchSchema,
   cwdSchema,
-  dialogSaveImageSchema,
   diffCommitOrPushSchema,
   diffFilePatchSchema,
   diffPathSchema,
@@ -1792,46 +1783,4 @@ export function registerAppIpc({
     denyPendingQuestionRequests();
     getSenderWindow(event).close();
   });
-
-  ipcMain.handle(IPC_CHANNELS.clipboardWriteImage, (event, input) => {
-    assertTrustedSender(event);
-    const { png } = parseIpcInput(
-      clipboardWriteImageSchema,
-      input,
-      IPC_CHANNELS.clipboardWriteImage,
-    );
-    const image = nativeImage.createFromBuffer(Buffer.from(png));
-    if (image.isEmpty()) {
-      throw new Error("Invalid image data.");
-    }
-    return clipboard.write([
-      new ClipboardItem({
-        "image/png": new globalThis.Blob([new Uint8Array(image.toPNG())], {
-          type: "image/png",
-        }),
-      }),
-    ]);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.dialogSaveImage, async (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(dialogSaveImageSchema, input, IPC_CHANNELS.dialogSaveImage);
-    const result = await dialog.showSaveDialog(getSenderWindow(event), {
-      defaultPath: defaultPngName(parsed.defaultName),
-      filters: [{ name: mainText("main.dialog.pngImage", currentUiLocale()), extensions: ["png"] }],
-    });
-    if (result.canceled || !result.filePath) {
-      return { saved: false as const };
-    }
-    await writeFile(result.filePath, Buffer.from(parsed.png));
-    return { saved: true as const, path: result.filePath };
-  });
-}
-
-function defaultPngName(name: string | undefined): string {
-  const base = (name?.trim() || "image")
-    .replace(/[<>:"/\\|?*]/g, "_")
-    .replace(/[\r\n\t]/g, "_")
-    .slice(0, 120);
-  return /\.png$/i.test(base) ? base : `${base}.png`;
 }

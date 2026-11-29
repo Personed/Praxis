@@ -181,21 +181,6 @@ export const modelCompatibilitySchema = z.object({
   allowEmptySignature: z.boolean().optional(),
 });
 
-/** PNG bytes from renderer canvas.encode — Uint8Array survives Electron IPC clone. */
-export const pngBytesSchema = z.custom<Uint8Array>(
-  (value): value is Uint8Array => {
-    if (value instanceof Uint8Array) {
-      return value.byteLength > 0 && value.byteLength <= 50_000_000;
-    }
-    // Some Electron builds surface cloned bytes as Buffer on the main side.
-    if (typeof Buffer !== "undefined" && Buffer.isBuffer(value)) {
-      return value.byteLength > 0 && value.byteLength <= 50_000_000;
-    }
-    return false;
-  },
-  { message: "png bytes required" },
-);
-
 /* ── Agents (agents:*) ─────────────────────────────────────────────────── */
 
 export const agentIdString = nonEmptyString.max(128);

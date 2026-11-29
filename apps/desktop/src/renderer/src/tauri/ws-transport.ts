@@ -11,6 +11,34 @@ declare global {
   }
 }
 
+const MODUS_BYTES_KEY = "__modus_bytes";
+
+function encodeBytesBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+  }
+  return btoa(binary);
+}
+
+/** Tauri serializes byte arrays as JSON number arrays; use a compact internal sentinel instead. */
+function encodeBinaryPayload(value: unknown, depth = 0): unknown {
+  if (depth > 16) return value;
+  if (value instanceof Uint8Array) return { [MODUS_BYTES_KEY]: encodeBytesBase64(value) };
+  if (value instanceof ArrayBuffer) {
+    return { [MODUS_BYTES_KEY]: encodeBytesBase64(new Uint8Array(value)) };
+  }
+  if (Array.isArray(value)) return value.map((item) => encodeBinaryPayload(item, depth + 1));
+  if (value && typeof value === "object") {
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) return value;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, encodeBinaryPayload(item, depth + 1)]),
+    );
+  }
+  return value;
+}
+
 export function createWsTransport(): ModusTransport | null {
   const rpc = window.__MODUS_RPC__;
   if (!rpc) return null;
@@ -80,6 +108,8 @@ export function createWsTransport(): ModusTransport | null {
     "window:minimize": "modus_window_minimize",
     "window:toggle-maximize": "modus_window_toggle_maximize",
     "window:state": "modus_window_state",
+    "clipboard:write-image": "modus_clipboard_write_image",
+    "dialog:save-image": "modus_dialog_save_image",
     "update:get-state": "modus_update_get_state",
     "update:install": "modus_update_install",
     "update:retry": "modus_update_check",
@@ -103,7 +133,11 @@ export function createWsTransport(): ModusTransport | null {
 
   async function tauriInvoke<T>(command: string, args: unknown[]): Promise<T> {
     const { invoke } = await import("@tauri-apps/api/core");
-    const payload = args.length === 0 ? undefined : { input: args.length === 1 ? args[0] : args };
+    const encodedArgs = args.map((arg) => encodeBinaryPayload(arg));
+    const payload =
+      encodedArgs.length === 0
+        ? undefined
+        : { input: encodedArgs.length === 1 ? encodedArgs[0] : encodedArgs };
     return (await invoke(command, payload)) as T;
   }
 

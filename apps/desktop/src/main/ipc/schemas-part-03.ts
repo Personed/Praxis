@@ -8,7 +8,6 @@ import {
   nonEmptyString,
   optionalHeadersSchema,
   optionalNonEmptyString,
-  pngBytesSchema,
   providerCompatibilitySchema,
   stringRecordSchema,
   thinkingLevelSchema,
@@ -191,13 +190,4 @@ export const updateModelConfigSchema = z.object({
   thinkingVariant: optionalNonEmptyString,
   contextWindow: z.number().int().min(1_000).max(10_000_000).optional(),
   maxTokens: z.number().int().min(1).max(1_000_000).optional(),
-});
-
-export const clipboardWriteImageSchema = z.object({
-  png: pngBytesSchema,
-});
-
-export const dialogSaveImageSchema = z.object({
-  png: pngBytesSchema,
-  defaultName: z.string().trim().min(1).max(200).optional(),
 });
