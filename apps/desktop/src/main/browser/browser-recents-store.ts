@@ -1,30 +1,7 @@
 import { randomUUID } from "node:crypto";
-import type { BrowserRecentInfo } from "../../shared/contracts";
 import { getDatabase } from "../db/database";
 
 const MAX_RECENTS_PER_WORKSPACE = 100;
-
-type BrowserRecentRow = {
-  id: string;
-  workspace_id: string;
-  url: string;
-  title: string;
-  favicon: string | null;
-  last_opened_at: string;
-  created_at: string;
-};
-
-function toRecent(row: BrowserRecentRow): BrowserRecentInfo {
-  return {
-    id: row.id,
-    workspaceId: row.workspace_id,
-    url: row.url,
-    title: row.title,
-    lastOpenedAt: row.last_opened_at,
-    createdAt: row.created_at,
-    ...(row.favicon !== null ? { favicon: row.favicon } : {}),
-  };
-}
 
 export function browserRecentKey(url: string): string | undefined {
   let parsed: URL;
@@ -45,20 +22,6 @@ function fallbackTitle(url: string): string {
   } catch {
     return url;
   }
-}
-
-export function listBrowserRecents(workspaceId: string): BrowserRecentInfo[] {
-  const rows = getDatabase()
-    .prepare(
-      `select id, workspace_id, url, title, favicon, last_opened_at, created_at
-       from browser_recents
-       where workspace_id = ?
-       order by last_opened_at desc, rowid desc
-       limit ?`,
-    )
-    .all(workspaceId, MAX_RECENTS_PER_WORKSPACE) as BrowserRecentRow[];
-
-  return rows.map(toRecent);
 }
 
 export function upsertBrowserRecent(input: {
@@ -103,8 +66,4 @@ export function upsertBrowserRecent(input: {
          limit ?
        )`,
   ).run(input.workspaceId, input.workspaceId, MAX_RECENTS_PER_WORKSPACE);
-}
-
-export function deleteBrowserRecent(id: string): void {
-  getDatabase().prepare("delete from browser_recents where id = ?").run(id);
 }

@@ -156,6 +156,8 @@ export function createWsTransport(): ModusTransport | null {
     "permission:get-ask-missing-target": "modus_permission_get_ask_missing_target",
     "permission:set-ask-missing-target": "modus_permission_set_ask_missing_target",
     "permission:list": "modus_permission_list_decisions",
+    "browser:list-recents": "modus_browser_recents_list",
+    "browser:delete-recent": "modus_browser_recents_delete",
     "workspace:list": "modus_workspace_list",
     "workspace:ensure-chats": "modus_workspace_ensure_chats",
     "workspace:pin": "modus_workspace_pin",

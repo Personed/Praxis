@@ -4,7 +4,6 @@ import {
   agentPromptSchema,
   agentSetBranchSchema,
   agentStartPlanBuildSchema,
-  browserRecentSchema,
   limitsCodexEnabledSchema,
   mcpUpsertSchema,
   parseIpcInput,
@@ -362,15 +361,6 @@ describe("IPC schemas", () => {
     expect(parsed.model).toBe("openai/gpt-5.5");
     expect(parsed.thinkingLevel).toBe("xhigh");
     expect(parsed.thinkingVariant).toBe("max");
-  });
-
-  it("validates browser recent deletion payloads", () => {
-    expect(parseIpcInput(browserRecentSchema, { id: "recent-1" }, "browser:delete-recent")).toEqual(
-      { id: "recent-1" },
-    );
-    expect(() => parseIpcInput(browserRecentSchema, { id: "" }, "browser:delete-recent")).toThrow(
-      "Invalid IPC payload",
-    );
   });
 
   it("accepts only the explicit Codex limits boolean and rejects extra inputs", () => {

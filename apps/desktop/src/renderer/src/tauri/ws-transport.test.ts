@@ -204,6 +204,17 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_workspace_reveal", { input: { id: "w" } });
   });
 
+  it("routes browser recents channels to Tauri commands", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue(null);
+    await createWsTransport()?.invoke("browser:list-recents", { workspaceId: "w" });
+    expect(invoke).toHaveBeenCalledWith("modus_browser_recents_list", {
+      input: { workspaceId: "w" },
+    });
+    await createWsTransport()?.invoke("browser:delete-recent", { id: "r" });
+    expect(invoke).toHaveBeenCalledWith("modus_browser_recents_delete", { input: { id: "r" } });
+  });
+
   it("routes permission settings channels to Tauri commands", async () => {
     window.__MODUS_RPC__ = { port: 1, token: "token" };
     vi.mocked(invoke).mockResolvedValue(null);

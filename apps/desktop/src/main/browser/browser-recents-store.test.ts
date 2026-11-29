@@ -12,8 +12,40 @@ vi.mock("electron", () => ({
 }));
 
 const { getDatabase } = await import("../db/database");
-const { browserRecentKey, listBrowserRecents, upsertBrowserRecent, deleteBrowserRecent } =
-  await import("./browser-recents-store");
+const { browserRecentKey, upsertBrowserRecent } = await import("./browser-recents-store");
+
+function listBrowserRecents(workspaceId: string) {
+  const rows = getDatabase()
+    .prepare(
+      `select id, workspace_id, url, title, favicon, last_opened_at, created_at
+       from browser_recents
+       where workspace_id = ?
+       order by last_opened_at desc, rowid desc
+       limit 100`,
+    )
+    .all(workspaceId) as Array<{
+    id: string;
+    workspace_id: string;
+    url: string;
+    title: string;
+    favicon: string | null;
+    last_opened_at: string;
+    created_at: string;
+  }>;
+  return rows.map((row) => ({
+    id: row.id,
+    workspaceId: row.workspace_id,
+    url: row.url,
+    title: row.title,
+    lastOpenedAt: row.last_opened_at,
+    createdAt: row.created_at,
+    ...(row.favicon !== null ? { favicon: row.favicon } : {}),
+  }));
+}
+
+function deleteBrowserRecent(id: string): void {
+  getDatabase().prepare("delete from browser_recents where id = ?").run(id);
+}
 
 function insertWorkspace(workspaceId: string): void {
   const now = new Date().toISOString();

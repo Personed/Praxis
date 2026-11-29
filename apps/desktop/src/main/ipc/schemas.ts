@@ -427,10 +427,6 @@ export const browserFindStopSchema = z.object({
   action: z.enum(["clearSelection", "keepSelection", "activateSelection"]).optional(),
 });
 
-export const browserRecentSchema = z.object({
-  id: nonEmptyString,
-});
-
 export const browserInputSchema = z.object({
   tabId: nonEmptyString,
   event: z.discriminatedUnion("kind", [

@@ -1,4 +1,5 @@
 pub mod appearance;
+pub mod browser_recents;
 pub mod ui_language;
 pub mod updater;
 pub mod shell_info;

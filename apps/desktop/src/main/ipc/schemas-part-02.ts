@@ -51,10 +51,6 @@ export const browserFindStopSchema = z.object({
   action: z.enum(["clearSelection", "keepSelection", "activateSelection"]).optional(),
 });
 
-export const browserRecentSchema = z.object({
-  id: nonEmptyString,
-});
-
 export const browserDesignModeSchema = z.object({
   tabId: nonEmptyString,
   enabled: z.boolean(),

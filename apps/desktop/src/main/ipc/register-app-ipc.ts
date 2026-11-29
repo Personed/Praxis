@@ -91,7 +91,6 @@ import {
 import type { AppearanceController } from "../appearance/appearance-controller";
 import { registerAutomationIpcHandlers } from "../automations/automation-ipc";
 import { getAutomationService } from "../automations/automation-service-instance";
-import { deleteBrowserRecent, listBrowserRecents } from "../browser/browser-recents-store";
 import {
   closeBrowserTab,
   createBrowserTab,
@@ -200,7 +199,6 @@ import {
   browserFindStopSchema,
   browserInputSchema,
   browserNavigateSchema,
-  browserRecentSchema,
   browserTabSchema,
   browserWorkspaceSchema,
   checkpointRestoreSchema,
@@ -856,18 +854,6 @@ export function registerAppIpc({
     assertTrustedSender(event);
     const parsed = parseIpcInput(browserFindStopSchema, input, IPC_CHANNELS.browserFindStop);
     stopFindInBrowserPage(parsed.tabId, parsed.action ?? "clearSelection");
-  });
-
-  ipcMain.handle(IPC_CHANNELS.browserListRecents, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(browserWorkspaceSchema, input, IPC_CHANNELS.browserListRecents);
-    return listBrowserRecents(parsed.workspaceId);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.browserDeleteRecent, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(browserRecentSchema, input, IPC_CHANNELS.browserDeleteRecent);
-    deleteBrowserRecent(parsed.id);
   });
 
   ipcMain.handle(IPC_CHANNELS.diffReview, async (event, input) => {
