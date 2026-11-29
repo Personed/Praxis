@@ -66,6 +66,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/agent/permissionRequests.ts` and `features/agent/questionRequests.ts`: newest-pending permission/question derivation from event streams, including resolution finality, repeated-id reinsertion and run lifecycle clearing. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/request-tracking.cases.json` alongside the TypeScript renderer.
 
+- `features/agent/subagentUi.ts`: subagent live/working status rules, deterministic color derivation, and lower-row activity phrasing including MCP namespace stripping. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/subagent-ui.cases.json` alongside the TypeScript renderer.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
