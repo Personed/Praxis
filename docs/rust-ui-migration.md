@@ -88,6 +88,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 - `lib/subagentPrompt.ts`: removal of the internal `<subagent_definition>` wrapper and extraction of the visible `<task>` copy, including unclosed-wrapper and malformed-closing-tag behavior. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/subagent-prompt.cases.json` alongside the TypeScript renderer.
 - `shared/agent-avatar-seeds.ts`: avatar eye-set hashing, deterministic copy-seed selection with injected randomness, face lookup, seed normalization/validation, and truthy seed fallback. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agents/agent-avatar-seeds.cases.json` alongside the TypeScript renderer.
 
+- `features/agent/agentEventHub.ts`: session activity reduction from run/permission/question events, durable snapshot restoration, activity relevance filtering, and snapshot merging. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/session-activity.cases.json` alongside the TypeScript renderer.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

@@ -1,0 +1,287 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "run started resets activity",
+      "operation": "reduce",
+      "input": {
+        "current": null,
+        "event": { "type": "run.started", "eventCursor": 10 },
+        "watched": false
+      },
+      "expected": {
+        "running": true,
+        "needsInput": false,
+        "unread": false,
+        "failed": false,
+        "pendingInputRequestIds": [],
+        "resolvedInputRequestIds": [],
+        "eventCursor": 10
+      }
+    },
+    {
+      "name": "permission request marks input and unread when unwatched",
+      "operation": "reduce",
+      "input": {
+        "current": {
+          "running": true,
+          "needsInput": false,
+          "unread": false,
+          "failed": false,
+          "pendingInputRequestIds": [],
+          "resolvedInputRequestIds": [],
+          "eventCursor": 10
+        },
+        "event": {
+          "type": "permission.requested",
+          "request": { "id": "p1", "tool": "bash" },
+          "eventCursor": 11
+        },
+        "watched": false
+      },
+      "expected": {
+        "running": true,
+        "needsInput": true,
+        "unread": true,
+        "failed": false,
+        "pendingInputRequestIds": ["permission:p1"],
+        "resolvedInputRequestIds": [],
+        "eventCursor": 11
+      }
+    },
+    {
+      "name": "watched permission request preserves unread",
+      "operation": "reduce",
+      "input": {
+        "current": { "running": true, "needsInput": false, "unread": false, "failed": false },
+        "event": { "type": "permission.requested", "request": { "id": "p1" }, "eventCursor": 2 },
+        "watched": true
+      },
+      "expected": {
+        "running": true,
+        "needsInput": true,
+        "unread": false,
+        "failed": false,
+        "pendingInputRequestIds": ["permission:p1"],
+        "eventCursor": 2
+      }
+    },
+    {
+      "name": "resolution removes pending and remembers resolved id",
+      "operation": "reduce",
+      "input": {
+        "current": {
+          "running": true,
+          "needsInput": true,
+          "unread": true,
+          "failed": false,
+          "pendingInputRequestIds": ["permission:p1"],
+          "resolvedInputRequestIds": [],
+          "eventCursor": 11
+        },
+        "event": { "type": "permission.resolved", "requestId": "p1", "eventCursor": 12 },
+        "watched": true
+      },
+      "expected": {
+        "running": true,
+        "needsInput": false,
+        "unread": true,
+        "failed": false,
+        "pendingInputRequestIds": [],
+        "resolvedInputRequestIds": ["permission:p1"],
+        "eventCursor": 12
+      }
+    },
+    {
+      "name": "resolved replay suppresses stale question request",
+      "operation": "reduce",
+      "input": {
+        "current": {
+          "running": false,
+          "needsInput": false,
+          "unread": false,
+          "failed": false,
+          "pendingInputRequestIds": [],
+          "resolvedInputRequestIds": ["question:q1"]
+        },
+        "event": { "type": "question.requested", "request": { "id": "q1" }, "eventCursor": 13 },
+        "watched": false
+      },
+      "expected": {
+        "running": false,
+        "needsInput": false,
+        "unread": false,
+        "failed": false,
+        "pendingInputRequestIds": [],
+        "resolvedInputRequestIds": ["question:q1"],
+        "eventCursor": 13
+      }
+    },
+    {
+      "name": "run completed is unread only when unwatched",
+      "operation": "reduce",
+      "input": {
+        "current": null,
+        "event": { "type": "run.completed", "eventCursor": 20 },
+        "watched": false
+      },
+      "expected": {
+        "running": false,
+        "needsInput": false,
+        "unread": true,
+        "failed": false,
+        "pendingInputRequestIds": [],
+        "resolvedInputRequestIds": [],
+        "eventCursor": 20
+      }
+    },
+    {
+      "name": "run failed watched is failure without unread",
+      "operation": "reduce",
+      "input": {
+        "current": null,
+        "event": { "type": "run.failed", "eventCursor": 21 },
+        "watched": true
+      },
+      "expected": {
+        "running": false,
+        "needsInput": false,
+        "unread": false,
+        "failed": true,
+        "pendingInputRequestIds": [],
+        "resolvedInputRequestIds": [],
+        "eventCursor": 21
+      }
+    },
+    {
+      "name": "stale cursor leaves current object unchanged",
+      "operation": "reduce",
+      "input": {
+        "current": {
+          "running": true,
+          "needsInput": true,
+          "unread": true,
+          "failed": false,
+          "pendingInputRequestIds": ["permission:p1"],
+          "eventCursor": 30
+        },
+        "event": { "type": "run.completed", "eventCursor": 29 },
+        "watched": false
+      },
+      "expected": {
+        "running": true,
+        "needsInput": true,
+        "unread": true,
+        "failed": false,
+        "pendingInputRequestIds": ["permission:p1"],
+        "eventCursor": 30
+      }
+    },
+    {
+      "name": "run blocked clears input but preserves unread and failure",
+      "operation": "reduce",
+      "input": {
+        "current": {
+          "running": true,
+          "needsInput": true,
+          "unread": true,
+          "failed": true,
+          "pendingInputRequestIds": ["question:q1"],
+          "resolvedInputRequestIds": ["question:q0"]
+        },
+        "event": { "type": "run.blocked", "eventCursor": 31 },
+        "watched": true
+      },
+      "expected": {
+        "running": false,
+        "needsInput": false,
+        "unread": true,
+        "failed": true,
+        "pendingInputRequestIds": [],
+        "resolvedInputRequestIds": [],
+        "eventCursor": 31
+      }
+    },
+    {
+      "name": "snapshot derives activity from durable state",
+      "operation": "snapshot",
+      "input": {
+        "current": null,
+        "snapshot": { "eventCursor": 40, "pendingInputRequestIds": ["permission:p2"] },
+        "sessionStatus": "running"
+      },
+      "expected": {
+        "running": true,
+        "needsInput": true,
+        "unread": false,
+        "failed": false,
+        "pendingInputRequestIds": ["permission:p2"],
+        "resolvedInputRequestIds": [],
+        "eventCursor": 40
+      }
+    },
+    {
+      "name": "newer live activity wins over snapshot",
+      "operation": "snapshot",
+      "input": {
+        "current": {
+          "running": false,
+          "needsInput": false,
+          "unread": true,
+          "failed": false,
+          "eventCursor": 41
+        },
+        "snapshot": { "eventCursor": 40, "pendingInputRequestIds": ["permission:p2"] },
+        "sessionStatus": "running"
+      },
+      "expected": {
+        "running": false,
+        "needsInput": false,
+        "unread": true,
+        "failed": false,
+        "eventCursor": 41
+      }
+    },
+    {
+      "name": "activity relevance filter",
+      "operation": "affects",
+      "input": { "event": { "type": "question.resolved" } },
+      "expected": true
+    },
+    {
+      "name": "token delta does not affect activity",
+      "operation": "affects",
+      "input": { "event": { "type": "message.delta" } },
+      "expected": false
+    },
+    {
+      "name": "merge snapshots updates only snapshotted sessions",
+      "operation": "merge",
+      "input": {
+        "current": {
+          "keep": { "running": false, "needsInput": false, "unread": true, "failed": false }
+        },
+        "sessions": [
+          {
+            "id": "s1",
+            "status": "failed",
+            "activitySnapshot": { "eventCursor": 50, "pendingInputRequestIds": [] }
+          },
+          { "id": "skip", "status": "running" }
+        ]
+      },
+      "expected": {
+        "keep": { "running": false, "needsInput": false, "unread": true, "failed": false },
+        "s1": {
+          "running": false,
+          "needsInput": false,
+          "unread": false,
+          "failed": true,
+          "pendingInputRequestIds": [],
+          "resolvedInputRequestIds": [],
+          "eventCursor": 50
+        }
+      }
+    }
+  ]
+}
