@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "unchanged without latex delimiters",
+      "input": "plain $x$ text",
+      "expected": "plain $x$ text"
+    },
+    {
+      "name": "converts inline delimiters",
+      "input": "Euler \\(e=mc^2\\) done",
+      "expected": "Euler $e=mc^2$ done"
+    },
+    {
+      "name": "converts display delimiters and trims body",
+      "input": "before \\[\n  x+1  \n\\] after",
+      "expected": "before $$\nx+1\n$$ after"
+    },
+    {
+      "name": "leaves backtick fence untouched",
+      "input": "```\n\\(x\\)\n```\nafter \\(y\\)",
+      "expected": "```\n\\(x\\)\n```\nafter $y$"
+    },
+    {
+      "name": "leaves tilde fence untouched",
+      "input": "~~~\n\\[x\\]\n~~~\nafter \\[y\\]",
+      "expected": "~~~\n\\[x\\]\n~~~\nafter $$\ny\n$$"
+    },
+    {
+      "name": "unclosed delimiters stay literal",
+      "input": "before \\(x after",
+      "expected": "before \\(x after"
+    },
+    {
+      "name": "converts multiple inline delimiters",
+      "input": "\\(a\\) and \\(b\\)",
+      "expected": "$a$ and $b$"
+    }
+  ]
+}
