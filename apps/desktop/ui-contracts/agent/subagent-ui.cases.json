@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "starting session is live",
+      "operation": "live",
+      "input": { "status": "starting" },
+      "expected": true
+    },
+    {
+      "name": "blocked session is not live",
+      "operation": "live",
+      "input": { "status": "blocked" },
+      "expected": false
+    },
+    {
+      "name": "running session is working",
+      "operation": "working",
+      "input": { "status": "running" },
+      "expected": true
+    },
+    {
+      "name": "blocked session is working",
+      "operation": "working",
+      "input": { "status": "blocked" },
+      "expected": true
+    },
+    {
+      "name": "completed session is not working",
+      "operation": "working",
+      "input": { "status": "completed" },
+      "expected": false
+    },
+    {
+      "name": "child-a color is deterministic",
+      "operation": "color",
+      "input": { "id": "child-a" },
+      "expected": "#8b5cf6"
+    },
+    {
+      "name": "linear color is deterministic",
+      "operation": "color",
+      "input": { "id": "linear" },
+      "expected": "#c026d3"
+    },
+    {
+      "name": "running without activity is thinking",
+      "operation": "activity",
+      "input": { "status": "running", "activity": null },
+      "expected": "Thinking"
+    },
+    {
+      "name": "running writing activity",
+      "operation": "activity",
+      "input": { "status": "running", "activity": { "kind": "writing" } },
+      "expected": "Writing the response"
+    },
+    {
+      "name": "running read tool activity",
+      "operation": "activity",
+      "input": { "status": "running", "activity": { "kind": "tool", "name": "read" } },
+      "expected": "Reading files"
+    },
+    {
+      "name": "running grep tool activity",
+      "operation": "activity",
+      "input": { "status": "running", "activity": { "kind": "tool", "name": "grep" } },
+      "expected": "Searching the codebase"
+    },
+    {
+      "name": "running bash tool activity",
+      "operation": "activity",
+      "input": { "status": "running", "activity": { "kind": "tool", "name": "bash" } },
+      "expected": "Running commands"
+    },
+    {
+      "name": "mcp tool strips server namespace",
+      "operation": "activity",
+      "input": {
+        "status": "running",
+        "activity": { "kind": "tool", "name": "mcp_linear_create_issue" }
+      },
+      "expected": "Creating issue"
+    },
+    {
+      "name": "custom tool verb is present tense",
+      "operation": "activity",
+      "input": { "status": "running", "activity": { "kind": "tool", "name": "deploy" } },
+      "expected": "Deploying"
+    },
+    {
+      "name": "empty tool words fall back to working",
+      "operation": "activity",
+      "input": { "status": "running", "activity": { "kind": "tool", "name": "___" } },
+      "expected": "Working"
+    },
+    {
+      "name": "blocked label",
+      "operation": "activity",
+      "input": { "status": "blocked", "activity": null },
+      "expected": "Waiting for approval"
+    },
+    {
+      "name": "failed label",
+      "operation": "activity",
+      "input": { "status": "failed", "activity": null },
+      "expected": "Subagent stopped"
+    },
+    {
+      "name": "cancelled label",
+      "operation": "activity",
+      "input": { "status": "cancelled", "activity": null },
+      "expected": "Stopped"
+    },
+    {
+      "name": "completed label",
+      "operation": "activity",
+      "input": { "status": "completed", "activity": null },
+      "expected": "Completed"
+    }
+  ]
+}
