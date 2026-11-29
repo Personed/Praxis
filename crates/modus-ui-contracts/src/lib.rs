@@ -8027,3 +8027,841 @@ pub fn ui_icon_stroke(name: &str) -> f64 {
         _ => 0.0,
     }
 }
+
+pub fn utf8_byte_length_limited(value: &str, maximum: usize) -> Option<usize> {
+    let units: Vec<u16> = value.encode_utf16().collect();
+    if units.len() > maximum {
+        return None;
+    }
+    let mut bytes = 0usize;
+    let mut index = 0usize;
+    while index < units.len() {
+        let code = units[index] as u32;
+        if code < 0x80 {
+            bytes += 1;
+        } else if code < 0x800 {
+            bytes += 2;
+        } else if (0xd800..=0xdbff).contains(&code) && index + 1 < units.len() {
+            let next = units[index + 1] as u32;
+            if (0xdc00..=0xdfff).contains(&next) {
+                bytes += 4;
+                index += 1;
+            } else {
+                bytes += 3;
+            }
+        } else {
+            bytes += 3;
+        }
+        if bytes > maximum {
+            return None;
+        }
+        index += 1;
+    }
+    Some(bytes)
+}
+
+pub fn clean_source_url(raw: &str) -> String {
+    let cleaned =
+        raw.trim_end_matches(|ch| matches!(ch, ')' | ',' | '.' | ';' | '!' | '?' | ']' | '}'));
+    let Ok(url) = url::Url::parse(cleaned) else {
+        return String::new();
+    };
+    if (url.scheme() != "https" && url.scheme() != "http")
+        || matches!(
+            url.host_str().unwrap_or(""),
+            "localhost" | "127.0.0.1" | "0.0.0.0" | "[::1]"
+        )
+    {
+        return String::new();
+    }
+    url.to_string()
+}
+
+pub fn source_urls(value: &str) -> Result<Vec<String>, &'static str> {
+    let pattern = regex::Regex::new(r#"(?i)https?://[^\s<>'"`]+"#).expect("url regex");
+    let mut found = Vec::new();
+    for (index, capture) in pattern.find_iter(value).enumerate() {
+        if index + 1 > 64 {
+            return Err("limit");
+        }
+        let url = clean_source_url(capture.as_str());
+        if !url.is_empty() {
+            found.push(url);
+        }
+    }
+    Ok(found)
+}
+
+pub fn integration_name(tool_name: &str) -> String {
+    let normalized = tool_name.to_lowercase();
+    if normalized.contains("github") {
+        return "GitHub".to_string();
+    }
+    if normalized.contains("composio") {
+        return "Composio".to_string();
+    }
+    for known in [
+        "dropbox", "drive", "gmail", "google", "linear", "notion", "outlook", "slack", "teams",
+    ] {
+        if normalized.contains(known) {
+            let mut chars = known.chars();
+            return chars
+                .next()
+                .map(|first| first.to_uppercase().collect::<String>() + chars.as_str())
+                .unwrap_or_default();
+        }
+    }
+    if normalized.starts_with("mcp__") {
+        let provider = tool_name
+            .split("__")
+            .nth(1)
+            .unwrap_or("")
+            .replace(['-', '_'], " ")
+            .trim()
+            .to_string();
+        if provider.is_empty() {
+            return "MCP".to_string();
+        }
+        let mut output = String::new();
+        let mut previous_word = false;
+        for ch in provider.chars() {
+            if ch.is_alphabetic() {
+                if previous_word {
+                    output.push(ch);
+                } else {
+                    output.extend(ch.to_uppercase());
+                }
+                previous_word = true;
+            } else {
+                output.push(ch);
+                previous_word = ch.is_alphanumeric() || ch == '_';
+            }
+        }
+        return output;
+    }
+    String::new()
+}
+
+pub fn is_external_source_tool(tool_name: &str) -> bool {
+    let normalized = tool_name.to_lowercase();
+    [
+        "web",
+        "search",
+        "browser",
+        "fetch",
+        "http",
+        "github",
+        "composio",
+        "mcp__",
+        "notion",
+        "linear",
+        "slack",
+        "drive",
+        "dropbox",
+        "gmail",
+        "outlook",
+        "teams",
+        "documentation",
+        "docs",
+    ]
+    .iter()
+    .any(|part| normalized.contains(part))
+}
+
+pub fn is_file_read_tool(tool_name: &str) -> bool {
+    regex::Regex::new(
+        r"(?i)(?:^|[._:/-])(read|open|load|cat|grep|glob|list|view|search)(?:$|[._:/-])",
+    )
+    .expect("file read tool regex")
+    .is_match(tool_name)
+}
+
+pub fn source_kind_for_url(href: &str) -> &'static str {
+    let hostname = url::Url::parse(href)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_lowercase))
+        .unwrap_or_default();
+    if hostname == "github.com" || hostname.ends_with(".github.com") {
+        return "github";
+    }
+    if hostname.starts_with("docs.")
+        || hostname.starts_with("developer.")
+        || hostname.starts_with("developers.")
+        || hostname == "react.dev"
+        || hostname == "nodejs.org"
+        || hostname == "docs.rs"
+        || hostname.contains("readthedocs")
+        || hostname.contains("documentation")
+    {
+        return "documentation";
+    }
+    "url"
+}
+
+pub fn source_basename(path: &str) -> String {
+    let normalized = path.replace('\\', "/");
+    let normalized = normalized.strip_suffix('/').unwrap_or(&normalized);
+    let base = normalized.rsplit('/').next().unwrap_or(normalized);
+    if base.is_empty() {
+        normalized.to_string()
+    } else {
+        base.to_string()
+    }
+}
+
+pub fn run_source_key(source: &serde_json::Value) -> String {
+    let kind = source
+        .get("kind")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    if let Some(href) = source
+        .get("href")
+        .and_then(serde_json::Value::as_str)
+        .filter(|v| !v.is_empty())
+    {
+        return format!("{kind}:{href}");
+    }
+    if let Some(path) = source
+        .get("path")
+        .and_then(serde_json::Value::as_str)
+        .filter(|v| !v.is_empty())
+    {
+        return format!("file:{path}");
+    }
+    format!(
+        "{kind}:{}:{}",
+        source
+            .get("label")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or(""),
+        source
+            .get("detail")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+    )
+}
+
+const MAX_ACTIVE_TOOL_CALLS: usize = 256;
+const MAX_ARGUMENT_SCAN_BYTES_PER_CALL: usize = 256 * 1024;
+const MAX_ARGUMENT_SCAN_NODES_PER_CALL: usize = 16_384;
+const MAX_ARGUMENT_SCAN_DEPTH: usize = 64;
+const MAX_TOTAL_SOURCE_SCAN_BYTES: usize = 8 * 1024 * 1024;
+const MAX_ACTIVE_ARGUMENT_REFERENCE_BYTES: usize = 256 * 1024;
+const MAX_ACTIVE_CALL_METADATA_BYTES: usize = 256 * 1024;
+const MAX_TOOL_IDENTITY_BYTES: usize = 4096;
+const MAX_ACTIVE_TOOL_OUTPUT_BYTES: usize = 1024 * 1024;
+const MAX_RETAINED_SOURCE_BYTES: usize = 256 * 1024;
+const MAX_ARGUMENT_REFERENCES_PER_CALL: usize = 64;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunSourceError {
+    Limit,
+    Attribution,
+}
+
+impl RunSourceError {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Limit => "limit",
+            Self::Attribution => "attribution",
+        }
+    }
+}
+
+fn utf8_len_within(value: &str, maximum: i64) -> Option<usize> {
+    if maximum < 0 {
+        return None;
+    }
+    utf8_byte_length_limited(value, maximum as usize)
+}
+
+struct ArgumentScan {
+    paths: Vec<String>,
+    urls: Vec<String>,
+    scanned_bytes: usize,
+    reference_bytes: usize,
+    visited_nodes: usize,
+}
+
+impl ArgumentScan {
+    fn add_scan_bytes(&mut self, bytes: usize) -> Result<(), RunSourceError> {
+        self.scanned_bytes += bytes;
+        if self.scanned_bytes > MAX_ARGUMENT_SCAN_BYTES_PER_CALL {
+            return Err(RunSourceError::Limit);
+        }
+        Ok(())
+    }
+
+    fn add_reference(&mut self, value: String, urls: bool) -> Result<(), RunSourceError> {
+        let bytes = utf8_byte_length_limited(&value, MAX_ACTIVE_ARGUMENT_REFERENCE_BYTES)
+            .ok_or(RunSourceError::Limit)?;
+        let target_len = if urls {
+            self.urls.len()
+        } else {
+            self.paths.len()
+        };
+        if target_len >= MAX_ARGUMENT_REFERENCES_PER_CALL {
+            return Err(RunSourceError::Limit);
+        }
+        self.reference_bytes += bytes;
+        if self.reference_bytes > MAX_ACTIVE_ARGUMENT_REFERENCE_BYTES {
+            return Err(RunSourceError::Limit);
+        }
+        if urls {
+            self.urls.push(value);
+        } else {
+            self.paths.push(value);
+        }
+        Ok(())
+    }
+}
+
+fn scan_argument_value(
+    value: &serde_json::Value,
+    key: &str,
+    depth: usize,
+    track_paths: bool,
+    track_urls: bool,
+    scan: &mut ArgumentScan,
+) -> Result<(), RunSourceError> {
+    scan.visited_nodes += 1;
+    if scan.visited_nodes > MAX_ARGUMENT_SCAN_NODES_PER_CALL || depth > MAX_ARGUMENT_SCAN_DEPTH {
+        return Err(RunSourceError::Limit);
+    }
+    scan.add_scan_bytes(8)?;
+
+    match value {
+        serde_json::Value::String(text) => {
+            let remaining = MAX_ARGUMENT_SCAN_BYTES_PER_CALL as i64 - scan.scanned_bytes as i64;
+            let bytes = utf8_len_within(text, remaining).ok_or(RunSourceError::Limit)?;
+            scan.add_scan_bytes(bytes)?;
+            if track_paths
+                && regex::Regex::new(r"(?i)^(?:path|file|filepath|file_path|absolute_path|target)$")
+                    .expect("path key regex")
+                    .is_match(key)
+            {
+                let path = text.trim();
+                if !path.is_empty()
+                    && !regex::Regex::new(r"(?i)^(?:https?:|file:)")
+                        .expect("path scheme regex")
+                        .is_match(path)
+                {
+                    scan.add_reference(path.to_string(), false)?;
+                }
+            }
+            if track_urls {
+                for url in source_urls(text).map_err(|_| RunSourceError::Limit)? {
+                    scan.add_reference(url, true)?;
+                }
+            }
+        }
+        serde_json::Value::Null | serde_json::Value::Bool(_) | serde_json::Value::Number(_) => {
+            scan.add_scan_bytes(8)?;
+        }
+        serde_json::Value::Array(items) => {
+            if items.len() > MAX_ARGUMENT_SCAN_NODES_PER_CALL - scan.visited_nodes {
+                return Err(RunSourceError::Limit);
+            }
+            for item in items {
+                scan_argument_value(item, key, depth + 1, track_paths, track_urls, scan)?;
+            }
+        }
+        serde_json::Value::Object(map) => {
+            for (child_key, child) in map {
+                let remaining = MAX_ARGUMENT_SCAN_BYTES_PER_CALL as i64 - scan.scanned_bytes as i64;
+                let key_bytes =
+                    utf8_len_within(child_key, remaining).ok_or(RunSourceError::Limit)?;
+                scan.add_scan_bytes(key_bytes)?;
+                scan_argument_value(child, child_key, depth + 1, track_paths, track_urls, scan)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn collect_argument_references(
+    args: &serde_json::Value,
+    track_paths: bool,
+    track_urls: bool,
+) -> Result<serde_json::Value, RunSourceError> {
+    let mut scan = ArgumentScan {
+        paths: Vec::new(),
+        urls: Vec::new(),
+        scanned_bytes: 0,
+        reference_bytes: 0,
+        visited_nodes: 0,
+    };
+    scan_argument_value(args, "", 0, track_paths, track_urls, &mut scan)?;
+    Ok(serde_json::json!({
+        "paths": scan.paths,
+        "urls": scan.urls,
+        "scannedBytes": scan.scanned_bytes,
+        "referenceBytes": scan.reference_bytes,
+    }))
+}
+
+#[derive(Clone)]
+struct SourceToolCall {
+    run_id: Option<String>,
+    tool_name: String,
+    paths: Vec<String>,
+    urls: Vec<String>,
+    output: String,
+    tracks_output: bool,
+    completed_successfully: bool,
+    retained_metadata_bytes: usize,
+    retained_reference_bytes: usize,
+    retained_output_bytes: usize,
+}
+
+pub struct RunSourceCollector {
+    target_run_id: String,
+    calls: std::collections::HashMap<String, SourceToolCall>,
+    active_call_run_ids: std::collections::HashMap<String, Option<String>>,
+    sources: Vec<(String, serde_json::Value)>,
+    source_keys: std::collections::HashSet<String>,
+    active_run_id: Option<String>,
+    failure: Option<RunSourceError>,
+    scanned_bytes: usize,
+    active_metadata_bytes: usize,
+    active_reference_bytes: usize,
+    active_output_bytes: usize,
+    retained_source_bytes: usize,
+}
+
+impl RunSourceCollector {
+    pub fn new(target_run_id: &str) -> Result<Self, RunSourceError> {
+        if utf8_byte_length_limited(target_run_id, MAX_TOOL_IDENTITY_BYTES).is_none() {
+            return Err(RunSourceError::Limit);
+        }
+        Ok(Self {
+            target_run_id: target_run_id.to_string(),
+            calls: std::collections::HashMap::new(),
+            active_call_run_ids: std::collections::HashMap::new(),
+            sources: Vec::new(),
+            source_keys: std::collections::HashSet::new(),
+            active_run_id: None,
+            failure: None,
+            scanned_bytes: 0,
+            active_metadata_bytes: 0,
+            active_reference_bytes: 0,
+            active_output_bytes: 0,
+            retained_source_bytes: 0,
+        })
+    }
+
+    fn assert_run_scan_budget(&mut self, bytes: usize) -> Result<(), RunSourceError> {
+        self.scanned_bytes += bytes;
+        if self.scanned_bytes > MAX_TOTAL_SOURCE_SCAN_BYTES {
+            return Err(RunSourceError::Limit);
+        }
+        Ok(())
+    }
+
+    fn release_call(&mut self, tool_call_id: &str) {
+        if let Some(call) = self.calls.remove(tool_call_id) {
+            self.active_metadata_bytes = self
+                .active_metadata_bytes
+                .saturating_sub(call.retained_metadata_bytes);
+            self.active_reference_bytes = self
+                .active_reference_bytes
+                .saturating_sub(call.retained_reference_bytes);
+            self.active_output_bytes = self
+                .active_output_bytes
+                .saturating_sub(call.retained_output_bytes);
+        }
+        self.active_call_run_ids.remove(tool_call_id);
+    }
+
+    fn add_source(&mut self, source: serde_json::Value) -> Result<(), RunSourceError> {
+        let mut source_bytes = 0usize;
+        for key in ["kind", "label", "href", "path", "detail"] {
+            let value = source
+                .get(key)
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            let remaining = MAX_RETAINED_SOURCE_BYTES as i64 - source_bytes as i64;
+            let bytes = utf8_len_within(value, remaining).ok_or(RunSourceError::Limit)?;
+            source_bytes += bytes;
+        }
+        let key = run_source_key(&source);
+        if self.source_keys.contains(&key) || self.sources.len() >= 24 {
+            return Ok(());
+        }
+        let remaining = MAX_RETAINED_SOURCE_BYTES as i64 - source_bytes as i64;
+        let key_bytes = utf8_len_within(&key, remaining).ok_or(RunSourceError::Limit)?;
+        let retained_bytes = source_bytes + key_bytes + 32;
+        if self.retained_source_bytes + retained_bytes > MAX_RETAINED_SOURCE_BYTES {
+            return Err(RunSourceError::Limit);
+        }
+        let mut stored = source;
+        if let Some(object) = stored.as_object_mut() {
+            object.insert("id".to_string(), serde_json::Value::String(key.clone()));
+        }
+        self.source_keys.insert(key.clone());
+        self.sources.push((key, stored));
+        self.retained_source_bytes += retained_bytes;
+        Ok(())
+    }
+
+    fn add_completed_call_sources(&mut self, call: &SourceToolCall) -> Result<(), RunSourceError> {
+        if call.run_id.as_deref() != Some(self.target_run_id.as_str())
+            || !call.completed_successfully
+        {
+            return Ok(());
+        }
+        let integration = integration_name(&call.tool_name);
+        if !integration.is_empty() {
+            let action = regex::Regex::new(r"(?i)^mcp__[^_]+__")
+                .expect("mcp action prefix regex")
+                .replace(&call.tool_name, "")
+                .to_string();
+            let action = regex::Regex::new(r"(?i)^(?:composio[_:.-]?)")
+                .expect("composio action prefix regex")
+                .replace(&action, "")
+                .to_string();
+            let action = regex::Regex::new(r"[._-]+")
+                .expect("action separator regex")
+                .replace_all(&action, " ")
+                .trim()
+                .to_string();
+            let mut source = serde_json::json!({
+                "id": "",
+                "kind": if integration == "GitHub" { "github" } else { "connection" },
+                "label": integration,
+            });
+            if !action.is_empty() {
+                source["detail"] = serde_json::Value::String(action);
+            }
+            self.add_source(source)?;
+        }
+
+        if is_file_read_tool(&call.tool_name) {
+            for path in &call.paths {
+                self.add_source(serde_json::json!({
+                    "id": "",
+                    "kind": "file",
+                    "label": source_basename(path),
+                    "path": path,
+                }))?;
+            }
+        }
+
+        if is_external_source_tool(&call.tool_name) {
+            let mut urls = source_urls(&call.output).map_err(|_| RunSourceError::Limit)?;
+            urls.extend(call.urls.iter().cloned());
+            for href in urls {
+                let hostname = url::Url::parse(&href)
+                    .ok()
+                    .and_then(|parsed| parsed.host_str().map(str::to_lowercase))
+                    .unwrap_or_default();
+                self.add_source(serde_json::json!({
+                    "id": "",
+                    "kind": source_kind_for_url(&href),
+                    "label": hostname,
+                    "href": href,
+                }))?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn append(&mut self, items: &[serde_json::Value]) -> Result<(), RunSourceError> {
+        if let Some(error) = self.failure {
+            return Err(error);
+        }
+        let result = self.append_inner(items);
+        if let Err(error) = result {
+            self.failure = Some(error);
+        }
+        result
+    }
+
+    fn append_inner(&mut self, items: &[serde_json::Value]) -> Result<(), RunSourceError> {
+        for item in items {
+            let event = item.get("event").unwrap_or(item);
+            let event_type = event
+                .get("type")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            match event_type {
+                "run.started" => {
+                    let run_id = event
+                        .get("runId")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("");
+                    if utf8_byte_length_limited(run_id, MAX_TOOL_IDENTITY_BYTES).is_none() {
+                        return Err(RunSourceError::Limit);
+                    }
+                    self.active_run_id = Some(run_id.to_string());
+                }
+                "run.completed" | "run.failed" | "run.blocked" | "run.cancelled" => {
+                    let run_id = event
+                        .get("runId")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("");
+                    if self.active_run_id.as_deref() == Some(run_id) {
+                        self.active_run_id = None;
+                    }
+                    let release: Vec<String> = self
+                        .active_call_run_ids
+                        .iter()
+                        .filter(|(_, active)| active.as_deref() == Some(run_id))
+                        .map(|(id, _)| id.clone())
+                        .collect();
+                    for tool_call_id in release {
+                        self.release_call(&tool_call_id);
+                    }
+                }
+                "tool.started" => {
+                    let tool_call_id = event
+                        .get("toolCallId")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("");
+                    let explicit_run_id = event.get("runId").and_then(serde_json::Value::as_str);
+                    let run_id = explicit_run_id
+                        .map(ToOwned::to_owned)
+                        .or_else(|| self.active_run_id.clone());
+                    let tool_call_id_bytes =
+                        utf8_byte_length_limited(tool_call_id, MAX_TOOL_IDENTITY_BYTES)
+                            .ok_or(RunSourceError::Limit)?;
+                    let run_id_bytes = run_id
+                        .as_deref()
+                        .map(|value| {
+                            utf8_byte_length_limited(value, MAX_TOOL_IDENTITY_BYTES)
+                                .ok_or(RunSourceError::Limit)
+                        })
+                        .transpose()?
+                        .unwrap_or(0);
+                    if self.active_call_run_ids.contains_key(tool_call_id) {
+                        return Err(RunSourceError::Attribution);
+                    }
+                    if self.active_call_run_ids.len() >= MAX_ACTIVE_TOOL_CALLS {
+                        return Err(RunSourceError::Limit);
+                    }
+                    self.active_call_run_ids
+                        .insert(tool_call_id.to_string(), run_id.clone());
+                    if run_id.as_deref() != Some(self.target_run_id.as_str()) {
+                        continue;
+                    }
+
+                    let tool_name = event
+                        .get("toolName")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("");
+                    let tool_name_bytes =
+                        utf8_byte_length_limited(tool_name, MAX_TOOL_IDENTITY_BYTES)
+                            .ok_or(RunSourceError::Limit)?;
+                    let retained_metadata_bytes =
+                        tool_call_id_bytes + tool_name_bytes + run_id_bytes;
+                    if self.active_metadata_bytes + retained_metadata_bytes
+                        > MAX_ACTIVE_CALL_METADATA_BYTES
+                    {
+                        return Err(RunSourceError::Limit);
+                    }
+
+                    let tracks_paths = is_file_read_tool(tool_name);
+                    let tracks_urls = is_external_source_tool(tool_name);
+                    let references = if (tracks_paths || tracks_urls) && event.get("args").is_some()
+                    {
+                        collect_argument_references(
+                            event.get("args").expect("checked"),
+                            tracks_paths,
+                            tracks_urls,
+                        )?
+                    } else {
+                        serde_json::json!({"paths": [], "urls": [], "scannedBytes": 0, "referenceBytes": 0})
+                    };
+                    let scanned = references["scannedBytes"].as_u64().unwrap_or(0) as usize;
+                    let reference_bytes =
+                        references["referenceBytes"].as_u64().unwrap_or(0) as usize;
+                    self.assert_run_scan_budget(scanned)?;
+                    if self.active_reference_bytes + reference_bytes
+                        > MAX_ACTIVE_ARGUMENT_REFERENCE_BYTES
+                    {
+                        return Err(RunSourceError::Limit);
+                    }
+                    self.active_metadata_bytes += retained_metadata_bytes;
+                    self.active_reference_bytes += reference_bytes;
+                    self.calls.insert(
+                        tool_call_id.to_string(),
+                        SourceToolCall {
+                            run_id,
+                            tool_name: tool_name.to_string(),
+                            paths: references["paths"]
+                                .as_array()
+                                .cloned()
+                                .unwrap_or_default()
+                                .into_iter()
+                                .filter_map(|v| v.as_str().map(str::to_string))
+                                .collect(),
+                            urls: references["urls"]
+                                .as_array()
+                                .cloned()
+                                .unwrap_or_default()
+                                .into_iter()
+                                .filter_map(|v| v.as_str().map(str::to_string))
+                                .collect(),
+                            output: String::new(),
+                            tracks_output: tracks_urls,
+                            completed_successfully: false,
+                            retained_metadata_bytes,
+                            retained_reference_bytes: reference_bytes,
+                            retained_output_bytes: 0,
+                        },
+                    );
+                }
+                "tool.output" => {
+                    let tool_call_id = event
+                        .get("toolCallId")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("");
+                    if utf8_byte_length_limited(tool_call_id, MAX_TOOL_IDENTITY_BYTES).is_none() {
+                        return Err(RunSourceError::Limit);
+                    }
+                    if !matches!(
+                        self.active_call_run_ids.get(tool_call_id),
+                        Some(Some(run_id)) if run_id == &self.target_run_id
+                    ) {
+                        continue;
+                    }
+                    if !self
+                        .calls
+                        .get(tool_call_id)
+                        .map(|call| call.tracks_output)
+                        .unwrap_or(false)
+                    {
+                        continue;
+                    }
+                    let output = event
+                        .get("output")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("");
+                    let remaining =
+                        MAX_ACTIVE_TOOL_OUTPUT_BYTES as i64 - self.active_output_bytes as i64;
+                    let bytes = utf8_len_within(output, remaining).ok_or(RunSourceError::Limit)?;
+                    self.assert_run_scan_budget(bytes)?;
+                    self.active_output_bytes += bytes;
+                    let call = self.calls.get_mut(tool_call_id).expect("active call");
+                    call.retained_output_bytes += bytes;
+                    call.output.push_str(output);
+                }
+                "tool.ended" => {
+                    let tool_call_id = event
+                        .get("toolCallId")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("");
+                    if utf8_byte_length_limited(tool_call_id, MAX_TOOL_IDENTITY_BYTES).is_none() {
+                        return Err(RunSourceError::Limit);
+                    }
+                    let Some(started_run_id) = self.active_call_run_ids.get(tool_call_id).cloned()
+                    else {
+                        continue;
+                    };
+                    let event_run_id = event.get("runId").and_then(serde_json::Value::as_str);
+                    if event_run_id.is_some() && event_run_id != started_run_id.as_deref() {
+                        return Err(RunSourceError::Attribution);
+                    }
+                    if started_run_id.as_deref() != Some(self.target_run_id.as_str()) {
+                        self.active_call_run_ids.remove(tool_call_id);
+                        continue;
+                    }
+                    if !self.calls.contains_key(tool_call_id) {
+                        self.active_call_run_ids.remove(tool_call_id);
+                        continue;
+                    }
+                    let (previous_tool_name, previous_run_id, next_tool_name) = {
+                        let call = self.calls.get(tool_call_id).expect("checked");
+                        (
+                            call.tool_name.clone(),
+                            call.run_id.clone(),
+                            event
+                                .get("toolName")
+                                .and_then(serde_json::Value::as_str)
+                                .unwrap_or(&call.tool_name)
+                                .to_string(),
+                        )
+                    };
+                    let previous_tool_name_bytes =
+                        utf8_byte_length_limited(&previous_tool_name, MAX_TOOL_IDENTITY_BYTES)
+                            .ok_or(RunSourceError::Limit)?;
+                    let next_tool_name_bytes =
+                        utf8_byte_length_limited(&next_tool_name, MAX_TOOL_IDENTITY_BYTES)
+                            .ok_or(RunSourceError::Limit)?;
+                    let previous_run_id_bytes = previous_run_id
+                        .as_deref()
+                        .map(|value| {
+                            utf8_byte_length_limited(value, MAX_TOOL_IDENTITY_BYTES)
+                                .ok_or(RunSourceError::Limit)
+                        })
+                        .transpose()?
+                        .unwrap_or(0);
+                    let next_run_id_bytes = started_run_id
+                        .as_deref()
+                        .map(|value| {
+                            utf8_byte_length_limited(value, MAX_TOOL_IDENTITY_BYTES)
+                                .ok_or(RunSourceError::Limit)
+                        })
+                        .transpose()?
+                        .unwrap_or(0);
+                    let metadata_delta = next_tool_name_bytes as i64
+                        - previous_tool_name_bytes as i64
+                        + next_run_id_bytes as i64
+                        - previous_run_id_bytes as i64;
+                    if self.active_metadata_bytes as i64 + metadata_delta
+                        > MAX_ACTIVE_CALL_METADATA_BYTES as i64
+                    {
+                        return Err(RunSourceError::Limit);
+                    }
+                    self.active_metadata_bytes =
+                        (self.active_metadata_bytes as i64 + metadata_delta) as usize;
+                    {
+                        let call = self.calls.get_mut(tool_call_id).expect("checked");
+                        call.retained_metadata_bytes =
+                            (call.retained_metadata_bytes as i64 + metadata_delta) as usize;
+                        call.run_id = started_run_id.clone();
+                        call.tool_name = next_tool_name;
+                        call.completed_successfully = !event
+                            .get("isError")
+                            .and_then(serde_json::Value::as_bool)
+                            .unwrap_or(false)
+                            && !event
+                                .get("aborted")
+                                .and_then(serde_json::Value::as_bool)
+                                .unwrap_or(false)
+                            && !event
+                                .get("skipped")
+                                .and_then(serde_json::Value::as_bool)
+                                .unwrap_or(false);
+                    }
+                    let call = self.calls.get(tool_call_id).expect("checked").clone();
+                    let add_result = self.add_completed_call_sources(&call);
+                    self.release_call(tool_call_id);
+                    add_result?;
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    pub fn finish(&self) -> Result<Vec<serde_json::Value>, RunSourceError> {
+        if let Some(error) = self.failure {
+            return Err(error);
+        }
+        Ok(self
+            .sources
+            .iter()
+            .map(|(_, source)| source.clone())
+            .collect())
+    }
+}
+
+pub fn collect_run_sources(
+    items: &[serde_json::Value],
+    target_run_id: &str,
+) -> Result<Vec<serde_json::Value>, RunSourceError> {
+    let mut collector = RunSourceCollector::new(target_run_id)?;
+    collector.append(items)?;
+    collector.finish()
+}

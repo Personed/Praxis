@@ -1,0 +1,216 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "collects file url documentation and github sources",
+      "operation": "collect",
+      "input": {
+        "targetRunId": "run-1",
+        "events": [
+          {
+            "type": "run.started",
+            "runId": "run-1"
+          },
+          {
+            "type": "tool.started",
+            "toolCallId": "call-file",
+            "toolName": "files.read_file",
+            "args": {
+              "path": "src/main.rs"
+            }
+          },
+          {
+            "type": "tool.ended",
+            "toolCallId": "call-file",
+            "isError": false
+          },
+          {
+            "type": "tool.started",
+            "toolCallId": "call-web",
+            "toolName": "web_fetch",
+            "args": {
+              "url": "https://docs.rs/serde"
+            }
+          },
+          {
+            "type": "tool.output",
+            "toolCallId": "call-web",
+            "output": "Fetched https://example.com/docs."
+          },
+          {
+            "type": "tool.ended",
+            "toolCallId": "call-web",
+            "isError": false
+          },
+          {
+            "type": "tool.started",
+            "toolCallId": "call-gh",
+            "toolName": "mcp__github__create_pull_request",
+            "args": {}
+          },
+          {
+            "type": "tool.ended",
+            "toolCallId": "call-gh",
+            "isError": false
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "file:src/main.rs",
+          "kind": "file",
+          "label": "main.rs",
+          "path": "src/main.rs"
+        },
+        {
+          "id": "url:https://example.com/docs",
+          "kind": "url",
+          "label": "example.com",
+          "href": "https://example.com/docs"
+        },
+        {
+          "id": "documentation:https://docs.rs/serde",
+          "kind": "documentation",
+          "label": "docs.rs",
+          "href": "https://docs.rs/serde"
+        },
+        {
+          "id": "github:GitHub:create pull request",
+          "kind": "github",
+          "label": "GitHub",
+          "detail": "create pull request"
+        }
+      ]
+    },
+    {
+      "name": "ignores tools outside target run",
+      "operation": "collect",
+      "input": {
+        "targetRunId": "run-1",
+        "events": [
+          {
+            "type": "run.started",
+            "runId": "run-2"
+          },
+          {
+            "type": "tool.started",
+            "toolCallId": "other",
+            "toolName": "files.read_file",
+            "args": {
+              "path": "other.rs"
+            }
+          },
+          {
+            "type": "tool.ended",
+            "toolCallId": "other",
+            "isError": false
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "ignores failed tool source collection",
+      "operation": "collect",
+      "input": {
+        "targetRunId": "run-1",
+        "events": [
+          {
+            "type": "run.started",
+            "runId": "run-1"
+          },
+          {
+            "type": "tool.started",
+            "toolCallId": "call-file",
+            "toolName": "files.read_file",
+            "args": {
+              "path": "src/main.rs"
+            }
+          },
+          {
+            "type": "tool.ended",
+            "toolCallId": "call-file",
+            "isError": true
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "mismatched explicit run id is attribution error",
+      "operation": "collect",
+      "input": {
+        "targetRunId": "run-1",
+        "events": [
+          {
+            "type": "run.started",
+            "runId": "run-1"
+          },
+          {
+            "type": "tool.started",
+            "toolCallId": "call-file",
+            "toolName": "files.read_file",
+            "args": {
+              "path": "src/main.rs"
+            }
+          },
+          {
+            "type": "tool.ended",
+            "toolCallId": "call-file",
+            "runId": "run-2",
+            "isError": false
+          }
+        ]
+      },
+      "expected": "attribution"
+    },
+    {
+      "name": "collects nested argument references",
+      "operation": "collect",
+      "input": {
+        "targetRunId": "run-1",
+        "events": [
+          {
+            "type": "run.started",
+            "runId": "run-1"
+          },
+          {
+            "type": "tool.started",
+            "toolCallId": "call-file",
+            "toolName": "files.read_file",
+            "args": {
+              "nested": [
+                {
+                  "file_path": "a/b.txt"
+                },
+                {
+                  "target": "README.md"
+                }
+              ],
+              "ignored": "not/a/path"
+            }
+          },
+          {
+            "type": "tool.ended",
+            "toolCallId": "call-file",
+            "isError": false
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "file:a/b.txt",
+          "kind": "file",
+          "label": "b.txt",
+          "path": "a/b.txt"
+        },
+        {
+          "id": "file:README.md",
+          "kind": "file",
+          "label": "README.md",
+          "path": "README.md"
+        }
+      ]
+    }
+  ]
+}

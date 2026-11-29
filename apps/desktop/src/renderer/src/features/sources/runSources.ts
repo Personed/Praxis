@@ -35,14 +35,14 @@ type ToolCall = {
 
 export class RunSourceCollectionError extends Error {}
 
-class RunSourceCollectionLimitError extends RunSourceCollectionError {
+export class RunSourceCollectionLimitError extends RunSourceCollectionError {
   constructor() {
     super("Run source collection limit exceeded; the complete source set is unavailable.");
     this.name = "RunSourceCollectionLimitError";
   }
 }
 
-class RunSourceAttributionError extends RunSourceCollectionError {
+export class RunSourceAttributionError extends RunSourceCollectionError {
   constructor() {
     super("Run source attribution is ambiguous; the complete source set is unavailable.");
     this.name = "RunSourceAttributionError";
@@ -70,7 +70,10 @@ const MAX_ARGUMENT_REFERENCES_PER_CALL = 64;
 const URL_PATTERN = /https?:\/\/[^\s<>"'`]+/giu;
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "0.0.0.0", "[::1]"]);
 
-function utf8ByteLength(value: string, maximum = Number.POSITIVE_INFINITY): number | undefined {
+export function utf8ByteLength(
+  value: string,
+  maximum = Number.POSITIVE_INFINITY,
+): number | undefined {
   if (value.length > maximum) return undefined;
   let bytes = 0;
   for (let index = 0; index < value.length; index++) {
@@ -93,7 +96,7 @@ function utf8ByteLength(value: string, maximum = Number.POSITIVE_INFINITY): numb
   return bytes;
 }
 
-function cleanUrl(raw: string): string | undefined {
+export function cleanUrl(raw: string): string | undefined {
   const cleaned = raw.replace(/[),.;!?\]}]+$/u, "");
   try {
     const url = new URL(cleaned);
@@ -106,7 +109,7 @@ function cleanUrl(raw: string): string | undefined {
   }
 }
 
-function getUrls(value: string): string[] {
+export function getUrls(value: string): string[] {
   const found: string[] = [];
   let matches = 0;
   for (const [raw] of value.matchAll(URL_PATTERN)) {
@@ -118,7 +121,7 @@ function getUrls(value: string): string[] {
   return found;
 }
 
-function integrationName(toolName: string): string | undefined {
+export function integrationName(toolName: string): string | undefined {
   const normalized = toolName.toLowerCase();
   if (normalized.includes("github")) return "GitHub";
   if (normalized.includes("composio")) return "Composio";
@@ -142,13 +145,13 @@ function integrationName(toolName: string): string | undefined {
   return undefined;
 }
 
-function isExternalSourceTool(toolName: string): boolean {
+export function isExternalSourceTool(toolName: string): boolean {
   return /web|search|browser|fetch|http|github|composio|mcp__|notion|linear|slack|drive|dropbox|gmail|outlook|teams|documentation|docs/iu.test(
     toolName,
   );
 }
 
-function isFileReadTool(toolName: string): boolean {
+export function isFileReadTool(toolName: string): boolean {
   return /(?:^|[._:/-])(read|open|load|cat|grep|glob|list|view|search)(?:$|[._:/-])/iu.test(
     toolName,
   );
@@ -247,7 +250,7 @@ function collectArgumentReferences(
   return { paths, urls, scannedBytes, referenceBytes };
 }
 
-function sourceKindForUrl(href: string): RunSourceKind {
+export function sourceKindForUrl(href: string): RunSourceKind {
   const hostname = new URL(href).hostname.toLowerCase();
   if (hostname === "github.com" || hostname.endsWith(".github.com")) return "github";
   if (
@@ -265,12 +268,12 @@ function sourceKindForUrl(href: string): RunSourceKind {
   return "url";
 }
 
-function basename(path: string): string {
+export function basename(path: string): string {
   const normalized = path.replace(/\\/gu, "/").replace(/\/$/u, "");
   return normalized.slice(normalized.lastIndexOf("/") + 1) || normalized;
 }
 
-function sourceKey(source: RunSource): string {
+export function sourceKey(source: RunSource): string {
   return source.href
     ? `${source.kind}:${source.href}`
     : source.path

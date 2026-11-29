@@ -1,0 +1,208 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "utf8 ascii exact limit",
+      "operation": "utf8",
+      "input": {
+        "text": "abc",
+        "maximum": 3
+      },
+      "expected": 3
+    },
+    {
+      "name": "utf8 two byte accented text",
+      "operation": "utf8",
+      "input": {
+        "text": "á",
+        "maximum": 10
+      },
+      "expected": 2
+    },
+    {
+      "name": "utf8 cjk text",
+      "operation": "utf8",
+      "input": {
+        "text": "汉",
+        "maximum": 10
+      },
+      "expected": 3
+    },
+    {
+      "name": "utf8 surrogate pair emoji",
+      "operation": "utf8",
+      "input": {
+        "text": "🙂",
+        "maximum": 10
+      },
+      "expected": 4
+    },
+    {
+      "name": "utf8 returns empty over limit",
+      "operation": "utf8",
+      "input": {
+        "text": "abcd",
+        "maximum": 3
+      },
+      "expected": ""
+    },
+    {
+      "name": "clean url strips trailing punctuation",
+      "operation": "clean",
+      "input": {
+        "raw": "https://Example.com/docs.),"
+      },
+      "expected": "https://example.com/docs"
+    },
+    {
+      "name": "clean url normalizes bare host",
+      "operation": "clean",
+      "input": {
+        "raw": "https://example.com"
+      },
+      "expected": "https://example.com/"
+    },
+    {
+      "name": "clean url rejects localhost",
+      "operation": "clean",
+      "input": {
+        "raw": "http://localhost:3000/x"
+      },
+      "expected": ""
+    },
+    {
+      "name": "source urls finds valid urls only",
+      "operation": "urls",
+      "input": {
+        "text": "see https://example.com/a, and http://localhost/no plus https://docs.rs/x."
+      },
+      "expected": ["https://example.com/a", "https://docs.rs/x"]
+    },
+    {
+      "name": "integration recognizes github first",
+      "operation": "integration",
+      "input": {
+        "toolName": "mcp__github__search"
+      },
+      "expected": "GitHub"
+    },
+    {
+      "name": "integration recognizes known provider",
+      "operation": "integration",
+      "input": {
+        "toolName": "composio_gmail_send"
+      },
+      "expected": "Composio"
+    },
+    {
+      "name": "integration title cases mcp provider",
+      "operation": "integration",
+      "input": {
+        "toolName": "mcp__my-service__run"
+      },
+      "expected": "My Service"
+    },
+    {
+      "name": "integration unknown is empty",
+      "operation": "integration",
+      "input": {
+        "toolName": "read_file"
+      },
+      "expected": ""
+    },
+    {
+      "name": "external tool matches docs substring",
+      "operation": "external",
+      "input": {
+        "toolName": "documentation_search"
+      },
+      "expected": true
+    },
+    {
+      "name": "file read tool matches segmented verb",
+      "operation": "filetool",
+      "input": {
+        "toolName": "files.read_file"
+      },
+      "expected": true
+    },
+    {
+      "name": "file read tool rejects embedded verb",
+      "operation": "filetool",
+      "input": {
+        "toolName": "threader"
+      },
+      "expected": false
+    },
+    {
+      "name": "github host maps github kind",
+      "operation": "kind",
+      "input": {
+        "href": "https://api.github.com/x"
+      },
+      "expected": "github"
+    },
+    {
+      "name": "docs host maps documentation kind",
+      "operation": "kind",
+      "input": {
+        "href": "https://docs.rs/serde"
+      },
+      "expected": "documentation"
+    },
+    {
+      "name": "generic host maps url kind",
+      "operation": "kind",
+      "input": {
+        "href": "https://example.com/x"
+      },
+      "expected": "url"
+    },
+    {
+      "name": "basename strips windows separators and trailing slash",
+      "operation": "basename",
+      "input": {
+        "path": "C:\\work\\src\\main.rs"
+      },
+      "expected": "main.rs"
+    },
+    {
+      "name": "source key prefers href",
+      "operation": "key",
+      "input": {
+        "source": {
+          "kind": "url",
+          "label": "Example",
+          "href": "https://example.com",
+          "path": "/x",
+          "detail": "d"
+        }
+      },
+      "expected": "url:https://example.com"
+    },
+    {
+      "name": "source key prefers path over label",
+      "operation": "key",
+      "input": {
+        "source": {
+          "kind": "file",
+          "label": "main.rs",
+          "path": "/repo/src/main.rs"
+        }
+      },
+      "expected": "file:/repo/src/main.rs"
+    },
+    {
+      "name": "source key falls back label detail",
+      "operation": "key",
+      "input": {
+        "source": {
+          "kind": "connection",
+          "label": "Slack",
+          "detail": "read channel"
+        }
+      },
+      "expected": "connection:Slack:read channel"
+    }
+  ]
+}
