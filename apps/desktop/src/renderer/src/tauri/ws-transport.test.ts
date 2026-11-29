@@ -224,6 +224,10 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_docs_sources_add", {
       input: { workspaceId: "workspace", title: "Guide" },
     });
+    await createWsTransport()?.invoke("docs:search", { workspaceId: "workspace", query: "guide" });
+    expect(invoke).toHaveBeenCalledWith("modus_docs_sources_search", {
+      input: { workspaceId: "workspace", query: "guide" },
+    });
   });
 
   it("routes permission settings channels to Tauri commands", async () => {

@@ -550,11 +550,6 @@ export const contextResolveSchema = z.object({
   items: z.array(z.unknown()).transform((items) => items as ContextItem[]),
 });
 
-export const docsSearchSchema = z.object({
-  workspaceId: nonEmptyString,
-  query: z.string(),
-});
-
 export const projectMemorySnapshotSchema = z
   .object({
     workspaceId: optionalNonEmptyString,

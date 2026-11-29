@@ -3,7 +3,7 @@ mod plugins;
 use modus_plugin_core::PluginHost;
 use plugins::docs_sources::{
   CAPABILITY_ADD as DOCS_SOURCES_CAPABILITY_ADD, CAPABILITY_LIST as DOCS_SOURCES_CAPABILITY_LIST,
-  DOCS_SOURCES_PLUGIN_ID, DocsSourcesPlugin,
+  CAPABILITY_SEARCH as DOCS_SOURCES_CAPABILITY_SEARCH, DOCS_SOURCES_PLUGIN_ID, DocsSourcesPlugin,
 };
 use plugins::browser_recents::{
   BROWSER_RECENTS_PLUGIN_ID, BrowserRecentsPlugin,
@@ -356,6 +356,10 @@ async fn modus_docs_sources_list(host: tauri::State<'_, PluginHost>, input: serd
 #[tauri::command]
 async fn modus_docs_sources_add(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), DOCS_SOURCES_CAPABILITY_ADD, input).await
+}
+#[tauri::command]
+async fn modus_docs_sources_search(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), DOCS_SOURCES_CAPABILITY_SEARCH, input).await
 }
 
 #[tauri::command]
@@ -883,6 +887,7 @@ pub fn run() {
       modus_workspace_reveal,
       modus_docs_sources_list,
       modus_docs_sources_add,
+      modus_docs_sources_search,
       modus_browser_recents_list,
       modus_browser_recents_delete,
       modus_permission_get_mode,

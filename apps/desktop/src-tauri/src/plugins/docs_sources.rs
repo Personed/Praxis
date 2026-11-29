@@ -8,8 +8,9 @@ use std::sync::Arc;
 pub const DOCS_SOURCES_PLUGIN_ID: &str = "@modus/docs-sources";
 pub const CAPABILITY_LIST: &str = "docs-sources.list";
 pub const CAPABILITY_ADD: &str = "docs-sources.add";
+pub const CAPABILITY_SEARCH: &str = "docs-sources.search";
 
-const CAPABILITIES: [&str; 2] = [CAPABILITY_LIST, CAPABILITY_ADD];
+const CAPABILITIES: [&str; 3] = [CAPABILITY_LIST, CAPABILITY_ADD, CAPABILITY_SEARCH];
 
 fn invalid(channel: &str) -> PluginError {
   PluginError::execution(format!("Invalid IPC payload for {channel}: expected object"))
@@ -26,6 +27,13 @@ fn ensure_schema(connection: &rusqlite::Connection) -> PluginResult<()> {
          url text,
          created_at text not null,
          updated_at text not null
+       );
+       create table if not exists docs_chunks (
+         id text primary key,
+         source_id text not null references docs_sources(id) on delete cascade,
+         heading text,
+         content text not null,
+         ordinal integer not null
        )",
     )
     .map_err(|error| PluginError::execution(format!("could not initialize docs sources: {error}")))?;
@@ -151,10 +159,157 @@ fn add_source(input: &Value) -> PluginResult<Value> {
   add_source_in(&connect()?, workspace_id, title, path, url)
 }
 
+struct DocChunkRow {
+  id: String,
+  source_id: String,
+  heading: Option<String>,
+  content: String,
+  title: String,
+  path: Option<String>,
+}
+
+fn chunk_value(row: &DocChunkRow, snippet: String, score: usize) -> Value {
+  let mut value = serde_json::json!({
+    "sourceId": row.source_id.clone(),
+    "chunkId": row.id.clone(),
+    "title": row.title.clone(),
+    "snippet": snippet,
+    "score": score,
+  });
+  if let Some(heading) = &row.heading {
+    value["heading"] = Value::String(heading.clone());
+  }
+  if let Some(path) = &row.path {
+    value["path"] = Value::String(path.clone());
+  }
+  value
+}
+
+fn collapse_whitespace(value: &str) -> String {
+  let mut collapsed = String::new();
+  let mut in_whitespace = false;
+  for character in value.chars() {
+    if character.is_whitespace() {
+      if !in_whitespace {
+        collapsed.push(' ');
+      }
+      in_whitespace = true;
+    } else {
+      collapsed.push(character);
+      in_whitespace = false;
+    }
+  }
+  collapsed
+}
+
+fn utf16_slice(value: &str, start: usize, end: usize) -> String {
+  let units = value.encode_utf16().collect::<Vec<_>>();
+  let start = start.min(units.len());
+  let end = end.min(units.len()).max(start);
+  String::from_utf16_lossy(&units[start..end])
+}
+
+fn utf16_index_of(haystack: &[u16], needle: &[u16]) -> Option<usize> {
+  if needle.is_empty() {
+    return Some(0);
+  }
+  haystack.windows(needle.len()).position(|window| window == needle)
+}
+
+fn chunk_rows(connection: &rusqlite::Connection, workspace_id: &str, ordered: bool) -> PluginResult<Vec<DocChunkRow>> {
+  let sql = if ordered {
+    "select c.id, c.source_id, c.heading, c.content, c.ordinal, s.title, s.path
+     from docs_chunks c
+     join docs_sources s on s.id = c.source_id
+     where s.workspace_id = ?1
+     order by s.title, c.ordinal
+     limit 20"
+  } else {
+    "select c.id, c.source_id, c.heading, c.content, c.ordinal, s.title, s.path
+     from docs_chunks c
+     join docs_sources s on s.id = c.source_id
+     where s.workspace_id = ?1"
+  };
+  let mut statement = connection
+    .prepare(sql)
+    .map_err(|error| PluginError::execution(format!("could not search docs: {error}")))?;
+  statement
+    .query_map([workspace_id], |row| {
+      Ok(DocChunkRow {
+        id: row.get(0)?,
+        source_id: row.get(1)?,
+        heading: row.get(2)?,
+        content: row.get(3)?,
+        title: row.get(5)?,
+        path: row.get(6)?,
+      })
+    })
+    .map_err(|error| PluginError::execution(format!("could not search docs: {error}")))?
+    .collect::<Result<Vec<_>, _>>()
+    .map_err(|error| PluginError::execution(format!("could not search docs: {error}")))
+}
+
+fn search_docs_in(connection: &rusqlite::Connection, workspace_id: &str, query: &str) -> PluginResult<Value> {
+  ensure_schema(connection)?;
+  let needle = query.trim().to_lowercase();
+  let needle_units = needle.encode_utf16().collect::<Vec<_>>();
+  if needle_units.is_empty() {
+    let rows = chunk_rows(connection, workspace_id, true)?;
+    return Ok(Value::Array(
+      rows
+        .iter()
+        .map(|row| chunk_value(row, collapse_whitespace(&utf16_slice(&row.content, 0, 220)), 1))
+        .collect(),
+    ));
+  }
+
+  let rows = chunk_rows(connection, workspace_id, false)?;
+  let mut hits = Vec::new();
+  for row in rows {
+    let haystack = format!(
+      "{}\n{}\n{}",
+      row.title,
+      row.heading.as_deref().unwrap_or(""),
+      row.content,
+    )
+    .to_lowercase();
+    let haystack_units = haystack.encode_utf16().collect::<Vec<_>>();
+    let Some(index) = utf16_index_of(&haystack_units, &needle_units) else {
+      continue;
+    };
+    let snippet_start = index.saturating_sub(80);
+    let snippet = collapse_whitespace(&utf16_slice(&row.content, snippet_start, snippet_start + 220));
+    let heading_matches = row
+      .heading
+      .as_deref()
+      .map(|heading| {
+        let heading_units = heading.to_lowercase().encode_utf16().collect::<Vec<_>>();
+        utf16_index_of(&heading_units, &needle_units).is_some()
+      })
+      .unwrap_or(false);
+    let score = needle_units.len() + if heading_matches { 10 } else { 0 };
+    hits.push((score, chunk_value(&row, snippet, score)));
+  }
+  hits.sort_by_key(|hit| std::cmp::Reverse(hit.0));
+  hits.truncate(20);
+  Ok(Value::Array(hits.into_iter().map(|(_, hit)| hit).collect()))
+}
+
+fn search_docs(input: &Value) -> PluginResult<Value> {
+  let object = input.as_object().ok_or_else(|| invalid("docs:search"))?;
+  let workspace_id = required_string(object, "workspaceId", "docs:search")?;
+  let query = object
+    .get("query")
+    .and_then(Value::as_str)
+    .ok_or_else(|| invalid("docs:search"))?;
+  search_docs_in(&connect()?, workspace_id, query)
+}
+
 #[derive(Clone, Copy)]
 enum DocsSourcesCapabilityKind {
   List,
   Add,
+  Search,
 }
 
 struct DocsSourcesCapability {
@@ -167,6 +322,7 @@ impl CapabilityImplementation for DocsSourcesCapability {
       match self.kind {
         DocsSourcesCapabilityKind::List => list_sources(&context),
         DocsSourcesCapabilityKind::Add => add_source(&context),
+        DocsSourcesCapabilityKind::Search => search_docs(&context),
       }
     })
   }
@@ -215,7 +371,8 @@ impl ModusPlugin for DocsSourcesPlugin {
         implementation: Arc::new(DocsSourcesCapability {
           kind: match *capability {
             CAPABILITY_LIST => DocsSourcesCapabilityKind::List,
-            _ => DocsSourcesCapabilityKind::Add,
+            CAPABILITY_ADD => DocsSourcesCapabilityKind::Add,
+            _ => DocsSourcesCapabilityKind::Search,
           },
         }),
       })
@@ -246,7 +403,42 @@ mod tests {
   }
 
   #[test]
+  fn searches_chunks_with_heading_boost_and_empty_query_order() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    let source = add_source_in(&connection, "w", "docs/guide.md", Some("/repo/docs/guide.md"), None).unwrap();
+    let source_id = source["id"].as_str().unwrap();
+    connection
+      .execute(
+        "insert into docs_chunks (id, source_id, heading, content, ordinal) values (?1, ?2, ?3, ?4, ?5)",
+        rusqlite::params!["chunk-1", source_id, "Getting Started", "# Getting Started\nInstall the app\n\nUsage details", 0],
+      )
+      .unwrap();
+    connection
+      .execute(
+        "insert into docs_chunks (id, source_id, heading, content, ordinal) values (?1, ?2, ?3, ?4, ?5)",
+        rusqlite::params!["chunk-2", source_id, Option::<String>::None, "Other notes", 1],
+      )
+      .unwrap();
+
+    let hits = search_docs_in(&connection, "w", "started").unwrap();
+    let hits = hits.as_array().unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0]["chunkId"], "chunk-1");
+    assert_eq!(hits[0]["heading"], "Getting Started");
+    assert_eq!(hits[0]["path"], "/repo/docs/guide.md");
+    assert_eq!(hits[0]["score"], 17);
+    assert_eq!(hits[0]["snippet"], "# Getting Started Install the app Usage details");
+
+    let empty = search_docs_in(&connection, "w", "  ").unwrap();
+    let empty = empty.as_array().unwrap();
+    assert_eq!(empty.len(), 2);
+    assert_eq!(empty[0]["chunkId"], "chunk-1");
+    assert_eq!(empty[1]["chunkId"], "chunk-2");
+    assert_eq!(empty[0]["score"], 1);
+  }
+
+  #[test]
   fn manifest_exposes_docs_source_capabilities() {
-    assert_eq!(DocsSourcesPlugin::manifest_definition().provides.len(), 2);
+    assert_eq!(DocsSourcesPlugin::manifest_definition().provides.len(), 3);
   }
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, extname, join, relative } from "node:path";
-import type { DocHit, DocSource } from "../../shared/contracts";
+import type { DocSource } from "../../shared/contracts";
 import { getDatabase } from "../db/database";
 
 type DocSourceRow = {
@@ -14,37 +14,8 @@ type DocSourceRow = {
   updated_at: string;
 };
 
-type DocChunkRow = {
-  id: string;
-  source_id: string;
-  heading: string | null;
-  content: string;
-  ordinal: number;
-  title: string;
-  path: string | null;
-};
-
 const DOC_GLOBS = new Set(["README.md", "README.zh-CN.md"]);
 const MAX_DOC_BYTES = 512 * 1024;
-
-function docHitFromRow(row: DocChunkRow, snippet: string, score: number): DocHit {
-  const hit: DocHit = {
-    sourceId: row.source_id,
-    chunkId: row.id,
-    title: row.title,
-    snippet,
-    score,
-  };
-
-  if (row.heading !== null) {
-    hit.heading = row.heading;
-  }
-  if (row.path !== null) {
-    hit.path = row.path;
-  }
-
-  return hit;
-}
 
 async function walkMarkdown(root: string, dir = root): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true });
@@ -152,52 +123,6 @@ export async function indexWorkspaceDocs(workspaceId: string, cwd: string): Prom
   }
 
   return sources;
-}
-
-export function searchDocs(workspaceId: string, query: string): DocHit[] {
-  const needle = query.trim().toLowerCase();
-  if (!needle) {
-    const rows = getDatabase()
-      .prepare(
-        `select c.id, c.source_id, c.heading, c.content, c.ordinal, s.title, s.path
-         from docs_chunks c
-         join docs_sources s on s.id = c.source_id
-         where s.workspace_id = ?
-         order by s.title, c.ordinal
-         limit 20`,
-      )
-      .all(workspaceId) as DocChunkRow[];
-
-    return rows.map((row) => docHitFromRow(row, row.content.slice(0, 220).replace(/\s+/g, " "), 1));
-  }
-
-  const rows = getDatabase()
-    .prepare(
-      `select c.id, c.source_id, c.heading, c.content, c.ordinal, s.title, s.path
-       from docs_chunks c
-       join docs_sources s on s.id = c.source_id
-       where s.workspace_id = ?`,
-    )
-    .all(workspaceId) as DocChunkRow[];
-
-  return rows
-    .map((row) => {
-      const haystack = `${row.title}\n${row.heading ?? ""}\n${row.content}`.toLowerCase();
-      const index = haystack.indexOf(needle);
-      if (index === -1) {
-        return undefined;
-      }
-      const snippetStart = Math.max(0, index - 80);
-      const snippet = row.content.slice(snippetStart, snippetStart + 220).replace(/\s+/g, " ");
-      return docHitFromRow(
-        row,
-        snippet,
-        needle.length + (row.heading?.toLowerCase().includes(needle) ? 10 : 0),
-      );
-    })
-    .filter((hit): hit is DocHit => Boolean(hit))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 20);
 }
 
 export function getDocChunk(

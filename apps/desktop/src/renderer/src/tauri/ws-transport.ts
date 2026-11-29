@@ -160,6 +160,7 @@ export function createWsTransport(): ModusTransport | null {
     "browser:delete-recent": "modus_browser_recents_delete",
     "docs:list": "modus_docs_sources_list",
     "docs:add": "modus_docs_sources_add",
+    "docs:search": "modus_docs_sources_search",
     "workspace:list": "modus_workspace_list",
     "workspace:ensure-chats": "modus_workspace_ensure_chats",
     "workspace:pin": "modus_workspace_pin",

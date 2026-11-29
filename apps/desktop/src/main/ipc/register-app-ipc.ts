@@ -118,7 +118,6 @@ import {
   readGroupsMigrationNotice,
   readMigratedGroupTranscript,
 } from "../db/groups-migration-notice";
-import { searchDocs } from "../docs/docs-service";
 import { isWorkspaceWatched, unwatchWorkspace, watchWorkspace } from "../files/files-watcher";
 import {
   abortSubagentWorktreeApply,
@@ -208,7 +207,6 @@ import {
   cwdSchema,
   diffFilePatchSchema,
   diffReviewSchema,
-  docsSearchSchema,
   mcpApproveSchema,
   mcpServerNameSchema,
   mcpSetEnabledSchema,
@@ -965,12 +963,6 @@ export function registerAppIpc({
     assertTrustedSender(event);
     const parsed = parseIpcInput(contextResolveSchema, input, IPC_CHANNELS.contextResolve);
     return await resolveContext(parsed.cwd, parsed.items);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.docsSearch, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(docsSearchSchema, input, IPC_CHANNELS.docsSearch);
-    return searchDocs(parsed.workspaceId, parsed.query);
   });
 
   ipcMain.handle(IPC_CHANNELS.reviewStart, async (event, input) => {
