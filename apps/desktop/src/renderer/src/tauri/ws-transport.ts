@@ -21,6 +21,36 @@ function encodeBytesBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+function decodeBytesBase64(encoded: string): Uint8Array {
+  const binary = atob(encoded);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+}
+
+function decodeBinaryPayload(value: unknown, depth = 0): unknown {
+  if (depth > 16) return value;
+  if (Array.isArray(value)) return value.map((item) => decodeBinaryPayload(item, depth + 1));
+  if (value && typeof value === "object") {
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) return value;
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (
+      entries.length === 1 &&
+      typeof entries[0]?.[1] === "string" &&
+      entries[0][0] === MODUS_BYTES_KEY
+    ) {
+      return decodeBytesBase64(entries[0][1]);
+    }
+    return Object.fromEntries(
+      entries.map(([key, item]) => [key, decodeBinaryPayload(item, depth + 1)]),
+    );
+  }
+  return value;
+}
+
 /** Tauri serializes byte arrays as JSON number arrays; use a compact internal sentinel instead. */
 function encodeBinaryPayload(value: unknown, depth = 0): unknown {
   if (depth > 16) return value;
@@ -112,6 +142,7 @@ export function createWsTransport(): ModusTransport | null {
     "rules:list": "modus_rules_list",
     "rules:get-agents": "modus_rules_get_agents",
     "rules:save-agents": "modus_rules_save_agents",
+    "preview:read": "modus_preview_read",
     "files:list": "modus_files_list",
     "files:read": "modus_files_read",
     "mcp:open-config": "modus_mcp_open_config",
@@ -151,7 +182,7 @@ export function createWsTransport(): ModusTransport | null {
       encodedArgs.length === 0
         ? undefined
         : { input: encodedArgs.length === 1 ? encodedArgs[0] : encodedArgs };
-    return (await invoke(command, payload)) as T;
+    return decodeBinaryPayload(await invoke(command, payload)) as T;
   }
 
   return {

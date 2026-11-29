@@ -400,11 +400,6 @@ export const filesWriteSchema = z.object({
   content: z.string(),
 });
 
-export const previewReadSchema = z.object({
-  cwd: nonEmptyString,
-  path: nonEmptyString,
-});
-
 export const browserWorkspaceSchema = z.object({
   workspaceId: nonEmptyString,
 });
