@@ -145,6 +145,7 @@ export function createWsTransport(): ModusTransport | null {
     "preview:read": "modus_preview_read",
     "files:list": "modus_files_list",
     "files:read": "modus_files_read",
+    "files:write": "modus_files_write",
     "mcp:open-config": "modus_mcp_open_config",
     "skills:open-dir": "modus_skills_open_dir",
     "subagents:open-dir": "modus_subagents_open_dir",
@@ -172,6 +173,8 @@ export function createWsTransport(): ModusTransport | null {
     "ui-language:event",
     "appearance:event",
     "window:state-event",
+    "files:event",
+    "git:event",
   ]);
   const tauriEventsHooked = new Set<string>();
 

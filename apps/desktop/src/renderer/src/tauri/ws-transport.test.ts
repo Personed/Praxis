@@ -121,6 +121,10 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_files_read", {
       input: { cwd: "/repo", path: "a.ts" },
     });
+    await createWsTransport()?.invoke("files:write", { cwd: "/repo", path: "a.ts", content: "x" });
+    expect(invoke).toHaveBeenCalledWith("modus_files_write", {
+      input: { cwd: "/repo", path: "a.ts", content: "x" },
+    });
   });
 
   it("routes config opener channels to Tauri commands", async () => {

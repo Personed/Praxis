@@ -16,7 +16,7 @@ use plugins::file_open::{
 use plugins::image_tools::{
   CAPABILITY_SAVE_IMAGE, CAPABILITY_WRITE_IMAGE, IMAGE_TOOLS_PLUGIN_ID, ImageToolsPlugin,
 };
-use plugins::files::{CAPABILITY_LIST as FILES_CAPABILITY_LIST, CAPABILITY_READ as FILES_CAPABILITY_READ, FILES_PLUGIN_ID, FilesPlugin};
+use plugins::files::{CAPABILITY_LIST as FILES_CAPABILITY_LIST, CAPABILITY_READ as FILES_CAPABILITY_READ, CAPABILITY_WRITE as FILES_CAPABILITY_WRITE, FILES_PLUGIN_ID, FilesPlugin};
 use plugins::preview::{CAPABILITY_READ as PREVIEW_CAPABILITY_READ, PREVIEW_PLUGIN_ID, PreviewPlugin};
 use plugins::config_openers::{
   CAPABILITY_MCP_OPEN_CONFIG, CAPABILITY_SKILLS_OPEN_DIR, CAPABILITY_SUBAGENTS_OPEN_DIR,
@@ -169,6 +169,11 @@ async fn modus_files_list(host: tauri::State<'_, PluginHost>, input: serde_json:
 #[tauri::command]
 async fn modus_files_read(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), FILES_CAPABILITY_READ, input).await
+}
+
+#[tauri::command]
+async fn modus_files_write(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), FILES_CAPABILITY_WRITE, input).await
 }
 
 #[tauri::command]
@@ -500,7 +505,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(StartupMetricsPlugin::new())).await?;
         plugin_host.load_plugin(Arc::new(PersonalizationPlugin)).await?;
         plugin_host.load_plugin(Arc::new(ConfigOpenersPlugin)).await?;
-        plugin_host.load_plugin(Arc::new(FilesPlugin)).await?;
+        plugin_host.load_plugin(Arc::new(FilesPlugin::new(app.handle().clone()))).await?;
         plugin_host.load_plugin(Arc::new(PreviewPlugin)).await?;
         plugin_host.load_plugin(Arc::new(RulesPlugin)).await?;
         plugin_host
@@ -616,6 +621,7 @@ pub fn run() {
       modus_preview_read,
       modus_files_list,
       modus_files_read,
+      modus_files_write,
       modus_mcp_open_config,
       modus_skills_open_dir,
       modus_subagents_open_dir,

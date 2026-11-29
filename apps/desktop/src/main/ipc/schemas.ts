@@ -394,12 +394,6 @@ export const processKillSchema = z.object({
 
 export const cwdSchema = nonEmptyString;
 
-export const filesWriteSchema = z.object({
-  cwd: nonEmptyString,
-  path: nonEmptyString,
-  content: z.string(),
-});
-
 export const browserWorkspaceSchema = z.object({
   workspaceId: nonEmptyString,
 });
