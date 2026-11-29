@@ -141,6 +141,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/git/BranchSwitcher.tsx` branch menu projection: local/remote/worktree grouping, busy/current metadata, empty placeholders, and menu-value decoding. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/branch-menu.cases.json` alongside the TypeScript renderer; checkout IPC, menu interaction, and React rendering remain host-bound.
 
+- `features/groups/memberLabels.ts`: duplicate-title detection, UTF-16-compatible short-id suffixes, punctuation stripping, and plain label text. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/member-labels.cases.json` alongside the TypeScript renderer; mention rendering and React room state remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

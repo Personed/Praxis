@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "unique title has no suffix",
+      "operation": "labels",
+      "input": {
+        "members": [
+          {
+            "sessionId": "s1",
+            "title": "Reviewer"
+          }
+        ]
+      },
+      "expected": {
+        "s1": {
+          "title": "Reviewer"
+        }
+      }
+    },
+    {
+      "name": "blank title falls back to session id",
+      "operation": "labels",
+      "input": {
+        "members": [
+          {
+            "sessionId": "session-1",
+            "title": "  "
+          }
+        ]
+      },
+      "expected": {
+        "session-1": {
+          "title": "session-1"
+        }
+      }
+    },
+    {
+      "name": "duplicate titles get four character suffixes",
+      "operation": "labels",
+      "input": {
+        "members": [
+          {
+            "sessionId": "abcd1234",
+            "title": "Reviewer"
+          },
+          {
+            "sessionId": "abce5678",
+            "title": "reviewer"
+          }
+        ]
+      },
+      "expected": {
+        "abcd1234": {
+          "title": "Reviewer",
+          "suffix": "abcd"
+        },
+        "abce5678": {
+          "title": "reviewer",
+          "suffix": "abce"
+        }
+      }
+    },
+    {
+      "name": "suffix length grows until unique",
+      "operation": "labels",
+      "input": {
+        "members": [
+          {
+            "sessionId": "abcd1234",
+            "title": "Reviewer"
+          },
+          {
+            "sessionId": "abcd9999",
+            "title": "Reviewer"
+          },
+          {
+            "sessionId": "abce5678",
+            "title": "Reviewer"
+          }
+        ]
+      },
+      "expected": {
+        "abcd1234": {
+          "title": "Reviewer",
+          "suffix": "abcd1"
+        },
+        "abcd9999": {
+          "title": "Reviewer",
+          "suffix": "abcd9"
+        },
+        "abce5678": {
+          "title": "Reviewer",
+          "suffix": "abce5"
+        }
+      }
+    },
+    {
+      "name": "suffix strips punctuation",
+      "operation": "labels",
+      "input": {
+        "members": [
+          {
+            "sessionId": "ab-cd-1234",
+            "title": "Reviewer"
+          },
+          {
+            "sessionId": "abce5678",
+            "title": "Reviewer"
+          }
+        ]
+      },
+      "expected": {
+        "ab-cd-1234": {
+          "title": "Reviewer",
+          "suffix": "abcd"
+        },
+        "abce5678": {
+          "title": "Reviewer",
+          "suffix": "abce"
+        }
+      }
+    },
+    {
+      "name": "member label text without suffix",
+      "operation": "text",
+      "input": {
+        "label": {
+          "title": "Reviewer"
+        }
+      },
+      "expected": "Reviewer"
+    },
+    {
+      "name": "member label text with suffix",
+      "operation": "text",
+      "input": {
+        "label": {
+          "title": "Reviewer",
+          "suffix": "3f2a"
+        }
+      },
+      "expected": "Reviewer \u00b7 3f2a"
+    }
+  ]
+}
