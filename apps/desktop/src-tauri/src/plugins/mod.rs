@@ -8,3 +8,4 @@ pub mod file_open;
 pub mod startup_metrics;
 pub mod personalization;
 pub mod rules;
+pub mod config_openers;
