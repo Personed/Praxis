@@ -5,15 +5,9 @@ import {
   ipcMain,
   shell,
 } from "electron";
-import type {
-  DiffReview,
-  DiffReviewReady,
-  DiffTarget,
-  ReaIntegrationStatus,
-} from "../../shared/contracts";
+import type { ReaIntegrationStatus } from "../../shared/contracts";
 import { listAgentEventPage, recordAgentEvent } from "../agent/agent-event-store";
 import { getAgentSession, updateAgentSessionWorktree } from "../agent/agent-store";
-import { getLastTurnComparison } from "../agent/checkpoint-service";
 import { getHarnessInsights } from "../agent/harness/harness-insights-service";
 import {
   cancelProviderAuth,
@@ -100,8 +94,6 @@ import {
   abortSubagentWorktreeApply,
   applySubagentWorktree,
   cleanupSubagentWorktree,
-  type GitDiffTarget,
-  reviewChanges,
 } from "../git/git-service";
 import { emitGitEvent, unwatchRepo, watchRepo } from "../git/git-watcher";
 import {
@@ -177,7 +169,6 @@ import {
   contextResolveSchema,
   contextSearchSchema,
   cwdSchema,
-  diffReviewSchema,
   mcpApproveSchema,
   mcpServerNameSchema,
   mcpSetEnabledSchema,
@@ -210,39 +201,6 @@ import { registerToolFilterIpcHandlers, type ToolFilterIpcController } from "./t
 import { assertTrustedSender } from "./trusted-sender";
 import { registerUpdateIpcHandlers } from "./update-ipc";
 import { clearSelectedWorkspace } from "./workspace-selection";
-
-function resolveReviewTarget(
-  cwd: string,
-  target: Exclude<DiffTarget, { type: "branch" }> | { type: "branch"; base?: string | undefined },
-):
-  | { state: "ready"; target: GitDiffTarget; turn?: DiffReviewReady["turn"] }
-  | Extract<DiffReview, { state: "unavailable" }> {
-  if (target.type === "branch") {
-    return {
-      state: "ready",
-      target: target.base ? { type: "branch", base: target.base } : { type: "branch" },
-    };
-  }
-  if (target.type !== "last-turn") return { state: "ready", target };
-  const resolution = getLastTurnComparison(target.sessionId, cwd);
-  if (resolution.state === "unavailable") return resolution;
-  const { comparison } = resolution;
-  return {
-    state: "ready",
-    target: {
-      type: "snapshot",
-      from: comparison.from,
-      ...(comparison.to ? { to: comparison.to } : {}),
-    },
-    turn: {
-      runId: comparison.runId,
-      status: comparison.status,
-      live: comparison.live,
-    },
-  };
-}
-
-const reviewControllers = new Map<number, AbortController>();
 
 function getSenderWindow(event: IpcMainInvokeEvent): BrowserWindowType {
   const window = BrowserWindow.fromWebContents(event.sender);
@@ -779,28 +737,6 @@ export function registerAppIpc({
     assertTrustedSender(event);
     const parsed = parseIpcInput(browserFindStopSchema, input, IPC_CHANNELS.browserFindStop);
     stopFindInBrowserPage(parsed.tabId, parsed.action ?? "clearSelection");
-  });
-
-  ipcMain.handle(IPC_CHANNELS.diffReview, async (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(diffReviewSchema, input, IPC_CHANNELS.diffReview);
-    const resolved = resolveReviewTarget(parsed.cwd, parsed.target);
-    if (resolved.state === "unavailable") return resolved;
-
-    const senderId = event.sender.id;
-    reviewControllers.get(senderId)?.abort();
-    const controller = new AbortController();
-    reviewControllers.set(senderId, controller);
-    try {
-      const review = await reviewChanges(parsed.cwd, resolved.target, controller.signal);
-      if (controller.signal.aborted) return { state: "superseded" } satisfies DiffReview;
-      return resolved.turn ? { ...review, turn: resolved.turn } : review;
-    } catch (cause) {
-      if (controller.signal.aborted) return { state: "superseded" } satisfies DiffReview;
-      throw cause;
-    } finally {
-      if (reviewControllers.get(senderId) === controller) reviewControllers.delete(senderId);
-    }
   });
 
   ipcMain.handle(IPC_CHANNELS.filesWatch, (event, cwd: string) => {

@@ -58,6 +58,7 @@ use plugins::git::{
   CAPABILITY_DIFF_DISCARD_UNSTAGED as GIT_CAPABILITY_DIFF_DISCARD_UNSTAGED,
   CAPABILITY_DIFF_COMMIT_OR_PUSH as GIT_CAPABILITY_DIFF_COMMIT_OR_PUSH,
   CAPABILITY_DIFF_FILE_PATCH as GIT_CAPABILITY_DIFF_FILE_PATCH,
+  CAPABILITY_DIFF_REVIEW as GIT_CAPABILITY_DIFF_REVIEW,
   CAPABILITY_INIT as GIT_CAPABILITY_INIT,
   CAPABILITY_IS_REPOSITORY as GIT_CAPABILITY_IS_REPOSITORY, CAPABILITY_LOG as GIT_CAPABILITY_LOG,
   GIT_PLUGIN_ID, GitPlugin,
@@ -117,7 +118,7 @@ use plugins::updater::{
 };
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use tauri::{Emitter, Manager};
 
 struct SidecarState {
@@ -360,6 +361,32 @@ async fn modus_git_diff_commit_or_push(host: tauri::State<'_, PluginHost>, input
 #[tauri::command]
 async fn modus_git_diff_file_patch(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), GIT_CAPABILITY_DIFF_FILE_PATCH, input).await
+}
+
+static DIFF_REVIEW_GENERATIONS: OnceLock<Mutex<std::collections::HashMap<String, u64>>> = OnceLock::new();
+
+#[tauri::command]
+async fn modus_git_diff_review(
+  window: tauri::Window,
+  host: tauri::State<'_, PluginHost>,
+  input: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+  let key = window.label().to_string();
+  let generation = {
+    let mut generations = DIFF_REVIEW_GENERATIONS.get_or_init(|| Mutex::new(std::collections::HashMap::new())).lock().map_err(|_| "review state lock failed")?;
+    let next = generations.get(&key).copied().unwrap_or(0) + 1;
+    generations.insert(key.clone(), next);
+    next
+  };
+  let result = execute_plugin_capability(host.inner(), GIT_CAPABILITY_DIFF_REVIEW, input).await;
+  let current = {
+    let generations = DIFF_REVIEW_GENERATIONS.get_or_init(|| Mutex::new(std::collections::HashMap::new())).lock().map_err(|_| "review state lock failed")?;
+    generations.get(&key).copied().unwrap_or(0)
+  };
+  if current != generation {
+    return Ok(serde_json::json!({"state":"superseded"}));
+  }
+  result
 }
 
 #[tauri::command]
@@ -989,6 +1016,7 @@ pub fn run() {
       modus_git_diff_discard_unstaged,
       modus_git_diff_commit_or_push,
       modus_git_diff_file_patch,
+      modus_git_diff_review,
       modus_preview_read,
       modus_files_list,
       modus_files_read,

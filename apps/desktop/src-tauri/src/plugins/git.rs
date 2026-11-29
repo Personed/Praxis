@@ -27,8 +27,9 @@ pub const CAPABILITY_DIFF_UNSTAGE: &str = "git.diff-unstage";
 pub const CAPABILITY_DIFF_DISCARD_UNSTAGED: &str = "git.diff-discard-unstaged";
 pub const CAPABILITY_DIFF_COMMIT_OR_PUSH: &str = "git.diff-commit-or-push";
 pub const CAPABILITY_DIFF_FILE_PATCH: &str = "git.diff-file-patch";
+pub const CAPABILITY_DIFF_REVIEW: &str = "git.diff-review";
 
-const CAPABILITIES: [&str; 15] = [
+const CAPABILITIES: [&str; 16] = [
   CAPABILITY_IS_REPOSITORY,
   CAPABILITY_INIT,
   CAPABILITY_LOG,
@@ -44,6 +45,7 @@ const CAPABILITIES: [&str; 15] = [
   CAPABILITY_DIFF_DISCARD_UNSTAGED,
   CAPABILITY_DIFF_COMMIT_OR_PUSH,
   CAPABILITY_DIFF_FILE_PATCH,
+  CAPABILITY_DIFF_REVIEW,
 ];
 const LOG_SEP: char = '\u{1f}';
 const MAX_GIT_OUTPUT_BYTES: usize = 20 * 1024 * 1024;
@@ -1247,6 +1249,196 @@ fn diff_file_patch(input: &Value) -> PluginResult<Value> {
   }
 }
 
+
+fn parse_review_diff(output: &str, staged: bool, unstaged: bool) -> Vec<Value> {
+  let parts = output.split('\0').collect::<Vec<_>>();
+  let mut changes = Vec::new();
+  let mut index = 0usize;
+  while parts.get(index).is_some_and(|part| part.starts_with(':')) {
+    let header = parts[index];
+    index += 1;
+    let status = header.split_whitespace().last().unwrap_or("M").to_string();
+    let renamed = status.starts_with('R') || status.starts_with('C');
+    let first_path = parts.get(index).copied().unwrap_or("");
+    index += 1;
+    let path = if renamed {
+      let path = parts.get(index).copied().unwrap_or("");
+      index += 1;
+      path
+    } else {
+      first_path
+    };
+    if path.is_empty() {
+      continue;
+    }
+    let mut change = serde_json::json!({
+      "path": path,
+      "status": status,
+      "staged": staged,
+      "unstaged": unstaged,
+      "untracked": false,
+    });
+    if renamed {
+      change["renamedFrom"] = Value::String(first_path.to_string());
+    }
+    changes.push(change);
+  }
+
+  let mut stats = std::collections::HashMap::<String, (u64, u64, bool)>::new();
+  while index < parts.len() {
+    let record = parts[index];
+    index += 1;
+    if record.is_empty() {
+      continue;
+    }
+    let fields = record.split('\t').collect::<Vec<_>>();
+    let added_raw = fields.first().copied().unwrap_or("0");
+    let removed_raw = fields.get(1).copied().unwrap_or("0");
+    let inline_path = fields.get(2).copied().unwrap_or("");
+    let path = if !inline_path.is_empty() {
+      inline_path
+    } else {
+      let path = parts.get(index + 1).copied().or_else(|| parts.get(index).copied()).unwrap_or("");
+      index += 2;
+      path
+    };
+    if path.is_empty() {
+      continue;
+    }
+    let binary = added_raw == "-" || removed_raw == "-";
+    stats.insert(
+      path.to_string(),
+      (
+        if binary { 0 } else { added_raw.parse::<u64>().unwrap_or(0) },
+        if binary { 0 } else { removed_raw.parse::<u64>().unwrap_or(0) },
+        binary,
+      ),
+    );
+  }
+
+  for change in &mut changes {
+    let path = change.get("path").and_then(Value::as_str).unwrap_or("").to_string();
+    let (added, removed, binary) = stats.get(&path).copied().unwrap_or((0, 0, false));
+    change["added"] = serde_json::json!(added);
+    change["removed"] = serde_json::json!(removed);
+    change["binary"] = Value::Bool(binary);
+  }
+  changes
+}
+
+fn untracked_review_files(cwd: &Path) -> Vec<Value> {
+  let output = run_git_safe(cwd, &["ls-files", "--others", "--exclude-standard", "-z"]);
+  let mut files = Vec::new();
+  for path in output.split('\0').filter(|path| !path.is_empty()) {
+    let (lines, binary) = count_new_file_lines(cwd, path);
+    files.push(serde_json::json!({
+      "path": path,
+      "status": "??",
+      "staged": false,
+      "unstaged": true,
+      "untracked": true,
+      "added": lines,
+      "removed": 0,
+      "binary": binary,
+    }));
+  }
+  files
+}
+
+fn ready_review(mut files: Vec<Value>, resolved_base: Option<String>, turn: Option<Value>) -> Value {
+  files.sort_by(|left, right| {
+    left.get("path").and_then(Value::as_str).unwrap_or("").cmp(right.get("path").and_then(Value::as_str).unwrap_or(""))
+  });
+  let added = files.iter().map(|file| file.get("added").and_then(Value::as_u64).unwrap_or(0)).sum::<u64>();
+  let removed = files.iter().map(|file| file.get("removed").and_then(Value::as_u64).unwrap_or(0)).sum::<u64>();
+  let file_count = files.len();
+  let mut result = serde_json::json!({
+    "state": "ready",
+    "files": files,
+    "totals": {"added": added, "removed": removed, "fileCount": file_count},
+  });
+  if let Some(base) = resolved_base {
+    result["resolvedBase"] = Value::String(base);
+  }
+  if let Some(turn) = turn {
+    result["turn"] = turn;
+  }
+  result
+}
+
+fn tracked_review(cwd: &Path, args: &[String], staged: bool, unstaged: bool) -> PluginResult<Vec<Value>> {
+  Ok(parse_review_diff(&run_git_command(git_command(cwd, args))?, staged, unstaged))
+}
+
+fn diff_review(input: &Value) -> PluginResult<Value> {
+  let channel = "diff:review";
+  let object = input.as_object().ok_or_else(|| invalid(channel))?;
+  let cwd = cwd_string(object.get("cwd"), channel)?;
+  let target = object.get("target").and_then(Value::as_object).ok_or_else(|| invalid(channel))?;
+  let target_type = target.get("type").and_then(Value::as_str).ok_or_else(|| invalid(channel))?;
+  let root = Path::new(cwd);
+  match target_type {
+    "unstaged" => {
+      let mut files = tracked_review(root, &["diff".into(), "-M".into(), "--raw".into(), "--numstat".into(), "-z".into(), "--".into()], false, true)?;
+      files.extend(untracked_review_files(root));
+      Ok(ready_review(files, None, None))
+    }
+    "staged" => {
+      let files = tracked_review(root, &["diff".into(), "--cached".into(), "-M".into(), "--raw".into(), "--numstat".into(), "-z".into(), "--".into()], true, false)?;
+      Ok(ready_review(files, None, None))
+    }
+    "commit" => {
+      let commit = target.get("commit").and_then(Value::as_str).map(str::trim).filter(|commit| !commit.is_empty()).ok_or_else(|| invalid(channel))?;
+      let files = tracked_review(
+        root,
+        &[
+          "diff-tree".into(), "--root".into(), "--no-commit-id".into(), "-r".into(), "-M".into(), "--raw".into(), "--numstat".into(), "-z".into(), commit.into(), "--".into(),
+        ],
+        false,
+        false,
+      )?;
+      Ok(ready_review(files, None, None))
+    }
+    "branch" => {
+      let base = match target.get("base") {
+        None => None,
+        Some(value) => Some(value.as_str().map(str::trim).filter(|base| !base.is_empty()).ok_or_else(|| invalid(channel))?),
+      };
+      let (base, commit) = branch_merge_base(root, base)?;
+      let mut files = tracked_review(root, &["diff".into(), "-M".into(), "--raw".into(), "--numstat".into(), "-z".into(), commit, "--".into()], false, false)?;
+      files.extend(untracked_review_files(root));
+      Ok(ready_review(files, Some(base), None))
+    }
+    "last-turn" => {
+      let session_id = target.get("sessionId").and_then(Value::as_str).map(str::trim).filter(|id| !id.is_empty()).ok_or_else(|| invalid(channel))?;
+      let connection = crate::plugins::sqlite::connect()?;
+      let resolution = last_turn_comparison(&connection, session_id, cwd)?;
+      if resolution.get("state").and_then(Value::as_str) != Some("ready") {
+        return Ok(resolution);
+      }
+      let comparison = resolution.get("comparison").ok_or_else(|| invalid(channel))?;
+      let from = comparison.get("from").and_then(Value::as_str).ok_or_else(|| invalid(channel))?;
+      let to = comparison.get("to").and_then(Value::as_str);
+      let mut args = vec!["diff".to_string(), "-M".to_string(), "--raw".to_string(), "--numstat".to_string(), "-z".to_string(), from.to_string()];
+      if let Some(to) = to {
+        args.push(to.to_string());
+      }
+      args.push("--".to_string());
+      let mut files = tracked_review(root, &args, false, false)?;
+      if to.is_none() {
+        files.extend(untracked_review_files(root));
+      }
+      let turn = serde_json::json!({
+        "runId": comparison.get("runId").and_then(Value::as_str).unwrap_or(""),
+        "status": comparison.get("status").and_then(Value::as_str).unwrap_or(""),
+        "live": comparison.get("live").and_then(Value::as_bool).unwrap_or(false),
+      });
+      Ok(ready_review(files, None, Some(turn)))
+    }
+    _ => Err(invalid(channel)),
+  }
+}
+
 fn diff_read(input: &Value) -> PluginResult<Value> {
   let Some(object) = input.as_object() else { return Err(invalid("diff:read")); };
   let cwd = cwd_string(object.get("cwd"), "diff:read")?;
@@ -1611,6 +1803,7 @@ enum GitCapabilityKind {
   DiffDiscardUnstaged,
   DiffCommitOrPush,
   DiffFilePatch,
+  DiffReview,
 }
 
 struct GitCapability {
@@ -1636,6 +1829,7 @@ impl CapabilityImplementation for GitCapability {
         GitCapabilityKind::DiffDiscardUnstaged => diff_file_action(&context, "discard"),
         GitCapabilityKind::DiffCommitOrPush => diff_commit_or_push(&context),
         GitCapabilityKind::DiffFilePatch => diff_file_patch(&context),
+        GitCapabilityKind::DiffReview => diff_review(&context),
       }
     })
   }
@@ -1695,6 +1889,7 @@ impl ModusPlugin for GitPlugin {
           CAPABILITY_DIFF_DISCARD_UNSTAGED => GitCapabilityKind::DiffDiscardUnstaged,
           CAPABILITY_DIFF_COMMIT_OR_PUSH => GitCapabilityKind::DiffCommitOrPush,
           CAPABILITY_DIFF_FILE_PATCH => GitCapabilityKind::DiffFilePatch,
+          CAPABILITY_DIFF_REVIEW => GitCapabilityKind::DiffReview,
           _ => unreachable!("unmapped git capability"),
         };
         PluginCapabilityProvider {
@@ -2083,7 +2278,34 @@ mod tests {
   }
 
   #[test]
+  fn reviews_unstaged_tracked_and_untracked_files() {
+    let root = temp_root("review");
+    let repo = root.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init"]);
+    git(&repo, &["config", "user.name", "Modus Test"]);
+    git(&repo, &["config", "user.email", "modus@example.com"]);
+    std::fs::write(repo.join("a.txt"), "one\n").unwrap();
+    git(&repo, &["add", "a.txt"]);
+    git(&repo, &["commit", "-m", "initial"]);
+    std::fs::write(repo.join("a.txt"), "one\ntwo\n").unwrap();
+    std::fs::write(repo.join("new.txt"), "new\n").unwrap();
+    let review = diff_review(&serde_json::json!({
+      "cwd": repo.to_string_lossy(),
+      "target": {"type": "unstaged"},
+    }))
+    .unwrap();
+    assert_eq!(review["state"], "ready");
+    assert_eq!(review["totals"]["fileCount"], 2);
+    assert_eq!(review["totals"]["added"], 2);
+    let files = review["files"].as_array().unwrap();
+    assert!(files.iter().any(|file| file["path"] == "a.txt" && file["status"] == "M" && file["added"] == 1));
+    assert!(files.iter().any(|file| file["path"] == "new.txt" && file["status"] == "??" && file["untracked"] == true));
+    let _ = std::fs::remove_dir_all(root);
+  }
+
+  #[test]
   fn manifest() {
-    assert_eq!(GitPlugin::manifest_definition().provides.len(), 15);
+    assert_eq!(GitPlugin::manifest_definition().provides.len(), 16);
   }
 }
