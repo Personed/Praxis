@@ -2194,3 +2194,66 @@ pub fn format_token_count(value: f64) -> String {
     }
     format!("{}", value.round() as u64)
 }
+
+fn trim_start_offset_js_whitespace(text: &str) -> usize {
+    text.char_indices()
+        .find(|(_, ch)| !ch.is_whitespace())
+        .map_or(text.len(), |(index, _)| index)
+}
+
+fn is_js_word_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
+}
+
+fn subagent_definition_prefix_len(text: &str) -> Option<usize> {
+    const OPEN: &str = "<subagent_definition";
+    const CLOSE: &str = "</subagent_definition>";
+    let start = trim_start_offset_js_whitespace(text);
+    let after_open = text.get(start..)?.strip_prefix(OPEN)?;
+    if after_open
+        .as_bytes()
+        .first()
+        .is_some_and(|byte| is_js_word_byte(*byte))
+    {
+        return None;
+    }
+    let open_end_relative = after_open.find('>')?;
+    let content_start = start + OPEN.len() + open_end_relative + 1;
+    if let Some(close_relative) = text.get(content_start..)?.find(CLOSE) {
+        Some(content_start + close_relative + CLOSE.len())
+    } else {
+        Some(text.len())
+    }
+}
+
+fn extract_visible_subagent_task(rest: &str) -> Option<String> {
+    const TASK_OPEN: &str = "<task>";
+    const TASK_CLOSE: &str = "</task>";
+    let start = trim_start_offset_js_whitespace(rest);
+    let after_open = rest.get(start..)?.strip_prefix(TASK_OPEN)?;
+    let mut search_from = 0;
+    while let Some(relative_close) = after_open.get(search_from..)?.find(TASK_CLOSE) {
+        let close_start = search_from + relative_close;
+        let close_end = close_start + TASK_CLOSE.len();
+        if after_open
+            .get(close_end..)
+            .is_some_and(|suffix| suffix.trim().is_empty())
+        {
+            return after_open
+                .get(..close_start)
+                .map(str::trim)
+                .map(str::to_string);
+        }
+        search_from = close_end;
+    }
+    Some(after_open.trim().to_string())
+}
+
+/// Remove the internal subagent role wrapper and return only the user-visible task.
+pub fn visible_subagent_prompt(text: &str) -> String {
+    let Some(definition_end) = subagent_definition_prefix_len(text) else {
+        return text.to_string();
+    };
+    let rest = &text[definition_end..];
+    extract_visible_subagent_task(rest).unwrap_or_else(|| rest.trim().to_string())
+}
