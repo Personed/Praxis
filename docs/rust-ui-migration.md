@@ -117,6 +117,7 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 - `shared/agent-events.ts`: streamed event folding by authoritative stream key, optimistic echo replacement, cursor-overlap suppression, and older-page prepending. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/agent-events.cases.json` alongside the TypeScript renderer.
 - `features/agent/useAutoScroll.ts`: stick-to-bottom geometry and follow/pin decisions. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/auto-scroll.cases.json` alongside the TypeScript renderer.
 - `shared/agent-events.ts`: optimistic user prompt event construction, including attachment/skill/context propagation and derived context chips. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/optimistic-events.cases.json` alongside the TypeScript renderer.
+- `features/agent/ChatPane.tsx`: pane model fallback, composer/prompt submit gates, and plan source projection. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/chat-submit.cases.json` alongside the TypeScript renderer.
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

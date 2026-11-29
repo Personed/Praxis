@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "session model wins exactly",
+      "operation": "turn-model",
+      "input": {
+        "defaultModel": "openai/gpt-5",
+        "sessionModel": "modus/anthropic/claude-fable-5-1"
+      },
+      "expected": "modus/anthropic/claude-fable-5-1"
+    },
+    {
+      "name": "missing session model uses default",
+      "operation": "turn-model",
+      "input": { "defaultModel": "openai/gpt-5", "sessionModel": null },
+      "expected": "openai/gpt-5"
+    },
+    {
+      "name": "empty session model uses default",
+      "operation": "turn-model",
+      "input": { "defaultModel": "modus/x/y", "sessionModel": "" },
+      "expected": "modus/x/y"
+    },
+    {
+      "name": "workspace and model allow prompt",
+      "operation": "prompt-submit",
+      "input": { "workspace": { "id": "w" }, "sessionWorkspaceId": "w", "modelId": "openai/gpt-5" },
+      "expected": true
+    },
+    {
+      "name": "inbox allows prompt without workspace object",
+      "operation": "prompt-submit",
+      "input": {
+        "workspace": null,
+        "sessionWorkspaceId": "modus-inbox-chats",
+        "modelId": "openai/gpt-5"
+      },
+      "expected": true
+    },
+    {
+      "name": "missing workspace outside inbox blocks prompt",
+      "operation": "prompt-submit",
+      "input": { "workspace": null, "sessionWorkspaceId": "w", "modelId": "openai/gpt-5" },
+      "expected": false
+    },
+    {
+      "name": "missing model blocks prompt",
+      "operation": "prompt-submit",
+      "input": { "workspace": { "id": "w" }, "sessionWorkspaceId": "w", "modelId": null },
+      "expected": false
+    },
+    {
+      "name": "composer blocks when branch is blocked",
+      "operation": "composer-submit",
+      "input": {
+        "branchBlocked": true,
+        "modelBlocked": false,
+        "workspace": { "id": "w" },
+        "sessionWorkspaceId": "w",
+        "modelId": "openai/gpt-5"
+      },
+      "expected": false
+    },
+    {
+      "name": "composer blocks when model is blocked",
+      "operation": "composer-submit",
+      "input": {
+        "branchBlocked": false,
+        "modelBlocked": true,
+        "workspace": { "id": "w" },
+        "sessionWorkspaceId": "w",
+        "modelId": "openai/gpt-5"
+      },
+      "expected": false
+    },
+    {
+      "name": "composer allows usable prompt",
+      "operation": "composer-submit",
+      "input": {
+        "branchBlocked": false,
+        "modelBlocked": false,
+        "workspace": { "id": "w" },
+        "sessionWorkspaceId": "w",
+        "modelId": "openai/gpt-5"
+      },
+      "expected": true
+    },
+    {
+      "name": "plan source strips todo extras and defaults nested arrays",
+      "operation": "plan-source",
+      "input": {
+        "plan": {
+          "title": "T",
+          "overview": "O",
+          "content": "C",
+          "todos": [{ "id": "t1", "content": "do", "status": "pending", "extra": true }],
+          "spec": {
+            "requirements": ["r"],
+            "acceptanceCriteria": ["a"],
+            "assumptions": [],
+            "openQuestions": ["q"]
+          }
+        }
+      },
+      "expected": {
+        "title": "T",
+        "overview": "O",
+        "content": "C",
+        "todos": [{ "id": "t1", "content": "do", "acceptanceCriterionIds": [] }],
+        "spec": {
+          "requirements": ["r"],
+          "acceptanceCriteria": ["a"],
+          "assumptions": [],
+          "openQuestions": ["q"],
+          "evidence": []
+        }
+      }
+    },
+    {
+      "name": "plan source omits absent spec",
+      "operation": "plan-source",
+      "input": {
+        "plan": {
+          "title": "T",
+          "overview": "O",
+          "content": "C",
+          "todos": [{ "id": "t1", "content": "do", "acceptanceCriterionIds": ["a"] }]
+        }
+      },
+      "expected": {
+        "title": "T",
+        "overview": "O",
+        "content": "C",
+        "todos": [{ "id": "t1", "content": "do", "acceptanceCriterionIds": ["a"] }]
+      }
+    }
+  ]
+}

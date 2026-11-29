@@ -4805,3 +4805,89 @@ pub fn optimistic_user_prompt_events(input: &serde_json::Value) -> Vec<serde_jso
         ),
     ]
 }
+
+pub fn turn_model_for_pane(default_model: &str, session_model: Option<&str>) -> String {
+    match session_model {
+        Some(model) if !model.is_empty() => model.to_string(),
+        _ => default_model.to_string(),
+    }
+}
+
+pub fn can_submit_prompt_for_session(
+    workspace_present: bool,
+    session_workspace_id: &str,
+    model_id: Option<&str>,
+) -> bool {
+    model_id.is_some_and(|model| !model.is_empty())
+        && (workspace_present || session_workspace_id == "modus-inbox-chats")
+}
+
+pub fn can_submit_chat_composer(input: &serde_json::Value) -> bool {
+    let blocked = |key: &str| {
+        input
+            .get(key)
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
+    };
+    !blocked("branchBlocked")
+        && !blocked("modelBlocked")
+        && can_submit_prompt_for_session(
+            input
+                .get("workspace")
+                .is_some_and(|workspace| !workspace.is_null()),
+            input
+                .get("sessionWorkspaceId")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or(""),
+            input.get("modelId").and_then(serde_json::Value::as_str),
+        )
+}
+
+pub fn plan_source_projection(plan: &serde_json::Value) -> serde_json::Value {
+    let mut out = serde_json::Map::new();
+    for key in ["title", "overview", "content"] {
+        out.insert(
+            key.to_string(),
+            plan.get(key).cloned().unwrap_or(serde_json::Value::Null),
+        );
+    }
+    let todos = plan
+        .get("todos")
+        .and_then(serde_json::Value::as_array)
+        .map(|todos| {
+            todos
+                .iter()
+                .map(|todo| {
+                    serde_json::json!({
+                        "id": todo.get("id").cloned().unwrap_or(serde_json::Value::Null),
+                        "content": todo.get("content").cloned().unwrap_or(serde_json::Value::Null),
+                        "acceptanceCriterionIds": todo.get("acceptanceCriterionIds").cloned().unwrap_or_else(|| serde_json::json!([])),
+                    })
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    out.insert("todos".to_string(), serde_json::Value::Array(todos));
+    if let Some(spec) = plan.get("spec").filter(|spec| !spec.is_null()) {
+        let mut projected = serde_json::Map::new();
+        for key in [
+            "requirements",
+            "acceptanceCriteria",
+            "assumptions",
+            "openQuestions",
+        ] {
+            projected.insert(
+                key.to_string(),
+                spec.get(key).cloned().unwrap_or(serde_json::Value::Null),
+            );
+        }
+        projected.insert(
+            "evidence".to_string(),
+            spec.get("evidence")
+                .cloned()
+                .unwrap_or_else(|| serde_json::json!([])),
+        );
+        out.insert("spec".to_string(), serde_json::Value::Object(projected));
+    }
+    serde_json::Value::Object(out)
+}
