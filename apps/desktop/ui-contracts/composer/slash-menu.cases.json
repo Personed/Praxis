@@ -1,0 +1,231 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "empty query keeps action skill command ordering",
+      "input": {
+        "query": "",
+        "actions": [
+          {
+            "kind": "action",
+            "key": "action:compact",
+            "name": "compact",
+            "description": "Compact the current session"
+          }
+        ],
+        "skills": [
+          {
+            "name": "rust-review",
+            "description": "Review Rust changes",
+            "scope": "project",
+            "source": ".modus",
+            "path": "/repo/skills/rust-review/SKILL.md",
+            "enabled": true,
+            "allowImplicitInvocation": true
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "action",
+          "key": "action:compact",
+          "name": "compact",
+          "description": "Compact the current session"
+        },
+        {
+          "kind": "skill",
+          "key": "skill:/repo/skills/rust-review/SKILL.md",
+          "name": "rust-review",
+          "description": "Review Rust changes",
+          "skill": {
+            "name": "rust-review",
+            "description": "Review Rust changes",
+            "scope": "project",
+            "source": ".modus",
+            "path": "/repo/skills/rust-review/SKILL.md",
+            "enabled": true,
+            "allowImplicitInvocation": true
+          }
+        },
+        {
+          "kind": "command",
+          "key": "command:explain",
+          "name": "explain",
+          "description": "Explain without changing code",
+          "command": {
+            "name": "explain",
+            "description": "Explain without changing code",
+            "prefix": "Explain the following without changing any code:\n\n"
+          }
+        },
+        {
+          "kind": "command",
+          "key": "command:code-review",
+          "name": "code-review",
+          "description": "Review code instead of editing it",
+          "command": {
+            "name": "code-review",
+            "description": "Review code instead of editing it",
+            "prefix": "Review the code or diff below instead of editing it. Call out bugs, risks, and concrete improvements:\n\n"
+          }
+        },
+        {
+          "kind": "command",
+          "key": "command:write-tests",
+          "name": "write-tests",
+          "description": "Write or update tests for the target",
+          "command": {
+            "name": "write-tests",
+            "description": "Write or update tests for the target",
+            "prefix": "Write or update tests for the following. Cover edge cases and failure paths:\n\n"
+          }
+        },
+        {
+          "kind": "command",
+          "key": "command:find-bug",
+          "name": "find-bug",
+          "description": "Hunt down the root cause of a bug",
+          "command": {
+            "name": "find-bug",
+            "description": "Hunt down the root cause of a bug",
+            "prefix": "Investigate and find the root cause of this bug. Read the relevant code before proposing a fix:\n\n"
+          }
+        }
+      ]
+    },
+    {
+      "name": "case insensitive query matches names and descriptions",
+      "input": {
+        "query": "RUST",
+        "actions": [
+          {
+            "kind": "action",
+            "key": "action:compact",
+            "name": "compact",
+            "description": "Compact the current session"
+          }
+        ],
+        "skills": [
+          {
+            "name": "rust-review",
+            "description": "Review Rust changes",
+            "scope": "project",
+            "source": ".modus",
+            "path": "/repo/skills/rust-review/SKILL.md",
+            "enabled": true,
+            "allowImplicitInvocation": true
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "skill",
+          "key": "skill:/repo/skills/rust-review/SKILL.md",
+          "name": "rust-review",
+          "description": "Review Rust changes",
+          "skill": {
+            "name": "rust-review",
+            "description": "Review Rust changes",
+            "scope": "project",
+            "source": ".modus",
+            "path": "/repo/skills/rust-review/SKILL.md",
+            "enabled": true,
+            "allowImplicitInvocation": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "description query can match actions and builtin commands",
+      "input": {
+        "query": "root cause",
+        "actions": [
+          {
+            "kind": "action",
+            "key": "action:compact",
+            "name": "compact",
+            "description": "Compact the current session"
+          }
+        ],
+        "skills": [
+          {
+            "name": "rust-review",
+            "description": "Review Rust changes",
+            "scope": "project",
+            "source": ".modus",
+            "path": "/repo/skills/rust-review/SKILL.md",
+            "enabled": true,
+            "allowImplicitInvocation": true
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "command",
+          "key": "command:find-bug",
+          "name": "find-bug",
+          "description": "Hunt down the root cause of a bug",
+          "command": {
+            "name": "find-bug",
+            "description": "Hunt down the root cause of a bug",
+            "prefix": "Investigate and find the root cause of this bug. Read the relevant code before proposing a fix:\n\n"
+          }
+        }
+      ]
+    },
+    {
+      "name": "custom commands replace builtins",
+      "input": {
+        "query": "",
+        "actions": [],
+        "skills": [],
+        "commands": [
+          {
+            "name": "custom",
+            "description": "Use custom instructions",
+            "prefix": "Custom:\n\n"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "command",
+          "key": "command:custom",
+          "name": "custom",
+          "description": "Use custom instructions",
+          "command": {
+            "name": "custom",
+            "description": "Use custom instructions",
+            "prefix": "Custom:\n\n"
+          }
+        }
+      ]
+    },
+    {
+      "name": "unmatched query returns no items",
+      "input": {
+        "query": "missing",
+        "actions": [
+          {
+            "kind": "action",
+            "key": "action:compact",
+            "name": "compact",
+            "description": "Compact the current session"
+          }
+        ],
+        "skills": [
+          {
+            "name": "rust-review",
+            "description": "Review Rust changes",
+            "scope": "project",
+            "source": ".modus",
+            "path": "/repo/skills/rust-review/SKILL.md",
+            "enabled": true,
+            "allowImplicitInvocation": true
+          }
+        ]
+      },
+      "expected": []
+    }
+  ]
+}
