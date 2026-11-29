@@ -342,6 +342,7 @@ pub fn run() {
         .title("Modus")
         .inner_size(1440.0, 900.0)
         .resizable(true)
+        .theme(appearance_runtime.preferred_theme())
         .transparent(appearance_runtime.initial_window_transparent())
         .background_color(appearance_runtime.initial_background_color());
       #[cfg(target_os = "macos")]

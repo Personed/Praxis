@@ -425,6 +425,17 @@ impl AppearanceRuntime {
     )
   }
 
+  pub fn preferred_theme(&self) -> Option<Theme> {
+    self.inner
+      .lock()
+      .ok()
+      .and_then(|inner| match inner.state.theme.as_str() {
+        "system" => None,
+        "light" => Some(Theme::Light),
+        _ => Some(Theme::Dark),
+      })
+  }
+
   pub fn initial_window_transparent(&self) -> bool {
     self.inner
       .lock()
@@ -436,9 +447,7 @@ impl AppearanceRuntime {
     self.inner
       .lock()
       .map(|inner| {
-        if inner.host.chrome == "macos" && inner.host.glass == "native" {
-          TRANSPARENT
-        } else if inner.state.glass {
+        if (inner.host.chrome == "macos" && inner.host.glass == "native") || inner.state.glass {
           TRANSPARENT
         } else {
           solid_color(&inner.state)
@@ -643,10 +652,10 @@ fn parse_appearance_input(context: Value) -> PluginResult<AppearanceInput> {
   {
     return Err(invalid_appearance_input());
   }
-  if let Some(look) = object.get("look") {
-    if !matches!(look.as_str(), Some("classic" | "new")) {
-      return Err(invalid_appearance_input());
-    }
+  if let Some(look) = object.get("look")
+    && !matches!(look.as_str(), Some("classic" | "new"))
+  {
+    return Err(invalid_appearance_input());
   }
   Ok(input)
 }
