@@ -199,6 +199,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `renderer/lib/agentErrors.ts`: agents IPC error presentation, including known-code localized copy, catalog-missing code fallback, unknown wire-code passthrough, and Electron invocation-prefix stripping. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/agent-errors.cases.json` alongside the TypeScript renderer; IPC construction and error throwing remain host/backend concerns.
 
+- `renderer/features/doom/wide-protocol.ts` and `volume.ts`: widescreen render sizing, Doom keyboard-event mapping, deterministic GZDoom startup arguments, and volume validation/conversion. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/doom-protocol.cases.json` alongside the TypeScript runtime helpers; canvas/runtime ownership, pointer lock, process lifecycle, and audio routing remain host integration concerns.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

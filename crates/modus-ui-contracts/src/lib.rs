@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 mod agent_errors;
 mod agent_roles;
 mod automation_schedule;
+mod doom_protocol;
 mod group_integration;
 mod group_room_texts;
 mod shell_state;
@@ -24,6 +25,10 @@ pub use agent_roles::{
     has_custom_work_types, normalize_group_member_capabilities, role_id_for_label,
 };
 pub use group_integration::{is_group_integration_preview, is_group_integration_record};
+
+pub use doom_protocol::{
+    doom_keyboard_input, doom_render_size, doom_startup_arguments, doom_volume_from_percent,
+};
 
 pub use automation_schedule::{
     find_missed_automation_occurrences, local_datetime_to_instant, next_automation_occurrence,
