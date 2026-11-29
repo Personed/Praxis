@@ -4,8 +4,16 @@
     { "name": "typescript family", "input": { "path": "src/App.TSX" }, "expected": "tsx" },
     { "name": "rust", "input": { "path": "crates/core/src/lib.rs" }, "expected": "rust" },
     { "name": "shell", "input": { "path": "scripts/build.sh" }, "expected": "shellscript" },
-    { "name": "yaml extension", "input": { "path": ".github/workflows/ci.yml" }, "expected": "yaml" },
-    { "name": "markdown mdx maps to markdown", "input": { "path": "docs/page.mdx" }, "expected": "markdown" },
+    {
+      "name": "yaml extension",
+      "input": { "path": ".github/workflows/ci.yml" },
+      "expected": "yaml"
+    },
+    {
+      "name": "markdown mdx maps to markdown",
+      "input": { "path": "docs/page.mdx" },
+      "expected": "markdown"
+    },
     { "name": "unknown extension", "input": { "path": "data.bin" }, "expected": null },
     { "name": "missing path", "input": { "path": null }, "expected": null },
     { "name": "no extension", "input": { "path": "README" }, "expected": null }
