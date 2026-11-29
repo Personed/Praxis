@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "decodes known group error",
+      "input": "[group-error:agent-not-found] No agent exists",
+      "expected": { "code": "agent-not-found", "message": "No agent exists" }
+    },
+    {
+      "name": "decodes after electron invocation prefix",
+      "input": "Error invoking remote method 'agents:create': Error: [group-error:agent-name-taken] Name already exists",
+      "expected": { "code": "agent-name-taken", "message": "Name already exists" }
+    },
+    {
+      "name": "unknown group-looking code is not authoritative",
+      "input": "[group-error:not-a-real-code] raw text",
+      "expected": { "code": null, "message": "raw text" }
+    },
+    {
+      "name": "plain electron error prefix strips wrapper",
+      "input": "Error invoking remote method 'agents:list': Error: plain failure",
+      "expected": { "code": null, "message": "plain failure" }
+    },
+    {
+      "name": "plain message passes through",
+      "input": "plain failure",
+      "expected": { "code": null, "message": "plain failure" }
+    }
+  ]
+}
