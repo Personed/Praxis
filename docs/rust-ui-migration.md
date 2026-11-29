@@ -183,6 +183,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `shared/shell-text.ts` and `shared/settings-text.ts`: complete embedded shell/settings copy catalogs for en/pt/zh shell text and en/pt settings text, per-key English fallback, placeholder interpolation, and settings plural selection/count merging. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/shell-settings-text.cases.json` alongside the TypeScript shared modules; the initial embedded tables are exact snapshots of the shared TypeScript catalogs, while native settings/shell rendering remains host-bound.
 
+- `shared/group-capabilities.ts`, `shared/group-avatar-shapes.ts`, `shared/agent-templates.ts`, and `shared/agent-roles.ts`: canonical capability/task-kind normalization, collision-stable avatar shape allocation, embedded agent template data, role/template resolution, effective work-type derivation, custom-work detection, plain-language capability descriptions, and generated-agent fallback copy. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/agent-roles.cases.json` alongside the TypeScript shared modules; group persistence, routing, and room orchestration remain host/backend concerns.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

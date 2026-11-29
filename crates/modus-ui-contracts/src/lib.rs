@@ -7,8 +7,15 @@
 
 use serde::{Deserialize, Serialize};
 
+mod agent_roles;
 mod text_catalogs;
 
+pub use agent_roles::{
+    agent_generation_defaults, agent_roles, agent_templates, allocate_unique_group_avatar_shapes,
+    capabilities_for_role, derived_role_id, describe_capabilities, effective_capabilities,
+    get_agent_role, get_agent_template, group_capability_ids, group_supported_task_kinds,
+    has_custom_work_types, normalize_group_member_capabilities, role_id_for_label,
+};
 pub use text_catalogs::{settings_plural_text, settings_text, shell_text};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -1848,7 +1855,7 @@ const AGENT_AVATAR_COLORS_RS: [&str; 22] = [
     "fuchsia", "indigo", "cyan", "emerald", "yellow", "stone", "slate", "coral", "mint", "grape",
     "navy",
 ];
-const AGENT_AVATAR_SHAPES_RS: [&str; 10] = [
+pub(crate) const AGENT_AVATAR_SHAPES_RS: [&str; 10] = [
     "circle",
     "squircle",
     "roundedSquare",

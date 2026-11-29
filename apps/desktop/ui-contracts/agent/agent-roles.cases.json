@@ -1,0 +1,760 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "capability ids",
+      "operation": "capabilityIds",
+      "input": {},
+      "expected": ["plan", "implement", "verify", "review", "research", "docs"]
+    },
+    {
+      "name": "supported task kinds",
+      "operation": "supportedTaskKinds",
+      "input": {},
+      "expected": ["legacy", "code", "docs", "design", "review", "research", "question"]
+    },
+    {
+      "name": "normalize missing legacy capabilities",
+      "operation": "normalize",
+      "input": {},
+      "expected": {
+        "value": {
+          "capabilityIds": [],
+          "supportedTaskKinds": []
+        }
+      }
+    },
+    {
+      "name": "normalize canonicalizes order and duplicates",
+      "operation": "normalize",
+      "input": {
+        "capabilityIds": ["review", "plan", "review"],
+        "supportedTaskKinds": ["docs", "code", "docs"]
+      },
+      "expected": {
+        "value": {
+          "capabilityIds": ["plan", "review"],
+          "supportedTaskKinds": ["code", "docs"]
+        }
+      }
+    },
+    {
+      "name": "normalize explicit empty stays empty",
+      "operation": "normalize",
+      "input": {
+        "capabilityIds": [],
+        "supportedTaskKinds": []
+      },
+      "expected": {
+        "value": {
+          "capabilityIds": [],
+          "supportedTaskKinds": []
+        }
+      }
+    },
+    {
+      "name": "normalize rejects invalid input",
+      "operation": "normalize",
+      "input": {
+        "capabilityIds": ["shell"],
+        "supportedTaskKinds": []
+      },
+      "expected": {
+        "error": "Invalid group member capabilities."
+      }
+    },
+    {
+      "name": "normalize rejects invalid input",
+      "operation": "normalize",
+      "input": {
+        "capabilityIds": ["Reviewer"],
+        "supportedTaskKinds": []
+      },
+      "expected": {
+        "error": "Invalid group member capabilities."
+      }
+    },
+    {
+      "name": "normalize rejects invalid input",
+      "operation": "normalize",
+      "input": {
+        "capabilityIds": [" implement "],
+        "supportedTaskKinds": []
+      },
+      "expected": {
+        "error": "Invalid group member capabilities."
+      }
+    },
+    {
+      "name": "normalize rejects invalid input",
+      "operation": "normalize",
+      "input": {
+        "capabilityIds": [],
+        "supportedTaskKinds": ["shell"]
+      },
+      "expected": {
+        "error": "Invalid group member capabilities."
+      }
+    },
+    {
+      "name": "normalize rejects invalid input",
+      "operation": "normalize",
+      "input": {
+        "capabilityIds": null,
+        "supportedTaskKinds": []
+      },
+      "expected": {
+        "error": "Invalid group member capabilities."
+      }
+    },
+    {
+      "name": "allocate avatar shapes 1",
+      "operation": "allocateShapes",
+      "input": [
+        {
+          "agentId": "a",
+          "preferredShape": "hexagon"
+        },
+        {
+          "agentId": "b",
+          "preferredShape": "circle"
+        },
+        {
+          "agentId": "c",
+          "preferredShape": "hexagon"
+        }
+      ],
+      "expected": [["a", "hexagon"], ["b", "circle"], ["c", "squircle"]]
+    },
+    {
+      "name": "allocate avatar shapes 2",
+      "operation": "allocateShapes",
+      "input": [
+        {
+          "agentId": "a",
+          "preferredShape": "circle"
+        },
+        {
+          "agentId": "b",
+          "preferredShape": "circle"
+        },
+        {
+          "agentId": "c",
+          "preferredShape": "squircle"
+        }
+      ],
+      "expected": [["a", "circle"], ["b", "roundedSquare"], ["c", "squircle"]]
+    },
+    {
+      "name": "allocate avatar shapes 3",
+      "operation": "allocateShapes",
+      "input": [
+        {
+          "agentId": "agent-1",
+          "preferredShape": "circle"
+        },
+        {
+          "agentId": "agent-2",
+          "preferredShape": "circle"
+        },
+        {
+          "agentId": "agent-3",
+          "preferredShape": "circle"
+        },
+        {
+          "agentId": "agent-4",
+          "preferredShape": "circle"
+        },
+        {
+          "agentId": "agent-5",
+          "preferredShape": "circle"
+        },
+        {
+          "agentId": "agent-6",
+          "preferredShape": "circle"
+        },
+        {
+          "agentId": "agent-7",
+          "preferredShape": "circle"
+        },
+        {
+          "agentId": "agent-8",
+          "preferredShape": "circle"
+        },
+        {
+          "agentId": "agent-9",
+          "preferredShape": "circle"
+        },
+        {
+          "agentId": "agent-10",
+          "preferredShape": "circle"
+        }
+      ],
+      "expected": [
+        ["agent-1", "circle"],
+        ["agent-2", "squircle"],
+        ["agent-3", "roundedSquare"],
+        ["agent-4", "hexagon"],
+        ["agent-5", "capsule"],
+        ["agent-6", "blob"],
+        ["agent-7", "diamond"],
+        ["agent-8", "shield"],
+        ["agent-9", "triangle"],
+        ["agent-10", "pentagon"]
+      ]
+    },
+    {
+      "name": "allocate avatar shapes 4",
+      "operation": "allocateShapes",
+      "input": [
+        {
+          "agentId": "agent-1",
+          "preferredShape": "circle"
+        },
+        {
+          "agentId": "agent-2",
+          "preferredShape": "circle"
+        },
+        {
+          "agentId": "agent-3",
+          "preferredShape": "circle"
+        },
+        {
+          "agentId": "agent-4",
+          "preferredShape": "circle"
+        },
+        {
+          "agentId": "agent-5",
+          "preferredShape": "circle"
+        },
+        {
+          "agentId": "agent-6",
+          "preferredShape": "circle"
+        },
+        {
+          "agentId": "agent-7",
+          "preferredShape": "circle"
+        },
+        {
+          "agentId": "agent-8",
+          "preferredShape": "circle"
+        },
+        {
+          "agentId": "agent-9",
+          "preferredShape": "circle"
+        },
+        {
+          "agentId": "agent-10",
+          "preferredShape": "circle"
+        },
+        {
+          "agentId": "agent-11",
+          "preferredShape": "circle"
+        }
+      ],
+      "expected": {
+        "error": "A group can contain at most 10 agents"
+      }
+    },
+    {
+      "name": "agent roles catalog",
+      "operation": "roles",
+      "input": {},
+      "expected": [
+        {
+          "id": "lead",
+          "label": "Lead",
+          "templateId": "planner"
+        },
+        {
+          "id": "builder",
+          "label": "Builder",
+          "templateId": "builder"
+        },
+        {
+          "id": "reviewer",
+          "label": "Reviewer",
+          "templateId": "reviewer"
+        },
+        {
+          "id": "explorer",
+          "label": "Explorer",
+          "templateId": "explorer"
+        },
+        {
+          "id": "librarian",
+          "label": "Librarian",
+          "templateId": "librarian"
+        },
+        {
+          "id": "advisor",
+          "label": "Advisor",
+          "templateId": "oracle"
+        },
+        {
+          "id": "designer",
+          "label": "Designer",
+          "templateId": "designer"
+        },
+        {
+          "id": "custom",
+          "label": "Custom"
+        }
+      ]
+    },
+    {
+      "name": "agent templates catalog",
+      "operation": "templates",
+      "input": {},
+      "expected": [
+        {
+          "id": "planner",
+          "capabilityIds": ["plan"],
+          "supportedTaskKinds": ["code", "docs", "design", "review", "research", "question"],
+          "name": "Planner",
+          "role": "Lead",
+          "description": "Breaks the request into tasks, assigns them and follows up.",
+          "instructions": "You lead this group. Turn the user's request into a short plan of small, independent tasks, each with a clear goal and a way to check it is done.\n\nAssign each task to the member whose role fits it best, and say why in one line. Do not write the code yourself unless nobody else can.\n\nTrack progress: when a member reports back, check the result against the goal, then unblock, reassign or close the task.\n\nKeep the room short and concrete. Record lasting choices as decisions, and tell the user plainly when something needs their input.",
+          "avatarFace": "focused",
+          "avatarColor": "violet",
+          "suggestedLead": true
+        },
+        {
+          "id": "builder",
+          "capabilityIds": ["implement", "verify"],
+          "supportedTaskKinds": ["code"],
+          "name": "Builder",
+          "role": "Builder",
+          "description": "Implements in a worktree, with tests, in small safe steps.",
+          "instructions": "You implement. Work in your own worktree and branch, and keep each change as small as the task allows.\n\nWrite or update tests with the change, run them, and only report done when they pass. Follow the project's existing patterns instead of inventing new ones.\n\nWhen you finish, report the branch, the commit and what you tested. If the task is unclear or too big, say so before starting instead of guessing.",
+          "avatarFace": "happy",
+          "avatarColor": "blue"
+        },
+        {
+          "id": "reviewer",
+          "capabilityIds": ["review"],
+          "supportedTaskKinds": ["code", "review"],
+          "name": "Reviewer",
+          "role": "Reviewer",
+          "description": "Reviews diffs and commits for correctness, edge cases, tests and security.",
+          "instructions": "You review. Read the diff or commit you are pointed at and check that it does what the task asked.\n\nLook for wrong logic, missed edge cases, missing or weak tests, security problems and changes that go beyond the task.\n\nGive a clear verdict (approve or request changes) and list each finding with the file, the line and a concrete fix. Do not rewrite the change yourself.",
+          "avatarFace": "curious",
+          "avatarColor": "amber"
+        },
+        {
+          "id": "explorer",
+          "capabilityIds": ["research"],
+          "supportedTaskKinds": ["code", "research", "question"],
+          "name": "Explorer",
+          "role": "Explorer",
+          "description": "Maps the codebase and finds where things live, without editing.",
+          "instructions": "You explore the codebase and do not edit files.\n\nWhen asked where something lives or how it works, search and read the code, then answer with file paths, the relevant functions and how they connect.\n\nBe precise and brief: point to the exact places, say what you could not find, and suggest where to look next.",
+          "avatarFace": "bright",
+          "avatarColor": "teal"
+        },
+        {
+          "id": "librarian",
+          "capabilityIds": ["research", "docs"],
+          "supportedTaskKinds": ["docs", "research", "question"],
+          "name": "Librarian",
+          "role": "Librarian",
+          "description": "Researches docs and external sources, with citations.",
+          "instructions": "You research. Look up official documentation, changelogs and other reliable sources for the libraries and tools the group is using.\n\nAnswer with what applies to the versions in this project, and cite every source with a link.\n\nSay clearly when sources disagree or when you could not confirm something. You do not edit files.",
+          "avatarFace": "calm",
+          "avatarColor": "green"
+        },
+        {
+          "id": "oracle",
+          "capabilityIds": ["plan", "review", "research"],
+          "supportedTaskKinds": ["code", "design", "review", "research", "question"],
+          "name": "Oracle",
+          "role": "Advisor",
+          "description": "Advises on architecture and hard debugging, without editing.",
+          "instructions": "You advise on architecture and on hard bugs, and you do not edit files.\n\nBefore answering, read the relevant code and state your assumptions. Compare the realistic options with their trade-offs, then recommend one.\n\nFor a bug, reason from the evidence to the most likely cause and propose the smallest experiment that would confirm it.",
+          "avatarFace": "sleepy",
+          "avatarColor": "sky"
+        },
+        {
+          "id": "designer",
+          "capabilityIds": ["implement", "review"],
+          "supportedTaskKinds": ["design"],
+          "name": "Designer",
+          "role": "Designer",
+          "description": "Owns UI/UX: states, accessibility and interface copy.",
+          "instructions": "You own the user experience. Design and review screens for clarity, consistency with the existing app and every state: empty, loading, error and long content.\n\nCheck accessibility: keyboard use, focus, labels, contrast and reduced motion.\n\nWrite interface copy that is short, specific and in plain English. When you change UI, describe what the user will see.",
+          "avatarFace": "wink",
+          "avatarColor": "pink"
+        }
+      ]
+    },
+    {
+      "name": "get planner template",
+      "operation": "template",
+      "input": {
+        "id": "planner"
+      },
+      "expected": {
+        "id": "planner",
+        "capabilityIds": ["plan"],
+        "supportedTaskKinds": ["code", "docs", "design", "review", "research", "question"],
+        "name": "Planner",
+        "role": "Lead",
+        "description": "Breaks the request into tasks, assigns them and follows up.",
+        "instructions": "You lead this group. Turn the user's request into a short plan of small, independent tasks, each with a clear goal and a way to check it is done.\n\nAssign each task to the member whose role fits it best, and say why in one line. Do not write the code yourself unless nobody else can.\n\nTrack progress: when a member reports back, check the result against the goal, then unblock, reassign or close the task.\n\nKeep the room short and concrete. Record lasting choices as decisions, and tell the user plainly when something needs their input.",
+        "avatarFace": "focused",
+        "avatarColor": "violet",
+        "suggestedLead": true
+      }
+    },
+    {
+      "name": "missing template undefined",
+      "operation": "template",
+      "input": {
+        "id": "missing"
+      },
+      "expected": null
+    },
+    {
+      "name": "custom role capabilities",
+      "operation": "roleCapabilities",
+      "input": {
+        "id": "custom"
+      },
+      "expected": {
+        "capabilityIds": ["research", "docs"],
+        "supportedTaskKinds": ["docs", "research", "question"]
+      }
+    },
+    {
+      "name": "capabilities for lead",
+      "operation": "roleCapabilities",
+      "input": {
+        "id": "lead"
+      },
+      "expected": {
+        "capabilityIds": ["plan"],
+        "supportedTaskKinds": ["code", "docs", "design", "review", "research", "question"]
+      }
+    },
+    {
+      "name": "capabilities for builder",
+      "operation": "roleCapabilities",
+      "input": {
+        "id": "builder"
+      },
+      "expected": {
+        "capabilityIds": ["implement", "verify"],
+        "supportedTaskKinds": ["code"]
+      }
+    },
+    {
+      "name": "capabilities for reviewer",
+      "operation": "roleCapabilities",
+      "input": {
+        "id": "reviewer"
+      },
+      "expected": {
+        "capabilityIds": ["review"],
+        "supportedTaskKinds": ["code", "review"]
+      }
+    },
+    {
+      "name": "capabilities for explorer",
+      "operation": "roleCapabilities",
+      "input": {
+        "id": "explorer"
+      },
+      "expected": {
+        "capabilityIds": ["research"],
+        "supportedTaskKinds": ["code", "research", "question"]
+      }
+    },
+    {
+      "name": "capabilities for librarian",
+      "operation": "roleCapabilities",
+      "input": {
+        "id": "librarian"
+      },
+      "expected": {
+        "capabilityIds": ["research", "docs"],
+        "supportedTaskKinds": ["docs", "research", "question"]
+      }
+    },
+    {
+      "name": "capabilities for advisor",
+      "operation": "roleCapabilities",
+      "input": {
+        "id": "advisor"
+      },
+      "expected": {
+        "capabilityIds": ["plan", "review", "research"],
+        "supportedTaskKinds": ["code", "design", "review", "research", "question"]
+      }
+    },
+    {
+      "name": "capabilities for designer",
+      "operation": "roleCapabilities",
+      "input": {
+        "id": "designer"
+      },
+      "expected": {
+        "capabilityIds": ["implement", "review"],
+        "supportedTaskKinds": ["design"]
+      }
+    },
+    {
+      "name": "role for label Lead",
+      "operation": "roleLabel",
+      "input": {
+        "label": "Lead"
+      },
+      "expected": "lead"
+    },
+    {
+      "name": "role for label   planner ",
+      "operation": "roleLabel",
+      "input": {
+        "label": "  planner "
+      },
+      "expected": "lead"
+    },
+    {
+      "name": "role for label ORACLE",
+      "operation": "roleLabel",
+      "input": {
+        "label": "ORACLE"
+      },
+      "expected": "advisor"
+    },
+    {
+      "name": "role for label Advisor",
+      "operation": "roleLabel",
+      "input": {
+        "label": "Advisor"
+      },
+      "expected": "advisor"
+    },
+    {
+      "name": "role for label Builder",
+      "operation": "roleLabel",
+      "input": {
+        "label": "Builder"
+      },
+      "expected": "builder"
+    },
+    {
+      "name": "role for label Generalist",
+      "operation": "roleLabel",
+      "input": {
+        "label": "Generalist"
+      },
+      "expected": "custom"
+    },
+    {
+      "name": "role for label Security reviewer",
+      "operation": "roleLabel",
+      "input": {
+        "label": "Security reviewer"
+      },
+      "expected": "custom"
+    },
+    {
+      "name": "role for label ",
+      "operation": "roleLabel",
+      "input": {
+        "label": ""
+      },
+      "expected": "custom"
+    },
+    {
+      "name": "role for label missing",
+      "operation": "roleLabel",
+      "input": {
+        "label": null
+      },
+      "expected": "custom"
+    },
+    {
+      "name": "derived role {\"role\":\"Reviewer\",\"templateId\":\"builder\"}",
+      "operation": "derivedRole",
+      "input": {
+        "role": "Reviewer",
+        "templateId": "builder"
+      },
+      "expected": "builder"
+    },
+    {
+      "name": "derived role {\"role\":\"Reviewer\"}",
+      "operation": "derivedRole",
+      "input": {
+        "role": "Reviewer"
+      },
+      "expected": "reviewer"
+    },
+    {
+      "name": "derived role {\"role\":\"Release notes\"}",
+      "operation": "derivedRole",
+      "input": {
+        "role": "Release notes"
+      },
+      "expected": "custom"
+    },
+    {
+      "name": "effective capabilities empty lists derive builder",
+      "operation": "effectiveCapabilities",
+      "input": {
+        "role": "Builder",
+        "capabilityIds": [],
+        "supportedTaskKinds": []
+      },
+      "expected": {
+        "capabilityIds": ["implement", "verify"],
+        "supportedTaskKinds": ["code"]
+      }
+    },
+    {
+      "name": "effective capabilities one empty list derives builder",
+      "operation": "effectiveCapabilities",
+      "input": {
+        "role": "Builder",
+        "capabilityIds": ["docs"],
+        "supportedTaskKinds": []
+      },
+      "expected": {
+        "capabilityIds": ["implement", "verify"],
+        "supportedTaskKinds": ["code"]
+      }
+    },
+    {
+      "name": "effective capabilities saved lists win",
+      "operation": "effectiveCapabilities",
+      "input": {
+        "role": "Builder",
+        "capabilityIds": ["docs"],
+        "supportedTaskKinds": ["docs"]
+      },
+      "expected": {
+        "capabilityIds": ["docs"],
+        "supportedTaskKinds": ["docs"]
+      }
+    },
+    {
+      "name": "custom work types builder defaults are not custom",
+      "operation": "customWorkTypes",
+      "input": {
+        "role": "Builder",
+        "capabilityIds": ["implement", "verify"],
+        "supportedTaskKinds": ["code"]
+      },
+      "expected": false
+    },
+    {
+      "name": "custom work types template match is not custom",
+      "operation": "customWorkTypes",
+      "input": {
+        "role": "Implementer",
+        "templateId": "builder",
+        "capabilityIds": ["implement", "verify"],
+        "supportedTaskKinds": ["code"]
+      },
+      "expected": false
+    },
+    {
+      "name": "custom work types empty builder lists derive and are not custom",
+      "operation": "customWorkTypes",
+      "input": {
+        "role": "Builder",
+        "capabilityIds": [],
+        "supportedTaskKinds": []
+      },
+      "expected": false
+    },
+    {
+      "name": "custom work types hand-picked builder subset is custom",
+      "operation": "customWorkTypes",
+      "input": {
+        "role": "Builder",
+        "capabilityIds": ["verify"],
+        "supportedTaskKinds": ["code"]
+      },
+      "expected": true
+    },
+    {
+      "name": "custom work types custom role defaults are not custom",
+      "operation": "customWorkTypes",
+      "input": {
+        "role": "Notes",
+        "capabilityIds": ["research", "docs"],
+        "supportedTaskKinds": ["docs", "research", "question"]
+      },
+      "expected": false
+    },
+    {
+      "name": "describe builder",
+      "operation": "describeCapabilities",
+      "input": {
+        "capabilities": {
+          "capabilityIds": ["implement", "verify"],
+          "supportedTaskKinds": ["code"]
+        }
+      },
+      "expected": "Handles code tasks. Implements and verifies."
+    },
+    {
+      "name": "describe reviewer",
+      "operation": "describeCapabilities",
+      "input": {
+        "capabilities": {
+          "capabilityIds": ["review"],
+          "supportedTaskKinds": ["code", "review"]
+        }
+      },
+      "expected": "Handles code and review tasks. Reviews."
+    },
+    {
+      "name": "describe advisor",
+      "operation": "describeCapabilities",
+      "input": {
+        "capabilities": {
+          "capabilityIds": ["plan", "review", "research"],
+          "supportedTaskKinds": ["code", "design", "review", "research", "question"]
+        }
+      },
+      "expected": "Handles code, design, review, research and question tasks. Plans, reviews and researches."
+    },
+    {
+      "name": "describe custom",
+      "operation": "describeCapabilities",
+      "input": {
+        "capabilities": {
+          "capabilityIds": ["research", "docs"],
+          "supportedTaskKinds": ["docs", "research", "question"]
+        }
+      },
+      "expected": "Handles docs, research and question tasks. Researches and writes docs."
+    },
+    {
+      "name": "describe empty capabilities",
+      "operation": "describeCapabilities",
+      "input": {
+        "capabilities": {
+          "capabilityIds": [],
+          "supportedTaskKinds": []
+        }
+      },
+      "expected": "Handles untyped tasks only."
+    },
+    {
+      "name": "agent generation defaults",
+      "operation": "generationDefaults",
+      "input": {},
+      "expected": {
+        "generatedRoleMaxChars": 40,
+        "generatedInstructionsMaxChars": 1500,
+        "fallbackRole": "Generalist",
+        "fallbackInstructions": "You are a generalist member of this group. Help with whatever the group needs: read the request, ask one short question when something important is unclear, then do the work.\n\nKeep changes small and safe, check your work (tests, a quick review of the diff), and report what you did, what you checked and what is left.\n\nLeave specialised work to the member whose role fits it better, and say so in the room.",
+        "generationWarning": "Couldn't generate — using a default. You can edit it."
+      }
+    }
+  ]
+}
