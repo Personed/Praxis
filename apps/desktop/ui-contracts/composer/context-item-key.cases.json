@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "file without range",
+      "input": { "type": "file", "path": "src/main.ts" },
+      "expected": "file:src/main.ts::"
+    },
+    {
+      "name": "file with range",
+      "input": { "type": "file", "path": "src/main.ts", "range": { "fromLine": 3, "toLine": 9 } },
+      "expected": "file:src/main.ts:3:9"
+    },
+    {
+      "name": "folder",
+      "input": { "type": "folder", "path": "packages/app" },
+      "expected": "folder:packages/app"
+    },
+    {
+      "name": "doc",
+      "input": { "type": "doc", "docId": "doc-1", "title": "Architecture" },
+      "expected": "doc:doc-1"
+    },
+    {
+      "name": "terminal without range",
+      "input": { "type": "terminal", "terminalId": "terminal-123" },
+      "expected": "terminal:terminal-123::"
+    },
+    {
+      "name": "terminal with range",
+      "input": {
+        "type": "terminal",
+        "terminalId": "terminal-123",
+        "range": { "fromLine": 10, "toLine": 12 }
+      },
+      "expected": "terminal:terminal-123:10:12"
+    },
+    {
+      "name": "git diff working state without base",
+      "input": { "type": "git-diff", "mode": "working-state" },
+      "expected": "git-diff:working-state:"
+    },
+    {
+      "name": "git diff branch with base",
+      "input": { "type": "git-diff", "mode": "branch", "base": "main" },
+      "expected": "git-diff:branch:main"
+    },
+    {
+      "name": "past chat falls back to type",
+      "input": { "type": "past-chat", "sessionId": "session-1", "title": "Prior work" },
+      "expected": "past-chat"
+    },
+    {
+      "name": "project summary falls back to type",
+      "input": { "type": "project-summary" },
+      "expected": "project-summary"
+    },
+    {
+      "name": "recent changes without limit",
+      "input": { "type": "recent-changes" },
+      "expected": "recent-changes:"
+    },
+    {
+      "name": "recent changes with limit",
+      "input": { "type": "recent-changes", "limit": 8 },
+      "expected": "recent-changes:8"
+    },
+    {
+      "name": "rules falls back to type",
+      "input": { "type": "rules" },
+      "expected": "rules"
+    },
+    {
+      "name": "search",
+      "input": { "type": "search", "query": "compiler error" },
+      "expected": "search:compiler error"
+    },
+    {
+      "name": "design element",
+      "input": { "type": "design-element", "element": { "id": "mark-1" } },
+      "expected": "design-element:mark-1"
+    },
+    {
+      "name": "design annotation",
+      "input": { "type": "design-annotation", "annotation": { "id": "annotation-1" } },
+      "expected": "design-annotation:annotation-1"
+    },
+    {
+      "name": "excerpt without locator",
+      "input": { "type": "excerpt", "path": "docs/spec.pdf", "text": "selected text" },
+      "expected": "excerpt:docs/spec.pdf::selected text"
+    },
+    {
+      "name": "excerpt with locator",
+      "input": {
+        "type": "excerpt",
+        "path": "docs/spec.pdf",
+        "locator": "p.3",
+        "text": "selected text"
+      },
+      "expected": "excerpt:docs/spec.pdf:p.3:selected text"
+    }
+  ]
+}

@@ -138,3 +138,74 @@ pub fn resolve_composer_keyboard_action(input: &ComposerKeyboardInput) -> Compos
 
     ComposerKeyboardAction::None
 }
+
+fn string_field<'a>(value: &'a serde_json::Value, key: &str) -> Option<&'a str> {
+    value.get(key).and_then(serde_json::Value::as_str)
+}
+
+fn required_string_field<'a>(value: &'a serde_json::Value, key: &str) -> Option<&'a str> {
+    string_field(value, key)
+}
+
+fn number_field(value: &serde_json::Value, key: &str) -> String {
+    value
+        .get(key)
+        .and_then(serde_json::Value::as_number)
+        .map_or_else(String::new, ToString::to_string)
+}
+
+fn nested_number_field(value: &serde_json::Value, object: &str, key: &str) -> String {
+    value
+        .get(object)
+        .filter(|nested| !nested.is_null())
+        .map_or_else(String::new, |nested| number_field(nested, key))
+}
+
+/// Stable identity key for composer context items.
+///
+/// `ContextItem` is a broad host contract whose variants keep evolving, so the
+/// Rust boundary accepts JSON values and reads only the identity fields used by
+/// the renderer contract. Returns `None` when a required identity field is
+/// absent or has the wrong JSON type.
+pub fn context_item_key(item: &serde_json::Value) -> Option<String> {
+    let item_type = string_field(item, "type")?;
+
+    match item_type {
+        "file" => Some(format!(
+            "file:{}:{}:{}",
+            required_string_field(item, "path")?,
+            nested_number_field(item, "range", "fromLine"),
+            nested_number_field(item, "range", "toLine")
+        )),
+        "folder" => Some(format!("folder:{}", required_string_field(item, "path")?)),
+        "doc" => Some(format!("doc:{}", required_string_field(item, "docId")?)),
+        "terminal" => Some(format!(
+            "terminal:{}:{}:{}",
+            required_string_field(item, "terminalId")?,
+            nested_number_field(item, "range", "fromLine"),
+            nested_number_field(item, "range", "toLine")
+        )),
+        "git-diff" => Some(format!(
+            "git-diff:{}:{}",
+            required_string_field(item, "mode")?,
+            string_field(item, "base").unwrap_or("")
+        )),
+        "recent-changes" => Some(format!("recent-changes:{}", number_field(item, "limit"))),
+        "search" => Some(format!("search:{}", required_string_field(item, "query")?)),
+        "design-element" => Some(format!(
+            "design-element:{}",
+            required_string_field(item.get("element")?, "id")?
+        )),
+        "design-annotation" => Some(format!(
+            "design-annotation:{}",
+            required_string_field(item.get("annotation")?, "id")?
+        )),
+        "excerpt" => Some(format!(
+            "excerpt:{}:{}:{}",
+            required_string_field(item, "path")?,
+            string_field(item, "locator").unwrap_or(""),
+            string_field(item, "text")?
+        )),
+        _ => Some(item_type.to_string()),
+    }
+}
