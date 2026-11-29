@@ -267,8 +267,10 @@ export function optimisticUserPromptEvents(input: {
   skills?: Extract<AgentEvent, { type: "message.started" }>["skills"];
   contextItems?: ContextItem[];
   contextChips?: MessageContextChip[];
+  /** Injectable for conformance tests; production callers use the current time. */
+  createdAt?: string;
 }): AgentEventItem[] {
-  const createdAt = new Date().toISOString();
+  const createdAt = input.createdAt ?? new Date().toISOString();
   const contextChips =
     input.contextChips ??
     (input.contextItems && input.contextItems.length > 0

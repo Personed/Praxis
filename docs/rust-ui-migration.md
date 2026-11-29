@@ -115,6 +115,7 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 - `shared/group-errors.ts`: group/agents IPC error wire decoding, including known-code validation and Electron invocation-prefix stripping. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/group-errors.cases.json` alongside the TypeScript renderer.
 - `features/preview/pdfRectExcerpt.ts`: rectangle overlap testing, drag-vector normalization, and minimum excerpt drag size. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/pdf-rect.cases.json` alongside the TypeScript renderer.
 - `shared/agent-events.ts`: streamed event folding by authoritative stream key, optimistic echo replacement, cursor-overlap suppression, and older-page prepending. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/agent-events.cases.json` alongside the TypeScript renderer.
+- `shared/agent-events.ts`: optimistic user prompt event construction, including attachment/skill/context propagation and derived context chips. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/optimistic-events.cases.json` alongside the TypeScript renderer.
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
