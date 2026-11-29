@@ -154,7 +154,6 @@ import {
   denyPendingPermissionRequests,
   resolvePermissionRequest,
 } from "../permissions/permission-broker";
-import { listPermissionDecisions } from "../permissions/permission-store";
 import { onManagedProcessChange } from "../process/managed-process-bus";
 import { killManagedProcess, listManagedProcesses } from "../process/managed-process-facade";
 import {
@@ -948,11 +947,6 @@ export function registerAppIpc({
       throw new Error("Permission request is no longer active.");
     }
     return resolved;
-  });
-
-  ipcMain.handle(IPC_CHANNELS.permissionList, (event) => {
-    assertTrustedSender(event);
-    return listPermissionDecisions();
   });
 
   ipcMain.handle(IPC_CHANNELS.questionsRespond, (event, input) => {

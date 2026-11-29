@@ -83,19 +83,6 @@ export function recordPermissionDecision(
   return entry;
 }
 
-export function listPermissionDecisions(): PermissionDecision[] {
-  const rows = getDatabase()
-    .prepare(
-      `select id, action, target, decision, created_at
-       from permissions
-       order by created_at desc
-       limit 100`,
-    )
-    .all() as PermissionRow[];
-
-  return rows.map(toPermission);
-}
-
 /** Global approval mode key (persisted in app_settings). */
 const APPROVAL_MODE_KEY = "approval_mode";
 

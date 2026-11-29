@@ -13,13 +13,15 @@ pub const CAPABILITY_SET_MODE: &str = "permissions.set-mode";
 pub const CAPABILITY_CLEAR_PROJECT_MODE: &str = "permissions.clear-project-mode";
 pub const CAPABILITY_GET_ASK_MISSING_TARGET: &str = "permissions.get-ask-missing-target";
 pub const CAPABILITY_SET_ASK_MISSING_TARGET: &str = "permissions.set-ask-missing-target";
+pub const CAPABILITY_LIST_DECISIONS: &str = "permissions.list-decisions";
 
-const CAPABILITIES: [&str; 5] = [
+const CAPABILITIES: [&str; 6] = [
   CAPABILITY_GET_MODE,
   CAPABILITY_SET_MODE,
   CAPABILITY_CLEAR_PROJECT_MODE,
   CAPABILITY_GET_ASK_MISSING_TARGET,
   CAPABILITY_SET_ASK_MISSING_TARGET,
+  CAPABILITY_LIST_DECISIONS,
 ];
 const DEFAULT_MODE: &str = "request-approval";
 const MODE_KEY: &str = "approval_mode";
@@ -67,6 +69,54 @@ fn write_setting(connection: &Connection, key: &str, value: &str) -> PluginResul
     )
     .map_err(|error| PluginError::execution(format!("could not save Modus settings: {error}")))?;
   Ok(())
+}
+
+fn connect_permission_decisions() -> PluginResult<Connection> {
+  let connection = crate::plugins::sqlite::connect()?;
+  connection
+    .execute(
+      "create table if not exists permissions (
+         id text primary key,
+         action text not null,
+         target text not null,
+         decision text not null,
+         created_at text not null,
+         workspace_id text references workspaces(id) on delete cascade,
+         tool_name text
+       )",
+      [],
+    )
+    .map_err(|error| PluginError::execution(format!("could not initialize permission decisions: {error}")))?;
+  Ok(connection)
+}
+
+fn list_decisions_in(connection: &Connection) -> PluginResult<Value> {
+  let mut statement = connection
+    .prepare(
+      "select id, action, target, decision, created_at
+       from permissions
+       order by created_at desc
+       limit 100",
+    )
+    .map_err(|error| PluginError::execution(format!("could not read permission decisions: {error}")))?;
+  let rows = statement
+    .query_map([], |row| {
+      Ok(serde_json::json!({
+        "id": row.get::<_, String>(0)?,
+        "action": row.get::<_, String>(1)?,
+        "target": row.get::<_, String>(2)?,
+        "decision": row.get::<_, String>(3)?,
+        "createdAt": row.get::<_, String>(4)?,
+      }))
+    })
+    .map_err(|error| PluginError::execution(format!("could not read permission decisions: {error}")))?
+    .collect::<Result<Vec<_>, _>>()
+    .map_err(|error| PluginError::execution(format!("could not read permission decisions: {error}")))?;
+  Ok(Value::Array(rows))
+}
+
+fn list_decisions(_input: &Value) -> PluginResult<Value> {
+  list_decisions_in(&connect_permission_decisions()?)
 }
 
 fn is_mode(value: &str) -> bool {
@@ -165,6 +215,7 @@ enum PermissionCapabilityKind {
   ClearProjectMode,
   GetAskMissingTarget,
   SetAskMissingTarget,
+  ListDecisions,
 }
 
 struct PermissionCapability {
@@ -180,6 +231,7 @@ impl CapabilityImplementation for PermissionCapability {
         PermissionCapabilityKind::ClearProjectMode => clear_project_mode(&context),
         PermissionCapabilityKind::GetAskMissingTarget => get_ask_missing_target(),
         PermissionCapabilityKind::SetAskMissingTarget => set_ask_missing_target(&context),
+        PermissionCapabilityKind::ListDecisions => list_decisions(&context),
       }
     })
   }
@@ -229,6 +281,7 @@ impl ModusPlugin for PermissionsPlugin {
           CAPABILITY_CLEAR_PROJECT_MODE => PermissionCapabilityKind::ClearProjectMode,
           CAPABILITY_GET_ASK_MISSING_TARGET => PermissionCapabilityKind::GetAskMissingTarget,
           CAPABILITY_SET_ASK_MISSING_TARGET => PermissionCapabilityKind::SetAskMissingTarget,
+          CAPABILITY_LIST_DECISIONS => PermissionCapabilityKind::ListDecisions,
           _ => unreachable!("unmapped permissions capability"),
         };
         PluginCapabilityProvider {
@@ -273,7 +326,34 @@ mod tests {
   }
 
   #[test]
+  fn lists_recent_permission_decisions() {
+    let connection = Connection::open_in_memory().unwrap();
+    connection
+      .execute_batch(
+        "create table permissions (
+           id text primary key,
+           action text not null,
+           target text not null,
+           decision text not null,
+           created_at text not null,
+           workspace_id text,
+           tool_name text
+         );
+         insert into permissions (id, action, target, decision, created_at) values
+           ('old', 'write', '/tmp/a', 'allow', '2026-01-01T00:00:00.000Z'),
+           ('new', 'bash', 'ls', 'deny', '2026-01-02T00:00:00.000Z')",
+      )
+      .unwrap();
+    let rows = list_decisions_in(&connection).unwrap();
+    let rows = rows.as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["id"], "new");
+    assert_eq!(rows[0]["createdAt"], "2026-01-02T00:00:00.000Z");
+    assert!(rows[0].get("workspaceId").is_none());
+  }
+
+  #[test]
   fn manifest_exposes_permission_capabilities() {
-    assert_eq!(PermissionsPlugin::manifest_definition().provides.len(), 5);
+    assert_eq!(PermissionsPlugin::manifest_definition().provides.len(), 6);
   }
 }

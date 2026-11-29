@@ -223,6 +223,8 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_permission_set_ask_missing_target", {
       input: { enabled: false },
     });
+    await createWsTransport()?.invoke("permission:list");
+    expect(invoke).toHaveBeenCalledWith("modus_permission_list_decisions", undefined);
   });
 
   it("routes read-only git channels to Tauri commands", async () => {
