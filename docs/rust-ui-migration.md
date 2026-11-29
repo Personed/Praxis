@@ -122,6 +122,7 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 - `features/agent/ChatPane.tsx`: design element draft reduction, including multi-element references, screenshots, inline parts, and duplicate suppression. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/design-element-draft.cases.json` alongside the TypeScript renderer.
 - `features/agent/ChatPane.tsx`: design event to prompt input projection, including inline design labels, image attachment decoding, and fallback prompt copy. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/design-prompt.cases.json` alongside the TypeScript renderer.
 - `features/agent/VisualToolCard.tsx` and `lib/resizeGesture.ts`: incomplete trailing tag trimming and resize gesture cursor/selection state transitions. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/misc-ui-state.cases.json` alongside the TypeScript renderer.
+- `lib/motion.ts`: motion token resolution, reduced-motion target stripping, core presets, rail/queue/viewer/panel/timeline recipes, and CSS token mirrors. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/motion-recipes.cases.json` alongside the TypeScript renderer. Interactive `animatePanelWidth` orchestration remains host-bound and is not yet consumed by a Rust UI plugin.
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

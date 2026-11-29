@@ -1,0 +1,559 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "tween resolves token names and merges extras",
+      "operation": "tween",
+      "input": {
+        "duration": "base",
+        "ease": "standard",
+        "extra": {
+          "delay": 0.04
+        }
+      },
+      "expected": {
+        "duration": 0.16,
+        "ease": [0.22, 1, 0.36, 1],
+        "delay": 0.04
+      }
+    },
+    {
+      "name": "motion transition swaps to reduced fade",
+      "operation": "transition",
+      "input": {
+        "transition": {
+          "duration": 1
+        },
+        "reduced": true
+      },
+      "expected": {
+        "duration": 0.12,
+        "ease": [0, 0, 1, 1],
+        "layout": {
+          "duration": 0
+        }
+      }
+    },
+    {
+      "name": "motion offset rests when reduced",
+      "operation": "offset",
+      "input": {
+        "value": -24,
+        "reduced": true,
+        "rest": 0
+      },
+      "expected": 0.0
+    },
+    {
+      "name": "reduced target drops movement and transition",
+      "operation": "reduced-target",
+      "input": {
+        "target": {
+          "opacity": 0,
+          "x": 4,
+          "scale": 0.9,
+          "backgroundColor": "red",
+          "transition": {
+            "duration": 1
+          }
+        },
+        "reduced": true
+      },
+      "expected": {
+        "opacity": 0,
+        "backgroundColor": "red"
+      }
+    },
+    {
+      "name": "fadeUp preset full motion",
+      "operation": "preset",
+      "input": {
+        "name": "fadeUp",
+        "reduced": false
+      },
+      "expected": {
+        "initial": {
+          "opacity": 0,
+          "y": 4
+        },
+        "animate": {
+          "opacity": 1,
+          "y": 0
+        },
+        "exit": {
+          "opacity": 0,
+          "y": -3
+        },
+        "transition": {
+          "duration": 0.16,
+          "ease": [0.22, 1, 0.36, 1]
+        }
+      }
+    },
+    {
+      "name": "fadeUp preset reduced motion",
+      "operation": "preset",
+      "input": {
+        "name": "fadeUp",
+        "reduced": true
+      },
+      "expected": {
+        "initial": {
+          "opacity": 0
+        },
+        "animate": {
+          "opacity": 1
+        },
+        "exit": {
+          "opacity": 0
+        },
+        "transition": {
+          "duration": 0.12,
+          "ease": [0, 0, 1, 1],
+          "layout": {
+            "duration": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "nav rail full motion",
+      "operation": "nav-rail",
+      "input": {
+        "reduced": false
+      },
+      "expected": {
+        "width": {
+          "duration": 0.2,
+          "ease": [0.22, 1, 0.36, 1]
+        },
+        "content": {
+          "duration": 0.16,
+          "ease": [0.22, 1, 0.36, 1]
+        },
+        "offsetX": -4,
+        "sheetOffsetX": -24,
+        "reduced": false
+      }
+    },
+    {
+      "name": "nav rail reduced motion",
+      "operation": "nav-rail",
+      "input": {
+        "reduced": true
+      },
+      "expected": {
+        "width": {
+          "duration": 0
+        },
+        "content": {
+          "duration": 0.12,
+          "ease": [0, 0, 1, 1],
+          "layout": {
+            "duration": 0
+          }
+        },
+        "offsetX": 0,
+        "sheetOffsetX": 0,
+        "reduced": true
+      }
+    },
+    {
+      "name": "queued prompt full motion",
+      "operation": "queued",
+      "input": {
+        "reduced": false
+      },
+      "expected": {
+        "strip": {
+          "initial": {
+            "opacity": 0,
+            "y": 6
+          },
+          "animate": {
+            "opacity": 1,
+            "y": 0
+          },
+          "exit": {
+            "opacity": 0,
+            "y": 6
+          },
+          "transition": {
+            "duration": 0.16,
+            "ease": [0.22, 1, 0.36, 1],
+            "layout": {
+              "duration": 0.16,
+              "ease": [0.22, 1, 0.36, 1]
+            }
+          }
+        },
+        "item": {
+          "initial": {
+            "opacity": 0,
+            "y": 4
+          },
+          "animate": {
+            "opacity": 1,
+            "y": 0
+          },
+          "exit": {
+            "opacity": 0,
+            "y": -4
+          },
+          "transition": {
+            "duration": 0.16,
+            "ease": [0.22, 1, 0.36, 1],
+            "layout": {
+              "duration": 0.16,
+              "ease": [0.22, 1, 0.36, 1]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "queued prompt reduced motion",
+      "operation": "queued",
+      "input": {
+        "reduced": true
+      },
+      "expected": {
+        "strip": {
+          "initial": {
+            "opacity": 0
+          },
+          "animate": {
+            "opacity": 1
+          },
+          "exit": {
+            "opacity": 0
+          },
+          "transition": {
+            "duration": 0.12,
+            "ease": [0, 0, 1, 1],
+            "layout": {
+              "duration": 0
+            }
+          }
+        },
+        "item": {
+          "initial": {
+            "opacity": 0
+          },
+          "animate": {
+            "opacity": 1
+          },
+          "exit": {
+            "opacity": 0
+          },
+          "transition": {
+            "duration": 0.12,
+            "ease": [0, 0, 1, 1],
+            "layout": {
+              "duration": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "swap transition reduced uses half fade",
+      "operation": "swap",
+      "input": {
+        "transition": {
+          "duration": 1
+        },
+        "reduced": true
+      },
+      "expected": {
+        "duration": 0.06,
+        "ease": [0, 0, 1, 1],
+        "layout": {
+          "duration": 0
+        }
+      }
+    },
+    {
+      "name": "image viewer full motion",
+      "operation": "image-viewer",
+      "input": {
+        "reduced": false
+      },
+      "expected": {
+        "backdrop": {
+          "initial": {
+            "opacity": 0
+          },
+          "animate": {
+            "opacity": 1
+          },
+          "exit": {
+            "opacity": 0
+          },
+          "transition": {
+            "duration": 0.2,
+            "ease": [0.22, 1, 0.36, 1]
+          }
+        },
+        "stage": {
+          "initial": {
+            "opacity": 0,
+            "scale": 0.98
+          },
+          "animate": {
+            "opacity": 1,
+            "scale": 1
+          },
+          "exit": {
+            "opacity": 0,
+            "scale": 0.98
+          },
+          "transition": {
+            "duration": 0.2,
+            "ease": [0.16, 1, 0.3, 1]
+          }
+        },
+        "toolbar": {
+          "initial": {
+            "opacity": 0,
+            "y": -4
+          },
+          "animate": {
+            "opacity": 1,
+            "y": 0
+          },
+          "exit": {
+            "opacity": 0
+          },
+          "transition": {
+            "duration": 0.16,
+            "ease": [0.22, 1, 0.36, 1],
+            "delay": 0.04
+          }
+        }
+      }
+    },
+    {
+      "name": "image viewer reduced motion",
+      "operation": "image-viewer",
+      "input": {
+        "reduced": true
+      },
+      "expected": {
+        "backdrop": {
+          "initial": {
+            "opacity": 0
+          },
+          "animate": {
+            "opacity": 1
+          },
+          "exit": {
+            "opacity": 0
+          },
+          "transition": {
+            "duration": 0.12,
+            "ease": [0, 0, 1, 1],
+            "layout": {
+              "duration": 0
+            }
+          }
+        },
+        "stage": {
+          "initial": {
+            "opacity": 0
+          },
+          "animate": {
+            "opacity": 1
+          },
+          "exit": {
+            "opacity": 0
+          },
+          "transition": {
+            "duration": 0.12,
+            "ease": [0, 0, 1, 1],
+            "layout": {
+              "duration": 0
+            }
+          }
+        },
+        "toolbar": {
+          "initial": {
+            "opacity": 0
+          },
+          "animate": {
+            "opacity": 1
+          },
+          "exit": {
+            "opacity": 0
+          },
+          "transition": {
+            "duration": 0.12,
+            "ease": [0, 0, 1, 1],
+            "layout": {
+              "duration": 0
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "composer image chip reduced motion",
+      "operation": "chip",
+      "input": {
+        "reduced": true
+      },
+      "expected": {
+        "initial": {
+          "opacity": 0
+        },
+        "animate": {
+          "opacity": 1
+        },
+        "exit": {
+          "opacity": 0
+        },
+        "transition": {
+          "duration": 0.12,
+          "ease": [0, 0, 1, 1],
+          "layout": {
+            "duration": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "panel width keeps null content in full motion",
+      "operation": "panel",
+      "input": {
+        "full": {
+          "width": {
+            "duration": 0.16,
+            "ease": [0.22, 1, 0.36, 1]
+          }
+        },
+        "reduced": false
+      },
+      "expected": {
+        "width": {
+          "duration": 0.16,
+          "ease": [0.22, 1, 0.36, 1]
+        },
+        "content": null,
+        "reduced": false
+      }
+    },
+    {
+      "name": "panel width reduced snaps width and fades content",
+      "operation": "panel",
+      "input": {
+        "full": {
+          "width": {
+            "duration": 0.16,
+            "ease": [0.22, 1, 0.36, 1]
+          },
+          "content": {
+            "duration": 0.12,
+            "ease": [0.22, 1, 0.36, 1]
+          }
+        },
+        "reduced": true
+      },
+      "expected": {
+        "width": {
+          "duration": 0
+        },
+        "content": {
+          "duration": 0.12,
+          "ease": [0, 0, 1, 1],
+          "layout": {
+            "duration": 0
+          }
+        },
+        "reduced": true
+      }
+    },
+    {
+      "name": "css var camel case becomes kebab",
+      "operation": "css-var",
+      "input": {
+        "kind": "ease",
+        "name": "inOut"
+      },
+      "expected": "--motion-ease-in-out"
+    },
+    {
+      "name": "css duration value",
+      "operation": "css-value",
+      "input": {
+        "kind": "duration",
+        "name": "emphasized"
+      },
+      "expected": "280ms"
+    },
+    {
+      "name": "css ease value",
+      "operation": "css-value",
+      "input": {
+        "kind": "ease",
+        "name": "standard"
+      },
+      "expected": "cubic-bezier(0.22, 1, 0.36, 1)"
+    },
+    {
+      "name": "timeline preview full motion",
+      "operation": "timeline",
+      "input": {
+        "reduced": false
+      },
+      "expected": {
+        "initial": {
+          "opacity": 0,
+          "scale": 0.985
+        },
+        "animate": {
+          "opacity": 1,
+          "scale": 1
+        },
+        "exit": {
+          "opacity": 0,
+          "scale": 0.99
+        },
+        "transition": {
+          "duration": 0.12,
+          "ease": [0.22, 1, 0.36, 1]
+        }
+      }
+    },
+    {
+      "name": "timeline preview reduced motion",
+      "operation": "timeline",
+      "input": {
+        "reduced": true
+      },
+      "expected": {
+        "initial": {
+          "opacity": 0
+        },
+        "animate": {
+          "opacity": 1
+        },
+        "exit": {
+          "opacity": 0
+        },
+        "transition": {
+          "duration": 0.12,
+          "ease": [0, 0, 1, 1],
+          "layout": {
+            "duration": 0
+          },
+          "x": {
+            "duration": 0
+          },
+          "y": {
+            "duration": 0
+          }
+        }
+      }
+    }
+  ]
+}
