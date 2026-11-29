@@ -1,0 +1,33 @@
+// @vitest-environment happy-dom
+import { invoke } from "@tauri-apps/api/core";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createWsTransport } from "./ws-transport";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
+
+afterEach(() => {
+  vi.clearAllMocks();
+  delete window.__MODUS_RPC__;
+});
+
+describe("createWsTransport Tauri-owned channels", () => {
+  it("invokes ui-language:get without an input payload", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue({ language: "en" });
+
+    await createWsTransport()?.invoke("ui-language:get");
+
+    expect(invoke).toHaveBeenCalledWith("modus_ui_language_get", undefined);
+  });
+
+  it("wraps the single ui-language:set argument as the command input", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    const input = { preference: "pt-BR" };
+    vi.mocked(invoke).mockResolvedValue({ language: "pt-BR" });
+
+    await createWsTransport()?.invoke("ui-language:set", input);
+
+    expect(invoke).toHaveBeenCalledWith("modus_ui_language_set", { input });
+  });
+});
