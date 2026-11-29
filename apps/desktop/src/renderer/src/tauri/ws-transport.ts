@@ -153,6 +153,7 @@ export function createWsTransport(): ModusTransport | null {
     "git:is-repository": "modus_git_is_repository",
     "git:log": "modus_git_log",
     "git:branches": "modus_git_branches",
+    "git:checkout": "modus_git_checkout",
     "preview:read": "modus_preview_read",
     "files:list": "modus_files_list",
     "files:read": "modus_files_read",

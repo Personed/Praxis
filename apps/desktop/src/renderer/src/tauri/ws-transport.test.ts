@@ -196,6 +196,14 @@ describe("createWsTransport Tauri-owned channels", () => {
     });
     await createWsTransport()?.invoke("git:branches", "/repo");
     expect(invoke).toHaveBeenCalledWith("modus_git_branches", { input: "/repo" });
+    await createWsTransport()?.invoke("git:checkout", {
+      cwd: "/repo",
+      name: "feature",
+      remote: true,
+    });
+    expect(invoke).toHaveBeenCalledWith("modus_git_checkout", {
+      input: { cwd: "/repo", name: "feature", remote: true },
+    });
   });
 
   it("routes preview reads to Tauri and decodes binary responses", async () => {

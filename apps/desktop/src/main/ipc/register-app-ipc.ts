@@ -124,7 +124,6 @@ import { isWorkspaceWatched, unwatchWorkspace, watchWorkspace } from "../files/f
 import {
   abortSubagentWorktreeApply,
   applySubagentWorktree,
-  checkoutBranch,
   cleanupSubagentWorktree,
   commitOrPush,
   discardUnstagedFile,
@@ -244,7 +243,6 @@ import {
   diffStatsSinceSchema,
   docsAddSchema,
   docsSearchSchema,
-  gitCheckoutSchema,
   mcpApproveSchema,
   mcpServerNameSchema,
   mcpSetEnabledSchema,
@@ -1045,12 +1043,6 @@ export function registerAppIpc({
   ipcMain.handle(IPC_CHANNELS.filesUnwatch, (event, cwd: string) => {
     assertTrustedSender(event);
     unwatchWorkspace(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.filesUnwatch));
-  });
-
-  ipcMain.handle(IPC_CHANNELS.gitCheckout, async (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(gitCheckoutSchema, input, IPC_CHANNELS.gitCheckout);
-    return await checkoutBranch(parsed.cwd, parsed.name, parsed.remote ?? false);
   });
 
   ipcMain.handle(IPC_CHANNELS.gitInit, async (event, cwd: string) => {
