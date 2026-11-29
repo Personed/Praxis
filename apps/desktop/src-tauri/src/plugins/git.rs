@@ -12,8 +12,14 @@ pub const GIT_PLUGIN_ID: &str = "@modus/git";
 pub const CAPABILITY_IS_REPOSITORY: &str = "git.is-repository";
 pub const CAPABILITY_LOG: &str = "git.log";
 pub const CAPABILITY_BRANCHES: &str = "git.branches";
+pub const CAPABILITY_CHECKOUT: &str = "git.checkout";
 
-const CAPABILITIES: [&str; 3] = [CAPABILITY_IS_REPOSITORY, CAPABILITY_LOG, CAPABILITY_BRANCHES];
+const CAPABILITIES: [&str; 4] = [
+  CAPABILITY_IS_REPOSITORY,
+  CAPABILITY_LOG,
+  CAPABILITY_BRANCHES,
+  CAPABILITY_CHECKOUT,
+];
 const LOG_SEP: char = '\u{1f}';
 const MAX_GIT_OUTPUT_BYTES: usize = 20 * 1024 * 1024;
 
@@ -117,9 +123,41 @@ fn run_git(cwd: &Path, args: &[&str]) -> Result<String, PluginError> {
     return Err(PluginError::execution("Git output exceeded the safe preview limit."));
   }
   if !status.success() {
-    return Err(PluginError::execution(
-      String::from_utf8_lossy(&stderr).trim().to_string(),
-    ));
+    let raw = String::from_utf8_lossy(&stderr).trim().to_string();
+    let lower = raw.to_lowercase();
+    let classified = if lower.contains("index.lock") || lower.contains("another git process") {
+      "Another git operation is in progress (index.lock present). Wait for it to finish and retry.".to_string()
+    } else if lower.contains("could not read from remote")
+      || lower.contains("authentication failed")
+      || lower.contains("permission denied")
+      || lower.contains("terminal prompts disabled")
+      || lower.contains("fatal: could not read")
+    {
+      "Git authentication failed. Configure a credential helper or check your access.".to_string()
+    } else if lower.contains("non-fast-forward")
+      || lower.contains("tip of your current branch is behind")
+      || lower.contains("updates were rejected")
+    {
+      "The remote has commits you do not have locally. Pull (or fetch + rebase) before pushing.".to_string()
+    } else if lower.contains("have diverged") || lower.contains("not possible to fast-forward") {
+      "Local and remote branches have diverged; a fast-forward pull is not possible.".to_string()
+    } else if lower.contains("conflict") || lower.contains("fix conflicts") || lower.contains("needs merge") || lower.contains("unmerged") {
+      "Merge conflicts must be resolved before this operation can continue.".to_string()
+    } else if lower.contains("no upstream") || lower.contains("no tracking information") {
+      "The current branch has no upstream to pull from.".to_string()
+    } else if lower.contains("no configured push destination")
+      || lower.contains("does not appear to be a git repository")
+      || lower.contains("no such remote")
+    {
+      "No git remote is configured. Add a remote before pushing or fetching.".to_string()
+    } else if lower.contains("nothing to commit") || lower.contains("no changes added to commit") {
+      "There are no staged changes to commit.".to_string()
+    } else if raw.is_empty() {
+      "Git command failed.".to_string()
+    } else {
+      raw
+    };
+    return Err(PluginError::execution(classified));
   }
   Ok(String::from_utf8_lossy(&stdout).to_string())
 }
@@ -303,11 +341,151 @@ fn branches(input: &Value) -> PluginResult<Value> {
   Ok(Value::Object(result))
 }
 
+fn normalize_path(path: &Path) -> PathBuf {
+  let mut normalized = PathBuf::new();
+  for component in path.components() {
+    match component {
+      std::path::Component::CurDir => {}
+      std::path::Component::ParentDir => {
+        normalized.pop();
+      }
+      part => normalized.push(part.as_os_str()),
+    }
+  }
+  normalized
+}
+
+fn absolute_normalized(path: &Path) -> PathBuf {
+  if path.is_absolute() {
+    normalize_path(path)
+  } else {
+    normalize_path(&std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")).join(path))
+  }
+}
+
+fn home_path() -> Option<PathBuf> {
+  std::env::var_os("HOME")
+    .or_else(|| std::env::var_os("USERPROFILE"))
+    .map(PathBuf::from)
+}
+
+fn parse_git_file(path: &Path, working_tree: &Path) -> Option<PathBuf> {
+  let contents = std::fs::read_to_string(path).ok()?;
+  let trimmed = contents.trim();
+  let rest = trimmed.strip_prefix("gitdir:")?.trim_start();
+  if rest.is_empty() {
+    return None;
+  }
+  Some(absolute_normalized(&working_tree.join(rest)))
+}
+
+fn resolve_repo_root(cwd: &Path) -> Option<PathBuf> {
+  let mut current = absolute_normalized(cwd);
+  let home = home_path().map(|path| absolute_normalized(&path));
+  loop {
+    if home.as_ref().is_some_and(|home| *home == current) {
+      return None;
+    }
+    if current
+      .file_name()
+      .and_then(|name| name.to_str())
+      .is_some_and(|name| name.ends_with(".git"))
+      && current.join("HEAD").is_file()
+    {
+      return Some(current);
+    }
+    let dot_git = current.join(".git");
+    if dot_git.is_dir() && dot_git.join("HEAD").is_file() {
+      return Some(current);
+    }
+    if dot_git.is_file()
+      && let Some(git_dir) = parse_git_file(&dot_git, &current)
+      && git_dir.join("HEAD").is_file()
+    {
+      return Some(current);
+    }
+    if !current.pop() {
+      return None;
+    }
+  }
+}
+
+fn linked_worktree_for_branch(cwd: &Path, branch: &str) -> Option<String> {
+  let worktree_path = list_worktree_branches(cwd).get(branch)?.clone();
+  let repo_root = resolve_repo_root(cwd)?;
+  if absolute_normalized(Path::new(&worktree_path)) == repo_root {
+    return None;
+  }
+  Some(worktree_path)
+}
+
+fn branch_exists_locally(cwd: &Path, name: &str) -> bool {
+  run_git(cwd, &["show-ref", "--verify", &format!("refs/heads/{name}")]).is_ok()
+}
+
+fn checkout_result(kind: &str, output: String, branch: Option<&str>, worktree_path: Option<&str>) -> Value {
+  let mut result = serde_json::Map::new();
+  result.insert("output".to_string(), Value::String(output));
+  result.insert("kind".to_string(), Value::String(kind.to_string()));
+  if let Some(branch) = branch {
+    result.insert("branch".to_string(), Value::String(branch.to_string()));
+  }
+  if let Some(path) = worktree_path {
+    result.insert("worktreePath".to_string(), Value::String(path.to_string()));
+  }
+  Value::Object(result)
+}
+
+fn checkout(input: &Value) -> PluginResult<Value> {
+  let Some(object) = input.as_object() else {
+    return Err(invalid("git:checkout"));
+  };
+  let cwd = cwd_string(object.get("cwd"), "git:checkout")?;
+  let Some(name) = object
+    .get("name")
+    .and_then(Value::as_str)
+    .map(str::trim)
+    .filter(|name| !name.is_empty())
+  else {
+    return Err(invalid("git:checkout"));
+  };
+  let remote = match object.get("remote") {
+    None => false,
+    Some(value) => value.as_bool().ok_or_else(|| invalid("git:checkout"))?,
+  };
+  let root = Path::new(cwd);
+  if !remote {
+    if let Some(worktree_path) = linked_worktree_for_branch(root, name) {
+      return Ok(checkout_result(
+        "worktree",
+        format!("Branch \"{name}\" is checked out in a linked worktree: {worktree_path}"),
+        Some(name),
+        Some(&worktree_path),
+      ));
+    }
+    return Ok(checkout_result("ok", run_git(root, &["switch", name])?, None, None));
+  }
+  let local_name = name.find('/').map(|index| &name[index + 1..]).unwrap_or(name);
+  if branch_exists_locally(root, local_name) {
+    if let Some(worktree_path) = linked_worktree_for_branch(root, local_name) {
+      return Ok(checkout_result(
+        "worktree",
+        format!("Branch \"{local_name}\" is checked out in a linked worktree: {worktree_path}"),
+        Some(local_name),
+        Some(&worktree_path),
+      ));
+    }
+    return Ok(checkout_result("ok", run_git(root, &["switch", local_name])?, None, None));
+  }
+  Ok(checkout_result("ok", run_git(root, &["switch", "--track", name])?, None, None))
+}
+
 #[derive(Clone, Copy)]
 enum GitCapabilityKind {
   IsRepository,
   Log,
   Branches,
+  Checkout,
 }
 
 struct GitCapability {
@@ -321,6 +499,7 @@ impl CapabilityImplementation for GitCapability {
         GitCapabilityKind::IsRepository => is_repository(&context),
         GitCapabilityKind::Log => commit_log(&context),
         GitCapabilityKind::Branches => branches(&context),
+        GitCapabilityKind::Checkout => checkout(&context),
       }
     })
   }
@@ -335,7 +514,7 @@ impl GitPlugin {
       name: "Modus Git".to_string(),
       version: env!("CARGO_PKG_VERSION").to_string(),
       author: "Modus contributors".to_string(),
-      description: "Read-only repository detection, commit history, and branch summaries".to_string(),
+      description: "Read-only repository detection, commit history, branch summaries, and checkout".to_string(),
       trust_level: TrustLevel::Core,
       provides: CAPABILITIES
         .iter()
@@ -368,6 +547,7 @@ impl ModusPlugin for GitPlugin {
           CAPABILITY_IS_REPOSITORY => GitCapabilityKind::IsRepository,
           CAPABILITY_LOG => GitCapabilityKind::Log,
           CAPABILITY_BRANCHES => GitCapabilityKind::Branches,
+          CAPABILITY_CHECKOUT => GitCapabilityKind::Checkout,
           _ => unreachable!("unmapped git capability"),
         };
         PluginCapabilityProvider {
@@ -485,6 +665,55 @@ mod tests {
   }
 
   #[test]
+  fn checks_out_local_remote_and_linked_worktree_branches() {
+    let root = temp_root("checkout");
+    let repo = root.join("repo");
+    let remote = root.join("remote.git");
+    std::fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init", "-b", "main"]);
+    git(&repo, &["config", "user.name", "Modus Test"]);
+    git(&repo, &["config", "user.email", "modus@example.com"]);
+    std::fs::write(repo.join("a.txt"), "one").unwrap();
+    git(&repo, &["add", "a.txt"]);
+    git(&repo, &["commit", "-m", "initial"]);
+    git(&root, &["init", "--bare", "remote.git"]);
+    git(&repo, &["remote", "add", "origin", remote.to_string_lossy().as_ref()]);
+    git(&repo, &["push", "-u", "origin", "main"]);
+
+    git(&repo, &["branch", "side"]);
+    let local = checkout(&serde_json::json!({"cwd": repo.to_string_lossy(), "name": "side"})).unwrap();
+    assert_eq!(local["kind"], "ok");
+    assert_eq!(git(&repo, &["branch", "--show-current"]), "side");
+
+    git(&repo, &["switch", "main"]);
+    git(&repo, &["switch", "-c", "feature"]);
+    std::fs::write(repo.join("feature.txt"), "feature").unwrap();
+    git(&repo, &["add", "feature.txt"]);
+    git(&repo, &["commit", "-m", "feature"]);
+    git(&repo, &["push", "-u", "origin", "feature"]);
+    git(&repo, &["switch", "main"]);
+    git(&repo, &["branch", "-D", "feature"]);
+    let remote_checkout = checkout(&serde_json::json!({
+      "cwd": repo.to_string_lossy(),
+      "name": "origin/feature",
+      "remote": true,
+    }))
+    .unwrap();
+    assert_eq!(remote_checkout["kind"], "ok");
+    assert_eq!(git(&repo, &["branch", "--show-current"]), "feature");
+    assert_eq!(git(&repo, &["rev-parse", "--abbrev-ref", "@{upstream}"]), "origin/feature");
+
+    git(&repo, &["switch", "main"]);
+    git(&repo, &["branch", "linked"]);
+    git(&repo, &["worktree", "add", root.join("linked-worktree").to_string_lossy().as_ref(), "linked"]);
+    let linked = checkout(&serde_json::json!({"cwd": repo.to_string_lossy(), "name": "linked"})).unwrap();
+    assert_eq!(linked["kind"], "worktree");
+    assert_eq!(linked["branch"], "linked");
+    assert_eq!(git(&repo, &["branch", "--show-current"]), "main");
+    let _ = std::fs::remove_dir_all(root);
+  }
+
+  #[test]
   fn validates_git_log_input() {
     assert!(commit_log(&serde_json::json!({"cwd": "/tmp", "limit": 0})).is_err());
     assert!(commit_log(&serde_json::json!({"cwd": "/tmp", "limit": 1.5})).is_err());
@@ -494,6 +723,6 @@ mod tests {
 
   #[test]
   fn manifest() {
-    assert_eq!(GitPlugin::manifest_definition().provides.len(), 3);
+    assert_eq!(GitPlugin::manifest_definition().provides.len(), 4);
   }
 }

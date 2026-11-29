@@ -539,12 +539,6 @@ export const diffCommitOrPushSchema = z
     message: "Commit message is required when committing.",
   });
 
-export const gitCheckoutSchema = z.object({
-  cwd: nonEmptyString,
-  name: nonEmptyString,
-  remote: z.boolean().optional(),
-});
-
 export const permissionDecideSchema = z.object({
   requestId: nonEmptyString,
   sessionId: optionalNonEmptyString,
