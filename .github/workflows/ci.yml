@@ -171,6 +171,23 @@ jobs:
       - name: Test shared TypeScript/Rust UI behavior fixtures
         run: cargo test --locked -p modus-ui-contracts
 
+  ui-kit-tests:
+    name: Rust Dioxus UI kit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Check UI kit formatting
+        run: cargo fmt --manifest-path crates/modus-ui-kit/Cargo.toml -- --check
+
+      - name: Test Dioxus UI primitives
+        run: cargo test --locked -p modus-ui-kit
+
   plugin-core-tests:
     name: Rust plugin core tests
     runs-on: ubuntu-latest

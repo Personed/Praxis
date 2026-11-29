@@ -9,6 +9,7 @@ members = [
     "crates/modus-tool-filter",
     "crates/modus-plugin-core",
     "crates/modus-ui-contracts",
+    "crates/modus-ui-kit",
     "apps/desktop/src-tauri",
 ]
 resolver = "3"
