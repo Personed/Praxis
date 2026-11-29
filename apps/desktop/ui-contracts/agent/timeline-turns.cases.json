@@ -1,0 +1,454 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "render keys disambiguate duplicate block ids",
+      "operation": "render-keys",
+      "input": {
+        "blocks": [
+          {
+            "id": "same",
+            "type": "message",
+            "role": "user",
+            "content": "one"
+          },
+          {
+            "id": "other",
+            "type": "run",
+            "runId": "r1",
+            "status": "completed"
+          },
+          {
+            "id": "same",
+            "type": "message",
+            "role": "assistant",
+            "content": "two"
+          },
+          {
+            "id": "same",
+            "type": "message",
+            "role": "assistant",
+            "content": "three"
+          }
+        ]
+      },
+      "expected": ["same", "other", "same#2", "same#3"]
+    },
+    {
+      "name": "turn segmentation starts at user messages",
+      "operation": "segment-turns",
+      "input": {
+        "blocks": [
+          {
+            "id": "u1",
+            "type": "message",
+            "role": "user",
+            "content": "hello"
+          },
+          {
+            "id": "t1",
+            "type": "tool",
+            "name": "ls"
+          },
+          {
+            "id": "a1",
+            "type": "message",
+            "role": "assistant",
+            "content": "done"
+          },
+          {
+            "id": "u2",
+            "type": "message",
+            "role": "user",
+            "content": "again"
+          }
+        ],
+        "keys": ["u1", "t1", "a1", "u2"]
+      },
+      "expected": [
+        {
+          "key": "u1",
+          "blocks": [
+            {
+              "block": {
+                "id": "u1",
+                "type": "message",
+                "role": "user",
+                "content": "hello"
+              },
+              "key": "u1"
+            },
+            {
+              "block": {
+                "id": "t1",
+                "type": "tool",
+                "name": "ls"
+              },
+              "key": "t1"
+            },
+            {
+              "block": {
+                "id": "a1",
+                "type": "message",
+                "role": "assistant",
+                "content": "done"
+              },
+              "key": "a1"
+            }
+          ]
+        },
+        {
+          "key": "u2",
+          "blocks": [
+            {
+              "block": {
+                "id": "u2",
+                "type": "message",
+                "role": "user",
+                "content": "again"
+              },
+              "key": "u2"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "work items group consecutive grouped tools",
+      "operation": "group-work-items",
+      "input": {
+        "items": [
+          {
+            "id": "t1",
+            "type": "tool",
+            "name": "ls"
+          },
+          {
+            "id": "thought",
+            "type": "thought",
+            "text": "inspect"
+          },
+          {
+            "id": "n1",
+            "type": "notice",
+            "title": "note"
+          },
+          {
+            "id": "ask",
+            "type": "tool",
+            "name": "ask_user"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "work-activity:t1",
+          "type": "work-activity-group",
+          "items": [
+            {
+              "id": "t1",
+              "type": "tool",
+              "name": "ls"
+            },
+            {
+              "id": "thought",
+              "type": "thought",
+              "text": "inspect"
+            }
+          ]
+        },
+        {
+          "id": "n1",
+          "type": "notice",
+          "title": "note"
+        },
+        {
+          "id": "ask",
+          "type": "tool",
+          "name": "ask_user"
+        }
+      ]
+    },
+    {
+      "name": "completed run keeps final text after work outside fold",
+      "operation": "group-turn-work",
+      "input": {
+        "blocks": [
+          {
+            "id": "u1",
+            "type": "message",
+            "role": "user",
+            "content": "do it"
+          },
+          {
+            "id": "run:r1",
+            "type": "run",
+            "runId": "r1",
+            "status": "completed"
+          },
+          {
+            "id": "t1",
+            "type": "tool",
+            "name": "ls"
+          },
+          {
+            "id": "m1",
+            "type": "message",
+            "role": "assistant",
+            "content": "final answer"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "u1",
+          "type": "message",
+          "role": "user",
+          "content": "do it"
+        },
+        {
+          "id": "work-fold:r1",
+          "type": "work-fold",
+          "run": {
+            "id": "run:r1",
+            "type": "run",
+            "runId": "r1",
+            "status": "completed"
+          },
+          "items": [
+            {
+              "id": "work-activity:t1",
+              "type": "work-activity-group",
+              "items": [
+                {
+                  "id": "t1",
+                  "type": "tool",
+                  "name": "ls"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "m1",
+          "type": "message",
+          "role": "assistant",
+          "content": "final answer"
+        }
+      ]
+    },
+    {
+      "name": "settled final text after work stays outside fold",
+      "operation": "group-turn-work",
+      "input": {
+        "blocks": [
+          {
+            "id": "run:r1",
+            "type": "run",
+            "runId": "r1",
+            "status": "completed"
+          },
+          {
+            "id": "t1",
+            "type": "tool",
+            "name": "ls"
+          },
+          {
+            "id": "n1",
+            "type": "notice",
+            "title": "note"
+          },
+          {
+            "id": "m1",
+            "type": "message",
+            "role": "assistant",
+            "content": "final answer"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "work-fold:r1",
+          "type": "work-fold",
+          "run": {
+            "id": "run:r1",
+            "type": "run",
+            "runId": "r1",
+            "status": "completed"
+          },
+          "items": [
+            {
+              "id": "work-activity:t1",
+              "type": "work-activity-group",
+              "items": [
+                {
+                  "id": "t1",
+                  "type": "tool",
+                  "name": "ls"
+                }
+              ]
+            },
+            {
+              "id": "n1",
+              "type": "notice",
+              "title": "note"
+            }
+          ]
+        },
+        {
+          "id": "m1",
+          "type": "message",
+          "role": "assistant",
+          "content": "final answer"
+        }
+      ]
+    },
+    {
+      "name": "active run keeps assistant segments inside fold",
+      "operation": "group-turn-work",
+      "input": {
+        "blocks": [
+          {
+            "id": "run:r1",
+            "type": "run",
+            "runId": "r1",
+            "status": "running"
+          },
+          {
+            "id": "m1",
+            "type": "message",
+            "role": "assistant",
+            "content": "working"
+          },
+          {
+            "id": "u2",
+            "type": "message",
+            "role": "user",
+            "content": "steer"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "work-fold:r1",
+          "type": "work-fold",
+          "run": {
+            "id": "run:r1",
+            "type": "run",
+            "runId": "r1",
+            "status": "running"
+          },
+          "items": [
+            {
+              "id": "m1",
+              "type": "message",
+              "role": "assistant",
+              "content": "working"
+            },
+            {
+              "id": "u2",
+              "type": "message",
+              "role": "user",
+              "content": "steer"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "manual compaction and blank assistant stay outside fold",
+      "operation": "group-turn-work",
+      "input": {
+        "blocks": [
+          {
+            "id": "run:r1",
+            "type": "run",
+            "runId": "r1",
+            "status": "completed"
+          },
+          {
+            "id": "c1",
+            "type": "compaction",
+            "reason": "manual"
+          },
+          {
+            "id": "mblank",
+            "type": "message",
+            "role": "assistant",
+            "content": "  "
+          },
+          {
+            "id": "other",
+            "type": "checkpoint",
+            "checkpointId": "cp1"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "c1",
+          "type": "compaction",
+          "reason": "manual"
+        },
+        {
+          "id": "other",
+          "type": "checkpoint",
+          "checkpointId": "cp1"
+        }
+      ]
+    },
+    {
+      "name": "visible blocks hide blank messages and thoughts",
+      "operation": "visible-blocks",
+      "input": {
+        "blocks": [
+          {
+            "id": "m1",
+            "type": "message",
+            "role": "user",
+            "content": ""
+          },
+          {
+            "id": "m2",
+            "type": "message",
+            "role": "assistant",
+            "content": " answer "
+          },
+          {
+            "id": "th1",
+            "type": "thought",
+            "text": "   "
+          },
+          {
+            "id": "th2",
+            "type": "thought",
+            "text": "thinking"
+          },
+          {
+            "id": "fold",
+            "type": "work-fold",
+            "items": []
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "m2",
+          "type": "message",
+          "role": "assistant",
+          "content": " answer "
+        },
+        {
+          "id": "th2",
+          "type": "thought",
+          "text": "thinking"
+        },
+        {
+          "id": "fold",
+          "type": "work-fold",
+          "items": []
+        }
+      ]
+    }
+  ]
+}
