@@ -145,6 +145,8 @@ export function createWsTransport(): ModusTransport | null {
     "skills:list": "modus_skills_list",
     "skills:get": "modus_skills_get",
     "skills:create": "modus_skills_create",
+    "git:is-repository": "modus_git_is_repository",
+    "git:log": "modus_git_log",
     "preview:read": "modus_preview_read",
     "files:list": "modus_files_list",
     "files:read": "modus_files_read",

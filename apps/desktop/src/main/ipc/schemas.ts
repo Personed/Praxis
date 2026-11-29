@@ -551,12 +551,6 @@ export const diffFilePatchSchema = z.object({
   ignoreWhitespace: z.boolean(),
 });
 
-/** Recent commit history for the All commits scope. */
-export const gitLogSchema = z.object({
-  cwd: nonEmptyString,
-  limit: z.number().int().positive().max(500).optional(),
-});
-
 export const diffCommitOrPushSchema = z
   .object({
     cwd: nonEmptyString,
