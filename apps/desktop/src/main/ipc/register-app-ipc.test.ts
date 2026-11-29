@@ -351,16 +351,16 @@ describe("agent event page IPC", () => {
 describe("groups retired (PR 4)", () => {
   beforeEach(() => mocks.handlers.clear());
 
-  it("registers no group:* handler, and the migration notice/transcript handlers instead", () => {
+  it("registers no group:* or migrated groups notice handlers", () => {
     registerAppIpc();
     const groupChannels = [...mocks.handlers.keys()].filter((channel) =>
       String(channel).startsWith("group:"),
     );
     expect(groupChannels).toEqual([]);
     expect(Object.values(IPC_CHANNELS).some((channel) => channel.startsWith("group:"))).toBe(false);
-    expect(mocks.handlers.has(IPC_CHANNELS.groupsMigrationNotice)).toBe(true);
-    expect(mocks.handlers.has(IPC_CHANNELS.groupsMigrationNoticeDismiss)).toBe(true);
-    expect(mocks.handlers.has(IPC_CHANNELS.migratedGroupTranscript)).toBe(true);
+    expect(mocks.handlers.has(IPC_CHANNELS.groupsMigrationNotice)).toBe(false);
+    expect(mocks.handlers.has(IPC_CHANNELS.groupsMigrationNoticeDismiss)).toBe(false);
+    expect(mocks.handlers.has(IPC_CHANNELS.migratedGroupTranscript)).toBe(false);
   });
 });
 
