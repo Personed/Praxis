@@ -7882,3 +7882,35 @@ pub fn group_model_chip_text(key: &str, locale: Option<&str>) -> String {
     }
     .to_string()
 }
+
+pub fn add_to_chat_shortcut(platform: &str) -> &'static str {
+    if regex::Regex::new(r"Mac|iPhone|iPad")
+        .expect("platform regex")
+        .is_match(platform)
+    {
+        "⌘L"
+    } else {
+        "Ctrl+L"
+    }
+}
+
+pub fn normalize_excerpt_text(text: &str) -> String {
+    regex::Regex::new(r"\s+")
+        .expect("whitespace regex")
+        .replace_all(text, " ")
+        .trim()
+        .to_string()
+}
+
+pub fn add_to_chat_widget_position(left: f64, top: f64, viewport_width: f64) -> serde_json::Value {
+    serde_json::json!({
+        "left": left.max(8.0).min(viewport_width - 140.0),
+        "top": (top - 32.0).max(8.0),
+    })
+}
+
+pub fn page_locator(page: Option<&str>) -> String {
+    page.filter(|page| !page.is_empty())
+        .map(|page| format!("p.{page}"))
+        .unwrap_or_default()
+}

@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "apple platforms use command shortcut",
+      "operation": "shortcut",
+      "input": {
+        "platform": "MacIntel"
+      },
+      "expected": "⌘L"
+    },
+    {
+      "name": "ipad platform uses command shortcut",
+      "operation": "shortcut",
+      "input": {
+        "platform": "iPad"
+      },
+      "expected": "⌘L"
+    },
+    {
+      "name": "other platforms use ctrl shortcut",
+      "operation": "shortcut",
+      "input": {
+        "platform": "Win32"
+      },
+      "expected": "Ctrl+L"
+    },
+    {
+      "name": "selection whitespace collapses and trims",
+      "operation": "normalize",
+      "input": {
+        "text": "  alpha\n\t beta   gamma  "
+      },
+      "expected": "alpha beta gamma"
+    },
+    {
+      "name": "whitespace-only selection normalizes empty",
+      "operation": "normalize",
+      "input": {
+        "text": " \n\t "
+      },
+      "expected": ""
+    },
+    {
+      "name": "widget position clamps top and left",
+      "operation": "position",
+      "input": {
+        "left": -4.5,
+        "top": 20.5,
+        "viewportWidth": 300.5
+      },
+      "expected": {
+        "left": 8.0,
+        "top": 8.0
+      }
+    },
+    {
+      "name": "widget position clamps right edge",
+      "operation": "position",
+      "input": {
+        "left": 220.5,
+        "top": 100.5,
+        "viewportWidth": 300.5
+      },
+      "expected": {
+        "left": 160.5,
+        "top": 68.5
+      }
+    },
+    {
+      "name": "widget position preserves inside anchor",
+      "operation": "position",
+      "input": {
+        "left": 50.5,
+        "top": 80.5,
+        "viewportWidth": 300.5
+      },
+      "expected": {
+        "left": 50.5,
+        "top": 48.5
+      }
+    },
+    {
+      "name": "page marker becomes locator",
+      "operation": "page",
+      "input": {
+        "page": "3"
+      },
+      "expected": "p.3"
+    },
+    {
+      "name": "missing or empty page has no locator",
+      "operation": "page",
+      "input": {
+        "page": ""
+      },
+      "expected": ""
+    }
+  ]
+}

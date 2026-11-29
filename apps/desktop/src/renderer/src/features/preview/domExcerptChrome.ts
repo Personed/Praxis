@@ -6,6 +6,32 @@ export type DomExcerptHit = {
   rect: DOMRect;
 };
 
+/** Platform shortcut shown in the floating Add-to-Chat control. */
+export function addToChatShortcut(platform: string): string {
+  return /Mac|iPhone|iPad/.test(platform) ? "⌘L" : "Ctrl+L";
+}
+
+/** Collapse selection whitespace exactly as the DOM selection string is projected. */
+export function normalizeExcerptText(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+/** Fixed-widget placement: 32px above the selection, clamped to the viewport. */
+export function addToChatWidgetPosition(
+  anchor: { left: number; top: number },
+  viewportWidth: number,
+): { left: number; top: number } {
+  return {
+    top: Math.max(8, anchor.top - 32),
+    left: Math.min(Math.max(8, anchor.left), viewportWidth - 140),
+  };
+}
+
+/** PDF / docx-preview page marker value → `p.N` locator. */
+export function pageLocator(page: string | null | undefined): string | undefined {
+  return page ? `p.${page}` : undefined;
+}
+
 export type DomExcerptChromeOptions = {
   getPath(): string;
   getOnAdd(): ((item: Extract<ContextItem, { type: "excerpt" }>) => void) | undefined;
@@ -15,10 +41,7 @@ export type DomExcerptChromeOptions = {
 
 /** Floating Add-to-Chat control shared by selection and PDF rect excerpt. */
 export function createAddToChatWidget(): HTMLButtonElement {
-  const shortcut =
-    typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
-      ? "⌘L"
-      : "Ctrl+L";
+  const shortcut = addToChatShortcut(typeof navigator !== "undefined" ? navigator.platform : "");
   const widget = document.createElement("button");
   widget.type = "button";
   widget.className = "modus-add-to-chat";
@@ -35,8 +58,9 @@ export function placeAddToChatWidget(
   anchor: { left: number; top: number },
 ): void {
   widget.style.display = "inline-flex";
-  widget.style.top = `${Math.max(8, anchor.top - 32)}px`;
-  widget.style.left = `${Math.min(Math.max(8, anchor.left), window.innerWidth - 140)}px`;
+  const position = addToChatWidgetPosition(anchor, window.innerWidth);
+  widget.style.top = `${position.top}px`;
+  widget.style.left = `${position.left}px`;
 }
 
 /** Resolve a non-empty text selection that lives inside `host`. */
@@ -56,7 +80,7 @@ export function selectionHitInsideHost(
   if (!anchor || !host.contains(anchor)) {
     return undefined;
   }
-  const text = sel.toString().replace(/\s+/g, " ").trim();
+  const text = normalizeExcerptText(sel.toString());
   if (!text) {
     return undefined;
   }
@@ -160,5 +184,5 @@ export function attachDomExcerptChrome(
 /** PDF / docx-preview page markers → `p.N` locator. */
 export function pageLocatorFromAnchor(anchor: Element): string | undefined {
   const page = anchor.closest("[data-page]")?.getAttribute("data-page");
-  return page ? `p.${page}` : undefined;
+  return pageLocator(page);
 }

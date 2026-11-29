@@ -163,6 +163,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `modus-ui-kit` leaf expansion: `ModusLoadingMark`, `ModusLoadingFallback`, `CopyButton`, and `TaskCheck` now have Dioxus SSR counterparts preserving loading semantics, copied-state attributes, checkbox SVG structure, pop/reduced-motion state attributes, and sizing. Clipboard writes, copied timers, animation-end handling, and interactive task toggling remain host/plugin concerns.
 
+- `features/preview/domExcerptChrome.ts`: platform shortcut selection, selection whitespace normalization, floating-widget viewport clamping, and page-marker locator projection. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/dom-excerpt-chrome.cases.json` alongside the TypeScript renderer; DOM selection ranges, event listeners, widget lifecycle, and context-item submission remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
