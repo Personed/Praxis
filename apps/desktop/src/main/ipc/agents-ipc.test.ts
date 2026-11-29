@@ -12,7 +12,6 @@ vi.mock("electron", () => ({ app: { getPath: () => "/tmp" } }));
 
 // `agent:*` already names the session channels, so the agents entity uses `agents:*`.
 const AGENTS_CHANNELS = [
-  "agents:list",
   "agents:create",
   "agents:update",
   "agents:archive",
@@ -166,7 +165,6 @@ describe("agents IPC", () => {
     const handlers = await register(service);
     const { trusted, unregister } = await trustedEvent();
     try {
-      expect(handlers.get("agents:list")?.(trusted, undefined)).toEqual([AGENT]);
       expect(
         handlers.get("agents:create")?.(trusted, {
           name: " Jennie ",
@@ -210,7 +208,6 @@ describe("agents IPC", () => {
     const { trusted, unregister } = await trustedEvent();
     const call = (channel: string, input: unknown) => () => handlers.get(channel)?.(trusted, input);
     try {
-      expect(call("agents:list", { all: true })).toThrow(/Invalid IPC payload/);
       expect(call("agents:create", { name: "  " })).toThrow(/Invalid IPC payload/);
       expect(call("agents:create", { name: "A", extra: 1 })).toThrow(/Invalid IPC payload/);
       expect(call("agents:create", { groupId: "g", name: "A", modelId: MODEL })).toThrow(

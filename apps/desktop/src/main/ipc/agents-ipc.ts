@@ -73,14 +73,6 @@ export function registerAgentsIpcHandlers(
     },
   };
 
-  ipc.handle(IPC_CHANNELS.agentsList, (event, input) => {
-    assertTrustedSender(event);
-    if (input !== undefined) {
-      throw new Error(`Invalid IPC payload for ${IPC_CHANNELS.agentsList}: expected no input`);
-    }
-    return list();
-  });
-
   ipc.handle(IPC_CHANNELS.agentsCreate, (event, input) => {
     assertTrustedSender(event);
     const parsed = parseIpcInput(agentsCreateSchema, input, IPC_CHANNELS.agentsCreate);

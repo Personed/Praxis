@@ -35,6 +35,7 @@ dirs = "7"
 rand = "0.9"
 sys-locale = "0.3"
 modus-plugin-core = { path = "../../../crates/modus-plugin-core" }
+modus-ui-contracts = { path = "../../../crates/modus-ui-contracts" }
 os_info = "3.15.0"
 window-vibrancy = "0.8.1"
 rusqlite = { version = "0.32", features = ["bundled"] }

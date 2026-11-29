@@ -11,6 +11,7 @@ use plugins::agent_sessions::{
   CAPABILITY_PIN as AGENT_SESSIONS_CAPABILITY_PIN,
   CAPABILITY_RENAME as AGENT_SESSIONS_CAPABILITY_RENAME,
 };
+use plugins::agents::{AGENTS_PLUGIN_ID, AgentsPlugin, CAPABILITY_LIST as AGENTS_CAPABILITY_LIST};
 use plugins::docs_sources::{
   CAPABILITY_ADD as DOCS_SOURCES_CAPABILITY_ADD, CAPABILITY_LIST as DOCS_SOURCES_CAPABILITY_LIST,
   CAPABILITY_SEARCH as DOCS_SOURCES_CAPABILITY_SEARCH, DOCS_SOURCES_PLUGIN_ID, DocsSourcesPlugin,
@@ -483,6 +484,11 @@ async fn modus_agent_sessions_rename(host: tauri::State<'_, PluginHost>, input: 
 }
 
 #[tauri::command]
+async fn modus_agents_list(host: tauri::State<'_, PluginHost>, input: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), AGENTS_CAPABILITY_LIST, input.unwrap_or(serde_json::Value::Null)).await
+}
+
+#[tauri::command]
 async fn modus_automations_list(host: tauri::State<'_, PluginHost>, input: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), AUTOMATIONS_CAPABILITY_LIST, input.unwrap_or(serde_json::Value::Null)).await
 }
@@ -889,6 +895,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(ReviewsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(AgentRunsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(AgentSessionsPlugin)).await?;
+        plugin_host.load_plugin(Arc::new(AgentsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(AutomationsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(PermissionsPlugin)).await?;
         plugin_host
@@ -918,6 +925,7 @@ pub fn run() {
         plugin_host.enable_plugin(REVIEWS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(AGENT_RUNS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(AGENT_SESSIONS_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(AGENTS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(AUTOMATIONS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(PERMISSIONS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SHELL_INFO_PLUGIN_ID).await
@@ -1060,6 +1068,7 @@ pub fn run() {
       modus_agent_sessions_list_archived,
       modus_agent_sessions_pin,
       modus_agent_sessions_rename,
+      modus_agents_list,
       modus_automations_list,
       modus_automations_get,
       modus_automations_history,
