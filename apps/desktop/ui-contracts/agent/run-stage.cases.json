@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "cases": [
+    { "name": "defaults to working", "input": { "events": [] }, "expected": { "kind": "working" } },
+    {
+      "name": "bash command becomes running command",
+      "input": {
+        "events": [
+          {
+            "event": {
+              "type": "tool.started",
+              "toolCallId": "1",
+              "toolName": "bash",
+              "args": { "command": "npm   test" }
+            }
+          }
+        ]
+      },
+      "expected": { "kind": "runningCommand", "command": "npm test" }
+    },
+    {
+      "name": "read uses basename",
+      "input": {
+        "events": [
+          {
+            "event": {
+              "type": "tool.started",
+              "toolCallId": "1",
+              "toolName": "read",
+              "args": { "path": "C:\\repo\\src\\app.ts" }
+            }
+          }
+        ]
+      },
+      "expected": { "kind": "reading", "file": "app.ts" }
+    },
+    {
+      "name": "grep is searching",
+      "input": {
+        "events": [
+          { "event": { "type": "tool.started", "toolCallId": "1", "toolName": "grep", "args": {} } }
+        ]
+      },
+      "expected": { "kind": "searching" }
+    },
+    {
+      "name": "mcp tool uses server and tool",
+      "input": {
+        "events": [
+          {
+            "event": {
+              "type": "tool.started",
+              "toolCallId": "1",
+              "toolName": "mcp_linear_create",
+              "mcp": { "server": "linear", "tool": "create_issue" },
+              "args": {}
+            }
+          }
+        ]
+      },
+      "expected": { "kind": "usingMcp", "server": "linear", "tool": "create_issue" }
+    },
+    {
+      "name": "finished latest tool means thinking at run start",
+      "input": {
+        "events": [
+          { "event": { "type": "run.started" } },
+          {
+            "event": {
+              "type": "tool.started",
+              "toolCallId": "1",
+              "toolName": "read",
+              "args": { "path": "a.ts" }
+            }
+          },
+          { "event": { "type": "tool.ended", "toolCallId": "1" } }
+        ]
+      },
+      "expected": { "kind": "thinking" }
+    },
+    {
+      "name": "newest unfinished parallel tool wins",
+      "input": {
+        "events": [
+          { "event": { "type": "run.started" } },
+          {
+            "event": {
+              "type": "tool.started",
+              "toolCallId": "1",
+              "toolName": "read",
+              "args": { "path": "a.ts" }
+            }
+          },
+          { "event": { "type": "tool.ended", "toolCallId": "1" } },
+          {
+            "event": {
+              "type": "tool.started",
+              "toolCallId": "2",
+              "toolName": "write",
+              "args": { "path": "/x/b.ts" }
+            }
+          }
+        ]
+      },
+      "expected": { "kind": "editing", "file": "b.ts" }
+    },
+    {
+      "name": "writing after no completed tool",
+      "input": {
+        "events": [{ "event": { "type": "run.started" } }, { "event": { "type": "message.delta" } }]
+      },
+      "expected": { "kind": "writing" }
+    },
+    {
+      "name": "subagent start is spawning",
+      "input": {
+        "events": [
+          { "event": { "type": "run.started" } },
+          { "event": { "type": "subagent.started" } }
+        ]
+      },
+      "expected": { "kind": "spawningSubagent" }
+    }
+  ]
+}
