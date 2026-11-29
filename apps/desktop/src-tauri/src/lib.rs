@@ -57,6 +57,7 @@ use plugins::git::{
   CAPABILITY_DIFF_STAGE as GIT_CAPABILITY_DIFF_STAGE, CAPABILITY_DIFF_UNSTAGE as GIT_CAPABILITY_DIFF_UNSTAGE,
   CAPABILITY_DIFF_DISCARD_UNSTAGED as GIT_CAPABILITY_DIFF_DISCARD_UNSTAGED,
   CAPABILITY_DIFF_COMMIT_OR_PUSH as GIT_CAPABILITY_DIFF_COMMIT_OR_PUSH,
+  CAPABILITY_DIFF_FILE_PATCH as GIT_CAPABILITY_DIFF_FILE_PATCH,
   CAPABILITY_INIT as GIT_CAPABILITY_INIT,
   CAPABILITY_IS_REPOSITORY as GIT_CAPABILITY_IS_REPOSITORY, CAPABILITY_LOG as GIT_CAPABILITY_LOG,
   GIT_PLUGIN_ID, GitPlugin,
@@ -354,6 +355,11 @@ async fn modus_git_diff_discard_unstaged(host: tauri::State<'_, PluginHost>, inp
 #[tauri::command]
 async fn modus_git_diff_commit_or_push(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), GIT_CAPABILITY_DIFF_COMMIT_OR_PUSH, input).await
+}
+
+#[tauri::command]
+async fn modus_git_diff_file_patch(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), GIT_CAPABILITY_DIFF_FILE_PATCH, input).await
 }
 
 #[tauri::command]
@@ -982,6 +988,7 @@ pub fn run() {
       modus_git_diff_unstage,
       modus_git_diff_discard_unstaged,
       modus_git_diff_commit_or_push,
+      modus_git_diff_file_patch,
       modus_preview_read,
       modus_files_list,
       modus_files_read,

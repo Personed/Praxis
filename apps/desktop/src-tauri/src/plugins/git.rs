@@ -26,8 +26,9 @@ pub const CAPABILITY_DIFF_STAGE: &str = "git.diff-stage";
 pub const CAPABILITY_DIFF_UNSTAGE: &str = "git.diff-unstage";
 pub const CAPABILITY_DIFF_DISCARD_UNSTAGED: &str = "git.diff-discard-unstaged";
 pub const CAPABILITY_DIFF_COMMIT_OR_PUSH: &str = "git.diff-commit-or-push";
+pub const CAPABILITY_DIFF_FILE_PATCH: &str = "git.diff-file-patch";
 
-const CAPABILITIES: [&str; 14] = [
+const CAPABILITIES: [&str; 15] = [
   CAPABILITY_IS_REPOSITORY,
   CAPABILITY_INIT,
   CAPABILITY_LOG,
@@ -42,6 +43,7 @@ const CAPABILITIES: [&str; 14] = [
   CAPABILITY_DIFF_UNSTAGE,
   CAPABILITY_DIFF_DISCARD_UNSTAGED,
   CAPABILITY_DIFF_COMMIT_OR_PUSH,
+  CAPABILITY_DIFF_FILE_PATCH,
 ];
 const LOG_SEP: char = '\u{1f}';
 const MAX_GIT_OUTPUT_BYTES: usize = 20 * 1024 * 1024;
@@ -913,6 +915,338 @@ fn diff_session_stats(input: &Value) -> PluginResult<Value> {
   diff_stats_for(&cwd, &base)
 }
 
+
+fn normalize_resolved_path(path: &str) -> String {
+  let path = Path::new(path);
+  let absolute = if path.is_absolute() {
+    path.to_path_buf()
+  } else {
+    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/")).join(path)
+  };
+  let mut normalized = PathBuf::new();
+  for component in absolute.components() {
+    match component {
+      std::path::Component::CurDir => {}
+      std::path::Component::ParentDir => {
+        normalized.pop();
+      }
+      _ => normalized.push(component.as_os_str()),
+    }
+  }
+  normalized.to_string_lossy().to_string()
+}
+
+fn same_resolved_path(left: &str, right: &str) -> bool {
+  same_path_text(&normalize_resolved_path(left), &normalize_resolved_path(right))
+}
+
+fn default_branch(cwd: &Path) -> Option<String> {
+  let current = run_git_safe(cwd, &["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  let configured_remote = if current.is_empty() {
+    String::new()
+  } else {
+    run_git_safe(cwd, &["config", "--get", &format!("branch.{current}.remote")])
+  };
+  let remotes = run_git_safe(cwd, &["remote"]).split('\n').filter(|remote| !remote.is_empty()).map(str::to_string).collect::<Vec<_>>();
+  let remote = if !configured_remote.is_empty() && configured_remote != "." {
+    Some(configured_remote)
+  } else if remotes.len() == 1 {
+    remotes.first().cloned()
+  } else {
+    None
+  };
+  if let Some(remote) = remote {
+    let head = run_git_safe(cwd, &["symbolic-ref", "--quiet", "--short", &format!("refs/remotes/{remote}/HEAD")]);
+    if !head.is_empty() {
+      return Some(head);
+    }
+  }
+  let configured = run_git_safe(cwd, &["config", "--get", "init.defaultBranch"]);
+  if !configured.is_empty() && !run_git_safe(cwd, &["rev-parse", "--verify", &format!("{configured}^{{commit}}")]).is_empty() {
+    return Some(configured);
+  }
+  None
+}
+
+fn branch_merge_base(cwd: &Path, base: Option<&str>) -> PluginResult<(String, String)> {
+  let resolved_base = base.map(str::to_string).or_else(|| default_branch(cwd));
+  let Some(resolved_base) = resolved_base.filter(|base| !base.is_empty()) else {
+    return Err(PluginError::execution("Choose a base branch to review."));
+  };
+  let commit = run_git_safe(cwd, &["merge-base", "HEAD", &resolved_base]);
+  if commit.is_empty() {
+    return Err(PluginError::execution(format!("Unable to find a merge base with {resolved_base}.")));
+  }
+  Ok((resolved_base, commit))
+}
+
+fn last_turn_comparison(connection: &rusqlite::Connection, session_id: &str, cwd: &str) -> PluginResult<Value> {
+  ensure_agent_checkpoint_schema(connection)?;
+  connection
+    .execute_batch(
+      "create table if not exists agent_runs (
+         id text primary key,
+         session_id text not null references agent_sessions(id) on delete cascade,
+         user_message_id text,
+         prompt text not null,
+         status text not null,
+         model text,
+         started_at text not null,
+         completed_at text,
+         error text
+       )",
+    )
+    .map_err(|error| PluginError::execution(format!("could not initialize agent runs: {error}")))?;
+  let run = connection
+    .query_row(
+      "select id, status from agent_runs where session_id = ?1 order by rowid desc limit 1",
+      [session_id],
+      |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+    )
+    .optional()
+    .map_err(|error| PluginError::execution(format!("could not read agent run: {error}")))?;
+  let Some((run_id, status)) = run else {
+    return Ok(serde_json::json!({"state":"unavailable","reason":"no-turn","message":"No agent turn is available."}));
+  };
+  let mut statement = connection
+    .prepare(
+      "select cwd, commit_hash, kind from agent_checkpoints
+       where session_id = ?1 and run_id = ?2 and kind in ('auto', 'turn-end')
+       order by rowid asc",
+    )
+    .map_err(|error| PluginError::execution(format!("could not read turn checkpoints: {error}")))?;
+  let rows = statement
+    .query_map(rusqlite::params![session_id, run_id], |row| {
+      Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?))
+    })
+    .map_err(|error| PluginError::execution(format!("could not read turn checkpoints: {error}")))?
+    .collect::<Result<Vec<_>, _>>()
+    .map_err(|error| PluginError::execution(format!("could not read turn checkpoints: {error}")))?;
+  let Some((start_cwd, from, _)) = rows.iter().find(|(_, _, kind)| kind == "auto") else {
+    return Ok(serde_json::json!({"state":"unavailable","reason":"missing-start","message":"This turn has no starting snapshot."}));
+  };
+  if !same_resolved_path(start_cwd, cwd) {
+    return Ok(serde_json::json!({"state":"unavailable","reason":"worktree-mismatch","message":"This turn belongs to a different worktree."}));
+  }
+  let live = status == "running" || status == "blocked";
+  let end = rows.iter().rev().find(|(_, _, kind)| kind == "turn-end");
+  if let Some((end_cwd, _, _)) = end
+    && !same_resolved_path(end_cwd, cwd)
+  {
+    return Ok(serde_json::json!({"state":"unavailable","reason":"worktree-mismatch","message":"This turn belongs to a different worktree."}));
+  }
+  if !live && end.is_none() {
+    return Ok(serde_json::json!({"state":"unavailable","reason":"missing-end","message":"Available after the next completed turn."}));
+  }
+  let mut comparison = serde_json::json!({
+    "cwd": start_cwd,
+    "from": from,
+    "runId": run_id,
+    "status": status,
+    "live": live,
+  });
+  if let Some((_, to, _)) = end {
+    comparison["to"] = Value::String(to.clone());
+  }
+  Ok(serde_json::json!({"state":"ready","comparison":comparison}))
+}
+
+const MAX_PATCH_BYTES: usize = 4 * 1024 * 1024;
+
+fn inspect_bytes(bytes: &[u8], truncated: bool) -> (String, bool, bool, usize) {
+  let binary = bytes.contains(&0);
+  let mut line_length = 0usize;
+  let mut max_line_length = 0usize;
+  for byte in bytes {
+    if *byte == b'\n' {
+      max_line_length = max_line_length.max(line_length);
+      line_length = 0;
+    } else {
+      line_length += 1;
+    }
+  }
+  max_line_length = max_line_length.max(line_length);
+  (
+    if binary { String::new() } else { String::from_utf8_lossy(bytes).to_string() },
+    binary,
+    truncated,
+    max_line_length,
+  )
+}
+
+fn patch_result(patch: String) -> Value {
+  let bytes = patch.as_bytes();
+  let (_, _, _, max_line_length) = inspect_bytes(bytes, false);
+  serde_json::json!({
+    "patch": patch,
+    "bytes": bytes.len(),
+    "binary": patch.lines().any(|line| (line.starts_with("Binary files ") && line.ends_with(" differ")) || line == "GIT binary patch"),
+    "truncated": false,
+    "maxLineLength": max_line_length,
+  })
+}
+
+fn truncated_patch_result(bytes: usize) -> Value {
+  serde_json::json!({"patch":"","bytes":bytes,"binary":false,"truncated":true,"maxLineLength":0})
+}
+
+fn create_untracked_patch(path: &str, source: &str) -> String {
+  let mut patch = format!("Index: {path}\n===================================================================\n--- {path}\n+++ {path}\n");
+  if source.is_empty() {
+    return patch;
+  }
+  let line_count = if source.ends_with('\n') {
+    source.bytes().filter(|byte| *byte == b'\n').count()
+  } else {
+    source.bytes().filter(|byte| *byte == b'\n').count() + 1
+  };
+  patch.push_str(&format!("@@ -0,0 +1,{line_count} @@\n"));
+  for line in source.split_inclusive('\n') {
+    patch.push('+');
+    patch.push_str(line.strip_suffix('\n').unwrap_or(line));
+    patch.push('\n');
+  }
+  if !source.ends_with('\n') {
+    patch.push_str("\\ No newline at end of file\n");
+  }
+  patch
+}
+
+fn read_working_version(path: &Path) -> (String, usize, bool, bool, usize) {
+  let Ok(metadata) = std::fs::metadata(path) else {
+    return (String::new(), 0, false, false, 0);
+  };
+  let size = metadata.len() as usize;
+  if size > MAX_PATCH_BYTES {
+    return (String::new(), size, false, true, 0);
+  }
+  let bytes = std::fs::read(path).unwrap_or_default();
+  let (text, binary, truncated, max_line_length) = inspect_bytes(&bytes, false);
+  (text, size, binary, truncated, max_line_length)
+}
+
+fn assert_safe_git_path(path: &str) -> PluginResult<()> {
+  let trimmed = path.trim();
+  if trimmed.is_empty() {
+    return Err(PluginError::execution("File path is required."));
+  }
+  if Path::new(trimmed).is_absolute() || trimmed == "." || trimmed == ".." || trimmed.contains("../") || trimmed.contains("..\\") {
+    return Err(PluginError::execution(format!("Refusing unsafe Git path: {path}")));
+  }
+  Ok(())
+}
+
+fn diff_file_patch(input: &Value) -> PluginResult<Value> {
+  let channel = "diff:file-patch";
+  let object = input.as_object().ok_or_else(|| invalid(channel))?;
+  let cwd = cwd_string(object.get("cwd"), channel)?;
+  let file_path = object.get("path").and_then(Value::as_str).map(str::trim).filter(|path| !path.is_empty()).ok_or_else(|| invalid(channel))?;
+  let untracked = object.get("untracked").and_then(Value::as_bool).ok_or_else(|| invalid(channel))?;
+  let ignore_whitespace = object.get("ignoreWhitespace").and_then(Value::as_bool).ok_or_else(|| invalid(channel))?;
+  let original_path = match object.get("originalPath") {
+    None => None,
+    Some(value) => Some(
+      value
+        .as_str()
+        .map(str::trim)
+        .filter(|path| !path.is_empty())
+        .ok_or_else(|| invalid(channel))?,
+    ),
+  };
+  assert_safe_git_path(file_path)?;
+  if let Some(original) = original_path {
+    assert_safe_git_path(original)?;
+  }
+  if untracked {
+    let (text, bytes, binary, truncated, max_line_length) = read_working_version(&Path::new(cwd).join(file_path));
+    if binary || truncated {
+      return Ok(serde_json::json!({"patch":"","bytes":bytes,"binary":binary,"truncated":truncated,"maxLineLength":max_line_length}));
+    }
+    return Ok(patch_result(create_untracked_patch(file_path, &text)));
+  }
+  let target = object.get("target").and_then(Value::as_object).ok_or_else(|| invalid(channel))?;
+  let target_type = target.get("type").and_then(Value::as_str).ok_or_else(|| invalid(channel))?;
+  let root = Path::new(cwd);
+  let mut flags = vec!["--no-ext-diff".to_string(), "--no-color".to_string(), "--unified=3".to_string(), "-M".to_string()];
+  if ignore_whitespace {
+    flags.push("--ignore-space-at-eol".to_string());
+  }
+  let mut paths = Vec::new();
+  if let Some(original) = original_path {
+    paths.push(original.to_string());
+    if original != file_path {
+      paths.push(file_path.to_string());
+    }
+  } else {
+    paths.push(file_path.to_string());
+  }
+  let mut args: Vec<String>;
+  match target_type {
+    "commit" => {
+      let commit = target.get("commit").and_then(Value::as_str).map(str::trim).filter(|commit| !commit.is_empty()).ok_or_else(|| invalid(channel))?;
+      args = vec!["show".to_string(), "--format=".to_string(), "--root".to_string()];
+      args.extend(flags);
+      args.push(commit.to_string());
+    }
+    "staged" => {
+      args = vec!["diff".to_string(), "--cached".to_string()];
+      args.extend(flags);
+    }
+    "unstaged" => {
+      args = vec!["diff".to_string()];
+      args.extend(flags);
+    }
+    "branch" => {
+      let base = match target.get("base") {
+        None => None,
+        Some(value) => Some(
+          value
+            .as_str()
+            .map(str::trim)
+            .filter(|base| !base.is_empty())
+            .ok_or_else(|| invalid(channel))?,
+        ),
+      };
+      let (_, commit) = branch_merge_base(root, base)?;
+      args = vec!["diff".to_string()];
+      args.extend(flags);
+      args.push(commit);
+    }
+    "last-turn" => {
+      let session_id = target.get("sessionId").and_then(Value::as_str).map(str::trim).filter(|id| !id.is_empty()).ok_or_else(|| invalid(channel))?;
+      let connection = crate::plugins::sqlite::connect()?;
+      let resolution = last_turn_comparison(&connection, session_id, cwd)?;
+      if resolution.get("state").and_then(Value::as_str) != Some("ready") {
+        return Err(PluginError::execution(
+          resolution.get("message").and_then(Value::as_str).unwrap_or("This turn is unavailable.").to_string(),
+        ));
+      }
+      let comparison = resolution.get("comparison").ok_or_else(|| invalid(channel))?;
+      let from = comparison.get("from").and_then(Value::as_str).ok_or_else(|| invalid(channel))?;
+      args = vec!["diff".to_string()];
+      args.extend(flags);
+      args.push(from.to_string());
+      if let Some(to) = comparison.get("to").and_then(Value::as_str) {
+        args.push(to.to_string());
+      }
+    }
+    _ => return Err(invalid(channel)),
+  }
+  args.push("--".to_string());
+  args.extend(paths);
+  match run_git_command(git_command(root, &args)) {
+    Ok(patch) => {
+      if patch.len() > MAX_PATCH_BYTES {
+        Ok(truncated_patch_result(MAX_PATCH_BYTES + 1))
+      } else {
+        Ok(patch_result(patch))
+      }
+    }
+    Err(error) if error.to_string().contains("exceeded the safe preview limit") => Ok(truncated_patch_result(MAX_PATCH_BYTES + 1)),
+    Err(error) => Err(error),
+  }
+}
+
 fn diff_read(input: &Value) -> PluginResult<Value> {
   let Some(object) = input.as_object() else { return Err(invalid("diff:read")); };
   let cwd = cwd_string(object.get("cwd"), "diff:read")?;
@@ -1276,6 +1610,7 @@ enum GitCapabilityKind {
   DiffUnstage,
   DiffDiscardUnstaged,
   DiffCommitOrPush,
+  DiffFilePatch,
 }
 
 struct GitCapability {
@@ -1300,6 +1635,7 @@ impl CapabilityImplementation for GitCapability {
         GitCapabilityKind::DiffUnstage => diff_file_action(&context, "unstage"),
         GitCapabilityKind::DiffDiscardUnstaged => diff_file_action(&context, "discard"),
         GitCapabilityKind::DiffCommitOrPush => diff_commit_or_push(&context),
+        GitCapabilityKind::DiffFilePatch => diff_file_patch(&context),
       }
     })
   }
@@ -1358,6 +1694,7 @@ impl ModusPlugin for GitPlugin {
           CAPABILITY_DIFF_UNSTAGE => GitCapabilityKind::DiffUnstage,
           CAPABILITY_DIFF_DISCARD_UNSTAGED => GitCapabilityKind::DiffDiscardUnstaged,
           CAPABILITY_DIFF_COMMIT_OR_PUSH => GitCapabilityKind::DiffCommitOrPush,
+          CAPABILITY_DIFF_FILE_PATCH => GitCapabilityKind::DiffFilePatch,
           _ => unreachable!("unmapped git capability"),
         };
         PluginCapabilityProvider {
@@ -1673,7 +2010,80 @@ mod tests {
   }
 
   #[test]
+  fn creates_untracked_patch_like_the_diff_library() {
+    assert_eq!(
+      create_untracked_patch("a.txt", "hello\nworld\n"),
+      "Index: a.txt\n===================================================================\n--- a.txt\n+++ a.txt\n@@ -0,0 +1,2 @@\n+hello\n+world\n"
+    );
+    assert!(create_untracked_patch("a.txt", "hello").ends_with("+hello\n\\ No newline at end of file\n"));
+    assert_eq!(
+      create_untracked_patch("a.txt", ""),
+      "Index: a.txt\n===================================================================\n--- a.txt\n+++ a.txt\n"
+    );
+  }
+
+  #[test]
+  fn resolves_last_turn_comparison_states() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    ensure_agent_checkpoint_schema(&connection).unwrap();
+    connection.execute_batch("create table if not exists agent_runs (id text primary key, session_id text not null references agent_sessions(id) on delete cascade, user_message_id text, prompt text not null, status text not null, model text, started_at text not null, completed_at text, error text)").unwrap();
+    connection.execute("insert into workspaces (id, root_path, display_name, is_git_repository, last_opened_at, created_at) values ('w', '/target', 'target', 1, 'now', 'now')", []).unwrap();
+    connection.execute("insert into agent_sessions (id, workspace_id, title, cwd, status, created_at, updated_at) values ('s', 'w', 'chat', '/target', 'idle', 'now', 'now')", []).unwrap();
+    assert_eq!(last_turn_comparison(&connection, "s", "/target").unwrap()["reason"], "no-turn");
+    connection.execute("insert into agent_runs (id, session_id, prompt, status, started_at) values ('r', 's', 'run', 'completed', 'now')", []).unwrap();
+    assert_eq!(last_turn_comparison(&connection, "s", "/target").unwrap()["reason"], "missing-start");
+    connection.execute("insert into agent_checkpoints (id, session_id, run_id, cwd, commit_hash, kind, created_at) values ('c1', 's', 'r', '/target', 'h1', 'auto', 'now')", []).unwrap();
+    assert_eq!(last_turn_comparison(&connection, "s", "/target").unwrap()["reason"], "missing-end");
+    connection.execute("insert into agent_checkpoints (id, session_id, run_id, cwd, commit_hash, kind, created_at) values ('c2', 's', 'r', '/target', 'h2', 'turn-end', 'later')", []).unwrap();
+    let ready = last_turn_comparison(&connection, "s", "/target").unwrap();
+    assert_eq!(ready["state"], "ready");
+    assert_eq!(ready["comparison"]["from"], "h1");
+    assert_eq!(ready["comparison"]["to"], "h2");
+    assert_eq!(ready["comparison"]["live"], false);
+    assert_eq!(last_turn_comparison(&connection, "s", "/other").unwrap()["reason"], "worktree-mismatch");
+  }
+
+  #[test]
+  fn reads_tracked_and_untracked_file_patches() {
+    let root = temp_root("file-patch");
+    let repo = root.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init"]);
+    git(&repo, &["config", "user.name", "Modus Test"]);
+    git(&repo, &["config", "user.email", "modus@example.com"]);
+    std::fs::write(repo.join("a.txt"), "one\n").unwrap();
+    git(&repo, &["add", "a.txt"]);
+    git(&repo, &["commit", "-m", "initial"]);
+    std::fs::write(repo.join("a.txt"), "one\ntwo\n").unwrap();
+    let tracked = diff_file_patch(&serde_json::json!({
+      "cwd": repo.to_string_lossy(),
+      "path": "a.txt",
+      "target": {"type": "unstaged"},
+      "untracked": false,
+      "ignoreWhitespace": false,
+    }))
+    .unwrap();
+    assert!(tracked["patch"].as_str().unwrap().contains("+two"));
+    assert_eq!(tracked["truncated"], false);
+
+    std::fs::write(repo.join("new.txt"), "new\n").unwrap();
+    let untracked = diff_file_patch(&serde_json::json!({
+      "cwd": repo.to_string_lossy(),
+      "path": "new.txt",
+      "target": {"type": "unstaged"},
+      "untracked": true,
+      "ignoreWhitespace": false,
+    }))
+    .unwrap();
+    assert_eq!(
+      untracked["patch"].as_str().unwrap(),
+      "Index: new.txt\n===================================================================\n--- new.txt\n+++ new.txt\n@@ -0,0 +1,1 @@\n+new\n"
+    );
+    let _ = std::fs::remove_dir_all(root);
+  }
+
+  #[test]
   fn manifest() {
-    assert_eq!(GitPlugin::manifest_definition().provides.len(), 14);
+    assert_eq!(GitPlugin::manifest_definition().provides.len(), 15);
   }
 }

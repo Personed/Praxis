@@ -188,6 +188,7 @@ export function createWsTransport(): ModusTransport | null {
     "diff:unstage": "modus_git_diff_unstage",
     "diff:discard-unstaged": "modus_git_diff_discard_unstaged",
     "diff:commit-or-push": "modus_git_diff_commit_or_push",
+    "diff:file-patch": "modus_git_diff_file_patch",
     "diff:stats": "modus_git_diff_stats",
     "diff:stats-since": "modus_git_diff_stats",
     "diff:session-stats": "modus_git_diff_session_stats",

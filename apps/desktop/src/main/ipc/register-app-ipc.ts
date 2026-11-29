@@ -101,7 +101,6 @@ import {
   applySubagentWorktree,
   cleanupSubagentWorktree,
   type GitDiffTarget,
-  readFilePatch,
   reviewChanges,
 } from "../git/git-service";
 import { emitGitEvent, unwatchRepo, watchRepo } from "../git/git-watcher";
@@ -178,7 +177,6 @@ import {
   contextResolveSchema,
   contextSearchSchema,
   cwdSchema,
-  diffFilePatchSchema,
   diffReviewSchema,
   mcpApproveSchema,
   mcpServerNameSchema,
@@ -803,18 +801,6 @@ export function registerAppIpc({
     } finally {
       if (reviewControllers.get(senderId) === controller) reviewControllers.delete(senderId);
     }
-  });
-
-  ipcMain.handle(IPC_CHANNELS.diffFilePatch, async (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(diffFilePatchSchema, input, IPC_CHANNELS.diffFilePatch);
-    const resolved = resolveReviewTarget(parsed.cwd, parsed.target);
-    if (resolved.state === "unavailable") throw new Error(resolved.message);
-    return await readFilePatch(parsed.cwd, parsed.path, resolved.target, {
-      originalPath: parsed.originalPath,
-      untracked: parsed.untracked,
-      ignoreWhitespace: parsed.ignoreWhitespace,
-    });
   });
 
   ipcMain.handle(IPC_CHANNELS.filesWatch, (event, cwd: string) => {
