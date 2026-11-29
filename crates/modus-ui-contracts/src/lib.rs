@@ -7990,3 +7990,40 @@ pub fn material_icon_file_name(id: &str, manifest: &serde_json::Value) -> String
         .unwrap_or("")
         .to_string()
 }
+
+pub fn clip_fade_clipped(scroll_height: f64, client_height: f64) -> bool {
+    scroll_height - client_height > 1.0
+}
+
+pub fn scroll_fade_edges(
+    scroll_top: f64,
+    scroll_height: f64,
+    client_height: f64,
+) -> serde_json::Value {
+    serde_json::json!({
+        "top": scroll_top > 1.0,
+        "bottom": scroll_height - client_height - scroll_top > 1.0,
+    })
+}
+
+pub fn ui_icon_size(name: &str) -> f64 {
+    match name {
+        "xs" => 12.0,
+        "sm" => 14.0,
+        "md" => 16.0,
+        "lg" => 18.0,
+        "rail" => 20.0,
+        _ => 0.0,
+    }
+}
+
+pub fn ui_icon_stroke(name: &str) -> f64 {
+    match name {
+        "xs" => 2.0,
+        "sm" => 1.8,
+        "md" => 1.7,
+        "lg" => 1.6,
+        "rail" => 1.65,
+        _ => 0.0,
+    }
+}

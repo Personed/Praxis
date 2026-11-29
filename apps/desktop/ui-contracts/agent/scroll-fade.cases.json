@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "clip activates only beyond one pixel overflow",
+      "operation": "clip",
+      "input": {
+        "scrollHeight": 101.5,
+        "clientHeight": 100.0
+      },
+      "expected": true
+    },
+    {
+      "name": "one pixel overflow does not clip",
+      "operation": "clip",
+      "input": {
+        "scrollHeight": 101.0,
+        "clientHeight": 100.0
+      },
+      "expected": false
+    },
+    {
+      "name": "scroll edges both active in middle",
+      "operation": "edges",
+      "input": {
+        "scrollTop": 20.0,
+        "scrollHeight": 200.0,
+        "clientHeight": 100.0
+      },
+      "expected": {
+        "top": true,
+        "bottom": true
+      }
+    },
+    {
+      "name": "top edge inactive at exact start",
+      "operation": "edges",
+      "input": {
+        "scrollTop": 0.0,
+        "scrollHeight": 200.0,
+        "clientHeight": 100.0
+      },
+      "expected": {
+        "top": false,
+        "bottom": true
+      }
+    },
+    {
+      "name": "bottom edge inactive at exact end",
+      "operation": "edges",
+      "input": {
+        "scrollTop": 100.0,
+        "scrollHeight": 200.0,
+        "clientHeight": 100.0
+      },
+      "expected": {
+        "top": true,
+        "bottom": false
+      }
+    },
+    {
+      "name": "one pixel bottom remainder does not fade",
+      "operation": "edges",
+      "input": {
+        "scrollTop": 99.0,
+        "scrollHeight": 200.0,
+        "clientHeight": 100.0
+      },
+      "expected": {
+        "top": true,
+        "bottom": false
+      }
+    },
+    {
+      "name": "density sizes map exactly",
+      "operation": "size",
+      "input": {
+        "name": "rail"
+      },
+      "expected": 20.0
+    },
+    {
+      "name": "density strokes map fractional values",
+      "operation": "stroke",
+      "input": {
+        "name": "sm"
+      },
+      "expected": 1.8
+    },
+    {
+      "name": "unknown density key is zero",
+      "operation": "size",
+      "input": {
+        "name": "unknown"
+      },
+      "expected": 0.0
+    }
+  ]
+}

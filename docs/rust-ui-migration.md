@@ -167,6 +167,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/files/fileIcons.ts`: material-icon manifest selection, including exact basename/path mappings, Windows path normalization, longest extension suffixes, folder expanded/collapsed fallbacks, and SVG filename projection. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/material-icons.cases.json` alongside the TypeScript renderer; manifest generation and Vite SVG module URL resolution remain host-bound.
 
+- `lib/useClipFade.ts`, `lib/useScrollFade.ts`, and `lib/uiDensity.ts`: one-pixel clipping/scroll-edge predicates and shared icon size/stroke ladders. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/scroll-fade.cases.json` alongside the TypeScript renderer; ResizeObserver wiring, scroll listeners, and DOM state remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

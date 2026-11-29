@@ -1,5 +1,17 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 
+/** Pure scroll-edge dissolve flags used by the scroll/resize measurement effect. */
+export function scrollFadeEdges(
+  scrollTop: number,
+  scrollHeight: number,
+  clientHeight: number,
+): { bottom: boolean; top: boolean } {
+  return {
+    top: scrollTop > 1,
+    bottom: scrollHeight - clientHeight - scrollTop > 1,
+  };
+}
+
 /**
  * Scroll-edge dissolve flags for a scrollport. Pair with `.scroll-fade` and
  * `data-fade-top` / `data-fade-bottom` — mask lives on the scrollport itself.
@@ -19,10 +31,9 @@ export function useScrollFade(): {
 
     const measure = () => {
       if (!el.isConnected) return;
-      const top = el.scrollTop > 1;
-      const bottom = el.scrollHeight - el.clientHeight - el.scrollTop > 1;
-      setFadeTop((prev) => (prev === top ? prev : top));
-      setFadeBottom((prev) => (prev === bottom ? prev : bottom));
+      const edges = scrollFadeEdges(el.scrollTop, el.scrollHeight, el.clientHeight);
+      setFadeTop((prev) => (prev === edges.top ? prev : edges.top));
+      setFadeBottom((prev) => (prev === edges.bottom ? prev : edges.bottom));
     };
 
     measure();

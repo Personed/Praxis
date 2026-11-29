@@ -1,5 +1,10 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 
+/** Pure clipped-box predicate used by the resize measurement effect. */
+export function clipFadeClipped(scrollHeight: number, clientHeight: number): boolean {
+  return scrollHeight - clientHeight > 1;
+}
+
 /**
  * Authoritative "is this content taller than its clipped box" signal.
  *
@@ -29,7 +34,7 @@ export function useClipFade(active = true): {
 
     const measure = () => {
       if (!box.isConnected) return;
-      const next = box.scrollHeight - box.clientHeight > 1;
+      const next = clipFadeClipped(box.scrollHeight, box.clientHeight);
       setClipped((prev) => (prev === next ? prev : next));
     };
     measure();
