@@ -1,0 +1,241 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "projects concrete work items from active run",
+      "input": {
+        "now": 4000,
+        "blocks": [
+          {
+            "id": "fold-running",
+            "type": "work-fold",
+            "run": {
+              "id": "run-running",
+              "type": "run",
+              "runId": "run-running",
+              "status": "running",
+              "startedAt": 1000
+            },
+            "items": [
+              {
+                "id": "tool-done",
+                "type": "tool",
+                "name": "read",
+                "args": { "path": "/repo/a.ts" },
+                "output": "",
+                "isComplete": true
+              },
+              {
+                "id": "tool-running",
+                "type": "tool",
+                "name": "bash",
+                "args": { "command": "npm test" },
+                "output": "",
+                "isComplete": false
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "current": "tool-running",
+        "elapsed": 3.0,
+        "startedAt": 1000.0,
+        "steps": [
+          {
+            "id": "tool-done",
+            "title": "Read /repo/a.ts",
+            "icon": "file",
+            "state": "done"
+          },
+          {
+            "id": "tool-running",
+            "title": "Running npm test",
+            "icon": "terminal",
+            "state": "running"
+          }
+        ]
+      }
+    },
+    {
+      "name": "keeps only first running item current",
+      "input": {
+        "now": 2000,
+        "blocks": [
+          {
+            "id": "fold-running",
+            "type": "work-fold",
+            "run": {
+              "id": "run-running",
+              "type": "run",
+              "runId": "run-running",
+              "status": "running",
+              "startedAt": 1000
+            },
+            "items": [
+              { "id": "a", "type": "thought", "text": "", "streaming": true },
+              { "id": "b", "type": "thought", "text": "", "streaming": true }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "current": "a",
+        "elapsed": 1.0,
+        "startedAt": 1000.0,
+        "steps": [
+          { "id": "a", "title": "Thinking", "icon": "spark", "state": "running" },
+          { "id": "b", "title": "Thinking", "icon": "spark", "state": "pending" }
+        ]
+      }
+    },
+    {
+      "name": "returns null for settled run",
+      "input": {
+        "now": 2000,
+        "blocks": [
+          {
+            "id": "fold-completed",
+            "type": "work-fold",
+            "run": {
+              "id": "run-completed",
+              "type": "run",
+              "runId": "run-completed",
+              "status": "completed",
+              "startedAt": 1000
+            },
+            "items": [{ "id": "a", "type": "thought", "text": "", "streaming": true }]
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "returns null for active run without visible work",
+      "input": {
+        "now": 2000,
+        "blocks": [
+          {
+            "id": "fold-running",
+            "type": "work-fold",
+            "run": {
+              "id": "run-running",
+              "type": "run",
+              "runId": "run-running",
+              "status": "running",
+              "startedAt": 1000
+            },
+            "items": []
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "flattens activity groups and projects non-tool rows",
+      "input": {
+        "now": 7000,
+        "blocks": [
+          {
+            "id": "fold-running",
+            "type": "work-fold",
+            "run": {
+              "id": "run-running",
+              "type": "run",
+              "runId": "run-running",
+              "status": "running",
+              "startedAt": 2000
+            },
+            "items": [
+              {
+                "id": "group",
+                "type": "work-activity-group",
+                "items": [
+                  {
+                    "id": "compact",
+                    "type": "compaction",
+                    "status": "done"
+                  },
+                  {
+                    "id": "agent",
+                    "type": "subagent",
+                    "status": "running",
+                    "task": "Inspect flaky CI",
+                    "subagentType": "tester"
+                  }
+                ]
+              },
+              { "id": "think", "type": "thought", "text": "", "streaming": true }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "current": "agent",
+        "elapsed": 5.0,
+        "startedAt": 2000.0,
+        "steps": [
+          {
+            "id": "compact",
+            "title": "Context compaction",
+            "icon": "package",
+            "state": "done"
+          },
+          {
+            "id": "agent",
+            "title": "Subagent · Inspect flaky CI",
+            "icon": "cloud",
+            "state": "running"
+          },
+          { "id": "think", "title": "Thinking", "icon": "spark", "state": "pending" }
+        ]
+      }
+    },
+    {
+      "name": "uses latest running fold and MCP display metadata",
+      "input": {
+        "now": 9000,
+        "blocks": [
+          {
+            "id": "fold-old",
+            "type": "work-fold",
+            "run": {
+              "id": "run-old",
+              "type": "run",
+              "runId": "run-old",
+              "status": "running",
+              "startedAt": 1000
+            },
+            "items": [{ "id": "old", "type": "thought", "text": "", "streaming": true }]
+          },
+          {
+            "id": "fold-new",
+            "type": "work-fold",
+            "run": {
+              "id": "run-new",
+              "type": "run",
+              "runId": "run-new",
+              "status": "running",
+              "startedAt": 5000
+            },
+            "items": [
+              {
+                "id": "mcp",
+                "type": "tool",
+                "name": "mcp_linear_create_issue",
+                "args": {},
+                "output": ""
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "current": "mcp",
+        "elapsed": 4.0,
+        "startedAt": 5000.0,
+        "steps": [{ "id": "mcp", "title": "linear", "icon": "cloud", "state": "running" }]
+      }
+    }
+  ]
+}
