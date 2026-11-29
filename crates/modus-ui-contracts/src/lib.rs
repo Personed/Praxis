@@ -3458,3 +3458,226 @@ pub fn preview_left_for_rail(
     let max_left = collision_padding.max(viewport_width - preview_width - collision_padding);
     preferred_left.min(max_left)
 }
+
+pub fn block_render_keys(blocks: &[serde_json::Value]) -> Vec<String> {
+    let mut seen = std::collections::HashMap::<String, u64>::new();
+    blocks
+        .iter()
+        .map(|block| {
+            let id = block.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            let n = seen.get(id).copied().unwrap_or(0) + 1;
+            seen.insert(id.to_string(), n);
+            if n == 1 {
+                id.to_string()
+            } else {
+                format!("{id}#{n}")
+            }
+        })
+        .collect()
+}
+
+fn timeline_block_type(block: &serde_json::Value) -> &str {
+    block.get("type").and_then(|v| v.as_str()).unwrap_or("")
+}
+
+fn timeline_block_id(block: &serde_json::Value) -> &str {
+    block.get("id").and_then(|v| v.as_str()).unwrap_or("")
+}
+
+pub fn segment_turns(blocks: &[serde_json::Value], keys: &[String]) -> Vec<serde_json::Value> {
+    let mut turns: Vec<serde_json::Value> = Vec::new();
+    for (index, block) in blocks.iter().enumerate() {
+        let key = keys
+            .get(index)
+            .cloned()
+            .unwrap_or_else(|| timeline_block_id(block).to_string());
+        if turns.is_empty()
+            || (timeline_block_type(block) == "message"
+                && block.get("role").and_then(|v| v.as_str()) == Some("user"))
+        {
+            turns.push(serde_json::json!({ "key": key, "blocks": [] }));
+        }
+        if let Some(turn) = turns.last_mut() {
+            if let Some(turn_blocks) = turn.get_mut("blocks").and_then(|v| v.as_array_mut()) {
+                turn_blocks.push(serde_json::json!({ "block": block, "key": key }));
+            }
+        }
+    }
+    turns
+}
+
+fn is_work_anchor(block: &serde_json::Value) -> bool {
+    matches!(
+        timeline_block_type(block),
+        "tool" | "thought" | "todos" | "subagent" | "notice"
+    ) || (timeline_block_type(block) == "compaction"
+        && block.get("reason").and_then(|v| v.as_str()) != Some("manual"))
+}
+
+fn is_work_activity(block: &serde_json::Value) -> bool {
+    matches!(
+        timeline_block_type(block),
+        "tool" | "thought" | "todos" | "subagent" | "compaction"
+    )
+}
+
+fn tool_groups_in_timeline(name: &str) -> bool {
+    !matches!(name, "plan_write" | "ask_user" | "propose_automation")
+}
+
+fn is_grouped_work_activity(block: &serde_json::Value) -> bool {
+    match timeline_block_type(block) {
+        "tool" => tool_groups_in_timeline(block.get("name").and_then(|v| v.as_str()).unwrap_or("")),
+        "thought" | "compaction" => true,
+        _ => false,
+    }
+}
+
+pub fn group_work_items(items: &[serde_json::Value]) -> Vec<serde_json::Value> {
+    let mut result: Vec<serde_json::Value> = Vec::new();
+    for item in items {
+        if !is_grouped_work_activity(item) {
+            result.push(item.clone());
+            continue;
+        }
+        if let Some(current) = result.last_mut() {
+            if timeline_block_type(current) == "work-activity-group" {
+                if let Some(group_items) = current.get_mut("items").and_then(|v| v.as_array_mut()) {
+                    group_items.push(item.clone());
+                    continue;
+                }
+            }
+        }
+        result.push(serde_json::json!({
+            "id": format!("work-activity:{}", timeline_block_id(item)),
+            "type": "work-activity-group",
+            "items": [item]
+        }));
+    }
+    result
+}
+
+pub fn group_turn_work(blocks: &[serde_json::Value]) -> Vec<serde_json::Value> {
+    let mut result = Vec::new();
+    let mut index = 0usize;
+
+    while index < blocks.len() {
+        let block = &blocks[index];
+        if timeline_block_type(block) != "run" {
+            result.push(block.clone());
+            index += 1;
+            continue;
+        }
+
+        let run = block.clone();
+        index += 1;
+        let mut turn_content = Vec::new();
+        while index < blocks.len() {
+            let next = &blocks[index];
+            if timeline_block_type(next) == "run" {
+                break;
+            }
+            let status = run.get("status").and_then(|v| v.as_str()).unwrap_or("");
+            if timeline_block_type(next) == "message"
+                && next.get("role").and_then(|v| v.as_str()) == Some("user")
+                && status != "running"
+                && status != "blocked"
+            {
+                break;
+            }
+            turn_content.push(next.clone());
+            index += 1;
+        }
+
+        let status = run.get("status").and_then(|v| v.as_str()).unwrap_or("");
+        let active = status == "running" || status == "blocked";
+        let mut last_work: i64 = -1;
+        for (j, candidate) in turn_content.iter().enumerate() {
+            if is_work_anchor(candidate) {
+                last_work = j as i64;
+            }
+        }
+
+        let mut items = Vec::new();
+        let mut after = Vec::new();
+        for (j, entry) in turn_content.iter().enumerate() {
+            if timeline_block_type(entry) == "compaction"
+                && entry.get("reason").and_then(|v| v.as_str()) == Some("manual")
+            {
+                after.push(entry.clone());
+                continue;
+            }
+
+            if timeline_block_type(entry) == "message"
+                && entry.get("role").and_then(|v| v.as_str()) == Some("assistant")
+            {
+                if entry
+                    .get("content")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .is_empty()
+                {
+                    continue;
+                }
+                if active || (j as i64) <= last_work {
+                    items.push(entry.clone());
+                } else {
+                    after.push(entry.clone());
+                }
+                continue;
+            }
+
+            if timeline_block_type(entry) == "message"
+                && entry.get("role").and_then(|v| v.as_str()) == Some("user")
+            {
+                items.push(entry.clone());
+                continue;
+            }
+
+            if is_work_activity(entry)
+                || timeline_block_type(entry) == "notice"
+                || timeline_block_type(entry) == "message"
+            {
+                items.push(entry.clone());
+            } else {
+                after.push(entry.clone());
+            }
+        }
+
+        if !items.is_empty() || active {
+            let run_id = run.get("runId").and_then(|v| v.as_str()).unwrap_or("");
+            result.push(serde_json::json!({
+                "id": format!("work-fold:{run_id}"),
+                "type": "work-fold",
+                "run": run,
+                "items": group_work_items(&items)
+            }));
+        }
+        result.extend(after);
+    }
+
+    result
+}
+
+pub fn visible_timeline_blocks(blocks: &[serde_json::Value]) -> Vec<serde_json::Value> {
+    blocks
+        .iter()
+        .filter(|block| match timeline_block_type(block) {
+            "thought" => !block
+                .get("text")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .is_empty(),
+            "message" => !block
+                .get("content")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .is_empty(),
+            _ => true,
+        })
+        .cloned()
+        .collect()
+}
