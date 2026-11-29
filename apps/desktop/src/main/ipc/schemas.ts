@@ -827,11 +827,6 @@ export const reaIntegrationStatusSchema = z
   })
   .strict();
 
-export const rulesSaveAgentsSchema = z.object({
-  cwd: nonEmptyString,
-  content: z.string().max(200_000),
-});
-
 export const setProviderModelsEnabledSchema = z.object({
   provider: nonEmptyString,
   enabled: z.boolean(),

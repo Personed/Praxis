@@ -20,6 +20,10 @@ use plugins::personalization::{
   CAPABILITY_GET as PERSONALIZATION_CAPABILITY_GET, CAPABILITY_OPEN as PERSONALIZATION_CAPABILITY_OPEN,
   CAPABILITY_SAVE as PERSONALIZATION_CAPABILITY_SAVE, PERSONALIZATION_PLUGIN_ID, PersonalizationPlugin,
 };
+use plugins::rules::{
+  CAPABILITY_GET_AGENTS as RULES_CAPABILITY_GET_AGENTS, CAPABILITY_LIST as RULES_CAPABILITY_LIST,
+  CAPABILITY_SAVE_AGENTS as RULES_CAPABILITY_SAVE_AGENTS, RULES_PLUGIN_ID, RulesPlugin,
+};
 use plugins::startup_metrics::{
   CAPABILITY_RECORD as STARTUP_CAPABILITY_RECORD, STARTUP_METRICS_PLUGIN_ID, StartupMetricsPlugin,
 };
@@ -132,6 +136,19 @@ async fn modus_security_state(
   host: tauri::State<'_, PluginHost>,
 ) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), CAPABILITY_SECURITY_STATE, serde_json::Value::Null).await
+}
+
+#[tauri::command]
+async fn modus_rules_list(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), RULES_CAPABILITY_LIST, input).await
+}
+#[tauri::command]
+async fn modus_rules_get_agents(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), RULES_CAPABILITY_GET_AGENTS, input).await
+}
+#[tauri::command]
+async fn modus_rules_save_agents(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), RULES_CAPABILITY_SAVE_AGENTS, input).await
 }
 
 #[tauri::command]
@@ -449,6 +466,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(FileOpenPlugin)).await?;
         plugin_host.load_plugin(Arc::new(StartupMetricsPlugin::new())).await?;
         plugin_host.load_plugin(Arc::new(PersonalizationPlugin)).await?;
+        plugin_host.load_plugin(Arc::new(RulesPlugin)).await?;
         plugin_host
           .load_plugin(Arc::new(ShellInfoPlugin::new(app.handle().clone())))
           .await?;
@@ -460,6 +478,7 @@ pub fn run() {
         plugin_host.enable_plugin(FILE_OPEN_PLUGIN_ID).await?;
         plugin_host.enable_plugin(STARTUP_METRICS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(PERSONALIZATION_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(RULES_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SHELL_INFO_PLUGIN_ID).await
       })
       .map_err(|error| std::io::Error::other(error.to_string()))?;
@@ -552,6 +571,9 @@ pub fn run() {
       modus_update_take_restored_ui_state,
       modus_app_version,
       modus_security_state,
+      modus_rules_list,
+      modus_rules_get_agents,
+      modus_rules_save_agents,
       modus_personalization_get,
       modus_personalization_save,
       modus_personalization_open,
