@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "file scheme is a workspace href",
+      "operation": "is-workspace",
+      "input": { "href": "file:///F:/x.ts" },
+      "expected": true
+    },
+    {
+      "name": "windows drive is a workspace href",
+      "operation": "is-workspace",
+      "input": { "href": "C:\\dir\\x.ts" },
+      "expected": true
+    },
+    {
+      "name": "slash windows drive is a workspace href",
+      "operation": "is-workspace",
+      "input": { "href": "/C:/dir/x.ts" },
+      "expected": true
+    },
+    {
+      "name": "https link is not a workspace href",
+      "operation": "is-workspace",
+      "input": { "href": "https://example.com/x.ts" },
+      "expected": false
+    },
+    {
+      "name": "posix absolute path is not a workspace href",
+      "operation": "is-workspace",
+      "input": { "href": "/home/x.ts" },
+      "expected": false
+    },
+    {
+      "name": "file uri decodes and strips line range",
+      "operation": "path-from-href",
+      "input": { "href": "file:///F:/dir/file%20name.ts:12-20" },
+      "expected": "F:/dir/file name.ts"
+    },
+    {
+      "name": "file uri strips one line citation",
+      "operation": "path-from-href",
+      "input": { "href": "file://C:/x.ts:12" },
+      "expected": "C:/x.ts"
+    },
+    {
+      "name": "bare file scheme without slashes remains verbatim",
+      "operation": "path-from-href",
+      "input": { "href": "file:relative.md" },
+      "expected": "file:relative.md"
+    },
+    {
+      "name": "windows backslash path strips line citation",
+      "operation": "path-from-href",
+      "input": { "href": "C:\\dir\\file.ts:42" },
+      "expected": "C:\\dir\\file.ts"
+    },
+    {
+      "name": "slash drive path drops leading slash",
+      "operation": "path-from-href",
+      "input": { "href": "/F:/x.ts" },
+      "expected": "F:/x.ts"
+    },
+    {
+      "name": "non workspace href has no path",
+      "operation": "path-from-href",
+      "input": { "href": "https://example.com/x.ts:10" },
+      "expected": null
+    },
+    {
+      "name": "colon without numeric suffix is preserved",
+      "operation": "path-from-href",
+      "input": { "href": "C:/dir/file:notes.ts" },
+      "expected": "C:/dir/file:notes.ts"
+    },
+    {
+      "name": "sentinel href encodes windows path",
+      "operation": "to-modus",
+      "input": { "path": "C:\\dir\\file name.ts" },
+      "expected": "https://modus.workspace/file?path=C%3A%5Cdir%5Cfile%20name.ts"
+    },
+    {
+      "name": "sentinel href encodes unicode",
+      "operation": "to-modus",
+      "input": { "path": "/tmp/árvore.ts" },
+      "expected": "https://modus.workspace/file?path=%2Ftmp%2F%C3%A1rvore.ts"
+    },
+    {
+      "name": "parse sentinel href decodes path",
+      "operation": "parse-modus",
+      "input": { "href": "https://modus.workspace/file?path=C%3A%5Cdir%5Cfile%20name.ts" },
+      "expected": "C:\\dir\\file name.ts"
+    },
+    {
+      "name": "parse sentinel href treats plus as space",
+      "operation": "parse-modus",
+      "input": { "href": "https://modus.workspace/file?path=C%3A%5Cdir%5Cfile+name.ts" },
+      "expected": "C:\\dir\\file name.ts"
+    },
+    {
+      "name": "parse sentinel href finds path among query params",
+      "operation": "parse-modus",
+      "input": { "href": "https://modus.workspace/file?x=1&path=%2Ftmp%2Fa.ts&y=2" },
+      "expected": "/tmp/a.ts"
+    },
+    {
+      "name": "parse sentinel href returns first duplicate",
+      "operation": "parse-modus",
+      "input": { "href": "https://modus.workspace/file?path=%2Ffirst.ts&path=%2Fsecond.ts" },
+      "expected": "/first.ts"
+    },
+    {
+      "name": "parse sentinel href empty path is empty string",
+      "operation": "parse-modus",
+      "input": { "href": "https://modus.workspace/file?path=" },
+      "expected": ""
+    },
+    {
+      "name": "parse sentinel href ignores fragment after query",
+      "operation": "parse-modus",
+      "input": { "href": "https://modus.workspace/file?path=%2Ftmp%2Fa.ts#section" },
+      "expected": "/tmp/a.ts"
+    },
+    {
+      "name": "parse sentinel href without path is undefined",
+      "operation": "parse-modus",
+      "input": { "href": "https://modus.workspace/file?x=1" },
+      "expected": null
+    },
+    {
+      "name": "foreign sentinel prefix is undefined",
+      "operation": "parse-modus",
+      "input": { "href": "https://example.com/file?path=%2Ftmp%2Fa.ts" },
+      "expected": null
+    }
+  ]
+}
