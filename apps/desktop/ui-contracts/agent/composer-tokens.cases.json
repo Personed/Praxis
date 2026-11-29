@@ -1,0 +1,402 @@
+{
+  "cases": [
+    {
+      "kind": "meta",
+      "input": {
+        "type": "file",
+        "path": "src/main.ts"
+      },
+      "expected": {
+        "icon": "material-file",
+        "label": "main.ts"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "file",
+        "path": "C:\repo\file.tsx",
+        "range": {
+          "fromLine": 9
+        }
+      },
+      "expected": {
+        "icon": "material-file",
+        "label": "C:\repo\file.tsx",
+        "detail": "L9"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "file",
+        "path": "a/b/c.md",
+        "range": {
+          "fromLine": 9,
+          "toLine": 17
+        }
+      },
+      "expected": {
+        "icon": "material-file",
+        "label": "c.md",
+        "detail": "L9-17"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "file",
+        "path": "leading/slash/"
+      },
+      "expected": {
+        "icon": "material-file",
+        "label": "slash"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "folder",
+        "path": "packages/desktop"
+      },
+      "expected": {
+        "icon": "folder",
+        "label": "desktop/"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "folder",
+        "path": "C:\repoappsdesktop"
+      },
+      "expected": {
+        "icon": "folder",
+        "label": "C:\repoappsdesktop/"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "folder",
+        "path": "trailing/"
+      },
+      "expected": {
+        "icon": "folder",
+        "label": "trailing/"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "doc",
+        "docId": "d1",
+        "title": "Architecture"
+      },
+      "expected": {
+        "icon": "doc",
+        "label": "Architecture"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "doc",
+        "docId": "d2",
+        "title": ""
+      },
+      "expected": {
+        "icon": "doc",
+        "label": ""
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "terminal",
+        "terminalId": "term-123456789"
+      },
+      "expected": {
+        "icon": "terminal",
+        "label": "terminal:term-1"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "terminal",
+        "terminalId": "abc"
+      },
+      "expected": {
+        "icon": "terminal",
+        "label": "terminal:abc"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "browser"
+      },
+      "expected": {
+        "icon": "browser",
+        "label": "Browser"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "git-diff",
+        "mode": "branch"
+      },
+      "expected": {
+        "icon": "git-branch",
+        "label": "Branch"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "git-diff",
+        "mode": "working"
+      },
+      "expected": {
+        "icon": "git-branch",
+        "label": "Working diff"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "git-diff",
+        "mode": "unexpected"
+      },
+      "expected": {
+        "icon": "git-branch",
+        "label": "Working diff"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "past-chat",
+        "chatId": "c1",
+        "title": "Migration plan"
+      },
+      "expected": {
+        "icon": "message",
+        "label": "Migration plan"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "past-chat",
+        "chatId": "c2",
+        "title": ""
+      },
+      "expected": {
+        "icon": "message",
+        "label": ""
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "project-summary"
+      },
+      "expected": {
+        "icon": "report-search",
+        "label": "Project summary"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "recent-changes"
+      },
+      "expected": {
+        "icon": "list-search",
+        "label": "Recent changes"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "rules"
+      },
+      "expected": {
+        "icon": "notebook",
+        "label": "Project rules"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "search",
+        "query": "rust migration"
+      },
+      "expected": {
+        "icon": "search",
+        "label": "search:rust migration"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "search",
+        "query": ""
+      },
+      "expected": {
+        "icon": "search",
+        "label": "search:"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "design-element",
+        "element": {
+          "id": "e1",
+          "label": "fallback label",
+          "tagName": "button",
+          "componentName": "Button",
+          "color": "#ff0000"
+        }
+      },
+      "expected": {
+        "icon": "inspect",
+        "label": "Button"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "design-element",
+        "element": {
+          "id": "e2",
+          "label": "fallback label",
+          "tagName": "section",
+          "componentName": ""
+        }
+      },
+      "expected": {
+        "icon": "inspect",
+        "label": "section"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "design-element",
+        "element": {
+          "id": "e3",
+          "label": "plain label",
+          "tagName": "",
+          "componentName": ""
+        }
+      },
+      "expected": {
+        "icon": "inspect",
+        "label": "plain label"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "design-annotation",
+        "annotation": {
+          "id": "a1",
+          "label": "Hero note",
+          "color": "#00ff00",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 10,
+            "height": 20
+          },
+          "comment": ""
+        }
+      },
+      "expected": {
+        "icon": "pencil",
+        "label": "Hero note"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "excerpt",
+        "path": "docs/spec.md",
+        "locator": "§2"
+      },
+      "expected": {
+        "icon": "material-file",
+        "label": "spec.md",
+        "detail": "§2"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "excerpt",
+        "path": "docs/spec.md",
+        "locator": ""
+      },
+      "expected": {
+        "icon": "material-file",
+        "label": "spec.md"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "excerpt",
+        "path": "C:docsspec.md"
+      },
+      "expected": {
+        "icon": "material-file",
+        "label": "C:docsspec.md"
+      }
+    },
+    {
+      "kind": "meta",
+      "input": {
+        "type": "unknown-kind"
+      },
+      "expected": {
+        "icon": "file",
+        "label": "context"
+      }
+    },
+    {
+      "kind": "skill",
+      "input": {
+        "name": ""
+      },
+      "expected": {
+        "icon": "cube",
+        "label": ""
+      }
+    },
+    {
+      "kind": "skill",
+      "input": {
+        "name": "rust-migration"
+      },
+      "expected": {
+        "icon": "cube",
+        "label": "rust-migration"
+      }
+    },
+    {
+      "kind": "skill",
+      "input": {
+        "name": "design review"
+      },
+      "expected": {
+        "icon": "cube",
+        "label": "design review"
+      }
+    }
+  ]
+}

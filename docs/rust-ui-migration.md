@@ -57,6 +57,7 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 ## Extracted pure UI models
 
+- `features/composer/composerTokens.tsx`: the icon kind, label, detail, and design accent metadata for context and skill tokens now have Rust models validated against `composer-tokens.cases.json`; asset resolution remains a host concern.
 - `features/composer/mentionMenuModel.ts`: pure parsing, row projection, pagination, and cyclic keyboard navigation for the composer `@` menu. React still owns workspace search, focus, and event delivery; `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/composer/mention-menu.cases.json` alongside the TypeScript renderer.
 - `features/composer/slashMenuModel.ts`: pure slash-token parsing plus filtering/order projection for actions, workspace skills, and built-in commands. It keeps host-specific action rendering out of the model so Rust can reuse the same ordering and filtering semantics; `modus-ui-contracts` validates this projection against `apps/desktop/ui-contracts/composer/slash-menu.cases.json` alongside the TypeScript renderer.
 - `features/composer/composerKeyboardModel.ts`: pure keyboard decision machine for mode cycling, menu navigation/selection, token removal, cancellation, abort, and send/steer priority. React only maps the returned action to editor and host side effects.
