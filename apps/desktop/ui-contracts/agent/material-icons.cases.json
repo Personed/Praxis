@@ -1,0 +1,497 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "exact basename mapping wins over extension",
+      "operation": "file",
+      "input": {
+        "manifest": {
+          "file": "file-default",
+          "folder": "folder-default",
+          "folderExpanded": "folder-open-default",
+          "fileNames": {
+            "package.json": "nodejs",
+            "src/app.config.json": "config-path",
+            "dockerfile": "docker"
+          },
+          "fileExtensions": {
+            "test.tsx": "react-test",
+            "tsx": "react",
+            "rs": "rust"
+          },
+          "folderNames": {
+            "src": "folder-src"
+          },
+          "folderNamesExpanded": {
+            "src": "folder-src-open"
+          },
+          "iconDefinitions": {
+            "rust": {
+              "iconPath": "../icons/rust.svg"
+            },
+            "nodejs": {
+              "iconPath": "/opt/material/nodejs.svg"
+            },
+            "folder-src": {
+              "iconPath": "folder-src.svg"
+            }
+          }
+        },
+        "path": "src/package.json"
+      },
+      "expected": "nodejs"
+    },
+    {
+      "name": "exact normalized path mapping is fallback",
+      "operation": "file",
+      "input": {
+        "manifest": {
+          "file": "file-default",
+          "folder": "folder-default",
+          "folderExpanded": "folder-open-default",
+          "fileNames": {
+            "package.json": "nodejs",
+            "src/app.config.json": "config-path",
+            "dockerfile": "docker"
+          },
+          "fileExtensions": {
+            "test.tsx": "react-test",
+            "tsx": "react",
+            "rs": "rust"
+          },
+          "folderNames": {
+            "src": "folder-src"
+          },
+          "folderNamesExpanded": {
+            "src": "folder-src-open"
+          },
+          "iconDefinitions": {
+            "rust": {
+              "iconPath": "../icons/rust.svg"
+            },
+            "nodejs": {
+              "iconPath": "/opt/material/nodejs.svg"
+            },
+            "folder-src": {
+              "iconPath": "folder-src.svg"
+            }
+          }
+        },
+        "path": "src/app.config.json"
+      },
+      "expected": "config-path"
+    },
+    {
+      "name": "windows separators and uppercase normalize",
+      "operation": "file",
+      "input": {
+        "manifest": {
+          "file": "file-default",
+          "folder": "folder-default",
+          "folderExpanded": "folder-open-default",
+          "fileNames": {
+            "package.json": "nodejs",
+            "src/app.config.json": "config-path",
+            "dockerfile": "docker"
+          },
+          "fileExtensions": {
+            "test.tsx": "react-test",
+            "tsx": "react",
+            "rs": "rust"
+          },
+          "folderNames": {
+            "src": "folder-src"
+          },
+          "folderNamesExpanded": {
+            "src": "folder-src-open"
+          },
+          "iconDefinitions": {
+            "rust": {
+              "iconPath": "../icons/rust.svg"
+            },
+            "nodejs": {
+              "iconPath": "/opt/material/nodejs.svg"
+            },
+            "folder-src": {
+              "iconPath": "folder-src.svg"
+            }
+          }
+        },
+        "path": "SRC\\PACKAGE.JSON"
+      },
+      "expected": "nodejs"
+    },
+    {
+      "name": "longest extension suffix wins",
+      "operation": "file",
+      "input": {
+        "manifest": {
+          "file": "file-default",
+          "folder": "folder-default",
+          "folderExpanded": "folder-open-default",
+          "fileNames": {
+            "package.json": "nodejs",
+            "src/app.config.json": "config-path",
+            "dockerfile": "docker"
+          },
+          "fileExtensions": {
+            "test.tsx": "react-test",
+            "tsx": "react",
+            "rs": "rust"
+          },
+          "folderNames": {
+            "src": "folder-src"
+          },
+          "folderNamesExpanded": {
+            "src": "folder-src-open"
+          },
+          "iconDefinitions": {
+            "rust": {
+              "iconPath": "../icons/rust.svg"
+            },
+            "nodejs": {
+              "iconPath": "/opt/material/nodejs.svg"
+            },
+            "folder-src": {
+              "iconPath": "folder-src.svg"
+            }
+          }
+        },
+        "path": "src/app.test.tsx"
+      },
+      "expected": "react-test"
+    },
+    {
+      "name": "shorter extension suffix fallback wins",
+      "operation": "file",
+      "input": {
+        "manifest": {
+          "file": "file-default",
+          "folder": "folder-default",
+          "folderExpanded": "folder-open-default",
+          "fileNames": {
+            "package.json": "nodejs",
+            "src/app.config.json": "config-path",
+            "dockerfile": "docker"
+          },
+          "fileExtensions": {
+            "test.tsx": "react-test",
+            "tsx": "react",
+            "rs": "rust"
+          },
+          "folderNames": {
+            "src": "folder-src"
+          },
+          "folderNamesExpanded": {
+            "src": "folder-src-open"
+          },
+          "iconDefinitions": {
+            "rust": {
+              "iconPath": "../icons/rust.svg"
+            },
+            "nodejs": {
+              "iconPath": "/opt/material/nodejs.svg"
+            },
+            "folder-src": {
+              "iconPath": "folder-src.svg"
+            }
+          }
+        },
+        "path": "src/component.tsx"
+      },
+      "expected": "react"
+    },
+    {
+      "name": "unknown extension uses default file icon",
+      "operation": "file",
+      "input": {
+        "manifest": {
+          "file": "file-default",
+          "folder": "folder-default",
+          "folderExpanded": "folder-open-default",
+          "fileNames": {
+            "package.json": "nodejs",
+            "src/app.config.json": "config-path",
+            "dockerfile": "docker"
+          },
+          "fileExtensions": {
+            "test.tsx": "react-test",
+            "tsx": "react",
+            "rs": "rust"
+          },
+          "folderNames": {
+            "src": "folder-src"
+          },
+          "folderNamesExpanded": {
+            "src": "folder-src-open"
+          },
+          "iconDefinitions": {
+            "rust": {
+              "iconPath": "../icons/rust.svg"
+            },
+            "nodejs": {
+              "iconPath": "/opt/material/nodejs.svg"
+            },
+            "folder-src": {
+              "iconPath": "folder-src.svg"
+            }
+          }
+        },
+        "path": "src/unknown.bin"
+      },
+      "expected": "file-default"
+    },
+    {
+      "name": "collapsed directory uses specific folder mapping",
+      "operation": "entry",
+      "input": {
+        "manifest": {
+          "file": "file-default",
+          "folder": "folder-default",
+          "folderExpanded": "folder-open-default",
+          "fileNames": {
+            "package.json": "nodejs",
+            "src/app.config.json": "config-path",
+            "dockerfile": "docker"
+          },
+          "fileExtensions": {
+            "test.tsx": "react-test",
+            "tsx": "react",
+            "rs": "rust"
+          },
+          "folderNames": {
+            "src": "folder-src"
+          },
+          "folderNamesExpanded": {
+            "src": "folder-src-open"
+          },
+          "iconDefinitions": {
+            "rust": {
+              "iconPath": "../icons/rust.svg"
+            },
+            "nodejs": {
+              "iconPath": "/opt/material/nodejs.svg"
+            },
+            "folder-src": {
+              "iconPath": "folder-src.svg"
+            }
+          }
+        },
+        "kind": "directory",
+        "name": "SRC",
+        "relativePath": "src",
+        "expanded": false
+      },
+      "expected": "folder-src"
+    },
+    {
+      "name": "expanded directory uses expanded folder mapping",
+      "operation": "entry",
+      "input": {
+        "manifest": {
+          "file": "file-default",
+          "folder": "folder-default",
+          "folderExpanded": "folder-open-default",
+          "fileNames": {
+            "package.json": "nodejs",
+            "src/app.config.json": "config-path",
+            "dockerfile": "docker"
+          },
+          "fileExtensions": {
+            "test.tsx": "react-test",
+            "tsx": "react",
+            "rs": "rust"
+          },
+          "folderNames": {
+            "src": "folder-src"
+          },
+          "folderNamesExpanded": {
+            "src": "folder-src-open"
+          },
+          "iconDefinitions": {
+            "rust": {
+              "iconPath": "../icons/rust.svg"
+            },
+            "nodejs": {
+              "iconPath": "/opt/material/nodejs.svg"
+            },
+            "folder-src": {
+              "iconPath": "folder-src.svg"
+            }
+          }
+        },
+        "kind": "directory",
+        "name": "SRC",
+        "relativePath": "src",
+        "expanded": true
+      },
+      "expected": "folder-src-open"
+    },
+    {
+      "name": "unknown expanded directory uses generic open folder",
+      "operation": "entry",
+      "input": {
+        "manifest": {
+          "file": "file-default",
+          "folder": "folder-default",
+          "folderExpanded": "folder-open-default",
+          "fileNames": {
+            "package.json": "nodejs",
+            "src/app.config.json": "config-path",
+            "dockerfile": "docker"
+          },
+          "fileExtensions": {
+            "test.tsx": "react-test",
+            "tsx": "react",
+            "rs": "rust"
+          },
+          "folderNames": {
+            "src": "folder-src"
+          },
+          "folderNamesExpanded": {
+            "src": "folder-src-open"
+          },
+          "iconDefinitions": {
+            "rust": {
+              "iconPath": "../icons/rust.svg"
+            },
+            "nodejs": {
+              "iconPath": "/opt/material/nodejs.svg"
+            },
+            "folder-src": {
+              "iconPath": "folder-src.svg"
+            }
+          }
+        },
+        "kind": "directory",
+        "name": "docs",
+        "relativePath": "docs",
+        "expanded": true
+      },
+      "expected": "folder-open-default"
+    },
+    {
+      "name": "file entry delegates to file path rules",
+      "operation": "entry",
+      "input": {
+        "manifest": {
+          "file": "file-default",
+          "folder": "folder-default",
+          "folderExpanded": "folder-open-default",
+          "fileNames": {
+            "package.json": "nodejs",
+            "src/app.config.json": "config-path",
+            "dockerfile": "docker"
+          },
+          "fileExtensions": {
+            "test.tsx": "react-test",
+            "tsx": "react",
+            "rs": "rust"
+          },
+          "folderNames": {
+            "src": "folder-src"
+          },
+          "folderNamesExpanded": {
+            "src": "folder-src-open"
+          },
+          "iconDefinitions": {
+            "rust": {
+              "iconPath": "../icons/rust.svg"
+            },
+            "nodejs": {
+              "iconPath": "/opt/material/nodejs.svg"
+            },
+            "folder-src": {
+              "iconPath": "folder-src.svg"
+            }
+          }
+        },
+        "kind": "file",
+        "name": "lib.rs",
+        "relativePath": "src/lib.rs",
+        "expanded": false
+      },
+      "expected": "rust"
+    },
+    {
+      "name": "icon definition yields basename",
+      "operation": "filename",
+      "input": {
+        "manifest": {
+          "file": "file-default",
+          "folder": "folder-default",
+          "folderExpanded": "folder-open-default",
+          "fileNames": {
+            "package.json": "nodejs",
+            "src/app.config.json": "config-path",
+            "dockerfile": "docker"
+          },
+          "fileExtensions": {
+            "test.tsx": "react-test",
+            "tsx": "react",
+            "rs": "rust"
+          },
+          "folderNames": {
+            "src": "folder-src"
+          },
+          "folderNamesExpanded": {
+            "src": "folder-src-open"
+          },
+          "iconDefinitions": {
+            "rust": {
+              "iconPath": "../icons/rust.svg"
+            },
+            "nodejs": {
+              "iconPath": "/opt/material/nodejs.svg"
+            },
+            "folder-src": {
+              "iconPath": "folder-src.svg"
+            }
+          }
+        },
+        "id": "rust"
+      },
+      "expected": "rust.svg"
+    },
+    {
+      "name": "missing icon definition yields empty filename",
+      "operation": "filename",
+      "input": {
+        "manifest": {
+          "file": "file-default",
+          "folder": "folder-default",
+          "folderExpanded": "folder-open-default",
+          "fileNames": {
+            "package.json": "nodejs",
+            "src/app.config.json": "config-path",
+            "dockerfile": "docker"
+          },
+          "fileExtensions": {
+            "test.tsx": "react-test",
+            "tsx": "react",
+            "rs": "rust"
+          },
+          "folderNames": {
+            "src": "folder-src"
+          },
+          "folderNamesExpanded": {
+            "src": "folder-src-open"
+          },
+          "iconDefinitions": {
+            "rust": {
+              "iconPath": "../icons/rust.svg"
+            },
+            "nodejs": {
+              "iconPath": "/opt/material/nodejs.svg"
+            },
+            "folder-src": {
+              "iconPath": "folder-src.svg"
+            }
+          }
+        },
+        "id": "missing"
+      },
+      "expected": ""
+    }
+  ]
+}

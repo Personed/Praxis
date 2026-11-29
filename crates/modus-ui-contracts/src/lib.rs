@@ -7914,3 +7914,79 @@ pub fn page_locator(page: Option<&str>) -> String {
         .map(|page| format!("p.{page}"))
         .unwrap_or_default()
 }
+
+fn manifest_string(manifest: &serde_json::Value, table: &str, key: &str) -> Option<String> {
+    manifest
+        .get(table)
+        .and_then(|entries| entries.get(key))
+        .and_then(serde_json::Value::as_str)
+        .map(ToOwned::to_owned)
+}
+
+pub fn material_icon_id_for_file(relative_path: &str, manifest: &serde_json::Value) -> String {
+    let normalized = relative_path.replace('\\', "/").to_lowercase();
+    let name = normalized.rsplit('/').next().unwrap_or(normalized.as_str());
+    if let Some(by_name) = manifest_string(manifest, "fileNames", name)
+        .or_else(|| manifest_string(manifest, "fileNames", &normalized))
+    {
+        if !by_name.is_empty() {
+            return by_name;
+        }
+    }
+    let parts: Vec<&str> = name.split('.').collect();
+    for index in 1..parts.len() {
+        let suffix = parts[index..].join(".");
+        if let Some(by_extension) = manifest_string(manifest, "fileExtensions", &suffix) {
+            if !by_extension.is_empty() {
+                return by_extension;
+            }
+        }
+    }
+    manifest
+        .get("file")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("")
+        .to_string()
+}
+
+pub fn material_icon_id_for_entry(
+    kind: &str,
+    name: &str,
+    relative_path: &str,
+    expanded: bool,
+    manifest: &serde_json::Value,
+) -> String {
+    let lower_name = name.to_lowercase();
+    if kind == "directory" {
+        if expanded {
+            return manifest_string(manifest, "folderNamesExpanded", &lower_name)
+                .or_else(|| {
+                    manifest
+                        .get("folderExpanded")
+                        .and_then(serde_json::Value::as_str)
+                        .map(ToOwned::to_owned)
+                })
+                .unwrap_or_default();
+        }
+        return manifest_string(manifest, "folderNames", &lower_name)
+            .or_else(|| {
+                manifest
+                    .get("folder")
+                    .and_then(serde_json::Value::as_str)
+                    .map(ToOwned::to_owned)
+            })
+            .unwrap_or_default();
+    }
+    material_icon_id_for_file(relative_path, manifest)
+}
+
+pub fn material_icon_file_name(id: &str, manifest: &serde_json::Value) -> String {
+    manifest
+        .get("iconDefinitions")
+        .and_then(|definitions| definitions.get(id))
+        .and_then(|definition| definition.get("iconPath"))
+        .and_then(serde_json::Value::as_str)
+        .and_then(|path| path.rsplit('/').next())
+        .unwrap_or("")
+        .to_string()
+}

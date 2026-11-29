@@ -165,6 +165,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/preview/domExcerptChrome.ts`: platform shortcut selection, selection whitespace normalization, floating-widget viewport clamping, and page-marker locator projection. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/dom-excerpt-chrome.cases.json` alongside the TypeScript renderer; DOM selection ranges, event listeners, widget lifecycle, and context-item submission remain host-bound.
 
+- `features/files/fileIcons.ts`: material-icon manifest selection, including exact basename/path mappings, Windows path normalization, longest extension suffixes, folder expanded/collapsed fallbacks, and SVG filename projection. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/material-icons.cases.json` alongside the TypeScript renderer; manifest generation and Vite SVG module URL resolution remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

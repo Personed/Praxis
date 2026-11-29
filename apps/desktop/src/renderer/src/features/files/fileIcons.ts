@@ -13,40 +13,62 @@ const materialIconModules = import.meta.glob<string>(
   },
 );
 
-export function materialIconForEntry(entry: FileEntry, expanded: boolean): string | undefined {
+type MaterialIconManifest = typeof materialIconManifest;
+
+/** Pure folder/file icon-id selection against a material-icon manifest. */
+export function materialIconIdForEntry(
+  entry: Pick<FileEntry, "kind" | "name" | "relativePath">,
+  expanded: boolean,
+  manifest: MaterialIconManifest = materialIconManifest,
+): string | undefined {
   const name = entry.name.toLowerCase();
-  const id =
-    entry.kind === "directory"
-      ? expanded
-        ? (materialIconManifest.folderNamesExpanded?.[name] ?? materialIconManifest.folderExpanded)
-        : (materialIconManifest.folderNames?.[name] ?? materialIconManifest.folder)
-      : iconIdForFile(entry.relativePath);
-  return id ? materialIconUrl(id) : undefined;
+  if (entry.kind === "directory") {
+    return expanded
+      ? (manifest.folderNamesExpanded?.[name] ?? manifest.folderExpanded)
+      : (manifest.folderNames?.[name] ?? manifest.folder);
+  }
+  return materialIconIdForFile(entry.relativePath, manifest);
 }
 
-export function materialIconForFile(path: string): string | undefined {
-  const id = iconIdForFile(path);
-  return id ? materialIconUrl(id) : undefined;
-}
-
-function iconIdForFile(relativePath: string): string | undefined {
+/** Pure file icon-id selection: exact basename/path first, then longest extension suffix. */
+export function materialIconIdForFile(
+  relativePath: string,
+  manifest: MaterialIconManifest = materialIconManifest,
+): string | undefined {
   const normalized = relativePath.replace(/\\/g, "/").toLowerCase();
   const name = normalized.split("/").at(-1) ?? normalized;
-  const byName =
-    materialIconManifest.fileNames?.[name] ?? materialIconManifest.fileNames?.[normalized];
+  const byName = manifest.fileNames?.[name] ?? manifest.fileNames?.[normalized];
   if (byName) return byName;
 
   const parts = name.split(".");
   for (let index = 1; index < parts.length; index += 1) {
     const suffix = parts.slice(index).join(".");
-    const byExtension = materialIconManifest.fileExtensions?.[suffix];
+    const byExtension = manifest.fileExtensions?.[suffix];
     if (byExtension) return byExtension;
   }
-  return materialIconManifest.file;
+  return manifest.file;
+}
+
+/** Pure icon-definition projection to the SVG file name; module URL resolution stays host-bound. */
+export function materialIconFileName(
+  id: string,
+  manifest: MaterialIconManifest = materialIconManifest,
+): string | undefined {
+  const iconPath = manifest.iconDefinitions?.[id]?.iconPath;
+  return iconPath?.split("/").at(-1);
+}
+
+export function materialIconForEntry(entry: FileEntry, expanded: boolean): string | undefined {
+  const id = materialIconIdForEntry(entry, expanded);
+  return id ? materialIconUrl(id) : undefined;
+}
+
+export function materialIconForFile(path: string): string | undefined {
+  const id = materialIconIdForFile(path);
+  return id ? materialIconUrl(id) : undefined;
 }
 
 function materialIconUrl(id: string): string | undefined {
-  const iconPath = materialIconManifest.iconDefinitions?.[id]?.iconPath;
-  const fileName = iconPath?.split("/").at(-1);
+  const fileName = materialIconFileName(id);
   return fileName ? materialIconModules[`${MATERIAL_ICON_PREFIX}${fileName}`] : undefined;
 }
