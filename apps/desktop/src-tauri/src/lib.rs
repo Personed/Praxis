@@ -10,6 +10,9 @@ use plugins::ui_language::{
   CAPABILITY_GET_STATE as UI_LANGUAGE_CAPABILITY_GET_STATE,
   CAPABILITY_SET as UI_LANGUAGE_CAPABILITY_SET, UI_LANGUAGE_PLUGIN_ID, UiLanguagePlugin,
 };
+use plugins::file_open::{
+  CAPABILITY_OPEN as FILE_CAPABILITY_OPEN, FILE_OPEN_PLUGIN_ID, FileOpenPlugin,
+};
 use plugins::image_tools::{
   CAPABILITY_SAVE_IMAGE, CAPABILITY_WRITE_IMAGE, IMAGE_TOOLS_PLUGIN_ID, ImageToolsPlugin,
 };
@@ -122,6 +125,14 @@ async fn modus_security_state(
   host: tauri::State<'_, PluginHost>,
 ) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), CAPABILITY_SECURITY_STATE, serde_json::Value::Null).await
+}
+
+#[tauri::command]
+async fn modus_file_open(
+  host: tauri::State<'_, PluginHost>,
+  input: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), FILE_CAPABILITY_OPEN, input).await
 }
 
 #[tauri::command]
@@ -405,6 +416,7 @@ pub fn run() {
         plugin_host.load_plugin(appearance_plugin).await?;
         plugin_host.load_plugin(window_controls_plugin).await?;
         plugin_host.load_plugin(Arc::new(ImageToolsPlugin)).await?;
+        plugin_host.load_plugin(Arc::new(FileOpenPlugin)).await?;
         plugin_host
           .load_plugin(Arc::new(ShellInfoPlugin::new(app.handle().clone())))
           .await?;
@@ -413,6 +425,7 @@ pub fn run() {
         plugin_host.enable_plugin(APPEARANCE_PLUGIN_ID).await?;
         plugin_host.enable_plugin(WINDOW_CONTROLS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(IMAGE_TOOLS_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(FILE_OPEN_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SHELL_INFO_PLUGIN_ID).await
       })
       .map_err(|error| std::io::Error::other(error.to_string()))?;
@@ -505,6 +518,7 @@ pub fn run() {
       modus_update_take_restored_ui_state,
       modus_app_version,
       modus_security_state,
+      modus_file_open,
       modus_clipboard_write_image,
       modus_dialog_save_image,
       modus_window_minimize,

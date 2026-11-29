@@ -1,4 +1,4 @@
-import { isAbsolute, resolve, sep } from "node:path";
+import { resolve } from "node:path";
 import {
   BrowserWindow,
   type BrowserWindow as BrowserWindowType,
@@ -272,7 +272,6 @@ import {
   diffStatsSinceSchema,
   docsAddSchema,
   docsSearchSchema,
-  fileOpenSchema,
   filesListSchema,
   filesReadSchema,
   filesWriteSchema,
@@ -461,23 +460,6 @@ export function registerAppIpc({
     assertTrustedSender(event);
     const parsed = parseIpcInput(workspaceIdSchema, input, IPC_CHANNELS.workspaceReveal);
     await revealProject(parsed.id);
-  });
-
-  // Open a file the agent touched in the OS default app. The path is sandboxed
-  // to the session cwd so a compromised renderer can't coax the main process
-  // into launching arbitrary files outside the workspace.
-  ipcMain.handle(IPC_CHANNELS.fileOpen, async (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(fileOpenSchema, input, IPC_CHANNELS.fileOpen);
-    const root = resolve(parsed.cwd);
-    const target = isAbsolute(parsed.path) ? resolve(parsed.path) : resolve(root, parsed.path);
-    if (target !== root && !target.startsWith(root + sep)) {
-      throw new Error("Refusing to open a path outside the workspace.");
-    }
-    const failure = await shell.openPath(target);
-    if (failure) {
-      throw new Error(failure);
-    }
   });
 
   ipcMain.handle(IPC_CHANNELS.agentCreate, async (event, input) => {
