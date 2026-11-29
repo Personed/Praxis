@@ -70,13 +70,6 @@ import {
 } from "../agent/session-branch";
 import { createSessionBranchDeps } from "../agent/session-branch-deps";
 import { deleteAgentSessionTree, setAgentSessionArchivedTree } from "../agent/session-lifecycle";
-import {
-  createSubagent,
-  deleteSubagent,
-  getSubagent,
-  listSubagents,
-  updateSubagent,
-} from "../agent/subagents-config";
 import { getReaSessionManager } from "../agent/tools/rea-tools";
 import {
   resolveAgentTurnModel,
@@ -276,10 +269,6 @@ import {
   sessionPinSchema,
   sessionTitleSchema,
   setProviderModelsEnabledSchema,
-  subagentsCreateSchema,
-  subagentsDeleteSchema,
-  subagentsGetSchema,
-  subagentsUpdateSchema,
   terminalCreateSchema,
   terminalResizeSchema,
   terminalWriteSchema,
@@ -1352,49 +1341,6 @@ export function registerAppIpc({
     assertTrustedSender(event);
     parseIpcInput(reaRetrySchema, input, IPC_CHANNELS.reaRetry);
     return reaIntegrationStatusSchema.parse(rea.retry());
-  });
-
-  ipcMain.handle(IPC_CHANNELS.subagentsList, (event, cwd: string) => {
-    assertTrustedSender(event);
-    return listSubagents(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.subagentsList));
-  });
-
-  ipcMain.handle(IPC_CHANNELS.subagentsGet, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(subagentsGetSchema, input, IPC_CHANNELS.subagentsGet);
-    return getSubagent(parsed.cwd, parsed.path);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.subagentsCreate, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(subagentsCreateSchema, input, IPC_CHANNELS.subagentsCreate);
-    const { model, tools, disallowedTools, isolation, ...rest } = parsed;
-    return createSubagent({
-      ...rest,
-      ...(model !== undefined ? { model } : {}),
-      ...(tools !== undefined ? { tools } : {}),
-      ...(disallowedTools !== undefined ? { disallowedTools } : {}),
-      ...(isolation !== undefined ? { isolation } : {}),
-    });
-  });
-
-  ipcMain.handle(IPC_CHANNELS.subagentsUpdate, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(subagentsUpdateSchema, input, IPC_CHANNELS.subagentsUpdate);
-    const { model, tools, disallowedTools, isolation, ...rest } = parsed;
-    return updateSubagent({
-      ...rest,
-      ...(model !== undefined ? { model } : {}),
-      ...(tools !== undefined ? { tools } : {}),
-      ...(disallowedTools !== undefined ? { disallowedTools } : {}),
-      ...(isolation !== undefined ? { isolation } : {}),
-    });
-  });
-
-  ipcMain.handle(IPC_CHANNELS.subagentsDelete, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(subagentsDeleteSchema, input, IPC_CHANNELS.subagentsDelete);
-    return deleteSubagent(parsed.cwd, parsed.path);
   });
 
   ipcMain.handle(IPC_CHANNELS.modelList, (event) => {

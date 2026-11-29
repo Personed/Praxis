@@ -1,18 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  createSubagent,
-  deleteSubagent,
-  listAvailableSubagents,
-  listSubagents,
   loadWorkspaceSubagents,
   parseSubagent,
   resolveAvailableSubagent,
   resolveSubagentsPrompt,
-  subagentsDir,
-  updateSubagent,
 } from "./subagents-config";
 
 describe("parseSubagent", () => {
@@ -111,59 +105,8 @@ describe("loadWorkspaceSubagents", () => {
     });
   });
 
-  it("lists built-ins as non-editable Settings defaults without Markdown CRUD", () => {
-    const available = listAvailableSubagents(cwd, home);
-    expect(available.map((agent) => agent.name)).toContain("explore");
-    expect(available.every((agent) => agent.source === "builtin")).toBe(true);
-
-    const settings = listSubagents(cwd, home);
-    expect(settings.map((agent) => agent.name)).toEqual([
-      "explore",
-      "librarian",
-      "oracle",
-      "reviewer",
-      "debugger",
-      "ui-ux",
-    ]);
-    expect(
-      settings.every(
-        (agent) =>
-          agent.scope === "builtin" &&
-          agent.source === "builtin" &&
-          !agent.editable &&
-          !agent.deletable &&
-          agent.path === `builtin:${agent.name}`,
-      ),
-    ).toBe(true);
-  });
-
-  it("hides a built-in from Settings when Markdown overrides the same name", () => {
-    writeAgent(join(home, ".modus"), "explore", "custom explore");
-    const settings = listSubagents(cwd, home);
-    expect(settings.filter((agent) => agent.name === "explore")).toEqual([
-      expect.objectContaining({ scope: "user", editable: true }),
-    ]);
-    expect(settings.some((agent) => agent.path === "builtin:explore")).toBe(false);
-  });
-
   it("preserves generic profile fallback for unknown names", () => {
     expect(resolveAvailableSubagent(cwd, "not-configured", home)).toBeUndefined();
-  });
-
-  it("keeps overridden user agents visible for settings management", () => {
-    const user = writeAgent(join(home, ".modus"), "reviewer", "home modus");
-    const workspace = writeAgent(join(cwd, ".modus"), "reviewer", "workspace modus");
-
-    expect(loadWorkspaceSubagents(cwd, home)).toHaveLength(1);
-    expect(listSubagents(cwd, home).filter((agent) => agent.name === "reviewer")).toEqual([
-      expect.objectContaining({ path: user, scope: "user" }),
-      expect.objectContaining({ path: workspace, scope: "workspace" }),
-    ]);
-  });
-
-  it("resolves home and workspace Modus agent folders from explicit scope", () => {
-    expect(subagentsDir(cwd, "user", home)).toBe(join(home, ".modus", "agents"));
-    expect(subagentsDir(cwd, "workspace", home)).toBe(join(cwd, ".modus", "agents"));
   });
 
   it("renders an empty manifest that prevents invented subagent names", () => {
@@ -207,44 +150,6 @@ describe("loadWorkspaceSubagents", () => {
     expect(profile?.tools).toEqual(["read", "grep", "find", "ls", "fast_codebase"]);
     expect(profile?.disallowedTools).toEqual(
       expect.arrayContaining(["shell", "process", "terminal_run", "write", "edit"]),
-    );
-  });
-
-  it("creates, updates, deletes, and renders the manifest without bodies", () => {
-    const created = createSubagent({
-      cwd,
-      name: "Security Auditor",
-      description: "Review auth",
-      model: "mock/model",
-      readOnly: true,
-      tools: ["read", "grep"],
-      disallowedTools: ["shell"],
-      isolation: "worktree",
-      body: "SECRET BODY",
-    });
-    expect(readFileSync(created.path, "utf8")).toContain("name: security-auditor");
-    expect(readFileSync(created.path, "utf8")).toContain("tools: [read, grep]");
-
-    const updated = updateSubagent({
-      cwd,
-      path: created.path,
-      name: "Security Auditor",
-      description: "Review payments",
-      model: "inherit",
-      readOnly: false,
-      isolation: "shared",
-      body: "UPDATED BODY",
-    });
-    expect(updated.description).toBe("Review payments");
-
-    const prompt = resolveSubagentsPrompt(cwd);
-    expect(prompt).toContain("security-auditor");
-    expect(prompt).toContain("Review payments");
-    expect(prompt).toContain("exact name listed below");
-    expect(prompt).not.toContain("UPDATED BODY");
-
-    expect(deleteSubagent(cwd, updated.path).filter((agent) => agent.scope !== "builtin")).toEqual(
-      [],
     );
   });
 });

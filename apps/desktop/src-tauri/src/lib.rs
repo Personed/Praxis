@@ -26,6 +26,12 @@ use plugins::git::{
   CAPABILITY_IS_REPOSITORY as GIT_CAPABILITY_IS_REPOSITORY, CAPABILITY_LOG as GIT_CAPABILITY_LOG,
   GIT_PLUGIN_ID, GitPlugin,
 };
+use plugins::subagents::{
+  CAPABILITY_CREATE as SUBAGENTS_CAPABILITY_CREATE,
+  CAPABILITY_DELETE as SUBAGENTS_CAPABILITY_DELETE, CAPABILITY_GET as SUBAGENTS_CAPABILITY_GET,
+  CAPABILITY_LIST as SUBAGENTS_CAPABILITY_LIST, CAPABILITY_UPDATE as SUBAGENTS_CAPABILITY_UPDATE,
+  SUBAGENTS_PLUGIN_ID, SubagentsPlugin,
+};
 use plugins::config_openers::{
   CAPABILITY_MCP_OPEN_CONFIG, CAPABILITY_SKILLS_OPEN_DIR, CAPABILITY_SUBAGENTS_OPEN_DIR,
   CONFIG_OPENERS_PLUGIN_ID, ConfigOpenersPlugin,
@@ -197,6 +203,31 @@ async fn modus_skills_get(host: tauri::State<'_, PluginHost>, input: serde_json:
 #[tauri::command]
 async fn modus_skills_create(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), SKILLS_CAPABILITY_CREATE, input).await
+}
+
+#[tauri::command]
+async fn modus_subagents_list(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), SUBAGENTS_CAPABILITY_LIST, input).await
+}
+
+#[tauri::command]
+async fn modus_subagents_get(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), SUBAGENTS_CAPABILITY_GET, input).await
+}
+
+#[tauri::command]
+async fn modus_subagents_create(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), SUBAGENTS_CAPABILITY_CREATE, input).await
+}
+
+#[tauri::command]
+async fn modus_subagents_update(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), SUBAGENTS_CAPABILITY_UPDATE, input).await
+}
+
+#[tauri::command]
+async fn modus_subagents_delete(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), SUBAGENTS_CAPABILITY_DELETE, input).await
 }
 
 #[tauri::command]
@@ -543,6 +574,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(RulesPlugin)).await?;
         plugin_host.load_plugin(Arc::new(SkillsPlugin::new(app.handle().clone()))).await?;
         plugin_host.load_plugin(Arc::new(GitPlugin)).await?;
+        plugin_host.load_plugin(Arc::new(SubagentsPlugin)).await?;
         plugin_host
           .load_plugin(Arc::new(ShellInfoPlugin::new(app.handle().clone())))
           .await?;
@@ -560,6 +592,7 @@ pub fn run() {
         plugin_host.enable_plugin(RULES_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SKILLS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(GIT_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(SUBAGENTS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SHELL_INFO_PLUGIN_ID).await
       })
       .map_err(|error| std::io::Error::other(error.to_string()))?;
@@ -658,6 +691,11 @@ pub fn run() {
       modus_skills_list,
       modus_skills_get,
       modus_skills_create,
+      modus_subagents_list,
+      modus_subagents_get,
+      modus_subagents_create,
+      modus_subagents_update,
+      modus_subagents_delete,
       modus_git_is_repository,
       modus_git_log,
       modus_preview_read,
