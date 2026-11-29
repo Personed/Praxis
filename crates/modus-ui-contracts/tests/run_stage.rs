@@ -25,10 +25,16 @@ struct Input {
 fn run_stage_matches_shared_typescript_fixture() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../apps/desktop/ui-contracts/agent/run-stage.cases.json");
-    let fixture: Fixture = serde_json::from_str(&std::fs::read_to_string(path).expect("read fixture"))
-        .expect("parse fixture");
+    let fixture: Fixture =
+        serde_json::from_str(&std::fs::read_to_string(path).expect("read fixture"))
+            .expect("parse fixture");
     assert_eq!(fixture.version, 1);
     for case in fixture.cases {
-        assert_eq!(current_run_stage(&case.input.events), case.expected, "{}", case.name);
+        assert_eq!(
+            current_run_stage(&case.input.events),
+            case.expected,
+            "{}",
+            case.name
+        );
     }
 }

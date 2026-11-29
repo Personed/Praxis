@@ -1072,22 +1072,31 @@ fn string_arg<'a>(args: &'a serde_json::Value, keys: &[&str]) -> Option<&'a str>
 }
 
 fn base_name(path: &str) -> &str {
-    path.split(['\\', '/']).filter(|part| !part.is_empty()).last().unwrap_or(path)
+    path.split(['\\', '/'])
+        .filter(|part| !part.is_empty())
+        .last()
+        .unwrap_or(path)
 }
 
 /// Live stage for one tool call, mirroring `toolStage` in the renderer.
 pub fn tool_stage(tool_name: &str, args: &serde_json::Value) -> serde_json::Value {
     match tool_name {
         "bash" => match string_arg(args, &["command", "cmd"]) {
-            Some(command) => serde_json::json!({"kind":"runningCommand","command":clip_stage_detail(command)}),
+            Some(command) => {
+                serde_json::json!({"kind":"runningCommand","command":clip_stage_detail(command)})
+            }
             None => serde_json::json!({"kind":"runningTool","tool":"bash"}),
         },
         "edit" | "write" => match string_arg(args, &["path", "file_path", "filePath"]) {
-            Some(path) => serde_json::json!({"kind":"editing","file":clip_stage_detail(base_name(path))}),
+            Some(path) => {
+                serde_json::json!({"kind":"editing","file":clip_stage_detail(base_name(path))})
+            }
             None => serde_json::json!({"kind":"runningTool","tool":tool_name}),
         },
         "read" => match string_arg(args, &["path", "file_path", "filePath"]) {
-            Some(path) => serde_json::json!({"kind":"reading","file":clip_stage_detail(base_name(path))}),
+            Some(path) => {
+                serde_json::json!({"kind":"reading","file":clip_stage_detail(base_name(path))})
+            }
             None => serde_json::json!({"kind":"runningTool","tool":tool_name}),
         },
         "grep" | "find" | "ls" => serde_json::json!({"kind":"searching"}),
@@ -1106,10 +1115,20 @@ pub fn current_run_stage(events: &[serde_json::Value]) -> serde_json::Value {
     let mut ended = std::collections::HashSet::new();
     let mut after_tool = false;
     for wrapper in events.iter().rev() {
-        let Some(event) = wrapper.get("event") else { continue };
-        let Some(event_type) = event.get("type").and_then(serde_json::Value::as_str) else { continue };
+        let Some(event) = wrapper.get("event") else {
+            continue;
+        };
+        let Some(event_type) = event.get("type").and_then(serde_json::Value::as_str) else {
+            continue;
+        };
         match event_type {
-            "run.started" => return if after_tool { stage_kind("thinking") } else { stage_kind("working") },
+            "run.started" => {
+                return if after_tool {
+                    stage_kind("thinking")
+                } else {
+                    stage_kind("working")
+                };
+            }
             "tool.ended" => {
                 if let Some(id) = event.get("toolCallId").and_then(serde_json::Value::as_str) {
                     ended.insert(id.to_string());
@@ -1117,7 +1136,10 @@ pub fn current_run_stage(events: &[serde_json::Value]) -> serde_json::Value {
                 after_tool = true;
             }
             "tool.started" | "tool.delta" => {
-                let id = event.get("toolCallId").and_then(serde_json::Value::as_str).unwrap_or("");
+                let id = event
+                    .get("toolCallId")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("");
                 if !ended.contains(id) {
                     if let Some(mcp) = event.get("mcp") {
                         return serde_json::json!({
@@ -1127,21 +1149,44 @@ pub fn current_run_stage(events: &[serde_json::Value]) -> serde_json::Value {
                         });
                     }
                     return tool_stage(
-                        event.get("toolName").and_then(serde_json::Value::as_str).unwrap_or(""),
+                        event
+                            .get("toolName")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or(""),
                         event.get("args").unwrap_or(&serde_json::Value::Null),
                     );
                 }
             }
-            "subagent.started" => return if after_tool { stage_kind("thinking") } else { stage_kind("spawningSubagent") },
+            "subagent.started" => {
+                return if after_tool {
+                    stage_kind("thinking")
+                } else {
+                    stage_kind("spawningSubagent")
+                };
+            }
             "thinking.delta" | "thinking.completed" => return stage_kind("thinking"),
-            "message.delta" => return if after_tool { stage_kind("thinking") } else { stage_kind("writing") },
+            "message.delta" => {
+                return if after_tool {
+                    stage_kind("thinking")
+                } else {
+                    stage_kind("writing")
+                };
+            }
             "message.started" => {
                 if event.get("role").and_then(serde_json::Value::as_str) == Some("user") {
-                    return if after_tool { stage_kind("thinking") } else { stage_kind("working") };
+                    return if after_tool {
+                        stage_kind("thinking")
+                    } else {
+                        stage_kind("working")
+                    };
                 }
             }
             _ => {}
         }
     }
-    if after_tool { stage_kind("thinking") } else { stage_kind("working") }
+    if after_tool {
+        stage_kind("thinking")
+    } else {
+        stage_kind("working")
+    }
 }
