@@ -4279,3 +4279,25 @@ pub fn looks_like_file_ref(text: &str) -> bool {
     }
     core.contains('.') || core.contains('/') || core.contains('\\')
 }
+
+pub fn class_names(values: &[serde_json::Value]) -> String {
+    values
+        .iter()
+        .filter_map(serde_json::Value::as_str)
+        .filter(|value| !value.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+pub fn width_tier(width: f64, md: f64, lg: f64) -> &'static str {
+    if !(width > 0.0) {
+        return "lg";
+    }
+    if width < md {
+        return "sm";
+    }
+    if width < lg {
+        return "md";
+    }
+    "lg"
+}
