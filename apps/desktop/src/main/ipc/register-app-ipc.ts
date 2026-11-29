@@ -130,7 +130,6 @@ import {
   type GitDiffTarget,
   getChangeStatsSince,
   getStatusSummary,
-  getWorkingChangeStats,
   initRepository,
   isGitRepository,
   readDiff,
@@ -240,7 +239,6 @@ import {
   diffPathSchema,
   diffReadSchema,
   diffReviewSchema,
-  diffStatsSinceSchema,
   docsAddSchema,
   docsSearchSchema,
   mcpApproveSchema,
@@ -992,18 +990,6 @@ export function registerAppIpc({
   ipcMain.handle(IPC_CHANNELS.diffStatus, async (event, cwd: string) => {
     assertTrustedSender(event);
     return await getStatusSummary(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.diffStatus));
-  });
-
-  // Working-tree change summary (file list + ± line counts) for the composer changes strip.
-  ipcMain.handle(IPC_CHANNELS.diffStats, async (event, cwd: string) => {
-    assertTrustedSender(event);
-    return await getWorkingChangeStats(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.diffStats));
-  });
-
-  ipcMain.handle(IPC_CHANNELS.diffStatsSince, async (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(diffStatsSinceSchema, input, IPC_CHANNELS.diffStatsSince);
-    return await getChangeStatsSince(parsed.cwd, parsed.base);
   });
 
   // Session-scoped change summary for the composer strip: changes made since

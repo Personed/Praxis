@@ -510,11 +510,6 @@ export const diffReviewSchema = z.object({
   target: diffTargetSchema,
 });
 
-export const diffStatsSinceSchema = z.object({
-  cwd: nonEmptyString,
-  base: nonEmptyString,
-});
-
 export const diffFilePatchSchema = z.object({
   cwd: nonEmptyString,
   path: nonEmptyString,
