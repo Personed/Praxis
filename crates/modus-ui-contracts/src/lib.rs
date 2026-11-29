@@ -6486,3 +6486,86 @@ pub fn effective_build_status(
         status
     }
 }
+
+fn required_check_label(kind: &str) -> Option<&'static str> {
+    Some(match kind {
+        "tests" => "Tests",
+        "typecheck" => "Typecheck",
+        "lint" => "Lint",
+        "build" => "Build",
+        _ => return None,
+    })
+}
+
+fn evidence_string<'a>(item: &'a serde_json::Value, key: &str) -> Option<&'a str> {
+    item.get(key).and_then(serde_json::Value::as_str)
+}
+
+pub fn criterion_evidence_status(
+    status: &str,
+    evidence: &[serde_json::Value],
+    required_check_kinds: &[String],
+    current_workspace_revision: Option<&str>,
+) -> &'static str {
+    if status != "passed" {
+        return match status {
+            "failed" => "failed",
+            "skipped" => "skipped",
+            "blocked" => "blocked",
+            _ => "pending",
+        };
+    }
+    let latest_run_id = evidence
+        .last()
+        .and_then(|item| evidence_string(item, "runId"));
+    let Some(latest_run_id) = latest_run_id else {
+        return "unverified";
+    };
+    if evidence
+        .iter()
+        .any(|item| evidence_string(item, "runId") != Some(latest_run_id))
+    {
+        return "unverified";
+    }
+    if evidence
+        .iter()
+        .any(|item| evidence_string(item, "status") != Some("passed"))
+    {
+        if evidence
+            .iter()
+            .any(|item| evidence_string(item, "status") == Some("failed"))
+        {
+            return "failed";
+        }
+        if evidence
+            .iter()
+            .any(|item| evidence_string(item, "status") == Some("skipped"))
+        {
+            return "skipped";
+        }
+        return "unverified";
+    }
+    if !required_check_kinds.is_empty()
+        && (current_workspace_revision.is_none()
+            || evidence
+                .iter()
+                .any(|item| evidence_string(item, "revision") != current_workspace_revision))
+    {
+        return "unverified";
+    }
+    for kind in required_check_kinds {
+        let Some(label) = required_check_label(kind) else {
+            return "unverified";
+        };
+        let has_evidence = evidence.iter().any(|item| {
+            evidence_string(item, "kind") == Some("check")
+                && evidence_string(item, "label") == Some(label)
+                && evidence_string(item, "runId") == Some(latest_run_id)
+                && evidence_string(item, "status") == Some("passed")
+        });
+        if !has_evidence {
+            return "unverified";
+        }
+    }
+    "passed"
+}

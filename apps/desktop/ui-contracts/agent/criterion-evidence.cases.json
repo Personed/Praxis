@@ -1,0 +1,240 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "pending criterion stays pending",
+      "input": {
+        "status": "pending",
+        "evidence": [],
+        "requiredCheckKinds": [],
+        "currentWorkspaceRevision": null
+      },
+      "expected": "pending"
+    },
+    {
+      "name": "failed criterion stays failed",
+      "input": {
+        "status": "failed",
+        "evidence": [],
+        "requiredCheckKinds": [],
+        "currentWorkspaceRevision": null
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "passed without evidence is unverified",
+      "input": {
+        "status": "passed",
+        "evidence": [],
+        "requiredCheckKinds": [],
+        "currentWorkspaceRevision": null
+      },
+      "expected": "unverified"
+    },
+    {
+      "name": "mixed runs are unverified",
+      "input": {
+        "status": "passed",
+        "evidence": [
+          {
+            "id": "e1",
+            "criterionId": "c1",
+            "kind": "check",
+            "label": "Tests",
+            "status": "passed",
+            "runId": "r1",
+            "revision": "rev1"
+          },
+          {
+            "id": "e2",
+            "criterionId": "c1",
+            "kind": "check",
+            "label": "Tests",
+            "status": "passed",
+            "runId": "r2",
+            "revision": "rev1"
+          }
+        ],
+        "requiredCheckKinds": [],
+        "currentWorkspaceRevision": null
+      },
+      "expected": "unverified"
+    },
+    {
+      "name": "failed evidence contradicts pass",
+      "input": {
+        "status": "passed",
+        "evidence": [
+          {
+            "id": "e1",
+            "criterionId": "c1",
+            "kind": "check",
+            "label": "Tests",
+            "status": "failed",
+            "runId": "r1",
+            "revision": "rev1"
+          }
+        ],
+        "requiredCheckKinds": [],
+        "currentWorkspaceRevision": null
+      },
+      "expected": "failed"
+    },
+    {
+      "name": "skipped evidence contradicts pass",
+      "input": {
+        "status": "passed",
+        "evidence": [
+          {
+            "id": "e1",
+            "criterionId": "c1",
+            "kind": "check",
+            "label": "Tests",
+            "status": "skipped",
+            "runId": "r1",
+            "revision": "rev1"
+          }
+        ],
+        "requiredCheckKinds": [],
+        "currentWorkspaceRevision": null
+      },
+      "expected": "skipped"
+    },
+    {
+      "name": "passed evidence without required checks passes",
+      "input": {
+        "status": "passed",
+        "evidence": [
+          {
+            "id": "e1",
+            "criterionId": "c1",
+            "kind": "check",
+            "label": "Tests",
+            "status": "passed",
+            "runId": "r1",
+            "revision": "rev1"
+          },
+          {
+            "id": "e2",
+            "criterionId": "c1",
+            "kind": "check",
+            "label": "Typecheck",
+            "status": "passed",
+            "runId": "r1",
+            "revision": "rev1"
+          }
+        ],
+        "requiredCheckKinds": [],
+        "currentWorkspaceRevision": null
+      },
+      "expected": "passed"
+    },
+    {
+      "name": "required checks with matching revision pass",
+      "input": {
+        "status": "passed",
+        "evidence": [
+          {
+            "id": "e1",
+            "criterionId": "c1",
+            "kind": "check",
+            "label": "Tests",
+            "status": "passed",
+            "runId": "r1",
+            "revision": "rev1"
+          },
+          {
+            "id": "e2",
+            "criterionId": "c1",
+            "kind": "check",
+            "label": "Typecheck",
+            "status": "passed",
+            "runId": "r1",
+            "revision": "rev1"
+          }
+        ],
+        "requiredCheckKinds": ["tests", "typecheck"],
+        "currentWorkspaceRevision": "rev1"
+      },
+      "expected": "passed"
+    },
+    {
+      "name": "required checks missing revision are unverified",
+      "input": {
+        "status": "passed",
+        "evidence": [
+          {
+            "id": "e1",
+            "criterionId": "c1",
+            "kind": "check",
+            "label": "Tests",
+            "status": "passed",
+            "runId": "r1",
+            "revision": "rev1"
+          },
+          {
+            "id": "e2",
+            "criterionId": "c1",
+            "kind": "check",
+            "label": "Typecheck",
+            "status": "passed",
+            "runId": "r1",
+            "revision": "rev1"
+          }
+        ],
+        "requiredCheckKinds": ["tests"],
+        "currentWorkspaceRevision": null
+      },
+      "expected": "unverified"
+    },
+    {
+      "name": "required checks mismatched revision are unverified",
+      "input": {
+        "status": "passed",
+        "evidence": [
+          {
+            "id": "e1",
+            "criterionId": "c1",
+            "kind": "check",
+            "label": "Tests",
+            "status": "passed",
+            "runId": "r1",
+            "revision": "rev1"
+          },
+          {
+            "id": "e2",
+            "criterionId": "c1",
+            "kind": "check",
+            "label": "Typecheck",
+            "status": "passed",
+            "runId": "r1",
+            "revision": "rev1"
+          }
+        ],
+        "requiredCheckKinds": ["tests"],
+        "currentWorkspaceRevision": "other"
+      },
+      "expected": "unverified"
+    },
+    {
+      "name": "missing required check evidence is unverified",
+      "input": {
+        "status": "passed",
+        "evidence": [
+          {
+            "id": "e1",
+            "criterionId": "c1",
+            "kind": "check",
+            "label": "Tests",
+            "status": "passed",
+            "runId": "r1",
+            "revision": "rev1"
+          }
+        ],
+        "requiredCheckKinds": ["tests", "typecheck"],
+        "currentWorkspaceRevision": "rev1"
+      },
+      "expected": "unverified"
+    }
+  ]
+}
