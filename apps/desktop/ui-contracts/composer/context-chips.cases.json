@@ -1,0 +1,180 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "single line range",
+      "operation": "line-range",
+      "input": {
+        "range": {
+          "fromLine": 9
+        }
+      },
+      "expected": "L9"
+    },
+    {
+      "name": "multi line range",
+      "operation": "line-range",
+      "input": {
+        "range": {
+          "fromLine": 9,
+          "toLine": 17
+        }
+      },
+      "expected": "L9-17"
+    },
+    {
+      "name": "missing range",
+      "operation": "line-range",
+      "input": {
+        "range": null
+      },
+      "expected": null
+    },
+    {
+      "name": "file chip basename and detail",
+      "operation": "chip",
+      "input": {
+        "item": {
+          "type": "file",
+          "path": "apps\\desktop\\src\\main.ts",
+          "range": {
+            "fromLine": 2,
+            "toLine": 4
+          }
+        }
+      },
+      "expected": {
+        "kind": "file",
+        "label": "main.ts",
+        "detail": "L2-4"
+      }
+    },
+    {
+      "name": "folder chip keeps trailing slash",
+      "operation": "chip",
+      "input": {
+        "item": {
+          "type": "folder",
+          "path": "src/features"
+        }
+      },
+      "expected": {
+        "kind": "folder",
+        "label": "features/"
+      }
+    },
+    {
+      "name": "terminal chip clips id",
+      "operation": "chip",
+      "input": {
+        "item": {
+          "type": "terminal",
+          "terminalId": "abcdef123456"
+        }
+      },
+      "expected": {
+        "kind": "terminal",
+        "label": "terminal:abcdef"
+      }
+    },
+    {
+      "name": "search chip",
+      "operation": "chip",
+      "input": {
+        "item": {
+          "type": "search",
+          "query": "rust migration"
+        }
+      },
+      "expected": {
+        "kind": "search",
+        "label": "search:rust migration"
+      }
+    },
+    {
+      "name": "design element chip truncates text",
+      "operation": "chip",
+      "input": {
+        "item": {
+          "type": "design-element",
+          "element": {
+            "label": "Button",
+            "text": "abcdefghijklmnopqrstuvwxyz",
+            "source": {
+              "file": "App.tsx",
+              "line": 42
+            },
+            "color": "#fff"
+          }
+        }
+      },
+      "expected": {
+        "kind": "design-element",
+        "label": "Button \"abcdefghijklmnopqrstuvw…\"",
+        "detail": "App.tsx:42",
+        "color": "#fff"
+      }
+    },
+    {
+      "name": "annotation chip rounds dimensions",
+      "operation": "chip",
+      "input": {
+        "item": {
+          "type": "design-annotation",
+          "annotation": {
+            "label": "Note",
+            "rect": {
+              "width": 10.4,
+              "height": 20.5
+            },
+            "color": "red"
+          }
+        }
+      },
+      "expected": {
+        "kind": "design-annotation",
+        "label": "Note",
+        "detail": "10×21",
+        "color": "red"
+      }
+    },
+    {
+      "name": "unknown kind is dropped",
+      "operation": "chip",
+      "input": {
+        "item": {
+          "type": "document-region",
+          "label": "x"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "build drops unknown kinds",
+      "operation": "build",
+      "input": {
+        "items": [
+          {
+            "type": "browser"
+          },
+          {
+            "type": "unknown"
+          },
+          {
+            "type": "rules"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "kind": "browser",
+          "label": "browser"
+        },
+        {
+          "kind": "rules",
+          "label": "project rules"
+        }
+      ]
+    }
+  ]
+}
