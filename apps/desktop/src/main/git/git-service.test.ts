@@ -833,11 +833,15 @@ describe("git-service", () => {
 
     const branches = await listBranches(repo);
     const childBranch = branches.local.find((branch) => branch.name === worktree.branch);
-    expect(childBranch?.worktreePath?.replace(/\\/g, "/")).toBe(realpathSync(worktree.path).replace(/\\/g, "/"));
+    expect(childBranch?.worktreePath?.replace(/\\/g, "/")).toBe(
+      realpathSync(worktree.path).replace(/\\/g, "/"),
+    );
 
     const result = await checkoutBranch(repo, worktree.branch);
     expect(result.kind).toBe("worktree");
-    expect(result.worktreePath?.replace(/\\/g, "/")).toBe(realpathSync(worktree.path).replace(/\\/g, "/"));
+    expect(result.worktreePath?.replace(/\\/g, "/")).toBe(
+      realpathSync(worktree.path).replace(/\\/g, "/"),
+    );
     expect((await git(["symbolic-ref", "--short", "HEAD"])).trim()).toBe(current);
   });
 
