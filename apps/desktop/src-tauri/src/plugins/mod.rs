@@ -2,3 +2,4 @@ pub mod appearance;
 pub mod ui_language;
 pub mod updater;
 pub mod shell_info;
+pub mod window_controls;

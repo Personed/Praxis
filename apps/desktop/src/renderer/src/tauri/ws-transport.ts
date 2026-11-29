@@ -72,11 +72,14 @@ export function createWsTransport(): ModusTransport | null {
     argv: [],
   };
 
-  // Channels the Tauri shell owns (updater engine, UI restore snapshots, and
-  // shell services). Everything else goes to the sidecar over the WebSocket.
+  // Channels the Tauri shell owns (updater engine, UI restore snapshots, window
+  // controls, and shell services). Everything else goes to the sidecar over the WebSocket.
   const tauriCommands: Record<string, string> = {
     "app:version": "modus_app_version",
     "app:security-state": "modus_security_state",
+    "window:minimize": "modus_window_minimize",
+    "window:toggle-maximize": "modus_window_toggle_maximize",
+    "window:state": "modus_window_state",
     "update:get-state": "modus_update_get_state",
     "update:install": "modus_update_install",
     "update:retry": "modus_update_check",
@@ -90,7 +93,12 @@ export function createWsTransport(): ModusTransport | null {
     "appearance:get": "modus_appearance_get",
     "appearance:set": "modus_appearance_set",
   };
-  const tauriEvents = new Set(["update:state-event", "ui-language:event", "appearance:event"]);
+  const tauriEvents = new Set([
+    "update:state-event",
+    "ui-language:event",
+    "appearance:event",
+    "window:state-event",
+  ]);
   const tauriEventsHooked = new Set<string>();
 
   async function tauriInvoke<T>(command: string, args: unknown[]): Promise<T> {

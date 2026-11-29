@@ -13,6 +13,12 @@ use plugins::ui_language::{
 use plugins::shell_info::{
   CAPABILITY_APP_VERSION, CAPABILITY_SECURITY_STATE, SHELL_INFO_PLUGIN_ID, ShellInfoPlugin,
 };
+use plugins::window_controls::{
+  CAPABILITY_GET_STATE as WINDOW_CAPABILITY_GET_STATE,
+  CAPABILITY_MINIMIZE as WINDOW_CAPABILITY_MINIMIZE,
+  CAPABILITY_TOGGLE_MAXIMIZE as WINDOW_CAPABILITY_TOGGLE_MAXIMIZE, WINDOW_CONTROLS_PLUGIN_ID,
+  WindowControlsPlugin,
+};
 use plugins::updater::{
   CAPABILITY_CHECK, CAPABILITY_DISMISS, CAPABILITY_GET_STATE, CAPABILITY_INSTALL,
   CAPABILITY_OPEN_RELEASE, CAPABILITY_RESTART, CAPABILITY_SAVE_UI_STATE,
@@ -113,6 +119,32 @@ async fn modus_security_state(
   host: tauri::State<'_, PluginHost>,
 ) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), CAPABILITY_SECURITY_STATE, serde_json::Value::Null).await
+}
+
+#[tauri::command]
+async fn modus_window_minimize(
+  host: tauri::State<'_, PluginHost>,
+) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), WINDOW_CAPABILITY_MINIMIZE, serde_json::Value::Null).await
+}
+
+#[tauri::command]
+async fn modus_window_toggle_maximize(
+  host: tauri::State<'_, PluginHost>,
+) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(
+    host.inner(),
+    WINDOW_CAPABILITY_TOGGLE_MAXIMIZE,
+    serde_json::Value::Null,
+  )
+  .await
+}
+
+#[tauri::command]
+async fn modus_window_state(
+  host: tauri::State<'_, PluginHost>,
+) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), WINDOW_CAPABILITY_GET_STATE, serde_json::Value::Null).await
 }
 
 #[tauri::command]
@@ -335,16 +367,20 @@ pub fn run() {
       let ui_language_runtime = ui_language_plugin.runtime();
       let appearance_plugin = Arc::new(AppearancePlugin::new(app.handle().clone()));
       let appearance_runtime = appearance_plugin.runtime();
+      let window_controls_plugin = Arc::new(WindowControlsPlugin::new(app.handle().clone()));
+      let window_controls_runtime = window_controls_plugin.runtime();
       tauri::async_runtime::block_on(async {
         plugin_host.load_plugin(updater_plugin).await?;
         plugin_host.load_plugin(Arc::new(ui_language_plugin)).await?;
         plugin_host.load_plugin(appearance_plugin).await?;
+        plugin_host.load_plugin(window_controls_plugin).await?;
         plugin_host
           .load_plugin(Arc::new(ShellInfoPlugin::new(app.handle().clone())))
           .await?;
         plugin_host.enable_plugin(UPDATE_PLUGIN_ID).await?;
         plugin_host.enable_plugin(UI_LANGUAGE_PLUGIN_ID).await?;
         plugin_host.enable_plugin(APPEARANCE_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(WINDOW_CONTROLS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SHELL_INFO_PLUGIN_ID).await
       })
       .map_err(|error| std::io::Error::other(error.to_string()))?;
@@ -403,9 +439,14 @@ pub fn run() {
         })
         .build()?;
       appearance_runtime.attach_window(window.clone());
+      window_controls_runtime.attach_window(window.clone());
       let language_focus = ui_language_runtime.clone();
       let appearance_focus = appearance_runtime.clone();
+      let window_controls_events = window_controls_runtime.clone();
       window.on_window_event(move |event| match event {
+        tauri::WindowEvent::Resized(_) => {
+          window_controls_events.sync_state_after_native_change();
+        }
         tauri::WindowEvent::Focused(true) => {
           let _ = language_focus.refresh();
           let _ = appearance_focus.refresh();
@@ -432,6 +473,9 @@ pub fn run() {
       modus_update_take_restored_ui_state,
       modus_app_version,
       modus_security_state,
+      modus_window_minimize,
+      modus_window_toggle_maximize,
+      modus_window_state,
       modus_ui_language_get,
       modus_ui_language_set,
       modus_appearance_get,
