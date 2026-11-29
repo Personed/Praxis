@@ -1836,3 +1836,160 @@ pub fn split_timeline_presentation(blocks: &[serde_json::Value]) -> serde_json::
         "activityBlocks": activity_blocks,
     })
 }
+const AGENT_AVATAR_FACES_RS: [&str; 8] = [
+    "happy", "curious", "sleepy", "wink", "focused", "cheeky", "calm", "bright",
+];
+const AGENT_AVATAR_COLORS_RS: [&str; 22] = [
+    "red", "orange", "amber", "lime", "green", "teal", "sky", "blue", "violet", "pink", "rose",
+    "fuchsia", "indigo", "cyan", "emerald", "yellow", "stone", "slate", "coral", "mint", "grape",
+    "navy",
+];
+const AGENT_AVATAR_SHAPES_RS: [&str; 10] = [
+    "circle",
+    "squircle",
+    "roundedSquare",
+    "hexagon",
+    "capsule",
+    "blob",
+    "diamond",
+    "shield",
+    "triangle",
+    "pentagon",
+];
+
+/// Deterministic face, color and shape from an id using the renderer's UTF-16 FNV-1a.
+pub fn agent_avatar_for_id(id: &str) -> serde_json::Value {
+    let mut hash = 0x811c9dc5u32;
+    for unit in id.encode_utf16() {
+        hash ^= u32::from(unit);
+        hash = hash.wrapping_mul(0x01000193);
+    }
+    let face_index = (hash as usize) % AGENT_AVATAR_FACES_RS.len();
+    let color_index =
+        ((hash as usize) / AGENT_AVATAR_FACES_RS.len()) % AGENT_AVATAR_COLORS_RS.len();
+    let shape_index = ((hash as usize)
+        / (AGENT_AVATAR_FACES_RS.len() * AGENT_AVATAR_COLORS_RS.len()))
+        % AGENT_AVATAR_SHAPES_RS.len();
+    serde_json::json!({
+        "avatarFace": AGENT_AVATAR_FACES_RS[face_index],
+        "avatarColor": AGENT_AVATAR_COLORS_RS[color_index],
+        "avatarShape": AGENT_AVATAR_SHAPES_RS[shape_index],
+    })
+}
+
+fn avatar_fill(color: &str) -> &'static str {
+    match color {
+        "red" => "#f87171",
+        "orange" => "#fb923c",
+        "amber" => "#fbbf24",
+        "lime" => "#a3e635",
+        "green" => "#4ade80",
+        "teal" => "#2dd4bf",
+        "sky" => "#38bdf8",
+        "blue" => "#60a5fa",
+        "violet" => "#a78bfa",
+        "pink" => "#f472b6",
+        "rose" => "#fb7185",
+        "fuchsia" => "#e879f9",
+        "indigo" => "#818cf8",
+        "cyan" => "#22d3ee",
+        "emerald" => "#34d399",
+        "yellow" => "#facc15",
+        "stone" => "#a8a29e",
+        "slate" => "#475569",
+        "coral" => "#ff7f6a",
+        "mint" => "#6ee7b7",
+        "grape" => "#7c3aed",
+        "navy" => "#1e3a5f",
+        _ => "#60a5fa",
+    }
+}
+
+fn avatar_package_shape(shape: &str) -> &'static str {
+    match shape {
+        "circle" => "pebble",
+        "squircle" => "squircle",
+        "roundedSquare" => "pebble",
+        "hexagon" => "hex",
+        "triangle" => "wedge",
+        "pentagon" => "cloud",
+        "capsule" => "tablet",
+        "blob" => "blob",
+        "diamond" => "teardrop",
+        "shield" => "wedge",
+        _ => "pebble",
+    }
+}
+
+/// Avatar presentation props after archived/animation state projection.
+pub fn agent_avatar_presentation(
+    color: &str,
+    shape: &str,
+    state: &str,
+    animated: bool,
+) -> serde_json::Value {
+    let archived = state == "archived";
+    serde_json::json!({
+        "fill": if archived { "#71717a" } else { avatar_fill(color) },
+        "shape": avatar_package_shape(shape),
+        "state": if archived { "idle" } else { state },
+        "paused": archived || !animated,
+    })
+}
+
+/// The avatar state of a member: archived wins, then room activity; queued displays idle.
+pub fn agent_avatar_state(activity: Option<&str>, archived: bool) -> &'static str {
+    if archived {
+        return "archived";
+    }
+    if activity == Some("queued") {
+        return "idle";
+    }
+    match activity {
+        Some("waiting") => "waiting",
+        Some("working") => "working",
+        _ => "idle",
+    }
+}
+
+fn json_nonnull_string<'a>(value: Option<&'a serde_json::Value>) -> Option<&'a str> {
+    value
+        .filter(|entry| !entry.is_null())
+        .and_then(serde_json::Value::as_str)
+}
+
+/// A member's avatar: stored face/color/shape or the id-derived default, plus its draw seed.
+pub fn member_avatar(member: &serde_json::Value) -> serde_json::Value {
+    let agent_id = member
+        .get("agentId")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    let fallback = agent_avatar_for_id(agent_id);
+    let seed = json_nonnull_string(member.get("avatarSeed"))
+        .filter(|value| !value.is_empty())
+        .unwrap_or(agent_id);
+    let face = json_nonnull_string(member.get("avatarFace")).unwrap_or(
+        fallback
+            .get("avatarFace")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("happy"),
+    );
+    let color = json_nonnull_string(member.get("avatarColor")).unwrap_or(
+        fallback
+            .get("avatarColor")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("blue"),
+    );
+    let shape = json_nonnull_string(member.get("avatarShape")).unwrap_or(
+        fallback
+            .get("avatarShape")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("circle"),
+    );
+    serde_json::json!({
+        "face": face,
+        "color": color,
+        "shape": shape,
+        "seed": seed,
+    })
+}
