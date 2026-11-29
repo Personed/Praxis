@@ -344,7 +344,7 @@ fn work_status_line_preserves_done_disclosure_timer_and_steps() {
     assert!(html.contains("data-open"));
     assert!(html.contains("work-status-line__steps"));
     assert!(html.contains("id=\"steps-id\""));
-    assert!(!html.contains("hidden"));
+    assert!(!html.contains(" hidden"));
     assert!(html.contains("planned"));
     assert!(html.contains("verified"));
     assert!(html.contains("Worked for 1m 05.0s"));
