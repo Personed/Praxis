@@ -1,0 +1,337 @@
+{
+  "builtin_tool_names": ["read", "bash", "edit", "write", "grep", "find", "ls"],
+  "builtin_tool_catalog": [
+    {
+      "name": "read",
+      "kind": "builtin",
+      "profiles": ["chat", "review", "plan"],
+      "permission": {
+        "danger": "safe"
+      },
+      "capabilities": ["read"],
+      "ui": {
+        "verb": "Read",
+        "activeVerb": "Reading",
+        "primaryArgKey": "path",
+        "summary": {
+          "verb": "read",
+          "noun": {
+            "one": "file",
+            "other": "files"
+          },
+          "countBy": "target"
+        }
+      }
+    },
+    {
+      "name": "bash",
+      "kind": "builtin",
+      "profiles": ["chat"],
+      "permission": {
+        "danger": "dynamic"
+      },
+      "capabilities": ["shell", "process"],
+      "ui": {
+        "verb": "Ran",
+        "activeVerb": "Running",
+        "primaryArgKey": "command",
+        "render": "terminal",
+        "terminalFramed": false,
+        "summary": {
+          "verb": "ran",
+          "noun": {
+            "one": "command",
+            "other": "commands"
+          },
+          "countBy": "call"
+        }
+      }
+    },
+    {
+      "name": "edit",
+      "kind": "builtin",
+      "profiles": ["chat"],
+      "permission": {
+        "danger": "dangerous",
+        "action": "file.write"
+      },
+      "capabilities": ["write"],
+      "ui": {
+        "verb": "Edited",
+        "activeVerb": "Editing",
+        "primaryArgKey": "path",
+        "render": "diff",
+        "diffSource": "edits",
+        "summary": {
+          "verb": "edited",
+          "noun": {
+            "one": "file",
+            "other": "files"
+          },
+          "countBy": "target"
+        }
+      }
+    },
+    {
+      "name": "write",
+      "kind": "builtin",
+      "profiles": ["chat"],
+      "permission": {
+        "danger": "dangerous",
+        "action": "file.write"
+      },
+      "capabilities": ["write"],
+      "ui": {
+        "verb": "Created",
+        "activeVerb": "Creating",
+        "primaryArgKey": "path",
+        "render": "diff",
+        "diffSource": "newFile",
+        "summary": {
+          "verb": "created",
+          "noun": {
+            "one": "file",
+            "other": "files"
+          },
+          "countBy": "target"
+        }
+      }
+    },
+    {
+      "name": "grep",
+      "kind": "builtin",
+      "profiles": ["chat", "review", "plan"],
+      "permission": {
+        "danger": "safe"
+      },
+      "capabilities": ["read"],
+      "ui": {
+        "verb": "Grepped",
+        "activeVerb": "Searching",
+        "primaryArgKey": "pattern"
+      }
+    },
+    {
+      "name": "find",
+      "kind": "builtin",
+      "profiles": ["chat", "review", "plan"],
+      "permission": {
+        "danger": "safe"
+      },
+      "capabilities": ["read"],
+      "ui": {
+        "verb": "Searched",
+        "activeVerb": "Searching",
+        "primaryArgKey": "pattern"
+      }
+    },
+    {
+      "name": "ls",
+      "kind": "builtin",
+      "profiles": ["chat", "review", "plan"],
+      "permission": {
+        "danger": "safe"
+      },
+      "capabilities": ["read"],
+      "ui": {
+        "verb": "Listed",
+        "activeVerb": "Listing",
+        "primaryArgKey": "path"
+      }
+    }
+  ],
+  "terminal_tool_names": [
+    "terminal_run",
+    "terminal_read",
+    "terminal_list",
+    "terminal_write",
+    "terminal_kill"
+  ],
+  "terminal_tool_ui": {
+    "terminal_run": {
+      "verb": "Terminal",
+      "activeVerb": "Running",
+      "primaryArgKey": "command",
+      "render": "terminal",
+      "terminalFramed": true,
+      "summary": {
+        "verb": "ran",
+        "noun": {
+          "one": "command",
+          "other": "commands"
+        },
+        "countBy": "call"
+      }
+    },
+    "terminal_read": {
+      "verb": "Read terminal",
+      "activeVerb": "Reading terminal",
+      "primaryArgKey": "terminal_id",
+      "render": "terminal",
+      "terminalFramed": true
+    },
+    "terminal_list": {
+      "verb": "Listed terminals"
+    },
+    "terminal_write": {
+      "verb": "Sent input",
+      "primaryArgKey": "input"
+    },
+    "terminal_kill": {
+      "verb": "Killed terminal",
+      "primaryArgKey": "terminal_id"
+    }
+  },
+  "app_tool_names": ["launch_app"],
+  "app_tool_ui": {
+    "launch_app": {
+      "verb": "Launched app",
+      "primaryArgKey": "path"
+    }
+  },
+  "fast_codebase_tool_name": "fast_codebase",
+  "fast_codebase_tool_ui": {
+    "verb": "Fast Codebase",
+    "primaryArgKey": "query",
+    "render": "live"
+  },
+  "visual_tool_name": "visual_write",
+  "visual_tool_ui": {
+    "verb": "Visual",
+    "primaryArgKey": "title",
+    "render": "visual"
+  },
+  "todo_tool_name": "todo_write",
+  "todo_tool_ui": {
+    "verb": "Updated to-dos",
+    "render": "todo"
+  },
+  "plan_tool_name": "plan_write",
+  "plan_tool_ui": {
+    "verb": "Plan",
+    "primaryArgKey": "title",
+    "render": "plan",
+    "groupInTimeline": false
+  },
+  "ask_user_tool_name": "ask_user",
+  "ask_user_tool_ui": {
+    "verb": "Asking",
+    "render": "question",
+    "groupInTimeline": false
+  },
+  "automation_proposal_tool_name": "propose_automation",
+  "automation_proposal_tool_ui": {
+    "verb": "Proposed automation",
+    "activeVerb": "Preparing automation",
+    "primaryArgKey": "name",
+    "groupInTimeline": false
+  },
+  "subagent_tool_names": ["task"],
+  "subagent_tool_ui": {
+    "task": {
+      "verb": "Started subagent",
+      "primaryArgKey": "description",
+      "render": "subagent"
+    }
+  },
+  "wait_tool_name": "wait",
+  "tools_expand_tool_name": "tools_expand",
+  "tools_expand_tool_ui": {
+    "verb": "Expanded tools",
+    "primaryArgKey": "reason"
+  },
+  "goal_tool_names": ["get_goal", "create_goal", "complete_goal"],
+  "goal_tool_ui": {
+    "get_goal": {
+      "verb": "Checked goal",
+      "activeVerb": "Checking goal"
+    },
+    "create_goal": {
+      "verb": "Set goal",
+      "activeVerb": "Setting goal",
+      "primaryArgKey": "objective"
+    },
+    "complete_goal": {
+      "verb": "Completed goal",
+      "activeVerb": "Completing goal",
+      "primaryArgKey": "summary"
+    }
+  },
+  "wait_tool_ui": {
+    "verb": "Waited",
+    "primaryArgKey": "timeout_ms"
+  },
+  "web_tool_names": ["web_search", "web_fetch"],
+  "web_tool_ui": {
+    "web_search": {
+      "iconName": "globe",
+      "verb": "Searched the web",
+      "primaryArgKey": "query",
+      "summary": {
+        "verb": "ran",
+        "noun": {
+          "one": "web search",
+          "other": "web searches"
+        },
+        "countBy": "call"
+      }
+    },
+    "web_fetch": {
+      "iconName": "favicon",
+      "verb": "Fetched",
+      "primaryArgKey": "url",
+      "summary": {
+        "verb": "fetched",
+        "noun": {
+          "one": "page",
+          "other": "pages"
+        },
+        "countBy": "target"
+      }
+    }
+  },
+  "browser_tool_names": [
+    "browser_tabs",
+    "browser_cdp",
+    "browser_events",
+    "browser_snapshot",
+    "browser_screenshot"
+  ],
+  "browser_tool_ui": {
+    "browser_tabs": {
+      "verb": "Browser tabs",
+      "primaryArgKey": "action"
+    },
+    "browser_cdp": {
+      "verb": "Sent CDP",
+      "primaryArgKey": "method"
+    },
+    "browser_events": {
+      "verb": "Read browser events"
+    },
+    "browser_snapshot": {
+      "verb": "Captured snapshot"
+    },
+    "browser_screenshot": {
+      "verb": "Captured page"
+    }
+  },
+  "group_member_tool_names": [
+    "group_read_messages",
+    "group_list_tasks",
+    "group_create_task",
+    "group_claim_task",
+    "group_release_task",
+    "group_request_review",
+    "group_review_task",
+    "group_start_worktree",
+    "group_record_decision",
+    "group_assign_task",
+    "group_propose_agreement",
+    "group_agree",
+    "group_block",
+    "group_handoff",
+    "group_report_progress",
+    "group_get_work_state"
+  ]
+}

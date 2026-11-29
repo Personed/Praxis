@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 mod agent_roles;
 mod group_room_texts;
 mod text_catalogs;
+mod tool_catalog;
 
 pub use agent_roles::{
     agent_generation_defaults, agent_roles, agent_templates, allocate_unique_group_avatar_shapes,
@@ -22,6 +23,11 @@ pub use group_room_texts::{
     is_legacy_waiting_for_you_body, localize_group_status_body, match_group_status_body,
 };
 pub use text_catalogs::{settings_plural_text, settings_text, shell_text};
+pub use tool_catalog::{
+    builtin_tool_catalog, builtin_tool_names, builtin_tool_ui_meta, group_member_tool_names,
+    is_goal_tool_name, is_mcp_tool_name, mcp_tool_ui_meta, tool_catalog_data,
+    tool_names_for_profile, tool_render_kind, tool_ui_meta,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]

@@ -187,6 +187,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `shared/group-room-text.ts`, `shared/files-search-text.ts`, and the catalog helpers in `shared/group-room-locale.ts`: complete embedded group-room/files-search copy catalogs, locale selection, placeholder/plural merging, persisted English status-body matching, render-time localization, and legacy waiting-for-you detection. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/group-room-text.cases.json` alongside the TypeScript shared modules; `Intl` canonicalization/date formatting, persisted status writes, and room rendering remain host-bound.
 
+- `shared/tools.ts`: embedded builtin/terminal/app/web/browser/subagent tool UI catalogs, profile membership projection, builtin/MCP/goal/render-kind metadata resolution, MCP server-prefix presentation, and shared group-member tool names. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/tool-catalog.cases.json` alongside the TypeScript shared module; tool execution, permission classification, MCP bridging, and timeline rendering remain host/backend concerns.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
