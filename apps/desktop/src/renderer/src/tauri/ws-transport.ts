@@ -152,6 +152,7 @@ export function createWsTransport(): ModusTransport | null {
     "subagents:delete": "modus_subagents_delete",
     "git:is-repository": "modus_git_is_repository",
     "git:log": "modus_git_log",
+    "git:branches": "modus_git_branches",
     "preview:read": "modus_preview_read",
     "files:list": "modus_files_list",
     "files:read": "modus_files_read",

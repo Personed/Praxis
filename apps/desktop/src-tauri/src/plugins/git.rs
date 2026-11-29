@@ -11,8 +11,9 @@ use std::sync::{Arc, OnceLock};
 pub const GIT_PLUGIN_ID: &str = "@modus/git";
 pub const CAPABILITY_IS_REPOSITORY: &str = "git.is-repository";
 pub const CAPABILITY_LOG: &str = "git.log";
+pub const CAPABILITY_BRANCHES: &str = "git.branches";
 
-const CAPABILITIES: [&str; 2] = [CAPABILITY_IS_REPOSITORY, CAPABILITY_LOG];
+const CAPABILITIES: [&str; 3] = [CAPABILITY_IS_REPOSITORY, CAPABILITY_LOG, CAPABILITY_BRANCHES];
 const LOG_SEP: char = '\u{1f}';
 const MAX_GIT_OUTPUT_BYTES: usize = 20 * 1024 * 1024;
 
@@ -210,10 +211,103 @@ fn commit_log(input: &Value) -> PluginResult<Value> {
   Ok(Value::Array(commits))
 }
 
+fn list_worktree_branches(cwd: &Path) -> std::collections::HashMap<String, String> {
+  let output = run_git_safe(cwd, &["worktree", "list", "--porcelain"]);
+  let mut branches = std::collections::HashMap::new();
+  let mut worktree_path: Option<String> = None;
+  for line in output.split('\n') {
+    let line = line.strip_suffix('\r').unwrap_or(line);
+    if let Some(path) = line.strip_prefix("worktree ") {
+      worktree_path = Some(path.to_string());
+    } else if let Some(branch) = line.strip_prefix("branch refs/heads/") {
+      if let Some(path) = &worktree_path {
+        branches.insert(branch.to_string(), path.clone());
+      }
+    } else if line.is_empty() {
+      worktree_path = None;
+    }
+  }
+  branches
+}
+
+fn branch_entry(name: &str, current: bool, remote: bool, upstream: Option<&str>, worktree_path: Option<&str>) -> Value {
+  let mut object = serde_json::Map::new();
+  object.insert("name".to_string(), Value::String(name.to_string()));
+  object.insert("current".to_string(), Value::Bool(current));
+  object.insert("remote".to_string(), Value::Bool(remote));
+  if let Some(upstream) = upstream.filter(|value| !value.is_empty()) {
+    object.insert("upstream".to_string(), Value::String(upstream.to_string()));
+  }
+  if let Some(path) = worktree_path.filter(|value| !value.is_empty()) {
+    object.insert("worktreePath".to_string(), Value::String(path.to_string()));
+  }
+  Value::Object(object)
+}
+
+fn branches(input: &Value) -> PluginResult<Value> {
+  let cwd = cwd_string(Some(input), "git:branches")?;
+  let root = Path::new(cwd);
+  let worktree_branches = list_worktree_branches(root);
+  let local_raw = run_git_safe(
+    root,
+    &[
+      "for-each-ref",
+      "--format=%(refname:short)%09%(HEAD)%09%(upstream:short)",
+      "refs/heads",
+    ],
+  );
+  let remote_raw = run_git_safe(
+    root,
+    &["for-each-ref", "--format=%(refname:short)", "refs/remotes"],
+  );
+
+  let mut current: Option<String> = None;
+  let mut local = Vec::new();
+  for line in local_raw.split('\n').filter(|line| !line.is_empty()) {
+    let fields = line.split('\t').collect::<Vec<_>>();
+    let name = split_field(&fields, 0);
+    if name.is_empty() {
+      continue;
+    }
+    let is_current = split_field(&fields, 1) == "*";
+    if is_current {
+      current = Some(name.to_string());
+    }
+    let upstream = split_field(&fields, 2);
+    let worktree_path = worktree_branches.get(name).filter(|_| !is_current).map(String::as_str);
+    local.push((name.to_string(), branch_entry(name, is_current, false, Some(upstream), worktree_path)));
+  }
+  local.sort_by(|a, b| {
+    let a_current = a.1["current"].as_bool().unwrap_or(false);
+    let b_current = b.1["current"].as_bool().unwrap_or(false);
+    if a_current {
+      std::cmp::Ordering::Less
+    } else if b_current {
+      std::cmp::Ordering::Greater
+    } else {
+      a.0.cmp(&b.0)
+    }
+  });
+  let local = local.into_iter().map(|(_, entry)| entry).collect::<Vec<_>>();
+  let remote = remote_raw
+    .split('\n')
+    .filter(|name| !name.is_empty() && !name.ends_with("/HEAD"))
+    .map(|name| branch_entry(name, false, true, None, None))
+    .collect::<Vec<_>>();
+  let mut result = serde_json::Map::new();
+  if let Some(current) = current {
+    result.insert("current".to_string(), Value::String(current));
+  }
+  result.insert("local".to_string(), Value::Array(local));
+  result.insert("remote".to_string(), Value::Array(remote));
+  Ok(Value::Object(result))
+}
+
 #[derive(Clone, Copy)]
 enum GitCapabilityKind {
   IsRepository,
   Log,
+  Branches,
 }
 
 struct GitCapability {
@@ -226,6 +320,7 @@ impl CapabilityImplementation for GitCapability {
       match self.kind {
         GitCapabilityKind::IsRepository => is_repository(&context),
         GitCapabilityKind::Log => commit_log(&context),
+        GitCapabilityKind::Branches => branches(&context),
       }
     })
   }
@@ -240,7 +335,7 @@ impl GitPlugin {
       name: "Modus Git".to_string(),
       version: env!("CARGO_PKG_VERSION").to_string(),
       author: "Modus contributors".to_string(),
-      description: "Read-only repository detection and commit history".to_string(),
+      description: "Read-only repository detection, commit history, and branch summaries".to_string(),
       trust_level: TrustLevel::Core,
       provides: CAPABILITIES
         .iter()
@@ -272,6 +367,7 @@ impl ModusPlugin for GitPlugin {
         let kind = match *capability {
           CAPABILITY_IS_REPOSITORY => GitCapabilityKind::IsRepository,
           CAPABILITY_LOG => GitCapabilityKind::Log,
+          CAPABILITY_BRANCHES => GitCapabilityKind::Branches,
           _ => unreachable!("unmapped git capability"),
         };
         PluginCapabilityProvider {
@@ -346,6 +442,49 @@ mod tests {
   }
 
   #[test]
+  fn lists_local_remote_upstream_and_linked_worktree_branches() {
+    let root = temp_root("branches");
+    let repo = root.join("repo");
+    let remote = root.join("remote.git");
+    std::fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init", "-b", "main"]);
+    git(&repo, &["config", "user.name", "Modus Test"]);
+    git(&repo, &["config", "user.email", "modus@example.com"]);
+    std::fs::write(repo.join("a.txt"), "one").unwrap();
+    git(&repo, &["add", "a.txt"]);
+    git(&repo, &["commit", "-m", "initial"]);
+    git(&root, &["init", "--bare", "remote.git"]);
+    git(&repo, &["remote", "add", "origin", remote.to_string_lossy().as_ref()]);
+    git(&repo, &["push", "-u", "origin", "main"]);
+    git(&repo, &["branch", "zeta"]);
+    git(&repo, &["branch", "alpha"]);
+    git(&repo, &["branch", "linked"]);
+    git(&repo, &["worktree", "add", root.join("linked-worktree").to_string_lossy().as_ref(), "linked"]);
+    git(&repo, &["remote", "set-head", "origin", "main"]);
+
+    let result = branches(&Value::String(repo.to_string_lossy().to_string())).unwrap();
+    assert_eq!(result["current"], "main");
+    let local = result["local"].as_array().unwrap();
+    let names = local.iter().map(|branch| branch["name"].as_str().unwrap()).collect::<Vec<_>>();
+    assert_eq!(names, ["main", "alpha", "linked", "zeta"]);
+    assert_eq!(local[0]["upstream"], "origin/main");
+    assert!(local[0].get("worktreePath").is_none());
+    assert_eq!(
+      local[2]["worktreePath"],
+      std::fs::canonicalize(root.join("linked-worktree")).unwrap().to_string_lossy().to_string()
+    );
+    let remote_names = result["remote"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .map(|branch| branch["name"].as_str().unwrap())
+      .collect::<Vec<_>>();
+    assert!(remote_names.contains(&"origin/main"));
+    assert!(!remote_names.contains(&"origin/HEAD"));
+    let _ = std::fs::remove_dir_all(root);
+  }
+
+  #[test]
   fn validates_git_log_input() {
     assert!(commit_log(&serde_json::json!({"cwd": "/tmp", "limit": 0})).is_err());
     assert!(commit_log(&serde_json::json!({"cwd": "/tmp", "limit": 1.5})).is_err());
@@ -355,6 +494,6 @@ mod tests {
 
   #[test]
   fn manifest() {
-    assert_eq!(GitPlugin::manifest_definition().provides.len(), 2);
+    assert_eq!(GitPlugin::manifest_definition().provides.len(), 3);
   }
 }
