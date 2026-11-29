@@ -18,6 +18,10 @@ use plugins::image_tools::{
 };
 use plugins::files::{CAPABILITY_LIST as FILES_CAPABILITY_LIST, CAPABILITY_READ as FILES_CAPABILITY_READ, CAPABILITY_WRITE as FILES_CAPABILITY_WRITE, FILES_PLUGIN_ID, FilesPlugin};
 use plugins::preview::{CAPABILITY_READ as PREVIEW_CAPABILITY_READ, PREVIEW_PLUGIN_ID, PreviewPlugin};
+use plugins::skills::{
+  CAPABILITY_CREATE as SKILLS_CAPABILITY_CREATE, CAPABILITY_GET as SKILLS_CAPABILITY_GET,
+  CAPABILITY_LIST as SKILLS_CAPABILITY_LIST, SKILLS_PLUGIN_ID, SkillsPlugin,
+};
 use plugins::config_openers::{
   CAPABILITY_MCP_OPEN_CONFIG, CAPABILITY_SKILLS_OPEN_DIR, CAPABILITY_SUBAGENTS_OPEN_DIR,
   CONFIG_OPENERS_PLUGIN_ID, ConfigOpenersPlugin,
@@ -174,6 +178,21 @@ async fn modus_files_read(host: tauri::State<'_, PluginHost>, input: serde_json:
 #[tauri::command]
 async fn modus_files_write(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), FILES_CAPABILITY_WRITE, input).await
+}
+
+#[tauri::command]
+async fn modus_skills_list(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), SKILLS_CAPABILITY_LIST, input).await
+}
+
+#[tauri::command]
+async fn modus_skills_get(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), SKILLS_CAPABILITY_GET, input).await
+}
+
+#[tauri::command]
+async fn modus_skills_create(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), SKILLS_CAPABILITY_CREATE, input).await
 }
 
 #[tauri::command]
@@ -508,6 +527,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(FilesPlugin::new(app.handle().clone()))).await?;
         plugin_host.load_plugin(Arc::new(PreviewPlugin)).await?;
         plugin_host.load_plugin(Arc::new(RulesPlugin)).await?;
+        plugin_host.load_plugin(Arc::new(SkillsPlugin::new(app.handle().clone()))).await?;
         plugin_host
           .load_plugin(Arc::new(ShellInfoPlugin::new(app.handle().clone())))
           .await?;
@@ -523,6 +543,7 @@ pub fn run() {
         plugin_host.enable_plugin(FILES_PLUGIN_ID).await?;
         plugin_host.enable_plugin(PREVIEW_PLUGIN_ID).await?;
         plugin_host.enable_plugin(RULES_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(SKILLS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SHELL_INFO_PLUGIN_ID).await
       })
       .map_err(|error| std::io::Error::other(error.to_string()))?;
@@ -618,6 +639,9 @@ pub fn run() {
       modus_rules_list,
       modus_rules_get_agents,
       modus_rules_save_agents,
+      modus_skills_list,
+      modus_skills_get,
+      modus_skills_create,
       modus_preview_read,
       modus_files_list,
       modus_files_read,

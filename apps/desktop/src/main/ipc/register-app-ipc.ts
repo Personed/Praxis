@@ -1,4 +1,3 @@
-import { resolve } from "node:path";
 import {
   BrowserWindow,
   type BrowserWindow as BrowserWindowType,
@@ -128,12 +127,7 @@ import {
   readMigratedGroupTranscript,
 } from "../db/groups-migration-notice";
 import { addDocSource, listDocSources, searchDocs } from "../docs/docs-service";
-import {
-  emitFilesEvent,
-  isWorkspaceWatched,
-  unwatchWorkspace,
-  watchWorkspace,
-} from "../files/files-watcher";
+import { isWorkspaceWatched, unwatchWorkspace, watchWorkspace } from "../files/files-watcher";
 import {
   abortSubagentWorktreeApply,
   applySubagentWorktree,
@@ -191,7 +185,6 @@ import {
 } from "../permissions/permission-store";
 import { onManagedProcessChange } from "../process/managed-process-bus";
 import { killManagedProcess, listManagedProcesses } from "../process/managed-process-facade";
-import { createSkill, getSkill, listSkills } from "../skills/skills-service";
 import {
   createTerminal,
   killTerminal,
@@ -285,8 +278,6 @@ import {
   sessionPinSchema,
   sessionTitleSchema,
   setProviderModelsEnabledSchema,
-  skillsCreateSchema,
-  skillsGetSchema,
   subagentsCreateSchema,
   subagentsDeleteSchema,
   subagentsGetSchema,
@@ -1374,23 +1365,6 @@ export function registerAppIpc({
     assertTrustedSender(event);
     parseIpcInput(reaRetrySchema, input, IPC_CHANNELS.reaRetry);
     return reaIntegrationStatusSchema.parse(rea.retry());
-  });
-
-  ipcMain.handle(IPC_CHANNELS.skillsList, (event, cwd: string) => {
-    assertTrustedSender(event);
-    return listSkills(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.skillsList));
-  });
-
-  ipcMain.handle(IPC_CHANNELS.skillsGet, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(skillsGetSchema, input, IPC_CHANNELS.skillsGet);
-    return getSkill(parsed.cwd, parsed.path);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.skillsCreate, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(skillsCreateSchema, input, IPC_CHANNELS.skillsCreate);
-    return createSkill(parsed);
   });
 
   ipcMain.handle(IPC_CHANNELS.subagentsList, (event, cwd: string) => {

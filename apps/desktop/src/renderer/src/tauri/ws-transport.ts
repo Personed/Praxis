@@ -142,6 +142,9 @@ export function createWsTransport(): ModusTransport | null {
     "rules:list": "modus_rules_list",
     "rules:get-agents": "modus_rules_get_agents",
     "rules:save-agents": "modus_rules_save_agents",
+    "skills:list": "modus_skills_list",
+    "skills:get": "modus_skills_get",
+    "skills:create": "modus_skills_create",
     "preview:read": "modus_preview_read",
     "files:list": "modus_files_list",
     "files:read": "modus_files_read",
@@ -185,7 +188,8 @@ export function createWsTransport(): ModusTransport | null {
       encodedArgs.length === 0
         ? undefined
         : { input: encodedArgs.length === 1 ? encodedArgs[0] : encodedArgs };
-    return decodeBinaryPayload(await invoke(command, payload)) as T;
+    const result = decodeBinaryPayload(await invoke(command, payload)) as T;
+    return (command === "modus_skills_get" && result === null ? undefined : result) as T;
   }
 
   return {

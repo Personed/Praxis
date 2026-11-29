@@ -73,18 +73,6 @@ export const browserDesignModeSchema = z.object({
     .optional(),
 });
 
-export const skillsGetSchema = z.object({
-  cwd: nonEmptyString,
-  path: nonEmptyString,
-});
-
-export const skillsCreateSchema = z.object({
-  cwd: nonEmptyString,
-  name: nonEmptyString.max(64),
-  description: z.string().trim().max(280),
-  body: z.string().trim().min(1).max(20_000),
-});
-
 export const subagentsGetSchema = z.object({
   cwd: nonEmptyString,
   path: nonEmptyString,

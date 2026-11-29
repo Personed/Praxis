@@ -11,3 +11,4 @@ pub mod rules;
 pub mod config_openers;
 pub mod files;
 pub mod preview;
+pub mod skills;
