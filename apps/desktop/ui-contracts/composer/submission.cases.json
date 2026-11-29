@@ -1,0 +1,289 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "rejects empty submission",
+      "input": {
+        "draft": {
+          "value": "",
+          "images": [],
+          "selectedSkills": []
+        },
+        "contextItems": [],
+        "attachments": [],
+        "mode": "build",
+        "canSubmit": true,
+        "submissionInFlight": false,
+        "modelSelected": true
+      },
+      "expected": null
+    },
+    {
+      "name": "rejects while submission is in flight",
+      "input": {
+        "draft": {
+          "value": "hello",
+          "images": [],
+          "selectedSkills": []
+        },
+        "contextItems": [],
+        "attachments": [],
+        "mode": "build",
+        "canSubmit": true,
+        "submissionInFlight": true,
+        "modelSelected": true
+      },
+      "expected": null
+    },
+    {
+      "name": "rejects when host cannot submit",
+      "input": {
+        "draft": {
+          "value": "hello",
+          "images": [],
+          "selectedSkills": []
+        },
+        "contextItems": [],
+        "attachments": [],
+        "mode": "build",
+        "canSubmit": false,
+        "submissionInFlight": false,
+        "modelSelected": true
+      },
+      "expected": null
+    },
+    {
+      "name": "rejects without selected model",
+      "input": {
+        "draft": {
+          "value": "hello",
+          "images": [],
+          "selectedSkills": []
+        },
+        "contextItems": [],
+        "attachments": [],
+        "mode": "build",
+        "canSubmit": true,
+        "submissionInFlight": false,
+        "modelSelected": false
+      },
+      "expected": null
+    },
+    {
+      "name": "builds trimmed text payload with delivery",
+      "input": {
+        "draft": {
+          "value": "  explain this  ",
+          "images": [],
+          "selectedSkills": []
+        },
+        "contextItems": [],
+        "attachments": [],
+        "mode": "build",
+        "canSubmit": true,
+        "submissionInFlight": false,
+        "modelSelected": true,
+        "delivery": "steer"
+      },
+      "expected": {
+        "message": "explain this",
+        "contextItems": [],
+        "delivery": "steer",
+        "mode": "build"
+      }
+    },
+    {
+      "name": "serializes structured parts and provider-safe inline labels",
+      "input": {
+        "draft": {
+          "value": "ignored fallback",
+          "images": [],
+          "selectedSkills": [],
+          "parts": [
+            {
+              "type": "text",
+              "text": "Hello\u00a0"
+            },
+            {
+              "type": "context",
+              "item": {
+                "type": "file",
+                "path": "a.ts"
+              }
+            },
+            {
+              "type": "skill",
+              "skill": {
+                "name": "review",
+                "path": "/repo/SKILL.md"
+              }
+            },
+            {
+              "type": "context",
+              "item": {
+                "type": "design-element",
+                "element": {
+                  "id": "e",
+                  "componentName": "Button",
+                  "tagName": "button",
+                  "label": "button"
+                }
+              }
+            },
+            {
+              "type": "context",
+              "item": {
+                "type": "design-annotation",
+                "annotation": {
+                  "id": "n",
+                  "label": "Note"
+                }
+              }
+            },
+            {
+              "type": "text",
+              "text": " end"
+            }
+          ]
+        },
+        "contextItems": [],
+        "attachments": [],
+        "mode": "build",
+        "canSubmit": true,
+        "submissionInFlight": false,
+        "modelSelected": true
+      },
+      "expected": {
+        "message": "Hello [skill:review][Button][Note] end",
+        "contextItems": [],
+        "mode": "build"
+      }
+    },
+    {
+      "name": "image only uses image fallback and attachments",
+      "input": {
+        "draft": {
+          "value": "",
+          "images": [
+            {
+              "id": "i1",
+              "name": "shot.png",
+              "mimeType": "image/png",
+              "dataUrl": "data:image/png;base64,xx"
+            }
+          ],
+          "selectedSkills": []
+        },
+        "contextItems": [],
+        "attachments": [
+          {
+            "type": "image",
+            "data": "xx",
+            "mimeType": "image/png",
+            "name": "shot.png"
+          }
+        ],
+        "mode": "build",
+        "canSubmit": true,
+        "submissionInFlight": false,
+        "modelSelected": true
+      },
+      "expected": {
+        "message": "See the attached image(s).",
+        "contextItems": [],
+        "attachments": [
+          {
+            "type": "image",
+            "data": "xx",
+            "mimeType": "image/png",
+            "name": "shot.png"
+          }
+        ],
+        "mode": "build"
+      }
+    },
+    {
+      "name": "skill fallback wins over image fallback",
+      "input": {
+        "draft": {
+          "value": "",
+          "images": [
+            {
+              "id": "i1",
+              "name": "shot.png",
+              "mimeType": "image/png",
+              "dataUrl": "data:image/png;base64,xx"
+            }
+          ],
+          "selectedSkills": [
+            {
+              "name": "review",
+              "path": "/repo/SKILL.md"
+            }
+          ]
+        },
+        "contextItems": [],
+        "attachments": [
+          {
+            "type": "image",
+            "data": "xx",
+            "mimeType": "image/png",
+            "name": "shot.png"
+          }
+        ],
+        "mode": "build",
+        "canSubmit": true,
+        "submissionInFlight": false,
+        "modelSelected": true
+      },
+      "expected": {
+        "message": "Use the selected skill(s).",
+        "contextItems": [],
+        "attachments": [
+          {
+            "type": "image",
+            "data": "xx",
+            "mimeType": "image/png",
+            "name": "shot.png"
+          }
+        ],
+        "skills": [
+          {
+            "name": "review",
+            "path": "/repo/SKILL.md"
+          }
+        ],
+        "mode": "build"
+      }
+    },
+    {
+      "name": "context only uses context fallback",
+      "input": {
+        "draft": {
+          "value": "",
+          "images": [],
+          "selectedSkills": []
+        },
+        "contextItems": [
+          {
+            "type": "project-summary"
+          }
+        ],
+        "attachments": [],
+        "mode": "build",
+        "canSubmit": true,
+        "submissionInFlight": false,
+        "modelSelected": true
+      },
+      "expected": {
+        "message": "Use the selected context.",
+        "contextItems": [
+          {
+            "type": "project-summary"
+          }
+        ],
+        "mode": "build"
+      }
+    }
+  ]
+}
