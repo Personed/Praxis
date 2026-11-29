@@ -1,6 +1,7 @@
 use modus_ui_contracts::{
-    group_agent_working_label, group_model_count_label, group_room_label, group_status_label,
-    group_waiting_for_agent_label, thinking_state_key_from_live,
+    group_agent_working_label, group_member_card_text, group_model_chip_text,
+    group_model_count_label, group_room_label, group_status_label, group_waiting_for_agent_label,
+    thinking_state_key_from_live,
 };
 use serde::Deserialize;
 
@@ -22,7 +23,7 @@ fn group_i18n_labels_match_shared_typescript_fixture() {
         "../../../apps/desktop/ui-contracts/agent/group-i18n-labels.cases.json"
     ))
     .expect("fixture");
-    assert_eq!(fixture.cases.len(), 22);
+    assert_eq!(fixture.cases.len(), 28);
     for case in fixture.cases {
         let input = &case.input;
         let locale = input["locale"].as_str();
@@ -42,6 +43,8 @@ fn group_i18n_labels_match_shared_typescript_fixture() {
             ),
             "state" => thinking_state_key_from_live(input).to_string(),
             "status" => group_status_label(input["key"].as_str().unwrap_or(""), locale),
+            "member" => group_member_card_text(input["key"].as_str().unwrap_or(""), locale),
+            "chip" => group_model_chip_text(input["key"].as_str().unwrap_or(""), locale),
             _ => group_model_count_label(input["count"].as_f64().unwrap_or(0.0), locale),
         };
         assert_eq!(

@@ -197,6 +197,60 @@
         "locale": "pt"
       },
       "expected": "3 modelos"
+    },
+    {
+      "name": "member card retry localizes portuguese",
+      "operation": "member",
+      "input": {
+        "key": "retryTask",
+        "locale": "pt"
+      },
+      "expected": "Tentar de novo"
+    },
+    {
+      "name": "member card sending localizes chinese",
+      "operation": "member",
+      "input": {
+        "key": "sending",
+        "locale": "zh"
+      },
+      "expected": "发送中…"
+    },
+    {
+      "name": "member card falls back english",
+      "operation": "member",
+      "input": {
+        "key": "resumeTask",
+        "locale": "fr"
+      },
+      "expected": "Resume task"
+    },
+    {
+      "name": "model chip lead hint localizes portuguese",
+      "operation": "chip",
+      "input": {
+        "key": "leadArchivedHint",
+        "locale": "pt-BR"
+      },
+      "expected": "Mencione um membro ativo ou desarquive o Lead"
+    },
+    {
+      "name": "model chip no target localizes chinese",
+      "operation": "chip",
+      "input": {
+        "key": "noTargetHint",
+        "locale": "zh"
+      },
+      "expected": "作者已不在群组中。请提及一位活跃成员"
+    },
+    {
+      "name": "model chip archived skip falls back english",
+      "operation": "chip",
+      "input": {
+        "key": "archivedSkipped",
+        "locale": "en"
+      },
+      "expected": "Archived, will not be woken"
     }
   ]
 }

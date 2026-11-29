@@ -2,9 +2,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  type GroupMemberCardTextKey,
+  type GroupModelChipTextKey,
   type GroupStatusLabelKey,
   type GroupThinkingStateKey,
   groupAgentWorkingLabel,
+  groupMemberCardText,
+  groupModelChipText,
   groupModelCountLabel,
   groupRoomLabel,
   groupStatusLabel,
@@ -18,7 +22,7 @@ const fixture = JSON.parse(
 ) as Fixture;
 
 describe("group i18n labels shared contract", () => {
-  it("uses fixture cases", () => expect(fixture.cases.length).toBe(22));
+  it("uses fixture cases", () => expect(fixture.cases.length).toBe(28));
   for (const testCase of fixture.cases) {
     it(testCase.name, () => {
       const input = testCase.input as {
@@ -52,7 +56,11 @@ describe("group i18n labels shared contract", () => {
                   })
                 : testCase.operation === "status"
                   ? groupStatusLabel(input.key as GroupStatusLabelKey, input.locale)
-                  : groupModelCountLabel(input.count ?? 0, input.locale);
+                  : testCase.operation === "member"
+                    ? groupMemberCardText(input.key as GroupMemberCardTextKey, input.locale)
+                    : testCase.operation === "chip"
+                      ? groupModelChipText(input.key as GroupModelChipTextKey, input.locale)
+                      : groupModelCountLabel(input.count ?? 0, input.locale);
       expect(actual).toEqual(testCase.expected);
     });
   }
