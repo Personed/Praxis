@@ -1,7 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { isAbsolute, resolve, sep } from "node:path";
 import {
-  app,
   BrowserWindow,
   type BrowserWindow as BrowserWindowType,
   ClipboardItem,
@@ -414,22 +413,6 @@ export function registerAppIpc({
     defaultModelId: () => getDefaultModelId(),
     isUsable: (modelId) => isUsableModelId(modelId),
   };
-  ipcMain.handle(IPC_CHANNELS.appVersion, (event) => {
-    assertTrustedSender(event);
-    return app.getVersion();
-  });
-
-  ipcMain.handle(IPC_CHANNELS.securityState, (event) => {
-    assertTrustedSender(event);
-
-    return {
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      senderValidation: true,
-    };
-  });
-
   ipcMain.handle(IPC_CHANNELS.appStartupMetric, (event, input) => {
     assertTrustedSender(event);
     const metric = parseIpcInput(startupMetricSchema, input, IPC_CHANNELS.appStartupMetric);
