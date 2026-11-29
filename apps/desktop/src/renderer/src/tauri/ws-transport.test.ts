@@ -206,6 +206,18 @@ describe("createWsTransport Tauri-owned channels", () => {
     });
     await createWsTransport()?.invoke("diff:status", "/repo");
     expect(invoke).toHaveBeenCalledWith("modus_git_diff_status", { input: "/repo" });
+    await createWsTransport()?.invoke("diff:stage", { cwd: "/repo", path: "a.ts" });
+    expect(invoke).toHaveBeenCalledWith("modus_git_diff_stage", {
+      input: { cwd: "/repo", path: "a.ts" },
+    });
+    await createWsTransport()?.invoke("diff:unstage", { cwd: "/repo", path: "a.ts" });
+    expect(invoke).toHaveBeenCalledWith("modus_git_diff_unstage", {
+      input: { cwd: "/repo", path: "a.ts" },
+    });
+    await createWsTransport()?.invoke("diff:discard-unstaged", { cwd: "/repo", path: "a.ts" });
+    expect(invoke).toHaveBeenCalledWith("modus_git_diff_discard_unstaged", {
+      input: { cwd: "/repo", path: "a.ts" },
+    });
     await createWsTransport()?.invoke("diff:read", { cwd: "/repo", path: "a.ts", mode: "staged" });
     expect(invoke).toHaveBeenCalledWith("modus_git_diff_read", {
       input: { cwd: "/repo", path: "a.ts", mode: "staged" },

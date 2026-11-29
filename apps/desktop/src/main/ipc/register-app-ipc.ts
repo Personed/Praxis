@@ -126,15 +126,12 @@ import {
   applySubagentWorktree,
   cleanupSubagentWorktree,
   commitOrPush,
-  discardUnstagedFile,
   type GitDiffTarget,
   getChangeStatsSince,
   initRepository,
   isGitRepository,
   readFilePatch,
   reviewChanges,
-  stageFile,
-  unstageFile,
 } from "../git/git-service";
 import { emitGitEvent, unwatchRepo, watchRepo } from "../git/git-watcher";
 import {
@@ -234,7 +231,6 @@ import {
   cwdSchema,
   diffCommitOrPushSchema,
   diffFilePatchSchema,
-  diffPathSchema,
   diffReviewSchema,
   docsAddSchema,
   docsSearchSchema,
@@ -958,24 +954,6 @@ export function registerAppIpc({
       untracked: parsed.untracked,
       ignoreWhitespace: parsed.ignoreWhitespace,
     });
-  });
-
-  ipcMain.handle(IPC_CHANNELS.diffStage, async (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(diffPathSchema, input, IPC_CHANNELS.diffStage);
-    await stageFile(parsed.cwd, parsed.path);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.diffUnstage, async (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(diffPathSchema, input, IPC_CHANNELS.diffUnstage);
-    await unstageFile(parsed.cwd, parsed.path);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.diffDiscardUnstaged, async (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(diffPathSchema, input, IPC_CHANNELS.diffDiscardUnstaged);
-    await discardUnstagedFile(parsed.cwd, parsed.path);
   });
 
   ipcMain.handle(IPC_CHANNELS.diffSessionStats, async (event, sessionId: string) => {
