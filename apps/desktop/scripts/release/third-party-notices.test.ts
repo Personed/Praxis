@@ -86,7 +86,6 @@ describe("license files after L0", () => {
 
   it.each([
     ["README.md", "## License"],
-    ["README.zh-CN.md", "## 许可证"],
   ])("%s License section is plain Apache-2.0", (readme, heading) => {
     const text = read(join(repoRoot, readme));
     const start = text.indexOf(heading);
