@@ -53,6 +53,7 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 - `features/composer/mentionMenuModel.ts`: pure parsing, row projection, pagination, and cyclic keyboard navigation for the composer `@` menu. React still owns workspace search, focus, and event delivery; this model is the portable contract for a future Dioxus composer plugin.
 - `features/composer/slashMenuModel.ts`: pure slash-token parsing plus filtering/order projection for actions, workspace skills, and built-in commands. It keeps host-specific action rendering out of the model so Rust can reuse the same ordering and filtering semantics.
 - `features/composer/composerKeyboardModel.ts`: pure keyboard decision machine for mode cycling, menu navigation/selection, token removal, cancellation, abort, and send/steer priority. React only maps the returned action to editor and host side effects.
+- `crates/modus-ui-contracts`: first Rust port of renderer UI logic. It implements the same composer keyboard decision machine and validates it against `apps/desktop/ui-contracts/composer/keyboard.cases.json`, a versioned cross-language conformance fixture also executed by the TypeScript renderer tests.
 
 ## Acceptance checks for each migrated UI plugin
 

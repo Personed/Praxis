@@ -8,6 +8,7 @@ members = [
     "crates/modus-rea-process-supervisor",
     "crates/modus-tool-filter",
     "crates/modus-plugin-core",
+    "crates/modus-ui-contracts",
     "apps/desktop/src-tauri",
 ]
 resolver = "3"

@@ -154,6 +154,23 @@ jobs:
       - name: Test managed PTY process-tree cancellation
         run: cargo test --locked -p modus-pty-host
 
+  ui-contracts-tests:
+    name: Rust UI contract conformance
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Check UI contracts formatting
+        run: cargo fmt --manifest-path crates/modus-ui-contracts/Cargo.toml -- --check
+
+      - name: Test shared TypeScript/Rust UI behavior fixtures
+        run: cargo test --locked -p modus-ui-contracts
+
   plugin-core-tests:
     name: Rust plugin core tests
     runs-on: ubuntu-latest
