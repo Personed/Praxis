@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "happy picker seed is eye set zero",
+      "operation": "eye-index",
+      "input": { "seed": "face-happy-9" },
+      "expected": 0
+    },
+    {
+      "name": "agent id eye index is deterministic",
+      "operation": "eye-index",
+      "input": { "seed": "agent-1" },
+      "expected": 1
+    },
+    {
+      "name": "unicode seed uses UTF-16 eye hash",
+      "operation": "eye-index",
+      "input": { "seed": "ágent" },
+      "expected": 26
+    },
+    {
+      "name": "copy seed excludes source eyes at random zero",
+      "operation": "copy-seed",
+      "input": { "id": "agent-1", "avatarSeed": null, "random": 0 },
+      "expected": "face-happy-9"
+    },
+    {
+      "name": "copy seed clamps high random to final candidate",
+      "operation": "copy-seed",
+      "input": { "id": "agent-1", "avatarSeed": null, "random": 0.99 },
+      "expected": "face-bright-46"
+    },
+    {
+      "name": "copy seed excludes stored picker seed eyes",
+      "operation": "copy-seed",
+      "input": { "id": "agent-1", "avatarSeed": "face-happy-9", "random": 0.5 },
+      "expected": "face-focused-18"
+    },
+    {
+      "name": "custom stored seed still derives source eyes",
+      "operation": "copy-seed",
+      "input": { "id": "agent-1", "avatarSeed": "custom_seed", "random": 0.2 },
+      "expected": "face-curious-14"
+    },
+    {
+      "name": "known picker seed maps to face",
+      "operation": "face-for-seed",
+      "input": { "seed": "face-cheeky-15" },
+      "expected": "cheeky"
+    },
+    {
+      "name": "custom seed has no picker face",
+      "operation": "face-for-seed",
+      "input": { "seed": "custom_seed" },
+      "expected": null
+    },
+    {
+      "name": "missing seed has no picker face",
+      "operation": "face-for-seed",
+      "input": { "seed": null },
+      "expected": null
+    },
+    {
+      "name": "normalize trims valid seed",
+      "operation": "normalize",
+      "input": { "value": "  abc_DEF-09  " },
+      "expected": { "value": "abc_DEF-09" }
+    },
+    {
+      "name": "normalize blank seed is null",
+      "operation": "normalize",
+      "input": { "value": "   " },
+      "expected": { "value": null }
+    },
+    {
+      "name": "normalize rejects whitespace inside seed",
+      "operation": "normalize",
+      "input": { "value": "bad seed" },
+      "expected": { "error": "Invalid avatar seed." }
+    },
+    {
+      "name": "normalize rejects unicode seed",
+      "operation": "normalize",
+      "input": { "value": "ágent" },
+      "expected": { "error": "Invalid avatar seed." }
+    },
+    {
+      "name": "normalize rejects seed over sixty four chars",
+      "operation": "normalize",
+      "input": { "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+      "expected": { "error": "Invalid avatar seed." }
+    },
+    {
+      "name": "agent avatar seed uses stored truthy seed",
+      "operation": "agent-seed",
+      "input": { "id": "agent-1", "avatarSeed": "custom" },
+      "expected": "custom"
+    },
+    {
+      "name": "agent avatar seed falls back for empty stored seed",
+      "operation": "agent-seed",
+      "input": { "id": "agent-1", "avatarSeed": "" },
+      "expected": "agent-1"
+    }
+  ]
+}

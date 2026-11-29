@@ -86,6 +86,7 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 - `features/agent/runMetadata.ts` plus `lib/tokenUsage.ts`: provider token/model metadata parsing, catalog-aware run labels, footer visibility, duration formatting, and JavaScript-compatible compact token magnitudes including `toFixed` tie behavior. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/run-metadata.cases.json` alongside the TypeScript renderer.
 
 - `lib/subagentPrompt.ts`: removal of the internal `<subagent_definition>` wrapper and extraction of the visible `<task>` copy, including unclosed-wrapper and malformed-closing-tag behavior. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/subagent-prompt.cases.json` alongside the TypeScript renderer.
+- `shared/agent-avatar-seeds.ts`: avatar eye-set hashing, deterministic copy-seed selection with injected randomness, face lookup, seed normalization/validation, and truthy seed fallback. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agents/agent-avatar-seeds.cases.json` alongside the TypeScript renderer.
 
 ## Acceptance checks for each migrated UI plugin
 
