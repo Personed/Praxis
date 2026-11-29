@@ -1,0 +1,196 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "grep groups matches per file",
+      "operation": "parse-grep",
+      "input": {
+        "output": "src/a.ts:12: const a = 1;\nsrc/a.ts-13- context\nsrc/a.ts:40: a again\nsrc/my-file.ts-2- before\nsrc/my-file.ts:3: hit"
+      },
+      "expected": {
+        "results": [
+          {
+            "kind": "file",
+            "path": "src/a.ts",
+            "matches": 2,
+            "line": 12,
+            "matchLines": [
+              { "line": 12, "text": "const a = 1;" },
+              { "line": 40, "text": "a again" }
+            ]
+          },
+          {
+            "kind": "file",
+            "path": "src/my-file.ts",
+            "matches": 1,
+            "line": 3,
+            "matchLines": [{ "line": 3, "text": "hit" }]
+          }
+        ]
+      }
+    },
+    {
+      "name": "grep keeps trailing notice",
+      "operation": "parse-grep",
+      "input": { "output": "a.ts:1: x\n\n[100 matches limit reached]" },
+      "expected": {
+        "results": [
+          {
+            "kind": "file",
+            "path": "a.ts",
+            "matches": 1,
+            "line": 1,
+            "matchLines": [{ "line": 1, "text": "x" }]
+          }
+        ],
+        "notice": "100 matches limit reached"
+      }
+    },
+    {
+      "name": "grep empty output parses to empty results",
+      "operation": "parse-grep",
+      "input": { "output": "No matches found" },
+      "expected": { "results": [] }
+    },
+    {
+      "name": "grep prose is not parsed",
+      "operation": "parse-grep",
+      "input": { "output": "ripgrep exploded" },
+      "expected": null
+    },
+    {
+      "name": "find lists paths and notice",
+      "operation": "parse-find",
+      "input": { "output": "src/a.ts\nsrc/b/\n\n[50 results limit reached]" },
+      "expected": {
+        "results": [{ "kind": "file", "path": "src/a.ts" }, { "kind": "file", "path": "src/b/" }],
+        "notice": "50 results limit reached"
+      }
+    },
+    {
+      "name": "find rejects error prose",
+      "operation": "parse-find",
+      "input": { "output": "Error: fd not found" },
+      "expected": null
+    },
+    {
+      "name": "web title url blocks become rows",
+      "operation": "parse-web",
+      "input": {
+        "output": "Title: React docs\nURL: https://www.react.dev/learn\nText: ...\n\nTitle: MDN\nURL: https://developer.mozilla.org/x"
+      },
+      "expected": {
+        "results": [
+          {
+            "kind": "web",
+            "title": "React docs",
+            "url": "https://www.react.dev/learn",
+            "source": "react.dev"
+          },
+          {
+            "kind": "web",
+            "title": "MDN",
+            "url": "https://developer.mozilla.org/x",
+            "source": "developer.mozilla.org"
+          }
+        ]
+      }
+    },
+    {
+      "name": "web json results are read and deduped",
+      "operation": "parse-web",
+      "input": {
+        "output": "{\"results\":[{\"title\":\"A\",\"url\":\"https://a.dev/1\"},{\"title\":\"A2\",\"url\":\"https://a.dev/1\"}]}"
+      },
+      "expected": {
+        "results": [{ "kind": "web", "title": "A", "url": "https://a.dev/1", "source": "a.dev" }]
+      }
+    },
+    {
+      "name": "web markdown links are read",
+      "operation": "parse-web",
+      "input": { "output": "1. [B](https://b.dev/x)" },
+      "expected": {
+        "results": [{ "kind": "web", "title": "B", "url": "https://b.dev/x", "source": "b.dev" }]
+      }
+    },
+    {
+      "name": "web prose is not parsed",
+      "operation": "parse-web",
+      "input": { "output": "just some prose" },
+      "expected": null
+    },
+    {
+      "name": "middle truncation keeps filename",
+      "operation": "middle-truncate",
+      "input": {
+        "path": "apps/desktop/src/renderer/src/components/question/deeply/nested/QuestionCard.tsx",
+        "max": 48
+      },
+      "expected": "apps/desktop/src…/deeply/nested/QuestionCard.tsx"
+    },
+    {
+      "name": "middle truncation keeps tail of long filename",
+      "operation": "middle-truncate",
+      "input": {
+        "path": "dir/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.ts",
+        "max": 20
+      },
+      "expected": "…xxxxxxxxxxxxxxxx.ts"
+    },
+    {
+      "name": "file meta line and counts in English",
+      "operation": "file-meta",
+      "input": {
+        "result": { "kind": "file", "path": "a", "matches": 1, "line": 7 },
+        "locale": "en"
+      },
+      "expected": "L7"
+    },
+    {
+      "name": "file meta plural in Portuguese",
+      "operation": "file-meta",
+      "input": {
+        "result": { "kind": "file", "path": "a", "matches": 3, "line": 7 },
+        "locale": "pt-BR"
+      },
+      "expected": "3 ocorrências"
+    },
+    {
+      "name": "file meta directory in Chinese",
+      "operation": "file-meta",
+      "input": { "result": { "kind": "file", "path": "a/" }, "locale": "zh-CN" },
+      "expected": "目录"
+    },
+    {
+      "name": "grep glob query uses English template",
+      "operation": "search-query",
+      "input": { "name": "grep", "args": { "pattern": "foo", "glob": "*.ts" }, "locale": "en" },
+      "expected": "foo in *.ts"
+    },
+    {
+      "name": "find path query uses Chinese template",
+      "operation": "search-query",
+      "input": { "name": "find", "args": { "pattern": "*.md", "path": "docs" }, "locale": "zh" },
+      "expected": "docs 中的 *.md"
+    },
+    {
+      "name": "web search query is raw query",
+      "operation": "search-query",
+      "input": { "name": "web_search", "args": { "query": "react 19" }, "locale": "en" },
+      "expected": "react 19"
+    },
+    {
+      "name": "tool name detection",
+      "operation": "is-search-tool",
+      "input": { "name": "find" },
+      "expected": true
+    },
+    {
+      "name": "read is not a search tool",
+      "operation": "is-search-tool",
+      "input": { "name": "read" },
+      "expected": false
+    }
+  ]
+}
