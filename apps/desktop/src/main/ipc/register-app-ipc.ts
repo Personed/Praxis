@@ -209,10 +209,6 @@ import {
   agentRunWorkspaceRevisionSchema,
   agentSetBranchSchema,
   agentSetModelSchema,
-  approvalModeClearProjectSchema,
-  approvalModeGetSchema,
-  approvalModeSchema,
-  askMissingTargetSchema,
   browserBoundsSchema,
   browserCreateTabSchema,
   browserDesignModeSchema,
@@ -1010,53 +1006,6 @@ export function registerAppIpc({
   ipcMain.handle(IPC_CHANNELS.permissionList, (event) => {
     assertTrustedSender(event);
     return listPermissionDecisions();
-  });
-
-  ipcMain.handle(IPC_CHANNELS.permissionGetMode, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(
-      approvalModeGetSchema,
-      input ?? {},
-      IPC_CHANNELS.permissionGetMode,
-    );
-    return getApprovalModeState(parsed.cwd);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.permissionSetMode, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(approvalModeSchema, input, IPC_CHANNELS.permissionSetMode);
-    if (parsed.cwd) {
-      setProjectApprovalMode(parsed.cwd, parsed.mode);
-    } else {
-      setGlobalApprovalMode(parsed.mode);
-    }
-    return getApprovalModeState(parsed.cwd);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.permissionClearProjectMode, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(
-      approvalModeClearProjectSchema,
-      input,
-      IPC_CHANNELS.permissionClearProjectMode,
-    );
-    clearProjectApprovalMode(parsed.cwd);
-    return getApprovalModeState(parsed.cwd);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.permissionGetAskMissingTarget, (event) => {
-    assertTrustedSender(event);
-    return getAskMissingTarget();
-  });
-
-  ipcMain.handle(IPC_CHANNELS.permissionSetAskMissingTarget, (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(
-      askMissingTargetSchema,
-      input,
-      IPC_CHANNELS.permissionSetAskMissingTarget,
-    );
-    return setAskMissingTarget(parsed.enabled);
   });
 
   ipcMain.handle(IPC_CHANNELS.questionsRespond, (event, input) => {

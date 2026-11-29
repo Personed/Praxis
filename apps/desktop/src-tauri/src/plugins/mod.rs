@@ -16,3 +16,4 @@ pub mod mcp_config;
 pub mod skills;
 pub mod git;
 pub mod subagents;
+pub mod permissions;

@@ -57,6 +57,14 @@ use plugins::rules::{
 use plugins::startup_metrics::{
   CAPABILITY_RECORD as STARTUP_CAPABILITY_RECORD, STARTUP_METRICS_PLUGIN_ID, StartupMetricsPlugin,
 };
+use plugins::permissions::{
+  CAPABILITY_CLEAR_PROJECT_MODE as PERMISSIONS_CAPABILITY_CLEAR_PROJECT_MODE,
+  CAPABILITY_GET_ASK_MISSING_TARGET as PERMISSIONS_CAPABILITY_GET_ASK_MISSING_TARGET,
+  CAPABILITY_GET_MODE as PERMISSIONS_CAPABILITY_GET_MODE,
+  CAPABILITY_SET_ASK_MISSING_TARGET as PERMISSIONS_CAPABILITY_SET_ASK_MISSING_TARGET,
+  CAPABILITY_SET_MODE as PERMISSIONS_CAPABILITY_SET_MODE,
+  PERMISSIONS_PLUGIN_ID, PermissionsPlugin,
+};
 use plugins::shell_info::{
   CAPABILITY_APP_VERSION, CAPABILITY_SECURITY_STATE, SHELL_INFO_PLUGIN_ID, ShellInfoPlugin,
 };
@@ -296,6 +304,27 @@ async fn modus_git_diff_discard_unstaged(host: tauri::State<'_, PluginHost>, inp
 #[tauri::command]
 async fn modus_git_diff_commit_or_push(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), GIT_CAPABILITY_DIFF_COMMIT_OR_PUSH, input).await
+}
+
+#[tauri::command]
+async fn modus_permission_get_mode(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), PERMISSIONS_CAPABILITY_GET_MODE, input).await
+}
+#[tauri::command]
+async fn modus_permission_set_mode(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), PERMISSIONS_CAPABILITY_SET_MODE, input).await
+}
+#[tauri::command]
+async fn modus_permission_clear_project_mode(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), PERMISSIONS_CAPABILITY_CLEAR_PROJECT_MODE, input).await
+}
+#[tauri::command]
+async fn modus_permission_get_ask_missing_target(host: tauri::State<'_, PluginHost>) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), PERMISSIONS_CAPABILITY_GET_ASK_MISSING_TARGET, serde_json::Value::Null).await
+}
+#[tauri::command]
+async fn modus_permission_set_ask_missing_target(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), PERMISSIONS_CAPABILITY_SET_ASK_MISSING_TARGET, input).await
 }
 
 #[tauri::command]
@@ -634,6 +663,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(GitPlugin)).await?;
         plugin_host.load_plugin(Arc::new(SubagentsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(McpConfigPlugin)).await?;
+        plugin_host.load_plugin(Arc::new(PermissionsPlugin)).await?;
         plugin_host
           .load_plugin(Arc::new(ShellInfoPlugin::new(app.handle().clone())))
           .await?;
@@ -653,6 +683,7 @@ pub fn run() {
         plugin_host.enable_plugin(GIT_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SUBAGENTS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(MCP_CONFIG_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(PERMISSIONS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SHELL_INFO_PLUGIN_ID).await
       })
       .map_err(|error| std::io::Error::other(error.to_string()))?;
@@ -772,6 +803,11 @@ pub fn run() {
       modus_files_list,
       modus_files_read,
       modus_files_write,
+      modus_permission_get_mode,
+      modus_permission_set_mode,
+      modus_permission_clear_project_mode,
+      modus_permission_get_ask_missing_target,
+      modus_permission_set_ask_missing_target,
       modus_mcp_open_config,
       modus_skills_open_dir,
       modus_subagents_open_dir,
