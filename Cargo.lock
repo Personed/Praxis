@@ -2305,6 +2305,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "modus-ui-contracts"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "monostate"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"

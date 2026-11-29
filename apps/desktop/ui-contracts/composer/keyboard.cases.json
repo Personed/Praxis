@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "defaults": {
+    "key": "",
+    "ctrlKey": false,
+    "metaKey": false,
+    "altKey": false,
+    "shiftKey": false,
+    "composing": false,
+    "slashOpen": false,
+    "slashSelectionAvailable": false,
+    "mentionOpen": false,
+    "mentionSelectionAvailable": false,
+    "atMentionCategoryRoot": false,
+    "valueEmpty": false,
+    "hasSelectedSkills": false,
+    "hasContextItems": false,
+    "canCancel": false,
+    "canAbort": false,
+    "isRunning": false,
+    "submitting": false
+  },
+  "cases": [
+    {
+      "name": "IME composition suppresses Enter",
+      "input": { "key": "Enter", "composing": true },
+      "expected": { "type": "none" }
+    },
+    {
+      "name": "Shift Tab cycles mode when menus are closed",
+      "input": { "key": "Tab", "shiftKey": true },
+      "expected": { "type": "cycle-mode" }
+    },
+    {
+      "name": "open slash menu owns Shift Tab selection",
+      "input": {
+        "key": "Tab",
+        "shiftKey": true,
+        "slashOpen": true,
+        "slashSelectionAvailable": true
+      },
+      "expected": { "type": "slash-select" }
+    },
+    {
+      "name": "slash ArrowDown moves forward before mention navigation",
+      "input": { "key": "ArrowDown", "slashOpen": true, "mentionOpen": true },
+      "expected": { "type": "slash-move", "delta": 1 }
+    },
+    {
+      "name": "slash ArrowUp moves backward before mention navigation",
+      "input": { "key": "ArrowUp", "slashOpen": true, "mentionOpen": true },
+      "expected": { "type": "slash-move", "delta": -1 }
+    },
+    {
+      "name": "Backspace removes skill before context and menu routes",
+      "input": {
+        "key": "Backspace",
+        "valueEmpty": true,
+        "hasSelectedSkills": true,
+        "hasContextItems": true,
+        "slashOpen": true
+      },
+      "expected": { "type": "remove-last-skill" }
+    },
+    {
+      "name": "Backspace removes context when no skill remains",
+      "input": {
+        "key": "Backspace",
+        "valueEmpty": true,
+        "hasContextItems": true,
+        "slashOpen": true
+      },
+      "expected": { "type": "remove-last-context" }
+    },
+    {
+      "name": "slash Enter falls through to send without selection",
+      "input": { "key": "Enter", "slashOpen": true, "slashSelectionAvailable": false },
+      "expected": { "type": "send", "steer": false }
+    },
+    {
+      "name": "mention ArrowDown moves forward",
+      "input": { "key": "ArrowDown", "mentionOpen": true },
+      "expected": { "type": "mention-move", "delta": 1 }
+    },
+    {
+      "name": "mention category root Backspace returns to root",
+      "input": { "key": "Backspace", "mentionOpen": true, "atMentionCategoryRoot": true },
+      "expected": { "type": "mention-back-to-root" }
+    },
+    {
+      "name": "mention Escape dismisses menu",
+      "input": { "key": "Escape", "mentionOpen": true },
+      "expected": { "type": "mention-dismiss" }
+    },
+    {
+      "name": "mention Enter selects active row",
+      "input": { "key": "Enter", "mentionOpen": true, "mentionSelectionAvailable": true },
+      "expected": { "type": "mention-select" }
+    },
+    {
+      "name": "inline cancel wins over abort",
+      "input": {
+        "key": "Escape",
+        "canCancel": true,
+        "canAbort": true,
+        "isRunning": true
+      },
+      "expected": { "type": "cancel" }
+    },
+    {
+      "name": "Escape aborts a running turn when cancel is absent",
+      "input": { "key": "Escape", "canAbort": true, "isRunning": true },
+      "expected": { "type": "abort" }
+    },
+    {
+      "name": "Ctrl G aborts a running turn",
+      "input": { "key": "g", "ctrlKey": true, "canAbort": true, "isRunning": true },
+      "expected": { "type": "abort" }
+    },
+    {
+      "name": "Ctrl Alt G does not abort",
+      "input": {
+        "key": "g",
+        "ctrlKey": true,
+        "altKey": true,
+        "canAbort": true,
+        "isRunning": true
+      },
+      "expected": { "type": "none" }
+    },
+    {
+      "name": "Enter sends normally",
+      "input": { "key": "Enter" },
+      "expected": { "type": "send", "steer": false }
+    },
+    {
+      "name": "Ctrl Enter steers while running",
+      "input": { "key": "Enter", "ctrlKey": true, "isRunning": true },
+      "expected": { "type": "send", "steer": true }
+    },
+    {
+      "name": "Shift Enter inserts a newline",
+      "input": { "key": "Enter", "shiftKey": true },
+      "expected": { "type": "none" }
+    }
+  ]
+}
