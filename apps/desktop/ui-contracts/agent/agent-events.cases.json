@@ -1,0 +1,191 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "message deltas concatenate into one stream item",
+      "operation": "append",
+      "input": {
+        "events": [
+          {
+            "id": "m1",
+            "createdAt": "t1",
+            "event": { "type": "message.delta", "messageId": "m", "delta": "hel" }
+          }
+        ],
+        "nextItems": [
+          {
+            "id": "m2",
+            "createdAt": "t2",
+            "event": { "type": "message.delta", "messageId": "m", "delta": "lo" }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "m1",
+          "createdAt": "t1",
+          "updatedAt": "t2",
+          "event": { "type": "message.delta", "messageId": "m", "delta": "hello" }
+        }
+      ]
+    },
+    {
+      "name": "thinking deltas concatenate separately",
+      "operation": "append",
+      "input": {
+        "events": [
+          {
+            "id": "t1",
+            "createdAt": "a",
+            "event": { "type": "thinking.delta", "messageId": "m", "delta": "think" }
+          }
+        ],
+        "nextItems": [
+          {
+            "id": "t2",
+            "createdAt": "b",
+            "event": { "type": "thinking.delta", "messageId": "m", "delta": "ing" }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "t1",
+          "createdAt": "a",
+          "updatedAt": "b",
+          "event": { "type": "thinking.delta", "messageId": "m", "delta": "thinking" }
+        }
+      ]
+    },
+    {
+      "name": "tool output concatenates",
+      "operation": "append",
+      "input": {
+        "events": [
+          {
+            "id": "o1",
+            "createdAt": "a",
+            "event": { "type": "tool.output", "toolCallId": "tool", "output": "first" }
+          }
+        ],
+        "nextItems": [
+          {
+            "id": "o2",
+            "createdAt": "b",
+            "event": { "type": "tool.output", "toolCallId": "tool", "output": " second" }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "o1",
+          "createdAt": "a",
+          "updatedAt": "b",
+          "event": { "type": "tool.output", "toolCallId": "tool", "output": "first second" }
+        }
+      ]
+    },
+    {
+      "name": "authoritative echo replaces optimistic item",
+      "operation": "append",
+      "input": {
+        "events": [
+          {
+            "id": "optimistic",
+            "optimistic": true,
+            "event": { "type": "message.started", "messageId": "m", "role": "user" }
+          }
+        ],
+        "nextItems": [
+          {
+            "id": "durable",
+            "createdAt": "t",
+            "event": { "type": "message.started", "messageId": "m", "role": "user" }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "durable",
+          "createdAt": "t",
+          "event": { "type": "message.started", "messageId": "m", "role": "user" }
+        }
+      ]
+    },
+    {
+      "name": "unique append suppresses cursor overlap",
+      "operation": "appendUnique",
+      "input": {
+        "events": [
+          {
+            "id": "e1",
+            "sourceCursorRange": { "first": 1, "last": 2 },
+            "event": { "type": "message.delta", "messageId": "m", "delta": "x", "eventCursor": 2 }
+          }
+        ],
+        "nextItems": [
+          {
+            "id": "e2",
+            "event": { "type": "message.delta", "messageId": "m", "delta": "x", "eventCursor": 2 }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "e1",
+          "sourceCursorRange": { "first": 1, "last": 2 },
+          "event": { "type": "message.delta", "messageId": "m", "delta": "x", "eventCursor": 2 }
+        }
+      ]
+    },
+    {
+      "name": "prepend drops overlap and keeps older unique item first",
+      "operation": "prepend",
+      "input": {
+        "current": [
+          {
+            "id": "current",
+            "sourceCursorRange": { "first": 2, "last": 3 },
+            "event": { "type": "message.delta", "messageId": "m", "delta": "new", "eventCursor": 3 }
+          }
+        ],
+        "older": [
+          {
+            "id": "old-unique",
+            "event": {
+              "type": "message.delta",
+              "messageId": "other",
+              "delta": "old",
+              "eventCursor": 1
+            }
+          },
+          {
+            "id": "old-overlap",
+            "event": {
+              "type": "message.delta",
+              "messageId": "m",
+              "delta": "dupe",
+              "eventCursor": 2
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "old-unique",
+          "event": {
+            "type": "message.delta",
+            "messageId": "other",
+            "delta": "old",
+            "eventCursor": 1
+          }
+        },
+        {
+          "id": "current",
+          "sourceCursorRange": { "first": 2, "last": 3 },
+          "event": { "type": "message.delta", "messageId": "m", "delta": "new", "eventCursor": 3 }
+        }
+      ]
+    }
+  ]
+}
