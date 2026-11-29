@@ -129,7 +129,6 @@ import {
   discardUnstagedFile,
   type GitDiffTarget,
   getChangeStatsSince,
-  getStatusSummary,
   initRepository,
   isGitRepository,
   readFilePatch,
@@ -979,14 +978,6 @@ export function registerAppIpc({
     await discardUnstagedFile(parsed.cwd, parsed.path);
   });
 
-  ipcMain.handle(IPC_CHANNELS.diffStatus, async (event, cwd: string) => {
-    assertTrustedSender(event);
-    return await getStatusSummary(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.diffStatus));
-  });
-
-  // Session-scoped change summary for the composer strip: changes made since
-  // THIS session's baseline (its first checkpoint), not the whole repo's
-  // uncommitted state. No baseline yet → empty (the session changed nothing).
   ipcMain.handle(IPC_CHANNELS.diffSessionStats, async (event, sessionId: string) => {
     assertTrustedSender(event);
     const id = parseIpcInput(sessionIdSchema, sessionId, IPC_CHANNELS.diffSessionStats);

@@ -155,6 +155,7 @@ export function createWsTransport(): ModusTransport | null {
     "git:branches": "modus_git_branches",
     "git:checkout": "modus_git_checkout",
     "diff:read": "modus_git_diff_read",
+    "diff:status": "modus_git_diff_status",
     "diff:stats": "modus_git_diff_stats",
     "diff:stats-since": "modus_git_diff_stats",
     "preview:read": "modus_preview_read",

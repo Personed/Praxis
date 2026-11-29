@@ -15,14 +15,16 @@ pub const CAPABILITY_BRANCHES: &str = "git.branches";
 pub const CAPABILITY_CHECKOUT: &str = "git.checkout";
 pub const CAPABILITY_DIFF_STATS: &str = "git.diff-stats";
 pub const CAPABILITY_DIFF_READ: &str = "git.diff-read";
+pub const CAPABILITY_DIFF_STATUS: &str = "git.diff-status";
 
-const CAPABILITIES: [&str; 6] = [
+const CAPABILITIES: [&str; 7] = [
   CAPABILITY_IS_REPOSITORY,
   CAPABILITY_LOG,
   CAPABILITY_BRANCHES,
   CAPABILITY_CHECKOUT,
   CAPABILITY_DIFF_STATS,
   CAPABILITY_DIFF_READ,
+  CAPABILITY_DIFF_STATUS,
 ];
 const LOG_SEP: char = '\u{1f}';
 const MAX_GIT_OUTPUT_BYTES: usize = 20 * 1024 * 1024;
@@ -616,6 +618,71 @@ fn diff_read(input: &Value) -> PluginResult<Value> {
   Ok(serde_json::json!({"path": path.unwrap_or("."), "diff": output, "mode": mode}))
 }
 
+fn list_changes(cwd: &Path) -> Vec<Value> {
+  let output = run_git_safe(cwd, &["status", "--porcelain=v1", "-z"]);
+  let parts = output.split('\0').filter(|part| !part.is_empty()).collect::<Vec<_>>();
+  let mut changes = Vec::new();
+  let mut index = 0;
+  while index < parts.len() {
+    let entry = parts[index];
+    if entry.len() < 3 { index += 1; continue; }
+    let status = &entry[..2.min(entry.len())];
+    let first = status.chars().next().unwrap_or(' ');
+    let second = status.chars().nth(1).unwrap_or(' ');
+    let renamed = status.contains('R') || status.contains('C');
+    let mut item = serde_json::Map::new();
+    item.insert("path".into(), Value::String(entry[3..].to_string()));
+    item.insert("status".into(), Value::String(status.trim().to_string()));
+    item.insert("staged".into(), Value::Bool(first != ' ' && first != '?'));
+    item.insert("unstaged".into(), Value::Bool(second != ' ' || status == "??"));
+    item.insert("untracked".into(), Value::Bool(status == "??"));
+    if renamed && index + 1 < parts.len() {
+      index += 1;
+      item.insert("renamedFrom".into(), Value::String(parts[index].to_string()));
+    }
+    changes.push(Value::Object(item));
+    index += 1;
+  }
+  changes
+}
+
+fn diff_status(input: &Value) -> PluginResult<Value> {
+  let cwd = cwd_string(Some(input), "diff:status")?;
+  let root = Path::new(cwd);
+  let branch = run_git_safe(root, &["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  let remotes = run_git_safe(root, &["remote"]);
+  let upstream = run_git_safe(root, &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]);
+  let mut ahead = 0_u64;
+  let mut behind = 0_u64;
+  if !upstream.is_empty() {
+    let counts = run_git_safe(root, &["rev-list", "--left-right", "--count", "@{upstream}...HEAD"]);
+    let mut fields = counts.split_whitespace();
+    behind = fields.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+    ahead = fields.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+  }
+  let changes = list_changes(root);
+  let staged_count = changes.iter().filter(|c| c["staged"].as_bool().unwrap_or(false)).count();
+  let unstaged_count = changes.iter().filter(|c| c["unstaged"].as_bool().unwrap_or(false) || c["untracked"].as_bool().unwrap_or(false)).count();
+  let merge_in_progress = !run_git_safe(root, &["rev-parse", "--verify", "MERGE_HEAD"]).is_empty();
+  let conflict_files = if merge_in_progress {
+    run_git_safe(root, &["diff", "--name-only", "--diff-filter=U", "-z"]).split('\0').filter(|p| !p.is_empty()).map(str::to_string).collect::<Vec<_>>()
+  } else { Vec::new() };
+  let working = diff_stats(&Value::String(cwd.to_string()))?;
+  let mut result = serde_json::Map::new();
+  if !branch.is_empty() { result.insert("branch".into(), Value::String(branch)); }
+  result.insert("hasRemote".into(), Value::Bool(!remotes.is_empty()));
+  result.insert("hasUpstream".into(), Value::Bool(!upstream.is_empty()));
+  result.insert("ahead".into(), serde_json::json!(ahead));
+  result.insert("behind".into(), serde_json::json!(behind));
+  result.insert("added".into(), working["added"].clone());
+  result.insert("removed".into(), working["removed"].clone());
+  result.insert("stagedCount".into(), serde_json::json!(staged_count));
+  result.insert("unstagedCount".into(), serde_json::json!(unstaged_count));
+  result.insert("mergeInProgress".into(), Value::Bool(merge_in_progress));
+  result.insert("conflictFiles".into(), serde_json::json!(conflict_files));
+  Ok(Value::Object(result))
+}
+
 #[derive(Clone, Copy)]
 enum GitCapabilityKind {
   IsRepository,
@@ -624,6 +691,7 @@ enum GitCapabilityKind {
   Checkout,
   DiffStats,
   DiffRead,
+  DiffStatus,
 }
 
 struct GitCapability {
@@ -640,6 +708,7 @@ impl CapabilityImplementation for GitCapability {
         GitCapabilityKind::Checkout => checkout(&context),
         GitCapabilityKind::DiffStats => diff_stats(&context),
         GitCapabilityKind::DiffRead => diff_read(&context),
+        GitCapabilityKind::DiffStatus => diff_status(&context),
       }
     })
   }
@@ -690,6 +759,7 @@ impl ModusPlugin for GitPlugin {
           CAPABILITY_CHECKOUT => GitCapabilityKind::Checkout,
           CAPABILITY_DIFF_STATS => GitCapabilityKind::DiffStats,
           CAPABILITY_DIFF_READ => GitCapabilityKind::DiffRead,
+          CAPABILITY_DIFF_STATUS => GitCapabilityKind::DiffStatus,
           _ => unreachable!("unmapped git capability"),
         };
         PluginCapabilityProvider {
@@ -895,6 +965,6 @@ mod tests {
 
   #[test]
   fn manifest() {
-    assert_eq!(GitPlugin::manifest_definition().provides.len(), 6);
+    assert_eq!(GitPlugin::manifest_definition().provides.len(), 7);
   }
 }
