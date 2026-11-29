@@ -5353,3 +5353,49 @@ pub fn design_event_to_prompt_input(event: &serde_json::Value) -> serde_json::Va
     }
     out
 }
+
+pub fn trim_incomplete_trailing_tag(html: &str) -> String {
+    let Some(open) = html.rfind('<') else {
+        return html.to_string();
+    };
+    if html[open..].contains('>') {
+        return html.to_string();
+    }
+    html[..open].to_string()
+}
+
+pub fn begin_resize_gesture(state: &mut serde_json::Value) {
+    if let Some(style) = state
+        .get_mut("cursorHost")
+        .and_then(|host| host.get_mut("style"))
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        style.insert("cursor".to_string(), serde_json::json!("col-resize"));
+        style.insert("userSelect".to_string(), serde_json::json!("none"));
+    }
+    if let Some(dataset) = state
+        .get_mut("handle")
+        .and_then(|handle| handle.get_mut("dataset"))
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        dataset.insert("resizing".to_string(), serde_json::json!(""));
+    }
+}
+
+pub fn end_resize_gesture(state: &mut serde_json::Value) {
+    if let Some(style) = state
+        .get_mut("cursorHost")
+        .and_then(|host| host.get_mut("style"))
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        style.insert("cursor".to_string(), serde_json::json!(""));
+        style.insert("userSelect".to_string(), serde_json::json!(""));
+    }
+    if let Some(dataset) = state
+        .get_mut("handle")
+        .and_then(|handle| handle.get_mut("dataset"))
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        dataset.remove("resizing");
+    }
+}

@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "complete html remains unchanged",
+      "operation": "trim-tag",
+      "input": { "html": "<div>ok</div>" },
+      "expected": "<div>ok</div>"
+    },
+    {
+      "name": "incomplete trailing tag is removed",
+      "operation": "trim-tag",
+      "input": { "html": "<div>ok</div><span class=\"x" },
+      "expected": "<div>ok</div>"
+    },
+    {
+      "name": "less-than text without tag close is treated as trailing tag by contract",
+      "operation": "trim-tag",
+      "input": { "html": "a < b" },
+      "expected": "a "
+    },
+    {
+      "name": "no trailing open angle remains unchanged",
+      "operation": "trim-tag",
+      "input": { "html": "plain text" },
+      "expected": "plain text"
+    },
+    {
+      "name": "begin resize locks cursor selection and marks handle",
+      "operation": "resize-begin",
+      "input": {
+        "cursorHost": { "style": { "cursor": "", "userSelect": "" } },
+        "handle": { "dataset": {} }
+      },
+      "expected": {
+        "cursorHost": { "style": { "cursor": "col-resize", "userSelect": "none" } },
+        "handle": { "dataset": { "resizing": "" } }
+      }
+    },
+    {
+      "name": "end resize restores cursor and removes handle marker",
+      "operation": "resize-end",
+      "input": {
+        "cursorHost": { "style": { "cursor": "col-resize", "userSelect": "none" } },
+        "handle": { "dataset": { "resizing": "", "other": "keep" } }
+      },
+      "expected": {
+        "cursorHost": { "style": { "cursor": "", "userSelect": "" } },
+        "handle": { "dataset": { "other": "keep" } }
+      }
+    }
+  ]
+}
