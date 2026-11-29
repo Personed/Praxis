@@ -60,6 +60,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 - `features/agents/agentDialogModel.ts`: pure agent-dialog validation and profile-generation gating, including unique-name/model availability rules and IPC-equivalent English validation messages. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agents/agent-dialog.cases.json` alongside the TypeScript renderer.
 - `features/agent/runState.ts`: authoritative session-run status extraction and composer running/lock rule, including retry payload preservation and abort/pending-prompt precedence. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/run-state.cases.json` alongside the TypeScript renderer.
 
+- `features/agent/runStage.ts`: live run-stage derivation from newest-first agent events, including tool/MCP detail selection, basename clipping, parallel-tool completion and post-tool thinking fallback. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/run-stage.cases.json` alongside the TypeScript renderer.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
