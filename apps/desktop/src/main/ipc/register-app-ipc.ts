@@ -156,15 +156,7 @@ import {
   denyPendingPermissionRequests,
   resolvePermissionRequest,
 } from "../permissions/permission-broker";
-import {
-  clearProjectApprovalMode,
-  getApprovalModeState,
-  getAskMissingTarget,
-  listPermissionDecisions,
-  setAskMissingTarget,
-  setGlobalApprovalMode,
-  setProjectApprovalMode,
-} from "../permissions/permission-store";
+import { listPermissionDecisions } from "../permissions/permission-store";
 import { onManagedProcessChange } from "../process/managed-process-bus";
 import { killManagedProcess, listManagedProcesses } from "../process/managed-process-facade";
 import {

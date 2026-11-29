@@ -34,13 +34,17 @@ fn database_path() -> PathBuf {
 }
 
 fn connect() -> PluginResult<Connection> {
-  Connection::open_with_flags(database_path(), rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(|error| PluginError::execution(format!("could not open Modus database: {error}")))
+  let connection = Connection::open_with_flags(database_path(), rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+    .map_err(|error| PluginError::execution(format!("could not open Modus database: {error}")))?;
+  connection
+    .busy_timeout(std::time::Duration::from_secs(2))
+    .map_err(|error| PluginError::execution(format!("could not configure Modus database: {error}")))?;
+  Ok(connection)
 }
 
 fn read_setting(connection: &Connection, key: &str) -> PluginResult<Option<String>> {
   connection
-    .query_row("select value from app_settings where key = ?1", [key], |row| row.get(0))
-    .map(Some)
+    .query_row("select value from app_settings where key = ?1", [key], |row| row.get::<_, Option<String>>(0))
     .or_else(|error| match error {
       rusqlite::Error::QueryReturnedNoRows => Ok(None),
       other => Err(PluginError::execution(format!("could not read Modus settings: {other}"))),
@@ -50,39 +54,14 @@ fn read_setting(connection: &Connection, key: &str) -> PluginResult<Option<Strin
 fn write_setting(connection: &Connection, key: &str, value: &str) -> PluginResult<()> {
   connection
     .execute(
-      "insert into app_settings (key, value, updated_at) values (?1, ?2, ?3)
-       on conflict(key) do update set value = excluded.value, updated_at = excluded.updated_at",
-      rusqlite::params![key, value, chrono_iso_now()],
+      "insert into app_settings (key, value, updated_at)
+       values (?1, ?2, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+       on conflict(key) do update set value = excluded.value,
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+      rusqlite::params![key, value],
     )
     .map_err(|error| PluginError::execution(format!("could not save Modus settings: {error}")))?;
   Ok(())
-}
-
-fn chrono_iso_now() -> String {
-  let duration = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-  let milliseconds = duration.subsec_millis() as i64;
-  let seconds = duration.as_secs() as i64;
-  let days = seconds.div_euclid(86_400);
-  let seconds_of_day = seconds.rem_euclid(86_400);
-  let (year, month, day) = civil_from_days(days);
-  format!(
-    "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
-    seconds_of_day / 3600,
-    seconds_of_day % 3600 / 60,
-    seconds_of_day % 60,
-    milliseconds
-  )
-}
-
-fn civil_from_days(days_since_epoch: i64) -> (i64, i64, i64) {
-  let z = days_since_epoch + 719_468;
-  let era = z.div_euclid(146_097);
-  let doe = z.rem_euclid(146_097);
-  let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-  let year = yoe + era * 400;
-  let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-  let mp = (5 * doy + 2) / 153;
-  (year + i64::from(mp >= 10), mp + if mp < 10 { 3 } else { -9 }, doy - (153 * mp + 2) / 5 + 1)
 }
 
 fn is_mode(value: &str) -> bool {
@@ -267,9 +246,25 @@ mod tests {
   }
 
   #[test]
-  fn converts_unix_days_to_civil_dates() {
-    assert_eq!(civil_from_days(0), (1970, 1, 1));
-    assert_eq!(civil_from_days(20_786), (2026, 11, 29));
+  fn stores_and_reads_approval_settings() {
+    let connection = Connection::open_in_memory().unwrap();
+    connection
+      .execute(
+        "create table app_settings (key text primary key, value text, updated_at text not null)",
+        [],
+      )
+      .unwrap();
+    assert_eq!(global_mode(&connection).unwrap(), DEFAULT_MODE);
+    write_setting(&connection, MODE_KEY, "auto").unwrap();
+    write_setting(&connection, &project_key("/repo"), "full-access").unwrap();
+    let state = mode_state(&connection, Some("/repo")).unwrap();
+    assert_eq!(state["global"], "auto");
+    assert_eq!(state["project"], "full-access");
+    assert_eq!(state["effective"], "full-access");
+    let updated_at: String = connection
+      .query_row("select updated_at from app_settings where key = ?1", [MODE_KEY], |row| row.get(0))
+      .unwrap();
+    assert!(updated_at.ends_with('Z') && updated_at.len() == 24, "{updated_at}");
   }
 
   #[test]
