@@ -4267,3 +4267,15 @@ pub fn tool_target_path(args: Option<&serde_json::Value>) -> Option<String> {
         .filter(|path| !path.trim().is_empty())
         .map(str::to_string)
 }
+
+pub fn file_ref_core(text: &str) -> String {
+    text.trim().to_string()
+}
+
+pub fn looks_like_file_ref(text: &str) -> bool {
+    let core = file_ref_core(text);
+    if core.is_empty() || core.chars().any(char::is_whitespace) {
+        return false;
+    }
+    core.contains('.') || core.contains('/') || core.contains('\\')
+}

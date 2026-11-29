@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "trimmed file path",
+      "input": "  src/index.ts  ",
+      "core": "src/index.ts",
+      "looks": true
+    },
+    { "name": "bare filename", "input": "README.md", "core": "README.md", "looks": true },
+    { "name": "windows path", "input": "src\\App.tsx", "core": "src\\App.tsx", "looks": true },
+    {
+      "name": "sentence is not a file ref",
+      "input": "open readme.md please",
+      "core": "open readme.md please",
+      "looks": false
+    },
+    {
+      "name": "plain words are not file refs",
+      "input": "readme",
+      "core": "readme",
+      "looks": false
+    },
+    { "name": "empty input", "input": "   ", "core": "", "looks": false }
+  ]
+}
