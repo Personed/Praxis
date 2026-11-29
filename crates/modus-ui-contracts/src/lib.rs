@@ -9220,3 +9220,33 @@ pub fn build_plan_message(plan: &serde_json::Value) -> String {
         "Build the approved plan \"{title}\". Read the full plan at {path} as the single\nsource of truth, then implement it end-to-end and verify against its acceptance criteria\nbefore reporting done.\n\nTo-dos:\n{todo_lines}"
     )
 }
+
+pub fn approval_mode_meta() -> serde_json::Value {
+    serde_json::json!([
+        {"id":"request-approval","label":"Request approval","description":"Ask before edits, commands, and other risky actions."},
+        {"id":"auto","label":"Auto","description":"Only ask for high-risk actions like deletes and git pushes."},
+        {"id":"full-access","label":"Full access","description":"Never ask. Unrestricted access to your files."},
+    ])
+}
+
+pub fn approval_action_risk(action: &str) -> &'static str {
+    if action == "file.delete" || action == "git.write" {
+        "high"
+    } else {
+        "medium"
+    }
+}
+
+pub fn approval_should_prompt(mode: &str, action: &str, dangerous: bool) -> bool {
+    if !dangerous || mode == "full-access" {
+        return false;
+    }
+    if mode == "auto" {
+        return approval_action_risk(action) == "high";
+    }
+    true
+}
+
+pub fn is_approval_mode(value: &str) -> bool {
+    matches!(value, "request-approval" | "auto" | "full-access")
+}

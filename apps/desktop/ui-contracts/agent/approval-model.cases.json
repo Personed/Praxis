@@ -1,0 +1,211 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "approval modes in picker order",
+      "operation": "modes",
+      "input": {},
+      "expected": [
+        {
+          "id": "request-approval",
+          "label": "Request approval",
+          "description": "Ask before edits, commands, and other risky actions."
+        },
+        {
+          "id": "auto",
+          "label": "Auto",
+          "description": "Only ask for high-risk actions like deletes and git pushes."
+        },
+        {
+          "id": "full-access",
+          "label": "Full access",
+          "description": "Never ask. Unrestricted access to your files."
+        }
+      ]
+    },
+    {
+      "name": "risk file.delete",
+      "operation": "risk",
+      "input": {
+        "action": "file.delete"
+      },
+      "expected": "high"
+    },
+    {
+      "name": "risk git.write",
+      "operation": "risk",
+      "input": {
+        "action": "git.write"
+      },
+      "expected": "high"
+    },
+    {
+      "name": "risk file.write",
+      "operation": "risk",
+      "input": {
+        "action": "file.write"
+      },
+      "expected": "medium"
+    },
+    {
+      "name": "risk shell.exec",
+      "operation": "risk",
+      "input": {
+        "action": "shell.exec"
+      },
+      "expected": "medium"
+    },
+    {
+      "name": "prompt request-approval file.delete True",
+      "operation": "prompt",
+      "input": {
+        "mode": "request-approval",
+        "action": "file.delete",
+        "dangerous": true
+      },
+      "expected": true
+    },
+    {
+      "name": "prompt request-approval file.delete False",
+      "operation": "prompt",
+      "input": {
+        "mode": "request-approval",
+        "action": "file.delete",
+        "dangerous": false
+      },
+      "expected": false
+    },
+    {
+      "name": "prompt request-approval file.write True",
+      "operation": "prompt",
+      "input": {
+        "mode": "request-approval",
+        "action": "file.write",
+        "dangerous": true
+      },
+      "expected": true
+    },
+    {
+      "name": "prompt request-approval file.write False",
+      "operation": "prompt",
+      "input": {
+        "mode": "request-approval",
+        "action": "file.write",
+        "dangerous": false
+      },
+      "expected": false
+    },
+    {
+      "name": "prompt auto file.delete True",
+      "operation": "prompt",
+      "input": {
+        "mode": "auto",
+        "action": "file.delete",
+        "dangerous": true
+      },
+      "expected": true
+    },
+    {
+      "name": "prompt auto file.delete False",
+      "operation": "prompt",
+      "input": {
+        "mode": "auto",
+        "action": "file.delete",
+        "dangerous": false
+      },
+      "expected": false
+    },
+    {
+      "name": "prompt auto file.write True",
+      "operation": "prompt",
+      "input": {
+        "mode": "auto",
+        "action": "file.write",
+        "dangerous": true
+      },
+      "expected": false
+    },
+    {
+      "name": "prompt auto file.write False",
+      "operation": "prompt",
+      "input": {
+        "mode": "auto",
+        "action": "file.write",
+        "dangerous": false
+      },
+      "expected": false
+    },
+    {
+      "name": "prompt full-access file.delete True",
+      "operation": "prompt",
+      "input": {
+        "mode": "full-access",
+        "action": "file.delete",
+        "dangerous": true
+      },
+      "expected": false
+    },
+    {
+      "name": "prompt full-access file.delete False",
+      "operation": "prompt",
+      "input": {
+        "mode": "full-access",
+        "action": "file.delete",
+        "dangerous": false
+      },
+      "expected": false
+    },
+    {
+      "name": "prompt full-access file.write True",
+      "operation": "prompt",
+      "input": {
+        "mode": "full-access",
+        "action": "file.write",
+        "dangerous": true
+      },
+      "expected": false
+    },
+    {
+      "name": "prompt full-access file.write False",
+      "operation": "prompt",
+      "input": {
+        "mode": "full-access",
+        "action": "file.write",
+        "dangerous": false
+      },
+      "expected": false
+    },
+    {
+      "name": "mode validity request-approval",
+      "operation": "valid",
+      "input": {
+        "value": "request-approval"
+      },
+      "expected": true
+    },
+    {
+      "name": "mode validity auto",
+      "operation": "valid",
+      "input": {
+        "value": "auto"
+      },
+      "expected": true
+    },
+    {
+      "name": "mode validity full-access",
+      "operation": "valid",
+      "input": {
+        "value": "full-access"
+      },
+      "expected": true
+    },
+    {
+      "name": "mode validity off",
+      "operation": "valid",
+      "input": {
+        "value": "off"
+      },
+      "expected": false
+    }
+  ]
+}

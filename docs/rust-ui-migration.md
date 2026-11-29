@@ -175,6 +175,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `shared/ui-language.ts` and `shared/plan-message.ts`: OS locale preference matching, explicit-language region preservation, canonical locale fallback, and approved-plan prompt construction. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/ui-language-plan.cases.json` alongside the TypeScript shared modules; persisted language state, DOM locale propagation, and plan IPC remain host-bound.
 
+- `shared/approval.ts`: approval-mode metadata ordering, high/medium action risk, prompt decisions across approval modes, and approval-mode validation. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/approval-model.cases.json` alongside the TypeScript shared module; permission IPC and enforcement remain host/backend concerns.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
