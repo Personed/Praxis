@@ -12,11 +12,6 @@ import {
 import { shutdownAgentRuntime } from "../main/agent/runtime-registry";
 import { disposeAllReaSessions } from "../main/agent/tools/rea-tools";
 import {
-  type AppearanceController,
-  createAppearanceController,
-} from "../main/appearance/appearance-controller";
-import { createAppearanceStore } from "../main/appearance/appearance-store";
-import {
   closeAutomationServiceWindow,
   startAutomationService,
   stopAutomationService,
@@ -44,8 +39,7 @@ import {
   saveRestoreSnapshotOnQuit,
   takeRestoreSnapshotAtStartup,
 } from "../main/updater/update-service";
-import { resolveWindowAppearance } from "../shared/window-appearance";
-import { app, BrowserWindow, mainWebContents, nativeTheme, powerMonitor } from "./electron-shim";
+import { app, BrowserWindow, mainWebContents, powerMonitor } from "./electron-shim";
 import { startRpcServer } from "./rpc";
 
 const startupTimeline = createStartupTimeline();
@@ -60,17 +54,6 @@ function drainShutdown(tasks: Promise<unknown>[]): Promise<void> {
       resolve();
     });
   });
-}
-
-let appearance: AppearanceController | null = null;
-
-function getAppearance(): AppearanceController {
-  appearance ??= createAppearanceController({
-    nativeTheme,
-    store: createAppearanceStore(app.getPath("userData")),
-    windowAppearance: resolveWindowAppearance(process.platform, process.getSystemVersion?.() ?? ""),
-  });
-  return appearance;
 }
 
 async function main(): Promise<void> {
@@ -105,7 +88,6 @@ async function main(): Promise<void> {
 
   registerAppIpc({
     startupTimeline,
-    appearance: getAppearance(),
     toolFilter: getToolFilterController(app.getPath("userData")),
   });
   startupTimeline.mark("sidecar.ipc-registered");

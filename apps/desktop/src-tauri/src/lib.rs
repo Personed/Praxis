@@ -1,6 +1,11 @@
 mod plugins;
 
 use modus_plugin_core::PluginHost;
+use plugins::appearance::{
+  APPEARANCE_PLUGIN_ID, AppearancePlugin,
+  CAPABILITY_GET_STATE as APPEARANCE_CAPABILITY_GET_STATE,
+  CAPABILITY_SET as APPEARANCE_CAPABILITY_SET,
+};
 use plugins::ui_language::{
   CAPABILITY_GET_STATE as UI_LANGUAGE_CAPABILITY_GET_STATE,
   CAPABILITY_SET as UI_LANGUAGE_CAPABILITY_SET, UI_LANGUAGE_PLUGIN_ID, UiLanguagePlugin,
@@ -93,6 +98,22 @@ async fn modus_ui_language_set(
   input: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), UI_LANGUAGE_CAPABILITY_SET, input).await
+}
+
+#[tauri::command]
+async fn modus_appearance_get(
+  host: tauri::State<'_, PluginHost>,
+) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), APPEARANCE_CAPABILITY_GET_STATE, serde_json::Value::Null)
+    .await
+}
+
+#[tauri::command]
+async fn modus_appearance_set(
+  host: tauri::State<'_, PluginHost>,
+  input: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), APPEARANCE_CAPABILITY_SET, input).await
 }
 
 fn random_token() -> String {
@@ -280,11 +301,15 @@ pub fn run() {
       let updater_plugin = Arc::new(UpdaterPlugin::new(app.handle().clone()));
       let ui_language_plugin = UiLanguagePlugin::new(app.handle().clone());
       let ui_language_runtime = ui_language_plugin.runtime();
+      let appearance_plugin = Arc::new(AppearancePlugin::new(app.handle().clone()));
+      let appearance_runtime = appearance_plugin.runtime();
       tauri::async_runtime::block_on(async {
         plugin_host.load_plugin(updater_plugin).await?;
         plugin_host.load_plugin(Arc::new(ui_language_plugin)).await?;
+        plugin_host.load_plugin(appearance_plugin).await?;
         plugin_host.enable_plugin(UPDATE_PLUGIN_ID).await?;
-        plugin_host.enable_plugin(UI_LANGUAGE_PLUGIN_ID).await
+        plugin_host.enable_plugin(UI_LANGUAGE_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(APPEARANCE_PLUGIN_ID).await
       })
       .map_err(|error| std::io::Error::other(error.to_string()))?;
       app.manage(plugin_host);
@@ -300,7 +325,10 @@ pub fn run() {
       let env_json = serde_json::json!({
         "platform": renderer_platform(),
         "systemVersion": renderer_system_version(),
-        "argv": [ui_language_runtime.renderer_argument()],
+        "argv": [
+          appearance_runtime.renderer_argument(),
+          ui_language_runtime.renderer_argument(),
+        ],
       });
       let init_script = format!("window.__MODUS_RPC__={rpc_json};window.__MODUS_ENV__={env_json};");
       let frontend_port = serve_frontend(app)
@@ -309,22 +337,45 @@ pub fn run() {
         format!("http://127.0.0.1:{}/", frontend_port).parse().unwrap(),
       );
       let language_page_load = ui_language_runtime.clone();
-      let window = tauri::WebviewWindowBuilder::new(app, "main", webview_url)
+      let appearance_page_load = appearance_runtime.clone();
+      let mut window_builder = tauri::WebviewWindowBuilder::new(app, "main", webview_url)
         .title("Modus")
         .inner_size(1440.0, 900.0)
         .resizable(true)
+        .transparent(appearance_runtime.initial_window_transparent())
+        .background_color(appearance_runtime.initial_background_color());
+      #[cfg(target_os = "macos")]
+      {
+        window_builder = window_builder
+          .title_bar_style(tauri::TitleBarStyle::Overlay)
+          .traffic_light_position(tauri::Position::Logical(tauri::LogicalPosition::new(14.0, 10.0)));
+      }
+      #[cfg(target_os = "windows")]
+      {
+        // The renderer owns the 36px overlay titlebar on Windows, as it did in Electron.
+        window_builder = window_builder.decorations(false);
+      }
+      let window = window_builder
         .initialization_script(&init_script)
         .on_page_load(move |_window, payload| {
           if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
             language_page_load.emit_current();
+            appearance_page_load.emit_current();
           }
         })
         .build()?;
+      appearance_runtime.attach_window(window.clone());
       let language_focus = ui_language_runtime.clone();
-      window.on_window_event(move |event| {
-        if matches!(event, tauri::WindowEvent::Focused(true)) {
+      let appearance_focus = appearance_runtime.clone();
+      window.on_window_event(move |event| match event {
+        tauri::WindowEvent::Focused(true) => {
           let _ = language_focus.refresh();
+          let _ = appearance_focus.refresh();
         }
+        tauri::WindowEvent::ThemeChanged(_) => {
+          let _ = appearance_focus.refresh();
+        }
+        _ => {}
       });
       // Standard OS menu (App/Edit/View/Window/Help) — OS-localized predefined
       // items, restores the accelerators the Electron Menu provided.
@@ -341,6 +392,8 @@ pub fn run() {
       modus_update_open_release,
       modus_ui_language_get,
       modus_ui_language_set,
+      modus_appearance_get,
+      modus_appearance_set,
     ])
     .build(tauri::generate_context!())
     .expect("error while building tauri application")
