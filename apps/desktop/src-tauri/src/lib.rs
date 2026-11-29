@@ -10,6 +10,9 @@ use plugins::ui_language::{
   CAPABILITY_GET_STATE as UI_LANGUAGE_CAPABILITY_GET_STATE,
   CAPABILITY_SET as UI_LANGUAGE_CAPABILITY_SET, UI_LANGUAGE_PLUGIN_ID, UiLanguagePlugin,
 };
+use plugins::shell_info::{
+  CAPABILITY_APP_VERSION, CAPABILITY_SECURITY_STATE, SHELL_INFO_PLUGIN_ID, ShellInfoPlugin,
+};
 use plugins::updater::{
   CAPABILITY_CHECK, CAPABILITY_DISMISS, CAPABILITY_GET_STATE, CAPABILITY_INSTALL,
   CAPABILITY_OPEN_RELEASE, CAPABILITY_RESTART, CAPABILITY_SAVE_UI_STATE,
@@ -98,6 +101,18 @@ async fn modus_update_take_restored_ui_state(
   host: tauri::State<'_, PluginHost>,
 ) -> Result<serde_json::Value, String> {
   execute_update_capability(host.inner(), CAPABILITY_TAKE_RESTORED_UI_STATE).await
+}
+
+#[tauri::command]
+async fn modus_app_version(host: tauri::State<'_, PluginHost>) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), CAPABILITY_APP_VERSION, serde_json::Value::Null).await
+}
+
+#[tauri::command]
+async fn modus_security_state(
+  host: tauri::State<'_, PluginHost>,
+) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), CAPABILITY_SECURITY_STATE, serde_json::Value::Null).await
 }
 
 #[tauri::command]
@@ -324,9 +339,13 @@ pub fn run() {
         plugin_host.load_plugin(updater_plugin).await?;
         plugin_host.load_plugin(Arc::new(ui_language_plugin)).await?;
         plugin_host.load_plugin(appearance_plugin).await?;
+        plugin_host
+          .load_plugin(Arc::new(ShellInfoPlugin::new(app.handle().clone())))
+          .await?;
         plugin_host.enable_plugin(UPDATE_PLUGIN_ID).await?;
         plugin_host.enable_plugin(UI_LANGUAGE_PLUGIN_ID).await?;
-        plugin_host.enable_plugin(APPEARANCE_PLUGIN_ID).await
+        plugin_host.enable_plugin(APPEARANCE_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(SHELL_INFO_PLUGIN_ID).await
       })
       .map_err(|error| std::io::Error::other(error.to_string()))?;
       app.manage(plugin_host);
@@ -411,6 +430,8 @@ pub fn run() {
       modus_update_open_release,
       modus_update_save_ui_state,
       modus_update_take_restored_ui_state,
+      modus_app_version,
+      modus_security_state,
       modus_ui_language_get,
       modus_ui_language_set,
       modus_appearance_get,

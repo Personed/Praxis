@@ -50,6 +50,17 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_appearance_set", { input });
   });
 
+  it("invokes app version and security state without input payloads", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue("0.2.0");
+
+    await createWsTransport()?.invoke("app:version");
+    expect(invoke).toHaveBeenCalledWith("modus_app_version", undefined);
+
+    await createWsTransport()?.invoke("app:security-state");
+    expect(invoke).toHaveBeenCalledWith("modus_security_state", undefined);
+  });
+
   it("invokes update:take-restored-ui-state without an input payload", async () => {
     window.__MODUS_RPC__ = { port: 1, token: "token" };
     vi.mocked(invoke).mockResolvedValue(null);
