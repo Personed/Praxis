@@ -1,6 +1,10 @@
 mod plugins;
 
 use modus_plugin_core::PluginHost;
+use plugins::ui_language::{
+  CAPABILITY_GET_STATE as UI_LANGUAGE_CAPABILITY_GET_STATE,
+  CAPABILITY_SET as UI_LANGUAGE_CAPABILITY_SET, UI_LANGUAGE_PLUGIN_ID, UiLanguagePlugin,
+};
 use plugins::updater::{
   CAPABILITY_CHECK, CAPABILITY_DISMISS, CAPABILITY_GET_STATE, CAPABILITY_INSTALL,
   CAPABILITY_OPEN_RELEASE, CAPABILITY_RESTART, UPDATE_PLUGIN_ID, UpdaterPlugin,
@@ -14,15 +18,23 @@ struct SidecarState {
   child: Mutex<Option<Child>>,
 }
 
+async fn execute_plugin_capability(
+  host: &PluginHost,
+  capability: &'static str,
+  context: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+  host
+    .registry()
+    .execute(capability, context)
+    .await
+    .map_err(|error| error.to_string())
+}
+
 async fn execute_update_capability(
   host: &PluginHost,
   capability: &'static str,
 ) -> Result<serde_json::Value, String> {
-  host
-    .registry()
-    .execute(capability, serde_json::Value::Null)
-    .await
-    .map_err(|error| error.to_string())
+  execute_plugin_capability(host, capability, serde_json::Value::Null).await
 }
 
 #[tauri::command]
@@ -67,24 +79,43 @@ async fn modus_update_open_release(
   execute_update_capability(host.inner(), CAPABILITY_OPEN_RELEASE).await
 }
 
+#[tauri::command]
+async fn modus_ui_language_get(
+  host: tauri::State<'_, PluginHost>,
+) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), UI_LANGUAGE_CAPABILITY_GET_STATE, serde_json::Value::Null)
+    .await
+}
+
+#[tauri::command]
+async fn modus_ui_language_set(
+  host: tauri::State<'_, PluginHost>,
+  input: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), UI_LANGUAGE_CAPABILITY_SET, input).await
+}
+
 fn random_token() -> String {
-  // 24 random bytes as hex without extra deps: hash several entropy sources.
-  use std::collections::hash_map::DefaultHasher;
-  use std::hash::{Hash, Hasher};
-  let mut out = String::new();
-  for i in 0..6 {
-    let mut h = DefaultHasher::new();
-    std::process::id().hash(&mut h);
-    std::time::SystemTime::now()
-      .duration_since(std::time::UNIX_EPOCH)
-      .unwrap_or_default()
-      .hash(&mut h);
-    (i as u64).hash(&mut h);
-    std::thread::current().id().hash(&mut h);
-    out.push_str(&format!("{:016x}", h.finish()));
+  use rand::RngCore;
+  let mut bytes = [0u8; 24];
+  rand::rng().fill_bytes(&mut bytes);
+  bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn renderer_platform() -> &'static str {
+  match std::env::consts::OS {
+    "macos" => "darwin",
+    "windows" => "win32",
+    platform => platform,
   }
-  out.truncate(48);
-  out
+}
+
+fn renderer_system_version() -> String {
+  let info = os_info::get();
+  match info.version() {
+    os_info::Version::Semantic(..) | os_info::Version::Custom(_) => info.version().to_string(),
+    _ => String::new(),
+  }
 }
 
 /// Packaged layout staged by scripts/stage-bundle-bin.mjs: <resources>/bin holds
@@ -170,11 +201,11 @@ fn serve_frontend(app: &tauri::App) -> Result<u16, Box<dyn std::error::Error>> {
       .canonicalize()?,
   };
   let server = tiny_http::Server::http("127.0.0.1:0")
-    .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+    .map_err(|e| std::io::Error::other(e.to_string()))?;
   let port = server
     .server_addr()
     .to_ip()
-    .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::Other, "no listen addr"))?
+    .ok_or_else(|| std::io::Error::other("no listen addr"))?
     .port();
 
   std::thread::spawn(move || {
@@ -247,41 +278,57 @@ pub fn run() {
 
       let plugin_host = PluginHost::default();
       let updater_plugin = Arc::new(UpdaterPlugin::new(app.handle().clone()));
+      let ui_language_plugin = UiLanguagePlugin::new(app.handle().clone());
+      let ui_language_runtime = ui_language_plugin.runtime();
       tauri::async_runtime::block_on(async {
         plugin_host.load_plugin(updater_plugin).await?;
-        plugin_host.enable_plugin(UPDATE_PLUGIN_ID).await
+        plugin_host.load_plugin(Arc::new(ui_language_plugin)).await?;
+        plugin_host.enable_plugin(UPDATE_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(UI_LANGUAGE_PLUGIN_ID).await
       })
-      .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error.to_string()))?;
+      .map_err(|error| std::io::Error::other(error.to_string()))?;
       app.manage(plugin_host);
 
       let (child, port, token) = spawn_sidecar(app)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
       app.manage(SidecarState {
         child: Mutex::new(Some(child)),
       });
 
       // Inject the sidecar connection + environment before any page script runs.
-      let init_script = format!(
-        "window.__MODUS_RPC__={{port:{},token:{}}};window.__MODUS_ENV__={{platform:{},systemVersion:{},argv:[]}};",
-        port,
-        serde_json::to_string(&token).unwrap_or_else(|_| "\"\"".into()),
-        serde_json::to_string(std::env::consts::OS).unwrap_or_else(|_| "\"linux\"".into()),
-        serde_json::to_string("").unwrap_or_else(|_| "\"\"".into()),
-      );
+      let rpc_json = serde_json::json!({ "port": port, "token": token });
+      let env_json = serde_json::json!({
+        "platform": renderer_platform(),
+        "systemVersion": renderer_system_version(),
+        "argv": [ui_language_runtime.renderer_argument()],
+      });
+      let init_script = format!("window.__MODUS_RPC__={rpc_json};window.__MODUS_ENV__={env_json};");
       let frontend_port = serve_frontend(app)
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
       let webview_url = tauri::WebviewUrl::External(
         format!("http://127.0.0.1:{}/", frontend_port).parse().unwrap(),
       );
+      let language_page_load = ui_language_runtime.clone();
       let window = tauri::WebviewWindowBuilder::new(app, "main", webview_url)
         .title("Modus")
         .inner_size(1440.0, 900.0)
         .resizable(true)
         .initialization_script(&init_script)
+        .on_page_load(move |_window, payload| {
+          if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+            language_page_load.emit_current();
+          }
+        })
         .build()?;
+      let language_focus = ui_language_runtime.clone();
+      window.on_window_event(move |event| {
+        if matches!(event, tauri::WindowEvent::Focused(true)) {
+          let _ = language_focus.refresh();
+        }
+      });
       // Standard OS menu (App/Edit/View/Window/Help) — OS-localized predefined
       // items, restores the accelerators the Electron Menu provided.
-      let menu = tauri::menu::Menu::default(&app.handle())?;
+      let menu = tauri::menu::Menu::default(app.handle())?;
       window.set_menu(menu)?;
       Ok(())
     })
@@ -292,16 +339,17 @@ pub fn run() {
       modus_update_dismiss,
       modus_update_restart,
       modus_update_open_release,
+      modus_ui_language_get,
+      modus_ui_language_set,
     ])
     .build(tauri::generate_context!())
     .expect("error while building tauri application")
     .run(|app_handle, event| {
-      if matches!(event, tauri::RunEvent::Exit) {
-        if let Some(state) = app_handle.try_state::<SidecarState>() {
-          if let Some(mut child) = state.child.lock().unwrap().take() {
-            let _ = child.kill();
-          }
-        }
+      if matches!(event, tauri::RunEvent::Exit)
+        && let Some(state) = app_handle.try_state::<SidecarState>()
+        && let Some(mut child) = state.child.lock().unwrap().take()
+      {
+        let _ = child.kill();
       }
     });
 }

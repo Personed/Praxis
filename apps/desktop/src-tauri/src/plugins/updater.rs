@@ -149,10 +149,10 @@ impl UpdateRuntime {
             .state
             .lock()
             .map_err(|_| modus_plugin_core::PluginError::execution("update state lock poisoned"))?;
-        if let Some(version) = state.get("version").cloned() {
-            if let Some(object) = state.as_object_mut() {
-                object.insert("dismissed".into(), version);
-            }
+        if let Some(version) = state.get("version").cloned()
+            && let Some(object) = state.as_object_mut()
+        {
+            object.insert("dismissed".into(), version);
         }
         let dismissed = state.get("dismissed").cloned().unwrap_or(Value::Null);
         *state = serde_json::json!({ "status": "idle", "dismissed": dismissed });

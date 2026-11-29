@@ -175,7 +175,7 @@ import {
   denyPendingQuestionRequests,
   resolveQuestionRequest,
 } from "../interaction/question-broker";
-import { currentUiLocale, type UiLanguageController } from "../locale/ui-language-controller";
+import { currentUiLocale } from "../locale/ui-language-controller";
 import {
   approveMcpServer,
   deleteMcpServer,
@@ -333,7 +333,6 @@ import {
 } from "./schemas";
 import { registerToolFilterIpcHandlers, type ToolFilterIpcController } from "./tool-filter-ipc";
 import { assertTrustedSender } from "./trusted-sender";
-import { registerUiLanguageIpcHandlers } from "./ui-language-ipc";
 import { registerUpdateIpcHandlers } from "./update-ipc";
 import { clearSelectedWorkspace } from "./workspace-selection";
 
@@ -383,13 +382,11 @@ function getSenderWindow(event: IpcMainInvokeEvent): BrowserWindowType {
 export function registerAppIpc({
   startupTimeline,
   appearance,
-  uiLanguage,
   toolFilter,
   reaIntegration,
 }: {
   startupTimeline?: StartupTimeline;
   appearance?: Pick<AppearanceController, "getState" | "set">;
-  uiLanguage?: Pick<UiLanguageController, "getState" | "set">;
   toolFilter?: ToolFilterIpcController;
   reaIntegration?: {
     getStatus: () => ReaIntegrationStatus;
@@ -403,7 +400,6 @@ export function registerAppIpc({
     retry: () => getReaSessionManager().retry(),
   };
   if (appearance) registerAppearanceIpcHandlers(ipcMain, assertTrustedSender, appearance);
-  if (uiLanguage) registerUiLanguageIpcHandlers(ipcMain, assertTrustedSender, uiLanguage);
   if (toolFilter) registerToolFilterIpcHandlers(ipcMain, assertTrustedSender, toolFilter);
   registerAutomationIpcHandlers({
     ipcMain,

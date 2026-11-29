@@ -81,20 +81,23 @@ export function createWsTransport(): ModusTransport | null {
     "update:restart-now": "modus_update_restart",
     "update:open-release-page": "modus_update_open_release",
     "update:dismiss": "modus_update_dismiss",
+    "ui-language:get": "modus_ui_language_get",
+    "ui-language:set": "modus_ui_language_set",
   };
-  const tauriEvents = new Set(["update:state-event"]);
-  let tauriEventHooked = false;
+  const tauriEvents = new Set(["update:state-event", "ui-language:event"]);
+  const tauriEventsHooked = new Set<string>();
 
-  async function tauriInvoke<T>(command: string): Promise<T> {
+  async function tauriInvoke<T>(command: string, args: unknown[]): Promise<T> {
     const { invoke } = await import("@tauri-apps/api/core");
-    return (await invoke(command)) as T;
+    const payload = args.length === 0 ? undefined : { input: args.length === 1 ? args[0] : args };
+    return (await invoke(command, payload)) as T;
   }
 
   return {
     invoke: async <T = unknown>(channel: string, ...args: unknown[]) => {
       const command = tauriCommands[channel];
       if (command) {
-        return await tauriInvoke<T>(command);
+        return await tauriInvoke<T>(command, args);
       }
       await connect(rpc.port, rpc.token);
       const id = ++nextId;
@@ -106,8 +109,8 @@ export function createWsTransport(): ModusTransport | null {
       });
     },
     on: (channel: string, listener: ModusListener) => {
-      if (tauriEvents.has(channel) && !tauriEventHooked) {
-        tauriEventHooked = true;
+      if (tauriEvents.has(channel) && !tauriEventsHooked.has(channel)) {
+        tauriEventsHooked.add(channel);
         void import("@tauri-apps/api/event").then(({ listen }) =>
           listen(channel, (evt) => {
             for (const l of listeners.get(channel) ?? []) {

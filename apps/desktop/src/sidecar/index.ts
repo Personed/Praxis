@@ -37,12 +37,6 @@ import {
   startLocalModels,
   stopLocalModels,
 } from "../main/local-models/startup";
-import {
-  createUiLanguageController,
-  setCurrentUiLanguageSource,
-  type UiLanguageController,
-} from "../main/locale/ui-language-controller";
-import { createUiLanguageStore } from "../main/locale/ui-language-store";
 import { disposeAllMcp } from "../main/mcp/mcp-service";
 import { createStartupTimeline } from "../main/startup/startup-timeline";
 import { shutdownTerminals } from "../main/terminal/terminal-service";
@@ -69,7 +63,6 @@ function drainShutdown(tasks: Promise<unknown>[]): Promise<void> {
 }
 
 let appearance: AppearanceController | null = null;
-let uiLanguage: UiLanguageController | null = null;
 
 function getAppearance(): AppearanceController {
   appearance ??= createAppearanceController({
@@ -78,21 +71,6 @@ function getAppearance(): AppearanceController {
     windowAppearance: resolveWindowAppearance(process.platform, process.getSystemVersion?.() ?? ""),
   });
   return appearance;
-}
-
-function getUiLanguage(): UiLanguageController {
-  if (!uiLanguage) {
-    const controller = createUiLanguageController({
-      store: createUiLanguageStore(app.getPath("userData")),
-      systemLocales: () => {
-        const preferred = app.getPreferredSystemLanguages?.() ?? [];
-        return preferred.length > 0 ? preferred : [app.getLocale()];
-      },
-    });
-    setCurrentUiLanguageSource(() => controller.getState());
-    uiLanguage = controller;
-  }
-  return uiLanguage;
 }
 
 async function main(): Promise<void> {
@@ -128,7 +106,6 @@ async function main(): Promise<void> {
   registerAppIpc({
     startupTimeline,
     appearance: getAppearance(),
-    uiLanguage: getUiLanguage(),
     toolFilter: getToolFilterController(app.getPath("userData")),
   });
   startupTimeline.mark("sidecar.ipc-registered");
