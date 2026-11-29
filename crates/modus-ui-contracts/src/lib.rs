@@ -4891,3 +4891,169 @@ pub fn plan_source_projection(plan: &serde_json::Value) -> serde_json::Value {
     }
     serde_json::Value::Object(out)
 }
+
+fn json_array(value: Option<&serde_json::Value>) -> Vec<serde_json::Value> {
+    value
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn json_object(value: &serde_json::Value) -> serde_json::Map<String, serde_json::Value> {
+    value.as_object().cloned().unwrap_or_default()
+}
+
+fn draft_parts_or_default(draft: &serde_json::Value) -> Vec<serde_json::Value> {
+    if let Some(parts) = draft.get("parts").and_then(serde_json::Value::as_array) {
+        return parts.clone();
+    }
+    let mut parts = json_array(draft.get("contextItems"))
+        .into_iter()
+        .map(|item| serde_json::json!({ "type": "context", "item": item }))
+        .collect::<Vec<_>>();
+    let value = draft
+        .get("value")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    if !value.is_empty() {
+        parts.push(serde_json::json!({ "type": "text", "text": format!("{value}\n") }));
+    }
+    parts
+}
+
+fn set_json_key(
+    value: &serde_json::Value,
+    key: &str,
+    item: serde_json::Value,
+) -> serde_json::Value {
+    let mut out = json_object(value);
+    out.insert(key.to_string(), item);
+    serde_json::Value::Object(out)
+}
+
+pub fn create_empty_chat_composer_draft() -> serde_json::Value {
+    serde_json::json!({
+        "value": "",
+        "images": [],
+        "selectedSkills": [],
+        "contextItems": [],
+        "mode": "build",
+    })
+}
+
+pub fn add_context_item_to_draft(
+    draft: &serde_json::Value,
+    item: &serde_json::Value,
+) -> serde_json::Value {
+    let Some(key) = context_item_key(item) else {
+        return draft.clone();
+    };
+    let context_items = json_array(draft.get("contextItems"));
+    if context_items
+        .iter()
+        .any(|context_item| context_item_key(context_item).as_deref() == Some(key.as_str()))
+    {
+        return draft.clone();
+    }
+    let mut next_items = context_items;
+    next_items.push(item.clone());
+    let mut parts = draft_parts_or_default(draft);
+    parts.push(serde_json::json!({ "type": "context", "item": item }));
+    let out = set_json_key(draft, "contextItems", serde_json::Value::Array(next_items));
+    set_json_key(&out, "parts", serde_json::Value::Array(parts))
+}
+
+pub fn add_design_annotation_to_draft(
+    draft: &serde_json::Value,
+    event: &serde_json::Value,
+) -> serde_json::Value {
+    let annotation = event
+        .get("annotation")
+        .cloned()
+        .unwrap_or(serde_json::Value::Null);
+    let annotation_id = annotation
+        .get("id")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    let item = serde_json::json!({ "type": "design-annotation", "annotation": annotation });
+    let context_items = json_array(draft.get("contextItems"));
+    let exists = context_items.iter().any(|context_item| {
+        context_item.get("type").and_then(serde_json::Value::as_str) == Some("design-annotation")
+            && context_item
+                .get("annotation")
+                .and_then(|annotation| annotation.get("id"))
+                .and_then(serde_json::Value::as_str)
+                == Some(annotation_id)
+    });
+    let next_context_items = if exists {
+        context_items.clone()
+    } else {
+        let mut items = context_items.clone();
+        items.push(item.clone());
+        items
+    };
+    let images = json_array(draft.get("images"));
+    let screenshot = annotation
+        .get("screenshotDataUrl")
+        .and_then(serde_json::Value::as_str);
+    let image_exists = images
+        .iter()
+        .any(|image| image.get("id").and_then(serde_json::Value::as_str) == Some(annotation_id));
+    let next_images = if screenshot.is_some() && !image_exists {
+        let mut next = images;
+        next.push(serde_json::json!({
+            "id": annotation_id,
+            "name": format!("{}.png", annotation.get("label").and_then(serde_json::Value::as_str).unwrap_or("")),
+            "mimeType": "image/png",
+            "dataUrl": screenshot.unwrap_or(""),
+        }));
+        next
+    } else {
+        images
+    };
+    let text = annotation
+        .get("seedText")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|text| !text.is_empty());
+    let draft_value = draft
+        .get("value")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    let next_value = if let Some(text) = text {
+        if draft_value.trim().is_empty() {
+            text.to_string()
+        } else {
+            format!("{}\n{}", draft_value.trim_end(), text)
+        }
+    } else {
+        draft_value.to_string()
+    };
+    let next_parts = if exists {
+        json_array(draft.get("parts"))
+    } else {
+        let mut parts = draft_parts_or_default(draft);
+        parts.push(serde_json::json!({ "type": "context", "item": item }));
+        if let Some(text) = text {
+            parts.push(serde_json::json!({ "type": "text", "text": text }));
+        }
+        parts
+    };
+    let mut out = json_object(draft);
+    out.insert(
+        "contextItems".to_string(),
+        serde_json::Value::Array(next_context_items),
+    );
+    out.insert("images".to_string(), serde_json::Value::Array(next_images));
+    out.insert("value".to_string(), serde_json::Value::String(next_value));
+    if exists {
+        if let Some(parts) = draft.get("parts") {
+            out.insert("parts".to_string(), parts.clone());
+        } else {
+            out.remove("parts");
+        }
+    } else {
+        out.insert("parts".to_string(), serde_json::Value::Array(next_parts));
+    }
+    serde_json::Value::Object(out)
+}

@@ -1,0 +1,220 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "empty chat composer draft",
+      "operation": "empty",
+      "input": {},
+      "expected": {
+        "value": "",
+        "images": [],
+        "selectedSkills": [],
+        "contextItems": [],
+        "mode": "build"
+      }
+    },
+    {
+      "name": "context item initializes ordered parts from context and draft text",
+      "operation": "add-context",
+      "input": {
+        "draft": {
+          "value": "hello",
+          "images": [],
+          "selectedSkills": [],
+          "contextItems": [],
+          "mode": "build"
+        },
+        "item": {
+          "type": "file",
+          "path": "src/main.ts"
+        }
+      },
+      "expected": {
+        "value": "hello",
+        "images": [],
+        "selectedSkills": [],
+        "contextItems": [
+          {
+            "type": "file",
+            "path": "src/main.ts"
+          }
+        ],
+        "mode": "build",
+        "parts": [
+          {
+            "type": "text",
+            "text": "hello\n"
+          },
+          {
+            "type": "context",
+            "item": {
+              "type": "file",
+              "path": "src/main.ts"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "duplicate context key leaves draft unchanged",
+      "operation": "add-context",
+      "input": {
+        "draft": {
+          "value": "hello",
+          "images": [],
+          "selectedSkills": [],
+          "contextItems": [
+            {
+              "type": "file",
+              "path": "src/main.ts"
+            }
+          ],
+          "mode": "build"
+        },
+        "item": {
+          "type": "file",
+          "path": "src/main.ts"
+        }
+      },
+      "expected": {
+        "value": "hello",
+        "images": [],
+        "selectedSkills": [],
+        "contextItems": [
+          {
+            "type": "file",
+            "path": "src/main.ts"
+          }
+        ],
+        "mode": "build"
+      }
+    },
+    {
+      "name": "annotation adds context image seed text and ordered parts",
+      "operation": "add-annotation",
+      "input": {
+        "draft": {
+          "value": "question",
+          "images": [],
+          "selectedSkills": [],
+          "contextItems": [],
+          "mode": "build"
+        },
+        "event": {
+          "type": "browser.design-annotate",
+          "annotation": {
+            "id": "ann1",
+            "label": "Hero",
+            "seedText": "  why this?  ",
+            "screenshotDataUrl": "data:image/png;base64,abc"
+          }
+        }
+      },
+      "expected": {
+        "value": "question\nwhy this?",
+        "images": [
+          {
+            "id": "ann1",
+            "name": "Hero.png",
+            "mimeType": "image/png",
+            "dataUrl": "data:image/png;base64,abc"
+          }
+        ],
+        "selectedSkills": [],
+        "contextItems": [
+          {
+            "type": "design-annotation",
+            "annotation": {
+              "id": "ann1",
+              "label": "Hero",
+              "seedText": "  why this?  ",
+              "screenshotDataUrl": "data:image/png;base64,abc"
+            }
+          }
+        ],
+        "mode": "build",
+        "parts": [
+          {
+            "type": "text",
+            "text": "question\n"
+          },
+          {
+            "type": "context",
+            "item": {
+              "type": "design-annotation",
+              "annotation": {
+                "id": "ann1",
+                "label": "Hero",
+                "seedText": "  why this?  ",
+                "screenshotDataUrl": "data:image/png;base64,abc"
+              }
+            }
+          },
+          {
+            "type": "text",
+            "text": "why this?"
+          }
+        ]
+      }
+    },
+    {
+      "name": "duplicate annotation does not duplicate context or image",
+      "operation": "add-annotation",
+      "input": {
+        "draft": {
+          "value": "question\nwhy this?",
+          "images": [
+            {
+              "id": "ann1",
+              "name": "Hero.png",
+              "mimeType": "image/png",
+              "dataUrl": "data:image/png;base64,abc"
+            }
+          ],
+          "selectedSkills": [],
+          "contextItems": [
+            {
+              "type": "design-annotation",
+              "annotation": {
+                "id": "ann1",
+                "label": "Hero"
+              }
+            }
+          ],
+          "mode": "build"
+        },
+        "event": {
+          "type": "browser.design-annotate",
+          "annotation": {
+            "id": "ann1",
+            "label": "Hero",
+            "seedText": "why this?",
+            "screenshotDataUrl": "data:image/png;base64,abc"
+          }
+        }
+      },
+      "expected": {
+        "value": "question\nwhy this?\nwhy this?",
+        "images": [
+          {
+            "id": "ann1",
+            "name": "Hero.png",
+            "mimeType": "image/png",
+            "dataUrl": "data:image/png;base64,abc"
+          }
+        ],
+        "selectedSkills": [],
+        "contextItems": [
+          {
+            "type": "design-annotation",
+            "annotation": {
+              "id": "ann1",
+              "label": "Hero"
+            }
+          }
+        ],
+        "mode": "build"
+      }
+    }
+  ]
+}
