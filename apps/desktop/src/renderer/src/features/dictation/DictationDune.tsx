@@ -11,6 +11,7 @@ import {
   sharedWordPrefix,
   smoothLevel,
 } from "./dictationModel";
+import { dictationStopControl } from "./dictationSessionModel";
 import "./DictationDune.css";
 
 export type DictationDuneProps = {
@@ -202,6 +203,7 @@ export function DictationDune({
   const t = useShellText();
   const statusKey = dictationStatusLabel(phase);
   const status = error ? t(error.key, error.vars) : statusKey ? t(statusKey) : "";
+  const stopControl = dictationStopControl(phase);
 
   return (
     <section
@@ -247,11 +249,11 @@ export function DictationDune({
         >
           <HugeiconsIcon icon={Cancel01Icon} size={13} strokeWidth={2.2} />
         </button>
-        {phase === "listening" || phase === "finishing" ? (
+        {stopControl !== "hidden" ? (
           <button
             aria-label={t("dictation.stopAndInsert")}
             className="dictation-dune__action dictation-dune__action--primary"
-            disabled={phase === "finishing"}
+            disabled={stopControl === "disabled"}
             onClick={onStop}
             onMouseDown={(event) => event.preventDefault()}
             title={t("dictation.stopShort")}

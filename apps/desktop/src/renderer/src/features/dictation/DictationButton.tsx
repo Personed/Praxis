@@ -2,6 +2,7 @@ import { Mic01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useShellText } from "../../lib/shellText";
 import { formatDictationClock } from "./dictationModel";
+import { isDictationLive } from "./dictationSessionModel";
 import type { DictationController } from "./useDictation";
 
 /**
@@ -10,7 +11,7 @@ import type { DictationController } from "./useDictation";
  */
 export function DictationButton({ controller }: { controller: DictationController }) {
   const { availability, phase, seconds, toggle } = controller;
-  const recording = phase === "listening" || phase === "finishing" || phase === "requesting";
+  const recording = isDictationLive(phase);
   const t = useShellText();
   const reason = availability.available ? undefined : t(availability.reason);
   const label = t(recording ? "dictation.stop" : "dictation.dictate");
