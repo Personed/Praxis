@@ -1,6 +1,12 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { defaultMcpConfigPath, interpolateEnv, mcpConfigPaths, parseMcpConfig } from "./mcp-config";
+import {
+  defaultMcpConfigPath,
+  interpolateEnv,
+  loadMcpConfigFiles,
+  mcpConfigPaths,
+  parseMcpConfig,
+} from "./mcp-config";
 
 /** Literal "${env:NAME}" built from parts so lint doesn't read it as a template placeholder. */
 const envRef = (name: string): string => ["${", "env:", name, "}"].join("");
@@ -18,6 +24,43 @@ describe("interpolateEnv", () => {
 
   it("leaves plain strings untouched", () => {
     expect(interpolateEnv("no placeholders", {} as NodeJS.ProcessEnv)).toBe("no placeholders");
+  });
+});
+
+describe("loadMcpConfigFiles", () => {
+  it("merges raw files in order, skips missing ones and keeps read errors", () => {
+    const result = loadMcpConfigFiles([
+      {
+        path: "/home/.modus/mcp.json",
+        seq: 1,
+        exists: true,
+        text: JSON.stringify({
+          mcpServers: { a: { url: "https://user" }, b: { url: "https://b" } },
+        }),
+      },
+      {
+        path: "/w/.modus/mcp.json",
+        seq: 2,
+        exists: true,
+        text: JSON.stringify({ mcpServers: { a: { url: "https://workspace" } } }),
+      },
+      { path: "/missing/mcp.json", seq: 3, exists: false },
+      { path: "/dir/mcp.json", seq: 4, exists: true, readError: "EISDIR: illegal operation" },
+    ]);
+
+    expect(
+      result.servers.map((server) => [
+        server.name,
+        server.source,
+        server.transport === "http" ? server.url : "",
+      ]),
+    ).toEqual([
+      ["a", "/w/.modus/mcp.json", "https://workspace"],
+      ["b", "/home/.modus/mcp.json", "https://b"],
+    ]);
+    expect(result.errors).toEqual([
+      { source: "/dir/mcp.json", message: "EISDIR: illegal operation" },
+    ]);
   });
 });
 

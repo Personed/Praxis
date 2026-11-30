@@ -750,6 +750,12 @@ describe("createWsTransport MCP config writes", () => {
       "modus_mcp_upsert",
       { cwd: "/repo", name: "server", transport: "stdio", command: "run", enabled: true },
     ],
+    ["mcp:sync", "modus_mcp_sync", "/repo"],
+    [
+      "mcp:approve",
+      "modus_mcp_approve",
+      { cwd: "/repo", name: "server", expectedFingerprint: "a".repeat(64) },
+    ],
   ])("routes %s to Rust, which reconciles through the sidecar itself", async (channel, command, input) => {
     window.__MODUS_RPC__ = { port: 1, token: "token" };
     const sockets: unknown[] = [];

@@ -19,8 +19,10 @@ import { toolRegistry } from "../agent/tools/registry";
 import { resolveAgentToolContext } from "../agent/tools/tool-context";
 import {
   defaultMcpConfigPath,
-  loadWorkspaceMcpConfig,
+  loadMcpConfigFiles,
+  type McpConfigFileState,
   type McpServerConfig,
+  mcpConfigPaths,
   resolveMcpServerUpsertConfig,
 } from "./mcp-config";
 import { approveMcpTrust, getMcpConfigFingerprint, readMcpTrust } from "./mcp-trust-store";
@@ -827,6 +829,7 @@ async function disposeServer(name: string): Promise<void> {
  */
 export async function syncWorkspaceMcp(
   cwd: string,
+  configFiles: McpConfigFileState[],
   options: {
     waitForConnections?: boolean;
     approvedSnapshot?: { config: McpServerConfig; fingerprint: string };
@@ -836,7 +839,7 @@ export async function syncWorkspaceMcp(
     string,
     { config: McpServerConfig; configFingerprint: string; trusted: boolean }
   >();
-  for (const loadedConfig of resolvedWorkspaceMcpConfigs(cwd)) {
+  for (const loadedConfig of resolvedWorkspaceMcpConfigs(cwd, configFiles)) {
     const configFingerprint = getMcpConfigFingerprint(loadedConfig, cwd);
     const trust = readMcpTrust(loadedConfig, cwd);
     const approved = options.approvedSnapshot;
@@ -893,8 +896,31 @@ export async function syncWorkspaceMcp(
   return listMcpServers();
 }
 
-function resolvedWorkspaceMcpConfigs(cwd: string): McpServerConfig[] {
-  return loadWorkspaceMcpConfig(cwd).servers.map((config) =>
+/** Newest raw state per mcp.json path; a stale out-of-order snapshot never replaces it. */
+const latestConfigFiles = new Map<string, McpConfigFileState>();
+
+/** Per-file last-write-wins merge of a Rust snapshot (`mcpConfigPaths(cwd)` order). */
+export function acceptMcpConfigFiles(
+  cwd: string,
+  configFiles: McpConfigFileState[],
+): McpConfigFileState[] {
+  return mcpConfigPaths(cwd).map((path, index) => {
+    const incoming = configFiles[index];
+    const latest = latestConfigFiles.get(path);
+    if (!incoming || (latest && latest.seq >= incoming.seq)) {
+      return latest ?? { path, seq: 0, exists: false };
+    }
+    const accepted = { ...incoming, path };
+    latestConfigFiles.set(path, accepted);
+    return accepted;
+  });
+}
+
+function resolvedWorkspaceMcpConfigs(
+  cwd: string,
+  configFiles: McpConfigFileState[],
+): McpServerConfig[] {
+  return loadMcpConfigFiles(acceptMcpConfigFiles(cwd, configFiles)).servers.map((config) =>
     config.transport === "stdio" && config.cwd === undefined ? { ...config, cwd } : config,
   );
 }
@@ -904,15 +930,16 @@ export async function approveMcpServer(
   cwd: string,
   name: string,
   expectedFingerprint: string,
+  configFiles: McpConfigFileState[],
 ): Promise<McpServerInfo[]> {
-  const config = resolvedWorkspaceMcpConfigs(cwd).find(
+  const config = resolvedWorkspaceMcpConfigs(cwd, configFiles).find(
     (server) =>
       server.name === name && resolve(server.source) === resolve(defaultMcpConfigPath(cwd)),
   );
   if (!config) throw new Error("The project MCP server is no longer available for review.");
 
   approveMcpTrust(config, cwd, expectedFingerprint, []);
-  return await syncWorkspaceMcp(cwd, {
+  return await syncWorkspaceMcp(cwd, configFiles, {
     approvedSnapshot: { config, fingerprint: expectedFingerprint },
   });
 }
@@ -939,10 +966,11 @@ export async function applyMcpServerUpsert(
   cwd: string,
   input: McpServerUpsertInput,
   source: string,
+  configFiles: McpConfigFileState[],
 ): Promise<McpServerInfo[]> {
   const submittedConfig = resolveMcpServerUpsertConfig(input, source, cwd);
   const submittedFingerprint = getMcpConfigFingerprint(submittedConfig, cwd);
-  const currentConfig = resolvedWorkspaceMcpConfigs(cwd).find(
+  const currentConfig = resolvedWorkspaceMcpConfigs(cwd, configFiles).find(
     (server) => server.name === input.name.trim() && resolve(server.source) === resolve(source),
   );
   if (
@@ -951,11 +979,11 @@ export async function applyMcpServerUpsert(
     getMcpConfigFingerprint(currentConfig, cwd) === submittedFingerprint
   ) {
     approveMcpTrust(submittedConfig, cwd, submittedFingerprint, input.readOnlyToolAllowlist ?? []);
-    return await syncWorkspaceMcp(cwd, {
+    return await syncWorkspaceMcp(cwd, configFiles, {
       approvedSnapshot: { config: submittedConfig, fingerprint: submittedFingerprint },
     });
   }
-  return await syncWorkspaceMcp(cwd, { waitForConnections: false });
+  return await syncWorkspaceMcp(cwd, configFiles, { waitForConnections: false });
 }
 
 /** App-shutdown cleanup: close every transport (kills stdio children). */

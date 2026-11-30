@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as citationRegistry from "../agent/harness/mcp-citation-registry";
 import { toolRegistry } from "../agent/tools/registry";
 import { runWithAgentToolContext } from "../agent/tools/tool-context";
-import { defaultMcpConfigPath } from "./mcp-config";
+import { defaultMcpConfigPath, type McpConfigFileState, mcpConfigPaths } from "./mcp-config";
 
 type MockCloseable = { close: ReturnType<typeof vi.fn> };
 type MockClient = MockCloseable & { transport?: MockCloseable | undefined };
@@ -140,6 +140,7 @@ vi.mock("../agent/agent-run-store", () => ({
 }));
 
 import {
+  acceptMcpConfigFiles,
   applyMcpServerUpsert,
   approveMcpServer,
   disposeAllMcp,
@@ -154,6 +155,17 @@ import {
 } from "./mcp-service";
 
 let cwd: string;
+let diskReadSeq = 0;
+
+/** What the Rust mcp-config plugin sends: each candidate file read in order with a new seq. */
+function diskConfigFiles(dir: string): McpConfigFileState[] {
+  return mcpConfigPaths(dir).map((path) => {
+    diskReadSeq += 1;
+    return existsSync(path)
+      ? { path, seq: diskReadSeq, exists: true, text: readFileSync(path, "utf8") }
+      : { path, seq: diskReadSeq, exists: false };
+  });
+}
 
 function getMockClient(index = 0): MockClient {
   const client = mcpMock.clients[index];
@@ -180,7 +192,7 @@ async function configureServer(readOnlyToolAllowlist: string[]): Promise<void> {
 async function configureServers(servers: Record<string, Record<string, unknown>>): Promise<void> {
   await mkdir(join(cwd, ".modus"), { recursive: true });
   await writeFile(defaultMcpConfigPath(cwd), JSON.stringify({ mcpServers: servers }));
-  await syncWorkspaceMcp(cwd);
+  await syncWorkspaceMcp(cwd, diskConfigFiles(cwd));
 }
 
 async function executeTool(
@@ -246,7 +258,7 @@ describe("project MCP trust boundary", () => {
     );
     trustMock.overrides.set("docs", { trusted: false, readOnlyToolAllowlist: [] });
 
-    const servers = await syncWorkspaceMcp(cwd);
+    const servers = await syncWorkspaceMcp(cwd, diskConfigFiles(cwd));
 
     expect(servers).toMatchObject([
       { name: "docs", status: "untrusted", tools: [], configFingerprint: expect.any(String) },
@@ -263,7 +275,7 @@ describe("project MCP trust boundary", () => {
       JSON.stringify({ mcpServers: { docs: { command: "mock-mcp", args: [] } } }),
     );
     trustMock.overrides.set("docs", { trusted: false, readOnlyToolAllowlist: [] });
-    const [pending] = await syncWorkspaceMcp(cwd);
+    const [pending] = await syncWorkspaceMcp(cwd, diskConfigFiles(cwd));
     const fingerprint = pending?.configFingerprint;
     if (!fingerprint) throw new Error("Untrusted server did not expose its config fingerprint.");
     trustMock.approveMcpTrust.mockImplementation((config, workspaceRoot, expected, allowlist) => {
@@ -274,7 +286,7 @@ describe("project MCP trust boundary", () => {
       });
     });
 
-    const connected = await approveMcpServer(cwd, "docs", fingerprint);
+    const connected = await approveMcpServer(cwd, "docs", fingerprint, diskConfigFiles(cwd));
 
     expect(trustMock.approveMcpTrust).toHaveBeenCalledWith(
       expect.objectContaining({ name: "docs" }),
@@ -313,6 +325,7 @@ describe("project MCP trust boundary", () => {
           readOnlyToolAllowlist: [],
         },
         defaultMcpConfigPath(cwd),
+        diskConfigFiles(cwd),
       );
 
       expect(trustMock.approveMcpTrust).not.toHaveBeenCalled();
@@ -389,15 +402,43 @@ describe("listAllMcpTools", () => {
   });
 });
 
+describe("Rust mcp.json snapshots", () => {
+  function snapshot(seq: number, name: string): McpConfigFileState[] {
+    const [userPath = "", workspacePath = ""] = mcpConfigPaths(cwd);
+    return [
+      { path: userPath, seq, exists: false },
+      {
+        path: workspacePath,
+        seq,
+        exists: true,
+        text: JSON.stringify({ mcpServers: { [name]: { command: "mock-mcp", args: [] } } }),
+      },
+    ];
+  }
+
+  it("never lets an older out-of-order snapshot replace a newer one", async () => {
+    diskReadSeq += 2;
+    const newer = diskReadSeq;
+
+    const fresh = await syncWorkspaceMcp(cwd, snapshot(newer, "fresh"));
+    const stale = await syncWorkspaceMcp(cwd, snapshot(newer - 1, "stale"));
+
+    expect(fresh.map((server) => server.name)).toEqual(["fresh"]);
+    expect(stale.map((server) => server.name)).toEqual(["fresh"]);
+    expect(acceptMcpConfigFiles(cwd, snapshot(newer - 1, "stale"))[1]?.text).toContain("fresh");
+    expect(acceptMcpConfigFiles(cwd, snapshot(newer + 1, "next"))[1]?.text).toContain("next");
+  });
+});
+
 describe("MCP server lifecycle", () => {
   it("closes a client that finishes connecting after the server is disabled", async () => {
     const connecting = deferred<void>();
     mcpMock.connect = () => connecting.promise;
     await writeLifecycleConfig(true);
 
-    await syncWorkspaceMcp(cwd, { waitForConnections: false });
+    await syncWorkspaceMcp(cwd, diskConfigFiles(cwd), { waitForConnections: false });
     await writeLifecycleConfig(false);
-    await syncWorkspaceMcp(cwd);
+    await syncWorkspaceMcp(cwd, diskConfigFiles(cwd));
     connecting.resolve();
     await new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -416,10 +457,10 @@ describe("MCP server lifecycle", () => {
     };
     await writeLifecycleConfig(true);
 
-    const syncing = syncWorkspaceMcp(cwd);
+    const syncing = syncWorkspaceMcp(cwd, diskConfigFiles(cwd));
     await started;
     await writeLifecycleConfig(false);
-    await syncWorkspaceMcp(cwd);
+    await syncWorkspaceMcp(cwd, diskConfigFiles(cwd));
     listing.resolve({ tools: [{ name: "stale-tool", inputSchema: { type: "object" } }] });
     await syncing;
 
@@ -432,7 +473,7 @@ describe("MCP server lifecycle", () => {
     mcpMock.connect = () => connecting.promise;
     await writeLifecycleConfig(true);
 
-    const syncing = syncWorkspaceMcp(cwd);
+    const syncing = syncWorkspaceMcp(cwd, diskConfigFiles(cwd));
     await vi.advanceTimersByTimeAsync(15_000);
     await syncing;
     connecting.resolve();
@@ -447,7 +488,7 @@ describe("MCP server lifecycle", () => {
     mcpMock.connect = () => Promise.reject(new Error("connect failed"));
     await writeLifecycleConfig(true);
 
-    await syncWorkspaceMcp(cwd);
+    await syncWorkspaceMcp(cwd, diskConfigFiles(cwd));
 
     const client = getMockClient();
     expect(client.close).toHaveBeenCalled();
@@ -1083,7 +1124,7 @@ describe("Composio MCP bridge", () => {
     mcpMock.tools = [{ name: "GITHUB_LIST_REPOSITORIES", inputSchema: { type: "object" } }];
     await registerComposioMcpSession(sessionInput(["GITHUB_LIST_REPOSITORIES"]));
 
-    const workspaceServers = await syncWorkspaceMcp(cwd);
+    const workspaceServers = await syncWorkspaceMcp(cwd, diskConfigFiles(cwd));
 
     expect(workspaceServers).toEqual([]);
     expect(listMcpServers()).toEqual([]);

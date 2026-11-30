@@ -210,29 +210,35 @@ export function userMcpConfigPath(home: string = homedir()): string {
   return join(home, ".modus", "mcp.json");
 }
 
-/** Load + merge every mcp.json that exists for this workspace. */
-export function loadWorkspaceMcpConfig(
-  cwd: string,
-  options: { home?: string; env?: NodeJS.ProcessEnv } = {},
+/**
+ * Raw state of one candidate mcp.json, read by the Rust `@modus/mcp-config` plugin under
+ * its file lock (Node never reads or writes these files). `seq` increases with every read.
+ */
+export type McpConfigFileState = {
+  path: string;
+  seq: number;
+  exists: boolean;
+  text?: string | undefined;
+  readError?: string | undefined;
+};
+
+/** Merge the candidate files (`mcpConfigPaths` order); later sources win on name conflicts. */
+export function loadMcpConfigFiles(
+  files: McpConfigFileState[],
+  options: { env?: NodeJS.ProcessEnv } = {},
 ): McpConfigLoadResult {
   const byName = new Map<string, McpServerConfig>();
   const errors: McpConfigLoadResult["errors"] = [];
 
-  for (const path of mcpConfigPaths(cwd, options.home)) {
-    if (!existsSync(path)) {
+  for (const file of files) {
+    if (!file.exists) {
       continue;
     }
-    let text: string;
-    try {
-      text = readFileSync(path, "utf8");
-    } catch (error) {
-      errors.push({
-        source: path,
-        message: error instanceof Error ? error.message : String(error),
-      });
+    if (file.text === undefined) {
+      errors.push({ source: file.path, message: file.readError ?? "" });
       continue;
     }
-    const result = parseMcpConfig(text, path, options.env);
+    const result = parseMcpConfig(file.text, file.path, options.env);
     errors.push(...result.errors);
     for (const server of result.servers) {
       byName.set(server.name, server);

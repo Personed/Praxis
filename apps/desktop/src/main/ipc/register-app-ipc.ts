@@ -131,6 +131,7 @@ import {
   contextResolveSchema,
   cwdSchema,
   mcpApproveSchema,
+  mcpConfigFilesSchema,
   mcpUpsertSchema,
   parseIpcInput,
   permissionDecideSchema,
@@ -696,23 +697,32 @@ export function registerAppIpc({
     return listMcpServers();
   });
 
-  ipcMain.handle(IPC_CHANNELS.mcpSync, async (event, cwd: string) => {
+  // mcp:sync / mcp:approve run in Rust, which reads mcp.json under its lock first.
+  ipcMain.handle(IPC_CHANNELS.mcpReconcile, async (event, cwd, files) => {
     assertTrustedSender(event);
-    return await syncWorkspaceMcp(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.mcpSync));
+    const target = parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.mcpSync);
+    const configFiles = parseIpcInput(mcpConfigFilesSchema, files, IPC_CHANNELS.mcpReconcile);
+    return await syncWorkspaceMcp(target, configFiles);
   });
 
-  ipcMain.handle(IPC_CHANNELS.mcpApprove, async (event, input) => {
+  ipcMain.handle(IPC_CHANNELS.mcpApproveReconcile, async (event, input, files) => {
     assertTrustedSender(event);
     const parsed = parseIpcInput(mcpApproveSchema, input, IPC_CHANNELS.mcpApprove);
-    return await approveMcpServer(parsed.cwd, parsed.name, parsed.expectedFingerprint);
+    const configFiles = parseIpcInput(
+      mcpConfigFilesSchema,
+      files,
+      IPC_CHANNELS.mcpApproveReconcile,
+    );
+    return await approveMcpServer(parsed.cwd, parsed.name, parsed.expectedFingerprint, configFiles);
   });
 
-  ipcMain.handle(IPC_CHANNELS.mcpUpsertApplied, async (event, input, source) => {
+  ipcMain.handle(IPC_CHANNELS.mcpUpsertApplied, async (event, input, source, files) => {
     assertTrustedSender(event);
     const parsed = parseIpcInput(mcpUpsertSchema, input, IPC_CHANNELS.mcpUpsertApplied);
     const target = parseIpcInput(cwdSchema, source, IPC_CHANNELS.mcpUpsertApplied);
+    const configFiles = parseIpcInput(mcpConfigFilesSchema, files, IPC_CHANNELS.mcpUpsertApplied);
     const { cwd, ...server } = parsed;
-    return await applyMcpServerUpsert(cwd, server, target);
+    return await applyMcpServerUpsert(cwd, server, target, configFiles);
   });
 
   ipcMain.handle(IPC_CHANNELS.reaGetStatus, (event, input) => {
