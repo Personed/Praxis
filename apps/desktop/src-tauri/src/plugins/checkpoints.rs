@@ -273,12 +273,15 @@ fn restore_checkout_snapshot(cwd: &Path, commit: &str) -> PluginResult<()> {
       continue;
     }
     assert_safe_relative_path(file)?;
-    let _ = std::fs::remove_file(cwd.join(file));
-    let _ = crate::plugins::git::run_git(cwd, &["rm", "--cached", "--ignore-unmatch", "--quiet", "--", file]);
+    let path = cwd.join(file);
+    if path.exists() {
+      std::fs::remove_file(&path).map_err(|error| {
+        PluginError::execution(format!("could not remove file outside checkpoint {file}: {error}"))
+      })?;
+    }
+    crate::plugins::git::run_git(cwd, &["rm", "--cached", "--ignore-unmatch", "--quiet", "--", file])?;
   }
-  if !snapshot_files.is_empty() {
-    crate::plugins::git::run_git(cwd, &["restore", "--source", commit, "--staged", "--worktree", "--", ":/"])?;
-  }
+  crate::plugins::git::run_git(cwd, &["read-tree", "--reset", "-u", commit])?;
   Ok(())
 }
 
@@ -448,14 +451,18 @@ mod tests {
     connection.execute("insert into workspaces (id, root_path, display_name, is_git_repository, last_opened_at, created_at) values ('w', ?1, 'repo', 1, 'now', 'now')", [&cwd]).unwrap();
     connection.execute("insert into agent_sessions (id, workspace_id, title, cwd, status, created_at, updated_at) values ('s', 'w', 'chat', ?1, 'idle', 'now', 'now')", [&cwd]).unwrap();
     std::fs::write(root.join("tracked.txt"), "original").unwrap();
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::write(root.join("src/math.ts"), "original\n").unwrap();
 
     let initial = create_checkpoint_in(&connection, "s", &cwd, "auto").unwrap().unwrap();
     std::fs::write(root.join("tracked.txt"), "changed").unwrap();
+    std::fs::write(root.join("src/math.ts"), "original\nexternal\n").unwrap();
     std::fs::write(root.join("new.txt"), "new").unwrap();
 
     let restored = restore_checkpoint_in(&connection, initial["id"].as_str().unwrap()).unwrap();
     assert_eq!(restored["id"], initial["id"]);
     assert_eq!(std::fs::read_to_string(root.join("tracked.txt")).unwrap(), "original");
+    assert_eq!(std::fs::read_to_string(root.join("src/math.ts")).unwrap(), "original\n");
     assert!(!root.join("new.txt").exists());
     let backups = list_checkpoints_in(&connection, "s").unwrap();
     let backups = backups.as_array().unwrap();
