@@ -35,6 +35,7 @@ describe("DictationDune", () => {
     renderDune({ words: ["ship", "it"] });
     const words = document.querySelectorAll(".dictation-dune__word");
     expect(Array.from(words, (node) => node.textContent)).toEqual(["ship", "it"]);
+    expect(screen.getByText("ship it").className).toBe("sr-only");
   });
 
   it("wires stop and cancel", () => {

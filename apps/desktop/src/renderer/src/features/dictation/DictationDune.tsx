@@ -214,11 +214,12 @@ export function DictationDune({
           ? words.map((word, index) => (
               // Index + text: a revised interim word re-animates, a stable one does not.
               // biome-ignore lint/suspicious/noArrayIndexKey: words repeat; position is the identity.
-              <span className="dictation-dune__word" key={`${index}:${word}`}>
+              <span aria-hidden className="dictation-dune__word" key={`${index}:${word}`}>
                 {word}
               </span>
             ))
           : null}
+        {words.length > 0 ? <span className="sr-only">{words.join(" ")}</span> : null}
         {words.length === 0 ? (
           <span className="dictation-dune__placeholder">
             {phase === "error" ? "" : placeholder}

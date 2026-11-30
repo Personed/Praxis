@@ -597,7 +597,7 @@
   border-radius: 9999px;
 }
 
-/* Pill tools (attach, dictate) slide a label out on hover / while active. */
+/* Pill tools (attach, dictate) slide a label out while open / recording. */
 .modus-prompt-bar .prompt-bar__tool--expand {
   --pb-expand-w: 100px;
   display: inline-flex;
@@ -664,8 +664,8 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
+  /* Hover only tints: widening on hover shifts the next pill out from under the pointer. */
   .modus-prompt-bar .prompt-bar__tool--expand:not([data-unavailable]):hover {
-    width: var(--pb-expand-w);
     border-color: var(--pb-pill-border-hover);
     background: var(--pb-pill-hover);
     color: var(--pb-ink);
@@ -674,13 +674,6 @@
   .modus-prompt-bar .prompt-bar__record[data-recording]:hover {
     background: color-mix(in srgb, var(--pb-rec) 22%, transparent);
     color: var(--pb-rec);
-  }
-
-  .modus-prompt-bar
-    .prompt-bar__tool--expand:not([data-unavailable]):hover
-    .prompt-bar__tool-label {
-    opacity: 1;
-    transform: none;
   }
 }
 
