@@ -119,6 +119,7 @@ use plugins::workspaces::{
   CAPABILITY_LIST as WORKSPACE_CAPABILITY_LIST, CAPABILITY_OPEN as WORKSPACE_CAPABILITY_OPEN,
   CAPABILITY_PIN as WORKSPACE_CAPABILITY_PIN,
   CAPABILITY_RENAME as WORKSPACE_CAPABILITY_RENAME, CAPABILITY_REVEAL as WORKSPACE_CAPABILITY_REVEAL,
+  CAPABILITY_SELECT as WORKSPACE_CAPABILITY_SELECT,
   WORKSPACES_PLUGIN_ID, WorkspacesPlugin,
 };
 use plugins::permissions::{
@@ -468,6 +469,22 @@ async fn modus_workspace_ensure_chats(host: tauri::State<'_, PluginHost>) -> Res
 #[tauri::command]
 async fn modus_workspace_pin(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), WORKSPACE_CAPABILITY_PIN, input).await
+}
+/// Passes the capability `{ windowLabel, input? }` so the selection is scoped to
+/// the calling window; `input` stays absent when the renderer sent `undefined`.
+#[tauri::command]
+async fn modus_workspace_select(
+  window: tauri::Window,
+  host: tauri::State<'_, PluginHost>,
+  request: tauri::ipc::Request<'_>,
+) -> Result<serde_json::Value, String> {
+  let mut context = serde_json::json!({ "windowLabel": window.label() });
+  if let tauri::ipc::InvokeBody::Json(serde_json::Value::Object(args)) = request.body()
+    && let Some(input) = args.get("input")
+  {
+    context["input"] = input.clone();
+  }
+  execute_plugin_capability(host.inner(), WORKSPACE_CAPABILITY_SELECT, context).await
 }
 #[tauri::command]
 async fn modus_workspace_rename(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
@@ -1092,6 +1109,7 @@ pub fn run() {
       let language_focus = ui_language_runtime.clone();
       let appearance_focus = appearance_runtime.clone();
       let window_controls_events = window_controls_runtime.clone();
+      let window_label = window.label().to_string();
       window.on_window_event(move |event| match event {
         tauri::WindowEvent::Resized(_) => {
           window_controls_events.sync_state_after_native_change();
@@ -1102,6 +1120,9 @@ pub fn run() {
         }
         tauri::WindowEvent::ThemeChanged(_) => {
           let _ = appearance_focus.refresh();
+        }
+        tauri::WindowEvent::Destroyed => {
+          plugins::workspace_selection::workspace_selections().clear_window(&window_label);
         }
         _ => {}
       });
@@ -1165,6 +1186,7 @@ pub fn run() {
       modus_workspace_list,
       modus_workspace_ensure_chats,
       modus_workspace_pin,
+      modus_workspace_select,
       modus_workspace_rename,
       modus_workspace_reveal,
       modus_docs_sources_list,

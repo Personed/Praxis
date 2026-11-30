@@ -205,6 +205,7 @@ export function createWsTransport(): ModusTransport | null {
     "workspace:pin": "modus_workspace_pin",
     "workspace:rename": "modus_workspace_rename",
     "workspace:reveal": "modus_workspace_reveal",
+    "workspace:select": "modus_workspace_select",
     "git:is-repository": "modus_git_is_repository",
     "git:watch": "modus_git_watch",
     "git:unwatch": "modus_git_unwatch",
@@ -285,20 +286,33 @@ export function createWsTransport(): ModusTransport | null {
     ) as T;
   }
 
+  const { port, token } = rpc;
+  async function sidecarInvoke<T>(channel: string, args: unknown[]): Promise<T> {
+    await connect(port, token);
+    const id = ++nextId;
+    // JSON can't represent undefined: send a sentinel the server maps back.
+    const wireArgs = args.map((a) => (a === undefined ? { __modus_undefined: true } : a));
+    return await new Promise<T>((resolve, reject) => {
+      pending.set(id, { resolve: (v) => resolve(v as T), reject });
+      socket?.send(JSON.stringify({ type: "invoke", id, channel, args: wireArgs }));
+    });
+  }
+
+  // Temporary shadow: after Rust accepts workspace:select, the sidecar handler still
+  // runs to feed its legacy selection map (harness/project-memory IPC) and CodeGraph
+  // warmup. Remove once those consumers move to Rust.
+  const sidecarShadowedChannels = new Set(["workspace:select"]);
+
   return {
     invoke: async <T = unknown>(channel: string, ...args: unknown[]) => {
       const command = tauriCommands[channel];
       if (command) {
-        return await tauriInvoke<T>(command, args);
+        const result = await tauriInvoke<T>(command, args);
+        return sidecarShadowedChannels.has(channel)
+          ? await sidecarInvoke<T>(channel, args)
+          : result;
       }
-      await connect(rpc.port, rpc.token);
-      const id = ++nextId;
-      // JSON can't represent undefined: send a sentinel the server maps back.
-      const wireArgs = args.map((a) => (a === undefined ? { __modus_undefined: true } : a));
-      return await new Promise<T>((resolve, reject) => {
-        pending.set(id, { resolve: (v) => resolve(v as T), reject });
-        socket?.send(JSON.stringify({ type: "invoke", id, channel, args: wireArgs }));
-      });
+      return await sidecarInvoke<T>(channel, args);
     },
     on: (channel: string, listener: ModusListener) => {
       if (tauriEvents.has(channel) && !tauriEventsHooked.has(channel)) {

@@ -54,6 +54,7 @@ const APP_COMMANDS: &[&str] = &[
   "modus_workspace_pin",
   "modus_workspace_rename",
   "modus_workspace_reveal",
+  "modus_workspace_select",
   "modus_docs_sources_list",
   "modus_docs_sources_add",
   "modus_docs_sources_search",

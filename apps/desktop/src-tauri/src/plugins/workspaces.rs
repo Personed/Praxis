@@ -6,6 +6,9 @@ use serde_json::Value;
 use std::path::Path;
 use std::sync::Arc;
 
+use super::agent_event_page::{js_trim, js_type_name, unrecognized_keys_issue};
+use super::workspace_selection::{WorkspaceSelections, workspace_selections};
+
 pub const WORKSPACES_PLUGIN_ID: &str = "@modus/workspaces";
 pub const CAPABILITY_LIST: &str = "workspaces.list";
 pub const CAPABILITY_ENSURE_CHATS: &str = "workspaces.ensure-chats";
@@ -13,14 +16,16 @@ pub const CAPABILITY_PIN: &str = "workspaces.pin";
 pub const CAPABILITY_RENAME: &str = "workspaces.rename";
 pub const CAPABILITY_REVEAL: &str = "workspaces.reveal";
 pub const CAPABILITY_OPEN: &str = "workspaces.open";
+pub const CAPABILITY_SELECT: &str = "workspaces.select";
 
-const CAPABILITIES: [&str; 6] = [
+const CAPABILITIES: [&str; 7] = [
   CAPABILITY_LIST,
   CAPABILITY_ENSURE_CHATS,
   CAPABILITY_PIN,
   CAPABILITY_RENAME,
   CAPABILITY_REVEAL,
   CAPABILITY_OPEN,
+  CAPABILITY_SELECT,
 ];
 const CHATS_WORKSPACE_ID: &str = "modus-inbox-chats";
 const SELECT_COLUMNS: &str = "id, root_path, display_name, is_git_repository, last_opened_at, pinned";
@@ -161,6 +166,92 @@ fn object_input<'a>(input: &'a Value, channel: &str) -> PluginResult<&'a serde_j
   input.as_object().ok_or_else(|| invalid(channel))
 }
 
+/* ── workspace:select (mirrors workspaceSelectSchema + project-memory-ipc) ── */
+
+const SELECT_CHANNEL: &str = "workspace:select";
+
+/// JS `value.length < 1` for the value Zod's `.min(1)` check inspects after a
+/// failed string check (it still runs on any non-nullish value with a length).
+fn zod_too_small_after_type_error(value: &Value) -> Option<&'static str> {
+  match value {
+    Value::Array(items) if items.is_empty() => Some("Too small: expected array to have >=1 items"),
+    Value::Object(object) => {
+      let below_one = match object.get("length")? {
+        Value::Null => true,
+        Value::Bool(flag) => !flag,
+        Value::Number(number) => number.as_f64().is_some_and(|length| length < 1.0),
+        Value::String(text) => {
+          let text = js_trim(text);
+          text.is_empty() || text.parse::<f64>().is_ok_and(|length| length < 1.0)
+        }
+        Value::Array(items) => items.is_empty(),
+        Value::Object(_) => false,
+      };
+      below_one.then_some("Too small: expected unknown to be >=1")
+    }
+    _ => None,
+  }
+}
+
+/// `{ workspaceId?: string (trimmed, non-empty) }`, strict. `Ok(None)` when omitted.
+fn parse_select_input(input: Option<&Value>) -> Result<Option<String>, Vec<String>> {
+  let object = match input {
+    Some(Value::Object(object)) => object,
+    Some(other) => return Err(vec![format!("Invalid input: expected object, received {}", js_type_name(other))]),
+    None => return Err(vec!["Invalid input: expected object, received undefined".to_string()]),
+  };
+  let mut issues = Vec::new();
+  let mut workspace_id = None;
+  match object.get("workspaceId") {
+    None => {}
+    Some(Value::String(text)) => {
+      let trimmed = js_trim(text);
+      if trimmed.is_empty() {
+        issues.push("Too small: expected string to have >=1 characters".to_string());
+      } else {
+        workspace_id = Some(trimmed.to_string());
+      }
+    }
+    Some(other) => {
+      issues.push(format!("Invalid input: expected string, received {}", js_type_name(other)));
+      issues.extend(zod_too_small_after_type_error(other).map(str::to_string));
+    }
+  }
+  let unknown = object.keys().filter(|key| key.as_str() != "workspaceId").collect::<Vec<_>>();
+  if !unknown.is_empty() {
+    issues.push(unrecognized_keys_issue(&unknown));
+  }
+  if issues.is_empty() { Ok(workspace_id) } else { Err(issues) }
+}
+
+/// `context` is the command envelope `{ windowLabel, input? }`; `input` is the
+/// renderer's payload, absent when it was `undefined`.
+fn select_workspace_in(
+  connection: &rusqlite::Connection,
+  selections: &WorkspaceSelections,
+  context: &Value,
+) -> PluginResult<Value> {
+  let window_label = context
+    .get("windowLabel")
+    .and_then(Value::as_str)
+    .ok_or_else(|| PluginError::execution("workspace:select requires a calling window"))?;
+  let requested = parse_select_input(context.get("input")).map_err(|issues| {
+    PluginError::execution(format!("Invalid IPC payload for {SELECT_CHANNEL}: {}", issues.join(", ")))
+  })?;
+  let workspace_id = requested.filter(|id| id != CHATS_WORKSPACE_ID);
+  if let Some(id) = &workspace_id
+    && get_workspace_in(connection, id)?.is_none()
+  {
+    return Err(PluginError::execution("Workspace not found."));
+  }
+  selections.set(window_label, workspace_id);
+  Ok(Value::Null)
+}
+
+fn select_workspace(context: &Value) -> PluginResult<Value> {
+  select_workspace_in(&crate::plugins::sqlite::connect()?, workspace_selections(), context)
+}
+
 fn list_projects(_input: &Value) -> PluginResult<Value> {
   list_workspaces_in(&crate::plugins::sqlite::connect()?, true)
 }
@@ -283,6 +374,7 @@ enum WorkspaceCapabilityKind {
   Rename,
   Reveal,
   Open,
+  Select,
 }
 
 struct WorkspaceCapability {
@@ -299,6 +391,7 @@ impl CapabilityImplementation for WorkspaceCapability {
         WorkspaceCapabilityKind::Rename => rename_project(&context),
         WorkspaceCapabilityKind::Reveal => reveal_project(&context),
         WorkspaceCapabilityKind::Open => open_workspace(&context),
+        WorkspaceCapabilityKind::Select => select_workspace(&context),
       }
     })
   }
@@ -313,7 +406,7 @@ impl ModusPlugin for WorkspacesPlugin {
       name: "Modus Workspaces".to_string(),
       version: env!("CARGO_PKG_VERSION").to_string(),
       author: "Modus contributors".to_string(),
-      description: "Workspace recents, pinning, renaming, inbox setup, open, and reveal actions".to_string(),
+      description: "Workspace recents, pinning, renaming, inbox setup, open, reveal, and per-window selection actions".to_string(),
       trust_level: TrustLevel::Core,
       provides: CAPABILITIES
         .iter()
@@ -342,6 +435,7 @@ impl ModusPlugin for WorkspacesPlugin {
           CAPABILITY_PIN => WorkspaceCapabilityKind::Pin,
           CAPABILITY_RENAME => WorkspaceCapabilityKind::Rename,
           CAPABILITY_REVEAL => WorkspaceCapabilityKind::Reveal,
+          CAPABILITY_SELECT => WorkspaceCapabilityKind::Select,
           _ => WorkspaceCapabilityKind::Open,
         };
         PluginCapabilityProvider {
@@ -357,6 +451,87 @@ impl ModusPlugin for WorkspacesPlugin {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  fn select(connection: &rusqlite::Connection, selections: &WorkspaceSelections, input: Option<Value>) -> Result<Value, String> {
+    let mut context = serde_json::json!({ "windowLabel": "main" });
+    if let Some(input) = input {
+      context["input"] = input;
+    }
+    select_workspace_in(connection, selections, &context).map_err(|error| error.to_string())
+  }
+
+  #[test]
+  fn select_validates_like_the_workspace_select_zod_schema() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    let selections = WorkspaceSelections::default();
+    let prefix = "Invalid IPC payload for workspace:select: ";
+    let cases: Vec<(Option<Value>, &str)> = vec![
+      (None, "Invalid input: expected object, received undefined"),
+      (Some(Value::Null), "Invalid input: expected object, received null"),
+      (Some(serde_json::json!(1)), "Invalid input: expected object, received number"),
+      (Some(serde_json::json!("x")), "Invalid input: expected object, received string"),
+      (Some(serde_json::json!([])), "Invalid input: expected object, received array"),
+      (Some(serde_json::json!({ "workspaceId": null })), "Invalid input: expected string, received null"),
+      (Some(serde_json::json!({ "workspaceId": "" })), "Too small: expected string to have >=1 characters"),
+      (Some(serde_json::json!({ "workspaceId": " \u{a0}\t\u{feff}" })), "Too small: expected string to have >=1 characters"),
+      (Some(serde_json::json!({ "workspaceId": 5 })), "Invalid input: expected string, received number"),
+      (Some(serde_json::json!({ "workspaceId": true })), "Invalid input: expected string, received boolean"),
+      (Some(serde_json::json!({ "workspaceId": ["a"] })), "Invalid input: expected string, received array"),
+      (
+        Some(serde_json::json!({ "workspaceId": [] })),
+        "Invalid input: expected string, received array, Too small: expected array to have >=1 items",
+      ),
+      (
+        Some(serde_json::json!({ "workspaceId": { "length": 0 } })),
+        "Invalid input: expected string, received object, Too small: expected unknown to be >=1",
+      ),
+      (Some(serde_json::json!({ "workspaceId": {} })), "Invalid input: expected string, received object"),
+      (Some(serde_json::json!({ "extra": 1 })), "Unrecognized key: \"extra\""),
+      (Some(serde_json::json!({ "workspaceId": "w", "a": 1, "b": 2 })), "Unrecognized keys: \"a\", \"b\""),
+      (
+        Some(serde_json::json!({ "workspaceId": "", "extra": 1 })),
+        "Too small: expected string to have >=1 characters, Unrecognized key: \"extra\"",
+      ),
+    ];
+    for (input, issues) in cases {
+      assert_eq!(select(&connection, &selections, input.clone()), Err(format!("{prefix}{issues}")), "{input:?}");
+    }
+    assert_eq!(selections.get("main"), None);
+  }
+
+  #[test]
+  fn select_sets_trimmed_existing_workspace_and_clears_for_inbox_or_omitted_id() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    let selections = WorkspaceSelections::default();
+    let workspace = upsert_workspace_in(&connection, "/tmp/select-repo", true).unwrap();
+    let id = workspace["id"].as_str().unwrap().to_string();
+
+    assert_eq!(select(&connection, &selections, Some(serde_json::json!({ "workspaceId": format!(" {id}\u{feff}") }))), Ok(Value::Null));
+    assert_eq!(selections.get("main"), Some(id.clone()));
+    assert_eq!(selections.get("other"), None);
+
+    assert_eq!(
+      select(&connection, &selections, Some(serde_json::json!({ "workspaceId": "missing" }))),
+      Err("Workspace not found.".to_string())
+    );
+    assert_eq!(selections.get("main"), Some(id.clone()), "a failed select keeps the previous selection");
+
+    assert_eq!(select(&connection, &selections, Some(serde_json::json!({ "workspaceId": CHATS_WORKSPACE_ID }))), Ok(Value::Null));
+    assert_eq!(selections.get("main"), None);
+
+    selections.set("main", Some(id));
+    assert_eq!(select(&connection, &selections, Some(serde_json::json!({}))), Ok(Value::Null));
+    assert_eq!(selections.get("main"), None);
+  }
+
+  #[test]
+  fn select_requires_the_command_window_envelope() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    let error = select_workspace_in(&connection, &WorkspaceSelections::default(), &serde_json::json!({ "input": {} }))
+      .unwrap_err()
+      .to_string();
+    assert_eq!(error, "workspace:select requires a calling window");
+  }
 
   #[test]
   fn upserts_workspace_recents_without_renaming_existing_rows() {

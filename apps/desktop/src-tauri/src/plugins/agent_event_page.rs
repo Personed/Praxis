@@ -94,7 +94,7 @@ fn db_error(error: rusqlite::Error) -> PluginError {
 
 /* ── IPC validation (mirrors agentEventPageRequestSchema) ─────────────── */
 
-fn js_type_name(value: &Value) -> &'static str {
+pub(crate) fn js_type_name(value: &Value) -> &'static str {
   match value {
     Value::Null => "null",
     Value::Bool(_) => "boolean",
@@ -105,7 +105,7 @@ fn js_type_name(value: &Value) -> &'static str {
   }
 }
 
-fn unrecognized_keys_issue(keys: &[&String]) -> String {
+pub(crate) fn unrecognized_keys_issue(keys: &[&String]) -> String {
   let quoted = keys.iter().map(|key| format!("\"{key}\"")).collect::<Vec<_>>().join(", ");
   if keys.len() == 1 { format!("Unrecognized key: {quoted}") } else { format!("Unrecognized keys: {quoted}") }
 }
@@ -129,7 +129,7 @@ fn non_empty_trimmed(value: Option<&Value>, max_utf16: Option<usize>) -> Result<
   }
 }
 
-fn js_trim(text: &str) -> &str {
+pub(crate) fn js_trim(text: &str) -> &str {
   text.trim_matches(|character: char| character.is_whitespace() || character == '\u{FEFF}')
 }
 

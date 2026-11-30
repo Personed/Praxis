@@ -569,3 +569,60 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_update_save_ui_state", { input });
   });
 });
+
+describe("createWsTransport workspace:select shadow", () => {
+  class FakeSocket {
+    static sent: { type: string; id: number; channel: string; args: unknown[] }[] = [];
+    static order: string[] = [];
+    onopen: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    onclose: (() => void) | null = null;
+    onmessage: ((evt: { data: string }) => void) | null = null;
+    constructor() {
+      queueMicrotask(() => this.onopen?.());
+    }
+    send(data: string) {
+      const message = JSON.parse(data);
+      FakeSocket.sent.push(message);
+      FakeSocket.order.push(`sidecar:${message.channel}`);
+      queueMicrotask(() =>
+        this.onmessage?.({ data: JSON.stringify({ type: "result", id: message.id }) }),
+      );
+    }
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    FakeSocket.sent = [];
+    FakeSocket.order = [];
+  });
+
+  it("selects in Rust first, then forwards the same payload to the sidecar handler", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.stubGlobal("WebSocket", FakeSocket);
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      FakeSocket.order.push(`rust:${command}`);
+      return null;
+    });
+    const input = { workspaceId: "ws-1" };
+
+    await expect(createWsTransport()?.invoke("workspace:select", input)).resolves.toBeUndefined();
+
+    expect(invoke).toHaveBeenCalledWith("modus_workspace_select", { input });
+    expect(FakeSocket.order).toEqual(["rust:modus_workspace_select", "sidecar:workspace:select"]);
+    expect(FakeSocket.sent).toEqual([
+      { type: "invoke", id: 1, channel: "workspace:select", args: [input] },
+    ]);
+  });
+
+  it("does not forward to the sidecar when the Rust select rejects", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.stubGlobal("WebSocket", FakeSocket);
+    vi.mocked(invoke).mockRejectedValue("Workspace not found.");
+
+    await expect(
+      createWsTransport()?.invoke("workspace:select", { workspaceId: "missing" }),
+    ).rejects.toBe("Workspace not found.");
+    expect(FakeSocket.sent).toEqual([]);
+  });
+});
