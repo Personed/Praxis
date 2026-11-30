@@ -1,0 +1,134 @@
+{
+  "turnLaneAdmission": [
+    {
+      "name": "idle normal starts lane",
+      "facts": {
+        "exclusiveStart": false,
+        "isStreaming": false,
+        "delivery": "normal",
+        "hasOutputTracker": false,
+        "laneWaiting": 0,
+        "laneHolders": 0,
+        "preflightReserved": false
+      },
+      "expected": "start"
+    },
+    {
+      "name": "exclusive starts immediately even with holders",
+      "facts": {
+        "exclusiveStart": true,
+        "isStreaming": false,
+        "delivery": "normal",
+        "hasOutputTracker": false,
+        "laneWaiting": 0,
+        "laneHolders": 2,
+        "preflightReserved": false
+      },
+      "expected": "start"
+    },
+    {
+      "name": "streaming normal without tracker starts lane",
+      "facts": {
+        "exclusiveStart": false,
+        "isStreaming": true,
+        "delivery": "normal",
+        "hasOutputTracker": false,
+        "laneWaiting": 0,
+        "laneHolders": 0,
+        "preflightReserved": false
+      },
+      "expected": "start"
+    },
+    {
+      "name": "streaming steer joins immediately",
+      "facts": {
+        "exclusiveStart": false,
+        "isStreaming": true,
+        "delivery": "steer",
+        "hasOutputTracker": false,
+        "laneWaiting": 0,
+        "laneHolders": 0,
+        "preflightReserved": false
+      },
+      "expected": "immediate"
+    },
+    {
+      "name": "streaming follow-up joins immediately",
+      "facts": {
+        "exclusiveStart": false,
+        "isStreaming": true,
+        "delivery": "follow-up",
+        "hasOutputTracker": false,
+        "laneWaiting": 0,
+        "laneHolders": 0,
+        "preflightReserved": false
+      },
+      "expected": "immediate"
+    },
+    {
+      "name": "streaming normal with tracker joins immediately",
+      "facts": {
+        "exclusiveStart": false,
+        "isStreaming": true,
+        "delivery": "normal",
+        "hasOutputTracker": true,
+        "laneWaiting": 0,
+        "laneHolders": 0,
+        "preflightReserved": false
+      },
+      "expected": "immediate"
+    },
+    {
+      "name": "waiting lane prevents joining streaming turn",
+      "facts": {
+        "exclusiveStart": false,
+        "isStreaming": true,
+        "delivery": "steer",
+        "hasOutputTracker": false,
+        "laneWaiting": 1,
+        "laneHolders": 1,
+        "preflightReserved": false
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "holder serializes ordinary prompt",
+      "facts": {
+        "exclusiveStart": false,
+        "isStreaming": false,
+        "delivery": "normal",
+        "hasOutputTracker": false,
+        "laneWaiting": 0,
+        "laneHolders": 1,
+        "preflightReserved": false
+      },
+      "expected": "wait"
+    },
+    {
+      "name": "preflight reservation keeps immediate refusal path",
+      "facts": {
+        "exclusiveStart": false,
+        "isStreaming": false,
+        "delivery": "normal",
+        "hasOutputTracker": false,
+        "laneWaiting": 0,
+        "laneHolders": 1,
+        "preflightReserved": true
+      },
+      "expected": "immediate"
+    },
+    {
+      "name": "exclusive overrides preflight path",
+      "facts": {
+        "exclusiveStart": true,
+        "isStreaming": false,
+        "delivery": "normal",
+        "hasOutputTracker": false,
+        "laneWaiting": 0,
+        "laneHolders": 1,
+        "preflightReserved": true
+      },
+      "expected": "start"
+    }
+  ]
+}

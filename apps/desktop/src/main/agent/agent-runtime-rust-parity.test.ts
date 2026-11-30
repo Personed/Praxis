@@ -7,6 +7,7 @@ import promptQueueFixture from "../../../../../crates/modus-agent-runtime/tests/
 import shellCommandFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/shell-command.json";
 import toolFilterFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-filter.json";
 import toolRegistryFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-registry.json";
+import turnLaneFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-lane.json";
 import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-model.json";
 import { resolveActiveToolNames } from "./active-tool-resolution";
 import {
@@ -16,6 +17,7 @@ import {
 import { normalizePiEvent } from "./pi-event-normalizer";
 import { PromptQueueLedger } from "./prompt-queue-ledger";
 import { classifyShellCommand, ToolRegistry } from "./tools/registry";
+import { turnLaneAdmission } from "./turn-lane";
 import {
   disallowedToolReason,
   filteredTurnToolNames,
@@ -134,6 +136,12 @@ describe("agent runtime Rust parity fixtures", () => {
     }
     for (const row of toolRegistryFixture.matchesSelector as Row[]) {
       expect(registry.matchesSelector(row.tool, row.selector), row.name).toBe(row.expected);
+    }
+  });
+
+  it("admits prompts to the turn lane exactly like the fixtures", () => {
+    for (const row of turnLaneFixture.turnLaneAdmission as Row[]) {
+      expect(turnLaneAdmission(row.facts), row.name).toBe(row.expected);
     }
   });
 

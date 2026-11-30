@@ -21,6 +21,9 @@ use modus_agent_runtime::tool_filter::{
 use modus_agent_runtime::tool_registry::{
     ToolDescriptor, capabilities_for, is_read_only_safe, matches_selector, resolve_active_tools,
 };
+use modus_agent_runtime::turn_lane::{
+    TurnLaneAdmission, TurnLaneAdmissionFacts, turn_lane_admission,
+};
 use modus_agent_runtime::turn_model::{
     TurnModelChoice, TurnModelDeps, TurnModelError, resolve_agent_turn_model,
     resolve_explicit_turn_model, resolve_turn_model, user_turn_prompt_input,
@@ -574,6 +577,34 @@ fn orphan_reconciliation_gates_match_typescript() {
                 open_run_count: facts["openRunCount"].as_u64().unwrap() as usize,
             }),
             row["expected"].as_bool().unwrap(),
+            "{}",
+            row["name"].as_str().unwrap()
+        );
+    }
+}
+
+#[test]
+fn turn_lane_admission_matches_typescript() {
+    let fixture = fixture("turn-lane.json");
+    for row in fixture["turnLaneAdmission"].as_array().unwrap() {
+        let facts = &row["facts"];
+        let expected = match row["expected"].as_str().unwrap() {
+            "immediate" => TurnLaneAdmission::Immediate,
+            "wait" => TurnLaneAdmission::Wait,
+            "start" => TurnLaneAdmission::Start,
+            value => panic!("unknown admission {value}"),
+        };
+        assert_eq!(
+            turn_lane_admission(&TurnLaneAdmissionFacts {
+                exclusive_start: facts["exclusiveStart"].as_bool().unwrap(),
+                is_streaming: facts["isStreaming"].as_bool().unwrap(),
+                delivery: facts["delivery"].as_str().unwrap().to_owned(),
+                has_output_tracker: facts["hasOutputTracker"].as_bool().unwrap(),
+                lane_waiting: facts["laneWaiting"].as_u64().unwrap() as usize,
+                lane_holders: facts["laneHolders"].as_u64().unwrap() as usize,
+                preflight_reserved: facts["preflightReserved"].as_bool().unwrap(),
+            }),
+            expected,
             "{}",
             row["name"].as_str().unwrap()
         );

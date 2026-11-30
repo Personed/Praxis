@@ -322,6 +322,7 @@ import { registerToolsExpandTool } from "./tools/tools-expand-tool";
 import { registerVisualTools, VISUAL_AUTHORING_GUIDELINES } from "./tools/visual-tools";
 import { formatWaitedDuration, registerWaitTools } from "./tools/wait-tools";
 import { registerWebTools } from "./tools/web-tools";
+import { turnLaneAdmission } from "./turn-lane";
 import {
   disallowedToolReason,
   filteredTurnToolNames,
@@ -3930,19 +3931,19 @@ export class PiSdkRuntime implements AgentRuntime {
     const sessionId = input.sessionId;
     const delivery = input.delivery ?? "normal";
     const lane = this.turnLanes.get(sessionId);
-    const joinsStreamingTurn =
-      !exclusiveStart &&
-      this.sessions.get(sessionId)?.session.isStreaming === true &&
-      (delivery !== "normal" || this.runOutputTrackers.has(sessionId)) &&
-      (lane?.waiting ?? 0) === 0;
-    if (joinsStreamingTurn) return this.executePromptInTurn(window, input, exclusiveStart, probe);
-    // PlanBuild starts carry their own busy guards and replay contract; they never wait here.
-    const mustWait = !exclusiveStart && (lane?.holders ?? 0) > 0;
-    if (mustWait && this.preflightReservations.has(sessionId)) {
-      // The live turn is still before its preflight (or waiting on an intent-gate
-      // answer): keep the existing explicit refusal instead of queueing behind it.
+    const admission = turnLaneAdmission({
+      exclusiveStart: Boolean(exclusiveStart),
+      isStreaming: this.sessions.get(sessionId)?.session.isStreaming === true,
+      delivery,
+      hasOutputTracker: this.runOutputTrackers.has(sessionId),
+      laneWaiting: lane?.waiting ?? 0,
+      laneHolders: lane?.holders ?? 0,
+      preflightReserved: this.preflightReservations.has(sessionId),
+    });
+    if (admission === "immediate")
       return this.executePromptInTurn(window, input, exclusiveStart, probe);
-    }
+    // PlanBuild starts carry their own busy guards and replay contract; they never wait here.
+    const mustWait = admission === "wait";
     const entry = lane ?? { tail: Promise.resolve(), holders: 0, waiting: 0 };
     this.turnLanes.set(sessionId, entry);
     const previous = entry.tail;
