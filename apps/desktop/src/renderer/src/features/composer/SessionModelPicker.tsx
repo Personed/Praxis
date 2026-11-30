@@ -1,8 +1,16 @@
 import { useMemo, useRef, useState } from "react";
 import type { ModelInfo, ThinkingOption } from "../../../../shared/contracts";
-import { isHiddenPickerModel, selectableModels } from "../../lib/modelPickerModels";
-import { modelThinkingOptions, selectedThinkingOption } from "../../lib/modelThinking";
 import { useShellText } from "../../lib/shellText";
+import {
+  isModelRunActiveError,
+  promptBarModels,
+  type SavedSessionEffort,
+  savedSessionEffort,
+  sessionModelSaveRequest,
+  sessionModelSelectorsState,
+} from "./sessionModelSelectorsModel";
+
+export { isPickableModel } from "./sessionModelSelectorsModel";
 
 export type ComposerSelectors = {
   modelLabel?: string;
@@ -14,21 +22,8 @@ export type ComposerSelectors = {
   disabledReason?: string | undefined;
 };
 
-export function isPickableModel(models: readonly ModelInfo[], modelId: string): boolean {
-  const model = models.find((item) => item.id === modelId);
-  return Boolean(model && !isHiddenPickerModel(model) && model.available && model.enabled);
-}
-
 export function usePromptBarModels(models: readonly ModelInfo[]) {
-  return useMemo(
-    () =>
-      selectableModels(models.filter((model) => model.available && model.enabled)).map((model) => ({
-        key: model.id,
-        name: model.name,
-        tag: model.providerName ?? model.provider,
-      })),
-    [models],
-  );
+  return useMemo(() => promptBarModels(models), [models]);
 }
 
 export function useSessionComposerSelectors({
@@ -51,62 +46,56 @@ export function useSessionComposerSelectors({
   onChanged(): void | Promise<void>;
 }) {
   const t = useShellText();
-  const effectiveId = storedModelId || defaultModelId;
-  const blocked = modelsReady && Boolean(effectiveId) && !isPickableModel(models, effectiveId);
-  const effective = models.find((model) => model.id === effectiveId);
-  const options = !blocked && effective ? modelThinkingOptions(effective) : [];
-  const [effort, setEffort] = useState<{ sessionId: string; modelId: string; value: string }>();
+  const [effort, setEffort] = useState<SavedSessionEffort>();
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const runningReason = t("shell.modelRunning");
+  const state = sessionModelSelectorsState({
+    sessionId,
+    storedModelId,
+    defaultModelId,
+    models,
+    modelsReady,
+    isRunning,
+    saving,
+    savedEffort: effort,
+  });
 
   async function save(model: string, thinkingVariant?: string): Promise<void> {
     if (isRunning || savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
     try {
-      await window.modus.agent.setModel({
-        sessionId,
-        model,
-        ...(thinkingVariant ? { thinkingVariant } : {}),
-      });
-      setEffort(
-        thinkingVariant ? { sessionId, modelId: model, value: thinkingVariant } : undefined,
-      );
+      await window.modus.agent.setModel(sessionModelSaveRequest(sessionId, model, thinkingVariant));
+      setEffort(savedSessionEffort(sessionId, model, thinkingVariant));
       await onChanged();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      onError(
-        message.includes("Can't change the model while a run is active.") ? runningReason : message,
-      );
+      onError(isModelRunActiveError(message) ? runningReason : message);
     } finally {
       savingRef.current = false;
       setSaving(false);
     }
   }
 
-  const savedEffort =
-    effort?.sessionId === sessionId && effort.modelId === effectiveId
-      ? options.find((option) => option.value === effort.value)
-      : undefined;
-  const defaultName = models.find((model) => model.id === defaultModelId)?.name ?? defaultModelId;
+  const label = state.label;
   const modelLabel =
-    blocked || !effectiveId
+    label.kind === "pick"
       ? t("shell.pickModel")
-      : storedModelId
-        ? (effective?.name ?? storedModelId)
-        : t("shell.modelDefault", { name: defaultName });
+      : label.kind === "model"
+        ? label.name
+        : t("shell.modelDefault", { name: label.name });
   const selectors: ComposerSelectors = {
     modelLabel,
     onModelChange: (next) => {
       if (next !== storedModelId) void save(next);
     },
-    efforts: options.length > 1 ? options : [],
-    effort: (savedEffort ?? (effective ? selectedThinkingOption(effective) : undefined))?.value,
-    onEffortChange: (next) => void save(effectiveId, next),
-    disabled: isRunning || saving,
-    disabledReason: isRunning ? runningReason : undefined,
+    efforts: state.efforts,
+    effort: state.effort,
+    onEffortChange: (next) => void save(state.effectiveId, next),
+    disabled: state.disabled,
+    disabledReason: state.runningReason ? runningReason : undefined,
   };
 
-  return { blocked: blocked || saving, selectors };
+  return { blocked: state.blocked, selectors };
 }

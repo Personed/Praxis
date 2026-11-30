@@ -11,7 +11,21 @@ import {
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ContextItem, SkillSelection } from "../../../../shared/contracts";
 import { cn } from "../../lib/cn";
-import { contextItemKey, SkillTokenContent, TokenContent } from "./composerTokens";
+import { SkillTokenContent, TokenContent } from "./composerTokens";
+import {
+  type MentionEditorNode,
+  type MentionEditorPart,
+  mentionEditorPartsSnapshot,
+  mentionEditorSeedNodes,
+  mentionEditorSeedSnapshot,
+  mentionEditorSnapshot,
+  mentionReplaceStart,
+  mentionTextPosition,
+  readMentionEditorNodes,
+  shouldReseedMentionEditor,
+} from "./mentionEditorModel";
+
+export type { MentionEditorPart } from "./mentionEditorModel";
 
 export type MentionEditorHandle = {
   focus(): void;
@@ -30,11 +44,6 @@ export type MentionEditorHandle = {
    */
   dismissTrigger(trigger: string, options?: { focus?: boolean }): boolean;
 };
-
-export type MentionEditorPart =
-  | { type: "text"; text: string }
-  | { type: "context"; item: ContextItem }
-  | { type: "skill"; skill: SkillSelection };
 
 type MentionEditorProps = {
   className?: string;
@@ -58,35 +67,10 @@ type InlineToken =
   | { kind: "context"; item: ContextItem }
   | { kind: "skill"; skill: SkillSelection };
 
-function skillKey(skill: SkillSelection): string {
-  return skill.path;
-}
-
-function snapshot(text: string, items: ContextItem[], skills: SkillSelection[]): string {
-  return JSON.stringify({
-    text,
-    items: items.map(contextItemKey),
-    skills: skills.map(skillKey),
-  });
-}
-
-function snapshotParts(parts: MentionEditorPart[]): string {
-  return JSON.stringify(
-    parts.map((part) =>
-      part.type === "context"
-        ? { type: part.type, key: contextItemKey(part.item) }
-        : part.type === "skill"
-          ? { type: part.type, key: skillKey(part.skill) }
-          : part,
-    ),
-  );
-}
-
 function textPositionAt(
   root: HTMLElement,
   target: number,
 ): { node: Text; offset: number } | undefined {
-  let seen = 0;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       const parent = node.parentElement;
@@ -95,16 +79,16 @@ function textPositionAt(
         : NodeFilter.FILTER_ACCEPT;
     },
   });
-  let node = walker.nextNode() as Text | null;
-  while (node) {
-    const length = (node.textContent ?? "").length;
-    if (target <= seen + length) {
-      return { node, offset: Math.max(0, target - seen) };
-    }
-    seen += length;
-    node = walker.nextNode() as Text | null;
+  const nodes: Text[] = [];
+  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+    nodes.push(node);
   }
-  return undefined;
+  const position = mentionTextPosition(
+    nodes.map((node) => (node.textContent ?? "").length),
+    target,
+  );
+  const node = position ? nodes[position.index] : undefined;
+  return position && node ? { node, offset: position.offset } : undefined;
 }
 
 /**
@@ -164,40 +148,22 @@ export const MentionEditor = forwardRef<MentionEditorHandle, MentionEditorProps>
       if (!root) {
         return { text: "", items: [], skills: [], parts: [] };
       }
-      let text = "";
-      const items: ContextItem[] = [];
-      const selectedSkills: SkillSelection[] = [];
-      const parts: MentionEditorPart[] = [];
-      const pushText = (value: string): void => {
-        const normalized = value.replace(/\u00a0/g, " ");
-        if (!normalized) {
-          return;
-        }
-        text += normalized;
-        const last = parts.at(-1);
-        if (last?.type === "text") {
-          last.text += normalized;
-        } else {
-          parts.push({ type: "text", text: normalized });
-        }
-      };
+      const nodes: MentionEditorNode[] = [];
       const walk = (node: Node): void => {
         for (const child of Array.from(node.childNodes)) {
           if (child.nodeType === Node.TEXT_NODE) {
-            pushText(child.textContent ?? "");
+            nodes.push({ type: "text", text: child.textContent ?? "" });
           } else if (child instanceof HTMLElement) {
             const tokenId = child.dataset.tokenId;
             if (tokenId) {
               const token = tokensRef.current.get(tokenId);
               if (token?.kind === "context") {
-                items.push(token.item);
-                parts.push({ type: "context", item: token.item });
+                nodes.push({ type: "context", item: token.item });
               } else if (token?.kind === "skill") {
-                selectedSkills.push(token.skill);
-                parts.push({ type: "skill", skill: token.skill });
+                nodes.push({ type: "skill", skill: token.skill });
               }
             } else if (child.tagName === "BR") {
-              pushText("\n");
+              nodes.push({ type: "break" });
             } else {
               walk(child);
             }
@@ -205,7 +171,7 @@ export const MentionEditor = forwardRef<MentionEditorHandle, MentionEditorProps>
         }
       };
       walk(root);
-      return { text, items, skills: selectedSkills, parts };
+      return readMentionEditorNodes(nodes);
     }, []);
 
     const textBeforeCaret = useCallback((): string => {
@@ -245,8 +211,8 @@ export const MentionEditor = forwardRef<MentionEditorHandle, MentionEditorProps>
           tokensRef.current.delete(id);
         }
       }
-      lastSnapshotRef.current = snapshot(text, items, skills);
-      lastPartsSnapshotRef.current = snapshotParts(parts);
+      lastSnapshotRef.current = mentionEditorSnapshot(text, items, skills);
+      lastPartsSnapshotRef.current = mentionEditorPartsSnapshot(parts);
       const beforeCaret = textBeforeCaret();
       lastCaretOffsetRef.current = selectionInRoot() ? beforeCaret.length : undefined;
       onChange(text, items, skills, beforeCaret, parts);
@@ -295,7 +261,7 @@ export const MentionEditor = forwardRef<MentionEditorHandle, MentionEditorProps>
           before.setEnd(range.startContainer, range.startOffset);
           const start = textPositionAt(
             root,
-            Math.max(0, textFromNode(before.cloneContents()).length - replaceLen),
+            mentionReplaceStart(textFromNode(before.cloneContents()).length, replaceLen),
           );
           if (start) {
             const deleteRange = document.createRange();
@@ -337,13 +303,17 @@ export const MentionEditor = forwardRef<MentionEditorHandle, MentionEditorProps>
       [buildToken, replaceBeforeCaret],
     );
 
-    const partsSnapshot = parts ? snapshotParts(parts) : undefined;
+    const partsSnapshot = parts ? mentionEditorPartsSnapshot(parts) : undefined;
 
     useLayoutEffect(() => {
-      const nextSnapshot = partsSnapshot ?? snapshot(value, contextItems, skills);
+      const nextSnapshot =
+        partsSnapshot ?? mentionEditorSeedSnapshot({ value, contextItems, skills });
       if (
-        nextSnapshot === lastSnapshotRef.current ||
-        nextSnapshot === lastPartsSnapshotRef.current
+        !shouldReseedMentionEditor(
+          nextSnapshot,
+          lastSnapshotRef.current,
+          lastPartsSnapshotRef.current,
+        )
       ) {
         return;
       }
@@ -353,34 +323,16 @@ export const MentionEditor = forwardRef<MentionEditorHandle, MentionEditorProps>
       }
       root.innerHTML = "";
       tokensRef.current.clear();
-      for (const item of contextItems) {
-        if (!parts) {
-          root.append(buildToken({ kind: "context", item }), document.createTextNode("\u00a0"));
-        }
-      }
-      for (const skill of skills) {
-        if (!parts) {
-          root.append(buildToken({ kind: "skill", skill }), document.createTextNode("\u00a0"));
-        }
-      }
-      if (parts) {
-        for (const part of parts) {
-          if (part.type === "text") {
-            root.append(document.createTextNode(part.text));
-          } else if (part.type === "context") {
-            root.append(
-              buildToken({ kind: "context", item: part.item }),
-              document.createTextNode("\u00a0"),
-            );
-          } else {
-            root.append(
-              buildToken({ kind: "skill", skill: part.skill }),
-              document.createTextNode("\u00a0"),
-            );
-          }
-        }
-      } else if (value) {
-        root.append(document.createTextNode(value));
+      for (const node of mentionEditorSeedNodes({ value, contextItems, skills, parts })) {
+        root.append(
+          node.type === "text"
+            ? document.createTextNode(node.text)
+            : node.type === "context"
+              ? buildToken({ kind: "context", item: node.item })
+              : node.type === "skill"
+                ? buildToken({ kind: "skill", skill: node.skill })
+                : document.createElement("br"),
+        );
       }
       const range = document.createRange();
       range.selectNodeContents(root);
@@ -401,8 +353,8 @@ export const MentionEditor = forwardRef<MentionEditorHandle, MentionEditorProps>
             elementRef.current.innerHTML = "";
           }
           tokensRef.current.clear();
-          lastSnapshotRef.current = snapshot("", [], []);
-          lastPartsSnapshotRef.current = snapshotParts([]);
+          lastSnapshotRef.current = mentionEditorSnapshot("", [], []);
+          lastPartsSnapshotRef.current = mentionEditorPartsSnapshot([]);
           onChange("", [], [], "", []);
         },
         setText: (text: string) => {

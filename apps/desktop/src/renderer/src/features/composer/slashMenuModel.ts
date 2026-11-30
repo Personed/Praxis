@@ -127,3 +127,8 @@ export function buildSlashMenuItems<TAction extends SlashActionModel>(input: {
     ),
   ];
 }
+
+/** Keeps the slash highlight on an existing row; an empty list highlights 0. */
+export function clampSlashActiveIndex(index: number, count: number): number {
+  return Math.min(index, Math.max(0, count - 1));
+}

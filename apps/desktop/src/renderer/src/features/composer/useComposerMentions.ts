@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { ContextKind, ContextSuggestion } from "../../../../shared/contracts";
+import type { ContextSuggestion } from "../../../../shared/contracts";
 import {
   buildMentionRows,
+  isMentionCategoryRoot,
   isMentionMenuOpen,
   type MentionCategoryView,
   type MentionMenuView,
   type MentionRow,
+  mentionSearchRequest,
   moveMentionActiveIndex,
   normalizeMentionActiveIndex,
   getMentionQuery as parseMentionQuery,
@@ -41,14 +43,14 @@ export function useComposerMentions({ value, workspaceId, cwd }: UseComposerMent
   // Fetch the active list: category results for a drill-in, or root file
   // matches at root. Routed by the explicit category (kind) the user opened.
   useEffect(() => {
-    if (!ready || !workspaceId || !cwd) {
+    const request = mentionSearchRequest({ ready, workspaceId, cwd, query, view });
+    if (!request) {
       setResults([]);
       return;
     }
     let cancelled = false;
-    const kind: ContextKind | undefined = view === "past-chat" ? "past-chat" : "file";
     void window.modus.context
-      .search({ workspaceId, cwd, query, ...(view !== "root" ? { kind } : {}) })
+      .search(request)
       .then((items: ContextSuggestion[]) => {
         if (!cancelled) {
           setResults(items);
@@ -103,7 +105,7 @@ export function useComposerMentions({ value, workspaceId, cwd }: UseComposerMent
     openCategory,
     backToRoot,
     /** True when Backspace on an empty query should pop back to root. */
-    atCategoryRoot: view !== "root" && query.length === 0,
+    atCategoryRoot: isMentionCategoryRoot(view, query),
     expandMore: () => setExpanded(true),
   };
 }
