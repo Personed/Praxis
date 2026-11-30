@@ -11,6 +11,7 @@ import planEvidenceFixture from "../../../../../crates/modus-agent-runtime/tests
 import projectMemoryHintsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/project-memory-hints.json";
 import promptQueueFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/prompt-queue.json";
 import qaAbortedProjectionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-aborted-projection.json";
+import qaScopeFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-scope.json";
 import requiredChecksFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/required-checks.json";
 import runCancellationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-cancellation.json";
 import runFinalizationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-finalization.json";
@@ -29,6 +30,7 @@ import turnLaneFixture from "../../../../../crates/modus-agent-runtime/tests/fix
 import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-model.json";
 import { resolveActiveToolNames } from "./active-tool-resolution";
 import { assistantOutputFromEventPages } from "./assistant-output";
+import { coversChangedPaths, evidencePaths } from "./harness/qa-scope";
 import { requestedCheckKinds } from "./harness/required-checks";
 import { previousIntentTurn } from "./intent-turn";
 import {
@@ -689,6 +691,20 @@ describe("agent runtime Rust parity fixtures", () => {
         projectMemoryHintsForPlatform(row.items, row.cwd, row.platform, row.processCwd),
         row.name,
       ).toEqual(row.expected);
+    }
+  });
+
+  it("normalizes QA scopes exactly like the fixtures", () => {
+    for (const row of qaScopeFixture.coversChangedPaths as Row[]) {
+      expect(
+        coversChangedPaths(row.eventPaths ?? undefined, row.changedPaths, row.fullProject),
+        row.name,
+      ).toBe(row.expected);
+    }
+    for (const row of qaScopeFixture.evidencePaths as Row[]) {
+      expect(evidencePaths(row.eventPaths ?? undefined), row.name).toEqual(
+        row.expected ?? undefined,
+      );
     }
   });
 

@@ -1374,3 +1374,50 @@ fn project_memory_hints_match_typescript() {
         );
     }
 }
+
+#[test]
+fn qa_scope_matches_typescript() {
+    let fixture = fixture("qa-scope.json");
+    for row in fixture["coversChangedPaths"].as_array().unwrap() {
+        let event_paths = row["eventPaths"].as_array().map(|paths| {
+            paths
+                .iter()
+                .map(|path| path.as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        });
+        let changed = row["changedPaths"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|path| path.as_str().unwrap().to_owned())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            modus_agent_runtime::qa_scope::covers_changed_paths(
+                event_paths.as_deref(),
+                &changed,
+                row["fullProject"].as_bool(),
+            ),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
+    }
+    for row in fixture["evidencePaths"].as_array().unwrap() {
+        let event_paths = row["eventPaths"].as_array().map(|paths| {
+            paths
+                .iter()
+                .map(|path| path.as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        });
+        let expected = row["expected"].as_array().map(|paths| {
+            paths
+                .iter()
+                .map(|path| path.as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(
+            modus_agent_runtime::qa_scope::evidence_paths(event_paths.as_deref()),
+            expected,
+            "{row}"
+        );
+    }
+}

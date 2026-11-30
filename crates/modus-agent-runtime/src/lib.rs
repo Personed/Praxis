@@ -73,6 +73,7 @@ pub mod plan_evidence;
 pub mod project_memory_hints;
 pub mod prompt_queue;
 pub mod qa_aborted_projection;
+pub mod qa_scope;
 pub mod required_checks;
 pub mod run_cancellation;
 pub mod run_finalization;

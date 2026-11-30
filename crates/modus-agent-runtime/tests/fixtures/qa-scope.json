@@ -1,0 +1,77 @@
+{
+  "coversChangedPaths": [
+    {
+      "name": "empty changes always covered",
+      "eventPaths": null,
+      "changedPaths": [],
+      "fullProject": false,
+      "expected": true
+    },
+    {
+      "name": "missing paths require full project",
+      "eventPaths": null,
+      "changedPaths": ["src/a.ts"],
+      "fullProject": true,
+      "expected": true
+    },
+    {
+      "name": "missing paths reject partial project",
+      "eventPaths": null,
+      "changedPaths": ["src/a.ts"],
+      "fullProject": false,
+      "expected": false
+    },
+    {
+      "name": "exact path matches case slash and trim normalized",
+      "eventPaths": [" SRC\\A.ts "],
+      "changedPaths": ["src/a.ts"],
+      "fullProject": false,
+      "expected": true
+    },
+    {
+      "name": "directory scope covers descendant",
+      "eventPaths": ["src"],
+      "changedPaths": ["src/nested/a.ts"],
+      "fullProject": false,
+      "expected": true
+    },
+    {
+      "name": "prefix without separator does not cover",
+      "eventPaths": ["src"],
+      "changedPaths": ["src-other/a.ts"],
+      "fullProject": false,
+      "expected": false
+    },
+    {
+      "name": "all changed paths must be covered",
+      "eventPaths": ["src", "docs"],
+      "changedPaths": ["src/a.ts", "README.md"],
+      "fullProject": false,
+      "expected": false
+    },
+    {
+      "name": "dot slash scopes normalize",
+      "eventPaths": ["./src"],
+      "changedPaths": ["./src/a.ts"],
+      "fullProject": false,
+      "expected": true
+    }
+  ],
+  "evidencePaths": [
+    { "name": "undefined stays undefined", "eventPaths": null, "expected": null },
+    {
+      "name": "sanitizes dedupes and preserves order",
+      "eventPaths": [" src\\A.ts ", "./src\\A.ts", "", "docs/readme.md"],
+      "expected": ["src/A.ts", "docs/readme.md"]
+    },
+    {
+      "name": "drops nul and overlong paths",
+      "eventPaths": [
+        "ok.ts",
+        "bad\u0000.ts",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.ts"
+      ],
+      "expected": ["ok.ts"]
+    }
+  ]
+}

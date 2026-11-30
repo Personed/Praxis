@@ -97,6 +97,8 @@ TypeScript implementation through shared fixtures):
   QA checks (`runtime-qa-helper.ts`).
 - `project_memory_hints`: context path/symbol hint extraction with explicit
   posix/win32 host path semantics (`project-memory-hints.ts`).
+- `qa_scope`: evidence path sanitization/deduplication and changed-path coverage
+  (`harness/qa-scope.ts`).
 - `js`: JavaScript value semantics these need (`String()`, `Number#toString`,
   `JSON.stringify(v, null, 2)` incl. array-index key order, ECMAScript
   whitespace, truthiness).

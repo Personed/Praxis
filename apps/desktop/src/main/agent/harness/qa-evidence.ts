@@ -18,6 +18,7 @@ import {
   controlledNpmScriptShell,
   parseControlledNpmCheck,
 } from "../../terminal/agent-command-policy";
+import { coversChangedPaths, evidencePaths, safePath } from "./qa-scope";
 
 export type VerificationEvidenceStatus =
   | "passed"
@@ -558,33 +559,6 @@ export function recognizeCheckInvocation(
     ...(paths ? { paths } : {}),
     ...(mutatesSource ? { mutatesSource: true } : {}),
   };
-}
-
-function safePath(path: string): string | undefined {
-  const cleaned = path.trim().replace(/\\/g, "/").replace(/^\.\//, "");
-  if (!cleaned || cleaned.length > 240 || cleaned.includes("\0")) return undefined;
-  return cleaned;
-}
-
-function evidencePaths(eventPaths: string[] | undefined): string[] | undefined {
-  if (!eventPaths) return undefined;
-  return [
-    ...new Set(eventPaths.map(safePath).filter((path): path is string => path !== undefined)),
-  ].slice(0, 20);
-}
-
-function coversChangedPaths(
-  eventPaths: string[] | undefined,
-  changedPaths: string[],
-  fullProject: boolean | undefined,
-): boolean {
-  if (changedPaths.length === 0) return true;
-  if (!eventPaths) return fullProject === true;
-  const checked = new Set(eventPaths.map(normalized));
-  return changedPaths.every((path) => {
-    const changed = normalized(path);
-    return [...checked].some((scope) => changed === scope || changed.startsWith(`${scope}/`));
-  });
 }
 
 function evidenceRef(
