@@ -477,7 +477,7 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 ## Diff panel menu chrome slice
 
-`crates/modus-ui-kit/src/diff_menu.rs` owns controlled Dioxus frames for the scope toolbar trigger, +/- totals, linked-worktree chip, menu actions, checkable rows, submenu triggers, and empty rows. Menu portals, positioning, focus management, virtualized branch/commit lists, refresh mutations, and review dispatch remain host-owned.
+`crates/modus-ui-kit/src/diff_menu.rs` owns controlled Dioxus frames for the scope toolbar trigger, +/- totals, linked-worktree chip, menu actions, checkable rows, submenu triggers, and empty rows. `crates/modus-ui-kit/src/diff_states.rs` owns the repository/no-change empty heroes and action/merge warning banners. Menu portals, positioning, focus management, virtualized branch/commit lists, refresh mutations, Git actions, and review dispatch remain host-owned.
 
 ## Acceptance checks for each migrated UI plugin
 

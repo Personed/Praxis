@@ -16,6 +16,7 @@ mod dictation;
 mod diff_commit;
 mod diff_menu;
 mod diff_rows;
+mod diff_states;
 mod files_panel;
 mod icons;
 mod image_viewer;
@@ -72,6 +73,9 @@ pub use diff_menu::{
     DiffScopeTriggerFrame, DiffToolbarStatsFrame, DiffWorktreeChipFrame,
 };
 pub use diff_rows::{DiffChangeMetaFrame, DiffFileRowHeaderFrame, DiffTreeDirRowFrame};
+pub use diff_states::{
+    DiffActionErrorFrame, DiffChangesEmptyFrame, DiffMergeWarningFrame, DiffRepositoryEmptyFrame,
+};
 pub use files_panel::{
     FileBreadcrumb, FileTreeMessage, FileTreeRow, FileViewerCentered, FileViewerEmpty,
     KeptDraftNotice, UnsavedChangesDialogFrame,
