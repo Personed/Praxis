@@ -13,6 +13,11 @@ import {
 import { AnimatePresence, Reorder, useDragControls, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { reducedFade } from "../../lib/motion";
+import {
+  MESSAGE_QUEUE_EMPTY_LABEL,
+  messageQueueRows,
+  moveQueuedMessage,
+} from "./messageQueueModel";
 
 const buttonVariants = cva(
   "group/button inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -83,11 +88,13 @@ interface MessageQueueProps extends React.ComponentProps<"section"> {
 
 function QueueRow({
   item,
+  reorderLabel,
   enabled,
   onMove,
   children,
 }: {
   item: QueuedMessage;
+  reorderLabel: string;
   enabled: boolean;
   onMove: (direction: number) => void;
   children: React.ReactNode;
@@ -112,7 +119,7 @@ function QueueRow({
       <button
         type="button"
         disabled={!enabled}
-        aria-label={`Reorder message: ${item.content}`}
+        aria-label={reorderLabel}
         title="Drag to reorder, or use Up and Down arrow keys"
         className="relative flex h-7 w-4 shrink-0 touch-none items-center justify-center rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing enabled:cursor-grab"
         onPointerDown={(event) => {
@@ -165,6 +172,7 @@ function MessageQueue({
   onReorder,
   ...props
 }: MessageQueueProps) {
+  const rows = messageQueueRows(items);
   return (
     <section
       aria-label="Queued messages"
@@ -177,101 +185,102 @@ function MessageQueue({
     >
       <Reorder.Group as="ol" axis="y" values={items} onReorder={(next) => onReorder?.(next)}>
         <AnimatePresence initial={false}>
-          {items.map((item, index) => (
-            <QueueRow
-              key={item.id}
-              item={item}
-              enabled={!!onReorder}
-              onMove={(direction) => {
-                const target = index + direction;
-                if (target < 0 || target >= items.length) return;
-                const next = [...items];
-                [next[index], next[target]] = [next[target]!, next[index]!];
-                onReorder?.(next);
-              }}
-            >
-              <p className="line-clamp-2 min-w-0 flex-1 text-sm leading-5 font-[450] text-muted-foreground">
-                {item.content}
-              </p>
-              {item.attachments ? (
-                <span className="shrink-0 text-xs leading-5 font-[450] text-muted-foreground">
-                  {item.attachments} {item.attachments === 1 ? "image" : "images"}
-                </span>
-              ) : null}
-              <div className="flex shrink-0 items-center gap-1">
-                {onSendNow && (
+          {items.map((item, index) => {
+            const row = rows[index] as MessageQueueRow;
+            return (
+              <QueueRow
+                key={item.id}
+                item={item}
+                reorderLabel={row.reorderLabel}
+                enabled={!!onReorder}
+                onMove={(direction) => {
+                  const next = moveQueuedMessage(items, index, direction);
+                  if (next) onReorder?.(next);
+                }}
+              >
+                <p className="line-clamp-2 min-w-0 flex-1 text-sm leading-5 font-[450] text-muted-foreground">
+                  {item.content}
+                </p>
+                {row.attachmentsLabel ? (
+                  <span className="shrink-0 text-xs leading-5 font-[450] text-muted-foreground">
+                    {row.attachmentsLabel}
+                  </span>
+                ) : null}
+                <div className="flex shrink-0 items-center gap-1">
+                  {onSendNow && (
+                    <Button
+                      type="button"
+                      disabled={row.sending}
+                      onClick={(event) =>
+                        onSendNow?.(
+                          item.id,
+                          event.currentTarget
+                            .closest("li")
+                            ?.querySelector("p")
+                            ?.getBoundingClientRect(),
+                        )
+                      }
+                      size="sm"
+                      variant="ghost"
+                      className="gap-1.5 text-sm font-[450] tracking-[-0.05px] text-muted-foreground"
+                    >
+                      <Forward2Icon className="size-4" />
+                      {row.sendLabel}
+                    </Button>
+                  )}
                   <Button
                     type="button"
-                    disabled={item.status === "sending"}
-                    onClick={(event) =>
-                      onSendNow?.(
-                        item.id,
-                        event.currentTarget
-                          .closest("li")
-                          ?.querySelector("p")
-                          ?.getBoundingClientRect(),
-                      )
-                    }
-                    size="sm"
+                    aria-label={row.removeLabel}
+                    onClick={() => onRemove?.(item.id)}
+                    size="icon-sm"
                     variant="ghost"
-                    className="gap-1.5 text-sm font-[450] tracking-[-0.05px] text-muted-foreground"
                   >
-                    <Forward2Icon className="size-4" />
-                    {item.status === "sending" ? "Enviando…" : "Enviar agora"}
+                    <TrashIcon className="size-4" />
                   </Button>
-                )}
-                <Button
-                  type="button"
-                  aria-label={`Remove queued message: ${item.content}`}
-                  onClick={() => onRemove?.(item.id)}
-                  size="icon-sm"
-                  variant="ghost"
-                >
-                  <TrashIcon className="size-4" />
-                </Button>
-                <Menu.Root>
-                  <Menu.Trigger
-                    render={
-                      <Button
-                        type="button"
-                        aria-label={`Mais ações para: ${item.content}`}
-                        size="icon-sm"
-                        variant="ghost"
-                      />
-                    }
-                  >
-                    <MoreIcon className="size-4" />
-                  </Menu.Trigger>
-                  <Menu.Portal>
-                    <Menu.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
-                      <Menu.Popup className="min-w-36 origin-(--transform-origin) rounded-[16px] bg-card p-1 font-sans text-sm font-[450] tracking-[-0.05px] text-muted-foreground shadow-card transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-opacity">
-                        <Menu.Item
-                          className="cursor-pointer rounded-[12px] px-3 py-2 outline-none data-highlighted:bg-muted"
-                          onClick={() => navigator.clipboard.writeText(item.content)}
-                        >
-                          Copy message
-                        </Menu.Item>
-                        {onMoveToTop && (
+                  <Menu.Root>
+                    <Menu.Trigger
+                      render={
+                        <Button
+                          type="button"
+                          aria-label={row.moreActionsLabel}
+                          size="icon-sm"
+                          variant="ghost"
+                        />
+                      }
+                    >
+                      <MoreIcon className="size-4" />
+                    </Menu.Trigger>
+                    <Menu.Portal>
+                      <Menu.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
+                        <Menu.Popup className="min-w-36 origin-(--transform-origin) rounded-[16px] bg-card p-1 font-sans text-sm font-[450] tracking-[-0.05px] text-muted-foreground shadow-card transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] outline-none data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-opacity">
                           <Menu.Item
-                            disabled={index === 0}
-                            className="cursor-pointer rounded-[12px] px-3 py-2 outline-none data-highlighted:bg-muted data-disabled:opacity-40"
-                            onClick={() => onMoveToTop(item.id)}
+                            className="cursor-pointer rounded-[12px] px-3 py-2 outline-none data-highlighted:bg-muted"
+                            onClick={() => navigator.clipboard.writeText(item.content)}
                           >
-                            Move to top
+                            Copy message
                           </Menu.Item>
-                        )}
-                      </Menu.Popup>
-                    </Menu.Positioner>
-                  </Menu.Portal>
-                </Menu.Root>
-              </div>
-            </QueueRow>
-          ))}
+                          {onMoveToTop && (
+                            <Menu.Item
+                              disabled={row.moveToTopDisabled}
+                              className="cursor-pointer rounded-[12px] px-3 py-2 outline-none data-highlighted:bg-muted data-disabled:opacity-40"
+                              onClick={() => onMoveToTop(item.id)}
+                            >
+                              Move to top
+                            </Menu.Item>
+                          )}
+                        </Menu.Popup>
+                      </Menu.Positioner>
+                    </Menu.Portal>
+                  </Menu.Root>
+                </div>
+              </QueueRow>
+            );
+          })}
         </AnimatePresence>
       </Reorder.Group>
       {!items.length && (
         <p className="px-2 py-3 text-xs leading-5 font-[450] text-muted-foreground">
-          Nenhuma mensagem na fila.
+          {MESSAGE_QUEUE_EMPTY_LABEL}
         </p>
       )}
     </section>

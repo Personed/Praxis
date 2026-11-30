@@ -1,5 +1,8 @@
 //! Controlled chat message primitives matching `components/ui/c-message-3.tsx`
-//! and `components/ui/c-message-3-utils/{message,bubble}.tsx`.
+//! and `components/ui/c-message-3-utils/{message,bubble}.tsx`, plus the
+//! `MessageWithHeader` leaf of `components/conversation/c-message-3.tsx`
+//! (whose `bubble.tsx` is identical; only `MessageContent`/`MessageFooter`
+//! classes differ in `conversation/message.tsx`).
 //!
 //! These are static layout leaves: they own the `data-slot`/`data-align`/
 //! `data-variant`/`data-side` structure, the Tailwind class contracts, and the
@@ -423,6 +426,64 @@ pub fn ConversationMessage(
                 }
                 if let Some(footer) = footer {
                     div { "data-slot": "message-footer", class: MESSAGE_FOOTER_CLASS, {footer} }
+                }
+            }
+        }
+    }
+}
+
+// `components/conversation/message.tsx` variants of `MessageContent` and
+// `MessageFooter` used by `MessageWithHeader`.
+const WITH_HEADER_MESSAGE_CONTENT_CLASS: &str = "flex w-full min-w-0 flex-col gap-2.5 wrap-break-word group-data-[align=end]/message:*:data-slot:self-end";
+const WITH_HEADER_MESSAGE_FOOTER_CLASS: &str = "flex max-w-full min-w-0 items-center px-3 text-xs font-medium text-muted-foreground group-has-data-[variant=ghost]/message:px-0 group-data-[align=end]/message:justify-end";
+
+/// Header-first message (`MessageWithHeader` in
+/// `components/conversation/c-message-3.tsx`).
+///
+/// Always renders the author header (the dot and tabular time only with a
+/// non-empty `time`) and a full-width `muted` bubble on both sides; the
+/// footer renders only when provided. Extra attributes go on the root.
+#[component]
+pub fn MessageWithHeader(
+    children: Element,
+    author: String,
+    align: Option<MessageAlign>,
+    time: Option<String>,
+    footer: Option<Element>,
+    #[props(extends = GlobalAttributes)] attributes: Vec<Attribute>,
+) -> Element {
+    let align = align.unwrap_or_default();
+    let variant = BubbleVariant::Muted;
+    let time = time.filter(|time| !time.is_empty());
+    rsx! {
+        div {
+            "data-slot": "message",
+            "data-align": align.as_str(),
+            class: MESSAGE_CLASS,
+            ..attributes,
+            div { "data-slot": "message-content", class: WITH_HEADER_MESSAGE_CONTENT_CLASS,
+                div {
+                    "data-slot": "message-header",
+                    class: joined_class([MESSAGE_HEADER_CLASS, "gap-1.5"]),
+                    "{author}"
+                    if let Some(time) = time {
+                        span { "aria-hidden": "true", class: META_DOT_CLASS }
+                        span { class: "tabular-nums", "{time}" }
+                    }
+                }
+                div {
+                    "data-slot": "bubble",
+                    "data-variant": variant.as_str(),
+                    "data-align": align.as_str(),
+                    class: joined_class([CONVERSATION_BUBBLE_CLASS, variant.class(), "w-full max-w-full"]),
+                    div {
+                        "data-slot": "bubble-content",
+                        class: CONVERSATION_BUBBLE_CONTENT_CLASS,
+                        {children}
+                    }
+                }
+                if let Some(footer) = footer {
+                    div { "data-slot": "message-footer", class: WITH_HEADER_MESSAGE_FOOTER_CLASS, {footer} }
                 }
             }
         }

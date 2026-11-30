@@ -31,6 +31,7 @@ mod group_integration;
 mod group_room_texts;
 pub mod home_ascii;
 mod managed_process;
+mod message_queue;
 mod provider_form;
 mod question_draft;
 mod search_normalize;
@@ -62,6 +63,10 @@ pub use composer_tokens::{composer_token_content, composer_token_meta, skill_tok
 pub use conflict_prompt::conflict_resolution_prompt;
 pub use group_error_messages::{describe_group_error, group_error_message};
 pub use group_integration::{is_group_integration_preview, is_group_integration_record};
+pub use message_queue::{
+    MESSAGE_QUEUE_EMPTY_LABEL, MessageQueueRow, QueuedMessage, QueuedMessageLabels,
+    QueuedMessageStatus, message_queue_rows, move_queued_message, queued_message_labels,
+};
 
 pub use avatar_options::{humanize_avatar_option, next_avatar_option};
 pub use design_tokens::{color_palette_hex, model_chip_class};

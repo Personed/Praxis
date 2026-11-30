@@ -13,23 +13,16 @@
 //! Tabler glyphs) are resolved by the host and passed through `icon`.
 
 use dioxus::prelude::*;
-use modus_ui_contracts::{QueuedPromptItem, context_token_view, queued_prompt_rows};
+use modus_ui_contracts::{QueuedMessage, QueuedPromptItem, context_token_view, queued_prompt_rows};
 use serde_json::Value;
+
+use crate::MessageQueue;
 
 pub const CONTEXT_TOKEN_CLASS: &str =
     "group/token inline-flex h-6 max-w-[220px] items-center text-sm font-medium";
 pub const TOKEN_CONTENT_CLASS: &str =
     "inline-flex max-w-[260px] items-center gap-1 align-[-0.15em] text-link";
 pub const CONTEXT_TOKEN_REMOVE_CLASS: &str = "flex h-3.5 w-0 shrink-0 items-center justify-center overflow-hidden rounded-sm text-link/70 opacity-0 transition-[width,opacity] hover:bg-chip hover:text-link group-hover/token:ml-0.5 group-hover/token:w-3.5 group-hover/token:opacity-100";
-pub const MESSAGE_QUEUE_CLASS: &str = "rounded-[16px] bg-card p-3 font-sans text-sm font-[450] tracking-[-0.05px] text-muted-foreground shadow-card";
-pub const QUEUE_ROW_CLASS: &str =
-    "group/queue-row relative flex items-center gap-2 rounded-md py-0.5";
-const QUEUE_REORDER_CLASS: &str = "relative flex h-7 w-4 shrink-0 touch-none items-center justify-center rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing enabled:cursor-grab";
-const QUEUE_PREVIEW_CLASS: &str =
-    "line-clamp-2 min-w-0 flex-1 text-sm leading-5 font-[450] text-muted-foreground";
-const QUEUE_ATTACHMENTS_CLASS: &str = "shrink-0 text-xs leading-5 font-[450] text-muted-foreground";
-/// Rendered `Button` class for `variant="ghost" size="icon-sm"` after `cn` merging.
-pub const QUEUE_ICON_BUTTON_CLASS: &str = "group/button inline-flex shrink-0 items-center justify-center border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50 size-7 rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-md";
 pub const COMPOSER_DOCK_CLASS: &str = "composer-dock-shell composer-glass relative flex flex-col";
 const COMPOSER_DOCK_RAILS_CLASS: &str = "composer-dock-rails relative z-0 px-2 pt-1.5 pb-0.5";
 const COMPOSER_RAIL_TOGGLE_CLASS: &str =
@@ -99,25 +92,6 @@ pub fn ContextToken(
     }
 }
 
-fn lucide_svg(class: &'static str, body: Element) -> Element {
-    rsx! {
-        svg {
-            xmlns: "http://www.w3.org/2000/svg",
-            width: "24",
-            height: "24",
-            view_box: "0 0 24 24",
-            fill: "none",
-            stroke: "currentColor",
-            stroke_width: "2",
-            stroke_linecap: "round",
-            stroke_linejoin: "round",
-            class,
-            "aria-hidden": "true",
-            {body}
-        }
-    }
-}
-
 /// Runtime queue above the composer (`QueuedPromptStrip` → `MessageQueue`).
 ///
 /// Renders nothing for an empty queue. Rows keep arrival order; reordering is
@@ -131,95 +105,17 @@ pub fn QueuedPromptStrip(
     let Some(rows) = queued_prompt_rows(&items) else {
         return rsx! {};
     };
+    let items = rows
+        .into_iter()
+        .map(|row| QueuedMessage {
+            id: row.id,
+            content: row.content,
+            attachments: Some(row.attachments),
+            status: None,
+        })
+        .collect::<Vec<_>>();
     rsx! {
-        section {
-            aria_label: "Queued messages",
-            "data-slot": "message-queue",
-            class: MESSAGE_QUEUE_CLASS,
-            ol {
-                for row in rows {
-                    li { key: "{row.id}", class: QUEUE_ROW_CLASS,
-                        button {
-                            r#type: "button",
-                            disabled: true,
-                            aria_label: row.reorder_label.clone(),
-                            title: "Drag to reorder, or use Up and Down arrow keys",
-                            class: QUEUE_REORDER_CLASS,
-                            {lucide_svg(
-                                "lucide lucide-list-end absolute size-4 opacity-100 transition-opacity duration-150 ease-out",
-                                rsx! {
-                                    path { d: "M16 5H3" }
-                                    path { d: "M16 12H3" }
-                                    path { d: "M9 19H3" }
-                                    path { d: "m16 16-3 3 3 3" }
-                                    path { d: "M21 5v12a2 2 0 0 1-2 2h-6" }
-                                },
-                            )}
-                            svg {
-                                class: "absolute size-4 opacity-0 transition-opacity duration-150 ease-out",
-                                "aria-hidden": "true",
-                                width: "16",
-                                height: "16",
-                                view_box: "0 0 16 16",
-                                fill: "currentColor",
-                                for y in ["4", "8", "12"] {
-                                    circle { cx: "5", cy: y, r: "1" }
-                                    circle { cx: "11", cy: y, r: "1" }
-                                }
-                            }
-                        }
-                        p { class: QUEUE_PREVIEW_CLASS, "{row.content}" }
-                        if let Some(label) = row.attachments_label.clone() {
-                            span { class: QUEUE_ATTACHMENTS_CLASS, "{label}" }
-                        }
-                        div { class: "flex shrink-0 items-center gap-1",
-                            button {
-                                r#type: "button",
-                                tabindex: "0",
-                                "data-slot": "button",
-                                aria_label: row.remove_label.clone(),
-                                class: QUEUE_ICON_BUTTON_CLASS,
-                                onclick: {
-                                    let id = row.id.clone();
-                                    move |_| {
-                                        if let Some(handler) = on_remove {
-                                            handler.call(id.clone());
-                                        }
-                                    }
-                                },
-                                {lucide_svg(
-                                    "lucide lucide-trash lucide-trash-2 size-4",
-                                    rsx! {
-                                        path { d: "M10 11v6" }
-                                        path { d: "M14 11v6" }
-                                        path { d: "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" }
-                                        path { d: "M3 6h18" }
-                                        path { d: "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" }
-                                    },
-                                )}
-                            }
-                            button {
-                                r#type: "button",
-                                tabindex: "0",
-                                "data-slot": "button",
-                                aria_label: row.more_actions_label.clone(),
-                                aria_haspopup: "menu",
-                                aria_expanded: "false",
-                                class: QUEUE_ICON_BUTTON_CLASS,
-                                {lucide_svg(
-                                    "lucide lucide-ellipsis lucide-more-horizontal size-4",
-                                    rsx! {
-                                        circle { cx: "12", cy: "12", r: "1" }
-                                        circle { cx: "19", cy: "12", r: "1" }
-                                        circle { cx: "5", cy: "12", r: "1" }
-                                    },
-                                )}
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        MessageQueue { items, on_remove }
     }
 }
 

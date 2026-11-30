@@ -12,6 +12,7 @@ mod conversation_message;
 mod dictation;
 mod files_panel;
 mod menu;
+mod message_queue;
 mod run_card;
 mod select;
 mod shell;
@@ -26,8 +27,7 @@ pub use ai_suggestions::{
 pub use citation::Citation;
 pub use composer_chrome::{
     COMPOSER_DOCK_CLASS, CONTEXT_TOKEN_CLASS, CONTEXT_TOKEN_REMOVE_CLASS, ComposerDock,
-    ComposerRail, ComposerRailReviewButton, ComposerTokenContent, ContextToken,
-    MESSAGE_QUEUE_CLASS, QUEUE_ICON_BUTTON_CLASS, QUEUE_ROW_CLASS, QueuedPromptStrip,
+    ComposerRail, ComposerRailReviewButton, ComposerTokenContent, ContextToken, QueuedPromptStrip,
     TOKEN_CONTENT_CLASS,
 };
 pub use conversation_message::{
@@ -35,7 +35,7 @@ pub use conversation_message::{
     BubbleReactions, BubbleReactionsSide, BubbleVariant, ConversationMessage, MESSAGE_AVATAR_CLASS,
     MESSAGE_CLASS, MESSAGE_CONTENT_CLASS, MESSAGE_FOOTER_CLASS, MESSAGE_GROUP_CLASS,
     MESSAGE_HEADER_CLASS, Message, MessageAlign, MessageAvatar, MessageContent, MessageFooter,
-    MessageGroup, MessageHeader,
+    MessageGroup, MessageHeader, MessageWithHeader,
 };
 pub use dictation::{
     DICTATION_DUNE_CELL_PX, DICTATION_DUNE_GRAINS_PER_WORD, DICTATION_DUNE_REDUCED_MOTION_LEVEL,
@@ -46,6 +46,10 @@ pub use files_panel::{
     KeptDraftNotice, UnsavedChangesDialogFrame,
 };
 pub use menu::MenuRow;
+pub use message_queue::{
+    MESSAGE_QUEUE_CLASS, MessageQueue, QUEUE_ICON_BUTTON_CLASS, QUEUE_ROW_CLASS,
+    QUEUE_SEND_NOW_BUTTON_CLASS,
+};
 pub use run_card::{
     ActivityRunCard, RunCard, RunCardAction, RunCardActivityProjection, RunCardButtonDef,
     RunCardButtonSet, RunCardButtonVariant, RunCardColors, RunCardHeadKind, RunCardIcon,

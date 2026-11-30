@@ -1,0 +1,184 @@
+{
+  "version": 1,
+  "classes": {
+    "sendNowButton": "group/button inline-flex shrink-0 items-center justify-center border border-transparent bg-clip-padding whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50 h-7 rounded-[min(var(--radius-md),12px)] px-2.5 pb-0.5 in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5 gap-1.5 text-sm font-[450] tracking-[-0.05px] text-muted-foreground",
+    "sendNowIcon": "lucide lucide-forward size-4",
+    "reorderIconEnabled": "lucide lucide-list-end absolute size-4 opacity-100 transition-opacity duration-150 ease-out group-focus-within/queue-row:opacity-0 group-hover/queue-row:opacity-0",
+    "reorderGripEnabled": "absolute size-4 opacity-0 transition-opacity duration-150 ease-out group-focus-within/queue-row:opacity-100 group-hover/queue-row:opacity-100",
+    "empty": "px-2 py-3 text-xs leading-5 font-[450] text-muted-foreground",
+    "withHeaderMessageContent": "flex w-full min-w-0 flex-col gap-2.5 wrap-break-word group-data-[align=end]/message:*:data-slot:self-end",
+    "withHeaderMessageFooter": "flex max-w-full min-w-0 items-center px-3 text-xs font-medium text-muted-foreground group-has-data-[variant=ghost]/message:px-0 group-data-[align=end]/message:justify-end"
+  },
+  "emptyLabel": "Nenhuma mensagem na fila.",
+  "rowCases": [
+    {
+      "name": "empty queue",
+      "items": [],
+      "expected": []
+    },
+    {
+      "name": "mixed attachments and statuses",
+      "items": [
+        {
+          "id": "a",
+          "content": "First",
+          "attachments": 1
+        },
+        {
+          "id": "b",
+          "content": "Second  draft",
+          "attachments": 2,
+          "status": "sending"
+        },
+        {
+          "id": "c",
+          "content": "Third",
+          "status": "queued"
+        },
+        {
+          "id": "d",
+          "content": "Fourth",
+          "attachments": 0
+        }
+      ],
+      "expected": [
+        {
+          "id": "a",
+          "content": "First",
+          "attachmentsLabel": "1 image",
+          "removeLabel": "Remove queued message: First",
+          "reorderLabel": "Reorder message: First",
+          "moreActionsLabel": "Mais ações para: First",
+          "sending": false,
+          "sendLabel": "Enviar agora",
+          "moveToTopDisabled": true
+        },
+        {
+          "id": "b",
+          "content": "Second  draft",
+          "attachmentsLabel": "2 images",
+          "removeLabel": "Remove queued message: Second  draft",
+          "reorderLabel": "Reorder message: Second  draft",
+          "moreActionsLabel": "Mais ações para: Second  draft",
+          "sending": true,
+          "sendLabel": "Enviando…",
+          "moveToTopDisabled": false
+        },
+        {
+          "id": "c",
+          "content": "Third",
+          "removeLabel": "Remove queued message: Third",
+          "reorderLabel": "Reorder message: Third",
+          "moreActionsLabel": "Mais ações para: Third",
+          "sending": false,
+          "sendLabel": "Enviar agora",
+          "moveToTopDisabled": false
+        },
+        {
+          "id": "d",
+          "content": "Fourth",
+          "removeLabel": "Remove queued message: Fourth",
+          "reorderLabel": "Reorder message: Fourth",
+          "moreActionsLabel": "Mais ações para: Fourth",
+          "sending": false,
+          "sendLabel": "Enviar agora",
+          "moveToTopDisabled": false
+        }
+      ]
+    },
+    {
+      "name": "content is not collapsed",
+      "items": [
+        {
+          "id": "x",
+          "content": "  line one\nline two "
+        }
+      ],
+      "expected": [
+        {
+          "id": "x",
+          "content": "  line one\nline two ",
+          "removeLabel": "Remove queued message:   line one\nline two ",
+          "reorderLabel": "Reorder message:   line one\nline two ",
+          "moreActionsLabel": "Mais ações para:   line one\nline two ",
+          "sending": false,
+          "sendLabel": "Enviar agora",
+          "moveToTopDisabled": true
+        }
+      ]
+    }
+  ],
+  "moveCases": [
+    {
+      "name": "down from top",
+      "ids": ["a", "b", "c"],
+      "index": 0,
+      "direction": 1,
+      "expected": ["b", "a", "c"]
+    },
+    {
+      "name": "up from bottom",
+      "ids": ["a", "b", "c"],
+      "index": 2,
+      "direction": -1,
+      "expected": ["a", "c", "b"]
+    },
+    {
+      "name": "up at top edge",
+      "ids": ["a", "b", "c"],
+      "index": 0,
+      "direction": -1,
+      "expected": null
+    },
+    {
+      "name": "down at bottom edge",
+      "ids": ["a", "b", "c"],
+      "index": 2,
+      "direction": 1,
+      "expected": null
+    },
+    {
+      "name": "single row",
+      "ids": ["a"],
+      "index": 0,
+      "direction": 1,
+      "expected": null
+    },
+    {
+      "name": "index out of range",
+      "ids": ["a", "b"],
+      "index": 5,
+      "direction": -1,
+      "expected": null
+    },
+    {
+      "name": "zero direction keeps order",
+      "ids": ["a", "b"],
+      "index": 1,
+      "direction": 0,
+      "expected": ["a", "b"]
+    }
+  ],
+  "withHeaderCases": [
+    {
+      "name": "end with time, footer and id",
+      "props": {
+        "align": "end",
+        "author": "Ana",
+        "time": "10:42",
+        "footer": "Seen",
+        "id": "m1"
+      },
+      "children": "Hi",
+      "html": "<div data-slot=\"message\" data-align=\"end\" class=\"group/message relative flex w-full min-w-0 gap-2 text-sm data-[align=end]:flex-row-reverse\" id=\"m1\"><div data-slot=\"message-content\" class=\"flex w-full min-w-0 flex-col gap-2.5 wrap-break-word group-data-[align=end]/message:*:data-slot:self-end\"><div data-slot=\"message-header\" class=\"flex max-w-full min-w-0 items-center px-3 text-xs font-medium text-muted-foreground group-has-data-[variant=ghost]/message:px-0 gap-1.5\">Ana<span aria-hidden=\"true\" class=\"bg-muted-foreground/40 size-1 shrink-0 rounded-full\"></span><span class=\"tabular-nums\">10:42</span></div><div data-slot=\"bubble\" data-variant=\"muted\" data-align=\"end\" class=\"group/bubble relative flex min-w-0 flex-col gap-1 group-data-[align=end]/message:self-end data-[align=end]:self-end data-[variant=ghost]:max-w-full *:data-[slot=bubble-content]:bg-muted [&amp;&gt;[data-slot=bubble-content]:is(button,a):hover]:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_5%)] w-full max-w-full\"><div data-slot=\"bubble-content\" class=\"max-w-full min-w-0 rounded-xl border border-transparent px-3 py-2 text-sm leading-relaxed wrap-break-word group-data-[align=end]/bubble:self-end [button]:text-left [button,a]:transition-colors [button,a]:outline-none [button,a]:focus-visible:border-ring [button,a]:focus-visible:ring-3 [button,a]:focus-visible:ring-ring/50 w-full overflow-visible\">Hi</div></div><div data-slot=\"message-footer\" class=\"flex max-w-full min-w-0 items-center px-3 text-xs font-medium text-muted-foreground group-has-data-[variant=ghost]/message:px-0 group-data-[align=end]/message:justify-end\"><span>Seen</span></div></div></div>"
+    },
+    {
+      "name": "default start without time or footer",
+      "props": {
+        "author": "Bo"
+      },
+      "children": "Yo",
+      "html": "<div data-slot=\"message\" data-align=\"start\" class=\"group/message relative flex w-full min-w-0 gap-2 text-sm data-[align=end]:flex-row-reverse\"><div data-slot=\"message-content\" class=\"flex w-full min-w-0 flex-col gap-2.5 wrap-break-word group-data-[align=end]/message:*:data-slot:self-end\"><div data-slot=\"message-header\" class=\"flex max-w-full min-w-0 items-center px-3 text-xs font-medium text-muted-foreground group-has-data-[variant=ghost]/message:px-0 gap-1.5\">Bo</div><div data-slot=\"bubble\" data-variant=\"muted\" data-align=\"start\" class=\"group/bubble relative flex min-w-0 flex-col gap-1 group-data-[align=end]/message:self-end data-[align=end]:self-end data-[variant=ghost]:max-w-full *:data-[slot=bubble-content]:bg-muted [&amp;&gt;[data-slot=bubble-content]:is(button,a):hover]:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_5%)] w-full max-w-full\"><div data-slot=\"bubble-content\" class=\"max-w-full min-w-0 rounded-xl border border-transparent px-3 py-2 text-sm leading-relaxed wrap-break-word group-data-[align=end]/bubble:self-end [button]:text-left [button,a]:transition-colors [button,a]:outline-none [button,a]:focus-visible:border-ring [button,a]:focus-visible:ring-3 [button,a]:focus-visible:ring-ring/50 w-full overflow-visible\">Yo</div></div></div></div>"
+    }
+  ]
+}

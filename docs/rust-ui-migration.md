@@ -284,6 +284,17 @@ Pure logic for this slice lives in `crates/modus-ui-contracts/src/composer_chrom
 
 Also host-bound: file read/write and watch IPC, watcher subscription and reload policy wiring, tree resize pointer handling, toolbar menus/clipboard/open-in-OS actions, reveal navigation and global keyboard events. `FilesPanel.tsx` keeps mounting the React components; the Rust frames are additive until a UI plugin mounts them.
 
+## Conversation rendering leaves slice
+
+`components/conversation/{bubble,message,c-message-3,message-queue,citation}.tsx` and `conversation.css` were audited against the existing ports. `bubble.tsx` is identical to `components/ui/c-message-3-utils/bubble.tsx` and `citation.tsx` already has the `Citation` counterpart, so neither gets a second contract; `conversation.css` only maps theme variables and styles citations, which stay host CSS.
+
+| Rust component | React source | Stable contract | Host-bound |
+| --- | --- | --- | --- |
+| `MessageQueue` (`crates/modus-ui-kit/src/message_queue.rs`) | `components/conversation/message-queue.tsx` | `section[aria-label="Queued messages"][data-slot="message-queue"]`, `ol`/`li.group/queue-row` rows, collapsed preview, optional `N image(s)`, `Remove queued message: …`, `Reorder message: …` handle (enabled with hover/focus grip swap only when `on_reorder` is passed), optional `Enviar agora` button (disabled with `data-disabled` and `Enviando…` while a row is `sending`), closed `Mais ações para: …` trigger, and the `Nenhuma mensagem na fila.` empty state; ArrowUp/ArrowDown on the handle report the swapped order | `motion/react` enter/exit and `Reorder` drag (and the runtime `style` they write), the Base UI menu popup (Copy message / Move to top) and its generated trigger `id`, clipboard, the preview `DOMRect` React passes to `onSendNow` (Rust reports the id only), queue mutation and IPC |
+| `MessageWithHeader` (`crates/modus-ui-kit/src/conversation_message.rs`) | `components/conversation/c-message-3.tsx` + `conversation/message.tsx` | always-rendered author header with `aria-hidden` dot and tabular time, full-width `muted` bubble on both sides with the `cn`-resolved bubble/content override, optional footer, root attribute spread; only `MessageContent` (`group-data-[align=end]/message:*:data-slot:self-end`) and `MessageFooter` (no `self-end`) classes differ from the `ui/c-message-3-utils` variants | streaming/markdown body content, link runtime, scroll and measurement |
+
+`QueuedPromptStrip` now renders through `MessageQueue` without send/reorder handlers, so its output is unchanged. Pure queue logic lives in `crates/modus-ui-contracts/src/message_queue.rs` (`message_queue_rows`, `queued_message_labels`, `move_queued_message`, `MESSAGE_QUEUE_EMPTY_LABEL`) and mirrors `components/conversation/messageQueueModel.ts`, which `message-queue.tsx` and `composerChromeModel.ts` consume; it reuses `queued_attachments_label` instead of duplicating it. Both languages are validated against `apps/desktop/ui-contracts/composer/message-queue.cases.json` (row projection, edge/no-op moves, stable classes, and the exact React `MessageWithHeader` markup); the React DOM is checked by `messageQueue.contract.test.tsx` and the Dioxus SSR output by `crates/modus-ui-kit/tests/message_queue.rs`. React keeps mounting the React components.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
