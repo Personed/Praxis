@@ -156,7 +156,6 @@ export function Composer({
 }: ComposerProps) {
   const t = useShellText();
   const isInlineEdit = Boolean(onCancel);
-  const t = useShellText();
   const promptBarModels = usePromptBarModels(models);
   const [uncontrolledDraft, setUncontrolledDraft] =
     useState<ComposerDraft>(createEmptyComposerDraft);
