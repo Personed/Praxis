@@ -308,6 +308,7 @@ import {
   shouldPublishContextUsage,
   subagentUpdateFromChildEvent,
 } from "./stream-event-projection";
+import { composeSubagentPrompt } from "./subagent-prompt";
 import { resolveAvailableSubagent, resolveSubagentsPrompt } from "./subagents-config";
 import { registerAppTools } from "./tools/app-tools";
 import { registerAutomationProposalTool } from "./tools/automation-proposal-tool";
@@ -872,25 +873,6 @@ export function activeToolNamesForSession(
     },
     toolRegistry,
   );
-}
-
-function composeSubagentPrompt(input: {
-  prompt: string;
-  subagent?: { name: string; body: string };
-}): string {
-  const body = input.subagent?.body.trim();
-  if (!body) {
-    return input.prompt;
-  }
-  return [
-    `<subagent_definition name="${input.subagent?.name}">`,
-    body,
-    "</subagent_definition>",
-    "",
-    "<task>",
-    input.prompt,
-    "</task>",
-  ].join("\n");
 }
 
 /** Filled by `executePrompt` so `prompt()` can report how its turn ended. */

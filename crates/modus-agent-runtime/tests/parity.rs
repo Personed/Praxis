@@ -31,6 +31,7 @@ use modus_agent_runtime::stream_event_projection::{
     last_assistant_turn_error, should_persist_subagent_update, should_publish_context_usage,
     subagent_update_from_child_event,
 };
+use modus_agent_runtime::subagent_prompt::compose_subagent_prompt;
 use modus_agent_runtime::tool_filter::{
     TurnToolDecision, disallowed_tool_reason, filtered_turn_tool_names, grow_only_tool_names,
 };
@@ -1088,6 +1089,25 @@ fn stream_event_projection_matches_typescript() {
     for row in fixture["escapeContextText"].as_array().unwrap() {
         assert_eq!(
             escape_context_text(row["input"].as_str().unwrap()),
+            row["expected"].as_str().unwrap(),
+            "{row}"
+        );
+    }
+}
+
+#[test]
+fn subagent_prompt_composition_matches_typescript() {
+    let fixture = fixture("subagent-prompt.json");
+    for row in fixture["composeSubagentPrompt"].as_array().unwrap() {
+        let input = &row["input"];
+        let subagent = input.get("subagent").map(|subagent| {
+            (
+                subagent["name"].as_str().unwrap(),
+                subagent["body"].as_str().unwrap(),
+            )
+        });
+        assert_eq!(
+            compose_subagent_prompt(input["prompt"].as_str().unwrap(), subagent),
             row["expected"].as_str().unwrap(),
             "{row}"
         );

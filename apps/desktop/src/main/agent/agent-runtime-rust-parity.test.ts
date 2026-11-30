@@ -9,6 +9,7 @@ import runCancellationFixture from "../../../../../crates/modus-agent-runtime/te
 import runFinalizationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-finalization.json";
 import shellCommandFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/shell-command.json";
 import streamProjectionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/stream-event-projection.json";
+import subagentPromptFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/subagent-prompt.json";
 import toolFilterFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-filter.json";
 import toolRegistryFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-registry.json";
 import turnActivityFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-activity.json";
@@ -44,6 +45,7 @@ import {
   shouldPublishContextUsage,
   subagentUpdateFromChildEvent,
 } from "./stream-event-projection";
+import { composeSubagentPrompt } from "./subagent-prompt";
 import { classifyShellCommand, ToolRegistry } from "./tools/registry";
 import {
   compactionPostResumeBlocked,
@@ -576,6 +578,12 @@ describe("agent runtime Rust parity fixtures", () => {
     }
     for (const row of streamProjectionFixture.escapeContextText as Row[]) {
       expect(escapeContextText(row.input)).toBe(row.expected);
+    }
+  });
+
+  it("composes subagent prompts exactly like the fixtures", () => {
+    for (const row of subagentPromptFixture.composeSubagentPrompt as Row[]) {
+      expect(composeSubagentPrompt(row.input), row.name).toBe(row.expected);
     }
   });
 

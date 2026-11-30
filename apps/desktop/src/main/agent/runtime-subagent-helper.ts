@@ -5,30 +5,12 @@ import {
 } from "./agent-event-store";
 
 export { escapeContextText, isSubagentBusy } from "./stream-event-projection";
+export { composeSubagentPrompt } from "./subagent-prompt";
 
 export const MAX_SUBAGENTS_PER_SESSION = 6;
 export const MAX_WAIT_MEMORY_CANDIDATES = 8;
 export const WAIT_MEMORY_CLAIM_CHARS = 320;
 export const MAX_WAIT_CODEGRAPH_DISCOVERIES = 50;
-
-export function composeSubagentPrompt(input: {
-  prompt: string;
-  subagent?: { name: string; body: string };
-}): string {
-  const body = input.subagent?.body.trim();
-  if (!body) {
-    return input.prompt;
-  }
-  return [
-    `<subagent_definition name="${input.subagent?.name}">`,
-    body,
-    "</subagent_definition>",
-    "",
-    "<task>",
-    input.prompt,
-    "</task>",
-  ].join("\n");
-}
 
 export function lastAssistantOutput(sessionId: string): string | undefined {
   let lastAssistantMessageId: string | undefined;

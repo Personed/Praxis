@@ -73,6 +73,8 @@ TypeScript implementation through shared fixtures):
 - `stream_event_projection`: prompt image mapping, pi/child event projection,
   context usage publication, assistant terminal errors, subagent busy/persist
   gates and XML-ish context escaping (`stream-event-projection.ts`).
+- `subagent_prompt`: model-facing subagent prompt composition with JavaScript
+  trim semantics (`subagent-prompt.ts`).
 - `js`: JavaScript value semantics these need (`String()`, `Number#toString`,
   `JSON.stringify(v, null, 2)` incl. array-index key order, ECMAScript
   whitespace, truthiness).

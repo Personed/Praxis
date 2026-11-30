@@ -40,6 +40,8 @@
 //! - [`stream_event_projection`]: pi/child event projection, context usage,
 //!   assistant terminal errors and XML-ish context escaping
 //!   (`stream-event-projection.ts`).
+//! - [`subagent_prompt`]: model-facing subagent prompt composition
+//!   (`subagent-prompt.ts`).
 //!
 //! Values use the JSON wire form of the TypeScript objects: a property the
 //! TypeScript code leaves `undefined` is absent, and non-finite numbers are
@@ -55,6 +57,7 @@ pub mod run_cancellation;
 pub mod run_finalization;
 pub mod shell_command;
 pub mod stream_event_projection;
+pub mod subagent_prompt;
 pub mod tool_filter;
 pub mod tool_registry;
 pub mod turn_activity;

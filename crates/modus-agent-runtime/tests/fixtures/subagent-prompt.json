@@ -1,0 +1,44 @@
+{
+  "composeSubagentPrompt": [
+    {
+      "name": "missing subagent returns raw prompt",
+      "input": { "prompt": "Investigate the failure." },
+      "expected": "Investigate the failure."
+    },
+    {
+      "name": "empty body returns raw prompt",
+      "input": {
+        "prompt": "Investigate the failure.",
+        "subagent": { "name": "researcher", "body": "" }
+      },
+      "expected": "Investigate the failure."
+    },
+    {
+      "name": "ECMAScript whitespace-only body returns raw prompt",
+      "input": {
+        "prompt": "Investigate the failure.",
+        "subagent": { "name": "researcher", "body": "\ufeff\u3000\u00a0" }
+      },
+      "expected": "Investigate the failure."
+    },
+    {
+      "name": "body is trimmed and wrapped exactly",
+      "input": {
+        "prompt": "Compare both implementations.\nKeep it concise.",
+        "subagent": {
+          "name": "researcher",
+          "body": "  You are a code researcher.\n  Cite exact files.  "
+        }
+      },
+      "expected": "<subagent_definition name=\"researcher\">\nYou are a code researcher.\n  Cite exact files.\n</subagent_definition>\n\n<task>\nCompare both implementations.\nKeep it concise.\n</task>"
+    },
+    {
+      "name": "name and prompt are inserted without additional escaping",
+      "input": {
+        "prompt": "Use <input> & report back.",
+        "subagent": { "name": "reviewer & auditor", "body": "Review carefully." }
+      },
+      "expected": "<subagent_definition name=\"reviewer & auditor\">\nReview carefully.\n</subagent_definition>\n\n<task>\nUse <input> & report back.\n</task>"
+    }
+  ]
+}
