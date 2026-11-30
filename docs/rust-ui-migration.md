@@ -403,6 +403,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `crates/modus-ui-contracts/src/provider_logo.rs` owns provider-logo aliases, asset resolution, fallback labels, color lookup, luminance, fill, and foreground color decisions as a focused Rust module rather than inline `lib.rs` helpers. Existing shared fixture tests continue to pin TypeScript/Rust behavior while static assets, rendering, and React integration remain host-bound.
 
+## Update toast projection slice
+
+`crates/modus-ui-contracts/src/update_toast.rs` owns app-update status-to-toast projection and action metadata as a focused Rust module rather than inline `lib.rs` helpers. Existing shared fixture tests continue to pin TypeScript/Rust behavior while updater IPC, installation, window behavior, and React integration remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

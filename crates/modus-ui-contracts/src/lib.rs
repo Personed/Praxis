@@ -65,6 +65,7 @@ mod ui_intl;
 mod ui_misc;
 mod ui_primitives;
 mod ui_state_utils;
+mod update_toast;
 
 pub use agent_errors::describe_agent_error;
 use agent_events::json_set;
@@ -190,7 +191,6 @@ pub use motion_contracts::{
     nav_rail_motion, panel_width_motion, queued_prompt_motion, reduced_motion_target,
     swap_motion_transition, timeline_preview_motion, trim_incomplete_trailing_tag,
 };
-use provider_logo::update_action;
 pub use provider_logo::{
     hex_luminance, provider_logo_color, provider_logo_fallback_label, resolve_provider_logo,
     resolve_provider_logo_fill,
@@ -247,6 +247,7 @@ pub use ui_state_utils::{
     is_navigation_untouched, key_value_rows_to_record, normalize_provider_logo_key,
     parse_positive_integer, plan_ui_restore, resolve_theme_preference, same_browser_bounds,
 };
+pub use update_toast::update_toast_content;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -4583,94 +4584,6 @@ pub fn design_event_to_prompt_input(event: &serde_json::Value) -> serde_json::Va
         out = json_set(&out, "attachments", serde_json::Value::Array(attachments));
     }
     out
-}
-
-pub fn update_toast_content(state: &serde_json::Value) -> serde_json::Value {
-    let status = state
-        .get("status")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or("");
-    let version = state
-        .get("version")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or("");
-    match status {
-        "idle" | "checking" => serde_json::Value::Null,
-        "available" => {
-            let action =
-                if state.get("action").and_then(serde_json::Value::as_str) == Some("install") {
-                    update_action("install", "Install")
-                } else {
-                    update_action("openReleasePage", "Download")
-                };
-            serde_json::json!({
-                "title": format!("New version {version} available"),
-                "tone": "info",
-                "actions": [action],
-                "dismissible": true,
-                "breathe": true,
-            })
-        }
-        "downloading" => serde_json::json!({
-            "title": format!("Downloading {version}"),
-            "progress": state.get("percent").cloned().unwrap_or(serde_json::Value::Null),
-            "tone": "info",
-            "actions": [],
-            "dismissible": false,
-        }),
-        "ready" | "installing" => serde_json::json!({
-            "title": "Restarting to update…",
-            "busy": true,
-            "tone": "info",
-            "actions": [],
-            "dismissible": false,
-        }),
-        "waiting-for-agents" => serde_json::json!({
-            "title": "Restarts when the agent finishes",
-            "detail": format!("Version {version} is ready."),
-            "tone": "info",
-            "actions": [update_action("restartNow", "Restart now")],
-            "dismissible": false,
-        }),
-        "failed" => {
-            if state
-                .get("appliesOnQuit")
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(false)
-            {
-                return serde_json::json!({
-                    "title": "The update will be applied when Modus closes",
-                    "detail": format!("Version {version} is ready."),
-                    "tone": "info",
-                    "actions": [],
-                    "dismissible": true,
-                });
-            }
-            let page_only = state.get("action").and_then(serde_json::Value::as_str)
-                == Some("download-page")
-                || !state
-                    .get("retryable")
-                    .and_then(serde_json::Value::as_bool)
-                    .unwrap_or(false);
-            let actions = if page_only {
-                vec![update_action("openReleasePage", "Download")]
-            } else {
-                vec![update_action("retry", "Try again")]
-            };
-            let mut result = serde_json::json!({
-                "title": format!("Couldn't update to {version}"),
-                "tone": "danger",
-                "actions": actions,
-                "dismissible": true,
-            });
-            if page_only {
-                result["detail"] =
-                    serde_json::Value::String("Download it from the release page.".to_string());
-            }
-            result
-        }
-        _ => serde_json::Value::Null,
-    }
 }
 
 pub fn normalize_plan(plan: &serde_json::Value) -> serde_json::Value {

@@ -148,7 +148,3 @@ pub fn provider_logo_color(provider: &str, logo_key: &str) -> String {
         .unwrap_or("currentColor");
     resolve_provider_logo_fill(raw)
 }
-
-pub(crate) fn update_action(id: &str, label: &str) -> serde_json::Value {
-    serde_json::json!({ "id": id, "label": label })
-}
