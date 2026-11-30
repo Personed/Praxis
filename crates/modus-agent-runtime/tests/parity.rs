@@ -21,6 +21,10 @@ use modus_agent_runtime::run_cancellation::{
     RunFailureResolution, is_run_cancellation_requested, resolve_run_failure,
     should_cleanup_run_processes_after_abort, should_mark_session_idle_after_turn,
 };
+use modus_agent_runtime::run_finalization::{
+    ExclusiveStartFailureResolution, active_session_ownership_for_run,
+    resolve_exclusive_start_failure, should_mark_intent_run_cancelled,
+};
 use modus_agent_runtime::shell_command::classify_shell_command;
 use modus_agent_runtime::tool_filter::{
     TurnToolDecision, disallowed_tool_reason, filtered_turn_tool_names, grow_only_tool_names,
@@ -950,5 +954,67 @@ fn plan_build_admission_matches_typescript() {
             "{row}"
         );
         assert_eq!(*order.borrow(), expected_order(row), "{row}");
+    }
+}
+
+#[test]
+fn run_finalization_decisions_match_typescript() {
+    let fixture = fixture("run-finalization.json");
+    for row in fixture["exclusiveStartFailure"].as_array().unwrap() {
+        let order = Rc::new(RefCell::new(Vec::new()));
+        let status_order = Rc::clone(&order);
+        let cancelling_order = Rc::clone(&order);
+        let status = row
+            .get("persistedStatus")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let cancelling = row
+            .get("cancelling")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let actual = resolve_exclusive_start_failure(
+            row.get("preserveStartedDeliveryForRetry")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            row["hasStartedRow"].as_bool().unwrap(),
+            move || {
+                status_order.borrow_mut().push("persistedStatus".to_owned());
+                status.clone()
+            },
+            move || {
+                cancelling_order.borrow_mut().push("cancelling".to_owned());
+                cancelling
+            },
+        );
+        let expected = match row["expected"].as_str().unwrap() {
+            "preserve-started" => ExclusiveStartFailureResolution::PreserveStarted,
+            "ignore" => ExclusiveStartFailureResolution::Ignore,
+            "cancelled" => ExclusiveStartFailureResolution::Cancelled,
+            "failed" => ExclusiveStartFailureResolution::Failed,
+            value => panic!("unknown resolution {value}"),
+        };
+        assert_eq!(actual, expected, "{row}");
+        assert_eq!(*order.borrow(), expected_order(row), "{row}");
+    }
+    for row in fixture["ownership"].as_array().unwrap() {
+        let order = Rc::new(RefCell::new(Vec::new()));
+        let probe_order = Rc::clone(&order);
+        let active = row["activeRunMatches"].as_bool().unwrap();
+        assert_eq!(
+            active_session_ownership_for_run(row["trackerOwned"].as_bool().unwrap(), move || {
+                probe_order.borrow_mut().push("activeRunMatches".to_owned());
+                active
+            }),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
+        assert_eq!(*order.borrow(), expected_order(row), "{row}");
+    }
+    for row in fixture["intentCancelled"].as_array().unwrap() {
+        assert_eq!(
+            should_mark_intent_run_cancelled(row.get("persistedStatus").and_then(Value::as_str)),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
     }
 }

@@ -6,6 +6,7 @@ import normalizerFixture from "../../../../../crates/modus-agent-runtime/tests/f
 import planBuildAdmissionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/plan-build-admission.json";
 import promptQueueFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/prompt-queue.json";
 import runCancellationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-cancellation.json";
+import runFinalizationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-finalization.json";
 import shellCommandFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/shell-command.json";
 import toolFilterFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-filter.json";
 import toolRegistryFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-registry.json";
@@ -27,6 +28,11 @@ import {
   shouldCleanupRunProcessesAfterAbort,
   shouldMarkSessionIdleAfterTurn,
 } from "./run-cancellation";
+import {
+  activeSessionOwnershipForRun,
+  resolveExclusiveStartFailure,
+  shouldMarkIntentRunCancelled,
+} from "./run-finalization";
 import { classifyShellCommand, ToolRegistry } from "./tools/registry";
 import {
   compactionPostResumeBlocked,
@@ -160,6 +166,42 @@ describe("agent runtime Rust parity fixtures", () => {
     }
     for (const row of toolRegistryFixture.matchesSelector as Row[]) {
       expect(registry.matchesSelector(row.tool, row.selector), row.name).toBe(row.expected);
+    }
+  });
+
+  it("applies run finalization decisions exactly like the fixtures", () => {
+    for (const row of runFinalizationFixture.exclusiveStartFailure as Row[]) {
+      const order: string[] = [];
+      expect(
+        resolveExclusiveStartFailure({
+          preserveStartedDeliveryForRetry: row.preserveStartedDeliveryForRetry,
+          hasStartedRow: row.hasStartedRow,
+          persistedStatus: () => {
+            order.push("persistedStatus");
+            return row.persistedStatus;
+          },
+          cancelling: () => {
+            order.push("cancelling");
+            return row.cancelling ?? false;
+          },
+        }),
+        row.name,
+      ).toBe(row.expected);
+      expect(order, row.name).toEqual(row.order);
+    }
+    for (const row of runFinalizationFixture.ownership as Row[]) {
+      const order: string[] = [];
+      expect(
+        activeSessionOwnershipForRun(row.trackerOwned, () => {
+          order.push("activeRunMatches");
+          return row.activeRunMatches;
+        }),
+        row.name,
+      ).toBe(row.expected);
+      expect(order, row.name).toEqual(row.order);
+    }
+    for (const row of runFinalizationFixture.intentCancelled as Row[]) {
+      expect(shouldMarkIntentRunCancelled(row.persistedStatus), row.name).toBe(row.expected);
     }
   });
 
