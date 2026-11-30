@@ -164,6 +164,720 @@
         }
       },
       "expected": "custom"
+    },
+    {
+      "name": "positive integer \" 12 \"",
+      "operation": "positive-int",
+      "input": {
+        "value": " 12 "
+      },
+      "expected": 12
+    },
+    {
+      "name": "positive integer \"0x10\"",
+      "operation": "positive-int",
+      "input": {
+        "value": "0x10"
+      },
+      "expected": 16
+    },
+    {
+      "name": "positive integer \"\"",
+      "operation": "positive-int",
+      "input": {
+        "value": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "new model row defaults",
+      "operation": "create-row",
+      "input": {},
+      "expected": {
+        "rowId": "<row-id>",
+        "id": "",
+        "name": "",
+        "api": "",
+        "baseUrl": "",
+        "contextWindow": "128000",
+        "maxTokens": "16384",
+        "reasoning": false,
+        "imageInput": false,
+        "costInput": "",
+        "costOutput": "",
+        "costCacheRead": "",
+        "costCacheWrite": "",
+        "headers": [],
+        "thinkingFormat": "none",
+        "supportsUsageInStreaming": false,
+        "adaptiveThinking": false,
+        "allowEmptySignature": false,
+        "thinkingPreset": "default",
+        "thinkingOff": "",
+        "thinkingMinimal": "",
+        "thinkingLow": "low",
+        "thinkingMedium": "medium",
+        "thinkingHigh": "high",
+        "thinkingXHigh": "xhigh"
+      }
+    },
+    {
+      "name": "stored anthropic model maps back to a lossless row",
+      "operation": "config-to-row",
+      "input": {
+        "model": {
+          "id": "claude-opus",
+          "name": "Claude Opus",
+          "api": "anthropic-messages",
+          "baseUrl": "https://api.anthropic.com",
+          "contextWindow": 200000,
+          "maxTokens": 32000,
+          "reasoning": true,
+          "input": ["text", "image"],
+          "cost": {
+            "input": 15,
+            "output": 75,
+            "cacheRead": 1.5,
+            "cacheWrite": 18.75
+          },
+          "headers": {
+            "x-b": "2",
+            "x-a": "1"
+          },
+          "compat": {
+            "forceAdaptiveThinking": true,
+            "allowEmptySignature": 1,
+            "supportsUsageInStreaming": 0
+          },
+          "thinkingLevelMap": {
+            "minimal": null,
+            "low": "low",
+            "medium": "medium",
+            "high": "high",
+            "xhigh": "max"
+          }
+        }
+      },
+      "expected": {
+        "rowId": "<row-id>",
+        "id": "claude-opus",
+        "name": "Claude Opus",
+        "api": "anthropic-messages",
+        "baseUrl": "https://api.anthropic.com",
+        "contextWindow": "200000",
+        "maxTokens": "32000",
+        "reasoning": true,
+        "imageInput": true,
+        "costInput": "15",
+        "costOutput": "75",
+        "costCacheRead": "1.5",
+        "costCacheWrite": "18.75",
+        "headers": [
+          {
+            "rowId": "<row-id>",
+            "key": "x-b",
+            "value": "2"
+          },
+          {
+            "rowId": "<row-id>",
+            "key": "x-a",
+            "value": "1"
+          }
+        ],
+        "thinkingFormat": "none",
+        "supportsUsageInStreaming": false,
+        "adaptiveThinking": true,
+        "allowEmptySignature": true,
+        "thinkingPreset": "claude",
+        "thinkingOff": "",
+        "thinkingMinimal": "",
+        "thinkingLow": "low",
+        "thinkingMedium": "medium",
+        "thinkingHigh": "high",
+        "thinkingXHigh": "max"
+      }
+    },
+    {
+      "name": "minimal stored model falls back to row defaults",
+      "operation": "config-to-row",
+      "input": {
+        "model": {
+          "id": "m",
+          "name": "M",
+          "reasoning": false,
+          "compat": {
+            "thinkingFormat": 5
+          },
+          "thinkingLevelMap": null
+        }
+      },
+      "expected": {
+        "rowId": "<row-id>",
+        "id": "m",
+        "name": "M",
+        "api": "",
+        "baseUrl": "",
+        "contextWindow": "128000",
+        "maxTokens": "16384",
+        "reasoning": false,
+        "imageInput": false,
+        "costInput": "",
+        "costOutput": "",
+        "costCacheRead": "",
+        "costCacheWrite": "",
+        "headers": [],
+        "thinkingFormat": "none",
+        "supportsUsageInStreaming": false,
+        "adaptiveThinking": false,
+        "allowEmptySignature": false,
+        "thinkingPreset": "default",
+        "thinkingOff": "",
+        "thinkingMinimal": "",
+        "thinkingLow": "",
+        "thinkingMedium": "",
+        "thinkingHigh": "",
+        "thinkingXHigh": ""
+      }
+    },
+    {
+      "name": "stored nulls, zeroes, JS number text, header order and custom map",
+      "operation": "config-to-row",
+      "input": {
+        "model": {
+          "id": "x",
+          "name": "X",
+          "api": null,
+          "baseUrl": null,
+          "contextWindow": null,
+          "maxTokens": 0,
+          "reasoning": true,
+          "input": ["text"],
+          "cost": {
+            "input": 1e-7,
+            "output": 1e21,
+            "cacheRead": null,
+            "cacheWrite": 0
+          },
+          "headers": {
+            "b": "bee",
+            "10": "ten",
+            "2": "two"
+          },
+          "compat": {
+            "thinkingFormat": "openrouter",
+            "supportsUsageInStreaming": true
+          },
+          "thinkingLevelMap": {
+            "off": "none",
+            "low": "l",
+            "medium": null,
+            "extra": "x"
+          }
+        }
+      },
+      "expected": {
+        "rowId": "<row-id>",
+        "id": "x",
+        "name": "X",
+        "api": "",
+        "baseUrl": "",
+        "contextWindow": "128000",
+        "maxTokens": "0",
+        "reasoning": true,
+        "imageInput": false,
+        "costInput": "1e-7",
+        "costOutput": "1e+21",
+        "costCacheRead": "",
+        "costCacheWrite": "0",
+        "headers": [
+          {
+            "rowId": "<row-id>",
+            "key": "2",
+            "value": "two"
+          },
+          {
+            "rowId": "<row-id>",
+            "key": "10",
+            "value": "ten"
+          },
+          {
+            "rowId": "<row-id>",
+            "key": "b",
+            "value": "bee"
+          }
+        ],
+        "thinkingFormat": "openrouter",
+        "supportsUsageInStreaming": true,
+        "adaptiveThinking": false,
+        "allowEmptySignature": false,
+        "thinkingPreset": "custom",
+        "thinkingOff": "none",
+        "thinkingMinimal": "",
+        "thinkingLow": "l",
+        "thinkingMedium": "",
+        "thinkingHigh": "",
+        "thinkingXHigh": ""
+      }
+    },
+    {
+      "name": "default preset persists no thinking map",
+      "operation": "thinking-map",
+      "input": {
+        "row": {
+          "reasoning": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "non-reasoning row persists no thinking map",
+      "operation": "thinking-map",
+      "input": {
+        "row": {
+          "reasoning": false,
+          "thinkingPreset": "claude"
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "claude preset persists max effort",
+      "operation": "thinking-map",
+      "input": {
+        "row": {
+          "reasoning": true,
+          "thinkingPreset": "claude"
+        }
+      },
+      "expected": {
+        "minimal": null,
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "max"
+      }
+    },
+    {
+      "name": "openai preset persists xhigh effort",
+      "operation": "thinking-map",
+      "input": {
+        "row": {
+          "reasoning": true,
+          "thinkingPreset": "openai"
+        }
+      },
+      "expected": {
+        "minimal": null,
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh"
+      }
+    },
+    {
+      "name": "custom map trims values and hides blank levels",
+      "operation": "thinking-map",
+      "input": {
+        "row": {
+          "reasoning": true,
+          "thinkingPreset": "custom",
+          "thinkingOff": " none ",
+          "thinkingMinimal": "",
+          "thinkingLow": " light ",
+          "thinkingMedium": " ",
+          "thinkingHigh": "deep",
+          "thinkingXHigh": "max"
+        }
+      },
+      "expected": {
+        "off": "none",
+        "minimal": null,
+        "low": "light",
+        "medium": null,
+        "high": "deep",
+        "xhigh": "max"
+      }
+    },
+    {
+      "name": "custom map omits blank off",
+      "operation": "thinking-map",
+      "input": {
+        "row": {
+          "reasoning": true,
+          "thinkingPreset": "custom"
+        }
+      },
+      "expected": {
+        "minimal": null,
+        "low": "low",
+        "medium": "medium",
+        "high": "high",
+        "xhigh": "xhigh"
+      }
+    },
+    {
+      "name": "row protocol override wins",
+      "operation": "protocol",
+      "input": {
+        "row": {
+          "api": " openai-responses "
+        },
+        "providerApi": "anthropic-messages"
+      },
+      "expected": "openai-responses"
+    },
+    {
+      "name": "blank row protocol falls back to provider",
+      "operation": "protocol",
+      "input": {
+        "row": {
+          "api": "  "
+        },
+        "providerApi": "anthropic-messages"
+      },
+      "expected": "anthropic-messages"
+    },
+    {
+      "name": "optional number \"\"",
+      "operation": "optional-number",
+      "input": {
+        "value": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "optional number \"  \"",
+      "operation": "optional-number",
+      "input": {
+        "value": "  "
+      },
+      "expected": null
+    },
+    {
+      "name": "optional number \"1,234.5\"",
+      "operation": "optional-number",
+      "input": {
+        "value": "1,234.5"
+      },
+      "expected": 1234.5
+    },
+    {
+      "name": "optional number \" 0.25 \"",
+      "operation": "optional-number",
+      "input": {
+        "value": " 0.25 "
+      },
+      "expected": 0.25
+    },
+    {
+      "name": "optional number \"0x10\"",
+      "operation": "optional-number",
+      "input": {
+        "value": "0x10"
+      },
+      "expected": 16
+    },
+    {
+      "name": "optional number \"1e3\"",
+      "operation": "optional-number",
+      "input": {
+        "value": "1e3"
+      },
+      "expected": 1000
+    },
+    {
+      "name": "optional number \"0\"",
+      "operation": "optional-number",
+      "input": {
+        "value": "0"
+      },
+      "expected": 0
+    },
+    {
+      "name": "optional number \"1,2,3\"",
+      "operation": "optional-number",
+      "input": {
+        "value": "1,2,3"
+      },
+      "expected": 123
+    },
+    {
+      "name": "optional number \"-1\"",
+      "operation": "optional-number",
+      "input": {
+        "value": "-1"
+      },
+      "expected": {
+        "error": {
+          "key": "settings.providers.invalidNumber",
+          "params": {
+            "value": "-1"
+          }
+        }
+      }
+    },
+    {
+      "name": "optional number \"abc\"",
+      "operation": "optional-number",
+      "input": {
+        "value": "abc"
+      },
+      "expected": {
+        "error": {
+          "key": "settings.providers.invalidNumber",
+          "params": {
+            "value": "abc"
+          }
+        }
+      }
+    },
+    {
+      "name": "optional number \"Infinity\"",
+      "operation": "optional-number",
+      "input": {
+        "value": "Infinity"
+      },
+      "expected": {
+        "error": {
+          "key": "settings.providers.invalidNumber",
+          "params": {
+            "value": "Infinity"
+          }
+        }
+      }
+    },
+    {
+      "name": "anthropic row writes trimmed fields, partial costs and anthropic switches",
+      "operation": "model-input",
+      "input": {
+        "providerApi": "anthropic-messages",
+        "row": {
+          "id": " claude-opus ",
+          "name": " ",
+          "baseUrl": " https://x ",
+          "contextWindow": "200,000",
+          "maxTokens": "0",
+          "reasoning": true,
+          "imageInput": true,
+          "costInput": "15",
+          "costCacheRead": "1.5",
+          "headers": [
+            {
+              "key": " x-a ",
+              "value": " 1 "
+            },
+            {
+              "key": "",
+              "value": "z"
+            }
+          ],
+          "thinkingFormat": "openrouter",
+          "supportsUsageInStreaming": true,
+          "adaptiveThinking": true,
+          "allowEmptySignature": true,
+          "thinkingPreset": "claude"
+        }
+      },
+      "expected": {
+        "id": "claude-opus",
+        "name": "claude-opus",
+        "baseUrl": "https://x",
+        "contextWindow": 200000,
+        "reasoning": true,
+        "input": ["text", "image"],
+        "cost": {
+          "input": 15,
+          "cacheRead": 1.5
+        },
+        "headers": {
+          "x-a": "1"
+        },
+        "thinkingLevelMap": {
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "max"
+        },
+        "compatibility": {
+          "thinkingFormat": "none",
+          "supportsUsageInStreaming": true,
+          "forceAdaptiveThinking": true,
+          "allowEmptySignature": true
+        }
+      }
+    },
+    {
+      "name": "row override to openai completions keeps thinking format and drops anthropic switches",
+      "operation": "model-input",
+      "input": {
+        "providerApi": "anthropic-messages",
+        "row": {
+          "id": "deepseek-r1",
+          "api": " openai-completions ",
+          "reasoning": true,
+          "thinkingFormat": "deepseek",
+          "adaptiveThinking": true,
+          "allowEmptySignature": true,
+          "thinkingPreset": "custom"
+        }
+      },
+      "expected": {
+        "id": "deepseek-r1",
+        "name": "deepseek-r1",
+        "api": "openai-completions",
+        "contextWindow": 128000,
+        "maxTokens": 16384,
+        "reasoning": true,
+        "input": ["text"],
+        "thinkingLevelMap": {
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "xhigh"
+        },
+        "compatibility": {
+          "thinkingFormat": "deepseek",
+          "supportsUsageInStreaming": false
+        }
+      }
+    },
+    {
+      "name": "non-reasoning openai completions row sends no thinking format",
+      "operation": "model-input",
+      "input": {
+        "providerApi": "openai-completions",
+        "row": {
+          "id": "gpt",
+          "name": " Nice ",
+          "reasoning": false,
+          "thinkingFormat": "qwen",
+          "thinkingPreset": "openai",
+          "contextWindow": "abc",
+          "maxTokens": "8,192",
+          "costInput": "0",
+          "costOutput": "0",
+          "costCacheRead": "0",
+          "costCacheWrite": "0.5"
+        }
+      },
+      "expected": {
+        "id": "gpt",
+        "name": "Nice",
+        "maxTokens": 8192,
+        "reasoning": false,
+        "input": ["text"],
+        "cost": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0.5
+        },
+        "compatibility": {
+          "thinkingFormat": "none",
+          "supportsUsageInStreaming": false
+        }
+      }
+    },
+    {
+      "name": "JS trim keeps NEL and strips BOM",
+      "operation": "model-input",
+      "input": {
+        "providerApi": "google-generative-ai",
+        "row": {
+          "id": "x﻿"
+        }
+      },
+      "expected": {
+        "id": "x",
+        "name": "x",
+        "contextWindow": 128000,
+        "maxTokens": 16384,
+        "reasoning": false,
+        "input": ["text"],
+        "compatibility": {
+          "thinkingFormat": "none",
+          "supportsUsageInStreaming": false
+        }
+      }
+    },
+    {
+      "name": "blank model id is rejected",
+      "operation": "model-input",
+      "input": {
+        "providerApi": "openai-completions",
+        "row": {
+          "id": "  ",
+          "costInput": "-1"
+        }
+      },
+      "expected": {
+        "error": {
+          "key": "settings.providers.modelIdRequired"
+        }
+      }
+    },
+    {
+      "name": "first invalid cost is rejected",
+      "operation": "model-input",
+      "input": {
+        "providerApi": "openai-completions",
+        "row": {
+          "id": "m",
+          "costInput": "1",
+          "costOutput": "-1",
+          "costCacheRead": "x"
+        }
+      },
+      "expected": {
+        "error": {
+          "key": "settings.providers.invalidNumber",
+          "params": {
+            "value": "-1"
+          }
+        }
+      }
+    },
+    {
+      "name": "slug \"  My Provider! \"",
+      "operation": "slug",
+      "input": {
+        "name": "  My Provider! "
+      },
+      "expected": "my-provider"
+    },
+    {
+      "name": "slug \"--OpenAI__Compat--v2\"",
+      "operation": "slug",
+      "input": {
+        "name": "--OpenAI__Compat--v2"
+      },
+      "expected": "openai-compat-v2"
+    },
+    {
+      "name": "slug \"Caf\\u00e9 Z\\u00fcrich\"",
+      "operation": "slug",
+      "input": {
+        "name": "Café Zürich"
+      },
+      "expected": "caf-z-rich"
+    },
+    {
+      "name": "slug \"!!!\"",
+      "operation": "slug",
+      "input": {
+        "name": "!!!"
+      },
+      "expected": ""
+    },
+    {
+      "name": "slug \"\\u212a8s\"",
+      "operation": "slug",
+      "input": {
+        "name": "K8s"
+      },
+      "expected": "k8s"
     }
   ]
 }
