@@ -77,7 +77,7 @@ describe("message cards", () => {
     const card = view.container.querySelector('[data-message-role="assistant"]');
     expect(avatar.parentElement).toBe(card?.parentElement);
     expect(avatar.compareDocumentPosition(card as Node) & 4).toBe(4);
-    expect(avatar.getAttribute("data-size")).toBe("24");
+    expect(avatar.getAttribute("data-size")).toBe("28");
     expect(avatar.getAttribute("data-color")).toBe("green");
     expect(avatar.getAttribute("data-shape")).toBe("blob");
     // No stored seed: drawn with the agent id.

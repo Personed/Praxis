@@ -1436,6 +1436,10 @@ export function App() {
                             >
                               <div className="pointer-events-auto flex min-w-0 max-w-full">
                                 <SessionTitlePopover
+                                  activity={activityBySession[visibleSession.id]}
+                                  agent={sidebarAgents.find(
+                                    (agent) => agent.id === visibleSession.agentId,
+                                  )}
                                   branch={branch}
                                   contextUsage={contextUsageBySession[visibleSession.id]}
                                   modelId={visibleSession.model ?? model}

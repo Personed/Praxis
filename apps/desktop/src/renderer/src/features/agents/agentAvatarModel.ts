@@ -13,7 +13,7 @@ export type GroupActivityState = "waiting" | "working" | "queued" | "idle";
 export type AgentAvatarState = "idle" | "working" | "waiting" | "archived";
 
 /** The app sizes: small metadata, message / chip, compact header, preview tiles and the dialog preview. */
-export type AgentAvatarSize = 16 | 20 | 24 | 48 | 64;
+export type AgentAvatarSize = 16 | 20 | 24 | 28 | 48 | 64;
 
 /** The BoopFace head roundness (0 = square, 100 = round) drawn for each persisted silhouette. */
 export const AGENT_AVATAR_ROUNDNESS: Record<AgentAvatarShape, number> = {

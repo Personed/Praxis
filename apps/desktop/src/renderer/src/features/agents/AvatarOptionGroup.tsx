@@ -20,7 +20,7 @@ export type AvatarOptionGroupProps<T extends string> = {
   isDisabled?(option: NoInfer<T>): boolean;
   /** Tooltip of a disabled option. */
   disabledTitle?: string | undefined;
-  /** `tile` (default): 32 px rounded tiles. `swatch`: round color dots. */
+  /** `tile` (default): frameless 32 px avatar options, unselected ones static and grey. `swatch`: round color dots with a ring. */
   variant?: "tile" | "swatch";
 };
 
@@ -52,8 +52,9 @@ export function nextAvatarOption<T extends string>(
 /**
  * One avatar picker row as a radio group: Tab enters on the selected option,
  * arrow keys (and Home / End) move AND select like native radios, disabled
- * options are skipped. The selected option carries the purple accent ring,
- * which slides between options (a short fade with reduced motion).
+ * options are skipped. Tiles have no frame: the selected one is drawn in color,
+ * the others greyed out. Swatches carry the purple accent ring, which slides
+ * between options (a short fade with reduced motion).
  */
 export function AvatarOptionGroup<T extends string>({
   label,
@@ -104,12 +105,8 @@ export function AvatarOptionGroup<T extends string>({
                 "motion-reduce:transition-reduced-fade motion-reduce:active:scale-100",
                 swatch
                   ? "size-6 rounded-full active:scale-90"
-                  : "size-8 rounded-lg active:scale-95",
-                disabled
-                  ? "cursor-not-allowed opacity-35"
-                  : !selected && !swatch
-                    ? "hover:bg-hover"
-                    : null,
+                  : "group/tile size-8 rounded-lg active:scale-95",
+                disabled ? "cursor-not-allowed opacity-35" : null,
               )}
               data-selected={selected || undefined}
               disabled={disabled}
@@ -127,13 +124,12 @@ export function AvatarOptionGroup<T extends string>({
               title={disabled ? disabledTitle : undefined}
               type="button"
             >
-              {selected ? (
+              {selected && swatch ? (
                 <m.span
                   animate={{ opacity: 1 }}
                   aria-hidden
                   className={cn(
-                    "pointer-events-none absolute border-2 border-accent",
-                    swatch ? "-inset-[3px] rounded-full" : "inset-0 rounded-lg bg-accent/12",
+                    "pointer-events-none absolute -inset-[3px] rounded-full border-2 border-accent",
                   )}
                   data-testid="avatar-option-ring"
                   initial={reduceMotion ? { opacity: 0 } : false}
@@ -141,7 +137,16 @@ export function AvatarOptionGroup<T extends string>({
                   transition={reduceMotion ? reducedFade : { layout: RING_SPRING }}
                 />
               ) : null}
-              <span className={cn("relative", swatch && "size-full rounded-full")}>
+              <span
+                className={cn(
+                  "relative",
+                  swatch
+                    ? "size-full rounded-full"
+                    : "flex transition-[filter,opacity] duration-(--motion-duration-base) ease-standard",
+                  !swatch && !selected && "opacity-55 grayscale group-hover/tile:opacity-80",
+                )}
+                data-testid={swatch ? undefined : "avatar-option-visual"}
+              >
                 {renderOption(option)}
               </span>
             </button>

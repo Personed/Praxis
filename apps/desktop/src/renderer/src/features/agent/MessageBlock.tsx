@@ -306,8 +306,8 @@ function AssistantAvatar({
   const id = agentId ?? agent?.id;
   if (!id) {
     return (
-      <span className="mt-2 size-[24px] shrink-0">
-        <ModusBot active={false} className="size-[24px]" motionScale={0.25} />
+      <span className="mt-2 size-[28px] shrink-0">
+        <ModusBot active={false} className="size-[28px]" motionScale={0.25} />
       </span>
     );
   }
@@ -321,7 +321,7 @@ function AssistantAvatar({
       label={profile?.name || "Agent"}
       seed={agentAvatarSeed({ id, avatarSeed: profile?.avatarSeed })}
       shape={avatar.avatarShape}
-      size={24}
+      size={28}
       state={profile?.archivedAt ? "archived" : streaming ? "working" : "idle"}
     />
   );

@@ -303,12 +303,26 @@ describe("AgentDialog", () => {
     const sleepyTile = within(option(dialog, "Face", "Sleepy")).getByTestId("agent-avatar");
     expect(sleepyTile.dataset.color).toBe("violet");
     expect(sleepyTile.dataset.shape).toBe("hexagon");
-    // Exactly one purple selection ring per row.
-    for (const group of ["Face", "Shape", "Color"] as const) {
-      const rings = within(picker(dialog, group)).getAllByTestId("avatar-option-ring");
-      expect(rings).toHaveLength(1);
-      expect(rings[0]?.className).toContain("border-accent");
+    // Face / Shape tiles are frameless: only the selected one animates in color,
+    // the others are static and greyed out.
+    for (const [group, selectedLabel] of [
+      ["Face", "Sleepy"],
+      ["Shape", "Hexagon"],
+    ] as const) {
+      expect(within(picker(dialog, group)).queryByTestId("avatar-option-ring")).toBeNull();
+      for (const radio of within(picker(dialog, group)).getAllByRole("radio")) {
+        const selected = radio.getAttribute("aria-label") === selectedLabel;
+        const tileAvatar = within(radio).getByTestId("agent-avatar");
+        const visual = within(radio).getByTestId("avatar-option-visual");
+        expect(tileAvatar.dataset.animated).toBe(selected ? undefined : "false");
+        expect(tileAvatar.dataset.size).toBe("24");
+        expect(visual.className.includes("grayscale")).toBe(!selected);
+      }
     }
+    // The color row keeps exactly one purple selection ring.
+    const rings = within(picker(dialog, "Color")).getAllByTestId("avatar-option-ring");
+    expect(rings).toHaveLength(1);
+    expect(rings[0]?.className).toContain("border-accent");
   });
 
   it("the pickers are radio groups: Tab stops once, arrows / Home / End move and select", async () => {

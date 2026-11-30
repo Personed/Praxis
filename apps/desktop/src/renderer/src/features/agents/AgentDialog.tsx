@@ -589,9 +589,10 @@ export function AgentDialog(props: AgentDialogProps) {
             <AgentAvatar
               color={color}
               face={option}
+              animated={option === face}
               seed={AGENT_FACE_SEEDS[option]}
               shape={shape}
-              size={20}
+              size={24}
             />
           )}
           value={face}
@@ -604,7 +605,14 @@ export function AgentDialog(props: AgentDialogProps) {
           optionLabel={humanizeOption}
           options={AGENT_AVATAR_SHAPES}
           renderOption={(option) => (
-            <AgentAvatar color={color} face={face} seed={previewSeed} shape={option} size={20} />
+            <AgentAvatar
+              animated={option === shape}
+              color={color}
+              face={face}
+              seed={previewSeed}
+              shape={option}
+              size={24}
+            />
           )}
           value={shape}
         />

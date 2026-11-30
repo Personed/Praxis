@@ -1,7 +1,10 @@
 import { Popover } from "@base-ui/react/popover";
 import { IconFolder, IconGitBranch, IconHexagon, IconMessage } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
+import { agentAvatarSeed } from "../../../../shared/agent-avatar-seeds";
+import { agentAvatarForId } from "../../../../shared/agent-templates";
 import type {
+  AgentInfo,
   AgentSessionInfo,
   ContextUsageInfo,
   ModelInfo,
@@ -12,6 +15,8 @@ import { cn } from "../../lib/cn";
 import { ContextUsageRing, contextUsagePercent, formatUsagePercent } from "../../lib/contextUsage";
 import { lookupModel, modelIdentityLabel } from "../../lib/modelIdentity";
 import type { WidthTier } from "../../lib/useWidthTier";
+import { AgentAvatar } from "../agents/AgentAvatar";
+import type { SessionActivity } from "./agentEventHub";
 
 type SessionTitlePopoverProps = {
   session: AgentSessionInfo;
@@ -22,6 +27,9 @@ type SessionTitlePopoverProps = {
   contextUsage: ContextUsageInfo | undefined;
   /** L3c: the top bar's width tier (`TOP_BAR_BREAKPOINTS`). */
   tier?: WidthTier;
+  /** The session's Agent profile (when it has one); drawn as the title's avatar. */
+  agent?: AgentInfo | undefined;
+  activity?: SessionActivity | undefined;
 };
 
 /**
@@ -37,6 +45,8 @@ export function SessionTitlePopover({
   models,
   contextUsage,
   tier = "lg",
+  agent,
+  activity,
 }: SessionTitlePopoverProps) {
   const [open, setOpen] = useState(false);
   const path = session.cwd || workspace?.rootPath || "";
@@ -62,6 +72,9 @@ export function SessionTitlePopover({
         // The project folds into the tooltip below lg (as in the group header).
         title={tier === "lg" || !project ? session.title : `${session.title} · ${project}`}
       >
+        {session.agentId ? (
+          <SessionAgentAvatar activity={activity} agent={agent} agentId={session.agentId} />
+        ) : null}
         <span className="min-w-0 flex-1 truncate" data-testid="session-title-text">
           {session.title}
         </span>
@@ -104,6 +117,38 @@ export function SessionTitlePopover({
         </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>
+  );
+}
+
+/** Same identity and activity state as the session's sidebar row. */
+function SessionAgentAvatar({
+  agentId,
+  agent,
+  activity,
+}: {
+  agentId: string;
+  agent: AgentInfo | undefined;
+  activity: SessionActivity | undefined;
+}) {
+  const profile = agent?.id === agentId ? agent : undefined;
+  const avatar = profile ?? agentAvatarForId(agentId);
+  return (
+    <AgentAvatar
+      color={avatar.avatarColor}
+      face={avatar.avatarFace}
+      seed={agentAvatarSeed({ id: agentId, avatarSeed: profile?.avatarSeed })}
+      shape={avatar.avatarShape}
+      size={20}
+      state={
+        profile?.archivedAt
+          ? "archived"
+          : activity?.needsInput
+            ? "waiting"
+            : activity?.running
+              ? "working"
+              : "idle"
+      }
+    />
   );
 }
 

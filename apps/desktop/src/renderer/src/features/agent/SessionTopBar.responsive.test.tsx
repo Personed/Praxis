@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentSessionInfo, WorkspaceInfo } from "../../../../shared/contracts";
@@ -91,5 +91,57 @@ describe("1:1 session top bar responsive (L3c)", () => {
     renderBar(tier);
     expectNoChecklistControl();
     expect(document.querySelector(`[data-width-tier="${tier}"]`)).toBeTruthy();
+  });
+});
+
+describe("1:1 session top bar Agent avatar", () => {
+  const props = {
+    branch: "main",
+    contextUsage: undefined,
+    modelId: "m",
+    models: [],
+    workspace: WORKSPACE,
+  };
+
+  it("draws the session's Agent avatar before the title, in its activity state", () => {
+    render(
+      <SessionTitlePopover
+        {...props}
+        activity={{ running: true, needsInput: false, unread: false, failed: false }}
+        agent={
+          {
+            id: "agent-1",
+            name: "Judas",
+            avatarFace: "wink",
+            avatarColor: "teal",
+            avatarShape: "pentagon",
+            avatarSeed: "face-wink-29",
+          } as never
+        }
+        session={{ ...SESSION, agentId: "agent-1" }}
+      />,
+    );
+    const trigger = screen.getByTestId("session-title-trigger");
+    const avatar = within(trigger).getByTestId("agent-avatar");
+    expect(avatar.dataset.face).toBe("wink");
+    expect(avatar.dataset.color).toBe("teal");
+    expect(avatar.dataset.shape).toBe("pentagon");
+    expect(avatar.dataset.seed).toBe("face-wink-29");
+    expect(avatar.dataset.size).toBe("20");
+    expect(avatar.dataset.state).toBe("working");
+    expect(avatar.getAttribute("aria-hidden")).toBe("true");
+    expect(avatar.compareDocumentPosition(screen.getByTestId("session-title-text")) & 4).toBe(4);
+  });
+
+  it("falls back to the id-derived avatar when the profile is not loaded", () => {
+    render(<SessionTitlePopover {...props} session={{ ...SESSION, agentId: "agent-2" }} />);
+    const avatar = within(screen.getByTestId("session-title-trigger")).getByTestId("agent-avatar");
+    expect(avatar.dataset.seed).toBe("agent-2");
+    expect(avatar.dataset.state).toBe("idle");
+  });
+
+  it("has no avatar for a plain (non-Agent) session", () => {
+    render(<SessionTitlePopover {...props} session={SESSION} />);
+    expect(screen.queryByTestId("agent-avatar")).toBeNull();
   });
 });
