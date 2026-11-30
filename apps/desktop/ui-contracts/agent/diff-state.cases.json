@@ -1,0 +1,128 @@
+{
+  "toggle": [
+    {
+      "name": "adds missing key",
+      "input": [
+        "a.ts"
+      ],
+      "key": "b.ts",
+      "expected": [
+        "a.ts",
+        "b.ts"
+      ]
+    },
+    {
+      "name": "removes existing key",
+      "input": [
+        "a.ts",
+        "b.ts"
+      ],
+      "key": "a.ts",
+      "expected": [
+        "b.ts"
+      ]
+    }
+  ],
+  "pruneExpanded": [
+    {
+      "name": "drops stale rows",
+      "input": [
+        "a.ts",
+        "stale.ts"
+      ],
+      "valid": [
+        "a.ts",
+        "b.ts"
+      ],
+      "expected": [
+        "a.ts"
+      ]
+    },
+    {
+      "name": "keeps valid order",
+      "input": [
+        "b.ts",
+        "a.ts"
+      ],
+      "valid": [
+        "a.ts",
+        "b.ts"
+      ],
+      "expected": [
+        "b.ts",
+        "a.ts"
+      ]
+    }
+  ],
+  "pruneRecord": [
+    {
+      "name": "drops stale cache entries",
+      "input": {
+        "keep": [
+          "a.ts"
+        ],
+        "stale": [
+          "b.ts"
+        ]
+      },
+      "valid": [
+        "keep",
+        "next"
+      ],
+      "expected": {
+        "keep": [
+          "a.ts"
+        ]
+      }
+    },
+    {
+      "name": "keeps valid entries in order",
+      "input": {
+        "next": 1,
+        "keep": 2
+      },
+      "valid": [
+        "keep",
+        "next"
+      ],
+      "expected": {
+        "next": 1,
+        "keep": 2
+      }
+    }
+  ],
+  "splitPath": [
+    {
+      "name": "nested forward slash",
+      "input": "src/features/app.ts",
+      "expected": {
+        "dir": "src/features/",
+        "name": "app.ts"
+      }
+    },
+    {
+      "name": "windows separators",
+      "input": "src\\features\\app.ts",
+      "expected": {
+        "dir": "src/features/",
+        "name": "app.ts"
+      }
+    },
+    {
+      "name": "root file",
+      "input": "app.ts",
+      "expected": {
+        "dir": "",
+        "name": "app.ts"
+      }
+    },
+    {
+      "name": "trailing slash keeps empty basename",
+      "input": "src/features/",
+      "expected": {
+        "dir": "src/features/",
+        "name": ""
+      }
+    }
+  ]
+}
