@@ -114,7 +114,7 @@ Já está em main segundo a frente UI:
 - Novo design/paleta, BoopFace, home ASCII/background, Composer redesenhado, Dictation Dune e correções de confirmações preservando comportamento.
 - Portados/modularizados em contratos Rust ou Dioxus SSR: provider form/catalog, model picker/grouping, settings layout/nav/simple pieces, files panel, conversation leaves, composer chrome/input models, shell layout, activity panel chrome, agent status indicators, diff targets/commit decorations/change tree/inline diff, motion/resize contracts, streaming indexing, session scroll/group errors/drag geometry, plan status/criterion evidence, branch menu, member labels, mentions, update toast/provider logo/UI state utilities, agent event history/autoscroll e terminal output/helpers.
 - Componentes/primitivas Dioxus SSR relevantes: shell/layout (`AppShell`, `AppRail`, `AppSidebar`, `ContextSidebar`, `MainSurface`, `TopBar`, `NavRail`), run card/activity, chat primitives, suggestions, tooltip/panel/select frames, citations/menu rows e copy catalogs localizados.
-- PRs representativas mergeadas pela frente UI: #623, #625-627, #630, #632, #634-635, #638, #642, #644, #646, #648, #650, #652, além dos batches #582/#590/#604/#615.
+- PRs representativas mergeadas pela frente UI: #623, #625-627, #630, #632, #634-635, #638, #642, #644, #646, #648, #650, #652, #654 e #656, além dos batches #582/#590/#604/#615. A raiz `crates/modus-ui-contracts/src/lib.rs` já foi reduzida a módulos/re-exports na batch UI seguinte em preparação, sem implementações inline restantes.
 
 ### 4.6 Processo, CI e coordenação já estabelecidos
 
@@ -129,7 +129,7 @@ Já está em main segundo a frente UI:
 | --- | --- |
 | Backend [PR #655](https://github.com/Personed/Praxis/pull/655) | **Mergeada**: composição pura de prompts de subagentes portada para Rust com paridade. |
 | UI [PR #654](https://github.com/Personed/Praxis/pull/654) | **Mergeada**: batch UI com `files_provider`, `model_thinking`, `runtime_state`, `permission_describe` e `locale_catalog`. |
-| Roadmap unificado | Este documento; deve ser mantido atualizado a cada marco. |
+| Roadmap unificado | Este documento; atualizado com a conclusão da modularização inline de `modus-ui-contracts` na batch UI em preparação. |
 | Sessões child backend/QA | Suspensas por quota; backend principal absorveu o trabalho incrementalmente. |
 
 ## 6. O que precisa ser feito — backlog completo por domínio
