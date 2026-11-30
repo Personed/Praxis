@@ -1,0 +1,6 @@
+"$schema" = "../gen/schemas/schema.json"
+
+[[set]]
+identifier = "modus"
+description = "Allows the Modus application IPC commands exposed to the desktop renderer."
+permissions = ["allow-*"]
