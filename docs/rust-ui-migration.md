@@ -455,6 +455,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `crates/modus-ui-contracts/src/run_state.rs` owns pure run-card tool metadata, project activity run-card projection, agent dialog errors, profile-generation gating, latest status, and chat-running state as a focused Rust module rather than inline `lib.rs` helpers. Runtime event ingestion, IPC, timers, and React integration remain host-bound.
 
+## Markdown, subagent, and workspace-link leaf slices
+
+`markdown_math.rs`, `subagent_state.rs`, and `workspace_links.rs` now own pure math delimiter normalization, pending request/subagent projections, and search/workspace href parsing as focused Rust modules rather than inline `lib.rs` helpers. Runtime event ingestion, navigation side effects, DOM interaction, IPC, and React integration remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

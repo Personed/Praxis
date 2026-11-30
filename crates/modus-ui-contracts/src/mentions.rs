@@ -1,7 +1,8 @@
 //! Pure mention parsing, suggestion, and markdown linking contracts.
 
 use crate::member_labels::{member_label_text, member_labels};
-use crate::{encode_uri_component, utf16_len};
+use crate::utf16_len;
+use crate::workspace_links::encode_uri_component;
 
 fn byte_index_for_utf16(text: &str, utf16_index: usize) -> Option<usize> {
     if utf16_index == 0 {
