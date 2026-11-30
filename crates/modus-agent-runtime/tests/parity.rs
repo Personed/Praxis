@@ -25,6 +25,11 @@ use modus_agent_runtime::tool_filter::{
 use modus_agent_runtime::tool_registry::{
     ToolDescriptor, capabilities_for, is_read_only_safe, matches_selector, resolve_active_tools,
 };
+use modus_agent_runtime::turn_activity::{
+    ActiveTurnReads, BoolRead, CompactionGateReads, StatusRead, compaction_post_resume_blocked,
+    compaction_pre_admission_blocked, has_active_turn_work,
+    should_record_project_memory_compaction,
+};
 use modus_agent_runtime::turn_lane::{
     TurnLaneAdmission, TurnLaneAdmissionFacts, turn_lane_admission,
 };
@@ -37,6 +42,75 @@ use serde_json::Value;
 fn fixture(name: &str) -> Value {
     let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+fn compaction_reads<'a>(
+    row: &'a Value,
+    order: Rc<RefCell<Vec<String>>>,
+) -> CompactionGateReads<'a> {
+    macro_rules! bool_read {
+        ($name:literal) => {{
+            let row = row;
+            let order = Rc::clone(&order);
+            Box::new(move || {
+                order.borrow_mut().push($name.to_owned());
+                row["values"]
+                    .get($name)
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+            }) as BoolRead<'a>
+        }};
+    }
+    let status_order = Rc::clone(&order);
+    CompactionGateReads {
+        plan_build_reserved: bool_read!("planBuildReserved"),
+        preflight_reserved: bool_read!("preflightReserved"),
+        output_tracker_reserved: bool_read!("outputTrackerReserved"),
+        pending_intent_gate: bool_read!("pendingIntentGate"),
+        active_run: bool_read!("activeRun"),
+        persisted_status: Box::new(move || {
+            status_order.borrow_mut().push("persistedStatus".to_owned());
+            row["values"]
+                .get("persistedStatus")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        }) as StatusRead<'a>,
+        streaming: bool_read!("streaming"),
+        compacting: bool_read!("compacting"),
+        preflight_reservation_matches: bool_read!("preflightReservationMatches"),
+        idle: bool_read!("idle"),
+    }
+}
+
+fn active_turn_reads<'a>(row: &'a Value, order: Rc<RefCell<Vec<String>>>) -> ActiveTurnReads<'a> {
+    macro_rules! bool_read {
+        ($name:literal) => {{
+            let row = row;
+            let order = Rc::clone(&order);
+            Box::new(move || {
+                order.borrow_mut().push($name.to_owned());
+                row["values"]
+                    .get($name)
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+            }) as BoolRead<'a>
+        }};
+    }
+    ActiveTurnReads {
+        output_tracker_reserved: bool_read!("outputTrackerReserved"),
+        preflight_reserved: bool_read!("preflightReserved"),
+        running_background_task: bool_read!("runningBackgroundTask"),
+        streaming_or_compacting_runtime: bool_read!("streamingOrCompactingRuntime"),
+    }
+}
+
+fn expected_order(row: &Value) -> Vec<String> {
+    row["order"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|value| value.as_str().unwrap().to_owned())
+        .collect()
 }
 
 #[test]
@@ -676,6 +750,52 @@ fn run_cancellation_decisions_match_typescript() {
     for row in fixture["markIdle"].as_array().unwrap() {
         assert_eq!(
             should_mark_session_idle_after_turn(row.get("persistedStatus").and_then(Value::as_str)),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
+    }
+}
+
+#[test]
+fn turn_activity_decisions_match_typescript() {
+    let fixture = fixture("turn-activity.json");
+    for row in fixture["compactionPre"].as_array().unwrap() {
+        let order = Rc::new(RefCell::new(Vec::new()));
+        let mut reads = compaction_reads(row, Rc::clone(&order));
+        assert_eq!(
+            compaction_pre_admission_blocked(&mut reads),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
+        assert_eq!(*order.borrow(), expected_order(row), "{row}");
+    }
+    for row in fixture["compactionPost"].as_array().unwrap() {
+        let order = Rc::new(RefCell::new(Vec::new()));
+        let mut reads = compaction_reads(row, Rc::clone(&order));
+        assert_eq!(
+            compaction_post_resume_blocked(&mut reads),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
+        assert_eq!(*order.borrow(), expected_order(row), "{row}");
+    }
+    for row in fixture["activeTurns"].as_array().unwrap() {
+        let order = Rc::new(RefCell::new(Vec::new()));
+        let mut reads = active_turn_reads(row, Rc::clone(&order));
+        assert_eq!(
+            has_active_turn_work(&mut reads),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
+        assert_eq!(*order.borrow(), expected_order(row), "{row}");
+    }
+    for row in fixture["projectMemory"].as_array().unwrap() {
+        assert_eq!(
+            should_record_project_memory_compaction(
+                row["aborted"].as_bool().unwrap(),
+                row["willRetry"].as_bool().unwrap(),
+                row["failed"].as_bool().unwrap(),
+            ),
             row["expected"].as_bool().unwrap(),
             "{row}"
         );

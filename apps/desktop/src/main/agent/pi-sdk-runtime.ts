@@ -328,6 +328,12 @@ import { registerToolsExpandTool } from "./tools/tools-expand-tool";
 import { registerVisualTools, VISUAL_AUTHORING_GUIDELINES } from "./tools/visual-tools";
 import { formatWaitedDuration, registerWaitTools } from "./tools/wait-tools";
 import { registerWebTools } from "./tools/web-tools";
+import {
+  compactionPostResumeBlocked,
+  compactionPreAdmissionBlocked,
+  hasActiveTurnWork,
+  shouldRecordProjectMemoryCompaction,
+} from "./turn-activity";
 import { turnLaneAdmission } from "./turn-lane";
 import {
   disallowedToolReason,
@@ -5314,7 +5320,7 @@ export class PiSdkRuntime implements AgentRuntime {
     willRetry: boolean;
     failed: boolean;
   }): void {
-    if (input.aborted || input.willRetry || input.failed) return;
+    if (!shouldRecordProjectMemoryCompaction(input)) return;
     try {
       const run = getActiveAgentRun(input.sessionId) ?? listAgentRuns(input.sessionId).at(-1);
       if (!run) return;
@@ -5333,14 +5339,16 @@ export class PiSdkRuntime implements AgentRuntime {
     requireSessionWritable(sessionId);
     const existing = this.sessions.get(sessionId);
     if (
-      isPlanBuildSessionReserved(sessionId) ||
-      this.preflightReservations.has(sessionId) ||
-      this.runOutputTrackers.has(sessionId) ||
-      this.pendingIntentGates.has(sessionId) ||
-      getActiveAgentRun(sessionId) ||
-      getAgentSession(sessionId)?.status === "running" ||
-      existing?.session.isStreaming ||
-      existing?.session.isCompacting
+      compactionPreAdmissionBlocked({
+        planBuildReserved: () => isPlanBuildSessionReserved(sessionId),
+        preflightReserved: () => this.preflightReservations.has(sessionId),
+        outputTrackerReserved: () => this.runOutputTrackers.has(sessionId),
+        pendingIntentGate: () => this.pendingIntentGates.has(sessionId),
+        activeRun: () => Boolean(getActiveAgentRun(sessionId)),
+        persistedStatus: () => getAgentSession(sessionId)?.status,
+        streaming: () => existing?.session.isStreaming === true,
+        compacting: () => existing?.session.isCompacting === true,
+      })
     ) {
       throw new Error("Context can only be compacted while the session is idle and unreserved.");
     }
@@ -5350,15 +5358,19 @@ export class PiSdkRuntime implements AgentRuntime {
       const runtimeSession = await this.getOrResume(window, sessionId);
       if (!runtimeSession) throw new Error(`Agent session not found: ${sessionId}`);
       if (
-        this.preflightReservations.get(sessionId) !== reservation ||
-        isPlanBuildSessionReserved(sessionId) ||
-        getActiveAgentRun(sessionId) ||
-        this.runOutputTrackers.has(sessionId) ||
-        this.pendingIntentGates.has(sessionId) ||
-        getAgentSession(sessionId)?.status === "running" ||
-        runtimeSession.session.isStreaming ||
-        runtimeSession.session.isCompacting ||
-        !runtimeSession.session.isIdle
+        compactionPostResumeBlocked({
+          preflightReservationMatches: () =>
+            this.preflightReservations.get(sessionId) === reservation,
+          planBuildReserved: () => isPlanBuildSessionReserved(sessionId),
+          preflightReserved: () => this.preflightReservations.has(sessionId),
+          outputTrackerReserved: () => this.runOutputTrackers.has(sessionId),
+          pendingIntentGate: () => this.pendingIntentGates.has(sessionId),
+          activeRun: () => Boolean(getActiveAgentRun(sessionId)),
+          persistedStatus: () => getAgentSession(sessionId)?.status,
+          streaming: () => runtimeSession.session.isStreaming === true,
+          compacting: () => runtimeSession.session.isCompacting === true,
+          idle: () => runtimeSession.session.isIdle === true,
+        })
       ) {
         throw new Error("Context can only be compacted while Modus is idle and unreserved.");
       }
@@ -6224,14 +6236,23 @@ export class PiSdkRuntime implements AgentRuntime {
   }
 
   hasActiveTurns(): boolean {
-    if (this.runOutputTrackers.size > 0 || this.preflightReservations.size > 0) return true;
-    for (const task of this.backgroundChildTasks.values()) {
-      if (task.status === "running") return true;
-    }
-    for (const runtimeSession of this.sessions.values()) {
-      if (runtimeSession.session.isStreaming || runtimeSession.session.isCompacting) return true;
-    }
-    return false;
+    return hasActiveTurnWork({
+      outputTrackerReserved: () => this.runOutputTrackers.size > 0,
+      preflightReserved: () => this.preflightReservations.size > 0,
+      runningBackgroundTask: () => {
+        for (const task of this.backgroundChildTasks.values()) {
+          if (task.status === "running") return true;
+        }
+        return false;
+      },
+      streamingOrCompactingRuntime: () => {
+        for (const runtimeSession of this.sessions.values()) {
+          if (runtimeSession.session.isStreaming || runtimeSession.session.isCompacting)
+            return true;
+        }
+        return false;
+      },
+    });
   }
 
   async abort(sessionId: string, window?: BrowserWindowType): Promise<AbortAgentResult> {

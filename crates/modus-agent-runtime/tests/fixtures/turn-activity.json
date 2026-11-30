@@ -1,0 +1,508 @@
+{
+  "compactionPre": [
+    {
+      "name": "all idle admits compaction",
+      "values": {
+        "planBuildReserved": false,
+        "preflightReserved": false,
+        "outputTrackerReserved": false,
+        "pendingIntentGate": false,
+        "activeRun": false,
+        "streaming": false,
+        "compacting": false,
+        "preflightReservationMatches": false,
+        "idle": false,
+        "persistedStatus": "idle"
+      },
+      "expected": false,
+      "order": [
+        "planBuildReserved",
+        "preflightReserved",
+        "outputTrackerReserved",
+        "pendingIntentGate",
+        "activeRun",
+        "persistedStatus",
+        "streaming",
+        "compacting"
+      ]
+    },
+    {
+      "name": "plan build short circuits first",
+      "values": {
+        "planBuildReserved": true,
+        "preflightReserved": false,
+        "outputTrackerReserved": false,
+        "pendingIntentGate": false,
+        "activeRun": false,
+        "streaming": false,
+        "compacting": false,
+        "preflightReservationMatches": false,
+        "idle": false,
+        "persistedStatus": "idle"
+      },
+      "expected": true,
+      "order": ["planBuildReserved"]
+    },
+    {
+      "name": "preflight reservation short circuits second",
+      "values": {
+        "planBuildReserved": false,
+        "preflightReserved": true,
+        "outputTrackerReserved": false,
+        "pendingIntentGate": false,
+        "activeRun": false,
+        "streaming": false,
+        "compacting": false,
+        "preflightReservationMatches": false,
+        "idle": false,
+        "persistedStatus": "idle"
+      },
+      "expected": true,
+      "order": ["planBuildReserved", "preflightReserved"]
+    },
+    {
+      "name": "output tracker short circuits third",
+      "values": {
+        "planBuildReserved": false,
+        "preflightReserved": false,
+        "outputTrackerReserved": true,
+        "pendingIntentGate": false,
+        "activeRun": false,
+        "streaming": false,
+        "compacting": false,
+        "preflightReservationMatches": false,
+        "idle": false,
+        "persistedStatus": "idle"
+      },
+      "expected": true,
+      "order": ["planBuildReserved", "preflightReserved", "outputTrackerReserved"]
+    },
+    {
+      "name": "pending intent gate short circuits fourth",
+      "values": {
+        "planBuildReserved": false,
+        "preflightReserved": false,
+        "outputTrackerReserved": false,
+        "pendingIntentGate": true,
+        "activeRun": false,
+        "streaming": false,
+        "compacting": false,
+        "preflightReservationMatches": false,
+        "idle": false,
+        "persistedStatus": "idle"
+      },
+      "expected": true,
+      "order": [
+        "planBuildReserved",
+        "preflightReserved",
+        "outputTrackerReserved",
+        "pendingIntentGate"
+      ]
+    },
+    {
+      "name": "active run short circuits before persisted status",
+      "values": {
+        "planBuildReserved": false,
+        "preflightReserved": false,
+        "outputTrackerReserved": false,
+        "pendingIntentGate": false,
+        "activeRun": true,
+        "streaming": false,
+        "compacting": false,
+        "preflightReservationMatches": false,
+        "idle": false,
+        "persistedStatus": "idle"
+      },
+      "expected": true,
+      "order": [
+        "planBuildReserved",
+        "preflightReserved",
+        "outputTrackerReserved",
+        "pendingIntentGate",
+        "activeRun"
+      ]
+    },
+    {
+      "name": "running persisted session blocks",
+      "values": {
+        "planBuildReserved": false,
+        "preflightReserved": false,
+        "outputTrackerReserved": false,
+        "pendingIntentGate": false,
+        "activeRun": false,
+        "streaming": false,
+        "compacting": false,
+        "preflightReservationMatches": false,
+        "idle": false,
+        "persistedStatus": "running"
+      },
+      "expected": true,
+      "order": [
+        "planBuildReserved",
+        "preflightReserved",
+        "outputTrackerReserved",
+        "pendingIntentGate",
+        "activeRun",
+        "persistedStatus"
+      ]
+    },
+    {
+      "name": "streaming runtime blocks",
+      "values": {
+        "planBuildReserved": false,
+        "preflightReserved": false,
+        "outputTrackerReserved": false,
+        "pendingIntentGate": false,
+        "activeRun": false,
+        "streaming": true,
+        "compacting": false,
+        "preflightReservationMatches": false,
+        "idle": false,
+        "persistedStatus": "idle"
+      },
+      "expected": true,
+      "order": [
+        "planBuildReserved",
+        "preflightReserved",
+        "outputTrackerReserved",
+        "pendingIntentGate",
+        "activeRun",
+        "persistedStatus",
+        "streaming"
+      ]
+    },
+    {
+      "name": "compacting runtime blocks",
+      "values": {
+        "planBuildReserved": false,
+        "preflightReserved": false,
+        "outputTrackerReserved": false,
+        "pendingIntentGate": false,
+        "activeRun": false,
+        "streaming": false,
+        "compacting": true,
+        "preflightReservationMatches": false,
+        "idle": false,
+        "persistedStatus": "idle"
+      },
+      "expected": true,
+      "order": [
+        "planBuildReserved",
+        "preflightReserved",
+        "outputTrackerReserved",
+        "pendingIntentGate",
+        "activeRun",
+        "persistedStatus",
+        "streaming",
+        "compacting"
+      ]
+    }
+  ],
+  "compactionPost": [
+    {
+      "name": "resumed idle runtime admits compaction",
+      "values": {
+        "planBuildReserved": false,
+        "preflightReserved": false,
+        "outputTrackerReserved": false,
+        "pendingIntentGate": false,
+        "activeRun": false,
+        "streaming": false,
+        "compacting": false,
+        "preflightReservationMatches": true,
+        "idle": true,
+        "persistedStatus": "idle"
+      },
+      "expected": false,
+      "order": [
+        "preflightReservationMatches",
+        "planBuildReserved",
+        "activeRun",
+        "outputTrackerReserved",
+        "pendingIntentGate",
+        "persistedStatus",
+        "streaming",
+        "compacting",
+        "idle"
+      ]
+    },
+    {
+      "name": "reservation mismatch short circuits first",
+      "values": {
+        "planBuildReserved": false,
+        "preflightReserved": false,
+        "outputTrackerReserved": false,
+        "pendingIntentGate": false,
+        "activeRun": false,
+        "streaming": false,
+        "compacting": false,
+        "preflightReservationMatches": false,
+        "idle": true,
+        "persistedStatus": "idle"
+      },
+      "expected": true,
+      "order": ["preflightReservationMatches"]
+    },
+    {
+      "name": "plan build short circuits after reservation",
+      "values": {
+        "planBuildReserved": true,
+        "preflightReserved": false,
+        "outputTrackerReserved": false,
+        "pendingIntentGate": false,
+        "activeRun": false,
+        "streaming": false,
+        "compacting": false,
+        "preflightReservationMatches": true,
+        "idle": true,
+        "persistedStatus": "idle"
+      },
+      "expected": true,
+      "order": ["preflightReservationMatches", "planBuildReserved"]
+    },
+    {
+      "name": "active run short circuits before output tracker",
+      "values": {
+        "planBuildReserved": false,
+        "preflightReserved": false,
+        "outputTrackerReserved": false,
+        "pendingIntentGate": false,
+        "activeRun": true,
+        "streaming": false,
+        "compacting": false,
+        "preflightReservationMatches": true,
+        "idle": true,
+        "persistedStatus": "idle"
+      },
+      "expected": true,
+      "order": ["preflightReservationMatches", "planBuildReserved", "activeRun"]
+    },
+    {
+      "name": "output tracker blocks after active run probe",
+      "values": {
+        "planBuildReserved": false,
+        "preflightReserved": false,
+        "outputTrackerReserved": true,
+        "pendingIntentGate": false,
+        "activeRun": false,
+        "streaming": false,
+        "compacting": false,
+        "preflightReservationMatches": true,
+        "idle": true,
+        "persistedStatus": "idle"
+      },
+      "expected": true,
+      "order": [
+        "preflightReservationMatches",
+        "planBuildReserved",
+        "activeRun",
+        "outputTrackerReserved"
+      ]
+    },
+    {
+      "name": "pending intent gate blocks",
+      "values": {
+        "planBuildReserved": false,
+        "preflightReserved": false,
+        "outputTrackerReserved": false,
+        "pendingIntentGate": true,
+        "activeRun": false,
+        "streaming": false,
+        "compacting": false,
+        "preflightReservationMatches": true,
+        "idle": true,
+        "persistedStatus": "idle"
+      },
+      "expected": true,
+      "order": [
+        "preflightReservationMatches",
+        "planBuildReserved",
+        "activeRun",
+        "outputTrackerReserved",
+        "pendingIntentGate"
+      ]
+    },
+    {
+      "name": "running persisted session blocks",
+      "values": {
+        "planBuildReserved": false,
+        "preflightReserved": false,
+        "outputTrackerReserved": false,
+        "pendingIntentGate": false,
+        "activeRun": false,
+        "streaming": false,
+        "compacting": false,
+        "preflightReservationMatches": true,
+        "idle": true,
+        "persistedStatus": "running"
+      },
+      "expected": true,
+      "order": [
+        "preflightReservationMatches",
+        "planBuildReserved",
+        "activeRun",
+        "outputTrackerReserved",
+        "pendingIntentGate",
+        "persistedStatus"
+      ]
+    },
+    {
+      "name": "streaming runtime blocks",
+      "values": {
+        "planBuildReserved": false,
+        "preflightReserved": false,
+        "outputTrackerReserved": false,
+        "pendingIntentGate": false,
+        "activeRun": false,
+        "streaming": true,
+        "compacting": false,
+        "preflightReservationMatches": true,
+        "idle": true,
+        "persistedStatus": "idle"
+      },
+      "expected": true,
+      "order": [
+        "preflightReservationMatches",
+        "planBuildReserved",
+        "activeRun",
+        "outputTrackerReserved",
+        "pendingIntentGate",
+        "persistedStatus",
+        "streaming"
+      ]
+    },
+    {
+      "name": "compacting runtime blocks",
+      "values": {
+        "planBuildReserved": false,
+        "preflightReserved": false,
+        "outputTrackerReserved": false,
+        "pendingIntentGate": false,
+        "activeRun": false,
+        "streaming": false,
+        "compacting": true,
+        "preflightReservationMatches": true,
+        "idle": true,
+        "persistedStatus": "idle"
+      },
+      "expected": true,
+      "order": [
+        "preflightReservationMatches",
+        "planBuildReserved",
+        "activeRun",
+        "outputTrackerReserved",
+        "pendingIntentGate",
+        "persistedStatus",
+        "streaming",
+        "compacting"
+      ]
+    },
+    {
+      "name": "non-idle runtime blocks last",
+      "values": {
+        "planBuildReserved": false,
+        "preflightReserved": false,
+        "outputTrackerReserved": false,
+        "pendingIntentGate": false,
+        "activeRun": false,
+        "streaming": false,
+        "compacting": false,
+        "preflightReservationMatches": true,
+        "idle": false,
+        "persistedStatus": "idle"
+      },
+      "expected": true,
+      "order": [
+        "preflightReservationMatches",
+        "planBuildReserved",
+        "activeRun",
+        "outputTrackerReserved",
+        "pendingIntentGate",
+        "persistedStatus",
+        "streaming",
+        "compacting",
+        "idle"
+      ]
+    }
+  ],
+  "activeTurns": [
+    {
+      "name": "no active work",
+      "values": {},
+      "expected": false,
+      "order": [
+        "outputTrackerReserved",
+        "preflightReserved",
+        "runningBackgroundTask",
+        "streamingOrCompactingRuntime"
+      ]
+    },
+    {
+      "name": "output tracker short circuits",
+      "values": {
+        "outputTrackerReserved": true
+      },
+      "expected": true,
+      "order": ["outputTrackerReserved"]
+    },
+    {
+      "name": "preflight short circuits before scans",
+      "values": {
+        "preflightReserved": true
+      },
+      "expected": true,
+      "order": ["outputTrackerReserved", "preflightReserved"]
+    },
+    {
+      "name": "running background task short circuits runtime scan",
+      "values": {
+        "runningBackgroundTask": true
+      },
+      "expected": true,
+      "order": ["outputTrackerReserved", "preflightReserved", "runningBackgroundTask"]
+    },
+    {
+      "name": "streaming or compacting runtime is active",
+      "values": {
+        "streamingOrCompactingRuntime": true
+      },
+      "expected": true,
+      "order": [
+        "outputTrackerReserved",
+        "preflightReserved",
+        "runningBackgroundTask",
+        "streamingOrCompactingRuntime"
+      ]
+    }
+  ],
+  "projectMemory": [
+    {
+      "name": "completed compaction records",
+      "aborted": false,
+      "willRetry": false,
+      "failed": false,
+      "expected": true
+    },
+    {
+      "name": "aborted compaction does not record",
+      "aborted": true,
+      "willRetry": false,
+      "failed": false,
+      "expected": false
+    },
+    {
+      "name": "retrying compaction does not record",
+      "aborted": false,
+      "willRetry": true,
+      "failed": false,
+      "expected": false
+    },
+    {
+      "name": "failed compaction does not record",
+      "aborted": false,
+      "willRetry": false,
+      "failed": true,
+      "expected": false
+    }
+  ]
+}

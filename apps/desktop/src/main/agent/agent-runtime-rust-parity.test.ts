@@ -8,6 +8,7 @@ import runCancellationFixture from "../../../../../crates/modus-agent-runtime/te
 import shellCommandFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/shell-command.json";
 import toolFilterFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-filter.json";
 import toolRegistryFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-registry.json";
+import turnActivityFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-activity.json";
 import turnLaneFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-lane.json";
 import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-model.json";
 import { resolveActiveToolNames } from "./active-tool-resolution";
@@ -24,6 +25,12 @@ import {
   shouldMarkSessionIdleAfterTurn,
 } from "./run-cancellation";
 import { classifyShellCommand, ToolRegistry } from "./tools/registry";
+import {
+  compactionPostResumeBlocked,
+  compactionPreAdmissionBlocked,
+  hasActiveTurnWork,
+  shouldRecordProjectMemoryCompaction,
+} from "./turn-activity";
 import { turnLaneAdmission } from "./turn-lane";
 import {
   disallowedToolReason,
@@ -143,6 +150,69 @@ describe("agent runtime Rust parity fixtures", () => {
     }
     for (const row of toolRegistryFixture.matchesSelector as Row[]) {
       expect(registry.matchesSelector(row.tool, row.selector), row.name).toBe(row.expected);
+    }
+  });
+
+  it("applies turn activity and compaction gates exactly like the fixtures", () => {
+    const compactionReads = (row: Row, order: string[]) => {
+      const boolRead = (name: string) => () => {
+        order.push(name);
+        return row.values[name] ?? false;
+      };
+      return {
+        planBuildReserved: boolRead("planBuildReserved"),
+        preflightReserved: boolRead("preflightReserved"),
+        outputTrackerReserved: boolRead("outputTrackerReserved"),
+        pendingIntentGate: boolRead("pendingIntentGate"),
+        activeRun: boolRead("activeRun"),
+        persistedStatus: () => {
+          order.push("persistedStatus");
+          return row.values.persistedStatus;
+        },
+        streaming: boolRead("streaming"),
+        compacting: boolRead("compacting"),
+        preflightReservationMatches: boolRead("preflightReservationMatches"),
+        idle: boolRead("idle"),
+      };
+    };
+    for (const row of turnActivityFixture.compactionPre as Row[]) {
+      const order: string[] = [];
+      expect(compactionPreAdmissionBlocked(compactionReads(row, order)), row.name).toBe(
+        row.expected,
+      );
+      expect(order, row.name).toEqual(row.order);
+    }
+    for (const row of turnActivityFixture.compactionPost as Row[]) {
+      const order: string[] = [];
+      expect(compactionPostResumeBlocked(compactionReads(row, order)), row.name).toBe(row.expected);
+      expect(order, row.name).toEqual(row.order);
+    }
+    for (const row of turnActivityFixture.activeTurns as Row[]) {
+      const order: string[] = [];
+      const boolRead = (name: string) => () => {
+        order.push(name);
+        return row.values[name] ?? false;
+      };
+      expect(
+        hasActiveTurnWork({
+          outputTrackerReserved: boolRead("outputTrackerReserved"),
+          preflightReserved: boolRead("preflightReserved"),
+          runningBackgroundTask: boolRead("runningBackgroundTask"),
+          streamingOrCompactingRuntime: boolRead("streamingOrCompactingRuntime"),
+        }),
+        row.name,
+      ).toBe(row.expected);
+      expect(order, row.name).toEqual(row.order);
+    }
+    for (const row of turnActivityFixture.projectMemory as Row[]) {
+      expect(
+        shouldRecordProjectMemoryCompaction({
+          aborted: row.aborted,
+          willRetry: row.willRetry,
+          failed: row.failed,
+        }),
+        row.name,
+      ).toBe(row.expected);
     }
   });
 
