@@ -324,6 +324,10 @@ Pure logic from the last unported `components/ui` primitives is exported from th
 
 No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu`, and the model picker render inside host-positioned popovers with hover-driven highlight, host-resolved icon assets/`ReactNode` action icons, and Base UI picker coordination, so they are not yet clearly controlled SSR frames. `Composer.tsx` integration is unchanged.
 
+## Diff target selection slice
+
+`features/diff/diffTargetModel.ts` now owns the pure review-target projection and workspace-path identity normalization that were inline in `DiffPanel.tsx`. `crates/modus-ui-contracts/src/diff_target.rs` mirrors both as typed Rust contracts: `diff_target_for_scope` produces the shared `DiffTarget` union for unstaged/staged/commit/branch/last-turn (and no target for `all-commits` or missing required ids), while `normalize_diff_path` performs the separator/trailing-slash/case normalization used only for identity comparisons. Both languages execute `apps/desktop/ui-contracts/agent/diff-target.cases.json`; review IPC, React state, git loading, tree rendering, and mutations remain host-bound. The existing change-tree/change-badge contracts were already ported in `lib.rs` and are not duplicated by this slice.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

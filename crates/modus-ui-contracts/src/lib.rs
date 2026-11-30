@@ -22,6 +22,7 @@ mod conflict_prompt;
 mod design_tokens;
 mod dictation;
 mod diff_state;
+mod diff_target;
 mod doom_input;
 mod doom_protocol;
 mod doom_text;
@@ -96,6 +97,7 @@ pub use dictation::{
 pub use diff_state::{
     prune_expanded_keys, prune_record_keys, split_diff_path, toggle_expanded_key,
 };
+pub use diff_target::{DiffTarget, diff_target_for_scope, normalize_diff_path};
 pub use doom_input::{doom_input_dos_key, doom_input_physical_code};
 pub use doom_protocol::{
     doom_keyboard_input, doom_render_size, doom_startup_arguments, doom_volume_from_percent,

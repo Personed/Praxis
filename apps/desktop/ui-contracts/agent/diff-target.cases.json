@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "unstaged scope maps directly",
+      "operation": "target",
+      "input": {
+        "scope": "unstaged"
+      },
+      "expected": {
+        "type": "unstaged"
+      }
+    },
+    {
+      "name": "staged scope maps directly",
+      "operation": "target",
+      "input": {
+        "scope": "staged"
+      },
+      "expected": {
+        "type": "staged"
+      }
+    },
+    {
+      "name": "commit scope requires selected commit",
+      "operation": "target",
+      "input": {
+        "scope": "commit"
+      },
+      "expected": null
+    },
+    {
+      "name": "commit scope carries hash",
+      "operation": "target",
+      "input": {
+        "scope": "commit",
+        "commit": "abc123"
+      },
+      "expected": {
+        "type": "commit",
+        "commit": "abc123"
+      }
+    },
+    {
+      "name": "branch scope can omit base",
+      "operation": "target",
+      "input": {
+        "scope": "branch"
+      },
+      "expected": {
+        "type": "branch"
+      }
+    },
+    {
+      "name": "branch scope carries base",
+      "operation": "target",
+      "input": {
+        "scope": "branch",
+        "base": "origin/main"
+      },
+      "expected": {
+        "type": "branch",
+        "base": "origin/main"
+      }
+    },
+    {
+      "name": "last-turn requires session",
+      "operation": "target",
+      "input": {
+        "scope": "last-turn"
+      },
+      "expected": null
+    },
+    {
+      "name": "last-turn carries session id",
+      "operation": "target",
+      "input": {
+        "scope": "last-turn",
+        "sessionId": "session-1"
+      },
+      "expected": {
+        "type": "last-turn",
+        "sessionId": "session-1"
+      }
+    },
+    {
+      "name": "all-commits has no single target",
+      "operation": "target",
+      "input": {
+        "scope": "all-commits"
+      },
+      "expected": null
+    },
+    {
+      "name": "normalize path handles windows separators trailing slash and case",
+      "operation": "normalize",
+      "input": {
+        "path": "C:\\Repo\\Src\\"
+      },
+      "expected": "c:/repo/src"
+    },
+    {
+      "name": "normalize undefined path is empty",
+      "operation": "normalize",
+      "input": {},
+      "expected": ""
+    },
+    {
+      "name": "normalize strips repeated trailing slashes",
+      "operation": "normalize",
+      "input": {
+        "path": "a/b///"
+      },
+      "expected": "a/b"
+    }
+  ]
+}

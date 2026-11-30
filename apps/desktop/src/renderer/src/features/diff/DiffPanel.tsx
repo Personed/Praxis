@@ -57,6 +57,7 @@ import {
   SCOPE_META,
   splitPath,
 } from "./changeScopes";
+import { normalizeDiffPath, targetForScope } from "./diffTargetModel";
 import {
   clearDiffPreviewCache,
   type DiffPreviewRequest,
@@ -100,19 +101,6 @@ const EMPTY_REVIEW: DiffReviewReady = {
   totals: { added: 0, removed: 0, fileCount: 0 },
 };
 
-function targetForScope(
-  scope: ChangeScope,
-  sessionId: string | undefined,
-  commit: string | undefined,
-  base: string | undefined,
-): DiffTarget | undefined {
-  if (scope === "unstaged" || scope === "staged") return { type: scope };
-  if (scope === "commit") return commit ? { type: "commit", commit } : undefined;
-  if (scope === "branch") return { type: "branch", ...(base ? { base } : {}) };
-  if (scope === "last-turn") return sessionId ? { type: "last-turn", sessionId } : undefined;
-  return undefined;
-}
-
 export function DiffPanel({ cwd, sessionId, workspaceId }: DiffPanelProps) {
   const [storedScope, setScope] = usePersistentState<string>("modus.changes.scope", "unstaged");
   const scope: ChangeScope = isChangeScope(storedScope) ? storedScope : "unstaged";
@@ -153,7 +141,9 @@ export function DiffPanel({ cwd, sessionId, workspaceId }: DiffPanelProps) {
     { rootCwd: string | undefined; cwd: string; branch: string } | undefined
   >();
   const visibleLinkedWorktree =
-    normalizePath(linkedWorktree?.rootCwd) === normalizePath(cwd) ? linkedWorktree : undefined;
+    normalizeDiffPath(linkedWorktree?.rootCwd) === normalizeDiffPath(cwd)
+      ? linkedWorktree
+      : undefined;
   const activeCwd = visibleLinkedWorktree?.cwd ?? cwd;
 
   const reset = useCallback((): void => {
@@ -469,7 +459,7 @@ export function DiffPanel({ cwd, sessionId, workspaceId }: DiffPanelProps) {
           onWorktreeBranch={(worktreeCwd, branch) => {
             setActionError(undefined);
             setLinkedWorktree(
-              normalizePath(worktreeCwd) === normalizePath(cwd)
+              normalizeDiffPath(worktreeCwd) === normalizeDiffPath(cwd)
                 ? undefined
                 : { rootCwd: cwd, cwd: worktreeCwd, branch },
             );
@@ -808,10 +798,6 @@ export function pruneRecordKeys<T>(record: Record<string, T>, validKeys: Iterabl
   const valid = new Set(validKeys);
   const next = Object.fromEntries(Object.entries(record).filter(([key]) => valid.has(key)));
   return Object.keys(next).length === Object.keys(record).length ? record : next;
-}
-
-function normalizePath(path: string | undefined): string {
-  return (path ?? "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 }
 
 function ReviewToolbar({
