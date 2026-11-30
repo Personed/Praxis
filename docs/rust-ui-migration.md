@@ -108,6 +108,7 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/agent/TodosCard.tsx`: id-keyed to-do change detection across snapshots, ignoring pure reordering and preserving old/new statuses. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/todo-changes.cases.json` alongside the TypeScript renderer.
 
+- `features/terminal/terminalResize.ts`: renderer-side terminal resize clamping now matches the IPC schema bounds and is validated in Rust against `terminal-resize.cases.json`.
 - `lib/contextUsage.tsx`: percent clamping, authoritative context-fill fallback from tokens/window, and compact percent formatting. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/context-usage.cases.json` alongside the TypeScript renderer.
 - `lib/codeHighlight.ts`: file-extension to Shiki language-id mapping used by inline diff rendering. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/code-language.cases.json` alongside the TypeScript renderer.
 - `features/agent/ActivityGroup.tsx` and `components/ui/WorkStatusLine.tsx`: elapsed-time formatting for run rows and live work status, including clamping, minute remainder, tenths, and padding. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/elapsed-format.cases.json` alongside the TypeScript renderer.

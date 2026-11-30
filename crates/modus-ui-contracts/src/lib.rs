@@ -9629,3 +9629,17 @@ pub fn has_pending_downloaded_update(state: &serde_json::Value) -> bool {
         _ => false,
     }
 }
+
+fn terminal_resize_dimension(value: Option<f64>, min: f64, max: f64) -> i64 {
+    match value {
+        Some(value) if value.is_finite() => value.round().clamp(min, max) as i64,
+        _ => min as i64,
+    }
+}
+
+pub fn terminal_resize_dimensions(cols: Option<f64>, rows: Option<f64>) -> serde_json::Value {
+    serde_json::json!({
+        "cols": terminal_resize_dimension(cols, 20.0, 500.0),
+        "rows": terminal_resize_dimension(rows, 5.0, 200.0),
+    })
+}
