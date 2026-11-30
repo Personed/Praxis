@@ -255,6 +255,8 @@ export function createWsTransport(): ModusTransport | null {
     "mcp:set-enabled": "modus_mcp_set_enabled",
     "mcp:upsert": "modus_mcp_upsert",
     "mcp:open-config": "modus_mcp_open_config",
+    "mcp:sync": "modus_mcp_sync",
+    "mcp:approve": "modus_mcp_approve",
     "skills:open-dir": "modus_skills_open_dir",
     "subagents:open-dir": "modus_subagents_open_dir",
     "personalization:get": "modus_personalization_get",

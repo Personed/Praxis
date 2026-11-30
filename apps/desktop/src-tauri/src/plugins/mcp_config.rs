@@ -6,6 +6,7 @@ use serde_json::{Map, Value};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::agent_event_page::js_type_name;
@@ -16,12 +17,17 @@ pub const CAPABILITY_ENTRY: &str = "mcp.entry";
 pub const CAPABILITY_DELETE: &str = "mcp.delete";
 pub const CAPABILITY_SET_ENABLED: &str = "mcp.set-enabled";
 pub const CAPABILITY_UPSERT: &str = "mcp.upsert";
-const CAPABILITIES: [&str; 4] = [CAPABILITY_ENTRY, CAPABILITY_DELETE, CAPABILITY_SET_ENABLED, CAPABILITY_UPSERT];
+pub const CAPABILITY_SYNC: &str = "mcp.sync";
+pub const CAPABILITY_APPROVE: &str = "mcp.approve";
+const CAPABILITIES: [&str; 6] =
+  [CAPABILITY_ENTRY, CAPABILITY_DELETE, CAPABILITY_SET_ENABLED, CAPABILITY_UPSERT, CAPABILITY_SYNC, CAPABILITY_APPROVE];
 const DELETE_CHANNEL: &str = "mcp:delete";
 const SET_ENABLED_CHANNEL: &str = "mcp:set-enabled";
 const UPSERT_CHANNEL: &str = "mcp:upsert";
-/// Sidecar channels: live MCP connections and the trust store stay in TypeScript.
-const SYNC_CHANNEL: &str = "mcp:sync";
+/// Sidecar channels: live MCP connections, mcp.json parsing and the trust store stay in
+/// TypeScript; they receive the raw files Rust read under `CONFIG_WRITE_LOCK`.
+const RECONCILE_CHANNEL: &str = "mcp:reconcile";
+const APPROVE_RECONCILE_CHANNEL: &str = "mcp:approve-reconcile";
 const UPSERT_APPLIED_CHANNEL: &str = "mcp:upsert-applied";
 
 /// Serializes every Rust access to mcp.json files (writes and reads) so in-place
@@ -30,6 +36,79 @@ static CONFIG_WRITE_LOCK: Mutex<()> = Mutex::new(());
 
 pub(crate) fn lock_mcp_config() -> std::sync::MutexGuard<'static, ()> {
   CONFIG_WRITE_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Monotonic per-read sequence; the sidecar keeps the highest `seq` seen per file.
+static CONFIG_READ_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// Raw state of each candidate mcp.json (`mcpConfigPaths` order) for the sidecar's
+/// `loadMcpConfigFiles`. The caller must hold `lock_mcp_config()`.
+fn config_file_states(cwd: &Path, home: &Path) -> Value {
+  Value::Array(
+    mcp_config_paths(cwd, home)
+      .iter()
+      .map(|path| {
+        let seq = CONFIG_READ_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
+        let mut state = Map::new();
+        state.insert("path".into(), Value::String(path.to_string_lossy().into_owned()));
+        state.insert("seq".into(), Value::from(seq));
+        let exists = path.exists();
+        state.insert("exists".into(), Value::Bool(exists));
+        if exists {
+          match fs::read(path) {
+            Ok(bytes) => {
+              state.insert("text".into(), Value::String(String::from_utf8_lossy(&bytes).into_owned()));
+            }
+            Err(error) => {
+              state.insert("readError".into(), Value::String(node_fs_error(&error, "open", Some(path))));
+            }
+          }
+        }
+        Value::Object(state)
+      })
+      .collect(),
+  )
+}
+
+/// The renderer argument as the sidecar would have received it (missing stays `undefined`).
+fn forwarded_input(context: &Value) -> Value {
+  context.get("input").cloned().unwrap_or_else(|| serde_json::json!({ "__modus_undefined": true }))
+}
+
+/// Snapshot for a not-yet-validated cwd; the sidecar validates it first and keeps its errors.
+fn snapshot_for(cwd: Option<&str>) -> Value {
+  cwd.map_or(Value::Null, |cwd| {
+    let _guard = lock_mcp_config();
+    config_file_states(Path::new(js_trim(cwd)), &home_dir())
+  })
+}
+
+fn run_sync(context: &Value) -> PluginResult<Value> {
+  let input = forwarded_input(context);
+  let files = snapshot_for(input.as_str());
+  super::sidecar_rpc::invoke(RECONCILE_CHANNEL, vec![input, files])
+}
+
+fn run_approve(context: &Value) -> PluginResult<Value> {
+  let input = forwarded_input(context);
+  let files = snapshot_for(input.get("cwd").and_then(Value::as_str));
+  super::sidecar_rpc::invoke(APPROVE_RECONCILE_CHANNEL, vec![input, files])
+}
+
+struct McpSyncCapability;
+
+impl CapabilityImplementation for McpSyncCapability {
+  fn execute<'a>(&'a self, context: Value) -> CapabilityFuture<'a> {
+    Box::pin(async move { super::sidecar_rpc::run_blocking(move || run_sync(&context)).await })
+  }
+}
+
+struct McpApproveCapability;
+
+impl CapabilityImplementation for McpApproveCapability {
+  fn execute<'a>(&'a self, context: Value) -> CapabilityFuture<'a> {
+    Box::pin(async move { super::sidecar_rpc::run_blocking(move || run_approve(&context)).await })
+  }
 }
 
 fn invalid(channel: &str) -> PluginError {
@@ -169,7 +248,7 @@ impl McpConfigPlugin {
       name: "Modus MCP configuration".to_string(),
       version: env!("CARGO_PKG_VERSION").to_string(),
       author: "Modus contributors".to_string(),
-      description: "Raw MCP configuration entry lookup and mcp.json writes".to_string(),
+      description: "Raw MCP configuration entry lookup, mcp.json writes and locked reads for reconciliation".to_string(),
       trust_level: TrustLevel::Core,
       provides: CAPABILITIES
         .iter()
@@ -205,14 +284,16 @@ impl ModusPlugin for McpConfigPlugin {
       provider(CAPABILITY_DELETE, Arc::new(McpDeleteCapability)),
       provider(CAPABILITY_SET_ENABLED, Arc::new(McpSetEnabledCapability)),
       provider(CAPABILITY_UPSERT, Arc::new(McpUpsertCapability)),
+      provider(CAPABILITY_SYNC, Arc::new(McpSyncCapability)),
+      provider(CAPABILITY_APPROVE, Arc::new(McpApproveCapability)),
     ]
   }
 }
 
 // ---- mcp:delete / mcp:set-enabled persistence -------------------------------
 // Ports `removeMcpServerEntry` / `setMcpServerEnabledEntry` from `mcp-config.ts`.
-// Live server reconciliation (`syncWorkspaceMcp`) stays in the sidecar: the
-// renderer transport follows a successful edit with `mcp:sync` on the same cwd.
+// Live server reconciliation (`syncWorkspaceMcp`) stays in the sidecar: a successful
+// edit is followed by `mcp:reconcile` with the files read back under the same lock.
 
 /// JavaScript `String.prototype.trim` (WhiteSpace + LineTerminator, no U+0085).
 fn js_trim(text: &str) -> &str {
@@ -489,7 +570,8 @@ fn write_js_document(path: &Path, doc: &JsValue) -> Result<(), String> {
     .map_err(|error| node_fs_error(&error, "write", None))
 }
 
-fn edit_entry(edit: &EntryEdit, home: &Path) -> Result<(), String> {
+/// Returns the post-write `config_file_states`, read before the lock is released.
+fn edit_entry(edit: &EntryEdit, home: &Path) -> Result<Value, String> {
   let _guard = lock_mcp_config();
   let name = utf16(&edit.name);
   let cwd = Path::new(&edit.cwd);
@@ -512,13 +594,14 @@ fn edit_entry(edit: &EntryEdit, home: &Path) -> Result<(), String> {
       }
     }
   }
-  write_js_document(&source, &doc)
+  write_js_document(&source, &doc)?;
+  Ok(config_file_states(cwd, home))
 }
 
 fn run_entry_edit(context: &Value, channel: &str, with_enabled: bool) -> PluginResult<Value> {
   let edit = parse_entry_edit(context, channel, with_enabled)?;
-  edit_entry(&edit, &home_dir()).map_err(PluginError::execution)?;
-  super::sidecar_rpc::invoke(SYNC_CHANNEL, vec![Value::String(edit.cwd)])
+  let files = edit_entry(&edit, &home_dir()).map_err(PluginError::execution)?;
+  super::sidecar_rpc::invoke(RECONCILE_CHANNEL, vec![Value::String(edit.cwd), files])
 }
 
 struct McpDeleteCapability;
@@ -897,8 +980,9 @@ fn build_raw_entry(input: &UpsertInput) -> Result<JsValue, String> {
   Ok(JsValue::Object(entry))
 }
 
-/// TS `upsertMcpServerEntry`; returns the file that was written.
-fn upsert_entry(input: &UpsertInput, home: &Path) -> Result<PathBuf, String> {
+/// TS `upsertMcpServerEntry`; returns the file that was written and the post-write
+/// `config_file_states`.
+fn upsert_entry(input: &UpsertInput, home: &Path) -> Result<(PathBuf, Value), String> {
   let _guard = lock_mcp_config();
   let cwd = Path::new(&input.cwd);
   let lookup = utf16(input.original_name.as_deref().unwrap_or(&input.name));
@@ -920,13 +1004,17 @@ fn upsert_entry(input: &UpsertInput, home: &Path) -> Result<PathBuf, String> {
     map.set(name, raw);
   }
   write_js_document(&target, &doc)?;
-  Ok(target)
+  let files = config_file_states(cwd, home);
+  Ok((target, files))
 }
 
 fn run_upsert(context: &Value) -> PluginResult<Value> {
   let input = parse_upsert(context)?;
-  let target = upsert_entry(&input, &home_dir()).map_err(PluginError::execution)?;
-  super::sidecar_rpc::invoke(UPSERT_APPLIED_CHANNEL, vec![input.to_value(), Value::String(target.to_string_lossy().into_owned())])
+  let (target, files) = upsert_entry(&input, &home_dir()).map_err(PluginError::execution)?;
+  super::sidecar_rpc::invoke(
+    UPSERT_APPLIED_CHANNEL,
+    vec![input.to_value(), Value::String(target.to_string_lossy().into_owned()), files],
+  )
 }
 
 struct McpUpsertCapability;
@@ -1011,8 +1099,8 @@ mod tests {
 
   #[test]
   fn manifest() {
-    assert_eq!(McpConfigPlugin::manifest_definition().provides.len(), 4);
-    assert_eq!(McpConfigPlugin.providers().len(), 4);
+    assert_eq!(McpConfigPlugin::manifest_definition().provides.len(), 6);
+    assert_eq!(McpConfigPlugin.providers().len(), 6);
   }
 }
 
@@ -1029,7 +1117,49 @@ mod write_tests {
   }
 
   fn edit(cwd: &Path, name: &str, enabled: Option<bool>, home: &Path) -> Result<(), String> {
-    edit_entry(&EntryEdit { cwd: cwd.to_string_lossy().to_string(), name: name.to_string(), enabled }, home)
+    edit_entry(&EntryEdit { cwd: cwd.to_string_lossy().to_string(), name: name.to_string(), enabled }, home).map(|_| ())
+  }
+
+  #[test]
+  fn config_file_states_send_raw_files_with_increasing_seq() {
+    let root = temp_root("states");
+    let home = root.join("home");
+    fs::create_dir_all(home.join(".modus")).unwrap();
+    let workspace_path = root.join(".modus").join("mcp.json");
+    // A torn file is passed through verbatim; the sidecar parses it as it always did.
+    fs::write(&workspace_path, "{\"mcpServers\":{").unwrap();
+
+    let first = config_file_states(&root, &home);
+    let second = config_file_states(&root, &home);
+
+    assert_eq!(first[0]["exists"], false);
+    assert!(first[0].get("text").is_none());
+    assert_eq!(first[1]["path"], workspace_path.to_string_lossy().as_ref());
+    assert_eq!(first[1]["exists"], true);
+    assert_eq!(first[1]["text"], "{\"mcpServers\":{");
+    let seq = |states: &Value, index: usize| states[index]["seq"].as_u64().unwrap();
+    assert!(seq(&first, 0) < seq(&first, 1) && seq(&first, 1) < seq(&second, 0));
+
+    #[cfg(unix)]
+    {
+      fs::create_dir_all(home.join(".modus").join("mcp.json")).unwrap();
+      let states = config_file_states(&root, &home);
+      assert_eq!(states[0]["exists"], true);
+      assert!(states[0]["readError"].as_str().unwrap().starts_with("EISDIR"));
+    }
+    let _ = fs::remove_dir_all(root);
+  }
+
+  #[test]
+  fn edits_return_the_post_write_snapshot() {
+    let root = temp_root("edit-snapshot");
+    let home = root.join("home");
+    fs::write(root.join(".modus").join("mcp.json"), r#"{"mcpServers":{"s":{"url":"u"}}}"#).unwrap();
+    let files = edit_entry(&EntryEdit { cwd: root.to_string_lossy().to_string(), name: "s".to_string(), enabled: Some(false) }, &home)
+      .unwrap();
+    assert_eq!(files[1]["text"], fs::read_to_string(root.join(".modus").join("mcp.json")).unwrap());
+    assert!(files[1]["text"].as_str().unwrap().contains("\"disabled\": true"));
+    let _ = fs::remove_dir_all(root);
   }
 
   /// Expected outputs captured from `removeMcpServerEntry` / `setMcpServerEnabledEntry` on Node.
@@ -1307,7 +1437,7 @@ mod upsert_tests {
       input["cwd"] = Value::String(cwd.to_string_lossy().into_owned());
       let parsed = parse_upsert(&json!({ "input": input })).unwrap();
       match upsert_entry(&parsed, &home) {
-        Ok(target) => {
+        Ok((target, _)) => {
           let expected = if case["target"] == "user" { &user_path } else { &workspace_path };
           assert_eq!(&target, expected, "{label}");
         }
