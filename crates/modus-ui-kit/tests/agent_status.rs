@@ -13,12 +13,12 @@ fn retry_status_frame_matches_react_structure() {
     assert!(html.contains(
         "mb-2 rounded-md border border-hairline bg-chip/40 px-3 py-2 text-xs text-fg-muted"
     ));
-    assert!(html.contains("class="min-w-0""));
-    assert!(html.contains("class="truncate""));
+    assert!(html.contains(r#"class="min-w-0""#));
+    assert!(html.contains(r#"class="truncate""#));
     assert!(html.contains("title="));
     assert!(html.contains("retrying · in 2s · attempt 1/3"));
     assert!(html.contains("working-text--sweep"));
-    assert!(html.contains("data-working-text="sweep""));
+    assert!(html.contains(r#"data-working-text="sweep""#));
 }
 
 #[test]
@@ -32,7 +32,7 @@ fn retry_status_frame_preserves_reduced_motion_contract() {
     });
 
     assert!(html.contains("working-text--pulse"));
-    assert!(html.contains("data-working-text="pulse""));
+    assert!(html.contains(r#"data-working-text="pulse""#));
 
     let paused = dioxus_ssr::render_element(rsx! {
         RetryStatusBarFrame {
@@ -42,7 +42,7 @@ fn retry_status_frame_preserves_reduced_motion_contract() {
             reduced_motion: true,
         }
     });
-    assert!(paused.contains("data-working-text="static""));
+    assert!(paused.contains(r#"data-working-text="static""#));
     assert!(!paused.contains("working-text--sweep"));
     assert!(!paused.contains("working-text--pulse"));
 }
