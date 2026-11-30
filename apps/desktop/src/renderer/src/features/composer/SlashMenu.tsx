@@ -18,7 +18,11 @@ export function SlashMenu({ items, activeIndex, anchor, onSelect }: SlashMenuPro
   }
 
   return createPortal(
-    <div className="scroll-thin max-h-[320px] overflow-y-auto popup-chrome p-1" style={style}>
+    <div
+      className="scroll-thin max-h-[320px] overflow-y-auto popup-chrome p-1"
+      data-composer-popup=""
+      style={style}
+    >
       {items.map((item, index) => {
         const showSectionHeader = item.kind !== "action" && items[index - 1]?.kind !== item.kind;
         const scopeLabel =

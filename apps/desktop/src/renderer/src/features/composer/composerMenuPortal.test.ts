@@ -13,3 +13,14 @@ it("portals composer popup menus outside clipped home surfaces", () => {
   expect(positioning).toContain('position: "fixed"');
   expect(positioning).toContain("zIndex: 80");
 });
+
+it("marks portalled menus as composer popups and dismisses them on outside pointer down", () => {
+  const mention = readFileSync(new URL("./ContextMentionMenu.tsx", import.meta.url), "utf8");
+  const slash = readFileSync(new URL("./SlashMenu.tsx", import.meta.url), "utf8");
+  const composer = readFileSync(new URL("./Composer.tsx", import.meta.url), "utf8");
+
+  expect(mention).toContain('data-composer-popup=""');
+  expect(slash).toContain('data-composer-popup=""');
+  expect(composer).toContain('document.addEventListener("pointerdown", dismiss, true)');
+  expect(composer).toContain('target.closest("[data-composer-popup]")');
+});

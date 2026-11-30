@@ -16,6 +16,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
   useCallback,
+  useEffect,
   useRef,
   useState,
 } from "react";
@@ -251,6 +252,26 @@ export function Composer({
       ]
     : [];
   const slash = useComposerSlash({ actions: slashActions, cwd, value: textBeforeCaret });
+
+  // Portalled popup menus no longer live inside the editor's DOM subtree, so a
+  // pointer down elsewhere in the app must explicitly dismiss the trigger text.
+  useEffect(() => {
+    if (!isOpen && !slash.isOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (editorWrapRef.current?.contains(target) || target.closest("[data-composer-popup]")) {
+        return;
+      }
+      if (slash.isOpen) {
+        editorRef.current?.deleteBeforeCaret((slash.query?.length ?? 0) + 1);
+      } else if (mention) {
+        editorRef.current?.deleteBeforeCaret(mention.query.length + 1);
+      }
+    };
+    document.addEventListener("pointerdown", dismiss, true);
+    return () => document.removeEventListener("pointerdown", dismiss, true);
+  }, [isOpen, mention, slash.isOpen, slash.query?.length]);
 
   async function send(
     delivery: PromptDelivery = isRunning ? "follow-up" : "normal",

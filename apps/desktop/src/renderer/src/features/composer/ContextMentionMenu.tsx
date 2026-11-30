@@ -86,7 +86,11 @@ export function ContextMentionMenu({
   }
 
   return createPortal(
-    <div className="scroll-thin max-h-[336px] overflow-y-auto popup-chrome p-1" style={style}>
+    <div
+      className="scroll-thin max-h-[336px] overflow-y-auto popup-chrome p-1"
+      data-composer-popup=""
+      style={style}
+    >
       {rows.map((row, index) => {
         if (row.row === "header") {
           return (
