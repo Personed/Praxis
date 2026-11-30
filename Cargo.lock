@@ -3496,6 +3496,7 @@ dependencies = [
  "dioxus",
  "dioxus-ssr",
  "modus-ui-contracts",
+ "serde_json",
 ]
 
 [[package]]
