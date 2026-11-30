@@ -435,6 +435,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `crates/modus-ui-contracts/src/model_thinking.rs` owns reasoning-level option projection, selected/default thinking resolution, labels, and compact model identity labels as a focused Rust module rather than inline `lib.rs` helpers. Existing shared fixture tests continue to pin TypeScript/Rust behavior while model catalog IPC, persistence, menu interaction, and React integration remain host-bound.
 
+## Runtime state leaf slice
+
+`crates/modus-ui-contracts/src/runtime_state.rs` owns the pure pending-update gate and terminal resize dimension clamping contracts as a focused Rust module rather than EOF inline `lib.rs` helpers. Update orchestration, process lifecycle, PTY integration, and terminal rendering remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
