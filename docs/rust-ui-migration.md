@@ -443,6 +443,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `crates/modus-ui-contracts/src/permission_describe.rs` owns pure edit-diff extraction and tool permission descriptions as a focused Rust module rather than inline `lib.rs` helpers. CDP execution, permission prompts, UI presentation, and host tool invocation remain host-bound.
 
+## Locale catalog slice
+
+`crates/modus-ui-contracts/src/locale_catalog.rs` owns group-room locale resolution plus the main/Modus localized text catalogs as a focused Rust module rather than a large inline `lib.rs` tail. Locale detection inputs, persistence, React rendering, and host integration remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
