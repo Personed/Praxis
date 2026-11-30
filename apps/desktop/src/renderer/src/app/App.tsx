@@ -1073,6 +1073,10 @@ export function App() {
   );
   const isDoomHome = primaryNavigation.active === "direct-messages" && !visibleSession;
   const isMac = window.modus?.app.platform === "darwin";
+  const usesCustomDragChrome = isMac || windowChrome === "windows-overlay";
+  const dragRegionProps = usesCustomDragChrome
+    ? ({ "data-tauri-drag-region": "deep" } as const)
+    : {};
   const toggleSidebar = useCallback(() => {
     if (isDoomHome) setHomeSidebarOpen((open) => !open);
     else setSidebarOpen((open) => !open);
@@ -1312,10 +1316,8 @@ export function App() {
                     >
                       <div
                         aria-hidden="true"
-                        className={cn(
-                          "toolbar-row shrink-0",
-                          (isMac || windowChrome === "windows-overlay") && "app-drag",
-                        )}
+                        className={cn("toolbar-row shrink-0", usesCustomDragChrome && "app-drag")}
+                        {...dragRegionProps}
                       />
                       <Suspense fallback={<ModusLoadingFallback />}>
                         <SettingsPanel
@@ -1340,9 +1342,10 @@ export function App() {
                         ref={topBarRef}
                         className={cn(
                           "toolbar-row relative z-10 flex shrink-0 items-center pr-3 pl-1",
-                          (isMac || windowChrome === "windows-overlay") && "app-drag",
+                          usesCustomDragChrome && "app-drag",
                           windowChrome === "windows-overlay" && "pr-[138px]",
                         )}
+                        {...dragRegionProps}
                       />
                       <AutomationsPage
                         activeAgentId={activeSession?.agentId}
@@ -1408,11 +1411,17 @@ export function App() {
                             isDoomHome
                               ? "hidden"
                               : "toolbar-row relative z-10 flex shrink-0 items-center pr-3 pl-1",
-                            (isMac || windowChrome === "windows-overlay") && "app-drag",
+                            usesCustomDragChrome && "app-drag",
                             windowChrome === "windows-overlay" && "pr-[138px]",
                           )}
+                          {...dragRegionProps}
                         >
-                          <div className="app-no-drag flex min-w-0 flex-1 items-center gap-1.5">
+                          <div
+                            className="app-no-drag flex min-w-0 flex-1 items-center gap-1.5"
+                            {...(usesCustomDragChrome
+                              ? ({ "data-tauri-drag-region": "false" } as const)
+                              : {})}
+                          >
                             {primaryNavigation.active === "direct-messages" && !visibleSession ? (
                               <WorkspaceMenu
                                 activeWorkspace={activeWorkspace}
