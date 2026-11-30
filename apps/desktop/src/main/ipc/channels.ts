@@ -66,6 +66,7 @@ export const IPC_CHANNELS = {
   automationStop: "automation:stop",
   // Rust-owned automation mutations ask the sidecar runtime to publish and reschedule.
   automationDefinitionsChanged: "automation:definitions-changed",
+  automationNextOccurrence: "automation:next-occurrence",
   automationEvent: "automation:event",
   // 系统通知点击 → 渲染端把对应会话带到聚焦分栏（main→renderer push）
   agentFocusSession: "agent:focus-session",

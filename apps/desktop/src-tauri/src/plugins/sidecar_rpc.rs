@@ -35,6 +35,21 @@ pub fn invoke(channel: &str, args: Vec<Value>) -> PluginResult<Value> {
   invoke_at(endpoint.port, &endpoint.token, channel, args)
 }
 
+/// Non-blocking form of [`invoke`] for async capability futures.
+#[allow(dead_code, reason = "shared client API for plugins that delegate a single sidecar call")]
+pub async fn invoke_async(channel: String, args: Vec<Value>) -> PluginResult<Value> {
+  run_blocking(move || invoke(&channel, args)).await
+}
+
+/// Runs blocking work (sidecar round trips, SQLite) off the async runtime's worker threads.
+pub async fn run_blocking<T: Send + 'static>(
+  operation: impl FnOnce() -> PluginResult<T> + Send + 'static,
+) -> PluginResult<T> {
+  tauri::async_runtime::spawn_blocking(operation)
+    .await
+    .map_err(|_| PluginError::execution("The Modus background task failed."))?
+}
+
 fn invoke_at(port: u16, token: &str, channel: &str, args: Vec<Value>) -> PluginResult<Value> {
   let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
   let stream = TcpStream::connect_timeout(&address, CONNECT_TIMEOUT).map_err(|_| unavailable())?;
@@ -90,6 +105,16 @@ mod tests {
   use super::*;
   use std::io::{Read, Write};
   use std::net::TcpListener;
+
+  #[test]
+  fn async_invoke_reports_an_unconfigured_sidecar_without_blocking_the_caller() {
+    let result = tauri::async_runtime::block_on(run_blocking(|| Ok(7)));
+    assert_eq!(result.unwrap(), 7);
+    if ENDPOINT.get().is_none() {
+      let error = tauri::async_runtime::block_on(invoke_async("x".to_string(), Vec::new())).unwrap_err();
+      assert_eq!(error.to_string(), "The Modus background service is unavailable.");
+    }
+  }
 
   #[test]
   fn maps_results_errors_and_ignores_events() {

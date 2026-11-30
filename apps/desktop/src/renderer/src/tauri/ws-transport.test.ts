@@ -210,6 +210,13 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_automations_delete", {
       input: { id: "automation" },
     });
+    await createWsTransport()?.invoke("automation:set-enabled", {
+      id: "automation",
+      enabled: true,
+    });
+    expect(invoke).toHaveBeenCalledWith("modus_automations_set_enabled", {
+      input: { id: "automation", enabled: true },
+    });
     await createWsTransport()?.invoke("automation:history", { id: "automation", limit: 20 });
     expect(invoke).toHaveBeenCalledWith("modus_automations_history", {
       input: { id: "automation", limit: 20 },

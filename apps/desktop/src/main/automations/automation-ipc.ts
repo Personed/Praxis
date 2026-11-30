@@ -1,11 +1,11 @@
 import type { IpcMain, IpcMainInvokeEvent } from "electron";
-import type { UpdateAutomationInput } from "../../shared/automations";
+import { nextAutomationOccurrence } from "../../shared/automation-schedule";
+import type { AutomationSchedule, UpdateAutomationInput } from "../../shared/automations";
 import type { WorkspaceInfo } from "../../shared/contracts";
 import { IPC_CHANNELS } from "../ipc/channels";
 import {
   automationCreateSchema,
   automationRunNowSchema,
-  automationSetEnabledSchema,
   automationStopSchema,
   automationUpdateSchema,
   parseIpcInput,
@@ -55,13 +55,13 @@ export function registerAutomationIpcHandlers(input: {
     }
     return getService().updateDefinition(parsed.id, parsed.revision, patch);
   });
-  handle(IPC_CHANNELS.automationSetEnabled, (_event, payload) => {
-    const parsed = parseIpcInput(
-      automationSetEnabledSchema,
-      payload,
-      IPC_CHANNELS.automationSetEnabled,
-    );
-    return getService().setEnabled(parsed.id, parsed.enabled);
+  handle(IPC_CHANNELS.automationNextOccurrence, (_event, payload) => {
+    const { schedule, timeZone, after } = payload as {
+      schedule: AutomationSchedule;
+      timeZone: string;
+      after: string;
+    };
+    return nextAutomationOccurrence(schedule, timeZone, after);
   });
   handle(IPC_CHANNELS.automationDefinitionsChanged, () => {
     getService().notifyDefinitionsChanged();
