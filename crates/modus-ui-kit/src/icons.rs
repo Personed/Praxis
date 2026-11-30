@@ -3,9 +3,12 @@ use dioxus::prelude::*;
 /// Tabler outline glyphs used by the settled primitive frames.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TablerGlyph {
+    ChevronDown,
     ChevronRight,
+    Cloud,
     Copy,
     Download,
+    GitBranch,
     Pencil,
     Rotate2,
     X,
@@ -14,9 +17,12 @@ pub enum TablerGlyph {
 impl TablerGlyph {
     pub fn class_name(self) -> &'static str {
         match self {
+            Self::ChevronDown => "chevron-down",
             Self::ChevronRight => "chevron-right",
+            Self::Cloud => "cloud",
             Self::Copy => "copy",
             Self::Download => "download",
+            Self::GitBranch => "git-branch",
             Self::Pencil => "pencil",
             Self::Rotate2 => "rotate-2",
             Self::X => "x",
@@ -25,7 +31,11 @@ impl TablerGlyph {
 
     fn paths(self) -> &'static [&'static str] {
         match self {
+            Self::ChevronDown => &["M6 9l6 6l6 -6"],
             Self::ChevronRight => &["M9 6l6 6l-6 6"],
+            Self::Cloud => &[
+                "M6.657 18c-2.572 0 -4.657 -2.007 -4.657 -4.483c0 -2.475 2.085 -4.482 4.657 -4.482c.393 -1.762 1.794 -3.2 3.675 -3.773c1.88 -.572 3.956 -.193 5.444 1c1.488 1.19 2.162 3.007 1.77 4.769h.99c1.913 0 3.464 1.56 3.464 3.486c0 1.927 -1.551 3.487 -3.465 3.487h-11.878",
+            ],
             Self::Copy => &[
                 "M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667l0 -8.666",
                 "M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1",
@@ -34,6 +44,14 @@ impl TablerGlyph {
                 "M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2",
                 "M7 11l5 5l5 -5",
                 "M12 4l0 12",
+            ],
+            Self::GitBranch => &[
+                "M5 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+                "M5 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+                "M15 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+                "M7 8l0 8",
+                "M9 18h6a2 2 0 0 0 2 -2v-5",
+                "M14 14l3 -3l3 3",
             ],
             Self::Pencil => &[
                 "M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4",
@@ -54,8 +72,11 @@ impl TablerGlyph {
 
 /// Static markup of `@tabler/icons-react` outline icons.
 #[component]
-pub fn TablerIcon(name: TablerGlyph, size: u32, stroke: String) -> Element {
-    let class_name = format!("tabler-icon tabler-icon-{}", name.class_name());
+pub fn TablerIcon(name: TablerGlyph, size: u32, stroke: String, class: Option<String>) -> Element {
+    let class_name = crate::joined_class([
+        format!("tabler-icon tabler-icon-{}", name.class_name()),
+        class.unwrap_or_default(),
+    ]);
     rsx! {
         svg {
             xmlns: "http://www.w3.org/2000/svg",
