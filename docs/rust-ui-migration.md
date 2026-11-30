@@ -391,6 +391,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `crates/modus-ui-contracts/src/motion_contracts.rs` owns resize-gesture state mutation, reduced-motion targets, tween/transition recipes, panel/streaming motion values, icon sizing, incomplete-tag trimming, and byte-limited text decisions as a focused Rust module rather than inline `lib.rs` helpers. Existing shared fixture tests continue to pin TypeScript/Rust behavior while DOM mutation, pointer capture, animation frames, and React integration remain host-bound.
 
+## Streaming reveal indexing slice
+
+`crates/modus-ui-contracts/src/streaming_index.rs` owns UTF-16-aware streaming reveal index progression as a focused Rust module rather than inline `lib.rs` helpers. Existing shared fixture tests continue to pin TypeScript/Rust behavior while timers, frame scheduling, DOM updates, and React integration remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
