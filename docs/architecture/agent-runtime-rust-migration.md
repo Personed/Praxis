@@ -1,0 +1,69 @@
+# Agent runtime: Rust migration blockers and plan
+
+Scope: `apps/desktop/src/main/agent/pi-sdk-runtime.ts` (`PiSdkRuntime`) and what
+it owns. `agent:branch-state`, `model:*`, automation, MCP, process and terminal
+channels are tracked separately.
+
+## Why the agent IPC channels cannot move yet
+
+Every remaining agent channel (`agent:prompt`, `agent:abort`, `agent:compact`,
+`agent:set-model`, `agent:cycle-model`, `agent:queue-list`, `agent:queue-remove`,
+`agent:ensure`, `agent:create`, `agent:move`, `agent:release-runtime`,
+`agent:delete`, `agent:archive`, `agent:start-plan-build`, `agent:rollback`,
+permission/question resolution) reads or mutates in-memory state that only
+exists in the Node sidecar:
+
+| State | Owner | Coupling |
+| --- | --- | --- |
+| pi `AgentSession` per chat (agent loop, provider streams, transcript JSONL) | pi SDK (TypeScript) | `PiSdkRuntime.sessions`; created by `createAgentSession`, driven by `prompt`/`steer`/`followUp`/`abort`/`compact`/`setModel` |
+| Prompt queue ledger | `PromptQueue` | patches `agent.steer`/`agent.followUp` and splices pi's private `steeringQueue`/`followUpQueue` by object identity |
+| Turn serialization | `turnLanes`, `preflightReservations`, `resumePromises`, `cancellingRuns`, `pendingIntentGates` | promise chains awaited across prompt/abort/compact/move/dispose |
+| Pending permission/question requests | `permission-broker`, `question-broker` | the pi `tool_call` extension hook `await`s a promise that `permission:resolve`/`question:resolve` settles |
+| Harness hooks | repeat guard, spill, compaction pruning, adaptive controller, task state | pi extension callbacks (`tool_call`, `tool_result`, `context`, `before_agent_start`) run synchronously inside the pi loop |
+| Event stream | `session.subscribe` -> `createPiEventNormalizer` -> tool-delta throttle / hidden tool filter / run tracker -> `emitToWindow` + `agent-event-store` | event order is the pi callback order; persistence and renderer emission happen in the same tick |
+| Subagents, background children, REA workers | `parentSessionByChild`, `backgroundChildTasks`, `reaGenerations` | spawn/abort/dispose trees across sessions |
+
+Routing any of these channels to Rust while pi stays in Node would either split
+that state between two processes or proxy every call straight back to the
+sidecar (no ownership change, extra hop, new ordering races).
+
+## What is Rust now
+
+`crates/modus-agent-runtime` (pure, unrouted, parity-tested against the
+TypeScript implementation through shared fixtures):
+
+- `event_normalizer::PiEventNormalizer`: pi `AgentSessionEvent` -> Modus
+  `AgentEvent` (`pi-event-normalizer.ts`), including fallback message ids,
+  `tool.ended` result flags, compaction summary preview (UTF-16 lengths) and
+  retry deadlines.
+- `turn_model`: `resolveTurnModel`, `resolveExplicitTurnModel`,
+  `resolveAgentTurnModel` and `userTurnPromptInput` (`user-turn-model.ts`).
+- `js`: JavaScript value semantics these need (`String()`, `Number#toString`,
+  `JSON.stringify(v, null, 2)` incl. array-index key order, ECMAScript
+  whitespace, truthiness).
+
+## Ordered migration plan
+
+1. **Pure runtime state machines (this crate).** Next candidates: the prompt
+   queue ledger expressed over opaque message handles, the turn-lane /
+   cancellation state machine, run-orphan reconciliation decisions, and tool
+   filter decisions (`activeToolNamesForSession`, `filteredTurnToolNames`).
+2. **pi agent worker protocol.** Run pi `AgentSession`s in a dedicated Node
+   worker behind `plugin-execution-protocol` messages: commands (`prompt`,
+   `steer`, `followUp`, `abort`, `compact`, `setModel`, `clearQueue`,
+   `dispose`) in, raw pi events and extension hook requests out. Hooks become
+   request/response messages answered by the host.
+3. **Rust runtime host owns orchestration state.** Move turn lanes, run
+   lifecycle (`agent_runs` writes), the prompt queue ledger, the event pipeline
+   (normalize -> throttle/filter -> persist -> emit) and the permission/question
+   brokers to a Rust `agent-runtime` plugin consuming the worker stream. Route
+   `agent:queue-*`, `permission:resolve`, `question:resolve` together with the
+   brokers.
+4. **Route session lifecycle and turn channels** (`agent:prompt`, `abort`,
+   `compact`, `set-model`, `cycle-model`, `ensure`, `create`, `move`,
+   `release-runtime`, `delete`, `archive`) once 3 holds all their state.
+5. **Port harness hooks** (repeat guard, spill, compaction pruning, adaptive
+   controller, QA) one at a time from TypeScript hook handlers to Rust handlers
+   of the worker hook messages.
+6. **Replace the pi worker** with a Rust agent loop/provider layer only after
+   1-5, keeping the worker protocol as the seam.

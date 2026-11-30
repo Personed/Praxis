@@ -199,6 +199,7 @@ export const IPC_CHANNELS = {
   modelCatalogChanged: "model:catalog-changed",
   modelProviderDetail: "model:provider-detail",
   modelProviderConnectionMethods: "model:provider-connection-methods",
+  modelProviderConnectionProbe: "model:provider-connection-probe",
   modelProviderAuthStart: "model:provider-auth-start",
   modelProviderAuthState: "model:provider-auth-state",
   modelProviderAuthRespond: "model:provider-auth-respond",

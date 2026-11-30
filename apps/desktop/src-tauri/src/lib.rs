@@ -128,6 +128,7 @@ use plugins::startup_metrics::{
 };
 use plugins::model_config::{
   CAPABILITY_CUSTOM_PROVIDER_CONFIG as MODEL_CONFIG_CAPABILITY_CUSTOM_PROVIDER_CONFIG,
+  CAPABILITY_PROVIDER_CONNECTION_METHODS as MODEL_CONFIG_CAPABILITY_PROVIDER_CONNECTION_METHODS,
   MODEL_CONFIG_PLUGIN_ID, ModelConfigPlugin,
 };
 use plugins::adaptive_harness::{
@@ -518,6 +519,11 @@ async fn modus_context_search(host: tauri::State<'_, PluginHost>, input: serde_j
 #[tauri::command]
 async fn modus_model_custom_provider_config(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), MODEL_CONFIG_CAPABILITY_CUSTOM_PROVIDER_CONFIG, input).await
+}
+
+#[tauri::command]
+async fn modus_model_provider_connection_methods(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), MODEL_CONFIG_CAPABILITY_PROVIDER_CONNECTION_METHODS, input).await
 }
 
 #[tauri::command]
@@ -1418,6 +1424,7 @@ pub fn run() {
       modus_files_unwatch,
       modus_context_search,
       modus_model_custom_provider_config,
+      modus_model_provider_connection_methods,
       modus_workspace_open,
       modus_workspace_list,
       modus_workspace_ensure_chats,

@@ -1263,6 +1263,20 @@ export function getModelSettings(): ModelSettingsState {
   };
 }
 
+export function providerConnectionRegistryProbe(provider: string): {
+  known: boolean;
+  oauthProviders: Array<{ id: string; name: string }>;
+} {
+  const id = provider.trim();
+  const modelRegistry = refreshRegistry();
+  return {
+    known: modelRegistry.getAll().some((model) => model.provider === id),
+    oauthProviders: modelRegistry.authStorage
+      .getOAuthProviders()
+      .map((provider) => ({ id: provider.id, name: provider.name })),
+  };
+}
+
 export function listProviderConnectionMethods(provider: string): ProviderConnectionMethod[] {
   const id = provider.trim();
   const modelRegistry = refreshRegistry();

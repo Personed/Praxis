@@ -228,6 +228,12 @@ jobs:
       - name: Test model registry pure helpers against shared TS fixtures
         run: cargo test --locked -p modus-model-registry
 
+      - name: Check agent runtime formatting
+        run: cargo fmt --manifest-path crates/modus-agent-runtime/Cargo.toml -- --check
+
+      - name: Test agent runtime helpers against shared TS fixtures
+        run: cargo test --locked -p modus-agent-runtime
+
   rea-process-supervisor-tests:
     name: REA process supervisor · ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
