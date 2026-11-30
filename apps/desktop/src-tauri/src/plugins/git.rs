@@ -341,7 +341,11 @@ fn branch_entry(name: &str, current: bool, remote: bool, upstream: Option<&str>,
 
 fn branches(input: &Value) -> PluginResult<Value> {
   let cwd = cwd_string(Some(input), "git:branches")?;
-  let root = Path::new(cwd);
+  Ok(branch_summary(Path::new(cwd)))
+}
+
+/// `listBranches`: `{ current?, local, remote }` with failed git reads treated as empty.
+pub(crate) fn branch_summary(root: &Path) -> Value {
   let worktree_branches = list_worktree_branches(root);
   let local_raw = run_git_safe(
     root,
@@ -395,7 +399,7 @@ fn branches(input: &Value) -> PluginResult<Value> {
   }
   result.insert("local".to_string(), Value::Array(local));
   result.insert("remote".to_string(), Value::Array(remote));
-  Ok(Value::Object(result))
+  Value::Object(result)
 }
 
 fn normalize_path(path: &Path) -> PathBuf {

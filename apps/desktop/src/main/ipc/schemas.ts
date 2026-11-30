@@ -627,6 +627,20 @@ export const mcpApproveSchema = z
   })
   .strict();
 
+export const mcpConfigFilesSchema = z
+  .array(
+    z
+      .object({
+        path: z.string(),
+        seq: z.number().int().nonnegative(),
+        exists: z.boolean(),
+        text: z.string().optional(),
+        readError: z.string().optional(),
+      })
+      .strict(),
+  )
+  .length(2);
+
 export const mcpSetEnabledSchema = z.object({
   cwd: nonEmptyString,
   name: nonEmptyString,

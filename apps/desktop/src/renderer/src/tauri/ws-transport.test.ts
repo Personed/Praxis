@@ -351,6 +351,8 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_agent_sessions_restore", {
       input: "session",
     });
+    await createWsTransport()?.invoke("agent:branch-state", "session");
+    expect(invoke).toHaveBeenCalledWith("modus_agent_branch_state", { input: "session" });
     await createWsTransport()?.invoke("agents:open-chat", { id: "agent" });
     expect(invoke).toHaveBeenCalledWith("modus_agents_open_chat", {
       input: { id: "agent" },
@@ -747,6 +749,12 @@ describe("createWsTransport MCP config writes", () => {
       "mcp:upsert",
       "modus_mcp_upsert",
       { cwd: "/repo", name: "server", transport: "stdio", command: "run", enabled: true },
+    ],
+    ["mcp:sync", "modus_mcp_sync", "/repo"],
+    [
+      "mcp:approve",
+      "modus_mcp_approve",
+      { cwd: "/repo", name: "server", expectedFingerprint: "a".repeat(64) },
     ],
   ])("routes %s to Rust, which reconciles through the sidecar itself", async (channel, command, input) => {
     window.__MODUS_RPC__ = { port: 1, token: "token" };

@@ -145,6 +145,10 @@ describe("permission decision IPC", () => {
 describe("project MCP trust IPC", () => {
   const sender = { mainFrame: { url: "file:///app/index.html" } };
   const trustedEvent = { sender, senderFrame: sender.mainFrame };
+  const configFiles = [
+    { path: "/home/.modus/mcp.json", seq: 1, exists: false },
+    { path: "/work/project/.modus/mcp.json", seq: 2, exists: true, text: "{}" },
+  ];
 
   beforeEach(() => {
     mocks.handlers.clear();
@@ -154,7 +158,7 @@ describe("project MCP trust IPC", () => {
   });
 
   it("forwards only a validated fingerprinted project approval from the trusted renderer", async () => {
-    const handler = mocks.handlers.get(IPC_CHANNELS.mcpApprove);
+    const handler = mocks.handlers.get(IPC_CHANNELS.mcpApproveReconcile);
     if (!handler) throw new Error("MCP approval IPC handler was not registered.");
     const fingerprint = "a".repeat(64);
     mocks.approveMcpServer.mockResolvedValue([]);
@@ -162,19 +166,26 @@ describe("project MCP trust IPC", () => {
     await handler(
       trustedEvent as never,
       { cwd: "/work/project", name: "docs", expectedFingerprint: fingerprint } as never,
+      configFiles as never,
     );
 
-    expect(mocks.approveMcpServer).toHaveBeenCalledWith("/work/project", "docs", fingerprint);
+    expect(mocks.approveMcpServer).toHaveBeenCalledWith(
+      "/work/project",
+      "docs",
+      fingerprint,
+      configFiles,
+    );
   });
 
   it("rejects malformed fingerprints before the trust decision is reached", async () => {
-    const handler = mocks.handlers.get(IPC_CHANNELS.mcpApprove);
+    const handler = mocks.handlers.get(IPC_CHANNELS.mcpApproveReconcile);
     if (!handler) throw new Error("MCP approval IPC handler was not registered.");
 
     await expect(
       handler(
         trustedEvent as never,
         { cwd: "/work/project", name: "docs", expectedFingerprint: "secret" } as never,
+        configFiles as never,
       ),
     ).rejects.toThrow();
     expect(mocks.approveMcpServer).not.toHaveBeenCalled();

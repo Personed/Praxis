@@ -38,11 +38,7 @@ import {
 import { startAgentReview } from "../agent/review-service";
 import { rollbackToUserMessage } from "../agent/rollback-service";
 import { getAgentRuntime } from "../agent/runtime-registry";
-import {
-  readSessionBranchState,
-  SessionBranchError,
-  switchSessionBranch,
-} from "../agent/session-branch";
+import { SessionBranchError, switchSessionBranch } from "../agent/session-branch";
 import { createSessionBranchDeps } from "../agent/session-branch-deps";
 import { deleteAgentSessionTree } from "../agent/session-lifecycle";
 import { getReaSessionManager } from "../agent/tools/rea-tools";
@@ -135,6 +131,7 @@ import {
   contextResolveSchema,
   cwdSchema,
   mcpApproveSchema,
+  mcpConfigFilesSchema,
   mcpUpsertSchema,
   parseIpcInput,
   permissionDecideSchema,
@@ -302,14 +299,10 @@ export function registerAppIpc({
   const branchIpcError = (error: unknown): Error =>
     error instanceof SessionBranchError ? new Error(error.message) : (error as Error);
 
-  ipcMain.handle(IPC_CHANNELS.agentBranchState, async (event, sessionId: string) => {
+  // Rust owns `agent:branch-state`; only the runtime's in-memory streaming flag is read here.
+  ipcMain.handle(IPC_CHANNELS.agentSessionStreaming, (event, sessionId: unknown) => {
     assertTrustedSender(event);
-    const id = parseIpcInput(sessionIdSchema, sessionId, IPC_CHANNELS.agentBranchState);
-    try {
-      return await readSessionBranchState(sessionBranchDeps(event), id);
-    } catch (error) {
-      throw branchIpcError(error);
-    }
+    return typeof sessionId === "string" && getAgentRuntime().isSessionStreaming(sessionId);
   });
 
   ipcMain.handle(IPC_CHANNELS.agentSetBranch, async (event, input) => {
@@ -704,23 +697,32 @@ export function registerAppIpc({
     return listMcpServers();
   });
 
-  ipcMain.handle(IPC_CHANNELS.mcpSync, async (event, cwd: string) => {
+  // mcp:sync / mcp:approve run in Rust, which reads mcp.json under its lock first.
+  ipcMain.handle(IPC_CHANNELS.mcpReconcile, async (event, cwd, files) => {
     assertTrustedSender(event);
-    return await syncWorkspaceMcp(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.mcpSync));
+    const target = parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.mcpSync);
+    const configFiles = parseIpcInput(mcpConfigFilesSchema, files, IPC_CHANNELS.mcpReconcile);
+    return await syncWorkspaceMcp(target, configFiles);
   });
 
-  ipcMain.handle(IPC_CHANNELS.mcpApprove, async (event, input) => {
+  ipcMain.handle(IPC_CHANNELS.mcpApproveReconcile, async (event, input, files) => {
     assertTrustedSender(event);
     const parsed = parseIpcInput(mcpApproveSchema, input, IPC_CHANNELS.mcpApprove);
-    return await approveMcpServer(parsed.cwd, parsed.name, parsed.expectedFingerprint);
+    const configFiles = parseIpcInput(
+      mcpConfigFilesSchema,
+      files,
+      IPC_CHANNELS.mcpApproveReconcile,
+    );
+    return await approveMcpServer(parsed.cwd, parsed.name, parsed.expectedFingerprint, configFiles);
   });
 
-  ipcMain.handle(IPC_CHANNELS.mcpUpsertApplied, async (event, input, source) => {
+  ipcMain.handle(IPC_CHANNELS.mcpUpsertApplied, async (event, input, source, files) => {
     assertTrustedSender(event);
     const parsed = parseIpcInput(mcpUpsertSchema, input, IPC_CHANNELS.mcpUpsertApplied);
     const target = parseIpcInput(cwdSchema, source, IPC_CHANNELS.mcpUpsertApplied);
+    const configFiles = parseIpcInput(mcpConfigFilesSchema, files, IPC_CHANNELS.mcpUpsertApplied);
     const { cwd, ...server } = parsed;
-    return await applyMcpServerUpsert(cwd, server, target);
+    return await applyMcpServerUpsert(cwd, server, target, configFiles);
   });
 
   ipcMain.handle(IPC_CHANNELS.reaGetStatus, (event, input) => {

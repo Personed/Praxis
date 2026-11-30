@@ -14,6 +14,7 @@ use plugins::agent_sessions::{
   CAPABILITY_PIN as AGENT_SESSIONS_CAPABILITY_PIN,
   CAPABILITY_RENAME as AGENT_SESSIONS_CAPABILITY_RENAME,
   CAPABILITY_RESTORE as AGENT_SESSIONS_CAPABILITY_RESTORE,
+  CAPABILITY_BRANCH_STATE as AGENT_SESSIONS_CAPABILITY_BRANCH_STATE,
 };
 use plugins::subagent_worktrees::{
   CAPABILITY_ABORT_APPLY as SUBAGENT_WORKTREES_CAPABILITY_ABORT_APPLY,
@@ -106,6 +107,7 @@ use plugins::subagents::{
 use plugins::mcp_config::{
   CAPABILITY_DELETE as MCP_CAPABILITY_DELETE, CAPABILITY_ENTRY as MCP_CAPABILITY_ENTRY,
   CAPABILITY_SET_ENABLED as MCP_CAPABILITY_SET_ENABLED, CAPABILITY_UPSERT as MCP_CAPABILITY_UPSERT,
+  CAPABILITY_SYNC as MCP_CAPABILITY_SYNC, CAPABILITY_APPROVE as MCP_CAPABILITY_APPROVE,
   MCP_CONFIG_PLUGIN_ID, McpConfigPlugin,
 };
 use plugins::config_openers::{
@@ -386,6 +388,16 @@ async fn modus_mcp_upsert(host: tauri::State<'_, PluginHost>, request: tauri::ip
 #[tauri::command]
 async fn modus_mcp_set_enabled(host: tauri::State<'_, PluginHost>, request: tauri::ipc::Request<'_>) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), MCP_CAPABILITY_SET_ENABLED, raw_input_context(&request)).await
+}
+
+#[tauri::command]
+async fn modus_mcp_sync(host: tauri::State<'_, PluginHost>, request: tauri::ipc::Request<'_>) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), MCP_CAPABILITY_SYNC, raw_input_context(&request)).await
+}
+
+#[tauri::command]
+async fn modus_mcp_approve(host: tauri::State<'_, PluginHost>, request: tauri::ipc::Request<'_>) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), MCP_CAPABILITY_APPROVE, raw_input_context(&request)).await
 }
 
 #[tauri::command]
@@ -723,6 +735,11 @@ async fn modus_agent_sessions_rename(host: tauri::State<'_, PluginHost>, input: 
 #[tauri::command]
 async fn modus_agent_sessions_restore(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), AGENT_SESSIONS_CAPABILITY_RESTORE, input).await
+}
+
+#[tauri::command]
+async fn modus_agent_branch_state(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), AGENT_SESSIONS_CAPABILITY_BRANCH_STATE, input).await
 }
 
 #[tauri::command]
@@ -1365,6 +1382,8 @@ pub fn run() {
       modus_mcp_delete,
       modus_mcp_set_enabled,
       modus_mcp_upsert,
+      modus_mcp_sync,
+      modus_mcp_approve,
       modus_git_is_repository,
       modus_git_watch,
       modus_git_unwatch,
@@ -1423,6 +1442,7 @@ pub fn run() {
       modus_agent_sessions_pin,
       modus_agent_sessions_rename,
       modus_agent_sessions_restore,
+      modus_agent_branch_state,
       modus_agent_sessions_archive,
       modus_agent_sessions_archive_workspace_chats,
       modus_subagent_worktrees_apply,

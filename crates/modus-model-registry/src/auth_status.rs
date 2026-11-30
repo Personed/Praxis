@@ -1,9 +1,12 @@
 //! Environment-variable part of provider auth status (`findEnvKeys` in pi-ai `env-api-keys.ts`,
 //! `AuthStorage.getAuthStatus` in pi-coding-agent). The environment is passed in, so results are
-//! deterministic. Not covered: Vertex ADC / Bedrock credential-chain detection (filesystem and
-//! multi-variable checks in `getEnvApiKey`) and `models.json` command/template API keys.
+//! deterministic. The Vertex ADC file check is passed in as a boolean. Also `auth.json` reads
+//! (`AuthStorage.reload`/`get`/`getProviderEnv`/`hasAuth`); OAuth token refresh and every
+//! `auth.json` writer stay in Node.
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
+
+use crate::config_value::{Env, resolve_env};
 
 /// `getApiKeyEnvVars`: env vars that hold an API key for a provider, in precedence order.
 pub fn api_key_env_vars(provider: &str) -> Option<&'static [&'static str]> {
@@ -73,4 +76,78 @@ pub fn auth_storage_status(
         Some(keys) => json!({ "configured": false, "source": "environment", "label": keys[0] }),
         None => json!({ "configured": false }),
     }
+}
+
+/// `AuthStorage.reload` parsing of `auth.json`: missing or empty content is `{}`.
+pub fn parse_auth_json(content: Option<&str>) -> Result<Map<String, Value>, String> {
+    match content.filter(|content| !content.is_empty()) {
+        None => Ok(Map::new()),
+        Some(content) => match serde_json::from_str(content) {
+            Ok(Value::Object(data)) => Ok(data),
+            Ok(_) => Err("auth.json must contain a JSON object".to_string()),
+            Err(error) => Err(error.to_string()),
+        },
+    }
+}
+
+/// `AuthStorage.get`: the stored credential, `None` for missing or `null` entries.
+pub fn stored_credential<'a>(auth: &'a Map<String, Value>, provider: &str) -> Option<&'a Value> {
+    auth.get(provider).filter(|value| !value.is_null())
+}
+
+/// `AuthStorage.getProviderEnv`: `env` of an `api_key` credential.
+pub fn provider_env(auth: &Map<String, Value>, provider: &str) -> Option<Map<String, Value>> {
+    let credential = stored_credential(auth, provider)?;
+    if credential.get("type").and_then(Value::as_str) != Some("api_key") {
+        return None;
+    }
+    credential
+        .get("env")
+        .filter(|env| crate::registry::truthy(Some(env)))
+        .and_then(Value::as_object)
+        .cloned()
+}
+
+/// `getEnvApiKey(provider, env)` returning a value. `vertex_adc_credentials` is the filesystem
+/// check `hasVertexAdcCredentials` performs (explicit or default ADC file exists).
+pub fn env_api_key_configured(
+    provider: &str,
+    provider_env: Option<&Map<String, Value>>,
+    env: Env,
+    vertex_adc_credentials: bool,
+) -> bool {
+    let value = |name: &str| resolve_env(name, provider_env, env);
+    if find_env_keys(provider, value).is_some() {
+        return true;
+    }
+    let set = |name: &str| value(name).is_some();
+    match provider {
+        "google-vertex" => {
+            vertex_adc_credentials
+                && (set("GOOGLE_CLOUD_PROJECT") || set("GCLOUD_PROJECT"))
+                && set("GOOGLE_CLOUD_LOCATION")
+        }
+        "amazon-bedrock" => {
+            set("AWS_PROFILE")
+                || (set("AWS_ACCESS_KEY_ID") && set("AWS_SECRET_ACCESS_KEY"))
+                || set("AWS_BEARER_TOKEN_BEDROCK")
+                || set("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI")
+                || set("AWS_CONTAINER_CREDENTIALS_FULL_URI")
+                || set("AWS_WEB_IDENTITY_TOKEN_FILE")
+        }
+        _ => false,
+    }
+}
+
+/// `AuthStorage.hasAuth`: runtime override, stored credential, then environment.
+pub fn has_auth(
+    provider: &str,
+    auth: &Map<String, Value>,
+    has_runtime_override: bool,
+    env: Env,
+    vertex_adc_credentials: bool,
+) -> bool {
+    has_runtime_override
+        || crate::registry::truthy(auth.get(provider))
+        || env_api_key_configured(provider, None, env, vertex_adc_credentials)
 }

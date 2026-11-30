@@ -36,6 +36,8 @@ export const IPC_CHANNELS = {
   agentReleaseRuntime: "agent:release-runtime",
   agentPrompt: "agent:prompt",
   agentBranchState: "agent:branch-state",
+  /** Internal: Rust `agent:branch-state` asks the runtime whether a session is streaming. */
+  agentSessionStreaming: "agent:session-streaming",
   agentSetBranch: "agent:set-branch",
   agentStartPlanBuild: "agent:start-plan-build",
   agentCompact: "agent:compact",
@@ -144,6 +146,9 @@ export const IPC_CHANNELS = {
   mcpSetEnabled: "mcp:set-enabled",
   mcpEntry: "mcp:entry",
   mcpApprove: "mcp:approve",
+  // Rust reads mcp.json under its lock and hands the raw files to the sidecar runtime.
+  mcpReconcile: "mcp:reconcile",
+  mcpApproveReconcile: "mcp:approve-reconcile",
   reaGetStatus: "rea:get-status",
   reaSetEnabled: "rea:set-enabled",
   reaRetry: "rea:retry",
