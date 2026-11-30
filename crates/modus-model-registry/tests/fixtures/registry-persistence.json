@@ -1,0 +1,2949 @@
+{
+  "oauthProviderIds": ["anthropic", "github-copilot", "openai-codex", "antigravity"],
+  "cases": [
+    {
+      "catalog": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-01-01T00:00:00Z",
+        "piVersion": "0.80.6",
+        "providers": {
+          "github-copilot": [
+            {
+              "id": "claude-fable-5",
+              "name": "Fable (catalog)",
+              "api": "openai-completions",
+              "provider": "github-copilot",
+              "baseUrl": "https://api.individual.githubcopilot.com",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            },
+            {
+              "id": "catalog-copilot-only",
+              "name": "catalog-copilot-only",
+              "api": "anthropic-messages",
+              "provider": "github-copilot",
+              "baseUrl": "https://api.individual.githubcopilot.com",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            }
+          ],
+          "groq": [
+            {
+              "id": "llama-3.1-8b-instant",
+              "name": "llama-3.1-8b-instant",
+              "api": "openai-completions",
+              "provider": "groq",
+              "baseUrl": "https://api.groq.com/openai/v1",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            }
+          ]
+        }
+      },
+      "localRows": {
+        "groq": {
+          "provider_id": "groq",
+          "display_name": "Groq",
+          "source": "builtin",
+          "base_url": null,
+          "api": null,
+          "auth_header": 1,
+          "headers_json": "{\"x-row\":\"1\"}"
+        }
+      },
+      "env": {
+        "OLLAMA_KEY": "k",
+        "A_VAR": "a",
+        "GROQ_API_KEY": "",
+        "AWS_ACCESS_KEY_ID": "id",
+        "AWS_SECRET_ACCESS_KEY": "s",
+        "MODUS_MODEL_CATALOG_API_KEY": "cat",
+        "GOOGLE_CLOUD_PROJECT": "p",
+        "GOOGLE_CLOUD_LOCATION": "l",
+        "MISTRAL_API_KEY": "m"
+      },
+      "auth": {
+        "anthropic": {
+          "type": "api_key",
+          "key": "sk-x"
+        },
+        "github-copilot": {
+          "type": "oauth",
+          "access": "tid=1;proxy-ep=proxy.enterprise.example.com;x=y",
+          "refresh": "r",
+          "expires": 9999999999999,
+          "enterpriseUrl": "https://GHE.example.com/path",
+          "availableModelIds": ["claude-fable-5", "claude-haiku-4.5"]
+        },
+        "xai": {
+          "type": "api_key",
+          "key": "$XAI_FROM_ENV",
+          "env": {
+            "XAI_FROM_ENV": "x"
+          }
+        }
+      },
+      "antigravityHasProjectId": false,
+      "inspect": ["github-copilot", "ollama", "groq", "cmd"],
+      "statusProviders": [
+        "anthropic",
+        "github-copilot",
+        "openai-codex",
+        "xai",
+        "ollama",
+        "cmd",
+        "lit",
+        "tmpl",
+        "tmpl-ok",
+        "groq",
+        "openai",
+        "amazon-bedrock",
+        "google-vertex",
+        "mistral",
+        "antigravity",
+        "commandcode",
+        "unknown-provider"
+      ],
+      "vertexAdcCredentials": false,
+      "name": "auth.json, env and models.json request configs",
+      "modelsJsonText": "{\n  // custom providers; \"//\" inside strings must survive\n  \"providers\": {\n    \"ollama\": {\n      \"baseUrl\": \"http://localhost:11434/v1\",\n      \"api\": \"openai-completions\",\n      \"apiKey\": \"$OLLAMA_KEY\",\n      \"headers\": { \"x-h\": \"1\" },\n      \"compat\": { \"supportsStore\": false, \"openRouterRouting\": { \"only\": [\"a\"] } },\n      \"models\": [\n        { \"id\": \"llama3\", \"headers\": { \"x-m\": \"2\" } },\n        { \"id\": \"qwen\", \"name\": \"Qwen\", \"reasoning\": true, \"thinkingLevelMap\": { \"high\": \"high\" }, \"contextWindow\": 32000, \"compat\": { \"openRouterRouting\": { \"order\": [\"b\"] } } },\n      ],\n    },\n    \"cmd\": { \"baseUrl\": \"https://cmd.example/v1\", \"api\": \"openai-completions\", \"apiKey\": \"!echo secret\", \"models\": [{ \"id\": \"c1\" }] },\n    \"lit\": { \"baseUrl\": \"https://lit.example/v1\", \"api\": \"openai-completions\", \"apiKey\": \"literal-$$-key\", \"models\": [{ \"id\": \"l1\" }] },\n    \"tmpl\": { \"baseUrl\": \"https://t.example\", \"api\": \"openai-completions\", \"apiKey\": \"${A_VAR}-$B_VAR\", \"models\": [{ \"id\": \"t1\" }] },\n    \"tmpl-ok\": { \"baseUrl\": \"https://t.example\", \"api\": \"openai-completions\", \"apiKey\": \"${A_VAR}:${OLLAMA_KEY}\", \"models\": [{ \"id\": \"t2\" }] },\n    \"groq\": {\n      \"models\": [{ \"id\": \"custom-groq\" }, { \"id\": \"llama-3.3-70b-versatile\", \"name\": \"Replaced\" }],\n      \"modelOverrides\": { \"llama-3.1-8b-instant\": { \"headers\": { \"x-o\": \"1\" }, \"name\": \"Renamed\" } }\n    },\n    \"openai\": { \"apiKey\": \"$MISSING_OPENAI\", \"authHeader\": true, \"headers\": { \"x-a\": \"b\" } }\n  },\n}\n",
+      "expected": {
+        "loadError": null,
+        "providerOrder": [
+          "amazon-bedrock",
+          "ant-ling",
+          "anthropic",
+          "azure-openai-responses",
+          "cerebras",
+          "cloudflare-ai-gateway",
+          "cloudflare-workers-ai",
+          "deepseek",
+          "fireworks",
+          "google",
+          "google-vertex",
+          "huggingface",
+          "kimi-coding",
+          "minimax",
+          "minimax-cn",
+          "mistral",
+          "moonshotai",
+          "moonshotai-cn",
+          "nvidia",
+          "openai",
+          "openai-codex",
+          "opencode",
+          "opencode-go",
+          "openrouter",
+          "together",
+          "vercel-ai-gateway",
+          "xai",
+          "xiaomi",
+          "xiaomi-token-plan-ams",
+          "xiaomi-token-plan-cn",
+          "xiaomi-token-plan-sgp",
+          "zai",
+          "zai-coding-cn",
+          "ollama",
+          "cmd",
+          "lit",
+          "tmpl",
+          "tmpl-ok",
+          "github-copilot",
+          "groq",
+          "commandcode",
+          "antigravity"
+        ],
+        "models": [
+          {
+            "id": "llama3",
+            "name": "llama3",
+            "api": "openai-completions",
+            "provider": "ollama",
+            "baseUrl": "http://localhost:11434/v1",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 128000,
+            "maxTokens": 16384,
+            "compat": {
+              "supportsStore": false,
+              "openRouterRouting": {
+                "only": ["a"]
+              }
+            }
+          },
+          {
+            "id": "qwen",
+            "name": "Qwen",
+            "api": "openai-completions",
+            "provider": "ollama",
+            "baseUrl": "http://localhost:11434/v1",
+            "reasoning": true,
+            "thinkingLevelMap": {
+              "high": "high"
+            },
+            "input": ["text"],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 32000,
+            "maxTokens": 16384,
+            "compat": {
+              "supportsStore": false,
+              "openRouterRouting": {
+                "only": ["a"],
+                "order": ["b"]
+              }
+            }
+          },
+          {
+            "id": "c1",
+            "name": "c1",
+            "api": "openai-completions",
+            "provider": "cmd",
+            "baseUrl": "https://cmd.example/v1",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 128000,
+            "maxTokens": 16384
+          },
+          {
+            "id": "claude-fable-5",
+            "name": "Fable (catalog)",
+            "api": "openai-completions",
+            "provider": "github-copilot",
+            "baseUrl": "https://api.enterprise.example.com",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          },
+          {
+            "id": "llama-3.1-8b-instant",
+            "name": "Renamed",
+            "api": "openai-completions",
+            "provider": "groq",
+            "baseUrl": "https://api.groq.com/openai/v1",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          }
+        ],
+        "availableProviders": [
+          "amazon-bedrock",
+          "anthropic",
+          "mistral",
+          "xai",
+          "ollama",
+          "cmd",
+          "lit",
+          "tmpl-ok",
+          "github-copilot",
+          "groq"
+        ],
+        "authStatus": {
+          "anthropic": {
+            "configured": true,
+            "source": "stored"
+          },
+          "github-copilot": {
+            "configured": true,
+            "source": "stored"
+          },
+          "openai-codex": {
+            "configured": false
+          },
+          "xai": {
+            "configured": true,
+            "source": "stored"
+          },
+          "ollama": {
+            "configured": true,
+            "source": "environment",
+            "label": "OLLAMA_KEY"
+          },
+          "cmd": {
+            "configured": true,
+            "source": "models_json_command"
+          },
+          "lit": {
+            "configured": true,
+            "source": "models_json_key"
+          },
+          "tmpl": {
+            "configured": false
+          },
+          "tmpl-ok": {
+            "configured": true,
+            "source": "environment",
+            "label": "A_VAR, OLLAMA_KEY"
+          },
+          "groq": {
+            "configured": true,
+            "source": "environment",
+            "label": "MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "openai": {
+            "configured": false
+          },
+          "amazon-bedrock": {
+            "configured": false
+          },
+          "google-vertex": {
+            "configured": false
+          },
+          "mistral": {
+            "configured": false,
+            "source": "environment",
+            "label": "MISTRAL_API_KEY"
+          },
+          "antigravity": {
+            "configured": false
+          },
+          "commandcode": {
+            "configured": false
+          },
+          "unknown-provider": {
+            "configured": false
+          }
+        },
+        "displayNames": {
+          "anthropic": "Anthropic (Claude Pro/Max)",
+          "github-copilot": "GitHub Copilot",
+          "openai-codex": "ChatGPT Plus/Pro (Codex Subscription)",
+          "xai": "xAI",
+          "ollama": "ollama",
+          "cmd": "cmd",
+          "lit": "lit",
+          "tmpl": "tmpl",
+          "tmpl-ok": "tmpl-ok",
+          "groq": "Groq",
+          "openai": "OpenAI",
+          "amazon-bedrock": "Amazon Bedrock",
+          "google-vertex": "Google Vertex AI",
+          "mistral": "Mistral",
+          "antigravity": "Antigravity",
+          "commandcode": "commandcode",
+          "unknown-provider": "unknown-provider"
+        },
+        "requestConfigs": {
+          "ollama": {
+            "apiKey": "$OLLAMA_KEY",
+            "headers": {
+              "x-h": "1"
+            }
+          },
+          "cmd": {
+            "apiKey": "!echo secret"
+          },
+          "lit": {
+            "apiKey": "literal-$$-key"
+          },
+          "tmpl": {
+            "apiKey": "${A_VAR}-$B_VAR"
+          },
+          "tmpl-ok": {
+            "apiKey": "${A_VAR}:${OLLAMA_KEY}"
+          },
+          "openai": {
+            "apiKey": "$MISSING_OPENAI",
+            "headers": {
+              "x-a": "b"
+            },
+            "authHeader": true
+          },
+          "groq": {
+            "apiKey": "$MODUS_MODEL_CATALOG_API_KEY",
+            "headers": {
+              "x-row": "1"
+            },
+            "authHeader": true
+          },
+          "commandcode": {
+            "apiKey": "$MODUS_COMMANDCODE_API_KEY"
+          }
+        },
+        "modelHeaders": {
+          "groq:llama-3.1-8b-instant": {
+            "x-o": "1"
+          },
+          "ollama:llama3": {
+            "x-m": "2"
+          }
+        }
+      }
+    },
+    {
+      "catalog": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-01-01T00:00:00Z",
+        "piVersion": "0.80.6",
+        "providers": {
+          "github-copilot": [
+            {
+              "id": "claude-fable-5",
+              "name": "Fable (catalog)",
+              "api": "openai-completions",
+              "provider": "github-copilot",
+              "baseUrl": "https://api.individual.githubcopilot.com",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            },
+            {
+              "id": "catalog-copilot-only",
+              "name": "catalog-copilot-only",
+              "api": "anthropic-messages",
+              "provider": "github-copilot",
+              "baseUrl": "https://api.individual.githubcopilot.com",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            }
+          ],
+          "groq": [
+            {
+              "id": "llama-3.1-8b-instant",
+              "name": "llama-3.1-8b-instant",
+              "api": "openai-completions",
+              "provider": "groq",
+              "baseUrl": "https://api.groq.com/openai/v1",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            }
+          ]
+        }
+      },
+      "localRows": {},
+      "env": {
+        "OLLAMA_KEY": "k",
+        "A_VAR": "a",
+        "GROQ_API_KEY": "",
+        "AWS_ACCESS_KEY_ID": "id",
+        "AWS_SECRET_ACCESS_KEY": "s",
+        "MODUS_MODEL_CATALOG_API_KEY": "cat",
+        "GOOGLE_CLOUD_PROJECT": "p",
+        "GOOGLE_CLOUD_LOCATION": "l",
+        "MISTRAL_API_KEY": "m"
+      },
+      "auth": {
+        "github-copilot": {
+          "type": "oauth",
+          "access": "plain-token",
+          "refresh": "r",
+          "expires": 9999999999999
+        }
+      },
+      "antigravityHasProjectId": false,
+      "inspect": ["github-copilot", "ollama", "groq", "cmd"],
+      "statusProviders": [
+        "anthropic",
+        "github-copilot",
+        "openai-codex",
+        "xai",
+        "ollama",
+        "cmd",
+        "lit",
+        "tmpl",
+        "tmpl-ok",
+        "groq",
+        "openai",
+        "amazon-bedrock",
+        "google-vertex",
+        "mistral",
+        "antigravity",
+        "commandcode",
+        "unknown-provider"
+      ],
+      "vertexAdcCredentials": false,
+      "name": "copilot oauth without account model ids or proxy endpoint",
+      "modelsJsonText": null,
+      "expected": {
+        "loadError": null,
+        "providerOrder": [
+          "amazon-bedrock",
+          "ant-ling",
+          "anthropic",
+          "azure-openai-responses",
+          "cerebras",
+          "cloudflare-ai-gateway",
+          "cloudflare-workers-ai",
+          "deepseek",
+          "fireworks",
+          "google",
+          "google-vertex",
+          "huggingface",
+          "kimi-coding",
+          "minimax",
+          "minimax-cn",
+          "mistral",
+          "moonshotai",
+          "moonshotai-cn",
+          "nvidia",
+          "openai",
+          "openai-codex",
+          "opencode",
+          "opencode-go",
+          "openrouter",
+          "together",
+          "vercel-ai-gateway",
+          "xai",
+          "xiaomi",
+          "xiaomi-token-plan-ams",
+          "xiaomi-token-plan-cn",
+          "xiaomi-token-plan-sgp",
+          "zai",
+          "zai-coding-cn",
+          "github-copilot",
+          "groq",
+          "commandcode",
+          "antigravity"
+        ],
+        "models": [
+          {
+            "id": "claude-fable-5",
+            "name": "Fable (catalog)",
+            "api": "openai-completions",
+            "provider": "github-copilot",
+            "baseUrl": "https://api.individual.githubcopilot.com",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          },
+          {
+            "id": "catalog-copilot-only",
+            "name": "catalog-copilot-only",
+            "api": "anthropic-messages",
+            "provider": "github-copilot",
+            "baseUrl": "https://api.individual.githubcopilot.com",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          },
+          {
+            "id": "llama-3.1-8b-instant",
+            "name": "llama-3.1-8b-instant",
+            "api": "openai-completions",
+            "provider": "groq",
+            "baseUrl": "https://api.groq.com/openai/v1",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          }
+        ],
+        "availableProviders": ["amazon-bedrock", "mistral", "github-copilot", "groq"],
+        "authStatus": {
+          "anthropic": {
+            "configured": false
+          },
+          "github-copilot": {
+            "configured": true,
+            "source": "stored"
+          },
+          "openai-codex": {
+            "configured": false
+          },
+          "xai": {
+            "configured": false
+          },
+          "ollama": {
+            "configured": false
+          },
+          "cmd": {
+            "configured": false
+          },
+          "lit": {
+            "configured": false
+          },
+          "tmpl": {
+            "configured": false
+          },
+          "tmpl-ok": {
+            "configured": false
+          },
+          "groq": {
+            "configured": true,
+            "source": "environment",
+            "label": "MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "openai": {
+            "configured": false
+          },
+          "amazon-bedrock": {
+            "configured": false
+          },
+          "google-vertex": {
+            "configured": false
+          },
+          "mistral": {
+            "configured": false,
+            "source": "environment",
+            "label": "MISTRAL_API_KEY"
+          },
+          "antigravity": {
+            "configured": false
+          },
+          "commandcode": {
+            "configured": false
+          },
+          "unknown-provider": {
+            "configured": false
+          }
+        },
+        "displayNames": {
+          "anthropic": "Anthropic (Claude Pro/Max)",
+          "github-copilot": "GitHub Copilot",
+          "openai-codex": "ChatGPT Plus/Pro (Codex Subscription)",
+          "xai": "xAI",
+          "ollama": "ollama",
+          "cmd": "cmd",
+          "lit": "lit",
+          "tmpl": "tmpl",
+          "tmpl-ok": "tmpl-ok",
+          "groq": "Groq",
+          "openai": "OpenAI",
+          "amazon-bedrock": "Amazon Bedrock",
+          "google-vertex": "Google Vertex AI",
+          "mistral": "Mistral",
+          "antigravity": "Antigravity",
+          "commandcode": "commandcode",
+          "unknown-provider": "unknown-provider"
+        },
+        "requestConfigs": {
+          "groq": {
+            "apiKey": "$MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "commandcode": {
+            "apiKey": "$MODUS_COMMANDCODE_API_KEY"
+          }
+        },
+        "modelHeaders": {}
+      }
+    },
+    {
+      "catalog": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-01-01T00:00:00Z",
+        "piVersion": "0.80.6",
+        "providers": {
+          "github-copilot": [
+            {
+              "id": "claude-fable-5",
+              "name": "Fable (catalog)",
+              "api": "openai-completions",
+              "provider": "github-copilot",
+              "baseUrl": "https://api.individual.githubcopilot.com",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            },
+            {
+              "id": "catalog-copilot-only",
+              "name": "catalog-copilot-only",
+              "api": "anthropic-messages",
+              "provider": "github-copilot",
+              "baseUrl": "https://api.individual.githubcopilot.com",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            }
+          ],
+          "groq": [
+            {
+              "id": "llama-3.1-8b-instant",
+              "name": "llama-3.1-8b-instant",
+              "api": "openai-completions",
+              "provider": "groq",
+              "baseUrl": "https://api.groq.com/openai/v1",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            }
+          ]
+        }
+      },
+      "localRows": {},
+      "env": {
+        "OLLAMA_KEY": "k",
+        "A_VAR": "a",
+        "GROQ_API_KEY": "",
+        "AWS_ACCESS_KEY_ID": "id",
+        "AWS_SECRET_ACCESS_KEY": "s",
+        "MODUS_MODEL_CATALOG_API_KEY": "cat",
+        "GOOGLE_CLOUD_PROJECT": "p",
+        "GOOGLE_CLOUD_LOCATION": "l",
+        "MISTRAL_API_KEY": "m"
+      },
+      "auth": {
+        "github-copilot": {
+          "type": "oauth",
+          "access": "",
+          "refresh": "r",
+          "expires": 9999999999999,
+          "availableModelIds": []
+        }
+      },
+      "antigravityHasProjectId": false,
+      "inspect": ["github-copilot", "ollama", "groq", "cmd"],
+      "statusProviders": [
+        "anthropic",
+        "github-copilot",
+        "openai-codex",
+        "xai",
+        "ollama",
+        "cmd",
+        "lit",
+        "tmpl",
+        "tmpl-ok",
+        "groq",
+        "openai",
+        "amazon-bedrock",
+        "google-vertex",
+        "mistral",
+        "antigravity",
+        "commandcode",
+        "unknown-provider"
+      ],
+      "vertexAdcCredentials": false,
+      "name": "copilot account without any bundled model skips the catalog overlay",
+      "modelsJsonText": null,
+      "expected": {
+        "loadError": null,
+        "providerOrder": [
+          "amazon-bedrock",
+          "ant-ling",
+          "anthropic",
+          "azure-openai-responses",
+          "cerebras",
+          "cloudflare-ai-gateway",
+          "cloudflare-workers-ai",
+          "deepseek",
+          "fireworks",
+          "google",
+          "google-vertex",
+          "huggingface",
+          "kimi-coding",
+          "minimax",
+          "minimax-cn",
+          "mistral",
+          "moonshotai",
+          "moonshotai-cn",
+          "nvidia",
+          "openai",
+          "openai-codex",
+          "opencode",
+          "opencode-go",
+          "openrouter",
+          "together",
+          "vercel-ai-gateway",
+          "xai",
+          "xiaomi",
+          "xiaomi-token-plan-ams",
+          "xiaomi-token-plan-cn",
+          "xiaomi-token-plan-sgp",
+          "zai",
+          "zai-coding-cn",
+          "groq",
+          "commandcode",
+          "antigravity"
+        ],
+        "models": [
+          {
+            "id": "llama-3.1-8b-instant",
+            "name": "llama-3.1-8b-instant",
+            "api": "openai-completions",
+            "provider": "groq",
+            "baseUrl": "https://api.groq.com/openai/v1",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          }
+        ],
+        "availableProviders": ["amazon-bedrock", "mistral", "groq"],
+        "authStatus": {
+          "anthropic": {
+            "configured": false
+          },
+          "github-copilot": {
+            "configured": true,
+            "source": "stored"
+          },
+          "openai-codex": {
+            "configured": false
+          },
+          "xai": {
+            "configured": false
+          },
+          "ollama": {
+            "configured": false
+          },
+          "cmd": {
+            "configured": false
+          },
+          "lit": {
+            "configured": false
+          },
+          "tmpl": {
+            "configured": false
+          },
+          "tmpl-ok": {
+            "configured": false
+          },
+          "groq": {
+            "configured": true,
+            "source": "environment",
+            "label": "MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "openai": {
+            "configured": false
+          },
+          "amazon-bedrock": {
+            "configured": false
+          },
+          "google-vertex": {
+            "configured": false
+          },
+          "mistral": {
+            "configured": false,
+            "source": "environment",
+            "label": "MISTRAL_API_KEY"
+          },
+          "antigravity": {
+            "configured": false
+          },
+          "commandcode": {
+            "configured": false
+          },
+          "unknown-provider": {
+            "configured": false
+          }
+        },
+        "displayNames": {
+          "anthropic": "Anthropic (Claude Pro/Max)",
+          "github-copilot": "GitHub Copilot",
+          "openai-codex": "ChatGPT Plus/Pro (Codex Subscription)",
+          "xai": "xAI",
+          "ollama": "ollama",
+          "cmd": "cmd",
+          "lit": "lit",
+          "tmpl": "tmpl",
+          "tmpl-ok": "tmpl-ok",
+          "groq": "Groq",
+          "openai": "OpenAI",
+          "amazon-bedrock": "Amazon Bedrock",
+          "google-vertex": "Google Vertex AI",
+          "mistral": "Mistral",
+          "antigravity": "Antigravity",
+          "commandcode": "commandcode",
+          "unknown-provider": "unknown-provider"
+        },
+        "requestConfigs": {
+          "groq": {
+            "apiKey": "$MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "commandcode": {
+            "apiKey": "$MODUS_COMMANDCODE_API_KEY"
+          }
+        },
+        "modelHeaders": {}
+      }
+    },
+    {
+      "catalog": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-01-01T00:00:00Z",
+        "piVersion": "0.80.6",
+        "providers": {
+          "github-copilot": [
+            {
+              "id": "claude-fable-5",
+              "name": "Fable (catalog)",
+              "api": "openai-completions",
+              "provider": "github-copilot",
+              "baseUrl": "https://api.individual.githubcopilot.com",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            },
+            {
+              "id": "catalog-copilot-only",
+              "name": "catalog-copilot-only",
+              "api": "anthropic-messages",
+              "provider": "github-copilot",
+              "baseUrl": "https://api.individual.githubcopilot.com",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            }
+          ],
+          "groq": [
+            {
+              "id": "llama-3.1-8b-instant",
+              "name": "llama-3.1-8b-instant",
+              "api": "openai-completions",
+              "provider": "groq",
+              "baseUrl": "https://api.groq.com/openai/v1",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            }
+          ]
+        }
+      },
+      "localRows": {},
+      "env": {
+        "OLLAMA_KEY": "k",
+        "A_VAR": "a",
+        "GROQ_API_KEY": "",
+        "AWS_ACCESS_KEY_ID": "id",
+        "AWS_SECRET_ACCESS_KEY": "s",
+        "MODUS_MODEL_CATALOG_API_KEY": "cat",
+        "GOOGLE_CLOUD_PROJECT": "p",
+        "GOOGLE_CLOUD_LOCATION": "l",
+        "MISTRAL_API_KEY": "m"
+      },
+      "auth": {},
+      "antigravityHasProjectId": false,
+      "inspect": ["github-copilot", "ollama", "groq", "cmd"],
+      "statusProviders": [
+        "anthropic",
+        "github-copilot",
+        "openai-codex",
+        "xai",
+        "ollama",
+        "cmd",
+        "lit",
+        "tmpl",
+        "tmpl-ok",
+        "groq",
+        "openai",
+        "amazon-bedrock",
+        "google-vertex",
+        "mistral",
+        "antigravity",
+        "commandcode",
+        "unknown-provider"
+      ],
+      "vertexAdcCredentials": false,
+      "name": "schema errors are reported like TypeBox",
+      "modelsJsonText": "{\"providers\": {\"p\": {\"name\": \"\", \"models\": [{\"id\": 3, \"input\": [\"x\"], \"compat\": {\"supportsStore\": 1}}, {}]}, \"q\": 5}}",
+      "expected": {
+        "loadError": "Invalid models.json schema:\n  - providers.p.name: must not have fewer than 1 characters\n  - providers.p.models.0.id: must be string\n  - providers.p.models.0.input.0: must be equal to constant\n  - providers.p.models.0.input.0: must be equal to constant\n  - providers.p.models.0.input.0: must match a schema in anyOf\n  - providers.p.models.1.id: must have required properties id\n  - providers.q: must be object\n\nFile: <models.json>",
+        "providerOrder": [
+          "amazon-bedrock",
+          "ant-ling",
+          "anthropic",
+          "azure-openai-responses",
+          "cerebras",
+          "cloudflare-ai-gateway",
+          "cloudflare-workers-ai",
+          "deepseek",
+          "fireworks",
+          "google",
+          "google-vertex",
+          "huggingface",
+          "kimi-coding",
+          "minimax",
+          "minimax-cn",
+          "mistral",
+          "moonshotai",
+          "moonshotai-cn",
+          "nvidia",
+          "openai",
+          "openai-codex",
+          "opencode",
+          "opencode-go",
+          "openrouter",
+          "together",
+          "vercel-ai-gateway",
+          "xai",
+          "xiaomi",
+          "xiaomi-token-plan-ams",
+          "xiaomi-token-plan-cn",
+          "xiaomi-token-plan-sgp",
+          "zai",
+          "zai-coding-cn",
+          "github-copilot",
+          "groq",
+          "commandcode",
+          "antigravity"
+        ],
+        "models": [
+          {
+            "id": "claude-fable-5",
+            "name": "Fable (catalog)",
+            "api": "openai-completions",
+            "provider": "github-copilot",
+            "baseUrl": "https://api.individual.githubcopilot.com",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          },
+          {
+            "id": "catalog-copilot-only",
+            "name": "catalog-copilot-only",
+            "api": "anthropic-messages",
+            "provider": "github-copilot",
+            "baseUrl": "https://api.individual.githubcopilot.com",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          },
+          {
+            "id": "llama-3.1-8b-instant",
+            "name": "llama-3.1-8b-instant",
+            "api": "openai-completions",
+            "provider": "groq",
+            "baseUrl": "https://api.groq.com/openai/v1",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          }
+        ],
+        "availableProviders": ["amazon-bedrock", "mistral", "groq"],
+        "authStatus": {
+          "anthropic": {
+            "configured": false
+          },
+          "github-copilot": {
+            "configured": false
+          },
+          "openai-codex": {
+            "configured": false
+          },
+          "xai": {
+            "configured": false
+          },
+          "ollama": {
+            "configured": false
+          },
+          "cmd": {
+            "configured": false
+          },
+          "lit": {
+            "configured": false
+          },
+          "tmpl": {
+            "configured": false
+          },
+          "tmpl-ok": {
+            "configured": false
+          },
+          "groq": {
+            "configured": true,
+            "source": "environment",
+            "label": "MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "openai": {
+            "configured": false
+          },
+          "amazon-bedrock": {
+            "configured": false
+          },
+          "google-vertex": {
+            "configured": false
+          },
+          "mistral": {
+            "configured": false,
+            "source": "environment",
+            "label": "MISTRAL_API_KEY"
+          },
+          "antigravity": {
+            "configured": false
+          },
+          "commandcode": {
+            "configured": false
+          },
+          "unknown-provider": {
+            "configured": false
+          }
+        },
+        "displayNames": {
+          "anthropic": "Anthropic (Claude Pro/Max)",
+          "github-copilot": "GitHub Copilot",
+          "openai-codex": "ChatGPT Plus/Pro (Codex Subscription)",
+          "xai": "xAI",
+          "ollama": "ollama",
+          "cmd": "cmd",
+          "lit": "lit",
+          "tmpl": "tmpl",
+          "tmpl-ok": "tmpl-ok",
+          "groq": "Groq",
+          "openai": "OpenAI",
+          "amazon-bedrock": "Amazon Bedrock",
+          "google-vertex": "Google Vertex AI",
+          "mistral": "Mistral",
+          "antigravity": "Antigravity",
+          "commandcode": "commandcode",
+          "unknown-provider": "unknown-provider"
+        },
+        "requestConfigs": {
+          "groq": {
+            "apiKey": "$MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "commandcode": {
+            "apiKey": "$MODUS_COMMANDCODE_API_KEY"
+          }
+        },
+        "modelHeaders": {}
+      }
+    },
+    {
+      "catalog": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-01-01T00:00:00Z",
+        "piVersion": "0.80.6",
+        "providers": {
+          "github-copilot": [
+            {
+              "id": "claude-fable-5",
+              "name": "Fable (catalog)",
+              "api": "openai-completions",
+              "provider": "github-copilot",
+              "baseUrl": "https://api.individual.githubcopilot.com",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            },
+            {
+              "id": "catalog-copilot-only",
+              "name": "catalog-copilot-only",
+              "api": "anthropic-messages",
+              "provider": "github-copilot",
+              "baseUrl": "https://api.individual.githubcopilot.com",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            }
+          ],
+          "groq": [
+            {
+              "id": "llama-3.1-8b-instant",
+              "name": "llama-3.1-8b-instant",
+              "api": "openai-completions",
+              "provider": "groq",
+              "baseUrl": "https://api.groq.com/openai/v1",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            }
+          ]
+        }
+      },
+      "localRows": {},
+      "env": {
+        "OLLAMA_KEY": "k",
+        "A_VAR": "a",
+        "GROQ_API_KEY": "",
+        "AWS_ACCESS_KEY_ID": "id",
+        "AWS_SECRET_ACCESS_KEY": "s",
+        "MODUS_MODEL_CATALOG_API_KEY": "cat",
+        "GOOGLE_CLOUD_PROJECT": "p",
+        "GOOGLE_CLOUD_LOCATION": "l",
+        "MISTRAL_API_KEY": "m"
+      },
+      "auth": {},
+      "antigravityHasProjectId": false,
+      "inspect": ["github-copilot", "ollama", "groq", "cmd"],
+      "statusProviders": [
+        "anthropic",
+        "github-copilot",
+        "openai-codex",
+        "xai",
+        "ollama",
+        "cmd",
+        "lit",
+        "tmpl",
+        "tmpl-ok",
+        "groq",
+        "openai",
+        "amazon-bedrock",
+        "google-vertex",
+        "mistral",
+        "antigravity",
+        "commandcode",
+        "unknown-provider"
+      ],
+      "vertexAdcCredentials": false,
+      "name": "non-object root",
+      "modelsJsonText": "[]",
+      "expected": {
+        "loadError": "Invalid models.json schema:\n  - root: must be object\n\nFile: <models.json>",
+        "providerOrder": [
+          "amazon-bedrock",
+          "ant-ling",
+          "anthropic",
+          "azure-openai-responses",
+          "cerebras",
+          "cloudflare-ai-gateway",
+          "cloudflare-workers-ai",
+          "deepseek",
+          "fireworks",
+          "google",
+          "google-vertex",
+          "huggingface",
+          "kimi-coding",
+          "minimax",
+          "minimax-cn",
+          "mistral",
+          "moonshotai",
+          "moonshotai-cn",
+          "nvidia",
+          "openai",
+          "openai-codex",
+          "opencode",
+          "opencode-go",
+          "openrouter",
+          "together",
+          "vercel-ai-gateway",
+          "xai",
+          "xiaomi",
+          "xiaomi-token-plan-ams",
+          "xiaomi-token-plan-cn",
+          "xiaomi-token-plan-sgp",
+          "zai",
+          "zai-coding-cn",
+          "github-copilot",
+          "groq",
+          "commandcode",
+          "antigravity"
+        ],
+        "models": [
+          {
+            "id": "claude-fable-5",
+            "name": "Fable (catalog)",
+            "api": "openai-completions",
+            "provider": "github-copilot",
+            "baseUrl": "https://api.individual.githubcopilot.com",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          },
+          {
+            "id": "catalog-copilot-only",
+            "name": "catalog-copilot-only",
+            "api": "anthropic-messages",
+            "provider": "github-copilot",
+            "baseUrl": "https://api.individual.githubcopilot.com",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          },
+          {
+            "id": "llama-3.1-8b-instant",
+            "name": "llama-3.1-8b-instant",
+            "api": "openai-completions",
+            "provider": "groq",
+            "baseUrl": "https://api.groq.com/openai/v1",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          }
+        ],
+        "availableProviders": ["amazon-bedrock", "mistral", "groq"],
+        "authStatus": {
+          "anthropic": {
+            "configured": false
+          },
+          "github-copilot": {
+            "configured": false
+          },
+          "openai-codex": {
+            "configured": false
+          },
+          "xai": {
+            "configured": false
+          },
+          "ollama": {
+            "configured": false
+          },
+          "cmd": {
+            "configured": false
+          },
+          "lit": {
+            "configured": false
+          },
+          "tmpl": {
+            "configured": false
+          },
+          "tmpl-ok": {
+            "configured": false
+          },
+          "groq": {
+            "configured": true,
+            "source": "environment",
+            "label": "MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "openai": {
+            "configured": false
+          },
+          "amazon-bedrock": {
+            "configured": false
+          },
+          "google-vertex": {
+            "configured": false
+          },
+          "mistral": {
+            "configured": false,
+            "source": "environment",
+            "label": "MISTRAL_API_KEY"
+          },
+          "antigravity": {
+            "configured": false
+          },
+          "commandcode": {
+            "configured": false
+          },
+          "unknown-provider": {
+            "configured": false
+          }
+        },
+        "displayNames": {
+          "anthropic": "Anthropic (Claude Pro/Max)",
+          "github-copilot": "GitHub Copilot",
+          "openai-codex": "ChatGPT Plus/Pro (Codex Subscription)",
+          "xai": "xAI",
+          "ollama": "ollama",
+          "cmd": "cmd",
+          "lit": "lit",
+          "tmpl": "tmpl",
+          "tmpl-ok": "tmpl-ok",
+          "groq": "Groq",
+          "openai": "OpenAI",
+          "amazon-bedrock": "Amazon Bedrock",
+          "google-vertex": "Google Vertex AI",
+          "mistral": "Mistral",
+          "antigravity": "Antigravity",
+          "commandcode": "commandcode",
+          "unknown-provider": "unknown-provider"
+        },
+        "requestConfigs": {
+          "groq": {
+            "apiKey": "$MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "commandcode": {
+            "apiKey": "$MODUS_COMMANDCODE_API_KEY"
+          }
+        },
+        "modelHeaders": {}
+      }
+    },
+    {
+      "catalog": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-01-01T00:00:00Z",
+        "piVersion": "0.80.6",
+        "providers": {
+          "github-copilot": [
+            {
+              "id": "claude-fable-5",
+              "name": "Fable (catalog)",
+              "api": "openai-completions",
+              "provider": "github-copilot",
+              "baseUrl": "https://api.individual.githubcopilot.com",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            },
+            {
+              "id": "catalog-copilot-only",
+              "name": "catalog-copilot-only",
+              "api": "anthropic-messages",
+              "provider": "github-copilot",
+              "baseUrl": "https://api.individual.githubcopilot.com",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            }
+          ],
+          "groq": [
+            {
+              "id": "llama-3.1-8b-instant",
+              "name": "llama-3.1-8b-instant",
+              "api": "openai-completions",
+              "provider": "groq",
+              "baseUrl": "https://api.groq.com/openai/v1",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            }
+          ]
+        }
+      },
+      "localRows": {},
+      "env": {
+        "OLLAMA_KEY": "k",
+        "A_VAR": "a",
+        "GROQ_API_KEY": "",
+        "AWS_ACCESS_KEY_ID": "id",
+        "AWS_SECRET_ACCESS_KEY": "s",
+        "MODUS_MODEL_CATALOG_API_KEY": "cat",
+        "GOOGLE_CLOUD_PROJECT": "p",
+        "GOOGLE_CLOUD_LOCATION": "l",
+        "MISTRAL_API_KEY": "m"
+      },
+      "auth": {},
+      "antigravityHasProjectId": false,
+      "inspect": ["github-copilot", "ollama", "groq", "cmd"],
+      "statusProviders": [
+        "anthropic",
+        "github-copilot",
+        "openai-codex",
+        "xai",
+        "ollama",
+        "cmd",
+        "lit",
+        "tmpl",
+        "tmpl-ok",
+        "groq",
+        "openai",
+        "amazon-bedrock",
+        "google-vertex",
+        "mistral",
+        "antigravity",
+        "commandcode",
+        "unknown-provider"
+      ],
+      "vertexAdcCredentials": false,
+      "name": "missing providers",
+      "modelsJsonText": "{\"other\": 1}",
+      "expected": {
+        "loadError": "Invalid models.json schema:\n  - providers: must have required properties providers\n\nFile: <models.json>",
+        "providerOrder": [
+          "amazon-bedrock",
+          "ant-ling",
+          "anthropic",
+          "azure-openai-responses",
+          "cerebras",
+          "cloudflare-ai-gateway",
+          "cloudflare-workers-ai",
+          "deepseek",
+          "fireworks",
+          "google",
+          "google-vertex",
+          "huggingface",
+          "kimi-coding",
+          "minimax",
+          "minimax-cn",
+          "mistral",
+          "moonshotai",
+          "moonshotai-cn",
+          "nvidia",
+          "openai",
+          "openai-codex",
+          "opencode",
+          "opencode-go",
+          "openrouter",
+          "together",
+          "vercel-ai-gateway",
+          "xai",
+          "xiaomi",
+          "xiaomi-token-plan-ams",
+          "xiaomi-token-plan-cn",
+          "xiaomi-token-plan-sgp",
+          "zai",
+          "zai-coding-cn",
+          "github-copilot",
+          "groq",
+          "commandcode",
+          "antigravity"
+        ],
+        "models": [
+          {
+            "id": "claude-fable-5",
+            "name": "Fable (catalog)",
+            "api": "openai-completions",
+            "provider": "github-copilot",
+            "baseUrl": "https://api.individual.githubcopilot.com",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          },
+          {
+            "id": "catalog-copilot-only",
+            "name": "catalog-copilot-only",
+            "api": "anthropic-messages",
+            "provider": "github-copilot",
+            "baseUrl": "https://api.individual.githubcopilot.com",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          },
+          {
+            "id": "llama-3.1-8b-instant",
+            "name": "llama-3.1-8b-instant",
+            "api": "openai-completions",
+            "provider": "groq",
+            "baseUrl": "https://api.groq.com/openai/v1",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          }
+        ],
+        "availableProviders": ["amazon-bedrock", "mistral", "groq"],
+        "authStatus": {
+          "anthropic": {
+            "configured": false
+          },
+          "github-copilot": {
+            "configured": false
+          },
+          "openai-codex": {
+            "configured": false
+          },
+          "xai": {
+            "configured": false
+          },
+          "ollama": {
+            "configured": false
+          },
+          "cmd": {
+            "configured": false
+          },
+          "lit": {
+            "configured": false
+          },
+          "tmpl": {
+            "configured": false
+          },
+          "tmpl-ok": {
+            "configured": false
+          },
+          "groq": {
+            "configured": true,
+            "source": "environment",
+            "label": "MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "openai": {
+            "configured": false
+          },
+          "amazon-bedrock": {
+            "configured": false
+          },
+          "google-vertex": {
+            "configured": false
+          },
+          "mistral": {
+            "configured": false,
+            "source": "environment",
+            "label": "MISTRAL_API_KEY"
+          },
+          "antigravity": {
+            "configured": false
+          },
+          "commandcode": {
+            "configured": false
+          },
+          "unknown-provider": {
+            "configured": false
+          }
+        },
+        "displayNames": {
+          "anthropic": "Anthropic (Claude Pro/Max)",
+          "github-copilot": "GitHub Copilot",
+          "openai-codex": "ChatGPT Plus/Pro (Codex Subscription)",
+          "xai": "xAI",
+          "ollama": "ollama",
+          "cmd": "cmd",
+          "lit": "lit",
+          "tmpl": "tmpl",
+          "tmpl-ok": "tmpl-ok",
+          "groq": "Groq",
+          "openai": "OpenAI",
+          "amazon-bedrock": "Amazon Bedrock",
+          "google-vertex": "Google Vertex AI",
+          "mistral": "Mistral",
+          "antigravity": "Antigravity",
+          "commandcode": "commandcode",
+          "unknown-provider": "unknown-provider"
+        },
+        "requestConfigs": {
+          "groq": {
+            "apiKey": "$MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "commandcode": {
+            "apiKey": "$MODUS_COMMANDCODE_API_KEY"
+          }
+        },
+        "modelHeaders": {}
+      }
+    },
+    {
+      "catalog": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-01-01T00:00:00Z",
+        "piVersion": "0.80.6",
+        "providers": {
+          "github-copilot": [
+            {
+              "id": "claude-fable-5",
+              "name": "Fable (catalog)",
+              "api": "openai-completions",
+              "provider": "github-copilot",
+              "baseUrl": "https://api.individual.githubcopilot.com",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            },
+            {
+              "id": "catalog-copilot-only",
+              "name": "catalog-copilot-only",
+              "api": "anthropic-messages",
+              "provider": "github-copilot",
+              "baseUrl": "https://api.individual.githubcopilot.com",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            }
+          ],
+          "groq": [
+            {
+              "id": "llama-3.1-8b-instant",
+              "name": "llama-3.1-8b-instant",
+              "api": "openai-completions",
+              "provider": "groq",
+              "baseUrl": "https://api.groq.com/openai/v1",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            }
+          ]
+        }
+      },
+      "localRows": {},
+      "env": {
+        "OLLAMA_KEY": "k",
+        "A_VAR": "a",
+        "GROQ_API_KEY": "",
+        "AWS_ACCESS_KEY_ID": "id",
+        "AWS_SECRET_ACCESS_KEY": "s",
+        "MODUS_MODEL_CATALOG_API_KEY": "cat",
+        "GOOGLE_CLOUD_PROJECT": "p",
+        "GOOGLE_CLOUD_LOCATION": "l",
+        "MISTRAL_API_KEY": "m"
+      },
+      "auth": {},
+      "antigravityHasProjectId": false,
+      "inspect": ["github-copilot", "ollama", "groq", "cmd"],
+      "statusProviders": [
+        "anthropic",
+        "github-copilot",
+        "openai-codex",
+        "xai",
+        "ollama",
+        "cmd",
+        "lit",
+        "tmpl",
+        "tmpl-ok",
+        "groq",
+        "openai",
+        "amazon-bedrock",
+        "google-vertex",
+        "mistral",
+        "antigravity",
+        "commandcode",
+        "unknown-provider"
+      ],
+      "vertexAdcCredentials": false,
+      "name": "validateConfig errors",
+      "modelsJsonText": "{\"providers\": {\"custom\": {\"models\": [{\"id\": \"m\"}]}}}",
+      "expected": {
+        "loadError": "Failed to load models.json: Provider custom: \"baseUrl\" is required when defining custom models.\n\nFile: <models.json>",
+        "providerOrder": [
+          "amazon-bedrock",
+          "ant-ling",
+          "anthropic",
+          "azure-openai-responses",
+          "cerebras",
+          "cloudflare-ai-gateway",
+          "cloudflare-workers-ai",
+          "deepseek",
+          "fireworks",
+          "google",
+          "google-vertex",
+          "huggingface",
+          "kimi-coding",
+          "minimax",
+          "minimax-cn",
+          "mistral",
+          "moonshotai",
+          "moonshotai-cn",
+          "nvidia",
+          "openai",
+          "openai-codex",
+          "opencode",
+          "opencode-go",
+          "openrouter",
+          "together",
+          "vercel-ai-gateway",
+          "xai",
+          "xiaomi",
+          "xiaomi-token-plan-ams",
+          "xiaomi-token-plan-cn",
+          "xiaomi-token-plan-sgp",
+          "zai",
+          "zai-coding-cn",
+          "github-copilot",
+          "groq",
+          "commandcode",
+          "antigravity"
+        ],
+        "models": [
+          {
+            "id": "claude-fable-5",
+            "name": "Fable (catalog)",
+            "api": "openai-completions",
+            "provider": "github-copilot",
+            "baseUrl": "https://api.individual.githubcopilot.com",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          },
+          {
+            "id": "catalog-copilot-only",
+            "name": "catalog-copilot-only",
+            "api": "anthropic-messages",
+            "provider": "github-copilot",
+            "baseUrl": "https://api.individual.githubcopilot.com",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          },
+          {
+            "id": "llama-3.1-8b-instant",
+            "name": "llama-3.1-8b-instant",
+            "api": "openai-completions",
+            "provider": "groq",
+            "baseUrl": "https://api.groq.com/openai/v1",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          }
+        ],
+        "availableProviders": ["amazon-bedrock", "mistral", "groq"],
+        "authStatus": {
+          "anthropic": {
+            "configured": false
+          },
+          "github-copilot": {
+            "configured": false
+          },
+          "openai-codex": {
+            "configured": false
+          },
+          "xai": {
+            "configured": false
+          },
+          "ollama": {
+            "configured": false
+          },
+          "cmd": {
+            "configured": false
+          },
+          "lit": {
+            "configured": false
+          },
+          "tmpl": {
+            "configured": false
+          },
+          "tmpl-ok": {
+            "configured": false
+          },
+          "groq": {
+            "configured": true,
+            "source": "environment",
+            "label": "MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "openai": {
+            "configured": false
+          },
+          "amazon-bedrock": {
+            "configured": false
+          },
+          "google-vertex": {
+            "configured": false
+          },
+          "mistral": {
+            "configured": false,
+            "source": "environment",
+            "label": "MISTRAL_API_KEY"
+          },
+          "antigravity": {
+            "configured": false
+          },
+          "commandcode": {
+            "configured": false
+          },
+          "unknown-provider": {
+            "configured": false
+          }
+        },
+        "displayNames": {
+          "anthropic": "Anthropic (Claude Pro/Max)",
+          "github-copilot": "GitHub Copilot",
+          "openai-codex": "ChatGPT Plus/Pro (Codex Subscription)",
+          "xai": "xAI",
+          "ollama": "ollama",
+          "cmd": "cmd",
+          "lit": "lit",
+          "tmpl": "tmpl",
+          "tmpl-ok": "tmpl-ok",
+          "groq": "Groq",
+          "openai": "OpenAI",
+          "amazon-bedrock": "Amazon Bedrock",
+          "google-vertex": "Google Vertex AI",
+          "mistral": "Mistral",
+          "antigravity": "Antigravity",
+          "commandcode": "commandcode",
+          "unknown-provider": "unknown-provider"
+        },
+        "requestConfigs": {
+          "groq": {
+            "apiKey": "$MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "commandcode": {
+            "apiKey": "$MODUS_COMMANDCODE_API_KEY"
+          }
+        },
+        "modelHeaders": {}
+      }
+    },
+    {
+      "catalog": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-01-01T00:00:00Z",
+        "piVersion": "0.80.6",
+        "providers": {
+          "github-copilot": [
+            {
+              "id": "claude-fable-5",
+              "name": "Fable (catalog)",
+              "api": "openai-completions",
+              "provider": "github-copilot",
+              "baseUrl": "https://api.individual.githubcopilot.com",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            },
+            {
+              "id": "catalog-copilot-only",
+              "name": "catalog-copilot-only",
+              "api": "anthropic-messages",
+              "provider": "github-copilot",
+              "baseUrl": "https://api.individual.githubcopilot.com",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            }
+          ],
+          "groq": [
+            {
+              "id": "llama-3.1-8b-instant",
+              "name": "llama-3.1-8b-instant",
+              "api": "openai-completions",
+              "provider": "groq",
+              "baseUrl": "https://api.groq.com/openai/v1",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            }
+          ]
+        }
+      },
+      "localRows": {},
+      "env": {
+        "OLLAMA_KEY": "k",
+        "A_VAR": "a",
+        "GROQ_API_KEY": "",
+        "AWS_ACCESS_KEY_ID": "id",
+        "AWS_SECRET_ACCESS_KEY": "s",
+        "MODUS_MODEL_CATALOG_API_KEY": "cat",
+        "GOOGLE_CLOUD_PROJECT": "p",
+        "GOOGLE_CLOUD_LOCATION": "l",
+        "MISTRAL_API_KEY": "m"
+      },
+      "auth": {},
+      "antigravityHasProjectId": false,
+      "inspect": ["github-copilot", "ollama", "groq", "cmd"],
+      "statusProviders": [
+        "anthropic",
+        "github-copilot",
+        "openai-codex",
+        "xai",
+        "ollama",
+        "cmd",
+        "lit",
+        "tmpl",
+        "tmpl-ok",
+        "groq",
+        "openai",
+        "amazon-bedrock",
+        "google-vertex",
+        "mistral",
+        "antigravity",
+        "commandcode",
+        "unknown-provider"
+      ],
+      "vertexAdcCredentials": false,
+      "name": "override-only provider without settings",
+      "modelsJsonText": "{\"providers\": {\"openai\": {\"name\": \"OpenAI\"}}}",
+      "expected": {
+        "loadError": "Failed to load models.json: Provider openai: must specify \"baseUrl\", \"headers\", \"compat\", \"modelOverrides\", or \"models\".\n\nFile: <models.json>",
+        "providerOrder": [
+          "amazon-bedrock",
+          "ant-ling",
+          "anthropic",
+          "azure-openai-responses",
+          "cerebras",
+          "cloudflare-ai-gateway",
+          "cloudflare-workers-ai",
+          "deepseek",
+          "fireworks",
+          "google",
+          "google-vertex",
+          "huggingface",
+          "kimi-coding",
+          "minimax",
+          "minimax-cn",
+          "mistral",
+          "moonshotai",
+          "moonshotai-cn",
+          "nvidia",
+          "openai",
+          "openai-codex",
+          "opencode",
+          "opencode-go",
+          "openrouter",
+          "together",
+          "vercel-ai-gateway",
+          "xai",
+          "xiaomi",
+          "xiaomi-token-plan-ams",
+          "xiaomi-token-plan-cn",
+          "xiaomi-token-plan-sgp",
+          "zai",
+          "zai-coding-cn",
+          "github-copilot",
+          "groq",
+          "commandcode",
+          "antigravity"
+        ],
+        "models": [
+          {
+            "id": "claude-fable-5",
+            "name": "Fable (catalog)",
+            "api": "openai-completions",
+            "provider": "github-copilot",
+            "baseUrl": "https://api.individual.githubcopilot.com",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          },
+          {
+            "id": "catalog-copilot-only",
+            "name": "catalog-copilot-only",
+            "api": "anthropic-messages",
+            "provider": "github-copilot",
+            "baseUrl": "https://api.individual.githubcopilot.com",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          },
+          {
+            "id": "llama-3.1-8b-instant",
+            "name": "llama-3.1-8b-instant",
+            "api": "openai-completions",
+            "provider": "groq",
+            "baseUrl": "https://api.groq.com/openai/v1",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          }
+        ],
+        "availableProviders": ["amazon-bedrock", "mistral", "groq"],
+        "authStatus": {
+          "anthropic": {
+            "configured": false
+          },
+          "github-copilot": {
+            "configured": false
+          },
+          "openai-codex": {
+            "configured": false
+          },
+          "xai": {
+            "configured": false
+          },
+          "ollama": {
+            "configured": false
+          },
+          "cmd": {
+            "configured": false
+          },
+          "lit": {
+            "configured": false
+          },
+          "tmpl": {
+            "configured": false
+          },
+          "tmpl-ok": {
+            "configured": false
+          },
+          "groq": {
+            "configured": true,
+            "source": "environment",
+            "label": "MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "openai": {
+            "configured": false
+          },
+          "amazon-bedrock": {
+            "configured": false
+          },
+          "google-vertex": {
+            "configured": false
+          },
+          "mistral": {
+            "configured": false,
+            "source": "environment",
+            "label": "MISTRAL_API_KEY"
+          },
+          "antigravity": {
+            "configured": false
+          },
+          "commandcode": {
+            "configured": false
+          },
+          "unknown-provider": {
+            "configured": false
+          }
+        },
+        "displayNames": {
+          "anthropic": "Anthropic (Claude Pro/Max)",
+          "github-copilot": "GitHub Copilot",
+          "openai-codex": "ChatGPT Plus/Pro (Codex Subscription)",
+          "xai": "xAI",
+          "ollama": "ollama",
+          "cmd": "cmd",
+          "lit": "lit",
+          "tmpl": "tmpl",
+          "tmpl-ok": "tmpl-ok",
+          "groq": "Groq",
+          "openai": "OpenAI",
+          "amazon-bedrock": "Amazon Bedrock",
+          "google-vertex": "Google Vertex AI",
+          "mistral": "Mistral",
+          "antigravity": "Antigravity",
+          "commandcode": "commandcode",
+          "unknown-provider": "unknown-provider"
+        },
+        "requestConfigs": {
+          "groq": {
+            "apiKey": "$MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "commandcode": {
+            "apiKey": "$MODUS_COMMANDCODE_API_KEY"
+          }
+        },
+        "modelHeaders": {}
+      }
+    },
+    {
+      "catalog": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-01-01T00:00:00Z",
+        "piVersion": "0.80.6",
+        "providers": {
+          "github-copilot": [
+            {
+              "id": "claude-fable-5",
+              "name": "Fable (catalog)",
+              "api": "openai-completions",
+              "provider": "github-copilot",
+              "baseUrl": "https://api.individual.githubcopilot.com",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            },
+            {
+              "id": "catalog-copilot-only",
+              "name": "catalog-copilot-only",
+              "api": "anthropic-messages",
+              "provider": "github-copilot",
+              "baseUrl": "https://api.individual.githubcopilot.com",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            }
+          ],
+          "groq": [
+            {
+              "id": "llama-3.1-8b-instant",
+              "name": "llama-3.1-8b-instant",
+              "api": "openai-completions",
+              "provider": "groq",
+              "baseUrl": "https://api.groq.com/openai/v1",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            }
+          ]
+        }
+      },
+      "localRows": {},
+      "env": {
+        "OLLAMA_KEY": "k",
+        "A_VAR": "a",
+        "GROQ_API_KEY": "",
+        "AWS_ACCESS_KEY_ID": "id",
+        "AWS_SECRET_ACCESS_KEY": "s",
+        "MODUS_MODEL_CATALOG_API_KEY": "cat",
+        "GOOGLE_CLOUD_PROJECT": "p",
+        "GOOGLE_CLOUD_LOCATION": "l",
+        "MISTRAL_API_KEY": "m"
+      },
+      "auth": {},
+      "antigravityHasProjectId": false,
+      "inspect": ["github-copilot", "ollama", "groq", "cmd"],
+      "statusProviders": [
+        "anthropic",
+        "github-copilot",
+        "openai-codex",
+        "xai",
+        "ollama",
+        "cmd",
+        "lit",
+        "tmpl",
+        "tmpl-ok",
+        "groq",
+        "openai",
+        "amazon-bedrock",
+        "google-vertex",
+        "mistral",
+        "antigravity",
+        "commandcode",
+        "unknown-provider"
+      ],
+      "vertexAdcCredentials": false,
+      "name": "invalid contextWindow",
+      "modelsJsonText": "{\"providers\": {\"groq\": {\"models\": [{\"id\": \"m\", \"contextWindow\": 0}]}}}",
+      "expected": {
+        "loadError": "Failed to load models.json: Provider groq, model m: invalid contextWindow\n\nFile: <models.json>",
+        "providerOrder": [
+          "amazon-bedrock",
+          "ant-ling",
+          "anthropic",
+          "azure-openai-responses",
+          "cerebras",
+          "cloudflare-ai-gateway",
+          "cloudflare-workers-ai",
+          "deepseek",
+          "fireworks",
+          "google",
+          "google-vertex",
+          "huggingface",
+          "kimi-coding",
+          "minimax",
+          "minimax-cn",
+          "mistral",
+          "moonshotai",
+          "moonshotai-cn",
+          "nvidia",
+          "openai",
+          "openai-codex",
+          "opencode",
+          "opencode-go",
+          "openrouter",
+          "together",
+          "vercel-ai-gateway",
+          "xai",
+          "xiaomi",
+          "xiaomi-token-plan-ams",
+          "xiaomi-token-plan-cn",
+          "xiaomi-token-plan-sgp",
+          "zai",
+          "zai-coding-cn",
+          "github-copilot",
+          "groq",
+          "commandcode",
+          "antigravity"
+        ],
+        "models": [
+          {
+            "id": "claude-fable-5",
+            "name": "Fable (catalog)",
+            "api": "openai-completions",
+            "provider": "github-copilot",
+            "baseUrl": "https://api.individual.githubcopilot.com",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          },
+          {
+            "id": "catalog-copilot-only",
+            "name": "catalog-copilot-only",
+            "api": "anthropic-messages",
+            "provider": "github-copilot",
+            "baseUrl": "https://api.individual.githubcopilot.com",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          },
+          {
+            "id": "llama-3.1-8b-instant",
+            "name": "llama-3.1-8b-instant",
+            "api": "openai-completions",
+            "provider": "groq",
+            "baseUrl": "https://api.groq.com/openai/v1",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          }
+        ],
+        "availableProviders": ["amazon-bedrock", "mistral", "groq"],
+        "authStatus": {
+          "anthropic": {
+            "configured": false
+          },
+          "github-copilot": {
+            "configured": false
+          },
+          "openai-codex": {
+            "configured": false
+          },
+          "xai": {
+            "configured": false
+          },
+          "ollama": {
+            "configured": false
+          },
+          "cmd": {
+            "configured": false
+          },
+          "lit": {
+            "configured": false
+          },
+          "tmpl": {
+            "configured": false
+          },
+          "tmpl-ok": {
+            "configured": false
+          },
+          "groq": {
+            "configured": true,
+            "source": "environment",
+            "label": "MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "openai": {
+            "configured": false
+          },
+          "amazon-bedrock": {
+            "configured": false
+          },
+          "google-vertex": {
+            "configured": false
+          },
+          "mistral": {
+            "configured": false,
+            "source": "environment",
+            "label": "MISTRAL_API_KEY"
+          },
+          "antigravity": {
+            "configured": false
+          },
+          "commandcode": {
+            "configured": false
+          },
+          "unknown-provider": {
+            "configured": false
+          }
+        },
+        "displayNames": {
+          "anthropic": "Anthropic (Claude Pro/Max)",
+          "github-copilot": "GitHub Copilot",
+          "openai-codex": "ChatGPT Plus/Pro (Codex Subscription)",
+          "xai": "xAI",
+          "ollama": "ollama",
+          "cmd": "cmd",
+          "lit": "lit",
+          "tmpl": "tmpl",
+          "tmpl-ok": "tmpl-ok",
+          "groq": "Groq",
+          "openai": "OpenAI",
+          "amazon-bedrock": "Amazon Bedrock",
+          "google-vertex": "Google Vertex AI",
+          "mistral": "Mistral",
+          "antigravity": "Antigravity",
+          "commandcode": "commandcode",
+          "unknown-provider": "unknown-provider"
+        },
+        "requestConfigs": {
+          "groq": {
+            "apiKey": "$MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "commandcode": {
+            "apiKey": "$MODUS_COMMANDCODE_API_KEY"
+          }
+        },
+        "modelHeaders": {}
+      }
+    },
+    {
+      "catalog": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-01-01T00:00:00Z",
+        "piVersion": "0.80.6",
+        "providers": {
+          "github-copilot": [
+            {
+              "id": "claude-fable-5",
+              "name": "Fable (catalog)",
+              "api": "openai-completions",
+              "provider": "github-copilot",
+              "baseUrl": "https://api.individual.githubcopilot.com",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            },
+            {
+              "id": "catalog-copilot-only",
+              "name": "catalog-copilot-only",
+              "api": "anthropic-messages",
+              "provider": "github-copilot",
+              "baseUrl": "https://api.individual.githubcopilot.com",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            }
+          ],
+          "groq": [
+            {
+              "id": "llama-3.1-8b-instant",
+              "name": "llama-3.1-8b-instant",
+              "api": "openai-completions",
+              "provider": "groq",
+              "baseUrl": "https://api.groq.com/openai/v1",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 8192,
+              "maxTokens": 4096
+            }
+          ]
+        }
+      },
+      "localRows": {},
+      "env": {
+        "OLLAMA_KEY": "k",
+        "A_VAR": "a",
+        "GROQ_API_KEY": "",
+        "AWS_ACCESS_KEY_ID": "id",
+        "AWS_SECRET_ACCESS_KEY": "s",
+        "MODUS_MODEL_CATALOG_API_KEY": "cat",
+        "GOOGLE_CLOUD_PROJECT": "p",
+        "GOOGLE_CLOUD_LOCATION": "l",
+        "MISTRAL_API_KEY": "m"
+      },
+      "auth": {},
+      "antigravityHasProjectId": false,
+      "inspect": ["github-copilot", "ollama", "groq", "cmd"],
+      "statusProviders": [
+        "anthropic",
+        "github-copilot",
+        "openai-codex",
+        "xai",
+        "ollama",
+        "cmd",
+        "lit",
+        "tmpl",
+        "tmpl-ok",
+        "groq",
+        "openai",
+        "amazon-bedrock",
+        "google-vertex",
+        "mistral",
+        "antigravity",
+        "commandcode",
+        "unknown-provider"
+      ],
+      "vertexAdcCredentials": false,
+      "name": "JSON syntax error",
+      "modelsJsonText": "{\"providers\": }",
+      "syntaxError": true,
+      "expected": {
+        "loadError": "<syntax error>",
+        "providerOrder": [
+          "amazon-bedrock",
+          "ant-ling",
+          "anthropic",
+          "azure-openai-responses",
+          "cerebras",
+          "cloudflare-ai-gateway",
+          "cloudflare-workers-ai",
+          "deepseek",
+          "fireworks",
+          "google",
+          "google-vertex",
+          "huggingface",
+          "kimi-coding",
+          "minimax",
+          "minimax-cn",
+          "mistral",
+          "moonshotai",
+          "moonshotai-cn",
+          "nvidia",
+          "openai",
+          "openai-codex",
+          "opencode",
+          "opencode-go",
+          "openrouter",
+          "together",
+          "vercel-ai-gateway",
+          "xai",
+          "xiaomi",
+          "xiaomi-token-plan-ams",
+          "xiaomi-token-plan-cn",
+          "xiaomi-token-plan-sgp",
+          "zai",
+          "zai-coding-cn",
+          "github-copilot",
+          "groq",
+          "commandcode",
+          "antigravity"
+        ],
+        "models": [
+          {
+            "id": "claude-fable-5",
+            "name": "Fable (catalog)",
+            "api": "openai-completions",
+            "provider": "github-copilot",
+            "baseUrl": "https://api.individual.githubcopilot.com",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          },
+          {
+            "id": "catalog-copilot-only",
+            "name": "catalog-copilot-only",
+            "api": "anthropic-messages",
+            "provider": "github-copilot",
+            "baseUrl": "https://api.individual.githubcopilot.com",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          },
+          {
+            "id": "llama-3.1-8b-instant",
+            "name": "llama-3.1-8b-instant",
+            "api": "openai-completions",
+            "provider": "groq",
+            "baseUrl": "https://api.groq.com/openai/v1",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 8192,
+            "maxTokens": 4096
+          }
+        ],
+        "availableProviders": ["amazon-bedrock", "mistral", "groq"],
+        "authStatus": {
+          "anthropic": {
+            "configured": false
+          },
+          "github-copilot": {
+            "configured": false
+          },
+          "openai-codex": {
+            "configured": false
+          },
+          "xai": {
+            "configured": false
+          },
+          "ollama": {
+            "configured": false
+          },
+          "cmd": {
+            "configured": false
+          },
+          "lit": {
+            "configured": false
+          },
+          "tmpl": {
+            "configured": false
+          },
+          "tmpl-ok": {
+            "configured": false
+          },
+          "groq": {
+            "configured": true,
+            "source": "environment",
+            "label": "MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "openai": {
+            "configured": false
+          },
+          "amazon-bedrock": {
+            "configured": false
+          },
+          "google-vertex": {
+            "configured": false
+          },
+          "mistral": {
+            "configured": false,
+            "source": "environment",
+            "label": "MISTRAL_API_KEY"
+          },
+          "antigravity": {
+            "configured": false
+          },
+          "commandcode": {
+            "configured": false
+          },
+          "unknown-provider": {
+            "configured": false
+          }
+        },
+        "displayNames": {
+          "anthropic": "Anthropic (Claude Pro/Max)",
+          "github-copilot": "GitHub Copilot",
+          "openai-codex": "ChatGPT Plus/Pro (Codex Subscription)",
+          "xai": "xAI",
+          "ollama": "ollama",
+          "cmd": "cmd",
+          "lit": "lit",
+          "tmpl": "tmpl",
+          "tmpl-ok": "tmpl-ok",
+          "groq": "Groq",
+          "openai": "OpenAI",
+          "amazon-bedrock": "Amazon Bedrock",
+          "google-vertex": "Google Vertex AI",
+          "mistral": "Mistral",
+          "antigravity": "Antigravity",
+          "commandcode": "commandcode",
+          "unknown-provider": "unknown-provider"
+        },
+        "requestConfigs": {
+          "groq": {
+            "apiKey": "$MODUS_MODEL_CATALOG_API_KEY"
+          },
+          "commandcode": {
+            "apiKey": "$MODUS_COMMANDCODE_API_KEY"
+          }
+        },
+        "modelHeaders": {}
+      }
+    }
+  ]
+}

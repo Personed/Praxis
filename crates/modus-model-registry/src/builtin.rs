@@ -77,3 +77,21 @@ pub fn builtin_provider_display_name(provider: &str) -> Option<&'static str> {
         .get(provider)
         .and_then(Value::as_str)
 }
+
+/// Built-in pi-ai OAuth providers (`getOAuthProviders()` before any registration), in order:
+/// `(id, name, has modifyModels)`.
+pub fn builtin_oauth_providers() -> Vec<(&'static str, &'static str, bool)> {
+    data()
+        .get("oauthProviders")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter_map(|provider| {
+            Some((
+                provider.get("id")?.as_str()?,
+                provider.get("name")?.as_str()?,
+                provider.get("modifyModels")?.as_bool()?,
+            ))
+        })
+        .collect()
+}
