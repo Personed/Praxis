@@ -1,6 +1,28 @@
 import { describe, expect, it } from "vitest";
 import type { AgentSessionInfo } from "../../../../shared/contracts";
-import { formatConflictResolutionPrompt } from "./SubagentsPanel";
+import {
+  formatConflictResolutionPrompt,
+  shouldShowSubagentWorktreeReviewCard,
+} from "./SubagentsPanel";
+
+describe("shouldShowSubagentWorktreeReviewCard", () => {
+  const worktree = {
+    path: "F:\\repo\\.modus\\worktrees\\child",
+    branch: "modus/subagent/child",
+    baseSha: "abc123",
+    integrationStatus: "ready",
+  } as AgentSessionInfo["subagentWorktree"];
+
+  it("hides the review actions after cleanup", () => {
+    expect(shouldShowSubagentWorktreeReviewCard(worktree)).toBe(true);
+    expect(
+      shouldShowSubagentWorktreeReviewCard(
+        worktree ? { ...worktree, integrationStatus: "cleaned" } : undefined,
+      ),
+    ).toBe(false);
+    expect(shouldShowSubagentWorktreeReviewCard(undefined)).toBe(false);
+  });
+});
 
 describe("formatConflictResolutionPrompt", () => {
   it("includes the authoritative worktree conflict context", () => {

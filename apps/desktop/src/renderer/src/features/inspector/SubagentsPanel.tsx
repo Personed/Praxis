@@ -125,7 +125,7 @@ export function SubagentsPanel({
       (session) =>
         session.subagentWorktree?.path &&
         session.subagentWorktree.baseSha &&
-        session.subagentWorktree.integrationStatus !== "cleaned",
+        shouldShowSubagentWorktreeReviewCard(session.subagentWorktree),
     );
     let disposed = false;
 
@@ -296,7 +296,7 @@ export function SubagentsPanel({
                   onResolveMyself={() => setConflictChoiceSessionId(undefined)}
                   worktree={selected.subagentWorktree}
                 />
-              ) : selected.subagentWorktree ? (
+              ) : shouldShowSubagentWorktreeReviewCard(selected.subagentWorktree) ? (
                 <SubagentWorktreeReviewCard
                   applyBlockedReason={applyBlockedReason}
                   busy={worktreeBusy}
@@ -729,6 +729,12 @@ function relativeTime(value: string): string {
 
 function normalizePath(path: string | undefined): string {
   return (path ?? "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+}
+
+export function shouldShowSubagentWorktreeReviewCard(
+  worktree: AgentSessionInfo["subagentWorktree"] | undefined,
+): worktree is NonNullable<AgentSessionInfo["subagentWorktree"]> {
+  return Boolean(worktree && worktree.integrationStatus !== "cleaned");
 }
 
 export function formatConflictResolutionPrompt(
