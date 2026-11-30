@@ -12,6 +12,8 @@
 //!   including synthesized message ids (`pi-event-normalizer.ts`).
 //! - [`turn_model`]: which model a user turn runs on and the `agent:prompt`
 //!   payload -> runtime input mapping (`user-turn-model.ts`).
+//! - [`tool_filter`]: grow-only turn tool exposure, local-filter selection and
+//!   exposed-but-disallowed refusal text (`pi-sdk-runtime.ts` helpers).
 //!
 //! Values use the JSON wire form of the TypeScript objects: a property the
 //! TypeScript code leaves `undefined` is absent, and non-finite numbers are
@@ -19,4 +21,5 @@
 
 pub mod event_normalizer;
 pub mod js;
+pub mod tool_filter;
 pub mod turn_model;

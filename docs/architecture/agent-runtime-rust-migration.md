@@ -38,6 +38,8 @@ TypeScript implementation through shared fixtures):
   retry deadlines.
 - `turn_model`: `resolveTurnModel`, `resolveExplicitTurnModel`,
   `resolveAgentTurnModel` and `userTurnPromptInput` (`user-turn-model.ts`).
+- `tool_filter`: grow-only turn tool exposure, RERANK-03 filtered exposure
+  and exposed-but-disallowed refusal text (`turn-tool-exposure.ts`).
 - `js`: JavaScript value semantics these need (`String()`, `Number#toString`,
   `JSON.stringify(v, null, 2)` incl. array-index key order, ECMAScript
   whitespace, truthiness).
@@ -46,8 +48,8 @@ TypeScript implementation through shared fixtures):
 
 1. **Pure runtime state machines (this crate).** Next candidates: the prompt
    queue ledger expressed over opaque message handles, the turn-lane /
-   cancellation state machine, run-orphan reconciliation decisions, and tool
-   filter decisions (`activeToolNamesForSession`, `filteredTurnToolNames`).
+   cancellation state machine, run-orphan reconciliation decisions, and
+   active-tool resolution (`activeToolNamesForSession`).
 2. **pi agent worker protocol.** Run pi `AgentSession`s in a dedicated Node
    worker behind `plugin-execution-protocol` messages: commands (`prompt`,
    `steer`, `followUp`, `abort`, `compact`, `setModel`, `clearQueue`,

@@ -5,6 +5,9 @@
 use std::cell::Cell;
 
 use modus_agent_runtime::event_normalizer::PiEventNormalizer;
+use modus_agent_runtime::tool_filter::{
+    TurnToolDecision, disallowed_tool_reason, filtered_turn_tool_names, grow_only_tool_names,
+};
 use modus_agent_runtime::turn_model::{
     TurnModelChoice, TurnModelDeps, TurnModelError, resolve_agent_turn_model,
     resolve_explicit_turn_model, resolve_turn_model, user_turn_prompt_input,
@@ -156,5 +159,45 @@ fn turn_model_resolution_matches_typescript() {
             serde_json::to_string(&row["expected"]).unwrap(),
             "{row}"
         );
+    }
+}
+
+fn string_vec(row: &Value, key: &str) -> Vec<String> {
+    row[key]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|value| value.as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn tool_filter_decisions_match_typescript() {
+    let fixture = fixture("tool-filter.json");
+    for row in fixture["growOnlyToolNames"].as_array().unwrap() {
+        let previous = row.get("previous").map(|_| string_vec(row, "previous"));
+        let actual = grow_only_tool_names(previous.as_deref(), &string_vec(row, "allowed"));
+        assert_eq!(actual, string_vec(row, "expected"), "{row}");
+    }
+    for row in fixture["filteredTurnToolNames"].as_array().unwrap() {
+        let decision = match row["mode"].as_str().unwrap() {
+            "off" => TurnToolDecision::Off,
+            "fallback" => TurnToolDecision::Fallback,
+            "on" => TurnToolDecision::On {
+                selected: string_vec(row, "selected"),
+            },
+            mode => panic!("unknown mode {mode}: {row}"),
+        };
+        let actual = filtered_turn_tool_names(&string_vec(row, "allowed"), &decision);
+        assert_eq!(actual, string_vec(row, "expected"), "{row}");
+    }
+    for row in fixture["disallowedToolReason"].as_array().unwrap() {
+        let actual = disallowed_tool_reason(
+            row["toolName"].as_str().unwrap(),
+            row["profile"].as_str().unwrap(),
+            &string_vec(row, "allowed"),
+            &string_vec(row, "allowedOutsidePlan"),
+        );
+        assert_eq!(actual, row["expected"].as_str().unwrap(), "{row}");
     }
 }
