@@ -1,0 +1,1892 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "running worktree visibility",
+      "operation": "show",
+      "input": {
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "running"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "ready worktree visibility",
+      "operation": "show",
+      "input": {
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "ready"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "no_changes worktree visibility",
+      "operation": "show",
+      "input": {
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "no_changes"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "applied worktree visibility",
+      "operation": "show",
+      "input": {
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "applied"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "conflict worktree visibility",
+      "operation": "show",
+      "input": {
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "conflict"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "cleaned worktree visibility",
+      "operation": "show",
+      "input": {
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "cleaned"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "missing worktree is hidden",
+      "operation": "show",
+      "input": {
+        "worktree": null
+      },
+      "expected": false
+    },
+    {
+      "name": "no git status allows apply",
+      "operation": "applyBlockedReason",
+      "input": {
+        "status": null
+      },
+      "expected": null
+    },
+    {
+      "name": "clean workspace allows apply",
+      "operation": "applyBlockedReason",
+      "input": {
+        "status": {
+          "mergeInProgress": false,
+          "stagedCount": 0,
+          "unstagedCount": 0
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "pending merge blocks apply",
+      "operation": "applyBlockedReason",
+      "input": {
+        "status": {
+          "mergeInProgress": true,
+          "stagedCount": 0,
+          "unstagedCount": 0
+        }
+      },
+      "expected": "Commit or abort the pending worktree apply before applying another worktree."
+    },
+    {
+      "name": "pending merge wins over dirty counts",
+      "operation": "applyBlockedReason",
+      "input": {
+        "status": {
+          "mergeInProgress": true,
+          "stagedCount": 2,
+          "unstagedCount": 1
+        }
+      },
+      "expected": "Commit or abort the pending worktree apply before applying another worktree."
+    },
+    {
+      "name": "staged changes block apply",
+      "operation": "applyBlockedReason",
+      "input": {
+        "status": {
+          "mergeInProgress": false,
+          "stagedCount": 1,
+          "unstagedCount": 0
+        }
+      },
+      "expected": "Apply requires a clean main workspace."
+    },
+    {
+      "name": "unstaged changes block apply",
+      "operation": "applyBlockedReason",
+      "input": {
+        "status": {
+          "mergeInProgress": false,
+          "stagedCount": 0,
+          "unstagedCount": 3
+        }
+      },
+      "expected": "Apply requires a clean main workspace."
+    },
+    {
+      "name": "running card idle",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": null,
+        "busy": null,
+        "mergeInProgress": false,
+        "stats": null,
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "running"
+        }
+      },
+      "expected": {
+        "title": "Apply this subagent worktree?",
+        "detail": "Review the diff, then apply it to the main workspace.",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "open",
+            "index": 2,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": false,
+            "recommended": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "running card with merge in progress",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": null,
+        "busy": null,
+        "mergeInProgress": true,
+        "stats": null,
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "running"
+        }
+      },
+      "expected": {
+        "title": "Apply this subagent worktree?",
+        "detail": "Review the diff, then apply it to the main workspace.",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "open",
+            "index": 2,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": false,
+            "recommended": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "ready card idle",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": null,
+        "busy": null,
+        "mergeInProgress": false,
+        "stats": null,
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "ready"
+        }
+      },
+      "expected": {
+        "title": "Apply this subagent worktree?",
+        "detail": "Review the diff, then apply it to the main workspace.",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "apply",
+            "index": 2,
+            "label": "Apply worktree",
+            "description": "Merge this worktree into the main workspace for review.",
+            "disabled": false,
+            "recommended": true
+          },
+          {
+            "id": "open",
+            "index": 3,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": false,
+            "recommended": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "ready card with merge in progress",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": null,
+        "busy": null,
+        "mergeInProgress": true,
+        "stats": null,
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "ready"
+        }
+      },
+      "expected": {
+        "title": "Apply this subagent worktree?",
+        "detail": "Review the diff, then apply it to the main workspace.",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "apply",
+            "index": 2,
+            "label": "Apply worktree",
+            "description": "Merge this worktree into the main workspace for review.",
+            "disabled": false,
+            "recommended": true
+          },
+          {
+            "id": "open",
+            "index": 3,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": false,
+            "recommended": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "no_changes card idle",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": null,
+        "busy": null,
+        "mergeInProgress": false,
+        "stats": null,
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "no_changes"
+        }
+      },
+      "expected": {
+        "title": "No changes to apply",
+        "detail": "This worktree does not have changes against its base.",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "open",
+            "index": 2,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "cleanup",
+            "index": 3,
+            "label": "Cleanup",
+            "description": "Remove the completed worktree.",
+            "disabled": false,
+            "recommended": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "no_changes card with merge in progress",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": null,
+        "busy": null,
+        "mergeInProgress": true,
+        "stats": null,
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "no_changes"
+        }
+      },
+      "expected": {
+        "title": "No changes to apply",
+        "detail": "This worktree does not have changes against its base.",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "open",
+            "index": 2,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "cleanup",
+            "index": 3,
+            "label": "Cleanup",
+            "description": "Remove the completed worktree.",
+            "disabled": false,
+            "recommended": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "applied card idle",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": null,
+        "busy": null,
+        "mergeInProgress": false,
+        "stats": null,
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "applied"
+        }
+      },
+      "expected": {
+        "title": "Worktree applied",
+        "detail": "Review is complete; cleanup is available.",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "open",
+            "index": 2,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "cleanup",
+            "index": 3,
+            "label": "Cleanup",
+            "description": "Remove the completed worktree.",
+            "disabled": false,
+            "recommended": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "applied card with merge in progress",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": null,
+        "busy": null,
+        "mergeInProgress": true,
+        "stats": null,
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "applied"
+        }
+      },
+      "expected": {
+        "title": "Worktree applied",
+        "detail": "Commit or abort before applying another worktree.",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "open",
+            "index": 2,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "abort",
+            "index": 3,
+            "label": "Abort apply",
+            "description": "Run git merge --abort and return this worktree to ready.",
+            "disabled": false,
+            "recommended": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "conflict card idle",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": null,
+        "busy": null,
+        "mergeInProgress": false,
+        "stats": null,
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "conflict"
+        }
+      },
+      "expected": {
+        "title": "Resolve this paused apply?",
+        "detail": "Choose how to handle the merge conflicts in the main workspace.",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "open",
+            "index": 2,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "resolve_conflict",
+            "index": 3,
+            "label": "Resolve conflict",
+            "description": "Choose whether root, you, or git merge --abort handles this conflict.",
+            "disabled": false,
+            "recommended": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "conflict card with merge in progress",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": null,
+        "busy": null,
+        "mergeInProgress": true,
+        "stats": null,
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "conflict"
+        }
+      },
+      "expected": {
+        "title": "Resolve this paused apply?",
+        "detail": "Choose how to handle the merge conflicts in the main workspace.",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "open",
+            "index": 2,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "resolve_conflict",
+            "index": 3,
+            "label": "Resolve conflict",
+            "description": "Choose whether root, you, or git merge --abort handles this conflict.",
+            "disabled": false,
+            "recommended": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "cleaned card idle",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": null,
+        "busy": null,
+        "mergeInProgress": false,
+        "stats": null,
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "cleaned"
+        }
+      },
+      "expected": {
+        "title": "Apply this subagent worktree?",
+        "detail": "Review the diff, then apply it to the main workspace.",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "open",
+            "index": 2,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": false,
+            "recommended": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "cleaned card with merge in progress",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": null,
+        "busy": null,
+        "mergeInProgress": true,
+        "stats": null,
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "cleaned"
+        }
+      },
+      "expected": {
+        "title": "Apply this subagent worktree?",
+        "detail": "Review the diff, then apply it to the main workspace.",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "open",
+            "index": 2,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": false,
+            "recommended": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "ready card blocked by dirty workspace",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": "Apply requires a clean main workspace.",
+        "busy": null,
+        "mergeInProgress": false,
+        "stats": null,
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "ready"
+        }
+      },
+      "expected": {
+        "title": "Apply this subagent worktree?",
+        "detail": "Apply requires a clean main workspace.",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "apply",
+            "index": 2,
+            "label": "Apply worktree",
+            "description": "Apply requires a clean main workspace.",
+            "disabled": true,
+            "recommended": true
+          },
+          {
+            "id": "open",
+            "index": 3,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": false,
+            "recommended": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "ready card applying",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": null,
+        "busy": "apply",
+        "mergeInProgress": false,
+        "stats": null,
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "ready"
+        }
+      },
+      "expected": {
+        "title": "Apply this subagent worktree?",
+        "detail": "Review the diff, then apply it to the main workspace.",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "apply",
+            "index": 2,
+            "label": "Applying...",
+            "description": "Merge this worktree into the main workspace for review.",
+            "disabled": true,
+            "recommended": true
+          },
+          {
+            "id": "open",
+            "index": 3,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": true,
+            "recommended": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "ready card busy with another action",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": null,
+        "busy": "cleanup",
+        "mergeInProgress": false,
+        "stats": null,
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "ready"
+        }
+      },
+      "expected": {
+        "title": "Apply this subagent worktree?",
+        "detail": "Review the diff, then apply it to the main workspace.",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "apply",
+            "index": 2,
+            "label": "Apply worktree",
+            "description": "Merge this worktree into the main workspace for review.",
+            "disabled": true,
+            "recommended": true
+          },
+          {
+            "id": "open",
+            "index": 3,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": true,
+            "recommended": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "ready card empty busy is idle",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": null,
+        "busy": "",
+        "mergeInProgress": false,
+        "stats": null,
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "ready"
+        }
+      },
+      "expected": {
+        "title": "Apply this subagent worktree?",
+        "detail": "Review the diff, then apply it to the main workspace.",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "apply",
+            "index": 2,
+            "label": "Apply worktree",
+            "description": "Merge this worktree into the main workspace for review.",
+            "disabled": false,
+            "recommended": true
+          },
+          {
+            "id": "open",
+            "index": 3,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": false,
+            "recommended": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "ready card empty blocked reason keeps empty copy",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": "",
+        "busy": null,
+        "mergeInProgress": false,
+        "stats": null,
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "ready"
+        }
+      },
+      "expected": {
+        "title": "Apply this subagent worktree?",
+        "detail": "",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "apply",
+            "index": 2,
+            "label": "Apply worktree",
+            "description": "",
+            "disabled": false,
+            "recommended": true
+          },
+          {
+            "id": "open",
+            "index": 3,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": false,
+            "recommended": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "running card ignores blocked reason in actions",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": "Apply requires a clean main workspace.",
+        "busy": null,
+        "mergeInProgress": false,
+        "stats": null,
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "running"
+        }
+      },
+      "expected": {
+        "title": "Apply this subagent worktree?",
+        "detail": "Apply requires a clean main workspace.",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "open",
+            "index": 2,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": false,
+            "recommended": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "applied card aborting",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": null,
+        "busy": "abort",
+        "mergeInProgress": true,
+        "stats": null,
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "applied"
+        }
+      },
+      "expected": {
+        "title": "Worktree applied",
+        "detail": "Commit or abort before applying another worktree.",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "open",
+            "index": 2,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": true,
+            "recommended": false
+          },
+          {
+            "id": "abort",
+            "index": 3,
+            "label": "Aborting...",
+            "description": "Run git merge --abort and return this worktree to ready.",
+            "disabled": true,
+            "recommended": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "applied card cleaning",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": null,
+        "busy": "cleanup",
+        "mergeInProgress": false,
+        "stats": null,
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "applied"
+        }
+      },
+      "expected": {
+        "title": "Worktree applied",
+        "detail": "Review is complete; cleanup is available.",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "open",
+            "index": 2,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": true,
+            "recommended": false
+          },
+          {
+            "id": "cleanup",
+            "index": 3,
+            "label": "Cleaning...",
+            "description": "Remove the completed worktree.",
+            "disabled": true,
+            "recommended": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "no_changes card cleaning",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": null,
+        "busy": "cleanup",
+        "mergeInProgress": false,
+        "stats": null,
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "no_changes"
+        }
+      },
+      "expected": {
+        "title": "No changes to apply",
+        "detail": "This worktree does not have changes against its base.",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "open",
+            "index": 2,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": true,
+            "recommended": false
+          },
+          {
+            "id": "cleanup",
+            "index": 3,
+            "label": "Cleaning...",
+            "description": "Remove the completed worktree.",
+            "disabled": true,
+            "recommended": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "conflict card busy",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": null,
+        "busy": "resolve",
+        "mergeInProgress": false,
+        "stats": null,
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "conflict"
+        }
+      },
+      "expected": {
+        "title": "Resolve this paused apply?",
+        "detail": "Choose how to handle the merge conflicts in the main workspace.",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "open",
+            "index": 2,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": true,
+            "recommended": false
+          },
+          {
+            "id": "resolve_conflict",
+            "index": 3,
+            "label": "Resolve conflict",
+            "description": "Choose whether root, you, or git merge --abort handles this conflict.",
+            "disabled": true,
+            "recommended": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "single-file stats chip",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": null,
+        "busy": null,
+        "mergeInProgress": false,
+        "stats": {
+          "fileCount": 1,
+          "added": 4,
+          "removed": 0
+        },
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "ready"
+        }
+      },
+      "expected": {
+        "title": "Apply this subagent worktree?",
+        "detail": "Review the diff, then apply it to the main workspace.",
+        "branch": "modus/subagent/child",
+        "stats": {
+          "fileCount": 1,
+          "fileNoun": "file",
+          "added": 4,
+          "removed": 0
+        },
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "apply",
+            "index": 2,
+            "label": "Apply worktree",
+            "description": "Merge this worktree into the main workspace for review.",
+            "disabled": false,
+            "recommended": true
+          },
+          {
+            "id": "open",
+            "index": 3,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": false,
+            "recommended": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "multi-file stats chip",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": null,
+        "busy": null,
+        "mergeInProgress": false,
+        "stats": {
+          "fileCount": 3,
+          "added": 12,
+          "removed": 5
+        },
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "applied"
+        }
+      },
+      "expected": {
+        "title": "Worktree applied",
+        "detail": "Review is complete; cleanup is available.",
+        "branch": "modus/subagent/child",
+        "stats": {
+          "fileCount": 3,
+          "fileNoun": "files",
+          "added": 12,
+          "removed": 5
+        },
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "open",
+            "index": 2,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "cleanup",
+            "index": 3,
+            "label": "Cleanup",
+            "description": "Remove the completed worktree.",
+            "disabled": false,
+            "recommended": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "zero-file stats are hidden",
+      "operation": "reviewCard",
+      "input": {
+        "applyBlockedReason": null,
+        "busy": null,
+        "mergeInProgress": false,
+        "stats": {
+          "fileCount": 0,
+          "added": 0,
+          "removed": 0
+        },
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "ready"
+        }
+      },
+      "expected": {
+        "title": "Apply this subagent worktree?",
+        "detail": "Review the diff, then apply it to the main workspace.",
+        "branch": "modus/subagent/child",
+        "stats": null,
+        "actions": [
+          {
+            "id": "review",
+            "index": 1,
+            "label": "Review diff",
+            "description": "Open this worktree diff in the Changes panel.",
+            "disabled": false,
+            "recommended": false
+          },
+          {
+            "id": "apply",
+            "index": 2,
+            "label": "Apply worktree",
+            "description": "Merge this worktree into the main workspace for review.",
+            "disabled": false,
+            "recommended": true
+          },
+          {
+            "id": "open",
+            "index": 3,
+            "label": "Open worktree",
+            "description": "Open the isolated worktree folder.",
+            "disabled": false,
+            "recommended": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "conflict choice without files",
+      "operation": "conflictChoice",
+      "input": {
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "conflict"
+        },
+        "busy": null
+      },
+      "expected": {
+        "branch": "modus/subagent/child",
+        "filesPreview": null,
+        "disabled": false,
+        "askRootLabel": "Ask root to resolve",
+        "abortLabel": "Abort apply"
+      }
+    },
+    {
+      "name": "conflict choice empty files",
+      "operation": "conflictChoice",
+      "input": {
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "conflict",
+          "conflictFiles": []
+        },
+        "busy": null
+      },
+      "expected": {
+        "branch": "modus/subagent/child",
+        "filesPreview": null,
+        "disabled": false,
+        "askRootLabel": "Ask root to resolve",
+        "abortLabel": "Abort apply"
+      }
+    },
+    {
+      "name": "conflict choice four files",
+      "operation": "conflictChoice",
+      "input": {
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "conflict",
+          "conflictFiles": ["a.ts", "b.ts", "c.ts", "d.ts"]
+        },
+        "busy": null
+      },
+      "expected": {
+        "branch": "modus/subagent/child",
+        "filesPreview": "a.ts, b.ts, c.ts, d.ts",
+        "disabled": false,
+        "askRootLabel": "Ask root to resolve",
+        "abortLabel": "Abort apply"
+      }
+    },
+    {
+      "name": "conflict choice overflow files",
+      "operation": "conflictChoice",
+      "input": {
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "conflict",
+          "conflictFiles": ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts", "f.ts"]
+        },
+        "busy": null
+      },
+      "expected": {
+        "branch": "modus/subagent/child",
+        "filesPreview": "a.ts, b.ts, c.ts, d.ts, +2",
+        "disabled": false,
+        "askRootLabel": "Ask root to resolve",
+        "abortLabel": "Abort apply"
+      }
+    },
+    {
+      "name": "conflict choice asking root",
+      "operation": "conflictChoice",
+      "input": {
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "conflict",
+          "conflictFiles": ["a.ts"]
+        },
+        "busy": "resolve"
+      },
+      "expected": {
+        "branch": "modus/subagent/child",
+        "filesPreview": "a.ts",
+        "disabled": true,
+        "askRootLabel": "Asking root...",
+        "abortLabel": "Abort apply"
+      }
+    },
+    {
+      "name": "conflict choice aborting",
+      "operation": "conflictChoice",
+      "input": {
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "conflict"
+        },
+        "busy": "abort"
+      },
+      "expected": {
+        "branch": "modus/subagent/child",
+        "filesPreview": null,
+        "disabled": true,
+        "askRootLabel": "Ask root to resolve",
+        "abortLabel": "Aborting..."
+      }
+    },
+    {
+      "name": "conflict choice other busy",
+      "operation": "conflictChoice",
+      "input": {
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "conflict"
+        },
+        "busy": "apply"
+      },
+      "expected": {
+        "branch": "modus/subagent/child",
+        "filesPreview": null,
+        "disabled": true,
+        "askRootLabel": "Ask root to resolve",
+        "abortLabel": "Abort apply"
+      }
+    },
+    {
+      "name": "running composer with own conflict choice",
+      "operation": "composerReplacement",
+      "input": {
+        "sessionId": "child",
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "running"
+        },
+        "conflictChoiceSessionId": "child"
+      },
+      "expected": "review_card"
+    },
+    {
+      "name": "ready composer with own conflict choice",
+      "operation": "composerReplacement",
+      "input": {
+        "sessionId": "child",
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "ready"
+        },
+        "conflictChoiceSessionId": "child"
+      },
+      "expected": "review_card"
+    },
+    {
+      "name": "no_changes composer with own conflict choice",
+      "operation": "composerReplacement",
+      "input": {
+        "sessionId": "child",
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "no_changes"
+        },
+        "conflictChoiceSessionId": "child"
+      },
+      "expected": "review_card"
+    },
+    {
+      "name": "applied composer with own conflict choice",
+      "operation": "composerReplacement",
+      "input": {
+        "sessionId": "child",
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "applied"
+        },
+        "conflictChoiceSessionId": "child"
+      },
+      "expected": "review_card"
+    },
+    {
+      "name": "conflict composer with own conflict choice",
+      "operation": "composerReplacement",
+      "input": {
+        "sessionId": "child",
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "conflict"
+        },
+        "conflictChoiceSessionId": "child"
+      },
+      "expected": "conflict_choice"
+    },
+    {
+      "name": "cleaned composer with own conflict choice",
+      "operation": "composerReplacement",
+      "input": {
+        "sessionId": "child",
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "cleaned"
+        },
+        "conflictChoiceSessionId": "child"
+      },
+      "expected": "none"
+    },
+    {
+      "name": "conflict composer without choice",
+      "operation": "composerReplacement",
+      "input": {
+        "sessionId": "child",
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "conflict"
+        },
+        "conflictChoiceSessionId": null
+      },
+      "expected": "review_card"
+    },
+    {
+      "name": "conflict composer with other session choice",
+      "operation": "composerReplacement",
+      "input": {
+        "sessionId": "child",
+        "worktree": {
+          "path": "F:\\repo\\.modus\\worktrees\\child",
+          "branch": "modus/subagent/child",
+          "baseSha": "abc123",
+          "integrationStatus": "conflict"
+        },
+        "conflictChoiceSessionId": "other"
+      },
+      "expected": "review_card"
+    },
+    {
+      "name": "composer without worktree",
+      "operation": "composerReplacement",
+      "input": {
+        "sessionId": "child",
+        "worktree": null,
+        "conflictChoiceSessionId": "child"
+      },
+      "expected": "none"
+    },
+    {
+      "name": "apply result conflict opens choice",
+      "operation": "conflictChoiceAfterApply",
+      "input": {
+        "sessionId": "child",
+        "updated": {
+          "subagentWorktree": {
+            "path": "F:\\repo\\.modus\\worktrees\\child",
+            "branch": "modus/subagent/child",
+            "baseSha": "abc123",
+            "integrationStatus": "conflict"
+          }
+        }
+      },
+      "expected": "child"
+    },
+    {
+      "name": "apply result applied closes choice",
+      "operation": "conflictChoiceAfterApply",
+      "input": {
+        "sessionId": "child",
+        "updated": {
+          "subagentWorktree": {
+            "path": "F:\\repo\\.modus\\worktrees\\child",
+            "branch": "modus/subagent/child",
+            "baseSha": "abc123",
+            "integrationStatus": "applied"
+          }
+        }
+      },
+      "expected": null
+    },
+    {
+      "name": "apply result without worktree closes choice",
+      "operation": "conflictChoiceAfterApply",
+      "input": {
+        "sessionId": "child",
+        "updated": {}
+      },
+      "expected": null
+    },
+    {
+      "name": "normalize windows path",
+      "operation": "normalizePath",
+      "input": {
+        "path": "F:\\Repo\\.modus\\Worktrees\\Child\\\\"
+      },
+      "expected": "f:/repo/.modus/worktrees/child"
+    },
+    {
+      "name": "normalize trailing slashes",
+      "operation": "normalizePath",
+      "input": {
+        "path": "/Users/Me/Repo///"
+      },
+      "expected": "/users/me/repo"
+    },
+    {
+      "name": "normalize missing path",
+      "operation": "normalizePath",
+      "input": {
+        "path": null
+      },
+      "expected": ""
+    },
+    {
+      "name": "normalize root slash",
+      "operation": "normalizePath",
+      "input": {
+        "path": "/"
+      },
+      "expected": ""
+    },
+    {
+      "name": "watch plan filters and dedupes",
+      "operation": "watchPlan",
+      "input": {
+        "sessions": [
+          {
+            "id": "ready",
+            "subagentWorktree": {
+              "path": "F:\\Repo\\wt\\a",
+              "branch": "modus/subagent/child",
+              "baseSha": "abc123",
+              "integrationStatus": "ready"
+            }
+          },
+          {
+            "id": "dup",
+            "subagentWorktree": {
+              "path": "F:\\Repo\\wt\\a",
+              "branch": "modus/subagent/child",
+              "baseSha": "abc123",
+              "integrationStatus": "applied"
+            }
+          },
+          {
+            "id": "case",
+            "subagentWorktree": {
+              "path": "f:/repo/wt/a/",
+              "branch": "modus/subagent/child",
+              "baseSha": "abc123",
+              "integrationStatus": "running"
+            }
+          },
+          {
+            "id": "cleaned",
+            "subagentWorktree": {
+              "path": "F:\\Repo\\wt\\c",
+              "branch": "modus/subagent/child",
+              "baseSha": "abc123",
+              "integrationStatus": "cleaned"
+            }
+          },
+          {
+            "id": "no-base",
+            "subagentWorktree": {
+              "path": "F:\\Repo\\wt\\d",
+              "branch": "modus/subagent/child",
+              "baseSha": "",
+              "integrationStatus": "ready"
+            }
+          },
+          {
+            "id": "no-path",
+            "subagentWorktree": {
+              "path": "",
+              "branch": "modus/subagent/child",
+              "baseSha": "abc123",
+              "integrationStatus": "ready"
+            }
+          },
+          {
+            "id": "plain"
+          },
+          {
+            "id": "conflict",
+            "subagentWorktree": {
+              "path": "/tmp/wt/b",
+              "branch": "modus/subagent/child",
+              "baseSha": "def456",
+              "integrationStatus": "conflict"
+            }
+          },
+          {
+            "id": "no_changes",
+            "subagentWorktree": {
+              "path": "/tmp/wt/e",
+              "branch": "modus/subagent/child",
+              "baseSha": "abc123",
+              "integrationStatus": "no_changes"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "targets": [
+          {
+            "sessionId": "ready",
+            "path": "F:\\Repo\\wt\\a",
+            "base": "abc123"
+          },
+          {
+            "sessionId": "dup",
+            "path": "F:\\Repo\\wt\\a",
+            "base": "abc123"
+          },
+          {
+            "sessionId": "case",
+            "path": "f:/repo/wt/a/",
+            "base": "abc123"
+          },
+          {
+            "sessionId": "conflict",
+            "path": "/tmp/wt/b",
+            "base": "def456"
+          },
+          {
+            "sessionId": "no_changes",
+            "path": "/tmp/wt/e",
+            "base": "abc123"
+          }
+        ],
+        "paths": ["F:\\Repo\\wt\\a", "f:/repo/wt/a/", "/tmp/wt/b", "/tmp/wt/e"],
+        "normalizedPaths": ["f:/repo/wt/a", "/tmp/wt/b", "/tmp/wt/e"]
+      }
+    },
+    {
+      "name": "watch plan empty",
+      "operation": "watchPlan",
+      "input": {
+        "sessions": []
+      },
+      "expected": {
+        "targets": [],
+        "paths": [],
+        "normalizedPaths": []
+      }
+    },
+    {
+      "name": "action targets prefer worktree and parent",
+      "operation": "actionTargets",
+      "input": {
+        "session": {
+          "cwd": "F:\\repo\\child",
+          "subagentWorktree": {
+            "path": "F:\\repo\\.modus\\worktrees\\child",
+            "branch": "modus/subagent/child",
+            "baseSha": "abc123",
+            "integrationStatus": "ready"
+          }
+        },
+        "parentCwd": "F:\\repo"
+      },
+      "expected": {
+        "reviewCwd": "F:\\repo\\.modus\\worktrees\\child",
+        "openCwd": "F:\\repo",
+        "openPath": "F:\\repo\\.modus\\worktrees\\child"
+      }
+    },
+    {
+      "name": "action targets without parent",
+      "operation": "actionTargets",
+      "input": {
+        "session": {
+          "cwd": "F:\\repo\\child",
+          "subagentWorktree": {
+            "path": "F:\\repo\\.modus\\worktrees\\child",
+            "branch": "modus/subagent/child",
+            "baseSha": "abc123",
+            "integrationStatus": "ready"
+          }
+        },
+        "parentCwd": null
+      },
+      "expected": {
+        "reviewCwd": "F:\\repo\\.modus\\worktrees\\child",
+        "openCwd": "F:\\repo\\child",
+        "openPath": "F:\\repo\\.modus\\worktrees\\child"
+      }
+    },
+    {
+      "name": "action targets without worktree",
+      "operation": "actionTargets",
+      "input": {
+        "session": {
+          "cwd": "F:\\repo\\child"
+        },
+        "parentCwd": "F:\\repo"
+      },
+      "expected": {
+        "reviewCwd": "F:\\repo\\child",
+        "openCwd": "F:\\repo",
+        "openPath": "F:\\repo\\child"
+      }
+    },
+    {
+      "name": "action targets empty worktree path is kept",
+      "operation": "actionTargets",
+      "input": {
+        "session": {
+          "cwd": "F:\\repo\\child",
+          "subagentWorktree": {
+            "path": "",
+            "branch": "modus/subagent/child",
+            "baseSha": "abc123",
+            "integrationStatus": "ready"
+          }
+        },
+        "parentCwd": ""
+      },
+      "expected": {
+        "reviewCwd": "",
+        "openCwd": "",
+        "openPath": ""
+      }
+    }
+  ]
+}

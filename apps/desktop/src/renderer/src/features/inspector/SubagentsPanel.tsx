@@ -22,6 +22,20 @@ import { ChatPane } from "../agent/ChatPane";
 import { LineDelta } from "../agent/changes/ChangeStats";
 import { SubagentSettledDot } from "../agent/SubagentRow";
 import { isSubagentSessionLive } from "../agent/subagentUi";
+import {
+  normalizeSubagentWorktreePath,
+  type SubagentWorktree,
+  type SubagentWorktreeActionId,
+  subagentComposerReplacement,
+  subagentConflictChoiceAfterApply,
+  subagentConflictChoiceModel,
+  subagentWorktreeActionTargets,
+  subagentWorktreeApplyBlockedReason,
+  subagentWorktreeReviewCardModel,
+  subagentWorktreeWatchPlan,
+} from "./subagentWorktreeReview";
+
+export { shouldShowSubagentWorktreeReviewCard } from "./subagentWorktreeReview";
 
 type PanelView = "overview" | "detail";
 
@@ -121,23 +135,16 @@ export function SubagentsPanel({
   }, [parentCwd, refreshParentGitStatus]);
 
   useEffect(() => {
-    const targets = subagents.filter(
-      (session) =>
-        session.subagentWorktree?.path &&
-        session.subagentWorktree.baseSha &&
-        shouldShowSubagentWorktreeReviewCard(session.subagentWorktree),
-    );
+    const plan = subagentWorktreeWatchPlan(subagents);
     let disposed = false;
 
     async function refreshWorktreeStats(): Promise<void> {
       const pairs = await Promise.all(
-        targets.map(async (session) => {
-          const worktree = session.subagentWorktree;
-          if (!worktree) return [session.id, undefined] as const;
+        plan.targets.map(async (target) => {
           const stats = await window.modus.diff
-            .statsSince({ cwd: worktree.path, base: worktree.baseSha })
+            .statsSince({ cwd: target.path, base: target.base })
             .catch(() => undefined);
-          return [session.id, stats] as const;
+          return [target.sessionId, stats] as const;
         }),
       );
       if (!disposed) {
@@ -151,15 +158,13 @@ export function SubagentsPanel({
     }
 
     void refreshWorktreeStats();
-    const paths = Array.from(
-      new Set(targets.map((session) => session.subagentWorktree?.path).filter(Boolean)),
-    ) as string[];
-    const normalizedPaths = new Set(paths.map(normalizePath));
+    const paths = plan.paths;
+    const normalizedPaths = new Set(plan.normalizedPaths);
     for (const path of paths) {
       void window.modus.git.watch(path).catch(() => undefined);
     }
     const off = window.modus.git.onChanged((event: GitChangeEvent) => {
-      if (!disposed && normalizedPaths.has(normalizePath(event.cwd))) {
+      if (!disposed && normalizedPaths.has(normalizeSubagentWorktreePath(event.cwd))) {
         void refreshWorktreeStats();
       }
     });
@@ -172,20 +177,14 @@ export function SubagentsPanel({
     };
   }, [subagents]);
 
-  const applyBlockedReason = parentGitStatus?.mergeInProgress
-    ? "Commit or abort the pending worktree apply before applying another worktree."
-    : (parentGitStatus?.stagedCount ?? 0) + (parentGitStatus?.unstagedCount ?? 0) > 0
-      ? "Apply requires a clean main workspace."
-      : undefined;
+  const applyBlockedReason = subagentWorktreeApplyBlockedReason(parentGitStatus);
 
   async function applyWorktree(session: AgentSessionInfo): Promise<void> {
     setWorktreeBusy("apply");
     setWorktreeError(undefined);
     try {
       const updated = await window.modus.agent.applySubagentWorktree(session.id);
-      setConflictChoiceSessionId(
-        updated.subagentWorktree?.integrationStatus === "conflict" ? session.id : undefined,
-      );
+      setConflictChoiceSessionId(subagentConflictChoiceAfterApply(session.id, updated));
     } catch (error) {
       setWorktreeError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -262,6 +261,12 @@ export function SubagentsPanel({
   }
 
   if (view === "detail" && selected) {
+    const composerReplacement = subagentComposerReplacement({
+      sessionId: selected.id,
+      worktree: selected.subagentWorktree,
+      conflictChoiceSessionId,
+    });
+    const actionTargets = subagentWorktreeActionTargets(selected, parentCwd);
     return (
       <div className="flex h-full min-h-0 flex-col">
         <div className="surface-sidebar flex h-12 shrink-0 items-center gap-2 px-3">
@@ -285,9 +290,7 @@ export function SubagentsPanel({
         <div className="min-h-0 flex-1">
           <ChatPane
             composerReplacement={
-              selected.subagentWorktree &&
-              conflictChoiceSessionId === selected.id &&
-              selected.subagentWorktree.integrationStatus === "conflict" ? (
+              composerReplacement === "conflict_choice" && selected.subagentWorktree ? (
                 <SubagentConflictChoiceCard
                   busy={worktreeBusy}
                   error={worktreeError}
@@ -296,7 +299,7 @@ export function SubagentsPanel({
                   onResolveMyself={() => setConflictChoiceSessionId(undefined)}
                   worktree={selected.subagentWorktree}
                 />
-              ) : shouldShowSubagentWorktreeReviewCard(selected.subagentWorktree) ? (
+              ) : composerReplacement === "review_card" && selected.subagentWorktree ? (
                 <SubagentWorktreeReviewCard
                   applyBlockedReason={applyBlockedReason}
                   busy={worktreeBusy}
@@ -307,11 +310,11 @@ export function SubagentsPanel({
                   onCleanup={() => void cleanupWorktree(selected)}
                   onOpen={() =>
                     void window.modus.file.open({
-                      cwd: parentSession?.cwd ?? selected.cwd,
-                      path: selected.subagentWorktree?.path ?? selected.cwd,
+                      cwd: actionTargets.openCwd,
+                      path: actionTargets.openPath,
                     })
                   }
-                  onReview={() => onOpenReview(selected.subagentWorktree?.path ?? selected.cwd)}
+                  onReview={() => onOpenReview(actionTargets.reviewCwd)}
                   onResolveConflict={() => setConflictChoiceSessionId(selected.id)}
                   stats={worktreeStatsBySession[selected.id]}
                   worktree={selected.subagentWorktree}
@@ -467,103 +470,53 @@ function SubagentWorktreeReviewCard({
   onReview(): void;
   onResolveConflict(): void;
   stats?: WorkingChangeStats | undefined;
-  worktree: NonNullable<AgentSessionInfo["subagentWorktree"]>;
+  worktree: SubagentWorktree;
 }) {
-  const canApply = worktree.integrationStatus === "ready";
-  const canAbort = worktree.integrationStatus === "applied" && mergeInProgress;
-  const canCleanup =
-    worktree.integrationStatus === "no_changes" ||
-    (worktree.integrationStatus === "applied" && !mergeInProgress);
-  const title =
-    worktree.integrationStatus === "applied"
-      ? "Worktree applied"
-      : worktree.integrationStatus === "conflict"
-        ? "Resolve this paused apply?"
-        : worktree.integrationStatus === "no_changes"
-          ? "No changes to apply"
-          : "Apply this subagent worktree?";
-  const detail =
-    worktree.integrationStatus === "applied"
-      ? mergeInProgress
-        ? "Commit or abort before applying another worktree."
-        : "Review is complete; cleanup is available."
-      : worktree.integrationStatus === "conflict"
-        ? "Choose how to handle the merge conflicts in the main workspace."
-        : worktree.integrationStatus === "no_changes"
-          ? "This worktree does not have changes against its base."
-          : (applyBlockedReason ?? "Review the diff, then apply it to the main workspace.");
+  const model = subagentWorktreeReviewCardModel({
+    worktree,
+    applyBlockedReason,
+    busy,
+    mergeInProgress,
+    stats,
+  });
+  const handlers: Record<SubagentWorktreeActionId, () => void> = {
+    review: onReview,
+    apply: onApply,
+    open: onOpen,
+    abort: onAbort,
+    resolve_conflict: onResolveConflict,
+    cleanup: onCleanup,
+  };
   return (
     <div className="mb-2 rounded-xl border border-composer-border bg-elevated px-3.5 py-3 shadow-composer-edge">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="font-semibold text-md text-fg leading-snug">{title}</div>
-          <div className="mt-1 text-fg-subtle text-xs leading-relaxed">{detail}</div>
-          <div className="mt-2 truncate font-mono text-2xs text-fg-faint">{worktree.branch}</div>
+          <div className="font-semibold text-md text-fg leading-snug">{model.title}</div>
+          <div className="mt-1 text-fg-subtle text-xs leading-relaxed">{model.detail}</div>
+          <div className="mt-2 truncate font-mono text-2xs text-fg-faint">{model.branch}</div>
         </div>
-        {stats && stats.fileCount > 0 ? (
+        {model.stats ? (
           <div className="flex shrink-0 items-center gap-1.5 rounded-full bg-chip px-2 py-1 text-fg-muted text-xs">
             <span>
-              {stats.fileCount} {stats.fileCount === 1 ? "file" : "files"}
+              {model.stats.fileCount} {model.stats.fileNoun}
             </span>
-            <LineDelta added={stats.added} removed={stats.removed} />
+            <LineDelta added={model.stats.added} removed={model.stats.removed} />
           </div>
         ) : null}
       </div>
       {error ? <div className="mt-2 text-danger text-xs">{error}</div> : null}
       <div className="mt-2.5 grid gap-1">
-        <WorktreeActionButton
-          description="Open this worktree diff in the Changes panel."
-          index={1}
-          label="Review diff"
-          onClick={onReview}
-        />
-        {canApply ? (
+        {model.actions.map((action) => (
           <WorktreeActionButton
-            description={
-              applyBlockedReason ?? "Merge this worktree into the main workspace for review."
-            }
-            disabled={Boolean(busy || applyBlockedReason)}
-            index={2}
-            label={busy === "apply" ? "Applying..." : "Apply worktree"}
-            onClick={onApply}
-            recommended
+            description={action.description}
+            disabled={action.disabled}
+            index={action.index}
+            key={action.id}
+            label={action.label}
+            onClick={handlers[action.id]}
+            recommended={action.recommended}
           />
-        ) : null}
-        <WorktreeActionButton
-          description="Open the isolated worktree folder."
-          disabled={Boolean(busy)}
-          index={canApply ? 3 : 2}
-          label="Open worktree"
-          onClick={onOpen}
-        />
-        {canAbort ? (
-          <WorktreeActionButton
-            description="Run git merge --abort and return this worktree to ready."
-            disabled={Boolean(busy)}
-            index={3}
-            label={busy === "abort" ? "Aborting..." : "Abort apply"}
-            onClick={onAbort}
-          />
-        ) : null}
-        {worktree.integrationStatus === "conflict" ? (
-          <WorktreeActionButton
-            description="Choose whether root, you, or git merge --abort handles this conflict."
-            disabled={Boolean(busy)}
-            index={3}
-            label="Resolve conflict"
-            onClick={onResolveConflict}
-            recommended
-          />
-        ) : null}
-        {canCleanup ? (
-          <WorktreeActionButton
-            description="Remove the completed worktree."
-            disabled={Boolean(busy)}
-            index={3}
-            label={busy === "cleanup" ? "Cleaning..." : "Cleanup"}
-            onClick={onCleanup}
-          />
-        ) : null}
+        ))}
       </div>
     </div>
   );
@@ -621,9 +574,9 @@ function SubagentConflictChoiceCard({
   onAbort(): void;
   onAskRoot(): void;
   onResolveMyself(): void;
-  worktree: NonNullable<AgentSessionInfo["subagentWorktree"]>;
+  worktree: SubagentWorktree;
 }) {
-  const files = worktree.conflictFiles ?? [];
+  const model = subagentConflictChoiceModel({ worktree, busy });
   return (
     <div className="mb-2 rounded-xl border border-composer-border bg-elevated px-3.5 py-3 shadow-composer-edge">
       <div className="flex min-w-0 items-start gap-3">
@@ -634,42 +587,41 @@ function SubagentConflictChoiceCard({
           <div className="mt-1 text-fg-subtle text-xs leading-relaxed">
             Choose how to handle this worktree apply. The merge is still open in the main workspace.
           </div>
-          <div className="mt-2 truncate font-mono text-2xs text-fg-faint">{worktree.branch}</div>
+          <div className="mt-2 truncate font-mono text-2xs text-fg-faint">{model.branch}</div>
         </div>
       </div>
-      {files.length > 0 ? (
+      {model.filesPreview !== null ? (
         <div className="mt-2 rounded-md bg-code-bg px-2.5 py-2 text-fg-muted text-xs">
-          {files.slice(0, 4).join(", ")}
-          {files.length > 4 ? `, +${files.length - 4}` : ""}
+          {model.filesPreview}
         </div>
       ) : null}
       {error ? <div className="mt-2 text-danger text-xs">{error}</div> : null}
       <div className="mt-3 grid gap-1">
         <button
           className="rounded-lg bg-build/12 px-2.5 py-2 text-left text-sm text-fg transition-colors hover:bg-build/16 disabled:opacity-50"
-          disabled={Boolean(busy)}
+          disabled={model.disabled}
           onClick={onAskRoot}
           type="button"
         >
-          {busy === "resolve" ? "Asking root..." : "Ask root to resolve"}
+          {model.askRootLabel}
           <span className="mt-0.5 block text-fg-muted text-xs">
             Send the conflict context to the root agent.
           </span>
         </button>
         <button
           className="rounded-lg px-2.5 py-2 text-left text-fg-muted text-sm transition-colors hover:bg-hover hover:text-fg disabled:opacity-50"
-          disabled={Boolean(busy)}
+          disabled={model.disabled}
           onClick={onAbort}
           type="button"
         >
-          {busy === "abort" ? "Aborting..." : "Abort apply"}
+          {model.abortLabel}
           <span className="mt-0.5 block text-fg-muted text-xs">
             Run git merge --abort and return this worktree to ready.
           </span>
         </button>
         <button
           className="rounded-lg px-2.5 py-2 text-left text-fg-muted text-sm transition-colors hover:bg-hover hover:text-fg disabled:opacity-50"
-          disabled={Boolean(busy)}
+          disabled={model.disabled}
           onClick={onResolveMyself}
           type="button"
         >
@@ -725,16 +677,6 @@ function relativeTime(value: string): string {
   const time = Date.parse(value);
   if (!Number.isFinite(time)) return "";
   return formatUiRelativeTime(Date.now() - time, { maxUnit: "day" });
-}
-
-function normalizePath(path: string | undefined): string {
-  return (path ?? "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
-}
-
-export function shouldShowSubagentWorktreeReviewCard(
-  worktree: AgentSessionInfo["subagentWorktree"] | undefined,
-): worktree is NonNullable<AgentSessionInfo["subagentWorktree"]> {
-  return Boolean(worktree && worktree.integrationStatus !== "cleaned");
 }
 
 export function formatConflictResolutionPrompt(
