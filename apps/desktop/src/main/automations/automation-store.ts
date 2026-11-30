@@ -68,6 +68,26 @@ export class AutomationStoreError extends Error {
   }
 }
 
+/** Column values for a validated create (`expectedRevision: null`) or update write. */
+export type AutomationWritePlan = {
+  id: string;
+  expectedRevision: number | null;
+  name: string;
+  instruction: string;
+  scheduleJson: string;
+  timeZone: string;
+  nextOccurrenceAt: string | null;
+  workspaceId: string;
+  cwd: string;
+  agentId: string | null;
+  providerId: string;
+  modelId: string;
+  thinkingLevel: ThinkingLevel;
+  thinkingVariant: string | null;
+  enabled: boolean;
+  timestamp: string;
+};
+
 export type ClaimOccurrenceInput = {
   automationId: string;
   expectedRevision: number;
@@ -116,7 +136,8 @@ export function createAutomationStore(
   now: () => string = () => new Date().toISOString(),
 ) {
   return {
-    createDefinition(input: CreateAutomationInput): AutomationDefinition {
+    /** Validates and normalizes a creation without writing it; see `insertPlannedDefinition`. */
+    planCreate(input: CreateAutomationInput): AutomationWritePlan {
       const timestamp = canonicalInstant(now(), "now");
       const normalized = normalizeConfig(input);
       const nextOccurrenceAt = nextAutomationOccurrence(
@@ -124,7 +145,11 @@ export function createAutomationStore(
         normalized.timeZone,
         timestamp,
       );
-      const id = randomUUID();
+      return writePlan(randomUUID(), null, normalized, nextOccurrenceAt, timestamp);
+    },
+
+    createDefinition(input: CreateAutomationInput): AutomationDefinition {
+      const plan = this.planCreate(input);
       db.prepare(
         `insert into automations (
           id, revision, name, instruction, schedule_json, time_zone, next_occurrence_at,
@@ -132,24 +157,24 @@ export function createAutomationStore(
           enabled, created_at, updated_at
         ) values (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
-        id,
-        normalized.name,
-        normalized.instruction,
-        JSON.stringify(normalized.schedule),
-        normalized.timeZone,
-        nextOccurrenceAt,
-        normalized.workspaceId,
-        normalized.cwd,
-        normalized.agentId,
-        normalized.providerId,
-        normalized.modelId,
-        normalized.thinkingLevel,
-        normalized.thinkingVariant ?? null,
-        normalized.enabled ? 1 : 0,
-        timestamp,
-        timestamp,
+        plan.id,
+        plan.name,
+        plan.instruction,
+        plan.scheduleJson,
+        plan.timeZone,
+        plan.nextOccurrenceAt,
+        plan.workspaceId,
+        plan.cwd,
+        plan.agentId,
+        plan.providerId,
+        plan.modelId,
+        plan.thinkingLevel,
+        plan.thinkingVariant,
+        plan.enabled ? 1 : 0,
+        plan.timestamp,
+        plan.timestamp,
       );
-      return requireDefinition(db, id);
+      return requireDefinition(db, plan.id);
     },
 
     getDefinition(id: string): AutomationDefinition | null {
@@ -165,11 +190,12 @@ export function createAutomationStore(
       return rows.map(mapDefinition);
     },
 
-    updateDefinition(
+    /** Validates and normalizes an update without writing it; see `updateDefinition`. */
+    planUpdate(
       id: string,
       expectedRevision: number,
       patch: UpdateAutomationInput,
-    ): AutomationDefinition {
+    ): AutomationWritePlan {
       const current = requireDefinition(db, id);
       if (current.revision !== expectedRevision) {
         throw new AutomationStoreError(
@@ -199,25 +225,34 @@ export function createAutomationStore(
       const nextOccurrenceAt = scheduleChanged
         ? nextAutomationOccurrence(updated.schedule, updated.timeZone, timestamp)
         : current.nextOccurrenceAt;
+      return writePlan(id, expectedRevision, updated, nextOccurrenceAt, timestamp);
+    },
+
+    updateDefinition(
+      id: string,
+      expectedRevision: number,
+      patch: UpdateAutomationInput,
+    ): AutomationDefinition {
+      const plan = this.planUpdate(id, expectedRevision, patch);
       db.prepare(
         `update automations set revision = revision + 1, name = ?, instruction = ?, schedule_json = ?,
           time_zone = ?, next_occurrence_at = ?, workspace_id = ?, cwd = ?, agent_id = ?,
           provider_id = ?, model_id = ?, thinking_level = ?, thinking_variant = ?, updated_at = ?
          where id = ? and revision = ? and deleted_at is null`,
       ).run(
-        updated.name,
-        updated.instruction,
-        JSON.stringify(updated.schedule),
-        updated.timeZone,
-        nextOccurrenceAt,
-        updated.workspaceId,
-        updated.cwd,
-        updated.agentId,
-        updated.providerId,
-        updated.modelId,
-        updated.thinkingLevel,
-        updated.thinkingVariant ?? null,
-        timestamp,
+        plan.name,
+        plan.instruction,
+        plan.scheduleJson,
+        plan.timeZone,
+        plan.nextOccurrenceAt,
+        plan.workspaceId,
+        plan.cwd,
+        plan.agentId,
+        plan.providerId,
+        plan.modelId,
+        plan.thinkingLevel,
+        plan.thinkingVariant,
+        plan.timestamp,
         id,
         expectedRevision,
       );
@@ -511,6 +546,33 @@ function normalizeConfig(input: CreateAutomationInput): CreateAutomationInput {
     providerId,
     modelId,
     ...(thinkingVariant ? { thinkingVariant } : {}),
+  };
+}
+
+function writePlan(
+  id: string,
+  expectedRevision: number | null,
+  config: CreateAutomationInput,
+  nextOccurrenceAt: string | null,
+  timestamp: string,
+): AutomationWritePlan {
+  return {
+    id,
+    expectedRevision,
+    name: config.name,
+    instruction: config.instruction,
+    scheduleJson: JSON.stringify(config.schedule),
+    timeZone: config.timeZone,
+    nextOccurrenceAt,
+    workspaceId: config.workspaceId,
+    cwd: config.cwd,
+    agentId: config.agentId,
+    providerId: config.providerId,
+    modelId: config.modelId,
+    thinkingLevel: config.thinkingLevel,
+    thinkingVariant: config.thinkingVariant ?? null,
+    enabled: config.enabled,
+    timestamp,
   };
 }
 

@@ -618,6 +618,18 @@ export function createAutomationService(input: {
       scheduleNext();
       return definition;
     },
+    /** Resource-validated create plan for the Rust writer; it publishes through `notifyDefinitionsChanged`. */
+    async planCreateDefinition(inputDefinition: CreateAutomationInput) {
+      await input.validateResources?.(inputDefinition);
+      return input.store.planCreate(inputDefinition);
+    },
+    /** Resource-validated update plan for the Rust writer; it publishes through `notifyDefinitionsChanged`. */
+    async planUpdateDefinition(id: string, revision: number, patch: UpdateAutomationInput) {
+      const current = input.store.getDefinition(id);
+      if (!current) throw new AutomationServiceError("not-found", "Automation not found.");
+      await input.validateResources?.({ ...current, ...patch });
+      return input.store.planUpdate(id, revision, patch);
+    },
     setEnabled(id: string, enabled: boolean) {
       const definition = input.store.setEnabled(id, enabled);
       publish({ type: "definitions-changed" });

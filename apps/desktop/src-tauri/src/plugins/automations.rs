@@ -11,18 +11,25 @@ pub const CAPABILITY_GET: &str = "automations.get";
 pub const CAPABILITY_HISTORY: &str = "automations.history";
 pub const CAPABILITY_DELETE: &str = "automations.delete";
 pub const CAPABILITY_SET_ENABLED: &str = "automations.set-enabled";
+pub const CAPABILITY_CREATE: &str = "automations.create";
+pub const CAPABILITY_UPDATE: &str = "automations.update";
 
-const CAPABILITIES: [&str; 5] = [
+const CAPABILITIES: [&str; 7] = [
   CAPABILITY_LIST,
   CAPABILITY_GET,
   CAPABILITY_HISTORY,
   CAPABILITY_DELETE,
   CAPABILITY_SET_ENABLED,
+  CAPABILITY_CREATE,
+  CAPABILITY_UPDATE,
 ];
 const DELETE_CHANNEL: &str = "automation:delete";
 const SET_ENABLED_CHANNEL: &str = "automation:set-enabled";
 /// Sidecar channel that evaluates `nextAutomationOccurrence` in the TypeScript runtime.
 const NEXT_OCCURRENCE_CHANNEL: &str = "automation:next-occurrence";
+/// Sidecar channels that parse, resource-validate, and normalize a create/update into a write plan.
+const PLAN_CREATE_CHANNEL: &str = "automation:plan-create";
+const PLAN_UPDATE_CHANNEL: &str = "automation:plan-update";
 /// Sidecar channel that publishes `definitions-changed` and reschedules the TypeScript runtime.
 const DEFINITIONS_CHANGED_CHANNEL: &str = "automation:definitions-changed";
 const DEFINITION_COLUMNS: &str = "id, revision, name, instruction, schedule_json, time_zone, next_occurrence_at, workspace_id, cwd, agent_id, provider_id, model_id, thinking_level, thinking_variant, enabled, created_at, updated_at, deleted_at";
@@ -402,7 +409,7 @@ fn now_timestamp(connection: &rusqlite::Connection) -> PluginResult<String> {
     .map_err(|error| PluginError::execution(format!("could not timestamp automation: {error}")))
 }
 
-const SET_ENABLED_ATTEMPTS: usize = 8;
+const WRITE_ATTEMPTS: usize = 8;
 
 /// Mirrors `AutomationStore.setEnabled` while keeping it atomic against sidecar writers
 /// (`claimOccurrence`, missed-interval reconciliation), which Node's event loop used to serialize.
@@ -416,7 +423,7 @@ fn set_enabled_in(
   mut next_occurrence: impl FnMut(&Value, &Value, &str) -> PluginResult<Value>,
 ) -> PluginResult<Value> {
   let write_error = |error: rusqlite::Error| PluginError::execution(format!("could not update automation: {error}"));
-  for _ in 0..SET_ENABLED_ATTEMPTS {
+  for _ in 0..WRITE_ATTEMPTS {
     let snapshot = get_definition_in(connection, id)?;
     if snapshot.is_null() {
       return Err(corrupt("Automation not found."));
@@ -452,6 +459,186 @@ fn set_enabled_in(
     return Ok(definition);
   }
   Err(corrupt("This automation changed. Reload it and try again."))
+}
+
+/// Column values from `AutomationStore.planCreate`/`planUpdate` (`AutomationWritePlan`).
+struct WritePlan {
+  id: String,
+  expected_revision: Option<i64>,
+  name: String,
+  instruction: String,
+  schedule_json: String,
+  time_zone: String,
+  next_occurrence_at: Option<String>,
+  workspace_id: String,
+  cwd: String,
+  agent_id: Option<String>,
+  provider_id: String,
+  model_id: String,
+  thinking_level: String,
+  thinking_variant: Option<String>,
+  enabled: bool,
+  timestamp: String,
+}
+
+fn parse_write_plan(value: &Value) -> PluginResult<WritePlan> {
+  let invalid = || PluginError::execution("could not save automation: invalid write plan");
+  let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_string).ok_or_else(invalid);
+  let optional_text = |key: &str| match value.get(key) {
+    Some(Value::Null) => Ok(None),
+    Some(Value::String(text)) => Ok(Some(text.clone())),
+    _ => Err(invalid()),
+  };
+  Ok(WritePlan {
+    id: text("id")?,
+    expected_revision: match value.get("expectedRevision") {
+      Some(Value::Null) => None,
+      Some(revision) => Some(revision.as_i64().ok_or_else(invalid)?),
+      None => return Err(invalid()),
+    },
+    name: text("name")?,
+    instruction: text("instruction")?,
+    schedule_json: text("scheduleJson")?,
+    time_zone: text("timeZone")?,
+    next_occurrence_at: optional_text("nextOccurrenceAt")?,
+    workspace_id: text("workspaceId")?,
+    cwd: text("cwd")?,
+    agent_id: optional_text("agentId")?,
+    provider_id: text("providerId")?,
+    model_id: text("modelId")?,
+    thinking_level: text("thinkingLevel")?,
+    thinking_variant: optional_text("thinkingVariant")?,
+    enabled: value.get("enabled").and_then(Value::as_bool).ok_or_else(invalid)?,
+    timestamp: text("timestamp")?,
+  })
+}
+
+/// The raw renderer payload, forwarded so the sidecar applies the exact Zod schema.
+fn sidecar_payload(input: &Value) -> Vec<Value> {
+  wire_input(input).cloned().into_iter().collect()
+}
+
+/// Mirrors the insert in `AutomationStore.createDefinition` for a sidecar-validated plan.
+fn create_in(connection: &mut rusqlite::Connection, plan: &WritePlan) -> PluginResult<Value> {
+  ensure_schema(connection)?;
+  let write_error = |error: rusqlite::Error| PluginError::execution(format!("could not create automation: {error}"));
+  let transaction = connection
+    .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+    .map_err(write_error)?;
+  transaction
+    .execute(
+      "insert into automations (
+         id, revision, name, instruction, schedule_json, time_zone, next_occurrence_at,
+         workspace_id, cwd, agent_id, provider_id, model_id, thinking_level, thinking_variant,
+         enabled, created_at, updated_at
+       ) values (?1, 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15)",
+      rusqlite::params![
+        plan.id,
+        plan.name,
+        plan.instruction,
+        plan.schedule_json,
+        plan.time_zone,
+        plan.next_occurrence_at,
+        plan.workspace_id,
+        plan.cwd,
+        plan.agent_id,
+        plan.provider_id,
+        plan.model_id,
+        plan.thinking_level,
+        plan.thinking_variant,
+        plan.enabled,
+        plan.timestamp,
+      ],
+    )
+    .map_err(write_error)?;
+  let definition = get_definition_in(&transaction, &plan.id)?;
+  transaction.commit().map_err(write_error)?;
+  if definition.is_null() {
+    return Err(corrupt("Automation not found."));
+  }
+  Ok(definition)
+}
+
+/// Mirrors `AutomationStore.updateDefinition` atomically against sidecar writers, like
+/// `set_enabled_in`: the sidecar plans from the row outside the lock, and the plan is written only
+/// if that row is unchanged; otherwise it is re-planned (and a changed revision then surfaces as
+/// the store's revision conflict).
+fn update_in(
+  connection: &mut rusqlite::Connection,
+  id: &str,
+  mut plan_update: impl FnMut() -> PluginResult<Value>,
+) -> PluginResult<Value> {
+  let write_error = |error: rusqlite::Error| PluginError::execution(format!("could not update automation: {error}"));
+  for _ in 0..WRITE_ATTEMPTS {
+    let snapshot = get_definition_in(connection, id)?;
+    let plan = parse_write_plan(&plan_update()?)?;
+    let Some(expected_revision) = plan.expected_revision.filter(|_| plan.id == id) else {
+      return Err(PluginError::execution("could not update automation: invalid write plan"));
+    };
+    let transaction = connection
+      .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+      .map_err(write_error)?;
+    if get_definition_in(&transaction, id)? != snapshot {
+      continue;
+    }
+    transaction
+      .execute(
+        "update automations set revision = revision + 1, name = ?1, instruction = ?2, schedule_json = ?3,
+           time_zone = ?4, next_occurrence_at = ?5, workspace_id = ?6, cwd = ?7, agent_id = ?8,
+           provider_id = ?9, model_id = ?10, thinking_level = ?11, thinking_variant = ?12, updated_at = ?13
+         where id = ?14 and revision = ?15 and deleted_at is null",
+        rusqlite::params![
+          plan.name,
+          plan.instruction,
+          plan.schedule_json,
+          plan.time_zone,
+          plan.next_occurrence_at,
+          plan.workspace_id,
+          plan.cwd,
+          plan.agent_id,
+          plan.provider_id,
+          plan.model_id,
+          plan.thinking_level,
+          plan.thinking_variant,
+          plan.timestamp,
+          id,
+          expected_revision,
+        ],
+      )
+      .map_err(write_error)?;
+    let definition = get_definition_in(&transaction, id)?;
+    transaction.commit().map_err(write_error)?;
+    if definition.is_null() {
+      return Err(corrupt("Automation not found."));
+    }
+    return Ok(definition);
+  }
+  Err(corrupt("This automation changed. Reload it and try again."))
+}
+
+fn create_definition(input: &Value) -> PluginResult<Value> {
+  let plan = parse_write_plan(&crate::plugins::sidecar_rpc::invoke(PLAN_CREATE_CHANNEL, sidecar_payload(input))?)?;
+  if plan.expected_revision.is_some() {
+    return Err(PluginError::execution("could not create automation: invalid write plan"));
+  }
+  let definition = create_in(&mut connect()?, &plan)?;
+  crate::plugins::sidecar_rpc::invoke(DEFINITIONS_CHANGED_CHANNEL, Vec::new())?;
+  Ok(definition)
+}
+
+fn update_definition(input: &Value) -> PluginResult<Value> {
+  // Only locates the row to snapshot; the sidecar's Zod parse stays authoritative for the payload.
+  let id = wire_input(input)
+    .and_then(|payload| payload.get("id"))
+    .and_then(Value::as_str)
+    .map(|id| crate::plugins::agent_event_page::js_trim(id).to_string())
+    .unwrap_or_default();
+  let args = sidecar_payload(input);
+  let definition = update_in(&mut connect()?, &id, || {
+    crate::plugins::sidecar_rpc::invoke(PLAN_UPDATE_CHANNEL, args.clone())
+  })?;
+  crate::plugins::sidecar_rpc::invoke(DEFINITIONS_CHANGED_CHANNEL, Vec::new())?;
+  Ok(definition)
 }
 
 fn set_enabled(input: &Value) -> PluginResult<Value> {
@@ -526,6 +713,8 @@ enum AutomationsCapabilityKind {
   History,
   Delete,
   SetEnabled,
+  Create,
+  Update,
 }
 
 struct AutomationsCapability {
@@ -545,6 +734,12 @@ impl CapabilityImplementation for AutomationsCapability {
         AutomationsCapabilityKind::SetEnabled => {
           crate::plugins::sidecar_rpc::run_blocking(move || set_enabled(&context)).await
         }
+        AutomationsCapabilityKind::Create => {
+          crate::plugins::sidecar_rpc::run_blocking(move || create_definition(&context)).await
+        }
+        AutomationsCapabilityKind::Update => {
+          crate::plugins::sidecar_rpc::run_blocking(move || update_definition(&context)).await
+        }
       }
     })
   }
@@ -559,7 +754,7 @@ impl AutomationsPlugin {
       name: "Modus Automations".to_string(),
       version: env!("CARGO_PKG_VERSION").to_string(),
       author: "Modus contributors".to_string(),
-      description: "Automation definition reads, execution history, deletion, and enablement capabilities".to_string(),
+      description: "Automation definition reads, execution history, and definition mutation capabilities".to_string(),
       trust_level: TrustLevel::Core,
       provides: CAPABILITIES
         .iter()
@@ -596,6 +791,8 @@ impl ModusPlugin for AutomationsPlugin {
             CAPABILITY_GET => AutomationsCapabilityKind::Get,
             CAPABILITY_DELETE => AutomationsCapabilityKind::Delete,
             CAPABILITY_SET_ENABLED => AutomationsCapabilityKind::SetEnabled,
+            CAPABILITY_CREATE => AutomationsCapabilityKind::Create,
+            CAPABILITY_UPDATE => AutomationsCapabilityKind::Update,
             _ => AutomationsCapabilityKind::History,
           },
         }),
@@ -855,6 +1052,59 @@ mod tests {
     })
     .unwrap_err();
     assert_eq!(error.to_string(), "This automation changed. Reload it and try again.");
+    assert_eq!(get_definition_in(&connection, "a").unwrap()["revision"], 3);
+    drop((connection, sidecar));
+    let _ = std::fs::remove_file(&path);
+  }
+
+  fn plan(id: &str, expected_revision: Value, name: &str) -> Value {
+    serde_json::json!({
+      "id": id, "expectedRevision": expected_revision, "name": name, "instruction": "Summarize",
+      "scheduleJson": "{\"kind\":\"daily\",\"localTime\":\"09:00\"}", "timeZone": "America/Sao_Paulo",
+      "nextOccurrenceAt": "2026-02-01T12:00:00.000Z", "workspaceId": "workspace", "cwd": "/repo",
+      "agentId": null, "providerId": "openai", "modelId": "openai/model", "thinkingLevel": "minimal",
+      "thinkingVariant": null, "enabled": true, "timestamp": "2026-01-02T00:00:00.000Z"
+    })
+  }
+
+  #[test]
+  fn creates_definitions_from_sidecar_plans_like_the_store() {
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+    let created = create_in(&mut connection, &parse_write_plan(&plan("new", Value::Null, "Daily")).unwrap()).unwrap();
+    assert_eq!(created, get_definition_in(&connection, "new").unwrap());
+    assert_eq!((created["revision"].as_i64(), created["enabled"].as_bool()), (Some(1), Some(true)));
+    assert_eq!(created["createdAt"], "2026-01-02T00:00:00.000Z");
+    assert_eq!(created["updatedAt"], "2026-01-02T00:00:00.000Z");
+    assert_eq!(created["schedule"], serde_json::json!({"kind": "daily", "localTime": "09:00"}));
+    assert!(created.get("thinkingVariant").is_none_or(Value::is_null));
+    assert!(parse_write_plan(&serde_json::json!({"id": "x"})).is_err());
+  }
+
+  #[test]
+  fn updates_from_sidecar_plans_and_replans_after_interleaved_writes() {
+    let path = std::env::temp_dir().join(format!("modus-update-{}.db", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let mut connection = rusqlite::Connection::open(&path).unwrap();
+    insert_definition(&connection);
+    let sidecar = rusqlite::Connection::open(&path).unwrap();
+    let mut calls = 0;
+    let updated = update_in(&mut connection, "a", || {
+      calls += 1;
+      if calls == 1 {
+        sidecar.execute("update automations set next_occurrence_at = 'claimed' where id = 'a'", []).unwrap();
+      }
+      Ok(plan("a", serde_json::json!(2), &format!("Renamed {calls}")))
+    })
+    .unwrap();
+    assert_eq!(calls, 2);
+    assert_eq!((updated["revision"].as_i64(), updated["name"].as_str()), (Some(3), Some("Renamed 2")));
+    assert_eq!(updated["updatedAt"], "2026-01-02T00:00:00.000Z");
+    assert_eq!(updated["createdAt"], "2026-01-01T00:00:00.000Z");
+
+    let error = update_in(&mut connection, "a", || Err(PluginError::execution("This automation changed. Reload it and try again."))).unwrap_err();
+    assert_eq!(error.to_string(), "This automation changed. Reload it and try again.");
+    let mismatched = update_in(&mut connection, "a", || Ok(plan("other", serde_json::json!(3), "x"))).unwrap_err();
+    assert_eq!(mismatched.to_string(), "could not update automation: invalid write plan");
     assert_eq!(get_definition_in(&connection, "a").unwrap()["revision"], 3);
     drop((connection, sidecar));
     let _ = std::fs::remove_file(&path);

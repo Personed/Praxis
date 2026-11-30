@@ -245,6 +245,12 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_automations_set_enabled", {
       input: { id: "automation", enabled: true },
     });
+    await createWsTransport()?.invoke("automation:create", { name: "Daily" });
+    expect(invoke).toHaveBeenCalledWith("modus_automations_create", { input: { name: "Daily" } });
+    await createWsTransport()?.invoke("automation:update", { id: "automation", revision: 1 });
+    expect(invoke).toHaveBeenCalledWith("modus_automations_update", {
+      input: { id: "automation", revision: 1 },
+    });
     await createWsTransport()?.invoke("automation:history", { id: "automation", limit: 20 });
     expect(invoke).toHaveBeenCalledWith("modus_automations_history", {
       input: { id: "automation", limit: 20 },

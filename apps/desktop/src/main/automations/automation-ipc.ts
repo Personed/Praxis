@@ -30,30 +30,40 @@ export function registerAutomationIpcHandlers(input: {
       return await operation(event, payload);
     });
 
-  handle(IPC_CHANNELS.automationCreate, async (_event, payload) => {
+  const createInput = (payload: unknown) => {
     const parsed = parseIpcInput(automationCreateSchema, payload, IPC_CHANNELS.automationCreate);
     const workspace = requireProject(input.resolveWorkspace(parsed.workspaceId));
     const { thinkingVariant, ...definition } = parsed;
-    return getService().createDefinition({
+    return {
       ...definition,
       ...(thinkingVariant !== undefined ? { thinkingVariant } : {}),
       cwd: workspace.rootPath,
       enabled: true,
-    });
-  });
-  handle(IPC_CHANNELS.automationUpdate, async (_event, payload) => {
+    };
+  };
+  const updateInput = (payload: unknown) => {
     const parsed = parseIpcInput(automationUpdateSchema, payload, IPC_CHANNELS.automationUpdate);
     const patch = Object.fromEntries(
       Object.entries(parsed.patch).filter(([, value]) => value !== undefined),
     ) as UpdateAutomationInput;
     if (patch.workspaceId !== undefined) {
       const workspace = requireProject(input.resolveWorkspace(patch.workspaceId));
-      return getService().updateDefinition(parsed.id, parsed.revision, {
-        ...patch,
-        cwd: workspace.rootPath,
-      });
+      return {
+        id: parsed.id,
+        revision: parsed.revision,
+        patch: { ...patch, cwd: workspace.rootPath },
+      };
     }
-    return getService().updateDefinition(parsed.id, parsed.revision, patch);
+    return { id: parsed.id, revision: parsed.revision, patch };
+  };
+
+  // Rust owns `automation:create`/`automation:update` writes; these return validated write plans.
+  handle(IPC_CHANNELS.automationPlanCreate, (_event, payload) =>
+    getService().planCreateDefinition(createInput(payload)),
+  );
+  handle(IPC_CHANNELS.automationPlanUpdate, (_event, payload) => {
+    const { id, revision, patch } = updateInput(payload);
+    return getService().planUpdateDefinition(id, revision, patch);
   });
   handle(IPC_CHANNELS.automationNextOccurrence, (_event, payload) => {
     const { schedule, timeZone, after } = payload as {

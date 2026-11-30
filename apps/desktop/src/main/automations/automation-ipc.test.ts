@@ -19,6 +19,8 @@ function setup() {
     listHistory: vi.fn(() => [{ id: "execution-1" }]),
     createDefinition: vi.fn(async (input) => ({ id: "created", ...input })),
     updateDefinition: vi.fn(async (id, revision, patch) => ({ id, revision, ...patch })),
+    planCreateDefinition: vi.fn(async (input) => ({ id: "planned", ...input })),
+    planUpdateDefinition: vi.fn(async (id, revision, patch) => ({ id, revision, ...patch })),
     setEnabled: vi.fn((id, enabled) => ({ id, enabled })),
     deleteDefinition: vi.fn(),
     notifyDefinitionsChanged: vi.fn(),
@@ -82,16 +84,18 @@ describe("automation IPC", () => {
     expect(automationHandlers).toHaveLength(6);
     expect(assertTrustedSender).toHaveBeenCalledTimes(automationHandlers.length);
     expect(service.listDefinitions).not.toHaveBeenCalled();
-    expect(service.createDefinition).not.toHaveBeenCalled();
+    expect(service.planCreateDefinition).not.toHaveBeenCalled();
   });
 
-  it("resolves the Project working directory in the main process before creating", async () => {
-    const { invoke, service, resolveWorkspace } = setup();
+  it("resolves the Project working directory in the main process before planning a create", async () => {
+    const { handlers, invoke, service, resolveWorkspace } = setup();
 
-    await invoke(IPC_CHANNELS.automationCreate, createInput);
+    expect(handlers.has(IPC_CHANNELS.automationCreate)).toBe(false);
+    expect(handlers.has(IPC_CHANNELS.automationUpdate)).toBe(false);
+    await invoke(IPC_CHANNELS.automationPlanCreate, createInput);
 
     expect(resolveWorkspace).toHaveBeenCalledWith("project-1");
-    expect(service.createDefinition).toHaveBeenCalledWith({
+    expect(service.planCreateDefinition).toHaveBeenCalledWith({
       ...createInput,
       cwd: "/project/one",
       enabled: true,
@@ -102,21 +106,21 @@ describe("automation IPC", () => {
     const { invoke, service } = setup();
 
     await expect(
-      invoke(IPC_CHANNELS.automationCreate, { ...createInput, cwd: "/tmp/arbitrary" }),
-    ).rejects.toThrow(/Invalid IPC payload/);
-    expect(service.createDefinition).not.toHaveBeenCalled();
+      invoke(IPC_CHANNELS.automationPlanCreate, { ...createInput, cwd: "/tmp/arbitrary" }),
+    ).rejects.toThrow("Invalid IPC payload for automation:create:");
+    expect(service.planCreateDefinition).not.toHaveBeenCalled();
   });
 
   it("resolves a changed Project path from the host before updating", async () => {
     const { invoke, service } = setup();
 
-    await invoke(IPC_CHANNELS.automationUpdate, {
+    await invoke(IPC_CHANNELS.automationPlanUpdate, {
       id: "automation-1",
       revision: 3,
       patch: { workspaceId: "project-2" },
     });
 
-    expect(service.updateDefinition).toHaveBeenCalledWith("automation-1", 3, {
+    expect(service.planUpdateDefinition).toHaveBeenCalledWith("automation-1", 3, {
       workspaceId: "project-2",
       cwd: "/project/two",
     });

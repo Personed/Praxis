@@ -182,6 +182,8 @@ export function createWsTransport(): ModusTransport | null {
     "automation:history": "modus_automations_history",
     "automation:delete": "modus_automations_delete",
     "automation:set-enabled": "modus_automations_set_enabled",
+    "automation:create": "modus_automations_create",
+    "automation:update": "modus_automations_update",
     "app:groups-migration-notice": "modus_groups_migration_notice",
     "app:groups-migration-notice-dismiss": "modus_groups_migration_dismiss",
     "agent:migrated-group-transcript": "modus_groups_migration_transcript",
