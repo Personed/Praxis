@@ -1,5 +1,5 @@
 import { IconFileUnknown } from "@tabler/icons-react";
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 import type { DiffFilePatch, DiffTarget } from "../../../../shared/contracts";
 import { useEffectiveTheme } from "../../lib/theme";
 import { formatUiNumber } from "../../lib/uiIntl";
@@ -66,6 +66,29 @@ export function FileDiffPreview({
   const theme = useEffectiveTheme();
   const [allowLarge, setAllowLarge] = useState(false);
   const [preparingLarge, setPreparingLarge] = useState(false);
+  const [, reloadPreview] = useState(0);
+  const requestKey = previewRequestKey(request);
+
+  // Live refreshes clear the module-level cache while already-expanded rows stay
+  // mounted. Unlike the initial click-to-open path, those rows need to refill
+  // their own missing preview and then re-render when the async fetch settles.
+  useEffect(() => {
+    if (binary || (changedLines > LARGE_CHANGED_LINES && !allowLarge)) return;
+    const entry = previewCache.get(requestKey);
+    const missingPreview = !entry?.value && !entry?.error;
+    const missingRenderer = !PatchDiffView && !rendererError;
+    if (!missingPreview && !missingRenderer) return;
+    let active = true;
+    void Promise.all([
+      missingPreview ? ensurePreview(request).promise : Promise.resolve(),
+      preloadInlineDiffRenderer(),
+    ]).then(() => {
+      if (active) reloadPreview((version) => version + 1);
+    });
+    return () => {
+      active = false;
+    };
+  }, [allowLarge, binary, changedLines, request, requestKey]);
 
   if (binary) {
     return (
