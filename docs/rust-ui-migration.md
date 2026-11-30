@@ -328,6 +328,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `features/diff/diffTargetModel.ts` now owns the pure review-target projection and workspace-path identity normalization that were inline in `DiffPanel.tsx`. `crates/modus-ui-contracts/src/diff_target.rs` mirrors both as typed Rust contracts: `diff_target_for_scope` produces the shared `DiffTarget` union for unstaged/staged/commit/branch/last-turn (and no target for `all-commits` or missing required ids), while `normalize_diff_path` performs the separator/trailing-slash/case normalization used only for identity comparisons. Both languages execute `apps/desktop/ui-contracts/agent/diff-target.cases.json`; review IPC, React state, git loading, tree rendering, and mutations remain host-bound. The existing change-tree/change-badge contracts were already ported in `lib.rs` and are not duplicated by this slice.
 
+## Diff change tree slice
+
+`crates/modus-ui-contracts/src/change_tree.rs` now owns the diff scope predicate, status-badge priority classification, path splitting, compacted change-tree construction, and flattened tree rows as a focused Rust module rather than inline `lib.rs` helpers. The shared `apps/desktop/ui-contracts/agent/change-tree.cases.json` fixture remains the behavioral source for both TypeScript and Rust. Git IPC, review loading, tree expansion state, virtualization, row actions, and preview rendering remain host-bound.
+
 ## Agent status slice
 
 `features/agent/runStage.ts` remains the TypeScript owner of the live run-stage scan, while `crates/modus-ui-contracts/src/run_stage.rs` now owns the Rust mirror as a typed module instead of inline `lib.rs` helpers. The shared fixture `apps/desktop/ui-contracts/agent/run-stage.cases.json` covers `toolStage` clipping/aliases/basenames, newest-first `currentRunStage` parallel-tool semantics, and `runStageText` key/vars projection.
