@@ -89,6 +89,14 @@ function decodeFrames(buffer: Buffer): {
   return { frames, rest: buffer.subarray(offset), closed };
 }
 
+/** Request target for logs: keeps the path, never the query (which carries the auth token). */
+export function redactRequestUrl(requestUrl: string | undefined): string {
+  const target = requestUrl ?? "/";
+  const queryStart = target.search(/[?#]/);
+  if (queryStart === -1) return target;
+  return `${target.slice(0, queryStart)}?<redacted>`;
+}
+
 export type RpcServer = {
   port: number;
   close: () => void;
@@ -112,13 +120,15 @@ export function startRpcServer(port: number, token: string): Promise<RpcServer> 
   });
 
   const server: Server = createServer((_req, res) => {
-    console.log(`[rpc] http ${_req.method} ${_req.url} origin=${_req.headers.origin}`);
+    console.log(
+      `[rpc] http ${_req.method} ${redactRequestUrl(_req.url)} origin=${_req.headers.origin}`,
+    );
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ ok: true }));
   });
 
   server.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
-    console.log(`[rpc] upgrade ${req.url} origin=${req.headers.origin}`);
+    console.log(`[rpc] upgrade ${redactRequestUrl(req.url)} origin=${req.headers.origin}`);
     const url = new URL(req.url ?? "/", "http://localhost");
     if (url.searchParams.get("token") !== token) {
       socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
