@@ -1,6 +1,8 @@
 import { IconLayoutSidebarLeftExpand, IconVolume2 } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { doomText } from "../../../../shared/doom-text";
 import WakeSlider from "../../components/ui/react-bits/WakeSlider";
+import { useUiLocale } from "../../lib/uiLocale";
 import { DEFAULT_DOOM_VOLUME } from "./volume";
 import "./DoomHome.css";
 
@@ -20,10 +22,19 @@ export function DoomHome({
   onToggleSidebar(): void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const locale = useUiLocale();
+  const text = (key: Parameters<typeof doomText>[0]) => doomText(key, locale);
   const [volume, setVolume] = useState(DEFAULT_DOOM_VOLUME);
   const sendVolume = useCallback((value: number) => {
     frame.current?.contentWindow?.postMessage({ type: "modus-doom-volume", value }, "*");
   }, []);
+  const sendLocale = useCallback(() => {
+    frame.current?.contentWindow?.postMessage(
+      { type: "modus-doom-locale", value: locale ?? "en" },
+      "*",
+    );
+  }, [locale]);
+  useEffect(() => sendLocale(), [sendLocale]);
   const pause = useCallback(
     () => frame.current?.contentWindow?.postMessage({ type: "modus-doom-pause" }, "*"),
     [],
@@ -63,19 +74,22 @@ export function DoomHome({
         allow="autoplay"
         className="doom-home-frame"
         sandbox="allow-scripts allow-same-origin allow-pointer-lock"
-        onLoad={() => sendVolume(volume)}
+        onLoad={() => {
+          sendVolume(volume);
+          sendLocale();
+        }}
       />
       <div className="doom-home-drag app-drag" aria-hidden="true" />
       <button
         type="button"
         className="doom-home-sidebar app-no-drag"
-        aria-label="Abrir navegação"
+        aria-label={text("doom.openNavigation")}
         aria-expanded={sidebarOpen}
         onClick={onToggleSidebar}
       >
         <IconLayoutSidebarLeftExpand size={21} />
       </button>
-      <fieldset className="doom-home-volume app-no-drag" aria-label="Volume do jogo">
+      <fieldset className="doom-home-volume app-no-drag" aria-label={text("doom.gameVolume")}>
         <IconVolume2 aria-hidden="true" size={18} />
         <WakeSlider
           value={volume}
@@ -92,19 +106,19 @@ export function DoomHome({
           gap={2}
           showValue
           formatValue={(value) => `${value}%`}
-          ariaLabel="Volume do jogo"
+          ariaLabel={text("doom.gameVolume")}
           className="doom-home-volume-slider"
         />
       </fieldset>
       <div className="doom-home-commands app-no-drag">
-        <dl aria-label="Controles do DOOM">
+        <dl aria-label={text("doom.controls")}>
           {[
-            ["WASD", "Mover"],
-            ["Mouse", "Mirar"],
-            ["Clique", "Atirar"],
-            ["Espaço", "Interagir"],
-            ["Shift", "Correr"],
-            ["Esc", "Liberar mouse"],
+            ["WASD", text("doom.move")],
+            ["Mouse", text("doom.aim")],
+            [text("doom.clickKey"), text("doom.shoot")],
+            [text("doom.spaceKey"), text("doom.interact")],
+            ["Shift", text("doom.run")],
+            ["Esc", text("doom.releaseMouse")],
           ].map(([key, label]) => (
             <div key={key}>
               <dt>

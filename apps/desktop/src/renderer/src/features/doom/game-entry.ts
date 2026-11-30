@@ -1,3 +1,4 @@
+import { doomText } from "../../../../shared/doom-text";
 import { createDoomInputController } from "./input-controller";
 import { loadDoomRuntime } from "./runtime";
 import type { DoomRuntime } from "./types";
@@ -11,8 +12,37 @@ const lifecycle = new AbortController();
 let runtime: DoomRuntime | undefined;
 let pending = false;
 let gameVolume = DEFAULT_DOOM_VOLUME / 100;
+let locale = "en";
+let inputState: "initial" | "ready" | "playing" | "paused" = "initial";
+let loading = false;
+let errorMessage: string | undefined;
+const renderStatus = () => {
+  if (inputState === "playing") {
+    status.hidden = true;
+    return;
+  }
+  if (errorMessage) {
+    status.hidden = false;
+    status.textContent = errorMessage;
+    return;
+  }
+  status.hidden = false;
+  status.textContent = loading
+    ? doomText("doom.loading", locale)
+    : inputState === "initial"
+      ? doomText("doom.clickToPlay", locale)
+      : doomText("doom.clickToContinue", locale);
+};
+const setLocale = (next: unknown) => {
+  if (typeof next !== "string") return;
+  locale = next;
+  document.documentElement.lang = next;
+  host.setAttribute("aria-label", doomText("doom.ariaLabel", locale));
+  renderStatus();
+};
 const notify = (state: string) => parent.postMessage({ type: "modus-doom", state }, "*");
 const showError = (message: string) => {
+  errorMessage = message;
   status.textContent = message;
   status.hidden = false;
   notify("error");
@@ -22,20 +52,24 @@ const input = createDoomInputController({
   returnFocus: () => notify("focus-composer"),
   onError: showError,
   onStatus(state) {
-    status.hidden = state === "playing";
-    if (state !== "playing") status.textContent = "Clique para continuar · Esc para liberar";
+    inputState = state;
+    renderStatus();
     notify(state);
   },
+  mouseCaptureError: () => doomText("doom.mouseCaptureError", locale),
 });
+host.setAttribute("aria-label", doomText("doom.ariaLabel", locale));
+renderStatus();
 
 function activate(): void {
   if (lifecycle.signal.aborted) return;
   host.focus({ preventScroll: true });
+  errorMessage = undefined;
   input.activateFromGesture();
   if (runtime || pending) return;
   pending = true;
-  status.textContent = "Carregando DOOM…";
-  status.hidden = false;
+  loading = true;
+  renderStatus();
   void loadDoomRuntime(
     host,
     lifecycle.signal,
@@ -60,10 +94,12 @@ function activate(): void {
     .catch((error: unknown) => {
       if (lifecycle.signal.aborted) return;
       input.suspend();
-      showError(error instanceof Error ? error.message : "Não foi possível iniciar o DOOM.");
+      showError(error instanceof Error ? error.message : doomText("doom.startError", locale));
     })
     .finally(() => {
       pending = false;
+      loading = false;
+      renderStatus();
     });
 }
 
@@ -78,6 +114,10 @@ window.addEventListener("message", (event) => {
   if (event.source !== parent) return;
   if (event.data?.type === "modus-doom-pause") {
     input.suspend();
+    return;
+  }
+  if (event.data?.type === "modus-doom-locale") {
+    setLocale(event.data.value);
     return;
   }
   if (event.data?.type === "modus-doom-volume") {

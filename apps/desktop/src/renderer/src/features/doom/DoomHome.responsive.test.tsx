@@ -15,17 +15,25 @@ describe("DOOM home compact layout", () => {
       "allow-scripts allow-same-origin allow-pointer-lock",
     );
 
+    expect(screen.getByRole("button", { name: "Open navigation" })).toBeTruthy();
+    expect(screen.getByRole("slider", { name: "Game volume" }).getAttribute("aria-valuenow")).toBe(
+      "50",
+    );
+    expect(screen.getByRole("group", { name: "Game volume" })).toBeTruthy();
+    expect(screen.getByText("Move")).toBeTruthy();
+    expect(screen.getByText("Aim")).toBeTruthy();
+    expect(screen.getByText("Shoot")).toBeTruthy();
+    expect(screen.getByText("Interact")).toBeTruthy();
+    expect(screen.getByText("Run")).toBeTruthy();
+    expect(screen.getByText("Release mouse")).toBeTruthy();
+  });
+
+  it("renders Portuguese copy when the UI locale is Portuguese", () => {
+    document.documentElement.lang = "pt-BR";
+    render(<DoomHome sidebarOpen={false} onToggleSidebar={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Abrir navegação" })).toBeTruthy();
-    expect(
-      screen.getByRole("slider", { name: "Volume do jogo" }).getAttribute("aria-valuenow"),
-    ).toBe("50");
-    expect(screen.getByRole("group", { name: "Volume do jogo" })).toBeTruthy();
     expect(screen.getByText("Mover")).toBeTruthy();
-    expect(screen.getByText("Mirar")).toBeTruthy();
-    expect(screen.getByText("Atirar")).toBeTruthy();
-    expect(screen.getByText("Interagir")).toBeTruthy();
-    expect(screen.getByText("Correr")).toBeTruthy();
-    expect(screen.getByText("Liberar mouse")).toBeTruthy();
+    document.documentElement.lang = "en";
   });
 
   it("keeps the game frame mounted while the route is inactive", () => {

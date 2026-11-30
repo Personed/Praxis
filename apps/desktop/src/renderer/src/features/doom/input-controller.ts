@@ -52,12 +52,14 @@ export function createDoomInputController({
   returnFocus,
   onStatus,
   onError,
+  mouseCaptureError,
   environment,
 }: {
   host: HTMLElement;
   returnFocus: () => void;
   onStatus: (status: "ready" | "playing" | "paused") => void;
   onError: (message: string) => void;
+  mouseCaptureError?: () => string;
   environment?: { document: Document; window: Window };
 }): DoomInputController {
   const doc = environment?.document ?? document;
@@ -101,7 +103,7 @@ export function createDoomInputController({
   const lockError = () => {
     if (disposed) return;
     suspend();
-    onError("Não foi possível capturar o mouse. Clique no DOOM para tentar novamente.");
+    onError(mouseCaptureError?.() ?? "Couldn't capture the mouse. Click DOOM to try again.");
   };
   const keyDown = (event: KeyboardEvent) => {
     if (disposed || !ownsLock()) return;
