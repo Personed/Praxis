@@ -16,7 +16,9 @@ type Fixture = {
 };
 
 it("matches the shared diff UI state fixture", () => {
-  const fixture = JSON.parse(readFileSync("ui-contracts/agent/diff-state.cases.json", "utf8")) as Fixture;
+  const fixture = JSON.parse(
+    readFileSync("ui-contracts/agent/diff-state.cases.json", "utf8"),
+  ) as Fixture;
 
   for (const testCase of fixture.toggle) {
     expect([...toggleKey(new Set(testCase.input), testCase.key)], testCase.name).toEqual(
@@ -24,10 +26,9 @@ it("matches the shared diff UI state fixture", () => {
     );
   }
   for (const testCase of fixture.pruneExpanded) {
-    expect(
-      [...pruneExpandedKeys(new Set(testCase.input), testCase.valid)],
-      testCase.name,
-    ).toEqual(testCase.expected);
+    expect([...pruneExpandedKeys(new Set(testCase.input), testCase.valid)], testCase.name).toEqual(
+      testCase.expected,
+    );
   }
   for (const testCase of fixture.pruneRecord) {
     expect(pruneRecordKeys(testCase.input, testCase.valid), testCase.name).toEqual(

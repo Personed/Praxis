@@ -2,77 +2,41 @@
   "toggle": [
     {
       "name": "adds missing key",
-      "input": [
-        "a.ts"
-      ],
+      "input": ["a.ts"],
       "key": "b.ts",
-      "expected": [
-        "a.ts",
-        "b.ts"
-      ]
+      "expected": ["a.ts", "b.ts"]
     },
     {
       "name": "removes existing key",
-      "input": [
-        "a.ts",
-        "b.ts"
-      ],
+      "input": ["a.ts", "b.ts"],
       "key": "a.ts",
-      "expected": [
-        "b.ts"
-      ]
+      "expected": ["b.ts"]
     }
   ],
   "pruneExpanded": [
     {
       "name": "drops stale rows",
-      "input": [
-        "a.ts",
-        "stale.ts"
-      ],
-      "valid": [
-        "a.ts",
-        "b.ts"
-      ],
-      "expected": [
-        "a.ts"
-      ]
+      "input": ["a.ts", "stale.ts"],
+      "valid": ["a.ts", "b.ts"],
+      "expected": ["a.ts"]
     },
     {
       "name": "keeps valid order",
-      "input": [
-        "b.ts",
-        "a.ts"
-      ],
-      "valid": [
-        "a.ts",
-        "b.ts"
-      ],
-      "expected": [
-        "b.ts",
-        "a.ts"
-      ]
+      "input": ["b.ts", "a.ts"],
+      "valid": ["a.ts", "b.ts"],
+      "expected": ["b.ts", "a.ts"]
     }
   ],
   "pruneRecord": [
     {
       "name": "drops stale cache entries",
       "input": {
-        "keep": [
-          "a.ts"
-        ],
-        "stale": [
-          "b.ts"
-        ]
+        "keep": ["a.ts"],
+        "stale": ["b.ts"]
       },
-      "valid": [
-        "keep",
-        "next"
-      ],
+      "valid": ["keep", "next"],
       "expected": {
-        "keep": [
-          "a.ts"
-        ]
+        "keep": ["a.ts"]
       }
     },
     {
@@ -81,10 +45,7 @@
         "next": 1,
         "keep": 2
       },
-      "valid": [
-        "keep",
-        "next"
-      ],
+      "valid": ["keep", "next"],
       "expected": {
         "next": 1,
         "keep": 2
