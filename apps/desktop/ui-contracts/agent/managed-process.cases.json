@@ -1,0 +1,39 @@
+{
+  "cases": [
+    {
+      "name": "zero",
+      "ms": 0,
+      "expected": "0s"
+    },
+    {
+      "name": "45 seconds",
+      "ms": 45000,
+      "expected": "45s"
+    },
+    {
+      "name": "sub-minute floored",
+      "ms": 59900,
+      "expected": "59s"
+    },
+    {
+      "name": "exact minute",
+      "ms": 60000,
+      "expected": "1m 0s"
+    },
+    {
+      "name": "minutes and seconds",
+      "ms": 147000,
+      "expected": "2m 27s"
+    },
+    {
+      "name": "hours and minutes",
+      "ms": 3900000,
+      "expected": "1h 5m"
+    },
+    {
+      "name": "negative clamped",
+      "ms": -5000,
+      "expected": "0s"
+    }
+  ]
+}

@@ -20,6 +20,7 @@ mod format_clock;
 mod group_error_messages;
 mod group_integration;
 mod group_room_texts;
+mod managed_process;
 mod select_control;
 mod shell_state;
 mod text_catalogs;
@@ -45,6 +46,7 @@ pub use doom_protocol::{
 };
 pub use doom_text::doom_text;
 pub use format_clock::format_clock_core;
+pub use managed_process::managed_process_elapsed;
 pub use ui_intl::{format_ui_compact_age, format_ui_relative_time};
 
 pub use automation_schedule::{
