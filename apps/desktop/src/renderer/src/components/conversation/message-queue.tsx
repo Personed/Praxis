@@ -15,6 +15,7 @@ import * as React from "react";
 import { reducedFade } from "../../lib/motion";
 import {
   MESSAGE_QUEUE_EMPTY_LABEL,
+  type MessageQueueRow,
   messageQueueRows,
   moveQueuedMessage,
 } from "./messageQueueModel";
