@@ -4,11 +4,14 @@ import { describe, expect, it } from "vitest";
 import { agentAvatarForId } from "../../../../shared/agent-templates";
 import type {
   AgentAvatarColor,
+  AgentAvatarFace,
   AgentAvatarShape,
   AgentGroupMember,
 } from "../../../../shared/contracts";
 import {
+  AGENT_AVATAR_FACE_PROFILES,
   type AgentAvatarState,
+  agentAvatarDrawnFace,
   agentAvatarPresentation,
   agentAvatarState,
   type GroupActivityState,
@@ -19,7 +22,7 @@ type AgentAvatarFixture = {
   version: number;
   cases: {
     name: string;
-    operation: "derive" | "presentation" | "state" | "member";
+    operation: "derive" | "presentation" | "face-profile" | "drawn-face" | "state" | "member";
     input: never;
     expected: unknown;
   }[];
@@ -52,6 +55,12 @@ describe("agent avatar shared contract", () => {
         expect(
           agentAvatarPresentation(input.color, input.shape, input.state, input.animated),
         ).toEqual(testCase.expected);
+      } else if (testCase.operation === "face-profile") {
+        const input = testCase.input as unknown as { face: AgentAvatarFace };
+        expect(AGENT_AVATAR_FACE_PROFILES[input.face]).toEqual(testCase.expected);
+      } else if (testCase.operation === "drawn-face") {
+        const input = testCase.input as unknown as { face: AgentAvatarFace; seed: string | null };
+        expect(agentAvatarDrawnFace(input.face, input.seed)).toBe(testCase.expected);
       } else if (testCase.operation === "state") {
         const input = testCase.input as unknown as {
           activity: GroupActivityState | null;

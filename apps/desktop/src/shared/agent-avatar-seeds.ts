@@ -1,12 +1,12 @@
 import type { AgentAvatarFace } from "./contracts-parts/contracts-part-08";
 
 /*
- * Avatar seeds. The avatar package (@tryopenbot/agent-avatar 0.2.0) derives
- * an avatar's eyes, halftone tone and busy ribbons from the `id` it is given;
- * it has no eyes prop. An agent is drawn with `avatarSeed ?? id`: agents
- * saved before avatar_seed (NULL) keep their id-seeded look, and the New
- * Agent face picker stores one of the eight seeds below so the dialog preview
- * is exactly the saved avatar.
+ * Avatar seeds. Agents carry `avatarSeed ?? id`: agents saved before
+ * avatar_seed (NULL) keep their id seed, and the New Agent face picker stores
+ * one of the eight seeds below; a picker seed stands for its face (the
+ * renderer draws that BoopFace face). The seeds and the eye hash come from
+ * the legacy avatar package (@tryopenbot/agent-avatar 0.2.0) and stay pinned
+ * so stored seeds keep their face and copies still pick a different one.
  */
 
 /** Allowed seed text: short and URL/ID safe. Empty or blank normalizes to null. */
@@ -16,8 +16,7 @@ export const AGENT_AVATAR_SEED_PATTERN = /^[A-Za-z0-9_-]+$/;
 /**
  * One seed per face, chosen so the package's own hash (fnv1a + mix, salt
  * "eyes", over its 27 numerically sorted eye masks) picks eye set 0..7 in the
- * order of AGENT_AVATAR_FACES. Pinned by agent-avatar-seeds.test.ts against the
- * package's rendered output, so a package hash change fails the test.
+ * order of AGENT_AVATAR_FACES. Pinned by agent-avatar-seeds.test.ts.
  */
 export const AGENT_FACE_SEEDS: Readonly<Record<AgentAvatarFace, string>> = {
   happy: "face-happy-9",
@@ -30,13 +29,12 @@ export const AGENT_FACE_SEEDS: Readonly<Record<AgentAvatarFace, string>> = {
   bright: "face-bright-46",
 };
 
-/** Eye sets in the avatar package (0.2.0): `Object.keys(avatarEyeMasks).length`. */
+/** Eye sets of the legacy avatar package (0.2.0) the seeds were hashed against. */
 export const AVATAR_EYE_SET_COUNT = 27;
 
 /**
  * The eye set index the avatar package draws for a seed: a copy of its
- * `pick(seed, "eyes", n)` (fnv1a, then a mix). Pinned against the package's
- * rendered output by agent-avatar-seeds.test.ts.
+ * `pick(seed, "eyes", n)` (fnv1a, then a mix). Pinned by agent-avatar-seeds.test.ts.
  */
 export function avatarEyeIndex(seed: string): number {
   let hash = 2166136261;

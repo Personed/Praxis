@@ -86,7 +86,7 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/agent/timelinePresentation.ts`: split of runtime blocks into durable transcript versus Activity, including extraction of nested user prompts and summary-only duplication of successful visual tools. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/timeline-presentation.cases.json` alongside the TypeScript renderer.
 
-- `features/agents/agentAvatarModel.ts`: deterministic avatar derivation, fill/shape presentation, archived/activity state projection, and member fallback/seed selection. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agents/agent-avatar.cases.json` alongside the TypeScript renderer.
+- `features/agents/agentAvatarModel.ts`: deterministic avatar derivation, BoopFace presentation (fill, eye color, head roundness per persisted shape), face profiles (signature expression, eye style, idle gaze, auto-sleep per persisted face), picker-seed drawn face, archived/activity state projection, and member fallback/seed selection. The `<boop-face>` element lifecycle (`boopFaceAdapter.ts`) remains a host rendering concern. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agents/agent-avatar.cases.json` alongside the TypeScript renderer.
 
 - `features/agent/runMetadata.ts` plus `lib/tokenUsage.ts`: provider token/model metadata parsing, catalog-aware run labels, footer visibility, duration formatting, and JavaScript-compatible compact token magnitudes including `toFixed` tie behavior. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/run-metadata.cases.json` alongside the TypeScript renderer.
 

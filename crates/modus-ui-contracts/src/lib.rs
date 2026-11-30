@@ -1987,23 +1987,33 @@ fn avatar_fill(color: &str) -> &'static str {
     }
 }
 
-fn avatar_package_shape(shape: &str) -> &'static str {
+/// BoopFace head roundness (0 = square, 100 = round) for each persisted silhouette.
+fn avatar_head_roundness(shape: &str) -> u32 {
     match shape {
-        "circle" => "pebble",
-        "squircle" => "squircle",
-        "roundedSquare" => "pebble",
-        "hexagon" => "hex",
-        "triangle" => "wedge",
-        "pentagon" => "cloud",
-        "capsule" => "tablet",
-        "blob" => "blob",
-        "diamond" => "teardrop",
-        "shield" => "wedge",
-        _ => "pebble",
+        "circle" => 100,
+        "blob" => 90,
+        "capsule" => 80,
+        "squircle" => 70,
+        "pentagon" => 60,
+        "roundedSquare" => 50,
+        "shield" => 40,
+        "hexagon" => 30,
+        "diamond" => 20,
+        "triangle" => 10,
+        _ => 100,
     }
 }
 
-/// Avatar presentation props after archived/animation state projection.
+/// Eye color: light eyes on the dark fills, dark eyes on every other fill.
+fn avatar_eye_color(color: &str, archived: bool) -> &'static str {
+    if !archived && matches!(color, "slate" | "navy" | "grape") {
+        "#f8f7f4"
+    } else {
+        "#1f1e1c"
+    }
+}
+
+/// BoopFace presentation props after archived/animation state projection.
 pub fn agent_avatar_presentation(
     color: &str,
     shape: &str,
@@ -2013,10 +2023,37 @@ pub fn agent_avatar_presentation(
     let archived = state == "archived";
     serde_json::json!({
         "fill": if archived { "#71717a" } else { avatar_fill(color) },
-        "shape": avatar_package_shape(shape),
-        "state": if archived { "idle" } else { state },
+        "eyeColor": avatar_eye_color(color, archived),
+        "roundness": avatar_head_roundness(shape),
+        "state": state,
         "paused": archived || !animated,
     })
+}
+
+/// How a persisted face is drawn with BoopFace: signature expression, eye cut,
+/// idle gaze and idle time before dozing off (0: never).
+pub fn agent_avatar_face_profile(face: &str) -> serde_json::Value {
+    let (expression, eye_style, idle_gaze, auto_sleep_ms) = match face {
+        "curious" => ("observe", "round", true, 0),
+        "sleepy" => ("bored", "round", true, 15000),
+        "wink" => ("wink", "round", true, 0),
+        "focused" => ("inspect", "sharp", false, 0),
+        "cheeky" => ("smug", "round", true, 0),
+        "calm" => ("affirm", "round", false, 0),
+        "bright" => ("bounce", "round", true, 0),
+        _ => ("success", "round", true, 0),
+    };
+    serde_json::json!({
+        "expression": expression,
+        "eyeStyle": eye_style,
+        "idleGaze": idle_gaze,
+        "autoSleepMs": auto_sleep_ms,
+    })
+}
+
+/// The face drawn for an avatar: a picker seed stands for its face, any other seed keeps the stored face.
+pub fn agent_avatar_drawn_face<'a>(face: &'a str, seed: Option<&str>) -> &'a str {
+    face_for_avatar_seed(seed).unwrap_or(face)
 }
 
 /// The avatar state of a member: archived wins, then room activity; queued displays idle.
@@ -2342,7 +2379,7 @@ pub fn visible_subagent_prompt(text: &str) -> String {
 
 /// Maximum accepted avatar seed length.
 pub const AGENT_AVATAR_SEED_MAX: usize = 64;
-/// Number of eye sets in `@tryopenbot/agent-avatar` 0.2.0.
+/// Number of eye sets the picker seeds were hashed against (legacy `@tryopenbot/agent-avatar` 0.2.0).
 pub const AVATAR_EYE_SET_COUNT: u32 = 27;
 
 const AGENT_FACE_SEEDS_RS: [(&str, &str); 8] = [

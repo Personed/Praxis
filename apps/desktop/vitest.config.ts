@@ -8,4 +8,7 @@ export default defineConfig({
       electron: new URL("./src/sidecar/electron-shim.ts", import.meta.url).pathname,
     },
   },
+  test: {
+    setupFiles: ["./vitest.setup.ts"],
+  },
 });

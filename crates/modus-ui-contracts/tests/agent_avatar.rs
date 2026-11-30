@@ -1,5 +1,6 @@
 use modus_ui_contracts::{
-    agent_avatar_for_id, agent_avatar_presentation, agent_avatar_state, member_avatar,
+    agent_avatar_drawn_face, agent_avatar_face_profile, agent_avatar_for_id,
+    agent_avatar_presentation, agent_avatar_state, member_avatar,
 };
 use serde::Deserialize;
 use std::path::Path;
@@ -65,6 +66,25 @@ fn agent_avatars_match_shared_typescript_fixture() {
                         .get("archived")
                         .and_then(serde_json::Value::as_bool)
                         .unwrap_or(false),
+                )
+                .to_string(),
+            ),
+            "face-profile" => agent_avatar_face_profile(
+                case.input
+                    .get("face")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or(""),
+            ),
+            "drawn-face" => serde_json::Value::String(
+                agent_avatar_drawn_face(
+                    case.input
+                        .get("face")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or(""),
+                    case.input
+                        .get("seed")
+                        .filter(|value| !value.is_null())
+                        .and_then(serde_json::Value::as_str),
                 )
                 .to_string(),
             ),

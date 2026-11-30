@@ -1,5 +1,4 @@
-import type { AgentAvatarShapeName } from "@tryopenbot/agent-avatar";
-import { agentAvatarSeed } from "../../../../shared/agent-avatar-seeds";
+import { agentAvatarSeed, faceForAvatarSeed } from "../../../../shared/agent-avatar-seeds";
 import { agentAvatarForId } from "../../../../shared/agent-templates";
 import type {
   AgentAvatarColor,
@@ -16,18 +15,74 @@ export type AgentAvatarState = "idle" | "working" | "waiting" | "archived";
 /** The app sizes: small metadata, message / chip, compact header, preview tiles and the dialog preview. */
 export type AgentAvatarSize = 16 | 20 | 24 | 48 | 64;
 
-/** Every persisted silhouette is translated to an explicit package shape. */
-export const AGENT_AVATAR_SHAPE_MAP: Record<AgentAvatarShape, AgentAvatarShapeName> = {
-  circle: "pebble",
-  squircle: "squircle",
-  roundedSquare: "pebble",
-  hexagon: "hex",
-  triangle: "wedge",
-  pentagon: "cloud",
-  capsule: "tablet",
-  blob: "blob",
-  diamond: "teardrop",
-  shield: "wedge",
+/** The BoopFace head roundness (0 = square, 100 = round) drawn for each persisted silhouette. */
+export const AGENT_AVATAR_ROUNDNESS: Record<AgentAvatarShape, number> = {
+  circle: 100,
+  blob: 90,
+  capsule: 80,
+  squircle: 70,
+  pentagon: 60,
+  roundedSquare: 50,
+  shield: 40,
+  hexagon: 30,
+  diamond: 20,
+  triangle: 10,
+};
+
+/** BoopFace expressions used as face signatures (a subset of its public actions). */
+export type AgentAvatarExpression =
+  | "success"
+  | "observe"
+  | "bored"
+  | "wink"
+  | "inspect"
+  | "smug"
+  | "affirm"
+  | "bounce";
+
+/**
+ * How a persisted face is drawn with BoopFace: the expression it plays when it
+ * settles idle, its eye cut, whether idle eyes glance around, and how long it
+ * idles before dozing off (0: never).
+ */
+export type AgentAvatarFaceProfile = {
+  expression: AgentAvatarExpression;
+  eyeStyle: "round" | "sharp";
+  idleGaze: boolean;
+  autoSleepMs: number;
+};
+
+export const AGENT_AVATAR_FACE_PROFILES: Record<AgentAvatarFace, AgentAvatarFaceProfile> = {
+  happy: { expression: "success", eyeStyle: "round", idleGaze: true, autoSleepMs: 0 },
+  curious: { expression: "observe", eyeStyle: "round", idleGaze: true, autoSleepMs: 0 },
+  sleepy: { expression: "bored", eyeStyle: "round", idleGaze: true, autoSleepMs: 15000 },
+  wink: { expression: "wink", eyeStyle: "round", idleGaze: true, autoSleepMs: 0 },
+  focused: { expression: "inspect", eyeStyle: "sharp", idleGaze: false, autoSleepMs: 0 },
+  cheeky: { expression: "smug", eyeStyle: "round", idleGaze: true, autoSleepMs: 0 },
+  calm: { expression: "affirm", eyeStyle: "round", idleGaze: false, autoSleepMs: 0 },
+  bright: { expression: "bounce", eyeStyle: "round", idleGaze: true, autoSleepMs: 0 },
+};
+
+/**
+ * The face drawn for an avatar: a picker seed stands for its face (as the
+ * agents store saves it), any other seed (an id, a custom seed) keeps the
+ * stored face.
+ */
+export function agentAvatarDrawnFace(face: AgentAvatarFace, seed: string | null | undefined) {
+  return faceForAvatarSeed(seed) ?? face;
+}
+
+/** Eye colors: dark on the light fills, light on the dark ones. */
+export const AGENT_AVATAR_EYE_DARK = "#1f1e1c";
+export const AGENT_AVATAR_EYE_LIGHT = "#f8f7f4";
+const LIGHT_EYE_COLORS: ReadonlySet<AgentAvatarColor> = new Set(["slate", "navy", "grape"]);
+
+export type AgentAvatarPresentation = {
+  fill: string;
+  eyeColor: string;
+  roundness: number;
+  state: AgentAvatarState;
+  paused: boolean;
 };
 
 export function agentAvatarPresentation(
@@ -35,17 +90,14 @@ export function agentAvatarPresentation(
   shape: AgentAvatarShape,
   state: AgentAvatarState,
   animated: boolean,
-): {
-  fill: string;
-  shape: AgentAvatarShapeName;
-  state: "idle" | "working" | "waiting";
-  paused: boolean;
-} {
+): AgentAvatarPresentation {
   const archived = state === "archived";
   return {
     fill: archived ? AGENT_AVATAR_ARCHIVED_FILL : AGENT_AVATAR_FILL[color],
-    shape: AGENT_AVATAR_SHAPE_MAP[shape],
-    state: archived ? "idle" : state,
+    eyeColor:
+      !archived && LIGHT_EYE_COLORS.has(color) ? AGENT_AVATAR_EYE_LIGHT : AGENT_AVATAR_EYE_DARK,
+    roundness: AGENT_AVATAR_ROUNDNESS[shape],
+    state,
     paused: archived || !animated,
   };
 }
@@ -83,7 +135,7 @@ export const AGENT_AVATAR_ARCHIVED_FILL = "#71717a";
 
 /**
  * A member's avatar: stored face / color / shape, or the id-derived default,
- * and the package seed it is drawn with (`avatarSeed ?? agentId`).
+ * and its seed (`avatarSeed ?? agentId`; a picker seed picks the drawn face).
  */
 export function memberAvatar(
   member: Pick<
