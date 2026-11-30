@@ -881,7 +881,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
             (sources.length > 0 ? (
               <button
                 type="button"
-                className="prompt-bar__tool"
+                className="prompt-bar__tool prompt-bar__tool--expand"
                 aria-label="Add files and sources"
                 aria-expanded={plusOpen}
                 data-on={plusOpen ? "" : undefined}
@@ -895,6 +895,9 @@ const PromptBar: React.FC<PromptBarProps> = ({
                 }}
               >
                 <HugeiconsIcon icon={PlusSignIcon} size={16} strokeWidth={2} />
+                <span aria-hidden="true" className="prompt-bar__tool-label">
+                  Add files
+                </span>
               </button>
             ) : null)}
           {models.length > 0 || modelLabel ? (
@@ -916,6 +919,11 @@ const PromptBar: React.FC<PromptBarProps> = ({
                 focusInput();
               }}
             >
+              {model?.tag ? (
+                <span aria-hidden="true" className="prompt-bar__pick-badge">
+                  {model.tag.trim().charAt(0).toUpperCase()}
+                </span>
+              ) : null}
               <span>{modelLabel ?? model?.name ?? "Choose model"}</span>
               <HugeiconsIcon icon={ArrowDown01Icon} size={12} strokeWidth={2.4} />
             </button>
