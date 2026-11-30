@@ -136,6 +136,8 @@ export const IPC_CHANNELS = {
   mcpSync: "mcp:sync",
   mcpOpenConfig: "mcp:open-config",
   mcpUpsert: "mcp:upsert",
+  // Rust writes mcp:upsert entries, then asks the sidecar to approve trust and reconnect.
+  mcpUpsertApplied: "mcp:upsert-applied",
   mcpDelete: "mcp:delete",
   mcpSetEnabled: "mcp:set-enabled",
   mcpEntry: "mcp:entry",

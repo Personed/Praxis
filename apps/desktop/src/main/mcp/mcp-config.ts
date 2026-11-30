@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { McpServerUpsertInput, RawMcpEntry } from "../../shared/contracts";
 
 /**
@@ -249,7 +249,7 @@ export function defaultMcpConfigPath(cwd: string): string {
 
 /* ── In-app editing (write-back) ─────────────────────────────────────────
  * The Settings form edits servers without sending users to a text editor.
- * Writes go to the file a server came from (predictable round-trips); new
+ * Writes (Rust `@modus/mcp-config`) go to the file a server came from; new
  * servers land in the workspace default. Raw values (incl. ${env:…}
  * placeholders) are preserved verbatim — interpolation happens only at
  * connect time.
@@ -281,11 +281,6 @@ function editableServerMap(doc: McpDocument): Record<string, unknown> {
   }
   doc.mcpServers = {};
   return doc.mcpServers as Record<string, unknown>;
-}
-
-function writeMcpDocument(path: string, doc: McpDocument): void {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(doc, null, 2)}\n`, "utf8");
 }
 
 /** Raw (un-interpolated) entry + the file it lives in, highest precedence wins. */
@@ -361,69 +356,6 @@ export function resolveMcpServerUpsertConfig(
   return config.transport === "stdio" && config.cwd === undefined
     ? { ...config, cwd: workspaceRoot }
     : config;
-}
-
-/** Create or update a server entry; returns the file that was written. */
-export function upsertMcpServerEntry(
-  cwd: string,
-  input: McpServerUpsertInput,
-  home: string = homedir(),
-): string {
-  const name = input.name.trim();
-  if (!name) {
-    throw new Error("Server name is required.");
-  }
-  const previous = findRawMcpEntry(cwd, input.originalName ?? name, home);
-  const target =
-    previous?.source ??
-    (input.scope === "user" ? userMcpConfigPath(home) : defaultMcpConfigPath(cwd));
-  const doc = readMcpDocument(target);
-  const serverMap = editableServerMap(doc);
-
-  if (input.originalName && input.originalName !== name) {
-    delete serverMap[input.originalName];
-  }
-  serverMap[name] = buildRawEntry(input);
-  writeMcpDocument(target, doc);
-  return target;
-}
-
-/** Remove a server entry from the file that defines it. */
-export function removeMcpServerEntry(cwd: string, name: string, home: string = homedir()): string {
-  const found = findRawMcpEntry(cwd, name, home);
-  if (!found) {
-    throw new Error(`No editable entry found for "${name}".`);
-  }
-  const doc = readMcpDocument(found.source);
-  delete editableServerMap(doc)[name];
-  writeMcpDocument(found.source, doc);
-  return found.source;
-}
-
-/** Flip the disabled flag in place, preserving everything else verbatim. */
-export function setMcpServerEnabledEntry(
-  cwd: string,
-  name: string,
-  enabled: boolean,
-  home: string = homedir(),
-): string {
-  const found = findRawMcpEntry(cwd, name, home);
-  if (!found) {
-    throw new Error(`No editable entry found for "${name}".`);
-  }
-  const doc = readMcpDocument(found.source);
-  const entry = editableServerMap(doc)[name];
-  if (typeof entry === "object" && entry !== null) {
-    const record = entry as Record<string, unknown>;
-    delete record.enabled;
-    if (enabled) {
-      delete record.disabled;
-    } else {
-      record.disabled = true;
-    }
-  }
-  writeMcpDocument(found.source, doc);
-  return found.source;
 }
 
 export const MCP_CONFIG_TEMPLATE = `{

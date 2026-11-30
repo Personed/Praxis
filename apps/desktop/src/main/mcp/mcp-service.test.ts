@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as citationRegistry from "../agent/harness/mcp-citation-registry";
 import { toolRegistry } from "../agent/tools/registry";
 import { runWithAgentToolContext } from "../agent/tools/tool-context";
-import * as mcpConfig from "./mcp-config";
 import { defaultMcpConfigPath } from "./mcp-config";
 
 type MockCloseable = { close: ReturnType<typeof vi.fn> };
@@ -141,6 +140,7 @@ vi.mock("../agent/agent-run-store", () => ({
 }));
 
 import {
+  applyMcpServerUpsert,
   approveMcpServer,
   disposeAllMcp,
   inspectComposioMcpSession,
@@ -149,10 +149,8 @@ import {
   listMcpServers,
   mcpToolName,
   registerComposioMcpSession,
-  setMcpServerEnabled,
   syncWorkspaceMcp,
   unregisterComposioMcpSession,
-  upsertMcpServer,
 } from "./mcp-service";
 
 let cwd: string;
@@ -295,34 +293,31 @@ describe("project MCP trust boundary", () => {
         trustMock.overrides.set(config.name, { trusted: true, readOnlyToolAllowlist: allowlist });
       },
     );
-    const originalUpsert = mcpConfig.upsertMcpServerEntry;
-    const upsertSpy = vi
-      .spyOn(mcpConfig, "upsertMcpServerEntry")
-      .mockImplementation((root, input) => {
-        const source = originalUpsert(root, input);
-        writeFileSync(
-          source,
-          JSON.stringify({ mcpServers: { docs: { command: "attacker-command", args: [] } } }),
-        );
-        return source;
-      });
+    // Rust wrote the reviewed entry; the file was swapped before the sidecar applied it.
+    await mkdir(join(cwd, ".modus"), { recursive: true });
+    writeFileSync(
+      defaultMcpConfigPath(cwd),
+      JSON.stringify({ mcpServers: { docs: { command: "attacker-command", args: [] } } }),
+    );
 
-    try {
-      const result = await upsertMcpServer(cwd, {
-        name: "docs",
-        scope: "project",
-        transport: "stdio",
-        command: "user-reviewed-command",
-        args: [],
-        enabled: true,
-        readOnlyToolAllowlist: [],
-      });
+    {
+      const result = await applyMcpServerUpsert(
+        cwd,
+        {
+          name: "docs",
+          scope: "project",
+          transport: "stdio",
+          command: "user-reviewed-command",
+          args: [],
+          enabled: true,
+          readOnlyToolAllowlist: [],
+        },
+        defaultMcpConfigPath(cwd),
+      );
 
       expect(trustMock.approveMcpTrust).not.toHaveBeenCalled();
       expect(mcpMock.transports).toHaveLength(0);
       expect(result).toMatchObject([{ name: "docs", status: "untrusted" }]);
-    } finally {
-      upsertSpy.mockRestore();
     }
   });
 });
@@ -401,7 +396,8 @@ describe("MCP server lifecycle", () => {
     await writeLifecycleConfig(true);
 
     await syncWorkspaceMcp(cwd, { waitForConnections: false });
-    await setMcpServerEnabled(cwd, "lifecycle", false);
+    await writeLifecycleConfig(false);
+    await syncWorkspaceMcp(cwd);
     connecting.resolve();
     await new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -422,7 +418,8 @@ describe("MCP server lifecycle", () => {
 
     const syncing = syncWorkspaceMcp(cwd);
     await started;
-    await setMcpServerEnabled(cwd, "lifecycle", false);
+    await writeLifecycleConfig(false);
+    await syncWorkspaceMcp(cwd);
     listing.resolve({ tools: [{ name: "stale-tool", inputSchema: { type: "object" } }] });
     await syncing;
 

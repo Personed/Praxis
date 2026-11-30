@@ -728,3 +728,39 @@ describe("createWsTransport workspace:select shadow", () => {
     expect(FakeSocket.sent).toEqual([]);
   });
 });
+
+describe("createWsTransport MCP config writes", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ["mcp:delete", "modus_mcp_delete", { cwd: "/repo", name: "server" }],
+    ["mcp:set-enabled", "modus_mcp_set_enabled", { cwd: "/repo", name: "server", enabled: false }],
+    [
+      "mcp:upsert",
+      "modus_mcp_upsert",
+      { cwd: "/repo", name: "server", transport: "stdio", command: "run", enabled: true },
+    ],
+  ])("routes %s to Rust, which reconciles through the sidecar itself", async (channel, command, input) => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    const sockets: unknown[] = [];
+    vi.stubGlobal(
+      "WebSocket",
+      class {
+        constructor() {
+          sockets.push(this);
+        }
+        send() {
+          throw new Error("sidecar must not be invoked");
+        }
+      },
+    );
+    vi.mocked(invoke).mockResolvedValue([{ name: "server" }]);
+
+    await expect(createWsTransport()?.invoke(channel, input)).resolves.toEqual([
+      { name: "server" },
+    ]);
+    expect(invoke).toHaveBeenCalledWith(command, { input });
+  });
+});

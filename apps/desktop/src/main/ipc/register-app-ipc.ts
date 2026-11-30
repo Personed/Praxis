@@ -87,12 +87,10 @@ import { getComposioService } from "../composio/composio-service-instance";
 import { resolveContext } from "../context/context-service";
 import { resolveQuestionRequest } from "../interaction/question-broker";
 import {
+  applyMcpServerUpsert,
   approveMcpServer,
-  deleteMcpServer,
   listMcpServers,
-  setMcpServerEnabled,
   syncWorkspaceMcp,
-  upsertMcpServer,
 } from "../mcp/mcp-service";
 import { resolvePermissionRequest } from "../permissions/permission-broker";
 import { onManagedProcessChange } from "../process/managed-process-bus";
@@ -137,8 +135,6 @@ import {
   contextResolveSchema,
   cwdSchema,
   mcpApproveSchema,
-  mcpServerNameSchema,
-  mcpSetEnabledSchema,
   mcpUpsertSchema,
   parseIpcInput,
   permissionDecideSchema,
@@ -719,23 +715,12 @@ export function registerAppIpc({
     return await approveMcpServer(parsed.cwd, parsed.name, parsed.expectedFingerprint);
   });
 
-  ipcMain.handle(IPC_CHANNELS.mcpUpsert, async (event, input) => {
+  ipcMain.handle(IPC_CHANNELS.mcpUpsertApplied, async (event, input, source) => {
     assertTrustedSender(event);
-    const parsed = parseIpcInput(mcpUpsertSchema, input, IPC_CHANNELS.mcpUpsert);
+    const parsed = parseIpcInput(mcpUpsertSchema, input, IPC_CHANNELS.mcpUpsertApplied);
+    const target = parseIpcInput(cwdSchema, source, IPC_CHANNELS.mcpUpsertApplied);
     const { cwd, ...server } = parsed;
-    return await upsertMcpServer(cwd, server);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.mcpDelete, async (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(mcpServerNameSchema, input, IPC_CHANNELS.mcpDelete);
-    return await deleteMcpServer(parsed.cwd, parsed.name);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.mcpSetEnabled, async (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(mcpSetEnabledSchema, input, IPC_CHANNELS.mcpSetEnabled);
-    return await setMcpServerEnabled(parsed.cwd, parsed.name, parsed.enabled);
+    return await applyMcpServerUpsert(cwd, server, target);
   });
 
   ipcMain.handle(IPC_CHANNELS.reaGetStatus, (event, input) => {

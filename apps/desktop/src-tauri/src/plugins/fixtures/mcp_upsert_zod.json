@@ -1,0 +1,1476 @@
+[
+  {
+    "input": null,
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected object, received null"
+  },
+  {
+    "input": [],
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected object, received array"
+  },
+  {
+    "input": 5,
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected object, received number"
+  },
+  {
+    "input": "x",
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected object, received string"
+  },
+  {
+    "input": {},
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received undefined, Invalid input: expected string, received undefined, Invalid option: expected one of \"stdio\"|\"http\", Invalid input: expected boolean, received undefined"
+  },
+  {
+    "input": {
+      "cwd": " /w ",
+      "name": " srv ",
+      "transport": "stdio",
+      "command": " c ",
+      "enabled": true,
+      "extra": 1,
+      "args": ["a", " b "],
+      "env": {
+        "A": "1"
+      },
+      "readOnlyToolAllowlist": [" t "]
+    },
+    "ok": "{\"cwd\":\"/w\",\"name\":\"srv\",\"transport\":\"stdio\",\"command\":\"c\",\"args\":[\"a\",\" b \"],\"env\":{\"A\":\"1\"},\"readOnlyToolAllowlist\":[\" t \"],\"enabled\":true}"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "h",
+      "transport": "http",
+      "url": " https://x ",
+      "headers": {
+        "H": "v"
+      },
+      "enabled": false,
+      "command": " "
+    },
+    "ok": "{\"cwd\":\"/w\",\"name\":\"h\",\"transport\":\"http\",\"command\":\"\",\"url\":\"https://x\",\"headers\":{\"H\":\"v\"},\"enabled\":false}"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "  ",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Too small: expected string to have >=1 characters, Server names may use letters, numbers, dot, dash and underscore."
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "a b",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Server names may use letters, numbers, dot, dash and underscore."
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Too big: expected string to have <=64 characters"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Too big: expected string to have <=64 characters, Server names may use letters, numbers, dot, dash and underscore."
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": 5,
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received number"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": [],
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received array, Too small: expected array to have >=1 items"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "é",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Server names may use letters, numbers, dot, dash and underscore."
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "__proto__",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true
+    },
+    "ok": "{\"cwd\":\"/w\",\"name\":\"__proto__\",\"transport\":\"stdio\",\"command\":\"c\",\"enabled\":true}"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "originalName": null
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received null"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "originalName": " "
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Too small: expected string to have >=1 characters"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "originalName": " old "
+    },
+    "ok": "{\"cwd\":\"/w\",\"name\":\"srv\",\"originalName\":\"old\",\"transport\":\"stdio\",\"command\":\"c\",\"enabled\":true}"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "scope": "x"
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid option: expected one of \"user\"|\"project\""
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "scope": null
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid option: expected one of \"user\"|\"project\""
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "scope": "user"
+    },
+    "ok": "{\"cwd\":\"/w\",\"name\":\"srv\",\"scope\":\"user\",\"transport\":\"stdio\",\"command\":\"c\",\"enabled\":true}"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "ws",
+      "command": "c",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid option: expected one of \"stdio\"|\"http\""
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "s",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid option: expected one of \"stdio\"|\"http\""
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": null,
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received null"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "s",
+      "transport": "stdio",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Local servers need a command."
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "  ",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Local servers need a command."
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": 1,
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received number"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "h",
+      "transport": "http",
+      "url": "ftp://x",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Remote servers need an http(s) URL."
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "h",
+      "transport": "http",
+      "url": " http://x",
+      "enabled": true
+    },
+    "ok": "{\"cwd\":\"/w\",\"name\":\"h\",\"transport\":\"http\",\"url\":\"http://x\",\"enabled\":true}"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "h",
+      "transport": "http",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Remote servers need an http(s) URL."
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "h",
+      "transport": "http",
+      "url": "HTTP://x",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Remote servers need an http(s) URL."
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "h",
+      "transport": "http",
+      "url": "\thttps://x",
+      "enabled": true
+    },
+    "ok": "{\"cwd\":\"/w\",\"name\":\"h\",\"transport\":\"http\",\"url\":\"https://x\",\"enabled\":true}"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "h",
+      "transport": "http",
+      "url": 5,
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received number"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "h",
+      "transport": "http",
+      "url": null,
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received null"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "h",
+      "transport": "stdio",
+      "enabled": "x"
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected boolean, received string"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "args": [1, "a", null]
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received number, Invalid input: expected string, received null"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "args": [
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1
+      ]
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid input: expected string, received number, Too big: expected array to have <=64 items"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "args": {}
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected array, received object"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "args": null
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected array, received null"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "args": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected array, received string, Too big: expected string to have <=64 characters"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "args": {
+        "length": 70
+      }
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected array, received object, Too big: expected unknown to be <=64"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "args": "x"
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected array, received string"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "args": [
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        1
+      ]
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received number, Too big: expected array to have <=64 items"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "args": [
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a"
+      ]
+    },
+    "ok": "{\"cwd\":\"/w\",\"name\":\"srv\",\"transport\":\"stdio\",\"command\":\"c\",\"args\":[\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\"],\"enabled\":true}"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "env": []
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected record, received array"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "env": {
+        "a": 1,
+        "b": "x",
+        "c": null
+      }
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received number, Invalid input: expected string, received null"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "env": "x"
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected record, received string"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "env": null
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected record, received null"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "env": {
+        "__proto__": "x",
+        "a": "b"
+      }
+    },
+    "ok": "{\"cwd\":\"/w\",\"name\":\"srv\",\"transport\":\"stdio\",\"command\":\"c\",\"env\":{\"a\":\"b\"},\"enabled\":true}"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "env": {
+        "1": [],
+        "b": 1,
+        "a": "x",
+        "01": {}
+      }
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received array, Invalid input: expected string, received number, Invalid input: expected string, received object"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "env": {
+        "2": "2",
+        "b": "1",
+        "a": "x",
+        "01": "y"
+      }
+    },
+    "ok": "{\"cwd\":\"/w\",\"name\":\"srv\",\"transport\":\"stdio\",\"command\":\"c\",\"env\":{\"2\":\"2\",\"b\":\"1\",\"a\":\"x\",\"01\":\"y\"},\"enabled\":true}"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "env": {
+        "length": 5
+      }
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received number"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "env": {
+        "": "x"
+      }
+    },
+    "ok": "{\"cwd\":\"/w\",\"name\":\"srv\",\"transport\":\"stdio\",\"command\":\"c\",\"env\":{\"\":\"x\"},\"enabled\":true}"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "h",
+      "transport": "http",
+      "url": "http://x",
+      "enabled": true,
+      "headers": {
+        "a": 2
+      }
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received number"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "h",
+      "transport": "http",
+      "url": "http://x",
+      "enabled": true,
+      "headers": []
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected record, received array"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "h",
+      "transport": "http",
+      "url": "http://x",
+      "enabled": true,
+      "headers": {}
+    },
+    "ok": "{\"cwd\":\"/w\",\"name\":\"h\",\"transport\":\"http\",\"url\":\"http://x\",\"headers\":{},\"enabled\":true}"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "readOnlyToolAllowlist": ["a", "a"]
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Tool names must be unique."
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "readOnlyToolAllowlist": [" ", "a"]
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Tool names cannot be empty."
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "readOnlyToolAllowlist": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ]
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Too big: expected string to have <=256 characters"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "readOnlyToolAllowlist": [
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7",
+        "t8",
+        "t9",
+        "t10",
+        "t11",
+        "t12",
+        "t13",
+        "t14",
+        "t15",
+        "t16",
+        "t17",
+        "t18",
+        "t19",
+        "t20",
+        "t21",
+        "t22",
+        "t23",
+        "t24",
+        "t25",
+        "t26",
+        "t27",
+        "t28",
+        "t29",
+        "t30",
+        "t31",
+        "t32",
+        "t33",
+        "t34",
+        "t35",
+        "t36",
+        "t37",
+        "t38",
+        "t39",
+        "t40",
+        "t41",
+        "t42",
+        "t43",
+        "t44",
+        "t45",
+        "t46",
+        "t47",
+        "t48",
+        "t49",
+        "t50",
+        "t51",
+        "t52",
+        "t53",
+        "t54",
+        "t55",
+        "t56",
+        "t57",
+        "t58",
+        "t59",
+        "t60",
+        "t61",
+        "t62",
+        "t63",
+        "t64",
+        "t65",
+        "t66",
+        "t67",
+        "t68",
+        "t69",
+        "t70",
+        "t71",
+        "t72",
+        "t73",
+        "t74",
+        "t75",
+        "t76",
+        "t77",
+        "t78",
+        "t79",
+        "t80",
+        "t81",
+        "t82",
+        "t83",
+        "t84",
+        "t85",
+        "t86",
+        "t87",
+        "t88",
+        "t89",
+        "t90",
+        "t91",
+        "t92",
+        "t93",
+        "t94",
+        "t95",
+        "t96",
+        "t97",
+        "t98",
+        "t99",
+        "t100"
+      ]
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Too big: expected array to have <=100 items"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "readOnlyToolAllowlist": [
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t"
+      ]
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Too big: expected array to have <=100 items, Tool names must be unique."
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "readOnlyToolAllowlist": [
+        1,
+        " ",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "x",
+        "x"
+      ]
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received number, Tool names cannot be empty., Too big: expected string to have <=256 characters"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "readOnlyToolAllowlist": null
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected array, received null"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "readOnlyToolAllowlist": [" ", " "]
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Tool names cannot be empty., Tool names cannot be empty., Tool names must be unique."
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "readOnlyToolAllowlist": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected array, received string, Too big: expected string to have <=100 characters"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "readOnlyToolAllowlist": {
+        "length": 101
+      }
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected array, received object, Too big: expected unknown to be <=100"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "readOnlyToolAllowlist": [
+        {
+          "length": 300
+        },
+        ["a"],
+        [
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+        ]
+      ]
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received object, Too big: expected unknown to be <=256, Invalid input: expected string, received array, Invalid input: expected string, received array, Too big: expected array to have <=256 items"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "readOnlyToolAllowlist": [1, "a", "a"]
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received number"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "readOnlyToolAllowlist": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ]
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Too big: expected string to have <=256 characters, Too big: expected string to have <=256 characters, Tool names must be unique."
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "readOnlyToolAllowlist": ["", "﻿"]
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Tool names cannot be empty."
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "readOnlyToolAllowlist": [
+        "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      ]
+    },
+    "ok": "{\"cwd\":\"/w\",\"name\":\"srv\",\"transport\":\"stdio\",\"command\":\"c\",\"readOnlyToolAllowlist\":[\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"],\"enabled\":true}"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "readOnlyToolAllowlist": [
+        "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      ]
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Too big: expected string to have <=256 characters"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": 1
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected boolean, received number"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": null
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected boolean, received null"
+  },
+  {
+    "input": {
+      "cwd": "　/w ",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true
+    },
+    "ok": "{\"cwd\":\"/w\",\"name\":\"srv\",\"transport\":\"stdio\",\"command\":\"c\",\"enabled\":true}"
+  },
+  {
+    "input": {
+      "cwd": "",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true
+    },
+    "ok": "{\"cwd\":\"\",\"name\":\"srv\",\"transport\":\"stdio\",\"command\":\"c\",\"enabled\":true}"
+  },
+  {
+    "input": {
+      "enabled": 1,
+      "transport": "x",
+      "name": 3,
+      "cwd": 4
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received number, Invalid input: expected string, received number, Invalid option: expected one of \"stdio\"|\"http\", Invalid input: expected boolean, received number"
+  },
+  {
+    "input": {
+      "cwd": 1,
+      "name": "a b",
+      "transport": "x",
+      "scope": 2,
+      "args": [1],
+      "env": 3,
+      "enabled": null,
+      "readOnlyToolAllowlist": [""]
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received number, Server names may use letters, numbers, dot, dash and underscore., Invalid option: expected one of \"user\"|\"project\", Invalid option: expected one of \"stdio\"|\"http\", Invalid input: expected string, received number, Invalid input: expected record, received number, Tool names cannot be empty., Invalid input: expected boolean, received null"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "transport": "stdio",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Too big: expected string to have <=64 characters, Local servers need a command."
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "a b",
+      "transport": "http",
+      "url": "x",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Server names may use letters, numbers, dot, dash and underscore., Remote servers need an http(s) URL."
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": " ",
+      "enabled": true,
+      "readOnlyToolAllowlist": [" "]
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Tool names cannot be empty., Local servers need a command."
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "enabled": true,
+      "args": [
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a",
+        "a"
+      ]
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Too big: expected array to have <=64 items, Local servers need a command."
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "enabled": true,
+      "originalName": " "
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Too small: expected string to have >=1 characters, Local servers need a command."
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "enabled": true,
+      "scope": "x"
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid option: expected one of \"user\"|\"project\""
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": {
+        "length": 70
+      },
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received object, Too big: expected unknown to be <=64"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": {
+        "length": 0
+      },
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received object, Too small: expected unknown to be >=1"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": {
+        "length": "70"
+      },
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received object, Too big: expected unknown to be <=64"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": [
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1
+      ],
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received array, Too big: expected array to have <=64 items"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": {
+        "length": null
+      },
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received object, Too small: expected unknown to be >=1"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": {
+        "length": "x"
+      },
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received object, Too small: expected unknown to be >=1, Too big: expected unknown to be <=64"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": null,
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received null"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": true,
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received boolean"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Too big: expected string to have <=64 characters, Server names may use letters, numbers, dot, dash and underscore."
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Server names may use letters, numbers, dot, dash and underscore."
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true
+    },
+    "ok": "{\"cwd\":\"/w\",\"name\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"transport\":\"stdio\",\"command\":\"c\",\"enabled\":true}"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "url": "ftp",
+      "headers": {
+        "a": "b"
+      }
+    },
+    "ok": "{\"cwd\":\"/w\",\"name\":\"srv\",\"transport\":\"stdio\",\"command\":\"c\",\"url\":\"ftp\",\"headers\":{\"a\":\"b\"},\"enabled\":true}"
+  },
+  {
+    "input": {
+      "cwd": {
+        "length": 0
+      },
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true
+    },
+    "error": "Invalid IPC payload for mcp:upsert: Invalid input: expected string, received object, Too small: expected unknown to be >=1"
+  }
+]

@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -21,12 +20,8 @@ import { resolveAgentToolContext } from "../agent/tools/tool-context";
 import {
   defaultMcpConfigPath,
   loadWorkspaceMcpConfig,
-  MCP_CONFIG_TEMPLATE,
   type McpServerConfig,
-  removeMcpServerEntry,
   resolveMcpServerUpsertConfig,
-  setMcpServerEnabledEntry,
-  upsertMcpServerEntry,
 } from "./mcp-config";
 import { approveMcpTrust, getMcpConfigFingerprint, readMcpTrust } from "./mcp-trust-store";
 
@@ -936,22 +931,15 @@ export function listMcpServers(): McpServerInfo[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Ensure an editable mcp.json exists for the workspace; returns its path. */
-export function ensureMcpConfigFile(cwd: string): string {
-  const path = defaultMcpConfigPath(cwd);
-  if (!existsSync(path)) {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, MCP_CONFIG_TEMPLATE, "utf8");
-  }
-  return path;
-}
-
-/** Create/update a server from the Settings form, then reconnect. */
-export async function upsertMcpServer(
+/**
+ * After Rust (`mcp:upsert`) wrote a Settings form entry to `source`: approve trust when the
+ * file still holds exactly what was submitted, then reconnect. Never writes mcp.json.
+ */
+export async function applyMcpServerUpsert(
   cwd: string,
   input: McpServerUpsertInput,
+  source: string,
 ): Promise<McpServerInfo[]> {
-  const source = upsertMcpServerEntry(cwd, input);
   const submittedConfig = resolveMcpServerUpsertConfig(input, source, cwd);
   const submittedFingerprint = getMcpConfigFingerprint(submittedConfig, cwd);
   const currentConfig = resolvedWorkspaceMcpConfigs(cwd).find(
@@ -968,22 +956,6 @@ export async function upsertMcpServer(
     });
   }
   return await syncWorkspaceMcp(cwd, { waitForConnections: false });
-}
-
-/** Delete a server from its config file, then reconcile connections. */
-export async function deleteMcpServer(cwd: string, name: string): Promise<McpServerInfo[]> {
-  removeMcpServerEntry(cwd, name);
-  return await syncWorkspaceMcp(cwd);
-}
-
-/** Toggle a server on/off in place, then reconcile connections. */
-export async function setMcpServerEnabled(
-  cwd: string,
-  name: string,
-  enabled: boolean,
-): Promise<McpServerInfo[]> {
-  setMcpServerEnabledEntry(cwd, name, enabled);
-  return await syncWorkspaceMcp(cwd);
 }
 
 /** App-shutdown cleanup: close every transport (kills stdio children). */
