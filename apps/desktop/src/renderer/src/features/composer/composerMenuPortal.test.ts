@@ -24,5 +24,5 @@ it("marks portalled menus as composer popups and dismisses them on outside point
   expect(composer).toContain('document.addEventListener("pointerdown", dismiss, true)');
   expect(composer).toContain('target.closest("[data-composer-popup]")');
   expect(composer).toContain('window.addEventListener("blur", dismissToIframe)');
-  expect(composer).toContain('document.activeElement instanceof HTMLIFrameElement');
+  expect(composer).toContain("document.activeElement instanceof HTMLIFrameElement");
 });
