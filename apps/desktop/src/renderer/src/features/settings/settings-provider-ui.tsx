@@ -31,6 +31,7 @@ import {
 import { tween } from "../../lib/motion";
 import { type SettingsTextFn, settingsTextFor, useSettingsText } from "../../lib/settingsText";
 import { formatUiNumber, uiIntlLocale } from "../../lib/uiIntl";
+import { approvalProjectTabs } from "./approvalProjectModel";
 import { Field, parsePositiveInteger, SelectField, SwitchControl } from "./form-controls";
 import { groupProviderModels, modelResultLabel } from "./modelListUtils";
 import { ProviderLogo } from "./ProviderLogo";
@@ -1104,24 +1105,12 @@ export function modelMatchesQuery(model: ProviderModelConfig, query: string): bo
 
 type SettingsProjectTab = { rootPath: string; displayName: string };
 
-const projectLabel = (cwd: string, t: SettingsTextFn = settingsTextFor()): string =>
-  cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? t("settings.providerUi.projectFallback");
-
 export function settingsProjectTabs(
   cwd: string | undefined,
   workspaces: WorkspaceInfo[],
   t: SettingsTextFn = settingsTextFor(),
 ): SettingsProjectTab[] {
-  const seen = new Set<string>();
-  const tabs: SettingsProjectTab[] = [];
-  const push = (rootPath: string, displayName: string): void => {
-    if (!rootPath || seen.has(rootPath)) return;
-    seen.add(rootPath);
-    tabs.push({ rootPath, displayName: displayName || projectLabel(rootPath, t) });
-  };
-  if (cwd) push(cwd, workspaces.find((workspace) => workspace.rootPath === cwd)?.displayName ?? "");
-  for (const workspace of workspaces) push(workspace.rootPath, workspace.displayName);
-  return tabs;
+  return approvalProjectTabs(cwd, workspaces, t("settings.providerUi.projectFallback"));
 }
 
 export function McpTypeCard({
