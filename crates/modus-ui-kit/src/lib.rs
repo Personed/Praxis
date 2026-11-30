@@ -69,10 +69,11 @@ pub use dictation::{
 };
 pub use diff_commit::{CommitGraphLane, CommitRowHeaderFrame};
 pub use diff_menu::{
-    DiffCommitChoiceContentFrame, DiffLayoutSubmenuTriggerFrame, DiffMenuActionFrame,
-    DiffMenuChoiceFrame, DiffMenuEmptyFrame, DiffOverflowTriggerFrame,
-    DiffScopeSubmenuTriggerFrame, DiffScopeTriggerFrame, DiffToolbarStatsFrame,
-    DiffWhitespaceToggleFrame, DiffWorktreeChipFrame,
+    DiffBranchSwitcherTriggerFrame, DiffCommitChoiceContentFrame, DiffCommitLauncherButtonFrame,
+    DiffLayoutSubmenuTriggerFrame, DiffMenuActionFrame, DiffMenuChoiceFrame, DiffMenuEmptyFrame,
+    DiffOverflowTriggerFrame, DiffScopeSubmenuTriggerFrame, DiffScopeTriggerFrame,
+    DiffToolbarIconButtonFrame, DiffToolbarStatsFrame, DiffWhitespaceToggleFrame,
+    DiffWorktreeChipFrame,
 };
 pub use diff_rows::{DiffChangeMetaFrame, DiffFileRowHeaderFrame, DiffTreeDirRowFrame};
 pub use diff_states::{

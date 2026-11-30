@@ -251,3 +251,86 @@ pub fn DiffCommitChoiceContentFrame(subject: String, short_hash: String) -> Elem
         }
     }
 }
+
+/// Icon-only toolbar action in the review toolbar. Tooltip runtime and text
+/// content stay host-owned; `aria_label` is the settled accessible name.
+#[component]
+pub fn DiffToolbarIconButtonFrame(
+    aria_label: String,
+    icon: TablerGlyph,
+    pressed: Option<bool>,
+    on_click: Option<EventHandler<MouseEvent>>,
+) -> Element {
+    rsx! {
+        button {
+            aria_label: aria_label,
+            aria_pressed: pressed.map(|pressed| if pressed { "true" } else { "false" }),
+            class: "toolbar-icon-button flex items-center justify-center rounded-md transition-colors hover:bg-hover",
+            onclick: move |event| call(on_click, event),
+            r#type: "button",
+            TablerIcon {
+                name: icon,
+                size: 18,
+                stroke: "1.7".to_string(),
+            }
+        }
+    }
+}
+
+/// Branch-switcher trigger content in the review toolbar.
+#[component]
+pub fn DiffBranchSwitcherTriggerFrame(
+    branch: Option<String>,
+    on_click: Option<EventHandler<MouseEvent>>,
+) -> Element {
+    let branch = branch.unwrap_or_else(|| "detached".to_string());
+    rsx! {
+        button {
+            class: "ml-1 flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-sm outline-none transition-colors hover:bg-hover data-popup-open:bg-hover",
+            onclick: move |event| call(on_click, event),
+            r#type: "button",
+            TablerIcon {
+                class: "toolbar-icon shrink-0".to_string(),
+                name: TablerGlyph::GitBranch,
+                size: 16,
+                stroke: "1.7".to_string(),
+            }
+            span { class: "max-w-[150px] truncate text-fg", "{branch}" }
+            TablerIcon {
+                class: "toolbar-icon shrink-0".to_string(),
+                name: TablerGlyph::ChevronDown,
+                size: 14,
+                stroke: "1.8".to_string(),
+            }
+        }
+    }
+}
+
+/// Commit-or-push launcher button. Dialog open state and mutations stay in the host.
+#[component]
+pub fn DiffCommitLauncherButtonFrame(
+    ahead: u32,
+    disabled: bool,
+    on_click: Option<EventHandler<MouseEvent>>,
+) -> Element {
+    let label = if ahead > 0 {
+        format!("Commit or push {ahead}")
+    } else {
+        "Commit or push".to_string()
+    };
+    rsx! {
+        button {
+            class: "flex h-8 items-center gap-1.5 rounded-md border border-hairline bg-surface px-2.5 text-fg text-sm transition-colors hover:bg-hover disabled:opacity-40",
+            disabled: disabled,
+            onclick: move |event| call(on_click, event),
+            r#type: "button",
+            TablerIcon {
+                class: "toolbar-icon".to_string(),
+                name: TablerGlyph::GitCommit,
+                size: 17,
+                stroke: "1.7".to_string(),
+            }
+            "{label}"
+        }
+    }
+}

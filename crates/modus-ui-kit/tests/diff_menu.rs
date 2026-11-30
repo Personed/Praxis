@@ -162,3 +162,59 @@ fn diff_commit_choice_content_matches_react_content() {
     assert!(html.contains("font-mono text-2xs text-fg-faint"));
     assert!(html.contains("abc1234"));
 }
+
+#[test]
+fn diff_toolbar_buttons_match_react_chrome() {
+    let icon = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::DiffToolbarIconButtonFrame {
+            aria_label: "Refresh changes".to_string(),
+            icon: TablerGlyph::Refresh,
+        }
+    });
+    assert!(icon.contains(r#"aria-label="Refresh changes""#));
+    assert!(icon.contains("toolbar-icon-button flex items-center justify-center"));
+    assert!(icon.contains("tabler-icon-refresh"));
+
+    let pressed = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::DiffToolbarIconButtonFrame {
+            aria_label: "View as tree".to_string(),
+            icon: TablerGlyph::ListTree,
+            pressed: true,
+        }
+    });
+    assert!(pressed.contains(r#"aria-pressed="true""#));
+    assert!(pressed.contains("tabler-icon-list-tree"));
+
+    let branch = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::DiffBranchSwitcherTriggerFrame {
+            branch: "main".to_string(),
+        }
+    });
+    assert!(branch.contains("tabler-icon-git-branch toolbar-icon shrink-0"));
+    assert!(branch.contains(">main</span>"));
+    assert!(branch.contains("tabler-icon-chevron-down"));
+
+    let detached = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::DiffBranchSwitcherTriggerFrame {}
+    });
+    assert!(detached.contains(">detached</span>"));
+
+    let commit = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::DiffCommitLauncherButtonFrame {
+            ahead: 2,
+            disabled: false,
+        }
+    });
+    assert!(commit.contains("Commit or push 2"));
+    assert!(commit.contains("tabler-icon-git-commit toolbar-icon"));
+    assert!(!commit.contains("disabled=\"\""));
+
+    let disabled = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::DiffCommitLauncherButtonFrame {
+            ahead: 0,
+            disabled: true,
+        }
+    });
+    assert!(disabled.contains(">Commit or push</button>") || disabled.contains("Commit or push"));
+    assert!(disabled.contains("disabled"));
+}
