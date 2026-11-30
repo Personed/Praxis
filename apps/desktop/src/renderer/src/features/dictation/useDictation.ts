@@ -9,6 +9,12 @@ import {
   splitTranscriptWords,
 } from "./dictationModel";
 import {
+  dictationCommitText,
+  initialDictationPhase,
+  isDictationLive,
+  nextDictationPhase,
+} from "./dictationSessionModel";
+import {
   type DictationSession,
   detectDictationSupport,
   startDictationSession,
@@ -44,8 +50,8 @@ export function useDictation(options: UseDictationOptions): DictationController 
     () => resolveDictationAvailability(support ?? detectDictationSupport()),
     [support],
   );
-  const [phase, setPhase] = useState<DictationPhase>(
-    availability.available ? "idle" : "unavailable",
+  const [phase, setPhase] = useState<DictationPhase>(() =>
+    initialDictationPhase(availability.available),
   );
   const [transcript, setTranscript] = useState("");
   const [seconds, setSeconds] = useState(0);
@@ -60,13 +66,12 @@ export function useDictation(options: UseDictationOptions): DictationController 
   onCommitRef.current = options.onCommit;
 
   useEffect(() => {
-    setPhase((current) => {
-      if (!availability.available) return "unavailable";
-      return current === "unavailable" ? "idle" : current;
-    });
+    setPhase((current) =>
+      nextDictationPhase(current, { type: "availability", available: availability.available }),
+    );
   }, [availability.available]);
 
-  const live = phase === "listening" || phase === "finishing" || phase === "requesting";
+  const live = isDictationLive(phase);
 
   useEffect(() => {
     if (phase !== "listening") return;
@@ -89,7 +94,7 @@ export function useDictation(options: UseDictationOptions): DictationController 
     startedAtRef.current = Date.now();
     setSeconds(0);
     setError(undefined);
-    setPhase("listening");
+    setPhase((current) => nextDictationPhase(current, { type: "start" }));
     try {
       sessionRef.current = startSession(
         {
@@ -107,11 +112,12 @@ export function useDictation(options: UseDictationOptions): DictationController 
           onEnd: () => {
             sessionRef.current = undefined;
             levelRef.current = 0;
-            const text = transcriptRef.current.trim();
-            if (!cancelledRef.current && text) onCommitRef.current(text);
+            const text = dictationCommitText(transcriptRef.current, cancelledRef.current);
+            if (text) onCommitRef.current(text);
             transcriptRef.current = "";
             setTranscript("");
-            setPhase((current) => (errorRef.current && current !== "finishing" ? "error" : "idle"));
+            const hasError = Boolean(errorRef.current);
+            setPhase((current) => nextDictationPhase(current, { type: "end", hasError }));
           },
         },
         lang ? { lang } : {},
@@ -121,13 +127,13 @@ export function useDictation(options: UseDictationOptions): DictationController 
       const message: DictationMessage = { key: "dictation.error.startFailed" };
       errorRef.current = message;
       setError(message);
-      setPhase("error");
+      setPhase((current) => nextDictationPhase(current, { type: "startFailed" }));
     }
   }, [availability.available, lang, startSession]);
 
   const stop = useCallback(() => {
     if (!sessionRef.current) return;
-    setPhase("finishing");
+    setPhase((current) => nextDictationPhase(current, { type: "stop" }));
     sessionRef.current.stop();
   }, []);
 
@@ -141,7 +147,9 @@ export function useDictation(options: UseDictationOptions): DictationController 
     setTranscript("");
     setError(undefined);
     errorRef.current = undefined;
-    setPhase(availability.available ? "idle" : "unavailable");
+    setPhase((current) =>
+      nextDictationPhase(current, { type: "cancel", available: availability.available }),
+    );
   }, [availability.available]);
 
   const toggle = useCallback(() => {

@@ -1,0 +1,2219 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "available with recognition only",
+      "operation": "availability",
+      "input": {
+        "recognition": true,
+        "microphone": false
+      },
+      "expected": {
+        "available": true
+      }
+    },
+    {
+      "name": "no recognition",
+      "operation": "availability",
+      "input": {
+        "recognition": false,
+        "microphone": true
+      },
+      "expected": {
+        "available": false,
+        "reason": "dictation.unavailable.noRecognition"
+      }
+    },
+    {
+      "name": "host veto wins",
+      "operation": "availability",
+      "input": {
+        "recognition": true,
+        "microphone": true,
+        "hostBlockedReason": "dictation.unavailable.macShell"
+      },
+      "expected": {
+        "available": false,
+        "reason": "dictation.unavailable.macShell"
+      }
+    },
+    {
+      "name": "host veto over missing recognition",
+      "operation": "availability",
+      "input": {
+        "recognition": false,
+        "microphone": false,
+        "hostBlockedReason": "dictation.unavailable.macShell"
+      },
+      "expected": {
+        "available": false,
+        "reason": "dictation.unavailable.macShell"
+      }
+    },
+    {
+      "name": "empty host veto is falsy",
+      "operation": "availability",
+      "input": {
+        "recognition": true,
+        "microphone": true,
+        "hostBlockedReason": ""
+      },
+      "expected": {
+        "available": true
+      }
+    },
+    {
+      "name": "empty host veto without recognition",
+      "operation": "availability",
+      "input": {
+        "recognition": false,
+        "microphone": true,
+        "hostBlockedReason": ""
+      },
+      "expected": {
+        "available": false,
+        "reason": "dictation.unavailable.noRecognition"
+      }
+    },
+    {
+      "name": "split simple",
+      "operation": "split",
+      "input": {
+        "text": "ship it now"
+      },
+      "expected": ["ship", "it", "now"]
+    },
+    {
+      "name": "split collapses runs and edges",
+      "operation": "split",
+      "input": {
+        "text": "  ship \t it\n\nnow  "
+      },
+      "expected": ["ship", "it", "now"]
+    },
+    {
+      "name": "split empty",
+      "operation": "split",
+      "input": {
+        "text": ""
+      },
+      "expected": []
+    },
+    {
+      "name": "split whitespace only",
+      "operation": "split",
+      "input": {
+        "text": " \t\n "
+      },
+      "expected": []
+    },
+    {
+      "name": "split unicode whitespace",
+      "operation": "split",
+      "input": {
+        "text": "a b c　d﻿e f"
+      },
+      "expected": ["a", "b", "c", "d", "e", "f"]
+    },
+    {
+      "name": "split keeps NEL and ZWSP",
+      "operation": "split",
+      "input": {
+        "text": "ab​c"
+      },
+      "expected": ["ab​c"]
+    },
+    {
+      "name": "split punctuation",
+      "operation": "split",
+      "input": {
+        "text": "olá, mundo! 你好"
+      },
+      "expected": ["olá,", "mundo!", "你好"]
+    },
+    {
+      "name": "merge both",
+      "operation": "merge",
+      "input": {
+        "finalText": "hello world",
+        "interimText": "again"
+      },
+      "expected": "hello world again"
+    },
+    {
+      "name": "merge trims",
+      "operation": "merge",
+      "input": {
+        "finalText": "  hello  ",
+        "interimText": "  there "
+      },
+      "expected": "hello there"
+    },
+    {
+      "name": "merge final only",
+      "operation": "merge",
+      "input": {
+        "finalText": "hello",
+        "interimText": ""
+      },
+      "expected": "hello"
+    },
+    {
+      "name": "merge interim only",
+      "operation": "merge",
+      "input": {
+        "finalText": "",
+        "interimText": "maybe"
+      },
+      "expected": "maybe"
+    },
+    {
+      "name": "merge blank interim",
+      "operation": "merge",
+      "input": {
+        "finalText": "hello",
+        "interimText": "   "
+      },
+      "expected": "hello"
+    },
+    {
+      "name": "merge both blank",
+      "operation": "merge",
+      "input": {
+        "finalText": " ",
+        "interimText": "\n"
+      },
+      "expected": ""
+    },
+    {
+      "name": "merge keeps inner spacing",
+      "operation": "merge",
+      "input": {
+        "finalText": "a  b",
+        "interimText": "c\td"
+      },
+      "expected": "a  b c\td"
+    },
+    {
+      "name": "merge unicode trim",
+      "operation": "merge",
+      "input": {
+        "finalText": " hi　",
+        "interimText": "﻿there "
+      },
+      "expected": "hi there"
+    },
+    {
+      "name": "insert into empty draft",
+      "operation": "insertion",
+      "input": {
+        "draftBeforeCaret": "",
+        "dictated": "hello world"
+      },
+      "expected": "hello world"
+    },
+    {
+      "name": "insert after word",
+      "operation": "insertion",
+      "input": {
+        "draftBeforeCaret": "Say",
+        "dictated": "hello"
+      },
+      "expected": " hello"
+    },
+    {
+      "name": "insert after space",
+      "operation": "insertion",
+      "input": {
+        "draftBeforeCaret": "Say ",
+        "dictated": "hello"
+      },
+      "expected": "hello"
+    },
+    {
+      "name": "insert after newline",
+      "operation": "insertion",
+      "input": {
+        "draftBeforeCaret": "Line\n",
+        "dictated": "next"
+      },
+      "expected": "next"
+    },
+    {
+      "name": "insert after nbsp",
+      "operation": "insertion",
+      "input": {
+        "draftBeforeCaret": "Say ",
+        "dictated": "hello"
+      },
+      "expected": "hello"
+    },
+    {
+      "name": "insert collapses whitespace",
+      "operation": "insertion",
+      "input": {
+        "draftBeforeCaret": "Say",
+        "dictated": "  hello \n\t world  "
+      },
+      "expected": " hello world"
+    },
+    {
+      "name": "insert blank dictation",
+      "operation": "insertion",
+      "input": {
+        "draftBeforeCaret": "Say",
+        "dictated": "   "
+      },
+      "expected": ""
+    },
+    {
+      "name": "insert empty dictation into empty",
+      "operation": "insertion",
+      "input": {
+        "draftBeforeCaret": "",
+        "dictated": ""
+      },
+      "expected": ""
+    },
+    {
+      "name": "insert after NEL is not whitespace",
+      "operation": "insertion",
+      "input": {
+        "draftBeforeCaret": "Say",
+        "dictated": "hi"
+      },
+      "expected": " hi"
+    },
+    {
+      "name": "insert collapses unicode spaces",
+      "operation": "insertion",
+      "input": {
+        "draftBeforeCaret": "x",
+        "dictated": "a  b"
+      },
+      "expected": " a b"
+    },
+    {
+      "name": "insert after emoji",
+      "operation": "insertion",
+      "input": {
+        "draftBeforeCaret": "ok 👍",
+        "dictated": "done"
+      },
+      "expected": " done"
+    },
+    {
+      "name": "prefix identical",
+      "operation": "sharedPrefix",
+      "input": {
+        "previous": ["a", "b"],
+        "next": ["a", "b"]
+      },
+      "expected": 2
+    },
+    {
+      "name": "prefix growing",
+      "operation": "sharedPrefix",
+      "input": {
+        "previous": ["ship"],
+        "next": ["ship", "it"]
+      },
+      "expected": 1
+    },
+    {
+      "name": "prefix revised interim",
+      "operation": "sharedPrefix",
+      "input": {
+        "previous": ["ship", "id"],
+        "next": ["ship", "it", "now"]
+      },
+      "expected": 1
+    },
+    {
+      "name": "prefix both empty",
+      "operation": "sharedPrefix",
+      "input": {
+        "previous": [],
+        "next": []
+      },
+      "expected": 0
+    },
+    {
+      "name": "prefix from empty",
+      "operation": "sharedPrefix",
+      "input": {
+        "previous": [],
+        "next": ["a"]
+      },
+      "expected": 0
+    },
+    {
+      "name": "prefix shrinking",
+      "operation": "sharedPrefix",
+      "input": {
+        "previous": ["a", "b", "c"],
+        "next": ["a"]
+      },
+      "expected": 1
+    },
+    {
+      "name": "prefix first differs",
+      "operation": "sharedPrefix",
+      "input": {
+        "previous": ["x", "b"],
+        "next": ["a", "b"]
+      },
+      "expected": 0
+    },
+    {
+      "name": "prefix case sensitive",
+      "operation": "sharedPrefix",
+      "input": {
+        "previous": ["Ship"],
+        "next": ["ship"]
+      },
+      "expected": 0
+    },
+    {
+      "name": "clock zero",
+      "operation": "clock",
+      "input": {
+        "seconds": 0
+      },
+      "expected": "0:00"
+    },
+    {
+      "name": "clock under ten",
+      "operation": "clock",
+      "input": {
+        "seconds": 9.99
+      },
+      "expected": "0:09"
+    },
+    {
+      "name": "clock ten",
+      "operation": "clock",
+      "input": {
+        "seconds": 10
+      },
+      "expected": "0:10"
+    },
+    {
+      "name": "clock minute padded",
+      "operation": "clock",
+      "input": {
+        "seconds": 65
+      },
+      "expected": "1:05"
+    },
+    {
+      "name": "clock exact minute",
+      "operation": "clock",
+      "input": {
+        "seconds": 120
+      },
+      "expected": "2:00"
+    },
+    {
+      "name": "clock long",
+      "operation": "clock",
+      "input": {
+        "seconds": 3599.9
+      },
+      "expected": "59:59"
+    },
+    {
+      "name": "clock hour",
+      "operation": "clock",
+      "input": {
+        "seconds": 3600
+      },
+      "expected": "60:00"
+    },
+    {
+      "name": "clock big",
+      "operation": "clock",
+      "input": {
+        "seconds": 123456
+      },
+      "expected": "2057:36"
+    },
+    {
+      "name": "clock negative",
+      "operation": "clock",
+      "input": {
+        "seconds": -5
+      },
+      "expected": "0:00"
+    },
+    {
+      "name": "clock tiny negative",
+      "operation": "clock",
+      "input": {
+        "seconds": -0.1
+      },
+      "expected": "0:00"
+    },
+    {
+      "name": "clock negative zero",
+      "operation": "clock",
+      "input": {
+        "seconds": "-0"
+      },
+      "expected": "0:00"
+    },
+    {
+      "name": "clock NaN",
+      "operation": "clock",
+      "input": {
+        "seconds": "NaN"
+      },
+      "expected": "NaN:NaN"
+    },
+    {
+      "name": "clock Infinity",
+      "operation": "clock",
+      "input": {
+        "seconds": "Infinity"
+      },
+      "expected": "Infinity:NaN"
+    },
+    {
+      "name": "clock -Infinity",
+      "operation": "clock",
+      "input": {
+        "seconds": "-Infinity"
+      },
+      "expected": "0:00"
+    },
+    {
+      "name": "clock huge",
+      "operation": "clock",
+      "input": {
+        "seconds": 1e22
+      },
+      "expected": "166666666666666660000:40"
+    },
+    {
+      "name": "clock very large",
+      "operation": "clock",
+      "input": {
+        "seconds": 600000000000000000000
+      },
+      "expected": "10000000000000000000:00"
+    },
+    {
+      "name": "clock max safe",
+      "operation": "clock",
+      "input": {
+        "seconds": 9007199254740991
+      },
+      "expected": "150119987579016:31"
+    },
+    {
+      "name": "smooth attack",
+      "operation": "smooth",
+      "input": {
+        "previous": 0,
+        "target": 1,
+        "dtSeconds": 0.016666666666666666
+      },
+      "expected": "0.2591817793182821"
+    },
+    {
+      "name": "smooth release",
+      "operation": "smooth",
+      "input": {
+        "previous": 1,
+        "target": 0,
+        "dtSeconds": 0.016666666666666666
+      },
+      "expected": "0.9480639384933955"
+    },
+    {
+      "name": "smooth hold",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.4,
+        "target": 0.4,
+        "dtSeconds": 0.016
+      },
+      "expected": "0.4"
+    },
+    {
+      "name": "smooth clamps above one",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.2,
+        "target": 3,
+        "dtSeconds": 0.05
+      },
+      "expected": "0.6747442722075208"
+    },
+    {
+      "name": "smooth clamps below zero",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.5,
+        "target": -2,
+        "dtSeconds": 0.05
+      },
+      "expected": "0.4260718944831057"
+    },
+    {
+      "name": "smooth NaN target is zero",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.5,
+        "target": "NaN",
+        "dtSeconds": 0.05
+      },
+      "expected": "0.4260718944831057"
+    },
+    {
+      "name": "smooth Infinity target is zero",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.5,
+        "target": "Infinity",
+        "dtSeconds": 0.05
+      },
+      "expected": "0.4260718944831057"
+    },
+    {
+      "name": "smooth -Infinity target is zero",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.5,
+        "target": "-Infinity",
+        "dtSeconds": 0.1
+      },
+      "expected": "0.36307451853684547"
+    },
+    {
+      "name": "smooth zero dt",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.3,
+        "target": 0.9,
+        "dtSeconds": 0
+      },
+      "expected": "0.3"
+    },
+    {
+      "name": "smooth negative dt clamps",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.3,
+        "target": 0.9,
+        "dtSeconds": -1
+      },
+      "expected": "0.3"
+    },
+    {
+      "name": "smooth NaN dt",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.3,
+        "target": 0.9,
+        "dtSeconds": "NaN"
+      },
+      "expected": "NaN"
+    },
+    {
+      "name": "smooth infinite dt snaps",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.3,
+        "target": 0.9,
+        "dtSeconds": "Infinity"
+      },
+      "expected": "0.9000000000000001"
+    },
+    {
+      "name": "smooth NaN previous",
+      "operation": "smooth",
+      "input": {
+        "previous": "NaN",
+        "target": 0.5,
+        "dtSeconds": 0.1
+      },
+      "expected": "NaN"
+    },
+    {
+      "name": "smooth previous above one releases",
+      "operation": "smooth",
+      "input": {
+        "previous": 1.5,
+        "target": 1,
+        "dtSeconds": 0.1
+      },
+      "expected": "1.3630745185368456"
+    },
+    {
+      "name": "smooth previous negative attacks",
+      "operation": "smooth",
+      "input": {
+        "previous": -0.5,
+        "target": 0,
+        "dtSeconds": 0.1
+      },
+      "expected": "-0.08264944411079328"
+    },
+    {
+      "name": "smooth long frame",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.1,
+        "target": 0.7,
+        "dtSeconds": 0.1
+      },
+      "expected": "0.6008206670670481"
+    },
+    {
+      "name": "smooth tiny dt",
+      "operation": "smooth",
+      "input": {
+        "previous": 0,
+        "target": 1,
+        "dtSeconds": 1e-9
+      },
+      "expected": "1.799999982399214e-8"
+    },
+    {
+      "name": "smooth mid",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.123456789,
+        "target": 0.87654321,
+        "dtSeconds": 0.0166667
+      },
+      "expected": "0.31864340231520194"
+    },
+    {
+      "name": "smooth negative zero target",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.2,
+        "target": "-0",
+        "dtSeconds": 0.05
+      },
+      "expected": "0.1704287577932423"
+    },
+    {
+      "name": "smooth large dt release",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.9,
+        "target": 0.1,
+        "dtSeconds": 2.5
+      },
+      "expected": "0.10026837010232204"
+    },
+    {
+      "name": "smooth sweep 0",
+      "operation": "smooth",
+      "input": {
+        "previous": 0,
+        "target": 0.11458333333333333,
+        "dtSeconds": 0
+      },
+      "expected": "0"
+    },
+    {
+      "name": "smooth sweep 1",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.37,
+        "target": 0.6666666666666666,
+        "dtSeconds": 0.029166666666666667
+      },
+      "expected": "0.49117190857117815"
+    },
+    {
+      "name": "smooth sweep 2",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.74,
+        "target": 0.20833333333333334,
+        "dtSeconds": 0.004166666666666667
+      },
+      "expected": "0.7329581610274923"
+    },
+    {
+      "name": "smooth sweep 3",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.1,
+        "target": 0.7604166666666666,
+        "dtSeconds": 0.03333333333333333
+      },
+      "expected": "0.39797231532957"
+    },
+    {
+      "name": "smooth sweep 4",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.47,
+        "target": 0.3020833333333333,
+        "dtSeconds": 0.008333333333333333
+      },
+      "expected": "0.4655813987455489"
+    },
+    {
+      "name": "smooth sweep 5",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.84,
+        "target": 0.8541666666666666,
+        "dtSeconds": 0.0375
+      },
+      "expected": "0.8469536173747263"
+    },
+    {
+      "name": "smooth sweep 6",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.2,
+        "target": 0.3958333333333333,
+        "dtSeconds": 0.0125
+      },
+      "expected": "0.23945724049295533"
+    },
+    {
+      "name": "smooth sweep 7",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.57,
+        "target": 0.9479166666666666,
+        "dtSeconds": 0.041666666666666664
+      },
+      "expected": "0.7694014736099581"
+    },
+    {
+      "name": "smooth sweep 8",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.94,
+        "target": 0.4895833333333333,
+        "dtSeconds": 0.016666666666666666
+      },
+      "expected": "0.9166071322964002"
+    },
+    {
+      "name": "smooth sweep 9",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.3,
+        "target": 0.03125,
+        "dtSeconds": 0.04583333333333333
+      },
+      "expected": "0.26333760607367035"
+    },
+    {
+      "name": "smooth sweep 10",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.67,
+        "target": 0.5833333333333334,
+        "dtSeconds": 0.020833333333333332
+      },
+      "expected": "0.6644106053694069"
+    },
+    {
+      "name": "smooth sweep 11",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.03,
+        "target": 0.125,
+        "dtSeconds": 0.05
+      },
+      "expected": "0.08637588232464308"
+    },
+    {
+      "name": "smooth sweep 12",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.4,
+        "target": 0.6770833333333334,
+        "dtSeconds": 0.025
+      },
+      "expected": "0.5004071996548004"
+    },
+    {
+      "name": "smooth sweep 13",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.77,
+        "target": 0.21875,
+        "dtSeconds": 0
+      },
+      "expected": "0.77"
+    },
+    {
+      "name": "smooth sweep 14",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.13,
+        "target": 0.7708333333333334,
+        "dtSeconds": 0.029166666666666667
+      },
+      "expected": "0.39174493733493265"
+    },
+    {
+      "name": "smooth sweep 15",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.5,
+        "target": 0.3125,
+        "dtSeconds": 0.004166666666666667
+      },
+      "expected": "0.4975165928388492"
+    },
+    {
+      "name": "smooth sweep 16",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.87,
+        "target": 0.8645833333333334,
+        "dtSeconds": 0.03333333333333333
+      },
+      "expected": "0.8694519700038046"
+    },
+    {
+      "name": "smooth sweep 17",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.23,
+        "target": 0.40625,
+        "dtSeconds": 0.008333333333333333
+      },
+      "expected": "0.2545502191550836"
+    },
+    {
+      "name": "smooth sweep 18",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.6,
+        "target": 0.9583333333333334,
+        "dtSeconds": 0.0375
+      },
+      "expected": "0.7758856159489615"
+    },
+    {
+      "name": "smooth sweep 19",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.97,
+        "target": 0.5,
+        "dtSeconds": 0.0125
+      },
+      "expected": "0.9515710364015919"
+    },
+    {
+      "name": "smooth sweep 20",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.33,
+        "target": 0.041666666666666664,
+        "dtSeconds": 0.041666666666666664
+      },
+      "expected": "0.29400830699071656"
+    },
+    {
+      "name": "smooth sweep 21",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.7,
+        "target": 0.59375,
+        "dtSeconds": 0.016666666666666666
+      },
+      "expected": "0.6944817934649232"
+    },
+    {
+      "name": "smooth sweep 22",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.06,
+        "target": 0.13541666666666666,
+        "dtSeconds": 0.04583333333333333
+      },
+      "expected": "0.10236644431826841"
+    },
+    {
+      "name": "smooth sweep 23",
+      "operation": "smooth",
+      "input": {
+        "previous": 0.43,
+        "target": 0.6875,
+        "dtSeconds": 0.020833333333333332
+      },
+      "expected": "0.5105230107113247"
+    },
+    {
+      "name": "level empty",
+      "operation": "level",
+      "input": {
+        "samples": []
+      },
+      "expected": "0"
+    },
+    {
+      "name": "level silence",
+      "operation": "level",
+      "input": {
+        "samples": [128, 128, 128, 128]
+      },
+      "expected": "0"
+    },
+    {
+      "name": "level below floor",
+      "operation": "level",
+      "input": {
+        "samples": [129, 127, 128, 128]
+      },
+      "expected": "0"
+    },
+    {
+      "name": "level speech",
+      "operation": "level",
+      "input": {
+        "samples": [128, 160, 200, 96, 60, 128, 140, 110]
+      },
+      "expected": "1"
+    },
+    {
+      "name": "level full scale clamps",
+      "operation": "level",
+      "input": {
+        "samples": [0, 255, 0, 255]
+      },
+      "expected": "1"
+    },
+    {
+      "name": "level holes count as centre",
+      "operation": "level",
+      "input": {
+        "samples": [200, null, 56, null]
+      },
+      "expected": "1"
+    },
+    {
+      "name": "level uint8 array",
+      "operation": "level",
+      "input": {
+        "samples": [120, 140, 170, 90, 128, 30],
+        "kind": "uint8"
+      },
+      "expected": "1"
+    },
+    {
+      "name": "level array-like object",
+      "operation": "level",
+      "input": {
+        "samples": [150, null, 100],
+        "kind": "arrayLike"
+      },
+      "expected": "0.9036964965693297"
+    },
+    {
+      "name": "level NaN sample",
+      "operation": "level",
+      "input": {
+        "samples": [128, "NaN", 130]
+      },
+      "expected": "NaN"
+    },
+    {
+      "name": "level Infinity sample clamps",
+      "operation": "level",
+      "input": {
+        "samples": [128, "Infinity"]
+      },
+      "expected": "1"
+    },
+    {
+      "name": "level out of range samples",
+      "operation": "level",
+      "input": {
+        "samples": [-100, 400, 128]
+      },
+      "expected": "1"
+    },
+    {
+      "name": "level fractional samples",
+      "operation": "level",
+      "input": {
+        "samples": [128.5, 131.25, 125.75, 140.125]
+      },
+      "expected": "0.23912955844719927"
+    },
+    {
+      "name": "level sine 0",
+      "operation": "level",
+      "input": {
+        "samples": [
+          128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128,
+          128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128
+        ],
+        "kind": "uint8"
+      },
+      "expected": "0"
+    },
+    {
+      "name": "level sine 1",
+      "operation": "level",
+      "input": {
+        "samples": [
+          131, 133, 132, 130, 126, 124, 123, 125, 128, 131, 133, 132, 130, 126, 124, 123, 125, 128,
+          131, 133, 132, 130, 126, 124, 123, 125, 128, 131, 133, 132, 129, 126
+        ],
+        "kind": "uint8"
+      },
+      "expected": "0.10131913942893989"
+    },
+    {
+      "name": "level sine 2",
+      "operation": "level",
+      "input": {
+        "samples": [
+          138, 137, 131, 124, 119, 118, 122, 128, 135, 138, 137, 131, 124, 119, 118, 122, 128, 135,
+          138, 136, 131, 124, 119, 118, 122, 129, 135, 138, 136, 131, 124, 119
+        ],
+        "kind": "uint8"
+      },
+      "expected": "0.2786292955499974"
+    },
+    {
+      "name": "level sine 3",
+      "operation": "level",
+      "input": {
+        "samples": [
+          141, 133, 123, 115, 113, 119, 128, 138, 143, 141, 133, 123, 115, 113, 119, 129, 138, 143,
+          141, 133, 122, 115, 113, 119, 129, 138, 143, 141, 132, 122, 115, 113
+        ],
+        "kind": "uint8"
+      },
+      "expected": "0.4430197507344083"
+    },
+    {
+      "name": "level sine 4",
+      "operation": "level",
+      "input": {
+        "samples": [
+          135, 121, 111, 108, 115, 128, 141, 148, 145, 134, 121, 110, 108, 116, 129, 141, 148, 145,
+          134, 120, 110, 108, 116, 129, 142, 148, 145, 134, 120, 110, 109, 116
+        ],
+        "kind": "uint8"
+      },
+      "expected": "0.6033785540376108"
+    },
+    {
+      "name": "level sine 5",
+      "operation": "level",
+      "input": {
+        "samples": [
+          119, 106, 103, 112, 128, 144, 153, 149, 136, 119, 106, 104, 113, 129, 145, 153, 149, 136,
+          118, 106, 104, 113, 129, 145, 153, 149, 135, 118, 106, 104, 113, 130
+        ],
+        "kind": "uint8"
+      },
+      "expected": "0.7601869323537813"
+    },
+    {
+      "name": "level sine 6",
+      "operation": "level",
+      "input": {
+        "samples": [
+          102, 99, 109, 129, 148, 158, 154, 138, 117, 102, 99, 109, 129, 148, 158, 153, 137, 117,
+          101, 99, 110, 130, 148, 158, 153, 137, 116, 101, 99, 110, 130, 149
+        ],
+        "kind": "uint8"
+      },
+      "expected": "0.9367484061958194"
+    },
+    {
+      "name": "level sine 7",
+      "operation": "level",
+      "input": {
+        "samples": [
+          94, 106, 129, 151, 163, 158, 139, 115, 97, 94, 106, 129, 151, 163, 158, 139, 115, 97, 94,
+          107, 130, 152, 163, 157, 138, 114, 97, 94, 107, 130, 152, 163
+        ],
+        "kind": "uint8"
+      },
+      "expected": "1"
+    },
+    {
+      "name": "error message \"not-allowed\"",
+      "operation": "errorMessage",
+      "input": {
+        "code": "not-allowed"
+      },
+      "expected": {
+        "key": "dictation.error.notAllowed"
+      }
+    },
+    {
+      "name": "error message \"service-not-allowed\"",
+      "operation": "errorMessage",
+      "input": {
+        "code": "service-not-allowed"
+      },
+      "expected": {
+        "key": "dictation.error.serviceNotAllowed"
+      }
+    },
+    {
+      "name": "error message \"audio-capture\"",
+      "operation": "errorMessage",
+      "input": {
+        "code": "audio-capture"
+      },
+      "expected": {
+        "key": "dictation.error.audioCapture"
+      }
+    },
+    {
+      "name": "error message \"network\"",
+      "operation": "errorMessage",
+      "input": {
+        "code": "network"
+      },
+      "expected": {
+        "key": "dictation.error.network"
+      }
+    },
+    {
+      "name": "error message \"language-not-supported\"",
+      "operation": "errorMessage",
+      "input": {
+        "code": "language-not-supported"
+      },
+      "expected": {
+        "key": "dictation.error.language"
+      }
+    },
+    {
+      "name": "error message \"no-speech\"",
+      "operation": "errorMessage",
+      "input": {
+        "code": "no-speech"
+      },
+      "expected": {
+        "key": "dictation.error.stopped",
+        "vars": {
+          "code": "no-speech"
+        }
+      }
+    },
+    {
+      "name": "error message \"aborted\"",
+      "operation": "errorMessage",
+      "input": {
+        "code": "aborted"
+      },
+      "expected": {
+        "key": "dictation.error.stopped",
+        "vars": {
+          "code": "aborted"
+        }
+      }
+    },
+    {
+      "name": "error message \"bad-grammar\"",
+      "operation": "errorMessage",
+      "input": {
+        "code": "bad-grammar"
+      },
+      "expected": {
+        "key": "dictation.error.stopped",
+        "vars": {
+          "code": "bad-grammar"
+        }
+      }
+    },
+    {
+      "name": "error message \"\"",
+      "operation": "errorMessage",
+      "input": {
+        "code": ""
+      },
+      "expected": {
+        "key": "dictation.error.stopped",
+        "vars": {
+          "code": ""
+        }
+      }
+    },
+    {
+      "name": "error message \"NETWORK\"",
+      "operation": "errorMessage",
+      "input": {
+        "code": "NETWORK"
+      },
+      "expected": {
+        "key": "dictation.error.stopped",
+        "vars": {
+          "code": "NETWORK"
+        }
+      }
+    },
+    {
+      "name": "benign \"no-speech\"",
+      "operation": "benign",
+      "input": {
+        "code": "no-speech"
+      },
+      "expected": true
+    },
+    {
+      "name": "benign \"aborted\"",
+      "operation": "benign",
+      "input": {
+        "code": "aborted"
+      },
+      "expected": true
+    },
+    {
+      "name": "benign \"network\"",
+      "operation": "benign",
+      "input": {
+        "code": "network"
+      },
+      "expected": false
+    },
+    {
+      "name": "benign \"not-allowed\"",
+      "operation": "benign",
+      "input": {
+        "code": "not-allowed"
+      },
+      "expected": false
+    },
+    {
+      "name": "benign \"\"",
+      "operation": "benign",
+      "input": {
+        "code": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "benign \"No-Speech\"",
+      "operation": "benign",
+      "input": {
+        "code": "No-Speech"
+      },
+      "expected": false
+    },
+    {
+      "name": "benign \" aborted\"",
+      "operation": "benign",
+      "input": {
+        "code": " aborted"
+      },
+      "expected": false
+    },
+    {
+      "name": "status label unavailable",
+      "operation": "statusLabel",
+      "input": {
+        "phase": "unavailable"
+      },
+      "expected": "dictation.status.unavailable"
+    },
+    {
+      "name": "status label idle",
+      "operation": "statusLabel",
+      "input": {
+        "phase": "idle"
+      },
+      "expected": null
+    },
+    {
+      "name": "status label requesting",
+      "operation": "statusLabel",
+      "input": {
+        "phase": "requesting"
+      },
+      "expected": "dictation.status.requesting"
+    },
+    {
+      "name": "status label listening",
+      "operation": "statusLabel",
+      "input": {
+        "phase": "listening"
+      },
+      "expected": "dictation.status.listening"
+    },
+    {
+      "name": "status label finishing",
+      "operation": "statusLabel",
+      "input": {
+        "phase": "finishing"
+      },
+      "expected": "dictation.status.finishing"
+    },
+    {
+      "name": "status label error",
+      "operation": "statusLabel",
+      "input": {
+        "phase": "error"
+      },
+      "expected": "dictation.status.error"
+    },
+    {
+      "name": "status label unknown",
+      "operation": "statusLabel",
+      "input": {
+        "phase": "paused"
+      },
+      "expected": null
+    },
+    {
+      "name": "initial phase true",
+      "operation": "initialPhase",
+      "input": {
+        "available": true
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "initial phase false",
+      "operation": "initialPhase",
+      "input": {
+        "available": false
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "live unavailable",
+      "operation": "live",
+      "input": {
+        "phase": "unavailable"
+      },
+      "expected": false
+    },
+    {
+      "name": "toggle unavailable",
+      "operation": "toggleAction",
+      "input": {
+        "phase": "unavailable"
+      },
+      "expected": "start"
+    },
+    {
+      "name": "stop control unavailable",
+      "operation": "stopControl",
+      "input": {
+        "phase": "unavailable"
+      },
+      "expected": "hidden"
+    },
+    {
+      "name": "transition unavailable {\"type\":\"start\"}",
+      "operation": "transition",
+      "input": {
+        "phase": "unavailable",
+        "event": {
+          "type": "start"
+        }
+      },
+      "expected": "listening"
+    },
+    {
+      "name": "transition unavailable {\"type\":\"startFailed\"}",
+      "operation": "transition",
+      "input": {
+        "phase": "unavailable",
+        "event": {
+          "type": "startFailed"
+        }
+      },
+      "expected": "error"
+    },
+    {
+      "name": "transition unavailable {\"type\":\"stop\"}",
+      "operation": "transition",
+      "input": {
+        "phase": "unavailable",
+        "event": {
+          "type": "stop"
+        }
+      },
+      "expected": "finishing"
+    },
+    {
+      "name": "transition unavailable {\"type\":\"cancel\",\"available\":true}",
+      "operation": "transition",
+      "input": {
+        "phase": "unavailable",
+        "event": {
+          "type": "cancel",
+          "available": true
+        }
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "transition unavailable {\"type\":\"cancel\",\"available\":false}",
+      "operation": "transition",
+      "input": {
+        "phase": "unavailable",
+        "event": {
+          "type": "cancel",
+          "available": false
+        }
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "transition unavailable {\"type\":\"end\",\"hasError\":false}",
+      "operation": "transition",
+      "input": {
+        "phase": "unavailable",
+        "event": {
+          "type": "end",
+          "hasError": false
+        }
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "transition unavailable {\"type\":\"end\",\"hasError\":true}",
+      "operation": "transition",
+      "input": {
+        "phase": "unavailable",
+        "event": {
+          "type": "end",
+          "hasError": true
+        }
+      },
+      "expected": "error"
+    },
+    {
+      "name": "transition unavailable {\"type\":\"availability\",\"available\":true}",
+      "operation": "transition",
+      "input": {
+        "phase": "unavailable",
+        "event": {
+          "type": "availability",
+          "available": true
+        }
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "transition unavailable {\"type\":\"availability\",\"available\":false}",
+      "operation": "transition",
+      "input": {
+        "phase": "unavailable",
+        "event": {
+          "type": "availability",
+          "available": false
+        }
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "live idle",
+      "operation": "live",
+      "input": {
+        "phase": "idle"
+      },
+      "expected": false
+    },
+    {
+      "name": "toggle idle",
+      "operation": "toggleAction",
+      "input": {
+        "phase": "idle"
+      },
+      "expected": "start"
+    },
+    {
+      "name": "stop control idle",
+      "operation": "stopControl",
+      "input": {
+        "phase": "idle"
+      },
+      "expected": "hidden"
+    },
+    {
+      "name": "transition idle {\"type\":\"start\"}",
+      "operation": "transition",
+      "input": {
+        "phase": "idle",
+        "event": {
+          "type": "start"
+        }
+      },
+      "expected": "listening"
+    },
+    {
+      "name": "transition idle {\"type\":\"startFailed\"}",
+      "operation": "transition",
+      "input": {
+        "phase": "idle",
+        "event": {
+          "type": "startFailed"
+        }
+      },
+      "expected": "error"
+    },
+    {
+      "name": "transition idle {\"type\":\"stop\"}",
+      "operation": "transition",
+      "input": {
+        "phase": "idle",
+        "event": {
+          "type": "stop"
+        }
+      },
+      "expected": "finishing"
+    },
+    {
+      "name": "transition idle {\"type\":\"cancel\",\"available\":true}",
+      "operation": "transition",
+      "input": {
+        "phase": "idle",
+        "event": {
+          "type": "cancel",
+          "available": true
+        }
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "transition idle {\"type\":\"cancel\",\"available\":false}",
+      "operation": "transition",
+      "input": {
+        "phase": "idle",
+        "event": {
+          "type": "cancel",
+          "available": false
+        }
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "transition idle {\"type\":\"end\",\"hasError\":false}",
+      "operation": "transition",
+      "input": {
+        "phase": "idle",
+        "event": {
+          "type": "end",
+          "hasError": false
+        }
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "transition idle {\"type\":\"end\",\"hasError\":true}",
+      "operation": "transition",
+      "input": {
+        "phase": "idle",
+        "event": {
+          "type": "end",
+          "hasError": true
+        }
+      },
+      "expected": "error"
+    },
+    {
+      "name": "transition idle {\"type\":\"availability\",\"available\":true}",
+      "operation": "transition",
+      "input": {
+        "phase": "idle",
+        "event": {
+          "type": "availability",
+          "available": true
+        }
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "transition idle {\"type\":\"availability\",\"available\":false}",
+      "operation": "transition",
+      "input": {
+        "phase": "idle",
+        "event": {
+          "type": "availability",
+          "available": false
+        }
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "live requesting",
+      "operation": "live",
+      "input": {
+        "phase": "requesting"
+      },
+      "expected": true
+    },
+    {
+      "name": "toggle requesting",
+      "operation": "toggleAction",
+      "input": {
+        "phase": "requesting"
+      },
+      "expected": "stop"
+    },
+    {
+      "name": "stop control requesting",
+      "operation": "stopControl",
+      "input": {
+        "phase": "requesting"
+      },
+      "expected": "hidden"
+    },
+    {
+      "name": "transition requesting {\"type\":\"start\"}",
+      "operation": "transition",
+      "input": {
+        "phase": "requesting",
+        "event": {
+          "type": "start"
+        }
+      },
+      "expected": "listening"
+    },
+    {
+      "name": "transition requesting {\"type\":\"startFailed\"}",
+      "operation": "transition",
+      "input": {
+        "phase": "requesting",
+        "event": {
+          "type": "startFailed"
+        }
+      },
+      "expected": "error"
+    },
+    {
+      "name": "transition requesting {\"type\":\"stop\"}",
+      "operation": "transition",
+      "input": {
+        "phase": "requesting",
+        "event": {
+          "type": "stop"
+        }
+      },
+      "expected": "finishing"
+    },
+    {
+      "name": "transition requesting {\"type\":\"cancel\",\"available\":true}",
+      "operation": "transition",
+      "input": {
+        "phase": "requesting",
+        "event": {
+          "type": "cancel",
+          "available": true
+        }
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "transition requesting {\"type\":\"cancel\",\"available\":false}",
+      "operation": "transition",
+      "input": {
+        "phase": "requesting",
+        "event": {
+          "type": "cancel",
+          "available": false
+        }
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "transition requesting {\"type\":\"end\",\"hasError\":false}",
+      "operation": "transition",
+      "input": {
+        "phase": "requesting",
+        "event": {
+          "type": "end",
+          "hasError": false
+        }
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "transition requesting {\"type\":\"end\",\"hasError\":true}",
+      "operation": "transition",
+      "input": {
+        "phase": "requesting",
+        "event": {
+          "type": "end",
+          "hasError": true
+        }
+      },
+      "expected": "error"
+    },
+    {
+      "name": "transition requesting {\"type\":\"availability\",\"available\":true}",
+      "operation": "transition",
+      "input": {
+        "phase": "requesting",
+        "event": {
+          "type": "availability",
+          "available": true
+        }
+      },
+      "expected": "requesting"
+    },
+    {
+      "name": "transition requesting {\"type\":\"availability\",\"available\":false}",
+      "operation": "transition",
+      "input": {
+        "phase": "requesting",
+        "event": {
+          "type": "availability",
+          "available": false
+        }
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "live listening",
+      "operation": "live",
+      "input": {
+        "phase": "listening"
+      },
+      "expected": true
+    },
+    {
+      "name": "toggle listening",
+      "operation": "toggleAction",
+      "input": {
+        "phase": "listening"
+      },
+      "expected": "stop"
+    },
+    {
+      "name": "stop control listening",
+      "operation": "stopControl",
+      "input": {
+        "phase": "listening"
+      },
+      "expected": "enabled"
+    },
+    {
+      "name": "transition listening {\"type\":\"start\"}",
+      "operation": "transition",
+      "input": {
+        "phase": "listening",
+        "event": {
+          "type": "start"
+        }
+      },
+      "expected": "listening"
+    },
+    {
+      "name": "transition listening {\"type\":\"startFailed\"}",
+      "operation": "transition",
+      "input": {
+        "phase": "listening",
+        "event": {
+          "type": "startFailed"
+        }
+      },
+      "expected": "error"
+    },
+    {
+      "name": "transition listening {\"type\":\"stop\"}",
+      "operation": "transition",
+      "input": {
+        "phase": "listening",
+        "event": {
+          "type": "stop"
+        }
+      },
+      "expected": "finishing"
+    },
+    {
+      "name": "transition listening {\"type\":\"cancel\",\"available\":true}",
+      "operation": "transition",
+      "input": {
+        "phase": "listening",
+        "event": {
+          "type": "cancel",
+          "available": true
+        }
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "transition listening {\"type\":\"cancel\",\"available\":false}",
+      "operation": "transition",
+      "input": {
+        "phase": "listening",
+        "event": {
+          "type": "cancel",
+          "available": false
+        }
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "transition listening {\"type\":\"end\",\"hasError\":false}",
+      "operation": "transition",
+      "input": {
+        "phase": "listening",
+        "event": {
+          "type": "end",
+          "hasError": false
+        }
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "transition listening {\"type\":\"end\",\"hasError\":true}",
+      "operation": "transition",
+      "input": {
+        "phase": "listening",
+        "event": {
+          "type": "end",
+          "hasError": true
+        }
+      },
+      "expected": "error"
+    },
+    {
+      "name": "transition listening {\"type\":\"availability\",\"available\":true}",
+      "operation": "transition",
+      "input": {
+        "phase": "listening",
+        "event": {
+          "type": "availability",
+          "available": true
+        }
+      },
+      "expected": "listening"
+    },
+    {
+      "name": "transition listening {\"type\":\"availability\",\"available\":false}",
+      "operation": "transition",
+      "input": {
+        "phase": "listening",
+        "event": {
+          "type": "availability",
+          "available": false
+        }
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "live finishing",
+      "operation": "live",
+      "input": {
+        "phase": "finishing"
+      },
+      "expected": true
+    },
+    {
+      "name": "toggle finishing",
+      "operation": "toggleAction",
+      "input": {
+        "phase": "finishing"
+      },
+      "expected": "stop"
+    },
+    {
+      "name": "stop control finishing",
+      "operation": "stopControl",
+      "input": {
+        "phase": "finishing"
+      },
+      "expected": "disabled"
+    },
+    {
+      "name": "transition finishing {\"type\":\"start\"}",
+      "operation": "transition",
+      "input": {
+        "phase": "finishing",
+        "event": {
+          "type": "start"
+        }
+      },
+      "expected": "listening"
+    },
+    {
+      "name": "transition finishing {\"type\":\"startFailed\"}",
+      "operation": "transition",
+      "input": {
+        "phase": "finishing",
+        "event": {
+          "type": "startFailed"
+        }
+      },
+      "expected": "error"
+    },
+    {
+      "name": "transition finishing {\"type\":\"stop\"}",
+      "operation": "transition",
+      "input": {
+        "phase": "finishing",
+        "event": {
+          "type": "stop"
+        }
+      },
+      "expected": "finishing"
+    },
+    {
+      "name": "transition finishing {\"type\":\"cancel\",\"available\":true}",
+      "operation": "transition",
+      "input": {
+        "phase": "finishing",
+        "event": {
+          "type": "cancel",
+          "available": true
+        }
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "transition finishing {\"type\":\"cancel\",\"available\":false}",
+      "operation": "transition",
+      "input": {
+        "phase": "finishing",
+        "event": {
+          "type": "cancel",
+          "available": false
+        }
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "transition finishing {\"type\":\"end\",\"hasError\":false}",
+      "operation": "transition",
+      "input": {
+        "phase": "finishing",
+        "event": {
+          "type": "end",
+          "hasError": false
+        }
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "transition finishing {\"type\":\"end\",\"hasError\":true}",
+      "operation": "transition",
+      "input": {
+        "phase": "finishing",
+        "event": {
+          "type": "end",
+          "hasError": true
+        }
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "transition finishing {\"type\":\"availability\",\"available\":true}",
+      "operation": "transition",
+      "input": {
+        "phase": "finishing",
+        "event": {
+          "type": "availability",
+          "available": true
+        }
+      },
+      "expected": "finishing"
+    },
+    {
+      "name": "transition finishing {\"type\":\"availability\",\"available\":false}",
+      "operation": "transition",
+      "input": {
+        "phase": "finishing",
+        "event": {
+          "type": "availability",
+          "available": false
+        }
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "live error",
+      "operation": "live",
+      "input": {
+        "phase": "error"
+      },
+      "expected": false
+    },
+    {
+      "name": "toggle error",
+      "operation": "toggleAction",
+      "input": {
+        "phase": "error"
+      },
+      "expected": "start"
+    },
+    {
+      "name": "stop control error",
+      "operation": "stopControl",
+      "input": {
+        "phase": "error"
+      },
+      "expected": "hidden"
+    },
+    {
+      "name": "transition error {\"type\":\"start\"}",
+      "operation": "transition",
+      "input": {
+        "phase": "error",
+        "event": {
+          "type": "start"
+        }
+      },
+      "expected": "listening"
+    },
+    {
+      "name": "transition error {\"type\":\"startFailed\"}",
+      "operation": "transition",
+      "input": {
+        "phase": "error",
+        "event": {
+          "type": "startFailed"
+        }
+      },
+      "expected": "error"
+    },
+    {
+      "name": "transition error {\"type\":\"stop\"}",
+      "operation": "transition",
+      "input": {
+        "phase": "error",
+        "event": {
+          "type": "stop"
+        }
+      },
+      "expected": "finishing"
+    },
+    {
+      "name": "transition error {\"type\":\"cancel\",\"available\":true}",
+      "operation": "transition",
+      "input": {
+        "phase": "error",
+        "event": {
+          "type": "cancel",
+          "available": true
+        }
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "transition error {\"type\":\"cancel\",\"available\":false}",
+      "operation": "transition",
+      "input": {
+        "phase": "error",
+        "event": {
+          "type": "cancel",
+          "available": false
+        }
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "transition error {\"type\":\"end\",\"hasError\":false}",
+      "operation": "transition",
+      "input": {
+        "phase": "error",
+        "event": {
+          "type": "end",
+          "hasError": false
+        }
+      },
+      "expected": "idle"
+    },
+    {
+      "name": "transition error {\"type\":\"end\",\"hasError\":true}",
+      "operation": "transition",
+      "input": {
+        "phase": "error",
+        "event": {
+          "type": "end",
+          "hasError": true
+        }
+      },
+      "expected": "error"
+    },
+    {
+      "name": "transition error {\"type\":\"availability\",\"available\":true}",
+      "operation": "transition",
+      "input": {
+        "phase": "error",
+        "event": {
+          "type": "availability",
+          "available": true
+        }
+      },
+      "expected": "error"
+    },
+    {
+      "name": "transition error {\"type\":\"availability\",\"available\":false}",
+      "operation": "transition",
+      "input": {
+        "phase": "error",
+        "event": {
+          "type": "availability",
+          "available": false
+        }
+      },
+      "expected": "unavailable"
+    },
+    {
+      "name": "commit trimmed",
+      "operation": "commitText",
+      "input": {
+        "transcript": "  ship it  ",
+        "cancelled": false
+      },
+      "expected": "ship it"
+    },
+    {
+      "name": "commit cancelled",
+      "operation": "commitText",
+      "input": {
+        "transcript": "ship it",
+        "cancelled": true
+      },
+      "expected": null
+    },
+    {
+      "name": "commit blank",
+      "operation": "commitText",
+      "input": {
+        "transcript": " \n ",
+        "cancelled": false
+      },
+      "expected": null
+    },
+    {
+      "name": "commit empty",
+      "operation": "commitText",
+      "input": {
+        "transcript": "",
+        "cancelled": false
+      },
+      "expected": null
+    },
+    {
+      "name": "commit unicode trim",
+      "operation": "commitText",
+      "input": {
+        "transcript": " ok　",
+        "cancelled": false
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "commit cancelled blank",
+      "operation": "commitText",
+      "input": {
+        "transcript": "",
+        "cancelled": true
+      },
+      "expected": null
+    }
+  ]
+}

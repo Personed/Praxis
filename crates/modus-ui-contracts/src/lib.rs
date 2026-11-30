@@ -18,6 +18,7 @@ mod composer_misc;
 mod composer_tokens;
 mod conflict_prompt;
 mod design_tokens;
+mod dictation;
 mod diff_state;
 mod doom_input;
 mod doom_protocol;
@@ -57,6 +58,15 @@ pub use group_integration::{is_group_integration_preview, is_group_integration_r
 
 pub use avatar_options::{humanize_avatar_option, next_avatar_option};
 pub use design_tokens::{color_palette_hex, model_chip_class};
+pub use dictation::{
+    DICTATION_UNSUPPORTED_REASON, DictationAvailability, DictationEvent, DictationMessage,
+    DictationPhase, DictationStopControl, DictationToggleAction, dictation_commit_text,
+    dictation_error_message, dictation_insertion, dictation_status_label, dictation_stop_control,
+    dictation_toggle_action, format_dictation_clock, initial_dictation_phase,
+    is_benign_dictation_error, is_dictation_live, level_from_byte_time_domain,
+    level_from_time_domain, merge_transcript, next_dictation_phase, resolve_dictation_availability,
+    shared_word_prefix, smooth_level, split_transcript_words,
+};
 pub use diff_state::{
     prune_expanded_keys, prune_record_keys, split_diff_path, toggle_expanded_key,
 };
