@@ -2,12 +2,14 @@
 //! (and re-checked against) the TypeScript implementation by
 //! `apps/desktop/src/main/agent/agent-runtime-rust-parity.test.ts`.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use modus_agent_runtime::active_tool_resolution::{
     ActiveToolResolutionFacts, resolve_active_tool_names,
 };
 use modus_agent_runtime::event_normalizer::PiEventNormalizer;
+use modus_agent_runtime::prompt_queue::{PromptQueueLedger, QueuedPromptItem};
 use modus_agent_runtime::shell_command::classify_shell_command;
 use modus_agent_runtime::tool_filter::{
     TurnToolDecision, disallowed_tool_reason, filtered_turn_tool_names, grow_only_tool_names,
@@ -367,6 +369,160 @@ fn active_tool_resolution_matches_typescript() {
             expected,
             "{}",
             row["name"].as_str().unwrap()
+        );
+    }
+}
+
+fn string_list(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry.as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn prompt_queue_ledger_matches_typescript() {
+    let fixture = fixture("prompt-queue.json");
+    for scenario in fixture["scenarios"].as_array().unwrap() {
+        let scenario_name = scenario["name"].as_str().unwrap();
+        let notifications = Rc::new(RefCell::new(Vec::<Vec<String>>::new()));
+        let sink = Rc::clone(&notifications);
+        let mut ledger = PromptQueueLedger::<String, String, _>::new(move |items| {
+            sink.borrow_mut()
+                .push(items.into_iter().map(|item| item.id).collect());
+        });
+        let mut held = Vec::<String>::new();
+        for (index, operation) in scenario["operations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+        {
+            let label = format!(
+                "{scenario_name} operation {index} ({})",
+                operation["op"].as_str().unwrap()
+            );
+            match operation["op"].as_str().unwrap() {
+                "add" => {
+                    let item = QueuedPromptItem {
+                        id: operation["id"].as_str().unwrap().to_owned(),
+                        delivery: operation["delivery"].as_str().unwrap().to_owned(),
+                        text: operation["text"].as_str().unwrap().to_owned(),
+                        image_count: operation["imageCount"].as_u64().unwrap() as u32,
+                    };
+                    let actual =
+                        ledger.add(item, operation["payload"].as_str().unwrap().to_owned());
+                    if let Some(expected) = operation.get("expectError") {
+                        assert_eq!(
+                            actual.err(),
+                            Some(expected.as_str().unwrap().to_owned()),
+                            "{label}"
+                        );
+                    } else {
+                        assert!(actual.is_ok(), "{label}: {actual:?}");
+                    }
+                }
+                "beginCapture" => {
+                    assert!(
+                        ledger.begin_capture(operation["id"].as_str().unwrap()),
+                        "{label}"
+                    );
+                }
+                "endCapture" => {
+                    assert!(
+                        ledger.end_capture(operation["id"].as_str().unwrap()),
+                        "{label}"
+                    );
+                }
+                "capture" => {
+                    let message = operation["message"].as_str().unwrap().to_owned();
+                    let captured =
+                        ledger.capture(operation["delivery"].as_str().unwrap(), message.clone());
+                    if captured {
+                        held.push(message);
+                    }
+                    assert_eq!(
+                        captured,
+                        operation["expected"].as_bool().unwrap(),
+                        "{label}"
+                    );
+                }
+                "externalRemove" => {
+                    let position = held
+                        .iter()
+                        .position(|message| message == operation["message"].as_str().unwrap())
+                        .unwrap_or_else(|| panic!("{label}: message is not held"));
+                    held.remove(position);
+                }
+                "remove" => {
+                    let removed = ledger.remove_with(operation["id"].as_str().unwrap(), |entry| {
+                        let Some(message) = entry.message.as_ref() else {
+                            return false;
+                        };
+                        let Some(position) = held.iter().position(|held| held == message) else {
+                            return false;
+                        };
+                        held.remove(position);
+                        true
+                    });
+                    assert_eq!(removed, operation["expected"].as_bool().unwrap(), "{label}");
+                }
+                "consume" => {
+                    let message = operation["message"].as_str().unwrap().to_owned();
+                    let actual = ledger.consume(
+                        operation
+                            .get("role")
+                            .and_then(Value::as_str)
+                            .unwrap_or("user"),
+                        &message,
+                    );
+                    assert_eq!(actual.as_deref(), operation["expected"].as_str(), "{label}");
+                }
+                "reconcile" => ledger.reconcile(|message| held.iter().any(|held| held == message)),
+                "drain" => {
+                    assert_eq!(
+                        ledger.drain(),
+                        string_list(&operation["expected"]),
+                        "{label}"
+                    );
+                }
+                "clear" => {
+                    assert_eq!(
+                        ledger.clear(),
+                        operation["expected"].as_bool().unwrap(),
+                        "{label}"
+                    );
+                }
+                "drop" => {
+                    assert_eq!(
+                        ledger.drop_id(operation["id"].as_str().unwrap()),
+                        operation["expected"].as_bool().unwrap(),
+                        "{label}"
+                    );
+                }
+                "expectItems" => {
+                    let actual = ledger
+                        .items()
+                        .into_iter()
+                        .map(|item| item.id)
+                        .collect::<Vec<_>>();
+                    assert_eq!(actual, string_list(&operation["expected"]), "{label}");
+                }
+                operation_name => panic!("unknown prompt queue fixture operation {operation_name}"),
+            }
+        }
+        let expected_notifications = scenario["notifications"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(string_list)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            *notifications.borrow(),
+            expected_notifications,
+            "{scenario_name}"
         );
     }
 }

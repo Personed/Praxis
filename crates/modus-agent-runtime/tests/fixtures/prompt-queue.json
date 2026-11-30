@@ -1,0 +1,583 @@
+{
+  "scenarios": [
+    {
+      "name": "captured prompt is consumed by exact message identity",
+      "operations": [
+        {
+          "op": "add",
+          "id": "a",
+          "delivery": "steer",
+          "text": "text a",
+          "imageCount": 0,
+          "payload": "pa"
+        },
+        {
+          "op": "beginCapture",
+          "id": "a"
+        },
+        {
+          "op": "capture",
+          "delivery": "steer",
+          "message": "m1",
+          "expected": true
+        },
+        {
+          "op": "expectItems",
+          "expected": ["a"]
+        },
+        {
+          "op": "externalRemove",
+          "message": "m1"
+        },
+        {
+          "op": "consume",
+          "message": "m1",
+          "expected": "pa"
+        },
+        {
+          "op": "expectItems",
+          "expected": []
+        }
+      ],
+      "notifications": [["a"], []]
+    },
+    {
+      "name": "same display text on another object does not consume or remove it",
+      "operations": [
+        {
+          "op": "add",
+          "id": "a",
+          "delivery": "steer",
+          "text": "same",
+          "imageCount": 0,
+          "payload": "pa"
+        },
+        {
+          "op": "beginCapture",
+          "id": "a"
+        },
+        {
+          "op": "capture",
+          "delivery": "steer",
+          "message": "m1",
+          "expected": true
+        },
+        {
+          "op": "consume",
+          "message": "m2",
+          "expected": null
+        },
+        {
+          "op": "expectItems",
+          "expected": ["a"]
+        },
+        {
+          "op": "remove",
+          "id": "a",
+          "expected": true
+        },
+        {
+          "op": "expectItems",
+          "expected": []
+        }
+      ],
+      "notifications": [["a"], []]
+    },
+    {
+      "name": "non-user message_start does not consume a queued prompt",
+      "operations": [
+        {
+          "op": "add",
+          "id": "a",
+          "delivery": "steer",
+          "text": "text a",
+          "imageCount": 0,
+          "payload": "pa"
+        },
+        {
+          "op": "beginCapture",
+          "id": "a"
+        },
+        {
+          "op": "capture",
+          "delivery": "steer",
+          "message": "m1",
+          "expected": true
+        },
+        {
+          "op": "consume",
+          "message": "m1",
+          "expected": null,
+          "role": "assistant"
+        },
+        {
+          "op": "expectItems",
+          "expected": ["a"]
+        },
+        {
+          "op": "remove",
+          "id": "a",
+          "expected": true
+        }
+      ],
+      "notifications": [["a"], []]
+    },
+    {
+      "name": "capture requires the active delivery lane",
+      "operations": [
+        {
+          "op": "add",
+          "id": "a",
+          "delivery": "follow-up",
+          "text": "text a",
+          "imageCount": 0,
+          "payload": "pa"
+        },
+        {
+          "op": "beginCapture",
+          "id": "a"
+        },
+        {
+          "op": "capture",
+          "delivery": "steer",
+          "message": "m1",
+          "expected": false
+        },
+        {
+          "op": "capture",
+          "delivery": "follow-up",
+          "message": "m2",
+          "expected": true
+        },
+        {
+          "op": "externalRemove",
+          "message": "m2"
+        },
+        {
+          "op": "consume",
+          "message": "m2",
+          "expected": "pa"
+        },
+        {
+          "op": "expectItems",
+          "expected": []
+        }
+      ],
+      "notifications": [["a"], []]
+    },
+    {
+      "name": "capture without an active handoff is ignored",
+      "operations": [
+        {
+          "op": "capture",
+          "delivery": "steer",
+          "message": "m1",
+          "expected": false
+        },
+        {
+          "op": "expectItems",
+          "expected": []
+        }
+      ],
+      "notifications": []
+    },
+    {
+      "name": "removal is refused while capture is in progress",
+      "operations": [
+        {
+          "op": "add",
+          "id": "a",
+          "delivery": "steer",
+          "text": "text a",
+          "imageCount": 0,
+          "payload": "pa"
+        },
+        {
+          "op": "beginCapture",
+          "id": "a"
+        },
+        {
+          "op": "remove",
+          "id": "a",
+          "expected": false
+        },
+        {
+          "op": "expectItems",
+          "expected": ["a"]
+        },
+        {
+          "op": "clear",
+          "expected": true
+        },
+        {
+          "op": "expectItems",
+          "expected": []
+        }
+      ],
+      "notifications": [["a"], []]
+    },
+    {
+      "name": "pending removal drops the entry before it reaches the host queue",
+      "operations": [
+        {
+          "op": "add",
+          "id": "a",
+          "delivery": "steer",
+          "text": "text a",
+          "imageCount": 0,
+          "payload": "pa"
+        },
+        {
+          "op": "remove",
+          "id": "a",
+          "expected": true
+        },
+        {
+          "op": "expectItems",
+          "expected": []
+        }
+      ],
+      "notifications": [["a"], []]
+    },
+    {
+      "name": "drained queued message refuses removal but still consumes",
+      "operations": [
+        {
+          "op": "add",
+          "id": "a",
+          "delivery": "steer",
+          "text": "text a",
+          "imageCount": 0,
+          "payload": "pa"
+        },
+        {
+          "op": "beginCapture",
+          "id": "a"
+        },
+        {
+          "op": "capture",
+          "delivery": "steer",
+          "message": "m1",
+          "expected": true
+        },
+        {
+          "op": "externalRemove",
+          "message": "m1"
+        },
+        {
+          "op": "remove",
+          "id": "a",
+          "expected": false
+        },
+        {
+          "op": "expectItems",
+          "expected": ["a"]
+        },
+        {
+          "op": "consume",
+          "message": "m1",
+          "expected": "pa"
+        },
+        {
+          "op": "expectItems",
+          "expected": []
+        }
+      ],
+      "notifications": [["a"], []]
+    },
+    {
+      "name": "reconcile forgets only queued messages no longer held",
+      "operations": [
+        {
+          "op": "add",
+          "id": "a",
+          "delivery": "steer",
+          "text": "text a",
+          "imageCount": 0,
+          "payload": "pa"
+        },
+        {
+          "op": "beginCapture",
+          "id": "a"
+        },
+        {
+          "op": "capture",
+          "delivery": "steer",
+          "message": "m1",
+          "expected": true
+        },
+        {
+          "op": "add",
+          "id": "b",
+          "delivery": "steer",
+          "text": "text b",
+          "imageCount": 0,
+          "payload": "pb"
+        },
+        {
+          "op": "beginCapture",
+          "id": "b"
+        },
+        {
+          "op": "capture",
+          "delivery": "steer",
+          "message": "m2",
+          "expected": true
+        },
+        {
+          "op": "externalRemove",
+          "message": "m1"
+        },
+        {
+          "op": "reconcile"
+        },
+        {
+          "op": "expectItems",
+          "expected": ["b"]
+        }
+      ],
+      "notifications": [["a"], ["a", "b"], ["b"]]
+    },
+    {
+      "name": "reconcile keeps held pending and capturing entries without notifying",
+      "operations": [
+        {
+          "op": "add",
+          "id": "a",
+          "delivery": "steer",
+          "text": "text a",
+          "imageCount": 0,
+          "payload": "pa"
+        },
+        {
+          "op": "beginCapture",
+          "id": "a"
+        },
+        {
+          "op": "capture",
+          "delivery": "steer",
+          "message": "m1",
+          "expected": true
+        },
+        {
+          "op": "add",
+          "id": "b",
+          "delivery": "steer",
+          "text": "text b",
+          "imageCount": 0,
+          "payload": "pb"
+        },
+        {
+          "op": "add",
+          "id": "c",
+          "delivery": "steer",
+          "text": "text c",
+          "imageCount": 0,
+          "payload": "pc"
+        },
+        {
+          "op": "beginCapture",
+          "id": "c"
+        },
+        {
+          "op": "reconcile"
+        },
+        {
+          "op": "expectItems",
+          "expected": ["a", "b", "c"]
+        }
+      ],
+      "notifications": [["a"], ["a", "b"], ["a", "b", "c"]]
+    },
+    {
+      "name": "drain returns payloads in arrival order and clears the visible queue",
+      "operations": [
+        {
+          "op": "add",
+          "id": "a",
+          "delivery": "steer",
+          "text": "text a",
+          "imageCount": 0,
+          "payload": "pa"
+        },
+        {
+          "op": "add",
+          "id": "b",
+          "delivery": "steer",
+          "text": "text b",
+          "imageCount": 0,
+          "payload": "pb"
+        },
+        {
+          "op": "add",
+          "id": "c",
+          "delivery": "steer",
+          "text": "text c",
+          "imageCount": 0,
+          "payload": "pc"
+        },
+        {
+          "op": "drain",
+          "expected": ["pa", "pb", "pc"]
+        },
+        {
+          "op": "expectItems",
+          "expected": []
+        }
+      ],
+      "notifications": [["a"], ["a", "b"], ["a", "b", "c"], []]
+    },
+    {
+      "name": "clearing an empty ledger reports false and does not notify",
+      "operations": [
+        {
+          "op": "clear",
+          "expected": false
+        }
+      ],
+      "notifications": []
+    },
+    {
+      "name": "duplicate visible ids are rejected with the exact legacy message",
+      "operations": [
+        {
+          "op": "add",
+          "id": "a",
+          "delivery": "steer",
+          "text": "text a",
+          "imageCount": 0,
+          "payload": "pa"
+        },
+        {
+          "op": "add",
+          "id": "a",
+          "delivery": "steer",
+          "text": "text a",
+          "imageCount": 0,
+          "payload": "duplicate",
+          "expectError": "Queued prompt a already exists."
+        },
+        {
+          "op": "expectItems",
+          "expected": ["a"]
+        }
+      ],
+      "notifications": [["a"]]
+    },
+    {
+      "name": "message_start claims the prompt currently handed off as a fresh turn",
+      "operations": [
+        {
+          "op": "add",
+          "id": "a",
+          "delivery": "steer",
+          "text": "text a",
+          "imageCount": 0,
+          "payload": "pa"
+        },
+        {
+          "op": "beginCapture",
+          "id": "a"
+        },
+        {
+          "op": "consume",
+          "message": "fresh",
+          "expected": "pa"
+        },
+        {
+          "op": "expectItems",
+          "expected": []
+        }
+      ],
+      "notifications": [["a"], []]
+    },
+    {
+      "name": "ending capture prevents a late host object from being claimed",
+      "operations": [
+        {
+          "op": "add",
+          "id": "a",
+          "delivery": "steer",
+          "text": "text a",
+          "imageCount": 0,
+          "payload": "pa"
+        },
+        {
+          "op": "beginCapture",
+          "id": "a"
+        },
+        {
+          "op": "endCapture",
+          "id": "a"
+        },
+        {
+          "op": "capture",
+          "delivery": "steer",
+          "message": "m1",
+          "expected": false
+        },
+        {
+          "op": "consume",
+          "message": "fresh",
+          "expected": null
+        },
+        {
+          "op": "expectItems",
+          "expected": ["a"]
+        }
+      ],
+      "notifications": [["a"]]
+    },
+    {
+      "name": "missing ids cannot be removed",
+      "operations": [
+        {
+          "op": "remove",
+          "id": "missing",
+          "expected": false
+        },
+        {
+          "op": "expectItems",
+          "expected": []
+        }
+      ],
+      "notifications": []
+    },
+    {
+      "name": "dropping an entry removes exactly that id and notifies once",
+      "operations": [
+        {
+          "op": "add",
+          "id": "a",
+          "delivery": "steer",
+          "text": "text a",
+          "imageCount": 0,
+          "payload": "pa"
+        },
+        {
+          "op": "add",
+          "id": "b",
+          "delivery": "steer",
+          "text": "text b",
+          "imageCount": 0,
+          "payload": "pb"
+        },
+        {
+          "op": "drop",
+          "id": "a",
+          "expected": true
+        },
+        {
+          "op": "drop",
+          "id": "a",
+          "expected": false
+        },
+        {
+          "op": "expectItems",
+          "expected": ["b"]
+        }
+      ],
+      "notifications": [["a"], ["a", "b"], ["b"]]
+    }
+  ]
+}

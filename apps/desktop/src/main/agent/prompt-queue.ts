@@ -7,6 +7,7 @@
  * suites) against the new version before merge.
  */
 import type { QueuedPromptItem } from "../../shared/contracts";
+import { PromptQueueLedger, type PromptQueueLedgerEntry } from "./prompt-queue-ledger";
 
 /**
  * Modus-side ledger for prompts queued into a streaming pi turn (#271).
@@ -31,8 +32,6 @@ import type { QueuedPromptItem } from "../../shared/contracts";
  * enqueue time, no remove).
  */
 
-type QueueDelivery = QueuedPromptItem["delivery"];
-
 type PendingMessageQueue = { messages: unknown[] };
 
 type QueueAgent = {
@@ -47,17 +46,6 @@ export type PromptQueueSession = {
   agent?: unknown;
   getSteeringMessages?: () => readonly string[];
   getFollowUpMessages?: () => readonly string[];
-};
-
-type EntryState = "pending" | "capturing" | "queued";
-
-type Entry<P> = {
-  item: QueuedPromptItem;
-  payload: P;
-  state: EntryState;
-  message?: object;
-  /** Lets the next queued prompt start once this one is in pi's hands. */
-  release?: () => void;
 };
 
 export type PromptQueueRemoveResult = { removed: boolean };
@@ -101,23 +89,23 @@ function userMessageText(message: unknown): string {
 }
 
 export class PromptQueue<P> {
-  private entries: Entry<P>[] = [];
-  private capturing: Entry<P> | undefined;
+  private readonly ledger: PromptQueueLedger<P, object>;
   private chain: Promise<void> = Promise.resolve();
 
   private constructor(
     private readonly agent: QueueAgent,
     private readonly session: PromptQueueSession,
-    private readonly onChange: (items: QueuedPromptItem[]) => void,
+    onChange: (items: QueuedPromptItem[]) => void,
   ) {
+    this.ledger = new PromptQueueLedger<P, object>(onChange);
     const steer = agent.steer.bind(agent);
     const followUp = agent.followUp.bind(agent);
     agent.steer = (message: unknown) => {
-      this.capture("steer", message);
+      this.ledger.capture("steer", message);
       steer(message);
     };
     agent.followUp = (message: unknown) => {
-      this.capture("follow-up", message);
+      this.ledger.capture("follow-up", message);
       followUp(message);
     };
   }
@@ -133,18 +121,16 @@ export class PromptQueue<P> {
 
   /** Visible queue, in arrival order. */
   items(): QueuedPromptItem[] {
-    return this.entries.map((entry) => ({ ...entry.item }));
+    return this.ledger.items();
   }
 
   has(id: string): boolean {
-    return this.entries.some((entry) => entry.item.id === id);
+    return this.ledger.has(id);
   }
 
   /** Show a prompt in the queue the moment it arrives (before pi has it). */
   add(item: QueuedPromptItem, payload: P): void {
-    if (this.has(item.id)) throw new Error(`Queued prompt ${item.id} already exists.`);
-    this.entries.push({ item: { ...item }, payload, state: "pending" });
-    this.notify();
+    this.ledger.add(item, payload);
   }
 
   /**
@@ -168,31 +154,29 @@ export class PromptQueue<P> {
     const previous = this.chain;
     this.chain = previous.then(() => turn);
     await previous;
-    const entry = this.entries.find((candidate) => candidate.item.id === id);
+    const entry = this.ledger.find(id);
     try {
       if (entry?.state !== "pending") return undefined;
       let enqueue: () => Promise<void>;
       try {
         enqueue = await prepare();
       } catch (error) {
-        this.drop(entry);
+        this.ledger.drop(entry);
         throw error;
       }
       // Removed while its message was being prepared: never reaches pi.
-      if (!this.entries.includes(entry)) return undefined;
-      entry.state = "capturing";
-      entry.release = release;
-      this.capturing = entry;
+      if (!this.ledger.includes(entry)) return undefined;
+      this.ledger.beginCapture(entry, release);
       try {
         await enqueue();
       } catch (error) {
-        this.drop(entry);
+        this.ledger.drop(entry);
         throw error;
       } finally {
-        if (this.capturing === entry) this.capturing = undefined;
+        this.ledger.endCapture(entry);
       }
-      if (entry.state === "capturing" && this.entries.includes(entry)) {
-        this.drop(entry);
+      if (this.ledger.isCapturing(entry) && this.ledger.includes(entry)) {
+        this.ledger.drop(entry);
         return entry.payload;
       }
       return undefined;
@@ -206,19 +190,16 @@ export class PromptQueue<P> {
    * took it off the queue to send it, or while it is being handed to pi.
    */
   remove(id: string): PromptQueueRemoveResult {
-    const entry = this.entries.find((candidate) => candidate.item.id === id);
-    if (!entry) return { removed: false };
-    if (entry.state === "capturing") return { removed: false };
-    if (entry.state === "queued") {
+    const removed = this.ledger.removeWith(id, (entry) => {
       const queue =
         entry.item.delivery === "steer" ? this.agent.steeringQueue : this.agent.followUpQueue;
       const index = entry.message ? queue.messages.indexOf(entry.message) : -1;
-      if (index === -1) return { removed: false };
+      if (index === -1) return false;
       queue.messages.splice(index, 1);
       this.forgetDisplayText(entry);
-    }
-    this.drop(entry);
-    return { removed: true };
+      return true;
+    });
+    return { removed };
   }
 
   /**
@@ -226,20 +207,7 @@ export class PromptQueue<P> {
    * payload of the queued prompt that message delivers, if any.
    */
   consume(message: unknown): P | undefined {
-    if ((message as { role?: unknown } | undefined)?.role !== "user") return undefined;
-    let entry = this.entries.find(
-      (candidate) => candidate.state === "queued" && candidate.message === message,
-    );
-    // pi skipped the queue (the turn ended before the hand-off) and is sending
-    // the prompt being delivered right now as a fresh turn.
-    if (!entry && this.capturing && !this.capturing.message) entry = this.capturing;
-    if (!entry) return undefined;
-    // Claimed while pi still runs its prompt() as a fresh turn: let the next
-    // queued prompt go, and stop deliver() from reporting it a second time.
-    entry.state = "queued";
-    entry.release?.();
-    this.drop(entry);
-    return entry.payload;
+    return this.ledger.consume(message);
   }
 
   /** After pi's turn ends: forget entries pi no longer holds (nothing to send). */
@@ -248,12 +216,7 @@ export class PromptQueue<P> {
       ...this.agent.steeringQueue.messages,
       ...this.agent.followUpQueue.messages,
     ]);
-    const before = this.entries.length;
-    this.entries = this.entries.filter(
-      (entry) =>
-        entry.state !== "queued" || (entry.message !== undefined && held.has(entry.message)),
-    );
-    if (this.entries.length !== before) this.notify();
+    this.ledger.reconcile((message) => held.has(message));
   }
 
   /**
@@ -262,38 +225,16 @@ export class PromptQueue<P> {
    * never reach it (deliver() sees them gone).
    */
   drain(): P[] {
-    const payloads = this.entries.map((entry) => entry.payload);
-    this.clear();
-    return payloads;
+    return this.ledger.drain();
   }
 
   /** Forget everything (session disposed); returns whether anything was shown. */
   clear(): boolean {
-    const had = this.entries.length > 0;
-    this.entries = [];
-    this.capturing = undefined;
-    if (had) this.notify();
-    return had;
-  }
-
-  private capture(delivery: QueueDelivery, message: unknown): void {
-    const entry = this.capturing;
-    if (!entry || entry.message || entry.item.delivery !== delivery) return;
-    if (typeof message !== "object" || message === null) return;
-    entry.message = message;
-    entry.state = "queued";
-    entry.release?.();
-  }
-
-  private drop(entry: Entry<P>): void {
-    const index = this.entries.indexOf(entry);
-    if (index === -1) return;
-    this.entries.splice(index, 1);
-    this.notify();
+    return this.ledger.clear();
   }
 
   /** Keep pi's own string mirror of the queue in step (it matches by text). */
-  private forgetDisplayText(entry: Entry<P>): void {
+  private forgetDisplayText(entry: PromptQueueLedgerEntry<P, object>): void {
     const list =
       entry.item.delivery === "steer"
         ? this.session.getSteeringMessages?.()
@@ -301,9 +242,5 @@ export class PromptQueue<P> {
     if (!Array.isArray(list) || !entry.message) return;
     const index = (list as string[]).lastIndexOf(userMessageText(entry.message));
     if (index !== -1) (list as string[]).splice(index, 1);
-  }
-
-  private notify(): void {
-    this.onChange(this.items());
   }
 }

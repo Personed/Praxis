@@ -21,6 +21,8 @@
 //! - [`active_tool_resolution`]: deterministic combination of profile tools,
 //!   subagent selectors/limits, MCP allowlists, goal state and RERANK-03 state
 //!   (`active-tool-resolution.ts`).
+//! - [`prompt_queue`]: pi-independent queued prompt identity, ordering and
+//!   state transitions (`prompt-queue-ledger.ts`).
 //!
 //! Values use the JSON wire form of the TypeScript objects: a property the
 //! TypeScript code leaves `undefined` is absent, and non-finite numbers are
@@ -29,6 +31,7 @@
 pub mod active_tool_resolution;
 pub mod event_normalizer;
 pub mod js;
+pub mod prompt_queue;
 pub mod shell_command;
 pub mod tool_filter;
 pub mod tool_registry;

@@ -2,12 +2,14 @@ import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import activeToolFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/active-tool-resolution.json";
 import normalizerFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/pi-event-normalizer.json";
+import promptQueueFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/prompt-queue.json";
 import shellCommandFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/shell-command.json";
 import toolFilterFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-filter.json";
 import toolRegistryFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-registry.json";
 import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-model.json";
 import { resolveActiveToolNames } from "./active-tool-resolution";
 import { normalizePiEvent } from "./pi-event-normalizer";
+import { PromptQueueLedger } from "./prompt-queue-ledger";
 import { classifyShellCommand, ToolRegistry } from "./tools/registry";
 import {
   disallowedToolReason,
@@ -127,6 +129,114 @@ describe("agent runtime Rust parity fixtures", () => {
     }
     for (const row of toolRegistryFixture.matchesSelector as Row[]) {
       expect(registry.matchesSelector(row.tool, row.selector), row.name).toBe(row.expected);
+    }
+  });
+
+  it("runs the prompt queue ledger exactly like the fixtures", () => {
+    for (const scenario of promptQueueFixture.scenarios as Row[]) {
+      const notifications: string[][] = [];
+      const ledger = new PromptQueueLedger<string, object>((items) => {
+        notifications.push(items.map((item) => item.id));
+      });
+      const messages = new Map<string, object>();
+      const held: object[] = [];
+      const message = (handle: string, role = "user"): object => {
+        let value = messages.get(handle);
+        if (!value) {
+          value = { role: "user", content: [{ type: "text", text: handle }] };
+          messages.set(handle, value);
+        }
+        return role === "user" ? value : { ...value, role };
+      };
+      for (const [index, operation] of (scenario.operations as Row[]).entries()) {
+        const label = `${scenario.name} operation ${index} (${operation.op})`;
+        switch (operation.op as string) {
+          case "add": {
+            const run = () =>
+              ledger.add(
+                {
+                  id: operation.id,
+                  delivery: operation.delivery,
+                  text: operation.text,
+                  imageCount: operation.imageCount,
+                },
+                operation.payload,
+              );
+            if (operation.expectError) {
+              expect(run, label).toThrow(operation.expectError);
+            } else {
+              run();
+            }
+            break;
+          }
+          case "beginCapture": {
+            const entry = ledger.find(operation.id);
+            expect(entry, label).toBeDefined();
+            if (entry) ledger.beginCapture(entry, () => {});
+            break;
+          }
+          case "endCapture": {
+            const entry = ledger.find(operation.id);
+            expect(entry, label).toBeDefined();
+            if (entry) ledger.endCapture(entry);
+            break;
+          }
+          case "capture": {
+            const captured = ledger.capture(operation.delivery, message(operation.message));
+            if (captured) held.push(message(operation.message));
+            expect(captured, label).toBe(operation.expected);
+            break;
+          }
+          case "externalRemove": {
+            const index = held.indexOf(message(operation.message));
+            expect(index, label).not.toBe(-1);
+            held.splice(index, 1);
+            break;
+          }
+          case "remove": {
+            const removed = ledger.removeWith(operation.id, (entry) => {
+              if (!entry.message) return false;
+              const index = held.indexOf(entry.message);
+              if (index === -1) return false;
+              held.splice(index, 1);
+              return true;
+            });
+            expect(removed, label).toBe(operation.expected);
+            break;
+          }
+          case "consume": {
+            expect(
+              ledger.consume(message(operation.message, operation.role ?? "user")) ?? null,
+              label,
+            ).toBe(operation.expected ?? null);
+            break;
+          }
+          case "reconcile":
+            ledger.reconcile((candidate) => held.includes(candidate));
+            break;
+          case "drain":
+            expect(ledger.drain(), label).toEqual(operation.expected);
+            break;
+          case "clear":
+            expect(ledger.clear(), label).toBe(operation.expected);
+            break;
+          case "drop": {
+            const entry = ledger.find(operation.id);
+            expect(Boolean(entry), label).toBe(operation.expected);
+            if (entry) ledger.drop(entry);
+            break;
+          }
+          case "expectItems":
+            expect(
+              ledger.items().map((item) => item.id),
+              label,
+            ).toEqual(operation.expected);
+            break;
+          default:
+            throw new Error(`unknown prompt queue fixture operation ${operation.op}`);
+        }
+      }
+      expect(notifications, scenario.name).toEqual(scenario.notifications);
     }
   });
 
