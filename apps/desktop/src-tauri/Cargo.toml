@@ -41,3 +41,4 @@ window-vibrancy = "0.8.1"
 rusqlite = { version = "0.32", features = ["bundled"] }
 sha2 = "0.10"
 notify = "8.2.0"
+tungstenite = "0.28"

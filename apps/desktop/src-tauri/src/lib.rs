@@ -50,9 +50,11 @@ use plugins::appearance::{
 };
 use plugins::automations::{
   AUTOMATIONS_PLUGIN_ID, AutomationsPlugin,
+  CAPABILITY_DELETE as AUTOMATIONS_CAPABILITY_DELETE,
   CAPABILITY_GET as AUTOMATIONS_CAPABILITY_GET,
   CAPABILITY_HISTORY as AUTOMATIONS_CAPABILITY_HISTORY,
   CAPABILITY_LIST as AUTOMATIONS_CAPABILITY_LIST,
+  UNDEFINED_INPUT_KEY as AUTOMATIONS_UNDEFINED_INPUT_KEY,
 };
 use plugins::ui_language::{
   CAPABILITY_GET_STATE as UI_LANGUAGE_CAPABILITY_GET_STATE,
@@ -756,6 +758,12 @@ async fn modus_automations_history(host: tauri::State<'_, PluginHost>, input: se
 }
 
 #[tauri::command]
+async fn modus_automations_delete(host: tauri::State<'_, PluginHost>, input: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
+  let input = input.unwrap_or_else(|| serde_json::json!({ AUTOMATIONS_UNDEFINED_INPUT_KEY: true }));
+  execute_plugin_capability(host.inner(), AUTOMATIONS_CAPABILITY_DELETE, input).await
+}
+
+#[tauri::command]
 async fn modus_groups_migration_notice(host: tauri::State<'_, PluginHost>) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), GROUPS_MIGRATION_CAPABILITY_NOTICE, serde_json::Value::Null).await
 }
@@ -1209,6 +1217,7 @@ pub fn run() {
 
       let (child, port, token) = spawn_sidecar(app)
         .map_err(|e| std::io::Error::other(e.to_string()))?;
+      plugins::sidecar_rpc::configure(port, token.clone());
       app.manage(SidecarState {
         child: Mutex::new(Some(child)),
       });
@@ -1373,6 +1382,7 @@ pub fn run() {
       modus_automations_list,
       modus_automations_get,
       modus_automations_history,
+      modus_automations_delete,
       modus_groups_migration_notice,
       modus_groups_migration_dismiss,
       modus_groups_migration_transcript,

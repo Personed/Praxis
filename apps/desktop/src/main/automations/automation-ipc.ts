@@ -4,7 +4,6 @@ import type { WorkspaceInfo } from "../../shared/contracts";
 import { IPC_CHANNELS } from "../ipc/channels";
 import {
   automationCreateSchema,
-  automationDeleteSchema,
   automationRunNowSchema,
   automationSetEnabledSchema,
   automationStopSchema,
@@ -64,9 +63,8 @@ export function registerAutomationIpcHandlers(input: {
     );
     return getService().setEnabled(parsed.id, parsed.enabled);
   });
-  handle(IPC_CHANNELS.automationDelete, (_event, payload) => {
-    const { id } = parseIpcInput(automationDeleteSchema, payload, IPC_CHANNELS.automationDelete);
-    return getService().deleteDefinition(id);
+  handle(IPC_CHANNELS.automationDefinitionsChanged, () => {
+    getService().notifyDefinitionsChanged();
   });
   handle(IPC_CHANNELS.automationRunNow, (_event, payload) => {
     const { id } = parseIpcInput(automationRunNowSchema, payload, IPC_CHANNELS.automationRunNow);

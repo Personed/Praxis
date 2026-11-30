@@ -90,6 +90,7 @@ const APP_COMMANDS: &[&str] = &[
   "modus_automations_list",
   "modus_automations_get",
   "modus_automations_history",
+  "modus_automations_delete",
   "modus_groups_migration_notice",
   "modus_groups_migration_dismiss",
   "modus_groups_migration_transcript",

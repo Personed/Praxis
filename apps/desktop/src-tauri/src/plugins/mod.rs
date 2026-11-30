@@ -32,6 +32,7 @@ pub mod git;
 pub mod subagent_worktrees;
 pub mod subagents;
 pub mod permissions;
+pub mod sidecar_rpc;
 pub mod sqlite;
 pub mod workspaces;
 pub mod workspace_selection;

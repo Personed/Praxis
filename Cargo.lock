@@ -105,6 +105,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tauri-runtime-wry",
  "tiny_http",
+ "tungstenite",
  "window-vibrancy",
 ]
 

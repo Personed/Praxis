@@ -21,6 +21,7 @@ function setup() {
     updateDefinition: vi.fn(async (id, revision, patch) => ({ id, revision, ...patch })),
     setEnabled: vi.fn((id, enabled) => ({ id, enabled })),
     deleteDefinition: vi.fn(),
+    notifyDefinitionsChanged: vi.fn(),
     runNow: vi.fn(async (id) => ({ id })),
     stopExecution: vi.fn(),
   };
@@ -128,6 +129,15 @@ describe("automation IPC", () => {
       /Invalid IPC payload/,
     );
     expect(service.runNow).not.toHaveBeenCalled();
+  });
+
+  it("leaves deletion to Rust and lets it publish definition changes through the runtime", async () => {
+    const { handlers, invoke, service } = setup();
+
+    expect(handlers.has(IPC_CHANNELS.automationDelete)).toBe(false);
+    await expect(invoke(IPC_CHANNELS.automationDefinitionsChanged)).resolves.toBeUndefined();
+    expect(service.notifyDefinitionsChanged).toHaveBeenCalledTimes(1);
+    expect(service.deleteDefinition).not.toHaveBeenCalled();
   });
 
   it("accepts only a boolean enabled state", async () => {

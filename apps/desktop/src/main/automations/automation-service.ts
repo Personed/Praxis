@@ -636,6 +636,10 @@ export function createAutomationService(input: {
       publish({ type: "definitions-changed" });
       scheduleNext();
     },
+    notifyDefinitionsChanged(): void {
+      publish({ type: "definitions-changed" });
+      scheduleNext();
+    },
     onChange(listener: (event: AutomationServiceEvent) => void): () => void {
       listeners.add(listener);
       return () => listeners.delete(listener);

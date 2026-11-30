@@ -9,8 +9,12 @@ pub const AUTOMATIONS_PLUGIN_ID: &str = "@modus/automations";
 pub const CAPABILITY_LIST: &str = "automations.list";
 pub const CAPABILITY_GET: &str = "automations.get";
 pub const CAPABILITY_HISTORY: &str = "automations.history";
+pub const CAPABILITY_DELETE: &str = "automations.delete";
 
-const CAPABILITIES: [&str; 3] = [CAPABILITY_LIST, CAPABILITY_GET, CAPABILITY_HISTORY];
+const CAPABILITIES: [&str; 4] = [CAPABILITY_LIST, CAPABILITY_GET, CAPABILITY_HISTORY, CAPABILITY_DELETE];
+const DELETE_CHANNEL: &str = "automation:delete";
+/// Sidecar channel that publishes `definitions-changed` and reschedules the TypeScript runtime.
+const DEFINITIONS_CHANGED_CHANNEL: &str = "automation:definitions-changed";
 const DEFINITION_COLUMNS: &str = "id, revision, name, instruction, schedule_json, time_zone, next_occurrence_at, workspace_id, cwd, agent_id, provider_id, model_id, thinking_level, thinking_variant, enabled, created_at, updated_at, deleted_at";
 const EXECUTION_COLUMNS: &str = "id, automation_id, automation_revision, trigger_key, trigger_kind, scheduled_for, config_snapshot_json, status, session_id, run_id, created_at, started_at, completed_at, error, missed_first, missed_last, missed_count";
 
@@ -286,11 +290,119 @@ fn list_history(input: &Value) -> PluginResult<Value> {
   list_history_in(&connect()?, &id, limit)
 }
 
+fn zod_type_name(value: Option<&Value>) -> &'static str {
+  match value {
+    None => "undefined",
+    Some(Value::Null) => "null",
+    Some(Value::Bool(_)) => "boolean",
+    Some(Value::Number(_)) => "number",
+    Some(Value::String(_)) => "string",
+    Some(Value::Array(_)) => "array",
+    Some(Value::Object(_)) => "object",
+  }
+}
+
+fn zod_error(channel: &str, issues: &[String]) -> PluginError {
+  PluginError::execution(format!("Invalid IPC payload for {channel}: {}", issues.join(", ")))
+}
+
+/// Mirrors `z.object({ id: z.string().trim().min(1).max(128) }).strict()` issue messages and order.
+fn parse_id_input(input: Option<&Value>, channel: &str) -> PluginResult<String> {
+  let Some(object) = input.and_then(Value::as_object) else {
+    return Err(zod_error(
+      channel,
+      &[format!("Invalid input: expected object, received {}", zod_type_name(input))],
+    ));
+  };
+  let mut issues = Vec::new();
+  let mut id = None;
+  match object.get("id") {
+    Some(Value::String(value)) => {
+      let trimmed = crate::plugins::agent_event_page::js_trim(value);
+      let length = utf16_len(trimmed);
+      if length < 1 {
+        issues.push("Too small: expected string to have >=1 characters".to_string());
+      } else if length > 128 {
+        issues.push("Too big: expected string to have <=128 characters".to_string());
+      } else {
+        id = Some(trimmed.to_string());
+      }
+    }
+    other => issues.push(format!("Invalid input: expected string, received {}", zod_type_name(other))),
+  }
+  let unknown = object
+    .keys()
+    .filter(|key| key.as_str() != "id")
+    .map(|key| format!("\"{key}\""))
+    .collect::<Vec<_>>();
+  if !unknown.is_empty() {
+    let label = if unknown.len() == 1 { "key" } else { "keys" };
+    issues.push(format!("Unrecognized {label}: {}", unknown.join(", ")));
+  }
+  match id {
+    Some(id) if issues.is_empty() => Ok(id),
+    _ => Err(zod_error(channel, &issues)),
+  }
+}
+
+fn delete_definition_in(connection: &mut rusqlite::Connection, id: &str) -> PluginResult<()> {
+  ensure_schema(connection)?;
+  let transaction = connection
+    .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+    .map_err(|error| PluginError::execution(format!("could not delete automation: {error}")))?;
+  if get_definition_in(&transaction, id)?.is_null() {
+    return Err(corrupt("Automation not found."));
+  }
+  let active = transaction
+    .query_row(
+      "select exists(select 1 from automation_executions where status in (
+         'claimed', 'running', 'waiting_for_you', 'cancelling', 'cleanup_failed'
+       ) and automation_id = ?1)",
+      [id],
+      |row| row.get::<_, bool>(0),
+    )
+    .map_err(|error| PluginError::execution(format!("could not delete automation: {error}")))?;
+  if active {
+    return Err(corrupt("Stop this automation and wait for it to finish before deleting it."));
+  }
+  transaction
+    .execute(
+      "update automations set revision = revision + 1, enabled = 0, next_occurrence_at = null,
+         deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       where id = ?1 and deleted_at is null",
+      [id],
+    )
+    .map_err(|error| PluginError::execution(format!("could not delete automation: {error}")))?;
+  transaction
+    .commit()
+    .map_err(|error| PluginError::execution(format!("could not delete automation: {error}")))
+}
+
+fn delete_definition(input: &Value) -> PluginResult<Value> {
+  let id = parse_id_input(wire_input(input), DELETE_CHANNEL)?;
+  delete_definition_in(&mut connect()?, &id)?;
+  // The TypeScript runtime still owns the scheduler timer and renderer event delivery.
+  crate::plugins::sidecar_rpc::invoke(DEFINITIONS_CHANGED_CHANNEL, Vec::new())?;
+  Ok(Value::Null)
+}
+
+/// Tauri delivers a missing command argument as the `__modus_undefined` wrapper below.
+fn wire_input(input: &Value) -> Option<&Value> {
+  match input.get(UNDEFINED_INPUT_KEY) {
+    Some(Value::Bool(true)) if input.as_object().is_some_and(|object| object.len() == 1) => None,
+    _ => Some(input),
+  }
+}
+
+pub const UNDEFINED_INPUT_KEY: &str = "__modus_undefined_input";
+
 #[derive(Clone, Copy)]
 enum AutomationsCapabilityKind {
   List,
   Get,
   History,
+  Delete,
 }
 
 struct AutomationsCapability {
@@ -304,6 +416,7 @@ impl CapabilityImplementation for AutomationsCapability {
         AutomationsCapabilityKind::List => list_definitions(&context),
         AutomationsCapabilityKind::Get => get_definition(&context),
         AutomationsCapabilityKind::History => list_history(&context),
+        AutomationsCapabilityKind::Delete => delete_definition(&context),
       }
     })
   }
@@ -318,7 +431,7 @@ impl AutomationsPlugin {
       name: "Modus Automations".to_string(),
       version: env!("CARGO_PKG_VERSION").to_string(),
       author: "Modus contributors".to_string(),
-      description: "Automation definition and execution-history read capabilities".to_string(),
+      description: "Automation definition reads, execution history, and deletion capabilities".to_string(),
       trust_level: TrustLevel::Core,
       provides: CAPABILITIES
         .iter()
@@ -353,6 +466,7 @@ impl ModusPlugin for AutomationsPlugin {
           kind: match *capability {
             CAPABILITY_LIST => AutomationsCapabilityKind::List,
             CAPABILITY_GET => AutomationsCapabilityKind::Get,
+            CAPABILITY_DELETE => AutomationsCapabilityKind::Delete,
             _ => AutomationsCapabilityKind::History,
           },
         }),
@@ -455,5 +569,95 @@ mod tests {
       object(&serde_json::json!({"id":"a","limit":0}), "automation:history", &["id", "limit"]).unwrap(),
       "automation:history",
     ).is_err());
+  }
+
+  fn deleted_state(connection: &rusqlite::Connection) -> (i64, i64, Option<String>, Option<String>, Option<String>) {
+    connection
+      .query_row(
+        "select revision, enabled, next_occurrence_at, deleted_at, updated_at from automations where id = 'a'",
+        [],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+      )
+      .unwrap()
+  }
+
+  #[test]
+  fn soft_deletes_with_store_transitions() {
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    connection
+      .execute("update automations set next_occurrence_at = '2026-02-01T12:00:00.000Z' where id = 'a'", [])
+      .unwrap();
+    delete_definition_in(&mut connection, "a").unwrap();
+    let (revision, enabled, next, deleted_at, updated_at) = deleted_state(&connection);
+    assert_eq!((revision, enabled, next), (3, 0, None));
+    let deleted_at = deleted_at.unwrap();
+    assert_eq!(deleted_at.len(), "2026-01-01T00:00:00.000Z".len());
+    assert!(deleted_at.ends_with('Z'));
+    assert_eq!(Some(deleted_at), updated_at);
+    assert_eq!(get_definition_in(&connection, "a").unwrap(), Value::Null);
+    assert!(delete_definition_in(&mut connection, "a").unwrap_err().to_string().contains("Automation not found."));
+  }
+
+  #[test]
+  fn refuses_to_delete_with_an_active_execution_and_leaves_the_row() {
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    for (status, blocks) in [("completed", false), ("cleanup_failed", true)] {
+      connection.execute("delete from automation_executions", []).unwrap();
+      connection
+        .execute(
+          "insert into automation_executions (
+             id, automation_id, automation_revision, trigger_key, trigger_kind, config_snapshot_json,
+             status, created_at
+           ) values ('e', 'a', 2, 'manual:a:1', 'manual', '{}', ?1, '2026-01-01T00:00:00.000Z')",
+          [status],
+        )
+        .unwrap();
+      if blocks {
+        let error = delete_definition_in(&mut connection, "a").unwrap_err().to_string();
+        assert!(error.contains("Stop this automation and wait for it to finish before deleting it."));
+        assert_eq!(deleted_state(&connection).0, 2);
+      }
+    }
+  }
+
+  #[test]
+  fn reports_corrupt_definitions_like_the_store() {
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    connection.execute("update automations set schedule_json = '{' where id = 'a'", []).unwrap();
+    let error = delete_definition_in(&mut connection, "a").unwrap_err().to_string();
+    assert!(error.contains("Automation data could not be read."));
+    assert_eq!(deleted_state(&connection).0, 2);
+  }
+
+  #[test]
+  fn validates_delete_input_with_zod_messages() {
+    let message = |input: Option<Value>| {
+      parse_id_input(input.as_ref(), DELETE_CHANNEL)
+        .map_err(|error| error.to_string())
+    };
+    let prefix = "Invalid IPC payload for automation:delete: ";
+    for (input, expected) in [
+      (None, "Invalid input: expected object, received undefined"),
+      (Some(Value::Null), "Invalid input: expected object, received null"),
+      (Some(serde_json::json!("x")), "Invalid input: expected object, received string"),
+      (Some(serde_json::json!([])), "Invalid input: expected object, received array"),
+      (Some(serde_json::json!({})), "Invalid input: expected string, received undefined"),
+      (Some(serde_json::json!({"id":1})), "Invalid input: expected string, received number"),
+      (Some(serde_json::json!({"id":"  "})), "Too small: expected string to have >=1 characters"),
+      (Some(serde_json::json!({"id":"a".repeat(129)})), "Too big: expected string to have <=128 characters"),
+      (Some(serde_json::json!({"id":" a ","x":1})), "Unrecognized key: \"x\""),
+      (Some(serde_json::json!({"x":1,"y":2})), "Invalid input: expected string, received undefined, Unrecognized keys: \"x\", \"y\""),
+      (Some(serde_json::json!({"id":"","x":1})), "Too small: expected string to have >=1 characters, Unrecognized key: \"x\""),
+    ] {
+      let error = message(input).unwrap_err();
+      assert!(error.ends_with(&format!("{prefix}{expected}")), "{error}");
+    }
+    assert_eq!(message(Some(serde_json::json!({"id":" a "}))).unwrap(), "a");
+    assert_eq!(message(Some(serde_json::json!({"id":"é".repeat(128)}))).unwrap().chars().count(), 128);
+    assert!(wire_input(&serde_json::json!({ UNDEFINED_INPUT_KEY: true })).is_none());
+    assert!(wire_input(&serde_json::json!({"id":"a"})).is_some());
   }
 }
