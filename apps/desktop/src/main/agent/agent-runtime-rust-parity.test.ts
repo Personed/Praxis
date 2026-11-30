@@ -9,6 +9,7 @@ import promptQueueFixture from "../../../../../crates/modus-agent-runtime/tests/
 import requiredChecksFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/required-checks.json";
 import runCancellationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-cancellation.json";
 import runFinalizationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-finalization.json";
+import runtimeLifecycleSupportFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/runtime-lifecycle-support.json";
 import runtimeSessionSupportFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/runtime-session-support.json";
 import runtimeSupportFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/runtime-support.json";
 import shellCommandFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/shell-command.json";
@@ -41,6 +42,7 @@ import {
   resolveExclusiveStartFailure,
   shouldMarkIntentRunCancelled,
 } from "./run-finalization";
+import { removeRunOutputTrackerIfOwned } from "./runtime-lifecycle-support";
 import { requiredChecksForRun, todoContinuationMessage } from "./runtime-qa-helper";
 import {
   normalizeWorkspacePathForPlatform,
@@ -617,6 +619,34 @@ describe("agent runtime Rust parity fixtures", () => {
       expect(todoContinuationMessage(row.eligibleScripts, row.includeQA), row.name).toBe(
         row.expected,
       );
+    }
+  });
+
+  it("applies runtime lifecycle support helpers exactly like the fixtures", () => {
+    for (const row of runtimeLifecycleSupportFixture.removeRunOutputTrackerIfOwned as Row[]) {
+      const owners = new Map<string, object>();
+      const ownerFor = (label: string): object => {
+        let owner = owners.get(label);
+        if (!owner) {
+          owner = { label };
+          owners.set(label, owner);
+        }
+        return owner;
+      };
+      const trackers = new Map<string, object>(
+        row.entries.map((entry: Row) => [entry.sessionId, ownerFor(entry.owner)]),
+      );
+      expect(
+        removeRunOutputTrackerIfOwned(trackers, row.sessionId, ownerFor(row.owner)),
+        row.name,
+      ).toBe(row.expected);
+      expect(
+        row.expectedEntries.every(
+          (entry: Row) => trackers.get(entry.sessionId) === ownerFor(entry.owner),
+        ),
+        row.name,
+      ).toBe(true);
+      expect(trackers.size, row.name).toBe(row.expectedEntries.length);
     }
   });
 

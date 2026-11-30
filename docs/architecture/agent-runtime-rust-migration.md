@@ -85,6 +85,8 @@ TypeScript implementation through shared fixtures):
 - `runtime_session_support`: workspace path normalization for changed-file
   comparison and exact thinking-budget object mutation
   (`runtime-session-support.ts`).
+- `runtime_lifecycle_support`: ownership-checked removal of run output
+  trackers (`runtime-lifecycle-support.ts`).
 - `js`: JavaScript value semantics these need (`String()`, `Number#toString`,
   `JSON.stringify(v, null, 2)` incl. array-index key order, ECMAScript
   whitespace, truthiness).

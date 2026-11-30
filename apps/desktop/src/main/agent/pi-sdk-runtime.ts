@@ -289,6 +289,10 @@ import type {
   TurnSettledEvent,
   WaitMemoryCandidateSummary,
 } from "./runtime";
+import { removeRunOutputTrackerIfOwned } from "./runtime-lifecycle-support";
+
+export { removeRunOutputTrackerIfOwned } from "./runtime-lifecycle-support";
+
 import { requiredChecksForRun, todoContinuationMessage } from "./runtime-qa-helper";
 import { normalizeWorkspacePath, setSessionThinkingBudget } from "./runtime-session-support";
 import { lastAssistantOutput, runAssistantOutput } from "./runtime-subagent-helper";
@@ -519,15 +523,6 @@ type ExclusiveStartHooks = {
   input: PlanBuildStartInput;
   onStarted: (runId: string) => void;
 };
-
-export function removeRunOutputTrackerIfOwned<T>(
-  trackers: Map<string, T>,
-  sessionId: string,
-  owner: T,
-): boolean {
-  if (trackers.get(sessionId) !== owner) return false;
-  return trackers.delete(sessionId);
-}
 
 /**
  * Minimum gap between live `tool.delta` emissions per session. Caps the IPC/

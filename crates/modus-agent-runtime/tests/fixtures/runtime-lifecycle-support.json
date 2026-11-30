@@ -1,0 +1,39 @@
+{
+  "removeRunOutputTrackerIfOwned": [
+    {
+      "name": "owned tracker is removed",
+      "entries": [{ "sessionId": "session-1", "owner": "owner-a" }],
+      "sessionId": "session-1",
+      "owner": "owner-a",
+      "expected": true,
+      "expectedEntries": []
+    },
+    {
+      "name": "replacement owner is not removed",
+      "entries": [{ "sessionId": "session-1", "owner": "owner-b" }],
+      "sessionId": "session-1",
+      "owner": "owner-a",
+      "expected": false,
+      "expectedEntries": [{ "sessionId": "session-1", "owner": "owner-b" }]
+    },
+    {
+      "name": "missing tracker is not removed",
+      "entries": [],
+      "sessionId": "session-1",
+      "owner": "owner-a",
+      "expected": false,
+      "expectedEntries": []
+    },
+    {
+      "name": "other sessions are preserved",
+      "entries": [
+        { "sessionId": "session-1", "owner": "owner-a" },
+        { "sessionId": "session-2", "owner": "owner-b" }
+      ],
+      "sessionId": "session-1",
+      "owner": "owner-a",
+      "expected": true,
+      "expectedEntries": [{ "sessionId": "session-2", "owner": "owner-b" }]
+    }
+  ]
+}

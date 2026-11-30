@@ -1230,3 +1230,44 @@ fn runtime_session_support_matches_typescript() {
         assert_eq!(session, row["expected"], "{row}");
     }
 }
+
+#[test]
+fn runtime_lifecycle_support_matches_typescript() {
+    let fixture = fixture("runtime-lifecycle-support.json");
+    for row in fixture["removeRunOutputTrackerIfOwned"].as_array().unwrap() {
+        let mut trackers = row["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| {
+                (
+                    entry["sessionId"].as_str().unwrap().to_owned(),
+                    entry["owner"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect::<std::collections::HashMap<_, _>>();
+        let result =
+            modus_agent_runtime::runtime_lifecycle_support::remove_run_output_tracker_if_owned(
+                &mut trackers,
+                row["sessionId"].as_str().unwrap(),
+                row["owner"].as_str().unwrap(),
+            );
+        assert_eq!(result, row["expected"].as_bool().unwrap(), "{row}");
+        let entries = trackers
+            .iter()
+            .map(|(session_id, owner)| serde_json::json!({"sessionId": session_id, "owner": owner}))
+            .collect::<Vec<_>>();
+        let expected = row["expectedEntries"].as_array().unwrap();
+        assert_eq!(entries.len(), expected.len(), "{row}");
+        for entry in expected {
+            assert_eq!(
+                trackers
+                    .get(entry["sessionId"].as_str().unwrap())
+                    .map(String::as_str),
+                entry["owner"].as_str(),
+                "{row}"
+            );
+        }
+        drop(entries);
+    }
+}

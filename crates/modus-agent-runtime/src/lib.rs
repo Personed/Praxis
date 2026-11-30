@@ -51,6 +51,8 @@
 //!   `runtime-qa-helper.ts`).
 //! - [`runtime_session_support`]: workspace path normalization and thinking-
 //!   budget object mutation (`runtime-session-support.ts`).
+//! - [`runtime_lifecycle_support`]: ownership-checked removal of run output
+//!   trackers (`runtime-lifecycle-support.ts`).
 //!
 //! Values use the JSON wire form of the TypeScript objects: a property the
 //! TypeScript code leaves `undefined` is absent, and non-finite numbers are
@@ -66,6 +68,7 @@ pub mod prompt_queue;
 pub mod required_checks;
 pub mod run_cancellation;
 pub mod run_finalization;
+pub mod runtime_lifecycle_support;
 pub mod runtime_session_support;
 pub mod runtime_support;
 pub mod shell_command;
