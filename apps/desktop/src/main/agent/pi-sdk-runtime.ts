@@ -334,6 +334,13 @@ import {
   hasActiveTurnWork,
   shouldRecordProjectMemoryCompaction,
 } from "./turn-activity";
+import {
+  intentGateStillOwnsRun,
+  sessionOwnershipAfterAbort,
+  shouldReservePromptPreflight,
+  shouldStopHarnessContinuation,
+  streamingTurnAdmission,
+} from "./turn-boundary";
 import { turnLaneAdmission } from "./turn-lane";
 import {
   disallowedToolReason,
@@ -4112,10 +4119,13 @@ export class PiSdkRuntime implements AgentRuntime {
       );
     }
     const cachedSession = this.sessions.get(input.sessionId);
-    const joiningStreamingTurn =
-      cachedSession?.session.isStreaming === true &&
-      (delivery !== "normal" || this.runOutputTrackers.has(input.sessionId));
-    const preflightReservation = joiningStreamingTurn ? undefined : Symbol(input.sessionId);
+    const preflightReservation = shouldReservePromptPreflight({
+      isStreaming: cachedSession?.session.isStreaming === true,
+      delivery,
+      hasOutputTracker: this.runOutputTrackers.has(input.sessionId),
+    })
+      ? Symbol(input.sessionId)
+      : undefined;
     if (preflightReservation) {
       this.preflightReservations.set(input.sessionId, preflightReservation);
     }
@@ -4334,17 +4344,18 @@ export class PiSdkRuntime implements AgentRuntime {
     // lifecycle would emit a phantom run.started→run.completed/failed that
     // settles the composer while the real turn is still streaming. We trust
     // pi's own `isStreaming`, never a guess from the delivery label.
-    if (!startInput && delivery !== "normal" && runtimeSession.session.isStreaming) {
+    const streamingAdmission = streamingTurnAdmission({
+      hasPlanBuildStart: Boolean(startInput),
+      delivery,
+      isStreaming: runtimeSession.session.isStreaming,
+      hasOutputTracker: this.runOutputTrackers.has(input.sessionId),
+    });
+    if (streamingAdmission === "join") {
       await this.enqueueTurnMessage(runtimeSession, input, delivery, toolContext);
       if (probe) probe.joined = true;
       return;
     }
-    if (
-      !startInput &&
-      delivery === "normal" &&
-      runtimeSession.session.isStreaming &&
-      this.runOutputTrackers.has(input.sessionId)
-    ) {
+    if (streamingAdmission === "join-as-follow-up") {
       // Normal prompts publish their user message before loading the session.
       // Join the already-owned turn as a follow-up without emitting that message
       // a second time or opening a competing run/tracker.
@@ -4728,13 +4739,15 @@ export class PiSdkRuntime implements AgentRuntime {
           // After the request is registered, so a listener sees the question open.
           this.notifyQuestionPending(input.sessionId);
           const response: QuestionResponse = await questions;
-          const gateStillOwnsRun =
-            this.pendingIntentGates.get(input.sessionId) === pendingGate &&
-            (!preflightReservation ||
-              this.preflightReservations.get(input.sessionId) === preflightReservation) &&
-            !pendingGate.controller.signal.aborted &&
-            getActiveAgentRun(input.sessionId)?.id === run.id &&
-            getAgentRun(run.id)?.status === "running";
+          const gateStillOwnsRun = intentGateStillOwnsRun({
+            pendingGateOwned: () => this.pendingIntentGates.get(input.sessionId) === pendingGate,
+            preflightReservationHeld: () =>
+              !preflightReservation ||
+              this.preflightReservations.get(input.sessionId) === preflightReservation,
+            signalAborted: () => pendingGate.controller.signal.aborted,
+            activeRunMatches: () => getActiveAgentRun(input.sessionId)?.id === run.id,
+            persistedStatus: () => getAgentRun(run.id)?.status,
+          });
           if (!gateStillOwnsRun) {
             this.settleCancelledIntentRun(
               runtimeSession,
@@ -4994,9 +5007,11 @@ export class PiSdkRuntime implements AgentRuntime {
               await joinAdaptiveOracleFindings(this, input.sessionId, outputTracker);
             }
             if (
-              this.cancellingRuns.has(run.id) ||
-              getAgentRun(run.id)?.status !== "running" ||
-              outputTracker.hasQueuedInput
+              shouldStopHarnessContinuation({
+                cancelling: this.cancellingRuns.has(run.id),
+                persistedStatus: () => getAgentRun(run.id)?.status,
+                hasQueuedInput: () => outputTracker.hasQueuedInput,
+              })
             )
               break;
             continuationAttempt = 1;
@@ -6322,11 +6337,15 @@ export class PiSdkRuntime implements AgentRuntime {
     } finally {
       const activeRunNow = getActiveAgentRun(sessionId);
       const outputTrackerNow = this.runOutputTrackers.get(sessionId);
-      const stillOwnsSession = activeRun
-        ? (activeRunNow?.id === activeRun.id &&
-            (!outputTrackerNow || outputTrackerNow.runId === activeRun.id)) ||
-          (!activeRunNow && !outputTrackerNow && getAgentRun(activeRun.id)?.status === "cancelled")
-        : !activeRunNow && !outputTrackerNow;
+      const stillOwnsSession = sessionOwnershipAfterAbort({
+        hadActiveRun: Boolean(activeRun),
+        activeRunNowMatches: () => activeRunNow?.id === activeRun?.id,
+        outputTrackerCompatible: () =>
+          !outputTrackerNow || outputTrackerNow.runId === activeRun?.id,
+        noActiveRunNow: () => !activeRunNow,
+        noOutputTrackerNow: () => !outputTrackerNow,
+        persistedStatus: () => getAgentRun(activeRun?.id as string)?.status,
+      });
       if (stillOwnsSession) {
         updateAgentSessionStatus(sessionId, "idle");
       }

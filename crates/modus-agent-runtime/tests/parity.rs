@@ -30,6 +30,12 @@ use modus_agent_runtime::turn_activity::{
     compaction_pre_admission_blocked, has_active_turn_work,
     should_record_project_memory_compaction,
 };
+use modus_agent_runtime::turn_boundary::{
+    BoolRead as BoundaryBoolRead, ContinuationStopReads, IntentGateOwnershipReads,
+    PostAbortOwnershipReads, StatusRead as BoundaryStatusRead, StreamingTurnAdmission,
+    intent_gate_still_owns_run, session_ownership_after_abort, should_reserve_prompt_preflight,
+    should_stop_harness_continuation, streaming_turn_admission,
+};
 use modus_agent_runtime::turn_lane::{
     TurnLaneAdmission, TurnLaneAdmissionFacts, turn_lane_admission,
 };
@@ -102,6 +108,35 @@ fn active_turn_reads<'a>(row: &'a Value, order: Rc<RefCell<Vec<String>>>) -> Act
         running_background_task: bool_read!("runningBackgroundTask"),
         streaming_or_compacting_runtime: bool_read!("streamingOrCompactingRuntime"),
     }
+}
+
+fn boundary_bool_read<'a>(
+    row: &'a Value,
+    key: &'static str,
+    order: &Rc<RefCell<Vec<String>>>,
+) -> BoundaryBoolRead<'a> {
+    let order = Rc::clone(order);
+    Box::new(move || {
+        order.borrow_mut().push(key.to_owned());
+        row["values"]
+            .get(key)
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    })
+}
+
+fn boundary_status_read<'a>(
+    row: &'a Value,
+    order: &Rc<RefCell<Vec<String>>>,
+) -> BoundaryStatusRead<'a> {
+    let order = Rc::clone(order);
+    Box::new(move || {
+        order.borrow_mut().push("persistedStatus".to_owned());
+        row["values"]
+            .get("persistedStatus")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    })
 }
 
 fn expected_order(row: &Value) -> Vec<String> {
@@ -799,5 +834,93 @@ fn turn_activity_decisions_match_typescript() {
             row["expected"].as_bool().unwrap(),
             "{row}"
         );
+    }
+}
+
+#[test]
+fn turn_boundary_decisions_match_typescript() {
+    let fixture = fixture("turn-boundary.json");
+    for row in fixture["preflight"].as_array().unwrap() {
+        assert_eq!(
+            should_reserve_prompt_preflight(
+                row["isStreaming"].as_bool().unwrap(),
+                row["delivery"].as_str().unwrap(),
+                row["hasOutputTracker"].as_bool().unwrap(),
+            ),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
+    }
+    for row in fixture["streamingAdmission"].as_array().unwrap() {
+        let expected = match row["expected"].as_str().unwrap() {
+            "join" => StreamingTurnAdmission::Join,
+            "join-as-follow-up" => StreamingTurnAdmission::JoinAsFollowUp,
+            "new-run" => StreamingTurnAdmission::NewRun,
+            value => panic!("unknown admission {value}"),
+        };
+        assert_eq!(
+            streaming_turn_admission(
+                row["hasPlanBuildStart"].as_bool().unwrap(),
+                row["delivery"].as_str().unwrap(),
+                row["isStreaming"].as_bool().unwrap(),
+                row["hasOutputTracker"].as_bool().unwrap(),
+            ),
+            expected,
+            "{row}"
+        );
+    }
+    for row in fixture["postAbort"].as_array().unwrap() {
+        let order = Rc::new(RefCell::new(Vec::new()));
+        let mut reads = PostAbortOwnershipReads {
+            had_active_run: row["hadActiveRun"].as_bool().unwrap(),
+            active_run_now_matches: boundary_bool_read(row, "activeRunNowMatches", &order),
+            output_tracker_compatible: boundary_bool_read(row, "outputTrackerCompatible", &order),
+            no_active_run_now: boundary_bool_read(row, "noActiveRunNow", &order),
+            no_output_tracker_now: boundary_bool_read(row, "noOutputTrackerNow", &order),
+            persisted_status: boundary_status_read(row, &order),
+        };
+        assert_eq!(
+            session_ownership_after_abort(&mut reads),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
+        assert_eq!(*order.borrow(), expected_order(row), "{row}");
+    }
+    for row in fixture["continuation"].as_array().unwrap() {
+        let order = Rc::new(RefCell::new(Vec::new()));
+        let queued_order = Rc::clone(&order);
+        let mut reads = ContinuationStopReads {
+            cancelling: row["cancelling"].as_bool().unwrap(),
+            persisted_status: boundary_status_read(row, &order),
+            has_queued_input: Box::new(move || {
+                queued_order.borrow_mut().push("hasQueuedInput".to_owned());
+                row["values"]
+                    .get("hasQueuedInput")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+            }),
+        };
+        assert_eq!(
+            should_stop_harness_continuation(&mut reads),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
+        assert_eq!(*order.borrow(), expected_order(row), "{row}");
+    }
+    for row in fixture["intentGate"].as_array().unwrap() {
+        let order = Rc::new(RefCell::new(Vec::new()));
+        let mut reads = IntentGateOwnershipReads {
+            pending_gate_owned: boundary_bool_read(row, "pendingGateOwned", &order),
+            preflight_reservation_held: boundary_bool_read(row, "preflightReservationHeld", &order),
+            signal_aborted: boundary_bool_read(row, "signalAborted", &order),
+            active_run_matches: boundary_bool_read(row, "activeRunMatches", &order),
+            persisted_status: boundary_status_read(row, &order),
+        };
+        assert_eq!(
+            intent_gate_still_owns_run(&mut reads),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
+        assert_eq!(*order.borrow(), expected_order(row), "{row}");
     }
 }
