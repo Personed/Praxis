@@ -11,8 +11,12 @@ pub enum TablerGlyph {
     FileDiff,
     FolderOpen,
     GitBranch,
+    Loader2,
+    Minus,
     Pencil,
+    Plus,
     Rotate2,
+    RotateClockwise,
     X,
 }
 
@@ -27,8 +31,12 @@ impl TablerGlyph {
             Self::FileDiff => "file-diff",
             Self::FolderOpen => "folder-open",
             Self::GitBranch => "git-branch",
+            Self::Loader2 => "loader-2",
+            Self::Minus => "minus",
             Self::Pencil => "pencil",
+            Self::Plus => "plus",
             Self::Rotate2 => "rotate-2",
+            Self::RotateClockwise => "rotate-clockwise",
             Self::X => "x",
         }
     }
@@ -67,10 +75,13 @@ impl TablerGlyph {
                 "M9 18h6a2 2 0 0 0 2 -2v-5",
                 "M14 14l3 -3l3 3",
             ],
+            Self::Loader2 => &["M12 3a9 9 0 1 0 9 9"],
+            Self::Minus => &["M5 12l14 0"],
             Self::Pencil => &[
                 "M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4",
                 "M13.5 6.5l4 4",
             ],
+            Self::Plus => &["M12 5l0 14", "M5 12l14 0"],
             Self::Rotate2 => &[
                 "M15 4.55a8 8 0 0 0 -6 14.9m0 -4.45v5h-5",
                 "M18.37 7.16l0 .01",
@@ -79,6 +90,7 @@ impl TablerGlyph {
                 "M19.37 15.1l0 .01",
                 "M19.94 11l0 .01",
             ],
+            Self::RotateClockwise => &["M4.05 11a8 8 0 1 1 .5 4m-.5 5v-5h5"],
             Self::X => &["M18 6l-12 12", "M6 6l12 12"],
         }
     }

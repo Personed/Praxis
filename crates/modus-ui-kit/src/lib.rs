@@ -57,7 +57,7 @@ pub use dictation::{
     DictationButton, DictationDune, dictation_dune_target_level,
 };
 pub use diff_commit::{CommitGraphLane, CommitRowHeaderFrame};
-pub use diff_rows::{DiffChangeMetaFrame, DiffTreeDirRowFrame};
+pub use diff_rows::{DiffChangeMetaFrame, DiffFileRowHeaderFrame, DiffTreeDirRowFrame};
 pub use files_panel::{
     FileBreadcrumb, FileTreeMessage, FileTreeRow, FileViewerCentered, FileViewerEmpty,
     KeptDraftNotice, UnsavedChangesDialogFrame,

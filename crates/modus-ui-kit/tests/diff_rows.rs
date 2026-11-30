@@ -59,3 +59,63 @@ fn diff_change_meta_matches_badge_and_stats() {
     assert!(deleted.contains(">-8</span>"));
     assert!(!deleted.contains(">+"));
 }
+
+#[test]
+fn diff_file_row_header_matches_settled_states() {
+    let html = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::DiffFileRowHeaderFrame {
+            dir: "src/features/".to_string(),
+            name: "DiffPanel.tsx".to_string(),
+            display_full: true,
+            depth: 1,
+            expanded: true,
+            opening: false,
+            badge: "copied".to_string(),
+            added: 4,
+            removed: 2,
+            show_stage: true,
+            show_unstage: false,
+            show_discard: true,
+            untracked: false,
+        }
+    });
+    assert!(html.contains("group/row flex h-10 w-full items-center gap-2 pr-3"));
+    assert!(html.contains("bg-active text-fg"));
+    assert!(html.contains("padding-left: 28px"));
+    assert!(html.contains("tabler-icon-chevron-down"));
+    assert!(html.contains("tabler-icon-file-diff toolbar-icon shrink-0"));
+    assert!(html.contains(">src/features/</span>"));
+    assert!(html.contains(">DiffPanel.tsx</span>"));
+    assert!(html.contains(">Copied</span>"));
+    assert!(html.contains(">+4</span>"));
+    assert!(html.contains(">-2</span>"));
+    assert!(html.contains(r#"aria-label="Copy path""#));
+    assert!(html.contains(r#"aria-label="Stage file""#));
+    assert!(!html.contains(r#"aria-label="Unstage file""#));
+    assert!(html.contains(r#"aria-label="Discard changes""#));
+    assert!(!html.contains("disabled=\"\""));
+
+    let opening = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::DiffFileRowHeaderFrame {
+            name: "new.ts".to_string(),
+            display_full: false,
+            depth: 0,
+            expanded: false,
+            opening: true,
+            badge: "new".to_string(),
+            icon_url: "file:///icon.svg".to_string(),
+            show_stage: false,
+            show_unstage: true,
+            show_discard: true,
+            untracked: true,
+        }
+    });
+    assert!(opening.contains("tabler-icon-loader-2 animate-spin"));
+    assert!(!opening.contains("tabler-icon-file-diff"));
+    assert!(opening.contains(r#"src="file:///icon.svg""#));
+    assert!(opening.contains(r#"draggable="false""#));
+    assert!(opening.contains(">new.ts</span>"));
+    assert!(opening.contains(">New</span>"));
+    assert!(opening.contains(r#"aria-label="Unstage file""#));
+    assert!(opening.contains("disabled:cursor-not-allowed disabled:opacity-30\" disabled"));
+}
