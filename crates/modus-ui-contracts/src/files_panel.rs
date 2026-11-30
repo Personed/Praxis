@@ -81,7 +81,7 @@ pub fn files_change_event_matches(event_cwd: &str, watched_root: Option<&str>, c
 
 pub fn file_name_of(relative_path: Option<&str>) -> String {
     relative_path
-        .and_then(|path| path.split('/').filter(|part| !part.is_empty()).next_back())
+        .and_then(|path| path.split('/').rfind(|part| !part.is_empty()))
         .unwrap_or("")
         .to_string()
 }
@@ -245,10 +245,11 @@ pub fn flatten_file_tree<'a>(
     ) {
         for entry in entries {
             out.push(FlatFileRow { entry, depth });
-            if entry.is_directory() && expanded.contains(&entry.path) {
-                if let Some(children) = children_by_path.get(&entry.path) {
-                    walk(children, depth + 1, expanded, children_by_path, out);
-                }
+            if entry.is_directory()
+                && expanded.contains(&entry.path)
+                && let Some(children) = children_by_path.get(&entry.path)
+            {
+                walk(children, depth + 1, expanded, children_by_path, out);
             }
         }
     }
@@ -344,11 +345,7 @@ pub fn file_breadcrumb_model(
     workspace_fallback: &str,
 ) -> FileBreadcrumbModel {
     let root = cwd
-        .and_then(|cwd| {
-            cwd.split(PATH_SEPARATORS)
-                .filter(|part| !part.is_empty())
-                .next_back()
-        })
+        .and_then(|cwd| cwd.split(PATH_SEPARATORS).rfind(|part| !part.is_empty()))
         .unwrap_or(workspace_fallback)
         .to_string();
     let labels: Vec<&str> = relative_path
