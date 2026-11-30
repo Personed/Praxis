@@ -1,40 +1,44 @@
-use modus_ui_contracts::current_run_stage;
+use modus_ui_contracts::{RunStage, current_run_stage, run_stage_text, tool_stage};
 use serde::Deserialize;
-use std::path::Path;
+use serde_json::Value;
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 struct Fixture {
-    version: u32,
     cases: Vec<Case>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 struct Case {
     name: String,
-    input: Input,
-    expected: serde_json::Value,
-}
-
-#[derive(Debug, Deserialize)]
-struct Input {
-    #[serde(default)]
-    events: Vec<serde_json::Value>,
+    operation: String,
+    input: Value,
+    expected: Value,
 }
 
 #[test]
-fn run_stage_matches_shared_typescript_fixture() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../apps/desktop/ui-contracts/agent/run-stage.cases.json");
-    let fixture: Fixture =
-        serde_json::from_str(&std::fs::read_to_string(path).expect("read fixture"))
-            .expect("parse fixture");
-    assert_eq!(fixture.version, 1);
+fn run_stage_matches_typescript_fixture() {
+    let fixture: Fixture = serde_json::from_str(include_str!(
+        "../../../apps/desktop/ui-contracts/agent/run-stage.cases.json"
+    ))
+    .unwrap();
+    assert_eq!(fixture.cases.len(), 21);
+
     for case in fixture.cases {
-        assert_eq!(
-            current_run_stage(&case.input.events),
-            case.expected,
-            "{}",
-            case.name
-        );
+        let actual = match case.operation.as_str() {
+            "toolStage" => {
+                let tool = case.input["toolName"].as_str().unwrap();
+                serde_json::to_value(tool_stage(tool, case.input.get("args"))).unwrap()
+            }
+            "currentRunStage" => {
+                serde_json::to_value(current_run_stage(case.input["events"].as_array().unwrap()))
+                    .unwrap()
+            }
+            "runStageText" => {
+                let stage: RunStage = serde_json::from_value(case.input).unwrap();
+                serde_json::to_value(run_stage_text(&stage)).unwrap()
+            }
+            operation => panic!("unknown operation {operation}"),
+        };
+        assert_eq!(actual, case.expected, "{}", case.name);
     }
 }

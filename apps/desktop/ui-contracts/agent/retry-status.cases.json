@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "positive countdown precedes attempt",
+      "operation": "retryStatusInfo",
+      "input": {
+        "nextAt": 10500,
+        "now": 10000,
+        "attempt": 2,
+        "maxAttempts": 4
+      },
+      "expected": "in 1s · attempt 2/4"
+    },
+    {
+      "name": "rounds half-second countdown like JavaScript",
+      "operation": "retryStatusInfo",
+      "input": {
+        "nextAt": 10499,
+        "now": 10000,
+        "attempt": 1,
+        "maxAttempts": 3
+      },
+      "expected": "attempt 1/3"
+    },
+    {
+      "name": "past retry time omits countdown",
+      "operation": "retryStatusInfo",
+      "input": {
+        "nextAt": 9000,
+        "now": 10000,
+        "attempt": 3,
+        "maxAttempts": 3
+      },
+      "expected": "attempt 3/3"
+    },
+    {
+      "name": "working suffix joins info",
+      "operation": "retryStatusWorkingSuffix",
+      "input": {
+        "info": "in 2s · attempt 1/4"
+      },
+      "expected": " · in 2s · attempt 1/4"
+    },
+    {
+      "name": "working suffix tolerates empty info",
+      "operation": "retryStatusWorkingSuffix",
+      "input": {
+        "info": ""
+      },
+      "expected": ""
+    }
+  ]
+}

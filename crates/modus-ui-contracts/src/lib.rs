@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 mod agent_errors;
 mod agent_roles;
+mod agent_status;
 mod anchored_popup;
 mod automation_schedule;
 mod avatar_options;
@@ -36,6 +37,7 @@ mod managed_process;
 mod message_queue;
 mod provider_form;
 mod question_draft;
+mod run_stage;
 mod search_normalize;
 mod select_control;
 mod shell_layout;
@@ -53,6 +55,9 @@ pub use agent_roles::{
     capabilities_for_role, derived_role_id, describe_capabilities, effective_capabilities,
     get_agent_role, get_agent_template, group_capability_ids, group_supported_task_kinds,
     has_custom_work_types, normalize_group_member_capabilities, role_id_for_label,
+};
+pub use agent_status::{
+    retry_status_info, retry_status_working_label, retry_status_working_suffix,
 };
 pub use anchored_popup::anchored_popup_style;
 pub use centre_out_order::centre_out_order;
@@ -121,6 +126,7 @@ pub use provider_form::{
     slugify_provider_id,
 };
 pub use question_draft::{initial_question_draft, question_kind};
+pub use run_stage::{RunStage, RunStageText, current_run_stage, run_stage_text, tool_stage};
 pub use search_normalize::normalize_search_text;
 pub use ui_intl::{format_ui_compact_age, format_ui_relative_time};
 
@@ -1222,143 +1228,6 @@ pub fn is_chat_running(status: &serde_json::Value, aborting: bool, pending_promp
     !aborting
         && (status.get("type").and_then(serde_json::Value::as_str) != Some("idle")
             || pending_prompt)
-}
-
-fn clip_stage_detail(text: &str) -> String {
-    let one_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if one_line.chars().count() > 80 {
-        format!("{}…", one_line.chars().take(79).collect::<String>())
-    } else {
-        one_line
-    }
-}
-
-fn string_arg<'a>(args: &'a serde_json::Value, keys: &[&str]) -> Option<&'a str> {
-    keys.iter().find_map(|key| {
-        args.get(*key)
-            .and_then(serde_json::Value::as_str)
-            .filter(|value| !value.trim().is_empty())
-    })
-}
-
-fn base_name(path: &str) -> &str {
-    path.split(['\\', '/'])
-        .filter(|part| !part.is_empty())
-        .last()
-        .unwrap_or(path)
-}
-
-/// Live stage for one tool call, mirroring `toolStage` in the renderer.
-pub fn tool_stage(tool_name: &str, args: &serde_json::Value) -> serde_json::Value {
-    match tool_name {
-        "bash" => match string_arg(args, &["command", "cmd"]) {
-            Some(command) => {
-                serde_json::json!({"kind":"runningCommand","command":clip_stage_detail(command)})
-            }
-            None => serde_json::json!({"kind":"runningTool","tool":"bash"}),
-        },
-        "edit" | "write" => match string_arg(args, &["path", "file_path", "filePath"]) {
-            Some(path) => {
-                serde_json::json!({"kind":"editing","file":clip_stage_detail(base_name(path))})
-            }
-            None => serde_json::json!({"kind":"runningTool","tool":tool_name}),
-        },
-        "read" => match string_arg(args, &["path", "file_path", "filePath"]) {
-            Some(path) => {
-                serde_json::json!({"kind":"reading","file":clip_stage_detail(base_name(path))})
-            }
-            None => serde_json::json!({"kind":"runningTool","tool":tool_name}),
-        },
-        "grep" | "find" | "ls" => serde_json::json!({"kind":"searching"}),
-        "task" => serde_json::json!({"kind":"spawningSubagent"}),
-        _ => serde_json::json!({"kind":"runningTool","tool":clip_stage_detail(tool_name)}),
-    }
-}
-
-fn stage_kind(kind: &str) -> serde_json::Value {
-    serde_json::json!({ "kind": kind })
-}
-
-/// Derive the live run stage by scanning agent events newest-first to the
-/// latest run start. Events remain opaque host JSON.
-pub fn current_run_stage(events: &[serde_json::Value]) -> serde_json::Value {
-    let mut ended = std::collections::HashSet::new();
-    let mut after_tool = false;
-    for wrapper in events.iter().rev() {
-        let Some(event) = wrapper.get("event") else {
-            continue;
-        };
-        let Some(event_type) = event.get("type").and_then(serde_json::Value::as_str) else {
-            continue;
-        };
-        match event_type {
-            "run.started" => {
-                return if after_tool {
-                    stage_kind("thinking")
-                } else {
-                    stage_kind("working")
-                };
-            }
-            "tool.ended" => {
-                if let Some(id) = event.get("toolCallId").and_then(serde_json::Value::as_str) {
-                    ended.insert(id.to_string());
-                }
-                after_tool = true;
-            }
-            "tool.started" | "tool.delta" => {
-                let id = event
-                    .get("toolCallId")
-                    .and_then(serde_json::Value::as_str)
-                    .unwrap_or("");
-                if !ended.contains(id) {
-                    if let Some(mcp) = event.get("mcp") {
-                        return serde_json::json!({
-                            "kind":"usingMcp",
-                            "server":clip_stage_detail(mcp.get("server").and_then(serde_json::Value::as_str).unwrap_or("")),
-                            "tool":clip_stage_detail(mcp.get("tool").and_then(serde_json::Value::as_str).unwrap_or("")),
-                        });
-                    }
-                    return tool_stage(
-                        event
-                            .get("toolName")
-                            .and_then(serde_json::Value::as_str)
-                            .unwrap_or(""),
-                        event.get("args").unwrap_or(&serde_json::Value::Null),
-                    );
-                }
-            }
-            "subagent.started" => {
-                return if after_tool {
-                    stage_kind("thinking")
-                } else {
-                    stage_kind("spawningSubagent")
-                };
-            }
-            "thinking.delta" | "thinking.completed" => return stage_kind("thinking"),
-            "message.delta" => {
-                return if after_tool {
-                    stage_kind("thinking")
-                } else {
-                    stage_kind("writing")
-                };
-            }
-            "message.started" => {
-                if event.get("role").and_then(serde_json::Value::as_str) == Some("user") {
-                    return if after_tool {
-                        stage_kind("thinking")
-                    } else {
-                        stage_kind("working")
-                    };
-                }
-            }
-            _ => {}
-        }
-    }
-    if after_tool {
-        stage_kind("thinking")
-    } else {
-        stage_kind("working")
-    }
 }
 
 fn replace_math_delimiters_outside_code(text: &str) -> String {

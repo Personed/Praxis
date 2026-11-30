@@ -5,6 +5,7 @@
 //! host integration, clipboard actions, tooltips, and motion are supplied by UI
 //! contribution plugins rather than hidden inside these primitives.
 
+mod agent_status;
 mod ai_suggestions;
 mod citation;
 mod collapsible;
@@ -25,6 +26,7 @@ mod transition;
 
 use dioxus::prelude::*;
 
+pub use agent_status::{RetryStatusBarFrame, WorkingText};
 pub use ai_suggestions::{
     AI_SUGGESTION_STAGGER_MS, AISuggestion, AISuggestions, ai_suggestion_stagger_delays_ms,
 };
@@ -468,40 +470,6 @@ pub fn TaskCheck(
                 }
             }
         }
-    }
-}
-
-/// Shared working-copy text treatment. The sweep/pulse animation itself is CSS/host
-/// motion; this primitive owns the mode attribute and class contract.
-#[component]
-pub fn WorkingText(
-    text: String,
-    class: Option<String>,
-    paused: Option<bool>,
-    reduced_motion: Option<bool>,
-) -> Element {
-    let mode = if paused.unwrap_or(false) {
-        "static"
-    } else if reduced_motion.unwrap_or(false) {
-        "pulse"
-    } else {
-        "sweep"
-    };
-    let animated_class = if mode == "static" {
-        ""
-    } else {
-        match mode {
-            "pulse" => "working-text--pulse",
-            _ => "working-text--sweep",
-        }
-    };
-    let class_name = joined_class([
-        "working-text",
-        animated_class,
-        class.as_deref().unwrap_or(""),
-    ]);
-    rsx! {
-        span { class: class_name, "data-working-text": mode, "{text}" }
     }
 }
 
