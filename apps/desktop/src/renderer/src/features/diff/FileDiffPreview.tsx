@@ -25,18 +25,20 @@ type PreviewEntry = {
   promise: Promise<void>;
   value?: DiffFilePatch | undefined;
   error?: string | undefined;
+  version: number;
 };
 
 const LARGE_CHANGED_LINES = 500;
 const LARGE_PREVIEW_BYTES = 2_187_500;
 const MAX_LINE_LENGTH = 5_000;
 const previewCache = new Map<string, PreviewEntry>();
+let previewCacheVersion = 0;
 let PatchDiffView: PatchDiffComponent | undefined;
 let rendererPromise: Promise<void> | undefined;
 let rendererError: string | undefined;
 
 export function clearDiffPreviewCache(): void {
-  previewCache.clear();
+  previewCacheVersion += 1;
 }
 
 export async function preloadInlineDiffRenderer(): Promise<void> {
@@ -75,7 +77,7 @@ export function FileDiffPreview({
   useEffect(() => {
     if (binary || (changedLines > LARGE_CHANGED_LINES && !allowLarge)) return;
     const entry = previewCache.get(requestKey);
-    const missingPreview = !entry?.value && !entry?.error;
+    const missingPreview = !entry || entry.version !== previewCacheVersion;
     const missingRenderer = !PatchDiffView && !rendererError;
     if (!missingPreview && !missingRenderer) return;
     let active = true;
@@ -186,9 +188,14 @@ export function FileDiffPreview({
 function ensurePreview(request: DiffPreviewRequest): PreviewEntry {
   const key = previewRequestKey(request);
   const cached = previewCache.get(key);
-  if (cached) return cached;
+  if (cached?.version === previewCacheVersion) return cached;
 
-  const entry: PreviewEntry = { promise: Promise.resolve() };
+  const entry: PreviewEntry = {
+    promise: Promise.resolve(),
+    value: cached?.value,
+    error: cached?.error,
+    version: previewCacheVersion,
+  };
   entry.promise = window.modus.diff
     .filePatch({
       cwd: request.cwd,
@@ -200,6 +207,7 @@ function ensurePreview(request: DiffPreviewRequest): PreviewEntry {
     })
     .then((value: DiffFilePatch) => {
       entry.value = value;
+      entry.error = undefined;
     })
     .catch((cause: unknown) => {
       entry.error = messageFrom(cause);
