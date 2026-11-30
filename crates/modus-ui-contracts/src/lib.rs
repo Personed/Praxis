@@ -12,6 +12,7 @@ mod agent_roles;
 mod anchored_popup;
 mod automation_schedule;
 mod avatar_options;
+mod centre_out_order;
 mod color_format;
 mod composer_misc;
 mod composer_tokens;
@@ -44,6 +45,7 @@ pub use agent_roles::{
     has_custom_work_types, normalize_group_member_capabilities, role_id_for_label,
 };
 pub use anchored_popup::anchored_popup_style;
+pub use centre_out_order::centre_out_order;
 pub use color_format::css_color_to_monaco_hex;
 pub use composer_misc::{cycle_composer_mode, is_pickable_model, queued_prompt_preview};
 pub use composer_tokens::{composer_token_content, composer_token_meta, skill_token_content};
