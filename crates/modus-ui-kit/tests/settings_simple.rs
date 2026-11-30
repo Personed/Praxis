@@ -76,6 +76,7 @@ fn default_model_setting_matches_grouped_select_row() {
             value: "gpt-5".to_string(),
             placeholder: "Choose model".to_string(),
             disabled: false,
+            open: true,
             options: vec![],
             groups: vec![modus_ui_kit::SelectControlGroup {
                 key: Some("openai".to_string()),
