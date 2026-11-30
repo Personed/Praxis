@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "scope order is stable",
+      "operation": "scopes",
+      "input": {},
+      "expected": ["unstaged", "staged", "commit", "branch", "last-turn", "all-commits"]
+    },
+    {
+      "name": "all commits metadata uses commit noun",
+      "operation": "scopeMeta",
+      "input": { "scope": "all-commits" },
+      "expected": { "label": "All commits", "noun": "Commit" }
+    },
+    {
+      "name": "unknown scope metadata is null",
+      "operation": "scopeMeta",
+      "input": { "scope": "everything" },
+      "expected": null
+    },
+    {
+      "name": "preview key joins identity fields",
+      "operation": "previewKey",
+      "input": {
+        "cwd": "repo",
+        "path": "src/app.ts",
+        "target": { "type": "unstaged" },
+        "untracked": false,
+        "ignoreWhitespace": false
+      },
+      "expected": "repo\u0000src/app.ts\u0000{\"type\":\"unstaged\"}\u0000\u0000false\u0000false"
+    },
+    {
+      "name": "preview key includes original path and booleans",
+      "operation": "previewKey",
+      "input": {
+        "cwd": "repo",
+        "path": "src/new.ts",
+        "originalPath": "src/old.ts",
+        "target": { "type": "commit", "commit": "abc123" },
+        "untracked": true,
+        "ignoreWhitespace": true
+      },
+      "expected": "repo\u0000src/new.ts\u0000{\"type\":\"commit\",\"commit\":\"abc123\"}\u0000src/old.ts\u0000true\u0000true"
+    }
+  ]
+}

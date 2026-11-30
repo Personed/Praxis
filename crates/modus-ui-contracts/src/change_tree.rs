@@ -5,6 +5,28 @@
 //! because the renderer contract is structural and shared through versioned
 //! fixtures rather than a Rust-only type hierarchy.
 
+pub const CHANGE_SCOPES: [&str; 6] = [
+    "unstaged",
+    "staged",
+    "commit",
+    "branch",
+    "last-turn",
+    "all-commits",
+];
+
+pub fn change_scope_meta(scope: &str) -> serde_json::Value {
+    let (label, noun) = match scope {
+        "unstaged" => ("Unstaged", "Unstaged"),
+        "staged" => ("Staged", "Staged"),
+        "commit" => ("Commit", "Commit"),
+        "branch" => ("Branch", "Branch"),
+        "last-turn" => ("Last Turn", "Last Turn"),
+        "all-commits" => ("All commits", "Commit"),
+        _ => return serde_json::Value::Null,
+    };
+    serde_json::json!({ "label": label, "noun": noun })
+}
+
 pub fn is_change_scope(value: &str) -> bool {
     matches!(
         value,

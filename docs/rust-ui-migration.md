@@ -471,6 +471,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `crates/modus-ui-contracts/src/session_view_contracts.rs` owns pure search output parsing, UTF-16/path/file formatting, context chips, message previews, rail/timeline projections, usage/elapsed formatting, optimistic prompt events, composer submission gates, and plan-source projection as a focused Rust module rather than the remaining inline `lib.rs` implementation tail. Runtime ingestion, DOM measurement, timers, IPC, and React integration remain host-bound.
 
+## Diff panel identity slice
+
+`crates/modus-ui-contracts/src/change_tree.rs` now also owns the stable review-scope order/metadata contract, and `crates/modus-ui-contracts/src/diff_state.rs` owns file-preview request cache identity. The shared `diff-panel.cases.json` fixture runs in both TypeScript and Rust while React state, preview loading IPC, cache lifetime, and diff rendering remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

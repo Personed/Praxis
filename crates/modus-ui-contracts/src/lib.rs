@@ -100,7 +100,8 @@ pub use anchored_popup::anchored_popup_style;
 pub use approval_projects::{approval_project_label, approval_project_tabs};
 pub use centre_out_order::centre_out_order;
 pub use change_tree::{
-    build_change_tree, change_badge, flatten_change_tree, is_change_scope, split_change_path,
+    CHANGE_SCOPES, build_change_tree, change_badge, change_scope_meta, flatten_change_tree,
+    is_change_scope, split_change_path,
 };
 pub use color_format::css_color_to_monaco_hex;
 pub use commit_decorations::{CommitTipDecorations, commit_decorations};
@@ -148,7 +149,8 @@ pub use dictation::{
     shared_word_prefix, smooth_level, split_transcript_words,
 };
 pub use diff_state::{
-    prune_expanded_keys, prune_record_keys, split_diff_path, toggle_expanded_key,
+    preview_request_key, prune_expanded_keys, prune_record_keys, split_diff_path,
+    toggle_expanded_key,
 };
 pub use diff_target::{DiffTarget, diff_target_for_scope, normalize_diff_path};
 pub use doom_input::{doom_input_dos_key, doom_input_physical_code};
