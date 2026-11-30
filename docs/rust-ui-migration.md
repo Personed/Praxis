@@ -363,6 +363,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `features/diff/commitDecorationsModel.ts` owns git `%D` parsing for dense All-commits rows. `crates/modus-ui-contracts/src/commit_decorations.rs` mirrors the typed `CommitTipDecorations` projection against `apps/desktop/ui-contracts/agent/commit-decorations.cases.json`. `crates/modus-ui-kit/src/diff_commit.rs` adds `CommitGraphLane` and `CommitRowHeaderFrame`, controlled SSR frames for the settled continuous-rail/head/merge marker and commit header badges/chevron; `crates/modus-ui-kit/src/diff_rows.rs` adds the settled tree-directory row, change metadata badge/count, and changed-file header frames. Virtualization, collapse state, preview preparation/loading IPC, clipboard/tooltip runtime, mutations, expanded diff content, commit loading/expansion, ref data, and React integration remain host-bound.
 
+## Auto-scroll decision slice
+
+`crates/modus-ui-contracts/src/auto_scroll.rs` now owns bottom distance, scrollability, scroll-to-latest visibility, auto-follow, and pin-on-end decisions as a focused Rust module rather than inline `lib.rs` helpers. Existing shared fixture tests continue to pin TypeScript/Rust behavior. DOM scrolling, viewport observation, timers, session memory, and React integration remain host-bound.
+
 ## Agent event history slice
 
 `crates/modus-ui-contracts/src/agent_events.rs` now owns agent-event fold keys, optimistic/delta folding, cursor-range deduplication, append/fold, and older-page prepending as a focused Rust module rather than inline `lib.rs` helpers. Existing shared fixture tests continue to pin TypeScript/Rust behavior. Event transport, subscriptions, cursor pagination IPC, scroll measurement, timeline projection, and React integration remain host-bound.

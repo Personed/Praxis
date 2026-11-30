@@ -13,6 +13,7 @@ mod agent_roles;
 mod agent_status;
 mod anchored_popup;
 mod approval_projects;
+mod auto_scroll;
 mod automation_schedule;
 mod avatar_options;
 mod centre_out_order;
@@ -150,6 +151,10 @@ pub use run_stage::{RunStage, RunStageText, current_run_stage, run_stage_text, t
 pub use search_normalize::normalize_search_text;
 pub use ui_intl::{format_ui_compact_age, format_ui_relative_time};
 
+pub use auto_scroll::{
+    can_scroll, distance_from_bottom, should_auto_follow, should_pin_on_end,
+    should_show_scroll_to_latest,
+};
 pub use automation_schedule::{
     find_missed_automation_occurrences, local_datetime_to_instant, next_automation_occurrence,
 };
@@ -4532,26 +4537,6 @@ pub fn drag_box_meets_minimum(box_rect: &serde_json::Value, minimum: Option<f64>
             .unwrap_or(0.0)
     };
     get("right") - get("left") >= minimum && get("bottom") - get("top") >= minimum
-}
-
-pub fn distance_from_bottom(scroll_height: f64, client_height: f64, scroll_top: f64) -> f64 {
-    scroll_height - client_height - scroll_top
-}
-
-pub fn can_scroll(scroll_height: f64, client_height: f64) -> bool {
-    scroll_height - client_height > 1.0
-}
-
-pub fn should_show_scroll_to_latest(distance: f64, viewport_height: f64) -> bool {
-    viewport_height > 0.0 && distance > viewport_height
-}
-
-pub fn should_auto_follow(working: bool, user_scrolled: bool) -> bool {
-    working && !user_scrolled
-}
-
-pub fn should_pin_on_end(was_working: bool, working: bool, user_scrolled: bool) -> bool {
-    was_working && !working && !user_scrolled
 }
 
 fn nonempty_json_array<'a>(value: Option<&'a serde_json::Value>) -> Option<&'a serde_json::Value> {
