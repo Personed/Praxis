@@ -75,6 +75,8 @@ TypeScript implementation through shared fixtures):
   gates and XML-ish context escaping (`stream-event-projection.ts`).
 - `subagent_prompt`: model-facing subagent prompt composition with JavaScript
   trim semantics (`subagent-prompt.ts`).
+- `intent_turn`: previous raw user prompt and newest assistant text extraction
+  for the intent gate (`intent-turn.ts`).
 - `js`: JavaScript value semantics these need (`String()`, `Number#toString`,
   `JSON.stringify(v, null, 2)` incl. array-index key order, ECMAScript
   whitespace, truthiness).

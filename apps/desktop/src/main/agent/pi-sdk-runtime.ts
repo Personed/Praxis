@@ -241,6 +241,7 @@ import {
 } from "./harness/task-state";
 import { evaluateTodoContinuation } from "./harness/todo-continuation";
 import type { SpillAuthorizationContext } from "./harness/tools/tool-result-storage";
+import { previousIntentTurn } from "./intent-turn";
 import {
   cycleDefaultModel,
   findModel,
@@ -4727,7 +4728,13 @@ export class PiSdkRuntime implements AgentRuntime {
               changedPaths: [],
               hasAttachedContext:
                 (input.context?.length ?? 0) > 0 || (input.attachments?.length ?? 0) > 0,
-              previousTurn: previousIntentTurn(runtimeSession.session, input.sessionId, run.id),
+              previousTurn: previousIntentTurn({
+                previousUserPrompt: () =>
+                  listAgentRuns(input.sessionId)
+                    .filter((row) => row.id !== run.id)
+                    .at(-1)?.prompt,
+                messages: runtimeSession.session.state.messages as readonly unknown[],
+              }),
               askMissingTarget: getAskMissingTarget(),
             });
       let intentAssumption: string | undefined;
@@ -6586,41 +6593,4 @@ export class PiSdkRuntime implements AgentRuntime {
     this.emitContextUsage(runtimeSession);
     return next;
   }
-}
-
-/**
- * The previous exchange, for the intent gate only: the prior run's raw prompt and the
- * text of the agent's last reply. Lets "Fix it" after a pasted error, or "sim" after an
- * agent question, proceed without a clarifying question.
- */
-function previousIntentTurn(
-  session: AgentSession,
-  sessionId: string,
-  runId: string,
-): { userText?: string; assistantText?: string } {
-  const turn: { userText?: string; assistantText?: string } = {};
-  const userText = listAgentRuns(sessionId)
-    .filter((run) => run.id !== runId)
-    .at(-1)?.prompt;
-  if (userText) turn.userText = userText;
-  const messages = session.state.messages as ReadonlyArray<{ role?: unknown; content?: unknown }>;
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    if (message?.role === "user") break;
-    if (message?.role !== "assistant") continue;
-    const text = Array.isArray(message.content)
-      ? message.content
-          .map((part: { type?: unknown; text?: unknown }) =>
-            part?.type === "text" && typeof part.text === "string" ? part.text : "",
-          )
-          .join("")
-      : typeof message.content === "string"
-        ? message.content
-        : "";
-    if (text.trim()) {
-      turn.assistantText = text;
-      break;
-    }
-  }
-  return turn;
 }

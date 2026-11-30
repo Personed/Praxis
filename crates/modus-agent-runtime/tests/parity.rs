@@ -9,6 +9,7 @@ use modus_agent_runtime::active_tool_resolution::{
     ActiveToolResolutionFacts, resolve_active_tool_names,
 };
 use modus_agent_runtime::event_normalizer::PiEventNormalizer;
+use modus_agent_runtime::intent_turn::previous_intent_turn;
 use modus_agent_runtime::orphan_reconciliation::{
     OrphanIdleSettlementFacts, OrphanReconciliationFacts, may_reconcile_orphaned_runs,
     should_settle_session_idle_after_orphan_closure,
@@ -1109,6 +1110,19 @@ fn subagent_prompt_composition_matches_typescript() {
         assert_eq!(
             compose_subagent_prompt(input["prompt"].as_str().unwrap(), subagent),
             row["expected"].as_str().unwrap(),
+            "{row}"
+        );
+    }
+}
+
+#[test]
+fn previous_intent_turn_matches_typescript() {
+    let fixture = fixture("intent-turn.json");
+    for row in fixture["previousIntentTurn"].as_array().unwrap() {
+        let prompt = row["previousUserPrompt"].as_str().map(str::to_owned);
+        assert_eq!(
+            previous_intent_turn(|| prompt.clone(), row["messages"].as_array().unwrap(),),
+            row["expected"],
             "{row}"
         );
     }

@@ -1,6 +1,7 @@
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import activeToolFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/active-tool-resolution.json";
+import intentTurnFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/intent-turn.json";
 import orphanFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/orphan-reconciliation.json";
 import normalizerFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/pi-event-normalizer.json";
 import planBuildAdmissionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/plan-build-admission.json";
@@ -17,6 +18,7 @@ import turnBoundaryFixture from "../../../../../crates/modus-agent-runtime/tests
 import turnLaneFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-lane.json";
 import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-model.json";
 import { resolveActiveToolNames } from "./active-tool-resolution";
+import { previousIntentTurn } from "./intent-turn";
 import {
   mayReconcileOrphanedRuns,
   shouldSettleSessionIdleAfterOrphanClosure,
@@ -584,6 +586,16 @@ describe("agent runtime Rust parity fixtures", () => {
   it("composes subagent prompts exactly like the fixtures", () => {
     for (const row of subagentPromptFixture.composeSubagentPrompt as Row[]) {
       expect(composeSubagentPrompt(row.input), row.name).toBe(row.expected);
+    }
+  });
+
+  it("extracts previous intent turns exactly like the fixtures", () => {
+    for (const row of intentTurnFixture.previousIntentTurn as Row[]) {
+      const actual = previousIntentTurn({
+        previousUserPrompt: () => row.previousUserPrompt ?? undefined,
+        messages: row.messages,
+      });
+      expect(JSON.stringify(actual), row.name).toBe(JSON.stringify(row.expected));
     }
   });
 

@@ -1,0 +1,86 @@
+{
+  "previousIntentTurn": [
+    {
+      "name": "empty exchange",
+      "previousUserPrompt": null,
+      "messages": [],
+      "expected": {}
+    },
+    {
+      "name": "previous user prompt only",
+      "previousUserPrompt": "Fix the regression",
+      "messages": [],
+      "expected": { "userText": "Fix the regression" }
+    },
+    {
+      "name": "empty previous prompt is omitted",
+      "previousUserPrompt": "",
+      "messages": [],
+      "expected": {}
+    },
+    {
+      "name": "assistant string content",
+      "previousUserPrompt": "Continue",
+      "messages": [
+        { "role": "user", "content": "Continue" },
+        { "role": "assistant", "content": "Done. Tests passed." }
+      ],
+      "expected": { "userText": "Continue", "assistantText": "Done. Tests passed." }
+    },
+    {
+      "name": "assistant text parts are joined",
+      "previousUserPrompt": null,
+      "messages": [
+        { "role": "user", "content": "question" },
+        {
+          "role": "assistant",
+          "content": [
+            { "type": "text", "text": "First " },
+            { "type": "tool_use", "text": "ignored" },
+            { "type": "text", "text": "second" }
+          ]
+        }
+      ],
+      "expected": { "assistantText": "First second" }
+    },
+    {
+      "name": "stops at newest user message",
+      "previousUserPrompt": "new prompt",
+      "messages": [
+        { "role": "assistant", "content": "old answer" },
+        { "role": "user", "content": "new prompt" },
+        { "role": "system", "content": "notice" }
+      ],
+      "expected": { "userText": "new prompt" }
+    },
+    {
+      "name": "blank newest assistant is skipped",
+      "previousUserPrompt": null,
+      "messages": [
+        { "role": "user", "content": "question" },
+        { "role": "assistant", "content": "older answer" },
+        { "role": "assistant", "content": " \ufeff\u3000 " }
+      ],
+      "expected": { "assistantText": "older answer" }
+    },
+    {
+      "name": "non text and non string content is empty",
+      "previousUserPrompt": null,
+      "messages": [
+        { "role": "user", "content": "question" },
+        { "role": "assistant", "content": [{ "type": "image", "text": "not text" }] }
+      ],
+      "expected": {}
+    },
+    {
+      "name": "unusual roles are skipped",
+      "previousUserPrompt": null,
+      "messages": [
+        { "role": "user", "content": "question" },
+        { "role": "tool", "content": "tool output" },
+        { "role": "assistant", "content": "answer" }
+      ],
+      "expected": { "assistantText": "answer" }
+    }
+  ]
+}

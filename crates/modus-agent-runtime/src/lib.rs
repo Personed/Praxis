@@ -42,6 +42,8 @@
 //!   (`stream-event-projection.ts`).
 //! - [`subagent_prompt`]: model-facing subagent prompt composition
 //!   (`subagent-prompt.ts`).
+//! - [`intent_turn`]: previous user/assistant turn extraction for the intent
+//!   gate (`intent-turn.ts`).
 //!
 //! Values use the JSON wire form of the TypeScript objects: a property the
 //! TypeScript code leaves `undefined` is absent, and non-finite numbers are
@@ -49,6 +51,7 @@
 
 pub mod active_tool_resolution;
 pub mod event_normalizer;
+pub mod intent_turn;
 pub mod js;
 pub mod orphan_reconciliation;
 pub mod plan_build_admission;
