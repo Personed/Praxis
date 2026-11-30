@@ -1,6 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import { IconCheck, IconGitBranch } from "@tabler/icons-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GitBranchSummary, GitChangeEvent } from "../../../../shared/contracts";
 import { WorkingText } from "../../components/ui/WorkingText";
 import { cn } from "../../lib/cn";
@@ -46,15 +46,21 @@ export function BranchSwitcher({
     { cwd: string; summary: GitBranchSummary } | undefined
   >();
   const [busy, setBusy] = useState<string | undefined>();
+  const refreshVersionRef = useRef(0);
   const branches = branchState && branchState.cwd === cwd ? branchState.summary : undefined;
 
   const refreshBranches = useCallback(
     async (targetCwd: string, active: () => boolean = () => true) => {
+      const version = ++refreshVersionRef.current;
       try {
         const summary = await window.modus.git.branches(targetCwd);
-        if (active()) setBranchState({ cwd: targetCwd, summary });
+        if (active() && version === refreshVersionRef.current) {
+          setBranchState({ cwd: targetCwd, summary });
+        }
       } catch {
-        if (active()) setBranchState({ cwd: targetCwd, summary: { local: [], remote: [] } });
+        if (active() && version === refreshVersionRef.current) {
+          setBranchState({ cwd: targetCwd, summary: { local: [], remote: [] } });
+        }
       }
     },
     [],
