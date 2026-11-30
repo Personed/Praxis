@@ -1,0 +1,96 @@
+{
+  "assistantOutputFromEventPages": [
+    {
+      "name": "empty pages have no output",
+      "pages": [],
+      "expected": null
+    },
+    {
+      "name": "joins deltas across pages",
+      "pages": [
+        [
+          { "type": "message.started", "role": "assistant", "messageId": "m1" },
+          { "type": "message.delta", "messageId": "m1", "delta": "hello" }
+        ],
+        [{ "type": "message.delta", "messageId": "m1", "delta": " world" }]
+      ],
+      "expected": "hello world"
+    },
+    {
+      "name": "new assistant message resets prior output",
+      "pages": [
+        [
+          { "type": "message.started", "role": "assistant", "messageId": "m1" },
+          { "type": "message.delta", "messageId": "m1", "delta": "old" },
+          { "type": "message.started", "role": "assistant", "messageId": "m2" },
+          { "type": "message.delta", "messageId": "m2", "delta": "new" }
+        ]
+      ],
+      "expected": "new"
+    },
+    {
+      "name": "user message does not reset assistant output",
+      "pages": [
+        [
+          { "type": "message.started", "role": "assistant", "messageId": "m1" },
+          { "type": "message.delta", "messageId": "m1", "delta": "keep" },
+          { "type": "message.started", "role": "user", "messageId": "u1" },
+          { "type": "message.delta", "messageId": "m1", "delta": " this" }
+        ]
+      ],
+      "expected": "keep this"
+    },
+    {
+      "name": "unknown and mismatched deltas are ignored",
+      "pages": [
+        [
+          { "type": "message.delta", "messageId": "other", "delta": "ignored" },
+          { "type": "message.started", "role": "assistant", "messageId": "m1" },
+          { "type": "message.delta", "messageId": "other", "delta": "ignored" },
+          { "type": "message.delta", "messageId": "m1", "delta": "kept" }
+        ]
+      ],
+      "expected": "kept"
+    },
+    {
+      "name": "whitespace only output is undefined",
+      "pages": [
+        [
+          { "type": "message.started", "role": "assistant", "messageId": "m1" },
+          { "type": "message.delta", "messageId": "m1", "delta": " \ufeff\u3000\t" }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "name": "output is trimmed",
+      "pages": [
+        [
+          { "type": "message.started", "role": "assistant", "messageId": "m1" },
+          { "type": "message.delta", "messageId": "m1", "delta": "  answer\n" }
+        ]
+      ],
+      "expected": "answer"
+    },
+    {
+      "name": "numeric message id remains truthy and missing delta stringifies undefined",
+      "pages": [
+        [
+          { "type": "message.started", "role": "assistant", "messageId": 1 },
+          { "type": "message.delta", "messageId": 1 }
+        ]
+      ],
+      "expected": "undefined"
+    },
+    {
+      "name": "zero message id is falsy",
+      "pages": [
+        [
+          { "type": "message.started", "role": "assistant", "messageId": 0 },
+          { "type": "message.delta", "messageId": 0, "delta": "hidden" }
+        ]
+      ],
+      "expected": null
+    }
+  ]
+}

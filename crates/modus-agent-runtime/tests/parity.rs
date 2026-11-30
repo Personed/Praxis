@@ -1322,3 +1322,21 @@ fn trusted_package_script_parsing_matches_typescript() {
         );
     }
 }
+
+#[test]
+fn assistant_output_projection_matches_typescript() {
+    let fixture = fixture("assistant-output.json");
+    for row in fixture["assistantOutputFromEventPages"].as_array().unwrap() {
+        let pages = row["pages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|page| page.as_array().unwrap().clone())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            modus_agent_runtime::assistant_output::assistant_output_from_event_pages(&pages),
+            row["expected"].as_str().map(str::to_owned),
+            "{row}"
+        );
+    }
+}

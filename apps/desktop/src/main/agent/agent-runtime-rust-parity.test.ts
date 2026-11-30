@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import activeToolFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/active-tool-resolution.json";
+import assistantOutputFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/assistant-output.json";
 import intentTurnFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/intent-turn.json";
 import orphanFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/orphan-reconciliation.json";
 import normalizerFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/pi-event-normalizer.json";
@@ -25,6 +26,7 @@ import turnBoundaryFixture from "../../../../../crates/modus-agent-runtime/tests
 import turnLaneFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-lane.json";
 import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-model.json";
 import { resolveActiveToolNames } from "./active-tool-resolution";
+import { assistantOutputFromEventPages } from "./assistant-output";
 import { requestedCheckKinds } from "./harness/required-checks";
 import { previousIntentTurn } from "./intent-turn";
 import {
@@ -668,6 +670,12 @@ describe("agent runtime Rust parity fixtures", () => {
       const session = structuredClone(row.session);
       setSessionThinkingBudget(session, row.budget ?? undefined);
       expect(session, row.name).toEqual(row.expected);
+    }
+  });
+
+  it("projects assistant output exactly like the fixtures", () => {
+    for (const row of assistantOutputFixture.assistantOutputFromEventPages as Row[]) {
+      expect(assistantOutputFromEventPages(row.pages), row.name).toBe(row.expected ?? undefined);
     }
   });
 

@@ -3,6 +3,7 @@ import {
   listAgentRunMessagePage,
   MAX_AGENT_EVENT_PAGE_SIZE,
 } from "./agent-event-store";
+import { assistantOutputFromEventPages } from "./assistant-output";
 
 export { escapeContextText, isSubagentBusy } from "./stream-event-projection";
 export { composeSubagentPrompt } from "./subagent-prompt";
@@ -13,58 +14,42 @@ export const WAIT_MEMORY_CLAIM_CHARS = 320;
 export const MAX_WAIT_CODEGRAPH_DISCOVERIES = 50;
 
 export function lastAssistantOutput(sessionId: string): string | undefined {
-  let lastAssistantMessageId: string | undefined;
-  let lastAssistantText = "";
-  let afterCursor = 0;
-  let snapshotCursor: number | undefined;
-  while (true) {
-    const page = listAgentEventRawPage(sessionId, {
-      afterCursor,
-      limit: MAX_AGENT_EVENT_PAGE_SIZE,
-      ...(snapshotCursor === undefined ? {} : { snapshotCursor }),
-    });
-    snapshotCursor = page.snapshotCursor;
-    for (const { event } of page.events) {
-      if (event.type === "message.started" && event.role === "assistant") {
-        lastAssistantMessageId = event.messageId;
-        lastAssistantText = "";
-      } else if (event.type === "message.delta" && event.messageId === lastAssistantMessageId) {
-        lastAssistantText += event.delta;
-      }
+  function* pages() {
+    let afterCursor = 0;
+    let snapshotCursor: number | undefined;
+    while (true) {
+      const page = listAgentEventRawPage(sessionId, {
+        afterCursor,
+        limit: MAX_AGENT_EVENT_PAGE_SIZE,
+        ...(snapshotCursor === undefined ? {} : { snapshotCursor }),
+      });
+      snapshotCursor = page.snapshotCursor;
+      yield page.events.map(({ event }) => event);
+      if (!page.hasMore || page.nextCursor === undefined) break;
+      afterCursor = page.nextCursor;
     }
-    if (!page.hasMore || page.nextCursor === undefined) break;
-    afterCursor = page.nextCursor;
   }
-  const output = lastAssistantMessageId ? lastAssistantText.trim() : "";
-  return output || undefined;
+  return assistantOutputFromEventPages(pages());
 }
 
 /**
  * Reconstruct one run's final assistant message from bounded, run-scoped pages.
  */
 export function runAssistantOutput(sessionId: string, runId: string): string | undefined {
-  let lastAssistantMessageId: string | undefined;
-  let lastAssistantText = "";
-  let afterCursor = 0;
-  let snapshotCursor: number | undefined;
-  while (true) {
-    const page = listAgentRunMessagePage(sessionId, runId, {
-      afterCursor,
-      limit: MAX_AGENT_EVENT_PAGE_SIZE,
-      ...(snapshotCursor === undefined ? {} : { snapshotCursor }),
-    });
-    snapshotCursor = page.snapshotCursor;
-    for (const { event } of page.events) {
-      if (event.type === "message.started" && event.role === "assistant") {
-        lastAssistantMessageId = event.messageId;
-        lastAssistantText = "";
-      } else if (event.type === "message.delta" && event.messageId === lastAssistantMessageId) {
-        lastAssistantText += event.delta;
-      }
+  function* pages() {
+    let afterCursor = 0;
+    let snapshotCursor: number | undefined;
+    while (true) {
+      const page = listAgentRunMessagePage(sessionId, runId, {
+        afterCursor,
+        limit: MAX_AGENT_EVENT_PAGE_SIZE,
+        ...(snapshotCursor === undefined ? {} : { snapshotCursor }),
+      });
+      snapshotCursor = page.snapshotCursor;
+      yield page.events.map(({ event }) => event);
+      if (!page.hasMore || page.nextCursor === undefined) break;
+      afterCursor = page.nextCursor;
     }
-    if (!page.hasMore || page.nextCursor === undefined) break;
-    afterCursor = page.nextCursor;
   }
-  const output = lastAssistantMessageId ? lastAssistantText.trim() : "";
-  return output || undefined;
+  return assistantOutputFromEventPages(pages());
 }

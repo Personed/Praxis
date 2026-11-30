@@ -63,6 +63,7 @@
 //! `null`, exactly as they reach the renderer through IPC.
 
 pub mod active_tool_resolution;
+pub mod assistant_output;
 pub mod event_normalizer;
 pub mod intent_turn;
 pub mod js;
