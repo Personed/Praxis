@@ -1,0 +1,2007 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "clamp tree width 240+150-100",
+      "operation": "clampTreeWidth",
+      "input": {
+        "startWidth": 240,
+        "startX": 100,
+        "clientX": 150
+      },
+      "expected": 290
+    },
+    {
+      "name": "clamp tree width 240+0-100",
+      "operation": "clampTreeWidth",
+      "input": {
+        "startWidth": 240,
+        "startX": 100,
+        "clientX": 0
+      },
+      "expected": 180
+    },
+    {
+      "name": "clamp tree width 240+500-100",
+      "operation": "clampTreeWidth",
+      "input": {
+        "startWidth": 240,
+        "startX": 100,
+        "clientX": 500
+      },
+      "expected": 480
+    },
+    {
+      "name": "clamp tree width 300+40.5-50",
+      "operation": "clampTreeWidth",
+      "input": {
+        "startWidth": 300,
+        "startX": 50,
+        "clientX": 40.5
+      },
+      "expected": 290.5
+    },
+    {
+      "name": "markdown README.md",
+      "operation": "isMarkdownPath",
+      "input": {
+        "path": "README.md"
+      },
+      "expected": true
+    },
+    {
+      "name": "markdown notes.MARKDOWN",
+      "operation": "isMarkdownPath",
+      "input": {
+        "path": "notes.MARKDOWN"
+      },
+      "expected": true
+    },
+    {
+      "name": "markdown a.mdx",
+      "operation": "isMarkdownPath",
+      "input": {
+        "path": "a.mdx"
+      },
+      "expected": true
+    },
+    {
+      "name": "markdown a.md.ts",
+      "operation": "isMarkdownPath",
+      "input": {
+        "path": "a.md.ts"
+      },
+      "expected": false
+    },
+    {
+      "name": "markdown md",
+      "operation": "isMarkdownPath",
+      "input": {
+        "path": "md"
+      },
+      "expected": false
+    },
+    {
+      "name": "markdown doc.Md",
+      "operation": "isMarkdownPath",
+      "input": {
+        "path": "doc.Md"
+      },
+      "expected": true
+    },
+    {
+      "name": "markdown x.marKdown",
+      "operation": "isMarkdownPath",
+      "input": {
+        "path": "x.marKdown"
+      },
+      "expected": false
+    },
+    {
+      "name": "join '/repo' 'src/a.ts'",
+      "operation": "joinWorkspacePath",
+      "input": {
+        "cwd": "/repo",
+        "rel": "src/a.ts"
+      },
+      "expected": "/repo/src/a.ts"
+    },
+    {
+      "name": "join '/repo/' '/abs/x.ts'",
+      "operation": "joinWorkspacePath",
+      "input": {
+        "cwd": "/repo/",
+        "rel": "/abs/x.ts"
+      },
+      "expected": "/abs/x.ts"
+    },
+    {
+      "name": "join 'C:\\\\repo' 'src/lib/a.ts'",
+      "operation": "joinWorkspacePath",
+      "input": {
+        "cwd": "C:\\repo",
+        "rel": "src/lib/a.ts"
+      },
+      "expected": "C:\\repo\\src\\lib\\a.ts"
+    },
+    {
+      "name": "join 'C:\\\\repo\\\\\\\\' '\\\\src/a.ts'",
+      "operation": "joinWorkspacePath",
+      "input": {
+        "cwd": "C:\\repo\\\\",
+        "rel": "\\src/a.ts"
+      },
+      "expected": "C:\\repo\\src\\a.ts"
+    },
+    {
+      "name": "join '/repo' 'D:\\\\x'",
+      "operation": "joinWorkspacePath",
+      "input": {
+        "cwd": "/repo",
+        "rel": "D:\\x"
+      },
+      "expected": "D:\\x"
+    },
+    {
+      "name": "join '/repo' 'd:/x'",
+      "operation": "joinWorkspacePath",
+      "input": {
+        "cwd": "/repo",
+        "rel": "d:/x"
+      },
+      "expected": "d:/x"
+    },
+    {
+      "name": "join '/repo' '\\\\\\\\server\\\\share'",
+      "operation": "joinWorkspacePath",
+      "input": {
+        "cwd": "/repo",
+        "rel": "\\\\server\\share"
+      },
+      "expected": "\\\\server\\share"
+    },
+    {
+      "name": "join '/repo//' '//x'",
+      "operation": "joinWorkspacePath",
+      "input": {
+        "cwd": "/repo//",
+        "rel": "//x"
+      },
+      "expected": "//x"
+    },
+    {
+      "name": "normalize 'C:\\\\repo\\\\Src\\\\A.ts'",
+      "operation": "normalizeFilesPath",
+      "input": {
+        "path": "C:\\repo\\Src\\A.ts"
+      },
+      "expected": "c:/repo/src/a.ts"
+    },
+    {
+      "name": "normalize '/Repo/Ä.TS'",
+      "operation": "normalizeFilesPath",
+      "input": {
+        "path": "/Repo/Ä.TS"
+      },
+      "expected": "/repo/ä.ts"
+    },
+    {
+      "name": "normalize 'İstanbul/x'",
+      "operation": "normalizeFilesPath",
+      "input": {
+        "path": "İstanbul/x"
+      },
+      "expected": "i̇stanbul/x"
+    },
+    {
+      "name": "same 'C:\\\\repo\\\\a.ts' 'c:/repo/A.TS'",
+      "operation": "sameFilesPath",
+      "input": {
+        "a": "C:\\repo\\a.ts",
+        "b": "c:/repo/A.TS"
+      },
+      "expected": true
+    },
+    {
+      "name": "same '/repo/a' '/repo/b'",
+      "operation": "sameFilesPath",
+      "input": {
+        "a": "/repo/a",
+        "b": "/repo/b"
+      },
+      "expected": false
+    },
+    {
+      "name": "affected '/repo/src/a.ts' []",
+      "operation": "openFileAffected",
+      "input": {
+        "openPath": "/repo/src/a.ts",
+        "changed": []
+      },
+      "expected": true
+    },
+    {
+      "name": "affected '/repo/src/a.ts' ['/repo/src']",
+      "operation": "openFileAffected",
+      "input": {
+        "openPath": "/repo/src/a.ts",
+        "changed": ["/repo/src"]
+      },
+      "expected": true
+    },
+    {
+      "name": "affected '/repo/src/a.ts' ['/repo/sr']",
+      "operation": "openFileAffected",
+      "input": {
+        "openPath": "/repo/src/a.ts",
+        "changed": ["/repo/sr"]
+      },
+      "expected": false
+    },
+    {
+      "name": "affected 'C:\\\\repo\\\\src\\\\a.ts' ['c:/repo/SRC/A.ts']",
+      "operation": "openFileAffected",
+      "input": {
+        "openPath": "C:\\repo\\src\\a.ts",
+        "changed": ["c:/repo/SRC/A.ts"]
+      },
+      "expected": true
+    },
+    {
+      "name": "affected '/repo/src/a.ts' ['/repo/other', '/repo/src/a.ts']",
+      "operation": "openFileAffected",
+      "input": {
+        "openPath": "/repo/src/a.ts",
+        "changed": ["/repo/other", "/repo/src/a.ts"]
+      },
+      "expected": true
+    },
+    {
+      "name": "event matches cwd when root unknown",
+      "operation": "filesChangeEventMatches",
+      "input": {
+        "eventCwd": "/Repo",
+        "cwd": "/repo"
+      },
+      "expected": true
+    },
+    {
+      "name": "event uses watched root",
+      "operation": "filesChangeEventMatches",
+      "input": {
+        "eventCwd": "/repo",
+        "watchedRoot": "/real/repo",
+        "cwd": "/repo"
+      },
+      "expected": false
+    },
+    {
+      "name": "event empty watched root falls back to cwd",
+      "operation": "filesChangeEventMatches",
+      "input": {
+        "eventCwd": "/repo",
+        "watchedRoot": "",
+        "cwd": "/repo"
+      },
+      "expected": true
+    },
+    {
+      "name": "file name 'src/lib/a.ts'",
+      "operation": "fileNameOf",
+      "input": {
+        "relativePath": "src/lib/a.ts"
+      },
+      "expected": "a.ts"
+    },
+    {
+      "name": "file name 'a.ts'",
+      "operation": "fileNameOf",
+      "input": {
+        "relativePath": "a.ts"
+      },
+      "expected": "a.ts"
+    },
+    {
+      "name": "file name 'src/'",
+      "operation": "fileNameOf",
+      "input": {
+        "relativePath": "src/"
+      },
+      "expected": "src"
+    },
+    {
+      "name": "file name ''",
+      "operation": "fileNameOf",
+      "input": {
+        "relativePath": ""
+      },
+      "expected": ""
+    },
+    {
+      "name": "file name None",
+      "operation": "fileNameOf",
+      "input": {},
+      "expected": ""
+    },
+    {
+      "name": "editable binary=False truncated=False",
+      "operation": "editableFileContent",
+      "input": {
+        "binary": false,
+        "truncated": false,
+        "content": "x"
+      },
+      "expected": "x"
+    },
+    {
+      "name": "editable binary=True truncated=False",
+      "operation": "editableFileContent",
+      "input": {
+        "binary": true,
+        "truncated": false,
+        "content": "x"
+      },
+      "expected": null
+    },
+    {
+      "name": "editable binary=False truncated=True",
+      "operation": "editableFileContent",
+      "input": {
+        "binary": false,
+        "truncated": true,
+        "content": "x"
+      },
+      "expected": null
+    },
+    {
+      "name": "dirty {'hasFile': True, 'savedContent': 'a', 'draftContent': 'b'}",
+      "operation": "isFilesDraftDirty",
+      "input": {
+        "hasFile": true,
+        "savedContent": "a",
+        "draftContent": "b"
+      },
+      "expected": true
+    },
+    {
+      "name": "dirty {'hasFile': True, 'savedContent': 'a', 'draftContent': 'a'}",
+      "operation": "isFilesDraftDirty",
+      "input": {
+        "hasFile": true,
+        "savedContent": "a",
+        "draftContent": "a"
+      },
+      "expected": false
+    },
+    {
+      "name": "dirty {'hasFile': False, 'savedContent': 'a', 'draftContent': 'b'}",
+      "operation": "isFilesDraftDirty",
+      "input": {
+        "hasFile": false,
+        "savedContent": "a",
+        "draftContent": "b"
+      },
+      "expected": false
+    },
+    {
+      "name": "dirty {'hasFile': True, 'draftContent': 'b'}",
+      "operation": "isFilesDraftDirty",
+      "input": {
+        "hasFile": true,
+        "draftContent": "b"
+      },
+      "expected": false
+    },
+    {
+      "name": "dirty {'hasFile': True, 'savedContent': 'a'}",
+      "operation": "isFilesDraftDirty",
+      "input": {
+        "hasFile": true,
+        "savedContent": "a"
+      },
+      "expected": false
+    },
+    {
+      "name": "dirty {'hasFile': True, 'savedContent': '', 'draftContent': ' '}",
+      "operation": "isFilesDraftDirty",
+      "input": {
+        "hasFile": true,
+        "savedContent": "",
+        "draftContent": " "
+      },
+      "expected": true
+    },
+    {
+      "name": "watch echo {'file': {'binary': False, 'truncated': False, 'content': 'a'}, 'savedContent': 'a'}",
+      "operation": "isFilesWatchEcho",
+      "input": {
+        "file": {
+          "binary": false,
+          "truncated": false,
+          "content": "a"
+        },
+        "savedContent": "a"
+      },
+      "expected": true
+    },
+    {
+      "name": "watch echo {'file': {'binary': False, 'truncated': False, 'content': 'a'}, 'savedContent': 'b'}",
+      "operation": "isFilesWatchEcho",
+      "input": {
+        "file": {
+          "binary": false,
+          "truncated": false,
+          "content": "a"
+        },
+        "savedContent": "b"
+      },
+      "expected": false
+    },
+    {
+      "name": "watch echo {'file': {'binary': True, 'truncated': False, 'content': 'a'}, 'savedContent': 'a'}",
+      "operation": "isFilesWatchEcho",
+      "input": {
+        "file": {
+          "binary": true,
+          "truncated": false,
+          "content": "a"
+        },
+        "savedContent": "a"
+      },
+      "expected": false
+    },
+    {
+      "name": "watch echo {'file': {'binary': False, 'truncated': True, 'content': 'a'}, 'savedContent': 'a'}",
+      "operation": "isFilesWatchEcho",
+      "input": {
+        "file": {
+          "binary": false,
+          "truncated": true,
+          "content": "a"
+        },
+        "savedContent": "a"
+      },
+      "expected": false
+    },
+    {
+      "name": "watch echo {'file': {'binary': False, 'truncated': False, 'content': ''}}",
+      "operation": "isFilesWatchEcho",
+      "input": {
+        "file": {
+          "binary": false,
+          "truncated": false,
+          "content": ""
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "ancestors 'src/lib/a.ts'",
+      "operation": "revealAncestorDirs",
+      "input": {
+        "relativePath": "src/lib/a.ts"
+      },
+      "expected": ["src", "src/lib"]
+    },
+    {
+      "name": "ancestors 'a.ts'",
+      "operation": "revealAncestorDirs",
+      "input": {
+        "relativePath": "a.ts"
+      },
+      "expected": []
+    },
+    {
+      "name": "ancestors '/src//lib/a.ts/'",
+      "operation": "revealAncestorDirs",
+      "input": {
+        "relativePath": "/src//lib/a.ts/"
+      },
+      "expected": ["src", "src/lib"]
+    },
+    {
+      "name": "ancestors ''",
+      "operation": "revealAncestorDirs",
+      "input": {
+        "relativePath": ""
+      },
+      "expected": []
+    },
+    {
+      "name": "filesOpenDecision {'dirty': True, 'targetPath': '/repo/A.ts', 'currentPath': '/repo/a.ts'}",
+      "operation": "filesOpenDecision",
+      "input": {
+        "dirty": true,
+        "targetPath": "/repo/A.ts",
+        "currentPath": "/repo/a.ts"
+      },
+      "expected": "keep"
+    },
+    {
+      "name": "filesOpenDecision {'dirty': True, 'targetPath': '/repo/b.ts', 'currentPath': '/repo/a.ts'}",
+      "operation": "filesOpenDecision",
+      "input": {
+        "dirty": true,
+        "targetPath": "/repo/b.ts",
+        "currentPath": "/repo/a.ts"
+      },
+      "expected": "ask"
+    },
+    {
+      "name": "filesOpenDecision {'dirty': False, 'targetPath': '/repo/b.ts', 'currentPath': '/repo/a.ts'}",
+      "operation": "filesOpenDecision",
+      "input": {
+        "dirty": false,
+        "targetPath": "/repo/b.ts",
+        "currentPath": "/repo/a.ts"
+      },
+      "expected": "proceed"
+    },
+    {
+      "name": "filesOpenDecision {'dirty': True, 'targetPath': '/repo/b.ts'}",
+      "operation": "filesOpenDecision",
+      "input": {
+        "dirty": true,
+        "targetPath": "/repo/b.ts"
+      },
+      "expected": "proceed"
+    },
+    {
+      "name": "filesOpenDecision {'dirty': True, 'targetPath': '/repo/b.ts', 'currentPath': ''}",
+      "operation": "filesOpenDecision",
+      "input": {
+        "dirty": true,
+        "targetPath": "/repo/b.ts",
+        "currentPath": ""
+      },
+      "expected": "proceed"
+    },
+    {
+      "name": "filesSwitchDecision {'dirty': True, 'targetPath': '/repo/A.ts', 'currentPath': '/repo/a.ts'}",
+      "operation": "filesSwitchDecision",
+      "input": {
+        "dirty": true,
+        "targetPath": "/repo/A.ts",
+        "currentPath": "/repo/a.ts"
+      },
+      "expected": "proceed"
+    },
+    {
+      "name": "filesSwitchDecision {'dirty': True, 'targetPath': '/repo/b.ts', 'currentPath': '/repo/a.ts'}",
+      "operation": "filesSwitchDecision",
+      "input": {
+        "dirty": true,
+        "targetPath": "/repo/b.ts",
+        "currentPath": "/repo/a.ts"
+      },
+      "expected": "ask"
+    },
+    {
+      "name": "filesSwitchDecision {'dirty': False, 'targetPath': '/repo/b.ts', 'currentPath': '/repo/a.ts'}",
+      "operation": "filesSwitchDecision",
+      "input": {
+        "dirty": false,
+        "targetPath": "/repo/b.ts",
+        "currentPath": "/repo/a.ts"
+      },
+      "expected": "proceed"
+    },
+    {
+      "name": "filesSwitchDecision {'dirty': True, 'targetPath': '/repo/b.ts'}",
+      "operation": "filesSwitchDecision",
+      "input": {
+        "dirty": true,
+        "targetPath": "/repo/b.ts"
+      },
+      "expected": "proceed"
+    },
+    {
+      "name": "filesSwitchDecision {'dirty': True, 'targetPath': '/repo/b.ts', 'currentPath': ''}",
+      "operation": "filesSwitchDecision",
+      "input": {
+        "dirty": true,
+        "targetPath": "/repo/b.ts",
+        "currentPath": ""
+      },
+      "expected": "proceed"
+    },
+    {
+      "name": "reveal {'dirty': True, 'revealedPath': '/repo/a.ts', 'hasLine': True, 'currentPath': '/repo/a.ts'}",
+      "operation": "filesRevealDecision",
+      "input": {
+        "dirty": true,
+        "revealedPath": "/repo/a.ts",
+        "hasLine": true,
+        "currentPath": "/repo/a.ts"
+      },
+      "expected": {
+        "kind": "keepDraft",
+        "notice": true
+      }
+    },
+    {
+      "name": "reveal {'dirty': True, 'revealedPath': '/repo/a.ts', 'hasLine': False, 'currentPath': '/repo/a.ts'}",
+      "operation": "filesRevealDecision",
+      "input": {
+        "dirty": true,
+        "revealedPath": "/repo/a.ts",
+        "hasLine": false,
+        "currentPath": "/repo/a.ts"
+      },
+      "expected": {
+        "kind": "keepDraft",
+        "notice": false
+      }
+    },
+    {
+      "name": "reveal {'dirty': True, 'revealedPath': '/repo/b.ts', 'hasLine': True, 'currentPath': '/repo/a.ts'}",
+      "operation": "filesRevealDecision",
+      "input": {
+        "dirty": true,
+        "revealedPath": "/repo/b.ts",
+        "hasLine": true,
+        "currentPath": "/repo/a.ts"
+      },
+      "expected": {
+        "kind": "ask"
+      }
+    },
+    {
+      "name": "reveal {'dirty': False, 'revealedPath': '/repo/b.ts', 'hasLine': True, 'currentPath': '/repo/a.ts'}",
+      "operation": "filesRevealDecision",
+      "input": {
+        "dirty": false,
+        "revealedPath": "/repo/b.ts",
+        "hasLine": true,
+        "currentPath": "/repo/a.ts"
+      },
+      "expected": {
+        "kind": "show"
+      }
+    },
+    {
+      "name": "reveal {'dirty': True, 'revealedPath': '/repo/b.ts', 'hasLine': False}",
+      "operation": "filesRevealDecision",
+      "input": {
+        "dirty": true,
+        "revealedPath": "/repo/b.ts",
+        "hasLine": false
+      },
+      "expected": {
+        "kind": "show"
+      }
+    },
+    {
+      "name": "flatten expanded=[]",
+      "operation": "flattenFileTree",
+      "input": {
+        "root": [
+          {
+            "name": "src",
+            "path": "/repo/src",
+            "relativePath": "src",
+            "kind": "directory"
+          },
+          {
+            "name": "docs",
+            "path": "/repo/docs",
+            "relativePath": "docs",
+            "kind": "directory"
+          },
+          {
+            "name": "README.md",
+            "path": "/repo/README.md",
+            "relativePath": "README.md",
+            "kind": "file"
+          }
+        ],
+        "children": {
+          "/repo/src": [
+            {
+              "name": "lib",
+              "path": "/repo/src/lib",
+              "relativePath": "src/lib",
+              "kind": "directory"
+            },
+            {
+              "name": "Main.TS",
+              "path": "/repo/src/Main.TS",
+              "relativePath": "src/Main.TS",
+              "kind": "file"
+            }
+          ],
+          "/repo/src/lib": [
+            {
+              "name": "util.ts",
+              "path": "/repo/src/lib/util.ts",
+              "relativePath": "src/lib/util.ts",
+              "kind": "file"
+            }
+          ],
+          "/repo/docs": [
+            {
+              "name": "Guide.MDX",
+              "path": "/repo/docs/Guide.MDX",
+              "relativePath": "docs/Guide.MDX",
+              "kind": "file"
+            }
+          ]
+        },
+        "expanded": []
+      },
+      "expected": [
+        {
+          "path": "/repo/src",
+          "depth": 0
+        },
+        {
+          "path": "/repo/docs",
+          "depth": 0
+        },
+        {
+          "path": "/repo/README.md",
+          "depth": 0
+        }
+      ]
+    },
+    {
+      "name": "flatten expanded=['/repo/src']",
+      "operation": "flattenFileTree",
+      "input": {
+        "root": [
+          {
+            "name": "src",
+            "path": "/repo/src",
+            "relativePath": "src",
+            "kind": "directory"
+          },
+          {
+            "name": "docs",
+            "path": "/repo/docs",
+            "relativePath": "docs",
+            "kind": "directory"
+          },
+          {
+            "name": "README.md",
+            "path": "/repo/README.md",
+            "relativePath": "README.md",
+            "kind": "file"
+          }
+        ],
+        "children": {
+          "/repo/src": [
+            {
+              "name": "lib",
+              "path": "/repo/src/lib",
+              "relativePath": "src/lib",
+              "kind": "directory"
+            },
+            {
+              "name": "Main.TS",
+              "path": "/repo/src/Main.TS",
+              "relativePath": "src/Main.TS",
+              "kind": "file"
+            }
+          ],
+          "/repo/src/lib": [
+            {
+              "name": "util.ts",
+              "path": "/repo/src/lib/util.ts",
+              "relativePath": "src/lib/util.ts",
+              "kind": "file"
+            }
+          ],
+          "/repo/docs": [
+            {
+              "name": "Guide.MDX",
+              "path": "/repo/docs/Guide.MDX",
+              "relativePath": "docs/Guide.MDX",
+              "kind": "file"
+            }
+          ]
+        },
+        "expanded": ["/repo/src"]
+      },
+      "expected": [
+        {
+          "path": "/repo/src",
+          "depth": 0
+        },
+        {
+          "path": "/repo/src/lib",
+          "depth": 1
+        },
+        {
+          "path": "/repo/src/Main.TS",
+          "depth": 1
+        },
+        {
+          "path": "/repo/docs",
+          "depth": 0
+        },
+        {
+          "path": "/repo/README.md",
+          "depth": 0
+        }
+      ]
+    },
+    {
+      "name": "flatten expanded=['/repo/src', '/repo/src/lib', '/repo/docs']",
+      "operation": "flattenFileTree",
+      "input": {
+        "root": [
+          {
+            "name": "src",
+            "path": "/repo/src",
+            "relativePath": "src",
+            "kind": "directory"
+          },
+          {
+            "name": "docs",
+            "path": "/repo/docs",
+            "relativePath": "docs",
+            "kind": "directory"
+          },
+          {
+            "name": "README.md",
+            "path": "/repo/README.md",
+            "relativePath": "README.md",
+            "kind": "file"
+          }
+        ],
+        "children": {
+          "/repo/src": [
+            {
+              "name": "lib",
+              "path": "/repo/src/lib",
+              "relativePath": "src/lib",
+              "kind": "directory"
+            },
+            {
+              "name": "Main.TS",
+              "path": "/repo/src/Main.TS",
+              "relativePath": "src/Main.TS",
+              "kind": "file"
+            }
+          ],
+          "/repo/src/lib": [
+            {
+              "name": "util.ts",
+              "path": "/repo/src/lib/util.ts",
+              "relativePath": "src/lib/util.ts",
+              "kind": "file"
+            }
+          ],
+          "/repo/docs": [
+            {
+              "name": "Guide.MDX",
+              "path": "/repo/docs/Guide.MDX",
+              "relativePath": "docs/Guide.MDX",
+              "kind": "file"
+            }
+          ]
+        },
+        "expanded": ["/repo/src", "/repo/src/lib", "/repo/docs"]
+      },
+      "expected": [
+        {
+          "path": "/repo/src",
+          "depth": 0
+        },
+        {
+          "path": "/repo/src/lib",
+          "depth": 1
+        },
+        {
+          "path": "/repo/src/lib/util.ts",
+          "depth": 2
+        },
+        {
+          "path": "/repo/src/Main.TS",
+          "depth": 1
+        },
+        {
+          "path": "/repo/docs",
+          "depth": 0
+        },
+        {
+          "path": "/repo/docs/Guide.MDX",
+          "depth": 1
+        },
+        {
+          "path": "/repo/README.md",
+          "depth": 0
+        }
+      ]
+    },
+    {
+      "name": "flatten expanded=['/repo/src/lib']",
+      "operation": "flattenFileTree",
+      "input": {
+        "root": [
+          {
+            "name": "src",
+            "path": "/repo/src",
+            "relativePath": "src",
+            "kind": "directory"
+          },
+          {
+            "name": "docs",
+            "path": "/repo/docs",
+            "relativePath": "docs",
+            "kind": "directory"
+          },
+          {
+            "name": "README.md",
+            "path": "/repo/README.md",
+            "relativePath": "README.md",
+            "kind": "file"
+          }
+        ],
+        "children": {
+          "/repo/src": [
+            {
+              "name": "lib",
+              "path": "/repo/src/lib",
+              "relativePath": "src/lib",
+              "kind": "directory"
+            },
+            {
+              "name": "Main.TS",
+              "path": "/repo/src/Main.TS",
+              "relativePath": "src/Main.TS",
+              "kind": "file"
+            }
+          ],
+          "/repo/src/lib": [
+            {
+              "name": "util.ts",
+              "path": "/repo/src/lib/util.ts",
+              "relativePath": "src/lib/util.ts",
+              "kind": "file"
+            }
+          ],
+          "/repo/docs": [
+            {
+              "name": "Guide.MDX",
+              "path": "/repo/docs/Guide.MDX",
+              "relativePath": "docs/Guide.MDX",
+              "kind": "file"
+            }
+          ]
+        },
+        "expanded": ["/repo/src/lib"]
+      },
+      "expected": [
+        {
+          "path": "/repo/src",
+          "depth": 0
+        },
+        {
+          "path": "/repo/docs",
+          "depth": 0
+        },
+        {
+          "path": "/repo/README.md",
+          "depth": 0
+        }
+      ]
+    },
+    {
+      "name": "flatten expanded=['/repo/README.md']",
+      "operation": "flattenFileTree",
+      "input": {
+        "root": [
+          {
+            "name": "src",
+            "path": "/repo/src",
+            "relativePath": "src",
+            "kind": "directory"
+          },
+          {
+            "name": "docs",
+            "path": "/repo/docs",
+            "relativePath": "docs",
+            "kind": "directory"
+          },
+          {
+            "name": "README.md",
+            "path": "/repo/README.md",
+            "relativePath": "README.md",
+            "kind": "file"
+          }
+        ],
+        "children": {
+          "/repo/src": [
+            {
+              "name": "lib",
+              "path": "/repo/src/lib",
+              "relativePath": "src/lib",
+              "kind": "directory"
+            },
+            {
+              "name": "Main.TS",
+              "path": "/repo/src/Main.TS",
+              "relativePath": "src/Main.TS",
+              "kind": "file"
+            }
+          ],
+          "/repo/src/lib": [
+            {
+              "name": "util.ts",
+              "path": "/repo/src/lib/util.ts",
+              "relativePath": "src/lib/util.ts",
+              "kind": "file"
+            }
+          ],
+          "/repo/docs": [
+            {
+              "name": "Guide.MDX",
+              "path": "/repo/docs/Guide.MDX",
+              "relativePath": "docs/Guide.MDX",
+              "kind": "file"
+            }
+          ]
+        },
+        "expanded": ["/repo/README.md"]
+      },
+      "expected": [
+        {
+          "path": "/repo/src",
+          "depth": 0
+        },
+        {
+          "path": "/repo/docs",
+          "depth": 0
+        },
+        {
+          "path": "/repo/README.md",
+          "depth": 0
+        }
+      ]
+    },
+    {
+      "name": "filter ''",
+      "operation": "filterFileRows",
+      "input": {
+        "root": [
+          {
+            "name": "src",
+            "path": "/repo/src",
+            "relativePath": "src",
+            "kind": "directory"
+          },
+          {
+            "name": "docs",
+            "path": "/repo/docs",
+            "relativePath": "docs",
+            "kind": "directory"
+          },
+          {
+            "name": "README.md",
+            "path": "/repo/README.md",
+            "relativePath": "README.md",
+            "kind": "file"
+          }
+        ],
+        "children": {
+          "/repo/src": [
+            {
+              "name": "lib",
+              "path": "/repo/src/lib",
+              "relativePath": "src/lib",
+              "kind": "directory"
+            },
+            {
+              "name": "Main.TS",
+              "path": "/repo/src/Main.TS",
+              "relativePath": "src/Main.TS",
+              "kind": "file"
+            }
+          ],
+          "/repo/src/lib": [
+            {
+              "name": "util.ts",
+              "path": "/repo/src/lib/util.ts",
+              "relativePath": "src/lib/util.ts",
+              "kind": "file"
+            }
+          ],
+          "/repo/docs": [
+            {
+              "name": "Guide.MDX",
+              "path": "/repo/docs/Guide.MDX",
+              "relativePath": "docs/Guide.MDX",
+              "kind": "file"
+            }
+          ]
+        },
+        "expanded": ["/repo/src", "/repo/src/lib", "/repo/docs"],
+        "query": ""
+      },
+      "expected": [
+        {
+          "path": "/repo/src",
+          "depth": 0
+        },
+        {
+          "path": "/repo/src/lib",
+          "depth": 1
+        },
+        {
+          "path": "/repo/src/lib/util.ts",
+          "depth": 2
+        },
+        {
+          "path": "/repo/src/Main.TS",
+          "depth": 1
+        },
+        {
+          "path": "/repo/docs",
+          "depth": 0
+        },
+        {
+          "path": "/repo/docs/Guide.MDX",
+          "depth": 1
+        },
+        {
+          "path": "/repo/README.md",
+          "depth": 0
+        }
+      ]
+    },
+    {
+      "name": "filter '  '",
+      "operation": "filterFileRows",
+      "input": {
+        "root": [
+          {
+            "name": "src",
+            "path": "/repo/src",
+            "relativePath": "src",
+            "kind": "directory"
+          },
+          {
+            "name": "docs",
+            "path": "/repo/docs",
+            "relativePath": "docs",
+            "kind": "directory"
+          },
+          {
+            "name": "README.md",
+            "path": "/repo/README.md",
+            "relativePath": "README.md",
+            "kind": "file"
+          }
+        ],
+        "children": {
+          "/repo/src": [
+            {
+              "name": "lib",
+              "path": "/repo/src/lib",
+              "relativePath": "src/lib",
+              "kind": "directory"
+            },
+            {
+              "name": "Main.TS",
+              "path": "/repo/src/Main.TS",
+              "relativePath": "src/Main.TS",
+              "kind": "file"
+            }
+          ],
+          "/repo/src/lib": [
+            {
+              "name": "util.ts",
+              "path": "/repo/src/lib/util.ts",
+              "relativePath": "src/lib/util.ts",
+              "kind": "file"
+            }
+          ],
+          "/repo/docs": [
+            {
+              "name": "Guide.MDX",
+              "path": "/repo/docs/Guide.MDX",
+              "relativePath": "docs/Guide.MDX",
+              "kind": "file"
+            }
+          ]
+        },
+        "expanded": ["/repo/src", "/repo/src/lib", "/repo/docs"],
+        "query": "  "
+      },
+      "expected": [
+        {
+          "path": "/repo/src",
+          "depth": 0
+        },
+        {
+          "path": "/repo/src/lib",
+          "depth": 1
+        },
+        {
+          "path": "/repo/src/lib/util.ts",
+          "depth": 2
+        },
+        {
+          "path": "/repo/src/Main.TS",
+          "depth": 1
+        },
+        {
+          "path": "/repo/docs",
+          "depth": 0
+        },
+        {
+          "path": "/repo/docs/Guide.MDX",
+          "depth": 1
+        },
+        {
+          "path": "/repo/README.md",
+          "depth": 0
+        }
+      ]
+    },
+    {
+      "name": "filter 'UTIL'",
+      "operation": "filterFileRows",
+      "input": {
+        "root": [
+          {
+            "name": "src",
+            "path": "/repo/src",
+            "relativePath": "src",
+            "kind": "directory"
+          },
+          {
+            "name": "docs",
+            "path": "/repo/docs",
+            "relativePath": "docs",
+            "kind": "directory"
+          },
+          {
+            "name": "README.md",
+            "path": "/repo/README.md",
+            "relativePath": "README.md",
+            "kind": "file"
+          }
+        ],
+        "children": {
+          "/repo/src": [
+            {
+              "name": "lib",
+              "path": "/repo/src/lib",
+              "relativePath": "src/lib",
+              "kind": "directory"
+            },
+            {
+              "name": "Main.TS",
+              "path": "/repo/src/Main.TS",
+              "relativePath": "src/Main.TS",
+              "kind": "file"
+            }
+          ],
+          "/repo/src/lib": [
+            {
+              "name": "util.ts",
+              "path": "/repo/src/lib/util.ts",
+              "relativePath": "src/lib/util.ts",
+              "kind": "file"
+            }
+          ],
+          "/repo/docs": [
+            {
+              "name": "Guide.MDX",
+              "path": "/repo/docs/Guide.MDX",
+              "relativePath": "docs/Guide.MDX",
+              "kind": "file"
+            }
+          ]
+        },
+        "expanded": ["/repo/src", "/repo/src/lib", "/repo/docs"],
+        "query": "UTIL"
+      },
+      "expected": [
+        {
+          "path": "/repo/src/lib/util.ts",
+          "depth": 2
+        }
+      ]
+    },
+    {
+      "name": "filter 'src/lib'",
+      "operation": "filterFileRows",
+      "input": {
+        "root": [
+          {
+            "name": "src",
+            "path": "/repo/src",
+            "relativePath": "src",
+            "kind": "directory"
+          },
+          {
+            "name": "docs",
+            "path": "/repo/docs",
+            "relativePath": "docs",
+            "kind": "directory"
+          },
+          {
+            "name": "README.md",
+            "path": "/repo/README.md",
+            "relativePath": "README.md",
+            "kind": "file"
+          }
+        ],
+        "children": {
+          "/repo/src": [
+            {
+              "name": "lib",
+              "path": "/repo/src/lib",
+              "relativePath": "src/lib",
+              "kind": "directory"
+            },
+            {
+              "name": "Main.TS",
+              "path": "/repo/src/Main.TS",
+              "relativePath": "src/Main.TS",
+              "kind": "file"
+            }
+          ],
+          "/repo/src/lib": [
+            {
+              "name": "util.ts",
+              "path": "/repo/src/lib/util.ts",
+              "relativePath": "src/lib/util.ts",
+              "kind": "file"
+            }
+          ],
+          "/repo/docs": [
+            {
+              "name": "Guide.MDX",
+              "path": "/repo/docs/Guide.MDX",
+              "relativePath": "docs/Guide.MDX",
+              "kind": "file"
+            }
+          ]
+        },
+        "expanded": ["/repo/src", "/repo/src/lib", "/repo/docs"],
+        "query": "src/lib"
+      },
+      "expected": [
+        {
+          "path": "/repo/src/lib",
+          "depth": 1
+        },
+        {
+          "path": "/repo/src/lib/util.ts",
+          "depth": 2
+        }
+      ]
+    },
+    {
+      "name": "filter ' main.ts '",
+      "operation": "filterFileRows",
+      "input": {
+        "root": [
+          {
+            "name": "src",
+            "path": "/repo/src",
+            "relativePath": "src",
+            "kind": "directory"
+          },
+          {
+            "name": "docs",
+            "path": "/repo/docs",
+            "relativePath": "docs",
+            "kind": "directory"
+          },
+          {
+            "name": "README.md",
+            "path": "/repo/README.md",
+            "relativePath": "README.md",
+            "kind": "file"
+          }
+        ],
+        "children": {
+          "/repo/src": [
+            {
+              "name": "lib",
+              "path": "/repo/src/lib",
+              "relativePath": "src/lib",
+              "kind": "directory"
+            },
+            {
+              "name": "Main.TS",
+              "path": "/repo/src/Main.TS",
+              "relativePath": "src/Main.TS",
+              "kind": "file"
+            }
+          ],
+          "/repo/src/lib": [
+            {
+              "name": "util.ts",
+              "path": "/repo/src/lib/util.ts",
+              "relativePath": "src/lib/util.ts",
+              "kind": "file"
+            }
+          ],
+          "/repo/docs": [
+            {
+              "name": "Guide.MDX",
+              "path": "/repo/docs/Guide.MDX",
+              "relativePath": "docs/Guide.MDX",
+              "kind": "file"
+            }
+          ]
+        },
+        "expanded": ["/repo/src", "/repo/src/lib", "/repo/docs"],
+        "query": " main.ts "
+      },
+      "expected": [
+        {
+          "path": "/repo/src/Main.TS",
+          "depth": 1
+        }
+      ]
+    },
+    {
+      "name": "filter 'zzz'",
+      "operation": "filterFileRows",
+      "input": {
+        "root": [
+          {
+            "name": "src",
+            "path": "/repo/src",
+            "relativePath": "src",
+            "kind": "directory"
+          },
+          {
+            "name": "docs",
+            "path": "/repo/docs",
+            "relativePath": "docs",
+            "kind": "directory"
+          },
+          {
+            "name": "README.md",
+            "path": "/repo/README.md",
+            "relativePath": "README.md",
+            "kind": "file"
+          }
+        ],
+        "children": {
+          "/repo/src": [
+            {
+              "name": "lib",
+              "path": "/repo/src/lib",
+              "relativePath": "src/lib",
+              "kind": "directory"
+            },
+            {
+              "name": "Main.TS",
+              "path": "/repo/src/Main.TS",
+              "relativePath": "src/Main.TS",
+              "kind": "file"
+            }
+          ],
+          "/repo/src/lib": [
+            {
+              "name": "util.ts",
+              "path": "/repo/src/lib/util.ts",
+              "relativePath": "src/lib/util.ts",
+              "kind": "file"
+            }
+          ],
+          "/repo/docs": [
+            {
+              "name": "Guide.MDX",
+              "path": "/repo/docs/Guide.MDX",
+              "relativePath": "docs/Guide.MDX",
+              "kind": "file"
+            }
+          ]
+        },
+        "expanded": ["/repo/src", "/repo/src/lib", "/repo/docs"],
+        "query": "zzz"
+      },
+      "expected": []
+    },
+    {
+      "name": "filter 'md'",
+      "operation": "filterFileRows",
+      "input": {
+        "root": [
+          {
+            "name": "src",
+            "path": "/repo/src",
+            "relativePath": "src",
+            "kind": "directory"
+          },
+          {
+            "name": "docs",
+            "path": "/repo/docs",
+            "relativePath": "docs",
+            "kind": "directory"
+          },
+          {
+            "name": "README.md",
+            "path": "/repo/README.md",
+            "relativePath": "README.md",
+            "kind": "file"
+          }
+        ],
+        "children": {
+          "/repo/src": [
+            {
+              "name": "lib",
+              "path": "/repo/src/lib",
+              "relativePath": "src/lib",
+              "kind": "directory"
+            },
+            {
+              "name": "Main.TS",
+              "path": "/repo/src/Main.TS",
+              "relativePath": "src/Main.TS",
+              "kind": "file"
+            }
+          ],
+          "/repo/src/lib": [
+            {
+              "name": "util.ts",
+              "path": "/repo/src/lib/util.ts",
+              "relativePath": "src/lib/util.ts",
+              "kind": "file"
+            }
+          ],
+          "/repo/docs": [
+            {
+              "name": "Guide.MDX",
+              "path": "/repo/docs/Guide.MDX",
+              "relativePath": "docs/Guide.MDX",
+              "kind": "file"
+            }
+          ]
+        },
+        "expanded": ["/repo/src", "/repo/src/lib", "/repo/docs"],
+        "query": "md"
+      },
+      "expected": [
+        {
+          "path": "/repo/docs/Guide.MDX",
+          "depth": 1
+        },
+        {
+          "path": "/repo/README.md",
+          "depth": 0
+        }
+      ]
+    },
+    {
+      "name": "filter '\\xa0lib\\ufeff'",
+      "operation": "filterFileRows",
+      "input": {
+        "root": [
+          {
+            "name": "src",
+            "path": "/repo/src",
+            "relativePath": "src",
+            "kind": "directory"
+          },
+          {
+            "name": "docs",
+            "path": "/repo/docs",
+            "relativePath": "docs",
+            "kind": "directory"
+          },
+          {
+            "name": "README.md",
+            "path": "/repo/README.md",
+            "relativePath": "README.md",
+            "kind": "file"
+          }
+        ],
+        "children": {
+          "/repo/src": [
+            {
+              "name": "lib",
+              "path": "/repo/src/lib",
+              "relativePath": "src/lib",
+              "kind": "directory"
+            },
+            {
+              "name": "Main.TS",
+              "path": "/repo/src/Main.TS",
+              "relativePath": "src/Main.TS",
+              "kind": "file"
+            }
+          ],
+          "/repo/src/lib": [
+            {
+              "name": "util.ts",
+              "path": "/repo/src/lib/util.ts",
+              "relativePath": "src/lib/util.ts",
+              "kind": "file"
+            }
+          ],
+          "/repo/docs": [
+            {
+              "name": "Guide.MDX",
+              "path": "/repo/docs/Guide.MDX",
+              "relativePath": "docs/Guide.MDX",
+              "kind": "file"
+            }
+          ]
+        },
+        "expanded": ["/repo/src", "/repo/src/lib", "/repo/docs"],
+        "query": " lib﻿"
+      },
+      "expected": [
+        {
+          "path": "/repo/src/lib",
+          "depth": 1
+        },
+        {
+          "path": "/repo/src/lib/util.ts",
+          "depth": 2
+        }
+      ]
+    },
+    {
+      "name": "list state {'rowCount': 0, 'visibleCount': 0}",
+      "operation": "fileTreeListState",
+      "input": {
+        "rowCount": 0,
+        "visibleCount": 0
+      },
+      "expected": "noWorkspace"
+    },
+    {
+      "name": "list state {'rowCount': 0, 'visibleCount': 0, 'cwd': ''}",
+      "operation": "fileTreeListState",
+      "input": {
+        "rowCount": 0,
+        "visibleCount": 0,
+        "cwd": ""
+      },
+      "expected": "noWorkspace"
+    },
+    {
+      "name": "list state {'rowCount': 0, 'visibleCount': 0, 'cwd': '/repo'}",
+      "operation": "fileTreeListState",
+      "input": {
+        "rowCount": 0,
+        "visibleCount": 0,
+        "cwd": "/repo"
+      },
+      "expected": "empty"
+    },
+    {
+      "name": "list state {'rowCount': 3, 'visibleCount': 0, 'cwd': '/repo'}",
+      "operation": "fileTreeListState",
+      "input": {
+        "rowCount": 3,
+        "visibleCount": 0,
+        "cwd": "/repo"
+      },
+      "expected": "noMatches"
+    },
+    {
+      "name": "list state {'rowCount': 3, 'visibleCount': 2, 'cwd': '/repo'}",
+      "operation": "fileTreeListState",
+      "input": {
+        "rowCount": 3,
+        "visibleCount": 2,
+        "cwd": "/repo"
+      },
+      "expected": "rows"
+    },
+    {
+      "name": "row padding 0",
+      "operation": "fileRowPaddingLeft",
+      "input": {
+        "depth": 0
+      },
+      "expected": 8
+    },
+    {
+      "name": "row padding 1",
+      "operation": "fileRowPaddingLeft",
+      "input": {
+        "depth": 1
+      },
+      "expected": 20
+    },
+    {
+      "name": "row padding 3",
+      "operation": "fileRowPaddingLeft",
+      "input": {
+        "depth": 3
+      },
+      "expected": 44
+    },
+    {
+      "name": "breadcrumb {'workspaceFallback': 'workspace', 'cwd': '/home/u/repo', 'relativePath': 'src/lib/a.ts'}",
+      "operation": "fileBreadcrumbModel",
+      "input": {
+        "workspaceFallback": "workspace",
+        "cwd": "/home/u/repo",
+        "relativePath": "src/lib/a.ts"
+      },
+      "expected": {
+        "root": "repo",
+        "title": "src/lib/a.ts",
+        "parts": [
+          {
+            "label": "src",
+            "key": "src",
+            "last": false
+          },
+          {
+            "label": "lib",
+            "key": "src/lib",
+            "last": false
+          },
+          {
+            "label": "a.ts",
+            "key": "src/lib/a.ts",
+            "last": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "breadcrumb {'workspaceFallback': 'workspace', 'cwd': 'C:\\\\repo\\\\', 'relativePath': 'a.ts'}",
+      "operation": "fileBreadcrumbModel",
+      "input": {
+        "workspaceFallback": "workspace",
+        "cwd": "C:\\repo\\",
+        "relativePath": "a.ts"
+      },
+      "expected": {
+        "root": "repo",
+        "title": "a.ts",
+        "parts": [
+          {
+            "label": "a.ts",
+            "key": "a.ts",
+            "last": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "breadcrumb {'workspaceFallback': 'workspace'}",
+      "operation": "fileBreadcrumbModel",
+      "input": {
+        "workspaceFallback": "workspace"
+      },
+      "expected": {
+        "root": "workspace",
+        "title": "workspace",
+        "parts": []
+      }
+    },
+    {
+      "name": "breadcrumb {'workspaceFallback': 'workspace', 'cwd': '', 'relativePath': 'x/y'}",
+      "operation": "fileBreadcrumbModel",
+      "input": {
+        "workspaceFallback": "workspace",
+        "cwd": "",
+        "relativePath": "x/y"
+      },
+      "expected": {
+        "root": "workspace",
+        "title": "x/y",
+        "parts": [
+          {
+            "label": "x",
+            "key": "x",
+            "last": false
+          },
+          {
+            "label": "y",
+            "key": "x/y",
+            "last": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "breadcrumb {'workspaceFallback': 'workspace', 'cwd': '/'}",
+      "operation": "fileBreadcrumbModel",
+      "input": {
+        "workspaceFallback": "workspace",
+        "cwd": "/"
+      },
+      "expected": {
+        "root": "workspace",
+        "title": "workspace",
+        "parts": []
+      }
+    },
+    {
+      "name": "breadcrumb {'workspaceFallback': 'workspace', 'cwd': '/repo', 'relativePath': ''}",
+      "operation": "fileBreadcrumbModel",
+      "input": {
+        "workspaceFallback": "workspace",
+        "cwd": "/repo",
+        "relativePath": ""
+      },
+      "expected": {
+        "root": "repo",
+        "title": "",
+        "parts": []
+      }
+    },
+    {
+      "name": "viewer {'cwd': '/repo', 'file': {'path': '/repo/a.ts', 'binary': False, 'truncated': False}, 'error': 'boom'}",
+      "operation": "fileViewerMode",
+      "input": {
+        "cwd": "/repo",
+        "file": {
+          "path": "/repo/a.ts",
+          "binary": false,
+          "truncated": false
+        },
+        "error": "boom"
+      },
+      "expected": {
+        "kind": "error"
+      }
+    },
+    {
+      "name": "viewer {'cwd': '/repo'}",
+      "operation": "fileViewerMode",
+      "input": {
+        "cwd": "/repo"
+      },
+      "expected": {
+        "kind": "empty"
+      }
+    },
+    {
+      "name": "viewer {'cwd': '/repo', 'file': {'path': '/repo/a.png', 'binary': True, 'truncated': False}}",
+      "operation": "fileViewerMode",
+      "input": {
+        "cwd": "/repo",
+        "file": {
+          "path": "/repo/a.png",
+          "binary": true,
+          "truncated": false
+        }
+      },
+      "expected": {
+        "kind": "preview"
+      }
+    },
+    {
+      "name": "viewer {'file': {'path': '/repo/a.png', 'binary': True, 'truncated': False}}",
+      "operation": "fileViewerMode",
+      "input": {
+        "file": {
+          "path": "/repo/a.png",
+          "binary": true,
+          "truncated": false
+        }
+      },
+      "expected": {
+        "kind": "binaryNoPreview"
+      }
+    },
+    {
+      "name": "viewer {'cwd': '/repo', 'file': {'path': '/repo/a.MD', 'binary': False, 'truncated': False}}",
+      "operation": "fileViewerMode",
+      "input": {
+        "cwd": "/repo",
+        "file": {
+          "path": "/repo/a.MD",
+          "binary": false,
+          "truncated": false
+        }
+      },
+      "expected": {
+        "kind": "markdown"
+      }
+    },
+    {
+      "name": "viewer {'cwd': '/repo', 'file': {'path': '/repo/a.ts', 'binary': False, 'truncated': False}}",
+      "operation": "fileViewerMode",
+      "input": {
+        "cwd": "/repo",
+        "file": {
+          "path": "/repo/a.ts",
+          "binary": false,
+          "truncated": false
+        }
+      },
+      "expected": {
+        "kind": "code",
+        "readOnly": false
+      }
+    },
+    {
+      "name": "viewer {'cwd': '/repo', 'file': {'path': '/repo/a.ts', 'binary': False, 'truncated': True}}",
+      "operation": "fileViewerMode",
+      "input": {
+        "cwd": "/repo",
+        "file": {
+          "path": "/repo/a.ts",
+          "binary": false,
+          "truncated": true
+        }
+      },
+      "expected": {
+        "kind": "code",
+        "readOnly": true
+      }
+    },
+    {
+      "name": "viewer {'file': {'path': '/repo/a.ts', 'binary': False, 'truncated': False}, 'error': ''}",
+      "operation": "fileViewerMode",
+      "input": {
+        "file": {
+          "path": "/repo/a.ts",
+          "binary": false,
+          "truncated": false
+        },
+        "error": ""
+      },
+      "expected": {
+        "kind": "code",
+        "readOnly": false
+      }
+    },
+    {
+      "name": "viewer {'cwd': '/repo', 'file': {'path': '/repo/a.md', 'binary': False, 'truncated': True}}",
+      "operation": "fileViewerMode",
+      "input": {
+        "cwd": "/repo",
+        "file": {
+          "path": "/repo/a.md",
+          "binary": false,
+          "truncated": true
+        }
+      },
+      "expected": {
+        "kind": "markdown"
+      }
+    },
+    {
+      "name": "parent '/repo/src/a.ts'",
+      "operation": "parentFilesPath",
+      "input": {
+        "path": "/repo/src/a.ts"
+      },
+      "expected": "/repo/src"
+    },
+    {
+      "name": "parent 'C:\\\\repo\\\\a.ts'",
+      "operation": "parentFilesPath",
+      "input": {
+        "path": "C:\\repo\\a.ts"
+      },
+      "expected": "C:\\repo"
+    },
+    {
+      "name": "parent 'a.ts'",
+      "operation": "parentFilesPath",
+      "input": {
+        "path": "a.ts"
+      },
+      "expected": "."
+    },
+    {
+      "name": "parent '/a.ts'",
+      "operation": "parentFilesPath",
+      "input": {
+        "path": "/a.ts"
+      },
+      "expected": "."
+    },
+    {
+      "name": "parent 'src/\\\\x'",
+      "operation": "parentFilesPath",
+      "input": {
+        "path": "src/\\x"
+      },
+      "expected": "src/"
+    }
+  ]
+}

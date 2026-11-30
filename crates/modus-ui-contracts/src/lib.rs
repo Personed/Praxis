@@ -24,6 +24,7 @@ mod diff_state;
 mod doom_input;
 mod doom_protocol;
 mod doom_text;
+mod files_panel;
 mod format_clock;
 mod group_error_messages;
 mod group_integration;
@@ -81,6 +82,16 @@ pub use doom_protocol::{
     doom_keyboard_input, doom_render_size, doom_startup_arguments, doom_volume_from_percent,
 };
 pub use doom_text::doom_text;
+pub use files_panel::{
+    FILES_DEFAULT_TREE_WIDTH, FILES_MAX_TREE_WIDTH, FILES_MIN_TREE_WIDTH, FileBreadcrumbModel,
+    FileBreadcrumbPart, FileTreeEntry, FileTreeListState, FileViewerInput, FileViewerMode,
+    FilesOpenDecision, FilesRevealDecision, FlatFileRow, clamp_tree_width, editable_file_content,
+    file_breadcrumb_model, file_name_of, file_row_padding_left, file_tree_list_state,
+    file_viewer_mode, files_change_event_matches, files_open_decision, files_reveal_decision,
+    files_switch_decision, filter_file_rows, flatten_file_tree, is_files_draft_dirty,
+    is_files_watch_echo, is_markdown_path, join_workspace_path, normalize_files_path,
+    open_file_affected, parent_files_path, reveal_ancestor_dirs, same_files_path,
+};
 pub use format_clock::format_clock_core;
 pub use managed_process::managed_process_elapsed;
 pub use provider_form::{

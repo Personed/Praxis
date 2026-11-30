@@ -162,6 +162,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - Utility gates: live-files watch capability detection, width-stable PDF refit skipping, and enabled/thinking/standard provider-model grouping. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/utility-gates.cases.json` alongside the TypeScript renderer; localization callbacks, DOM measurement, and React hooks remain host-bound.
 
+- Files panel model: path matching, watch reload/echo checks, dirty switch/reveal decisions, tree flatten/filter and viewer mode from `features/files/filesPanelModel.ts`, validated against `apps/desktop/ui-contracts/agent/files-panel.cases.json`; see [Files panel slice](#files-panel-slice).
+
 - `features/composer/restoreQueued.ts`: queued prompt/image restoration into plain and rich composer drafts, including first-text-part merging, non-text prepending, attachment fallback names, and deterministic restored ids. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/restore-queued.cases.json` alongside the TypeScript renderer; wall-clock id generation and editor state remain host-bound.
 
 - `modus-ui-kit` leaf expansion: `StreamingCaret` and `SendStopIcon` now have Dioxus SSR counterparts preserving caret activation, grid-slot crossfade state, reduced-motion classes, and Tabler-equivalent glyph geometry. Runtime busy state and composer integration remain host-bound.
@@ -264,6 +266,23 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 Pure logic for this slice lives in `crates/modus-ui-contracts/src/composer_chrome.rs` (`context_token_view`, `context_token_remove_label`, `queued_attachments_label`, `queued_prompt_rows`) and mirrors `features/composer/composerChromeModel.ts`. It reuses the already-ported token metadata and queued-prompt whitespace preview instead of duplicating them. Both languages are validated against `apps/desktop/ui-contracts/composer/composer-chrome.cases.json`, which also pins the stable class strings; the React DOM is checked by `composerChrome.contract.test.tsx` and the Dioxus SSR output by `crates/modus-ui-kit/tests/composer_chrome.rs`.
 
 `Composer.tsx` integration is unchanged: React keeps mounting the React components, and the Rust versions are additive until a UI plugin mounts them. Editor focus/caret, motion playback, width tiers, drag, queue mutation and IPC must stay in the host/plugin runtime when that happens.
+
+## Files panel slice
+
+`features/files/filesPanelModel.ts` holds the pure logic previously inlined in `FilesPanel.tsx`: tree width clamp, markdown detection, workspace path join, case/separator-insensitive path matching, open-file reload matching for watch bursts, watched-root event matching, editable content of a read, dirty-draft and own-write echo checks, reveal ancestor dirs, open/switch/reveal decisions (keep draft, ask Save / Discard / Cancel, proceed/show), tree flattening and filtering, tree placeholder state, row indentation, breadcrumb model, viewer mode and parent path. `crates/modus-ui-contracts/src/files_panel.rs` mirrors it, and both languages are validated against `apps/desktop/ui-contracts/agent/files-panel.cases.json` (`filesPanelModel.contract.test.ts` and `crates/modus-ui-contracts/tests/files_panel.rs`). The fixture pins JS semantics such as `String#trim`, `toLowerCase`, ASCII-only `/i` matching for markdown extensions and JS-falsy `cwd`/`error`. Material file icon selection (`material_icon_id_for_*`), the files/search catalog (`files_search_text`) and `has_live_files_watch` were already ported and are reused, not duplicated.
+
+`crates/modus-ui-kit/src/files_panel.rs` adds controlled SSR frames, validated by `crates/modus-ui-kit/tests/files_panel.rs` against the React DOM:
+
+| Rust component | React source | Stable contract | Host-bound |
+| --- | --- | --- | --- |
+| `UnsavedChangesDialogFrame` | `UnsavedChangesDialog.tsx` | nothing when closed; `data-open` backdrop and `role="alertdialog"` popup with `data-unsaved-dialog`, `tabindex="-1"`, labelled/described title and description, `role="alert"` save error, Cancel / Discard / Save order and classes, all disabled while `busy`, localized strings | Base UI portal, focus trap and guards, Save initial focus, Esc as Cancel, outside inert, open/close motion, save/discard mutations |
+| `FileTreeRow` | `FilesPanel.tsx` `FileRow` | `button[type=button][title=relativePath]`, `8 + depth * 12` px indent, selected/hover tone, chevron `data-open`, loader while loading, spacer for files, material icon `img` | icon URL resolution and Tabler fallback icon (slot), toggle/open activation, directory listing IPC |
+| `FileTreeMessage` | tree placeholder | `files.noWorkspace` / `files.empty` / `files.noMatches` from `FileTreeListState`; nothing for rows | filter input state |
+| `FileBreadcrumb` | `FileBreadcrumb` | workspace root (`files.workspaceFallback` without cwd), path segments, last segment emphasis, unsaved dot `role="img"` | dirty state |
+| `KeptDraftNotice` | kept-draft strip | `role="status"`, `data-kept-draft-notice` | when to show it (reveal of the open dirty file with a line) |
+| `FileViewerEmpty` / `FileViewerCentered` | `FileViewer` empty/error/binary states | static `EmptyStateContent` with the folders glyph; centered muted message | entrance motion, preview host, markdown preview, Monaco `CodeViewer` |
+
+Also host-bound: file read/write and watch IPC, watcher subscription and reload policy wiring, tree resize pointer handling, toolbar menus/clipboard/open-in-OS actions, reveal navigation and global keyboard events. `FilesPanel.tsx` keeps mounting the React components; the Rust frames are additive until a UI plugin mounts them.
 
 ## Acceptance checks for each migrated UI plugin
 

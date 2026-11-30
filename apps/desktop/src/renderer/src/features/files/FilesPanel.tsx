@@ -44,6 +44,30 @@ import { MarkdownExcerptPreview } from "../preview/MarkdownExcerptPreview";
 import { PreviewHost } from "../preview/PreviewHost";
 import { materialIconForEntry } from "./fileIcons";
 import { type FilesTextFn, useFilesText } from "./filesI18n";
+import {
+  clampTreeWidth,
+  DEFAULT_TREE_WIDTH,
+  editableFileContent,
+  type FlatNode,
+  fileBreadcrumbModel,
+  fileNameOf,
+  fileRowPaddingLeft,
+  filesChangeEventMatches,
+  filesOpenDecision,
+  filesRevealDecision,
+  filesSwitchDecision,
+  fileTreeListState,
+  fileViewerMode,
+  filterFileRows,
+  flattenFileTree,
+  isFilesDraftDirty,
+  isFilesWatchEcho,
+  isMarkdownPath,
+  joinWorkspacePath,
+  openFileAffected,
+  parentFilesPath,
+  revealAncestorDirs,
+} from "./filesPanelModel";
 import { hasLiveFilesWatch } from "./hasLiveFilesWatch";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 
@@ -72,8 +96,6 @@ type FilesPanelProps = {
   locale?: string | undefined;
 };
 
-type FlatNode = { entry: FileEntry; depth: number };
-
 /** A switch away from a dirty file, waiting on Save / Discard / Cancel (C2.2). */
 type PendingSwitch = { proceed: () => void };
 
@@ -81,46 +103,7 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function fileNameOf(file: FileReadResult | undefined): string {
-  return file?.relativePath.split("/").filter(Boolean).at(-1) ?? "";
-}
-
-const DEFAULT_TREE_WIDTH = 240;
-const MIN_TREE_WIDTH = 180;
-const MAX_TREE_WIDTH = 480;
 const TREE_TRANSITION = { duration: MOTION_DURATION.emphasized, ease: MOTION_EASE.gentle };
-
-function isMarkdown(path: string): boolean {
-  return /\.(md|markdown|mdx)$/i.test(path);
-}
-
-function joinWorkspacePath(cwd: string, rel: string): string {
-  if (/^[a-zA-Z]:[\\/]/.test(rel) || rel.startsWith("/") || rel.startsWith("\\\\")) {
-    return rel;
-  }
-  const sep = cwd.includes("\\") ? "\\" : "/";
-  return `${cwd.replace(/[\\/]+$/, "")}${sep}${rel.replace(/^[\\/]+/, "").replace(/\//g, sep)}`;
-}
-
-function normPath(path: string): string {
-  return path.replace(/\\/g, "/").toLowerCase();
-}
-
-function samePath(a: string, b: string): boolean {
-  return normPath(a) === normPath(b);
-}
-
-/** True when the open buffer should reload from disk for this change burst. */
-function openFileAffected(openPath: string, changed: string[]): boolean {
-  if (changed.length === 0) {
-    return true;
-  }
-  const open = normPath(openPath);
-  return changed.some((p) => {
-    const hit = normPath(p);
-    return open === hit || open.startsWith(`${hit}/`);
-  });
-}
 
 export function FilesPanel({
   cwd,
@@ -152,11 +135,7 @@ export function FilesPanel({
   const [switchError, setSwitchError] = useState<string | undefined>();
   const [switchBusy, setSwitchBusy] = useState(false);
 
-  const dirty =
-    selectedFile !== undefined &&
-    savedContent !== undefined &&
-    draftContent !== undefined &&
-    draftContent !== savedContent;
+  const dirty = isFilesDraftDirty(selectedFile !== undefined, savedContent, draftContent);
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
   // Read via ref: the parent passes an inline callback, which must not re-run
@@ -259,11 +238,7 @@ export function FilesPanel({
       }
     });
     const off = filesApi.onChanged((event: FilesChangeEvent) => {
-      if (watchedRoot) {
-        if (!samePath(event.cwd, watchedRoot)) {
-          return;
-        }
-      } else if (!samePath(event.cwd, cwd)) {
+      if (!filesChangeEventMatches(event.cwd, watchedRoot, cwd)) {
         return;
       }
 
@@ -310,17 +285,12 @@ export function FilesPanel({
             if (cancelled) {
               return;
             }
-            const nextText = file.binary || file.truncated ? undefined : file.content;
             // Skip echo of our own write / no-op disk bursts so post-save keystrokes
             // are not clobbered. Real external edits change content vs last snapshot.
-            if (
-              nextText !== undefined &&
-              nextText === savedContentRef.current &&
-              !file.binary &&
-              !file.truncated
-            ) {
+            if (isFilesWatchEcho(file, savedContentRef.current)) {
               return;
             }
+            const nextText = editableFileContent(file);
             // Out of scope for C2.2: disk / AI still wins over a dirty draft here.
             setSelectedFile(file);
             setSavedContent(nextText);
@@ -362,10 +332,7 @@ export function FilesPanel({
       return;
     }
     // Tree is on the left, so dragging the divider right widens it.
-    const next = Math.min(
-      MAX_TREE_WIDTH,
-      Math.max(MIN_TREE_WIDTH, dragRef.current.width + event.clientX - dragRef.current.x),
-    );
+    const next = clampTreeWidth(dragRef.current.width, dragRef.current.x, event.clientX);
     latestWidthRef.current = next;
     treeW.set(next);
   }
@@ -426,8 +393,8 @@ export function FilesPanel({
         .read({ cwd, path })
         .then((file: FileReadResult) => {
           setSelectedFile(file);
-          setSavedContent(file.binary || file.truncated ? undefined : file.content);
-          setDraftContent(file.binary || file.truncated ? undefined : file.content);
+          setSavedContent(editableFileContent(file));
+          setDraftContent(editableFileContent(file));
         })
         .catch((error: unknown) => {
           setSelectedFile(undefined);
@@ -444,8 +411,7 @@ export function FilesPanel({
    * different file, only after Save / Discard (Cancel drops it).
    */
   const guardSwitch = useCallback((targetPath: string, proceed: () => void) => {
-    const current = selectedPathRef.current;
-    if (dirtyRef.current && current && !samePath(current, targetPath)) {
+    if (filesSwitchDecision(dirtyRef.current, selectedPathRef.current, targetPath) === "ask") {
       setSwitchError(undefined);
       setPendingSwitch({ proceed });
       return;
@@ -458,9 +424,8 @@ export function FilesPanel({
       if (!cwd) {
         return;
       }
-      const current = selectedPathRef.current;
       // Re-clicking the open dirty file keeps the draft (it used to reload it).
-      if (dirtyRef.current && current && samePath(current, entry.path)) {
+      if (filesOpenDecision(dirtyRef.current, selectedPathRef.current, entry.path) === "keep") {
         return;
       }
       guardSwitch(entry.path, () => loadFile(entry.path));
@@ -472,10 +437,7 @@ export function FilesPanel({
   const expandAncestors = useCallback(
     async (file: FileReadResult, isCancelled: () => boolean): Promise<boolean> => {
       if (!cwd) return false;
-      const parts = file.relativePath.split("/").filter(Boolean);
-      let acc = "";
-      for (let i = 0; i < parts.length - 1; i += 1) {
-        acc = acc ? `${acc}/${parts[i]}` : (parts[i] ?? "");
+      for (const acc of revealAncestorDirs(file.relativePath)) {
         const entries = await window.modus.files.list({ cwd, dir: acc });
         if (isCancelled()) {
           return false;
@@ -499,8 +461,8 @@ export function FilesPanel({
         return;
       }
       setSelectedFile(file);
-      setSavedContent(file.binary || file.truncated ? undefined : file.content);
-      setDraftContent(file.binary || file.truncated ? undefined : file.content);
+      setSavedContent(editableFileContent(file));
+      setDraftContent(editableFileContent(file));
       setFileError(undefined);
       setKeptDraftNotice(false);
       setLineTarget(line);
@@ -526,8 +488,13 @@ export function FilesPanel({
           return;
         }
         const line = revealLineRef.current;
-        const current = selectedPathRef.current;
-        if (dirtyRef.current && current && samePath(current, file.path)) {
+        const decision = filesRevealDecision(
+          dirtyRef.current,
+          selectedPathRef.current,
+          file.path,
+          line !== undefined,
+        );
+        if (decision.kind === "keepDraft") {
           // Same file with unsaved edits: keep the draft, just jump. The
           // notice only matters when there is a line to jump to (chip: none).
           if (!(await expandAncestors(file, isCancelled))) {
@@ -535,10 +502,10 @@ export function FilesPanel({
           }
           setFileError(undefined);
           setLineTarget(line);
-          setKeptDraftNotice(line !== undefined);
+          setKeptDraftNotice(decision.notice);
           return;
         }
-        if (dirtyRef.current && current && !samePath(current, file.path)) {
+        if (decision.kind === "ask") {
           // Different file while dirty: ask first. Proceeding re-reads, since
           // the dialog may have been open for a while.
           setSwitchError(undefined);
@@ -624,30 +591,13 @@ export function FilesPanel({
   );
 
   // Flatten the expanded tree into the visible rows (DFS, dirs already sorted).
-  const rows = useMemo<FlatNode[]>(() => {
-    const out: FlatNode[] = [];
-    const walk = (entries: FileEntry[], depth: number): void => {
-      for (const entry of entries) {
-        out.push({ entry, depth });
-        if (entry.kind === "directory" && expanded.has(entry.path)) {
-          const children = childrenByPath.get(entry.path);
-          if (children) {
-            walk(children, depth + 1);
-          }
-        }
-      }
-    };
-    walk(rootEntries, 0);
-    return out;
-  }, [rootEntries, expanded, childrenByPath]);
+  const rows = useMemo<FlatNode[]>(
+    () => flattenFileTree(rootEntries, expanded, childrenByPath),
+    [rootEntries, expanded, childrenByPath],
+  );
 
-  const visibleRows = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return rows;
-    return rows.filter(({ entry }) =>
-      `${entry.name} ${entry.relativePath}`.toLowerCase().includes(needle),
-    );
-  }, [rows, query]);
+  const visibleRows = useMemo(() => filterFileRows(rows, query), [rows, query]);
+  const listState = fileTreeListState(cwd, rows.length, visibleRows.length);
 
   const selectedPath = selectedFile?.path;
   const viewerNote = selectedFile?.truncated ? t("files.previewTruncated") : undefined;
@@ -709,12 +659,8 @@ export function FilesPanel({
               </label>
             </div>
             <div className="scroll-thin min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-1.5 py-1">
-              {rows.length === 0 ? (
-                <div className="px-3 py-2 text-fg-muted text-xs">
-                  {cwd ? t("files.empty") : t("files.noWorkspace")}
-                </div>
-              ) : visibleRows.length === 0 ? (
-                <div className="px-3 py-2 text-fg-muted text-xs">{t("files.noMatches")}</div>
+              {listState !== "rows" ? (
+                <div className="px-3 py-2 text-fg-muted text-xs">{t(`files.${listState}`)}</div>
               ) : (
                 visibleRows.map(({ entry, depth }) => (
                   <FileRow
@@ -797,17 +743,15 @@ function FileBreadcrumb({
   file: FileReadResult | undefined;
   t: FilesTextFn;
 }) {
-  const root = cwd?.split(/[\\/]/).filter(Boolean).at(-1) ?? t("files.workspaceFallback");
-  const parts = file?.relativePath.split("/").filter(Boolean) ?? [];
+  const { root, title, parts } = fileBreadcrumbModel(
+    cwd,
+    file?.relativePath,
+    t("files.workspaceFallback"),
+  );
   return (
-    <div
-      className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-sm"
-      title={file?.relativePath ?? root}
-    >
+    <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-sm" title={title}>
       <span className="shrink-0 truncate text-fg-muted">{root}</span>
-      {parts.map((part, index) => {
-        const last = index === parts.length - 1;
-        const key = parts.slice(0, index + 1).join("/");
+      {parts.map(({ label: part, key, last }) => {
         return (
           <span className="flex min-w-0 items-center gap-1.5" key={key}>
             <IconChevronRight className="toolbar-icon shrink-0" size={15} stroke={1.8} />
@@ -850,7 +794,7 @@ function FileActions({
   };
   const openFolder = (): void => {
     if (!cwd || !file) return;
-    void window.modus.file.open({ cwd, path: parentPath(file.path) });
+    void window.modus.file.open({ cwd, path: parentFilesPath(file.path) });
   };
   return (
     <div className="ml-auto flex shrink-0 items-center gap-1">
@@ -962,7 +906,7 @@ function FileRow({
 }) {
   const isDir = entry.kind === "directory";
   const DirIcon = expanded ? IconFolderOpen : IconFolder;
-  const FileIcon = isMarkdown(entry.path) ? IconFileText : IconFile;
+  const FileIcon = isMarkdownPath(entry.path) ? IconFileText : IconFile;
   const iconUrl = materialIconForEntry(entry, expanded);
   return (
     <button
@@ -972,7 +916,7 @@ function FileRow({
         selected ? "bg-selected text-fg" : "text-fg hover:bg-hover",
       )}
       onClick={onActivate}
-      style={{ paddingLeft: `${8 + depth * 12}px` }}
+      style={{ paddingLeft: `${fileRowPaddingLeft(depth)}px` }}
       title={entry.relativePath}
       type="button"
     >
@@ -1027,10 +971,11 @@ function FileViewer({
   onSave(): void;
   onAddToChat?(item: ContextItem): void;
 }) {
-  if (error) {
+  const mode = fileViewerMode(cwd, file, error);
+  if (mode.kind === "error") {
     return <Centered>{error}</Centered>;
   }
-  if (!file) {
+  if (!file || mode.kind === "empty") {
     return (
       <EmptyState
         description={t("files.selectFile")}
@@ -1039,13 +984,13 @@ function FileViewer({
       />
     );
   }
-  if (file.binary) {
-    if (!cwd) {
-      return <Centered>{t("files.binaryNoPreview")}</Centered>;
-    }
+  if (mode.kind === "preview" && cwd) {
     return <PreviewHost cwd={cwd} path={file.path} {...(onAddToChat ? { onAddToChat } : {})} />;
   }
-  if (isMarkdown(file.path)) {
+  if (mode.kind === "binaryNoPreview" || mode.kind === "preview") {
+    return <Centered>{t("files.binaryNoPreview")}</Centered>;
+  }
+  if (mode.kind === "markdown") {
     return (
       <MarkdownExcerptPreview
         content={file.content}
@@ -1054,8 +999,7 @@ function FileViewer({
       />
     );
   }
-  // Truncated reads must stay read-only — saving would clobber the unread tail.
-  const readOnly = file.truncated;
+  const readOnly = mode.readOnly;
   return (
     <CodeViewer
       absolutePath={file.path}
@@ -1083,9 +1027,4 @@ function Centered({ children }: { children: ReactNode }) {
       {children}
     </div>
   );
-}
-
-function parentPath(path: string): string {
-  const index = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-  return index > 0 ? path.slice(0, index) : ".";
 }

@@ -10,6 +10,7 @@ mod citation;
 mod composer_chrome;
 mod conversation_message;
 mod dictation;
+mod files_panel;
 mod menu;
 mod run_card;
 mod select;
@@ -39,6 +40,10 @@ pub use conversation_message::{
 pub use dictation::{
     DICTATION_DUNE_CELL_PX, DICTATION_DUNE_GRAINS_PER_WORD, DICTATION_DUNE_REDUCED_MOTION_LEVEL,
     DictationButton, DictationDune, dictation_dune_target_level,
+};
+pub use files_panel::{
+    FileBreadcrumb, FileTreeMessage, FileTreeRow, FileViewerCentered, FileViewerEmpty,
+    KeptDraftNotice, UnsavedChangesDialogFrame,
 };
 pub use menu::MenuRow;
 pub use run_card::{
