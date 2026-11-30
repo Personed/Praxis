@@ -7,6 +7,7 @@
 
 mod ai_suggestions;
 mod citation;
+mod composer_chrome;
 mod conversation_message;
 mod menu;
 mod run_card;
@@ -20,6 +21,12 @@ pub use ai_suggestions::{
     AI_SUGGESTION_STAGGER_MS, AISuggestion, AISuggestions, ai_suggestion_stagger_delays_ms,
 };
 pub use citation::Citation;
+pub use composer_chrome::{
+    COMPOSER_DOCK_CLASS, CONTEXT_TOKEN_CLASS, CONTEXT_TOKEN_REMOVE_CLASS, ComposerDock,
+    ComposerRail, ComposerRailReviewButton, ComposerTokenContent, ContextToken,
+    MESSAGE_QUEUE_CLASS, QUEUE_ICON_BUTTON_CLASS, QUEUE_ROW_CLASS, QueuedPromptStrip,
+    TOKEN_CONTENT_CLASS,
+};
 pub use conversation_message::{
     BUBBLE_CLASS, BUBBLE_CONTENT_CLASS, BUBBLE_GROUP_CLASS, Bubble, BubbleContent, BubbleGroup,
     BubbleReactions, BubbleReactionsSide, BubbleVariant, ConversationMessage, MESSAGE_AVATAR_CLASS,

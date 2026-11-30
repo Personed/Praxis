@@ -1,10 +1,8 @@
 import type { QueuedPromptItem } from "../../../../shared/contracts";
 import { MessageQueue } from "../../components/conversation/message-queue";
+import { queuedPromptRows } from "./composerChromeModel";
 
-/** One line of what the user typed: whitespace collapsed, truncated by CSS. */
-export function queuedPromptPreview(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
-}
+export { queuedPromptPreview } from "./composerChromeModel";
 
 /** Show the runtime queue above the composer in arrival order. */
 export function QueuedPromptStrip({
@@ -14,13 +12,14 @@ export function QueuedPromptStrip({
   items: QueuedPromptItem[];
   onRemove(id: string): void;
 }) {
-  if (items.length === 0) return null;
+  const rows = queuedPromptRows(items);
+  if (!rows) return null;
   return (
     <MessageQueue
-      items={items.map((item) => ({
-        id: item.id,
-        content: queuedPromptPreview(item.text),
-        attachments: item.imageCount,
+      items={rows.map((row) => ({
+        id: row.id,
+        content: row.content,
+        attachments: row.attachments,
       }))}
       onRemove={onRemove}
     />

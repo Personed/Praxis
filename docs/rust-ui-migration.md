@@ -243,6 +243,21 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `renderer/lib/uiIntl.ts`: narrow relative timestamps and compact ages across regional locales, including zero/negative clamping, minute/hour/day/week thresholds, day-capped relative output, grouping, and traditional versus simplified Chinese week presentation. `modus-ui-contracts` validates this behavior with ICU4X against `apps/desktop/ui-contracts/agent/ui-intl.cases.json` alongside the TypeScript renderer; locale discovery and React subscriptions remain host-bound.
 
+## Composer chrome slice
+
+`crates/modus-ui-kit/src/composer_chrome.rs` adds controlled Dioxus SSR ports of the small composer chrome leaves. Each component renders the settled, static markup of its React counterpart; every stateful or side-effecting concern is passed in by the host.
+
+| Rust component | React source | Stable contract | Host-bound |
+| --- | --- | --- | --- |
+| `ContextToken` / `ComposerTokenContent` | `ContextToken.tsx`, `composerTokens.tsx` (`TokenContent`) | `group/token` wrapper, label/detail/accent from the existing `composer_token_content` model, `type="button"` remove control with `aria-label`/`title` `Remove <label>` | icon asset resolution (optional `icon` slot), remove action |
+| `QueuedPromptStrip` | `QueuedPromptStrip.tsx` -> `components/conversation/message-queue.tsx` | empty queue renders nothing; `section[aria-label="Queued messages"][data-slot="message-queue"]`, arrival-order rows, collapsed preview, optional `N image(s)` count, `Remove queued message: …`, `Reorder message: …` and closed `Mais ações para: …` (`aria-haspopup="menu"`, `aria-expanded="false"`) controls | drag/reorder, more-actions menu, clipboard, edit/steer, queue mutation and IPC; the reorder/menu controls render disabled placeholders |
+| `ComposerDock` | `ComposerDock.tsx` | single raised surface with `data-composer-surface`, `data-testid="composer-dock"`, `data-ui-surface="raised"`, optional rail stack above the input slot, no overflow clipping | rail selection, input/editor contents, width-tier measurement |
+| `ComposerRail` / `ComposerRailReviewButton` | `ComposerRail.tsx` | toggle `button[tabindex="-1"][aria-expanded]` that prevents mousedown focus theft, chevron `data-open` when expanded, optional trailing actions, expanded body inside `data-collapsible-motion` | expanded state (`on_expanded_change`), `CollapsibleMotion` playback and reduced-motion detection, review navigation |
+
+Pure logic for this slice lives in `crates/modus-ui-contracts/src/composer_chrome.rs` (`context_token_view`, `context_token_remove_label`, `queued_attachments_label`, `queued_prompt_rows`) and mirrors `features/composer/composerChromeModel.ts`. It reuses the already-ported token metadata and queued-prompt whitespace preview instead of duplicating them. Both languages are validated against `apps/desktop/ui-contracts/composer/composer-chrome.cases.json`, which also pins the stable class strings; the React DOM is checked by `composerChrome.contract.test.tsx` and the Dioxus SSR output by `crates/modus-ui-kit/tests/composer_chrome.rs`.
+
+`Composer.tsx` integration is unchanged: React keeps mounting the React components, and the Rust versions are additive until a UI plugin mounts them. Editor focus/caret, motion playback, width tiers, drag, queue mutation and IPC must stay in the host/plugin runtime when that happens.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

@@ -1,5 +1,6 @@
 import { IconX } from "@tabler/icons-react";
 import type { ContextItem } from "../../../../shared/contracts";
+import { contextTokenRemoveLabel } from "./composerChromeModel";
 import { TokenContent, tokenMeta } from "./composerTokens";
 
 type ContextTokenProps = {
@@ -12,16 +13,16 @@ type ContextTokenProps = {
  * no pill background or border at rest. Removal is explicit via the hover close.
  */
 export function ContextToken({ item, onRemove }: ContextTokenProps) {
-  const meta = tokenMeta(item);
+  const removeLabel = contextTokenRemoveLabel(tokenMeta(item).label);
 
   return (
     <span className="group/token inline-flex h-6 max-w-[220px] items-center text-sm font-medium">
       <TokenContent item={item} />
       <button
-        aria-label={`Remove ${meta.label}`}
+        aria-label={removeLabel}
         className="flex h-3.5 w-0 shrink-0 items-center justify-center overflow-hidden rounded-sm text-link/70 opacity-0 transition-[width,opacity] hover:bg-chip hover:text-link group-hover/token:ml-0.5 group-hover/token:w-3.5 group-hover/token:opacity-100"
         onClick={onRemove}
-        title={`Remove ${meta.label}`}
+        title={removeLabel}
         type="button"
       >
         <IconX size={10} stroke={2.1} />
