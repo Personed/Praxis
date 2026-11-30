@@ -246,8 +246,8 @@ describe("new look tokens: values", () => {
 
   it("(b) native window colours mirror the new canvas and text", () => {
     for (const theme of THEMES) {
-      expect(NEW_LOOK_SOLID_WINDOW_BACKGROUND[theme]).toBe(raw(theme, "--color-canvas"));
-      expect(NEW_LOOK_WINDOW_SYMBOL_COLOR[theme]).toBe(raw(theme, "--color-fg"));
+      expect(NEW_LOOK_SOLID_WINDOW_BACKGROUND[theme]).toBe(raw(theme, "--color-canvas").toLowerCase());
+      expect(NEW_LOOK_WINDOW_SYMBOL_COLOR[theme]).toBe(raw(theme, "--color-fg").toLowerCase());
     }
   });
 });

@@ -127,7 +127,7 @@ describe("appearance controller", () => {
     const solid = fakeWindow();
     off.controller.attach(solid.window, { nativeGlassAvailable: true });
     expect(solid.raw.setVibrancy).toHaveBeenLastCalledWith(null);
-    expect(solid.raw.setBackgroundColor).toHaveBeenLastCalledWith("#f6f8fb");
+    expect(solid.raw.setBackgroundColor).toHaveBeenLastCalledWith("#f3f1ec");
   });
 
   it("persists Off, paints solid CSS first and only then makes the window opaque", () => {
@@ -148,7 +148,7 @@ describe("appearance controller", () => {
     });
     expect(calls).toEqual(["send:false"]);
     for (const callback of scheduled) callback();
-    expect(calls).toEqual(["send:false", "vibrancy:null", "bg:#0f1520"]);
+    expect(calls).toEqual(["send:false", "vibrancy:null", "bg:#1f1e1c"]);
 
     calls.length = 0;
     controller.set({ transparency: "sidebar" });
@@ -182,7 +182,7 @@ describe("appearance controller", () => {
     });
     controller.set({ transparency: "off" });
     for (const callback of scheduled) callback();
-    expect(raw.setBackgroundColor).toHaveBeenLastCalledWith("#0f1520");
+    expect(raw.setBackgroundColor).toHaveBeenLastCalledWith("#1f1e1c");
   });
 
   it("follows the OS through nativeTheme `updated` and window focus", () => {
@@ -225,7 +225,7 @@ describe("appearance controller", () => {
     expect(ok.raw.setBackgroundMaterial).toHaveBeenCalledWith("acrylic");
     expect(ok.raw.setTitleBarOverlay).toHaveBeenCalledWith({
       color: "#00000000",
-      symbolColor: "#f2f4f8",
+      symbolColor: "#f3f1ec",
       height: 36,
     });
 
@@ -236,10 +236,10 @@ describe("appearance controller", () => {
     });
     failing.controller.attach(broken.window, { nativeGlassAvailable: true });
     expect(failing.controller.getState()).toMatchObject({ glass: false, blockedBy: "platform" });
-    expect(broken.raw.setBackgroundColor).toHaveBeenLastCalledWith("#0f1520");
+    expect(broken.raw.setBackgroundColor).toHaveBeenLastCalledWith("#1f1e1c");
     expect(broken.raw.setTitleBarOverlay).toHaveBeenLastCalledWith({
-      color: "#0f1520",
-      symbolColor: "#f2f4f8",
+      color: "#1f1e1c",
+      symbolColor: "#f3f1ec",
       height: 36,
     });
   });
@@ -251,22 +251,22 @@ describe("appearance controller", () => {
     controller.set({ theme: "light" });
     expect(raw.setTitleBarOverlay).toHaveBeenLastCalledWith({
       color: "#00000000",
-      symbolColor: "#161c27",
+      symbolColor: "#1f1e1c",
       height: 36,
     });
     controller.set({ transparency: "off" });
     for (const callback of scheduled) callback();
     expect(raw.setBackgroundMaterial).toHaveBeenLastCalledWith("none");
     expect(raw.setTitleBarOverlay).toHaveBeenLastCalledWith({
-      color: "#f6f8fb",
-      symbolColor: "#161c27",
+      color: "#f3f1ec",
+      symbolColor: "#1f1e1c",
       height: 36,
     });
     controller.set({ transparency: "sidebar" });
     expect(raw.setBackgroundMaterial).toHaveBeenLastCalledWith("acrylic");
     expect(raw.setTitleBarOverlay).toHaveBeenLastCalledWith({
       color: "#00000000",
-      symbolColor: "#161c27",
+      symbolColor: "#1f1e1c",
       height: 36,
     });
   });
