@@ -1467,7 +1467,7 @@ export async function captureCheckoutSnapshot(
   const env = { GIT_INDEX_FILE: indexFile };
 
   try {
-    await git(cwd, ["add", "-A", "--", "."], env);
+    await git(cwd, ["-c", "core.autocrlf=false", "add", "-A", "--", "."], env);
     const tree = (await git(cwd, ["write-tree"], env)).trim();
     const commitArgs = ["commit-tree", tree, "-m", options.message];
     if (options.parent) {
@@ -1492,8 +1492,8 @@ export async function captureCheckoutSnapshot(
 
 /**
  * Make the checkout match a snapshot exactly: restore every file recorded
- * in the snapshot (index + working tree) and delete files that were created since.
- * Ignored files are left alone.
+ * in the snapshot without changing the user's index, and delete files that were
+ * created since. Ignored files are left alone.
  */
 export async function restoreCheckoutSnapshot(cwd: string, commit: string): Promise<void> {
   const { rm } = await import("node:fs/promises");
@@ -1511,12 +1511,20 @@ export async function restoreCheckoutSnapshot(cwd: string, commit: string): Prom
     if (!snapshotFiles.has(file)) {
       assertSafeRelativePath(file);
       await rm(join(cwd, file), { force: true }).catch(() => {});
-      await git(cwd, ["rm", "--cached", "--ignore-unmatch", "--quiet", "--", file]).catch(() => {});
     }
   }
 
   if (snapshotFiles.size > 0) {
-    await git(cwd, ["restore", "--source", commit, "--staged", "--worktree", "--", ":/"]);
+    await git(cwd, [
+      "-c",
+      "core.autocrlf=false",
+      "restore",
+      "--source",
+      commit,
+      "--worktree",
+      "--",
+      ":/",
+    ]);
   }
 }
 
