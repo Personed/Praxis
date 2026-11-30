@@ -1,0 +1,3609 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "projects a full turn with segments, thoughts, tools, metadata and sources",
+      "operation": "build-blocks",
+      "input": {
+        "events": [
+          {
+            "id": "u1",
+            "event": {
+              "messageId": "u1",
+              "role": "user",
+              "attachments": [
+                {
+                  "id": "img",
+                  "mimeType": "image/png",
+                  "name": "a.png"
+                }
+              ],
+              "contextChips": [
+                {
+                  "kind": "file",
+                  "label": "a.ts"
+                },
+                null,
+                {
+                  "label": "no kind"
+                }
+              ],
+              "contextItems": [],
+              "skills": [
+                {
+                  "id": "sk",
+                  "name": "Skill"
+                }
+              ],
+              "type": "message.started",
+              "sessionId": "s"
+            },
+            "createdAt": "2026-01-02T03:04:05.678Z"
+          },
+          {
+            "id": "u1d",
+            "event": {
+              "messageId": "u1",
+              "delta": "<subagent_definition>secret role</subagent_definition>\n<task>Fix the bug</task>",
+              "type": "message.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "r1",
+            "event": {
+              "runId": "r1",
+              "delivery": "normal",
+              "userMessageId": "u1",
+              "type": "run.started",
+              "sessionId": "s"
+            },
+            "createdAt": "2026-01-02T03:04:06+02:00"
+          },
+          {
+            "id": "th1",
+            "event": {
+              "messageId": "a1",
+              "delta": "Planning",
+              "type": "thinking.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "a1s",
+            "event": {
+              "messageId": "a1",
+              "role": "assistant",
+              "type": "message.started",
+              "sessionId": "s"
+            },
+            "createdAt": "2026-01-02"
+          },
+          {
+            "id": "th2",
+            "event": {
+              "messageId": "a1",
+              "delta": " more",
+              "type": "thinking.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "th3",
+            "event": {
+              "messageId": "a1",
+              "type": "thinking.completed",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "a1d",
+            "event": {
+              "messageId": "a1",
+              "delta": "Reading ",
+              "type": "message.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "t1s",
+            "event": {
+              "runId": "r1",
+              "toolCallId": "t1",
+              "toolName": "files.read_file",
+              "args": {
+                "path": "src/main.rs"
+              },
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "t1o",
+            "event": {
+              "toolCallId": "t1",
+              "output": "partial",
+              "type": "tool.output",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "t1o2",
+            "event": {
+              "toolCallId": "t1",
+              "output": "fn main() {}",
+              "type": "tool.output",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "t1e",
+            "event": {
+              "runId": "r1",
+              "toolCallId": "t1",
+              "isError": false,
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "a1d2",
+            "event": {
+              "messageId": "a1",
+              "delta": "Done.",
+              "type": "message.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "a1d3",
+            "event": {
+              "messageId": "a1",
+              "delta": " Really.",
+              "type": "message.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "a1c",
+            "event": {
+              "messageId": "a1",
+              "type": "message.completed",
+              "sessionId": "s"
+            },
+            "createdAt": "2026-01-02T03:05:00.5Z"
+          },
+          {
+            "id": "r1c",
+            "event": {
+              "runId": "r1",
+              "summary": "ok",
+              "tokenUsage": {
+                "input": 10,
+                "output": 5,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "totalTokens": 15
+              },
+              "responseModel": {
+                "provider": "openai",
+                "model": "gpt",
+                "responseModel": "gpt-2026"
+              },
+              "type": "run.completed",
+              "sessionId": "s"
+            },
+            "createdAt": "not a date"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "u1",
+          "type": "message",
+          "role": "user",
+          "content": "Fix the bug",
+          "createdAt": 1767323045678,
+          "attachments": [
+            {
+              "id": "img",
+              "mimeType": "image/png",
+              "name": "a.png"
+            }
+          ],
+          "contextChips": [
+            {
+              "kind": "file",
+              "label": "a.ts"
+            }
+          ],
+          "skills": [
+            {
+              "id": "sk",
+              "name": "Skill"
+            }
+          ],
+          "editable": true
+        },
+        {
+          "id": "r1",
+          "type": "run",
+          "runId": "r1",
+          "status": "completed",
+          "delivery": "normal",
+          "startedAt": 1767315846000,
+          "userMessageId": "u1",
+          "completedAt": 1000,
+          "body": "ok",
+          "tokenUsage": {
+            "input": 10,
+            "output": 5,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "totalTokens": 15
+          },
+          "responseModel": {
+            "provider": "openai",
+            "model": "gpt",
+            "responseModel": "gpt-2026"
+          }
+        },
+        {
+          "id": "thought:a1",
+          "type": "thought",
+          "text": "Planning more",
+          "streaming": false
+        },
+        {
+          "id": "a1",
+          "type": "message",
+          "role": "assistant",
+          "content": "Reading ",
+          "createdAt": 1767312000000,
+          "runId": "r1"
+        },
+        {
+          "id": "t1",
+          "type": "tool",
+          "name": "files.read_file",
+          "args": {
+            "path": "src/main.rs"
+          },
+          "output": "fn main() {}",
+          "isComplete": true,
+          "isError": false
+        },
+        {
+          "id": "a1:segment:1",
+          "type": "message",
+          "role": "assistant",
+          "content": "Done. Really.",
+          "runId": "r1",
+          "createdAt": 1767323100500,
+          "sources": [
+            {
+              "id": "file:src/main.rs",
+              "kind": "file",
+              "label": "main.rs",
+              "path": "src/main.rs"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "visible pipeline folds the turn and attaches the answer",
+      "operation": "build-visible-blocks",
+      "input": {
+        "events": [
+          {
+            "id": "u1",
+            "event": {
+              "messageId": "u1",
+              "role": "user",
+              "attachments": [
+                {
+                  "id": "img",
+                  "mimeType": "image/png",
+                  "name": "a.png"
+                }
+              ],
+              "contextChips": [
+                {
+                  "kind": "file",
+                  "label": "a.ts"
+                },
+                null,
+                {
+                  "label": "no kind"
+                }
+              ],
+              "contextItems": [],
+              "skills": [
+                {
+                  "id": "sk",
+                  "name": "Skill"
+                }
+              ],
+              "type": "message.started",
+              "sessionId": "s"
+            },
+            "createdAt": "2026-01-02T03:04:05.678Z"
+          },
+          {
+            "id": "u1d",
+            "event": {
+              "messageId": "u1",
+              "delta": "<subagent_definition>secret role</subagent_definition>\n<task>Fix the bug</task>",
+              "type": "message.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "r1",
+            "event": {
+              "runId": "r1",
+              "delivery": "normal",
+              "userMessageId": "u1",
+              "type": "run.started",
+              "sessionId": "s"
+            },
+            "createdAt": "2026-01-02T03:04:06+02:00"
+          },
+          {
+            "id": "th1",
+            "event": {
+              "messageId": "a1",
+              "delta": "Planning",
+              "type": "thinking.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "a1s",
+            "event": {
+              "messageId": "a1",
+              "role": "assistant",
+              "type": "message.started",
+              "sessionId": "s"
+            },
+            "createdAt": "2026-01-02"
+          },
+          {
+            "id": "th2",
+            "event": {
+              "messageId": "a1",
+              "delta": " more",
+              "type": "thinking.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "th3",
+            "event": {
+              "messageId": "a1",
+              "type": "thinking.completed",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "a1d",
+            "event": {
+              "messageId": "a1",
+              "delta": "Reading ",
+              "type": "message.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "t1s",
+            "event": {
+              "runId": "r1",
+              "toolCallId": "t1",
+              "toolName": "files.read_file",
+              "args": {
+                "path": "src/main.rs"
+              },
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "t1o",
+            "event": {
+              "toolCallId": "t1",
+              "output": "partial",
+              "type": "tool.output",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "t1o2",
+            "event": {
+              "toolCallId": "t1",
+              "output": "fn main() {}",
+              "type": "tool.output",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "t1e",
+            "event": {
+              "runId": "r1",
+              "toolCallId": "t1",
+              "isError": false,
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "a1d2",
+            "event": {
+              "messageId": "a1",
+              "delta": "Done.",
+              "type": "message.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "a1d3",
+            "event": {
+              "messageId": "a1",
+              "delta": " Really.",
+              "type": "message.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "a1c",
+            "event": {
+              "messageId": "a1",
+              "type": "message.completed",
+              "sessionId": "s"
+            },
+            "createdAt": "2026-01-02T03:05:00.5Z"
+          },
+          {
+            "id": "r1c",
+            "event": {
+              "runId": "r1",
+              "summary": "ok",
+              "tokenUsage": {
+                "input": 10,
+                "output": 5,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "totalTokens": 15
+              },
+              "responseModel": {
+                "provider": "openai",
+                "model": "gpt",
+                "responseModel": "gpt-2026"
+              },
+              "type": "run.completed",
+              "sessionId": "s"
+            },
+            "createdAt": "not a date"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "u1",
+          "type": "message",
+          "role": "user",
+          "content": "Fix the bug",
+          "createdAt": 1767323045678,
+          "attachments": [
+            {
+              "id": "img",
+              "mimeType": "image/png",
+              "name": "a.png"
+            }
+          ],
+          "contextChips": [
+            {
+              "kind": "file",
+              "label": "a.ts"
+            }
+          ],
+          "skills": [
+            {
+              "id": "sk",
+              "name": "Skill"
+            }
+          ],
+          "editable": true
+        },
+        {
+          "id": "work-fold:r1",
+          "type": "work-fold",
+          "run": {
+            "id": "r1",
+            "type": "run",
+            "runId": "r1",
+            "status": "completed",
+            "delivery": "normal",
+            "startedAt": 1767315846000,
+            "userMessageId": "u1",
+            "completedAt": 1000,
+            "body": "ok",
+            "tokenUsage": {
+              "input": 10,
+              "output": 5,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "totalTokens": 15
+            },
+            "responseModel": {
+              "provider": "openai",
+              "model": "gpt",
+              "responseModel": "gpt-2026"
+            },
+            "answer": "Reading \n\nDone. Really."
+          },
+          "items": [
+            {
+              "id": "work-activity:thought:a1",
+              "type": "work-activity-group",
+              "items": [
+                {
+                  "id": "thought:a1",
+                  "type": "thought",
+                  "text": "Planning more",
+                  "streaming": false
+                }
+              ]
+            },
+            {
+              "id": "a1",
+              "type": "message",
+              "role": "assistant",
+              "content": "Reading ",
+              "createdAt": 1767312000000,
+              "runId": "r1"
+            },
+            {
+              "id": "work-activity:t1",
+              "type": "work-activity-group",
+              "items": [
+                {
+                  "id": "t1",
+                  "type": "tool",
+                  "name": "files.read_file",
+                  "args": {
+                    "path": "src/main.rs"
+                  },
+                  "output": "fn main() {}",
+                  "isComplete": true,
+                  "isError": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "a1:segment:1",
+          "type": "message",
+          "role": "assistant",
+          "content": "Done. Really.",
+          "runId": "r1",
+          "createdAt": 1767323100500,
+          "sources": [
+            {
+              "id": "file:src/main.rs",
+              "kind": "file",
+              "label": "main.rs",
+              "path": "src/main.rs"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "binds diff deltas, ignores title deltas and reuses visuals by visualId",
+      "operation": "build-blocks",
+      "input": {
+        "events": [
+          {
+            "id": "r",
+            "event": {
+              "runId": "r",
+              "delivery": "normal",
+              "type": "run.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "d1",
+            "event": {
+              "toolCallId": "title",
+              "toolName": "read",
+              "args": {
+                "path": "x"
+              },
+              "type": "tool.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "d2",
+            "event": {
+              "toolCallId": "diff",
+              "toolName": "edit",
+              "args": {
+                "path": "a.ts"
+              },
+              "type": "tool.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "d3",
+            "event": {
+              "toolCallId": "diff",
+              "toolName": "edit",
+              "args": {
+                "path": "a.ts",
+                "edits": []
+              },
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "v1",
+            "event": {
+              "toolCallId": "v1",
+              "toolName": "visual_write",
+              "args": {
+                "visualId": " chart ",
+                "title": "one"
+              },
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "v1e",
+            "event": {
+              "toolCallId": "v1",
+              "isError": true,
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "v2",
+            "event": {
+              "toolCallId": "v2",
+              "toolName": "visual_write",
+              "args": {
+                "visualId": "chart",
+                "title": "two"
+              },
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "v2o",
+            "event": {
+              "toolCallId": "v2",
+              "output": "rendered",
+              "type": "tool.output",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "v2e",
+            "event": {
+              "toolCallId": "v2",
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "v3",
+            "event": {
+              "toolCallId": "v3",
+              "toolName": "visual_write",
+              "args": {
+                "title": "no id"
+              },
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "re",
+            "event": {
+              "runId": "r",
+              "type": "run.cancelled",
+              "sessionId": "s"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "r",
+          "type": "run",
+          "runId": "r",
+          "status": "cancelled",
+          "delivery": "normal",
+          "startedAt": 0,
+          "body": "Stopped by user.",
+          "completedAt": 1000
+        },
+        {
+          "id": "diff",
+          "type": "tool",
+          "name": "edit",
+          "args": {
+            "path": "a.ts",
+            "edits": []
+          },
+          "output": ""
+        },
+        {
+          "id": "v1",
+          "type": "tool",
+          "name": "visual_write",
+          "args": {
+            "visualId": "chart",
+            "title": "two"
+          },
+          "output": "rendered",
+          "isComplete": true
+        },
+        {
+          "id": "v3",
+          "type": "tool",
+          "name": "visual_write",
+          "args": {
+            "title": "no id"
+          },
+          "output": ""
+        }
+      ]
+    },
+    {
+      "name": "binds question answers and plans while hiding internal events",
+      "operation": "build-blocks",
+      "input": {
+        "events": [
+          {
+            "id": "r",
+            "event": {
+              "runId": "r",
+              "delivery": "steer",
+              "type": "run.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "q",
+            "event": {
+              "toolCallId": "q",
+              "toolName": "ask_user",
+              "args": {},
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "qr",
+            "event": {
+              "request": {
+                "id": "req",
+                "questions": []
+              },
+              "type": "question.requested",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "qe",
+            "event": {
+              "toolCallId": "q",
+              "isError": false,
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "qs",
+            "event": {
+              "requestId": "req",
+              "answers": [
+                {
+                  "id": "a",
+                  "value": "yes"
+                }
+              ],
+              "skipped": false,
+              "type": "question.resolved",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "p",
+            "event": {
+              "toolCallId": "p",
+              "toolName": "plan_write",
+              "args": {},
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "pu",
+            "event": {
+              "plan": {
+                "id": "plan",
+                "hash": "h1",
+                "title": "Plan"
+              },
+              "type": "plan.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "pe",
+            "event": {
+              "toolCallId": "p",
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "pu2",
+            "event": {
+              "toolCallId": "missing",
+              "plan": {
+                "id": "plan",
+                "hash": "h1",
+                "title": "Plan v2"
+              },
+              "type": "plan.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "pu3",
+            "event": {
+              "plan": {
+                "id": "other",
+                "hash": "h2"
+              },
+              "type": "plan.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "perm",
+            "event": {
+              "requestId": "x",
+              "type": "permission.requested",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "hd",
+            "event": {
+              "action": "a",
+              "type": "harness.decision",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "hf",
+            "event": {
+              "strategy": "s",
+              "type": "harness.failure",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "qu",
+            "event": {
+              "items": [],
+              "type": "queue.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "qn",
+            "event": {
+              "items": [],
+              "type": "queue.snapshot",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "unk",
+            "event": {
+              "type": "something.else",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "rf",
+            "event": {
+              "runId": "r",
+              "message": "boom",
+              "type": "run.failed",
+              "sessionId": "s"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "r",
+          "type": "run",
+          "runId": "r",
+          "status": "failed",
+          "delivery": "steer",
+          "startedAt": 0,
+          "body": "boom",
+          "completedAt": 1000
+        },
+        {
+          "id": "q",
+          "type": "tool",
+          "name": "ask_user",
+          "args": {},
+          "output": "",
+          "questionRequest": {
+            "id": "req",
+            "questions": []
+          },
+          "isComplete": true,
+          "isError": false,
+          "questionAnswers": [
+            {
+              "id": "a",
+              "value": "yes"
+            }
+          ],
+          "questionSkipped": false
+        },
+        {
+          "id": "p",
+          "type": "tool",
+          "name": "plan_write",
+          "args": {},
+          "output": "",
+          "plan": {
+            "id": "plan",
+            "hash": "h1",
+            "title": "Plan v2"
+          },
+          "isComplete": true
+        }
+      ]
+    },
+    {
+      "name": "routes to-dos and subagents through dedicated blocks",
+      "operation": "build-blocks",
+      "input": {
+        "events": [
+          {
+            "id": "r",
+            "event": {
+              "runId": "r",
+              "delivery": "normal",
+              "type": "run.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "tw",
+            "event": {
+              "toolCallId": "tw",
+              "toolName": "todo_write",
+              "args": {},
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "td1",
+            "event": {
+              "todos": [
+                {
+                  "id": "a",
+                  "content": "a",
+                  "status": "in_progress"
+                },
+                {
+                  "id": "b",
+                  "content": "b",
+                  "status": "pending"
+                }
+              ],
+              "type": "todos.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "tw2",
+            "event": {
+              "toolCallId": "tw2",
+              "toolName": "todo_write",
+              "type": "tool.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "twe",
+            "event": {
+              "toolCallId": "tw",
+              "isError": false,
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "td2",
+            "event": {
+              "todos": [
+                {
+                  "id": "a",
+                  "content": "a",
+                  "status": "completed"
+                },
+                {
+                  "id": "b",
+                  "content": "b",
+                  "status": "in_progress"
+                }
+              ],
+              "type": "todos.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "twe2",
+            "event": {
+              "toolCallId": "tw2",
+              "isError": false,
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "sa",
+            "event": {
+              "toolCallId": "sa",
+              "toolName": "task",
+              "args": {
+                "prompt": "x"
+              },
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "sao",
+            "event": {
+              "toolCallId": "sa",
+              "output": "hidden",
+              "type": "tool.output",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "ss",
+            "event": {
+              "childSessionId": "c1",
+              "task": "Explore",
+              "subagentType": "explorer",
+              "model": "m1",
+              "type": "subagent.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "su",
+            "event": {
+              "childSessionId": "c1",
+              "status": "completed",
+              "activity": {
+                "label": "done"
+              },
+              "type": "subagent.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "su2",
+            "event": {
+              "childSessionId": "c2",
+              "status": "running",
+              "type": "subagent.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "sae",
+            "event": {
+              "toolCallId": "sa",
+              "isError": false,
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "td3",
+            "event": {
+              "todos": [
+                {
+                  "id": "a",
+                  "content": "a",
+                  "status": "completed"
+                },
+                {
+                  "id": "b",
+                  "content": "b",
+                  "status": "completed"
+                }
+              ],
+              "type": "todos.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "td4",
+            "event": {
+              "todos": [
+                {
+                  "id": "c",
+                  "content": "c",
+                  "status": "completed"
+                }
+              ],
+              "type": "todos.updated",
+              "sessionId": "s"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "r",
+          "type": "run",
+          "runId": "r",
+          "status": "running",
+          "delivery": "normal",
+          "startedAt": 0
+        },
+        {
+          "id": "todos:td1",
+          "type": "todos",
+          "todos": [
+            {
+              "id": "a",
+              "content": "a",
+              "status": "in_progress"
+            },
+            {
+              "id": "b",
+              "content": "b",
+              "status": "pending"
+            }
+          ],
+          "updating": false
+        },
+        {
+          "id": "subagent:c1",
+          "type": "subagent",
+          "childSessionId": "c1",
+          "task": "Explore",
+          "subagentType": "explorer",
+          "status": "completed",
+          "model": "m1",
+          "activity": {
+            "label": "done"
+          }
+        },
+        {
+          "id": "subagent:c2",
+          "type": "subagent",
+          "childSessionId": "c2",
+          "task": "Subagent",
+          "subagentType": "worker",
+          "status": "running"
+        },
+        {
+          "id": "todos:td3",
+          "type": "todos",
+          "todos": [
+            {
+              "id": "a",
+              "content": "a",
+              "status": "completed"
+            },
+            {
+              "id": "b",
+              "content": "b",
+              "status": "completed"
+            }
+          ],
+          "updating": false
+        }
+      ]
+    },
+    {
+      "name": "visible pipeline drops to-do blocks",
+      "operation": "build-visible-blocks",
+      "input": {
+        "events": [
+          {
+            "id": "r",
+            "event": {
+              "runId": "r",
+              "delivery": "normal",
+              "type": "run.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "tw",
+            "event": {
+              "toolCallId": "tw",
+              "toolName": "todo_write",
+              "args": {},
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "td1",
+            "event": {
+              "todos": [
+                {
+                  "id": "a",
+                  "content": "a",
+                  "status": "in_progress"
+                },
+                {
+                  "id": "b",
+                  "content": "b",
+                  "status": "pending"
+                }
+              ],
+              "type": "todos.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "tw2",
+            "event": {
+              "toolCallId": "tw2",
+              "toolName": "todo_write",
+              "type": "tool.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "twe",
+            "event": {
+              "toolCallId": "tw",
+              "isError": false,
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "td2",
+            "event": {
+              "todos": [
+                {
+                  "id": "a",
+                  "content": "a",
+                  "status": "completed"
+                },
+                {
+                  "id": "b",
+                  "content": "b",
+                  "status": "in_progress"
+                }
+              ],
+              "type": "todos.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "twe2",
+            "event": {
+              "toolCallId": "tw2",
+              "isError": false,
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "sa",
+            "event": {
+              "toolCallId": "sa",
+              "toolName": "task",
+              "args": {
+                "prompt": "x"
+              },
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "sao",
+            "event": {
+              "toolCallId": "sa",
+              "output": "hidden",
+              "type": "tool.output",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "ss",
+            "event": {
+              "childSessionId": "c1",
+              "task": "Explore",
+              "subagentType": "explorer",
+              "model": "m1",
+              "type": "subagent.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "su",
+            "event": {
+              "childSessionId": "c1",
+              "status": "completed",
+              "activity": {
+                "label": "done"
+              },
+              "type": "subagent.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "su2",
+            "event": {
+              "childSessionId": "c2",
+              "status": "running",
+              "type": "subagent.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "sae",
+            "event": {
+              "toolCallId": "sa",
+              "isError": false,
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "td3",
+            "event": {
+              "todos": [
+                {
+                  "id": "a",
+                  "content": "a",
+                  "status": "completed"
+                },
+                {
+                  "id": "b",
+                  "content": "b",
+                  "status": "completed"
+                }
+              ],
+              "type": "todos.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "td4",
+            "event": {
+              "todos": [
+                {
+                  "id": "c",
+                  "content": "c",
+                  "status": "completed"
+                }
+              ],
+              "type": "todos.updated",
+              "sessionId": "s"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "work-fold:r",
+          "type": "work-fold",
+          "run": {
+            "id": "r",
+            "type": "run",
+            "runId": "r",
+            "status": "running",
+            "delivery": "normal",
+            "startedAt": 0
+          },
+          "items": [
+            {
+              "id": "subagent:c1",
+              "type": "subagent",
+              "childSessionId": "c1",
+              "task": "Explore",
+              "subagentType": "explorer",
+              "status": "completed",
+              "model": "m1",
+              "activity": {
+                "label": "done"
+              }
+            },
+            {
+              "id": "subagent:c2",
+              "type": "subagent",
+              "childSessionId": "c2",
+              "task": "Subagent",
+              "subagentType": "worker",
+              "status": "running"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "latest to-dos is the newest rendered snapshot",
+      "operation": "latest-todos",
+      "input": {
+        "events": [
+          {
+            "id": "r",
+            "event": {
+              "runId": "r",
+              "delivery": "normal",
+              "type": "run.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "tw",
+            "event": {
+              "toolCallId": "tw",
+              "toolName": "todo_write",
+              "args": {},
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "td1",
+            "event": {
+              "todos": [
+                {
+                  "id": "a",
+                  "content": "a",
+                  "status": "in_progress"
+                },
+                {
+                  "id": "b",
+                  "content": "b",
+                  "status": "pending"
+                }
+              ],
+              "type": "todos.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "tw2",
+            "event": {
+              "toolCallId": "tw2",
+              "toolName": "todo_write",
+              "type": "tool.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "twe",
+            "event": {
+              "toolCallId": "tw",
+              "isError": false,
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "td2",
+            "event": {
+              "todos": [
+                {
+                  "id": "a",
+                  "content": "a",
+                  "status": "completed"
+                },
+                {
+                  "id": "b",
+                  "content": "b",
+                  "status": "in_progress"
+                }
+              ],
+              "type": "todos.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "twe2",
+            "event": {
+              "toolCallId": "tw2",
+              "isError": false,
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "sa",
+            "event": {
+              "toolCallId": "sa",
+              "toolName": "task",
+              "args": {
+                "prompt": "x"
+              },
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "sao",
+            "event": {
+              "toolCallId": "sa",
+              "output": "hidden",
+              "type": "tool.output",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "ss",
+            "event": {
+              "childSessionId": "c1",
+              "task": "Explore",
+              "subagentType": "explorer",
+              "model": "m1",
+              "type": "subagent.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "su",
+            "event": {
+              "childSessionId": "c1",
+              "status": "completed",
+              "activity": {
+                "label": "done"
+              },
+              "type": "subagent.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "su2",
+            "event": {
+              "childSessionId": "c2",
+              "status": "running",
+              "type": "subagent.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "sae",
+            "event": {
+              "toolCallId": "sa",
+              "isError": false,
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "td3",
+            "event": {
+              "todos": [
+                {
+                  "id": "a",
+                  "content": "a",
+                  "status": "completed"
+                },
+                {
+                  "id": "b",
+                  "content": "b",
+                  "status": "completed"
+                }
+              ],
+              "type": "todos.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "td4",
+            "event": {
+              "todos": [
+                {
+                  "id": "c",
+                  "content": "c",
+                  "status": "completed"
+                }
+              ],
+              "type": "todos.updated",
+              "sessionId": "s"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "id": "todos:td3",
+        "type": "todos",
+        "todos": [
+          {
+            "id": "a",
+            "content": "a",
+            "status": "completed"
+          },
+          {
+            "id": "b",
+            "content": "b",
+            "status": "completed"
+          }
+        ],
+        "updating": false
+      }
+    },
+    {
+      "name": "finished checklists are not pinned",
+      "operation": "pinned-todos",
+      "input": {
+        "events": [
+          {
+            "id": "r",
+            "event": {
+              "runId": "r",
+              "delivery": "normal",
+              "type": "run.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "tw",
+            "event": {
+              "toolCallId": "tw",
+              "toolName": "todo_write",
+              "args": {},
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "td1",
+            "event": {
+              "todos": [
+                {
+                  "id": "a",
+                  "content": "a",
+                  "status": "in_progress"
+                },
+                {
+                  "id": "b",
+                  "content": "b",
+                  "status": "pending"
+                }
+              ],
+              "type": "todos.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "tw2",
+            "event": {
+              "toolCallId": "tw2",
+              "toolName": "todo_write",
+              "type": "tool.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "twe",
+            "event": {
+              "toolCallId": "tw",
+              "isError": false,
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "td2",
+            "event": {
+              "todos": [
+                {
+                  "id": "a",
+                  "content": "a",
+                  "status": "completed"
+                },
+                {
+                  "id": "b",
+                  "content": "b",
+                  "status": "in_progress"
+                }
+              ],
+              "type": "todos.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "twe2",
+            "event": {
+              "toolCallId": "tw2",
+              "isError": false,
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "sa",
+            "event": {
+              "toolCallId": "sa",
+              "toolName": "task",
+              "args": {
+                "prompt": "x"
+              },
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "sao",
+            "event": {
+              "toolCallId": "sa",
+              "output": "hidden",
+              "type": "tool.output",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "ss",
+            "event": {
+              "childSessionId": "c1",
+              "task": "Explore",
+              "subagentType": "explorer",
+              "model": "m1",
+              "type": "subagent.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "su",
+            "event": {
+              "childSessionId": "c1",
+              "status": "completed",
+              "activity": {
+                "label": "done"
+              },
+              "type": "subagent.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "su2",
+            "event": {
+              "childSessionId": "c2",
+              "status": "running",
+              "type": "subagent.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "sae",
+            "event": {
+              "toolCallId": "sa",
+              "isError": false,
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "td3",
+            "event": {
+              "todos": [
+                {
+                  "id": "a",
+                  "content": "a",
+                  "status": "completed"
+                },
+                {
+                  "id": "b",
+                  "content": "b",
+                  "status": "completed"
+                }
+              ],
+              "type": "todos.updated",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "td4",
+            "event": {
+              "todos": [
+                {
+                  "id": "c",
+                  "content": "c",
+                  "status": "completed"
+                }
+              ],
+              "type": "todos.updated",
+              "sessionId": "s"
+            }
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "unfinished checklists stay pinned",
+      "operation": "pinned-todos",
+      "input": {
+        "events": [
+          {
+            "id": "r",
+            "event": {
+              "runId": "r",
+              "delivery": "normal",
+              "type": "run.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "tw",
+            "event": {
+              "toolCallId": "tw",
+              "toolName": "todo_write",
+              "args": {},
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "td1",
+            "event": {
+              "todos": [
+                {
+                  "id": "a",
+                  "content": "a",
+                  "status": "in_progress"
+                },
+                {
+                  "id": "b",
+                  "content": "b",
+                  "status": "pending"
+                }
+              ],
+              "type": "todos.updated",
+              "sessionId": "s"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "id": "todos:td1",
+        "type": "todos",
+        "todos": [
+          {
+            "id": "a",
+            "content": "a",
+            "status": "in_progress"
+          },
+          {
+            "id": "b",
+            "content": "b",
+            "status": "pending"
+          }
+        ],
+        "updating": true
+      }
+    },
+    {
+      "name": "updating completed checklists stay pinned",
+      "operation": "pinned-todos",
+      "input": {
+        "events": [
+          {
+            "id": "r",
+            "event": {
+              "runId": "r",
+              "delivery": "normal",
+              "type": "run.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "tw9",
+            "event": {
+              "toolCallId": "tw9",
+              "toolName": "todo_write",
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "done",
+            "event": {
+              "todos": [
+                {
+                  "id": "a",
+                  "content": "a",
+                  "status": "completed"
+                }
+              ],
+              "type": "todos.updated",
+              "sessionId": "s"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "id": "todos:done",
+        "type": "todos",
+        "todos": [
+          {
+            "id": "a",
+            "content": "a",
+            "status": "completed"
+          }
+        ],
+        "updating": true
+      }
+    },
+    {
+      "name": "empty checklists are not pinned",
+      "operation": "pinned-todos",
+      "input": {
+        "events": [
+          {
+            "id": "empty",
+            "event": {
+              "todos": [],
+              "type": "todos.updated",
+              "sessionId": "s"
+            }
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "no to-dos yields nothing",
+      "operation": "latest-todos",
+      "input": {
+        "events": [
+          {
+            "id": "r",
+            "event": {
+              "runId": "r",
+              "type": "run.started",
+              "sessionId": "s"
+            }
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "name": "renders notices, checkpoints and compaction rows",
+      "operation": "build-blocks",
+      "input": {
+        "events": [
+          {
+            "id": "u",
+            "event": {
+              "messageId": "u",
+              "role": "user",
+              "type": "message.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "ud",
+            "event": {
+              "messageId": "u",
+              "delta": "hello",
+              "type": "message.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "cp",
+            "event": {
+              "checkpoint": {
+                "id": "cp1",
+                "kind": "auto",
+                "userMessageId": "u"
+              },
+              "type": "checkpoint.created",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "cpm",
+            "event": {
+              "checkpoint": {
+                "id": "cp2",
+                "kind": "manual",
+                "userMessageId": "u"
+              },
+              "type": "checkpoint.created",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "r",
+            "event": {
+              "runId": "r",
+              "delivery": "queued",
+              "type": "run.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "err",
+            "event": {
+              "message": "kaput",
+              "type": "runtime.error",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "br",
+            "event": {
+              "branch": "feature/x",
+              "type": "session.branch_changed",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "rs",
+            "event": {
+              "type": "review.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "rc",
+            "event": {
+              "review": {
+                "status": "passed",
+                "summary": "LGTM"
+              },
+              "type": "review.completed",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "rcf",
+            "event": {
+              "review": {
+                "status": "failed",
+                "summary": "Nope"
+              },
+              "type": "review.completed",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "rf",
+            "event": {
+              "message": "crash",
+              "type": "review.failed",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "cr",
+            "event": {
+              "type": "checkpoint.restored",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "cs",
+            "event": {
+              "reason": "threshold",
+              "type": "compaction.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "ce",
+            "event": {
+              "reason": "threshold",
+              "aborted": false,
+              "failed": false,
+              "type": "compaction.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "ce2",
+            "event": {
+              "reason": "overflow",
+              "failed": true,
+              "summary": "too big",
+              "type": "compaction.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "cs3",
+            "event": {
+              "reason": "manual",
+              "type": "compaction.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "ce3",
+            "event": {
+              "reason": "manual",
+              "aborted": true,
+              "type": "compaction.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "rb",
+            "event": {
+              "runId": "r",
+              "reason": "needs approval",
+              "type": "run.blocked",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "u2",
+            "event": {
+              "messageId": "u2",
+              "role": "user",
+              "type": "message.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "u2d",
+            "event": {
+              "messageId": "u2",
+              "delta": "again",
+              "type": "message.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "r2",
+            "event": {
+              "runId": "r2",
+              "delivery": "normal",
+              "type": "run.started",
+              "sessionId": "s"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "u",
+          "type": "message",
+          "role": "user",
+          "content": "hello",
+          "createdAt": 0,
+          "checkpointId": "cp1",
+          "editable": false
+        },
+        {
+          "id": "r",
+          "type": "run",
+          "runId": "r",
+          "status": "blocked",
+          "delivery": "queued",
+          "startedAt": 0,
+          "body": "needs approval",
+          "completedAt": 1000
+        },
+        {
+          "body": "kaput",
+          "id": "err",
+          "isError": true,
+          "title": "runtime error",
+          "type": "notice"
+        },
+        {
+          "body": "Branch alterada para feature/x",
+          "id": "br",
+          "title": "branch",
+          "type": "notice"
+        },
+        {
+          "body": "Reviewing local changes…",
+          "id": "rs",
+          "title": "review started",
+          "type": "notice"
+        },
+        {
+          "body": "LGTM",
+          "id": "rc",
+          "title": "review completed",
+          "type": "notice",
+          "isError": false
+        },
+        {
+          "body": "Nope",
+          "id": "rcf",
+          "title": "review failed",
+          "type": "notice",
+          "isError": true
+        },
+        {
+          "body": "crash",
+          "id": "rf",
+          "isError": true,
+          "title": "review failed",
+          "type": "notice"
+        },
+        {
+          "body": "Files rolled back to the snapshot taken before this point.",
+          "id": "cr",
+          "title": "checkpoint restored",
+          "type": "notice"
+        },
+        {
+          "id": "compaction:cs",
+          "type": "compaction",
+          "reason": "threshold",
+          "status": "done",
+          "detail": "Context compacted"
+        },
+        {
+          "id": "compaction:ce2",
+          "type": "compaction",
+          "reason": "overflow",
+          "status": "error",
+          "detail": "too big"
+        },
+        {
+          "id": "compaction:cs3",
+          "type": "compaction",
+          "reason": "manual",
+          "status": "aborted",
+          "detail": "Context compaction stopped"
+        },
+        {
+          "id": "u2",
+          "type": "message",
+          "role": "user",
+          "content": "again",
+          "createdAt": 2000,
+          "editable": true
+        },
+        {
+          "id": "r2",
+          "type": "run",
+          "runId": "r2",
+          "status": "running",
+          "delivery": "normal",
+          "startedAt": 2000
+        }
+      ]
+    },
+    {
+      "name": "visible pipeline keeps blocked turns and manual compaction",
+      "operation": "build-visible-blocks",
+      "input": {
+        "events": [
+          {
+            "id": "u",
+            "event": {
+              "messageId": "u",
+              "role": "user",
+              "type": "message.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "ud",
+            "event": {
+              "messageId": "u",
+              "delta": "hello",
+              "type": "message.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "cp",
+            "event": {
+              "checkpoint": {
+                "id": "cp1",
+                "kind": "auto",
+                "userMessageId": "u"
+              },
+              "type": "checkpoint.created",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "cpm",
+            "event": {
+              "checkpoint": {
+                "id": "cp2",
+                "kind": "manual",
+                "userMessageId": "u"
+              },
+              "type": "checkpoint.created",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "r",
+            "event": {
+              "runId": "r",
+              "delivery": "queued",
+              "type": "run.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "err",
+            "event": {
+              "message": "kaput",
+              "type": "runtime.error",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "br",
+            "event": {
+              "branch": "feature/x",
+              "type": "session.branch_changed",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "rs",
+            "event": {
+              "type": "review.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "rc",
+            "event": {
+              "review": {
+                "status": "passed",
+                "summary": "LGTM"
+              },
+              "type": "review.completed",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "rcf",
+            "event": {
+              "review": {
+                "status": "failed",
+                "summary": "Nope"
+              },
+              "type": "review.completed",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "rf",
+            "event": {
+              "message": "crash",
+              "type": "review.failed",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "cr",
+            "event": {
+              "type": "checkpoint.restored",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "cs",
+            "event": {
+              "reason": "threshold",
+              "type": "compaction.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "ce",
+            "event": {
+              "reason": "threshold",
+              "aborted": false,
+              "failed": false,
+              "type": "compaction.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "ce2",
+            "event": {
+              "reason": "overflow",
+              "failed": true,
+              "summary": "too big",
+              "type": "compaction.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "cs3",
+            "event": {
+              "reason": "manual",
+              "type": "compaction.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "ce3",
+            "event": {
+              "reason": "manual",
+              "aborted": true,
+              "type": "compaction.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "rb",
+            "event": {
+              "runId": "r",
+              "reason": "needs approval",
+              "type": "run.blocked",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "u2",
+            "event": {
+              "messageId": "u2",
+              "role": "user",
+              "type": "message.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "u2d",
+            "event": {
+              "messageId": "u2",
+              "delta": "again",
+              "type": "message.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "r2",
+            "event": {
+              "runId": "r2",
+              "delivery": "normal",
+              "type": "run.started",
+              "sessionId": "s"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "u",
+          "type": "message",
+          "role": "user",
+          "content": "hello",
+          "createdAt": 0,
+          "checkpointId": "cp1",
+          "editable": false
+        },
+        {
+          "id": "work-fold:r",
+          "type": "work-fold",
+          "run": {
+            "id": "r",
+            "type": "run",
+            "runId": "r",
+            "status": "blocked",
+            "delivery": "queued",
+            "startedAt": 0,
+            "body": "needs approval",
+            "completedAt": 1000
+          },
+          "items": [
+            {
+              "body": "kaput",
+              "id": "err",
+              "isError": true,
+              "title": "runtime error",
+              "type": "notice"
+            },
+            {
+              "body": "Branch alterada para feature/x",
+              "id": "br",
+              "title": "branch",
+              "type": "notice"
+            },
+            {
+              "body": "Reviewing local changes…",
+              "id": "rs",
+              "title": "review started",
+              "type": "notice"
+            },
+            {
+              "body": "LGTM",
+              "id": "rc",
+              "title": "review completed",
+              "type": "notice",
+              "isError": false
+            },
+            {
+              "body": "Nope",
+              "id": "rcf",
+              "title": "review failed",
+              "type": "notice",
+              "isError": true
+            },
+            {
+              "body": "crash",
+              "id": "rf",
+              "isError": true,
+              "title": "review failed",
+              "type": "notice"
+            },
+            {
+              "body": "Files rolled back to the snapshot taken before this point.",
+              "id": "cr",
+              "title": "checkpoint restored",
+              "type": "notice"
+            },
+            {
+              "id": "work-activity:compaction:cs",
+              "type": "work-activity-group",
+              "items": [
+                {
+                  "id": "compaction:cs",
+                  "type": "compaction",
+                  "reason": "threshold",
+                  "status": "done",
+                  "detail": "Context compacted"
+                },
+                {
+                  "id": "compaction:ce2",
+                  "type": "compaction",
+                  "reason": "overflow",
+                  "status": "error",
+                  "detail": "too big"
+                }
+              ]
+            },
+            {
+              "id": "u2",
+              "type": "message",
+              "role": "user",
+              "content": "again",
+              "createdAt": 2000,
+              "editable": true
+            }
+          ]
+        },
+        {
+          "id": "compaction:cs3",
+          "type": "compaction",
+          "reason": "manual",
+          "status": "aborted",
+          "detail": "Context compaction stopped"
+        },
+        {
+          "id": "work-fold:r2",
+          "type": "work-fold",
+          "run": {
+            "id": "r2",
+            "type": "run",
+            "runId": "r2",
+            "status": "running",
+            "delivery": "normal",
+            "startedAt": 2000
+          },
+          "items": []
+        }
+      ]
+    },
+    {
+      "name": "streams the active assistant message and its thought while running",
+      "operation": "build-blocks",
+      "input": {
+        "events": [
+          {
+            "id": "r",
+            "event": {
+              "runId": "r",
+              "delivery": "normal",
+              "type": "run.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "a",
+            "event": {
+              "messageId": "a",
+              "role": "assistant",
+              "type": "message.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "od",
+            "event": {
+              "messageId": "orphan",
+              "delta": "thinking",
+              "type": "thinking.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "ad",
+            "event": {
+              "messageId": "a",
+              "delta": "partial",
+              "type": "message.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "od2",
+            "event": {
+              "messageId": "unknown",
+              "delta": " more",
+              "type": "message.delta",
+              "sessionId": "s"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "r",
+          "type": "run",
+          "runId": "r",
+          "status": "running",
+          "delivery": "normal",
+          "startedAt": 0
+        },
+        {
+          "id": "thought:a",
+          "type": "thought",
+          "text": "thinking",
+          "streaming": true
+        },
+        {
+          "id": "a",
+          "type": "message",
+          "role": "assistant",
+          "content": "partial more",
+          "createdAt": 1000,
+          "runId": "r",
+          "streaming": true
+        }
+      ]
+    },
+    {
+      "name": "running turns stay folded without an answer",
+      "operation": "build-visible-blocks",
+      "input": {
+        "events": [
+          {
+            "id": "r",
+            "event": {
+              "runId": "r",
+              "delivery": "normal",
+              "type": "run.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "a",
+            "event": {
+              "messageId": "a",
+              "role": "assistant",
+              "type": "message.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "od",
+            "event": {
+              "messageId": "orphan",
+              "delta": "thinking",
+              "type": "thinking.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "ad",
+            "event": {
+              "messageId": "a",
+              "delta": "partial",
+              "type": "message.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "od2",
+            "event": {
+              "messageId": "unknown",
+              "delta": " more",
+              "type": "message.delta",
+              "sessionId": "s"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "work-fold:r",
+          "type": "work-fold",
+          "run": {
+            "id": "r",
+            "type": "run",
+            "runId": "r",
+            "status": "running",
+            "delivery": "normal",
+            "startedAt": 0
+          },
+          "items": [
+            {
+              "id": "work-activity:thought:a",
+              "type": "work-activity-group",
+              "items": [
+                {
+                  "id": "thought:a",
+                  "type": "thought",
+                  "text": "thinking",
+                  "streaming": true
+                }
+              ]
+            },
+            {
+              "id": "a",
+              "type": "message",
+              "role": "assistant",
+              "content": "partial more",
+              "createdAt": 1000,
+              "runId": "r",
+              "streaming": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "settles runs without a start and adopts orphan deltas",
+      "operation": "build-blocks",
+      "input": {
+        "events": [
+          {
+            "id": "x",
+            "event": {
+              "messageId": "m",
+              "delta": "orphan text",
+              "type": "message.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "t",
+            "event": {
+              "messageId": "m",
+              "delta": "why",
+              "type": "thinking.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "rc",
+            "event": {
+              "runId": "ghost",
+              "type": "run.completed",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "rf",
+            "event": {
+              "runId": "ghost2",
+              "message": "no start",
+              "tokenUsage": {
+                "input": 1
+              },
+              "type": "run.failed",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "rx",
+            "event": {
+              "runId": "ghost3",
+              "responseModel": {
+                "provider": "p",
+                "model": "m"
+              },
+              "type": "run.cancelled",
+              "sessionId": "s"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "thought:m",
+          "type": "thought",
+          "text": "why",
+          "streaming": false
+        },
+        {
+          "id": "m",
+          "type": "message",
+          "role": "assistant",
+          "content": "orphan text"
+        },
+        {
+          "id": "ghost",
+          "type": "run",
+          "runId": "ghost",
+          "status": "completed",
+          "startedAt": 0,
+          "completedAt": 0
+        },
+        {
+          "id": "ghost2",
+          "type": "run",
+          "runId": "ghost2",
+          "status": "failed",
+          "body": "no start",
+          "startedAt": 1000,
+          "completedAt": 1000
+        },
+        {
+          "id": "ghost3",
+          "type": "run",
+          "runId": "ghost3",
+          "status": "cancelled",
+          "body": "Stopped by user.",
+          "startedAt": 2000,
+          "completedAt": 2000,
+          "responseModel": {
+            "provider": "p",
+            "model": "m"
+          }
+        }
+      ]
+    },
+    {
+      "name": "complete snapshot sources replace page-local sources",
+      "operation": "build-blocks",
+      "input": {
+        "events": [
+          {
+            "id": "r",
+            "event": {
+              "runId": "r",
+              "delivery": "normal",
+              "type": "run.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "t",
+            "event": {
+              "runId": "r",
+              "toolCallId": "t",
+              "toolName": "files.read_file",
+              "args": {
+                "path": "src/lib.rs"
+              },
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "te",
+            "event": {
+              "runId": "r",
+              "toolCallId": "t",
+              "isError": false,
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "a",
+            "event": {
+              "messageId": "a",
+              "role": "assistant",
+              "type": "message.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "ad",
+            "event": {
+              "messageId": "a",
+              "delta": "Answer",
+              "type": "message.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "re",
+            "event": {
+              "runId": "r",
+              "type": "run.completed",
+              "sessionId": "s"
+            }
+          }
+        ],
+        "completeRunSources": {
+          "requestedRunIds": ["r"],
+          "loadingRunIds": [],
+          "failedRunIds": [],
+          "sourcesByRun": {
+            "r": [
+              {
+                "id": "url:https://x.dev",
+                "kind": "url",
+                "label": "x.dev",
+                "url": "https://x.dev"
+              }
+            ]
+          }
+        }
+      },
+      "expected": [
+        {
+          "id": "r",
+          "type": "run",
+          "runId": "r",
+          "status": "completed",
+          "delivery": "normal",
+          "startedAt": 0,
+          "completedAt": 1000
+        },
+        {
+          "id": "t",
+          "type": "tool",
+          "name": "files.read_file",
+          "args": {
+            "path": "src/lib.rs"
+          },
+          "output": "",
+          "isComplete": true,
+          "isError": false
+        },
+        {
+          "id": "a",
+          "type": "message",
+          "role": "assistant",
+          "content": "Answer",
+          "createdAt": 1000,
+          "runId": "r",
+          "sources": [
+            {
+              "id": "url:https://x.dev",
+              "kind": "url",
+              "label": "x.dev",
+              "url": "https://x.dev"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "page-local sources attach to the run's final assistant segment",
+      "operation": "build-blocks",
+      "input": {
+        "events": [
+          {
+            "id": "r",
+            "event": {
+              "runId": "r",
+              "delivery": "normal",
+              "type": "run.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "t",
+            "event": {
+              "runId": "r",
+              "toolCallId": "t",
+              "toolName": "files.read_file",
+              "args": {
+                "path": "src/lib.rs"
+              },
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "te",
+            "event": {
+              "runId": "r",
+              "toolCallId": "t",
+              "isError": false,
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "a",
+            "event": {
+              "messageId": "a",
+              "role": "assistant",
+              "type": "message.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "t2",
+            "event": {
+              "type": "tool.started",
+              "sessionId": "s",
+              "runId": "r",
+              "toolCallId": "t2",
+              "toolName": "files.read_file",
+              "args": {
+                "path": "src/main.rs"
+              }
+            }
+          },
+          {
+            "id": "t2e",
+            "event": {
+              "type": "tool.ended",
+              "sessionId": "s",
+              "runId": "r",
+              "toolCallId": "t2",
+              "isError": false
+            }
+          },
+          {
+            "id": "ad2",
+            "event": {
+              "type": "message.delta",
+              "sessionId": "s",
+              "messageId": "a",
+              "delta": "Final"
+            }
+          },
+          {
+            "id": "ad",
+            "event": {
+              "messageId": "a",
+              "delta": "Answer",
+              "type": "message.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "re",
+            "event": {
+              "runId": "r",
+              "type": "run.completed",
+              "sessionId": "s"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "r",
+          "type": "run",
+          "runId": "r",
+          "status": "completed",
+          "delivery": "normal",
+          "startedAt": 0,
+          "completedAt": 1000
+        },
+        {
+          "id": "t",
+          "type": "tool",
+          "name": "files.read_file",
+          "args": {
+            "path": "src/lib.rs"
+          },
+          "output": "",
+          "isComplete": true,
+          "isError": false
+        },
+        {
+          "id": "a",
+          "type": "message",
+          "role": "assistant",
+          "content": "",
+          "createdAt": 1000,
+          "runId": "r"
+        },
+        {
+          "id": "t2",
+          "type": "tool",
+          "name": "files.read_file",
+          "args": {
+            "path": "src/main.rs"
+          },
+          "output": "",
+          "isComplete": true,
+          "isError": false
+        },
+        {
+          "id": "a:segment:1",
+          "type": "message",
+          "role": "assistant",
+          "content": "FinalAnswer",
+          "runId": "r",
+          "sources": [
+            {
+              "id": "file:src/lib.rs",
+              "kind": "file",
+              "label": "lib.rs",
+              "path": "src/lib.rs"
+            },
+            {
+              "id": "file:src/main.rs",
+              "kind": "file",
+              "label": "main.rs",
+              "path": "src/main.rs"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "pending complete lookup marks sources loading",
+      "operation": "build-blocks",
+      "input": {
+        "events": [
+          {
+            "id": "r",
+            "event": {
+              "runId": "r",
+              "delivery": "normal",
+              "type": "run.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "t",
+            "event": {
+              "runId": "r",
+              "toolCallId": "t",
+              "toolName": "files.read_file",
+              "args": {
+                "path": "src/lib.rs"
+              },
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "te",
+            "event": {
+              "runId": "r",
+              "toolCallId": "t",
+              "isError": false,
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "a",
+            "event": {
+              "messageId": "a",
+              "role": "assistant",
+              "type": "message.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "ad",
+            "event": {
+              "messageId": "a",
+              "delta": "Answer",
+              "type": "message.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "re",
+            "event": {
+              "runId": "r",
+              "type": "run.completed",
+              "sessionId": "s"
+            }
+          }
+        ],
+        "completeRunSources": {
+          "requestedRunIds": ["r"],
+          "loadingRunIds": ["r"],
+          "failedRunIds": [],
+          "sourcesByRun": {}
+        }
+      },
+      "expected": [
+        {
+          "id": "r",
+          "type": "run",
+          "runId": "r",
+          "status": "completed",
+          "delivery": "normal",
+          "startedAt": 0,
+          "completedAt": 1000
+        },
+        {
+          "id": "t",
+          "type": "tool",
+          "name": "files.read_file",
+          "args": {
+            "path": "src/lib.rs"
+          },
+          "output": "",
+          "isComplete": true,
+          "isError": false
+        },
+        {
+          "id": "a",
+          "type": "message",
+          "role": "assistant",
+          "content": "Answer",
+          "createdAt": 1000,
+          "runId": "r",
+          "sourceStatus": "loading"
+        }
+      ]
+    },
+    {
+      "name": "failed complete lookup marks sources unavailable",
+      "operation": "build-blocks",
+      "input": {
+        "events": [
+          {
+            "id": "r",
+            "event": {
+              "runId": "r",
+              "delivery": "normal",
+              "type": "run.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "t",
+            "event": {
+              "runId": "r",
+              "toolCallId": "t",
+              "toolName": "files.read_file",
+              "args": {
+                "path": "src/lib.rs"
+              },
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "te",
+            "event": {
+              "runId": "r",
+              "toolCallId": "t",
+              "isError": false,
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "a",
+            "event": {
+              "messageId": "a",
+              "role": "assistant",
+              "type": "message.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "ad",
+            "event": {
+              "messageId": "a",
+              "delta": "Answer",
+              "type": "message.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "re",
+            "event": {
+              "runId": "r",
+              "type": "run.completed",
+              "sessionId": "s"
+            }
+          }
+        ],
+        "completeRunSources": {
+          "requestedRunIds": ["r"],
+          "loadingRunIds": [],
+          "failedRunIds": ["r"],
+          "sourcesByRun": {}
+        }
+      },
+      "expected": [
+        {
+          "id": "r",
+          "type": "run",
+          "runId": "r",
+          "status": "completed",
+          "delivery": "normal",
+          "startedAt": 0,
+          "completedAt": 1000
+        },
+        {
+          "id": "t",
+          "type": "tool",
+          "name": "files.read_file",
+          "args": {
+            "path": "src/lib.rs"
+          },
+          "output": "",
+          "isComplete": true,
+          "isError": false
+        },
+        {
+          "id": "a",
+          "type": "message",
+          "role": "assistant",
+          "content": "Answer",
+          "createdAt": 1000,
+          "runId": "r",
+          "sourceStatus": "unavailable"
+        }
+      ]
+    },
+    {
+      "name": "attribution errors mark sources unavailable",
+      "operation": "build-blocks",
+      "input": {
+        "events": [
+          {
+            "id": "r",
+            "event": {
+              "runId": "r",
+              "delivery": "normal",
+              "type": "run.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "t",
+            "event": {
+              "runId": "r",
+              "toolCallId": "t",
+              "toolName": "files.read_file",
+              "args": {
+                "path": "src/lib.rs"
+              },
+              "type": "tool.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "te",
+            "event": {
+              "runId": "other",
+              "toolCallId": "t",
+              "isError": false,
+              "type": "tool.ended",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "a",
+            "event": {
+              "messageId": "a",
+              "role": "assistant",
+              "type": "message.started",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "ad",
+            "event": {
+              "messageId": "a",
+              "delta": "Answer",
+              "type": "message.delta",
+              "sessionId": "s"
+            }
+          },
+          {
+            "id": "re",
+            "event": {
+              "runId": "r",
+              "type": "run.completed",
+              "sessionId": "s"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "r",
+          "type": "run",
+          "runId": "r",
+          "status": "completed",
+          "delivery": "normal",
+          "startedAt": 0,
+          "completedAt": 1000
+        },
+        {
+          "id": "t",
+          "type": "tool",
+          "name": "files.read_file",
+          "args": {
+            "path": "src/lib.rs"
+          },
+          "output": "",
+          "isComplete": true,
+          "isError": false
+        },
+        {
+          "id": "a",
+          "type": "message",
+          "role": "assistant",
+          "content": "Answer",
+          "createdAt": 1000,
+          "runId": "r",
+          "sourceStatus": "unavailable"
+        }
+      ]
+    },
+    {
+      "name": "attaches settled answers per run",
+      "operation": "attach-turn-actions",
+      "input": {
+        "blocks": [
+          {
+            "id": "u",
+            "type": "message",
+            "role": "user",
+            "content": "q"
+          },
+          {
+            "id": "r1",
+            "type": "run",
+            "runId": "r1",
+            "status": "completed",
+            "startedAt": 0,
+            "answer": "first\n\nsecond"
+          },
+          {
+            "id": "a1",
+            "type": "message",
+            "role": "assistant",
+            "content": "first"
+          },
+          {
+            "id": "a2",
+            "type": "message",
+            "role": "assistant",
+            "content": "   "
+          },
+          {
+            "id": "a3",
+            "type": "message",
+            "role": "assistant",
+            "content": "second"
+          },
+          {
+            "id": "r2",
+            "type": "run",
+            "runId": "r2",
+            "status": "running",
+            "startedAt": 1
+          },
+          {
+            "id": "a4",
+            "type": "message",
+            "role": "assistant",
+            "content": "live"
+          },
+          {
+            "id": "r3",
+            "type": "run",
+            "runId": "r3",
+            "status": "failed",
+            "startedAt": 2,
+            "answer": "partial"
+          },
+          {
+            "id": "a5",
+            "type": "message",
+            "role": "assistant",
+            "content": "partial"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "u",
+          "type": "message",
+          "role": "user",
+          "content": "q"
+        },
+        {
+          "id": "r1",
+          "type": "run",
+          "runId": "r1",
+          "status": "completed",
+          "startedAt": 0,
+          "answer": "first\n\nsecond"
+        },
+        {
+          "id": "a1",
+          "type": "message",
+          "role": "assistant",
+          "content": "first"
+        },
+        {
+          "id": "a2",
+          "type": "message",
+          "role": "assistant",
+          "content": "   "
+        },
+        {
+          "id": "a3",
+          "type": "message",
+          "role": "assistant",
+          "content": "second"
+        },
+        {
+          "id": "r2",
+          "type": "run",
+          "runId": "r2",
+          "status": "running",
+          "startedAt": 1
+        },
+        {
+          "id": "a4",
+          "type": "message",
+          "role": "assistant",
+          "content": "live"
+        },
+        {
+          "id": "r3",
+          "type": "run",
+          "runId": "r3",
+          "status": "failed",
+          "startedAt": 2,
+          "answer": "partial"
+        },
+        {
+          "id": "a5",
+          "type": "message",
+          "role": "assistant",
+          "content": "partial"
+        }
+      ]
+    }
+  ]
+}
