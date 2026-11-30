@@ -257,20 +257,30 @@ export function Composer({
   // pointer down elsewhere in the app must explicitly dismiss the trigger text.
   useEffect(() => {
     if (!isOpen && !slash.isOpen) return;
-    const dismiss = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      if (editorWrapRef.current?.contains(target) || target.closest("[data-composer-popup]")) {
-        return;
-      }
+    const dismissTrigger = () => {
       if (slash.isOpen) {
         editorRef.current?.deleteBeforeCaret((slash.query?.length ?? 0) + 1);
       } else if (mention) {
         editorRef.current?.deleteBeforeCaret(mention.query.length + 1);
       }
     };
+    const dismiss = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (editorWrapRef.current?.contains(target) || target.closest("[data-composer-popup]")) {
+        return;
+      }
+      dismissTrigger();
+    };
+    const dismissToIframe = () => {
+      if (document.activeElement instanceof HTMLIFrameElement) dismissTrigger();
+    };
     document.addEventListener("pointerdown", dismiss, true);
-    return () => document.removeEventListener("pointerdown", dismiss, true);
+    window.addEventListener("blur", dismissToIframe);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss, true);
+      window.removeEventListener("blur", dismissToIframe);
+    };
   }, [isOpen, mention, slash.isOpen, slash.query?.length]);
 
   async function send(
