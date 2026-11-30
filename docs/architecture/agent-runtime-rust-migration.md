@@ -66,6 +66,8 @@ TypeScript implementation through shared fixtures):
 - `turn_boundary`: preflight reservation, streaming-run admission, post-abort
   ownership, harness continuation stopping, and intent-gate ownership
   (`turn-boundary.ts`).
+- `plan_build_admission`: retry-aware PlanBuild start/busy admission
+  (`plan-build-admission.ts`).
 - `js`: JavaScript value semantics these need (`String()`, `Number#toString`,
   `JSON.stringify(v, null, 2)` incl. array-index key order, ECMAScript
   whitespace, truthiness).

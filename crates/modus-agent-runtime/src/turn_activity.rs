@@ -17,8 +17,8 @@ pub struct CompactionGateReads<'a> {
     pub idle: BoolRead<'a>,
 }
 
-/// First cheap/manual compaction gate.
-pub fn compaction_pre_admission_blocked(reads: &mut CompactionGateReads<'_>) -> bool {
+/// Shared lazy busy/reserved gate; read order is part of the contract.
+pub fn session_busy_or_reserved(reads: &mut CompactionGateReads<'_>) -> bool {
     (reads.plan_build_reserved)()
         || (reads.preflight_reserved)()
         || (reads.output_tracker_reserved)()
@@ -27,6 +27,11 @@ pub fn compaction_pre_admission_blocked(reads: &mut CompactionGateReads<'_>) -> 
         || (reads.persisted_status)().as_deref() == Some("running")
         || (reads.streaming)()
         || (reads.compacting)()
+}
+
+/// First cheap/manual compaction gate.
+pub fn compaction_pre_admission_blocked(reads: &mut CompactionGateReads<'_>) -> bool {
+    session_busy_or_reserved(reads)
 }
 
 /// Post-resume gate, whose persisted/live read order differs from pre-admission.

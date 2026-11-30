@@ -33,6 +33,8 @@
 //!   gates (`turn-activity.ts`).
 //! - [`turn_boundary`]: streaming-run admission, preflight reservation, abort
 //!   ownership, continuation and intent-gate ownership (`turn-boundary.ts`).
+//! - [`plan_build_admission`]: retry-aware PlanBuild busy admission
+//!   (`plan-build-admission.ts`).
 //!
 //! Values use the JSON wire form of the TypeScript objects: a property the
 //! TypeScript code leaves `undefined` is absent, and non-finite numbers are
@@ -42,6 +44,7 @@ pub mod active_tool_resolution;
 pub mod event_normalizer;
 pub mod js;
 pub mod orphan_reconciliation;
+pub mod plan_build_admission;
 pub mod prompt_queue;
 pub mod run_cancellation;
 pub mod shell_command;

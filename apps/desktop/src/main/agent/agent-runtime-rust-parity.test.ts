@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import activeToolFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/active-tool-resolution.json";
 import orphanFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/orphan-reconciliation.json";
 import normalizerFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/pi-event-normalizer.json";
+import planBuildAdmissionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/plan-build-admission.json";
 import promptQueueFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/prompt-queue.json";
 import runCancellationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-cancellation.json";
 import shellCommandFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/shell-command.json";
@@ -18,6 +19,7 @@ import {
   shouldSettleSessionIdleAfterOrphanClosure,
 } from "./orphan-reconciliation";
 import { normalizePiEvent } from "./pi-event-normalizer";
+import { planBuildStartBusyBlocked } from "./plan-build-admission";
 import { PromptQueueLedger } from "./prompt-queue-ledger";
 import {
   isRunCancellationRequested,
@@ -158,6 +160,34 @@ describe("agent runtime Rust parity fixtures", () => {
     }
     for (const row of toolRegistryFixture.matchesSelector as Row[]) {
       expect(registry.matchesSelector(row.tool, row.selector), row.name).toBe(row.expected);
+    }
+  });
+
+  it("applies PlanBuild admission decisions exactly like the fixtures", () => {
+    for (const row of planBuildAdmissionFixture.planBuildStartBusy as Row[]) {
+      const order: string[] = [];
+      const boolRead = (name: string) => () => {
+        order.push(name);
+        return row.values[name] ?? false;
+      };
+      expect(
+        planBuildStartBusyBlocked({
+          currentRunExists: row.currentRunExists,
+          isRetryRun: row.isRetryRun,
+          preflightReserved: boolRead("preflightReserved"),
+          pendingIntentGate: boolRead("pendingIntentGate"),
+          streaming: boolRead("streaming"),
+          compacting: boolRead("compacting"),
+          outputTrackerReserved: boolRead("outputTrackerReserved"),
+          planBuilding: boolRead("planBuilding"),
+          persistedStatus: () => {
+            order.push("persistedStatus");
+            return row.values.persistedStatus;
+          },
+        }),
+        row.name,
+      ).toBe(row.expected);
+      expect(order, row.name).toEqual(row.order);
     }
   });
 

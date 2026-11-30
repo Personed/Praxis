@@ -13,6 +13,9 @@ use modus_agent_runtime::orphan_reconciliation::{
     OrphanIdleSettlementFacts, OrphanReconciliationFacts, may_reconcile_orphaned_runs,
     should_settle_session_idle_after_orphan_closure,
 };
+use modus_agent_runtime::plan_build_admission::{
+    PlanBuildStartBusyReads, plan_build_start_busy_blocked,
+};
 use modus_agent_runtime::prompt_queue::{PromptQueueLedger, QueuedPromptItem};
 use modus_agent_runtime::run_cancellation::{
     RunFailureResolution, is_run_cancellation_requested, resolve_run_failure,
@@ -918,6 +921,31 @@ fn turn_boundary_decisions_match_typescript() {
         };
         assert_eq!(
             intent_gate_still_owns_run(&mut reads),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
+        assert_eq!(*order.borrow(), expected_order(row), "{row}");
+    }
+}
+
+#[test]
+fn plan_build_admission_matches_typescript() {
+    let fixture = fixture("plan-build-admission.json");
+    for row in fixture["planBuildStartBusy"].as_array().unwrap() {
+        let order = Rc::new(RefCell::new(Vec::new()));
+        let mut reads = PlanBuildStartBusyReads {
+            current_run_exists: row["currentRunExists"].as_bool().unwrap(),
+            is_retry_run: row["isRetryRun"].as_bool().unwrap(),
+            preflight_reserved: boundary_bool_read(row, "preflightReserved", &order),
+            pending_intent_gate: boundary_bool_read(row, "pendingIntentGate", &order),
+            streaming: boundary_bool_read(row, "streaming", &order),
+            compacting: boundary_bool_read(row, "compacting", &order),
+            output_tracker_reserved: boundary_bool_read(row, "outputTrackerReserved", &order),
+            plan_building: boundary_bool_read(row, "planBuilding", &order),
+            persisted_status: boundary_status_read(row, &order),
+        };
+        assert_eq!(
+            plan_build_start_busy_blocked(&mut reads),
             row["expected"].as_bool().unwrap(),
             "{row}"
         );

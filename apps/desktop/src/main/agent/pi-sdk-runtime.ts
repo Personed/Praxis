@@ -262,6 +262,7 @@ import { createModusCompactionExtension } from "./pi-compaction-extension";
 import { createPiEventNormalizer } from "./pi-event-normalizer";
 import { createModusPermissionExtension } from "./pi-permission-extension";
 import { createModusToolSpillHandler } from "./pi-tool-spill-extension";
+import { planBuildStartBusyBlocked } from "./plan-build-admission";
 import { planModePreamble, profileForMode } from "./plan-prompt";
 import { PromptQueue } from "./prompt-queue";
 import { PI_ROOT_LEAF } from "./rollback-service";
@@ -332,6 +333,7 @@ import {
   compactionPostResumeBlocked,
   compactionPreAdmissionBlocked,
   hasActiveTurnWork,
+  sessionBusyOrReserved,
   shouldRecordProjectMemoryCompaction,
 } from "./turn-activity";
 import {
@@ -1503,14 +1505,16 @@ export class PiSdkRuntime implements AgentRuntime {
   assertPlanBuildSessionAvailable(sessionId: string): void {
     const runtimeSession = this.sessions.get(sessionId);
     if (
-      isPlanBuildSessionReserved(sessionId) ||
-      this.preflightReservations.has(sessionId) ||
-      this.runOutputTrackers.has(sessionId) ||
-      this.pendingIntentGates.has(sessionId) ||
-      getActiveAgentRun(sessionId) ||
-      getAgentSession(sessionId)?.status === "running" ||
-      runtimeSession?.session.isStreaming ||
-      runtimeSession?.session.isCompacting
+      sessionBusyOrReserved({
+        planBuildReserved: () => isPlanBuildSessionReserved(sessionId),
+        preflightReserved: () => this.preflightReservations.has(sessionId),
+        outputTrackerReserved: () => this.runOutputTrackers.has(sessionId),
+        pendingIntentGate: () => this.pendingIntentGates.has(sessionId),
+        activeRun: () => Boolean(getActiveAgentRun(sessionId)),
+        persistedStatus: () => getAgentSession(sessionId)?.status,
+        streaming: () => runtimeSession?.session.isStreaming === true,
+        compacting: () => runtimeSession?.session.isCompacting === true,
+      })
     ) {
       throw new Error("Plan build approval is unavailable while this session is busy or reserved.");
     }
@@ -1550,14 +1554,17 @@ export class PiSdkRuntime implements AgentRuntime {
       const isRetryRun =
         input.existingRunId !== undefined && currentRun?.id === input.existingRunId;
       if (
-        (currentRun && !isRetryRun) ||
-        this.preflightReservations.has(input.sessionId) ||
-        this.pendingIntentGates.has(input.sessionId) ||
-        (runtimeSession?.session.isStreaming && !isRetryRun) ||
-        (runtimeSession?.session.isCompacting && !isRetryRun) ||
-        (this.runOutputTrackers.has(input.sessionId) && !isRetryRun) ||
-        (plan.buildStatus === "building" && !isRetryRun) ||
-        (getAgentSession(input.sessionId)?.status === "running" && !isRetryRun)
+        planBuildStartBusyBlocked({
+          currentRunExists: Boolean(currentRun),
+          isRetryRun,
+          preflightReserved: () => this.preflightReservations.has(input.sessionId),
+          pendingIntentGate: () => this.pendingIntentGates.has(input.sessionId),
+          streaming: () => runtimeSession?.session.isStreaming === true,
+          compacting: () => runtimeSession?.session.isCompacting === true,
+          outputTrackerReserved: () => this.runOutputTrackers.has(input.sessionId),
+          planBuilding: () => plan.buildStatus === "building",
+          persistedStatus: () => getAgentSession(input.sessionId)?.status,
+        })
       )
         throw new Error("The PlanBuild build cannot start while this session is busy.");
       return plan;
