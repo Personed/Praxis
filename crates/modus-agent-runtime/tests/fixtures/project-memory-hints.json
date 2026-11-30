@@ -1,0 +1,423 @@
+{
+  "projectMemoryHintsForPlatform": [
+    {
+      "name": "posix relative absolute dedupe outside and symbols",
+      "platform": "posix",
+      "cwd": "/repo",
+      "processCwd": "/host",
+      "items": [
+        {
+          "type": "file",
+          "path": "src/a.ts"
+        },
+        {
+          "type": "file",
+          "path": "src/../src/a.ts"
+        },
+        {
+          "type": "folder",
+          "path": "/repo/lib"
+        },
+        {
+          "type": "excerpt",
+          "path": "docs/spec.pdf",
+          "text": "selected"
+        },
+        {
+          "type": "file",
+          "path": "/outside/x.ts"
+        },
+        {
+          "type": "file",
+          "path": "/repo"
+        },
+        {
+          "type": "design-element",
+          "element": {
+            "source": {
+              "file": "src/component.tsx"
+            },
+            "componentName": "Button"
+          }
+        },
+        {
+          "type": "doc",
+          "docId": "d",
+          "title": "ignored"
+        }
+      ],
+      "expected": {
+        "paths": ["src/a.ts", "lib", "docs/spec.pdf", "src/component.tsx"],
+        "symbols": ["Button"]
+      }
+    },
+    {
+      "name": "posix parent traversal is omitted",
+      "platform": "posix",
+      "cwd": "/repo/app",
+      "processCwd": "/host",
+      "items": [
+        {
+          "type": "file",
+          "path": "../outside.ts"
+        },
+        {
+          "type": "file",
+          "path": ".."
+        },
+        {
+          "type": "file",
+          "path": "./inside.ts"
+        }
+      ],
+      "expected": {
+        "paths": ["inside.ts"],
+        "symbols": []
+      }
+    },
+    {
+      "name": "posix preserves insertion order and symbol order",
+      "platform": "posix",
+      "cwd": "/repo",
+      "processCwd": "/host",
+      "items": [
+        {
+          "type": "design-element",
+          "element": {
+            "source": {
+              "file": "z.ts"
+            },
+            "componentName": "Zed"
+          }
+        },
+        {
+          "type": "file",
+          "path": "a.ts"
+        },
+        {
+          "type": "design-element",
+          "element": {
+            "componentName": "Alpha"
+          }
+        },
+        {
+          "type": "design-element",
+          "element": {
+            "componentName": "Zed"
+          }
+        }
+      ],
+      "expected": {
+        "paths": ["z.ts", "a.ts"],
+        "symbols": ["Zed", "Alpha"]
+      }
+    },
+    {
+      "name": "win32 relative paths normalize separators",
+      "platform": "win32",
+      "cwd": "C:\\repo",
+      "processCwd": "C:\\repo",
+      "items": [
+        {
+          "type": "file",
+          "path": "src\\a.ts"
+        },
+        {
+          "type": "folder",
+          "path": "lib/nested"
+        },
+        {
+          "type": "file",
+          "path": ".\\src\\a.ts"
+        }
+      ],
+      "expected": {
+        "paths": ["src/a.ts", "lib/nested"],
+        "symbols": []
+      }
+    },
+    {
+      "name": "win32 absolute paths and casing",
+      "platform": "win32",
+      "cwd": "c:\\REPO",
+      "processCwd": "c:\\REPO",
+      "items": [
+        {
+          "type": "file",
+          "path": "C:\\Repo\\Src\\A.ts"
+        },
+        {
+          "type": "file",
+          "path": "C:\\other\\x.ts"
+        }
+      ],
+      "expected": {
+        "paths": ["Src/A.ts"],
+        "symbols": []
+      }
+    },
+    {
+      "name": "win32 different drive relative result remains a path hint",
+      "platform": "win32",
+      "cwd": "C:\\repo",
+      "processCwd": "C:\\repo",
+      "items": [
+        {
+          "type": "file",
+          "path": "D:\\outside\\x.ts"
+        }
+      ],
+      "expected": {
+        "paths": ["D:/outside/x.ts"],
+        "symbols": []
+      }
+    },
+    {
+      "name": "win32 rooted path inherits cwd drive",
+      "platform": "win32",
+      "cwd": "C:\\repo",
+      "processCwd": "C:\\repo",
+      "items": [
+        {
+          "type": "file",
+          "path": "\\repo\\rooted.ts"
+        }
+      ],
+      "expected": {
+        "paths": ["rooted.ts"],
+        "symbols": []
+      }
+    },
+    {
+      "name": "path cap is independent of symbol cap",
+      "platform": "posix",
+      "cwd": "/repo",
+      "processCwd": "/host",
+      "items": [
+        {
+          "type": "file",
+          "path": "p00.ts"
+        },
+        {
+          "type": "file",
+          "path": "p01.ts"
+        },
+        {
+          "type": "file",
+          "path": "p02.ts"
+        },
+        {
+          "type": "file",
+          "path": "p03.ts"
+        },
+        {
+          "type": "file",
+          "path": "p04.ts"
+        },
+        {
+          "type": "file",
+          "path": "p05.ts"
+        },
+        {
+          "type": "file",
+          "path": "p06.ts"
+        },
+        {
+          "type": "file",
+          "path": "p07.ts"
+        },
+        {
+          "type": "file",
+          "path": "p08.ts"
+        },
+        {
+          "type": "file",
+          "path": "p09.ts"
+        },
+        {
+          "type": "file",
+          "path": "p10.ts"
+        },
+        {
+          "type": "file",
+          "path": "p11.ts"
+        },
+        {
+          "type": "file",
+          "path": "p12.ts"
+        },
+        {
+          "type": "file",
+          "path": "p13.ts"
+        },
+        {
+          "type": "file",
+          "path": "p14.ts"
+        },
+        {
+          "type": "file",
+          "path": "p15.ts"
+        },
+        {
+          "type": "file",
+          "path": "p16.ts"
+        },
+        {
+          "type": "file",
+          "path": "p17.ts"
+        },
+        {
+          "type": "file",
+          "path": "p18.ts"
+        },
+        {
+          "type": "file",
+          "path": "p19.ts"
+        },
+        {
+          "type": "file",
+          "path": "p20.ts"
+        },
+        {
+          "type": "file",
+          "path": "p21.ts"
+        },
+        {
+          "type": "file",
+          "path": "p22.ts"
+        },
+        {
+          "type": "file",
+          "path": "p23.ts"
+        },
+        {
+          "type": "file",
+          "path": "p24.ts"
+        },
+        {
+          "type": "file",
+          "path": "p25.ts"
+        },
+        {
+          "type": "file",
+          "path": "p26.ts"
+        },
+        {
+          "type": "file",
+          "path": "p27.ts"
+        },
+        {
+          "type": "file",
+          "path": "p28.ts"
+        },
+        {
+          "type": "file",
+          "path": "p29.ts"
+        },
+        {
+          "type": "file",
+          "path": "p30.ts"
+        },
+        {
+          "type": "file",
+          "path": "p31.ts"
+        },
+        {
+          "type": "file",
+          "path": "overflow.ts"
+        },
+        {
+          "type": "design-element",
+          "element": {
+            "componentName": "StillSymbol"
+          }
+        }
+      ],
+      "expected": {
+        "paths": [
+          "p00.ts",
+          "p01.ts",
+          "p02.ts",
+          "p03.ts",
+          "p04.ts",
+          "p05.ts",
+          "p06.ts",
+          "p07.ts",
+          "p08.ts",
+          "p09.ts",
+          "p10.ts",
+          "p11.ts",
+          "p12.ts",
+          "p13.ts",
+          "p14.ts",
+          "p15.ts",
+          "p16.ts",
+          "p17.ts",
+          "p18.ts",
+          "p19.ts",
+          "p20.ts",
+          "p21.ts",
+          "p22.ts",
+          "p23.ts",
+          "p24.ts",
+          "p25.ts",
+          "p26.ts",
+          "p27.ts",
+          "p28.ts",
+          "p29.ts",
+          "p30.ts",
+          "p31.ts"
+        ],
+        "symbols": ["StillSymbol"]
+      }
+    },
+    {
+      "name": "win32 drive relative same drive resolves inside cwd",
+      "platform": "win32",
+      "cwd": "C:\\repo",
+      "processCwd": "C:\\repo",
+      "items": [
+        {
+          "type": "file",
+          "path": "C:foo.ts"
+        }
+      ],
+      "expected": {
+        "paths": ["foo.ts"],
+        "symbols": []
+      }
+    },
+    {
+      "name": "win32 UNC target remains a path hint because device roots differ",
+      "platform": "win32",
+      "cwd": "C:\\repo",
+      "processCwd": "C:\\repo",
+      "items": [
+        {
+          "type": "file",
+          "path": "\\\\server\\share\\repo\\x.ts"
+        }
+      ],
+      "expected": {
+        "paths": ["//server/share/repo/x.ts"],
+        "symbols": []
+      }
+    },
+    {
+      "name": "posix windows-style absolute is outside posix workspace",
+      "platform": "posix",
+      "cwd": "/repo",
+      "processCwd": "/host",
+      "items": [
+        {
+          "type": "file",
+          "path": "C:\\repo\\x.ts"
+        }
+      ],
+      "expected": {
+        "paths": [],
+        "symbols": []
+      }
+    }
+  ]
+}

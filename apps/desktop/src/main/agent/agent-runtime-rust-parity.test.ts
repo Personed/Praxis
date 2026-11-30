@@ -8,6 +8,7 @@ import orphanFixture from "../../../../../crates/modus-agent-runtime/tests/fixtu
 import normalizerFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/pi-event-normalizer.json";
 import planBuildAdmissionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/plan-build-admission.json";
 import planEvidenceFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/plan-evidence.json";
+import projectMemoryHintsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/project-memory-hints.json";
 import promptQueueFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/prompt-queue.json";
 import qaAbortedProjectionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-aborted-projection.json";
 import requiredChecksFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/required-checks.json";
@@ -36,6 +37,7 @@ import {
 } from "./orphan-reconciliation";
 import { normalizePiEvent } from "./pi-event-normalizer";
 import { planBuildStartBusyBlocked } from "./plan-build-admission";
+import { projectMemoryHintsForPlatform } from "./project-memory-hints";
 import { PromptQueueLedger } from "./prompt-queue-ledger";
 import {
   isRunCancellationRequested,
@@ -678,6 +680,15 @@ describe("agent runtime Rust parity fixtures", () => {
   it("projects assistant output exactly like the fixtures", () => {
     for (const row of assistantOutputFixture.assistantOutputFromEventPages as Row[]) {
       expect(assistantOutputFromEventPages(row.pages), row.name).toBe(row.expected ?? undefined);
+    }
+  });
+
+  it("extracts project memory hints exactly like the fixtures", () => {
+    for (const row of projectMemoryHintsFixture.projectMemoryHintsForPlatform as Row[]) {
+      expect(
+        projectMemoryHintsForPlatform(row.items, row.cwd, row.platform, row.processCwd),
+        row.name,
+      ).toEqual(row.expected);
     }
   });
 

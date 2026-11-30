@@ -1356,3 +1356,21 @@ fn qa_aborted_projection_matches_typescript() {
         );
     }
 }
+
+#[test]
+fn project_memory_hints_match_typescript() {
+    let fixture = fixture("project-memory-hints.json");
+    for row in fixture["projectMemoryHintsForPlatform"].as_array().unwrap() {
+        let items = row["items"].as_array().unwrap();
+        assert_eq!(
+            modus_agent_runtime::project_memory_hints::project_memory_hints_for_platform(
+                Some(items),
+                row["cwd"].as_str().unwrap(),
+                row["platform"].as_str().unwrap(),
+                row["processCwd"].as_str().unwrap(),
+            ),
+            row["expected"],
+            "{row}"
+        );
+    }
+}

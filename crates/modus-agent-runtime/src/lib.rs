@@ -70,6 +70,7 @@ pub mod js;
 pub mod orphan_reconciliation;
 pub mod plan_build_admission;
 pub mod plan_evidence;
+pub mod project_memory_hints;
 pub mod prompt_queue;
 pub mod qa_aborted_projection;
 pub mod required_checks;

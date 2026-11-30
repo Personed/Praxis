@@ -95,6 +95,8 @@ TypeScript implementation through shared fixtures):
   events (`assistant-output.ts`).
 - `qa_aborted_projection`: synthetic failed tool-end projection for interrupted
   QA checks (`runtime-qa-helper.ts`).
+- `project_memory_hints`: context path/symbol hint extraction with explicit
+  posix/win32 host path semantics (`project-memory-hints.ts`).
 - `js`: JavaScript value semantics these need (`String()`, `Number#toString`,
   `JSON.stringify(v, null, 2)` incl. array-index key order, ECMAScript
   whitespace, truthiness).

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, statSync } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep, win32 } from "node:path";
+import { join } from "node:path";
 import {
   type AgentSession,
   type BeforeAgentStartEvent,
@@ -25,7 +25,6 @@ import type {
   AgentSessionInfo,
   AutoQAStatus,
   CodeGraphDiscoveryRef,
-  ContextItem,
   HarnessTaskCheckKind,
   HarnessTaskState,
   ModelInfo,
@@ -284,6 +283,7 @@ import { removeRunOutputTrackerIfOwned } from "./runtime-lifecycle-support";
 
 export { removeRunOutputTrackerIfOwned } from "./runtime-lifecycle-support";
 
+import { projectMemoryHints } from "./project-memory-hints";
 import {
   eligibleCheckScripts,
   planEvidenceFromQA,
@@ -529,7 +529,6 @@ type ExclusiveStartHooks = {
  */
 const TOOL_DELTA_THROTTLE_MS = 100;
 const MAX_SUBAGENTS_PER_SESSION = 6;
-const MAX_PROJECT_MEMORY_CONTEXT_HINTS = 32;
 const MAX_WAIT_MEMORY_CANDIDATES = 8;
 const WAIT_MEMORY_CLAIM_CHARS = 320;
 const MAX_WAIT_CODEGRAPH_DISCOVERIES = 50;
@@ -546,33 +545,6 @@ function finalizeProjectMemoryRunBestEffort(input: {
     // Agent run status/events are authoritative; optional memory persistence cannot change them.
     console.warn("[modus] Project Memory run finalization failed.");
   }
-}
-
-function projectMemoryHints(
-  items: ContextItem[] | undefined,
-  cwd: string,
-): { paths: string[]; symbols: string[] } {
-  const paths = new Set<string>();
-  const symbols = new Set<string>();
-  const addPath = (path: string | undefined): void => {
-    if (!path || paths.size >= MAX_PROJECT_MEMORY_CONTEXT_HINTS) return;
-    const absolute =
-      isAbsolute(path) || win32.isAbsolute(path) ? resolve(path) : resolve(cwd, path);
-    const relativePath = relative(cwd, absolute);
-    if (!relativePath || relativePath === ".." || relativePath.startsWith(`..${sep}`)) return;
-    paths.add(relativePath.split(sep).join("/"));
-  };
-  for (const item of items ?? []) {
-    if (item.type === "file" || item.type === "folder" || item.type === "excerpt") {
-      addPath(item.path);
-    } else if (item.type === "design-element") {
-      addPath(item.element.source?.file);
-      if (item.element.componentName && symbols.size < MAX_PROJECT_MEMORY_CONTEXT_HINTS) {
-        symbols.add(item.element.componentName);
-      }
-    }
-  }
-  return { paths: [...paths], symbols: [...symbols] };
 }
 
 function summarizeHarnessQA(input: {
