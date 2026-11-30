@@ -116,14 +116,14 @@ export const NEW_LOOK_SOLID_WINDOW_BACKGROUND: Record<
   Exclude<EffectiveTheme, "dark-plus">,
   string
 > = {
-  dark: "#0f1520",
-  light: "#f6f8fb",
+  dark: "#1F1E1C",
+  light: "#F3F1EC",
 };
 
 /** Window-control glyph colour in the new look (mirrors --color-fg in tokens-new.css). */
 export const NEW_LOOK_WINDOW_SYMBOL_COLOR: Record<Exclude<EffectiveTheme, "dark-plus">, string> = {
-  dark: "#f2f4f8",
-  light: "#161c27",
+  dark: "#F3F1EC",
+  light: "#1F1E1C",
 };
 
 /** Solid window colour for a resolved appearance (look-aware). */

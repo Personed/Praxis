@@ -94,7 +94,7 @@ export function UnsavedChangesDialog({
               {t("files.discard")}
             </button>
             <button
-              className={cn(BUTTON, "bg-accent text-white hover:opacity-90")}
+              className={cn(BUTTON, "bg-accent text-on-accent hover:opacity-90")}
               disabled={busy}
               onClick={onSave}
               ref={saveRef}

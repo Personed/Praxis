@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 describe("HomeBackground", () => {
-  it("takes the line colour from --color-fg at low opacity and hovers in the logo purple", () => {
+  it("takes the line colour from --color-fg at low opacity and hovers in Coral 500", () => {
     document.documentElement.style.setProperty("--color-fg", "#e7ebf1");
     expect(homeGridLineColor()).toBe("rgba(231, 235, 241, 0.06)");
     render(<HomeBackground />);
@@ -27,7 +27,7 @@ describe("HomeBackground", () => {
     const last = gridProps.at(-1);
     expect(last?.lineColor).toBe("rgba(231, 235, 241, 0.06)");
     expect(last?.hoverColor).toBe(HOME_GRID_HOVER);
-    expect(HOME_GRID_HOVER).toContain("134, 63, 245");
+    expect(HOME_GRID_HOVER).toContain("226, 102, 75");
   });
 
   it("pauses while the window is hidden", () => {

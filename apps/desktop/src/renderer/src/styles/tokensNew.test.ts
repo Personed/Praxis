@@ -164,38 +164,38 @@ describe("new look tokens: values", () => {
     ];
     const table = (theme: Theme) => Object.fromEntries(names.map((n) => [n, raw(theme, n)]));
     expect(table("dark")).toEqual({
-      "--color-canvas": "#0f1520",
-      "--color-panel": "#0b1018",
-      "--color-surface": "#151d2a",
-      "--color-elevated": "#1a2333",
-      "--color-fg": "#f2f4f8",
-      "--color-fg-muted": "#b5bdc9",
-      "--color-fg-subtle": "#9faaba",
-      "--color-fg-faint": "#7d8797",
-      "--color-accent": "#863ff5",
-      "--color-accent-hover": "#8d4bf6",
-      "--color-accent-active": "#7a35e8",
-      "--color-focus-ring": "#a77bf9",
-      "--color-link": "#b48cfa",
+      "--color-canvas": "#1F1E1C",
+      "--color-panel": "#252420",
+      "--color-surface": "#292825",
+      "--color-elevated": "#252420",
+      "--color-fg": "#F3F1EC",
+      "--color-fg-muted": "#D9D7D2",
+      "--color-fg-subtle": "#BFBDB9",
+      "--color-fg-faint": "#888681",
+      "--color-accent": "#E2664B",
+      "--color-accent-hover": "#EC7E65",
+      "--color-accent-active": "#FFA28C",
+      "--color-focus-ring": "#EC7E65",
+      "--color-link": "#FFA28C",
       "--color-success": "#34c38f",
       "--color-danger": "#f06a6a",
       "--status-warning": "#f2b84b",
       "--color-dialog-warning": "#f2b84b",
     });
     expect(table("light")).toEqual({
-      "--color-canvas": "#f6f8fb",
-      "--color-panel": "#eef1f6",
-      "--color-surface": "#ffffff",
-      "--color-elevated": "#ffffff",
-      "--color-fg": "#161c27",
-      "--color-fg-muted": "#3f4959",
-      "--color-fg-subtle": "#4d5667",
-      "--color-fg-faint": "#626c7e",
-      "--color-accent": "#863ff5",
-      "--color-accent-hover": "#7a35e8",
-      "--color-accent-active": "#6c2bd9",
-      "--color-focus-ring": "#7a35e8",
-      "--color-link": "#6c2bd9",
+      "--color-canvas": "#F3F1EC",
+      "--color-panel": "#EDEBE6",
+      "--color-surface": "#F8F7F4",
+      "--color-elevated": "#F8F7F4",
+      "--color-fg": "#1F1E1C",
+      "--color-fg-muted": "#3B3A38",
+      "--color-fg-subtle": "#535250",
+      "--color-fg-faint": "#6D6C69",
+      "--color-accent": "#E2664B",
+      "--color-accent-hover": "#EC7E65",
+      "--color-accent-active": "#FFA28C",
+      "--color-focus-ring": "#B1432C",
+      "--color-link": "#B1432C",
       "--color-success": "#138a5e",
       "--color-danger": "#d23b3b",
       "--status-warning": "#a76500",
@@ -209,7 +209,7 @@ describe("new look tokens: values", () => {
       saturateLight: decl(light, "--glass-saturate"),
       radii: ["xs", "sm", "md", "lg", "xl", "2xl"].map((r) => decl(dark, `--radius-${r}`)),
     }).toEqual({
-      chrome: "84%",
+      chrome: "89%",
       overlay: "89%",
       blur: "24px",
       saturateDark: "1.3",
@@ -229,23 +229,18 @@ describe("new look tokens: values", () => {
     expect(light).not.toMatch(/--glass-alpha-/);
   });
 
-  it("(b) one accent: the Modus logo purple, shared by send, Build and focus", () => {
-    const logo = readFileSync(new URL("../assets/modus-logo.svg", import.meta.url), "utf8");
-    const logoFills = new Set(
-      [...logo.matchAll(/fill="(#[0-9a-f]{6})"/gi)].map((m) => m[1]?.toLowerCase()),
-    );
-    expect([...logoFills]).toEqual(["#863ff5"]);
+  it("(b) one accent: Coral 500, shared by send and Build, with readable dark-on-coral text", () => {
     for (const theme of THEMES) {
-      expect(raw(theme, "--color-accent"), `${theme} accent is the logo purple`).toBe("#863ff5");
+      expect(raw(theme, "--color-accent"), `${theme} accent is Coral 500`).toBe("#E2664B");
       expect(raw(theme, "--color-build")).toBe(raw(theme, "--color-accent"));
+      expect(color(theme, "--color-on-accent")).toEqual([0x1f, 0x1e, 0x1c]);
       for (const name of ["--color-accent", "--color-focus-ring", "--color-link"]) {
         const [r, g, b] = color(theme, name);
-        expect(b, `${theme} ${name} is purple`).toBeGreaterThan(Math.max(r, g));
-        expect(r, `${theme} ${name} is purple, not blue`).toBeGreaterThan(g + 30);
+        expect(r, `${theme} ${name} is coral`).toBeGreaterThan(Math.max(g, b));
       }
     }
     expect(withoutComments).not.toMatch(
-      /47,\s*107,\s*242|31,\s*95,\s*224|#2f6bf2|#1f5fe0|#f54e00/i,
+      /47,\s*107,\s*242|31,\s*95,\s*224|#2f6bf2|#1f5fe0|#f54e00|#863ff5/i,
     );
   });
 
@@ -474,18 +469,18 @@ describe("new look tokens: contrast gate", () => {
     }
   });
 
-  it("(c) white text on the accent fill meets AA in both themes, hover included", () => {
+  it("(c) on-accent text on the accent fill meets AA in both themes, hover included", () => {
     for (const theme of THEMES) {
       expect(
-        contrast(WHITE, color(theme, "--color-accent")),
+        contrast(color(theme, "--color-on-accent"), color(theme, "--color-accent")),
         `${theme} accent`,
       ).toBeGreaterThanOrEqual(4.5);
       expect(
-        contrast(WHITE, color(theme, "--color-accent-hover")),
+        contrast(color(theme, "--color-on-accent"), color(theme, "--color-accent-hover")),
         `${theme} hover`,
       ).toBeGreaterThanOrEqual(4.5);
       expect(
-        contrast(WHITE, color(theme, "--color-accent-active")),
+        contrast(color(theme, "--color-on-accent"), color(theme, "--color-accent-active")),
         `${theme} pressed`,
       ).toBeGreaterThanOrEqual(4.5);
     }
@@ -537,8 +532,13 @@ describe("new look tokens: opacity floor over any desktop (v0.1.11)", () => {
         ...[WHITE].map((bg) => contrast(shippedDarkMuted, surfaces("dark", 0.6, 0.86).window(bg))),
       ),
     ).toBeLessThan(2.4);
+    const shippedLightMuted: Rgb = [0x3f, 0x49, 0x59];
     expect(
-      ratio("light", "--color-fg-muted", surfaces("light", 0.6, 0.86).window, [BLACK]),
+      Math.min(
+        ...[BLACK].map((bg) =>
+          contrast(shippedLightMuted, surfaces("light", 0.6, 0.86).window(bg)),
+        ),
+      ),
     ).toBeLessThan(2.9);
     expect(
       ratio("dark", "--color-fg-faint", surfaces("dark", 0.82, 0.86).overlay, [WHITE]),
