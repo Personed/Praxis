@@ -16,6 +16,8 @@
 //!   exposed-but-disallowed refusal text (`pi-sdk-runtime.ts` helpers).
 //! - [`shell_command`]: bash/terminal shell-command risk classification
 //!   (`agent/tools/registry.ts`).
+//! - [`tool_registry`]: profile activation, capability derivation and selector
+//!   matching (`agent/tools/registry.ts`).
 //!
 //! Values use the JSON wire form of the TypeScript objects: a property the
 //! TypeScript code leaves `undefined` is absent, and non-finite numbers are
@@ -25,4 +27,5 @@ pub mod event_normalizer;
 pub mod js;
 pub mod shell_command;
 pub mod tool_filter;
+pub mod tool_registry;
 pub mod turn_model;

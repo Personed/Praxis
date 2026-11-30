@@ -1,0 +1,250 @@
+{
+  "entries": [
+    {
+      "name": "read",
+      "kind": "builtin",
+      "profiles": ["chat", "review", "plan"],
+      "permission": {
+        "danger": "safe"
+      },
+      "capabilities": ["read"],
+      "ui": {
+        "verb": "Read"
+      }
+    },
+    {
+      "name": "bash",
+      "kind": "builtin",
+      "profiles": ["chat"],
+      "permission": {
+        "danger": "dynamic"
+      },
+      "capabilities": ["shell", "process"],
+      "ui": {
+        "verb": "Ran"
+      }
+    },
+    {
+      "name": "write",
+      "kind": "builtin",
+      "profiles": ["chat"],
+      "permission": {
+        "danger": "dangerous",
+        "action": "fs.write"
+      },
+      "capabilities": ["write"],
+      "ui": {
+        "verb": "Write"
+      }
+    },
+    {
+      "name": "notes_read",
+      "kind": "custom",
+      "profiles": ["chat", "review"],
+      "permission": {
+        "danger": "safe"
+      },
+      "ui": {
+        "verb": "Read notes"
+      }
+    },
+    {
+      "name": "safe_delete",
+      "kind": "custom",
+      "profiles": ["chat"],
+      "permission": {
+        "danger": "safe"
+      },
+      "readOnly": false,
+      "ui": {
+        "verb": "Delete safely"
+      }
+    },
+    {
+      "name": "net_lookup",
+      "kind": "custom",
+      "profiles": ["review"],
+      "permission": {
+        "danger": "dangerous",
+        "action": "network.access"
+      },
+      "capabilities": ["network"],
+      "ui": {
+        "verb": "Look up"
+      }
+    }
+  ],
+  "resolveActiveTools": [
+    {
+      "name": "chat profile in catalog order",
+      "profile": "chat",
+      "enable": [],
+      "disable": [],
+      "expected": ["read", "bash", "write", "notes_read", "safe_delete"]
+    },
+    {
+      "name": "review profile in catalog order",
+      "profile": "review",
+      "enable": [],
+      "disable": [],
+      "expected": ["read", "notes_read", "net_lookup"]
+    },
+    {
+      "name": "plan profile",
+      "profile": "plan",
+      "enable": [],
+      "disable": [],
+      "expected": ["read"]
+    },
+    {
+      "name": "unknown profile starts empty",
+      "profile": "missing",
+      "enable": [],
+      "disable": [],
+      "expected": []
+    },
+    {
+      "name": "enable unknown appends",
+      "profile": "plan",
+      "enable": ["extra"],
+      "disable": [],
+      "expected": ["read", "extra"]
+    },
+    {
+      "name": "enable existing does not move or duplicate",
+      "profile": "chat",
+      "enable": ["notes_read", "read", "extra", "extra"],
+      "disable": [],
+      "expected": ["read", "bash", "write", "notes_read", "safe_delete", "extra"]
+    },
+    {
+      "name": "disable removes after enable",
+      "profile": "plan",
+      "enable": ["extra"],
+      "disable": ["read", "extra"],
+      "expected": []
+    },
+    {
+      "name": "disable unknown is noop",
+      "profile": "plan",
+      "enable": [],
+      "disable": ["missing"],
+      "expected": ["read"]
+    }
+  ],
+  "capabilitiesFor": [
+    {
+      "name": "explicit capabilities",
+      "tool": "bash",
+      "expected": ["shell", "process"]
+    },
+    {
+      "name": "derived safe read",
+      "tool": "notes_read",
+      "expected": ["read"]
+    },
+    {
+      "name": "readOnly false derives write",
+      "tool": "safe_delete",
+      "expected": ["write"]
+    },
+    {
+      "name": "unknown derives write",
+      "tool": "missing",
+      "expected": ["write"]
+    },
+    {
+      "name": "network explicit",
+      "tool": "net_lookup",
+      "expected": ["network"]
+    }
+  ],
+  "isReadOnlySafe": [
+    {
+      "name": "read safe",
+      "tool": "read",
+      "expected": true
+    },
+    {
+      "name": "shell unsafe",
+      "tool": "bash",
+      "expected": false
+    },
+    {
+      "name": "write unsafe",
+      "tool": "write",
+      "expected": false
+    },
+    {
+      "name": "safe mutating override unsafe",
+      "tool": "safe_delete",
+      "expected": false
+    },
+    {
+      "name": "network is read-only safe",
+      "tool": "net_lookup",
+      "expected": true
+    },
+    {
+      "name": "unknown unsafe",
+      "tool": "missing",
+      "expected": false
+    }
+  ],
+  "matchesSelector": [
+    {
+      "name": "exact tool name matches itself",
+      "tool": "read",
+      "selector": "read",
+      "expected": true
+    },
+    {
+      "name": "exact registered selector does not fall through to capabilities",
+      "tool": "notes_read",
+      "selector": "read",
+      "expected": false
+    },
+    {
+      "name": "exact selector trims whitespace",
+      "tool": "read",
+      "selector": "  read\t",
+      "expected": true
+    },
+    {
+      "name": "empty selector",
+      "tool": "read",
+      "selector": " \t",
+      "expected": false
+    },
+    {
+      "name": "capability selector",
+      "tool": "bash",
+      "selector": "shell",
+      "expected": true
+    },
+    {
+      "name": "capability selector negative",
+      "tool": "read",
+      "selector": "shell",
+      "expected": false
+    },
+    {
+      "name": "registered write selector wins over unknown default capability",
+      "tool": "missing",
+      "selector": "write",
+      "expected": false
+    },
+    {
+      "name": "unknown unregistered name is not exact tool",
+      "tool": "read",
+      "selector": "missing",
+      "expected": false
+    },
+    {
+      "name": "network capability",
+      "tool": "net_lookup",
+      "selector": "network",
+      "expected": true
+    }
+  ]
+}
