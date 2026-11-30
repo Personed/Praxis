@@ -345,7 +345,7 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 ## Settings layout primitives slice
 
-`crates/modus-ui-kit/src/settings_layout.rs` adds controlled SSR counterparts for the simple settings building blocks: `SettingsNotice`, `SettingsPageHeader`, `SettingsSectionFrame`, `SettingsListFrame`, `SettingsRowFrame`, `ReadOnlyPill`, `SettingsFieldFrame`, `SelectFieldFrame`, `SwitchControlFrame`, and `ToggleFieldFrame`. The frames preserve the settled row/group/notice classes, danger/warning tones and roles, field/select wrappers, Base UI switch state attributes, and reuse the existing `SelectControl` contract/frame. Enter/stagger motion, Base UI keyboard/pointer behavior, floating select positioning, permission/settings IPC, localized labels, React state, and mutations remain host-bound.
+`crates/modus-ui-kit/src/settings_layout.rs` adds controlled SSR counterparts for the simple settings building blocks: `SettingsNotice`, `SettingsPageHeader`, `SettingsSectionFrame`, `SettingsListFrame`, `SettingsRowFrame`, `ReadOnlyPill`, `SettingsFieldFrame`, `SelectFieldFrame`, `SwitchControlFrame`, `ToggleFieldFrame`, and `SettingsSegmentedFrame`. The frames preserve the settled row/group/notice classes, danger/warning tones and roles, field/select wrappers, Base UI switch state attributes, and reuse the existing `SelectControl` contract/frame. Enter/stagger and sliding-indicator motion, Base UI keyboard/pointer behavior, floating select positioning, permission/settings IPC, localized labels, React state, and mutations remain host-bound.
 
 ## Diff commit decorations slice
 

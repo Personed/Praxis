@@ -92,7 +92,7 @@ pub use select::{
 pub use settings_layout::{
     ReadOnlyPill, SelectFieldFrame, SettingsFieldFrame, SettingsListFrame, SettingsNotice,
     SettingsNoticeTone, SettingsPageHeader, SettingsRowFrame, SettingsSectionFrame,
-    SwitchControlFrame, ToggleFieldFrame,
+    SettingsSegmentedFrame, SettingsSegmentedOption, SwitchControlFrame, ToggleFieldFrame,
 };
 pub use shell::{
     AppRail, AppShell, AppSidebar, ContextSidebar, GlassMode, MainSurface, ModusBot, NavRail,

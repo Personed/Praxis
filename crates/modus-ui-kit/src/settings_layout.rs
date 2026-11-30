@@ -310,3 +310,77 @@ pub fn ToggleFieldFrame(
         }
     }
 }
+
+/// One segmented settings choice. `icon` is a host-rendered leaf slot.
+#[derive(Clone, PartialEq)]
+pub struct SettingsSegmentedOption {
+    pub value: String,
+    pub label: String,
+    pub title: Option<String>,
+    pub icon: Option<Element>,
+}
+
+/// Settled segmented choice row. The sliding indicator's shared-layout motion
+/// is host-bound; SSR emits its resting span inside the active button.
+#[component]
+pub fn SettingsSegmentedFrame(
+    label: String,
+    options: Vec<SettingsSegmentedOption>,
+    value: String,
+    disabled: Option<bool>,
+    on_change: Option<EventHandler<String>>,
+) -> Element {
+    let disabled = disabled.unwrap_or(false);
+    let class_name = joined_class([
+        "flex min-w-0 items-center gap-0.5 rounded-lg bg-chip p-0.5",
+        if disabled { "opacity-50" } else { "" },
+    ]);
+    rsx! {
+        fieldset {
+            aria_label: label,
+            class: class_name,
+            for option in options {
+                {
+                    let active = option.value == value;
+                    let button_class = joined_class([
+                        "relative flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs outline-none transition-colors disabled:cursor-not-allowed focus-visible:ring-2 focus-visible:ring-focus-ring/50",
+                        if active {
+                            "text-(--accent-text,var(--color-accent))"
+                        } else {
+                            "text-fg-muted hover:text-fg"
+                        },
+                    ]);
+                    let option_value = option.value.clone();
+                    rsx! {
+                        button {
+                            aria_pressed: if active { "true" } else { "false" },
+                            class: button_class,
+                            disabled,
+                            key: "{option.value}",
+                            onclick: move |_| {
+                                if let Some(handler) = on_change {
+                                    handler.call(option_value.clone());
+                                }
+                            },
+                            title: option.title.clone(),
+                            r#type: "button",
+                            if active {
+                                span {
+                                    aria_hidden: "true",
+                                    class: "absolute inset-0 rounded-md bg-selected",
+                                    "data-settings-selected": "",
+                                }
+                            }
+                            span { class: "relative flex items-center gap-1.5",
+                                if let Some(icon) = option.icon {
+                                    {icon}
+                                }
+                                "{option.label}"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

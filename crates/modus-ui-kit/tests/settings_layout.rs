@@ -139,3 +139,53 @@ fn settings_field_and_select_field_match_react_wrappers() {
     assert!(select.contains(r#"aria-label="Language""#));
     assert!(select.contains(">System</span>"));
 }
+
+#[test]
+fn settings_segmented_frame_matches_settled_active_state() {
+    let html = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::SettingsSegmentedFrame {
+            label: "Theme".to_string(),
+            value: "dark".to_string(),
+            options: vec![
+                modus_ui_kit::SettingsSegmentedOption {
+                    value: "light".to_string(),
+                    label: "Light".to_string(),
+                    title: Some("Light theme".to_string()),
+                    icon: None,
+                },
+                modus_ui_kit::SettingsSegmentedOption {
+                    value: "dark".to_string(),
+                    label: "Dark".to_string(),
+                    title: None,
+                    icon: None,
+                },
+            ],
+        }
+    });
+    assert!(html.contains(r#"aria-label="Theme""#));
+    assert!(html.contains("flex min-w-0 items-center gap-0.5 rounded-lg bg-chip p-0.5"));
+    assert!(html.contains(r#"aria-pressed="false""#));
+    assert!(html.contains(r#"aria-pressed="true""#));
+    assert!(html.contains(r#"title="Light theme""#));
+    assert!(html.contains(r#"data-settings-selected="""#));
+    assert!(html.contains("absolute inset-0 rounded-md bg-selected"));
+    assert!(html.contains("text-(--accent-text,var(--color-accent))"));
+    assert!(html.contains(">Light</span>"));
+    assert!(html.contains(">Dark</span>"));
+
+    let disabled = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::SettingsSegmentedFrame {
+            label: "Theme".to_string(),
+            value: "light".to_string(),
+            disabled: true,
+            options: vec![modus_ui_kit::SettingsSegmentedOption {
+                value: "light".to_string(),
+                label: "Light".to_string(),
+                title: None,
+                icon: None,
+            }],
+        }
+    });
+    assert!(disabled.contains("opacity-50"));
+    assert!(disabled.contains("disabled"));
+}
