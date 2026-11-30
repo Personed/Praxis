@@ -467,6 +467,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `crates/modus-ui-contracts/src/conversation_presentation.rs` owns pure timeline presentation splitting, avatar/member presentation, run token/model labels and formatting, subagent prompt visibility, avatar seeds, and session activity reduction as a focused Rust module rather than inline `lib.rs` helpers. Runtime event ingestion, timers, DOM rendering, IPC, and React integration remain host-bound.
 
+## Session view contract slice
+
+`crates/modus-ui-contracts/src/session_view_contracts.rs` owns pure search output parsing, UTF-16/path/file formatting, context chips, message previews, rail/timeline projections, usage/elapsed formatting, optimistic prompt events, composer submission gates, and plan-source projection as a focused Rust module rather than the remaining inline `lib.rs` implementation tail. Runtime ingestion, DOM measurement, timers, IPC, and React integration remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

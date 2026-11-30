@@ -8,10 +8,8 @@
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-use crate::{
-    detect_thinking_preset, js_value_text, js_value_truthy, key_value_rows_to_record,
-    parse_positive_integer,
-};
+use crate::session_view_contracts::{js_value_text, js_value_truthy};
+use crate::{detect_thinking_preset, key_value_rows_to_record, parse_positive_integer};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ProviderFormError {

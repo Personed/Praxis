@@ -1,6 +1,6 @@
 //! Pure inline edit/write diff projection contracts.
 
-use crate::normalize_to_lf;
+use crate::session_view_contracts::normalize_to_lf;
 
 fn diff_text_lines(content: &str) -> Vec<String> {
     let normalized = normalize_to_lf(content);
