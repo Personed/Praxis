@@ -513,7 +513,7 @@ export class RemoteWebContentsView extends EventEmitter {
       this.targetId = targetId;
     }
     this.sessionId = await chromiumManager.attachTarget(this.targetId);
-    this.bindEvents(conn);
+    await this.bindEvents(conn);
     return this.sessionId;
   }
 
@@ -526,7 +526,7 @@ export class RemoteWebContentsView extends EventEmitter {
   }
 
   private bound = false;
-  private bindEvents(conn: CdpConnection): void {
+  private async bindEvents(conn: CdpConnection): Promise<void> {
     if (this.bound) return;
     this.bound = true;
     const sid = this.sessionId ?? undefined;
@@ -552,10 +552,12 @@ export class RemoteWebContentsView extends EventEmitter {
       "CSS.enable",
       "Emulation.setTouchEmulationEnabled",
     ];
-    for (const domain of enables) {
-      const params = domain === "Emulation.setTouchEmulationEnabled" ? { enabled: false } : {};
-      void conn.send(domain, params, sid).catch(() => undefined);
-    }
+    await Promise.all(
+      enables.map((domain) => {
+        const params = domain === "Emulation.setTouchEmulationEnabled" ? { enabled: false } : {};
+        return conn.send(domain, params, sid).catch(() => undefined);
+      }),
+    );
     // Accept-Language from the session locale hook.
     const acceptLanguage = this.webContents.session.acceptLanguage;
     if (acceptLanguage) {
