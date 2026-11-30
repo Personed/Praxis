@@ -13,6 +13,7 @@ mod composer_chrome;
 mod conversation_message;
 mod dictation;
 mod diff_commit;
+mod diff_rows;
 mod files_panel;
 mod icons;
 mod image_viewer;
@@ -56,6 +57,7 @@ pub use dictation::{
     DictationButton, DictationDune, dictation_dune_target_level,
 };
 pub use diff_commit::{CommitGraphLane, CommitRowHeaderFrame};
+pub use diff_rows::{DiffChangeMetaFrame, DiffTreeDirRowFrame};
 pub use files_panel::{
     FileBreadcrumb, FileTreeMessage, FileTreeRow, FileViewerCentered, FileViewerEmpty,
     KeptDraftNotice, UnsavedChangesDialogFrame,

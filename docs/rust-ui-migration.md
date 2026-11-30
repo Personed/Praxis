@@ -345,7 +345,7 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 ## Diff commit decorations slice
 
-`features/diff/commitDecorationsModel.ts` owns git `%D` parsing for dense All-commits rows. `crates/modus-ui-contracts/src/commit_decorations.rs` mirrors the typed `CommitTipDecorations` projection against `apps/desktop/ui-contracts/agent/commit-decorations.cases.json`. `crates/modus-ui-kit/src/diff_commit.rs` adds `CommitGraphLane` and `CommitRowHeaderFrame`, controlled SSR frames for the settled continuous-rail/head/merge marker and commit header badges/chevron. Virtualization, commit loading/expansion, ref data, changed-file rows, diff preview IPC, and React integration remain host-bound.
+`features/diff/commitDecorationsModel.ts` owns git `%D` parsing for dense All-commits rows. `crates/modus-ui-contracts/src/commit_decorations.rs` mirrors the typed `CommitTipDecorations` projection against `apps/desktop/ui-contracts/agent/commit-decorations.cases.json`. `crates/modus-ui-kit/src/diff_commit.rs` adds `CommitGraphLane` and `CommitRowHeaderFrame`, controlled SSR frames for the settled continuous-rail/head/merge marker and commit header badges/chevron; `crates/modus-ui-kit/src/diff_rows.rs` adds the settled tree-directory row and change metadata badge/count frames. Virtualization, collapse state, file icons/actions, commit loading/expansion, ref data, changed-file rows, diff preview IPC, and React integration remain host-bound.
 
 ## Acceptance checks for each migrated UI plugin
 
