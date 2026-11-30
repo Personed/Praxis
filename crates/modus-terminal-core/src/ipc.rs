@@ -36,7 +36,7 @@ pub struct TerminalResizeInput {
     pub rows: u32,
 }
 
-fn js_type_name(value: Option<&Value>) -> &'static str {
+pub(crate) fn js_type_name(value: Option<&Value>) -> &'static str {
     match value {
         None => "undefined",
         Some(Value::Null) => "null",
@@ -48,12 +48,12 @@ fn js_type_name(value: Option<&Value>) -> &'static str {
     }
 }
 
-fn payload_error(channel: &str, issues: &[String]) -> String {
+pub(crate) fn payload_error(channel: &str, issues: &[String]) -> String {
     format!("Invalid IPC payload for {channel}: {}", issues.join(", "))
 }
 
 /// `z.string().trim().min(1)`.
-fn non_empty_string(value: Option<&Value>, issues: &mut Vec<String>) -> Option<String> {
+pub(crate) fn non_empty_string(value: Option<&Value>, issues: &mut Vec<String>) -> Option<String> {
     match value {
         Some(Value::String(text)) => {
             let trimmed = js_trim(text);
@@ -115,7 +115,10 @@ fn bounded_int(value: Option<&Value>, min: u32, max: u32, issues: &mut Vec<Strin
     (issues.len() == before).then_some(number as u32)
 }
 
-fn object<'a>(input: Option<&'a Value>, channel: &str) -> Result<&'a Map<String, Value>, String> {
+pub(crate) fn object<'a>(
+    input: Option<&'a Value>,
+    channel: &str,
+) -> Result<&'a Map<String, Value>, String> {
     match input {
         Some(Value::Object(object)) => Ok(object),
         other => Err(payload_error(
