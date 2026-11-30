@@ -146,6 +146,7 @@ const groupLabel = (group: HTMLElement) =>
 afterEach(() => {
   cleanup();
   presence.current = true;
+  document.documentElement.lang = "en";
 });
 
 describe("agentDialogModel", () => {
@@ -1069,6 +1070,16 @@ describe("AgentDialog profile mode", () => {
     expect(payload.role).toBe("");
     expect("groupId" in payload).toBe(false);
     expect(payload.groupId).toBeUndefined();
+  });
+
+  it("renders the custom agent form in Portuguese", () => {
+    document.documentElement.lang = "pt-BR";
+    const { dialog } = renderProfileDialog();
+
+    expect(field(dialog, "Nome")).toBeTruthy();
+    expect(field(dialog, "Instruções")).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Cancelar" })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Gerar" })).toBeTruthy();
   });
 
   it("a taken name from takenNames (different case) is refused and onCreate not called", async () => {

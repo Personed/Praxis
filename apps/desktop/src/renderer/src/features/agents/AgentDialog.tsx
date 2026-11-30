@@ -19,10 +19,11 @@ import {
   type NewGroupAgentInput,
   type UpdateAgentInput,
 } from "../../../../shared/contracts";
-import { shellText } from "../../../../shared/shell-text";
+
 import { cn } from "../../lib/cn";
 import { type PickableModel, selectableModels } from "../../lib/modelPickerModels";
 import { MOTION_SPRING, reducedFade, tween } from "../../lib/motion";
+import { useShellText } from "../../lib/shellText";
 import { describeGroupError } from "../groups/groupErrors";
 import { AgentAvatar } from "./AgentAvatar";
 import { AvatarOptionGroup, humanizeOption } from "./AvatarOptionGroup";
@@ -74,7 +75,7 @@ export type AgentDialogDraftTarget = {
   /** Prefill ("Customize" on a template card carries its `templateId`). */
   initial?: NewGroupAgentInput | undefined;
   onAdd(member: NewGroupAgentInput): void;
-  /** `add` (default): "Add to group". `edit`: an added member, "Save changes". */
+  /** `add` (default): t("agent.addToGroup"). `edit`: an added member, t("agent.saveChanges"). */
   mode?: "add" | "edit";
   /** A copy's source agent (the copy keeps its role, so it handles what the source handles). */
   sourceAgent?: AgentInfo | undefined;
@@ -138,11 +139,12 @@ export type AgentDialogProps = AgentDialogCommonProps &
  * kept as stored (an edit), as the template's (a template agent), or empty
  * for a new custom agent, which therefore handles Custom's work. A custom
  * agent needs a name and a model. Creating one with empty instructions first
- * asks the model for them (shown here, editable; the button reads "Generate",
+ * asks the model for them (shown here, editable; the button reads t("agent.generate"),
  * then "Create" saves); only the generated instructions are kept, never the
  * generated role. Render it only while open: each open starts from a fresh draft.
  */
 export function AgentDialog(props: AgentDialogProps) {
+  const t = useShellText();
   const {
     open,
     onOpenChange,
@@ -336,7 +338,7 @@ export function AgentDialog(props: AgentDialogProps) {
     setTouched(true);
     if (problem || busy) return;
     if (!agent && needsProfileGeneration(draft, custom)) {
-      // "Generate": fill the instructions, let the user review; the button then reads "Create".
+      // t("agent.generate"): fill the instructions, let the user review; the button then reads "Create".
       await generate();
       return;
     }
@@ -413,31 +415,31 @@ export function AgentDialog(props: AgentDialogProps) {
   const shownError = error ?? (touched ? problem : null);
   const submitLabel = agent
     ? busy === "save"
-      ? "Saving…"
-      : "Save"
+      ? t("agent.saving")
+      : t("agent.save")
     : target
       ? busy === "generate"
-        ? "Generating…"
+        ? t("agent.generating")
         : target.mode === "edit"
-          ? "Save changes"
+          ? t("agent.saveChanges")
           : needsProfileGeneration(draft, custom)
-            ? "Generate"
-            : "Add to group"
+            ? t("agent.generate")
+            : t("agent.addToGroup")
       : busy === "save"
-        ? "Creating…"
+        ? t("agent.creating")
         : busy === "generate"
           ? "Generating…"
           : needsProfileGeneration(draft, custom)
-            ? "Generate"
-            : "Create";
+            ? t("agent.generate")
+            : t("agent.create");
 
   const title = profile
-    ? shellText(agent ? "shell.editProfile" : "shell.newProfile")
+    ? t(agent ? "shell.editProfile" : "shell.newProfile")
     : agent || target?.mode === "edit"
-      ? "Edit agent"
+      ? t("agent.editAgent")
       : initial?.templateId
         ? "Customize agent"
-        : "New agent";
+        : t("agent.newAgent");
   const subtitle = group?.name ?? target?.title;
   // The preview pops on each face / shape / color change (not on open).
   const look = `${previewSeed}:${shape}:${color}`;
@@ -468,7 +470,7 @@ export function AgentDialog(props: AgentDialogProps) {
       <div className="relative flex items-center justify-center px-5 pt-6 pb-2">
         {surface === "plain" ? (
           <button
-            aria-label="Back"
+            aria-label={t("agent.back")}
             className={cn(
               "absolute top-4 left-4 flex size-8 items-center justify-center rounded-lg text-fg-muted hover:bg-hover hover:text-fg",
               PRESS,
@@ -519,7 +521,7 @@ export function AgentDialog(props: AgentDialogProps) {
       <div className="scroll-thin flex max-h-[60vh] flex-col gap-4 overflow-y-auto px-5 pt-3 pb-1">
         <div className="grid grid-cols-2 gap-3">
           <label className="flex flex-col gap-1.5">
-            <span className={LABEL}>Name</span>
+            <span className={LABEL}>{t("agent.name")}</span>
             <input
               className={FIELD}
               maxLength={80}
@@ -556,7 +558,7 @@ export function AgentDialog(props: AgentDialogProps) {
         ) : null}
 
         <label className="flex flex-col gap-1.5">
-          <span className={LABEL}>Instructions</span>
+          <span className={LABEL}>{t("agent.instructions")}</span>
           <textarea
             // Grows with the text up to 12 lines, then scrolls (field-sizing: Chromium 123+).
             className={cn(
@@ -660,7 +662,7 @@ export function AgentDialog(props: AgentDialogProps) {
           }}
           type="button"
         >
-          {surface === "plain" ? "Back" : "Cancel"}
+          {surface === "plain" ? t("agent.back") : t("agent.cancel")}
         </button>
         <button
           className={cn(
