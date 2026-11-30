@@ -1,0 +1,297 @@
+# ROADMAP — Migração completa do Modus para Rust
+
+Data da fotografia: 2026-11-30. Este documento consolida o plano backend/sidecar/Tauri e o plano renderer/UI/Dioxus. Os documentos detalhados de arquitetura continuam em `docs/tauri-migration.md`, `docs/architecture/agent-runtime-rust-migration.md` e `docs/rust-ui-migration.md`; este ROADMAP é a visão executiva e operacional unificada.
+
+## 1. Objetivo e invariantes
+
+Migrar o projeto completamente para Rust **sem redesign visual e sem alterar funcionalidades**. Toda funcionalidade deve virar um plugin modular; a aplicação final deve ser um host Rust/Tauri com plugins de serviço, runtime, agentes e UI.
+
+Invariantes obrigatórias:
+
+- Nenhuma mudança de comportamento visível, contrato IPC/evento, texto, layout ou semântica legada intencional durante a migração.
+- Cada fatia migrada deve ser modular, testável e, quando possível, validada por fixtures de paridade TypeScript/Rust compartilhadas.
+- O código TypeScript/React existente é a referência comportamental até ser removido.
+- Rust deve assumir propriedade real de estado/escrita; proxies que só repassam chamadas ao sidecar não contam como migração final.
+- Estado vivo compartilhado não pode ser dividido entre Node e Rust. Quando um domínio depende de registry/promises/timers/pi SDK em memória, primeiro criamos fundações puras ou um protocolo/worker boundary seguro.
+- Otimizações são permitidas e desejadas quando preservam comportamento: streaming, concorrência segura, limites de memória, menos round-trips, transações SQLite corretas e menor acoplamento.
+- Merge só com CI real verde. Kody/OpenRouter e rate-limit externo de build da Vercel são exceções explicitamente aprovadas; falhas reais de código, typecheck, testes, Biome ou plugin-containment não são ignoradas.
+
+## 2. Arquitetura alvo
+
+```text
+Tauri 3 shell (janelas, packaging, integração nativa)
+  └─ PluginHost + CapabilityRegistry (crates/modus-plugin-core)
+       ├─ plugins de serviço Rust
+       │    updater, appearance, settings, storage/db, workspaces, files,
+       │    git, terminal/process, browser, notifications, automations,
+       │    MCP, permissions, reviews, checkpoints, context, docs
+       ├─ plugins de agente/runtime Rust
+       │    agent-runtime, harness, memory, model registry/providers,
+       │    tools, context, subagents, event pipeline
+       └─ plugins de UI Rust/Dioxus/WASM
+            shell, composer, activity/timeline, settings, diff, files,
+            terminal, plan, agents, groups, browser/preview
+```
+
+O sidecar Node e o renderer React permanecem como camada de compatibilidade até que todas as capacidades consumidas por eles tenham equivalentes Rust validados.
+
+## 3. Fases da migração
+
+| Fase | Escopo | Status |
+| --- | --- | --- |
+| 0 | Electron → Tauri 3 com sidecar Node compatível | **Majoritariamente concluída** |
+| 1 | Plugin core Rust e serviços shell-owned | **Concluída em produção para as primeiras capacidades** |
+| 2 | Serviços sidecar em fatias verticais seguras | **Em andamento avançado** |
+| 3 | Fundações puras do agent runtime em Rust | **Em andamento avançado** |
+| 4 | Domínios vivos: pi runtime, model registry, MCP, automations, terminal/process/browser | **Parcialmente fundamentados; migração completa ainda bloqueada por estado vivo** |
+| 5 | Renderer React → contratos Rust + componentes Dioxus | **Em andamento avançado** |
+| 6 | Plugins Dioxus reais substituindo superfícies React | **Próxima grande etapa da UI** |
+| 7 | Remoção do sidecar/TypeScript compatibility layer | **Não iniciada; depende das fases 2-6** |
+| 8 | Hardening final, performance, packaging e QA multiplataforma | **Em andamento contínuo, não final** |
+
+## 4. O que já foi feito
+
+### 4.1 Shell Tauri, plugin host e capacidades nativas
+
+Já está em main:
+
+- Scaffold Tauri 3 (`apps/desktop/src-tauri`) integrado ao workspace Cargo e ao build do desktop.
+- `crates/modus-plugin-core` com manifests, trust levels, capabilities, providers, dependências semver, fallback multi-provider, quarentena, lifecycle, provenance e rollback de load.
+- Updater como plugin Rust de produção, incluindo estado, check/install/dismiss/restart/open-release, restore snapshot e eventos compatíveis.
+- UI language como plugin Rust: preferência, locale do sistema, evento live e primeira frame sem flash.
+- Appearance como plugin Rust: `appearance.json`, tema/transparência, probes de acessibilidade, eventos e material nativo da janela.
+- Window controls/informações de shell, incluindo controles customizados e canais de estado.
+- Clipboard/dialog de imagem, abertura de arquivos, previews binários, métricas de startup, abertura de configurações e ações nativas de abrir/revelar.
+- Workspace recents/opening/ensure-chats/pin/rename/reveal e seleção/abertura de workspaces em Rust, mantendo contratos do renderer.
+- Remote browser/sidecar compatibility, transport WS, sentinel de `undefined`, shell services, CSP e bootstrap parity hardening.
+
+### 4.2 Serviços backend/sidecar já migrados ou parcialmente migrados
+
+Já está em main em fatias verticais com contrato preservado:
+
+- Workspaces/files: list/read/write com containment, symlink ordering, binary detection, limites, escrita atômica e eventos coordenados.
+- Git/diff: queries read-only, branches/log/is-repository/checkout, patch de arquivo, review summary, stats, stage/unstage/discard, init, commit/push orchestration e revisões de workspace por run.
+- Agents/sessions: listagens ativas/arquivadas, archive/restore/pin/rename, open-chat, archive workspace chats, histórico de runs e páginas de eventos.
+- Checkpoints: listagem e restore com snapshots/index temporário, backup, worktree restoration e rejeição de projeto movido.
+- Reviews: histórico `review:list`.
+- Automations: list/get/history, create/update/delete/set-enabled e `next-occurrence`; scheduler/run-now/stop ainda não migrados.
+- MCP: entrada raw, lookup de config, escritores seguros de `mcp.json`, locking e correção de corridas cross-process; conexões vivas continuam TypeScript.
+- Models: fundação `modus-model-registry`, leitura de config de providers customizados e `model:provider-connection-methods` com probe read-only apenas para fatos vivos.
+- Permissions: histórico de decisões, modos de aprovação e ask-missing-target; decisões live continuam no broker TypeScript.
+- Rules, skills, subagent settings, docs sources, groups migration notices/transcripts, browser recents, context search, personalization e config openers em plugins Rust.
+- Correções estruturais importantes: transações `BEGIN IMMEDIATE`, compare/replan em SQLite, escritas in-place onde necessário para preservar symlink/ownership semantics, e eliminação de corridas cross-process.
+
+### 4.3 Fundações puras do agent runtime já portadas para Rust
+
+`crates/modus-agent-runtime` já contém implementações puras, ainda não roteadas como runtime vivo, com paridade TypeScript/Rust:
+
+- `event_normalizer`: eventos pi → `AgentEvent`, IDs fallback, tool ended, UTF-16 e deadlines.
+- `turn_model`: seleção/resolução de modelos por turno.
+- `tool_filter`, `tool_registry`, `active_tool_resolution`: exposição grow-only, perfis, capacidades, allowlists MCP, RERANK-03 e limites read-only.
+- `shell_command`: classificação de risco bash/terminal, incluindo semântica legada de regex.
+- `prompt_queue`: identidade/ordem/estado do ledger de prompts.
+- `orphan_reconciliation`, `turn_lane`, `run_cancellation`, `turn_activity`, `turn_boundary`, `plan_build_admission`, `run_finalization`: decisões de lifecycle/admissão/cancelamento/finalização.
+- `stream_event_projection`: imagens, erro terminal do assistant, context usage, projeções/persistência/busy de subagentes e escaping XML-ish.
+- `subagent_prompt` em validação/merge: composição exata do prompt model-facing de subagentes.
+- `js`: semântica JavaScript necessária para paridade (`String`, números, JSON, whitespace, truthiness, UTF-16).
+
+Estas fundações são pré-requisitos verificados; elas **ainda não significam** que `agent:prompt` ou o pi runtime vivo estejam em Rust.
+
+### 4.4 Model registry e provider foundations
+
+Já está em main:
+
+- `crates/modus-model-registry` com validação de catálogo v2, guarda de catálogo antigo, normalizadores de providers customizados, headers, thinking levels, input kinds, cost, ordering/enablement e parsers de limites OpenRouter/DeepSeek.
+- Montagem `assemble_registry` comparada com um pi registry real por fixtures.
+- Leitura/parsing de `models.json`, templates de config (`$NAME`, `${NAME}`, `$$`, `$!`, `!command`) e auth status de `auth.json` sem ownership de escrita.
+- Canal `model:provider-connection-methods` migrado com probe read-only limitado ao registry vivo.
+
+### 4.5 UI, contratos compartilhados e Dioxus
+
+Já está em main segundo a frente UI:
+
+- Base `modus-ui-contracts` e `modus-ui-kit`, com fixtures compartilhadas TypeScript/Rust e testes `dioxus-ssr`.
+- Novo design/paleta, BoopFace, home ASCII/background, Composer redesenhado, Dictation Dune e correções de confirmações preservando comportamento.
+- Portados/modularizados em contratos Rust ou Dioxus SSR: provider form/catalog, model picker/grouping, settings layout/nav/simple pieces, files panel, conversation leaves, composer chrome/input models, shell layout, activity panel chrome, agent status indicators, diff targets/commit decorations/change tree/inline diff, motion/resize contracts, streaming indexing, session scroll/group errors/drag geometry, plan status/criterion evidence, branch menu, member labels, mentions, update toast/provider logo/UI state utilities, agent event history/autoscroll e terminal output/helpers.
+- Componentes/primitivas Dioxus SSR relevantes: shell/layout (`AppShell`, `AppRail`, `AppSidebar`, `ContextSidebar`, `MainSurface`, `TopBar`, `NavRail`), run card/activity, chat primitives, suggestions, tooltip/panel/select frames, citations/menu rows e copy catalogs localizados.
+- PRs representativas mergeadas pela frente UI: #623, #625-627, #630, #632, #634-635, #638, #642, #644, #646, #648, #650, #652, além dos batches #582/#590/#604/#615.
+
+### 4.6 Processo, CI e coordenação já estabelecidos
+
+- Fluxo de merge com SHA exato validado em protected main.
+- Coordenação de janelas entre backend e UI para evitar invalidar CI por rebases cruzados.
+- Matriz CI cobrindo typecheck/test/biome, Rust plugin core, UI contracts, Dioxus UI kit, plugin containment em Ubuntu/macOS/Windows, terminal core, PTY cancellation, REA supervisor, sandbox probe e verifier-first regressions.
+- Correções repetidas de parity gaps: `undefined` vs `null`, ordem de closures lazy, JavaScript trim/UTF-16, key order, semântica regex e wire JSON.
+
+## 5. Em andamento neste momento
+
+| Item | Estado |
+| --- | --- |
+| Backend [PR #655](https://github.com/Personed/Praxis/pull/655) | **Mergeada**: composição pura de prompts de subagentes portada para Rust com paridade. |
+| UI [PR #654](https://github.com/Personed/Praxis/pull/654) | **Mergeada**: batch UI com `files_provider`, `model_thinking`, `runtime_state`, `permission_describe` e `locale_catalog`. |
+| Roadmap unificado | Este documento; deve ser mantido atualizado a cada marco. |
+| Sessões child backend/QA | Suspensas por quota; backend principal absorveu o trabalho incrementalmente. |
+
+## 6. O que precisa ser feito — backlog completo por domínio
+
+### 6.1 Agent runtime e pi SDK — maior bloqueio estrutural
+
+Ainda em TypeScript/Node porque dependem de estado vivo e promises dentro do processo:
+
+- pi `AgentSession` por chat, provider streams, transcript JSONL e loop de execução.
+- `agent:prompt`, abort, compact, set-model, cycle-model, queue list/remove, ensure/create/move/release/delete/archive, PlanBuild runtime e rollback.
+- Filas internas do pi por identidade de objeto e promises de serialização (`turnLanes`, `preflightReservations`, `resumePromises`, `cancellingRuns`, `pendingIntentGates`).
+- Permission/question brokers com promises resolvidas por IPC.
+- Harness hooks executados sincronamente dentro do pi loop.
+- Event pipeline ordenado: subscribe → normalize → throttle/filter → persist SQLite → emit renderer.
+- Subagent/background/REA trees, spawn/abort/dispose e live task state.
+
+Ordem correta:
+
+1. Terminar de extrair/portar decisões puras restantes e a composição lifecycle/event-order.
+2. Criar um pi agent worker protocol através de `plugin-execution-protocol`: commands entram, eventos/hook requests saem.
+3. Fazer o host Rust possuir turn lanes, run lifecycle, prompt queue ledger, event pipeline e permission/question brokers.
+4. Migrar canais `agent:queue-*`, `permission:resolve`, `question:resolve` junto com os brokers.
+5. Migrar lifecycle/turn channels quando o estado estiver inteiro no host Rust.
+6. Portar harness hooks um a um.
+7. Só então substituir o worker pi por loop/provider layer Rust nativo.
+
+### 6.2 Model registry, providers e auth
+
+Pendente:
+
+- Registry vivo único consumido por runtime, reviews, subagents, automations, plan-build e agents IPC.
+- Escritores de `auth.json`, `models.json` e `provider_configs`, incluindo `migrateCustomProviderRuntimeConfig`.
+- OAuth login/refresh, callbacks, `getApiKeyAndHeaders`, comandos `!command` sob lock e in-flight sign-in state.
+- Catalog refresh e eventos `model:catalog-changed` como ownership Rust.
+- Teste real de custom providers preservando mensagens de erro dos drivers pi-ai.
+- Thinking-state projection e replay de provider registrations de refreshs anteriores.
+- Vertex ADC file check fora de inputs simulados.
+
+Pré-requisito recomendado: um `model-registry` Rust plugin com locking compatível e bridge temporária read/write, antes de migrar canais que dependem de listas/auth derivadas.
+
+### 6.3 MCP
+
+Pendente:
+
+- Runtime de conexões MCP vivas, processos, handshake, trust, sync e tool bridging.
+- Env interpolation completa preservando diferenças/edge cases do sidecar.
+- Diagnóstico de JSON inválido/truncado no contrato; hoje entradas inválidas podem virar lista vazia sem erro visível.
+- Migração coordenada de `mcp:sync`, trusts e errors com UI/backend para não descartar falhas silenciosamente.
+
+### 6.4 Automations
+
+Já migrado: CRUD seguro, history/list/get/set-enabled/next-occurrence.
+
+Pendente:
+
+- Scheduler e timers vivos.
+- `run-now`/`stop` e admission/cancellation de execuções ativas.
+- Integração com `AgentRuntime`, janelas, prompts, notificações e runtime state.
+- Bridge/shadow seguro antes de mover execução real.
+
+### 6.5 Terminal, processos, browser e permissions live
+
+Pendente:
+
+- Terminal/process registry vivo, PTYs, managed processes, cancellation e ownership de commands.
+- Browser tabs/remote views, recents upserts, CDP/session lifecycle e permission coupling.
+- Live permission/question decision brokers, workspace grants e enforcement.
+- Review execution e core agent runtime channels.
+- Window close totalmente desacoplado de pending permission/question denial se ainda houver restos de compatibilidade.
+
+### 6.6 Git/files/checkpoints restantes
+
+Pendente ou parcial:
+
+- Watchers de arquivos/git e invalidação coordenada.
+- Partes restantes de checkpoint creation/cleanup ligadas ao runtime.
+- Decisão sobre restore concorrente com run ativo sem alterar comportamento.
+- Auditoria final de escritas cross-process em todos os stores SQLite/config files.
+
+### 6.7 UI/Dioxus — próximos passos
+
+Pendente:
+
+- Transformar contratos/SSR counterparts em contribuições Dioxus realmente montadas no host.
+- Continuar fatiando `lib.rs` e módulos restantes em plugins Rust puros.
+- Integrar Activity Timeline completa, agent status cards, diff panel e settings simples como plugins Dioxus reais.
+- Migrar composer completo, settings completo, groups/agents, files/terminal/browser/preview/plan e notifications UI.
+- Resolver host-bound areas antes da remoção React: timers, portals, focus, measurement/ResizeObserver, clipboard, IPC, mutations, routing e motion runtime.
+- Conformance visual por screenshots, a11y, localization, reduced motion, keyboard navigation e performance.
+- Remover gradualmente rotas TypeScript/React depois que cada plugin Dioxus passar nos mesmos contratos.
+
+### 6.8 Remoção da camada de compatibilidade
+
+Só depois das fases anteriores:
+
+1. Eliminar handlers duplicados do sidecar por domínio já migrado.
+2. Reduzir `ws-transport` a fallback até nenhum canal production-critical depender dele.
+3. Remover pi/Node runtime quando o host Rust tiver todas as promises/queues/hooks/streams.
+4. Remover React renderer quando todas as UI regions estiverem em Dioxus e passarem na conformidade.
+5. Remover shims Electron e dependências Node de produção.
+6. Manter apenas ferramentas TypeScript de desenvolvimento/testes se ainda forem úteis.
+
+### 6.9 Packaging, QA e release
+
+Pendente:
+
+- QA final em macOS/Windows/Linux das rotas migradas, incluindo smoke nativo após cada lote maior.
+- Validar microfone/dictation real em hardware ou VM com audio input; a VM macOS atual não tinha dispositivo de entrada.
+- Completar QA E2E de insights/blacklist/project memory quando sessões QA voltarem de quota.
+- Confirmar secrets de assinatura Tauri (`TAURI_SIGNING_PRIVATE_KEY`, password) antes de release.
+- Resolver diagnóstico MCP inválido e decisões de erro visíveis.
+- Medir e otimizar startup, memória, IPC e uso de disco depois da remoção do sidecar.
+
+## 7. Sequência operacional recomendada
+
+Próximas entregas em ordem:
+
+1. Continuar as próximas fatias pequenas sem misturar escopo; #655 backend e #654 UI já entraram em main.
+2. Continuar fundações puras restantes do agent runtime, priorizando qualquer decisão ainda embutida em `pi-sdk-runtime.ts`.
+3. Criar design/implementação do pi agent worker protocol sem mudar comportamento externo.
+4. Em paralelo, transformar os primeiros componentes Dioxus já validados em uma contribuição montada real, começando por leaf/shell/activity surfaces de baixo acoplamento.
+5. Construir o `model-registry` Rust plugin como pré-requisito para provider/model IPC.
+6. Criar bridge/shadow de automation runtime antes de mover scheduler/run-now/stop.
+7. Avaliar terminal/process/browser somente depois de resolver registries vivos compartilhados.
+8. Fazer marco de remoção progressiva de canais sidecar acompanhado de QA nativo.
+
+## 8. Marcos com critérios de aceite
+
+| Marco | Critério de aceite |
+| --- | --- |
+| M1 — Backend services majoritariamente Rust | Todos os canais sem estado vivo migrados; nenhum writer duplicado inseguro; CI real verde. |
+| M2 — UI contracts majoritariamente Rust | Pure UI logic/catálogos/principais projeções validados por fixtures TS/Rust. |
+| M3 — Primeiro plugin Dioxus montado | Uma superfície real renderizada por Dioxus em produção atrás de feature flag, com screenshot/a11y parity. |
+| M4 — Pi worker protocol | pi roda isolado atrás de protocolo estável; eventos/hooks preservam ordem e cancellation. |
+| M5 — Agent runtime host Rust | prompt/abort/compact/queue/permission/question passam pelo host Rust sem proxy completo para Node. |
+| M6 — Model/MCP/automation/terminal vivos migrados | Registries/processos/timers/conexões pertencem a plugins Rust com testes de concorrência. |
+| M7 — React renderer removido | Todas as regions são contribuições Dioxus; renderer React não participa do caminho production. |
+| M8 — Node sidecar removido | Nenhum serviço production-critical depende do sidecar; shims Electron removidos. |
+| M9 — Release candidate Rust-native | Packaging/QA multiplataforma, updater assinado, smoke E2E e performance validados. |
+
+## 9. Riscos e bloqueios conhecidos
+
+| Risco/bloqueio | Impacto | Mitigação |
+| --- | --- | --- |
+| pi SDK e promises vivem em Node | Impede mover `agent:prompt` e runtime sem split brain | Worker protocol + host Rust de orquestração antes da substituição final. |
+| Model registry compartilhado por vários consumidores | Migrar um canal isolado muda comportamento ou duplica estado | Migrar/bridge registry inteiro antes dos dependentes. |
+| Writers concorrentes de `auth.json`/`models.json`/`mcp.json` | Lost update cross-process | Mover todos os writers juntos ou usar locking/transação compatível. |
+| Automation runtime acoplado a AgentRuntime | `run-now/stop` não podem ser migrados isoladamente | Bridge/shadow primeiro; runtime depois do agent host. |
+| UI host-bound areas | SSR parity não basta para montar Dioxus real | Implementar host services Rust para timers/focus/portals/measurement/motion/IPC. |
+| Diagnóstico MCP inválido ausente | Usuário pode não ver erro de config | Decisão de contrato UI+backend e migração coordenada. |
+| Sessões QA/child suspensas por quota | Menos paralelismo e QA nativo atrasado | Continuar incremental nas sessões principais; retomar QA quando quota voltar. |
+| Vercel rate-limit/Kody externos | Ruído no merge readiness | Excluídos explicitamente; todos os checks reais continuam obrigatórios. |
+| `window.confirm` em WKWebView retorna false | Bloqueia delete via UI em macOS/Tauri | Tratar na frente renderer/UI, preservando comportamento desejado. |
+| Sem microfone no VM de QA | Dictation real não verificado ponta a ponta | QA em hardware/VM com audio input antes do release. |
+
+## 10. Regras de execução para as próximas PRs
+
+- Uma fatia vertical por PR sempre que possível; batches somente quando reduzem rebase/CI sem misturar comportamento.
+- Toda extração pura deve ter fixture compartilhada TypeScript/Rust quando houver comportamento não trivial.
+- Não mover escritores parciais de arquivos/DB compartilhados se outro writer TypeScript ficar para trás.
+- Não reordenar probes lazy nem alterar ordem de eventos; fixtures devem pinar invocation order quando relevante.
+- Não trocar `undefined` por `null` no wire sem conversão explícita do contrato.
+- Não agrupar alteração visual/redesign com migração.
+- Não mergear com falha real em CI; retrigger apenas para flake/infra comprovada e sem ignorar evidência.
+- Atualizar este ROADMAP quando um marco inteiro mudar de estado, não a cada micro-PR.
