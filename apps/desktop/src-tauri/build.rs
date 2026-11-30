@@ -82,6 +82,7 @@ const APP_COMMANDS: &[&str] = &[
   "modus_agent_sessions_pin",
   "modus_agent_sessions_rename",
   "modus_agent_sessions_restore",
+  "modus_agent_branch_state",
   "modus_agent_sessions_archive",
   "modus_agent_sessions_archive_workspace_chats",
   "modus_subagent_worktrees_apply",

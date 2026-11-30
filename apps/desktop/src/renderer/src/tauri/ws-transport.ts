@@ -203,6 +203,7 @@ export function createWsTransport(): ModusTransport | null {
     "agent:pin": "modus_agent_sessions_pin",
     "agent:rename": "modus_agent_sessions_rename",
     "agent:restore": "modus_agent_sessions_restore",
+    "agent:branch-state": "modus_agent_branch_state",
     "agent:archive": "modus_agent_sessions_archive",
     "workspace:archive-chats": "modus_agent_sessions_archive_workspace_chats",
     "model:custom-provider-config": "modus_model_custom_provider_config",

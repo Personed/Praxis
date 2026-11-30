@@ -36,6 +36,8 @@ export const IPC_CHANNELS = {
   agentReleaseRuntime: "agent:release-runtime",
   agentPrompt: "agent:prompt",
   agentBranchState: "agent:branch-state",
+  /** Internal: Rust `agent:branch-state` asks the runtime whether a session is streaming. */
+  agentSessionStreaming: "agent:session-streaming",
   agentSetBranch: "agent:set-branch",
   agentStartPlanBuild: "agent:start-plan-build",
   agentCompact: "agent:compact",
