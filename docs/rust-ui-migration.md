@@ -463,6 +463,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `crates/modus-ui-contracts/src/composer_draft.rs` owns pure empty-draft construction, context/design item insertion, image/annotation normalization, and design-event prompt input projection as a focused Rust module rather than inline `lib.rs` helpers. DOM selection, canvas capture, file upload, IPC submission, and React integration remain host-bound.
 
+## Conversation presentation state slice
+
+`crates/modus-ui-contracts/src/conversation_presentation.rs` owns pure timeline presentation splitting, avatar/member presentation, run token/model labels and formatting, subagent prompt visibility, avatar seeds, and session activity reduction as a focused Rust module rather than inline `lib.rs` helpers. Runtime event ingestion, timers, DOM rendering, IPC, and React integration remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
