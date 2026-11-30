@@ -439,6 +439,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `crates/modus-ui-contracts/src/runtime_state.rs` owns the pure pending-update gate and terminal resize dimension clamping contracts as a focused Rust module rather than EOF inline `lib.rs` helpers. Update orchestration, process lifecycle, PTY integration, and terminal rendering remain host-bound.
 
+## Permission tool description slice
+
+`crates/modus-ui-contracts/src/permission_describe.rs` owns pure edit-diff extraction and tool permission descriptions as a focused Rust module rather than inline `lib.rs` helpers. CDP execution, permission prompts, UI presentation, and host tool invocation remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
