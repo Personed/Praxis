@@ -86,12 +86,12 @@ import {
 } from "../browser/browser-service";
 import { getComposioService } from "../composio/composio-service-instance";
 import { resolveContext } from "../context/context-service";
+import { emitGitEvent } from "../git/git-events";
 import {
   abortSubagentWorktreeApply,
   applySubagentWorktree,
   cleanupSubagentWorktree,
 } from "../git/git-service";
-import { emitGitEvent, unwatchRepo, watchRepo } from "../git/git-watcher";
 import {
   denyPendingQuestionRequests,
   resolveQuestionRequest,
@@ -704,16 +704,6 @@ export function registerAppIpc({
     assertTrustedSender(event);
     const parsed = parseIpcInput(browserFindStopSchema, input, IPC_CHANNELS.browserFindStop);
     stopFindInBrowserPage(parsed.tabId, parsed.action ?? "clearSelection");
-  });
-
-  ipcMain.handle(IPC_CHANNELS.gitWatch, (event, cwd: string) => {
-    assertTrustedSender(event);
-    return watchRepo(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.gitWatch));
-  });
-
-  ipcMain.handle(IPC_CHANNELS.gitUnwatch, (event, cwd: string) => {
-    assertTrustedSender(event);
-    unwatchRepo(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.gitUnwatch));
   });
 
   ipcMain.handle(IPC_CHANNELS.permissionDecide, (event, input) => {

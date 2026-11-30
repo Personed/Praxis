@@ -190,6 +190,8 @@ export function createWsTransport(): ModusTransport | null {
     "workspace:rename": "modus_workspace_rename",
     "workspace:reveal": "modus_workspace_reveal",
     "git:is-repository": "modus_git_is_repository",
+    "git:watch": "modus_git_watch",
+    "git:unwatch": "modus_git_unwatch",
     "git:init": "modus_git_init",
     "git:log": "modus_git_log",
     "git:branches": "modus_git_branches",

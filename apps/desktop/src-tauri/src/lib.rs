@@ -82,6 +82,7 @@ use plugins::git::{
   CAPABILITY_DIFF_REVIEW as GIT_CAPABILITY_DIFF_REVIEW,
   CAPABILITY_INIT as GIT_CAPABILITY_INIT,
   CAPABILITY_IS_REPOSITORY as GIT_CAPABILITY_IS_REPOSITORY, CAPABILITY_LOG as GIT_CAPABILITY_LOG,
+  CAPABILITY_UNWATCH as GIT_CAPABILITY_UNWATCH, CAPABILITY_WATCH as GIT_CAPABILITY_WATCH,
   GIT_PLUGIN_ID, GitPlugin,
 };
 use plugins::subagents::{
@@ -334,6 +335,16 @@ async fn modus_mcp_entry(host: tauri::State<'_, PluginHost>, input: serde_json::
 #[tauri::command]
 async fn modus_git_is_repository(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), GIT_CAPABILITY_IS_REPOSITORY, input).await
+}
+
+#[tauri::command]
+async fn modus_git_watch(host: tauri::State<'_, PluginHost>, input: String) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), GIT_CAPABILITY_WATCH, serde_json::Value::String(input)).await
+}
+
+#[tauri::command]
+async fn modus_git_unwatch(host: tauri::State<'_, PluginHost>, input: String) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), GIT_CAPABILITY_UNWATCH, serde_json::Value::String(input)).await
 }
 
 #[tauri::command]
@@ -957,7 +968,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(PreviewPlugin)).await?;
         plugin_host.load_plugin(Arc::new(RulesPlugin)).await?;
         plugin_host.load_plugin(Arc::new(SkillsPlugin::new(app.handle().clone()))).await?;
-        plugin_host.load_plugin(Arc::new(GitPlugin)).await?;
+        plugin_host.load_plugin(Arc::new(GitPlugin::new(app.handle().clone()))).await?;
         plugin_host.load_plugin(Arc::new(SubagentsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(McpConfigPlugin)).await?;
         plugin_host.load_plugin(Arc::new(ModelConfigPlugin)).await?;
@@ -1110,6 +1121,8 @@ pub fn run() {
       modus_subagents_delete,
       modus_mcp_entry,
       modus_git_is_repository,
+      modus_git_watch,
+      modus_git_unwatch,
       modus_git_init,
       modus_git_log,
       modus_git_branches,

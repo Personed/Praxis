@@ -22,6 +22,8 @@ const APP_COMMANDS: &[&str] = &[
   "modus_subagents_delete",
   "modus_mcp_entry",
   "modus_git_is_repository",
+  "modus_git_watch",
+  "modus_git_unwatch",
   "modus_git_init",
   "modus_git_log",
   "modus_git_branches",

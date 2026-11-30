@@ -2,6 +2,7 @@ use modus_plugin_core::{
   CapabilityFuture, CapabilityImplementation, ModusPlugin, PluginCapabilityProvider, PluginError,
   PluginManifest, PluginPermissions, PluginRequirements, Result as PluginResult, TrustLevel,
 };
+use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use rusqlite::OptionalExtension;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -9,7 +10,10 @@ use std::io::Read;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use sha2::{Digest, Sha256};
-use std::sync::{Arc, OnceLock};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock, mpsc};
+use std::thread;
+use tauri::{AppHandle, Emitter};
 
 pub const GIT_PLUGIN_ID: &str = "@modus/git";
 pub const CAPABILITY_IS_REPOSITORY: &str = "git.is-repository";
@@ -28,8 +32,10 @@ pub const CAPABILITY_DIFF_DISCARD_UNSTAGED: &str = "git.diff-discard-unstaged";
 pub const CAPABILITY_DIFF_COMMIT_OR_PUSH: &str = "git.diff-commit-or-push";
 pub const CAPABILITY_DIFF_FILE_PATCH: &str = "git.diff-file-patch";
 pub const CAPABILITY_DIFF_REVIEW: &str = "git.diff-review";
+pub const CAPABILITY_WATCH: &str = "git.watch";
+pub const CAPABILITY_UNWATCH: &str = "git.unwatch";
 
-const CAPABILITIES: [&str; 16] = [
+const CAPABILITIES: [&str; 18] = [
   CAPABILITY_IS_REPOSITORY,
   CAPABILITY_INIT,
   CAPABILITY_LOG,
@@ -46,6 +52,8 @@ const CAPABILITIES: [&str; 16] = [
   CAPABILITY_DIFF_COMMIT_OR_PUSH,
   CAPABILITY_DIFF_FILE_PATCH,
   CAPABILITY_DIFF_REVIEW,
+  CAPABILITY_WATCH,
+  CAPABILITY_UNWATCH,
 ];
 const LOG_SEP: char = '\u{1f}';
 const MAX_GIT_OUTPUT_BYTES: usize = 20 * 1024 * 1024;
@@ -1545,6 +1553,263 @@ fn assert_safe_relative_path(path: &str) -> PluginResult<()> {
   Ok(())
 }
 
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GitWatchKind {
+  Working,
+  Refs,
+  Config,
+  Head,
+  RemoteRefs,
+  Index,
+  Lock,
+}
+
+impl GitWatchKind {
+  fn rank(self) -> u8 {
+    match self {
+      Self::Lock => 5,
+      Self::Index => 4,
+      Self::Head | Self::RemoteRefs => 3,
+      Self::Refs | Self::Config => 2,
+      Self::Working => 1,
+    }
+  }
+
+  fn as_str(self) -> &'static str {
+    match self {
+      Self::Working => "working",
+      Self::Refs => "refs",
+      Self::Config => "config",
+      Self::Head => "head",
+      Self::RemoteRefs => "remote-refs",
+      Self::Index => "index",
+      Self::Lock => "lock",
+    }
+  }
+}
+
+struct GitWatchEntry {
+  ref_count: usize,
+  git_dir: PathBuf,
+  common_git_dir: PathBuf,
+  watchers: Vec<RecommendedWatcher>,
+  pending_kind: Option<GitWatchKind>,
+  locked: bool,
+  worker: Option<thread::JoinHandle<()>>,
+}
+
+type GitWatchEntries = Arc<Mutex<HashMap<PathBuf, GitWatchEntry>>>;
+
+fn merge_git_kind(current: Option<GitWatchKind>, next: GitWatchKind) -> Option<GitWatchKind> {
+  Some(match current {
+    Some(current) if current.rank() >= next.rank() => current,
+    _ => next,
+  })
+}
+
+fn classify_git_path(entry: &GitWatchEntry, path: &Path) -> GitWatchKind {
+  let in_git_dir = path.starts_with(&entry.git_dir) || path.starts_with(&entry.common_git_dir);
+  if !in_git_dir {
+    return GitWatchKind::Working;
+  }
+  match path.file_name().and_then(|name| name.to_str()) {
+    Some("index.lock") => return GitWatchKind::Lock,
+    Some("index") => return GitWatchKind::Index,
+    Some("HEAD" | "ORIG_HEAD" | "MERGE_HEAD") => return GitWatchKind::Head,
+    Some("config") => return GitWatchKind::Config,
+    _ => {}
+  }
+  let relative = path
+    .strip_prefix(&entry.common_git_dir)
+    .ok()
+    .or_else(|| path.strip_prefix(&entry.git_dir).ok());
+  let Some(relative) = relative else {
+    return GitWatchKind::Refs;
+  };
+  let mut components = relative.components();
+  if components.next().and_then(|part| part.as_os_str().to_str()) == Some("refs") {
+    if components.next().and_then(|part| part.as_os_str().to_str()) == Some("remotes") {
+      return GitWatchKind::RemoteRefs;
+    }
+    return GitWatchKind::Refs;
+  }
+  GitWatchKind::Refs
+}
+
+enum GitWatchSignal {
+  Paths(Vec<PathBuf>),
+}
+
+fn process_git_watch_paths(entries: &GitWatchEntries, root: &Path, paths: &[PathBuf]) {
+  for path in paths {
+    let Ok(mut entries) = entries.lock() else {
+      return;
+    };
+    let Some(entry) = entries.get_mut(root) else {
+      return;
+    };
+    let kind = classify_git_path(entry, path);
+    if entry.git_dir.join("index.lock").exists() {
+      entry.locked = true;
+      if kind != GitWatchKind::Lock {
+        entry.pending_kind = merge_git_kind(entry.pending_kind, kind);
+      }
+    } else {
+      if entry.locked {
+        entry.locked = false;
+        entry.pending_kind = merge_git_kind(entry.pending_kind, GitWatchKind::Index);
+      }
+      if kind != GitWatchKind::Lock {
+        entry.pending_kind = merge_git_kind(entry.pending_kind, kind);
+      }
+    }
+  }
+}
+
+fn git_watch_worker(
+  receiver: mpsc::Receiver<GitWatchSignal>,
+  entries: GitWatchEntries,
+  root: PathBuf,
+  app: AppHandle,
+) {
+  loop {
+    let Ok(GitWatchSignal::Paths(first)) = receiver.recv() else {
+      return;
+    };
+    process_git_watch_paths(&entries, &root, &first);
+    loop {
+      match receiver.recv_timeout(Duration::from_millis(400)) {
+        Ok(GitWatchSignal::Paths(paths)) => process_git_watch_paths(&entries, &root, &paths),
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+          let kind = {
+            let Ok(mut entries) = entries.lock() else {
+              return;
+            };
+            let Some(entry) = entries.get_mut(&root) else {
+              return;
+            };
+            if entry.locked {
+              None
+            } else {
+              Some(entry.pending_kind.take().unwrap_or(GitWatchKind::Working))
+            }
+          };
+          if let Some(kind) = kind {
+            let _ = app.emit(
+              "git:event",
+              serde_json::json!({ "cwd": root.to_string_lossy(), "kind": kind.as_str() }),
+            );
+          }
+          break;
+        }
+        Err(mpsc::RecvTimeoutError::Disconnected) => return,
+      }
+    }
+  }
+}
+
+fn watch_git_dir(dir: &Path, sender: mpsc::Sender<GitWatchSignal>) -> Option<RecommendedWatcher> {
+  let watched_dir = dir.to_path_buf();
+  let mut watcher = notify::recommended_watcher(move |result: notify::Result<Event>| {
+    if let Ok(event) = result {
+      let paths = if event.paths.is_empty() { vec![watched_dir.clone()] } else { event.paths };
+      let _ = sender.send(GitWatchSignal::Paths(paths));
+    }
+  })
+  .ok()?;
+  watcher.watch(dir, RecursiveMode::Recursive).ok()?;
+  Some(watcher)
+}
+
+fn derive_common_git_dir(git_dir: &Path) -> PathBuf {
+  let mut current = git_dir.to_path_buf();
+  loop {
+    if current.file_name().and_then(|name| name.to_str()) == Some(".git") {
+      return current;
+    }
+    if !current.pop() {
+      return git_dir.to_path_buf();
+    }
+  }
+}
+
+fn git_watch_cwd<'a>(input: &'a Value, channel: &str) -> PluginResult<&'a str> {
+  input
+    .as_str()
+    .map(str::trim)
+    .filter(|value| !value.is_empty())
+    .ok_or_else(|| PluginError::execution(format!("Invalid IPC payload for {channel}: expected non-empty string")))
+}
+
+fn watch_repo(entries: &GitWatchEntries, app: &AppHandle, input: &Value) -> PluginResult<Value> {
+  let cwd = git_watch_cwd(input, "git:watch")?;
+  let cwd = absolute_normalized(Path::new(cwd));
+  let Some((root, git_dir)) = resolve_repo_git_dir(&cwd) else {
+    return Ok(Value::Null);
+  };
+  let mut locked = entries.lock().map_err(|_| PluginError::PoisonedState)?;
+  if let Some(entry) = locked.get_mut(&root) {
+    entry.ref_count += 1;
+    return Ok(Value::String(root.to_string_lossy().to_string()));
+  }
+  let common_git_dir = derive_common_git_dir(&git_dir);
+  let (sender, receiver) = mpsc::channel::<GitWatchSignal>();
+  let mut entry = GitWatchEntry {
+    ref_count: 1,
+    git_dir: git_dir.clone(),
+    common_git_dir: common_git_dir.clone(),
+    watchers: Vec::new(),
+    pending_kind: None,
+    locked: false,
+    worker: None,
+  };
+  let mut dirs = vec![root.clone()];
+  if !git_dir.starts_with(&root) {
+    dirs.push(git_dir.clone());
+  }
+  if !common_git_dir.starts_with(&root) && common_git_dir != git_dir {
+    dirs.push(common_git_dir.clone());
+  }
+  for dir in dirs {
+    if let Some(watcher) = watch_git_dir(&dir, sender.clone()) {
+      entry.watchers.push(watcher);
+    }
+  }
+  entry.worker = Some(thread::spawn({
+    let entries = entries.clone();
+    let root = root.clone();
+    let app = app.clone();
+    move || git_watch_worker(receiver, entries, root, app)
+  }));
+  locked.insert(root.clone(), entry);
+  Ok(Value::String(root.to_string_lossy().to_string()))
+}
+
+fn unwatch_repo(entries: &GitWatchEntries, input: &Value) -> PluginResult<Value> {
+  let cwd = git_watch_cwd(input, "git:unwatch")?;
+  let cwd = absolute_normalized(Path::new(cwd));
+  let resolved_root = resolve_repo_git_dir(&cwd).map(|(root, _)| root);
+  let mut entries = entries.lock().map_err(|_| PluginError::PoisonedState)?;
+  let root = resolved_root.or_else(|| {
+    entries
+      .keys()
+      .find(|root| cwd.starts_with(root))
+      .cloned()
+  });
+  let Some(root) = root else {
+    return Ok(Value::Null);
+  };
+  let Some(entry) = entries.get_mut(&root) else {
+    return Ok(Value::Null);
+  };
+  entry.ref_count = entry.ref_count.saturating_sub(1);
+  if entry.ref_count == 0 {
+    entries.remove(&root);
+  }
+  Ok(Value::Null)
+}
+
 fn resolve_repo_git_dir(cwd: &Path) -> Option<(PathBuf, PathBuf)> {
   let mut current = absolute_normalized(cwd);
   let home = home_path().map(|path| absolute_normalized(&path));
@@ -1788,6 +2053,8 @@ fn diff_commit_or_push(input: &Value) -> PluginResult<Value> {
 
 #[derive(Clone, Copy)]
 enum GitCapabilityKind {
+  Watch,
+  Unwatch,
   IsRepository,
   Init,
   Log,
@@ -1808,12 +2075,16 @@ enum GitCapabilityKind {
 
 struct GitCapability {
   kind: GitCapabilityKind,
+  app: AppHandle,
+  watchers: GitWatchEntries,
 }
 
 impl CapabilityImplementation for GitCapability {
   fn execute<'a>(&'a self, context: Value) -> CapabilityFuture<'a> {
     Box::pin(async move {
       match self.kind {
+        GitCapabilityKind::Watch => watch_repo(&self.watchers, &self.app, &context),
+        GitCapabilityKind::Unwatch => unwatch_repo(&self.watchers, &context),
         GitCapabilityKind::IsRepository => is_repository(&context),
         GitCapabilityKind::Init => init_repository(&context),
         GitCapabilityKind::Log => commit_log(&context),
@@ -1835,16 +2106,23 @@ impl CapabilityImplementation for GitCapability {
   }
 }
 
-pub struct GitPlugin;
+pub struct GitPlugin {
+  app: AppHandle,
+  watchers: GitWatchEntries,
+}
 
 impl GitPlugin {
+  pub fn new(app: AppHandle) -> Self {
+    Self { app, watchers: Arc::new(Mutex::new(HashMap::new())) }
+  }
+
   fn manifest_definition() -> PluginManifest {
     PluginManifest {
       id: GIT_PLUGIN_ID.to_string(),
       name: "Modus Git".to_string(),
       version: env!("CARGO_PKG_VERSION").to_string(),
       author: "Modus contributors".to_string(),
-      description: "Read-only repository detection, commit history, branch summaries, and checkout".to_string(),
+      description: "Repository detection, history, branches, checkout, diff operations, and live filesystem refresh".to_string(),
       trust_level: TrustLevel::Core,
       provides: CAPABILITIES
         .iter()
@@ -1874,6 +2152,8 @@ impl ModusPlugin for GitPlugin {
       .iter()
       .map(|capability| {
         let kind = match *capability {
+          CAPABILITY_WATCH => GitCapabilityKind::Watch,
+          CAPABILITY_UNWATCH => GitCapabilityKind::Unwatch,
           CAPABILITY_IS_REPOSITORY => GitCapabilityKind::IsRepository,
           CAPABILITY_INIT => GitCapabilityKind::Init,
           CAPABILITY_LOG => GitCapabilityKind::Log,
@@ -1895,7 +2175,11 @@ impl ModusPlugin for GitPlugin {
         PluginCapabilityProvider {
           capability_id: (*capability).to_string(),
           capability_api_version: "1.0.0".to_string(),
-          implementation: Arc::new(GitCapability { kind }),
+          implementation: Arc::new(GitCapability {
+            kind,
+            app: self.app.clone(),
+            watchers: self.watchers.clone(),
+          }),
         }
       })
       .collect()
@@ -1905,6 +2189,18 @@ impl ModusPlugin for GitPlugin {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  fn watch_entry(root: &Path) -> GitWatchEntry {
+    GitWatchEntry {
+      ref_count: 1,
+      git_dir: root.join(".git"),
+      common_git_dir: root.join(".git"),
+      watchers: Vec::new(),
+      pending_kind: None,
+      locked: false,
+      worker: None,
+    }
+  }
 
   fn temp_root(name: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!(
@@ -2305,7 +2601,27 @@ mod tests {
   }
 
   #[test]
+  fn classifies_git_watch_paths_by_refresh_kind() {
+    let root = Path::new("/repo");
+    let entry = watch_entry(root);
+    assert_eq!(classify_git_path(&entry, Path::new("/repo/src/a.ts")), GitWatchKind::Working);
+    assert_eq!(classify_git_path(&entry, Path::new("/repo/.git/index")), GitWatchKind::Index);
+    assert_eq!(classify_git_path(&entry, Path::new("/repo/.git/index.lock")), GitWatchKind::Lock);
+    assert_eq!(classify_git_path(&entry, Path::new("/repo/.git/HEAD")), GitWatchKind::Head);
+    assert_eq!(classify_git_path(&entry, Path::new("/repo/.git/config")), GitWatchKind::Config);
+    assert_eq!(classify_git_path(&entry, Path::new("/repo/.git/refs/heads/main")), GitWatchKind::Refs);
+    assert_eq!(classify_git_path(&entry, Path::new("/repo/.git/refs/remotes/origin/main")), GitWatchKind::RemoteRefs);
+  }
+
+  #[test]
+  fn more_specific_git_watch_kind_wins_and_ties_keep_current() {
+    assert_eq!(merge_git_kind(Some(GitWatchKind::Working), GitWatchKind::Index), Some(GitWatchKind::Index));
+    assert_eq!(merge_git_kind(Some(GitWatchKind::Head), GitWatchKind::RemoteRefs), Some(GitWatchKind::Head));
+    assert_eq!(merge_git_kind(Some(GitWatchKind::Refs), GitWatchKind::Working), Some(GitWatchKind::Refs));
+  }
+
+  #[test]
   fn manifest() {
-    assert_eq!(GitPlugin::manifest_definition().provides.len(), 16);
+    assert_eq!(GitPlugin::manifest_definition().provides.len(), 18);
   }
 }
