@@ -1,0 +1,937 @@
+{
+  "version": 1,
+  "floatTolerance": 1e-9,
+  "constants": {
+    "streamdownMermaidFullscreenSelector": ":scope > div.fixed.inset-0:has([data-streamdown=\"mermaid\"])"
+  },
+  "cases": [
+    {
+      "name": "collapsible default reduced=false",
+      "kind": "collapsibleMotion",
+      "input": {
+        "preset": "default",
+        "reduced": false
+      },
+      "expected": {
+        "outer": {
+          "duration": 0.34,
+          "ease": [0.25, 0.1, 0.25, 1]
+        },
+        "inner": {
+          "duration": 0.30600000000000005,
+          "ease": [0.22, 1, 0.36, 1]
+        },
+        "offsetY": -6
+      }
+    },
+    {
+      "name": "collapsible default reduced=true",
+      "kind": "collapsibleMotion",
+      "input": {
+        "preset": "default",
+        "reduced": true
+      },
+      "expected": {
+        "outer": {
+          "duration": 0.12,
+          "ease": [0, 0, 1, 1],
+          "layout": {
+            "duration": 0
+          },
+          "height": {
+            "duration": 0
+          }
+        },
+        "inner": {
+          "duration": 0.12,
+          "ease": [0, 0, 1, 1],
+          "layout": {
+            "duration": 0
+          }
+        },
+        "offsetY": 0
+      }
+    },
+    {
+      "name": "collapsible compact reduced=false",
+      "kind": "collapsibleMotion",
+      "input": {
+        "preset": "compact",
+        "reduced": false
+      },
+      "expected": {
+        "outer": {
+          "duration": 0.30000000000000004,
+          "ease": [0.25, 0.1, 0.25, 1]
+        },
+        "inner": {
+          "duration": 0.2700000000000001,
+          "ease": [0.22, 1, 0.36, 1]
+        },
+        "offsetY": -6
+      }
+    },
+    {
+      "name": "collapsible compact reduced=true",
+      "kind": "collapsibleMotion",
+      "input": {
+        "preset": "compact",
+        "reduced": true
+      },
+      "expected": {
+        "outer": {
+          "duration": 0.12,
+          "ease": [0, 0, 1, 1],
+          "layout": {
+            "duration": 0
+          },
+          "height": {
+            "duration": 0
+          }
+        },
+        "inner": {
+          "duration": 0.12,
+          "ease": [0, 0, 1, 1],
+          "layout": {
+            "duration": 0
+          }
+        },
+        "offsetY": 0
+      }
+    },
+    {
+      "name": "collapsible timeline reduced=false",
+      "kind": "collapsibleMotion",
+      "input": {
+        "preset": "timeline",
+        "reduced": false
+      },
+      "expected": {
+        "outer": {
+          "duration": 0.36000000000000004,
+          "ease": [0.25, 0.1, 0.25, 1]
+        },
+        "inner": {
+          "duration": 0.32400000000000007,
+          "ease": [0.22, 1, 0.36, 1]
+        },
+        "offsetY": -6
+      }
+    },
+    {
+      "name": "collapsible timeline reduced=true",
+      "kind": "collapsibleMotion",
+      "input": {
+        "preset": "timeline",
+        "reduced": true
+      },
+      "expected": {
+        "outer": {
+          "duration": 0.12,
+          "ease": [0, 0, 1, 1],
+          "layout": {
+            "duration": 0
+          },
+          "height": {
+            "duration": 0
+          }
+        },
+        "inner": {
+          "duration": 0.12,
+          "ease": [0, 0, 1, 1],
+          "layout": {
+            "duration": 0
+          }
+        },
+        "offsetY": 0
+      }
+    },
+    {
+      "name": "stage square in default window",
+      "kind": "imageViewerStage",
+      "input": {
+        "viewport": {
+          "width": 1024,
+          "height": 768
+        },
+        "natural": {
+          "width": 1,
+          "height": 1
+        }
+      },
+      "expected": {
+        "width": 476.15999999999997,
+        "height": 476.15999999999997,
+        "padding": 16,
+        "imageWidth": 444.15999999999997,
+        "imageHeight": 444.15999999999997,
+        "canvasWidth": 444,
+        "canvasHeight": 444
+      }
+    },
+    {
+      "name": "stage wide screenshot",
+      "kind": "imageViewerStage",
+      "input": {
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "natural": {
+          "width": 2880,
+          "height": 1800
+        }
+      },
+      "expected": {
+        "width": 866.88,
+        "height": 558,
+        "padding": 21.599999999999998,
+        "imageWidth": 823.68,
+        "imageHeight": 514.8,
+        "canvasWidth": 824,
+        "canvasHeight": 515
+      }
+    },
+    {
+      "name": "stage tall portrait",
+      "kind": "imageViewerStage",
+      "input": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "natural": {
+          "width": 600,
+          "height": 2400
+        }
+      },
+      "expected": {
+        "width": 152.8,
+        "height": 496,
+        "padding": 19.2,
+        "imageWidth": 114.4,
+        "imageHeight": 457.6,
+        "canvasWidth": 114,
+        "canvasHeight": 458
+      }
+    },
+    {
+      "name": "stage large viewport caps width",
+      "kind": "imageViewerStage",
+      "input": {
+        "viewport": {
+          "width": 2560,
+          "height": 1440
+        },
+        "natural": {
+          "width": 4000,
+          "height": 1000
+        }
+      },
+      "expected": {
+        "width": 1180,
+        "height": 337,
+        "padding": 28,
+        "imageWidth": 1124,
+        "imageHeight": 281,
+        "canvasWidth": 1124,
+        "canvasHeight": 281
+      }
+    },
+    {
+      "name": "stage tiny viewport clamps to 1px",
+      "kind": "imageViewerStage",
+      "input": {
+        "viewport": {
+          "width": 40,
+          "height": 30
+        },
+        "natural": {
+          "width": 800,
+          "height": 600
+        }
+      },
+      "expected": {
+        "width": 33,
+        "height": 33,
+        "padding": 16,
+        "imageWidth": 1,
+        "imageHeight": 1,
+        "canvasWidth": 1,
+        "canvasHeight": 1
+      }
+    },
+    {
+      "name": "stage mid padding",
+      "kind": "imageViewerStage",
+      "input": {
+        "viewport": {
+          "width": 1500,
+          "height": 1000
+        },
+        "natural": {
+          "width": 1234,
+          "height": 567
+        }
+      },
+      "expected": {
+        "width": 1080,
+        "height": 520.563209076175,
+        "padding": 22.5,
+        "imageWidth": 1035,
+        "imageHeight": 475.563209076175,
+        "canvasWidth": 1035,
+        "canvasHeight": 476
+      }
+    },
+    {
+      "name": "stage fractional natural",
+      "kind": "imageViewerStage",
+      "input": {
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "natural": {
+          "width": 333.5,
+          "height": 222.25
+        }
+      },
+      "expected": {
+        "width": 693.9947581552306,
+        "height": 476.15999999999997,
+        "padding": 20.49,
+        "imageWidth": 653.0147581552305,
+        "imageHeight": 435.17999999999995,
+        "canvasWidth": 653,
+        "canvasHeight": 435
+      }
+    },
+    {
+      "name": "draw point inside",
+      "kind": "imageViewerDrawPoint",
+      "input": {
+        "clientX": 300,
+        "clientY": 100,
+        "rect": {
+          "left": 100,
+          "top": 50,
+          "width": 400,
+          "height": 200
+        }
+      },
+      "expected": {
+        "x": 0.5,
+        "y": 0.25
+      }
+    },
+    {
+      "name": "draw point top-left clamp",
+      "kind": "imageViewerDrawPoint",
+      "input": {
+        "clientX": 0,
+        "clientY": 0,
+        "rect": {
+          "left": 100,
+          "top": 50,
+          "width": 400,
+          "height": 200
+        }
+      },
+      "expected": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "name": "draw point bottom-right clamp",
+      "kind": "imageViewerDrawPoint",
+      "input": {
+        "clientX": 900,
+        "clientY": 900,
+        "rect": {
+          "left": 100,
+          "top": 50,
+          "width": 400,
+          "height": 200
+        }
+      },
+      "expected": {
+        "x": 1,
+        "y": 1
+      }
+    },
+    {
+      "name": "draw point edge",
+      "kind": "imageViewerDrawPoint",
+      "input": {
+        "clientX": 500,
+        "clientY": 250,
+        "rect": {
+          "left": 100,
+          "top": 50,
+          "width": 400,
+          "height": 200
+        }
+      },
+      "expected": {
+        "x": 1,
+        "y": 1
+      }
+    },
+    {
+      "name": "draw point fraction",
+      "kind": "imageViewerDrawPoint",
+      "input": {
+        "clientX": 133.3,
+        "clientY": 77.7,
+        "rect": {
+          "left": 100,
+          "top": 50,
+          "width": 400,
+          "height": 200
+        }
+      },
+      "expected": {
+        "x": 0.08325000000000003,
+        "y": 0.1385
+      }
+    },
+    {
+      "name": "export small stays",
+      "kind": "imageViewerExportSize",
+      "input": {
+        "width": 800,
+        "height": 600
+      },
+      "expected": {
+        "width": 800,
+        "height": 600
+      }
+    },
+    {
+      "name": "export wide capped",
+      "kind": "imageViewerExportSize",
+      "input": {
+        "width": 4800,
+        "height": 1200
+      },
+      "expected": {
+        "width": 2400,
+        "height": 600
+      }
+    },
+    {
+      "name": "export tall capped",
+      "kind": "imageViewerExportSize",
+      "input": {
+        "width": 1000,
+        "height": 5000
+      },
+      "expected": {
+        "width": 480,
+        "height": 2400
+      }
+    },
+    {
+      "name": "export exact cap",
+      "kind": "imageViewerExportSize",
+      "input": {
+        "width": 2400,
+        "height": 2400
+      },
+      "expected": {
+        "width": 2400,
+        "height": 2400
+      }
+    },
+    {
+      "name": "export half rounding",
+      "kind": "imageViewerExportSize",
+      "input": {
+        "width": 4801,
+        "height": 3
+      },
+      "expected": {
+        "width": 2400,
+        "height": 1
+      }
+    },
+    {
+      "name": "export degenerate",
+      "kind": "imageViewerExportSize",
+      "input": {
+        "width": 0.2,
+        "height": 0.2
+      },
+      "expected": {
+        "width": 1,
+        "height": 1
+      }
+    },
+    {
+      "name": "thumb intrinsic larger",
+      "kind": "imageThumbNaturalSize",
+      "input": {
+        "naturalWidth": 1920,
+        "naturalHeight": 1080,
+        "clientWidth": 120,
+        "clientHeight": 68
+      },
+      "expected": {
+        "width": 1920,
+        "height": 1080
+      }
+    },
+    {
+      "name": "thumb rendered larger",
+      "kind": "imageThumbNaturalSize",
+      "input": {
+        "naturalWidth": 16,
+        "naturalHeight": 16,
+        "clientWidth": 64,
+        "clientHeight": 64
+      },
+      "expected": {
+        "width": 64,
+        "height": 64
+      }
+    },
+    {
+      "name": "thumb unloaded",
+      "kind": "imageThumbNaturalSize",
+      "input": {
+        "naturalWidth": 0,
+        "naturalHeight": 0,
+        "clientWidth": 0,
+        "clientHeight": 0
+      },
+      "expected": {
+        "width": 1,
+        "height": 1
+      }
+    },
+    {
+      "name": "thumb mixed",
+      "kind": "imageThumbNaturalSize",
+      "input": {
+        "naturalWidth": 300,
+        "naturalHeight": 10,
+        "clientWidth": 20,
+        "clientHeight": 400
+      },
+      "expected": {
+        "width": 300,
+        "height": 400
+      }
+    },
+    {
+      "name": "alt null",
+      "kind": "imageViewerAlt",
+      "input": {
+        "alt": null
+      },
+      "expected": "image"
+    },
+    {
+      "name": "alt \"\"",
+      "kind": "imageViewerAlt",
+      "input": {
+        "alt": ""
+      },
+      "expected": ""
+    },
+    {
+      "name": "alt \"Screenshot\"",
+      "kind": "imageViewerAlt",
+      "input": {
+        "alt": "Screenshot"
+      },
+      "expected": "Screenshot"
+    },
+    {
+      "name": "save name \"\"",
+      "kind": "imageViewerSaveName",
+      "input": {
+        "alt": ""
+      },
+      "expected": null
+    },
+    {
+      "name": "save name \"   \"",
+      "kind": "imageViewerSaveName",
+      "input": {
+        "alt": "   "
+      },
+      "expected": null
+    },
+    {
+      "name": "save name \" shot.png \"",
+      "kind": "imageViewerSaveName",
+      "input": {
+        "alt": " shot.png "
+      },
+      "expected": "shot.png"
+    },
+    {
+      "name": "save name \"image\"",
+      "kind": "imageViewerSaveName",
+      "input": {
+        "alt": "image"
+      },
+      "expected": "image"
+    },
+    {
+      "name": "dialog ids _r_6_",
+      "kind": "morphingDialogIds",
+      "input": {
+        "uniqueId": "_r_6_"
+      },
+      "expected": {
+        "content": "morphing-dialog-content-_r_6_",
+        "title": "morphing-dialog-title-_r_6_",
+        "layout": "dialog-_r_6_"
+      }
+    },
+    {
+      "name": "dialog ids abc",
+      "kind": "morphingDialogIds",
+      "input": {
+        "uniqueId": "abc"
+      },
+      "expected": {
+        "content": "morphing-dialog-content-abc",
+        "title": "morphing-dialog-title-abc",
+        "layout": "dialog-abc"
+      }
+    },
+    {
+      "name": "dialog open=undefined internal=false next=false",
+      "kind": "morphingDialogOpen",
+      "input": {
+        "open": null,
+        "uncontrolledOpen": false,
+        "next": false
+      },
+      "expected": {
+        "isOpen": false,
+        "change": {
+          "notify": false,
+          "uncontrolledOpen": false
+        }
+      }
+    },
+    {
+      "name": "dialog open=undefined internal=false next=true",
+      "kind": "morphingDialogOpen",
+      "input": {
+        "open": null,
+        "uncontrolledOpen": false,
+        "next": true
+      },
+      "expected": {
+        "isOpen": false,
+        "change": {
+          "notify": true,
+          "uncontrolledOpen": true
+        }
+      }
+    },
+    {
+      "name": "dialog open=undefined internal=true next=false",
+      "kind": "morphingDialogOpen",
+      "input": {
+        "open": null,
+        "uncontrolledOpen": true,
+        "next": false
+      },
+      "expected": {
+        "isOpen": true,
+        "change": {
+          "notify": false,
+          "uncontrolledOpen": false
+        }
+      }
+    },
+    {
+      "name": "dialog open=undefined internal=true next=true",
+      "kind": "morphingDialogOpen",
+      "input": {
+        "open": null,
+        "uncontrolledOpen": true,
+        "next": true
+      },
+      "expected": {
+        "isOpen": true,
+        "change": {
+          "notify": true,
+          "uncontrolledOpen": true
+        }
+      }
+    },
+    {
+      "name": "dialog open=true internal=false next=false",
+      "kind": "morphingDialogOpen",
+      "input": {
+        "open": true,
+        "uncontrolledOpen": false,
+        "next": false
+      },
+      "expected": {
+        "isOpen": true,
+        "change": {
+          "notify": false,
+          "uncontrolledOpen": null
+        }
+      }
+    },
+    {
+      "name": "dialog open=true internal=false next=true",
+      "kind": "morphingDialogOpen",
+      "input": {
+        "open": true,
+        "uncontrolledOpen": false,
+        "next": true
+      },
+      "expected": {
+        "isOpen": true,
+        "change": {
+          "notify": true,
+          "uncontrolledOpen": null
+        }
+      }
+    },
+    {
+      "name": "dialog open=true internal=true next=false",
+      "kind": "morphingDialogOpen",
+      "input": {
+        "open": true,
+        "uncontrolledOpen": true,
+        "next": false
+      },
+      "expected": {
+        "isOpen": true,
+        "change": {
+          "notify": false,
+          "uncontrolledOpen": null
+        }
+      }
+    },
+    {
+      "name": "dialog open=true internal=true next=true",
+      "kind": "morphingDialogOpen",
+      "input": {
+        "open": true,
+        "uncontrolledOpen": true,
+        "next": true
+      },
+      "expected": {
+        "isOpen": true,
+        "change": {
+          "notify": true,
+          "uncontrolledOpen": null
+        }
+      }
+    },
+    {
+      "name": "dialog open=false internal=false next=false",
+      "kind": "morphingDialogOpen",
+      "input": {
+        "open": false,
+        "uncontrolledOpen": false,
+        "next": false
+      },
+      "expected": {
+        "isOpen": false,
+        "change": {
+          "notify": false,
+          "uncontrolledOpen": null
+        }
+      }
+    },
+    {
+      "name": "dialog open=false internal=false next=true",
+      "kind": "morphingDialogOpen",
+      "input": {
+        "open": false,
+        "uncontrolledOpen": false,
+        "next": true
+      },
+      "expected": {
+        "isOpen": false,
+        "change": {
+          "notify": true,
+          "uncontrolledOpen": null
+        }
+      }
+    },
+    {
+      "name": "dialog open=false internal=true next=false",
+      "kind": "morphingDialogOpen",
+      "input": {
+        "open": false,
+        "uncontrolledOpen": true,
+        "next": false
+      },
+      "expected": {
+        "isOpen": false,
+        "change": {
+          "notify": false,
+          "uncontrolledOpen": null
+        }
+      }
+    },
+    {
+      "name": "dialog open=false internal=true next=true",
+      "kind": "morphingDialogOpen",
+      "input": {
+        "open": false,
+        "uncontrolledOpen": true,
+        "next": true
+      },
+      "expected": {
+        "isOpen": false,
+        "change": {
+          "notify": true,
+          "uncontrolledOpen": null
+        }
+      }
+    },
+    {
+      "name": "native surface single overlay",
+      "kind": "nativeSurfaceLeases",
+      "input": {
+        "ops": ["acquire a", "release a"]
+      },
+      "expected": [
+        {
+          "count": 1,
+          "suppressed": true
+        },
+        {
+          "count": 0,
+          "suppressed": false
+        }
+      ]
+    },
+    {
+      "name": "native surface double release is idempotent",
+      "kind": "nativeSurfaceLeases",
+      "input": {
+        "ops": ["acquire a", "release a", "release a"]
+      },
+      "expected": [
+        {
+          "count": 1,
+          "suppressed": true
+        },
+        {
+          "count": 0,
+          "suppressed": false
+        },
+        {
+          "count": 0,
+          "suppressed": false
+        }
+      ]
+    },
+    {
+      "name": "native surface stacked overlays",
+      "kind": "nativeSurfaceLeases",
+      "input": {
+        "ops": ["acquire a", "acquire b", "release a", "release a", "release b"]
+      },
+      "expected": [
+        {
+          "count": 1,
+          "suppressed": true
+        },
+        {
+          "count": 2,
+          "suppressed": true
+        },
+        {
+          "count": 1,
+          "suppressed": true
+        },
+        {
+          "count": 1,
+          "suppressed": true
+        },
+        {
+          "count": 0,
+          "suppressed": false
+        }
+      ]
+    },
+    {
+      "name": "native surface release order independent",
+      "kind": "nativeSurfaceLeases",
+      "input": {
+        "ops": ["acquire a", "acquire b", "acquire c", "release c", "release a", "release b"]
+      },
+      "expected": [
+        {
+          "count": 1,
+          "suppressed": true
+        },
+        {
+          "count": 2,
+          "suppressed": true
+        },
+        {
+          "count": 3,
+          "suppressed": true
+        },
+        {
+          "count": 2,
+          "suppressed": true
+        },
+        {
+          "count": 1,
+          "suppressed": true
+        },
+        {
+          "count": 0,
+          "suppressed": false
+        }
+      ]
+    },
+    {
+      "name": "native surface sync open=false holding=false",
+      "kind": "nativeSurfaceSync",
+      "input": {
+        "open": false,
+        "holding": false
+      },
+      "expected": null
+    },
+    {
+      "name": "native surface sync open=false holding=true",
+      "kind": "nativeSurfaceSync",
+      "input": {
+        "open": false,
+        "holding": true
+      },
+      "expected": "release"
+    },
+    {
+      "name": "native surface sync open=true holding=false",
+      "kind": "nativeSurfaceSync",
+      "input": {
+        "open": true,
+        "holding": false
+      },
+      "expected": "acquire"
+    },
+    {
+      "name": "native surface sync open=true holding=true",
+      "kind": "nativeSurfaceSync",
+      "input": {
+        "open": true,
+        "holding": true
+      },
+      "expected": null
+    }
+  ]
+}

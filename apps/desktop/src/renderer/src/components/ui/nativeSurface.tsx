@@ -27,6 +27,48 @@ import {
  * consumer of the (stable) control function never re-subscribes when the count
  * changes — acquiring suppression mustn't retrigger the acquiring effect.
  */
+/** Streamdown's body-level mermaid fullscreen portal. */
+export const STREAMDOWN_MERMAID_FULLSCREEN_SELECTOR =
+  ':scope > div.fixed.inset-0:has([data-streamdown="mermaid"])';
+
+/** Suppression count after one acquire (+1) or release (-1, never below zero). */
+export function nextNativeSurfaceCount(count: number, op: "acquire" | "release"): number {
+  return op === "acquire" ? count + 1 : Math.max(0, count - 1);
+}
+
+/** Native views hide while any overlay holds suppression. */
+export function nativeSurfaceSuppressed(count: number): boolean {
+  return count > 0;
+}
+
+/**
+ * Raises the count and returns an idempotent release: releasing twice (or
+ * after a stacked overlay already released) only ever drops this lease once.
+ */
+export function acquireNativeSurfaceLease(
+  update: (next: (count: number) => number) => void,
+): () => void {
+  update((current) => nextNativeSurfaceCount(current, "acquire"));
+  let released = false;
+  return () => {
+    if (released) {
+      return;
+    }
+    released = true;
+    update((current) => nextNativeSurfaceCount(current, "release"));
+  };
+}
+
+/** What the mermaid watcher does when the portal's presence is observed. */
+export function nativeSurfaceSyncAction(
+  open: boolean,
+  holding: boolean,
+): "acquire" | "release" | null {
+  if (open && !holding) return "acquire";
+  if (!open && holding) return "release";
+  return null;
+}
+
 const NativeSurfaceControlContext = createContext<{ acquire(): () => void } | null>(null);
 const NativeSurfaceStateContext = createContext<boolean>(false);
 
@@ -39,15 +81,7 @@ export function NativeSurfaceProvider({ children }: { children: ReactNode }) {
   const control = useMemo(
     () => ({
       acquire(): () => void {
-        setCount((current) => current + 1);
-        let released = false;
-        return () => {
-          if (released) {
-            return;
-          }
-          released = true;
-          setCount((current) => Math.max(0, current - 1));
-        };
+        return acquireNativeSurfaceLease(setCount);
       },
     }),
     [],
@@ -55,7 +89,7 @@ export function NativeSurfaceProvider({ children }: { children: ReactNode }) {
 
   return (
     <NativeSurfaceControlContext.Provider value={control}>
-      <NativeSurfaceStateContext.Provider value={count > 0}>
+      <NativeSurfaceStateContext.Provider value={nativeSurfaceSuppressed(count)}>
         <StreamdownMermaidFullscreenSuppress />
         {children}
       </NativeSurfaceStateContext.Provider>
@@ -76,14 +110,12 @@ function StreamdownMermaidFullscreenSuppress() {
     }
     let release: (() => void) | null = null;
     const isOpen = (): boolean =>
-      Boolean(
-        document.body.querySelector(':scope > div.fixed.inset-0:has([data-streamdown="mermaid"])'),
-      );
+      Boolean(document.body.querySelector(STREAMDOWN_MERMAID_FULLSCREEN_SELECTOR));
     const sync = (): void => {
-      const open = isOpen();
-      if (open && !release) {
+      const action = nativeSurfaceSyncAction(isOpen(), release !== null);
+      if (action === "acquire") {
         release = control.acquire();
-      } else if (!open && release) {
+      } else if (action === "release" && release) {
         release();
         release = null;
       }

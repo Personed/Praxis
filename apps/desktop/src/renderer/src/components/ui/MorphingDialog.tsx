@@ -42,6 +42,38 @@ function useMorphingDialog(): MorphingDialogContextValue {
 
 const DEFAULT_TRANSITION: Transition = MOTION_SPRING.morph;
 
+/** DOM ids shared by the trigger, the dialog content, and its title. */
+export function morphingDialogIds(uniqueId: string): {
+  content: string;
+  title: string;
+  layout: string;
+} {
+  return {
+    content: `morphing-dialog-content-${uniqueId}`,
+    title: `morphing-dialog-title-${uniqueId}`,
+    layout: `dialog-${uniqueId}`,
+  };
+}
+
+/** A defined `open` prop is controlled; otherwise the internal state applies. */
+export function resolveMorphingDialogOpen(
+  open: boolean | undefined,
+  uncontrolledOpen: boolean,
+): boolean {
+  return open ?? uncontrolledOpen;
+}
+
+/**
+ * An open change always notifies `onOpenChange`; only an uncontrolled dialog
+ * also writes its internal state (`null` leaves it untouched).
+ */
+export function morphingDialogOpenChange(
+  open: boolean | undefined,
+  next: boolean,
+): { notify: boolean; uncontrolledOpen: boolean | null } {
+  return { notify: next, uncontrolledOpen: open === undefined ? next : null };
+}
+
 export function MorphingDialog({
   children,
   transition = DEFAULT_TRANSITION,
@@ -55,11 +87,12 @@ export function MorphingDialog({
   onOpenChange?: (open: boolean) => void;
 }) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
-  const isOpen = open ?? uncontrolledOpen;
+  const isOpen = resolveMorphingDialogOpen(open, uncontrolledOpen);
   const setIsOpen = useCallback(
     (next: boolean) => {
-      onOpenChange?.(next);
-      if (open === undefined) setUncontrolledOpen(next);
+      const change = morphingDialogOpenChange(open, next);
+      onOpenChange?.(change.notify);
+      if (change.uncontrolledOpen !== null) setUncontrolledOpen(change.uncontrolledOpen);
     },
     [onOpenChange, open],
   );
@@ -96,15 +129,16 @@ export function MorphingDialogTrigger({
   title?: string;
 }) {
   const { setIsOpen, isOpen, uniqueId, triggerRef } = useMorphingDialog();
+  const ids = morphingDialogIds(uniqueId);
   return (
     <m.button
-      aria-controls={`morphing-dialog-content-${uniqueId}`}
+      aria-controls={ids.content}
       aria-description={ariaDescription}
       aria-expanded={isOpen}
       aria-haspopup="dialog"
       aria-label={ariaLabel}
       className={cn("relative cursor-pointer", className)}
-      layoutId={`dialog-${uniqueId}`}
+      layoutId={ids.layout}
       onClick={() => setIsOpen(!isOpen)}
       ref={triggerRef}
       title={title}
@@ -159,6 +193,7 @@ export function MorphingDialogContent({
 }) {
   const { setIsOpen, isOpen, uniqueId, triggerRef } = useMorphingDialog();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const ids = morphingDialogIds(uniqueId);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -198,12 +233,12 @@ export function MorphingDialogContent({
 
   return (
     <m.div
-      aria-labelledby={`morphing-dialog-title-${uniqueId}`}
+      aria-labelledby={ids.title}
       aria-modal="true"
       className={cn("overflow-hidden", className)}
       data-testid="morphing-dialog-content"
-      id={`morphing-dialog-content-${uniqueId}`}
-      layoutId={`dialog-${uniqueId}`}
+      id={ids.content}
+      layoutId={ids.layout}
       ref={containerRef}
       role="dialog"
       {...(style !== undefined ? { style } : {})}
@@ -222,7 +257,7 @@ export function MorphingDialogTitle({
 }) {
   const { uniqueId } = useMorphingDialog();
   return (
-    <m.div className={className} id={`morphing-dialog-title-${uniqueId}`} layout>
+    <m.div className={className} id={morphingDialogIds(uniqueId).title} layout>
       {children}
     </m.div>
   );
