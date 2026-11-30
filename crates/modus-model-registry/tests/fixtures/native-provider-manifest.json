@@ -1,0 +1,769 @@
+{
+  "providers": {
+    "commandcode": {
+      "apiId": "commandcode-alpha-generate",
+      "sourceCommit": "7846a5c1d65f7732d69c96a65df74df4d6f3d521",
+      "models": [
+        {
+          "id": "claude-haiku-4-5",
+          "name": "Claude Haiku 4.5",
+          "reasoningSupported": false,
+          "contextWindow": 200000,
+          "maxOutputTokens": 8192,
+          "tier": "premium",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "claude-opus-4-7",
+          "name": "Claude Opus 4.7",
+          "reasoningSupported": true,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 32000,
+          "tier": "premium",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "claude-opus-4-8",
+          "name": "Claude Opus 4.8",
+          "reasoningSupported": true,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 1000000,
+          "tier": "premium",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "claude-opus-5",
+          "name": "Claude Opus 5",
+          "reasoningSupported": true,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 1000000,
+          "tier": "premium",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "claude-sonnet-4-6",
+          "name": "Claude Sonnet 4.6",
+          "reasoningSupported": true,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 16000,
+          "tier": "premium",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "claude-sonnet-5",
+          "name": "Claude Sonnet 5",
+          "reasoningSupported": true,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 1000000,
+          "tier": "premium",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "claude-fable-5",
+          "name": "Claude Fable 5",
+          "reasoningSupported": true,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 1000000,
+          "tier": "premium",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "gpt-5.3-codex",
+          "name": "GPT-5.3 Codex",
+          "reasoningSupported": true,
+          "contextWindow": 400000,
+          "maxOutputTokens": 400000,
+          "tier": "premium",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "gpt-5.4",
+          "name": "GPT-5.4",
+          "reasoningSupported": true,
+          "contextWindow": 1050000,
+          "maxOutputTokens": 1050000,
+          "tier": "premium",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "gpt-5.4-mini",
+          "name": "GPT-5.4 Mini",
+          "reasoningSupported": true,
+          "contextWindow": 400000,
+          "maxOutputTokens": 400000,
+          "tier": "premium",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "gpt-5.5",
+          "name": "GPT-5.5",
+          "reasoningSupported": true,
+          "contextWindow": 400000,
+          "maxOutputTokens": 400000,
+          "tier": "premium",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "gpt-5.6-luna",
+          "name": "GPT-5.6 Luna",
+          "reasoningSupported": true,
+          "contextWindow": 1050000,
+          "maxOutputTokens": 1050000,
+          "tier": "premium",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "gpt-5.6-sol",
+          "name": "GPT-5.6 Sol",
+          "reasoningSupported": true,
+          "contextWindow": 1050000,
+          "maxOutputTokens": 1050000,
+          "tier": "premium",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "gpt-5.6-terra",
+          "name": "GPT-5.6 Terra",
+          "reasoningSupported": true,
+          "contextWindow": 1050000,
+          "maxOutputTokens": 1050000,
+          "tier": "premium",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "deepseek/deepseek-v4-flash",
+          "name": "DeepSeek V4 Flash",
+          "reasoningSupported": true,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 384000,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "deepseek/deepseek-v4-pro",
+          "name": "DeepSeek V4 Pro",
+          "reasoningSupported": true,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 384000,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "google/gemini-3.1-flash-lite",
+          "name": "Gemini 3.1 Flash Lite",
+          "reasoningSupported": true,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 65536,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "google/gemini-3.5-flash",
+          "name": "Gemini 3.5 Flash",
+          "reasoningSupported": true,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 65536,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "google/gemini-3.5-flash-lite",
+          "name": "Gemini 3.5 Flash Lite",
+          "reasoningSupported": true,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 65536,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "google/gemini-3.6-flash",
+          "name": "Gemini 3.6 Flash",
+          "reasoningSupported": true,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 1000000,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "google/gemini-3.7-flash",
+          "name": "Gemini 3.7 Flash",
+          "reasoningSupported": true,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 1000000,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "meta/muse-spark-1.1",
+          "name": "Muse Spark 1.1",
+          "reasoningSupported": true,
+          "contextWindow": 262144,
+          "maxOutputTokens": 262144,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "meta/muse-spark-1.2",
+          "name": "Muse Spark 1.2",
+          "reasoningSupported": true,
+          "contextWindow": 262144,
+          "maxOutputTokens": 262144,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "meta/muse-spark-1.2-contributor",
+          "name": "Muse Spark 1.2 Contributor",
+          "reasoningSupported": true,
+          "contextWindow": 262144,
+          "maxOutputTokens": 262144,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "MiniMaxAI/MiniMax-M2.5",
+          "name": "MiniMax M2.5",
+          "reasoningSupported": false,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 131072,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "MiniMaxAI/MiniMax-M2.7",
+          "name": "MiniMax M2.7",
+          "reasoningSupported": true,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 131072,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "MiniMaxAI/MiniMax-M3",
+          "name": "MiniMax M3",
+          "reasoningSupported": true,
+          "contextWindow": 1048576,
+          "maxOutputTokens": 1048576,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "moonshotai/Kimi-K2.5",
+          "name": "Kimi K2.5",
+          "reasoningSupported": false,
+          "contextWindow": 262144,
+          "maxOutputTokens": 131072,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "moonshotai/Kimi-K2.6",
+          "name": "Kimi K2.6",
+          "reasoningSupported": true,
+          "contextWindow": 262144,
+          "maxOutputTokens": 131072,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "moonshotai/Kimi-K2.7-Code",
+          "name": "Kimi K2.7 Code",
+          "reasoningSupported": true,
+          "contextWindow": 262144,
+          "maxOutputTokens": 262144,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "moonshotai/Kimi-K2.7-Code-Highspeed",
+          "name": "Kimi K2.7 Code Highspeed",
+          "reasoningSupported": true,
+          "contextWindow": 262144,
+          "maxOutputTokens": 262144,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "moonshotai/Kimi-K3",
+          "name": "Kimi K3",
+          "reasoningSupported": true,
+          "contextWindow": 1048576,
+          "maxOutputTokens": 1048576,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "nvidia/nemotron-3-ultra-550b-a55b",
+          "name": "Nemotron 3 Ultra",
+          "reasoningSupported": true,
+          "contextWindow": 262144,
+          "maxOutputTokens": 262144,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "poolside/laguna-s-2.1-free",
+          "name": "Laguna S 2.1",
+          "reasoningSupported": false,
+          "contextWindow": 262144,
+          "maxOutputTokens": 262144,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "Qwen/Qwen3.6-Max-Preview",
+          "name": "Qwen 3.6 Max Preview",
+          "reasoningSupported": true,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 131072,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "Qwen/Qwen3.6-Plus",
+          "name": "Qwen 3.6 Plus",
+          "reasoningSupported": true,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 131072,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "Qwen/Qwen3.7-Flash",
+          "name": "Qwen 3.7 Flash",
+          "reasoningSupported": false,
+          "contextWindow": 128000,
+          "maxOutputTokens": 16000,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "Qwen/Qwen3.7-Max",
+          "name": "Qwen 3.7 Max",
+          "reasoningSupported": true,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 131072,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "Qwen/Qwen3.7-Plus",
+          "name": "Qwen 3.7 Plus",
+          "reasoningSupported": true,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 131072,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "Qwen/Qwen3.8-Max",
+          "name": "Qwen 3.8 Max",
+          "reasoningSupported": true,
+          "contextWindow": 262144,
+          "maxOutputTokens": 262144,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "sakana/fugu-ultra",
+          "name": "Fugu Ultra",
+          "reasoningSupported": true,
+          "contextWindow": 128000,
+          "maxOutputTokens": 128000,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "stepfun/Step-3.5-Flash",
+          "name": "Step 3.5 Flash",
+          "reasoningSupported": true,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 131072,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "stepfun/Step-3.7-Flash",
+          "name": "Step 3.7 Flash",
+          "reasoningSupported": true,
+          "contextWindow": 1000000,
+          "maxOutputTokens": 131072,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "tencent/hy3-paid",
+          "name": "Tencent Hy3",
+          "reasoningSupported": true,
+          "contextWindow": 128000,
+          "maxOutputTokens": 64000,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "thinkingmachines/inkling",
+          "name": "Inkling",
+          "reasoningSupported": true,
+          "contextWindow": 262144,
+          "maxOutputTokens": 262144,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "thinkingmachines/inkling-small",
+          "name": "Inkling Small",
+          "reasoningSupported": true,
+          "contextWindow": 262144,
+          "maxOutputTokens": 262144,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "xai/grok-4.5",
+          "name": "Grok 4.5",
+          "reasoningSupported": true,
+          "contextWindow": 262144,
+          "maxOutputTokens": 262144,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "xai/grok-4.6",
+          "name": "Grok 4.6",
+          "reasoningSupported": true,
+          "contextWindow": 262144,
+          "maxOutputTokens": 262144,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "xiaomi/mimo-v2.5",
+          "name": "MiMo V2.5",
+          "reasoningSupported": true,
+          "contextWindow": 262144,
+          "maxOutputTokens": 262144,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "xiaomi/mimo-v2.5-pro",
+          "name": "MiMo V2.5 Pro",
+          "reasoningSupported": true,
+          "contextWindow": 262144,
+          "maxOutputTokens": 262144,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "zai-org/GLM-5",
+          "name": "GLM-5",
+          "reasoningSupported": false,
+          "contextWindow": 200000,
+          "maxOutputTokens": 131072,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "zai-org/GLM-5.1",
+          "name": "GLM-5.1",
+          "reasoningSupported": false,
+          "contextWindow": 200000,
+          "maxOutputTokens": 131072,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "zai-org/GLM-5.2",
+          "name": "GLM-5.2",
+          "reasoningSupported": true,
+          "contextWindow": 1048576,
+          "maxOutputTokens": 1048576,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "zai-org/GLM-5.2-Fast",
+          "name": "GLM-5.2 Fast",
+          "reasoningSupported": true,
+          "contextWindow": 1048576,
+          "maxOutputTokens": 1048576,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        },
+        {
+          "id": "zai-org/GLM-5.3",
+          "name": "GLM-5.3",
+          "reasoningSupported": true,
+          "contextWindow": 202752,
+          "maxOutputTokens": 202752,
+          "tier": "open-source",
+          "toolCallsSupported": true,
+          "input": ["text"],
+          "pricingAvailability": "unknown"
+        }
+      ]
+    },
+    "antigravity": {
+      "apiId": "antigravity-cloud-code-assist",
+      "sourceCommit": "16e0056431d0a1291ee66e5938c732720b13a851",
+      "models": [
+        {
+          "id": "antigravity-gemini-3-pro",
+          "name": "Gemini 3 Pro (Antigravity)",
+          "reasoningSupported": true,
+          "contextWindow": 1048576,
+          "maxOutputTokens": 65535,
+          "input": ["text", "image"],
+          "quotaRoute": "antigravity",
+          "sourceModalities": ["text", "image", "pdf"],
+          "reasoningVariants": {
+            "low": {
+              "thinkingLevel": "low"
+            },
+            "high": {
+              "thinkingLevel": "high"
+            }
+          }
+        },
+        {
+          "id": "antigravity-gemini-3.1-pro",
+          "name": "Gemini 3.1 Pro (Antigravity)",
+          "reasoningSupported": true,
+          "contextWindow": 1048576,
+          "maxOutputTokens": 65535,
+          "input": ["text", "image"],
+          "quotaRoute": "antigravity",
+          "sourceModalities": ["text", "image", "pdf"],
+          "reasoningVariants": {
+            "low": {
+              "thinkingLevel": "low"
+            },
+            "high": {
+              "thinkingLevel": "high"
+            }
+          }
+        },
+        {
+          "id": "antigravity-gemini-3-flash",
+          "name": "Gemini 3 Flash (Antigravity)",
+          "reasoningSupported": true,
+          "contextWindow": 1048576,
+          "maxOutputTokens": 65536,
+          "input": ["text", "image"],
+          "quotaRoute": "antigravity",
+          "sourceModalities": ["text", "image", "pdf"],
+          "reasoningVariants": {
+            "minimal": {
+              "thinkingLevel": "minimal"
+            },
+            "low": {
+              "thinkingLevel": "low"
+            },
+            "medium": {
+              "thinkingLevel": "medium"
+            },
+            "high": {
+              "thinkingLevel": "high"
+            }
+          }
+        },
+        {
+          "id": "antigravity-claude-sonnet-4-6",
+          "name": "Claude Sonnet 4.6 (Antigravity)",
+          "reasoningSupported": false,
+          "contextWindow": 200000,
+          "maxOutputTokens": 64000,
+          "input": ["text", "image"],
+          "quotaRoute": "antigravity",
+          "sourceModalities": ["text", "image", "pdf"]
+        },
+        {
+          "id": "antigravity-claude-opus-4-6-thinking",
+          "name": "Claude Opus 4.6 Thinking (Antigravity)",
+          "reasoningSupported": true,
+          "contextWindow": 200000,
+          "maxOutputTokens": 64000,
+          "input": ["text", "image"],
+          "quotaRoute": "antigravity",
+          "sourceModalities": ["text", "image", "pdf"],
+          "reasoningVariants": {
+            "low": {
+              "thinkingBudget": 8192
+            },
+            "max": {
+              "thinkingBudget": 32768
+            }
+          }
+        },
+        {
+          "id": "gemini-2.5-flash",
+          "name": "Gemini 2.5 Flash (Gemini CLI)",
+          "reasoningSupported": true,
+          "contextWindow": 1048576,
+          "maxOutputTokens": 65536,
+          "input": ["text", "image"],
+          "quotaRoute": "gemini-cli",
+          "sourceModalities": ["text", "image", "pdf"]
+        },
+        {
+          "id": "gemini-2.5-pro",
+          "name": "Gemini 2.5 Pro (Gemini CLI)",
+          "reasoningSupported": true,
+          "contextWindow": 1048576,
+          "maxOutputTokens": 65536,
+          "input": ["text", "image"],
+          "quotaRoute": "gemini-cli",
+          "sourceModalities": ["text", "image", "pdf"]
+        },
+        {
+          "id": "gemini-3-flash-preview",
+          "name": "Gemini 3 Flash Preview (Gemini CLI)",
+          "reasoningSupported": true,
+          "contextWindow": 1048576,
+          "maxOutputTokens": 65536,
+          "input": ["text", "image"],
+          "quotaRoute": "gemini-cli",
+          "sourceModalities": ["text", "image", "pdf"]
+        },
+        {
+          "id": "gemini-3-pro-preview",
+          "name": "Gemini 3 Pro Preview (Gemini CLI)",
+          "reasoningSupported": true,
+          "contextWindow": 1048576,
+          "maxOutputTokens": 65535,
+          "input": ["text", "image"],
+          "quotaRoute": "gemini-cli",
+          "sourceModalities": ["text", "image", "pdf"]
+        },
+        {
+          "id": "gemini-3.1-pro-preview",
+          "name": "Gemini 3.1 Pro Preview (Gemini CLI)",
+          "reasoningSupported": true,
+          "contextWindow": 1048576,
+          "maxOutputTokens": 65535,
+          "input": ["text", "image"],
+          "quotaRoute": "gemini-cli",
+          "sourceModalities": ["text", "image", "pdf"]
+        },
+        {
+          "id": "gemini-3.1-pro-preview-customtools",
+          "name": "Gemini 3.1 Pro Preview Custom Tools (Gemini CLI)",
+          "reasoningSupported": true,
+          "contextWindow": 1048576,
+          "maxOutputTokens": 65535,
+          "input": ["text", "image"],
+          "quotaRoute": "gemini-cli",
+          "sourceModalities": ["text", "image", "pdf"]
+        }
+      ]
+    }
+  }
+}

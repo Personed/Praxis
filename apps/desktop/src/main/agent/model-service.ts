@@ -214,13 +214,22 @@ function assertNoNativeProviderCollisions(
   modelRegistry: ModelRegistry,
   catalog: ModelCatalog,
 ): void {
+  assertNoNativeProviderCollisionsFor(
+    ModelRegistry.inMemory(modelRegistry.authStorage).getAll(),
+    catalog,
+  );
+}
+
+export function assertNoNativeProviderCollisionsFor(
+  bundled: Model<Api>[],
+  catalog: ModelCatalog,
+): void {
   const catalogModels = new Map<string, Set<string>>(
     Object.entries(catalog.providers).map(([provider, models]) => [
       provider,
       new Set(models.map(({ id }) => id)),
     ]),
   );
-  const bundled = ModelRegistry.inMemory(modelRegistry.authStorage).getAll();
   const bundledIds = new Map<string, Set<string>>();
   for (const model of bundled) {
     const ids = bundledIds.get(model.provider) ?? new Set<string>();
@@ -247,9 +256,54 @@ function assertNoNativeProviderCollisions(
   }
 }
 
+export function nativeProviderRegistrations(
+  projectId: string | null,
+): Array<[string, ProviderConfigInput & { models: RegisteredModel[] }]> {
+  return Object.entries(nativeProviderManifest.providers).map(([provider, manifest]) => [
+    provider,
+    {
+      api: manifest.apiId,
+      baseUrl:
+        provider === "commandcode"
+          ? "https://api.commandcode.com"
+          : "https://cloudcode-pa.googleapis.com",
+      ...(provider === "commandcode" ? { apiKey: "$MODUS_COMMANDCODE_API_KEY" } : {}),
+      models: manifest.models
+        .filter(
+          (model) =>
+            provider !== "antigravity" || model.quotaRoute !== "gemini-cli" || projectId !== null,
+        )
+        .map(
+          (model): RegisteredModel => ({
+            id: model.id,
+            name: model.name,
+            api: manifest.apiId,
+            reasoning: model.reasoningSupported,
+            input: model.input,
+            contextWindow: model.contextWindow,
+            maxTokens: model.maxOutputTokens,
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+            ...(model.reasoningVariants &&
+            Object.values(model.reasoningVariants).every(
+              (value) => value.thinkingBudget === undefined,
+            )
+              ? {
+                  thinkingLevelMap: Object.fromEntries(
+                    Object.entries(model.reasoningVariants).map(([level, value]) => [
+                      level,
+                      value.thinkingLevel ?? level,
+                    ]),
+                  ) as RegisteredModel["thinkingLevelMap"],
+                }
+              : {}),
+          }),
+        ),
+    },
+  ]);
+}
+
 function registerNativeProviders(modelRegistry: ModelRegistry, catalog: ModelCatalog): void {
   assertNoNativeProviderCollisions(modelRegistry, catalog);
-  const entries = Object.entries(nativeProviderManifest.providers);
   const oauthCredential = modelRegistry.authStorage.get("antigravity");
   const projectId =
     oauthCredential?.type === "oauth" &&
@@ -276,52 +330,16 @@ function registerNativeProviders(modelRegistry: ModelRegistry, catalog: ModelCat
   });
 
   const next = new Set<string>();
-  for (const [provider, manifest] of entries) {
-    const models = manifest.models
-      .filter(
-        (model) =>
-          provider !== "antigravity" || model.quotaRoute !== "gemini-cli" || projectId !== null,
-      )
-      .map(
-        (model): RegisteredModel => ({
-          id: model.id,
-          name: model.name,
-          api: manifest.apiId,
-          reasoning: model.reasoningSupported,
-          input: model.input,
-          contextWindow: model.contextWindow,
-          maxTokens: model.maxOutputTokens,
-          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-          ...(model.reasoningVariants &&
-          Object.values(model.reasoningVariants).every(
-            (value) => value.thinkingBudget === undefined,
-          )
-            ? {
-                thinkingLevelMap: Object.fromEntries(
-                  Object.entries(model.reasoningVariants).map(([level, value]) => [
-                    level,
-                    value.thinkingLevel ?? level,
-                  ]),
-                ) as RegisteredModel["thinkingLevelMap"],
-              }
-            : {}),
-        }),
-      );
+  for (const [provider, config] of nativeProviderRegistrations(projectId)) {
     const stream = provider === "commandcode" ? commandCodeStream : antigravityStream;
     const oauth =
       provider === "antigravity"
         ? modelRegistry.authStorage.getOAuthProviders().find(({ id }) => id === provider)
         : undefined;
     modelRegistry.registerProvider(provider, {
-      api: manifest.apiId,
-      baseUrl:
-        provider === "commandcode"
-          ? "https://api.commandcode.com"
-          : "https://cloudcode-pa.googleapis.com",
-      ...(provider === "commandcode" ? { apiKey: "$MODUS_COMMANDCODE_API_KEY" } : {}),
+      ...config,
       ...(oauth ? { oauth } : {}),
       streamSimple: stream,
-      models,
     });
     next.add(provider);
   }
@@ -398,15 +416,26 @@ function catalogProviderConfigs(
   modelRegistry: ModelRegistry,
   catalog: ModelCatalog,
 ): Array<[string, ProviderConfigInput]> {
-  const bundledModels = ModelRegistry.inMemory(modelRegistry.authStorage).getAll();
+  return catalogProviderConfigsFor(
+    ModelRegistry.inMemory(modelRegistry.authStorage).getAll(),
+    modelRegistry.authStorage.getOAuthProviders(),
+    catalog,
+    getProviderConfig,
+  );
+}
+
+export function catalogProviderConfigsFor(
+  bundledModels: Model<Api>[],
+  oauthProviderList: ReturnType<ModelRegistry["authStorage"]["getOAuthProviders"]>,
+  catalog: ModelCatalog,
+  localConfig: (provider: string) => ProviderConfigRow | undefined,
+): Array<[string, ProviderConfigInput]> {
   const bundledProviders = new Set(bundledModels.map((model) => model.provider));
   const supportedApis = new Set(bundledModels.map((model) => model.api));
-  const oauthProviders = new Map(
-    modelRegistry.authStorage.getOAuthProviders().map(({ id, ...provider }) => [id, provider]),
-  );
+  const oauthProviders = new Map(oauthProviderList.map(({ id, ...provider }) => [id, provider]));
 
   return Object.entries(catalog.providers).flatMap(([provider, models]) => {
-    const local = getProviderConfig(provider);
+    const local = localConfig(provider);
     if (!bundledProviders.has(provider) || local?.source === "custom") return [];
     const supported = models.filter((model) => supportedApis.has(model.api));
     const baseUrl = supported.find((model) => model.baseUrl)?.baseUrl;
@@ -470,9 +499,14 @@ function applyModelCatalog(modelRegistry: ModelRegistry, catalog: ModelCatalog):
   registerNativeProviders(modelRegistry, catalog);
   modelRegistry.unregisterProvider(REMOVED_PROVIDER_ID);
   catalogProviders = nextProviders;
-  catalogReasoningCapabilities = new Map(
+  catalogReasoningCapabilities = catalogReasoningCapabilitiesFor(catalog, nextProviders);
+  activeCatalog = catalog;
+}
+
+export function catalogReasoningCapabilitiesFor(catalog: ModelCatalog, providers: Set<string>) {
+  return new Map(
     Object.entries(catalog.providers).flatMap(([provider, models]) =>
-      nextProviders.has(provider)
+      providers.has(provider)
         ? models.flatMap((model) =>
             model.reasoningCapability
               ? [[modelConfigId(provider, model.id), model.reasoningCapability] as const]
@@ -481,7 +515,6 @@ function applyModelCatalog(modelRegistry: ModelRegistry, catalog: ModelCatalog):
         : [],
     ),
   );
-  activeCatalog = catalog;
 }
 
 export function startRemoteModelCatalog(onChanged: () => void): void {
