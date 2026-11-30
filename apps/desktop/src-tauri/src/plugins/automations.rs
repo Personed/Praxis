@@ -13,8 +13,9 @@ pub const CAPABILITY_DELETE: &str = "automations.delete";
 pub const CAPABILITY_SET_ENABLED: &str = "automations.set-enabled";
 pub const CAPABILITY_CREATE: &str = "automations.create";
 pub const CAPABILITY_UPDATE: &str = "automations.update";
+pub const CAPABILITY_NEXT_OCCURRENCE: &str = "automations.next-occurrence";
 
-const CAPABILITIES: [&str; 7] = [
+const CAPABILITIES: [&str; 8] = [
   CAPABILITY_LIST,
   CAPABILITY_GET,
   CAPABILITY_HISTORY,
@@ -22,6 +23,7 @@ const CAPABILITIES: [&str; 7] = [
   CAPABILITY_SET_ENABLED,
   CAPABILITY_CREATE,
   CAPABILITY_UPDATE,
+  CAPABILITY_NEXT_OCCURRENCE,
 ];
 const DELETE_CHANNEL: &str = "automation:delete";
 const SET_ENABLED_CHANNEL: &str = "automation:set-enabled";
@@ -413,7 +415,7 @@ const WRITE_ATTEMPTS: usize = 8;
 
 /// Mirrors `AutomationStore.setEnabled` while keeping it atomic against sidecar writers
 /// (`claimOccurrence`, missed-interval reconciliation), which Node's event loop used to serialize.
-/// The bridged schedule math runs outside the lock because the sidecar's SQLite writes do not
+/// Schedule evaluation runs outside the lock because a fallback sidecar call must not
 /// wait on a held lock; the write then happens in an IMMEDIATE transaction only if the row is
 /// unchanged since the snapshot the math used, otherwise the attempt is recomputed.
 fn set_enabled_in(
@@ -641,14 +643,44 @@ fn update_definition(input: &Value) -> PluginResult<Value> {
   Ok(definition)
 }
 
+/// Evaluates schedule math in Rust for standards-compliant inputs. Invalid or loosely
+/// Date.parse-able inputs fall back to the sidecar so the unchecked IPC contract keeps
+/// exact JavaScript/Intl edge behavior while the runtime still owns that implementation.
+fn next_occurrence_fallback(schedule: &Value, time_zone: &Value, after: &Value) -> PluginResult<Value> {
+  crate::plugins::sidecar_rpc::invoke(
+    NEXT_OCCURRENCE_CHANNEL,
+    vec![serde_json::json!({ "schedule": schedule, "timeZone": time_zone, "after": after })],
+  )
+}
+
+fn next_occurrence_value(schedule: &Value, time_zone: &Value, after: &str) -> PluginResult<Value> {
+  let after_value = Value::String(after.to_string());
+  let Some(time_zone) = time_zone.as_str() else {
+    return next_occurrence_fallback(schedule, time_zone, &after_value);
+  };
+  match modus_ui_contracts::next_automation_occurrence(schedule, time_zone, after) {
+    Ok(value) => Ok(value),
+    Err(_) => next_occurrence_fallback(schedule, &Value::String(time_zone.to_string()), &after_value),
+  }
+}
+
+fn next_occurrence(input: &Value) -> PluginResult<Value> {
+  let Some(payload) = wire_input(input).and_then(Value::as_object) else {
+    return next_occurrence_fallback(&Value::Null, &Value::Null, &Value::Null);
+  };
+  let schedule = payload.get("schedule").unwrap_or(&Value::Null);
+  let time_zone = payload.get("timeZone").unwrap_or(&Value::Null);
+  let after = payload.get("after").unwrap_or(&Value::Null);
+  let Some(after_text) = after.as_str() else {
+    return next_occurrence_fallback(schedule, time_zone, after);
+  };
+  next_occurrence_value(schedule, time_zone, after_text)
+}
+
 fn set_enabled(input: &Value) -> PluginResult<Value> {
   let (id, enabled) = parse_set_enabled_input(wire_input(input), SET_ENABLED_CHANNEL)?;
   let definition = set_enabled_in(&mut connect()?, &id, enabled, |schedule, time_zone, after| {
-    // Schedule math stays in TypeScript so Intl/ICU time-zone semantics cannot diverge.
-    crate::plugins::sidecar_rpc::invoke(
-      NEXT_OCCURRENCE_CHANNEL,
-      vec![serde_json::json!({ "schedule": schedule, "timeZone": time_zone, "after": after })],
-    )
+    next_occurrence_value(schedule, time_zone, after)
   })?;
   crate::plugins::sidecar_rpc::invoke(DEFINITIONS_CHANGED_CHANNEL, Vec::new())?;
   Ok(definition)
@@ -715,6 +747,7 @@ enum AutomationsCapabilityKind {
   SetEnabled,
   Create,
   Update,
+  NextOccurrence,
 }
 
 struct AutomationsCapability {
@@ -739,6 +772,9 @@ impl CapabilityImplementation for AutomationsCapability {
         }
         AutomationsCapabilityKind::Update => {
           crate::plugins::sidecar_rpc::run_blocking(move || update_definition(&context)).await
+        }
+        AutomationsCapabilityKind::NextOccurrence => {
+          crate::plugins::sidecar_rpc::run_blocking(move || next_occurrence(&context)).await
         }
       }
     })
@@ -793,6 +829,7 @@ impl ModusPlugin for AutomationsPlugin {
             CAPABILITY_SET_ENABLED => AutomationsCapabilityKind::SetEnabled,
             CAPABILITY_CREATE => AutomationsCapabilityKind::Create,
             CAPABILITY_UPDATE => AutomationsCapabilityKind::Update,
+            CAPABILITY_NEXT_OCCURRENCE => AutomationsCapabilityKind::NextOccurrence,
             _ => AutomationsCapabilityKind::History,
           },
         }),
@@ -821,6 +858,33 @@ mod tests {
         [],
       )
       .unwrap();
+  }
+
+  #[test]
+  fn evaluates_next_occurrence_in_rust_for_daily_and_weekly_schedules() {
+    let daily = serde_json::json!({
+      "schedule": {"kind": "daily", "localTime": "09:15"},
+      "timeZone": "UTC",
+      "after": "2025-01-10T09:15:00.000Z"
+    });
+    assert_eq!(next_occurrence(&daily).unwrap(), "2025-01-11T09:15:00.000Z");
+
+    let weekly = serde_json::json!({
+      "schedule": {"kind": "weekly", "daysOfWeek": [1], "localTime": "09:00"},
+      "timeZone": "America/New_York",
+      "after": "2025-01-12T12:00:00.000Z"
+    });
+    assert_eq!(next_occurrence(&weekly).unwrap(), "2025-01-13T14:00:00.000Z");
+  }
+
+  #[test]
+  fn elapsed_once_schedules_return_null() {
+    let once = serde_json::json!({
+      "schedule": {"kind": "once", "at": "2025-01-10T09:15:00.000Z"},
+      "timeZone": "UTC",
+      "after": "2025-01-10T09:15:00.000Z"
+    });
+    assert_eq!(next_occurrence(&once).unwrap(), Value::Null);
   }
 
   #[test]
