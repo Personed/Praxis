@@ -371,6 +371,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `crates/modus-ui-contracts/src/agent_events.rs` now owns agent-event fold keys, optimistic/delta folding, cursor-range deduplication, append/fold, and older-page prepending as a focused Rust module rather than inline `lib.rs` helpers. Existing shared fixture tests continue to pin TypeScript/Rust behavior. Event transport, subscriptions, cursor pagination IPC, scroll measurement, timeline projection, and React integration remain host-bound.
 
+## Model picker grouping slice
+
+`crates/modus-ui-contracts/src/model_picker.rs` now owns Modus/internal-model detection, hidden picker filtering, selectable-model projection, provider grouping, and unavailable saved-model fallback as a focused Rust module rather than inline `lib.rs` helpers. Existing shared fixture tests continue to pin TypeScript/Rust behavior. Provider IPC, saved-model persistence, menu interaction, motion, and React integration remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
