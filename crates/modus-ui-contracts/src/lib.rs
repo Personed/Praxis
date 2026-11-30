@@ -26,6 +26,7 @@ mod group_error_messages;
 mod group_integration;
 mod group_room_texts;
 mod managed_process;
+mod provider_form;
 mod question_draft;
 mod search_normalize;
 mod select_control;
@@ -62,6 +63,11 @@ pub use doom_protocol::{
 pub use doom_text::doom_text;
 pub use format_clock::format_clock_core;
 pub use managed_process::managed_process_elapsed;
+pub use provider_form::{
+    ProviderFormError, create_custom_model_row, model_config_to_row, parse_optional_number,
+    record_to_key_value_rows, row_protocol, row_thinking_level_map, row_to_model_input,
+    slugify_provider_id,
+};
 pub use question_draft::{initial_question_draft, question_kind};
 pub use search_normalize::normalize_search_text;
 pub use ui_intl::{format_ui_compact_age, format_ui_relative_time};
@@ -6070,10 +6076,9 @@ pub fn key_value_rows_to_record(rows: &[serde_json::Value]) -> serde_json::Value
 }
 
 pub fn parse_positive_integer(value: Option<&str>) -> Option<u64> {
-    let value = value?;
-    let normalized = value.replace(',', "");
-    let parsed = normalized.parse::<f64>().ok()?;
-    if parsed.fract() == 0.0 && parsed > 0.0 && parsed <= u64::MAX as f64 {
+    let value = value.filter(|value| !value.is_empty())?;
+    let parsed = provider_form::js_string_to_number(&value.replace(',', ""));
+    if parsed.is_finite() && parsed.fract() == 0.0 && parsed > 0.0 && parsed <= u64::MAX as f64 {
         Some(parsed as u64)
     } else {
         None
