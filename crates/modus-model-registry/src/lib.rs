@@ -4,6 +4,8 @@
 //! or the network, or is routed to an IPC channel yet: the live pi `ModelRegistry`
 //! stays in Node until the whole registry moves (see docs/tauri-migration.md).
 
+pub mod auth_status;
+pub mod builtin;
 pub mod catalog;
 pub mod custom_provider;
 pub mod ordering;
