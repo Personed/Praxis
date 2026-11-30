@@ -29,6 +29,7 @@ mod morphing_dialog;
 mod run_card;
 mod select;
 mod settings_layout;
+mod settings_simple;
 mod shell;
 mod tooltip;
 mod transition;
@@ -123,6 +124,7 @@ pub use settings_layout::{
     SettingsNoticeTone, SettingsPageHeader, SettingsRowFrame, SettingsSectionFrame,
     SettingsSegmentedFrame, SettingsSegmentedOption, SwitchControlFrame, ToggleFieldFrame,
 };
+pub use settings_simple::{AskMissingTargetSettingFrame, LanguageSettingFrame};
 pub use shell::{
     AppRail, AppShell, AppSidebar, ContextSidebar, GlassMode, MainSurface, ModusBot, NavRail,
     NavRailItem, NavRailReveal, PrimaryDestination, TopBar,

@@ -483,6 +483,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `crates/modus-ui-kit/src/inline_diff.rs` owns controlled Dioxus rows for add/delete/context/gap lines, pre-highlighted token spans, empty-line rendering, and truncation footers. Syntax highlighting, grammar loading, theme selection, clipboard behavior, and tool-card interaction remain host-owned. `crates/modus-ui-kit/src/diff_tool.rs` owns the static diff-card delta, file header, and copy/expand action chrome while collapse motion, clipboard IPC, file routing, and tool lifecycle remain host-owned.
 
+## Simple settings slice
+
+`crates/modus-ui-kit/src/settings_simple.rs` owns controlled Dioxus composites for the Ask Missing Target switch row and Language select row by composing the already-migrated settings primitives. Permission/language persistence, localization, native menu rebuilds, and IPC remain host-owned.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
