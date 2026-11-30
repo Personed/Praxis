@@ -57,6 +57,7 @@ import {
   SCOPE_META,
   splitPath,
 } from "./changeScopes";
+import { commitDecorations } from "./commitDecorationsModel";
 import { normalizeDiffPath, targetForScope } from "./diffTargetModel";
 import {
   clearDiffPreviewCache,
@@ -1459,48 +1460,6 @@ function ChangeMeta({ badge, stat }: { badge: ChangeBadge; stat?: LineStat | und
 }
 
 /* ── Commit row (All commits): Git Graph–dense single-lane timeline ── */
-
-/**
- * Parse git `%D` into tip decorations. Local tip branch comes from `HEAD ->`,
- * remote presence from sibling decorate names that suffix `/${branch}` (or
- * the literal `origin/HEAD` pointer git itself prints).
- */
-function commitDecorations(refs: string[]): {
-  isHead: boolean;
-  branch: string | undefined;
-  hasRemote: boolean;
-  tags: string[];
-} {
-  let isHead = false;
-  let branch: string | undefined;
-  const tags: string[] = [];
-  const other: string[] = [];
-  for (const raw of refs) {
-    const ref = raw.trim();
-    if (!ref) continue;
-    if (ref === "HEAD") {
-      isHead = true;
-      continue;
-    }
-    if (ref.startsWith("HEAD -> ")) {
-      isHead = true;
-      branch = ref.slice("HEAD -> ".length);
-      continue;
-    }
-    if (ref.startsWith("tag: ")) {
-      tags.push(ref.slice("tag: ".length));
-      continue;
-    }
-    other.push(ref);
-  }
-  if (!branch) {
-    branch = other.find((ref) => !ref.includes("/")) ?? other[0];
-  }
-  const hasRemote =
-    other.some((ref) => ref === "origin/HEAD") ||
-    (branch != null && other.some((ref) => ref !== branch && ref.endsWith(`/${branch}`)));
-  return { isHead, branch, hasRemote, tags };
-}
 
 function CommitGraphLane({
   isFirst,

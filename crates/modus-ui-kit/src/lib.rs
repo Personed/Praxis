@@ -12,6 +12,7 @@ mod collapsible;
 mod composer_chrome;
 mod conversation_message;
 mod dictation;
+mod diff_commit;
 mod files_panel;
 mod icons;
 mod image_viewer;
@@ -54,6 +55,7 @@ pub use dictation::{
     DICTATION_DUNE_CELL_PX, DICTATION_DUNE_GRAINS_PER_WORD, DICTATION_DUNE_REDUCED_MOTION_LEVEL,
     DictationButton, DictationDune, dictation_dune_target_level,
 };
+pub use diff_commit::CommitGraphLane;
 pub use files_panel::{
     FileBreadcrumb, FileTreeMessage, FileTreeRow, FileViewerCentered, FileViewerEmpty,
     KeptDraftNotice, UnsavedChangesDialogFrame,

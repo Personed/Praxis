@@ -16,6 +16,7 @@ mod automation_schedule;
 mod avatar_options;
 mod centre_out_order;
 mod color_format;
+mod commit_decorations;
 mod composer_chrome;
 mod composer_misc;
 mod composer_models;
@@ -66,6 +67,7 @@ pub use anchored_popup::anchored_popup_style;
 pub use approval_projects::{approval_project_label, approval_project_tabs};
 pub use centre_out_order::centre_out_order;
 pub use color_format::css_color_to_monaco_hex;
+pub use commit_decorations::{CommitTipDecorations, commit_decorations};
 pub use composer_chrome::{
     ContextTokenView, QueuedPromptItem, QueuedPromptRow, context_token_remove_label,
     context_token_view, queued_attachments_label, queued_prompt_rows,

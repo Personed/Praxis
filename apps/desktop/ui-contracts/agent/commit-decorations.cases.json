@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "head branch with remote and tag",
+      "input": { "refs": ["HEAD -> main", "origin/main", "tag: v1.0"] },
+      "expected": { "isHead": true, "branch": "main", "hasRemote": true, "tags": ["v1.0"] }
+    },
+    {
+      "name": "bare head without branch",
+      "input": { "refs": ["HEAD"] },
+      "expected": { "isHead": true, "hasRemote": false, "tags": [] }
+    },
+    {
+      "name": "local branch falls back to first slashless ref",
+      "input": { "refs": ["origin/feature", "feature"] },
+      "expected": { "isHead": false, "branch": "feature", "hasRemote": true, "tags": [] }
+    },
+    {
+      "name": "first ref used when every ref has slash",
+      "input": { "refs": ["origin/feature", "upstream/feature"] },
+      "expected": { "isHead": false, "branch": "origin/feature", "hasRemote": false, "tags": [] }
+    },
+    {
+      "name": "origin head counts as remote",
+      "input": { "refs": ["main", "origin/HEAD"] },
+      "expected": { "isHead": false, "branch": "main", "hasRemote": true, "tags": [] }
+    },
+    {
+      "name": "empty and whitespace refs ignored",
+      "input": { "refs": ["", "  ", " tag: v2 "] },
+      "expected": { "isHead": false, "hasRemote": false, "tags": ["v2"] }
+    }
+  ]
+}

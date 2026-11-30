@@ -343,6 +343,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `features/settings/providerCatalogModel.ts` owns provider status, normalized catalog/model search, model filtering, and model ordering. `crates/modus-ui-contracts/src/provider_catalog.rs` mirrors those pure projections against `apps/desktop/ui-contracts/agent/provider-catalog.cases.json`; localized summaries, provider IPC, React state, logos, menus, and mutations remain host-bound.
 
+## Diff commit decorations slice
+
+`features/diff/commitDecorationsModel.ts` owns git `%D` parsing for dense All-commits rows. `crates/modus-ui-contracts/src/commit_decorations.rs` mirrors the typed `CommitTipDecorations` projection against `apps/desktop/ui-contracts/agent/commit-decorations.cases.json`. `crates/modus-ui-kit/src/diff_commit.rs` adds `CommitGraphLane`, a controlled SSR frame for the settled continuous-rail/head/merge marker. Virtualization, commit loading/expansion, ref data, diff preview IPC, and React integration remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
