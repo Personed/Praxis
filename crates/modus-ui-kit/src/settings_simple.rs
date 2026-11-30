@@ -70,3 +70,37 @@ pub fn LanguageSettingFrame(
         }
     }
 }
+
+/// Providers > default model row. Model grouping/availability projection is
+/// already shared with Rust contracts; persistence and provider loading stay in the host.
+#[component]
+pub fn DefaultModelSettingFrame(
+    title: String,
+    options: Vec<SelectControlOption>,
+    groups: Vec<crate::SelectControlGroup>,
+    value: Option<String>,
+    placeholder: String,
+    disabled: bool,
+    on_value_change: Option<EventHandler<String>>,
+) -> Element {
+    rsx! {
+        SettingsListFrame {
+            SettingsRowFrame {
+                control: rsx! {
+                    SelectFieldFrame {
+                        disabled,
+                        groups,
+                        label: title.clone(),
+                        label_hidden: true,
+                        on_value_change,
+                        options,
+                        placeholder,
+                        trigger_class_name: "flex h-8 w-[min(320px,calc(100vw-48px))] min-w-[180px] items-center justify-between gap-2 rounded-md border border-hairline bg-canvas px-2 text-sm text-fg outline-none transition-colors hover:border-hairline-strong focus-visible:border-focus-ring/60 focus-visible:ring-2 focus-visible:ring-focus-ring/35 data-popup-open:border-hairline-strong".to_string(),
+                        value,
+                    }
+                },
+                title: rsx! { "{title}" },
+            }
+        }
+    }
+}

@@ -485,7 +485,7 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 ## Simple settings slice
 
-`crates/modus-ui-kit/src/settings_simple.rs` owns controlled Dioxus composites for the Ask Missing Target switch row and Language select row by composing the already-migrated settings primitives. Permission/language persistence, localization, native menu rebuilds, and IPC remain host-owned.
+`crates/modus-ui-kit/src/settings_simple.rs` owns controlled Dioxus composites for the Ask Missing Target switch row, Language select row, and grouped Default Model select row by composing the already-migrated settings primitives. Permission/language/model persistence, localization, native menu rebuilds, provider loading, and IPC remain host-owned.
 
 ## Acceptance checks for each migrated UI plugin
 

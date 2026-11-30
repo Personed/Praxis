@@ -124,7 +124,9 @@ pub use settings_layout::{
     SettingsNoticeTone, SettingsPageHeader, SettingsRowFrame, SettingsSectionFrame,
     SettingsSegmentedFrame, SettingsSegmentedOption, SwitchControlFrame, ToggleFieldFrame,
 };
-pub use settings_simple::{AskMissingTargetSettingFrame, LanguageSettingFrame};
+pub use settings_simple::{
+    AskMissingTargetSettingFrame, DefaultModelSettingFrame, LanguageSettingFrame,
+};
 pub use shell::{
     AppRail, AppShell, AppSidebar, ContextSidebar, GlassMode, MainSurface, ModusBot, NavRail,
     NavRailItem, NavRailReveal, PrimaryDestination, TopBar,
