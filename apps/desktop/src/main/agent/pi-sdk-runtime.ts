@@ -26,7 +26,6 @@ import type {
   AutoQAStatus,
   CodeGraphDiscoveryRef,
   ContextItem,
-  ContextUsageInfo,
   HarnessTaskCheckKind,
   HarnessTaskState,
   ModelInfo,
@@ -299,6 +298,16 @@ import {
 import { createSessionBranchDeps } from "./session-branch-deps";
 import { deriveSessionTitle, shouldReplaceSessionTitle } from "./session-title";
 import { describeAgentShellForPrompt, resolveAgentShell } from "./shell-resolver";
+import {
+  buildTurnImages,
+  createContextUsageEvent,
+  escapeContextText,
+  isSubagentBusy,
+  lastAssistantTurnError,
+  shouldPersistSubagentUpdate,
+  shouldPublishContextUsage,
+  subagentUpdateFromChildEvent,
+} from "./stream-event-projection";
 import { resolveAvailableSubagent, resolveSubagentsPrompt } from "./subagents-config";
 import { registerAppTools } from "./tools/app-tools";
 import { registerAutomationProposalTool } from "./tools/automation-proposal-tool";
@@ -6598,20 +6607,6 @@ export class PiSdkRuntime implements AgentRuntime {
 }
 
 /**
- * Map the prompt's image attachments to pi's image content shape. Shared by
- * fresh and queued turns.
- */
-function buildTurnImages(
-  input: PromptAgentInput,
-): Array<{ type: "image"; data: string; mimeType: string }> {
-  return (input.attachments ?? []).map((attachment) => ({
-    type: "image" as const,
-    data: attachment.data,
-    mimeType: attachment.mimeType,
-  }));
-}
-
-/**
  * The previous exchange, for the intent gate only: the prior run's raw prompt and the
  * text of the agent's last reply. Lets "Fix it" after a pasted error, or "sim" after an
  * agent question, proceed without a clarifying question.
@@ -6646,116 +6641,4 @@ function previousIntentTurn(
     }
   }
   return turn;
-}
-
-/**
- * The authoritative end-of-turn error, read from pi's own message log: the last
- * assistant message's `stopReason`. Returns its error text when the turn ended
- * in an unrecovered error (after auto-retries are exhausted or for a
- * non-retryable error), and `undefined` when the latest assistant message ended
- * cleanly. This is pi's recorded fact, not a guess — so it is the single source
- * for surfacing a fatal turn failure.
- */
-function lastAssistantTurnError(session: AgentSession): string | undefined {
-  const messages = session.state.messages as ReadonlyArray<{
-    role?: unknown;
-    stopReason?: unknown;
-    errorMessage?: unknown;
-  }>;
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    if (message?.role !== "assistant") {
-      continue;
-    }
-    if (message.stopReason !== "error") {
-      return undefined;
-    }
-    return typeof message.errorMessage === "string" && message.errorMessage.trim()
-      ? message.errorMessage
-      : "The model returned an error without additional details.";
-  }
-  return undefined;
-}
-
-function createContextUsageEvent(sessionId: string, session: AgentSession): AgentEvent | undefined {
-  const usage = session.getContextUsage();
-  if (!usage) {
-    return undefined;
-  }
-  return {
-    type: "context.updated",
-    sessionId,
-    usage: toContextUsageInfo(usage),
-  };
-}
-
-function toContextUsageInfo(
-  usage: NonNullable<ReturnType<AgentSession["getContextUsage"]>>,
-): ContextUsageInfo {
-  return {
-    tokens: usage.tokens,
-    contextWindow: usage.contextWindow,
-    percent: usage.percent,
-  };
-}
-
-function shouldPublishContextUsage(event: { type?: unknown }): boolean {
-  return (
-    event.type === "agent_end" ||
-    event.type === "message_end" ||
-    event.type === "tool_execution_end" ||
-    event.type === "compaction_end"
-  );
-}
-
-function subagentUpdateFromChildEvent(
-  parentSessionId: string,
-  event: AgentEvent,
-): Extract<AgentEvent, { type: "subagent.updated" }> | undefined {
-  const base = {
-    type: "subagent.updated" as const,
-    sessionId: parentSessionId,
-    childSessionId: event.sessionId,
-  };
-  switch (event.type) {
-    case "run.started":
-      return { ...base, status: "running" };
-    case "run.completed":
-      return { ...base, status: "completed" };
-    case "run.failed":
-      return { ...base, status: "failed" };
-    case "run.blocked":
-      return { ...base, status: "blocked" };
-    case "run.cancelled":
-      return { ...base, status: "cancelled" };
-    case "tool.started":
-    case "tool.delta":
-      return { ...base, status: "running", activity: { kind: "tool", name: event.toolName } };
-    case "thinking.delta":
-      return { ...base, status: "running", activity: { kind: "thinking" } };
-    case "message.delta":
-      return { ...base, status: "running", activity: { kind: "writing" } };
-    default:
-      return undefined;
-  }
-}
-
-function shouldPersistSubagentUpdate(event: AgentEvent): boolean {
-  return (
-    event.type === "run.started" ||
-    event.type === "run.completed" ||
-    event.type === "run.failed" ||
-    event.type === "run.blocked" ||
-    event.type === "run.cancelled" ||
-    event.type === "tool.started"
-  );
-}
-
-function isSubagentBusy(status: AgentSessionInfo["status"]): boolean {
-  return status === "starting" || status === "running" || status === "blocked";
-}
-
-/** Escapes text placed inside a model-facing XML-ish context tag. */
-function escapeContextText(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }

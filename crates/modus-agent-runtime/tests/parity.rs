@@ -26,6 +26,11 @@ use modus_agent_runtime::run_finalization::{
     resolve_exclusive_start_failure, should_mark_intent_run_cancelled,
 };
 use modus_agent_runtime::shell_command::classify_shell_command;
+use modus_agent_runtime::stream_event_projection::{
+    build_turn_images, create_context_usage_event, escape_context_text, is_subagent_busy,
+    last_assistant_turn_error, should_persist_subagent_update, should_publish_context_usage,
+    subagent_update_from_child_event,
+};
 use modus_agent_runtime::tool_filter::{
     TurnToolDecision, disallowed_tool_reason, filtered_turn_tool_names, grow_only_tool_names,
 };
@@ -1014,6 +1019,76 @@ fn run_finalization_decisions_match_typescript() {
         assert_eq!(
             should_mark_intent_run_cancelled(row.get("persistedStatus").and_then(Value::as_str)),
             row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
+    }
+}
+
+#[test]
+fn stream_event_projection_matches_typescript() {
+    let fixture = fixture("stream-event-projection.json");
+    for row in fixture["buildTurnImages"].as_array().unwrap() {
+        assert_eq!(
+            serde_json::to_string(&build_turn_images(&row["input"])).unwrap(),
+            serde_json::to_string(&row["expected"]).unwrap(),
+            "{row}"
+        );
+    }
+    for row in fixture["lastAssistantTurnError"].as_array().unwrap() {
+        let empty = Vec::new();
+        let messages = row["messages"].as_array().unwrap_or(&empty);
+        let actual = last_assistant_turn_error(messages);
+        let expected = row["expected"].as_str().map(str::to_owned);
+        assert_eq!(actual, expected, "{row}");
+    }
+    for row in fixture["createContextUsageEvent"].as_array().unwrap() {
+        let usage = row.get("usage").filter(|usage| !usage.is_null());
+        assert_eq!(
+            serde_json::to_string(&create_context_usage_event(
+                row["sessionId"].as_str().unwrap(),
+                usage,
+            ))
+            .unwrap(),
+            serde_json::to_string(&row["expected"]).unwrap(),
+            "{row}"
+        );
+    }
+    for row in fixture["shouldPublishContextUsage"].as_array().unwrap() {
+        assert_eq!(
+            should_publish_context_usage(row["type"].as_str().unwrap()),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
+    }
+    for row in fixture["subagentUpdateFromChildEvent"].as_array().unwrap() {
+        assert_eq!(
+            serde_json::to_string(&subagent_update_from_child_event(
+                row["parentSessionId"].as_str().unwrap(),
+                &row["event"],
+            ))
+            .unwrap(),
+            serde_json::to_string(&row["expected"]).unwrap(),
+            "{row}"
+        );
+    }
+    for row in fixture["shouldPersistSubagentUpdate"].as_array().unwrap() {
+        assert_eq!(
+            should_persist_subagent_update(row["type"].as_str().unwrap()),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
+    }
+    for row in fixture["isSubagentBusy"].as_array().unwrap() {
+        assert_eq!(
+            is_subagent_busy(row["status"].as_str().unwrap()),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
+    }
+    for row in fixture["escapeContextText"].as_array().unwrap() {
+        assert_eq!(
+            escape_context_text(row["input"].as_str().unwrap()),
+            row["expected"].as_str().unwrap(),
             "{row}"
         );
     }

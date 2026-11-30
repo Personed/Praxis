@@ -1,0 +1,282 @@
+{
+  "buildTurnImages": [
+    {
+      "name": "no attachments",
+      "input": {},
+      "expected": []
+    },
+    {
+      "name": "image attachments preserve order and fields",
+      "input": {
+        "attachments": [
+          { "data": "aW1hZ2UtMQ==", "mimeType": "image/png" },
+          { "data": "aW1hZ2UtMg==", "mimeType": "image/jpeg" }
+        ]
+      },
+      "expected": [
+        { "type": "image", "data": "aW1hZ2UtMQ==", "mimeType": "image/png" },
+        { "type": "image", "data": "aW1hZ2UtMg==", "mimeType": "image/jpeg" }
+      ]
+    },
+    {
+      "name": "missing attachment fields are absent on the JSON wire",
+      "input": {
+        "attachments": [{ "mimeType": "image/png" }]
+      },
+      "expected": [{ "type": "image", "mimeType": "image/png" }]
+    }
+  ],
+  "lastAssistantTurnError": [
+    {
+      "name": "no assistant message",
+      "messages": [{ "role": "user", "content": "hello" }],
+      "expected": null
+    },
+    {
+      "name": "latest assistant ended cleanly",
+      "messages": [
+        { "role": "assistant", "stopReason": "error", "errorMessage": "old" },
+        { "role": "assistant", "stopReason": "stop" }
+      ],
+      "expected": null
+    },
+    {
+      "name": "latest assistant error text is returned untrimmed",
+      "messages": [
+        { "role": "assistant", "stopReason": "error", "errorMessage": "  provider failed\n" }
+      ],
+      "expected": "  provider failed\n"
+    },
+    {
+      "name": "blank assistant error uses fallback",
+      "messages": [{ "role": "assistant", "stopReason": "error", "errorMessage": " \t\n" }],
+      "expected": "The model returned an error without additional details."
+    },
+    {
+      "name": "missing assistant error uses fallback",
+      "messages": [{ "role": "assistant", "stopReason": "error" }],
+      "expected": "The model returned an error without additional details."
+    },
+    {
+      "name": "ECMAScript whitespace-only assistant error uses fallback",
+      "messages": [
+        { "role": "assistant", "stopReason": "error", "errorMessage": "\ufeff\u3000\u00a0" }
+      ],
+      "expected": "The model returned an error without additional details."
+    }
+  ],
+  "createContextUsageEvent": [
+    {
+      "name": "missing usage emits nothing",
+      "sessionId": "session-a",
+      "usage": null,
+      "expected": null
+    },
+    {
+      "name": "usage drops unrelated fields",
+      "sessionId": "session-a",
+      "usage": {
+        "tokens": 1234,
+        "contextWindow": 200000,
+        "percent": 0.617,
+        "ignored": true
+      },
+      "expected": {
+        "type": "context.updated",
+        "sessionId": "session-a",
+        "usage": {
+          "tokens": 1234,
+          "contextWindow": 200000,
+          "percent": 0.617
+        }
+      }
+    },
+    {
+      "name": "nullable token and percent fields are preserved",
+      "sessionId": "session-b",
+      "usage": {
+        "tokens": null,
+        "contextWindow": 128000,
+        "percent": null
+      },
+      "expected": {
+        "type": "context.updated",
+        "sessionId": "session-b",
+        "usage": {
+          "tokens": null,
+          "contextWindow": 128000,
+          "percent": null
+        }
+      }
+    }
+  ],
+  "shouldPublishContextUsage": [
+    { "type": "agent_end", "expected": true },
+    { "type": "message_end", "expected": true },
+    { "type": "tool_execution_end", "expected": true },
+    { "type": "compaction_end", "expected": true },
+    { "type": "message_start", "expected": false },
+    { "type": "tool_execution_start", "expected": false },
+    { "type": "compaction_start", "expected": false }
+  ],
+  "subagentUpdateFromChildEvent": [
+    {
+      "name": "run started",
+      "parentSessionId": "parent",
+      "event": { "type": "run.started", "sessionId": "child", "runId": "run-1" },
+      "expected": {
+        "type": "subagent.updated",
+        "sessionId": "parent",
+        "childSessionId": "child",
+        "status": "running"
+      }
+    },
+    {
+      "name": "run completed",
+      "parentSessionId": "parent",
+      "event": { "type": "run.completed", "sessionId": "child", "runId": "run-1" },
+      "expected": {
+        "type": "subagent.updated",
+        "sessionId": "parent",
+        "childSessionId": "child",
+        "status": "completed"
+      }
+    },
+    {
+      "name": "run failed",
+      "parentSessionId": "parent",
+      "event": { "type": "run.failed", "sessionId": "child", "runId": "run-1", "message": "x" },
+      "expected": {
+        "type": "subagent.updated",
+        "sessionId": "parent",
+        "childSessionId": "child",
+        "status": "failed"
+      }
+    },
+    {
+      "name": "run blocked",
+      "parentSessionId": "parent",
+      "event": { "type": "run.blocked", "sessionId": "child", "runId": "run-1" },
+      "expected": {
+        "type": "subagent.updated",
+        "sessionId": "parent",
+        "childSessionId": "child",
+        "status": "blocked"
+      }
+    },
+    {
+      "name": "run cancelled",
+      "parentSessionId": "parent",
+      "event": { "type": "run.cancelled", "sessionId": "child", "runId": "run-1" },
+      "expected": {
+        "type": "subagent.updated",
+        "sessionId": "parent",
+        "childSessionId": "child",
+        "status": "cancelled"
+      }
+    },
+    {
+      "name": "tool started becomes tool activity",
+      "parentSessionId": "parent",
+      "event": {
+        "type": "tool.started",
+        "sessionId": "child",
+        "runId": "run-1",
+        "toolName": "bash",
+        "toolCallId": "tool-1"
+      },
+      "expected": {
+        "type": "subagent.updated",
+        "sessionId": "parent",
+        "childSessionId": "child",
+        "status": "running",
+        "activity": { "kind": "tool", "name": "bash" }
+      }
+    },
+    {
+      "name": "tool delta becomes tool activity",
+      "parentSessionId": "parent",
+      "event": {
+        "type": "tool.delta",
+        "sessionId": "child",
+        "runId": "run-1",
+        "toolName": "edit",
+        "toolCallId": "tool-1",
+        "delta": "x"
+      },
+      "expected": {
+        "type": "subagent.updated",
+        "sessionId": "parent",
+        "childSessionId": "child",
+        "status": "running",
+        "activity": { "kind": "tool", "name": "edit" }
+      }
+    },
+    {
+      "name": "thinking delta becomes thinking activity",
+      "parentSessionId": "parent",
+      "event": {
+        "type": "thinking.delta",
+        "sessionId": "child",
+        "runId": "run-1",
+        "delta": "thinking"
+      },
+      "expected": {
+        "type": "subagent.updated",
+        "sessionId": "parent",
+        "childSessionId": "child",
+        "status": "running",
+        "activity": { "kind": "thinking" }
+      }
+    },
+    {
+      "name": "message delta becomes writing activity",
+      "parentSessionId": "parent",
+      "event": {
+        "type": "message.delta",
+        "sessionId": "child",
+        "runId": "run-1",
+        "messageId": "message-1",
+        "delta": "hello"
+      },
+      "expected": {
+        "type": "subagent.updated",
+        "sessionId": "parent",
+        "childSessionId": "child",
+        "status": "running",
+        "activity": { "kind": "writing" }
+      }
+    },
+    {
+      "name": "unmapped child event emits nothing",
+      "parentSessionId": "parent",
+      "event": { "type": "session.status", "sessionId": "child", "status": { "type": "idle" } },
+      "expected": null
+    }
+  ],
+  "shouldPersistSubagentUpdate": [
+    { "type": "run.started", "expected": true },
+    { "type": "run.completed", "expected": true },
+    { "type": "run.failed", "expected": true },
+    { "type": "run.blocked", "expected": true },
+    { "type": "run.cancelled", "expected": true },
+    { "type": "tool.started", "expected": true },
+    { "type": "tool.delta", "expected": false },
+    { "type": "thinking.delta", "expected": false },
+    { "type": "message.delta", "expected": false }
+  ],
+  "isSubagentBusy": [
+    { "status": "starting", "expected": true },
+    { "status": "running", "expected": true },
+    { "status": "blocked", "expected": true },
+    { "status": "idle", "expected": false },
+    { "status": "error", "expected": false },
+    { "status": "cancelled", "expected": false }
+  ],
+  "escapeContextText": [
+    { "input": "plain text", "expected": "plain text" },
+    { "input": "a & b < c > d", "expected": "a &amp; b &lt; c &gt; d" },
+    { "input": "&lt;already&gt;", "expected": "&amp;lt;already&amp;gt;" },
+    { "input": "<a href=\"x&y\">z</a>", "expected": "&lt;a href=\"x&amp;y\"&gt;z&lt;/a&gt;" }
+  ]
+}

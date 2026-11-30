@@ -37,6 +37,9 @@
 //!   (`plan-build-admission.ts`).
 //! - [`run_finalization`]: exclusive-start failure resolution and cancellation
 //!   cleanup ownership (`run-finalization.ts`).
+//! - [`stream_event_projection`]: pi/child event projection, context usage,
+//!   assistant terminal errors and XML-ish context escaping
+//!   (`stream-event-projection.ts`).
 //!
 //! Values use the JSON wire form of the TypeScript objects: a property the
 //! TypeScript code leaves `undefined` is absent, and non-finite numbers are
@@ -51,6 +54,7 @@ pub mod prompt_queue;
 pub mod run_cancellation;
 pub mod run_finalization;
 pub mod shell_command;
+pub mod stream_event_projection;
 pub mod tool_filter;
 pub mod tool_registry;
 pub mod turn_activity;

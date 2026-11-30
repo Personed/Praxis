@@ -1,18 +1,15 @@
-import type { AgentSessionInfo } from "../../shared/contracts";
 import {
   listAgentEventRawPage,
   listAgentRunMessagePage,
   MAX_AGENT_EVENT_PAGE_SIZE,
 } from "./agent-event-store";
 
+export { escapeContextText, isSubagentBusy } from "./stream-event-projection";
+
 export const MAX_SUBAGENTS_PER_SESSION = 6;
 export const MAX_WAIT_MEMORY_CANDIDATES = 8;
 export const WAIT_MEMORY_CLAIM_CHARS = 320;
 export const MAX_WAIT_CODEGRAPH_DISCOVERIES = 50;
-
-export function isSubagentBusy(status: AgentSessionInfo["status"]): boolean {
-  return status === "starting" || status === "running" || status === "blocked";
-}
 
 export function composeSubagentPrompt(input: {
   prompt: string;
@@ -88,9 +85,4 @@ export function runAssistantOutput(sessionId: string, runId: string): string | u
   }
   const output = lastAssistantMessageId ? lastAssistantText.trim() : "";
   return output || undefined;
-}
-
-/** Escapes text placed inside a model-facing XML-ish context tag. */
-export function escapeContextText(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }

@@ -8,6 +8,7 @@ import promptQueueFixture from "../../../../../crates/modus-agent-runtime/tests/
 import runCancellationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-cancellation.json";
 import runFinalizationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-finalization.json";
 import shellCommandFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/shell-command.json";
+import streamProjectionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/stream-event-projection.json";
 import toolFilterFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-filter.json";
 import toolRegistryFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-registry.json";
 import turnActivityFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-activity.json";
@@ -33,6 +34,16 @@ import {
   resolveExclusiveStartFailure,
   shouldMarkIntentRunCancelled,
 } from "./run-finalization";
+import {
+  buildTurnImages,
+  createContextUsageEvent,
+  escapeContextText,
+  isSubagentBusy,
+  lastAssistantTurnError,
+  shouldPersistSubagentUpdate,
+  shouldPublishContextUsage,
+  subagentUpdateFromChildEvent,
+} from "./stream-event-projection";
 import { classifyShellCommand, ToolRegistry } from "./tools/registry";
 import {
   compactionPostResumeBlocked,
@@ -527,6 +538,44 @@ describe("agent runtime Rust parity fixtures", () => {
         }
       }
       expect(notifications, scenario.name).toEqual(scenario.notifications);
+    }
+  });
+
+  it("projects stream events exactly like the fixtures", () => {
+    for (const row of streamProjectionFixture.buildTurnImages as Row[]) {
+      expect(JSON.stringify(buildTurnImages(row.input)), row.name).toBe(
+        JSON.stringify(row.expected),
+      );
+    }
+    for (const row of streamProjectionFixture.lastAssistantTurnError as Row[]) {
+      const actual = lastAssistantTurnError({ state: { messages: row.messages } });
+      if (row.expected === null) {
+        expect(actual, row.name).toBeUndefined();
+      } else {
+        expect(actual, row.name).toBe(row.expected);
+      }
+    }
+    for (const row of streamProjectionFixture.createContextUsageEvent as Row[]) {
+      const actual = createContextUsageEvent(row.sessionId, {
+        getContextUsage: () => row.usage ?? undefined,
+      });
+      expect(actual ?? null, row.name).toEqual(row.expected);
+    }
+    for (const row of streamProjectionFixture.shouldPublishContextUsage as Row[]) {
+      expect(shouldPublishContextUsage({ type: row.type })).toBe(row.expected);
+    }
+    for (const row of streamProjectionFixture.subagentUpdateFromChildEvent as Row[]) {
+      const actual = subagentUpdateFromChildEvent(row.parentSessionId, row.event as never);
+      expect(JSON.stringify(actual ?? null), row.name).toBe(JSON.stringify(row.expected));
+    }
+    for (const row of streamProjectionFixture.shouldPersistSubagentUpdate as Row[]) {
+      expect(shouldPersistSubagentUpdate({ type: row.type } as never)).toBe(row.expected);
+    }
+    for (const row of streamProjectionFixture.isSubagentBusy as Row[]) {
+      expect(isSubagentBusy(row.status)).toBe(row.expected);
+    }
+    for (const row of streamProjectionFixture.escapeContextText as Row[]) {
+      expect(escapeContextText(row.input)).toBe(row.expected);
     }
   });
 

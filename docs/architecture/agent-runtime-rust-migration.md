@@ -70,6 +70,9 @@ TypeScript implementation through shared fixtures):
   (`plan-build-admission.ts`).
 - `run_finalization`: exclusive-start failure resolution and cancellation
   cleanup ownership (`run-finalization.ts`).
+- `stream_event_projection`: prompt image mapping, pi/child event projection,
+  context usage publication, assistant terminal errors, subagent busy/persist
+  gates and XML-ish context escaping (`stream-event-projection.ts`).
 - `js`: JavaScript value semantics these need (`String()`, `Number#toString`,
   `JSON.stringify(v, null, 2)` incl. array-index key order, ECMAScript
   whitespace, truthiness).
