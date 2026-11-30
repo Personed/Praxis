@@ -110,7 +110,7 @@ pub(crate) fn unrecognized_keys_issue(keys: &[&String]) -> String {
   if keys.len() == 1 { format!("Unrecognized key: {quoted}") } else { format!("Unrecognized keys: {quoted}") }
 }
 
-fn non_empty_trimmed(value: Option<&Value>, max_utf16: Option<usize>) -> Result<String, String> {
+pub(crate) fn non_empty_trimmed(value: Option<&Value>, max_utf16: Option<usize>) -> Result<String, String> {
   match value {
     None => Err("Invalid input: expected string, received undefined".to_string()),
     Some(Value::String(text)) => {

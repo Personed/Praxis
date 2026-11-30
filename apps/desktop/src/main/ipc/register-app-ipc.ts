@@ -38,11 +38,7 @@ import {
 import { startAgentReview } from "../agent/review-service";
 import { rollbackToUserMessage } from "../agent/rollback-service";
 import { getAgentRuntime } from "../agent/runtime-registry";
-import {
-  readSessionBranchState,
-  SessionBranchError,
-  switchSessionBranch,
-} from "../agent/session-branch";
+import { SessionBranchError, switchSessionBranch } from "../agent/session-branch";
 import { createSessionBranchDeps } from "../agent/session-branch-deps";
 import { deleteAgentSessionTree } from "../agent/session-lifecycle";
 import { getReaSessionManager } from "../agent/tools/rea-tools";
@@ -302,14 +298,10 @@ export function registerAppIpc({
   const branchIpcError = (error: unknown): Error =>
     error instanceof SessionBranchError ? new Error(error.message) : (error as Error);
 
-  ipcMain.handle(IPC_CHANNELS.agentBranchState, async (event, sessionId: string) => {
+  // Rust owns `agent:branch-state`; only the runtime's in-memory streaming flag is read here.
+  ipcMain.handle(IPC_CHANNELS.agentSessionStreaming, (event, sessionId: unknown) => {
     assertTrustedSender(event);
-    const id = parseIpcInput(sessionIdSchema, sessionId, IPC_CHANNELS.agentBranchState);
-    try {
-      return await readSessionBranchState(sessionBranchDeps(event), id);
-    } catch (error) {
-      throw branchIpcError(error);
-    }
+    return typeof sessionId === "string" && getAgentRuntime().isSessionStreaming(sessionId);
   });
 
   ipcMain.handle(IPC_CHANNELS.agentSetBranch, async (event, input) => {

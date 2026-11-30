@@ -15,7 +15,10 @@ pub const CAPABILITY_RENAME: &str = "agent-sessions.rename";
 pub const CAPABILITY_RESTORE: &str = "agent-sessions.restore";
 pub const CAPABILITY_ARCHIVE: &str = "agent-sessions.archive";
 pub const CAPABILITY_ARCHIVE_WORKSPACE_CHATS: &str = "agent-sessions.archive-workspace-chats";
-const CAPABILITIES: [&str; 7] = [
+pub const CAPABILITY_BRANCH_STATE: &str = "agent-sessions.branch-state";
+/// Internal read-only sidecar probe: streaming is in-memory runtime state.
+const SESSION_STREAMING_CHANNEL: &str = "agent:session-streaming";
+const CAPABILITIES: [&str; 8] = [
   CAPABILITY_LIST,
   CAPABILITY_LIST_ARCHIVED,
   CAPABILITY_PIN,
@@ -23,6 +26,7 @@ const CAPABILITIES: [&str; 7] = [
   CAPABILITY_RESTORE,
   CAPABILITY_ARCHIVE,
   CAPABILITY_ARCHIVE_WORKSPACE_CHATS,
+  CAPABILITY_BRANCH_STATE,
 ];
 
 fn invalid(channel: &str) -> PluginError {
@@ -764,6 +768,75 @@ fn archive_workspace_chats(input: &Value) -> PluginResult<Value> {
   archive_workspace_chats_in(&connect()?, workspace_id)
 }
 
+/// `readSessionBranchState`: same read order (session, git branches, saved
+/// branch, then `isRunActive`, whose streaming check is asked of the sidecar last).
+fn branch_state_in(
+  connection: &rusqlite::Connection,
+  input: &Value,
+  is_streaming: impl FnOnce(&str) -> PluginResult<bool>,
+) -> PluginResult<Value> {
+  let session_id = crate::plugins::agent_event_page::non_empty_trimmed(Some(input), None)
+    .map_err(|issue| PluginError::execution(format!("Invalid IPC payload for agent:branch-state: {issue}")))?;
+  ensure_schema(connection)?;
+  let read_error = |error: rusqlite::Error| PluginError::execution(format!("could not read agent session: {error}"));
+  let cwd = connection
+    .query_row("select cwd from agent_sessions where id = ?1", [&session_id], |row| row.get::<_, String>(0))
+    .optional()
+    .map_err(read_error)?
+    .ok_or_else(|| PluginError::execution("Sessão não encontrada."))?;
+  let summary = crate::plugins::git::branch_summary(std::path::Path::new(&cwd));
+  let current = summary.get("current").and_then(Value::as_str).map(str::to_string);
+  let saved = if column_exists(connection, "agent_sessions", "branch")? {
+    connection
+      .query_row("select branch from agent_sessions where id = ?1", [&session_id], |row| row.get::<_, Option<String>>(0))
+      .optional()
+      .map_err(read_error)?
+      .flatten()
+  } else {
+    None
+  };
+  let branch = saved.or_else(|| current.clone());
+  let exists = branch.as_deref().is_none_or(|name| {
+    summary["local"]
+      .as_array()
+      .is_some_and(|local| local.iter().any(|entry| entry["name"].as_str() == Some(name)))
+  });
+  let active_run = table_exists(connection, "agent_runs")
+    && connection
+      .query_row(
+        "select exists(select 1 from agent_runs where session_id = ?1 and status in ('running', 'blocked'))",
+        [&session_id],
+        |row| row.get::<_, bool>(0),
+      )
+      .map_err(read_error)?;
+  let running = active_run
+    || connection
+      .query_row("select status from agent_sessions where id = ?1", [&session_id], |row| row.get::<_, Option<String>>(0))
+      .optional()
+      .map_err(read_error)?
+      .flatten()
+      .as_deref()
+      == Some("running")
+    || is_streaming(&session_id)?;
+  let mut state = serde_json::Map::new();
+  if let Some(branch) = branch {
+    state.insert("branch".to_string(), Value::String(branch));
+  }
+  if let Some(current) = current {
+    state.insert("current".to_string(), Value::String(current));
+  }
+  state.insert("exists".to_string(), Value::Bool(exists));
+  state.insert("running".to_string(), Value::Bool(running));
+  Ok(Value::Object(state))
+}
+
+fn branch_state(input: &Value) -> PluginResult<Value> {
+  branch_state_in(&connect()?, input, |session_id| {
+    crate::plugins::sidecar_rpc::invoke(SESSION_STREAMING_CHANNEL, vec![Value::String(session_id.to_string())])
+      .map(|value| value.as_bool() == Some(true))
+  })
+}
+
 enum AgentSessionsCapabilityKind {
   List,
   ListArchived,
@@ -772,6 +845,7 @@ enum AgentSessionsCapabilityKind {
   Restore,
   Archive,
   ArchiveWorkspaceChats,
+  BranchState,
 }
 
 struct AgentSessionsCapability {
@@ -789,6 +863,9 @@ impl CapabilityImplementation for AgentSessionsCapability {
         AgentSessionsCapabilityKind::Restore => restore(&context),
         AgentSessionsCapabilityKind::Archive => archive(&context),
         AgentSessionsCapabilityKind::ArchiveWorkspaceChats => archive_workspace_chats(&context),
+        AgentSessionsCapabilityKind::BranchState => {
+          crate::plugins::sidecar_rpc::run_blocking(move || branch_state(&context)).await
+        }
       }
     })
   }
@@ -842,6 +919,7 @@ impl ModusPlugin for AgentSessionsPlugin {
             CAPABILITY_RENAME => AgentSessionsCapabilityKind::Rename,
             CAPABILITY_RESTORE => AgentSessionsCapabilityKind::Restore,
             CAPABILITY_ARCHIVE => AgentSessionsCapabilityKind::Archive,
+            CAPABILITY_BRANCH_STATE => AgentSessionsCapabilityKind::BranchState,
             _ => AgentSessionsCapabilityKind::ArchiveWorkspaceChats,
           },
         }),
@@ -853,6 +931,95 @@ impl ModusPlugin for AgentSessionsPlugin {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  fn branch_state_db(cwd: &str, status: &str, branch: Option<&str>) -> rusqlite::Connection {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    ensure_schema(&connection).unwrap();
+    add_column_if_missing(&connection, "agent_sessions", "branch", "text").unwrap();
+    connection
+      .execute(
+        "insert into workspaces (id, root_path, display_name, is_git_repository, last_opened_at, created_at)
+         values ('w', ?1, 'repo', 1, 'now', 'now')",
+        [cwd],
+      )
+      .unwrap();
+    connection
+      .execute(
+        "insert into agent_sessions (id, workspace_id, title, cwd, status, created_at, updated_at, branch)
+         values ('s', 'w', 'Session', ?1, ?2, 'now', 'now', ?3)",
+        rusqlite::params![cwd, status, branch],
+      )
+      .unwrap();
+    connection
+  }
+
+  #[test]
+  fn branch_state_validates_like_session_id_schema_and_reports_missing_sessions() {
+    let connection = branch_state_db("/missing", "idle", None);
+    let error = |input: Value| branch_state_in(&connection, &input, |_| Ok(false)).unwrap_err().to_string();
+    assert_eq!(error(serde_json::json!(1)), "Invalid IPC payload for agent:branch-state: Invalid input: expected string, received number");
+    assert_eq!(error(Value::Null), "Invalid IPC payload for agent:branch-state: Invalid input: expected string, received null");
+    assert_eq!(error(serde_json::json!("  ")), "Invalid IPC payload for agent:branch-state: Too small: expected string to have >=1 characters");
+    assert_eq!(error(serde_json::json!("other")), "Sessão não encontrada.");
+  }
+
+  #[test]
+  fn branch_state_omits_undefined_fields_and_asks_the_sidecar_last() {
+    let connection = branch_state_db("/definitely/not/a/repo", "idle", None);
+    let mut asked = None;
+    let state = branch_state_in(&connection, &serde_json::json!(" s "), |id| {
+      asked = Some(id.to_string());
+      Ok(false)
+    })
+    .unwrap();
+    assert_eq!(asked.as_deref(), Some("s"));
+    assert_eq!(serde_json::to_string(&state).unwrap(), r#"{"exists":true,"running":false}"#);
+
+    connection.execute("update agent_sessions set branch = 'feature' where id = 's'", []).unwrap();
+    let state = branch_state_in(&connection, &serde_json::json!("s"), |_| Ok(true)).unwrap();
+    assert_eq!(serde_json::to_string(&state).unwrap(), r#"{"branch":"feature","exists":false,"running":true}"#);
+  }
+
+  #[test]
+  fn branch_state_short_circuits_running_before_the_streaming_probe() {
+    let connection = branch_state_db("/definitely/not/a/repo", "running", None);
+    let state = branch_state_in(&connection, &serde_json::json!("s"), |_| panic!("probe must not run")).unwrap();
+    assert_eq!(state["running"], true);
+    connection.execute("update agent_sessions set status = 'idle' where id = 's'", []).unwrap();
+    connection
+      .execute_batch(
+        "create table agent_runs (id text, session_id text, status text, started_at text);
+         insert into agent_runs values ('r', 's', 'blocked', 'now');",
+      )
+      .unwrap();
+    let state = branch_state_in(&connection, &serde_json::json!("s"), |_| panic!("probe must not run")).unwrap();
+    assert_eq!(state["running"], true);
+  }
+
+  #[test]
+  fn branch_state_reads_the_current_and_saved_branch_from_git() {
+    let repo = std::env::temp_dir().join(format!("modus-branch-state-{}", crate::plugins::uuid::random_uuid()));
+    std::fs::create_dir_all(&repo).unwrap();
+    let git = |args: &[&str]| {
+      let status = std::process::Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+        .args(args)
+        .current_dir(&repo)
+        .status()
+        .unwrap();
+      assert!(status.success());
+    };
+    git(&["init", "-q", "-b", "main"]);
+    git(&["commit", "-q", "--allow-empty", "-m", "init"]);
+    git(&["branch", "feature"]);
+    let connection = branch_state_db(&repo.to_string_lossy(), "idle", None);
+    let state = branch_state_in(&connection, &serde_json::json!("s"), |_| Ok(false)).unwrap();
+    assert_eq!(serde_json::to_string(&state).unwrap(), r#"{"branch":"main","current":"main","exists":true,"running":false}"#);
+    connection.execute("update agent_sessions set branch = 'feature' where id = 's'", []).unwrap();
+    let state = branch_state_in(&connection, &serde_json::json!("s"), |_| Ok(false)).unwrap();
+    assert_eq!(serde_json::to_string(&state).unwrap(), r#"{"branch":"feature","current":"main","exists":true,"running":false}"#);
+    let _ = std::fs::remove_dir_all(&repo);
+  }
 
   #[test]
   fn lists_archived_chats_with_full_projection() {

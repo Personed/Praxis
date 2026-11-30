@@ -14,6 +14,7 @@ use plugins::agent_sessions::{
   CAPABILITY_PIN as AGENT_SESSIONS_CAPABILITY_PIN,
   CAPABILITY_RENAME as AGENT_SESSIONS_CAPABILITY_RENAME,
   CAPABILITY_RESTORE as AGENT_SESSIONS_CAPABILITY_RESTORE,
+  CAPABILITY_BRANCH_STATE as AGENT_SESSIONS_CAPABILITY_BRANCH_STATE,
 };
 use plugins::subagent_worktrees::{
   CAPABILITY_ABORT_APPLY as SUBAGENT_WORKTREES_CAPABILITY_ABORT_APPLY,
@@ -726,6 +727,11 @@ async fn modus_agent_sessions_restore(host: tauri::State<'_, PluginHost>, input:
 }
 
 #[tauri::command]
+async fn modus_agent_branch_state(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), AGENT_SESSIONS_CAPABILITY_BRANCH_STATE, input).await
+}
+
+#[tauri::command]
 async fn modus_agent_sessions_archive(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), AGENT_SESSIONS_CAPABILITY_ARCHIVE, input).await
 }
@@ -1423,6 +1429,7 @@ pub fn run() {
       modus_agent_sessions_pin,
       modus_agent_sessions_rename,
       modus_agent_sessions_restore,
+      modus_agent_branch_state,
       modus_agent_sessions_archive,
       modus_agent_sessions_archive_workspace_chats,
       modus_subagent_worktrees_apply,
