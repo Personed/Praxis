@@ -1667,6 +1667,18 @@ fn process_git_watch_paths(entries: &GitWatchEntries, root: &Path, paths: &[Path
   }
 }
 
+fn git_watch_flush_kind(entry: &mut GitWatchEntry) -> Option<GitWatchKind> {
+  if entry.git_dir.join("index.lock").exists() {
+    entry.locked = true;
+    return None;
+  }
+  if entry.locked {
+    entry.locked = false;
+    entry.pending_kind = merge_git_kind(entry.pending_kind, GitWatchKind::Index);
+  }
+  Some(entry.pending_kind.take().unwrap_or(GitWatchKind::Working))
+}
+
 fn git_watch_worker(
   receiver: mpsc::Receiver<GitWatchSignal>,
   entries: GitWatchEntries,
@@ -1689,19 +1701,15 @@ fn git_watch_worker(
             let Some(entry) = entries.get_mut(&root) else {
               return;
             };
-            if entry.locked {
-              None
-            } else {
-              Some(entry.pending_kind.take().unwrap_or(GitWatchKind::Working))
-            }
+            git_watch_flush_kind(entry)
           };
           if let Some(kind) = kind {
             let _ = app.emit(
               "git:event",
               serde_json::json!({ "cwd": root.to_string_lossy(), "kind": kind.as_str() }),
             );
+            break;
           }
-          break;
         }
         Err(mpsc::RecvTimeoutError::Disconnected) => return,
       }
@@ -2618,6 +2626,29 @@ mod tests {
     assert_eq!(merge_git_kind(Some(GitWatchKind::Working), GitWatchKind::Index), Some(GitWatchKind::Index));
     assert_eq!(merge_git_kind(Some(GitWatchKind::Head), GitWatchKind::RemoteRefs), Some(GitWatchKind::Head));
     assert_eq!(merge_git_kind(Some(GitWatchKind::Refs), GitWatchKind::Working), Some(GitWatchKind::Refs));
+  }
+
+  #[test]
+  fn git_watch_flush_recovers_when_lock_release_event_is_missed() {
+    let root = temp_root("watch-flush");
+    std::fs::create_dir_all(root.join(".git")).unwrap();
+    let mut entry = watch_entry(&root);
+    entry.locked = true;
+    entry.pending_kind = Some(GitWatchKind::Refs);
+
+    assert_eq!(git_watch_flush_kind(&mut entry), Some(GitWatchKind::Index));
+    assert!(!entry.locked);
+    assert_eq!(entry.pending_kind, None);
+
+    std::fs::write(root.join(".git/index.lock"), "").unwrap();
+    entry.pending_kind = Some(GitWatchKind::Refs);
+    assert_eq!(git_watch_flush_kind(&mut entry), None);
+    assert!(entry.locked);
+    assert_eq!(entry.pending_kind, Some(GitWatchKind::Refs));
+
+    std::fs::remove_file(root.join(".git/index.lock")).unwrap();
+    assert_eq!(git_watch_flush_kind(&mut entry), Some(GitWatchKind::Index));
+    let _ = std::fs::remove_dir_all(root);
   }
 
   #[test]
