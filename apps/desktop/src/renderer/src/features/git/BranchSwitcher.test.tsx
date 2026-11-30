@@ -134,8 +134,8 @@ describe("BranchSwitcher checkout", () => {
     expect(onAfterSwitch).toHaveBeenCalledOnce();
   });
 
-  it("refreshes the checked branch while the menu stays open after an external checkout", async () => {
-    let listener: ((event: { cwd: string; kind: "head" }) => void) | undefined;
+  it("refreshes the checked branch while the menu stays open after an external checkout index event", async () => {
+    let listener: ((event: { cwd: string; kind: "head" | "index" }) => void) | undefined;
     const branches = vi
       .fn()
       .mockResolvedValueOnce({
@@ -173,7 +173,7 @@ describe("BranchSwitcher checkout", () => {
       (await screen.findByRole("menuitemradio", { name: /^main/ })).getAttribute("aria-checked"),
     ).toBe("true");
 
-    act(() => listener?.({ cwd: "/repo", kind: "head" }));
+    act(() => listener?.({ cwd: "/repo", kind: "index" }));
 
     await waitFor(() => expect(branches).toHaveBeenCalledTimes(2));
     expect(screen.getByRole("menuitemradio", { name: /^qa/ }).getAttribute("aria-checked")).toBe(
