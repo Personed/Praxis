@@ -15,6 +15,7 @@ mod composer_tokens;
 mod design_tokens;
 mod doom_input;
 mod doom_protocol;
+mod doom_text;
 mod format_clock;
 mod group_error_messages;
 mod group_integration;
@@ -42,6 +43,7 @@ pub use doom_input::{doom_input_dos_key, doom_input_physical_code};
 pub use doom_protocol::{
     doom_keyboard_input, doom_render_size, doom_startup_arguments, doom_volume_from_percent,
 };
+pub use doom_text::doom_text;
 pub use format_clock::format_clock_core;
 pub use ui_intl::{format_ui_compact_age, format_ui_relative_time};
 
