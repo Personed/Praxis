@@ -1569,7 +1569,7 @@ export function App() {
                           ) : (
                             <m.div
                               animate={{ opacity: 1, y: 0 }}
-                              className="doom-home-layout pointer-events-none flex min-h-0 flex-1 flex-col justify-end overflow-hidden"
+                              className="doom-home-layout pointer-events-none flex min-h-0 flex-1 flex-col justify-end overflow-visible"
                               exit={{ opacity: 0, y: motionOffset(-3, reduceMotion) }}
                               initial={{ opacity: 0, y: motionOffset(4, reduceMotion) }}
                               key="hero"

@@ -19,4 +19,7 @@ it("reserves a row above the prompt for the DOOM stage", () => {
   expect(css).toContain("grid-template-rows: minmax(0, 1fr) max-content");
   expect(css).toContain("grid-row: 1");
   expect(css).toContain("grid-row: 2");
+  expect(app).toContain(
+    "doom-home-layout pointer-events-none flex min-h-0 flex-1 flex-col justify-end overflow-visible",
+  );
 });
