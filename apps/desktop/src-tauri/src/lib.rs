@@ -1067,11 +1067,6 @@ pub fn run() {
           .title_bar_style(tauri::TitleBarStyle::Overlay)
           .traffic_light_position(tauri::Position::Logical(tauri::LogicalPosition::new(14.0, 10.0)));
       }
-      #[cfg(target_os = "windows")]
-      {
-        // The renderer owns the 36px overlay titlebar on Windows, as it did in Electron.
-        window_builder = window_builder.decorations(false);
-      }
       let window = window_builder
         .initialization_script(&init_script)
         .on_page_load(move |_window, payload| {
