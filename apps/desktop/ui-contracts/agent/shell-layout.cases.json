@@ -1,0 +1,283 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "pinned sidebar reserves 300px",
+      "operation": "reservedWidth",
+      "input": {
+        "pinned": true
+      },
+      "expected": 300
+    },
+    {
+      "name": "unpinned sidebar reserves 60px",
+      "operation": "reservedWidth",
+      "input": {
+        "pinned": false
+      },
+      "expected": 60
+    },
+    {
+      "name": "exact true restores the pinned sidebar",
+      "operation": "readPinned",
+      "input": {
+        "stored": "true"
+      },
+      "expected": true
+    },
+    {
+      "name": "false keeps the rail collapsed",
+      "operation": "readPinned",
+      "input": {
+        "stored": "false"
+      },
+      "expected": false
+    },
+    {
+      "name": "nothing saved starts collapsed",
+      "operation": "readPinned",
+      "input": {
+        "stored": null
+      },
+      "expected": false
+    },
+    {
+      "name": "pin parsing is case-sensitive",
+      "operation": "readPinned",
+      "input": {
+        "stored": "TRUE"
+      },
+      "expected": false
+    },
+    {
+      "name": "truthy numbers are not a pin",
+      "operation": "readPinned",
+      "input": {
+        "stored": "1"
+      },
+      "expected": false
+    },
+    {
+      "name": "empty string is not a pin",
+      "operation": "readPinned",
+      "input": {
+        "stored": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "padded true is not trimmed",
+      "operation": "readPinned",
+      "input": {
+        "stored": " true"
+      },
+      "expected": false
+    },
+    {
+      "name": "writes pinned choice as a literal",
+      "operation": "writePinned",
+      "input": {
+        "pinned": true
+      },
+      "expected": "true"
+    },
+    {
+      "name": "writes unpinned choice as a literal",
+      "operation": "writePinned",
+      "input": {
+        "pinned": false
+      },
+      "expected": "false"
+    },
+    {
+      "name": "unpinned idle rail is a floating 60px icon column",
+      "operation": "navRail",
+      "input": {
+        "pinned": false,
+        "compact": false,
+        "sheetOpen": false,
+        "pointerInside": false,
+        "keyboardFocus": false,
+        "held": false
+      },
+      "expected": {
+        "navMounted": true,
+        "expanded": false,
+        "overlay": false,
+        "floating": true,
+        "width": 60
+      }
+    },
+    {
+      "name": "pinned rail is expanded in the layout",
+      "operation": "navRail",
+      "input": {
+        "pinned": true,
+        "compact": false,
+        "sheetOpen": false,
+        "pointerInside": false,
+        "keyboardFocus": false,
+        "held": false
+      },
+      "expected": {
+        "navMounted": true,
+        "expanded": true,
+        "overlay": false,
+        "floating": false,
+        "width": 300
+      }
+    },
+    {
+      "name": "pointer expands an unpinned rail as an overlay",
+      "operation": "navRail",
+      "input": {
+        "pinned": false,
+        "compact": false,
+        "sheetOpen": false,
+        "pointerInside": true,
+        "keyboardFocus": false,
+        "held": false
+      },
+      "expected": {
+        "navMounted": true,
+        "expanded": true,
+        "overlay": true,
+        "floating": true,
+        "width": 300
+      }
+    },
+    {
+      "name": "keyboard focus expands an unpinned rail as an overlay",
+      "operation": "navRail",
+      "input": {
+        "pinned": false,
+        "compact": false,
+        "sheetOpen": false,
+        "pointerInside": false,
+        "keyboardFocus": true,
+        "held": false
+      },
+      "expected": {
+        "navMounted": true,
+        "expanded": true,
+        "overlay": true,
+        "floating": true,
+        "width": 300
+      }
+    },
+    {
+      "name": "a drag hold expands an unpinned rail as an overlay",
+      "operation": "navRail",
+      "input": {
+        "pinned": false,
+        "compact": false,
+        "sheetOpen": false,
+        "pointerInside": false,
+        "keyboardFocus": false,
+        "held": true
+      },
+      "expected": {
+        "navMounted": true,
+        "expanded": true,
+        "overlay": true,
+        "floating": true,
+        "width": 300
+      }
+    },
+    {
+      "name": "pointer over a pinned rail never overlays",
+      "operation": "navRail",
+      "input": {
+        "pinned": true,
+        "compact": false,
+        "sheetOpen": false,
+        "pointerInside": true,
+        "keyboardFocus": false,
+        "held": false
+      },
+      "expected": {
+        "navMounted": true,
+        "expanded": true,
+        "overlay": false,
+        "floating": false,
+        "width": 300
+      }
+    },
+    {
+      "name": "compact viewport hides the nav behind the menu button",
+      "operation": "navRail",
+      "input": {
+        "pinned": false,
+        "compact": true,
+        "sheetOpen": false,
+        "pointerInside": false,
+        "keyboardFocus": false,
+        "held": false
+      },
+      "expected": {
+        "navMounted": false,
+        "expanded": false,
+        "overlay": false,
+        "floating": false,
+        "width": 300
+      }
+    },
+    {
+      "name": "compact sheet mounts the expanded nav as an overlay",
+      "operation": "navRail",
+      "input": {
+        "pinned": false,
+        "compact": true,
+        "sheetOpen": true,
+        "pointerInside": false,
+        "keyboardFocus": false,
+        "held": false
+      },
+      "expected": {
+        "navMounted": true,
+        "expanded": true,
+        "overlay": true,
+        "floating": false,
+        "width": 300
+      }
+    },
+    {
+      "name": "compact closed sheet ignores pin",
+      "operation": "navRail",
+      "input": {
+        "pinned": true,
+        "compact": true,
+        "sheetOpen": false,
+        "pointerInside": false,
+        "keyboardFocus": false,
+        "held": false
+      },
+      "expected": {
+        "navMounted": false,
+        "expanded": false,
+        "overlay": false,
+        "floating": false,
+        "width": 300
+      }
+    },
+    {
+      "name": "compact open sheet overlays even when pinned",
+      "operation": "navRail",
+      "input": {
+        "pinned": true,
+        "compact": true,
+        "sheetOpen": true,
+        "pointerInside": false,
+        "keyboardFocus": false,
+        "held": false
+      },
+      "expected": {
+        "navMounted": true,
+        "expanded": true,
+        "overlay": true,
+        "floating": false,
+        "width": 300
+      }
+    }
+  ]
+}

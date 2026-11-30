@@ -31,6 +31,7 @@ mod provider_form;
 mod question_draft;
 mod search_normalize;
 mod select_control;
+mod shell_layout;
 mod shell_state;
 mod text_catalogs;
 mod timeline_blocks;
@@ -84,6 +85,11 @@ pub use group_room_texts::{
 pub use select_control::{
     EMPTY_SELECT_OPTION, decode_select_control_value, encode_select_control_value,
     select_control_display_label, select_control_model, select_control_value,
+};
+pub use shell_layout::{
+    APP_RAIL_WIDTH, NAV_RAIL_COLLAPSED_WIDTH, NAV_RAIL_COMPACT_QUERY, NAV_RAIL_EXPANDED_WIDTH,
+    NavRailInput, NavRailLayout, SIDEBAR_PINNED_KEY, app_sidebar_reserved_width, nav_rail_layout,
+    parse_sidebar_pinned, serialize_sidebar_pinned,
 };
 pub use shell_state::{
     clamp_line, close_settings_navigation, initial_primary_navigation,
