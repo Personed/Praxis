@@ -1,266 +1,258 @@
 [
- {
-  "label": "new-project",
-  "input": {
-   "name": "fresh",
-   "transport": "stdio",
-   "command": "run",
-   "enabled": true
+  {
+    "label": "new-project",
+    "input": {
+      "name": "fresh",
+      "transport": "stdio",
+      "command": "run",
+      "enabled": true
+    },
+    "target": "workspace",
+    "workspaceAfter": "{\n  \"mcpServers\": {\n    \"fresh\": {\n      \"command\": \"run\"\n    }\n  }\n}\n",
+    "userAfter": null
   },
-  "target": "workspace",
-  "workspaceAfter": "{\n  \"mcpServers\": {\n    \"fresh\": {\n      \"command\": \"run\"\n    }\n  }\n}\n",
-  "userAfter": null
- },
- {
-  "label": "new-user",
-  "input": {
-   "name": "fresh",
-   "scope": "user",
-   "transport": "stdio",
-   "command": "run",
-   "enabled": true
+  {
+    "label": "new-user",
+    "input": {
+      "name": "fresh",
+      "scope": "user",
+      "transport": "stdio",
+      "command": "run",
+      "enabled": true
+    },
+    "target": "user",
+    "workspaceAfter": null,
+    "userAfter": "{\n  \"mcpServers\": {\n    \"fresh\": {\n      \"command\": \"run\"\n    }\n  }\n}\n"
   },
-  "target": "user",
-  "workspaceAfter": null,
-  "userAfter": "{\n  \"mcpServers\": {\n    \"fresh\": {\n      \"command\": \"run\"\n    }\n  }\n}\n"
- },
- {
-  "label": "rename-keeps-others",
-  "workspace": "{\"mcpServers\":{\"a\":{\"command\":\"a\"},\"old\":{\"command\":\"o\",\"x\":1},\"z\":{\"url\":\"u\"}},\"other\":true}",
-  "input": {
-   "name": "new",
-   "originalName": "old",
-   "transport": "stdio",
-   "command": "run",
-   "enabled": true,
-   "args": [
-    "--x"
-   ],
-   "env": {
-    "2": "b",
-    "A": "1"
-   }
+  {
+    "label": "rename-keeps-others",
+    "workspace": "{\"mcpServers\":{\"a\":{\"command\":\"a\"},\"old\":{\"command\":\"o\",\"x\":1},\"z\":{\"url\":\"u\"}},\"other\":true}",
+    "input": {
+      "name": "new",
+      "originalName": "old",
+      "transport": "stdio",
+      "command": "run",
+      "enabled": true,
+      "args": ["--x"],
+      "env": {
+        "2": "b",
+        "A": "1"
+      }
+    },
+    "target": "workspace",
+    "workspaceAfter": "{\n  \"mcpServers\": {\n    \"a\": {\n      \"command\": \"a\"\n    },\n    \"z\": {\n      \"url\": \"u\"\n    },\n    \"new\": {\n      \"command\": \"run\",\n      \"args\": [\n        \"--x\"\n      ],\n      \"env\": {\n        \"2\": \"b\",\n        \"A\": \"1\"\n      }\n    }\n  },\n  \"other\": true\n}\n",
+    "userAfter": null
   },
-  "target": "workspace",
-  "workspaceAfter": "{\n  \"mcpServers\": {\n    \"a\": {\n      \"command\": \"a\"\n    },\n    \"z\": {\n      \"url\": \"u\"\n    },\n    \"new\": {\n      \"command\": \"run\",\n      \"args\": [\n        \"--x\"\n      ],\n      \"env\": {\n        \"2\": \"b\",\n        \"A\": \"1\"\n      }\n    }\n  },\n  \"other\": true\n}\n",
-  "userAfter": null
- },
- {
-  "label": "update-in-place",
-  "workspace": "{\"mcpServers\":{\"a\":{\"command\":\"a\"},\"srv\":{\"command\":\"o\",\"custom\":1,\"disabled\":true},\"z\":{\"url\":\"u\"}}}",
-  "input": {
-   "name": "srv",
-   "originalName": "srv",
-   "transport": "stdio",
-   "command": "run",
-   "enabled": false,
-   "args": [],
-   "env": {}
+  {
+    "label": "update-in-place",
+    "workspace": "{\"mcpServers\":{\"a\":{\"command\":\"a\"},\"srv\":{\"command\":\"o\",\"custom\":1,\"disabled\":true},\"z\":{\"url\":\"u\"}}}",
+    "input": {
+      "name": "srv",
+      "originalName": "srv",
+      "transport": "stdio",
+      "command": "run",
+      "enabled": false,
+      "args": [],
+      "env": {}
+    },
+    "target": "workspace",
+    "workspaceAfter": "{\n  \"mcpServers\": {\n    \"a\": {\n      \"command\": \"a\"\n    },\n    \"srv\": {\n      \"command\": \"run\",\n      \"disabled\": true\n    },\n    \"z\": {\n      \"url\": \"u\"\n    }\n  }\n}\n",
+    "userAfter": null
   },
-  "target": "workspace",
-  "workspaceAfter": "{\n  \"mcpServers\": {\n    \"a\": {\n      \"command\": \"a\"\n    },\n    \"srv\": {\n      \"command\": \"run\",\n      \"disabled\": true\n    },\n    \"z\": {\n      \"url\": \"u\"\n    }\n  }\n}\n",
-  "userAfter": null
- },
- {
-  "label": "user-source-wins",
-  "user": "{\"servers\":{\"srv\":{\"url\":\"https://old\"}}}",
-  "input": {
-   "name": "srv",
-   "transport": "http",
-   "url": "https://new",
-   "headers": {
-    "Authorization": "${env:T}"
-   },
-   "readOnlyToolAllowlist": [
-    " read ",
-    "b"
-   ],
-   "enabled": true
+  {
+    "label": "user-source-wins",
+    "user": "{\"servers\":{\"srv\":{\"url\":\"https://old\"}}}",
+    "input": {
+      "name": "srv",
+      "transport": "http",
+      "url": "https://new",
+      "headers": {
+        "Authorization": "${env:T}"
+      },
+      "readOnlyToolAllowlist": [" read ", "b"],
+      "enabled": true
+    },
+    "target": "user",
+    "workspaceAfter": null,
+    "userAfter": "{\n  \"servers\": {\n    \"srv\": {\n      \"url\": \"https://new\",\n      \"headers\": {\n        \"Authorization\": \"${env:T}\"\n      },\n      \"readOnlyToolAllowlist\": [\n        \" read \",\n        \"b\"\n      ]\n    }\n  }\n}\n"
   },
-  "target": "user",
-  "workspaceAfter": null,
-  "userAfter": "{\n  \"servers\": {\n    \"srv\": {\n      \"url\": \"https://new\",\n      \"headers\": {\n        \"Authorization\": \"${env:T}\"\n      },\n      \"readOnlyToolAllowlist\": [\n        \" read \",\n        \"b\"\n      ]\n    }\n  }\n}\n"
- },
- {
-  "label": "workspace-over-user",
-  "user": "{\"mcpServers\":{\"srv\":{\"command\":\"u\"}}}",
-  "workspace": "{\"mcp\":{\"servers\":{\"srv\":{\"command\":\"w\"}}}}",
-  "input": {
-   "name": "srv",
-   "transport": "stdio",
-   "command": "run",
-   "enabled": true
+  {
+    "label": "workspace-over-user",
+    "user": "{\"mcpServers\":{\"srv\":{\"command\":\"u\"}}}",
+    "workspace": "{\"mcp\":{\"servers\":{\"srv\":{\"command\":\"w\"}}}}",
+    "input": {
+      "name": "srv",
+      "transport": "stdio",
+      "command": "run",
+      "enabled": true
+    },
+    "target": "workspace",
+    "workspaceAfter": "{\n  \"mcp\": {\n    \"servers\": {\n      \"srv\": {\n        \"command\": \"run\"\n      }\n    }\n  }\n}\n",
+    "userAfter": "{\"mcpServers\":{\"srv\":{\"command\":\"u\"}}}"
   },
-  "target": "workspace",
-  "workspaceAfter": "{\n  \"mcp\": {\n    \"servers\": {\n      \"srv\": {\n        \"command\": \"run\"\n      }\n    }\n  }\n}\n",
-  "userAfter": "{\"mcpServers\":{\"srv\":{\"command\":\"u\"}}}"
- },
- {
-  "label": "proto-new",
-  "workspace": "{\"mcpServers\":{\"a\":{\"command\":\"a\"}}}",
-  "input": {
-   "name": "__proto__",
-   "transport": "stdio",
-   "command": "run",
-   "enabled": true
+  {
+    "label": "proto-new",
+    "workspace": "{\"mcpServers\":{\"a\":{\"command\":\"a\"}}}",
+    "input": {
+      "name": "__proto__",
+      "transport": "stdio",
+      "command": "run",
+      "enabled": true
+    },
+    "target": "workspace",
+    "workspaceAfter": "{\n  \"mcpServers\": {\n    \"a\": {\n      \"command\": \"a\"\n    }\n  }\n}\n",
+    "userAfter": null
   },
-  "target": "workspace",
-  "workspaceAfter": "{\n  \"mcpServers\": {\n    \"a\": {\n      \"command\": \"a\"\n    }\n  }\n}\n",
-  "userAfter": null
- },
- {
-  "label": "proto-own",
-  "workspace": "{\"mcpServers\":{\"__proto__\":{\"command\":\"p\"},\"a\":{\"command\":\"a\"}}}",
-  "input": {
-   "name": "__proto__",
-   "transport": "stdio",
-   "command": "run",
-   "enabled": false
+  {
+    "label": "proto-own",
+    "workspace": "{\"mcpServers\":{\"__proto__\":{\"command\":\"p\"},\"a\":{\"command\":\"a\"}}}",
+    "input": {
+      "name": "__proto__",
+      "transport": "stdio",
+      "command": "run",
+      "enabled": false
+    },
+    "target": "workspace",
+    "workspaceAfter": "{\n  \"mcpServers\": {\n    \"__proto__\": {\n      \"command\": \"run\",\n      \"disabled\": true\n    },\n    \"a\": {\n      \"command\": \"a\"\n    }\n  }\n}\n",
+    "userAfter": null
   },
-  "target": "workspace",
-  "workspaceAfter": "{\n  \"mcpServers\": {\n    \"__proto__\": {\n      \"command\": \"run\",\n      \"disabled\": true\n    },\n    \"a\": {\n      \"command\": \"a\"\n    }\n  }\n}\n",
-  "userAfter": null
- },
- {
-  "label": "proto-original",
-  "workspace": "{\"mcpServers\":{\"a\":{\"command\":\"a\"}}}",
-  "input": {
-   "name": "b",
-   "originalName": "__proto__",
-   "transport": "stdio",
-   "command": "run",
-   "enabled": true
+  {
+    "label": "proto-original",
+    "workspace": "{\"mcpServers\":{\"a\":{\"command\":\"a\"}}}",
+    "input": {
+      "name": "b",
+      "originalName": "__proto__",
+      "transport": "stdio",
+      "command": "run",
+      "enabled": true
+    },
+    "target": "workspace",
+    "workspaceAfter": "{\n  \"mcpServers\": {\n    \"a\": {\n      \"command\": \"a\"\n    },\n    \"b\": {\n      \"command\": \"run\"\n    }\n  }\n}\n",
+    "userAfter": null
   },
-  "target": "workspace",
-  "workspaceAfter": "{\n  \"mcpServers\": {\n    \"a\": {\n      \"command\": \"a\"\n    },\n    \"b\": {\n      \"command\": \"run\"\n    }\n  }\n}\n",
-  "userAfter": null
- },
- {
-  "label": "array-root",
-  "workspace": "[{\"command\":\"x\"}]",
-  "input": {
-   "name": "a",
-   "transport": "stdio",
-   "command": "run",
-   "enabled": true
+  {
+    "label": "array-root",
+    "workspace": "[{\"command\":\"x\"}]",
+    "input": {
+      "name": "a",
+      "transport": "stdio",
+      "command": "run",
+      "enabled": true
+    },
+    "target": "workspace",
+    "workspaceAfter": "[\n  {\n    \"command\": \"x\"\n  }\n]\n",
+    "userAfter": null
   },
-  "target": "workspace",
-  "workspaceAfter": "[\n  {\n    \"command\": \"x\"\n  }\n]\n",
-  "userAfter": null
- },
- {
-  "label": "primitive-root",
-  "workspace": "5",
-  "input": {
-   "name": "a",
-   "transport": "stdio",
-   "command": "run",
-   "enabled": true
+  {
+    "label": "primitive-root",
+    "workspace": "5",
+    "input": {
+      "name": "a",
+      "transport": "stdio",
+      "command": "run",
+      "enabled": true
+    },
+    "target": "workspace",
+    "workspaceAfter": "{\n  \"mcpServers\": {\n    \"a\": {\n      \"command\": \"run\"\n    }\n  }\n}\n",
+    "userAfter": null
   },
-  "target": "workspace",
-  "workspaceAfter": "{\n  \"mcpServers\": {\n    \"a\": {\n      \"command\": \"run\"\n    }\n  }\n}\n",
-  "userAfter": null
- },
- {
-  "label": "root-map",
-  "workspace": "{\"a\":{\"command\":\"a\"},\"n\":1}",
-  "input": {
-   "name": "b",
-   "transport": "stdio",
-   "command": "run",
-   "enabled": true
+  {
+    "label": "root-map",
+    "workspace": "{\"a\":{\"command\":\"a\"},\"n\":1}",
+    "input": {
+      "name": "b",
+      "transport": "stdio",
+      "command": "run",
+      "enabled": true
+    },
+    "target": "workspace",
+    "workspaceAfter": "{\n  \"a\": {\n    \"command\": \"a\"\n  },\n  \"n\": 1,\n  \"b\": {\n    \"command\": \"run\"\n  }\n}\n",
+    "userAfter": null
   },
-  "target": "workspace",
-  "workspaceAfter": "{\n  \"a\": {\n    \"command\": \"a\"\n  },\n  \"n\": 1,\n  \"b\": {\n    \"command\": \"run\"\n  }\n}\n",
-  "userAfter": null
- },
- {
-  "label": "invalid-json",
-  "workspace": "{\"mcpServers\": {\"a\": {\"command\": \"x\",}}}",
-  "input": {
-   "name": "a",
-   "transport": "stdio",
-   "command": "run",
-   "enabled": true
+  {
+    "label": "invalid-json",
+    "workspace": "{\"mcpServers\": {\"a\": {\"command\": \"x\",}}}",
+    "input": {
+      "name": "a",
+      "transport": "stdio",
+      "command": "run",
+      "enabled": true
+    },
+    "error": "<cwd>/.modus/mcp.json contains invalid JSON (Expected double-quoted property name in JSON at position 37 (line 1 column 38)). Fix it before editing servers here.",
+    "workspaceAfter": "{\"mcpServers\": {\"a\": {\"command\": \"x\",}}}",
+    "userAfter": null
   },
-  "error": "<cwd>/.modus/mcp.json contains invalid JSON (Expected double-quoted property name in JSON at position 37 (line 1 column 38)). Fix it before editing servers here.",
-  "workspaceAfter": "{\"mcpServers\": {\"a\": {\"command\": \"x\",}}}",
-  "userAfter": null
- },
- {
-  "label": "invalid-json-user-scope",
-  "workspace": "not json",
-  "input": {
-   "name": "a",
-   "scope": "user",
-   "transport": "stdio",
-   "command": "run",
-   "enabled": true
+  {
+    "label": "invalid-json-user-scope",
+    "workspace": "not json",
+    "input": {
+      "name": "a",
+      "scope": "user",
+      "transport": "stdio",
+      "command": "run",
+      "enabled": true
+    },
+    "target": "user",
+    "workspaceAfter": "not json",
+    "userAfter": "{\n  \"mcpServers\": {\n    \"a\": {\n      \"command\": \"run\"\n    }\n  }\n}\n"
   },
-  "target": "user",
-  "workspaceAfter": "not json",
-  "userAfter": "{\n  \"mcpServers\": {\n    \"a\": {\n      \"command\": \"run\"\n    }\n  }\n}\n"
- },
- {
-  "label": "utf16-allowlist",
-  "input": {
-   "name": "a",
-   "transport": "stdio",
-   "command": "run",
-   "enabled": true,
-   "readOnlyToolAllowlist": [
-    "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
-   ]
+  {
+    "label": "utf16-allowlist",
+    "input": {
+      "name": "a",
+      "transport": "stdio",
+      "command": "run",
+      "enabled": true,
+      "readOnlyToolAllowlist": [
+        "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      ]
+    },
+    "error": "readOnlyToolAllowlist names must be non-empty strings of at most 256 characters.",
+    "workspaceAfter": null,
+    "userAfter": null
   },
-  "error": "readOnlyToolAllowlist names must be non-empty strings of at most 256 characters.",
-  "workspaceAfter": null,
-  "userAfter": null
- },
- {
-  "label": "invalid-json-before-allowlist",
-  "workspace": "{",
-  "input": {
-   "name": "a",
-   "transport": "stdio",
-   "command": "run",
-   "enabled": true,
-   "readOnlyToolAllowlist": [
-    "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
-   ]
+  {
+    "label": "invalid-json-before-allowlist",
+    "workspace": "{",
+    "input": {
+      "name": "a",
+      "transport": "stdio",
+      "command": "run",
+      "enabled": true,
+      "readOnlyToolAllowlist": [
+        "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      ]
+    },
+    "error": "<cwd>/.modus/mcp.json contains invalid JSON (Expected property name or '}' in JSON at position 1 (line 1 column 2)). Fix it before editing servers here.",
+    "workspaceAfter": "{",
+    "userAfter": null
   },
-  "error": "<cwd>/.modus/mcp.json contains invalid JSON (Expected property name or '}' in JSON at position 1 (line 1 column 2)). Fix it before editing servers here.",
-  "workspaceAfter": "{",
-  "userAfter": null
- },
- {
-  "label": "rename-missing-original",
-  "workspace": "{\"mcpServers\":{\"a\":{\"command\":\"a\"}}}",
-  "input": {
-   "name": "b",
-   "originalName": "gone",
-   "transport": "stdio",
-   "command": "run",
-   "enabled": true
+  {
+    "label": "rename-missing-original",
+    "workspace": "{\"mcpServers\":{\"a\":{\"command\":\"a\"}}}",
+    "input": {
+      "name": "b",
+      "originalName": "gone",
+      "transport": "stdio",
+      "command": "run",
+      "enabled": true
+    },
+    "target": "workspace",
+    "workspaceAfter": "{\n  \"mcpServers\": {\n    \"a\": {\n      \"command\": \"a\"\n    },\n    \"b\": {\n      \"command\": \"run\"\n    }\n  }\n}\n",
+    "userAfter": null
   },
-  "target": "workspace",
-  "workspaceAfter": "{\n  \"mcpServers\": {\n    \"a\": {\n      \"command\": \"a\"\n    },\n    \"b\": {\n      \"command\": \"run\"\n    }\n  }\n}\n",
-  "userAfter": null
- },
- {
-  "label": "numbers-and-strings",
-  "workspace": "{\"mcpServers\":{\"a\":{\"command\":\"\\u2028\\ud800\",\"n\":[1e21,0.1,-0]}}}",
-  "input": {
-   "name": "b",
-   "transport": "stdio",
-   "command": "run",
-   "enabled": true,
-   "args": [
-    "é",
-    "\u0001"
-   ]
-  },
-  "target": "workspace",
-  "workspaceAfter": "{\n  \"mcpServers\": {\n    \"a\": {\n      \"command\": \" \\ud800\",\n      \"n\": [\n        1e+21,\n        0.1,\n        0\n      ]\n    },\n    \"b\": {\n      \"command\": \"run\",\n      \"args\": [\n        \"é\",\n        \"\\u0001\"\n      ]\n    }\n  }\n}\n",
-  "userAfter": null
- }
+  {
+    "label": "numbers-and-strings",
+    "workspace": "{\"mcpServers\":{\"a\":{\"command\":\"\\u2028\\ud800\",\"n\":[1e21,0.1,-0]}}}",
+    "input": {
+      "name": "b",
+      "transport": "stdio",
+      "command": "run",
+      "enabled": true,
+      "args": ["é", "\u0001"]
+    },
+    "target": "workspace",
+    "workspaceAfter": "{\n  \"mcpServers\": {\n    \"a\": {\n      \"command\": \" \\ud800\",\n      \"n\": [\n        1e+21,\n        0.1,\n        0\n      ]\n    },\n    \"b\": {\n      \"command\": \"run\",\n      \"args\": [\n        \"é\",\n        \"\\u0001\"\n      ]\n    }\n  }\n}\n",
+    "userAfter": null
+  }
 ]
