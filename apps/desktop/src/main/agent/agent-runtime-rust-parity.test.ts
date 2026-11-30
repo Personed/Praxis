@@ -1,9 +1,11 @@
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import normalizerFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/pi-event-normalizer.json";
+import shellCommandFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/shell-command.json";
 import toolFilterFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-filter.json";
 import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-model.json";
 import { normalizePiEvent } from "./pi-event-normalizer";
+import { classifyShellCommand } from "./tools/registry";
 import {
   disallowedToolReason,
   filteredTurnToolNames,
@@ -94,6 +96,12 @@ describe("agent runtime Rust parity fixtures", () => {
           userTurnPromptInput(row.parsed, "turnModelId" in row ? row.turnModelId : undefined),
         ),
       ).toBe(JSON.stringify(row.expected));
+    }
+  });
+
+  it("classifies shell command risk exactly like the fixtures", () => {
+    for (const row of shellCommandFixture.classifyShellCommand as Row[]) {
+      expect(classifyShellCommand(row.command), row.name).toEqual(row.expected);
     }
   });
 

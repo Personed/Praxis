@@ -5,6 +5,7 @@
 use std::cell::Cell;
 
 use modus_agent_runtime::event_normalizer::PiEventNormalizer;
+use modus_agent_runtime::shell_command::classify_shell_command;
 use modus_agent_runtime::tool_filter::{
     TurnToolDecision, disallowed_tool_reason, filtered_turn_tool_names, grow_only_tool_names,
 };
@@ -199,5 +200,25 @@ fn tool_filter_decisions_match_typescript() {
             &string_vec(row, "allowedOutsidePlan"),
         );
         assert_eq!(actual, row["expected"].as_str().unwrap(), "{row}");
+    }
+}
+
+#[test]
+fn shell_command_classification_matches_typescript() {
+    let fixture = fixture("shell-command.json");
+    for row in fixture["classifyShellCommand"].as_array().unwrap() {
+        let actual = classify_shell_command(row["command"].as_str().unwrap());
+        assert_eq!(
+            actual.action,
+            row["expected"]["action"].as_str().unwrap(),
+            "{} action",
+            row["name"].as_str().unwrap()
+        );
+        assert_eq!(
+            actual.dangerous,
+            row["expected"]["dangerous"].as_bool().unwrap(),
+            "{} dangerous",
+            row["name"].as_str().unwrap()
+        );
     }
 }
