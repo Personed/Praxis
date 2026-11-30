@@ -9,6 +9,7 @@ members = [
     "crates/modus-rea-process-supervisor",
     "crates/modus-tool-filter",
     "crates/modus-plugin-core",
+    "crates/modus-model-registry",
     "crates/modus-ui-contracts",
     "crates/modus-ui-kit",
     "apps/desktop/src-tauri",

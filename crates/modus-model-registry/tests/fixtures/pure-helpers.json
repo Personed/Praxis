@@ -1,0 +1,180 @@
+{
+  "sanitizeProviderId": [
+    { "input": "  My-Relay_1 ", "output": "my-relay_1" },
+    { "input": "0abc", "output": "0abc" },
+    {
+      "input": "-abc",
+      "error": "Provider id must use lowercase letters, numbers, dashes, or underscores."
+    },
+    {
+      "input": "",
+      "error": "Provider id must use lowercase letters, numbers, dashes, or underscores."
+    },
+    {
+      "input": "a b",
+      "error": "Provider id must use lowercase letters, numbers, dashes, or underscores."
+    },
+    {
+      "input": "relay.io",
+      "error": "Provider id must use lowercase letters, numbers, dashes, or underscores."
+    }
+  ],
+  "sanitizeHeaders": [
+    { "output": null },
+    { "input": {}, "output": null },
+    { "input": { " X-Key ": " v ", "": "x", "Empty": "  " }, "output": { "X-Key": "v" } },
+    { "input": { "A": "1", " A": "2", "B": "3" }, "output": { "A": "2", "B": "3" } }
+  ],
+  "applyClientHeaderOverrides": [
+    {
+      "api": "openai-completions",
+      "output": {
+        "User-Agent": "Modus/0.1.0",
+        "X-Stainless-Arch": "",
+        "X-Stainless-Lang": "",
+        "X-Stainless-OS": "",
+        "X-Stainless-Package-Version": "",
+        "X-Stainless-Retry-Count": "",
+        "X-Stainless-Runtime": "",
+        "X-Stainless-Runtime-Version": "",
+        "X-Stainless-Timeout": ""
+      }
+    },
+    {
+      "api": "anthropic-messages",
+      "headers": { "User-Agent": "mine", "X-Extra": "1" },
+      "output": {
+        "User-Agent": "mine",
+        "X-Stainless-Arch": "",
+        "X-Stainless-Lang": "",
+        "X-Stainless-OS": "",
+        "X-Stainless-Package-Version": "",
+        "X-Stainless-Retry-Count": "",
+        "X-Stainless-Runtime": "",
+        "X-Stainless-Runtime-Version": "",
+        "X-Stainless-Timeout": "",
+        "X-Extra": "1"
+      }
+    },
+    {
+      "api": "google-generative-ai",
+      "headers": { "x-goog-api-client": "keep" },
+      "output": { "User-Agent": "Modus/0.1.0", "x-goog-api-client": "keep" }
+    },
+    { "api": "bedrock-converse-stream", "headers": { "A": "1" }, "output": { "A": "1" } },
+    { "output": null }
+  ],
+  "normalizeThinkingLevelMap": [
+    { "output": null },
+    { "input": {}, "output": null },
+    {
+      "input": { "high": " effort-high ", "low": "", "bogus": "x", "off": null },
+      "output": { "off": null, "high": "effort-high" }
+    },
+    {
+      "input": { "minimal": "minimal", "off": null, "high": "high" },
+      "output": { "minimal": null, "high": "high" }
+    },
+    { "input": { "max": "max", "off": "none" }, "output": { "off": "none", "max": "max" } }
+  ],
+  "normalizeModelInputKinds": [
+    { "output": ["text"] },
+    { "input": [], "output": ["text"] },
+    { "input": ["image"], "output": ["image", "text"] },
+    { "input": ["image", "text", "image", "audio"], "output": ["image", "text"] }
+  ],
+  "normalizeCost": [
+    { "output": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 } },
+    {
+      "input": { "input": 1.5, "output": -1, "cacheRead": 3 },
+      "output": { "input": 1.5, "output": 0, "cacheRead": 3, "cacheWrite": 0 }
+    }
+  ],
+  "providerSortIndex": [
+    { "input": "anthropic", "output": 0 },
+    { "input": "opencode-go", "output": 17 },
+    { "input": "custom-relay", "output": 9007199254740991 }
+  ],
+  "isModelEnabled": [
+    { "provider": "openai", "enabled": 1, "output": true },
+    { "provider": "openai", "enabled": 0, "output": false },
+    { "provider": "openai", "output": false },
+    { "provider": "modus", "enabled": 1, "output": false }
+  ],
+  "parseOpenRouter": [
+    {
+      "input": { "data": { "usage": 1.25, "limit": "10", "limit_remaining": 8.75 } },
+      "output": [
+        { "id": "usage", "label": "Key usage", "kind": "usage", "value": 1.25, "unit": "USD" },
+        {
+          "id": "budget",
+          "label": "Key budget",
+          "kind": "budget",
+          "value": 10,
+          "unit": "USD",
+          "limit": 10,
+          "remaining": 8.75
+        }
+      ]
+    },
+    {
+      "input": { "data": { "usage": 0, "limit": null } },
+      "output": [
+        { "id": "usage", "label": "Key usage", "kind": "usage", "value": 0, "unit": "USD" }
+      ]
+    },
+    { "input": { "data": { "limit_remaining": 3 } }, "output": [] },
+    { "input": { "data": { "usage": -1, "limit": "abc" } }, "output": null },
+    {
+      "input": { "data": { "usage": "" } },
+      "output": [
+        { "id": "usage", "label": "Key usage", "kind": "usage", "value": 0, "unit": "USD" }
+      ]
+    },
+    { "input": { "data": [] }, "output": null },
+    { "input": [], "output": null }
+  ],
+  "parseDeepSeek": [
+    {
+      "input": { "balance_infos": [{ "currency": "CNY", "total_balance": "110.00" }] },
+      "output": [
+        {
+          "id": "balance",
+          "label": "Account balance",
+          "kind": "balance",
+          "value": 110,
+          "unit": "CNY"
+        }
+      ]
+    },
+    {
+      "input": {
+        "balance_infos": [
+          { "currency": 1, "total_balance": "5" },
+          { "currency": "usd", "total_balance": "5" },
+          { "currency": "USD", "total_balance": "7" }
+        ]
+      },
+      "output": null
+    },
+    {
+      "input": {
+        "balance_infos": [
+          { "currency": "USD", "total_balance": "x" },
+          { "currency": "USD", "total_balance": " 0x10 " }
+        ]
+      },
+      "output": [
+        {
+          "id": "balance",
+          "label": "Account balance",
+          "kind": "balance",
+          "value": 16,
+          "unit": "USD"
+        }
+      ]
+    },
+    { "input": { "balance_infos": [] }, "output": null },
+    { "input": { "balance_infos": {} }, "output": null }
+  ]
+}

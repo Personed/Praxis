@@ -75,7 +75,7 @@ async function readBoundedJson(response: Response): Promise<unknown> {
   return JSON.parse(text) as unknown;
 }
 
-function parseOpenRouter(body: unknown): ProviderUsageMetric[] | undefined {
+export function parseOpenRouter(body: unknown): ProviderUsageMetric[] | undefined {
   if (!isRecord(body) || !isRecord(body.data)) return undefined;
   const data = body.data;
   const usage = number(data.usage);
@@ -98,7 +98,7 @@ function parseOpenRouter(body: unknown): ProviderUsageMetric[] | undefined {
   return metrics;
 }
 
-function parseDeepSeek(body: unknown): ProviderUsageMetric[] | undefined {
+export function parseDeepSeek(body: unknown): ProviderUsageMetric[] | undefined {
   if (!isRecord(body) || !Array.isArray(body.balance_infos)) return undefined;
   const entry = body.balance_infos.find(
     (item) =>

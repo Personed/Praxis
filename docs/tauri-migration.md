@@ -129,6 +129,8 @@ Only `model:custom-provider-config` (read-only `pi-agent/models.json` projection
 
 Practical prerequisite for further slices: moving or bridging the model registry, e.g. a Rust model-registry plugin (bundled pi-ai model data, catalog overlay, auth status resolution, `auth.json` locking compatible with pi `FileAuthStorageBackend`) that the agent runtime consumes instead of the Node registry.
 
+Foundation (unrouted): `crates/modus-model-registry` ports the pure parts that a Rust registry needs — catalog schema v2 validation and the older-catalog guard, custom-provider normalizers (`sanitizeProviderId`, `sanitizeHeaders`, client header overrides, thinking-level map, input kinds, cost), provider ordering/enablement, and the OpenRouter/DeepSeek limit parsers. It owns no state, does no I/O and backs no IPC channel. `crates/modus-model-registry/tests/fixtures/*.json` is asserted by both `tests/parity.rs` and `model-registry-rust-parity.test.ts`, so the two implementations cannot drift silently.
+
 ## Gotchas discovered
 
 - **CSP meta blocks the WS transport**: `index.html` `connect-src` allowed only `ws://localhost:*` — `ws://127.0.0.1` threw `SecurityError: The operation is insecure` at `new WebSocket` (pre-network, silent). Fix: added `http://127.0.0.1:* ws://127.0.0.1:* http://[::1]:* ws://[::1]:*` to `connect-src`. Init-script probes bypass the page CSP, so test in page context.
