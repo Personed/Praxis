@@ -1,0 +1,1512 @@
+{
+  "cases": [
+    {
+      "name": "assistant stream with fallback ids and agent_end reset",
+      "sessionId": "session-1",
+      "idPrefix": "message:abcd1234:",
+      "nowMs": 1700000000000,
+      "steps": [
+        {
+          "event": {
+            "type": "agent_start"
+          },
+          "expected": [
+            {
+              "type": "agent.started",
+              "sessionId": "session-1"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_start",
+            "message": {
+              "role": "user",
+              "content": "hi"
+            }
+          },
+          "expected": []
+        },
+        {
+          "event": {
+            "type": "message_start",
+            "message": {
+              "role": "assistant"
+            }
+          },
+          "expected": [
+            {
+              "type": "message.started",
+              "sessionId": "session-1",
+              "messageId": "message:abcd1234:assistant:1",
+              "role": "assistant"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "role": "assistant"
+            },
+            "assistantMessageEvent": {
+              "type": "thinking_delta",
+              "delta": "hmm"
+            }
+          },
+          "expected": [
+            {
+              "type": "thinking.delta",
+              "sessionId": "session-1",
+              "messageId": "message:abcd1234:assistant:1",
+              "delta": "hmm"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "role": "assistant"
+            },
+            "assistantMessageEvent": {
+              "type": "thinking_end"
+            }
+          },
+          "expected": [
+            {
+              "type": "thinking.completed",
+              "sessionId": "session-1",
+              "messageId": "message:abcd1234:assistant:1"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "role": "assistant"
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta",
+              "delta": "hello"
+            }
+          },
+          "expected": [
+            {
+              "type": "message.delta",
+              "sessionId": "session-1",
+              "messageId": "message:abcd1234:assistant:1",
+              "delta": "hello"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {},
+            "assistantMessageEvent": {
+              "type": "text_start"
+            }
+          },
+          "expected": []
+        },
+        {
+          "event": {
+            "type": "message_end",
+            "message": {
+              "role": "assistant"
+            }
+          },
+          "expected": [
+            {
+              "type": "message.completed",
+              "sessionId": "session-1",
+              "messageId": "message:abcd1234:assistant:1"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "role": "assistant"
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta",
+              "delta": "again"
+            }
+          },
+          "expected": [
+            {
+              "type": "message.delta",
+              "sessionId": "session-1",
+              "messageId": "message:abcd1234:assistant:2",
+              "delta": "again"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "agent_end"
+          },
+          "expected": [
+            {
+              "type": "agent.ended",
+              "sessionId": "session-1"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "role": "assistant"
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta"
+            }
+          },
+          "expected": [
+            {
+              "type": "message.delta",
+              "sessionId": "session-1",
+              "messageId": "message:abcd1234:assistant:3"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_end",
+            "message": {
+              "role": "user"
+            }
+          },
+          "expected": []
+        }
+      ]
+    },
+    {
+      "name": "explicit ids including non-string and blank ids",
+      "sessionId": "session-1",
+      "idPrefix": "message:abcd1234:",
+      "nowMs": 1700000000000,
+      "steps": [
+        {
+          "event": {
+            "type": "message_start",
+            "message": {
+              "role": "assistant",
+              "id": "m-1"
+            }
+          },
+          "expected": [
+            {
+              "type": "message.started",
+              "sessionId": "session-1",
+              "messageId": "m-1",
+              "role": "assistant"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "role": "assistant"
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta",
+              "delta": "x"
+            }
+          },
+          "expected": [
+            {
+              "type": "message.delta",
+              "sessionId": "session-1",
+              "messageId": "m-1",
+              "delta": "x"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "id": 42
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta",
+              "delta": "y"
+            }
+          },
+          "expected": [
+            {
+              "type": "message.delta",
+              "sessionId": "session-1",
+              "messageId": "42",
+              "delta": "y"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "id": "  　"
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta",
+              "delta": "z"
+            }
+          },
+          "expected": [
+            {
+              "type": "message.delta",
+              "sessionId": "session-1",
+              "messageId": "42",
+              "delta": "z"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "id": null
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta",
+              "delta": "z"
+            }
+          },
+          "expected": [
+            {
+              "type": "message.delta",
+              "sessionId": "session-1",
+              "messageId": "42",
+              "delta": "z"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "id": [1, null, "a"]
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta",
+              "delta": "w"
+            }
+          },
+          "expected": [
+            {
+              "type": "message.delta",
+              "sessionId": "session-1",
+              "messageId": "1,,a",
+              "delta": "w"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "id": {
+                "a": 1
+              }
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta",
+              "delta": "v"
+            }
+          },
+          "expected": [
+            {
+              "type": "message.delta",
+              "sessionId": "session-1",
+              "messageId": "[object Object]",
+              "delta": "v"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "id": 1.5e21
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta",
+              "delta": "u"
+            }
+          },
+          "expected": [
+            {
+              "type": "message.delta",
+              "sessionId": "session-1",
+              "messageId": "1.5e+21",
+              "delta": "u"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "id": false
+            },
+            "assistantMessageEvent": {
+              "type": "text_delta",
+              "delta": "t"
+            }
+          },
+          "expected": [
+            {
+              "type": "message.delta",
+              "sessionId": "session-1",
+              "messageId": "false",
+              "delta": "t"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_end",
+            "message": {
+              "role": "assistant",
+              "id": "m-2"
+            }
+          },
+          "expected": [
+            {
+              "type": "message.completed",
+              "sessionId": "session-1",
+              "messageId": "m-2"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_start",
+            "message": {
+              "role": "system"
+            }
+          },
+          "expected": []
+        },
+        {
+          "event": {
+            "type": "message_start",
+            "message": ["assistant"]
+          },
+          "expected": []
+        },
+        {
+          "event": {
+            "type": "message_start"
+          },
+          "expected": []
+        }
+      ]
+    },
+    {
+      "name": "streaming tool calls",
+      "sessionId": "session-1",
+      "idPrefix": "message:abcd1234:",
+      "nowMs": 1700000000000,
+      "steps": [
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "role": "assistant"
+            },
+            "assistantMessageEvent": {
+              "type": "toolcall_start",
+              "contentIndex": 0,
+              "partial": {
+                "content": [
+                  {
+                    "type": "toolCall",
+                    "id": "t1",
+                    "name": "write",
+                    "arguments": {
+                      "path": "a"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "expected": [
+            {
+              "type": "tool.delta",
+              "sessionId": "session-1",
+              "toolCallId": "t1",
+              "toolName": "write",
+              "args": {
+                "path": "a"
+              }
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "role": "assistant"
+            },
+            "assistantMessageEvent": {
+              "type": "toolcall_delta",
+              "contentIndex": 1,
+              "partial": {
+                "content": [
+                  {
+                    "type": "text"
+                  },
+                  {
+                    "type": "toolCall",
+                    "id": "t2",
+                    "name": "read",
+                    "arguments": null
+                  }
+                ]
+              }
+            }
+          },
+          "expected": [
+            {
+              "type": "tool.delta",
+              "sessionId": "session-1",
+              "toolCallId": "t2",
+              "toolName": "read",
+              "args": {}
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "role": "assistant"
+            },
+            "assistantMessageEvent": {
+              "type": "toolcall_delta",
+              "contentIndex": 0,
+              "partial": {
+                "content": [
+                  {
+                    "type": "toolCall",
+                    "id": "",
+                    "name": "x"
+                  }
+                ]
+              }
+            }
+          },
+          "expected": []
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "role": "assistant"
+            },
+            "assistantMessageEvent": {
+              "type": "toolcall_delta",
+              "contentIndex": "0",
+              "partial": {
+                "content": [
+                  {
+                    "type": "toolCall",
+                    "id": "t3"
+                  }
+                ]
+              }
+            }
+          },
+          "expected": [
+            {
+              "type": "tool.delta",
+              "sessionId": "session-1",
+              "toolCallId": "t3",
+              "args": {}
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "role": "assistant"
+            },
+            "assistantMessageEvent": {
+              "type": "toolcall_delta",
+              "contentIndex": 1,
+              "partial": {
+                "content": {
+                  "1": {
+                    "type": "toolCall",
+                    "id": "t4",
+                    "name": "obj"
+                  }
+                }
+              }
+            }
+          },
+          "expected": [
+            {
+              "type": "tool.delta",
+              "sessionId": "session-1",
+              "toolCallId": "t4",
+              "toolName": "obj",
+              "args": {}
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "role": "assistant"
+            },
+            "assistantMessageEvent": {
+              "type": "toolcall_delta",
+              "contentIndex": 5,
+              "partial": {
+                "content": []
+              }
+            }
+          },
+          "expected": []
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "role": "assistant"
+            },
+            "assistantMessageEvent": {
+              "type": "toolcall_delta",
+              "partial": {
+                "content": {
+                  "undefined": {
+                    "type": "toolCall",
+                    "id": "t5",
+                    "name": "u"
+                  }
+                }
+              }
+            }
+          },
+          "expected": [
+            {
+              "type": "tool.delta",
+              "sessionId": "session-1",
+              "toolCallId": "t5",
+              "toolName": "u",
+              "args": {}
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "role": "assistant"
+            },
+            "assistantMessageEvent": {
+              "type": "toolcall_delta",
+              "contentIndex": 0,
+              "partial": {
+                "content": "toolCall"
+              }
+            }
+          },
+          "expected": []
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "role": "assistant"
+            },
+            "assistantMessageEvent": {
+              "type": "toolcall_end",
+              "contentIndex": 0
+            }
+          },
+          "expected": []
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "role": "assistant"
+            },
+            "assistantMessageEvent": "text_delta"
+          },
+          "expected": []
+        }
+      ]
+    },
+    {
+      "name": "tool execution lifecycle with run ids and result flags",
+      "sessionId": "session-1",
+      "idPrefix": "message:abcd1234:",
+      "nowMs": 1700000000000,
+      "steps": [
+        {
+          "event": {
+            "type": "tool_execution_start",
+            "toolCallId": "t1",
+            "toolName": "terminal_run",
+            "args": {
+              "command": "npm test"
+            }
+          },
+          "runId": "run-1",
+          "expected": [
+            {
+              "type": "tool.started",
+              "sessionId": "session-1",
+              "runId": "run-1",
+              "toolCallId": "t1",
+              "toolName": "terminal_run",
+              "args": {
+                "command": "npm test"
+              }
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "tool_execution_start",
+            "toolCallId": "t2",
+            "toolName": "read"
+          },
+          "runId": "",
+          "expected": [
+            {
+              "type": "tool.started",
+              "sessionId": "session-1",
+              "toolCallId": "t2",
+              "toolName": "read"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "tool_execution_update",
+            "toolCallId": "t1",
+            "partialResult": "plain"
+          },
+          "expected": [
+            {
+              "type": "tool.output",
+              "sessionId": "session-1",
+              "toolCallId": "t1",
+              "output": "plain"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "tool_execution_update",
+            "toolCallId": "t1",
+            "partialResult": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "a"
+                },
+                {
+                  "type": "image"
+                },
+                {
+                  "text": ""
+                },
+                [],
+                null,
+                {
+                  "text": "b\n"
+                }
+              ]
+            }
+          },
+          "expected": [
+            {
+              "type": "tool.output",
+              "sessionId": "session-1",
+              "toolCallId": "t1",
+              "output": "a\nb\n"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "tool_execution_update",
+            "toolCallId": "t1",
+            "partialResult": {
+              "content": [
+                {
+                  "type": "image"
+                }
+              ],
+              "details": {
+                "2": [true, null],
+                "b": 1.5,
+                "s": "q\"\\\u0001\t"
+              }
+            }
+          },
+          "expected": [
+            {
+              "type": "tool.output",
+              "sessionId": "session-1",
+              "toolCallId": "t1",
+              "output": "{\n  \"content\": [\n    {\n      \"type\": \"image\"\n    }\n  ],\n  \"details\": {\n    \"2\": [\n      true,\n      null\n    ],\n    \"b\": 1.5,\n    \"s\": \"q\\\"\\\\\\u0001\\t\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "tool_execution_update",
+            "toolCallId": "t1",
+            "partialResult": {
+              "content": "x"
+            }
+          },
+          "expected": [
+            {
+              "type": "tool.output",
+              "sessionId": "session-1",
+              "toolCallId": "t1",
+              "output": "{\n  \"content\": \"x\"\n}"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "tool_execution_update",
+            "toolCallId": "t1",
+            "partialResult": []
+          },
+          "expected": [
+            {
+              "type": "tool.output",
+              "sessionId": "session-1",
+              "toolCallId": "t1",
+              "output": "[]"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "tool_execution_update",
+            "toolCallId": "t1",
+            "partialResult": 12
+          },
+          "expected": [
+            {
+              "type": "tool.output",
+              "sessionId": "session-1",
+              "toolCallId": "t1",
+              "output": "12"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "tool_execution_update",
+            "toolCallId": "t1",
+            "partialResult": null
+          },
+          "expected": [
+            {
+              "type": "tool.output",
+              "sessionId": "session-1",
+              "toolCallId": "t1",
+              "output": "null"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "tool_execution_update",
+            "toolCallId": "t1"
+          },
+          "expected": [
+            {
+              "type": "tool.output",
+              "sessionId": "session-1",
+              "toolCallId": "t1"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "tool_execution_end",
+            "toolCallId": "t1",
+            "toolName": "terminal_run",
+            "isError": false,
+            "result": {
+              "details": {
+                "exitCode": 2,
+                "output": "SECRET"
+              }
+            }
+          },
+          "runId": "run-1",
+          "expected": [
+            {
+              "type": "tool.ended",
+              "sessionId": "session-1",
+              "runId": "run-1",
+              "toolCallId": "t1",
+              "isError": false,
+              "exitCode": 2
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "tool_execution_end",
+            "toolCallId": "t1",
+            "isError": true,
+            "result": {
+              "exitCode": 3,
+              "details": {
+                "exitCode": null,
+                "aborted": true
+              }
+            }
+          },
+          "expected": [
+            {
+              "type": "tool.ended",
+              "sessionId": "session-1",
+              "toolCallId": "t1",
+              "isError": true,
+              "exitCode": 3,
+              "aborted": true
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "tool_execution_end",
+            "toolCallId": "t1",
+            "isError": true,
+            "result": {
+              "exitCode": 1.5,
+              "timedOut": true,
+              "details": {
+                "skipped": "true"
+              }
+            }
+          },
+          "expected": [
+            {
+              "type": "tool.ended",
+              "sessionId": "session-1",
+              "toolCallId": "t1",
+              "isError": true,
+              "timedOut": true
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "tool_execution_end",
+            "toolCallId": "t1",
+            "result": {
+              "exitCode": 7,
+              "details": [1],
+              "skipped": true,
+              "aborted": 1
+            }
+          },
+          "expected": [
+            {
+              "type": "tool.ended",
+              "sessionId": "session-1",
+              "toolCallId": "t1",
+              "exitCode": 7,
+              "skipped": true
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "tool_execution_end",
+            "toolCallId": "t1",
+            "result": "exitCode"
+          },
+          "expected": [
+            {
+              "type": "tool.ended",
+              "sessionId": "session-1",
+              "toolCallId": "t1"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "tool_execution_end",
+            "toolCallId": "t1",
+            "result": {
+              "details": {
+                "exitCode": "4"
+              }
+            }
+          },
+          "expected": [
+            {
+              "type": "tool.ended",
+              "sessionId": "session-1",
+              "toolCallId": "t1"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "tool_execution_end",
+            "toolCallId": "t1",
+            "result": {
+              "details": {
+                "exitCode": 1e300
+              }
+            }
+          },
+          "expected": [
+            {
+              "type": "tool.ended",
+              "sessionId": "session-1",
+              "toolCallId": "t1",
+              "exitCode": 1e300
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "queue, compaction and retry",
+      "sessionId": "session-1",
+      "idPrefix": "message:abcd1234:",
+      "nowMs": 1700000000000,
+      "steps": [
+        {
+          "event": {
+            "type": "queue_update",
+            "steering": ["a", "b"],
+            "followUp": []
+          },
+          "expected": [
+            {
+              "type": "queue.updated",
+              "sessionId": "session-1",
+              "steering": ["a", "b"],
+              "followUp": []
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "queue_update",
+            "steering": "a😀",
+            "followUp": ["c"]
+          },
+          "expected": [
+            {
+              "type": "queue.updated",
+              "sessionId": "session-1",
+              "steering": ["a", "😀"],
+              "followUp": ["c"]
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "compaction_start",
+            "reason": "threshold"
+          },
+          "expected": [
+            {
+              "type": "compaction.started",
+              "sessionId": "session-1",
+              "reason": "threshold"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "compaction_end",
+            "reason": "manual",
+            "aborted": false,
+            "willRetry": false,
+            "result": {
+              "summary": "  word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word \n\n end "
+            }
+          },
+          "expected": [
+            {
+              "type": "compaction.ended",
+              "sessionId": "session-1",
+              "reason": "manual",
+              "aborted": false,
+              "willRetry": false,
+              "summary": "word word word word word word word word word word word word word word word word word word word word word word word wo…"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "compaction_end",
+            "reason": "overflow",
+            "aborted": false,
+            "willRetry": true,
+            "result": {
+              "summary": " short\t summary "
+            }
+          },
+          "expected": [
+            {
+              "type": "compaction.ended",
+              "sessionId": "session-1",
+              "reason": "overflow",
+              "aborted": false,
+              "willRetry": true,
+              "summary": "short summary"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "compaction_end",
+            "reason": "manual",
+            "aborted": false,
+            "willRetry": false,
+            "result": {
+              "summary": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bbbbbbbbbb"
+            }
+          },
+          "expected": [
+            {
+              "type": "compaction.ended",
+              "sessionId": "session-1",
+              "reason": "manual",
+              "aborted": false,
+              "willRetry": false,
+              "summary": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀…"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "compaction_end",
+            "reason": "manual",
+            "aborted": true,
+            "willRetry": false,
+            "errorMessage": "boom",
+            "result": {
+              "summary": 5
+            }
+          },
+          "expected": [
+            {
+              "type": "compaction.ended",
+              "sessionId": "session-1",
+              "reason": "manual",
+              "aborted": true,
+              "willRetry": false,
+              "failed": true,
+              "summary": "boom"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "compaction_end",
+            "reason": "manual",
+            "aborted": false,
+            "willRetry": false,
+            "errorMessage": "",
+            "result": {
+              "summary": "   "
+            }
+          },
+          "expected": [
+            {
+              "type": "compaction.ended",
+              "sessionId": "session-1",
+              "reason": "manual",
+              "aborted": false,
+              "willRetry": false
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "compaction_end",
+            "reason": "manual",
+            "aborted": false,
+            "willRetry": false,
+            "result": null
+          },
+          "expected": [
+            {
+              "type": "compaction.ended",
+              "sessionId": "session-1",
+              "reason": "manual",
+              "aborted": false,
+              "willRetry": false
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "compaction_end",
+            "reason": "manual",
+            "aborted": false,
+            "willRetry": false,
+            "errorMessage": {
+              "code": 1
+            }
+          },
+          "expected": [
+            {
+              "type": "compaction.ended",
+              "sessionId": "session-1",
+              "reason": "manual",
+              "aborted": false,
+              "willRetry": false,
+              "failed": true,
+              "summary": {
+                "code": 1
+              }
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "compaction_end",
+            "reason": "manual",
+            "errorMessage": 0,
+            "result": {
+              "summary": ""
+            }
+          },
+          "expected": [
+            {
+              "type": "compaction.ended",
+              "sessionId": "session-1",
+              "reason": "manual"
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "auto_retry_start",
+            "attempt": 1,
+            "maxAttempts": 3,
+            "delayMs": 2000,
+            "errorMessage": "rate limited"
+          },
+          "expected": [
+            {
+              "type": "session.status",
+              "sessionId": "session-1",
+              "status": {
+                "type": "retry",
+                "attempt": 1,
+                "maxAttempts": 3,
+                "message": "rate limited",
+                "nextAt": 1700000002000
+              }
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "auto_retry_start",
+            "attempt": 2,
+            "maxAttempts": 3,
+            "delayMs": 0.5
+          },
+          "expected": [
+            {
+              "type": "session.status",
+              "sessionId": "session-1",
+              "status": {
+                "type": "retry",
+                "attempt": 2,
+                "maxAttempts": 3,
+                "nextAt": 1700000000000.5
+              }
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "auto_retry_start",
+            "attempt": 2,
+            "maxAttempts": 3
+          },
+          "expected": [
+            {
+              "type": "session.status",
+              "sessionId": "session-1",
+              "status": {
+                "type": "retry",
+                "attempt": 2,
+                "maxAttempts": 3,
+                "nextAt": null
+              }
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "auto_retry_start",
+            "attempt": 2,
+            "maxAttempts": 3,
+            "delayMs": null
+          },
+          "expected": [
+            {
+              "type": "session.status",
+              "sessionId": "session-1",
+              "status": {
+                "type": "retry",
+                "attempt": 2,
+                "maxAttempts": 3,
+                "nextAt": 1700000000000
+              }
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "auto_retry_start",
+            "delayMs": "5"
+          },
+          "expected": [
+            {
+              "type": "session.status",
+              "sessionId": "session-1",
+              "status": {
+                "type": "retry",
+                "nextAt": "17000000000005"
+              }
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "auto_retry_start",
+            "delayMs": true
+          },
+          "expected": [
+            {
+              "type": "session.status",
+              "sessionId": "session-1",
+              "status": {
+                "type": "retry",
+                "nextAt": 1700000000001
+              }
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "auto_retry_start",
+            "delayMs": [1, 2]
+          },
+          "expected": [
+            {
+              "type": "session.status",
+              "sessionId": "session-1",
+              "status": {
+                "type": "retry",
+                "nextAt": "17000000000001,2"
+              }
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "auto_retry_end",
+            "success": true
+          },
+          "expected": [
+            {
+              "type": "session.status",
+              "sessionId": "session-1",
+              "status": {
+                "type": "busy"
+              }
+            }
+          ]
+        },
+        {
+          "event": {
+            "type": "auto_retry_end",
+            "success": false
+          },
+          "expected": []
+        },
+        {
+          "event": {
+            "type": "auto_retry_end"
+          },
+          "expected": []
+        },
+        {
+          "event": {
+            "type": "unknown_event"
+          },
+          "expected": []
+        },
+        {
+          "event": {
+            "type": 5
+          },
+          "expected": []
+        },
+        {
+          "event": [],
+          "expected": []
+        },
+        {
+          "event": "agent_start",
+          "expected": []
+        },
+        {
+          "event": 7,
+          "expected": []
+        }
+      ]
+    },
+    {
+      "name": "events the TypeScript normalizer throws on",
+      "sessionId": "session-1",
+      "idPrefix": "message:abcd1234:",
+      "nowMs": 1700000000000,
+      "steps": [
+        {
+          "event": null,
+          "throws": true
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "message": {
+              "role": "assistant"
+            }
+          },
+          "throws": true
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "assistantMessageEvent": null
+          },
+          "throws": true
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "assistantMessageEvent": {
+              "type": "toolcall_delta",
+              "contentIndex": 0
+            }
+          },
+          "throws": true
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "assistantMessageEvent": {
+              "type": "toolcall_delta",
+              "contentIndex": 0,
+              "partial": {}
+            }
+          },
+          "throws": true
+        },
+        {
+          "event": {
+            "type": "message_update",
+            "assistantMessageEvent": {
+              "type": "toolcall_start",
+              "contentIndex": 0,
+              "partial": "p"
+            }
+          },
+          "throws": true
+        },
+        {
+          "event": {
+            "type": "queue_update",
+            "followUp": []
+          },
+          "throws": true
+        },
+        {
+          "event": {
+            "type": "queue_update",
+            "steering": [],
+            "followUp": 3
+          },
+          "throws": true
+        },
+        {
+          "event": {
+            "type": "queue_update",
+            "steering": [],
+            "followUp": {
+              "a": 1
+            }
+          },
+          "throws": true
+        },
+        {
+          "event": {
+            "type": "compaction_end",
+            "result": {
+              "summary": 5
+            }
+          },
+          "throws": true
+        },
+        {
+          "event": {
+            "type": "compaction_end",
+            "result": {
+              "summary": ["a"]
+            }
+          },
+          "throws": true
+        },
+        {
+          "event": {
+            "type": "message_end",
+            "message": {
+              "role": "assistant"
+            }
+          },
+          "expected": [
+            {
+              "type": "message.completed",
+              "sessionId": "session-1",
+              "messageId": "message:abcd1234:assistant:1"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

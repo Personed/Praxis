@@ -1,0 +1,2410 @@
+{
+  "resolveTurnModel": [
+    {
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "candidate": null,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "candidate": "",
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "candidate": "m-a",
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "candidate": "m-b",
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "candidate": null,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "candidate": "",
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "candidate": "m-a",
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "candidate": "m-b",
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "error": "No model is configured. Connect a provider in Settings first."
+    },
+    {
+      "candidate": null,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "error": "No model is configured. Connect a provider in Settings first."
+    },
+    {
+      "candidate": "",
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "error": "No model is configured. Connect a provider in Settings first."
+    },
+    {
+      "candidate": "m-a",
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "candidate": "m-b",
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "error": "No model is configured. Connect a provider in Settings first."
+    },
+    {
+      "candidate": null,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "error": "No model is configured. Connect a provider in Settings first."
+    },
+    {
+      "candidate": "",
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "error": "No model is configured. Connect a provider in Settings first."
+    },
+    {
+      "candidate": "m-a",
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-a"
+    },
+    {
+      "candidate": "m-b",
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-b"
+    }
+  ],
+  "resolveExplicitTurnModel": [
+    {
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "candidate": null,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "candidate": "",
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "candidate": "m-a",
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "candidate": "m-b",
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "candidate": null,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "candidate": "",
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "candidate": "m-a",
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "candidate": "m-b",
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "candidate": null,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "candidate": "",
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "candidate": "m-a",
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "candidate": "m-b",
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "undefined"
+    },
+    {
+      "candidate": null,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "undefined"
+    },
+    {
+      "candidate": "",
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "undefined"
+    },
+    {
+      "candidate": "m-a",
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-a"
+    },
+    {
+      "candidate": "m-b",
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-b"
+    }
+  ],
+  "resolveAgentTurnModel": [
+    {
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "sessionModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "sessionModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "sessionModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "sessionModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "sessionModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "sessionModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "sessionModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "sessionModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-a",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "sessionModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "sessionModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "sessionModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "sessionModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "sessionModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "sessionModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "sessionModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "sessionModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "m-b",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "sessionModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "sessionModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "sessionModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "sessionModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "sessionModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "sessionModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "sessionModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "sessionModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "defaultModelId": "",
+        "usable": ["m-a"]
+      },
+      "error": "Selected model is unavailable: m-b"
+    },
+    {
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": null
+    },
+    {
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "undefined"
+    },
+    {
+      "sessionModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": null
+    },
+    {
+      "sessionModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "undefined"
+    },
+    {
+      "sessionModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": null
+    },
+    {
+      "sessionModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "undefined"
+    },
+    {
+      "sessionModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-a"
+    },
+    {
+      "sessionModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-a"
+    },
+    {
+      "sessionModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-b"
+    },
+    {
+      "sessionModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-b"
+    },
+    {
+      "agentModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-b"
+    },
+    {
+      "agentModelId": null,
+      "sessionModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-b"
+    },
+    {
+      "agentModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": null
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "undefined"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-b"
+    },
+    {
+      "agentModelId": "",
+      "sessionModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-b"
+    },
+    {
+      "agentModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-b"
+    },
+    {
+      "agentModelId": "m-a",
+      "sessionModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": null,
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": null,
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "",
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "",
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "m-a",
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "m-a",
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-a"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "m-b",
+      "isAgentSession": true,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-b"
+    },
+    {
+      "agentModelId": "m-b",
+      "sessionModelId": "m-b",
+      "isAgentSession": false,
+      "deps": {
+        "usable": ["m-a", "m-b"]
+      },
+      "result": "m-b"
+    }
+  ],
+  "userTurnPromptInput": [
+    {
+      "parsed": {
+        "sessionId": "s",
+        "message": "hi"
+      },
+      "expected": {
+        "sessionId": "s",
+        "message": "hi",
+        "context": []
+      }
+    },
+    {
+      "parsed": {
+        "sessionId": "s",
+        "message": "hi"
+      },
+      "turnModelId": null,
+      "expected": {
+        "sessionId": "s",
+        "message": "hi",
+        "context": [],
+        "model": null
+      }
+    },
+    {
+      "parsed": {
+        "sessionId": "s",
+        "message": "hi"
+      },
+      "turnModelId": "m-a",
+      "expected": {
+        "sessionId": "s",
+        "message": "hi",
+        "context": [],
+        "model": "m-a"
+      }
+    },
+    {
+      "parsed": {
+        "sessionId": "s",
+        "message": "hi",
+        "context": [
+          {
+            "type": "file",
+            "path": "a"
+          }
+        ],
+        "delivery": "steer",
+        "userMessageId": "u1",
+        "attachments": [],
+        "skills": [
+          {
+            "name": "x"
+          }
+        ],
+        "mode": "plan",
+        "model": "renderer-model",
+        "thinkingLevel": "high",
+        "thinkingVariant": "v",
+        "planId": "p1"
+      },
+      "expected": {
+        "sessionId": "s",
+        "message": "hi",
+        "context": [
+          {
+            "type": "file",
+            "path": "a"
+          }
+        ],
+        "delivery": "steer",
+        "userMessageId": "u1",
+        "attachments": [],
+        "skills": [
+          {
+            "name": "x"
+          }
+        ],
+        "mode": "plan",
+        "planId": "p1"
+      }
+    },
+    {
+      "parsed": {
+        "sessionId": "s",
+        "message": "hi",
+        "context": [
+          {
+            "type": "file",
+            "path": "a"
+          }
+        ],
+        "delivery": "steer",
+        "userMessageId": "u1",
+        "attachments": [],
+        "skills": [
+          {
+            "name": "x"
+          }
+        ],
+        "mode": "plan",
+        "model": "renderer-model",
+        "thinkingLevel": "high",
+        "thinkingVariant": "v",
+        "planId": "p1"
+      },
+      "turnModelId": null,
+      "expected": {
+        "sessionId": "s",
+        "message": "hi",
+        "context": [
+          {
+            "type": "file",
+            "path": "a"
+          }
+        ],
+        "delivery": "steer",
+        "userMessageId": "u1",
+        "attachments": [],
+        "skills": [
+          {
+            "name": "x"
+          }
+        ],
+        "mode": "plan",
+        "model": null,
+        "planId": "p1"
+      }
+    },
+    {
+      "parsed": {
+        "sessionId": "s",
+        "message": "hi",
+        "context": [
+          {
+            "type": "file",
+            "path": "a"
+          }
+        ],
+        "delivery": "steer",
+        "userMessageId": "u1",
+        "attachments": [],
+        "skills": [
+          {
+            "name": "x"
+          }
+        ],
+        "mode": "plan",
+        "model": "renderer-model",
+        "thinkingLevel": "high",
+        "thinkingVariant": "v",
+        "planId": "p1"
+      },
+      "turnModelId": "m-a",
+      "expected": {
+        "sessionId": "s",
+        "message": "hi",
+        "context": [
+          {
+            "type": "file",
+            "path": "a"
+          }
+        ],
+        "delivery": "steer",
+        "userMessageId": "u1",
+        "attachments": [],
+        "skills": [
+          {
+            "name": "x"
+          }
+        ],
+        "mode": "plan",
+        "model": "m-a",
+        "planId": "p1"
+      }
+    },
+    {
+      "parsed": {
+        "planId": "p2",
+        "mode": "build",
+        "message": "m",
+        "sessionId": "s2",
+        "context": []
+      },
+      "expected": {
+        "sessionId": "s2",
+        "message": "m",
+        "context": [],
+        "mode": "build",
+        "planId": "p2"
+      }
+    },
+    {
+      "parsed": {
+        "planId": "p2",
+        "mode": "build",
+        "message": "m",
+        "sessionId": "s2",
+        "context": []
+      },
+      "turnModelId": null,
+      "expected": {
+        "sessionId": "s2",
+        "message": "m",
+        "context": [],
+        "mode": "build",
+        "model": null,
+        "planId": "p2"
+      }
+    },
+    {
+      "parsed": {
+        "planId": "p2",
+        "mode": "build",
+        "message": "m",
+        "sessionId": "s2",
+        "context": []
+      },
+      "turnModelId": "m-a",
+      "expected": {
+        "sessionId": "s2",
+        "message": "m",
+        "context": [],
+        "mode": "build",
+        "model": "m-a",
+        "planId": "p2"
+      }
+    }
+  ]
+}
