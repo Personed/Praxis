@@ -1,0 +1,328 @@
+{
+  "cases": [
+    {
+      "name": "doom.openNavigation en",
+      "key": "doom.openNavigation",
+      "locale": "en",
+      "expected": "Open navigation"
+    },
+    {
+      "name": "doom.openNavigation pt",
+      "key": "doom.openNavigation",
+      "locale": "pt",
+      "expected": "Abrir navegação"
+    },
+    {
+      "name": "doom.openNavigation zh",
+      "key": "doom.openNavigation",
+      "locale": "zh",
+      "expected": "打开导航"
+    },
+    {
+      "name": "doom.gameVolume en",
+      "key": "doom.gameVolume",
+      "locale": "en",
+      "expected": "Game volume"
+    },
+    {
+      "name": "doom.gameVolume pt",
+      "key": "doom.gameVolume",
+      "locale": "pt",
+      "expected": "Volume do jogo"
+    },
+    {
+      "name": "doom.gameVolume zh",
+      "key": "doom.gameVolume",
+      "locale": "zh",
+      "expected": "游戏音量"
+    },
+    {
+      "name": "doom.controls en",
+      "key": "doom.controls",
+      "locale": "en",
+      "expected": "DOOM controls"
+    },
+    {
+      "name": "doom.controls pt",
+      "key": "doom.controls",
+      "locale": "pt",
+      "expected": "Controles do DOOM"
+    },
+    {
+      "name": "doom.controls zh",
+      "key": "doom.controls",
+      "locale": "zh",
+      "expected": "DOOM 控制"
+    },
+    {
+      "name": "doom.move en",
+      "key": "doom.move",
+      "locale": "en",
+      "expected": "Move"
+    },
+    {
+      "name": "doom.move pt",
+      "key": "doom.move",
+      "locale": "pt",
+      "expected": "Mover"
+    },
+    {
+      "name": "doom.move zh",
+      "key": "doom.move",
+      "locale": "zh",
+      "expected": "移动"
+    },
+    {
+      "name": "doom.aim en",
+      "key": "doom.aim",
+      "locale": "en",
+      "expected": "Aim"
+    },
+    {
+      "name": "doom.aim pt",
+      "key": "doom.aim",
+      "locale": "pt",
+      "expected": "Mirar"
+    },
+    {
+      "name": "doom.aim zh",
+      "key": "doom.aim",
+      "locale": "zh",
+      "expected": "瞄准"
+    },
+    {
+      "name": "doom.shoot en",
+      "key": "doom.shoot",
+      "locale": "en",
+      "expected": "Shoot"
+    },
+    {
+      "name": "doom.shoot pt",
+      "key": "doom.shoot",
+      "locale": "pt",
+      "expected": "Atirar"
+    },
+    {
+      "name": "doom.shoot zh",
+      "key": "doom.shoot",
+      "locale": "zh",
+      "expected": "射击"
+    },
+    {
+      "name": "doom.interact en",
+      "key": "doom.interact",
+      "locale": "en",
+      "expected": "Interact"
+    },
+    {
+      "name": "doom.interact pt",
+      "key": "doom.interact",
+      "locale": "pt",
+      "expected": "Interagir"
+    },
+    {
+      "name": "doom.interact zh",
+      "key": "doom.interact",
+      "locale": "zh",
+      "expected": "互动"
+    },
+    {
+      "name": "doom.run en",
+      "key": "doom.run",
+      "locale": "en",
+      "expected": "Run"
+    },
+    {
+      "name": "doom.run pt",
+      "key": "doom.run",
+      "locale": "pt",
+      "expected": "Correr"
+    },
+    {
+      "name": "doom.run zh",
+      "key": "doom.run",
+      "locale": "zh",
+      "expected": "奔跑"
+    },
+    {
+      "name": "doom.releaseMouse en",
+      "key": "doom.releaseMouse",
+      "locale": "en",
+      "expected": "Release mouse"
+    },
+    {
+      "name": "doom.releaseMouse pt",
+      "key": "doom.releaseMouse",
+      "locale": "pt",
+      "expected": "Liberar mouse"
+    },
+    {
+      "name": "doom.releaseMouse zh",
+      "key": "doom.releaseMouse",
+      "locale": "zh",
+      "expected": "释放鼠标"
+    },
+    {
+      "name": "doom.clickKey en",
+      "key": "doom.clickKey",
+      "locale": "en",
+      "expected": "Click"
+    },
+    {
+      "name": "doom.clickKey pt",
+      "key": "doom.clickKey",
+      "locale": "pt",
+      "expected": "Clique"
+    },
+    {
+      "name": "doom.clickKey zh",
+      "key": "doom.clickKey",
+      "locale": "zh",
+      "expected": "点击"
+    },
+    {
+      "name": "doom.spaceKey en",
+      "key": "doom.spaceKey",
+      "locale": "en",
+      "expected": "Space"
+    },
+    {
+      "name": "doom.spaceKey pt",
+      "key": "doom.spaceKey",
+      "locale": "pt",
+      "expected": "Espaço"
+    },
+    {
+      "name": "doom.spaceKey zh",
+      "key": "doom.spaceKey",
+      "locale": "zh",
+      "expected": "空格"
+    },
+    {
+      "name": "doom.clickToPlay en",
+      "key": "doom.clickToPlay",
+      "locale": "en",
+      "expected": "Click to play"
+    },
+    {
+      "name": "doom.clickToPlay pt",
+      "key": "doom.clickToPlay",
+      "locale": "pt",
+      "expected": "Clique para jogar"
+    },
+    {
+      "name": "doom.clickToPlay zh",
+      "key": "doom.clickToPlay",
+      "locale": "zh",
+      "expected": "点击开始游戏"
+    },
+    {
+      "name": "doom.clickToContinue en",
+      "key": "doom.clickToContinue",
+      "locale": "en",
+      "expected": "Click to continue · Esc to release"
+    },
+    {
+      "name": "doom.clickToContinue pt",
+      "key": "doom.clickToContinue",
+      "locale": "pt",
+      "expected": "Clique para continuar · Esc para liberar"
+    },
+    {
+      "name": "doom.clickToContinue zh",
+      "key": "doom.clickToContinue",
+      "locale": "zh",
+      "expected": "点击继续 · Esc 释放鼠标"
+    },
+    {
+      "name": "doom.loading en",
+      "key": "doom.loading",
+      "locale": "en",
+      "expected": "Loading DOOM…"
+    },
+    {
+      "name": "doom.loading pt",
+      "key": "doom.loading",
+      "locale": "pt",
+      "expected": "Carregando DOOM…"
+    },
+    {
+      "name": "doom.loading zh",
+      "key": "doom.loading",
+      "locale": "zh",
+      "expected": "正在加载 DOOM…"
+    },
+    {
+      "name": "doom.startError en",
+      "key": "doom.startError",
+      "locale": "en",
+      "expected": "Couldn't start DOOM."
+    },
+    {
+      "name": "doom.startError pt",
+      "key": "doom.startError",
+      "locale": "pt",
+      "expected": "Não foi possível iniciar o DOOM."
+    },
+    {
+      "name": "doom.startError zh",
+      "key": "doom.startError",
+      "locale": "zh",
+      "expected": "无法启动 DOOM。"
+    },
+    {
+      "name": "doom.mouseCaptureError en",
+      "key": "doom.mouseCaptureError",
+      "locale": "en",
+      "expected": "Couldn't capture the mouse. Click DOOM to try again."
+    },
+    {
+      "name": "doom.mouseCaptureError pt",
+      "key": "doom.mouseCaptureError",
+      "locale": "pt",
+      "expected": "Não foi possível capturar o mouse. Clique no DOOM para tentar novamente."
+    },
+    {
+      "name": "doom.mouseCaptureError zh",
+      "key": "doom.mouseCaptureError",
+      "locale": "zh",
+      "expected": "无法捕获鼠标。点击 DOOM 重试。"
+    },
+    {
+      "name": "doom.ariaLabel en",
+      "key": "doom.ariaLabel",
+      "locale": "en",
+      "expected": "DOOM. Click to play. Mouse to aim, click to shoot, Esc to release."
+    },
+    {
+      "name": "doom.ariaLabel pt",
+      "key": "doom.ariaLabel",
+      "locale": "pt",
+      "expected": "DOOM. Clique para jogar. Mouse para mirar, clique para atirar, Esc para liberar."
+    },
+    {
+      "name": "doom.ariaLabel zh",
+      "key": "doom.ariaLabel",
+      "locale": "zh",
+      "expected": "DOOM。点击开始游戏。鼠标瞄准，点击射击，Esc 释放鼠标。"
+    },
+    {
+      "name": "pt-BR resolves Portuguese copy",
+      "key": "doom.clickToPlay",
+      "locale": "pt-BR",
+      "expected": "Clique para jogar"
+    },
+    {
+      "name": "zh-CN resolves Chinese copy",
+      "key": "doom.clickToPlay",
+      "locale": "zh-CN",
+      "expected": "点击开始游戏"
+    },
+    {
+      "name": "missing locale falls back to English",
+      "key": "doom.clickToPlay",
+      "locale": null,
+      "expected": "Click to play"
+    }
+  ]
+}
