@@ -50,7 +50,7 @@ const appStrip = block(appCss, ":root {\n  --surface-app").body;
 function raw(theme: Theme, name: string): string {
   const value = (theme === "light" ? decl(light, name) : undefined) ?? decl(dark, name);
   if (!value) throw new Error(`${name} not declared for ${theme}`);
-  return value;
+  return /^#[0-9a-f]{6}$/i.test(value) ? value.toUpperCase() : value;
 }
 
 function color(theme: Theme, name: string): Rgb {
@@ -177,10 +177,10 @@ describe("new look tokens: values", () => {
       "--color-accent-active": "#FFA28C",
       "--color-focus-ring": "#EC7E65",
       "--color-link": "#FFA28C",
-      "--color-success": "#34c38f",
-      "--color-danger": "#f06a6a",
-      "--status-warning": "#f2b84b",
-      "--color-dialog-warning": "#f2b84b",
+      "--color-success": "#34C38F",
+      "--color-danger": "#F06A6A",
+      "--status-warning": "#F2B84B",
+      "--color-dialog-warning": "#F2B84B",
     });
     expect(table("light")).toEqual({
       "--color-canvas": "#F3F1EC",
@@ -196,10 +196,10 @@ describe("new look tokens: values", () => {
       "--color-accent-active": "#FFA28C",
       "--color-focus-ring": "#B1432C",
       "--color-link": "#B1432C",
-      "--color-success": "#138a5e",
-      "--color-danger": "#d23b3b",
-      "--status-warning": "#a76500",
-      "--color-dialog-warning": "#8a5300",
+      "--color-success": "#138A5E",
+      "--color-danger": "#D23B3B",
+      "--status-warning": "#A76500",
+      "--color-dialog-warning": "#8A5300",
     });
     expect({
       chrome: decl(dark, "--glass-alpha-chrome"),

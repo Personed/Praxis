@@ -45,7 +45,7 @@ describe("Settings accent (Coral 500)", () => {
 
   it("the accent token is Coral 500 in both new-look themes", () => {
     const css = source("../../styles/tokens-new.css");
-    const matches = css.match(/--color-accent: #E2664B;/g) ?? [];
+    const matches = css.match(/--color-accent: #e2664b;/g) ?? [];
     expect(matches.length).toBe(2);
   });
 });
