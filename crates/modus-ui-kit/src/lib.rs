@@ -21,6 +21,7 @@ mod diff_states;
 mod files_panel;
 mod icons;
 mod image_viewer;
+mod inline_diff;
 mod menu;
 mod message_queue;
 mod morphing_dialog;
@@ -92,6 +93,7 @@ pub use icons::{TablerGlyph, TablerIcon};
 pub use image_viewer::{
     IMAGE_THUMB_CLASS, IMAGE_VIEWER_ACTION_CLASS, ImageThumbFrame, ImageViewerFrame,
 };
+pub use inline_diff::{InlineDiffRowFrame, InlineDiffToken, InlineDiffTruncatedFrame};
 pub use menu::MenuRow;
 pub use message_queue::{
     MESSAGE_QUEUE_CLASS, MessageQueue, QUEUE_ICON_BUTTON_CLASS, QUEUE_ROW_CLASS,

@@ -479,6 +479,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `crates/modus-ui-kit/src/diff_menu.rs` owns controlled Dioxus frames for the scope toolbar trigger, +/- totals, linked-worktree chip, branch-switcher trigger, tree/refresh icon buttons, commit launcher, overflow trigger, layout submenu, whitespace switch, commit choice content, menu actions, checkable rows, submenu triggers, and empty rows. `crates/modus-ui-kit/src/diff_states.rs` owns the repository/no-change empty heroes and action/merge warning banners. `crates/modus-ui-kit/src/diff_preview.rs` owns settled preview notices for unavailable/binary/truncated/oversized states and their host-controlled actions; patch fetching/caching, renderer preloading, theme selection, and external-open IPC remain host-owned. Menu portals, positioning, focus management, virtualized branch/commit lists, refresh mutations, Git actions, dialogs, and review dispatch remain host-owned.
 
+## Inline diff row slice
+
+`crates/modus-ui-kit/src/inline_diff.rs` owns controlled Dioxus rows for add/delete/context/gap lines, pre-highlighted token spans, empty-line rendering, and truncation footers. Syntax highlighting, grammar loading, theme selection, clipboard behavior, and tool-card interaction remain host-owned.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
