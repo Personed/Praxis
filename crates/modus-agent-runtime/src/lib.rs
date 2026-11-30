@@ -1,0 +1,22 @@
+//! Pure, deterministic building blocks of the Modus agent runtime.
+//!
+//! The live runtime (`apps/desktop/src/main/agent/pi-sdk-runtime.ts`) still runs
+//! inside the Node sidecar because the pi SDK agent loop, its in-memory queues
+//! and every pending permission/question promise live there. This crate holds
+//! the state machines the runtime depends on that have no Node coupling, ported
+//! with exact parity (checked against TypeScript through shared fixtures), so a
+//! Rust-owned runtime plugin can consume them once the pi agent loop runs behind
+//! a worker protocol:
+//!
+//! - [`event_normalizer`]: pi `AgentSessionEvent` -> Modus `AgentEvent` mapping,
+//!   including synthesized message ids (`pi-event-normalizer.ts`).
+//! - [`turn_model`]: which model a user turn runs on and the `agent:prompt`
+//!   payload -> runtime input mapping (`user-turn-model.ts`).
+//!
+//! Values use the JSON wire form of the TypeScript objects: a property the
+//! TypeScript code leaves `undefined` is absent, and non-finite numbers are
+//! `null`, exactly as they reach the renderer through IPC.
+
+pub mod event_normalizer;
+pub mod js;
+pub mod turn_model;
