@@ -112,6 +112,25 @@ Decisions and migration rules:
 6. ~~drop the `electron` types devDep~~ DONE.
 7. ~~Chromium binary for packaged users~~ DONE (bundled chrome-headless-shell).
 
+### Model/provider IPC — migration blockers (2026-11-30 audit)
+
+Only `model:custom-provider-config` (read-only `pi-agent/models.json` projection) is Rust-owned. The remaining `model:*` channels are not safe/practical to migrate piecemeal without first moving or bridging the model registry, because each one reads or mutates live in-process Node state that the agent runtime also uses:
+
+| Channel(s) | Blocking state / dependency |
+| --- | --- |
+| `model:list`, `model:settings`, `model:provider-detail`, `model:provider-connection-methods` | Pi `ModelRegistry` (`refreshRegistry()`): bundled pi-ai provider/model list, remote catalog overlay (`activeCatalog`), native providers (commandcode, antigravity), `getProviderAuthStatus` (env vars, `auth.json`, fallback resolvers), `getProviderDisplayName`, `getOAuthProviders()`, `getError()`. Same registry is consumed in-process by `pi-sdk-runtime`, `review-service`, `subagents-config`, automations, plan-build and agents IPC. |
+| `model:set-default` | Writes `app_settings.model.default` (SQLite, safe), but validates against `listModels()` (registry) and shares the key with `cycleDefaultModel` in `pi-sdk-runtime`. Error `Model is not enabled: <id>` needs the registry view. |
+| `model:refresh-catalog`, `model:catalog-changed` | `forceModelCatalogRefresh` + `startModelCatalogUpdates` mutate `activeCatalog`/`catalogProviders` in the Node registry and emit the event from Node. |
+| `model:provider-auth-start/-state/-respond/-cancel` | Live `providerAuthOperations` map with pending OAuth callbacks/prompt promises (pi `AuthStorage.login`), `shell.openExternal`, antigravity OAuth server. Splitting this state without a registry/auth bridge risks orphaning in-flight sign-ins. |
+| `model:disconnect-provider`, `model:delete-custom-provider`, `model:configure-provider`, `model:upsert-custom-provider` | Writers of synchronous shared files `pi-agent/auth.json` (pi `FileAuthStorageBackend`, also written by pi OAuth token refresh and by `removeRejectedAntigravityCredential` inside the registered antigravity OAuth provider during runtime token use) and `pi-agent/models.json` (also written by `migrateCustomProviderRuntimeConfig` on every registry refresh). Safe migration needs all writers of each file to move (or be bridged) together with the registry. |
+| `model:update-config`, `model:set-provider-models-enabled` | SQLite writes are safe, but inputs/outputs (`thinkingStateForModel`, `modelToInfo`, `getProviderDetail`) are computed from registry `Model` objects and `hasConfiguredAuth`. |
+| `model:test-custom-provider` | Streams through pi-ai `streamSimple` drivers (openai-completions/responses, anthropic, google, …) and returns driver error text verbatim; falls back to `getApiKeyForProvider` (registry key resolution incl. env/command values). A standalone Rust port risks changing error messages and protocol behavior. |
+| `model:limits`, `model:limits-refresh`, `model:limits-set-codex-enabled` | Provider list comes from `getModelSettings()` + `registry.authStorage.get()` (registry); the 60 s snapshot/identity/in-flight cache is in Node memory, so moving the codex toggle alone is not safe without the provider list and cache. |
+
+Practical prerequisite for further slices: moving or bridging the model registry, e.g. a Rust model-registry plugin (bundled pi-ai model data, catalog overlay, auth status resolution, `auth.json` locking compatible with pi `FileAuthStorageBackend`) that the agent runtime consumes instead of the Node registry.
+
+Foundation (unrouted): `crates/modus-model-registry` ports the pure parts that a Rust registry needs — catalog schema v2 validation and the older-catalog guard, custom-provider normalizers (`sanitizeProviderId`, `sanitizeHeaders`, client header overrides, thinking-level map, input kinds, cost), provider ordering/enablement, and the OpenRouter/DeepSeek limit parsers. It owns no state, does no I/O and backs no IPC channel. `crates/modus-model-registry/tests/fixtures/*.json` is asserted by both `tests/parity.rs` and `model-registry-rust-parity.test.ts`, so the two implementations cannot drift silently.
+
 ## Gotchas discovered
 
 - **CSP meta blocks the WS transport**: `index.html` `connect-src` allowed only `ws://localhost:*` — `ws://127.0.0.1` threw `SecurityError: The operation is insecure` at `new WebSocket` (pre-network, silent). Fix: added `http://127.0.0.1:* ws://127.0.0.1:* http://[::1]:* ws://[::1]:*` to `connect-src`. Init-script probes bypass the page CSP, so test in page context.

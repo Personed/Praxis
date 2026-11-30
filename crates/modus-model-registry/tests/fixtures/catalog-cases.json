@@ -1,0 +1,1012 @@
+{
+  "generatedAtMs": [
+    ["2026-10-01T13:55:40.282Z", 1790862940282],
+    ["2026-10-01T13:55:40.1234567Z", 1790862940123],
+    ["2024-02-29T00:00:00Z", 1709164800000],
+    ["1969-12-31T23:59:59.999Z", -1]
+  ],
+  "cases": [
+    {
+      "name": "minimal valid",
+      "valid": true,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "passthrough unknown model key",
+      "valid": true,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100,
+              "extra": {
+                "a": 1
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "all optional fields",
+      "valid": true,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "tiers": [
+                  {
+                    "inputTokensAbove": 0,
+                    "input": 1,
+                    "output": 2,
+                    "cacheRead": 0,
+                    "cacheWrite": 0
+                  }
+                ]
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100,
+              "reasoningCapability": {
+                "type": "options",
+                "source": "pi",
+                "options": [
+                  {
+                    "value": "hi",
+                    "label": "High",
+                    "level": "high",
+                    "wireValue": "h"
+                  }
+                ]
+              },
+              "thinkingLevelMap": {
+                "off": null,
+                "high": "h"
+              },
+              "headers": {
+                "A": "b"
+              },
+              "compat": {
+                "x": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "budget capability",
+      "valid": true,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100,
+              "reasoningCapability": {
+                "type": "budget",
+                "source": "models.dev",
+                "min": 0,
+                "max": 10
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "budget min above max",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100,
+              "reasoningCapability": {
+                "type": "budget",
+                "source": "pi",
+                "min": 11,
+                "max": 10
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "budget max zero",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100,
+              "reasoningCapability": {
+                "type": "budget",
+                "source": "pi",
+                "max": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "options empty",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100,
+              "reasoningCapability": {
+                "type": "options",
+                "source": "pi",
+                "options": []
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "options unknown level",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100,
+              "reasoningCapability": {
+                "type": "options",
+                "source": "pi",
+                "options": [
+                  {
+                    "value": "a",
+                    "label": "b",
+                    "level": "ultra"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "capability unknown source",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100,
+              "reasoningCapability": {
+                "type": "budget",
+                "source": "x"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "capability extra key",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100,
+              "reasoningCapability": {
+                "type": "budget",
+                "source": "pi",
+                "x": 1
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "unknown top-level key",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100
+            }
+          ]
+        },
+        "extra": 1
+      }
+    },
+    {
+      "name": "schema version 1",
+      "valid": false,
+      "document": {
+        "schemaVersion": 1,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "schema version float 2.0",
+      "valid": true,
+      "document": {
+        "schemaVersion": 2.0,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "generatedAt without seconds",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "generatedAt with offset",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40+00:00",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "generatedAt invalid leap day",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-02-29T00:00:00Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "generatedAt long fraction",
+      "valid": true,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.1234567Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "empty piVersion",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "empty provider list",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": []
+        }
+      }
+    },
+    {
+      "name": "provider mismatch",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "q",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "empty baseUrl allowed",
+      "valid": true,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "empty id",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "audio input",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["audio"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "fractional contextWindow",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1.5,
+              "maxTokens": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "zero maxTokens",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "cost extra key",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "extra": 1
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "cost missing cacheWrite",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "negative tier threshold",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "tiers": [
+                  {
+                    "inputTokensAbove": -1,
+                    "input": 1,
+                    "output": 2,
+                    "cacheRead": 0,
+                    "cacheWrite": 0
+                  }
+                ]
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "non-string header",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100,
+              "headers": {
+                "A": 1
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "compat array",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": false,
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100,
+              "compat": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "reasoning string",
+      "valid": false,
+      "document": {
+        "schemaVersion": 2,
+        "generatedAt": "2026-10-01T13:55:40.282Z",
+        "piVersion": "0.99.2",
+        "providers": {
+          "p": [
+            {
+              "id": "m1",
+              "name": "Model 1",
+              "api": "openai-completions",
+              "provider": "p",
+              "baseUrl": "https://x",
+              "reasoning": "yes",
+              "input": ["text"],
+              "cost": {
+                "input": 1,
+                "output": 2,
+                "cacheRead": 0,
+                "cacheWrite": 0
+              },
+              "contextWindow": 1000,
+              "maxTokens": 100
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

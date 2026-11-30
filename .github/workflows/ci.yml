@@ -222,6 +222,12 @@ jobs:
       - name: Test plugin core lifecycle and capability registry
         run: cargo test --locked -p modus-plugin-core
 
+      - name: Check model registry formatting
+        run: cargo fmt --manifest-path crates/modus-model-registry/Cargo.toml -- --check
+
+      - name: Test model registry pure helpers against shared TS fixtures
+        run: cargo test --locked -p modus-model-registry
+
   rea-process-supervisor-tests:
     name: REA process supervisor · ${{ matrix.os }}
     runs-on: ${{ matrix.os }}

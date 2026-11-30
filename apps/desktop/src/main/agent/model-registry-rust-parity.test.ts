@@ -1,0 +1,87 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import catalogCases from "../../../../../crates/modus-model-registry/tests/fixtures/catalog-cases.json";
+import helperCases from "../../../../../crates/modus-model-registry/tests/fixtures/pure-helpers.json";
+import { parseModelCatalog } from "./model-catalog-service";
+import { parseDeepSeek, parseOpenRouter } from "./provider-limits-service";
+
+// Shared with crates/modus-model-registry/tests/parity.rs so the Rust port and the
+// TypeScript implementation are held to the same expectations.
+
+let userData = "";
+let service: typeof import("./model-service");
+
+vi.mock("electron", () => ({ app: { getPath: () => userData } }));
+
+beforeAll(async () => {
+  userData = await mkdtemp(join(tmpdir(), "modus-model-registry-parity-"));
+  service = await import("./model-service");
+});
+
+afterAll(async () => {
+  await rm(userData, { recursive: true, force: true });
+});
+
+// biome-ignore lint/suspicious/noExplicitAny: heterogeneous fixture rows shared with the Rust tests.
+type Case = Record<string, any>;
+const cases = (group: keyof typeof helperCases): Case[] => helperCases[group] as Case[];
+const orNull = (value: unknown) => (value === undefined ? null : value);
+
+describe("model registry Rust parity fixtures", () => {
+  it("custom provider helpers", () => {
+    for (const c of cases("sanitizeProviderId")) {
+      if (c.error) expect(() => service.sanitizeProviderId(c.input)).toThrow(c.error);
+      else expect(service.sanitizeProviderId(c.input)).toBe(c.output);
+    }
+    for (const c of cases("sanitizeHeaders")) {
+      expect(orNull(service.sanitizeHeaders(c.input))).toEqual(c.output);
+    }
+    for (const c of cases("applyClientHeaderOverrides")) {
+      const actual = orNull(service.applyClientHeaderOverrides(c.api, c.headers));
+      expect(actual).toEqual(c.output);
+      expect(Object.keys(actual ?? {})).toEqual(Object.keys(c.output ?? {}));
+    }
+    for (const c of cases("normalizeThinkingLevelMap")) {
+      expect(JSON.stringify(orNull(service.normalizeThinkingLevelMap(c.input)))).toBe(
+        JSON.stringify(c.output),
+      );
+    }
+    for (const c of cases("normalizeModelInputKinds")) {
+      expect(service.normalizeModelInputKinds(c.input)).toEqual(c.output);
+    }
+    for (const c of cases("normalizeCost")) {
+      expect(service.normalizeCost(c.input)).toEqual(c.output);
+    }
+  });
+
+  it("ordering helpers", () => {
+    for (const c of cases("providerSortIndex")) {
+      expect(service.providerSortIndex(c.input)).toBe(c.output);
+    }
+    for (const c of cases("isModelEnabled")) {
+      const config = c.enabled === undefined ? undefined : { enabled: c.enabled };
+      expect(service.isModelEnabled(c.provider, config)).toBe(c.output);
+    }
+  });
+
+  it("provider limit parsers", () => {
+    for (const c of cases("parseOpenRouter")) {
+      expect(JSON.stringify(orNull(parseOpenRouter(c.input)))).toBe(JSON.stringify(c.output));
+    }
+    for (const c of cases("parseDeepSeek")) {
+      expect(JSON.stringify(orNull(parseDeepSeek(c.input)))).toBe(JSON.stringify(c.output));
+    }
+  });
+
+  it("catalog validation", () => {
+    for (const c of catalogCases.cases as Case[]) {
+      if (c.valid) expect(() => parseModelCatalog(c.document), c.name).not.toThrow();
+      else expect(() => parseModelCatalog(c.document), c.name).toThrow();
+    }
+    for (const [value, ms] of catalogCases.generatedAtMs as Array<[string, number]>) {
+      expect(Date.parse(value)).toBe(ms);
+    }
+  });
+});

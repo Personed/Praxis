@@ -710,7 +710,7 @@ function upsertProviderConfig(input: {
  * The one rule for whether a model is enabled: its config row decides; with no row a Modus
  * model is on by default (no BYOK step) and any other model is off until enabled.
  */
-function isModelEnabled(
+export function isModelEnabled(
   provider: string,
   config: Pick<ModelConfigRow, "enabled"> | undefined,
 ): boolean {
@@ -1110,7 +1110,7 @@ export function listAllProviderModels(provider: string): ProviderModelConfig[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function providerSortIndex(provider: string): number {
+export function providerSortIndex(provider: string): number {
   const index = DEFAULT_PROVIDER_ORDER.indexOf(provider);
   return index === -1 ? Number.MAX_SAFE_INTEGER : index;
 }
@@ -1715,7 +1715,7 @@ export async function upsertCustomProvider(
   );
 }
 
-function sanitizeProviderId(value: string): string {
+export function sanitizeProviderId(value: string): string {
   const provider = value.trim().toLowerCase();
   if (!/^[a-z0-9][a-z0-9-_]*$/.test(provider)) {
     throw new Error("Provider id must use lowercase letters, numbers, dashes, or underscores.");
@@ -1723,7 +1723,7 @@ function sanitizeProviderId(value: string): string {
   return provider;
 }
 
-function sanitizeHeaders(
+export function sanitizeHeaders(
   headers: Record<string, string> | undefined,
 ): Record<string, string> | undefined {
   if (!headers) {
@@ -1756,7 +1756,7 @@ function clientHeaderOverridesFor(api: string | undefined): Record<string, strin
  * the official client (openai / @anthropic-ai/sdk / @google/genai) would stamp on
  * every request, while preserving any user-supplied headers.
  */
-function applyClientHeaderOverrides(
+export function applyClientHeaderOverrides(
   api: string | undefined,
   headers: Record<string, string> | undefined,
 ): Record<string, string> | undefined {
@@ -1792,7 +1792,7 @@ function normalizeCustomModelInput(input: CustomProviderModelInput): CustomProvi
   };
 }
 
-function normalizeThinkingLevelMap(
+export function normalizeThinkingLevelMap(
   input: Partial<Record<ThinkingLevel, string | null>> | undefined,
 ): Partial<Record<ThinkingLevel, string | null>> | undefined {
   if (!input) {
@@ -1824,13 +1824,13 @@ function normalizeThinkingLevelMap(
   return Object.keys(next).length > 0 ? next : undefined;
 }
 
-function normalizeModelInputKinds(input: ModelInputKind[] | undefined): ModelInputKind[] {
+export function normalizeModelInputKinds(input: ModelInputKind[] | undefined): ModelInputKind[] {
   const values = new Set<ModelInputKind>(input?.length ? input : DEFAULT_MODEL_INPUT);
   values.add("text");
   return [...values].filter((kind) => kind === "text" || kind === "image");
 }
 
-function normalizeCost(cost: ModelCost | undefined): {
+export function normalizeCost(cost: ModelCost | undefined): {
   input: number;
   output: number;
   cacheRead: number;
