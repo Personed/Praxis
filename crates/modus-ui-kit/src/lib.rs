@@ -10,6 +10,9 @@ mod citation;
 mod conversation_message;
 mod menu;
 mod run_card;
+mod select;
+mod tooltip;
+mod transition;
 
 use dioxus::prelude::*;
 
@@ -33,6 +36,15 @@ pub use run_card::{
     format_run_card_time, run_card_button_defs, run_card_height, run_card_live_text,
     run_card_row_label,
 };
+pub use select::{
+    SELECT_CONTROL_GROUP_LABEL_CLASS, SELECT_CONTROL_ITEM_CLASS, SELECT_CONTROL_POPUP_CLASS,
+    SELECT_CONTROL_TRIGGER_CLASS, SelectControl, SelectControlGroup, SelectControlOption,
+    SelectControlState, select_control_state,
+};
+pub use tooltip::{
+    TOOLTIP_DEFAULT_SIDE_OFFSET, TooltipMotion, TooltipPopupFrame, TooltipSide, tooltip_popup_class,
+};
+pub use transition::ContentTransitionFrame;
 
 pub(crate) fn joined_class(parts: impl IntoIterator<Item = impl AsRef<str>>) -> String {
     parts
