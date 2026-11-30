@@ -24,8 +24,13 @@ const UPSERT_CHANNEL: &str = "mcp:upsert";
 const SYNC_CHANNEL: &str = "mcp:sync";
 const UPSERT_APPLIED_CHANNEL: &str = "mcp:upsert-applied";
 
-/// Serializes Rust read-modify-write cycles on mcp.json files.
+/// Serializes every Rust access to mcp.json files (writes and reads) so in-place
+/// truncate+write is never observed half-done by another Rust reader or writer.
 static CONFIG_WRITE_LOCK: Mutex<()> = Mutex::new(());
+
+pub(crate) fn lock_mcp_config() -> std::sync::MutexGuard<'static, ()> {
+  CONFIG_WRITE_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 fn invalid(channel: &str) -> PluginError {
   PluginError::execution(format!("Invalid IPC payload for {channel}: expected object"))
@@ -143,6 +148,7 @@ fn read_entry(input: &Value) -> PluginResult<Value> {
   let Some(name) = object.get("name").and_then(Value::as_str).map(str::trim).filter(|value| !value.is_empty()) else {
     return Err(invalid("mcp:entry"));
   };
+  let _guard = lock_mcp_config();
   Ok(raw_mcp_entry(Path::new(cwd), name, &home_dir()))
 }
 
@@ -484,7 +490,7 @@ fn write_js_document(path: &Path, doc: &JsValue) -> Result<(), String> {
 }
 
 fn edit_entry(edit: &EntryEdit, home: &Path) -> Result<(), String> {
-  let _guard = CONFIG_WRITE_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+  let _guard = lock_mcp_config();
   let name = utf16(&edit.name);
   let cwd = Path::new(&edit.cwd);
   let Some(source) = find_entry_source(cwd, &name, home) else {
@@ -893,7 +899,7 @@ fn build_raw_entry(input: &UpsertInput) -> Result<JsValue, String> {
 
 /// TS `upsertMcpServerEntry`; returns the file that was written.
 fn upsert_entry(input: &UpsertInput, home: &Path) -> Result<PathBuf, String> {
-  let _guard = CONFIG_WRITE_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+  let _guard = lock_mcp_config();
   let cwd = Path::new(&input.cwd);
   let lookup = utf16(input.original_name.as_deref().unwrap_or(&input.name));
   let [user_path, workspace_path] = mcp_config_paths(cwd, home);
