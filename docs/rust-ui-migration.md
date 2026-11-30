@@ -343,6 +343,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `features/settings/providerCatalogModel.ts` owns provider status, normalized catalog/model search, model filtering, and model ordering. `crates/modus-ui-contracts/src/provider_catalog.rs` mirrors those pure projections against `apps/desktop/ui-contracts/agent/provider-catalog.cases.json`; localized summaries, provider IPC, React state, logos, menus, and mutations remain host-bound.
 
+## Settings layout primitives slice
+
+`crates/modus-ui-kit/src/settings_layout.rs` adds controlled SSR counterparts for the simple settings building blocks: `SettingsNotice`, `SettingsPageHeader`, `SettingsSectionFrame`, `SettingsListFrame`, `SettingsRowFrame`, `ReadOnlyPill`, `SettingsFieldFrame`, `SelectFieldFrame`, `SwitchControlFrame`, and `ToggleFieldFrame`. The frames preserve the settled row/group/notice classes, danger/warning tones and roles, field/select wrappers, Base UI switch state attributes, and reuse the existing `SelectControl` contract/frame. Enter/stagger motion, Base UI keyboard/pointer behavior, floating select positioning, permission/settings IPC, localized labels, React state, and mutations remain host-bound.
+
 ## Diff commit decorations slice
 
 `features/diff/commitDecorationsModel.ts` owns git `%D` parsing for dense All-commits rows. `crates/modus-ui-contracts/src/commit_decorations.rs` mirrors the typed `CommitTipDecorations` projection against `apps/desktop/ui-contracts/agent/commit-decorations.cases.json`. `crates/modus-ui-kit/src/diff_commit.rs` adds `CommitGraphLane` and `CommitRowHeaderFrame`, controlled SSR frames for the settled continuous-rail/head/merge marker and commit header badges/chevron; `crates/modus-ui-kit/src/diff_rows.rs` adds the settled tree-directory row, change metadata badge/count, and changed-file header frames. Virtualization, collapse state, preview preparation/loading IPC, clipboard/tooltip runtime, mutations, expanded diff content, commit loading/expansion, ref data, and React integration remain host-bound.

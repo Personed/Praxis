@@ -22,6 +22,7 @@ mod message_queue;
 mod morphing_dialog;
 mod run_card;
 mod select;
+mod settings_layout;
 mod shell;
 mod tooltip;
 mod transition;
@@ -87,6 +88,11 @@ pub use select::{
     SELECT_CONTROL_GROUP_LABEL_CLASS, SELECT_CONTROL_ITEM_CLASS, SELECT_CONTROL_POPUP_CLASS,
     SELECT_CONTROL_TRIGGER_CLASS, SelectControl, SelectControlGroup, SelectControlOption,
     SelectControlState, select_control_state,
+};
+pub use settings_layout::{
+    ReadOnlyPill, SelectFieldFrame, SettingsFieldFrame, SettingsListFrame, SettingsNotice,
+    SettingsNoticeTone, SettingsPageHeader, SettingsRowFrame, SettingsSectionFrame,
+    SwitchControlFrame, ToggleFieldFrame,
 };
 pub use shell::{
     AppRail, AppShell, AppSidebar, ContextSidebar, GlassMode, MainSurface, ModusBot, NavRail,
