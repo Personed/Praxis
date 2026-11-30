@@ -200,7 +200,7 @@ export type ModusApi = {
   };
   automations: {
     list(): Promise<AutomationDefinition[]>;
-    get(id: string): Promise<AutomationDefinition | undefined>;
+    get(id: string): Promise<AutomationDefinition | null>;
     history(id: string, limit?: number): Promise<AutomationExecution[]>;
     create(input: CreateAutomationRequest): Promise<AutomationDefinition>;
     update(input: {

@@ -295,7 +295,11 @@ export function createWsTransport(): ModusTransport | null {
         command === "modus_mcp_entry" ||
         command === "modus_workspace_open" ||
         command === "modus_model_custom_provider_config" ||
-        command === "modus_automations_delete") &&
+        command === "modus_automations_delete" ||
+        command === "modus_agent_sessions_pin" ||
+        command === "modus_agent_sessions_rename" ||
+        command === "modus_git_run_workspace_revision" ||
+        command === "modus_git_watch") &&
       result === null
         ? undefined
         : result
