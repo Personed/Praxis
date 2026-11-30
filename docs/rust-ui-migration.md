@@ -231,6 +231,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `components/question/QuestionCard.tsx` question-card draft selection: text/multi/single kind selection, recommended-option preference, first-option fallback, and empty multi/free-text drafts. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/question-card-draft.cases.json` alongside the TypeScript card; keyboard interaction, pagination, submission, and rendering remain host integration concerns.
 
+- `features/composer` misc helpers: build/plan mode cycling, queued-prompt whitespace preview, and pickable-model availability/enabled/hidden-provider filtering. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/composer-misc.cases.json` alongside the TypeScript composer; editor state, model persistence, and picker rendering remain host integration concerns.
+
 - `renderer/lib/uiIntl.ts`: narrow relative timestamps and compact ages across regional locales, including zero/negative clamping, minute/hour/day/week thresholds, day-capped relative output, grouping, and traditional versus simplified Chinese week presentation. `modus-ui-contracts` validates this behavior with ICU4X against `apps/desktop/ui-contracts/agent/ui-intl.cases.json` alongside the TypeScript renderer; locale discovery and React subscriptions remain host-bound.
 
 ## Acceptance checks for each migrated UI plugin

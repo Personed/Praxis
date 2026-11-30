@@ -13,6 +13,7 @@ mod anchored_popup;
 mod automation_schedule;
 mod avatar_options;
 mod color_format;
+mod composer_misc;
 mod composer_tokens;
 mod conflict_prompt;
 mod design_tokens;
@@ -42,6 +43,7 @@ pub use agent_roles::{
 };
 pub use anchored_popup::anchored_popup_style;
 pub use color_format::css_color_to_monaco_hex;
+pub use composer_misc::{cycle_composer_mode, is_pickable_model, queued_prompt_preview};
 pub use composer_tokens::{composer_token_content, composer_token_meta, skill_token_content};
 pub use conflict_prompt::conflict_resolution_prompt;
 pub use group_error_messages::{describe_group_error, group_error_message};

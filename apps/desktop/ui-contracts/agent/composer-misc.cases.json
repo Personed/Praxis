@@ -1,0 +1,61 @@
+{
+  "cycleCases": [
+    { "name": "build cycles to plan", "input": "build", "expected": "plan" },
+    { "name": "plan cycles to build", "input": "plan", "expected": "build" }
+  ],
+  "queueCases": [
+    {
+      "name": "collapses whitespace",
+      "input": "first\n\tsecond   third",
+      "expected": "first second third"
+    },
+    { "name": "trims outer whitespace", "input": "  hello world  ", "expected": "hello world" },
+    { "name": "unicode whitespace", "input": "hello\u00a0world", "expected": "hello world" }
+  ],
+  "pickableCases": [
+    {
+      "name": "available enabled visible model",
+      "models": [{ "id": "openai/gpt", "provider": "openai", "available": true, "enabled": true }],
+      "modelId": "openai/gpt",
+      "expected": true
+    },
+    {
+      "name": "hidden modus provider",
+      "models": [
+        { "id": "deepseek/deepseek-flash", "provider": "modus", "available": true, "enabled": true }
+      ],
+      "modelId": "deepseek/deepseek-flash",
+      "expected": false
+    },
+    {
+      "name": "legacy modus id fallback",
+      "models": [{ "id": "modus/openai/gpt", "available": true, "enabled": true }],
+      "modelId": "modus/openai/gpt",
+      "expected": false
+    },
+    {
+      "name": "empty provider still uses id fallback",
+      "models": [{ "id": "modus/openai/gpt", "provider": "", "available": true, "enabled": true }],
+      "modelId": "modus/openai/gpt",
+      "expected": false
+    },
+    {
+      "name": "unavailable model",
+      "models": [{ "id": "openai/gpt", "provider": "openai", "available": false, "enabled": true }],
+      "modelId": "openai/gpt",
+      "expected": false
+    },
+    {
+      "name": "disabled model",
+      "models": [{ "id": "openai/gpt", "provider": "openai", "available": true, "enabled": false }],
+      "modelId": "openai/gpt",
+      "expected": false
+    },
+    {
+      "name": "missing model",
+      "models": [],
+      "modelId": "missing",
+      "expected": false
+    }
+  ]
+}
