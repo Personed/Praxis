@@ -1065,6 +1065,7 @@ function SessionRow({
   onDelete(): void;
 }) {
   const movement = useContext(SessionMovement);
+  const t = useShellText();
   const [menuOpen, setMenuOpen] = useState(false);
   const [isRenaming, setIsRenaming] = useState(false);
   const [displayTitle, setDisplayTitle] = useState(title);
@@ -1164,7 +1165,7 @@ function SessionRow({
           aria-current={isActive ? "page" : undefined}
           className="flex min-w-0 flex-1 items-center pr-1 text-left"
           onClick={onSelect}
-          title="Open"
+          title={t("shell.chat.open")}
           type="button"
         >
           <span className={cn("min-w-0 flex-1 truncate-fade", isActive && "text-accent")}>
@@ -1180,7 +1181,13 @@ function SessionRow({
       >
         <IconButton
           label={
-            agentId ? (pinned ? "Unpin Agent" : "Pin Agent") : pinned ? "Unpin chat" : "Pin chat"
+            agentId
+              ? pinned
+                ? t("shell.chat.unpinAgent")
+                : t("shell.chat.pinAgent")
+              : pinned
+                ? t("shell.chat.unpin")
+                : t("shell.chat.pin")
           }
           onClick={onPin}
         >
@@ -1233,6 +1240,7 @@ function SessionActionsMenu({
   onDelete(): void;
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const t = useShellText();
   useHoldNavRail(open);
   return (
     <Menu.Root
@@ -1243,7 +1251,7 @@ function SessionActionsMenu({
       open={open}
     >
       <Menu.Trigger
-        aria-label="Chat actions"
+        aria-label={t("shell.chat.actions")}
         className="flex size-6 items-center justify-center rounded-md text-fg-faint outline-none transition-colors hover:bg-active hover:text-fg-muted focus-visible:ring-2 focus-visible:ring-focus-ring data-popup-open:bg-active data-popup-open:text-fg-muted"
         onClick={(event) => event.stopPropagation()}
       >
@@ -1264,14 +1272,14 @@ function SessionActionsMenu({
               icon={<IconPencil size={SB_ACTION} stroke={SB_ACTION_STROKE} />}
               onClick={onRename}
             >
-              Rename
+              {t("shell.chat.rename")}
             </ProjectMenuItem>
             {onEditProfile ? (
               <ProjectMenuItem
                 icon={<IconUserEdit size={SB_ACTION} stroke={SB_ACTION_STROKE} />}
                 onClick={onEditProfile}
               >
-                Edit agent profile
+                {t("shell.chat.editAgentProfile")}
               </ProjectMenuItem>
             ) : null}
             {movement ? (
@@ -1281,14 +1289,14 @@ function SessionActionsMenu({
                   icon={<IconArrowUp size={SB_ACTION} stroke={SB_ACTION_STROKE} />}
                   onClick={() => movement.reorder(sessionId, -1)}
                 >
-                  Move up
+                  {t("shell.chat.moveUp")}
                 </ProjectMenuItem>
                 <ProjectMenuItem
                   disabled={movement.pending}
                   icon={<IconArrowDown size={SB_ACTION} stroke={SB_ACTION_STROKE} />}
                   onClick={() => movement.reorder(sessionId, 1)}
                 >
-                  Move down
+                  {t("shell.chat.moveDown")}
                 </ProjectMenuItem>
                 {movement.workspaces.map((workspace) => (
                   <ProjectMenuItem
@@ -1303,7 +1311,7 @@ function SessionActionsMenu({
                       })
                     }
                   >
-                    Move to {workspace.displayName}
+                    {t("shell.chat.moveTo", { name: workspace.displayName })}
                   </ProjectMenuItem>
                 ))}
               </>
@@ -1312,7 +1320,7 @@ function SessionActionsMenu({
               icon={<IconArchive size={SB_ACTION} stroke={SB_ACTION_STROKE} />}
               onClick={onArchive}
             >
-              Archive
+              {t("shell.chat.archive")}
             </ProjectMenuItem>
             <ProjectMenuItem
               // Stay open on the first click so the confirm step is reachable.
@@ -1328,7 +1336,7 @@ function SessionActionsMenu({
                 onDelete();
               }}
             >
-              {confirmDelete ? "Confirm delete chat" : "Delete chat"}
+              {confirmDelete ? t("shell.chat.confirmDelete") : t("shell.chat.delete")}
             </ProjectMenuItem>
           </Menu.Popup>
         </Menu.Positioner>

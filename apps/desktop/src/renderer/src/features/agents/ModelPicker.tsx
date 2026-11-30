@@ -3,6 +3,7 @@ import { IconCheck, IconChevronDown, IconSearch, IconSelector } from "@tabler/ic
 import { useMemo, useState } from "react";
 import { cn } from "../../lib/cn";
 import { buildModelPickerGroups, type PickableModel } from "../../lib/modelPickerModels";
+import { useShellText } from "../../lib/shellText";
 import {
   MODEL_CHIP_BASE,
   MODEL_CHIP_INTERACTIVE,
@@ -84,6 +85,7 @@ export function ModelPicker({
   /** Extra screen-reader text on the trigger (e.g. why it is disabled). */
   description?: string | undefined;
 }) {
+  const t = useShellText();
   const groups = useMemo<PickerGroup[]>(() => {
     const built = buildModelPickerGroups(models, savedModelId);
     const loose: PickerItem[] = [
@@ -205,14 +207,14 @@ export function ModelPicker({
             <div className="flex shrink-0 items-center gap-2 px-3">
               <IconSearch aria-hidden className="shrink-0 text-fg-faint" size={14} />
               <Combobox.Input
-                aria-label="Search models"
+                aria-label={t("shell.modelPicker.search")}
                 className="h-9 w-full bg-transparent text-sm text-fg outline-none placeholder:text-fg-muted"
-                placeholder="Search models…"
+                placeholder={t("shell.modelPicker.searchPlaceholder")}
               />
             </div>
             <Combobox.Empty>
               <p className="px-3 py-6 text-center text-xs text-fg-muted">
-                {query.trim() ? "No models match" : "No models"}
+                {query.trim() ? t("shell.modelPicker.noMatch") : t("shell.modelPicker.empty")}
               </p>
             </Combobox.Empty>
             <Combobox.List className="scroll-thin max-h-[min(22rem,calc(var(--available-height)-3rem))] min-h-0 scroll-pt-8 overflow-y-auto overscroll-contain p-1 outline-none empty:p-0">

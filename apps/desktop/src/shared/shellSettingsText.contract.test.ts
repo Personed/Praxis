@@ -17,7 +17,7 @@ const fixture = JSON.parse(
 ) as Fixture;
 
 describe("shell and settings text shared contract", () => {
-  it("uses fixture cases", () => expect(fixture.cases.length).toBe(39));
+  it("uses fixture cases", () => expect(fixture.cases.length).toBe(43));
   for (const testCase of fixture.cases) {
     it(testCase.name, () => {
       const input = testCase.input as {

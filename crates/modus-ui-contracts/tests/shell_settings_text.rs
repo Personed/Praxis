@@ -20,7 +20,7 @@ fn shell_settings_text_matches_shared_typescript_fixture() {
         "../../../apps/desktop/ui-contracts/agent/shell-settings-text.cases.json"
     ))
     .unwrap();
-    assert_eq!(fixture.cases.len(), 39);
+    assert_eq!(fixture.cases.len(), 43);
     for case in fixture.cases {
         let input = &case.input;
         let locale = input["locale"].as_str();
