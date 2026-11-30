@@ -686,7 +686,7 @@ describe("sidebar chat row actions", () => {
       "Move to Dayz",
       "Move to Destination",
       "Archive",
-      "Delete",
+      "Delete chat",
     ]);
     // The relative time left the row and is the menu's caption instead.
     expect(screen.getByTestId("session-last-active").textContent).not.toBe("");
@@ -696,9 +696,9 @@ describe("sidebar chat row actions", () => {
     const onDelete = vi.fn();
     render(<Navigation initialSessions={[session("Oi")]} onDelete={onDelete} />);
     fireEvent.click(screen.getByRole("button", { name: "Chat actions" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete chat" }));
     expect(onDelete).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Confirm delete" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Confirm delete chat" }));
     expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: "Oi" }));
   });
 

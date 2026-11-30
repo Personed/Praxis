@@ -376,6 +376,45 @@
         }
       },
       "expected": "Asked 7 questions"
+    },
+    {
+      "name": "shell delete chat pt-BR",
+      "operation": "shell",
+      "input": {
+        "key": "shell.chat.delete",
+        "locale": "pt-BR"
+      },
+      "expected": "Excluir conversa"
+    },
+    {
+      "name": "shell confirm delete chat pt-BR",
+      "operation": "shell",
+      "input": {
+        "key": "shell.chat.confirmDelete",
+        "locale": "pt-BR"
+      },
+      "expected": "Confirmar exclusão da conversa"
+    },
+    {
+      "name": "shell model search placeholder pt-BR",
+      "operation": "shell",
+      "input": {
+        "key": "shell.modelPicker.searchPlaceholder",
+        "locale": "pt-BR"
+      },
+      "expected": "Buscar modelos…"
+    },
+    {
+      "name": "shell move to zh-CN vars",
+      "operation": "shell",
+      "input": {
+        "key": "shell.chat.moveTo",
+        "locale": "zh-CN",
+        "vars": {
+          "name": "Dayz"
+        }
+      },
+      "expected": "移动到 Dayz"
     }
   ]
 }
