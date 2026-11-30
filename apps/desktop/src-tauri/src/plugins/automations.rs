@@ -402,45 +402,61 @@ fn now_timestamp(connection: &rusqlite::Connection) -> PluginResult<String> {
     .map_err(|error| PluginError::execution(format!("could not timestamp automation: {error}")))
 }
 
-/// Mirrors `AutomationStore.setEnabled`, which is not transactional: the next occurrence is
-/// computed between the read and the write. No write lock is held while `next_occurrence`
-/// calls back into the sidecar, whose own SQLite access would otherwise stall on it.
+const SET_ENABLED_ATTEMPTS: usize = 8;
+
+/// Mirrors `AutomationStore.setEnabled` while keeping it atomic against sidecar writers
+/// (`claimOccurrence`, missed-interval reconciliation), which Node's event loop used to serialize.
+/// The bridged schedule math runs outside the lock because the sidecar's SQLite writes do not
+/// wait on a held lock; the write then happens in an IMMEDIATE transaction only if the row is
+/// unchanged since the snapshot the math used, otherwise the attempt is recomputed.
 fn set_enabled_in(
-  connection: &rusqlite::Connection,
+  connection: &mut rusqlite::Connection,
   id: &str,
   enabled: bool,
-  next_occurrence: impl FnOnce(&Value, &Value, &str) -> PluginResult<Value>,
+  mut next_occurrence: impl FnMut(&Value, &Value, &str) -> PluginResult<Value>,
 ) -> PluginResult<Value> {
-  let current = get_definition_in(connection, id)?;
-  if current.is_null() {
-    return Err(corrupt("Automation not found."));
-  }
-  let timestamp = now_timestamp(connection)?;
-  let next_occurrence_at = if enabled {
-    match next_occurrence(&current["schedule"], &current["timeZone"], &timestamp)? {
-      value @ (Value::Null | Value::String(_)) => value,
-      _ => return Err(PluginError::execution("could not schedule automation: invalid next occurrence")),
+  let write_error = |error: rusqlite::Error| PluginError::execution(format!("could not update automation: {error}"));
+  for _ in 0..SET_ENABLED_ATTEMPTS {
+    let snapshot = get_definition_in(connection, id)?;
+    if snapshot.is_null() {
+      return Err(corrupt("Automation not found."));
     }
-  } else {
-    Value::Null
-  };
-  connection
-    .execute(
-      "update automations set revision = revision + 1, enabled = ?1, next_occurrence_at = ?2, updated_at = ?3
-       where id = ?4 and deleted_at is null",
-      rusqlite::params![enabled, next_occurrence_at.as_str(), timestamp, id],
-    )
-    .map_err(|error| PluginError::execution(format!("could not update automation: {error}")))?;
-  let definition = get_definition_in(connection, id)?;
-  if definition.is_null() {
-    return Err(corrupt("Automation not found."));
+    let timestamp = now_timestamp(connection)?;
+    let next_occurrence_at = if enabled {
+      match next_occurrence(&snapshot["schedule"], &snapshot["timeZone"], &timestamp)? {
+        value @ (Value::Null | Value::String(_)) => value,
+        _ => return Err(PluginError::execution("could not schedule automation: invalid next occurrence")),
+      }
+    } else {
+      Value::Null
+    };
+    let transaction = connection
+      .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+      .map_err(write_error)?;
+    let current = get_definition_in(&transaction, id)?;
+    if current.is_null() {
+      return Err(corrupt("Automation not found."));
+    }
+    if current != snapshot {
+      continue;
+    }
+    transaction
+      .execute(
+        "update automations set revision = revision + 1, enabled = ?1, next_occurrence_at = ?2, updated_at = ?3
+         where id = ?4 and deleted_at is null",
+        rusqlite::params![enabled, next_occurrence_at.as_str(), timestamp, id],
+      )
+      .map_err(write_error)?;
+    let definition = get_definition_in(&transaction, id)?;
+    transaction.commit().map_err(write_error)?;
+    return Ok(definition);
   }
-  Ok(definition)
+  Err(corrupt("This automation changed. Reload it and try again."))
 }
 
 fn set_enabled(input: &Value) -> PluginResult<Value> {
   let (id, enabled) = parse_set_enabled_input(wire_input(input), SET_ENABLED_CHANNEL)?;
-  let definition = set_enabled_in(&connect()?, &id, enabled, |schedule, time_zone, after| {
+  let definition = set_enabled_in(&mut connect()?, &id, enabled, |schedule, time_zone, after| {
     // Schedule math stays in TypeScript so Intl/ICU time-zone semantics cannot diverge.
     crate::plugins::sidecar_rpc::invoke(
       NEXT_OCCURRENCE_CHANNEL,
@@ -776,10 +792,10 @@ mod tests {
 
   #[test]
   fn sets_enabled_with_store_transitions_and_bridged_schedule_math() {
-    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
     insert_definition(&connection);
     let mut seen = None;
-    let enabled = set_enabled_in(&connection, "a", true, |schedule, time_zone, after| {
+    let enabled = set_enabled_in(&mut connection, "a", true, |schedule, time_zone, after| {
       seen = Some((schedule.clone(), time_zone.clone(), after.to_string()));
       Ok(Value::String("2026-02-01T12:00:00.000Z".to_string()))
     })
@@ -792,23 +808,56 @@ mod tests {
     assert_eq!(enabled["nextOccurrenceAt"], "2026-02-01T12:00:00.000Z");
     assert_eq!(enabled["updatedAt"], Value::String(after));
 
-    let disabled = set_enabled_in(&connection, "a", false, |_, _, _| panic!("disabling never schedules")).unwrap();
+    let disabled = set_enabled_in(&mut connection, "a", false, |_, _, _| panic!("disabling never schedules")).unwrap();
     assert_eq!((disabled["revision"].as_i64(), disabled["enabled"].as_bool()), (Some(4), Some(false)));
     assert!(disabled.get("nextOccurrenceAt").is_none_or(Value::is_null));
   }
 
   #[test]
   fn set_enabled_surfaces_errors_without_writing() {
-    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
     insert_definition(&connection);
-    let error = set_enabled_in(&connection, "a", true, |_, _, _| {
+    let error = set_enabled_in(&mut connection, "a", true, |_, _, _| {
       Err(PluginError::execution("Invalid IANA time zone: Bogus/Zone"))
     })
     .unwrap_err();
     assert_eq!(error.to_string(), "Invalid IANA time zone: Bogus/Zone");
     assert_eq!(get_definition_in(&connection, "a").unwrap()["revision"], 2);
-    let missing = set_enabled_in(&connection, "missing", false, |_, _, _| unreachable!()).unwrap_err();
+    let missing = set_enabled_in(&mut connection, "missing", false, |_, _, _| unreachable!()).unwrap_err();
     assert_eq!(missing.to_string(), "Automation not found.");
+  }
+
+  #[test]
+  fn set_enabled_recomputes_when_a_sidecar_writer_interleaves() {
+    let path = std::env::temp_dir().join(format!("modus-set-enabled-{}.db", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let mut connection = rusqlite::Connection::open(&path).unwrap();
+    insert_definition(&connection);
+    let sidecar = rusqlite::Connection::open(&path).unwrap();
+    let mut calls = Vec::new();
+    let enabled = set_enabled_in(&mut connection, "a", true, |_, _, _| {
+      calls.push(());
+      if calls.len() == 1 {
+        // A claim advancing the occurrence between the snapshot and the write.
+        sidecar
+          .execute("update automations set next_occurrence_at = 'claimed' where id = 'a'", [])
+          .unwrap();
+      }
+      Ok(Value::String(format!("next-{}", calls.len())))
+    })
+    .unwrap();
+    assert_eq!(calls.len(), 2);
+    assert_eq!((enabled["revision"].as_i64(), enabled["nextOccurrenceAt"].as_str()), (Some(3), Some("next-2")));
+
+    let error = set_enabled_in(&mut connection, "a", true, |_, _, _| {
+      sidecar.execute("update automations set updated_at = strftime('%f', 'now') || random() where id = 'a'", []).unwrap();
+      Ok(Value::Null)
+    })
+    .unwrap_err();
+    assert_eq!(error.to_string(), "This automation changed. Reload it and try again.");
+    assert_eq!(get_definition_in(&connection, "a").unwrap()["revision"], 3);
+    drop((connection, sidecar));
+    let _ = std::fs::remove_file(&path);
   }
 
   #[test]
