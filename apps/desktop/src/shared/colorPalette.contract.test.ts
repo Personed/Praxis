@@ -16,7 +16,7 @@ const fixture = JSON.parse(
 function token(body: string, name: string): string {
   const value = body.match(new RegExp(`(?:^|[;{\\s])${name}:\\s*([^;]+);`))?.[1]?.trim();
   if (!value) throw new Error(`${name} missing`);
-  return /^#[0-9a-f]{6}$/i.test(value) ? value.toUpperCase() : value;
+  return /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : value;
 }
 
 describe("color palette shared contract", () => {
