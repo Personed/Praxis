@@ -111,9 +111,7 @@ export function useDictation(options: UseDictationOptions): DictationController 
             if (!cancelledRef.current && text) onCommitRef.current(text);
             transcriptRef.current = "";
             setTranscript("");
-            setPhase((current) =>
-              errorRef.current && current !== "finishing" ? "error" : "idle",
-            );
+            setPhase((current) => (errorRef.current && current !== "finishing" ? "error" : "idle"));
           },
         },
         lang ? { lang } : {},
