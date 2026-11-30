@@ -29,7 +29,13 @@
       "name": "provider query matches auth label",
       "operation": "providerQuery",
       "input": {
-        "provider": { "name": "OpenAI", "id": "openai", "modelCount": 4, "enabledModelCount": 1, "authLabel": "API key" },
+        "provider": {
+          "name": "OpenAI",
+          "id": "openai",
+          "modelCount": 4,
+          "enabledModelCount": 1,
+          "authLabel": "API key"
+        },
         "query": "api key"
       },
       "expected": true
@@ -71,7 +77,14 @@
       "name": "model query matches numeric context window",
       "operation": "modelQuery",
       "input": {
-        "model": { "name": "GPT", "id": "gpt", "contextWindow": 128000, "enabled": true, "reasoning": false, "thinkingLevel": "off" },
+        "model": {
+          "name": "GPT",
+          "id": "gpt",
+          "contextWindow": 128000,
+          "enabled": true,
+          "reasoning": false,
+          "thinkingLevel": "off"
+        },
         "query": "128000"
       },
       "expected": true
@@ -80,7 +93,13 @@
       "name": "model query matches reasoning synonym",
       "operation": "modelQuery",
       "input": {
-        "model": { "name": "Claude", "id": "claude", "enabled": true, "reasoning": true, "thinkingLevel": "high" },
+        "model": {
+          "name": "Claude",
+          "id": "claude",
+          "enabled": true,
+          "reasoning": true,
+          "thinkingLevel": "high"
+        },
         "query": "reasoning"
       },
       "expected": true
@@ -89,7 +108,13 @@
       "name": "model query rejects absent text",
       "operation": "modelQuery",
       "input": {
-        "model": { "name": "Claude", "id": "claude", "enabled": true, "reasoning": false, "thinkingLevel": "off" },
+        "model": {
+          "name": "Claude",
+          "id": "claude",
+          "enabled": true,
+          "reasoning": false,
+          "thinkingLevel": "off"
+        },
         "query": "missing"
       },
       "expected": false
