@@ -58,6 +58,26 @@ describe("useDictation", () => {
     expect(onCommit).toHaveBeenCalledExactlyOnceWith("final words");
   });
 
+  it("closes after stop even when recognition reports an error during finish", () => {
+    const onCommit = vi.fn();
+    const { result } = renderHook(() =>
+      useDictation({ onCommit, support: SUPPORTED, startSession }),
+    );
+    act(() => result.current.start());
+    act(() => FakeRecognition.latest().emit([{ transcript: "kept words", isFinal: true }]));
+    FakeRecognition.latest().endOnStop = false;
+    act(() => result.current.stop());
+    expect(result.current.phase).toBe("finishing");
+    act(() => {
+      const recognition = FakeRecognition.latest();
+      recognition.fail("not-allowed");
+      recognition.onend?.();
+    });
+    expect(result.current.phase).toBe("idle");
+    expect(result.current.error).toEqual({ key: "dictation.error.notAllowed" });
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith("kept words");
+  });
+
   it("discards the transcript on cancel", () => {
     const onCommit = vi.fn();
     const { result } = renderHook(() =>
