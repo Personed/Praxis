@@ -287,15 +287,17 @@ export function Composer({
       // A new prompt clears only the exact snapshot accepted by its destination.
       if (!isInlineEdit) {
         const submittedDraftIsCurrent = isDraftSnapshot(activeDraftRef.current, submittedDraft);
-        setDraft((current) =>
-          shouldResetSubmittedDraft({
-            current,
-            submitted: submittedDraft,
-            submittedDraftIsCurrent,
-          })
-            ? createEmptyComposerDraft()
-            : current,
-        );
+        const resetSubmittedDraft = shouldResetSubmittedDraft({
+          current: activeDraftRef.current,
+          submitted: submittedDraft,
+          submittedDraftIsCurrent,
+        });
+        setDraft((current) => (resetSubmittedDraft ? createEmptyComposerDraft() : current));
+        if (resetSubmittedDraft) {
+          // The contenteditable can retain its DOM when the accepted draft returns
+          // to the legacy empty shape (`parts` omitted); clear the live editor too.
+          editorRef.current?.clear();
+        }
         if (
           submittedDraftIsCurrent &&
           isContextSnapshot(contextItemsRef.current, submittedContext)

@@ -171,6 +171,15 @@ describe("Home composer can send a first message with no session model", () => {
     await waitFor(() => expect(onSend).toHaveBeenCalledWith("hello", "anthropic/sonnet"));
   });
 
+  it("clears the accepted draft after a successful send", async () => {
+    const user = userEvent.setup();
+    const onSend = vi.fn();
+    render(<Harness defaultModelId="openai/gpt-5" initialText="ship it" onSend={onSend} />);
+    await user.click(send());
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith("ship it", "openai/gpt-5"));
+    await waitFor(() => expect(screen.getByRole("textbox").textContent).toBe(""));
+  });
+
   it("with an app default: typed text sends with the default model", async () => {
     const user = userEvent.setup();
     const onSend = vi.fn();
