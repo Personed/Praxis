@@ -133,6 +133,7 @@ use plugins::shell_info::{
   CAPABILITY_APP_VERSION, CAPABILITY_SECURITY_STATE, SHELL_INFO_PLUGIN_ID, ShellInfoPlugin,
 };
 use plugins::window_controls::{
+  CAPABILITY_CLOSE as WINDOW_CAPABILITY_CLOSE,
   CAPABILITY_GET_STATE as WINDOW_CAPABILITY_GET_STATE,
   CAPABILITY_MINIMIZE as WINDOW_CAPABILITY_MINIMIZE,
   CAPABILITY_TOGGLE_MAXIMIZE as WINDOW_CAPABILITY_TOGGLE_MAXIMIZE, WINDOW_CONTROLS_PLUGIN_ID,
@@ -733,6 +734,13 @@ async fn modus_window_state(
 }
 
 #[tauri::command]
+async fn modus_window_close(
+  host: tauri::State<'_, PluginHost>,
+) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), WINDOW_CAPABILITY_CLOSE, serde_json::Value::Null).await
+}
+
+#[tauri::command]
 async fn modus_ui_language_get(
   host: tauri::State<'_, PluginHost>,
 ) -> Result<serde_json::Value, String> {
@@ -1197,6 +1205,7 @@ pub fn run() {
       modus_window_minimize,
       modus_window_toggle_maximize,
       modus_window_state,
+      modus_window_close,
       modus_ui_language_get,
       modus_ui_language_set,
       modus_appearance_get,

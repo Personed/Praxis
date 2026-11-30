@@ -98,6 +98,7 @@ const APP_COMMANDS: &[&str] = &[
   "modus_window_minimize",
   "modus_window_toggle_maximize",
   "modus_window_state",
+  "modus_window_close",
   "modus_ui_language_get",
   "modus_ui_language_set",
   "modus_appearance_get",

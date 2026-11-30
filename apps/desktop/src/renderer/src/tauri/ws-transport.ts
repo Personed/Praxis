@@ -152,6 +152,7 @@ export function createWsTransport(): ModusTransport | null {
     "window:minimize": "modus_window_minimize",
     "window:toggle-maximize": "modus_window_toggle_maximize",
     "window:state": "modus_window_state",
+    "window:close": "modus_window_close",
     "app:startup-metric": "modus_app_startup_metric",
     "rules:list": "modus_rules_list",
     "rules:get-agents": "modus_rules_get_agents",

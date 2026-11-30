@@ -92,10 +92,7 @@ import {
   applySubagentWorktree,
   cleanupSubagentWorktree,
 } from "../git/git-service";
-import {
-  denyPendingQuestionRequests,
-  resolveQuestionRequest,
-} from "../interaction/question-broker";
+import { resolveQuestionRequest } from "../interaction/question-broker";
 import {
   approveMcpServer,
   deleteMcpServer,
@@ -111,10 +108,7 @@ import {
   setProjectMemoryEnabled,
   verifyProjectMemory,
 } from "../memory/project-memory-service";
-import {
-  denyPendingPermissionRequests,
-  resolvePermissionRequest,
-} from "../permissions/permission-broker";
+import { resolvePermissionRequest } from "../permissions/permission-broker";
 import { onManagedProcessChange } from "../process/managed-process-bus";
 import { killManagedProcess, listManagedProcesses } from "../process/managed-process-facade";
 import {
@@ -1033,13 +1027,5 @@ export function registerAppIpc({
       IPC_CHANNELS.modelSetProviderModelsEnabled,
     );
     return setProviderModelsEnabled(parsed.provider, parsed.enabled);
-  });
-
-  // 自绘 titlebar 的窗口控制 IPC —— 走 sender-validated 通道，不暴露原始 ipcRenderer
-  ipcMain.handle(IPC_CHANNELS.windowClose, (event) => {
-    assertTrustedSender(event);
-    denyPendingPermissionRequests("Window closed");
-    denyPendingQuestionRequests();
-    getSenderWindow(event).close();
   });
 }

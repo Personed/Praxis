@@ -11,11 +11,13 @@ pub const WINDOW_STATE_EVENT: &str = "window:state-event";
 pub const CAPABILITY_MINIMIZE: &str = "window.minimize";
 pub const CAPABILITY_TOGGLE_MAXIMIZE: &str = "window.toggle-maximize";
 pub const CAPABILITY_GET_STATE: &str = "window.get-state";
+pub const CAPABILITY_CLOSE: &str = "window.close";
 
-const CAPABILITIES: [&str; 3] = [
+const CAPABILITIES: [&str; 4] = [
   CAPABILITY_MINIMIZE,
   CAPABILITY_TOGGLE_MAXIMIZE,
   CAPABILITY_GET_STATE,
+  CAPABILITY_CLOSE,
 ];
 
 fn window_error(error: impl std::fmt::Display) -> PluginError {
@@ -94,6 +96,11 @@ impl WindowControlsRuntime {
     Ok(Value::Null)
   }
 
+  fn close(&self) -> PluginResult<Value> {
+    self.window()?.close().map_err(window_error)?;
+    Ok(Value::Null)
+  }
+
   fn toggle_maximize(&self) -> PluginResult<Value> {
     let window = self.window()?;
     if window.is_maximized().map_err(window_error)? {
@@ -112,6 +119,7 @@ enum WindowControlsCapabilityKind {
   Minimize,
   ToggleMaximize,
   GetState,
+  Close,
 }
 
 struct WindowControlsCapability {
@@ -126,6 +134,7 @@ impl CapabilityImplementation for WindowControlsCapability {
         WindowControlsCapabilityKind::Minimize => self.runtime.minimize(),
         WindowControlsCapabilityKind::ToggleMaximize => self.runtime.toggle_maximize(),
         WindowControlsCapabilityKind::GetState => self.runtime.state_value(),
+        WindowControlsCapabilityKind::Close => self.runtime.close(),
       }
     })
   }
@@ -185,6 +194,7 @@ impl ModusPlugin for WindowControlsPlugin {
           CAPABILITY_MINIMIZE => WindowControlsCapabilityKind::Minimize,
           CAPABILITY_TOGGLE_MAXIMIZE => WindowControlsCapabilityKind::ToggleMaximize,
           CAPABILITY_GET_STATE => WindowControlsCapabilityKind::GetState,
+          CAPABILITY_CLOSE => WindowControlsCapabilityKind::Close,
           _ => unreachable!("unmapped window controls capability"),
         };
         PluginCapabilityProvider {
