@@ -519,7 +519,7 @@ struct McpDeleteCapability;
 
 impl CapabilityImplementation for McpDeleteCapability {
   fn execute<'a>(&'a self, context: Value) -> CapabilityFuture<'a> {
-    Box::pin(async move { run_blocking(move || run_entry_edit(&context, DELETE_CHANNEL, false)).await })
+    Box::pin(async move { super::sidecar_rpc::run_blocking(move || run_entry_edit(&context, DELETE_CHANNEL, false)).await })
   }
 }
 
@@ -527,7 +527,7 @@ struct McpSetEnabledCapability;
 
 impl CapabilityImplementation for McpSetEnabledCapability {
   fn execute<'a>(&'a self, context: Value) -> CapabilityFuture<'a> {
-    Box::pin(async move { run_blocking(move || run_entry_edit(&context, SET_ENABLED_CHANNEL, true)).await })
+    Box::pin(async move { super::sidecar_rpc::run_blocking(move || run_entry_edit(&context, SET_ENABLED_CHANNEL, true)).await })
   }
 }
 
@@ -927,16 +927,10 @@ struct McpUpsertCapability;
 
 impl CapabilityImplementation for McpUpsertCapability {
   fn execute<'a>(&'a self, context: Value) -> CapabilityFuture<'a> {
-    Box::pin(async move { run_blocking(move || run_upsert(&context)).await })
+    Box::pin(async move { super::sidecar_rpc::run_blocking(move || run_upsert(&context)).await })
   }
 }
 
-/// Runs file edits and the blocking sidecar round trip off the async runtime workers.
-async fn run_blocking(task: impl FnOnce() -> PluginResult<Value> + Send + 'static) -> PluginResult<Value> {
-  tauri::async_runtime::spawn_blocking(task)
-    .await
-    .unwrap_or_else(|error| Err(PluginError::execution(error.to_string())))
-}
 
 #[cfg(test)]
 mod tests {
