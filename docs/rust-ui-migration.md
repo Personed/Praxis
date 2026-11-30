@@ -447,6 +447,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `crates/modus-ui-contracts/src/locale_catalog.rs` owns group-room locale resolution plus the main/Modus localized text catalogs as a focused Rust module rather than a large inline `lib.rs` tail. Locale detection inputs, persistence, React rendering, and host integration remain host-bound.
 
+## Composer input interaction slice
+
+`crates/modus-ui-contracts/src/composer_input.rs` owns pure composer keyboard actions, slash command catalog/filtering/menu rows, mention query/menu/indexing, message-part assembly, and submission preparation as a focused Rust module rather than inline `lib.rs` helpers. DOM focus, caret measurement, key event wiring, IPC submission, and React integration remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
