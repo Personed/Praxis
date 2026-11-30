@@ -14,6 +14,7 @@
   "shell.modelRunning": "Não dá para trocar o modelo com uma execução ativa.",
   "shell.newProfile": "Novo agente",
   "shell.newMessage": "Nova mensagem",
+  "shell.composerPlaceholder": "O que você vai construir com o Modus?",
   "shell.settings": "Configurações",
   "shell.automations": "Automações",
   "automation.title": "Automações",

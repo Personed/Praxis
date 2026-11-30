@@ -14,6 +14,7 @@
   "shell.modelRunning": "运行中无法更换模型。",
   "shell.newProfile": "新建智能体",
   "shell.newMessage": "新消息",
+  "shell.composerPlaceholder": "你想用 Modus 构建什么？",
   "shell.settings": "设置",
   "shell.automations": "自动化",
   "automation.title": "自动化",

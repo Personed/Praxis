@@ -36,6 +36,7 @@ import PromptBar from "../../components/ui/react-bits/PromptBar";
 import { cn } from "../../lib/cn";
 import { ContextUsageRing, contextUsagePercent, formatUsagePercent } from "../../lib/contextUsage";
 import { composerImageChipMotion } from "../../lib/motion";
+import { useShellText } from "../../lib/shellText";
 import { ICON, ICON_STROKE } from "../../lib/uiDensity";
 import { formatUiNumber, useUiIntlLocale } from "../../lib/uiIntl";
 import { useWidthTier } from "../../lib/useWidthTier";
@@ -64,8 +65,6 @@ import { type SlashActionItem, type SlashItem, useComposerSlash } from "./useCom
 const ATTACHMENT_SOURCES = [
   { key: "files", name: "Attach files", attach: true, icon: <IconPlus size={16} /> },
 ];
-
-const COMPOSER_PLACEHOLDER = "What will you build with Modus?";
 
 /** Shared with read-only user bubbles — single radius/chrome truth for the prompt shell. */
 export const COMPOSER_RADIUS_CLASS = "rounded-composer";
@@ -152,6 +151,7 @@ export function Composer({
   onDraftChange,
 }: ComposerProps) {
   const isInlineEdit = Boolean(onCancel);
+  const t = useShellText();
   const promptBarModels = usePromptBarModels(models);
   const [uncontrolledDraft, setUncontrolledDraft] =
     useState<ComposerDraft>(createEmptyComposerDraft);
@@ -255,14 +255,18 @@ export function Composer({
 
   // Portalled popup menus no longer live inside the editor's DOM subtree, so a
   // pointer down elsewhere in the app must explicitly dismiss the trigger text.
+  // A click inside an iframe (DOOM home) never reaches this document: dismiss when
+  // the iframe takes focus instead, without pulling focus back out of it.
+  const slashTrigger = slash.isOpen ? `/${slash.query ?? ""}` : undefined;
+  const mentionTrigger = isOpen && mention ? `@${mention.query}` : undefined;
+  const trigger = slashTrigger ?? mentionTrigger;
   useEffect(() => {
-    if (!isOpen && !slash.isOpen) return;
-    const dismissTrigger = () => {
-      if (slash.isOpen) {
-        editorRef.current?.deleteBeforeCaret((slash.query?.length ?? 0) + 1);
-      } else if (mention) {
-        editorRef.current?.deleteBeforeCaret(mention.query.length + 1);
-      }
+    if (!trigger) return;
+    let dismissed = false;
+    let iframeCheck: number | undefined;
+    const dismissTrigger = (focus: boolean) => {
+      if (dismissed) return;
+      dismissed = editorRef.current?.dismissTrigger(trigger, { focus }) ?? false;
     };
     const dismiss = (event: PointerEvent) => {
       const target = event.target;
@@ -270,18 +274,34 @@ export function Composer({
       if (editorWrapRef.current?.contains(target) || target.closest("[data-composer-popup]")) {
         return;
       }
-      dismissTrigger();
+      dismissTrigger(true);
     };
+    const iframeFocused = () => document.activeElement instanceof HTMLIFrameElement;
     const dismissToIframe = () => {
-      if (document.activeElement instanceof HTMLIFrameElement) dismissTrigger();
+      if (iframeFocused()) {
+        dismissTrigger(false);
+        return;
+      }
+      // `activeElement` can still be <body> while the window blur dispatches;
+      // re-check once focus has settled on the frame.
+      window.clearTimeout(iframeCheck);
+      iframeCheck = window.setTimeout(() => {
+        if (iframeFocused()) dismissTrigger(false);
+      }, 0);
+    };
+    const dismissOnIframeFocus = (event: FocusEvent) => {
+      if (event.target instanceof HTMLIFrameElement) dismissTrigger(false);
     };
     document.addEventListener("pointerdown", dismiss, true);
+    document.addEventListener("focusin", dismissOnIframeFocus, true);
     window.addEventListener("blur", dismissToIframe);
     return () => {
+      window.clearTimeout(iframeCheck);
       document.removeEventListener("pointerdown", dismiss, true);
+      document.removeEventListener("focusin", dismissOnIframeFocus, true);
       window.removeEventListener("blur", dismissToIframe);
     };
-  }, [isOpen, mention, slash.isOpen, slash.query?.length]);
+  }, [trigger]);
 
   async function send(
     delivery: PromptDelivery = isRunning ? "follow-up" : "normal",
@@ -586,7 +606,7 @@ export function Composer({
                     aria-hidden
                     className="pointer-events-none absolute inset-x-0 top-0 text-md font-light text-fg-placeholder leading-normal"
                   >
-                    {COMPOSER_PLACEHOLDER}
+                    {t("shell.composerPlaceholder")}
                   </div>
                 ) : null}
                 <MentionEditor
