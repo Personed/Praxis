@@ -23,6 +23,12 @@ export type MentionEditorHandle = {
   setText(text: string): void;
   insertText(text: string, replaceLen?: number): void;
   deleteBeforeCaret(replaceLen: number): void;
+  /**
+   * Remove the open menu's trigger text (e.g. `/query`) ending at the caret last
+   * reported through `onChange`, even when focus/selection already left the editor.
+   * Returns false (and changes nothing) when that text is no longer there.
+   */
+  dismissTrigger(trigger: string, options?: { focus?: boolean }): boolean;
 };
 
 export type MentionEditorPart =
@@ -120,6 +126,8 @@ export const MentionEditor = forwardRef<MentionEditorHandle, MentionEditorProps>
     const composingRef = useRef(false);
     const lastSnapshotRef = useRef("");
     const lastPartsSnapshotRef = useRef("");
+    // Text offset of the caret at the last `onChange`, the caret menus were computed from.
+    const lastCaretOffsetRef = useRef<number | undefined>(undefined);
 
     const textFromNode = useCallback((node: Node): string => {
       let text = "";
@@ -216,6 +224,14 @@ export const MentionEditor = forwardRef<MentionEditorHandle, MentionEditorProps>
       return textFromNode(before.cloneContents());
     }, [read, textFromNode]);
 
+    const selectionInRoot = useCallback((): boolean => {
+      const root = elementRef.current;
+      const sel = window.getSelection();
+      return Boolean(
+        root && sel && sel.rangeCount > 0 && root.contains(sel.getRangeAt(0).startContainer),
+      );
+    }, []);
+
     const emit = useCallback((): void => {
       const { text, items, skills, parts } = read();
       // Drop map entries whose tokens were deleted from the DOM.
@@ -231,8 +247,10 @@ export const MentionEditor = forwardRef<MentionEditorHandle, MentionEditorProps>
       }
       lastSnapshotRef.current = snapshot(text, items, skills);
       lastPartsSnapshotRef.current = snapshotParts(parts);
-      onChange(text, items, skills, textBeforeCaret(), parts);
-    }, [read, onChange, textBeforeCaret]);
+      const beforeCaret = textBeforeCaret();
+      lastCaretOffsetRef.current = selectionInRoot() ? beforeCaret.length : undefined;
+      onChange(text, items, skills, beforeCaret, parts);
+    }, [read, onChange, selectionInRoot, textBeforeCaret]);
 
     const buildToken = useCallback((token: InlineToken): HTMLElement => {
       const id =
@@ -406,12 +424,39 @@ export const MentionEditor = forwardRef<MentionEditorHandle, MentionEditorProps>
           replaceBeforeCaret(replaceLen, [document.createTextNode(text)]);
         },
         deleteBeforeCaret: (replaceLen: number) => replaceBeforeCaret(replaceLen, []),
+        dismissTrigger: (trigger: string, options?: { focus?: boolean }) => {
+          const root = elementRef.current;
+          if (!root || trigger.length === 0) return false;
+          const caret = selectionInRoot() ? textBeforeCaret().length : lastCaretOffsetRef.current;
+          if (caret === undefined || caret < trigger.length) return false;
+          const start = textPositionAt(root, caret - trigger.length);
+          const end = textPositionAt(root, caret);
+          if (!start || !end) return false;
+          const range = document.createRange();
+          range.setStart(start.node, start.offset);
+          range.setEnd(end.node, end.offset);
+          if (textFromNode(range.cloneContents()) !== trigger) return false;
+          range.deleteContents();
+          if (options?.focus !== false) root.focus();
+          emit();
+          // Without focus the selection stays outside the editor; keep the caret where the trigger was.
+          lastCaretOffsetRef.current ??= caret - trigger.length;
+          return true;
+        },
         insertContextToken: (item: ContextItem, replaceLen: number) =>
           insertInlineToken({ kind: "context", item }, replaceLen),
         insertSkillToken: (skill: SkillSelection, replaceLen: number) =>
           insertInlineToken({ kind: "skill", skill }, replaceLen),
       }),
-      [emit, insertInlineToken, onChange, replaceBeforeCaret],
+      [
+        emit,
+        insertInlineToken,
+        onChange,
+        replaceBeforeCaret,
+        selectionInRoot,
+        textBeforeCaret,
+        textFromNode,
+      ],
     );
 
     return (

@@ -14,6 +14,7 @@
   "shell.modelRunning": "Can't change the model while a run is active.",
   "shell.newProfile": "New Agent",
   "shell.newMessage": "New message",
+  "shell.composerPlaceholder": "What will you build with Modus?",
   "shell.settings": "Settings",
   "shell.automations": "Automations",
   "automation.title": "Automations",
