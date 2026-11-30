@@ -21,6 +21,7 @@ mod group_integration;
 mod group_room_texts;
 mod select_control;
 mod shell_state;
+mod subagent_prompt;
 mod text_catalogs;
 mod tool_catalog;
 mod ui_intl;
@@ -62,6 +63,7 @@ pub use shell_state::{
     normalize_primary_destination, order_sessions, question_prompt_display,
     question_prompt_option_label, restore_primary_navigation,
 };
+pub use subagent_prompt::visible_subagent_prompt;
 pub use text_catalogs::{settings_plural_text, settings_text, shell_text};
 pub use tool_catalog::{
     builtin_tool_catalog, builtin_tool_names, builtin_tool_ui_meta, group_member_tool_names,

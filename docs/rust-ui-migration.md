@@ -214,6 +214,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `renderer/features/agents/AvatarOptionGroup.tsx`: avatar-picker radio keyboard movement, including cyclic disabled-option skipping and Home/End selection, plus option-label humanization. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/avatar-options.cases.json` alongside the TypeScript component model; focus movement, sliding selection-ring animation, and option rendering remain host interaction concerns.
 
+- `renderer/lib/subagentPrompt.ts`: internal `<subagent_definition>` stripping, `<task>` extraction, unclosed streaming task fallback, and ordinary-message passthrough. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/subagent-prompt.cases.json` alongside the TypeScript renderer; subagent IPC and timeline rendering remain host-bound.
+
 - `renderer/lib/uiIntl.ts`: narrow relative timestamps and compact ages across regional locales, including zero/negative clamping, minute/hour/day/week thresholds, day-capped relative output, grouping, and traditional versus simplified Chinese week presentation. `modus-ui-contracts` validates this behavior with ICU4X against `apps/desktop/ui-contracts/agent/ui-intl.cases.json` alongside the TypeScript renderer; locale discovery and React subscriptions remain host-bound.
 
 ## Acceptance checks for each migrated UI plugin

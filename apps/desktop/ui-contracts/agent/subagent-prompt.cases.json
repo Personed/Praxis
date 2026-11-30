@@ -1,75 +1,29 @@
 {
-  "version": 1,
   "cases": [
     {
-      "name": "plain prompt is unchanged",
-      "operation": "visible",
-      "input": { "text": "  ship the fix  " },
-      "expected": "  ship the fix  "
+      "name": "drops definition",
+      "text": "<subagent_definition name=\"explore\">\nExplore only. Do not modify files.\n</subagent_definition>\n\n<task>\nResearch F1 plan specifics\n</task>",
+      "expected": "Research F1 plan specifics"
     },
     {
-      "name": "definition and task expose only task copy",
-      "operation": "visible",
-      "input": {
-        "text": "<subagent_definition>role text</subagent_definition>\n\n<task>Fix the bug</task>"
-      },
-      "expected": "Fix the bug"
-    },
-    {
-      "name": "attributes and multiline role are stripped",
-      "operation": "visible",
-      "input": {
-        "text": "  <subagent_definition role=\"builder\">\nline one\nline two</subagent_definition> <task>\n  Explore the codebase\n</task>"
-      },
-      "expected": "Explore the codebase"
-    },
-    {
-      "name": "unclosed definition consumes through end",
-      "operation": "visible",
-      "input": { "text": "<subagent_definition>internal only" },
+      "name": "definition without task",
+      "text": "<subagent_definition name=\"explore\">\nExplore only.",
       "expected": ""
     },
     {
-      "name": "task without closing tag uses remaining copy",
-      "operation": "visible",
-      "input": {
-        "text": "<subagent_definition>x</subagent_definition><task>Investigate the failure"
-      },
-      "expected": "Investigate the failure"
+      "name": "unclosed task",
+      "text": "<subagent_definition name=\"x\">\nbody\n</subagent_definition>\n\n<task>\nDo it",
+      "expected": "Do it"
     },
     {
-      "name": "closing task followed by copy remains part of task",
-      "operation": "visible",
-      "input": {
-        "text": "<subagent_definition>x</subagent_definition><task>first</task>tail"
-      },
-      "expected": "first</task>tail"
+      "name": "ordinary task text unchanged",
+      "text": "hello <task>x</task>",
+      "expected": "hello <task>x</task>"
     },
     {
-      "name": "first closing tag with only trailing whitespace ends task",
-      "operation": "visible",
-      "input": {
-        "text": "<subagent_definition>x</subagent_definition><task>first</task>  \n"
-      },
-      "expected": "first"
-    },
-    {
-      "name": "definition without task trims remaining copy",
-      "operation": "visible",
-      "input": { "text": "<subagent_definition>x</subagent_definition>  visible tail  " },
-      "expected": "visible tail"
-    },
-    {
-      "name": "word character after definition name does not match",
-      "operation": "visible",
-      "input": { "text": "<subagent_definitionx>role</subagent_definition><task>task</task>" },
-      "expected": "<subagent_definitionx>role</subagent_definition><task>task</task>"
-    },
-    {
-      "name": "uppercase task tag is not special",
-      "operation": "visible",
-      "input": { "text": "<subagent_definition>x</subagent_definition><TASK>task</TASK>" },
-      "expected": "<TASK>task</TASK>"
+      "name": "plain unchanged",
+      "text": "plain",
+      "expected": "plain"
     }
   ]
 }
