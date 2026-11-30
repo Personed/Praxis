@@ -79,7 +79,7 @@ export function DoomHome({
           sendLocale();
         }}
       />
-      <div className="doom-home-drag app-drag" aria-hidden="true" />
+      <div className="doom-home-drag app-drag" aria-hidden="true" data-tauri-drag-region />
       <button
         type="button"
         className="doom-home-sidebar app-no-drag"
