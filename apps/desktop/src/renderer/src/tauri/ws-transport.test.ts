@@ -307,6 +307,14 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_agent_sessions_list", {
       input: { includeSessionId: "session" },
     });
+    for (const [channel, command] of [
+      ["agent:apply-subagent-worktree", "modus_subagent_worktrees_apply"],
+      ["agent:abort-subagent-worktree-apply", "modus_subagent_worktrees_abort_apply"],
+      ["agent:cleanup-subagent-worktree", "modus_subagent_worktrees_cleanup"],
+    ] as const) {
+      await createWsTransport()?.invoke(channel, "child");
+      expect(invoke).toHaveBeenCalledWith(command, { input: "child" });
+    }
     await createWsTransport()?.invoke("agent:list-archived", "workspace");
     expect(invoke).toHaveBeenCalledWith("modus_agent_sessions_list_archived", {
       input: "workspace",

@@ -27,6 +27,7 @@ pub mod markdown_config;
 pub mod mcp_config;
 pub mod skills;
 pub mod git;
+pub mod subagent_worktrees;
 pub mod subagents;
 pub mod permissions;
 pub mod sqlite;

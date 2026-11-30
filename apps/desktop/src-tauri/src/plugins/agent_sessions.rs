@@ -42,7 +42,7 @@ fn column_exists(connection: &rusqlite::Connection, table: &str, column: &str) -
 }
 
 
-fn add_column_if_missing(
+pub(crate) fn add_column_if_missing(
   connection: &rusqlite::Connection,
   table: &str,
   column: &str,
