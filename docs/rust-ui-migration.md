@@ -427,6 +427,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `crates/modus-ui-contracts/src/settings_nav.rs` owns diacritic-insensitive settings search filtering and section grouping as a focused Rust module rather than inline `lib.rs` helpers. Existing shared fixture tests continue to pin TypeScript/Rust behavior while settings persistence, navigation routing, and React integration remain host-bound.
 
+## Files, provider grouping, and queued restore slice
+
+`crates/modus-ui-contracts/src/files_provider.rs` owns files-watch capability detection, PDF refit epsilon decisions, provider model grouping, and queued-prompt draft restoration as a focused Rust module rather than inline `lib.rs` helpers. Existing shared fixture tests continue to pin TypeScript/Rust behavior while file watching, PDF rendering, provider IPC, composer state, and React integration remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
