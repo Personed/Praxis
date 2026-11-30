@@ -10,6 +10,7 @@ pub mod command_policy;
 pub mod contracts;
 pub mod host_protocol;
 pub mod ipc;
+pub mod managed_process;
 pub mod output;
 pub mod registry;
 pub mod text;
