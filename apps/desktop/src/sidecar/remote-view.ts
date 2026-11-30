@@ -214,6 +214,15 @@ export class RemoteWebContents extends EventEmitter {
     if (title) this.emit("page-title-updated", { title });
   }
 
+  reconcileNavigated(url: string): void {
+    if (this.currentUrl !== url) {
+      this.markNavigated(url, "", false);
+    }
+    if (this.loading) {
+      this.markLoading(false);
+    }
+  }
+
   markTitle(title: string): void {
     if (title && title !== this.currentTitle) {
       this.currentTitle = title;
@@ -699,6 +708,11 @@ export class RemoteWebContentsView extends EventEmitter {
       throw error;
     }
     await done;
+    const finalUrl = await this.webContents
+      .evaluate("location.href")
+      .then((value) => (typeof value === "string" && value ? value : url))
+      .catch(() => url);
+    this.webContents.reconcileNavigated(finalUrl);
   }
 
   setBounds(bounds: { x: number; y: number; width: number; height: number }): void {
