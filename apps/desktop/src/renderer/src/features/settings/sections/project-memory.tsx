@@ -103,10 +103,10 @@ export async function setProjectMemoryScopeEnabled({
 export async function confirmProjectMemoryRemoval(
   memoryId: string,
   action: "obsolete" | "delete",
-  confirm: (action: "obsolete" | "delete") => boolean,
+  isConfirmed: (action: "obsolete" | "delete") => boolean,
   remove: (memoryId: string, action: "obsolete" | "delete") => Promise<void>,
 ): Promise<boolean> {
-  if (!confirm(action)) return false;
+  if (!isConfirmed(action)) return false;
   await remove(memoryId, action);
   return true;
 }
@@ -187,6 +187,10 @@ export function ProjectMemorySettingsPanel({ workspaceId }: { workspaceId?: stri
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | undefined>();
+  const [pendingRemoval, setPendingRemoval] = useState<{
+    memoryId: string;
+    action: "obsolete" | "delete";
+  } | null>(null);
 
   const loadSnapshot = async (): Promise<void> => {
     setLoading(true);
@@ -205,6 +209,7 @@ export function ProjectMemorySettingsPanel({ workspaceId }: { workspaceId?: stri
     setLoading(true);
     setSnapshot(null);
     setError(undefined);
+    setPendingRemoval(null);
     void window.modus.projectMemory
       .snapshot(workspaceId ? { workspaceId } : {})
       .then((next: ProjectMemorySnapshot) => {
@@ -253,18 +258,21 @@ export function ProjectMemorySettingsPanel({ workspaceId }: { workspaceId?: stri
   }
 
   async function removeMemory(memoryId: string, action: "obsolete" | "delete"): Promise<void> {
+    const isAlreadyConfirming =
+      pendingRemoval?.memoryId === memoryId && pendingRemoval.action === action;
+    if (!isAlreadyConfirming) {
+      setError(undefined);
+      setPendingRemoval({ memoryId, action });
+      return;
+    }
+    setPendingRemoval(null);
     setBusy(memoryId);
     setError(undefined);
     try {
       await confirmProjectMemoryRemoval(
         memoryId,
         action,
-        (kind) =>
-          window.confirm(
-            kind === "obsolete"
-              ? "Mark this memory obsolete? It will no longer be used as current project knowledge."
-              : "Delete this memory and its metadata? This cannot be undone.",
-          ),
+        () => true,
         async (id, kind) => {
           const next =
             kind === "obsolete"
@@ -314,6 +322,8 @@ export function ProjectMemorySettingsPanel({ workspaceId }: { workspaceId?: stri
             onToggle={(enabled) => void toggleScope({ kind: "global" }, enabled)}
             onVerify={(id) => void verifyMemory(id)}
             onRemove={(id, action) => void removeMemory(id, action)}
+            onCancelRemove={() => setPendingRemoval(null)}
+            pendingRemoval={pendingRemoval}
             busyMemoryId={busy}
           />
           {hasProjectScope ? (
@@ -328,6 +338,8 @@ export function ProjectMemorySettingsPanel({ workspaceId }: { workspaceId?: stri
               }
               onVerify={(id) => void verifyMemory(id)}
               onRemove={(id, action) => void removeMemory(id, action)}
+              onCancelRemove={() => setPendingRemoval(null)}
+              pendingRemoval={pendingRemoval}
               busyMemoryId={busy}
             />
           ) : null}
@@ -357,9 +369,11 @@ function ProjectMemoryScopeSection({
   busy,
   records,
   busyMemoryId,
+  pendingRemoval,
   onToggle,
   onVerify,
   onRemove,
+  onCancelRemove,
 }: {
   title: string;
   description: string;
@@ -367,9 +381,11 @@ function ProjectMemoryScopeSection({
   busy: boolean;
   records: ProjectMemoryRecord[];
   busyMemoryId: string | null;
+  pendingRemoval: { memoryId: string; action: "obsolete" | "delete" } | null;
   onToggle(enabled: boolean): void;
   onVerify(memoryId: string): void;
   onRemove(memoryId: string, action: "obsolete" | "delete"): void;
+  onCancelRemove(): void;
 }) {
   return (
     <section className="overflow-hidden settings-group">
@@ -394,8 +410,12 @@ function ProjectMemoryScopeSection({
               key={memory.id}
               memory={memory}
               busy={busyMemoryId === memory.id}
+              pendingRemovalAction={
+                pendingRemoval?.memoryId === memory.id ? pendingRemoval.action : null
+              }
               onVerify={() => onVerify(memory.id)}
               onRemove={(action) => onRemove(memory.id, action)}
+              onCancelRemove={onCancelRemove}
             />
           ))}
         </div>
@@ -407,13 +427,17 @@ function ProjectMemoryScopeSection({
 export function ProjectMemoryRow({
   memory,
   busy,
+  pendingRemovalAction = null,
   onVerify,
   onRemove,
+  onCancelRemove,
 }: {
   memory: ProjectMemoryRecord;
   busy: boolean;
+  pendingRemovalAction?: "obsolete" | "delete" | null;
   onVerify(): void;
   onRemove(action: "obsolete" | "delete"): void;
+  onCancelRemove?(): void;
 }) {
   const status = projectMemoryStatusLabel(memory.status);
   const statusStyle =
@@ -468,41 +492,78 @@ export function ProjectMemoryRow({
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          {projectMemoryVerifyVisible(memory.status) ? (
-            <button
-              className="flex h-7 items-center gap-1.5 rounded-md bg-chip px-2 text-xs text-fg-muted transition-colors hover:bg-chip-strong hover:text-fg disabled:opacity-50"
-              disabled={busy}
-              onClick={onVerify}
-              type="button"
-            >
-              <IconCheck size={13} stroke={1.8} />
-              Verify
-            </button>
-          ) : null}
-          {memory.status !== "obsolete" ? (
-            <button
-              aria-label={`Mark ${memory.title} obsolete`}
-              className="flex size-7 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-hover hover:text-fg disabled:opacity-50"
-              disabled={busy}
-              onClick={() => onRemove("obsolete")}
-              title="Mark obsolete"
-              type="button"
-            >
-              <IconArchiveOff size={14} stroke={1.7} />
-            </button>
-          ) : null}
-          <button
-            aria-label={`Delete ${memory.title}`}
-            className="flex size-7 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-danger/10 hover:text-danger disabled:opacity-50"
-            disabled={busy}
-            onClick={() => onRemove("delete")}
-            title="Delete memory"
-            type="button"
-          >
-            <IconTrash size={14} stroke={1.7} />
-          </button>
+          {pendingRemovalAction ? (
+            <>
+              <button
+                className={cn(
+                  "flex h-7 items-center gap-1 rounded-md px-2 text-xs transition-colors disabled:opacity-50",
+                  pendingRemovalAction === "delete"
+                    ? "bg-danger/10 text-danger hover:bg-danger/20"
+                    : "bg-chip text-fg hover:bg-chip-strong",
+                )}
+                disabled={busy}
+                onClick={() => onRemove(pendingRemovalAction)}
+                type="button"
+              >
+                {pendingRemovalAction === "delete" ? "Confirm delete" : "Confirm obsolete"}
+              </button>
+              {onCancelRemove ? (
+                <button
+                  className="flex h-7 items-center rounded-md px-2 text-xs text-fg-muted transition-colors hover:bg-hover hover:text-fg disabled:opacity-50"
+                  disabled={busy}
+                  onClick={onCancelRemove}
+                  type="button"
+                >
+                  Cancel
+                </button>
+              ) : null}
+            </>
+          ) : (
+            <>
+              {projectMemoryVerifyVisible(memory.status) ? (
+                <button
+                  className="flex h-7 items-center gap-1.5 rounded-md bg-chip px-2 text-xs text-fg-muted transition-colors hover:bg-chip-strong hover:text-fg disabled:opacity-50"
+                  disabled={busy}
+                  onClick={onVerify}
+                  type="button"
+                >
+                  <IconCheck size={13} stroke={1.8} />
+                  Verify
+                </button>
+              ) : null}
+              {memory.status !== "obsolete" ? (
+                <button
+                  aria-label={`Mark ${memory.title} obsolete`}
+                  className="flex size-7 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-hover hover:text-fg disabled:opacity-50"
+                  disabled={busy}
+                  onClick={() => onRemove("obsolete")}
+                  title="Mark obsolete"
+                  type="button"
+                >
+                  <IconArchiveOff size={14} stroke={1.7} />
+                </button>
+              ) : null}
+              <button
+                aria-label={`Delete ${memory.title}`}
+                className="flex size-7 items-center justify-center rounded-md text-fg-faint transition-colors hover:bg-danger/10 hover:text-danger disabled:opacity-50"
+                disabled={busy}
+                onClick={() => onRemove("delete")}
+                title="Delete memory"
+                type="button"
+              >
+                <IconTrash size={14} stroke={1.7} />
+              </button>
+            </>
+          )}
         </div>
       </div>
+      {pendingRemovalAction ? (
+        <p className="mt-2 text-xs text-danger" role="status">
+          {pendingRemovalAction === "obsolete"
+            ? "Mark this memory obsolete? It will no longer be used as current project knowledge."
+            : "Delete this memory and its metadata? This cannot be undone."}
+        </p>
+      ) : null}
     </article>
   );
 }

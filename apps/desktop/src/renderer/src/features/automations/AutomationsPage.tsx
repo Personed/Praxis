@@ -70,6 +70,8 @@ export function AutomationsPage({
   selectedAutomationIdRef.current = selectedAutomationId;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const selected =
     screen.kind === "detail" || screen.kind === "editor"
       ? definitions.find((definition) => definition.id === screen.id)
@@ -123,6 +125,7 @@ export function AutomationsPage({
   }, [api, refreshDefinitions, refreshHistory]);
 
   useEffect(() => {
+    setConfirmingDeleteId(null);
     if (screen.kind === "detail") void refreshHistory(screen.id);
     else setHistory(null);
     return () => {
@@ -190,6 +193,8 @@ export function AutomationsPage({
   if (screen.kind === "detail" && selected) {
     const selectedHistory = history?.automationId === selected.id ? history : undefined;
     const activeExecution = selectedHistory?.entries.find((entry) => isActive(entry.status));
+    const isConfirmingDelete = confirmingDeleteId === selected.id;
+    const isDeleting = deletingId === selected.id;
     return (
       <PageFrame
         back={() => setScreen({ kind: "list" })}
@@ -239,28 +244,65 @@ export function AutomationsPage({
           <button className={BUTTON_CLASS} onClick={() => openEditor(selected.id)} type="button">
             {t("automation.edit")}
           </button>
-          <button
-            aria-label={t("automation.delete")}
-            className={cn(BUTTON_CLASS, "text-danger hover:text-danger")}
-            onClick={() => {
-              if (window.confirm(t("automation.deleteConfirm"))) {
-                const deletingId = selected.id;
-                void api
-                  .delete(deletingId)
-                  .then(() => {
-                    if (selectedAutomationIdRef.current === deletingId) {
-                      setScreen({ kind: "list" });
-                    }
-                    return refreshDefinitions();
-                  })
-                  .catch((cause) => setError(errorMessage(cause)));
-              }
-            }}
-            type="button"
-          >
-            <IconTrash size={15} />
-          </button>
+          {isConfirmingDelete ? (
+            <>
+              <button
+                className={cn(
+                  BUTTON_CLASS,
+                  "bg-danger/10 text-danger hover:bg-danger/20 hover:text-danger",
+                )}
+                disabled={isDeleting}
+                onClick={() => {
+                  const targetId = selected.id;
+                  setDeletingId(targetId);
+                  setError(null);
+                  void api
+                    .delete(targetId)
+                    .then(() => {
+                      setConfirmingDeleteId((current) => (current === targetId ? null : current));
+                      if (selectedAutomationIdRef.current === targetId) {
+                        setScreen({ kind: "list" });
+                      }
+                      return refreshDefinitions();
+                    })
+                    .catch((cause) => {
+                      setConfirmingDeleteId((current) => (current === targetId ? null : current));
+                      setError(errorMessage(cause));
+                    })
+                    .finally(() => {
+                      setDeletingId((current) => (current === targetId ? null : current));
+                    });
+                }}
+                type="button"
+              >
+                <IconTrash size={15} /> {t("automation.delete")}
+              </button>
+              <button
+                className={BUTTON_CLASS}
+                disabled={isDeleting}
+                onClick={() => setConfirmingDeleteId(null)}
+                type="button"
+              >
+                {t("automation.cancel")}
+              </button>
+            </>
+          ) : (
+            <button
+              aria-label={t("automation.delete")}
+              className={cn(BUTTON_CLASS, "text-danger hover:text-danger")}
+              disabled={isDeleting}
+              onClick={() => setConfirmingDeleteId(selected.id)}
+              type="button"
+            >
+              <IconTrash size={15} />
+            </button>
+          )}
         </div>
+        {isConfirmingDelete ? (
+          <p className="mt-2 text-xs text-danger" role="status">
+            {t("automation.deleteConfirm")}
+          </p>
+        ) : null}
         <section className="mt-5 flex flex-col gap-4">
           <p className="whitespace-pre-wrap text-sm leading-6 text-fg">{selected.instruction}</p>
           <dl className="grid gap-x-8 gap-y-3 rounded-lg bg-hover/40 px-4 py-4 text-sm sm:grid-cols-2">

@@ -74,10 +74,20 @@ export type FailureBlacklistViewState =
   | { status: "error" }
   | { status: "loaded"; entries: FailureBlacklistEntry[] };
 
+type PendingClear =
+  | { kind: "all" }
+  | { kind: "strategy"; strategyCode: string; count: number }
+  | null;
+
+const CLEAR_ALL_CONFIRM_MESSAGE =
+  "Clear all soft-blacklist entries for this workspace? Strategies will no longer be discouraged until new failures are recorded.";
+
 export function FailureBlacklistView({
   onRefresh,
   onClearAll,
   onClearStrategy,
+  onCancelClear,
+  pendingClear = null,
   state,
   clearing = false,
   clearError = null,
@@ -85,11 +95,14 @@ export function FailureBlacklistView({
   onRefresh(): void;
   onClearAll?(): void;
   onClearStrategy?(strategyCode: string): void;
+  onCancelClear?(): void;
+  pendingClear?: PendingClear;
   state: FailureBlacklistViewState;
   clearing?: boolean;
   clearError?: string | null;
 }) {
   const actionsDisabled = clearing || state.status === "loading";
+  const confirmingClearAll = pendingClear?.kind === "all";
 
   return (
     <>
@@ -98,14 +111,37 @@ export function FailureBlacklistView({
           state.status !== "unavailable" ? (
             <>
               {state.status === "loaded" && state.entries.length > 0 && onClearAll ? (
-                <button
-                  className="flex h-8 items-center gap-1.5 rounded-md bg-chip px-2.5 text-xs text-fg-muted transition-colors hover:bg-chip-strong hover:text-fg disabled:cursor-wait disabled:opacity-50"
-                  disabled={actionsDisabled}
-                  onClick={onClearAll}
-                  type="button"
-                >
-                  Clear all
-                </button>
+                confirmingClearAll ? (
+                  <>
+                    <button
+                      className="flex h-8 items-center gap-1.5 rounded-md bg-danger/10 px-2.5 text-xs text-danger transition-colors hover:bg-danger/20 disabled:cursor-wait disabled:opacity-50"
+                      disabled={actionsDisabled}
+                      onClick={onClearAll}
+                      type="button"
+                    >
+                      Confirm clear all
+                    </button>
+                    {onCancelClear ? (
+                      <button
+                        className="flex h-8 items-center gap-1.5 rounded-md bg-chip px-2.5 text-xs text-fg-muted transition-colors hover:bg-chip-strong hover:text-fg disabled:cursor-wait disabled:opacity-50"
+                        disabled={actionsDisabled}
+                        onClick={onCancelClear}
+                        type="button"
+                      >
+                        Cancel
+                      </button>
+                    ) : null}
+                  </>
+                ) : (
+                  <button
+                    className="flex h-8 items-center gap-1.5 rounded-md bg-chip px-2.5 text-xs text-fg-muted transition-colors hover:bg-chip-strong hover:text-fg disabled:cursor-wait disabled:opacity-50"
+                    disabled={actionsDisabled}
+                    onClick={onClearAll}
+                    type="button"
+                  >
+                    Clear all
+                  </button>
+                )
               ) : null}
               <button
                 aria-label="Refresh failure blacklist"
@@ -130,6 +166,14 @@ export function FailureBlacklistView({
         }
         title="Failure blacklist"
       />
+      {confirmingClearAll ? (
+        <div
+          className="mb-4 rounded-xl border border-danger/20 bg-danger/5 px-4 py-3 text-xs text-fg"
+          role="status"
+        >
+          {CLEAR_ALL_CONFIRM_MESSAGE}
+        </div>
+      ) : null}
       {clearError ? (
         <div
           className="mb-4 flex flex-col items-start gap-2 rounded-xl border border-danger/20 bg-danger/5 p-4"
@@ -171,6 +215,8 @@ export function FailureBlacklistView({
           clearing={clearing}
           entries={state.entries}
           onClearStrategy={(strategyCode) => void onClearStrategy?.(strategyCode)}
+          pendingClear={pendingClear}
+          {...(onCancelClear ? { onCancelClear } : {})}
         />
       )}
     </>
@@ -180,10 +226,14 @@ export function FailureBlacklistView({
 function FailureBlacklistResults({
   entries,
   onClearStrategy,
+  onCancelClear,
+  pendingClear,
   clearing,
 }: {
   entries: FailureBlacklistEntry[];
   onClearStrategy?(strategyCode: string): void;
+  onCancelClear?(): void;
+  pendingClear?: PendingClear;
   clearing: boolean;
 }) {
   return (
@@ -213,10 +263,15 @@ function FailureBlacklistResults({
           {entries.map((entry) => (
             <FailureBlacklistRow
               clearing={clearing}
+              confirming={
+                pendingClear?.kind === "strategy" &&
+                pendingClear.strategyCode === entry.strategyCode
+              }
               entry={entry}
               key={entry.id}
               strategyEntryCount={countEntriesForStrategy(entries, entry.strategyCode)}
               {...(onClearStrategy ? { onClearStrategy } : {})}
+              {...(onCancelClear ? { onCancelClear } : {})}
             />
           ))}
         </div>
@@ -228,11 +283,15 @@ function FailureBlacklistResults({
 function FailureBlacklistRow({
   entry,
   onClearStrategy,
+  onCancelClear,
+  confirming = false,
   strategyEntryCount,
   clearing,
 }: {
   entry: FailureBlacklistEntry;
   onClearStrategy?(strategyCode: string): void;
+  onCancelClear?(): void;
+  confirming?: boolean;
   strategyEntryCount: number;
   clearing: boolean;
 }) {
@@ -254,17 +313,46 @@ function FailureBlacklistRow({
           ) : null}
         </div>
         {onClearStrategy ? (
-          <button
-            aria-label={`${clearLabel} ${entry.strategyCode}`}
-            className="h-7 shrink-0 rounded-md bg-chip px-2.5 text-2xs text-fg-muted transition-colors hover:bg-chip-strong hover:text-fg disabled:cursor-wait disabled:opacity-50"
-            disabled={clearing}
-            onClick={() => onClearStrategy(entry.strategyCode)}
-            type="button"
-          >
-            {clearLabel}
-          </button>
+          confirming ? (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                aria-label={`Confirm ${clearLabel} ${entry.strategyCode}`}
+                className="h-7 shrink-0 rounded-md bg-danger/10 px-2.5 text-2xs text-danger transition-colors hover:bg-danger/20 disabled:cursor-wait disabled:opacity-50"
+                disabled={clearing}
+                onClick={() => onClearStrategy(entry.strategyCode)}
+                type="button"
+              >
+                Confirm clear
+              </button>
+              {onCancelClear ? (
+                <button
+                  className="h-7 shrink-0 rounded-md bg-chip px-2.5 text-2xs text-fg-muted transition-colors hover:bg-chip-strong hover:text-fg disabled:cursor-wait disabled:opacity-50"
+                  disabled={clearing}
+                  onClick={onCancelClear}
+                  type="button"
+                >
+                  Cancel
+                </button>
+              ) : null}
+            </div>
+          ) : (
+            <button
+              aria-label={`${clearLabel} ${entry.strategyCode}`}
+              className="h-7 shrink-0 rounded-md bg-chip px-2.5 text-2xs text-fg-muted transition-colors hover:bg-chip-strong hover:text-fg disabled:cursor-wait disabled:opacity-50"
+              disabled={clearing}
+              onClick={() => onClearStrategy(entry.strategyCode)}
+              type="button"
+            >
+              {clearLabel}
+            </button>
+          )
         ) : null}
       </div>
+      {confirming ? (
+        <p className="mt-2 text-xs text-danger" role="status">
+          {buildClearStrategyConfirmMessage(entry.strategyCode, strategyEntryCount)}
+        </p>
+      ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-2xs text-fg-muted">
         <span>
           {entry.hitCount} {entry.hitCount === 1 ? "hit" : "hits"}
@@ -290,6 +378,7 @@ export function FailureBlacklistSettingsPanel({
   );
   const [clearing, setClearing] = useState(false);
   const [clearError, setClearError] = useState<string | null>(null);
+  const [pendingClear, setPendingClear] = useState<PendingClear>(null);
   const requestId = useRef(0);
   const entriesRef = useRef<FailureBlacklistEntry[]>([]);
 
@@ -316,6 +405,7 @@ export function FailureBlacklistSettingsPanel({
   }, [workspaceId]);
 
   useEffect(() => {
+    setPendingClear(null);
     void load();
     return () => {
       requestId.current += 1;
@@ -342,12 +432,15 @@ export function FailureBlacklistSettingsPanel({
     <FailureBlacklistView
       clearError={clearError}
       clearing={clearing}
+      onCancelClear={() => setPendingClear(null)}
       onClearAll={async () => {
         if (!workspaceId || clearing) return;
-        const confirmed = window.confirm(
-          "Clear all soft-blacklist entries for this workspace? Strategies will no longer be discouraged until new failures are recorded.",
-        );
-        if (!confirmed) return;
+        if (pendingClear?.kind !== "all") {
+          setClearError(null);
+          setPendingClear({ kind: "all" });
+          return;
+        }
+        setPendingClear(null);
         await runClear(
           () =>
             window.modus.harnessInsights.clearFailureBlacklist({
@@ -361,8 +454,12 @@ export function FailureBlacklistSettingsPanel({
         if (!workspaceId || clearing) return;
         const count = countEntriesForStrategy(entriesRef.current, strategyCode);
         if (count < 1) return;
-        const confirmed = window.confirm(buildClearStrategyConfirmMessage(strategyCode, count));
-        if (!confirmed) return;
+        if (pendingClear?.kind !== "strategy" || pendingClear.strategyCode !== strategyCode) {
+          setClearError(null);
+          setPendingClear({ kind: "strategy", strategyCode, count });
+          return;
+        }
+        setPendingClear(null);
         await runClear(
           () =>
             window.modus.harnessInsights.clearFailureBlacklist({
@@ -374,9 +471,11 @@ export function FailureBlacklistSettingsPanel({
       }}
       onRefresh={() => {
         if (clearing) return;
+        setPendingClear(null);
         setClearError(null);
         void load();
       }}
+      pendingClear={pendingClear}
       state={state}
     />
   );

@@ -65,18 +65,29 @@ export type HarnessInsightsViewState =
   | { status: "error" }
   | { status: "loaded"; result: HarnessInsightsResult };
 
+const PROMOTE_CONFIRM_MESSAGE =
+  "Promote this harness suggestion? This stores a versioned preference only — it does not rewrite skills or prompts.";
+
 export function HarnessInsightsView({
   onPeriodChange,
   onRefresh,
   onPromote,
+  onCancelPromote,
   onClearBlacklist,
+  confirmingPromoteId = null,
+  promotingId = null,
+  promoteError = null,
   periodDays,
   state,
 }: {
   onPeriodChange(days: HarnessInsightsWindowDays): void;
   onRefresh(): void;
   onPromote?(insight: HarnessInsight): void;
+  onCancelPromote?(): void;
   onClearBlacklist?(): void;
+  confirmingPromoteId?: string | null;
+  promotingId?: string | null;
+  promoteError?: string | null;
   periodDays: HarnessInsightsWindowDays;
   state: HarnessInsightsViewState;
 }) {
@@ -127,6 +138,14 @@ export function HarnessInsightsView({
         }
         title="Harness Insights"
       />
+      {promoteError ? (
+        <div
+          className="mb-4 flex flex-col items-start gap-2 rounded-xl border border-danger/20 bg-danger/5 p-4"
+          role="alert"
+        >
+          <p className="text-sm text-fg">{promoteError}</p>
+        </div>
+      ) : null}
       {state.status === "unavailable" ? (
         <div className="settings-group p-5 text-sm text-fg-muted">
           Choose a workspace to view local insights.
@@ -156,9 +175,12 @@ export function HarnessInsightsView({
         </div>
       ) : (
         <HarnessInsightsResults
+          confirmingPromoteId={confirmingPromoteId}
           onClearBlacklist={() => void onClearBlacklist?.()}
           onPromote={(insight) => void onPromote?.(insight)}
+          promotingId={promotingId}
           result={state.result}
+          {...(onCancelPromote ? { onCancelPromote } : {})}
         />
       )}
     </>
@@ -168,11 +190,17 @@ export function HarnessInsightsView({
 function HarnessInsightsResults({
   result,
   onPromote,
+  onCancelPromote,
   onClearBlacklist,
+  confirmingPromoteId = null,
+  promotingId = null,
 }: {
   result: HarnessInsightsResult;
   onPromote?(insight: HarnessInsight): void;
+  onCancelPromote?(): void;
   onClearBlacklist?(): void;
+  confirmingPromoteId?: string | null;
+  promotingId?: string | null;
 }) {
   const insufficient =
     result.evidenceState === "unknown" || result.sampleCount < MIN_COMPARABLE_INSIGHT_EPISODES;
@@ -254,15 +282,44 @@ function HarnessInsightsResults({
                   <span>{harnessInsightConfidenceLabel(insight.confidence)}</span>
                   <span>Period · {harnessInsightPeriod(insight.period)}</span>
                   {onPromote ? (
-                    <button
-                      className="ml-auto h-7 rounded-md bg-chip px-2.5 text-2xs text-fg-muted transition-colors hover:bg-chip-strong hover:text-fg"
-                      onClick={() => onPromote(insight)}
-                      type="button"
-                    >
-                      Promote with confirmation
-                    </button>
+                    confirmingPromoteId === insight.id ? (
+                      <div className="ml-auto flex items-center gap-1.5">
+                        <button
+                          className="h-7 rounded-md bg-accent/15 px-2.5 text-2xs text-fg transition-colors hover:bg-accent/25 disabled:cursor-wait disabled:opacity-50"
+                          disabled={promotingId !== null}
+                          onClick={() => onPromote(insight)}
+                          type="button"
+                        >
+                          Confirm promote
+                        </button>
+                        {onCancelPromote ? (
+                          <button
+                            className="h-7 rounded-md bg-chip px-2.5 text-2xs text-fg-muted transition-colors hover:bg-chip-strong hover:text-fg disabled:cursor-wait disabled:opacity-50"
+                            disabled={promotingId !== null}
+                            onClick={onCancelPromote}
+                            type="button"
+                          >
+                            Cancel
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <button
+                        className="ml-auto h-7 rounded-md bg-chip px-2.5 text-2xs text-fg-muted transition-colors hover:bg-chip-strong hover:text-fg disabled:cursor-wait disabled:opacity-50"
+                        disabled={promotingId !== null}
+                        onClick={() => onPromote(insight)}
+                        type="button"
+                      >
+                        Promote with confirmation
+                      </button>
+                    )
                   ) : null}
                 </div>
+                {confirmingPromoteId === insight.id ? (
+                  <p className="mt-2 text-xs text-fg-muted" role="status">
+                    {PROMOTE_CONFIRM_MESSAGE}
+                  </p>
+                ) : null}
                 <HarnessInsightLimitations limitations={insight.limitations} />
                 {insight.sourceRefs.length ? (
                   <div className="mt-3 pt-2.5">
@@ -307,6 +364,9 @@ export function HarnessInsightsSettingsPanel({
   workspaceId?: string | undefined;
 }) {
   const [periodDays, setPeriodDays] = useState<HarnessInsightsWindowDays>(30);
+  const [confirmingPromoteId, setConfirmingPromoteId] = useState<string | null>(null);
+  const [promotingId, setPromotingId] = useState<string | null>(null);
+  const [promoteError, setPromoteError] = useState<string | null>(null);
   const [state, setState] = useState<HarnessInsightsViewState>(() =>
     harnessInsightsQueryForWorkspace(workspaceId, new Date(), 30)
       ? { status: "loading" }
@@ -337,6 +397,8 @@ export function HarnessInsightsSettingsPanel({
   }, [workspaceId, periodDays]);
 
   useEffect(() => {
+    setConfirmingPromoteId(null);
+    setPromoteError(null);
     void load();
     return () => {
       requestId.current += 1;
@@ -345,6 +407,8 @@ export function HarnessInsightsSettingsPanel({
 
   return (
     <HarnessInsightsView
+      confirmingPromoteId={confirmingPromoteId}
+      onCancelPromote={() => setConfirmingPromoteId(null)}
       onClearBlacklist={async () => {
         if (!workspaceId) return;
         await window.modus.harnessInsights.clearFailureBlacklist({
@@ -354,19 +418,35 @@ export function HarnessInsightsSettingsPanel({
       }}
       onPeriodChange={setPeriodDays}
       onPromote={async (insight) => {
-        if (!workspaceId) return;
-        const confirmed = window.confirm(
-          "Promote this harness suggestion? This stores a versioned preference only — it does not rewrite skills or prompts.",
-        );
-        if (!confirmed) return;
-        await window.modus.harnessInsights.promote({
-          workspaceId,
-          insight,
-          confirmedByUser: true,
-        });
+        if (!workspaceId || promotingId) return;
+        if (confirmingPromoteId !== insight.id) {
+          setPromoteError(null);
+          setConfirmingPromoteId(insight.id);
+          return;
+        }
+        setPromotingId(insight.id);
+        setPromoteError(null);
+        try {
+          await window.modus.harnessInsights.promote({
+            workspaceId,
+            insight,
+            confirmedByUser: true,
+          });
+          setConfirmingPromoteId(null);
+        } catch (cause) {
+          setPromoteError(cause instanceof Error ? cause.message : String(cause));
+        } finally {
+          setPromotingId(null);
+        }
       }}
-      onRefresh={() => void load()}
+      onRefresh={() => {
+        setConfirmingPromoteId(null);
+        setPromoteError(null);
+        void load();
+      }}
       periodDays={periodDays}
+      promoteError={promoteError}
+      promotingId={promotingId}
       state={state}
     />
   );
