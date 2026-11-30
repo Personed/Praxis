@@ -1,0 +1,43 @@
+{
+  "cases": [
+    {
+      "name": "no options means free text",
+      "question": { "options": [], "multiSelect": false },
+      "kind": "text",
+      "draft": { "selected": [], "custom": "" }
+    },
+    {
+      "name": "single choice starts on recommended option",
+      "question": {
+        "options": [
+          { "label": "first", "recommended": false },
+          { "label": "recommended", "recommended": true }
+        ],
+        "multiSelect": false
+      },
+      "kind": "single",
+      "draft": { "selected": ["recommended"], "custom": "" }
+    },
+    {
+      "name": "single choice falls back to first option",
+      "question": {
+        "options": [
+          { "label": "first", "recommended": false },
+          { "label": "second", "recommended": false }
+        ],
+        "multiSelect": false
+      },
+      "kind": "single",
+      "draft": { "selected": ["first"], "custom": "" }
+    },
+    {
+      "name": "multi choice starts empty even with recommendation",
+      "question": {
+        "options": [{ "label": "recommended", "recommended": true }],
+        "multiSelect": true
+      },
+      "kind": "multi",
+      "draft": { "selected": [], "custom": "" }
+    }
+  ]
+}

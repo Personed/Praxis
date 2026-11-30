@@ -229,6 +229,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `features/inspector/SubagentsPanel.tsx` conflict-resolution prompt construction: subagent title fallback, parent/worktree path fallback, branch/base SHA fallback, changed/conflict file list fallback, and the exact multiline instruction body. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/conflict-resolution-prompt.cases.json` alongside the TypeScript panel; git mutation, prompt submission, and panel rendering remain host/backend concerns.
 
+- `components/question/QuestionCard.tsx` question-card draft selection: text/multi/single kind selection, recommended-option preference, first-option fallback, and empty multi/free-text drafts. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/question-card-draft.cases.json` alongside the TypeScript card; keyboard interaction, pagination, submission, and rendering remain host integration concerns.
+
 - `renderer/lib/uiIntl.ts`: narrow relative timestamps and compact ages across regional locales, including zero/negative clamping, minute/hour/day/week thresholds, day-capped relative output, grouping, and traditional versus simplified Chinese week presentation. `modus-ui-contracts` validates this behavior with ICU4X against `apps/desktop/ui-contracts/agent/ui-intl.cases.json` alongside the TypeScript renderer; locale discovery and React subscriptions remain host-bound.
 
 ## Acceptance checks for each migrated UI plugin

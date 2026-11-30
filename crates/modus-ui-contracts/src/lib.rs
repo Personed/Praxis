@@ -25,6 +25,7 @@ mod group_error_messages;
 mod group_integration;
 mod group_room_texts;
 mod managed_process;
+mod question_draft;
 mod search_normalize;
 mod select_control;
 mod shell_state;
@@ -58,6 +59,7 @@ pub use doom_protocol::{
 pub use doom_text::doom_text;
 pub use format_clock::format_clock_core;
 pub use managed_process::managed_process_elapsed;
+pub use question_draft::{initial_question_draft, question_kind};
 pub use search_normalize::normalize_search_text;
 pub use ui_intl::{format_ui_compact_age, format_ui_relative_time};
 

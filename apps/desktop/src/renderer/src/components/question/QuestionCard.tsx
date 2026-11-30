@@ -55,7 +55,7 @@ type Draft = { selected: string[]; custom: string };
 
 const EMPTY_DRAFT: Draft = { selected: [], custom: "" };
 
-function initialDraft(question: QuestionPrompt): Draft {
+export function initialDraft(question: QuestionPrompt): Draft {
   // Single-choice prompts start on the recommended option (else the first);
   // multi-select and free text start empty.
   if (questionKind(question) === "single") {
