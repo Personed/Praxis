@@ -16,7 +16,7 @@ pub fn DiffTreeDirRowFrame(
     collapsed: bool,
     on_toggle: Option<EventHandler<MouseEvent>>,
 ) -> Element {
-    let padding_left = format!("padding-left: {}px", 12 + depth * 16);
+    let padding_left = format!("padding-left: {}px;", 12 + depth * 16);
     rsx! {
         button {
             class: "group flex h-10 w-full items-center gap-2 pr-3 text-left text-fg-muted text-sm transition-colors hover:bg-hover hover:text-fg",
@@ -121,7 +121,7 @@ pub fn DiffFileRowHeaderFrame(
             "text-fg-muted hover:bg-hover hover:text-fg"
         },
     ]);
-    let padding_left = format!("padding-left: {}px", 12 + depth * 16);
+    let padding_left = format!("padding-left: {}px;", 12 + depth * 16);
     let dir = dir.filter(|dir| display_full && !dir.is_empty());
     rsx! {
         div {

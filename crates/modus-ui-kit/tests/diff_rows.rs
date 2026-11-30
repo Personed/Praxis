@@ -11,7 +11,7 @@ fn diff_tree_dir_row_matches_react_row() {
         }
     });
     assert!(html.contains("group flex h-10 w-full items-center gap-2 pr-3"));
-    assert!(html.contains("padding-left: 44px"));
+    assert!(html.contains("padding-left: 44px;"));
     assert!(html.contains("tabler-icon-chevron-down"));
     assert!(html.contains("tabler-icon-folder-open toolbar-icon shrink-0"));
     assert!(html.contains(">src</span>"));
@@ -23,7 +23,7 @@ fn diff_tree_dir_row_matches_react_row() {
             collapsed: true,
         }
     });
-    assert!(collapsed.contains("padding-left: 12px"));
+    assert!(collapsed.contains("padding-left: 12px;"));
     assert!(collapsed.contains("tabler-icon-chevron-right"));
 }
 
@@ -81,7 +81,7 @@ fn diff_file_row_header_matches_settled_states() {
     });
     assert!(html.contains("group/row flex h-10 w-full items-center gap-2 pr-3"));
     assert!(html.contains("bg-active text-fg"));
-    assert!(html.contains("padding-left: 28px"));
+    assert!(html.contains("padding-left: 28px;"));
     assert!(html.contains("tabler-icon-chevron-down"));
     assert!(html.contains("tabler-icon-file-diff toolbar-icon shrink-0"));
     assert!(html.contains(">src/features/</span>"));

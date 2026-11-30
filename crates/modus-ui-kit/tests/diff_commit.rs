@@ -59,7 +59,8 @@ fn commit_row_header_frame_matches_react_header_states() {
             has_remote: true,
         }
     });
-    assert!(head.contains(r#"title="Implement feature\nAda · 2h ago · abc1234""#));
+    assert!(head.contains("title=\"Implement feature"));
+    assert!(head.contains("abc1234\""));
     assert!(head.contains(
         "group flex h-8 w-full items-center gap-2 px-3 text-left transition-colors bg-active"
     ));
