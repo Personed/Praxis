@@ -1,20 +1,19 @@
 import { useCallback, useState } from "react";
 import type { PromptImageAttachment } from "../../../../shared/contracts";
+import {
+  appendComposerImages,
+  type ComposerImage,
+  composerImageFileName,
+  composerImagesToAttachments,
+  isAcceptedComposerImageFile,
+  removeComposerImage,
+  updateComposerImage,
+} from "./composerImagesModel";
 
-export type ComposerImage = {
-  id: string;
-  name: string;
-  mimeType: string;
-  /** Full data: URL — drives <img> previews directly. */
-  dataUrl: string;
-};
+export type { ComposerImage } from "./composerImagesModel";
+export { MAX_COMPOSER_IMAGES } from "./composerImagesModel";
 
 export type ComposerImageUpdate = ComposerImage[] | ((current: ComposerImage[]) => ComposerImage[]);
-
-/** Mirrors what vision models accept; anything else is silently ignored. */
-const ACCEPTED_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
-export const MAX_COMPOSER_IMAGES = 6;
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -23,11 +22,6 @@ function readAsDataUrl(file: File): Promise<string> {
     reader.onerror = () => reject(reader.error ?? new Error("Failed to read image."));
     reader.readAsDataURL(file);
   });
-}
-
-/** data:image/png;base64,XXXX → XXXX */
-function dataUrlPayload(dataUrl: string): string {
-  return dataUrl.slice(dataUrl.indexOf(",") + 1);
 }
 
 /**
@@ -46,18 +40,18 @@ export function useComposerImages(options?: {
     async (files: Iterable<File>) => {
       const accepted: ComposerImage[] = [];
       for (const file of files) {
-        if (!ACCEPTED_MIME_TYPES.has(file.type) || file.size > MAX_IMAGE_BYTES) {
+        if (!isAcceptedComposerImageFile(file)) {
           continue;
         }
         accepted.push({
           id: crypto.randomUUID(),
-          name: file.name || "image",
+          name: composerImageFileName(file.name),
           mimeType: file.type,
           dataUrl: await readAsDataUrl(file),
         });
       }
       if (accepted.length > 0) {
-        setImages((current) => [...current, ...accepted].slice(0, MAX_COMPOSER_IMAGES));
+        setImages((current) => appendComposerImages(current, accepted));
       }
       return accepted.length;
     },
@@ -66,27 +60,14 @@ export function useComposerImages(options?: {
 
   const removeImage = useCallback(
     (id: string) => {
-      setImages((current) => current.filter((image) => image.id !== id));
+      setImages((current) => removeComposerImage(current, id));
     },
     [setImages],
   );
 
   const updateImage = useCallback(
     (id: string, dataUrl: string, mimeType = "image/png") => {
-      setImages((current) =>
-        current.map((image) =>
-          image.id === id
-            ? {
-                ...image,
-                dataUrl,
-                mimeType,
-                name: /\.[a-z0-9]+$/i.test(image.name)
-                  ? image.name.replace(/\.[a-z0-9]+$/i, ".png")
-                  : `${image.name}.png`,
-              }
-            : image,
-        ),
-      );
+      setImages((current) => updateComposerImage(current, id, dataUrl, mimeType));
     },
     [setImages],
   );
@@ -94,13 +75,7 @@ export function useComposerImages(options?: {
   const clearImages = useCallback(() => setImages([]), [setImages]);
 
   const toAttachments = useCallback(
-    (): PromptImageAttachment[] =>
-      images.map((image) => ({
-        type: "image",
-        data: dataUrlPayload(image.dataUrl),
-        mimeType: image.mimeType,
-        name: image.name,
-      })),
+    (): PromptImageAttachment[] => composerImagesToAttachments(images),
     [images],
   );
 

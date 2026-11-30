@@ -16,6 +16,7 @@ mod centre_out_order;
 mod color_format;
 mod composer_chrome;
 mod composer_misc;
+mod composer_models;
 mod composer_tokens;
 mod conflict_prompt;
 mod design_tokens;
@@ -60,6 +61,18 @@ pub use composer_chrome::{
     context_token_view, queued_attachments_label, queued_prompt_rows,
 };
 pub use composer_misc::{cycle_composer_mode, is_pickable_model, queued_prompt_preview};
+pub use composer_models::{
+    COMPOSER_IMAGE_MIME_TYPES, MAX_COMPOSER_IMAGE_BYTES, MAX_COMPOSER_IMAGES, MENTION_TOKEN_SPACER,
+    MODEL_RUN_ACTIVE_ERROR, append_composer_images, clamp_slash_active_index,
+    composer_image_data_url_payload, composer_image_file_name, composer_images_to_attachments,
+    edited_composer_image_name, is_accepted_composer_image_file, is_mention_category_root,
+    is_model_run_active_error, mention_editor_parts_snapshot, mention_editor_seed_nodes,
+    mention_editor_seed_snapshot, mention_editor_snapshot, mention_replace_start,
+    mention_search_request, mention_text_position, normalize_mention_editor_text,
+    prompt_bar_models, read_mention_editor_nodes, remove_composer_image, saved_session_effort,
+    session_model_save_request, session_model_selectors_state, should_reseed_mention_editor,
+    update_composer_image,
+};
 pub use composer_tokens::{composer_token_content, composer_token_meta, skill_token_content};
 pub use conflict_prompt::conflict_resolution_prompt;
 pub use group_error_messages::{describe_group_error, group_error_message};

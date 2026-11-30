@@ -154,3 +154,27 @@ export function moveMentionActiveIndex(
   }
   return index;
 }
+
+/**
+ * Context search for the open menu: root asks for file matches without a kind,
+ * a drill-in asks for its category. `undefined` while the menu cannot search.
+ */
+export function mentionSearchRequest(input: {
+  ready: boolean;
+  workspaceId: string | undefined;
+  cwd: string | undefined;
+  query: string;
+  view: MentionMenuView;
+}): { workspaceId: string; cwd: string; query: string; kind?: ContextKind } | undefined {
+  const { ready, workspaceId, cwd, query, view } = input;
+  if (!ready || !workspaceId || !cwd) {
+    return undefined;
+  }
+  const kind: ContextKind = view === "past-chat" ? "past-chat" : "file";
+  return { workspaceId, cwd, query, ...(view !== "root" ? { kind } : {}) };
+}
+
+/** True when Backspace on an empty query should pop back to root. */
+export function isMentionCategoryRoot(view: MentionMenuView, query: string): boolean {
+  return view !== "root" && query.length === 0;
+}

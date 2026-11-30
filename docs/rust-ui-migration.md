@@ -311,6 +311,19 @@ Pure logic from the last unported `components/ui` primitives is exported from th
 
 `TablerIcon`/`TablerGlyph` in `crates/modus-ui-kit/src/icons.rs` render the static Tabler outline glyphs these frames need (chevron, pencil, copy, download, rotate, x). Inline pixel styles are rounded to 4 decimals to match browser style serialization.
 
+## Composer remaining pure models
+
+`crates/modus-ui-contracts/src/composer_models.rs` ports the last pure composer logic that still lived inside hooks and the mention editor. It reuses the existing `context_item_key`, `is_pickable_model`, `selectable_models`, `model_thinking_options`, and `selected_thinking_option` ports instead of duplicating keyboard, submission, mention/slash menu, token, misc, restore, chrome, or dictation contracts. Both languages are validated against `apps/desktop/ui-contracts/composer/composer-models.cases.json` (`composerModels.contract.test.ts` and `crates/modus-ui-contracts/tests/composer_models.rs`).
+
+| TypeScript source | Rust contract | Host-bound |
+| --- | --- | --- |
+| `composerImagesModel.ts` (from `useComposerImages.ts`) | accepted MIME/size gate, `image` file-name fallback, six-image cap on append, remove/update by id, `.png` rename after edit, data-URL payload, prompt attachment projection | `FileReader`, `crypto.randomUUID`, paste/drag handling, React state |
+| `sessionModelSelectorsModel.ts` (from `SessionModelPicker.tsx`) | prompt-bar rows (`providerName ?? provider` tag), effective model, blocked/pick/model/default label kind, effort options and saved-effort scoping per session/model, disabled/running flags, `agent.setModel` payload, remembered effort, run-active error detection | `agent.setModel` IPC, save-in-flight ref, localized labels, `onChanged`/`onError` |
+| `mentionEditorModel.ts` (from `MentionEditor.tsx`) | non-breaking-space normalization, text/break/token flattening with merged text parts, flat and ordered-part snapshots (byte-equal `JSON.stringify` strings), re-seed decision, seed node order with token spacers, replace-start clamp, UTF-16 text-node offset lookup | contenteditable DOM walking, `Range`/`Selection`/caret, token element rendering, input/paste/key events, focus |
+| `mentionMenuModel.ts` / `slashMenuModel.ts` additions (from `useComposerMentions.ts` / `useComposerSlash.ts`) | `context.search` request shape (`kind` only for drill-ins), category-root Backspace check, slash highlight clamp | `context.search`/`skills.list` IPC, async cancellation, React state |
+
+No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu`, and the model picker render inside host-positioned popovers with hover-driven highlight, host-resolved icon assets/`ReactNode` action icons, and Base UI picker coordination, so they are not yet clearly controlled SSR frames. `Composer.tsx` integration is unchanged.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

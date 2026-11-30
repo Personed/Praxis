@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { SkillInfo } from "../../../../shared/contracts";
 import {
   buildSlashMenuItems,
+  clampSlashActiveIndex,
   getSlashQuery as parseSlashQuery,
   type SlashCommand,
   type SlashMenuItem,
@@ -85,7 +86,7 @@ export function useComposerSlash({ value, cwd, actions }: UseComposerSlashInput)
     isOpen,
     query: slash?.query,
     items,
-    activeIndex: Math.min(activeIndex, Math.max(0, items.length - 1)),
+    activeIndex: clampSlashActiveIndex(activeIndex, items.length),
     setActiveIndex,
   };
 }

@@ -1,0 +1,1886 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "image file accepted png",
+      "operation": "imageAccepted",
+      "input": {
+        "file": {
+          "type": "image/png",
+          "size": 1024
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "image file at size limit accepted",
+      "operation": "imageAccepted",
+      "input": {
+        "file": {
+          "type": "image/webp",
+          "size": 10485760
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "image file over size limit rejected",
+      "operation": "imageAccepted",
+      "input": {
+        "file": {
+          "type": "image/jpeg",
+          "size": 10485761
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "image file svg rejected",
+      "operation": "imageAccepted",
+      "input": {
+        "file": {
+          "type": "image/svg+xml",
+          "size": 10
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "image file name falls back",
+      "operation": "imageFileName",
+      "input": {
+        "name": ""
+      },
+      "expected": "image"
+    },
+    {
+      "name": "image file name kept",
+      "operation": "imageFileName",
+      "input": {
+        "name": "shot.png"
+      },
+      "expected": "shot.png"
+    },
+    {
+      "name": "append images caps at six",
+      "operation": "appendImages",
+      "input": {
+        "current": [
+          {
+            "id": "c1",
+            "name": "c1.png",
+            "mimeType": "image/png",
+            "dataUrl": "data:image/png;base64,AAA"
+          },
+          {
+            "id": "c2",
+            "name": "c2.png",
+            "mimeType": "image/png",
+            "dataUrl": "data:image/png;base64,AAA"
+          },
+          {
+            "id": "c3",
+            "name": "c3.png",
+            "mimeType": "image/png",
+            "dataUrl": "data:image/png;base64,AAA"
+          },
+          {
+            "id": "c4",
+            "name": "c4.png",
+            "mimeType": "image/png",
+            "dataUrl": "data:image/png;base64,AAA"
+          }
+        ],
+        "accepted": [
+          {
+            "id": "a5",
+            "name": "a5.png",
+            "mimeType": "image/png",
+            "dataUrl": "data:image/png;base64,AAA"
+          },
+          {
+            "id": "a6",
+            "name": "a6.png",
+            "mimeType": "image/png",
+            "dataUrl": "data:image/png;base64,AAA"
+          },
+          {
+            "id": "a7",
+            "name": "a7.png",
+            "mimeType": "image/png",
+            "dataUrl": "data:image/png;base64,AAA"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "c1",
+          "name": "c1.png",
+          "mimeType": "image/png",
+          "dataUrl": "data:image/png;base64,AAA"
+        },
+        {
+          "id": "c2",
+          "name": "c2.png",
+          "mimeType": "image/png",
+          "dataUrl": "data:image/png;base64,AAA"
+        },
+        {
+          "id": "c3",
+          "name": "c3.png",
+          "mimeType": "image/png",
+          "dataUrl": "data:image/png;base64,AAA"
+        },
+        {
+          "id": "c4",
+          "name": "c4.png",
+          "mimeType": "image/png",
+          "dataUrl": "data:image/png;base64,AAA"
+        },
+        {
+          "id": "a5",
+          "name": "a5.png",
+          "mimeType": "image/png",
+          "dataUrl": "data:image/png;base64,AAA"
+        },
+        {
+          "id": "a6",
+          "name": "a6.png",
+          "mimeType": "image/png",
+          "dataUrl": "data:image/png;base64,AAA"
+        }
+      ]
+    },
+    {
+      "name": "remove image by id",
+      "operation": "removeImage",
+      "input": {
+        "current": [
+          {
+            "id": "a",
+            "name": "a.png",
+            "mimeType": "image/png",
+            "dataUrl": "data:image/png;base64,AAA"
+          },
+          {
+            "id": "b",
+            "name": "b.png",
+            "mimeType": "image/png",
+            "dataUrl": "data:image/png;base64,AAA"
+          }
+        ],
+        "id": "a"
+      },
+      "expected": [
+        {
+          "id": "b",
+          "name": "b.png",
+          "mimeType": "image/png",
+          "dataUrl": "data:image/png;base64,AAA"
+        }
+      ]
+    },
+    {
+      "name": "edited name swaps extension",
+      "operation": "editedName",
+      "input": {
+        "name": "photo.JPEG"
+      },
+      "expected": "photo.png"
+    },
+    {
+      "name": "edited name appends png without extension",
+      "operation": "editedName",
+      "input": {
+        "name": "clipboard"
+      },
+      "expected": "clipboard.png"
+    },
+    {
+      "name": "edited name ignores non-alnum suffix",
+      "operation": "editedName",
+      "input": {
+        "name": "draft.v1-final"
+      },
+      "expected": "draft.v1-final.png"
+    },
+    {
+      "name": "update image re-encodes as png by default",
+      "operation": "updateImage",
+      "input": {
+        "current": [
+          {
+            "id": "a",
+            "name": "a.jpg",
+            "mimeType": "image/png",
+            "dataUrl": "data:image/jpeg;base64,J"
+          },
+          {
+            "id": "b",
+            "name": "b.gif",
+            "mimeType": "image/png",
+            "dataUrl": "data:image/png;base64,AAA"
+          }
+        ],
+        "id": "a",
+        "dataUrl": "data:image/png;base64,NEW"
+      },
+      "expected": [
+        {
+          "id": "a",
+          "name": "a.png",
+          "mimeType": "image/png",
+          "dataUrl": "data:image/png;base64,NEW"
+        },
+        {
+          "id": "b",
+          "name": "b.gif",
+          "mimeType": "image/png",
+          "dataUrl": "data:image/png;base64,AAA"
+        }
+      ]
+    },
+    {
+      "name": "update image keeps explicit mime type",
+      "operation": "updateImage",
+      "input": {
+        "current": [
+          {
+            "id": "a",
+            "name": "a.jpg",
+            "mimeType": "image/png",
+            "dataUrl": "data:image/png;base64,AAA"
+          }
+        ],
+        "id": "a",
+        "dataUrl": "data:image/webp;base64,W",
+        "mimeType": "image/webp"
+      },
+      "expected": [
+        {
+          "id": "a",
+          "name": "a.png",
+          "mimeType": "image/webp",
+          "dataUrl": "data:image/webp;base64,W"
+        }
+      ]
+    },
+    {
+      "name": "data url payload strips header",
+      "operation": "dataUrlPayload",
+      "input": {
+        "dataUrl": "data:image/png;base64,QUJD"
+      },
+      "expected": "QUJD"
+    },
+    {
+      "name": "data url payload without comma is whole string",
+      "operation": "dataUrlPayload",
+      "input": {
+        "dataUrl": "QUJD"
+      },
+      "expected": "QUJD"
+    },
+    {
+      "name": "images to attachments",
+      "operation": "imagesToAttachments",
+      "input": {
+        "images": [
+          {
+            "id": "a",
+            "name": "a.png",
+            "mimeType": "image/png",
+            "dataUrl": "data:image/png;base64,AAA"
+          },
+          {
+            "id": "b",
+            "name": "b.gif",
+            "mimeType": "image/gif",
+            "dataUrl": "data:image/gif;base64,GGG"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "type": "image",
+          "data": "AAA",
+          "mimeType": "image/png",
+          "name": "a.png"
+        },
+        {
+          "type": "image",
+          "data": "GGG",
+          "mimeType": "image/gif",
+          "name": "b.gif"
+        }
+      ]
+    },
+    {
+      "name": "prompt bar models filter and tag",
+      "operation": "promptBarModels",
+      "input": {
+        "models": [
+          {
+            "id": "gpt",
+            "provider": "openai",
+            "name": "Model gpt",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "solo",
+            "provider": "openai",
+            "name": "Model solo",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "off",
+            "thinkingLevels": ["off"],
+            "providerName": "Solo AI"
+          },
+          {
+            "id": "off",
+            "provider": "openai",
+            "name": "Model off",
+            "available": true,
+            "enabled": false,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "gone",
+            "provider": "openai",
+            "name": "Model gone",
+            "available": false,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "modus/auto",
+            "provider": "modus",
+            "name": "Model modus/auto",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "key": "gpt",
+          "name": "Model gpt",
+          "tag": "openai"
+        },
+        {
+          "key": "solo",
+          "name": "Model solo",
+          "tag": "Solo AI"
+        }
+      ]
+    },
+    {
+      "name": "selectors default model label and efforts",
+      "operation": "selectorsState",
+      "input": {
+        "sessionId": "s1",
+        "defaultModelId": "gpt",
+        "models": [
+          {
+            "id": "gpt",
+            "provider": "openai",
+            "name": "Model gpt",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "solo",
+            "provider": "openai",
+            "name": "Model solo",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "off",
+            "thinkingLevels": ["off"],
+            "providerName": "Solo AI"
+          },
+          {
+            "id": "off",
+            "provider": "openai",
+            "name": "Model off",
+            "available": true,
+            "enabled": false,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "gone",
+            "provider": "openai",
+            "name": "Model gone",
+            "available": false,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "modus/auto",
+            "provider": "modus",
+            "name": "Model modus/auto",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          }
+        ],
+        "modelsReady": true,
+        "isRunning": false,
+        "saving": false
+      },
+      "expected": {
+        "effectiveId": "gpt",
+        "label": {
+          "kind": "default",
+          "name": "Model gpt"
+        },
+        "efforts": [
+          {
+            "value": "low",
+            "label": "low",
+            "level": "low"
+          },
+          {
+            "value": "medium",
+            "label": "medium",
+            "level": "medium"
+          },
+          {
+            "value": "high",
+            "label": "high",
+            "level": "high"
+          }
+        ],
+        "effort": "medium",
+        "disabled": false,
+        "runningReason": false,
+        "blocked": false
+      }
+    },
+    {
+      "name": "selectors stored model label",
+      "operation": "selectorsState",
+      "input": {
+        "sessionId": "s1",
+        "storedModelId": "solo",
+        "defaultModelId": "gpt",
+        "models": [
+          {
+            "id": "gpt",
+            "provider": "openai",
+            "name": "Model gpt",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "solo",
+            "provider": "openai",
+            "name": "Model solo",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "off",
+            "thinkingLevels": ["off"],
+            "providerName": "Solo AI"
+          },
+          {
+            "id": "off",
+            "provider": "openai",
+            "name": "Model off",
+            "available": true,
+            "enabled": false,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "gone",
+            "provider": "openai",
+            "name": "Model gone",
+            "available": false,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "modus/auto",
+            "provider": "modus",
+            "name": "Model modus/auto",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          }
+        ],
+        "modelsReady": true,
+        "isRunning": false,
+        "saving": false
+      },
+      "expected": {
+        "effectiveId": "solo",
+        "label": {
+          "kind": "model",
+          "name": "Model solo"
+        },
+        "efforts": [],
+        "effort": "off",
+        "disabled": false,
+        "runningReason": false,
+        "blocked": false
+      }
+    },
+    {
+      "name": "selectors stored model missing name falls back to id",
+      "operation": "selectorsState",
+      "input": {
+        "sessionId": "s1",
+        "storedModelId": "ghost",
+        "defaultModelId": "gpt",
+        "models": [
+          {
+            "id": "gpt",
+            "provider": "openai",
+            "name": "Model gpt",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "solo",
+            "provider": "openai",
+            "name": "Model solo",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "off",
+            "thinkingLevels": ["off"],
+            "providerName": "Solo AI"
+          },
+          {
+            "id": "off",
+            "provider": "openai",
+            "name": "Model off",
+            "available": true,
+            "enabled": false,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "gone",
+            "provider": "openai",
+            "name": "Model gone",
+            "available": false,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "modus/auto",
+            "provider": "modus",
+            "name": "Model modus/auto",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          }
+        ],
+        "modelsReady": false,
+        "isRunning": false,
+        "saving": false
+      },
+      "expected": {
+        "effectiveId": "ghost",
+        "label": {
+          "kind": "model",
+          "name": "ghost"
+        },
+        "efforts": [],
+        "disabled": false,
+        "runningReason": false,
+        "blocked": false
+      }
+    },
+    {
+      "name": "selectors blocked on disabled model",
+      "operation": "selectorsState",
+      "input": {
+        "sessionId": "s1",
+        "storedModelId": "off",
+        "defaultModelId": "gpt",
+        "models": [
+          {
+            "id": "gpt",
+            "provider": "openai",
+            "name": "Model gpt",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "solo",
+            "provider": "openai",
+            "name": "Model solo",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "off",
+            "thinkingLevels": ["off"],
+            "providerName": "Solo AI"
+          },
+          {
+            "id": "off",
+            "provider": "openai",
+            "name": "Model off",
+            "available": true,
+            "enabled": false,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "gone",
+            "provider": "openai",
+            "name": "Model gone",
+            "available": false,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "modus/auto",
+            "provider": "modus",
+            "name": "Model modus/auto",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          }
+        ],
+        "modelsReady": true,
+        "isRunning": false,
+        "saving": false
+      },
+      "expected": {
+        "effectiveId": "off",
+        "label": {
+          "kind": "pick"
+        },
+        "efforts": [],
+        "effort": "medium",
+        "disabled": false,
+        "runningReason": false,
+        "blocked": true
+      }
+    },
+    {
+      "name": "selectors blocked on hidden modus model",
+      "operation": "selectorsState",
+      "input": {
+        "sessionId": "s1",
+        "storedModelId": "modus/auto",
+        "defaultModelId": "gpt",
+        "models": [
+          {
+            "id": "gpt",
+            "provider": "openai",
+            "name": "Model gpt",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "solo",
+            "provider": "openai",
+            "name": "Model solo",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "off",
+            "thinkingLevels": ["off"],
+            "providerName": "Solo AI"
+          },
+          {
+            "id": "off",
+            "provider": "openai",
+            "name": "Model off",
+            "available": true,
+            "enabled": false,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "gone",
+            "provider": "openai",
+            "name": "Model gone",
+            "available": false,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "modus/auto",
+            "provider": "modus",
+            "name": "Model modus/auto",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          }
+        ],
+        "modelsReady": true,
+        "isRunning": false,
+        "saving": false
+      },
+      "expected": {
+        "effectiveId": "modus/auto",
+        "label": {
+          "kind": "pick"
+        },
+        "efforts": [],
+        "effort": "medium",
+        "disabled": false,
+        "runningReason": false,
+        "blocked": true
+      }
+    },
+    {
+      "name": "selectors no model picks",
+      "operation": "selectorsState",
+      "input": {
+        "sessionId": "s1",
+        "defaultModelId": "",
+        "models": [
+          {
+            "id": "gpt",
+            "provider": "openai",
+            "name": "Model gpt",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "solo",
+            "provider": "openai",
+            "name": "Model solo",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "off",
+            "thinkingLevels": ["off"],
+            "providerName": "Solo AI"
+          },
+          {
+            "id": "off",
+            "provider": "openai",
+            "name": "Model off",
+            "available": true,
+            "enabled": false,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "gone",
+            "provider": "openai",
+            "name": "Model gone",
+            "available": false,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "modus/auto",
+            "provider": "modus",
+            "name": "Model modus/auto",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          }
+        ],
+        "modelsReady": true,
+        "isRunning": false,
+        "saving": false
+      },
+      "expected": {
+        "effectiveId": "",
+        "label": {
+          "kind": "pick"
+        },
+        "efforts": [],
+        "disabled": false,
+        "runningReason": false,
+        "blocked": false
+      }
+    },
+    {
+      "name": "selectors saved effort for this session and model",
+      "operation": "selectorsState",
+      "input": {
+        "sessionId": "s1",
+        "defaultModelId": "gpt",
+        "models": [
+          {
+            "id": "gpt",
+            "provider": "openai",
+            "name": "Model gpt",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "solo",
+            "provider": "openai",
+            "name": "Model solo",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "off",
+            "thinkingLevels": ["off"],
+            "providerName": "Solo AI"
+          },
+          {
+            "id": "off",
+            "provider": "openai",
+            "name": "Model off",
+            "available": true,
+            "enabled": false,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "gone",
+            "provider": "openai",
+            "name": "Model gone",
+            "available": false,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "modus/auto",
+            "provider": "modus",
+            "name": "Model modus/auto",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          }
+        ],
+        "modelsReady": true,
+        "isRunning": false,
+        "saving": false,
+        "savedEffort": {
+          "sessionId": "s1",
+          "modelId": "gpt",
+          "value": "high"
+        }
+      },
+      "expected": {
+        "effectiveId": "gpt",
+        "label": {
+          "kind": "default",
+          "name": "Model gpt"
+        },
+        "efforts": [
+          {
+            "value": "low",
+            "label": "low",
+            "level": "low"
+          },
+          {
+            "value": "medium",
+            "label": "medium",
+            "level": "medium"
+          },
+          {
+            "value": "high",
+            "label": "high",
+            "level": "high"
+          }
+        ],
+        "effort": "high",
+        "disabled": false,
+        "runningReason": false,
+        "blocked": false
+      }
+    },
+    {
+      "name": "selectors saved effort ignored for other session",
+      "operation": "selectorsState",
+      "input": {
+        "sessionId": "s1",
+        "defaultModelId": "gpt",
+        "models": [
+          {
+            "id": "gpt",
+            "provider": "openai",
+            "name": "Model gpt",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "solo",
+            "provider": "openai",
+            "name": "Model solo",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "off",
+            "thinkingLevels": ["off"],
+            "providerName": "Solo AI"
+          },
+          {
+            "id": "off",
+            "provider": "openai",
+            "name": "Model off",
+            "available": true,
+            "enabled": false,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "gone",
+            "provider": "openai",
+            "name": "Model gone",
+            "available": false,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "modus/auto",
+            "provider": "modus",
+            "name": "Model modus/auto",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          }
+        ],
+        "modelsReady": true,
+        "isRunning": false,
+        "saving": false,
+        "savedEffort": {
+          "sessionId": "s2",
+          "modelId": "gpt",
+          "value": "high"
+        }
+      },
+      "expected": {
+        "effectiveId": "gpt",
+        "label": {
+          "kind": "default",
+          "name": "Model gpt"
+        },
+        "efforts": [
+          {
+            "value": "low",
+            "label": "low",
+            "level": "low"
+          },
+          {
+            "value": "medium",
+            "label": "medium",
+            "level": "medium"
+          },
+          {
+            "value": "high",
+            "label": "high",
+            "level": "high"
+          }
+        ],
+        "effort": "medium",
+        "disabled": false,
+        "runningReason": false,
+        "blocked": false
+      }
+    },
+    {
+      "name": "selectors running and saving",
+      "operation": "selectorsState",
+      "input": {
+        "sessionId": "s1",
+        "defaultModelId": "gpt",
+        "models": [
+          {
+            "id": "gpt",
+            "provider": "openai",
+            "name": "Model gpt",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "solo",
+            "provider": "openai",
+            "name": "Model solo",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "off",
+            "thinkingLevels": ["off"],
+            "providerName": "Solo AI"
+          },
+          {
+            "id": "off",
+            "provider": "openai",
+            "name": "Model off",
+            "available": true,
+            "enabled": false,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "gone",
+            "provider": "openai",
+            "name": "Model gone",
+            "available": false,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          },
+          {
+            "id": "modus/auto",
+            "provider": "modus",
+            "name": "Model modus/auto",
+            "available": true,
+            "enabled": true,
+            "configured": true,
+            "source": "builtin",
+            "supportsThinking": true,
+            "thinkingLevel": "medium",
+            "thinkingLevels": ["low", "medium", "high"]
+          }
+        ],
+        "modelsReady": true,
+        "isRunning": true,
+        "saving": true
+      },
+      "expected": {
+        "effectiveId": "gpt",
+        "label": {
+          "kind": "default",
+          "name": "Model gpt"
+        },
+        "efforts": [
+          {
+            "value": "low",
+            "label": "low",
+            "level": "low"
+          },
+          {
+            "value": "medium",
+            "label": "medium",
+            "level": "medium"
+          },
+          {
+            "value": "high",
+            "label": "high",
+            "level": "high"
+          }
+        ],
+        "effort": "medium",
+        "disabled": true,
+        "runningReason": true,
+        "blocked": true
+      }
+    },
+    {
+      "name": "save request with variant",
+      "operation": "saveRequest",
+      "input": {
+        "sessionId": "s1",
+        "model": "gpt",
+        "thinkingVariant": "high"
+      },
+      "expected": {
+        "sessionId": "s1",
+        "model": "gpt",
+        "thinkingVariant": "high"
+      }
+    },
+    {
+      "name": "save request empty variant omitted",
+      "operation": "saveRequest",
+      "input": {
+        "sessionId": "s1",
+        "model": "gpt",
+        "thinkingVariant": ""
+      },
+      "expected": {
+        "sessionId": "s1",
+        "model": "gpt"
+      }
+    },
+    {
+      "name": "saved effort with variant",
+      "operation": "savedEffort",
+      "input": {
+        "sessionId": "s1",
+        "model": "gpt",
+        "thinkingVariant": "low"
+      },
+      "expected": {
+        "sessionId": "s1",
+        "modelId": "gpt",
+        "value": "low"
+      }
+    },
+    {
+      "name": "saved effort without variant",
+      "operation": "savedEffort",
+      "input": {
+        "sessionId": "s1",
+        "model": "gpt"
+      },
+      "expected": null
+    },
+    {
+      "name": "run active error detected",
+      "operation": "runActiveError",
+      "input": {
+        "message": "Error invoking remote method: Can't change the model while a run is active."
+      },
+      "expected": true
+    },
+    {
+      "name": "other error not run active",
+      "operation": "runActiveError",
+      "input": {
+        "message": "Model not found"
+      },
+      "expected": false
+    },
+    {
+      "name": "read nodes merges text and normalizes nbsp",
+      "operation": "readNodes",
+      "input": {
+        "nodes": [
+          {
+            "type": "text",
+            "text": "hi "
+          },
+          {
+            "type": "context",
+            "item": {
+              "type": "file",
+              "path": "src/a.ts",
+              "name": "a.ts"
+            }
+          },
+          {
+            "type": "text",
+            "text": " and"
+          },
+          {
+            "type": "break"
+          },
+          {
+            "type": "text",
+            "text": "more"
+          },
+          {
+            "type": "skill",
+            "skill": {
+              "name": "review",
+              "path": "/skills/review/SKILL.md",
+              "description": "Review"
+            }
+          },
+          {
+            "type": "text",
+            "text": ""
+          }
+        ]
+      },
+      "expected": {
+        "text": "hi  and\nmore",
+        "items": [
+          {
+            "type": "file",
+            "path": "src/a.ts",
+            "name": "a.ts"
+          }
+        ],
+        "skills": [
+          {
+            "name": "review",
+            "path": "/skills/review/SKILL.md",
+            "description": "Review"
+          }
+        ],
+        "parts": [
+          {
+            "type": "text",
+            "text": "hi "
+          },
+          {
+            "type": "context",
+            "item": {
+              "type": "file",
+              "path": "src/a.ts",
+              "name": "a.ts"
+            }
+          },
+          {
+            "type": "text",
+            "text": " and\nmore"
+          },
+          {
+            "type": "skill",
+            "skill": {
+              "name": "review",
+              "path": "/skills/review/SKILL.md",
+              "description": "Review"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "read nodes empty",
+      "operation": "readNodes",
+      "input": {
+        "nodes": []
+      },
+      "expected": {
+        "text": "",
+        "items": [],
+        "skills": [],
+        "parts": []
+      }
+    },
+    {
+      "name": "flat snapshot",
+      "operation": "snapshot",
+      "input": {
+        "text": "say \"hi\"\n",
+        "items": [
+          {
+            "type": "file",
+            "path": "src/a.ts",
+            "name": "a.ts"
+          },
+          {
+            "type": "past-chat",
+            "sessionId": "s9",
+            "title": "Old chat"
+          }
+        ],
+        "skills": [
+          {
+            "name": "review",
+            "path": "/skills/review/SKILL.md",
+            "description": "Review"
+          }
+        ]
+      },
+      "expected": "{\"text\":\"say \\\"hi\\\"\\n\",\"items\":[\"file:src/a.ts::\",\"past-chat\"],\"skills\":[\"/skills/review/SKILL.md\"]}"
+    },
+    {
+      "name": "parts snapshot",
+      "operation": "partsSnapshot",
+      "input": {
+        "parts": [
+          {
+            "type": "text",
+            "text": "a b"
+          },
+          {
+            "type": "context",
+            "item": {
+              "type": "past-chat",
+              "sessionId": "s9",
+              "title": "Old chat"
+            }
+          },
+          {
+            "type": "skill",
+            "skill": {
+              "name": "review",
+              "path": "/skills/review/SKILL.md",
+              "description": "Review"
+            }
+          }
+        ]
+      },
+      "expected": "[{\"type\":\"text\",\"text\":\"a b\"},{\"type\":\"context\",\"key\":\"past-chat\"},{\"type\":\"skill\",\"key\":\"/skills/review/SKILL.md\"}]"
+    },
+    {
+      "name": "seed snapshot prefers parts",
+      "operation": "seedSnapshot",
+      "input": {
+        "value": "ignored",
+        "contextItems": [
+          {
+            "type": "file",
+            "path": "src/a.ts",
+            "name": "a.ts"
+          }
+        ],
+        "skills": [],
+        "parts": [
+          {
+            "type": "text",
+            "text": "x"
+          }
+        ]
+      },
+      "expected": "[{\"type\":\"text\",\"text\":\"x\"}]"
+    },
+    {
+      "name": "seed snapshot flat",
+      "operation": "seedSnapshot",
+      "input": {
+        "value": "v",
+        "contextItems": [
+          {
+            "type": "file",
+            "path": "src/a.ts",
+            "name": "a.ts"
+          }
+        ],
+        "skills": [
+          {
+            "name": "review",
+            "path": "/skills/review/SKILL.md",
+            "description": "Review"
+          }
+        ]
+      },
+      "expected": "{\"text\":\"v\",\"items\":[\"file:src/a.ts::\"],\"skills\":[\"/skills/review/SKILL.md\"]}"
+    },
+    {
+      "name": "reseed when snapshot differs",
+      "operation": "shouldReseed",
+      "input": {
+        "next": "a",
+        "last": "b",
+        "lastParts": "c"
+      },
+      "expected": true
+    },
+    {
+      "name": "no reseed when matches last parts",
+      "operation": "shouldReseed",
+      "input": {
+        "next": "c",
+        "last": "b",
+        "lastParts": "c"
+      },
+      "expected": false
+    },
+    {
+      "name": "seed nodes from parts",
+      "operation": "seedNodes",
+      "input": {
+        "value": "",
+        "contextItems": [],
+        "skills": [],
+        "parts": [
+          {
+            "type": "text",
+            "text": "see "
+          },
+          {
+            "type": "context",
+            "item": {
+              "type": "file",
+              "path": "src/a.ts",
+              "name": "a.ts"
+            }
+          },
+          {
+            "type": "skill",
+            "skill": {
+              "name": "review",
+              "path": "/skills/review/SKILL.md",
+              "description": "Review"
+            }
+          },
+          {
+            "type": "text",
+            "text": "now"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "type": "text",
+          "text": "see "
+        },
+        {
+          "type": "context",
+          "item": {
+            "type": "file",
+            "path": "src/a.ts",
+            "name": "a.ts"
+          }
+        },
+        {
+          "type": "text",
+          "text": " "
+        },
+        {
+          "type": "skill",
+          "skill": {
+            "name": "review",
+            "path": "/skills/review/SKILL.md",
+            "description": "Review"
+          }
+        },
+        {
+          "type": "text",
+          "text": " "
+        },
+        {
+          "type": "text",
+          "text": "now"
+        }
+      ]
+    },
+    {
+      "name": "seed nodes flat tokens lead value",
+      "operation": "seedNodes",
+      "input": {
+        "value": "fix it",
+        "contextItems": [
+          {
+            "type": "file",
+            "path": "src/a.ts",
+            "name": "a.ts"
+          },
+          {
+            "type": "past-chat",
+            "sessionId": "s9",
+            "title": "Old chat"
+          }
+        ],
+        "skills": [
+          {
+            "name": "review",
+            "path": "/skills/review/SKILL.md",
+            "description": "Review"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "type": "context",
+          "item": {
+            "type": "file",
+            "path": "src/a.ts",
+            "name": "a.ts"
+          }
+        },
+        {
+          "type": "text",
+          "text": " "
+        },
+        {
+          "type": "context",
+          "item": {
+            "type": "past-chat",
+            "sessionId": "s9",
+            "title": "Old chat"
+          }
+        },
+        {
+          "type": "text",
+          "text": " "
+        },
+        {
+          "type": "skill",
+          "skill": {
+            "name": "review",
+            "path": "/skills/review/SKILL.md",
+            "description": "Review"
+          }
+        },
+        {
+          "type": "text",
+          "text": " "
+        },
+        {
+          "type": "text",
+          "text": "fix it"
+        }
+      ]
+    },
+    {
+      "name": "seed nodes flat empty value",
+      "operation": "seedNodes",
+      "input": {
+        "value": "",
+        "contextItems": [],
+        "skills": [
+          {
+            "name": "review",
+            "path": "/skills/review/SKILL.md",
+            "description": "Review"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "type": "skill",
+          "skill": {
+            "name": "review",
+            "path": "/skills/review/SKILL.md",
+            "description": "Review"
+          }
+        },
+        {
+          "type": "text",
+          "text": " "
+        }
+      ]
+    },
+    {
+      "name": "replace start subtracts",
+      "operation": "replaceStart",
+      "input": {
+        "textBeforeCaretLength": 7,
+        "replaceLen": 3
+      },
+      "expected": 4
+    },
+    {
+      "name": "replace start clamps at zero",
+      "operation": "replaceStart",
+      "input": {
+        "textBeforeCaretLength": 2,
+        "replaceLen": 5
+      },
+      "expected": 0
+    },
+    {
+      "name": "text position inside second node",
+      "operation": "textPosition",
+      "input": {
+        "lengths": [3, 4],
+        "target": 5
+      },
+      "expected": {
+        "index": 1,
+        "offset": 2
+      }
+    },
+    {
+      "name": "text position boundary resolves to earlier node",
+      "operation": "textPosition",
+      "input": {
+        "lengths": [3, 4],
+        "target": 3
+      },
+      "expected": {
+        "index": 0,
+        "offset": 3
+      }
+    },
+    {
+      "name": "text position past end",
+      "operation": "textPosition",
+      "input": {
+        "lengths": [3, 4],
+        "target": 8
+      },
+      "expected": null
+    },
+    {
+      "name": "text position empty nodes",
+      "operation": "textPosition",
+      "input": {
+        "lengths": [],
+        "target": 0
+      },
+      "expected": null
+    },
+    {
+      "name": "mention search root has no kind",
+      "operation": "mentionSearch",
+      "input": {
+        "ready": true,
+        "workspaceId": "w",
+        "cwd": "/r",
+        "query": "ap",
+        "view": "root"
+      },
+      "expected": {
+        "workspaceId": "w",
+        "cwd": "/r",
+        "query": "ap"
+      }
+    },
+    {
+      "name": "mention search file category",
+      "operation": "mentionSearch",
+      "input": {
+        "ready": true,
+        "workspaceId": "w",
+        "cwd": "/r",
+        "query": "",
+        "view": "file"
+      },
+      "expected": {
+        "workspaceId": "w",
+        "cwd": "/r",
+        "query": "",
+        "kind": "file"
+      }
+    },
+    {
+      "name": "mention search past chat category",
+      "operation": "mentionSearch",
+      "input": {
+        "ready": true,
+        "workspaceId": "w",
+        "cwd": "/r",
+        "query": "x",
+        "view": "past-chat"
+      },
+      "expected": {
+        "workspaceId": "w",
+        "cwd": "/r",
+        "query": "x",
+        "kind": "past-chat"
+      }
+    },
+    {
+      "name": "mention search not ready",
+      "operation": "mentionSearch",
+      "input": {
+        "ready": false,
+        "workspaceId": "w",
+        "cwd": "/r",
+        "query": "",
+        "view": "root"
+      },
+      "expected": null
+    },
+    {
+      "name": "mention search missing cwd",
+      "operation": "mentionSearch",
+      "input": {
+        "ready": true,
+        "workspaceId": "w",
+        "cwd": "",
+        "query": "",
+        "view": "root"
+      },
+      "expected": null
+    },
+    {
+      "name": "category root on empty drill-in query",
+      "operation": "categoryRoot",
+      "input": {
+        "view": "file",
+        "query": ""
+      },
+      "expected": true
+    },
+    {
+      "name": "not category root with query",
+      "operation": "categoryRoot",
+      "input": {
+        "view": "past-chat",
+        "query": "a"
+      },
+      "expected": false
+    },
+    {
+      "name": "not category root at root",
+      "operation": "categoryRoot",
+      "input": {
+        "view": "root",
+        "query": ""
+      },
+      "expected": false
+    },
+    {
+      "name": "slash index kept",
+      "operation": "slashIndex",
+      "input": {
+        "index": 1,
+        "count": 3
+      },
+      "expected": 1
+    },
+    {
+      "name": "slash index clamped to last",
+      "operation": "slashIndex",
+      "input": {
+        "index": 5,
+        "count": 3
+      },
+      "expected": 2
+    },
+    {
+      "name": "slash index zero for empty list",
+      "operation": "slashIndex",
+      "input": {
+        "index": 2,
+        "count": 0
+      },
+      "expected": 0
+    }
+  ]
+}
