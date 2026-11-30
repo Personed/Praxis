@@ -2,13 +2,16 @@ use modus_plugin_core::{
   CapabilityFuture, CapabilityImplementation, ModusPlugin, PluginCapabilityProvider, PluginError,
   PluginManifest, PluginPermissions, PluginRequirements, Result as PluginResult, TrustLevel,
 };
+use rusqlite::OptionalExtension;
 use serde_json::{Map, Value};
 use std::fs;
 use std::sync::Arc;
 
 pub const MODEL_CONFIG_PLUGIN_ID: &str = "@modus/model-config";
 pub const CAPABILITY_CUSTOM_PROVIDER_CONFIG: &str = "model-config.custom-provider-config";
-const CAPABILITIES: [&str; 1] = [CAPABILITY_CUSTOM_PROVIDER_CONFIG];
+pub const CAPABILITY_PROVIDER_CONNECTION_METHODS: &str = "model-config.provider-connection-methods";
+const CAPABILITIES: [&str; 2] = [CAPABILITY_CUSTOM_PROVIDER_CONFIG, CAPABILITY_PROVIDER_CONNECTION_METHODS];
+const PROVIDER_CONNECTION_PROBE_CHANNEL: &str = "model:provider-connection-probe";
 const DEFAULT_CUSTOM_API: &str = "openai-completions";
 const MANAGED_HEADER_KEYS: [&str; 10] = [
   "User-Agent",
@@ -129,6 +132,49 @@ fn read_custom_provider_config(provider: &str) -> PluginResult<Value> {
   Ok(custom_provider_config_from_json(&document, provider))
 }
 
+fn provider_source(provider: &str) -> PluginResult<Option<String>> {
+  let connection = crate::plugins::sqlite::connect()?;
+  let exists = connection.query_row(
+    "select exists(select 1 from sqlite_master where type = 'table' and name = 'model_provider_configs')",
+    [], |row| row.get::<_, bool>(0),
+  ).map_err(|error| PluginError::execution(format!("could not read model providers: {error}")))?;
+  if !exists { return Ok(None); }
+  connection.query_row("select source from model_provider_configs where provider_id = ?1", [provider], |row| row.get::<_, String>(0))
+    .optional()
+    .map_err(|error| PluginError::execution(format!("could not read model providers: {error}")))
+}
+
+fn shape_connection_methods(provider: &str, source: Option<String>, probe: &Value) -> PluginResult<Value> {
+  if !probe.get("known").and_then(Value::as_bool).unwrap_or(false) && source.is_none() {
+    return Err(PluginError::execution(format!("Unknown provider: {provider}")));
+  }
+  if source.as_deref() == Some("custom") { return Ok(serde_json::json!([])); }
+  if provider == "commandcode" { return Ok(serde_json::json!([{ "kind": "api-key", "label": "API key" }])); }
+  if provider == "antigravity" { return Ok(serde_json::json!([{ "kind": "oauth", "label": "Antigravity" }])); }
+  let mut methods = vec![serde_json::json!({ "kind": "api-key", "label": "API key" })];
+  if let Some(oauth) = probe.get("oauthProviders").and_then(Value::as_array)
+    .and_then(|providers| providers.iter().find(|entry| entry.get("id").and_then(Value::as_str) == Some(provider)))
+    .and_then(|entry| entry.get("name").and_then(Value::as_str)) {
+    methods.push(serde_json::json!({ "kind": "oauth", "label": oauth }));
+  }
+  Ok(Value::Array(methods))
+}
+
+fn connection_methods(context: Value) -> PluginResult<Value> {
+  let probe = crate::plugins::sidecar_rpc::invoke(PROVIDER_CONNECTION_PROBE_CHANNEL, vec![context.clone()])?;
+  let Some(provider) = context.as_str().map(str::trim).filter(|provider| !provider.is_empty()) else {
+    return Err(PluginError::execution("Invalid IPC payload for model:provider-connection-methods: expected non-empty string"));
+  };
+  shape_connection_methods(provider, provider_source(provider)?, &probe)
+}
+
+struct ProviderConnectionMethodsCapability;
+impl CapabilityImplementation for ProviderConnectionMethodsCapability {
+  fn execute<'a>(&'a self, context: Value) -> CapabilityFuture<'a> {
+    Box::pin(async move { crate::plugins::sidecar_rpc::run_blocking(move || connection_methods(context)).await })
+  }
+}
+
 struct CustomProviderConfigCapability;
 
 impl CapabilityImplementation for CustomProviderConfigCapability {
@@ -168,17 +214,34 @@ impl ModusPlugin for ModelConfigPlugin {
   }
 
   fn providers(&self) -> Vec<PluginCapabilityProvider> {
-    vec![PluginCapabilityProvider {
-      capability_id: CAPABILITY_CUSTOM_PROVIDER_CONFIG.to_string(),
-      capability_api_version: "1.0.0".to_string(),
-      implementation: Arc::new(CustomProviderConfigCapability),
-    }]
+    CAPABILITIES.iter().map(|capability| PluginCapabilityProvider {
+      capability_id: (*capability).to_string(), capability_api_version: "1.0.0".to_string(),
+      implementation: if *capability == CAPABILITY_PROVIDER_CONNECTION_METHODS { Arc::new(ProviderConnectionMethodsCapability) } else { Arc::new(CustomProviderConfigCapability) },
+    }).collect()
   }
 }
 
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn shapes_connection_methods_like_the_model_service() {
+    let probe = serde_json::json!({"known":true,"oauthProviders":[{"id":"anthropic","name":"Anthropic (Claude Pro/Max)"}]});
+    assert_eq!(
+      shape_connection_methods("anthropic", None, &probe).unwrap(),
+      serde_json::json!([{"kind":"api-key","label":"API key"},{"kind":"oauth","label":"Anthropic (Claude Pro/Max)"}])
+    );
+    assert_eq!(shape_connection_methods("commandcode", None, &probe).unwrap(), serde_json::json!([{"kind":"api-key","label":"API key"}]));
+    assert_eq!(shape_connection_methods("antigravity", None, &probe).unwrap(), serde_json::json!([{"kind":"oauth","label":"Antigravity"}]));
+    assert_eq!(shape_connection_methods("custom", Some("custom".into()), &probe).unwrap(), serde_json::json!([]));
+  }
+
+  #[test]
+  fn unknown_provider_error_uses_trimmed_provider() {
+    let error = shape_connection_methods("missing", None, &serde_json::json!({"known":false,"oauthProviders":[]})).unwrap_err();
+    assert_eq!(error.to_string(), "Unknown provider: missing");
+  }
 
   #[test]
   fn projects_custom_provider_and_strips_managed_headers() {

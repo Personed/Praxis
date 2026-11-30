@@ -53,6 +53,7 @@ const APP_COMMANDS: &[&str] = &[
   "modus_files_unwatch",
   "modus_context_search",
   "modus_model_custom_provider_config",
+  "modus_model_provider_connection_methods",
   "modus_workspace_open",
   "modus_workspace_list",
   "modus_workspace_ensure_chats",

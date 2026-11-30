@@ -208,6 +208,7 @@ export function createWsTransport(): ModusTransport | null {
     "agent:archive": "modus_agent_sessions_archive",
     "workspace:archive-chats": "modus_agent_sessions_archive_workspace_chats",
     "model:custom-provider-config": "modus_model_custom_provider_config",
+    "model:provider-connection-methods": "modus_model_provider_connection_methods",
     "workspace:open": "modus_workspace_open",
     "workspace:list": "modus_workspace_list",
     "workspace:ensure-chats": "modus_workspace_ensure_chats",

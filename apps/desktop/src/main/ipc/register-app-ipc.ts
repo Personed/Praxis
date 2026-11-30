@@ -21,6 +21,7 @@ import {
   isUsableModelId,
   listModels,
   listProviderConnectionMethods,
+  providerConnectionRegistryProbe,
   refreshRemoteModelCatalog,
   respondProviderAuth,
   setDefaultModel,
@@ -808,6 +809,13 @@ export function registerAppIpc({
     assertTrustedSender(event);
     return getProviderDetail(
       parseIpcInput(sessionIdSchema, provider, IPC_CHANNELS.modelProviderDetail),
+    );
+  });
+
+  ipcMain.handle(IPC_CHANNELS.modelProviderConnectionProbe, (event, provider: string) => {
+    assertTrustedSender(event);
+    return providerConnectionRegistryProbe(
+      parseIpcInput(sessionIdSchema, provider, IPC_CHANNELS.modelProviderConnectionProbe),
     );
   });
 
