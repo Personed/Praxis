@@ -58,6 +58,7 @@ use plugins::automations::{
   CAPABILITY_SET_ENABLED as AUTOMATIONS_CAPABILITY_SET_ENABLED,
   CAPABILITY_CREATE as AUTOMATIONS_CAPABILITY_CREATE,
   CAPABILITY_UPDATE as AUTOMATIONS_CAPABILITY_UPDATE,
+  CAPABILITY_NEXT_OCCURRENCE as AUTOMATIONS_CAPABILITY_NEXT_OCCURRENCE,
   UNDEFINED_INPUT_KEY as AUTOMATIONS_UNDEFINED_INPUT_KEY,
 };
 use plugins::ui_language::{
@@ -830,6 +831,12 @@ async fn modus_automations_update(host: tauri::State<'_, PluginHost>, input: Opt
 }
 
 #[tauri::command]
+async fn modus_automations_next_occurrence(host: tauri::State<'_, PluginHost>, input: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
+  let input = input.unwrap_or_else(|| serde_json::json!({ AUTOMATIONS_UNDEFINED_INPUT_KEY: true }));
+  execute_plugin_capability(host.inner(), AUTOMATIONS_CAPABILITY_NEXT_OCCURRENCE, input).await
+}
+
+#[tauri::command]
 async fn modus_groups_migration_notice(host: tauri::State<'_, PluginHost>) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), GROUPS_MIGRATION_CAPABILITY_NOTICE, serde_json::Value::Null).await
 }
@@ -1458,6 +1465,7 @@ pub fn run() {
       modus_automations_set_enabled,
       modus_automations_create,
       modus_automations_update,
+      modus_automations_next_occurrence,
       modus_groups_migration_notice,
       modus_groups_migration_dismiss,
       modus_groups_migration_transcript,
