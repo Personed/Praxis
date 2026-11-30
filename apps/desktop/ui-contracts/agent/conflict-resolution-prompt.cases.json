@@ -1,0 +1,47 @@
+{
+  "cases": [
+    {
+      "name": "full worktree details",
+      "parentCwd": "/parent",
+      "session": {
+        "title": "Fallback title",
+        "subagentTask": "Inspect migration",
+        "cwd": "/session",
+        "subagentWorktree": {
+          "branch": "agent/migration",
+          "path": "/worktree",
+          "baseSha": "abc123",
+          "changedFiles": ["src/a.ts", "src/b.ts"],
+          "conflictFiles": ["src/a.ts"]
+        }
+      },
+      "expected": "Resolve the merge conflicts from subagent \"Inspect migration\".\n\nContext:\n- Main workspace: /parent\n- Subagent branch: agent/migration\n- Subagent worktree: /worktree\n- Base SHA: abc123\n- Changed files: src/a.ts, src/b.ts\n- Conflict files: src/a.ts\n\nThe merge is already open in the main workspace. Inspect git status, conflict markers, and the relevant diffs. Preserve both intents where correct, resolve the files, run the relevant checks, and summarize what you changed. Do not commit."
+    },
+    {
+      "name": "fallbacks for missing details",
+      "parentCwd": null,
+      "session": {
+        "title": "Review patch",
+        "cwd": "/session"
+      },
+      "expected": "Resolve the merge conflicts from subagent \"Review patch\".\n\nContext:\n- Main workspace: /session\n- Subagent branch: unknown\n- Subagent worktree: /session\n- Base SHA: unknown\n- Changed files: unknown\n- Conflict files: run git status to inspect unresolved files\n\nThe merge is already open in the main workspace. Inspect git status, conflict markers, and the relevant diffs. Preserve both intents where correct, resolve the files, run the relevant checks, and summarize what you changed. Do not commit."
+    },
+    {
+      "name": "empty file lists fall back",
+      "parentCwd": "/parent",
+      "session": {
+        "title": "Fallback",
+        "subagentTask": "Fix tests",
+        "cwd": "/session",
+        "subagentWorktree": {
+          "branch": "agent/tests",
+          "path": "/wt",
+          "baseSha": "def456",
+          "changedFiles": [],
+          "conflictFiles": []
+        }
+      },
+      "expected": "Resolve the merge conflicts from subagent \"Fix tests\".\n\nContext:\n- Main workspace: /parent\n- Subagent branch: agent/tests\n- Subagent worktree: /wt\n- Base SHA: def456\n- Changed files: unknown\n- Conflict files: run git status to inspect unresolved files\n\nThe merge is already open in the main workspace. Inspect git status, conflict markers, and the relevant diffs. Preserve both intents where correct, resolve the files, run the relevant checks, and summarize what you changed. Do not commit."
+    }
+  ]
+}
