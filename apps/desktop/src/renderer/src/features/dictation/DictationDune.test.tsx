@@ -47,7 +47,7 @@ describe("DictationDune", () => {
   });
 
   it("shows errors and hides stop once recognition has ended", () => {
-    renderDune({ phase: "error", error: "No microphone was found." });
+    renderDune({ phase: "error", error: { key: "dictation.error.audioCapture" } });
     expect(screen.getByRole("status").textContent).toBe("No microphone was found.");
     expect(screen.queryByRole("button", { name: "Stop dictation and insert text" })).toBeNull();
   });

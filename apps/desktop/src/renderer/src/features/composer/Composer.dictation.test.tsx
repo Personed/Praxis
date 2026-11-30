@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DICTATION_UNSUPPORTED_REASON } from "../dictation/dictationModel";
 import { FakeRecognition } from "../dictation/testRecognition";
 import { Composer } from "./Composer";
 
@@ -34,7 +33,9 @@ describe("Composer dictation (unsupported runtime)", () => {
   it("keeps the mic visible but inert, with the precise reason", () => {
     renderComposer();
     expect(button().getAttribute("aria-disabled")).toBe("true");
-    expect(button().getAttribute("title")).toBe(DICTATION_UNSUPPORTED_REASON);
+    expect(button().getAttribute("title")).toBe(
+      "Dictation is unavailable: this runtime has no speech recognition.",
+    );
     fireEvent.click(button());
     expect(screen.queryByTestId("dictation-dune")).toBeNull();
     expect(document.querySelector("canvas")).toBeNull();

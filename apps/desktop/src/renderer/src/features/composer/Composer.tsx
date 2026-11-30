@@ -36,6 +36,7 @@ import PromptBar from "../../components/ui/react-bits/PromptBar";
 import { cn } from "../../lib/cn";
 import { ContextUsageRing, contextUsagePercent, formatUsagePercent } from "../../lib/contextUsage";
 import { composerImageChipMotion } from "../../lib/motion";
+import { useShellText } from "../../lib/shellText";
 import { ICON, ICON_STROKE } from "../../lib/uiDensity";
 import { formatUiNumber, useUiIntlLocale } from "../../lib/uiIntl";
 import { useWidthTier } from "../../lib/useWidthTier";
@@ -68,8 +69,6 @@ import { type SlashActionItem, type SlashItem, useComposerSlash } from "./useCom
 const ATTACHMENT_SOURCES = [
   { key: "files", name: "Attach files", attach: true, icon: <IconPlus size={16} /> },
 ];
-
-const COMPOSER_PLACEHOLDER = "What will you build with Modus?";
 
 /** Shared with read-only user bubbles — single radius/chrome truth for the prompt shell. */
 export const COMPOSER_RADIUS_CLASS = "rounded-composer";
@@ -155,6 +154,7 @@ export function Composer({
   draft,
   onDraftChange,
 }: ComposerProps) {
+  const t = useShellText();
   const isInlineEdit = Boolean(onCancel);
   const promptBarModels = usePromptBarModels(models);
   const [uncontrolledDraft, setUncontrolledDraft] =
@@ -616,7 +616,7 @@ export function Composer({
                     aria-hidden
                     className="pointer-events-none absolute inset-x-0 top-0 text-md font-light text-fg-placeholder leading-normal"
                   >
-                    {COMPOSER_PLACEHOLDER}
+                    {t("shell.composerPlaceholder")}
                   </div>
                 ) : null}
                 <MentionEditor
@@ -803,12 +803,13 @@ function ModePill({
   onCycle: () => void;
   onExit: () => void;
 }) {
-  const label = mode === "plan" ? "Plan" : "Build";
+  const t = useShellText();
+  const label = t(mode === "plan" ? "shell.mode.plan" : "shell.mode.build");
   const activePlanningMode = mode !== "build";
   return (
     <div className="app-no-drag inline-flex h-7 shrink-0 items-center gap-0.5">
       <button
-        aria-label={`Change mode, currently ${label}`}
+        aria-label={t("shell.mode.change", { mode: label })}
         className={cn(
           "composer-mode-pill inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 transition-colors",
           activePlanningMode
@@ -817,7 +818,7 @@ function ModePill({
         )}
         data-mode={mode}
         onClick={onCycle}
-        title={`${label} mode — click or press Shift+Tab to change mode`}
+        title={t("shell.mode.hint", { mode: label })}
         type="button"
       >
         {activePlanningMode ? (
@@ -835,7 +836,7 @@ function ModePill({
       </button>
       {activePlanningMode ? (
         <button
-          aria-label={`Exit ${label} mode`}
+          aria-label={t("shell.mode.exit", { mode: label })}
           className="flex size-6 items-center justify-center rounded-md text-accent/70 transition-colors hover:bg-accent/15 hover:text-accent"
           onClick={onExit}
           type="button"

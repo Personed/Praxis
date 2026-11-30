@@ -1,6 +1,7 @@
 import { type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type DictationAvailability,
+  type DictationMessage,
   type DictationPhase,
   type DictationSupport,
   mergeTranscript,
@@ -28,7 +29,7 @@ export type DictationController = {
   availability: DictationAvailability;
   words: string[];
   seconds: number;
-  error: string | undefined;
+  error: DictationMessage | undefined;
   /** Live 0..1 voice level, read by the animation every frame without re-rendering. */
   levelRef: MutableRefObject<number>;
   start(): void;
@@ -48,11 +49,11 @@ export function useDictation(options: UseDictationOptions): DictationController 
   );
   const [transcript, setTranscript] = useState("");
   const [seconds, setSeconds] = useState(0);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<DictationMessage>();
   const levelRef = useRef(0);
   const sessionRef = useRef<DictationSession | undefined>(undefined);
   const transcriptRef = useRef("");
-  const errorRef = useRef<string | undefined>(undefined);
+  const errorRef = useRef<DictationMessage | undefined>(undefined);
   const cancelledRef = useRef(false);
   const startedAtRef = useRef(0);
   const onCommitRef = useRef(options.onCommit);
@@ -115,9 +116,9 @@ export function useDictation(options: UseDictationOptions): DictationController 
         },
         lang ? { lang } : {},
       );
-    } catch (caught) {
+    } catch {
       sessionRef.current = undefined;
-      const message = caught instanceof Error ? caught.message : "Dictation could not start.";
+      const message: DictationMessage = { key: "dictation.error.startFailed" };
       errorRef.current = message;
       setError(message);
       setPhase("error");

@@ -2,7 +2,9 @@ import { Cancel01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useReducedMotion } from "motion/react";
 import { type MutableRefObject, useEffect, useRef } from "react";
+import { useShellText } from "../../lib/shellText";
 import {
+  type DictationMessage,
   type DictationPhase,
   dictationStatusLabel,
   formatDictationClock,
@@ -17,7 +19,7 @@ export type DictationDuneProps = {
   /** Live 0..1 voice level; read every frame so speech never re-renders React. */
   levelRef: MutableRefObject<number>;
   seconds: number;
-  error?: string | undefined;
+  error?: DictationMessage | undefined;
   placeholder?: string;
   onStop(): void;
   onCancel(): void;
@@ -48,7 +50,7 @@ export function DictationDune({
   levelRef,
   seconds,
   error,
-  placeholder = "Start speaking…",
+  placeholder,
   onStop,
   onCancel,
 }: DictationDuneProps) {
@@ -197,11 +199,13 @@ export function DictationDune({
     };
   }, [levelRef, reduceMotion]);
 
-  const status = error ?? dictationStatusLabel(phase);
+  const t = useShellText();
+  const statusKey = dictationStatusLabel(phase);
+  const status = error ? t(error.key, error.vars) : statusKey ? t(statusKey) : "";
 
   return (
     <section
-      aria-label="Dictation"
+      aria-label={t("dictation.panel")}
       className="dictation-dune"
       data-phase={phase}
       data-reduced-motion={reduceMotion ? "" : undefined}
@@ -222,7 +226,7 @@ export function DictationDune({
         {words.length > 0 ? <span className="sr-only">{words.join(" ")}</span> : null}
         {words.length === 0 ? (
           <span className="dictation-dune__placeholder">
-            {phase === "error" ? "" : placeholder}
+            {phase === "error" ? "" : (placeholder ?? t("dictation.placeholder"))}
           </span>
         ) : null}
       </p>
@@ -234,23 +238,23 @@ export function DictationDune({
         <span className="dictation-dune__clock">{formatDictationClock(seconds)}</span>
         <span className="dictation-dune__spacer" />
         <button
-          aria-label="Cancel dictation"
+          aria-label={t("dictation.cancel")}
           className="dictation-dune__action"
           onClick={onCancel}
           onMouseDown={(event) => event.preventDefault()}
-          title="Cancel dictation"
+          title={t("dictation.cancel")}
           type="button"
         >
           <HugeiconsIcon icon={Cancel01Icon} size={13} strokeWidth={2.2} />
         </button>
         {phase === "listening" || phase === "finishing" ? (
           <button
-            aria-label="Stop dictation and insert text"
+            aria-label={t("dictation.stopAndInsert")}
             className="dictation-dune__action dictation-dune__action--primary"
             disabled={phase === "finishing"}
             onClick={onStop}
             onMouseDown={(event) => event.preventDefault()}
-            title="Stop and insert"
+            title={t("dictation.stopShort")}
             type="button"
           >
             <HugeiconsIcon icon={Tick02Icon} size={13} strokeWidth={2.4} />

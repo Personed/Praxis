@@ -23,9 +23,9 @@ describe("dictationModel", () => {
       resolveDictationAvailability({
         recognition: true,
         microphone: true,
-        hostBlockedReason: "blocked",
+        hostBlockedReason: "dictation.unavailable.macShell",
       }),
-    ).toEqual({ available: false, reason: "blocked" });
+    ).toEqual({ available: false, reason: "dictation.unavailable.macShell" });
     expect(resolveDictationAvailability({ recognition: true, microphone: false })).toEqual({
       available: true,
     });
@@ -72,8 +72,11 @@ describe("dictationModel", () => {
   });
 
   it("explains recognition errors", () => {
-    expect(dictationErrorMessage("not-allowed")).toBe("Microphone access was denied.");
-    expect(dictationErrorMessage("weird")).toBe("Dictation stopped (weird).");
+    expect(dictationErrorMessage("not-allowed")).toEqual({ key: "dictation.error.notAllowed" });
+    expect(dictationErrorMessage("weird")).toEqual({
+      key: "dictation.error.stopped",
+      vars: { code: "weird" },
+    });
     expect(isBenignDictationError("no-speech")).toBe(true);
     expect(isBenignDictationError("network")).toBe(false);
   });

@@ -66,7 +66,7 @@ describe("useDictation", () => {
       recognition.onend?.();
     });
     expect(result.current.phase).toBe("error");
-    expect(result.current.error).toMatch(/network service/);
+    expect(result.current.error).toEqual({ key: "dictation.error.network" });
     expect(onCommit).toHaveBeenCalledWith("partial");
   });
 

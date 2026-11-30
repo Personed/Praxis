@@ -36,12 +36,19 @@ describe("detectDictationSupport", () => {
     expect(detectDictationSupport(win)).toMatchObject({ recognition: true, microphone: true });
   });
 
-  it("blocks the macOS desktop shell, which does not declare microphone access", () => {
-    const win = fakeWindow(
-      { SpeechRecognition: FakeRecognition, __TAURI_INTERNALS__: {} },
-      { platform: "MacIntel", userAgent: "Mac OS X" },
+  it("runs in the macOS desktop shell unless the host vetoes the microphone", () => {
+    const mac = { platform: "MacIntel", userAgent: "Mac OS X" };
+    const shell = fakeWindow({ SpeechRecognition: FakeRecognition, __TAURI_INTERNALS__: {} }, mac);
+    expect(detectDictationSupport(shell).hostBlockedReason).toBeUndefined();
+    const vetoed = fakeWindow(
+      {
+        SpeechRecognition: FakeRecognition,
+        __TAURI_INTERNALS__: {},
+        __MODUS_ENV__: { capabilities: { microphone: false } },
+      },
+      mac,
     );
-    expect(detectDictationSupport(win).hostBlockedReason).toBe(MAC_SHELL_BLOCKED_REASON);
+    expect(detectDictationSupport(vetoed).hostBlockedReason).toBe(MAC_SHELL_BLOCKED_REASON);
     const browser = fakeWindow({ SpeechRecognition: FakeRecognition }, { platform: "MacIntel" });
     expect(detectDictationSupport(browser).hostBlockedReason).toBeUndefined();
   });
@@ -70,7 +77,7 @@ describe("startDictationSession", () => {
     recognition.fail("no-speech");
     recognition.fail("not-allowed");
     expect(handlers.onError).toHaveBeenCalledTimes(1);
-    expect(handlers.onError).toHaveBeenCalledWith("Microphone access was denied.");
+    expect(handlers.onError).toHaveBeenCalledWith({ key: "dictation.error.notAllowed" });
 
     session.stop();
     session.stop();

@@ -17,13 +17,40 @@ export type DictationSupport = {
   /** `navigator.mediaDevices.getUserMedia` exists (drives the voice level). */
   microphone: boolean;
   /** Host policy veto, e.g. a desktop shell that does not declare microphone access. */
-  hostBlockedReason?: string | undefined;
+  hostBlockedReason?: DictationTextKey | undefined;
 };
 
-export type DictationAvailability = { available: true } | { available: false; reason: string };
+/** Copy keys of the app shell catalog (`shared/shell-text.ts`); the UI resolves them per locale. */
+export type DictationTextKey =
+  | "dictation.dictate"
+  | "dictation.stop"
+  | "dictation.stopAndInsert"
+  | "dictation.stopShort"
+  | "dictation.cancel"
+  | "dictation.panel"
+  | "dictation.placeholder"
+  | "dictation.status.requesting"
+  | "dictation.status.listening"
+  | "dictation.status.finishing"
+  | "dictation.status.error"
+  | "dictation.status.unavailable"
+  | "dictation.unavailable.noRecognition"
+  | "dictation.unavailable.macShell"
+  | "dictation.error.notAllowed"
+  | "dictation.error.serviceNotAllowed"
+  | "dictation.error.audioCapture"
+  | "dictation.error.network"
+  | "dictation.error.language"
+  | "dictation.error.stopped"
+  | "dictation.error.startFailed";
 
-export const DICTATION_UNSUPPORTED_REASON =
-  "Dictation is unavailable: this runtime has no speech recognition.";
+export type DictationMessage = { key: DictationTextKey; vars?: { code: string } };
+
+export type DictationAvailability =
+  | { available: true }
+  | { available: false; reason: DictationTextKey };
+
+export const DICTATION_UNSUPPORTED_REASON: DictationTextKey = "dictation.unavailable.noRecognition";
 
 export function resolveDictationAvailability(support: DictationSupport): DictationAvailability {
   if (support.hostBlockedReason) return { available: false, reason: support.hostBlockedReason };
@@ -87,16 +114,17 @@ export function levelFromTimeDomain(samples: ArrayLike<number>): number {
   return Math.min(1, Math.max(0, (rms - 0.01) * 6));
 }
 
-const ERROR_MESSAGES: Record<string, string> = {
-  "not-allowed": "Microphone access was denied.",
-  "service-not-allowed": "Speech recognition is not allowed in this runtime.",
-  "audio-capture": "No microphone was found.",
-  network: "Speech recognition needs a network service this runtime does not provide.",
-  "language-not-supported": "This language is not supported for dictation.",
+const ERROR_KEYS: Record<string, DictationTextKey> = {
+  "not-allowed": "dictation.error.notAllowed",
+  "service-not-allowed": "dictation.error.serviceNotAllowed",
+  "audio-capture": "dictation.error.audioCapture",
+  network: "dictation.error.network",
+  "language-not-supported": "dictation.error.language",
 };
 
-export function dictationErrorMessage(code: string): string {
-  return ERROR_MESSAGES[code] ?? `Dictation stopped (${code}).`;
+export function dictationErrorMessage(code: string): DictationMessage {
+  const key = ERROR_KEYS[code];
+  return key ? { key } : { key: "dictation.error.stopped", vars: { code } };
 }
 
 /** Recognition codes that only mean "nothing was heard"; they end the session quietly. */
@@ -104,19 +132,19 @@ export function isBenignDictationError(code: string): boolean {
   return code === "no-speech" || code === "aborted";
 }
 
-export function dictationStatusLabel(phase: DictationPhase): string {
+export function dictationStatusLabel(phase: DictationPhase): DictationTextKey | undefined {
   switch (phase) {
     case "requesting":
-      return "Starting microphone";
+      return "dictation.status.requesting";
     case "listening":
-      return "Listening";
+      return "dictation.status.listening";
     case "finishing":
-      return "Finishing";
+      return "dictation.status.finishing";
     case "error":
-      return "Dictation error";
+      return "dictation.status.error";
     case "unavailable":
-      return "Dictation unavailable";
+      return "dictation.status.unavailable";
     default:
-      return "";
+      return undefined;
   }
 }

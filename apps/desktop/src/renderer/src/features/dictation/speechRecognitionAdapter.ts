@@ -4,7 +4,9 @@
  * lives here so the UI and the pure model stay host-agnostic.
  */
 import {
+  type DictationMessage,
   type DictationSupport,
+  type DictationTextKey,
   dictationErrorMessage,
   isBenignDictationError,
   levelFromTimeDomain,
@@ -44,12 +46,21 @@ type DictationWindow = Window & {
 };
 
 /**
- * The Tauri shell on macOS runs WKWebView without an `NSMicrophoneUsageDescription`
- * entry, and touching the microphone there terminates the process. Until the shell
- * declares it, dictation stays off on that host.
+ * A macOS bundle without `NSMicrophoneUsageDescription` is terminated when the webview
+ * touches the microphone. The shell declares it (Info.plist + audio-input entitlement),
+ * so dictation runs there unless the host explicitly vetoes it (`hostVetoesMicrophone`).
  */
-export const MAC_SHELL_BLOCKED_REASON =
-  "Dictation is unavailable: the desktop shell does not declare microphone access on macOS yet.";
+export const MAC_SHELL_BLOCKED_REASON: DictationTextKey = "dictation.unavailable.macShell";
+
+/**
+ * Host veto: a shell build without the microphone declaration injects
+ * `window.__MODUS_ENV__.capabilities.microphone = false`.
+ */
+export function hostVetoesMicrophone(win: DictationWindow | undefined): boolean {
+  const env = (win as unknown as { __MODUS_ENV__?: { capabilities?: { microphone?: unknown } } })
+    ?.__MODUS_ENV__;
+  return env?.capabilities?.microphone === false;
+}
 
 export function recognitionConstructor(
   win: DictationWindow | undefined,
@@ -66,14 +77,15 @@ export function detectDictationSupport(
   return {
     recognition: recognitionConstructor(win) !== undefined,
     microphone: typeof nav?.mediaDevices?.getUserMedia === "function",
-    hostBlockedReason: isTauri && isMac ? MAC_SHELL_BLOCKED_REASON : undefined,
+    hostBlockedReason:
+      isTauri && isMac && hostVetoesMicrophone(win) ? MAC_SHELL_BLOCKED_REASON : undefined,
   };
 }
 
 export type DictationSessionHandlers = {
   onTranscript(finalText: string, interimText: string): void;
   onLevel(level: number): void;
-  onError(message: string): void;
+  onError(message: DictationMessage): void;
   /** Recognition ended (after stop, abort, silence or an error). */
   onEnd(): void;
 };
