@@ -188,4 +188,31 @@ describe("checkpoints after a workspace move", () => {
       "New source changes must survive.",
     );
   });
+
+  it("restores the worktree without staging snapshot files or converting line endings", async () => {
+    const sessionId = `session-${randomUUID()}`;
+    const cwd = join(userData, sessionId);
+    await mkdir(cwd);
+    execFileSync("git", ["init", "--quiet", cwd]);
+    execFileSync("git", ["-C", cwd, "config", "user.name", "Modus Test"]);
+    execFileSync("git", ["-C", cwd, "config", "user.email", "modus@example.test"]);
+    execFileSync("git", ["-C", cwd, "config", "core.autocrlf", "true"]);
+    await writeFile(join(cwd, "tracked.txt"), "original\n");
+    execFileSync("git", ["-C", cwd, "add", "tracked.txt"]);
+    execFileSync("git", ["-C", cwd, "commit", "-m", "initial"]);
+    insertSession(sessionId, cwd);
+
+    await writeFile(join(cwd, "snapshot-only.txt"), "snapshot\n");
+    const original = await createCheckpoint({ sessionId, cwd });
+    await writeFile(join(cwd, "tracked.txt"), "changed\r\n");
+    await writeFile(join(cwd, "snapshot-only.txt"), "changed\r\n");
+
+    await restoreCheckpoint(original?.id ?? "");
+
+    expect(await readFile(join(cwd, "tracked.txt"), "utf8")).toBe("original\n");
+    expect(await readFile(join(cwd, "snapshot-only.txt"), "utf8")).toBe("snapshot\n");
+    expect(
+      execFileSync("git", ["-C", cwd, "diff", "--cached", "--name-only"], { encoding: "utf8" }),
+    ).toBe("");
+  });
 });

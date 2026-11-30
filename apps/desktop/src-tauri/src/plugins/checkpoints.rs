@@ -172,7 +172,7 @@ fn capture_checkout_snapshot(cwd: &Path, ref_name: &str, message: &str, parent: 
   let index_file_text = index_file.to_string_lossy().to_string();
   let result = (|| {
     let env = [("GIT_INDEX_FILE", index_file_text.as_str())];
-    git_with_env(cwd, &["add".into(), "-A".into(), "--".into(), ".".into()], &env)?;
+    git_with_env(cwd, &["-c".into(), "core.autocrlf=false".into(), "add".into(), "-A".into(), "--".into(), ".".into()], &env)?;
     let tree = git_with_env(cwd, &["write-tree".into()], &env)?.trim().to_string();
     let mut commit_args = vec!["commit-tree".to_string(), tree, "-m".to_string(), message.to_string()];
     if let Some(parent) = parent {
@@ -274,10 +274,9 @@ fn restore_checkout_snapshot(cwd: &Path, commit: &str) -> PluginResult<()> {
     }
     assert_safe_relative_path(file)?;
     let _ = std::fs::remove_file(cwd.join(file));
-    let _ = crate::plugins::git::run_git(cwd, &["rm", "--cached", "--ignore-unmatch", "--quiet", "--", file]);
   }
   if !snapshot_files.is_empty() {
-    crate::plugins::git::run_git(cwd, &["restore", "--source", commit, "--staged", "--worktree", "--", ":/"])?;
+    crate::plugins::git::run_git(cwd, &["-c", "core.autocrlf=false", "restore", "--source", commit, "--worktree", "--", ":/"])?;
   }
   Ok(())
 }
@@ -461,6 +460,36 @@ mod tests {
     let backups = backups.as_array().unwrap();
     assert_eq!(backups.len(), 2);
     assert_eq!(backups[1]["kind"], "restore-backup");
+    let _ = std::fs::remove_dir_all(&root);
+  }
+
+  #[test]
+  fn restore_preserves_the_real_index_and_snapshot_line_endings() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    ensure_schema(&connection).unwrap();
+    let root = std::env::temp_dir().join(format!("modus-checkpoint-test-{}", crate::plugins::uuid::random_uuid()));
+    std::fs::create_dir_all(&root).unwrap();
+    crate::plugins::git::run_git(&root, &["init"]).unwrap();
+    crate::plugins::git::run_git(&root, &["config", "user.name", "Modus Test"]).unwrap();
+    crate::plugins::git::run_git(&root, &["config", "user.email", "modus@example.test"]).unwrap();
+    crate::plugins::git::run_git(&root, &["config", "core.autocrlf", "true"]).unwrap();
+    std::fs::write(root.join("tracked.txt"), b"original\n").unwrap();
+    crate::plugins::git::run_git(&root, &["add", "tracked.txt"]).unwrap();
+    crate::plugins::git::run_git(&root, &["commit", "-m", "initial"]).unwrap();
+    let cwd = root.to_string_lossy().to_string();
+    connection.execute("insert into workspaces (id, root_path, display_name, is_git_repository, last_opened_at, created_at) values ('w', ?1, 'repo', 1, 'now', 'now')", [&cwd]).unwrap();
+    connection.execute("insert into agent_sessions (id, workspace_id, title, cwd, status, created_at, updated_at) values ('s', 'w', 'chat', ?1, 'idle', 'now', 'now')", [&cwd]).unwrap();
+
+    std::fs::write(root.join("snapshot-only.txt"), b"snapshot\n").unwrap();
+    let initial = create_checkpoint_in(&connection, "s", &cwd, "auto").unwrap().unwrap();
+    std::fs::write(root.join("tracked.txt"), b"changed\r\n").unwrap();
+    std::fs::write(root.join("snapshot-only.txt"), b"changed\r\n").unwrap();
+
+    restore_checkpoint_in(&connection, initial["id"].as_str().unwrap()).unwrap();
+
+    assert_eq!(std::fs::read(root.join("tracked.txt")).unwrap(), b"original\n");
+    assert_eq!(std::fs::read(root.join("snapshot-only.txt")).unwrap(), b"snapshot\n");
+    assert_eq!(crate::plugins::git::run_git(&root, &["diff", "--cached", "--name-only"]).unwrap(), "");
     let _ = std::fs::remove_dir_all(&root);
   }
 }
