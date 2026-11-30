@@ -10,6 +10,7 @@ pub mod catalog;
 pub mod custom_provider;
 pub mod ordering;
 pub mod provider_limits;
+pub mod registry;
 
 use serde_json::{Number, Value};
 
