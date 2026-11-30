@@ -412,7 +412,7 @@ fn normalize_path(path: &Path) -> PathBuf {
   normalized
 }
 
-fn absolute_normalized(path: &Path) -> PathBuf {
+pub(crate) fn absolute_normalized(path: &Path) -> PathBuf {
   if path.is_absolute() {
     normalize_path(path)
   } else {
@@ -436,7 +436,7 @@ fn parse_git_file(path: &Path, working_tree: &Path) -> Option<PathBuf> {
   Some(absolute_normalized(&working_tree.join(rest)))
 }
 
-fn resolve_repo_root(cwd: &Path) -> Option<PathBuf> {
+pub(crate) fn resolve_repo_root(cwd: &Path) -> Option<PathBuf> {
   let mut current = absolute_normalized(cwd);
   let home = home_path().map(|path| absolute_normalized(&path));
   loop {

@@ -15,6 +15,12 @@ use plugins::agent_sessions::{
   CAPABILITY_RENAME as AGENT_SESSIONS_CAPABILITY_RENAME,
   CAPABILITY_RESTORE as AGENT_SESSIONS_CAPABILITY_RESTORE,
 };
+use plugins::subagent_worktrees::{
+  CAPABILITY_ABORT_APPLY as SUBAGENT_WORKTREES_CAPABILITY_ABORT_APPLY,
+  CAPABILITY_APPLY as SUBAGENT_WORKTREES_CAPABILITY_APPLY,
+  CAPABILITY_CLEANUP as SUBAGENT_WORKTREES_CAPABILITY_CLEANUP, SUBAGENT_WORKTREES_PLUGIN_ID,
+  SubagentWorktreesPlugin,
+};
 use plugins::agents::{
   AGENTS_PLUGIN_ID, AgentsPlugin, CAPABILITY_ARCHIVE as AGENTS_CAPABILITY_ARCHIVE,
   CAPABILITY_LIST as AGENTS_CAPABILITY_LIST, CAPABILITY_OPEN_CHAT as AGENTS_CAPABILITY_OPEN_CHAT,
@@ -584,6 +590,29 @@ async fn modus_agent_sessions_archive_workspace_chats(host: tauri::State<'_, Plu
   execute_plugin_capability(host.inner(), AGENT_SESSIONS_CAPABILITY_ARCHIVE_WORKSPACE_CHATS, input).await
 }
 
+fn subagent_worktree_context(input: Option<serde_json::Value>) -> serde_json::Value {
+  let mut context = serde_json::Map::new();
+  if let Some(input) = input {
+    context.insert("input".to_string(), input);
+  }
+  serde_json::Value::Object(context)
+}
+
+#[tauri::command]
+async fn modus_subagent_worktrees_apply(host: tauri::State<'_, PluginHost>, input: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), SUBAGENT_WORKTREES_CAPABILITY_APPLY, subagent_worktree_context(input)).await
+}
+
+#[tauri::command]
+async fn modus_subagent_worktrees_abort_apply(host: tauri::State<'_, PluginHost>, input: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), SUBAGENT_WORKTREES_CAPABILITY_ABORT_APPLY, subagent_worktree_context(input)).await
+}
+
+#[tauri::command]
+async fn modus_subagent_worktrees_cleanup(host: tauri::State<'_, PluginHost>, input: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), SUBAGENT_WORKTREES_CAPABILITY_CLEANUP, subagent_worktree_context(input)).await
+}
+
 #[tauri::command]
 async fn modus_agents_list(host: tauri::State<'_, PluginHost>, input: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), AGENTS_CAPABILITY_LIST, input.unwrap_or(serde_json::Value::Null)).await
@@ -1016,6 +1045,9 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(AgentRunsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(AgentEventPagePlugin)).await?;
         plugin_host.load_plugin(Arc::new(AgentSessionsPlugin)).await?;
+        plugin_host
+          .load_plugin(Arc::new(SubagentWorktreesPlugin::new(app.handle().clone())))
+          .await?;
         plugin_host.load_plugin(Arc::new(AgentsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(AutomationsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(PermissionsPlugin)).await?;
@@ -1049,6 +1081,7 @@ pub fn run() {
         plugin_host.enable_plugin(AGENT_RUNS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(AGENT_EVENT_PAGE_PLUGIN_ID).await?;
         plugin_host.enable_plugin(AGENT_SESSIONS_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(SUBAGENT_WORKTREES_PLUGIN_ID).await?;
         plugin_host.enable_plugin(AGENTS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(AUTOMATIONS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(PERMISSIONS_PLUGIN_ID).await?;
@@ -1204,6 +1237,9 @@ pub fn run() {
       modus_agent_sessions_restore,
       modus_agent_sessions_archive,
       modus_agent_sessions_archive_workspace_chats,
+      modus_subagent_worktrees_apply,
+      modus_subagent_worktrees_abort_apply,
+      modus_subagent_worktrees_cleanup,
       modus_agents_list,
       modus_agents_archive,
       modus_agents_open_chat,

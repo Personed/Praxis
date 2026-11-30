@@ -7,7 +7,7 @@ import {
 } from "electron";
 import type { ReaIntegrationStatus } from "../../shared/contracts";
 import { recordAgentEvent } from "../agent/agent-event-store";
-import { getAgentSession, updateAgentSessionWorktree } from "../agent/agent-store";
+import { getAgentSession } from "../agent/agent-store";
 import { getHarnessInsights } from "../agent/harness/harness-insights-service";
 import {
   cancelProviderAuth,
@@ -86,12 +86,6 @@ import {
 } from "../browser/browser-service";
 import { getComposioService } from "../composio/composio-service-instance";
 import { resolveContext } from "../context/context-service";
-import { emitGitEvent } from "../git/git-events";
-import {
-  abortSubagentWorktreeApply,
-  applySubagentWorktree,
-  cleanupSubagentWorktree,
-} from "../git/git-service";
 import { resolveQuestionRequest } from "../interaction/question-broker";
 import {
   approveMcpServer,
@@ -399,67 +393,6 @@ export function registerAppIpc({
     assertTrustedSender(event);
     const id = parseIpcInput(sessionIdSchema, sessionId, IPC_CHANNELS.agentDelete);
     await deleteAgentSessionTree(id);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.agentApplySubagentWorktree, async (event, sessionId: string) => {
-    assertTrustedSender(event);
-    const id = parseIpcInput(sessionIdSchema, sessionId, IPC_CHANNELS.agentApplySubagentWorktree);
-    const child = getAgentSession(id);
-    if (!child?.parentSessionId || !child.subagentWorktree) {
-      throw new Error("Subagent worktree not found.");
-    }
-    const parent = getAgentSession(child.parentSessionId);
-    if (!parent) {
-      throw new Error("Parent session not found.");
-    }
-    const worktree = await applySubagentWorktree(parent.cwd, child.subagentWorktree);
-    const updated = updateAgentSessionWorktree(child.id, worktree) ?? child;
-    emitGitEvent({ cwd: parent.cwd, kind: "index" });
-    return updated;
-  });
-
-  ipcMain.handle(IPC_CHANNELS.agentAbortSubagentWorktreeApply, async (event, sessionId: string) => {
-    assertTrustedSender(event);
-    const id = parseIpcInput(
-      sessionIdSchema,
-      sessionId,
-      IPC_CHANNELS.agentAbortSubagentWorktreeApply,
-    );
-    const child = getAgentSession(id);
-    if (!child?.parentSessionId || !child.subagentWorktree) {
-      throw new Error("Subagent worktree not found.");
-    }
-    if (!["applied", "conflict"].includes(child.subagentWorktree.integrationStatus)) {
-      throw new Error("Only applied or conflicted worktree applies can be aborted.");
-    }
-    const parent = getAgentSession(child.parentSessionId);
-    if (!parent) {
-      throw new Error("Parent session not found.");
-    }
-    const worktree = await abortSubagentWorktreeApply(parent.cwd, child.subagentWorktree);
-    const updated = updateAgentSessionWorktree(child.id, worktree) ?? child;
-    emitGitEvent({ cwd: parent.cwd, kind: "index" });
-    return updated;
-  });
-
-  ipcMain.handle(IPC_CHANNELS.agentCleanupSubagentWorktree, async (event, sessionId: string) => {
-    assertTrustedSender(event);
-    const id = parseIpcInput(sessionIdSchema, sessionId, IPC_CHANNELS.agentCleanupSubagentWorktree);
-    const child = getAgentSession(id);
-    if (!child?.parentSessionId || !child.subagentWorktree) {
-      throw new Error("Subagent worktree not found.");
-    }
-    if (!["applied", "no_changes"].includes(child.subagentWorktree.integrationStatus)) {
-      throw new Error("Only applied or no-change worktrees can be cleaned up.");
-    }
-    const parent = getAgentSession(child.parentSessionId);
-    if (!parent) {
-      throw new Error("Parent session not found.");
-    }
-    const worktree = await cleanupSubagentWorktree(parent.cwd, child.subagentWorktree);
-    const updated = updateAgentSessionWorktree(child.id, worktree) ?? child;
-    emitGitEvent({ cwd: parent.cwd, kind: "refs" });
-    return updated;
   });
 
   ipcMain.handle(IPC_CHANNELS.agentSetModel, async (event, input) => {
