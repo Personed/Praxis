@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { projectMemoryHints } from "./runtime-memory-helper";
 import {
   PLAN_CHECK_LABELS,
-  requestsCheck,
   requiredChecksForRun,
   todoContinuationMessage,
 } from "./runtime-qa-helper";
@@ -14,19 +13,6 @@ import {
 } from "./runtime-subagent-helper";
 
 describe("runtime-qa-helper", () => {
-  it("detects affirmative check requests", () => {
-    expect(requestsCheck("please run tests now", /\b(?:tests?|vitest|jest)\b/i)).toBe(true);
-    expect(requestsCheck("run typecheck and verify", /\btype[ -]?check\b/i)).toBe(true);
-  });
-
-  it("respects negated clauses", () => {
-    expect(requestsCheck("don't run tests", /\b(?:tests?|vitest|jest)\b/i)).toBe(false);
-    expect(requestsCheck("run tests, but do not run typecheck", /\btype[ -]?check\b/i)).toBe(false);
-    expect(
-      requestsCheck("run tests, but do not run typecheck", /\b(?:tests?|vitest|jest)\b/i),
-    ).toBe(true);
-  });
-
   it("derives required checks for run correctly", () => {
     const checks = requiredChecksForRun({
       message: "run tests and lint",

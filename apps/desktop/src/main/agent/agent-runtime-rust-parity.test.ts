@@ -6,6 +6,7 @@ import orphanFixture from "../../../../../crates/modus-agent-runtime/tests/fixtu
 import normalizerFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/pi-event-normalizer.json";
 import planBuildAdmissionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/plan-build-admission.json";
 import promptQueueFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/prompt-queue.json";
+import requiredChecksFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/required-checks.json";
 import runCancellationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-cancellation.json";
 import runFinalizationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-finalization.json";
 import runtimeSupportFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/runtime-support.json";
@@ -19,6 +20,7 @@ import turnBoundaryFixture from "../../../../../crates/modus-agent-runtime/tests
 import turnLaneFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-lane.json";
 import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-model.json";
 import { resolveActiveToolNames } from "./active-tool-resolution";
+import { requestedCheckKinds } from "./harness/required-checks";
 import { previousIntentTurn } from "./intent-turn";
 import {
   mayReconcileOrphanedRuns,
@@ -38,7 +40,7 @@ import {
   resolveExclusiveStartFailure,
   shouldMarkIntentRunCancelled,
 } from "./run-finalization";
-import { todoContinuationMessage } from "./runtime-qa-helper";
+import { requiredChecksForRun, todoContinuationMessage } from "./runtime-qa-helper";
 import {
   buildTurnImages,
   createContextUsageEvent,
@@ -610,6 +612,28 @@ describe("agent runtime Rust parity fixtures", () => {
       expect(todoContinuationMessage(row.eligibleScripts, row.includeQA), row.name).toBe(
         row.expected,
       );
+    }
+  });
+
+  it("resolves required checks exactly like the fixtures", () => {
+    for (const row of requiredChecksFixture.requestedCheckKinds as Row[]) {
+      expect(requestedCheckKinds(row.message), row.name).toEqual(row.expected);
+      expect(requestedCheckKinds(row.message, true), row.name).toEqual(row.expectedProhibited);
+    }
+    for (const row of requiredChecksFixture.requiredChecksForRun as Row[]) {
+      expect(
+        requiredChecksForRun(
+          {
+            message: row.message,
+            sessionId: "session-1",
+            context: [],
+            delivery: "normal",
+            ...(row.mode ? { mode: row.mode } : {}),
+          },
+          row.plan ?? undefined,
+        ),
+        row.name,
+      ).toEqual(row.expected);
     }
   });
 

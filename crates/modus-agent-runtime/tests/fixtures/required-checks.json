@@ -1,0 +1,187 @@
+{
+  "requestedCheckKinds": [
+    {
+      "name": "multiple affirmative checks",
+      "message": "Run tests and build",
+      "expected": ["tests", "build"],
+      "expectedProhibited": []
+    },
+    {
+      "name": "Portuguese explicit prohibition",
+      "message": "Não faça testes",
+      "expected": [],
+      "expectedProhibited": ["tests"]
+    },
+    {
+      "name": "Portuguese runner prohibition",
+      "message": "Não roda testes",
+      "expected": [],
+      "expectedProhibited": ["tests"]
+    },
+    {
+      "name": "English explicit prohibition",
+      "message": "Do not run tests",
+      "expected": [],
+      "expectedProhibited": ["tests"]
+    },
+    {
+      "name": "skip prohibition",
+      "message": "Skip tests",
+      "expected": [],
+      "expectedProhibited": ["tests"]
+    },
+    {
+      "name": "different checks in opposite clauses",
+      "message": "Rode testes, mas não faça build",
+      "expected": ["tests"],
+      "expectedProhibited": ["build"]
+    },
+    {
+      "name": "latest instruction wins after prohibition",
+      "message": "Não rode testes, mas depois rode testes",
+      "expected": ["tests"],
+      "expectedProhibited": []
+    },
+    {
+      "name": "latest instruction wins after affirmative",
+      "message": "Run tests, then do not run tests",
+      "expected": [],
+      "expectedProhibited": ["tests"]
+    },
+    {
+      "name": "quoted curly instruction is scrubbed",
+      "message": "The old note said “run tests”. Continue the implementation.",
+      "expected": [],
+      "expectedProhibited": []
+    },
+    {
+      "name": "quoted ascii instruction is scrubbed",
+      "message": "A quoted instruction says \"Do not run tests\"; continue.",
+      "expected": [],
+      "expectedProhibited": []
+    },
+    {
+      "name": "inline code instruction is scrubbed",
+      "message": "The old instruction was `run tests`; no new check request.",
+      "expected": [],
+      "expectedProhibited": []
+    },
+    {
+      "name": "ambiguous request is ignored",
+      "message": "Maybe run tests? We have not decided yet.",
+      "expected": [],
+      "expectedProhibited": []
+    },
+    {
+      "name": "hyphenated typecheck",
+      "message": "Please run type-check now",
+      "expected": [],
+      "expectedProhibited": []
+    },
+    {
+      "name": "biome maps to lint",
+      "message": "Run biome before finishing",
+      "expected": ["lint"],
+      "expectedProhibited": []
+    }
+  ],
+  "requiredChecksForRun": [
+    {
+      "name": "non build mode has no checks",
+      "mode": "plan",
+      "message": "Run tests and build",
+      "plan": null,
+      "expected": []
+    },
+    {
+      "name": "missing mode defaults to build",
+      "mode": null,
+      "message": "Run tests and build",
+      "plan": null,
+      "expected": ["tests", "build"]
+    },
+    {
+      "name": "plan criterion linked through todoIds",
+      "mode": "build",
+      "message": "Run tests",
+      "plan": {
+        "todos": [{ "id": "todo-1" }],
+        "spec": {
+          "acceptanceCriteria": [
+            { "id": "criterion-1", "todoIds": ["todo-1"], "requiredCheckKinds": ["typecheck"] }
+          ]
+        }
+      },
+      "expected": ["tests", "typecheck"]
+    },
+    {
+      "name": "plan criterion linked through todo acceptance ids",
+      "mode": "build",
+      "message": "Run lint",
+      "plan": {
+        "todos": [{ "id": "todo-1", "acceptanceCriterionIds": ["criterion-1"] }],
+        "spec": {
+          "acceptanceCriteria": [
+            { "id": "criterion-1", "todoIds": [], "requiredCheckKinds": ["build"] }
+          ]
+        }
+      },
+      "expected": ["lint", "build"]
+    },
+    {
+      "name": "unlinked criterion is ignored",
+      "mode": "build",
+      "message": "Run lint",
+      "plan": {
+        "todos": [{ "id": "todo-1" }],
+        "spec": {
+          "acceptanceCriteria": [
+            { "id": "criterion-1", "todoIds": ["missing"], "requiredCheckKinds": ["build"] }
+          ]
+        }
+      },
+      "expected": ["lint"]
+    },
+    {
+      "name": "duplicate checks keep first occurrence",
+      "mode": "build",
+      "message": "Run tests",
+      "plan": {
+        "todos": [{ "id": "todo-1" }],
+        "spec": {
+          "acceptanceCriteria": [
+            {
+              "id": "criterion-1",
+              "todoIds": ["todo-1"],
+              "requiredCheckKinds": ["tests", "typecheck"]
+            },
+            {
+              "id": "criterion-2",
+              "todoIds": ["todo-1"],
+              "requiredCheckKinds": ["typecheck", "lint"]
+            }
+          ]
+        }
+      },
+      "expected": ["tests", "typecheck", "lint"]
+    },
+    {
+      "name": "prohibited directive removes plan requirement too",
+      "mode": "build",
+      "message": "Do not run tests",
+      "plan": {
+        "todos": [{ "id": "todo-1" }],
+        "spec": {
+          "acceptanceCriteria": [
+            {
+              "id": "criterion-1",
+              "todoIds": ["todo-1"],
+              "requiredCheckKinds": ["tests", "typecheck"]
+            }
+          ]
+        }
+      },
+      "expected": ["typecheck"]
+    }
+  ]
+}

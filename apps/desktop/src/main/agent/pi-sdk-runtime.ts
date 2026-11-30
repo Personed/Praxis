@@ -289,7 +289,7 @@ import type {
   TurnSettledEvent,
   WaitMemoryCandidateSummary,
 } from "./runtime";
-import { todoContinuationMessage } from "./runtime-qa-helper";
+import { requiredChecksForRun, todoContinuationMessage } from "./runtime-qa-helper";
 import { lastAssistantOutput, runAssistantOutput } from "./runtime-subagent-helper";
 import {
   branchContextLine,
@@ -585,20 +585,6 @@ function projectMemoryHints(
     }
   }
   return { paths: [...paths], symbols: [...symbols] };
-}
-
-function requiredChecksForRun(input: PromptAgentInput, plan?: PlanRef): HarnessTaskCheckKind[] {
-  if ((input.mode ?? "build") !== "build") return [];
-  const checks: HarnessTaskCheckKind[] = requestedCheckKinds(input.message);
-  if (plan?.spec) {
-    for (const criterion of plan.spec.acceptanceCriteria) {
-      if (isPlanCriterionLinkedToTodos(criterion, plan.todos)) {
-        checks.push(...(criterion.requiredCheckKinds ?? []));
-      }
-    }
-  }
-  const prohibited = requestedCheckKinds(input.message, true);
-  return [...new Set(checks)].filter((check) => !prohibited.includes(check));
 }
 
 const PLAN_CHECK_LABELS: Record<string, string> = {

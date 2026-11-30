@@ -18,6 +18,7 @@ use modus_agent_runtime::plan_build_admission::{
     PlanBuildStartBusyReads, plan_build_start_busy_blocked,
 };
 use modus_agent_runtime::prompt_queue::{PromptQueueLedger, QueuedPromptItem};
+use modus_agent_runtime::required_checks::{requested_check_kinds, required_checks_for_run};
 use modus_agent_runtime::run_cancellation::{
     RunFailureResolution, is_run_cancellation_requested, resolve_run_failure,
     should_cleanup_run_processes_after_abort, should_mark_session_idle_after_turn,
@@ -1149,6 +1150,56 @@ fn runtime_support_helpers_match_typescript() {
         assert_eq!(
             todo_continuation_message(&scripts, row["includeQA"].as_bool().unwrap()),
             row["expected"].as_str().unwrap(),
+            "{row}"
+        );
+    }
+}
+
+#[test]
+fn required_check_directives_match_typescript() {
+    let fixture = fixture("required-checks.json");
+    for row in fixture["requestedCheckKinds"].as_array().unwrap() {
+        let message = row["message"].as_str().unwrap();
+        assert_eq!(
+            requested_check_kinds(message, false),
+            row["expected"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(Value::as_str)
+                .collect::<Option<Vec<_>>>()
+                .unwrap(),
+            "{row}"
+        );
+        assert_eq!(
+            requested_check_kinds(message, true),
+            row["expectedProhibited"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(Value::as_str)
+                .collect::<Option<Vec<_>>>()
+                .unwrap(),
+            "{row}"
+        );
+    }
+    for row in fixture["requiredChecksForRun"].as_array().unwrap() {
+        assert_eq!(
+            required_checks_for_run(
+                row["mode"].as_str(),
+                row["message"].as_str().unwrap(),
+                if row["plan"].is_null() {
+                    None
+                } else {
+                    Some(&row["plan"])
+                },
+            ),
+            row["expected"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|check| check.as_str().unwrap().to_owned())
+                .collect::<Vec<_>>(),
             "{row}"
         );
     }

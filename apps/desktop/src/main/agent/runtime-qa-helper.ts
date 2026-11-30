@@ -14,72 +14,15 @@ import {
   resolvePackageCheckScript,
   summarizeRunQA,
 } from "./harness/qa-evidence";
+import { requestedCheckKinds } from "./harness/required-checks";
 import type { PromptAgentInput } from "./runtime";
-
-export function negatedCheckAction(text: string, actionStart: number): boolean {
-  const before = text.slice(0, actionStart);
-  const boundaries = /[.!?;,\n]|\b(?:but|however|instead)\b/gi;
-  let clauseStart = 0;
-  for (const match of before.matchAll(boundaries)) {
-    clauseStart = (match.index ?? 0) + match[0].length;
-  }
-  return /\b(?:do\s+not|don't|dont|never|avoid|skip|not)\s*$/i.test(before.slice(clauseStart));
-}
-
-export function negatedCheckTarget(text: string, targetStart: number): boolean {
-  const before = text.slice(0, targetStart);
-  const boundaries = /[.!?;,\n]|\b(?:but|however|instead)\b/gi;
-  let clauseStart = 0;
-  for (const match of before.matchAll(boundaries)) {
-    clauseStart = (match.index ?? 0) + match[0].length;
-  }
-  return /\b(?:do\s+not|don't|dont|never|avoid|skip)\s+(?:(?:run|execute|rerun|verify|check)\s+)?$/i.test(
-    before.slice(clauseStart),
-  );
-}
-
-export function requestsCheck(text: string, target: RegExp): boolean {
-  const actions = /\b(?:run|execute|rerun|verify|check)\b/gi;
-  const clauseBoundaries =
-    /[.!?;,\n]|\b(?:but|however|instead)\b|\b(?:run|execute|rerun|verify|check)\b/gi;
-  const targetMatches = new RegExp(target.source, `${target.flags.replace(/[gy]/g, "")}g`);
-  for (const action of text.matchAll(actions)) {
-    const start = action.index ?? 0;
-    const afterAction = start + action[0].length;
-    clauseBoundaries.lastIndex = afterAction;
-    const boundary = clauseBoundaries.exec(text);
-    const targetWindow = text.slice(start, boundary?.index ?? text.length);
-    if (
-      !negatedCheckAction(text, start) &&
-      [...targetWindow.matchAll(targetMatches)].some(
-        (match) => !negatedCheckTarget(text, start + (match.index ?? 0)),
-      )
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
 
 export function requiredChecksForRun(
   input: PromptAgentInput,
   plan?: PlanRef,
 ): HarnessTaskCheckKind[] {
   if ((input.mode ?? "build") !== "build") return [];
-  const text = input.message;
-  const checks: HarnessTaskCheckKind[] = [];
-  if (requestsCheck(text, /\b(?:tests?|vitest|jest)\b/i)) {
-    checks.push("tests");
-  }
-  if (requestsCheck(text, /\btype[ -]?check\b/i)) {
-    checks.push("typecheck");
-  }
-  if (requestsCheck(text, /\b(?:lint|eslint|biome)\b/i)) {
-    checks.push("lint");
-  }
-  if (requestsCheck(text, /\bbuild\b/i)) {
-    checks.push("build");
-  }
+  const checks: HarnessTaskCheckKind[] = requestedCheckKinds(input.message);
   if (plan?.spec) {
     for (const criterion of plan.spec.acceptanceCriteria) {
       if (isPlanCriterionLinkedToTodos(criterion, plan.todos)) {
@@ -87,7 +30,8 @@ export function requiredChecksForRun(
       }
     }
   }
-  return [...new Set(checks)];
+  const prohibited = requestedCheckKinds(input.message, true);
+  return [...new Set(checks)].filter((check) => !prohibited.includes(check));
 }
 
 export const PLAN_CHECK_LABELS: Record<string, string> = {
