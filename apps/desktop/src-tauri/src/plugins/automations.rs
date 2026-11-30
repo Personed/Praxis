@@ -10,9 +10,19 @@ pub const CAPABILITY_LIST: &str = "automations.list";
 pub const CAPABILITY_GET: &str = "automations.get";
 pub const CAPABILITY_HISTORY: &str = "automations.history";
 pub const CAPABILITY_DELETE: &str = "automations.delete";
+pub const CAPABILITY_SET_ENABLED: &str = "automations.set-enabled";
 
-const CAPABILITIES: [&str; 4] = [CAPABILITY_LIST, CAPABILITY_GET, CAPABILITY_HISTORY, CAPABILITY_DELETE];
+const CAPABILITIES: [&str; 5] = [
+  CAPABILITY_LIST,
+  CAPABILITY_GET,
+  CAPABILITY_HISTORY,
+  CAPABILITY_DELETE,
+  CAPABILITY_SET_ENABLED,
+];
 const DELETE_CHANNEL: &str = "automation:delete";
+const SET_ENABLED_CHANNEL: &str = "automation:set-enabled";
+/// Sidecar channel that evaluates `nextAutomationOccurrence` in the TypeScript runtime.
+const NEXT_OCCURRENCE_CHANNEL: &str = "automation:next-occurrence";
 /// Sidecar channel that publishes `definitions-changed` and reschedules the TypeScript runtime.
 const DEFINITIONS_CHANGED_CHANNEL: &str = "automation:definitions-changed";
 const DEFINITION_COLUMNS: &str = "id, revision, name, instruction, schedule_json, time_zone, next_occurrence_at, workspace_id, cwd, agent_id, provider_id, model_id, thinking_level, thinking_variant, enabled, created_at, updated_at, deleted_at";
@@ -306,43 +316,139 @@ fn zod_error(channel: &str, issues: &[String]) -> PluginError {
   PluginError::execution(format!("Invalid IPC payload for {channel}: {}", issues.join(", ")))
 }
 
-/// Mirrors `z.object({ id: z.string().trim().min(1).max(128) }).strict()` issue messages and order.
-fn parse_id_input(input: Option<&Value>, channel: &str) -> PluginResult<String> {
-  let Some(object) = input.and_then(Value::as_object) else {
-    return Err(zod_error(
+fn require_object<'a>(input: Option<&'a Value>, channel: &str) -> PluginResult<&'a serde_json::Map<String, Value>> {
+  input.and_then(Value::as_object).ok_or_else(|| {
+    zod_error(
       channel,
       &[format!("Invalid input: expected object, received {}", zod_type_name(input))],
-    ));
-  };
-  let mut issues = Vec::new();
-  let mut id = None;
-  match object.get("id") {
+    )
+  })
+}
+
+/// Mirrors `z.string().trim().min(1)` with an optional `.max(n)`, counting UTF-16 units like JS.
+fn trimmed_string_field(
+  object: &serde_json::Map<String, Value>,
+  key: &str,
+  max: Option<usize>,
+  issues: &mut Vec<String>,
+) -> Option<String> {
+  match object.get(key) {
     Some(Value::String(value)) => {
       let trimmed = crate::plugins::agent_event_page::js_trim(value);
       let length = utf16_len(trimmed);
       if length < 1 {
         issues.push("Too small: expected string to have >=1 characters".to_string());
-      } else if length > 128 {
-        issues.push("Too big: expected string to have <=128 characters".to_string());
+      } else if let Some(max) = max.filter(|max| length > *max) {
+        issues.push(format!("Too big: expected string to have <={max} characters"));
       } else {
-        id = Some(trimmed.to_string());
+        return Some(trimmed.to_string());
       }
     }
     other => issues.push(format!("Invalid input: expected string, received {}", zod_type_name(other))),
   }
+  None
+}
+
+fn boolean_field(object: &serde_json::Map<String, Value>, key: &str, issues: &mut Vec<String>) -> Option<bool> {
+  match object.get(key) {
+    Some(Value::Bool(value)) => Some(*value),
+    other => {
+      issues.push(format!("Invalid input: expected boolean, received {}", zod_type_name(other)));
+      None
+    }
+  }
+}
+
+fn unknown_keys_issue(object: &serde_json::Map<String, Value>, allowed: &[&str], issues: &mut Vec<String>) {
   let unknown = object
     .keys()
-    .filter(|key| key.as_str() != "id")
+    .filter(|key| !allowed.contains(&key.as_str()))
     .map(|key| format!("\"{key}\""))
     .collect::<Vec<_>>();
   if !unknown.is_empty() {
     let label = if unknown.len() == 1 { "key" } else { "keys" };
     issues.push(format!("Unrecognized {label}: {}", unknown.join(", ")));
   }
+}
+
+/// Mirrors `z.object({ id: z.string().trim().min(1).max(128) }).strict()` issue messages and order.
+fn parse_id_input(input: Option<&Value>, channel: &str) -> PluginResult<String> {
+  let object = require_object(input, channel)?;
+  let mut issues = Vec::new();
+  let id = trimmed_string_field(object, "id", Some(128), &mut issues);
+  unknown_keys_issue(object, &["id"], &mut issues);
   match id {
     Some(id) if issues.is_empty() => Ok(id),
     _ => Err(zod_error(channel, &issues)),
   }
+}
+
+/// Mirrors `workspaceIdSchema.extend({ enabled: z.boolean() }).strict()`; `id` has no max length.
+fn parse_set_enabled_input(input: Option<&Value>, channel: &str) -> PluginResult<(String, bool)> {
+  let object = require_object(input, channel)?;
+  let mut issues = Vec::new();
+  let id = trimmed_string_field(object, "id", None, &mut issues);
+  let enabled = boolean_field(object, "enabled", &mut issues);
+  unknown_keys_issue(object, &["id", "enabled"], &mut issues);
+  match (id, enabled) {
+    (Some(id), Some(enabled)) if issues.is_empty() => Ok((id, enabled)),
+    _ => Err(zod_error(channel, &issues)),
+  }
+}
+
+fn now_timestamp(connection: &rusqlite::Connection) -> PluginResult<String> {
+  connection
+    .query_row("select strftime('%Y-%m-%dT%H:%M:%fZ', 'now')", [], |row| row.get(0))
+    .map_err(|error| PluginError::execution(format!("could not timestamp automation: {error}")))
+}
+
+/// Mirrors `AutomationStore.setEnabled`, which is not transactional: the next occurrence is
+/// computed between the read and the write. No write lock is held while `next_occurrence`
+/// calls back into the sidecar, whose own SQLite access would otherwise stall on it.
+fn set_enabled_in(
+  connection: &rusqlite::Connection,
+  id: &str,
+  enabled: bool,
+  next_occurrence: impl FnOnce(&Value, &Value, &str) -> PluginResult<Value>,
+) -> PluginResult<Value> {
+  let current = get_definition_in(connection, id)?;
+  if current.is_null() {
+    return Err(corrupt("Automation not found."));
+  }
+  let timestamp = now_timestamp(connection)?;
+  let next_occurrence_at = if enabled {
+    match next_occurrence(&current["schedule"], &current["timeZone"], &timestamp)? {
+      value @ (Value::Null | Value::String(_)) => value,
+      _ => return Err(PluginError::execution("could not schedule automation: invalid next occurrence")),
+    }
+  } else {
+    Value::Null
+  };
+  connection
+    .execute(
+      "update automations set revision = revision + 1, enabled = ?1, next_occurrence_at = ?2, updated_at = ?3
+       where id = ?4 and deleted_at is null",
+      rusqlite::params![enabled, next_occurrence_at.as_str(), timestamp, id],
+    )
+    .map_err(|error| PluginError::execution(format!("could not update automation: {error}")))?;
+  let definition = get_definition_in(connection, id)?;
+  if definition.is_null() {
+    return Err(corrupt("Automation not found."));
+  }
+  Ok(definition)
+}
+
+fn set_enabled(input: &Value) -> PluginResult<Value> {
+  let (id, enabled) = parse_set_enabled_input(wire_input(input), SET_ENABLED_CHANNEL)?;
+  let definition = set_enabled_in(&connect()?, &id, enabled, |schedule, time_zone, after| {
+    // Schedule math stays in TypeScript so Intl/ICU time-zone semantics cannot diverge.
+    crate::plugins::sidecar_rpc::invoke(
+      NEXT_OCCURRENCE_CHANNEL,
+      vec![serde_json::json!({ "schedule": schedule, "timeZone": time_zone, "after": after })],
+    )
+  })?;
+  crate::plugins::sidecar_rpc::invoke(DEFINITIONS_CHANGED_CHANNEL, Vec::new())?;
+  Ok(definition)
 }
 
 fn delete_definition_in(connection: &mut rusqlite::Connection, id: &str) -> PluginResult<()> {
@@ -403,6 +509,7 @@ enum AutomationsCapabilityKind {
   Get,
   History,
   Delete,
+  SetEnabled,
 }
 
 struct AutomationsCapability {
@@ -416,7 +523,12 @@ impl CapabilityImplementation for AutomationsCapability {
         AutomationsCapabilityKind::List => list_definitions(&context),
         AutomationsCapabilityKind::Get => get_definition(&context),
         AutomationsCapabilityKind::History => list_history(&context),
-        AutomationsCapabilityKind::Delete => delete_definition(&context),
+        AutomationsCapabilityKind::Delete => {
+          crate::plugins::sidecar_rpc::run_blocking(move || delete_definition(&context)).await
+        }
+        AutomationsCapabilityKind::SetEnabled => {
+          crate::plugins::sidecar_rpc::run_blocking(move || set_enabled(&context)).await
+        }
       }
     })
   }
@@ -431,7 +543,7 @@ impl AutomationsPlugin {
       name: "Modus Automations".to_string(),
       version: env!("CARGO_PKG_VERSION").to_string(),
       author: "Modus contributors".to_string(),
-      description: "Automation definition reads, execution history, and deletion capabilities".to_string(),
+      description: "Automation definition reads, execution history, deletion, and enablement capabilities".to_string(),
       trust_level: TrustLevel::Core,
       provides: CAPABILITIES
         .iter()
@@ -467,6 +579,7 @@ impl ModusPlugin for AutomationsPlugin {
             CAPABILITY_LIST => AutomationsCapabilityKind::List,
             CAPABILITY_GET => AutomationsCapabilityKind::Get,
             CAPABILITY_DELETE => AutomationsCapabilityKind::Delete,
+            CAPABILITY_SET_ENABLED => AutomationsCapabilityKind::SetEnabled,
             _ => AutomationsCapabilityKind::History,
           },
         }),
@@ -659,5 +772,66 @@ mod tests {
     assert_eq!(message(Some(serde_json::json!({"id":"é".repeat(128)}))).unwrap().chars().count(), 128);
     assert!(wire_input(&serde_json::json!({ UNDEFINED_INPUT_KEY: true })).is_none());
     assert!(wire_input(&serde_json::json!({"id":"a"})).is_some());
+  }
+
+  #[test]
+  fn sets_enabled_with_store_transitions_and_bridged_schedule_math() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    let mut seen = None;
+    let enabled = set_enabled_in(&connection, "a", true, |schedule, time_zone, after| {
+      seen = Some((schedule.clone(), time_zone.clone(), after.to_string()));
+      Ok(Value::String("2026-02-01T12:00:00.000Z".to_string()))
+    })
+    .unwrap();
+    let (schedule, time_zone, after) = seen.unwrap();
+    assert_eq!(schedule, get_definition_in(&connection, "a").unwrap()["schedule"]);
+    assert_eq!(time_zone, enabled["timeZone"]);
+    assert_eq!(after.len(), "2026-01-01T00:00:00.000Z".len());
+    assert_eq!((enabled["revision"].as_i64(), enabled["enabled"].as_bool()), (Some(3), Some(true)));
+    assert_eq!(enabled["nextOccurrenceAt"], "2026-02-01T12:00:00.000Z");
+    assert_eq!(enabled["updatedAt"], Value::String(after));
+
+    let disabled = set_enabled_in(&connection, "a", false, |_, _, _| panic!("disabling never schedules")).unwrap();
+    assert_eq!((disabled["revision"].as_i64(), disabled["enabled"].as_bool()), (Some(4), Some(false)));
+    assert!(disabled.get("nextOccurrenceAt").is_none_or(Value::is_null));
+  }
+
+  #[test]
+  fn set_enabled_surfaces_errors_without_writing() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    let error = set_enabled_in(&connection, "a", true, |_, _, _| {
+      Err(PluginError::execution("Invalid IANA time zone: Bogus/Zone"))
+    })
+    .unwrap_err();
+    assert_eq!(error.to_string(), "Invalid IANA time zone: Bogus/Zone");
+    assert_eq!(get_definition_in(&connection, "a").unwrap()["revision"], 2);
+    let missing = set_enabled_in(&connection, "missing", false, |_, _, _| unreachable!()).unwrap_err();
+    assert_eq!(missing.to_string(), "Automation not found.");
+  }
+
+  #[test]
+  fn validates_set_enabled_input_with_zod_messages() {
+    let prefix = "Invalid IPC payload for automation:set-enabled: ";
+    for (input, expected) in [
+      (None, "Invalid input: expected object, received undefined"),
+      (Some(Value::Null), "Invalid input: expected object, received null"),
+      (Some(serde_json::json!([])), "Invalid input: expected object, received array"),
+      (Some(serde_json::json!({})), "Invalid input: expected string, received undefined, Invalid input: expected boolean, received undefined"),
+      (Some(serde_json::json!({"id":"a"})), "Invalid input: expected boolean, received undefined"),
+      (Some(serde_json::json!({"enabled":true})), "Invalid input: expected string, received undefined"),
+      (Some(serde_json::json!({"id":"  ","enabled":1})), "Too small: expected string to have >=1 characters, Invalid input: expected boolean, received number"),
+      (Some(serde_json::json!({"id":1,"enabled":null,"x":1})), "Invalid input: expected string, received number, Invalid input: expected boolean, received null, Unrecognized key: \"x\""),
+      (Some(serde_json::json!({"id":" a ","enabled":true,"z":1,"y":2})), "Unrecognized keys: \"z\", \"y\""),
+    ] {
+      let error = parse_set_enabled_input(input.as_ref(), SET_ENABLED_CHANNEL).unwrap_err().to_string();
+      assert_eq!(error, format!("{prefix}{expected}"));
+    }
+    let long = "a".repeat(300);
+    assert_eq!(
+      parse_set_enabled_input(Some(&serde_json::json!({"id": format!(" {long} "), "enabled": false})), SET_ENABLED_CHANNEL).unwrap(),
+      (long, false)
+    );
   }
 }

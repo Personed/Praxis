@@ -140,12 +140,23 @@ describe("automation IPC", () => {
     expect(service.deleteDefinition).not.toHaveBeenCalled();
   });
 
-  it("accepts only a boolean enabled state", async () => {
-    const { invoke, service } = setup();
+  it("leaves enablement to Rust and evaluates schedule math for it", async () => {
+    const { handlers, invoke } = setup();
 
+    expect(handlers.has(IPC_CHANNELS.automationSetEnabled)).toBe(false);
     await expect(
-      invoke(IPC_CHANNELS.automationSetEnabled, { id: "automation-1", enabled: "false" }),
-    ).rejects.toThrow(/Invalid IPC payload/);
-    expect(service.setEnabled).not.toHaveBeenCalled();
+      invoke(IPC_CHANNELS.automationNextOccurrence, {
+        schedule: { kind: "daily", localTime: "09:00" },
+        timeZone: "america/sao_paulo",
+        after: "2026-11-30T08:00:00.000Z",
+      }),
+    ).resolves.toBe("2026-11-30T12:00:00.000Z");
+    await expect(
+      invoke(IPC_CHANNELS.automationNextOccurrence, {
+        schedule: { kind: "daily", localTime: "09:00" },
+        timeZone: "Bogus/Zone",
+        after: "2026-11-30T08:00:00.000Z",
+      }),
+    ).rejects.toThrow("Invalid IANA time zone: Bogus/Zone");
   });
 });
