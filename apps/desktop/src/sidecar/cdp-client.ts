@@ -21,7 +21,7 @@ function acceptKey(key: string): string {
     .digest("base64");
 }
 
-function encodeFrame(payload: Buffer, masked: boolean): Buffer {
+function encodeFrame(payload: Buffer, masked: boolean, opcode = 0x1): Buffer {
   const len = payload.length;
   let header: Buffer;
   if (len < 126) {
@@ -36,7 +36,7 @@ function encodeFrame(payload: Buffer, masked: boolean): Buffer {
     header[1] = masked ? 0x80 | 127 : 127;
     header.writeBigUInt64BE(BigInt(len), 2);
   }
-  header[0] = 0x81;
+  header[0] = 0x80 | opcode;
   if (!masked) {
     return Buffer.concat([header, payload]);
   }
@@ -48,15 +48,18 @@ function encodeFrame(payload: Buffer, masked: boolean): Buffer {
   return Buffer.concat([header, maskKey, maskedPayload]);
 }
 
+type WebSocketFrame = { opcode: number; fin: boolean; payload: Buffer };
+
 function decodeFrames(buffer: Buffer): {
-  frames: Buffer[];
+  frames: WebSocketFrame[];
   rest: Buffer<ArrayBufferLike>;
   closed: boolean;
 } {
-  const frames: Buffer[] = [];
+  const frames: WebSocketFrame[] = [];
   let offset = 0;
   let closed = false;
   while (offset + 2 <= buffer.length) {
+    const fin = ((buffer[offset] ?? 0) & 0x80) !== 0;
     const opcode = (buffer[offset] ?? 0) & 0x0f;
     let len = (buffer[offset + 1] ?? 0) & 0x7f;
     let pos = offset + 2;
@@ -87,8 +90,7 @@ function decodeFrames(buffer: Buffer): {
       closed = true;
       break;
     }
-    if (opcode === 0x9) continue;
-    if (opcode === 0x1 || opcode === 0x2) frames.push(payload);
+    frames.push({ opcode, fin, payload });
   }
   return { frames, rest: buffer.subarray(offset), closed };
 }
@@ -103,6 +105,8 @@ export class CdpConnection {
   private readonly listeners = new Set<CdpEventListener>();
   private closeListeners = new Set<() => void>();
   private closed = false;
+  private fragmentedOpcode: number | null = null;
+  private fragmentedPayloads: Buffer[] = [];
 
   static async connect(wsUrl: string): Promise<CdpConnection> {
     const conn = new CdpConnection();
@@ -142,7 +146,7 @@ export class CdpConnection {
             return;
           }
           for (const frame of frames) {
-            this.handleFrame(frame);
+            this.handleWebSocketFrame(socket, frame);
           }
         });
         socket.on("error", () => this.handleClose());
@@ -157,6 +161,39 @@ export class CdpConnection {
       req.on("error", reject);
       req.end();
     });
+  }
+
+  private handleWebSocketFrame(socket: Duplex, frame: WebSocketFrame): void {
+    if (frame.opcode === 0x9) {
+      socket.write(encodeFrame(frame.payload, true, 0xa));
+      return;
+    }
+    if (frame.opcode === 0xa) {
+      return;
+    }
+    if (frame.opcode === 0x1 || frame.opcode === 0x2) {
+      if (frame.fin) {
+        if (frame.opcode === 0x1) this.handleFrame(frame.payload);
+        return;
+      }
+      this.fragmentedOpcode = frame.opcode;
+      this.fragmentedPayloads = [frame.payload];
+      return;
+    }
+    if (frame.opcode !== 0x0 || this.fragmentedOpcode === null) {
+      return;
+    }
+    this.fragmentedPayloads.push(frame.payload);
+    if (!frame.fin) {
+      return;
+    }
+    const opcode = this.fragmentedOpcode;
+    const payload = Buffer.concat(this.fragmentedPayloads);
+    this.fragmentedOpcode = null;
+    this.fragmentedPayloads = [];
+    if (opcode === 0x1) {
+      this.handleFrame(payload);
+    }
   }
 
   private handleFrame(frame: Buffer): void {

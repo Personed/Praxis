@@ -74,6 +74,7 @@ export function createWsTransport(): ModusTransport | null {
   if (!rpc) return null;
 
   const listeners = new Map<string, Set<ModusListener>>();
+  const latestBrowserFrames = new Map<string, unknown>();
   const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
   let nextId = 0;
   let socket: WebSocket | null = null;
@@ -115,6 +116,19 @@ export function createWsTransport(): ModusTransport | null {
           else p.resolve(msg.value);
         } else if (msg.type === "event" && msg.channel) {
           const payload = msg.args && msg.args.length === 1 ? msg.args[0] : msg.args;
+          if (msg.channel === "browser:frame") {
+            const tabId =
+              payload && typeof payload === "object"
+                ? (payload as { tabId?: unknown }).tabId
+                : undefined;
+            if (typeof tabId === "string" && tabId) {
+              latestBrowserFrames.set(tabId, payload);
+              if (latestBrowserFrames.size > 8) {
+                const oldest = latestBrowserFrames.keys().next().value;
+                if (oldest) latestBrowserFrames.delete(oldest);
+              }
+            }
+          }
           for (const listener of listeners.get(msg.channel) ?? []) {
             listener({}, payload);
           }
@@ -301,6 +315,14 @@ export function createWsTransport(): ModusTransport | null {
         listeners.set(channel, set);
       }
       set.add(listener);
+      if (channel === "browser:frame" && latestBrowserFrames.size > 0) {
+        queueMicrotask(() => {
+          if (!listeners.get(channel)?.has(listener)) return;
+          for (const frame of latestBrowserFrames.values()) {
+            listener({}, frame);
+          }
+        });
+      }
     },
     removeListener: (channel: string, listener: ModusListener) => {
       listeners.get(channel)?.delete(listener);
