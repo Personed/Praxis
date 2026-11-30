@@ -423,6 +423,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `crates/modus-ui-contracts/src/mentions.rs` owns active mention detection, member suggestions, UTF-16 caret indexing, mention splitting, href recognition, and markdown member linking as a focused Rust module rather than inline `lib.rs` helpers. Existing shared fixture tests continue to pin TypeScript/Rust behavior while text editing, selection state, session membership, and React integration remain host-bound.
 
+## Settings navigation grouping slice
+
+`crates/modus-ui-contracts/src/settings_nav.rs` owns diacritic-insensitive settings search filtering and section grouping as a focused Rust module rather than inline `lib.rs` helpers. Existing shared fixture tests continue to pin TypeScript/Rust behavior while settings persistence, navigation routing, and React integration remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

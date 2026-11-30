@@ -57,6 +57,7 @@ mod run_stage;
 mod search_normalize;
 mod select_control;
 mod session_ui_state;
+mod settings_nav;
 mod shell_layout;
 mod shell_state;
 mod streaming_index;
@@ -190,7 +191,6 @@ pub use inline_diff::{
     compute_edit_inline_diff, compute_write_inline_diff, inline_diff_from_tool_args,
 };
 pub use member_labels::{branch_name_from_value, member_label_text, member_labels};
-use mentions::fold_without_diacritics;
 pub use mentions::{
     active_mention_query, is_mention_href, link_mentions_in_markdown, mention_href,
     mention_suggestions, split_mentions,
@@ -212,6 +212,7 @@ pub use select_control::{
     select_control_display_label, select_control_model, select_control_value,
 };
 pub use session_ui_state::{SessionScrollMemory, decode_group_error_message, is_group_error_code};
+pub use settings_nav::{filter_settings_nav, group_settings_nav};
 pub use shell_layout::{
     APP_RAIL_WIDTH, NAV_RAIL_COLLAPSED_WIDTH, NAV_RAIL_COMPACT_QUERY, NAV_RAIL_EXPANDED_WIDTH,
     NavRailInput, NavRailLayout, SIDEBAR_PINNED_KEY, app_sidebar_reserved_width, nav_rail_layout,
@@ -4596,48 +4597,6 @@ pub fn design_event_to_prompt_input(event: &serde_json::Value) -> serde_json::Va
         out = json_set(&out, "attachments", serde_json::Value::Array(attachments));
     }
     out
-}
-
-pub fn filter_settings_nav(items: &[serde_json::Value], query: &str) -> Vec<serde_json::Value> {
-    let needle = query.trim().to_lowercase();
-    if needle.is_empty() {
-        return items.to_vec();
-    }
-    let needle_folded = fold_without_diacritics(&needle);
-    items
-        .iter()
-        .filter(|item| {
-            let label_lower = item
-                .get("label")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or("")
-                .to_lowercase();
-            label_lower.contains(&needle)
-                || fold_without_diacritics(&label_lower).contains(&needle_folded)
-        })
-        .cloned()
-        .collect()
-}
-
-pub fn group_settings_nav(
-    items: &[serde_json::Value],
-    groups: &[serde_json::Value],
-) -> Vec<serde_json::Value> {
-    groups
-        .iter()
-        .map(|group| {
-            let id = group
-                .get("id")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or("");
-            let grouped = items
-                .iter()
-                .filter(|item| item.get("group").and_then(serde_json::Value::as_str) == Some(id))
-                .cloned()
-                .collect::<Vec<_>>();
-            serde_json::json!({ "group": group, "items": grouped })
-        })
-        .collect()
 }
 
 pub fn has_live_files_watch(watch: bool, unwatch: bool, on_changed: bool) -> bool {
