@@ -476,16 +476,20 @@ export function systemHourCycle(): Intl.DateTimeFormatOptions["hourCycle"] {
  * never zero-padded ("9:05", as the pre-C6 system format showed it), and the
  * output matches `Date#toLocale*String` spacing.
  */
-export function formatGroupRoomDate(
+function formatGroupRoomDateInternal(
   date: Date,
   options: Intl.DateTimeFormatOptions,
   intlLocale?: string,
+  timeZone?: string,
+  systemHourCycleOverride?: Intl.DateTimeFormatOptions["hourCycle"],
 ): string {
   const hasTime = options.hour !== undefined || options.timeStyle !== undefined;
-  const hourCycle = !intlLocale && hasTime ? systemHourCycle() : undefined;
+  const hourCycle =
+    !intlLocale && hasTime ? (systemHourCycleOverride ?? systemHourCycle()) : undefined;
+  const zonedOptions = timeZone ? { ...options, timeZone } : options;
   const format = new Intl.DateTimeFormat(
     intlLocale ?? "en-US",
-    hourCycle ? { ...options, hourCycle } : options,
+    hourCycle ? { ...zonedOptions, hourCycle } : zonedOptions,
   );
   const text =
     !intlLocale && options.hour === "numeric"
@@ -496,7 +500,26 @@ export function formatGroupRoomDate(
       : format.format(date);
   // `Intl.DateTimeFormat` puts U+202F before AM/PM where `Date#toLocale*String`
   // (used before C6.2) prints a plain space; keep the plain space.
-  return text.replace(/\u202f/g, " ");
+  return text.replace(/ /g, " ");
+}
+
+export function formatGroupRoomDate(
+  date: Date,
+  options: Intl.DateTimeFormatOptions,
+  intlLocale?: string,
+): string {
+  return formatGroupRoomDateInternal(date, options, intlLocale);
+}
+
+/** Time-zone-explicit variant used by the portable clock contract. */
+export function formatGroupRoomDateInTimeZone(
+  date: Date,
+  options: Intl.DateTimeFormatOptions,
+  timeZone: string | undefined,
+  intlLocale?: string,
+  systemHourCycleOverride?: Intl.DateTimeFormatOptions["hourCycle"],
+): string {
+  return formatGroupRoomDateInternal(date, options, intlLocale, timeZone, systemHourCycleOverride);
 }
 
 /**

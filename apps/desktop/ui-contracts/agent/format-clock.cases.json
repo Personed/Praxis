@@ -1,0 +1,422 @@
+{
+  "cases": [
+    {
+      "input": {
+        "name": "system-h23-today",
+        "ms": 1781168700000,
+        "startOfTodayMs": 1781136000000,
+        "locale": null,
+        "timeZone": "UTC",
+        "hourCycle": "h23"
+      },
+      "expected": "9:05"
+    },
+    {
+      "input": {
+        "name": "system-h23-evening",
+        "ms": 1781214420000,
+        "startOfTodayMs": 1781136000000,
+        "locale": null,
+        "timeZone": "UTC",
+        "hourCycle": "h23"
+      },
+      "expected": "21:47"
+    },
+    {
+      "input": {
+        "name": "system-h23-week",
+        "ms": 1780939020000,
+        "startOfTodayMs": 1781136000000,
+        "locale": null,
+        "timeZone": "UTC",
+        "hourCycle": "h23"
+      },
+      "expected": "Monday 17:17"
+    },
+    {
+      "input": {
+        "name": "system-h23-older",
+        "ms": 1780507020000,
+        "startOfTodayMs": 1781136000000,
+        "locale": null,
+        "timeZone": "UTC",
+        "hourCycle": "h23"
+      },
+      "expected": "Jun 3 17:17"
+    },
+    {
+      "input": {
+        "name": "system-h23-midnight",
+        "ms": 1781136000000,
+        "startOfTodayMs": 1781136000000,
+        "locale": null,
+        "timeZone": "UTC",
+        "hourCycle": "h23"
+      },
+      "expected": "0:00"
+    },
+    {
+      "input": {
+        "name": "system-h23-before-midnight",
+        "ms": 1781135999999,
+        "startOfTodayMs": 1781136000000,
+        "locale": null,
+        "timeZone": "UTC",
+        "hourCycle": "h23"
+      },
+      "expected": "Wednesday 23:59"
+    },
+    {
+      "input": {
+        "name": "system-h23-six-days",
+        "ms": 1780617600000,
+        "startOfTodayMs": 1781136000000,
+        "locale": null,
+        "timeZone": "UTC",
+        "hourCycle": "h23"
+      },
+      "expected": "Friday 0:00"
+    },
+    {
+      "input": {
+        "name": "system-h23-beyond-six-days",
+        "ms": 1780617599999,
+        "startOfTodayMs": 1781136000000,
+        "locale": null,
+        "timeZone": "UTC",
+        "hourCycle": "h23"
+      },
+      "expected": "Jun 4 23:59"
+    },
+    {
+      "input": {
+        "name": "system-h12-today",
+        "ms": 1781168700000,
+        "startOfTodayMs": 1781136000000,
+        "locale": null,
+        "timeZone": "UTC",
+        "hourCycle": "h12"
+      },
+      "expected": "9:05 AM"
+    },
+    {
+      "input": {
+        "name": "system-h12-evening",
+        "ms": 1781214420000,
+        "startOfTodayMs": 1781136000000,
+        "locale": null,
+        "timeZone": "UTC",
+        "hourCycle": "h12"
+      },
+      "expected": "9:47 PM"
+    },
+    {
+      "input": {
+        "name": "system-h12-week",
+        "ms": 1780939020000,
+        "startOfTodayMs": 1781136000000,
+        "locale": null,
+        "timeZone": "UTC",
+        "hourCycle": "h12"
+      },
+      "expected": "Monday 5:17 PM"
+    },
+    {
+      "input": {
+        "name": "system-h12-older",
+        "ms": 1780507020000,
+        "startOfTodayMs": 1781136000000,
+        "locale": null,
+        "timeZone": "UTC",
+        "hourCycle": "h12"
+      },
+      "expected": "Jun 3 5:17 PM"
+    },
+    {
+      "input": {
+        "name": "system-h12-midnight",
+        "ms": 1781136000000,
+        "startOfTodayMs": 1781136000000,
+        "locale": null,
+        "timeZone": "UTC",
+        "hourCycle": "h12"
+      },
+      "expected": "12:00 AM"
+    },
+    {
+      "input": {
+        "name": "system-h12-before-midnight",
+        "ms": 1781135999999,
+        "startOfTodayMs": 1781136000000,
+        "locale": null,
+        "timeZone": "UTC",
+        "hourCycle": "h12"
+      },
+      "expected": "Wednesday 11:59 PM"
+    },
+    {
+      "input": {
+        "name": "system-h12-six-days",
+        "ms": 1780617600000,
+        "startOfTodayMs": 1781136000000,
+        "locale": null,
+        "timeZone": "UTC",
+        "hourCycle": "h12"
+      },
+      "expected": "Friday 12:00 AM"
+    },
+    {
+      "input": {
+        "name": "system-h12-beyond-six-days",
+        "ms": 1780617599999,
+        "startOfTodayMs": 1781136000000,
+        "locale": null,
+        "timeZone": "UTC",
+        "hourCycle": "h12"
+      },
+      "expected": "Jun 4 11:59 PM"
+    },
+    {
+      "input": {
+        "name": "en-US-today",
+        "ms": 1781168700000,
+        "startOfTodayMs": 1781136000000,
+        "locale": "en-US",
+        "timeZone": "UTC",
+        "hourCycle": null
+      },
+      "expected": "9:05 AM"
+    },
+    {
+      "input": {
+        "name": "en-US-week",
+        "ms": 1780939020000,
+        "startOfTodayMs": 1781136000000,
+        "locale": "en-US",
+        "timeZone": "UTC",
+        "hourCycle": null
+      },
+      "expected": "Monday 5:17 PM"
+    },
+    {
+      "input": {
+        "name": "en-US-older",
+        "ms": 1780507020000,
+        "startOfTodayMs": 1781136000000,
+        "locale": "en-US",
+        "timeZone": "UTC",
+        "hourCycle": null
+      },
+      "expected": "Jun 3 5:17 PM"
+    },
+    {
+      "input": {
+        "name": "en-GB-today",
+        "ms": 1781168700000,
+        "startOfTodayMs": 1781136000000,
+        "locale": "en-GB",
+        "timeZone": "UTC",
+        "hourCycle": null
+      },
+      "expected": "9:05"
+    },
+    {
+      "input": {
+        "name": "en-GB-week",
+        "ms": 1780939020000,
+        "startOfTodayMs": 1781136000000,
+        "locale": "en-GB",
+        "timeZone": "UTC",
+        "hourCycle": null
+      },
+      "expected": "Monday 17:17"
+    },
+    {
+      "input": {
+        "name": "en-GB-older",
+        "ms": 1780507020000,
+        "startOfTodayMs": 1781136000000,
+        "locale": "en-GB",
+        "timeZone": "UTC",
+        "hourCycle": null
+      },
+      "expected": "3 Jun 17:17"
+    },
+    {
+      "input": {
+        "name": "pt-BR-today",
+        "ms": 1781168700000,
+        "startOfTodayMs": 1781136000000,
+        "locale": "pt-BR",
+        "timeZone": "UTC",
+        "hourCycle": null
+      },
+      "expected": "9:05"
+    },
+    {
+      "input": {
+        "name": "pt-BR-week",
+        "ms": 1780939020000,
+        "startOfTodayMs": 1781136000000,
+        "locale": "pt-BR",
+        "timeZone": "UTC",
+        "hourCycle": null
+      },
+      "expected": "segunda-feira 17:17"
+    },
+    {
+      "input": {
+        "name": "pt-BR-older",
+        "ms": 1780507020000,
+        "startOfTodayMs": 1781136000000,
+        "locale": "pt-BR",
+        "timeZone": "UTC",
+        "hourCycle": null
+      },
+      "expected": "3 de jun. 17:17"
+    },
+    {
+      "input": {
+        "name": "pt-PT-today",
+        "ms": 1781168700000,
+        "startOfTodayMs": 1781136000000,
+        "locale": "pt-PT",
+        "timeZone": "UTC",
+        "hourCycle": null
+      },
+      "expected": "9:05"
+    },
+    {
+      "input": {
+        "name": "pt-PT-week",
+        "ms": 1780939020000,
+        "startOfTodayMs": 1781136000000,
+        "locale": "pt-PT",
+        "timeZone": "UTC",
+        "hourCycle": null
+      },
+      "expected": "segunda-feira 17:17"
+    },
+    {
+      "input": {
+        "name": "pt-PT-older",
+        "ms": 1780507020000,
+        "startOfTodayMs": 1781136000000,
+        "locale": "pt-PT",
+        "timeZone": "UTC",
+        "hourCycle": null
+      },
+      "expected": "3/06 17:17"
+    },
+    {
+      "input": {
+        "name": "zh-CN-today",
+        "ms": 1781168700000,
+        "startOfTodayMs": 1781136000000,
+        "locale": "zh-CN",
+        "timeZone": "UTC",
+        "hourCycle": null
+      },
+      "expected": "9:05"
+    },
+    {
+      "input": {
+        "name": "zh-CN-week",
+        "ms": 1780939020000,
+        "startOfTodayMs": 1781136000000,
+        "locale": "zh-CN",
+        "timeZone": "UTC",
+        "hourCycle": null
+      },
+      "expected": "星期一 17:17"
+    },
+    {
+      "input": {
+        "name": "zh-CN-older",
+        "ms": 1780507020000,
+        "startOfTodayMs": 1781136000000,
+        "locale": "zh-CN",
+        "timeZone": "UTC",
+        "hourCycle": null
+      },
+      "expected": "6月3日 17:17"
+    },
+    {
+      "input": {
+        "name": "zh-TW-today",
+        "ms": 1781168700000,
+        "startOfTodayMs": 1781136000000,
+        "locale": "zh-TW",
+        "timeZone": "UTC",
+        "hourCycle": null
+      },
+      "expected": "上午9:05"
+    },
+    {
+      "input": {
+        "name": "zh-TW-week",
+        "ms": 1780939020000,
+        "startOfTodayMs": 1781136000000,
+        "locale": "zh-TW",
+        "timeZone": "UTC",
+        "hourCycle": null
+      },
+      "expected": "星期一 下午5:17"
+    },
+    {
+      "input": {
+        "name": "zh-TW-older",
+        "ms": 1780507020000,
+        "startOfTodayMs": 1781136000000,
+        "locale": "zh-TW",
+        "timeZone": "UTC",
+        "hourCycle": null
+      },
+      "expected": "6月3日 下午5:17"
+    },
+    {
+      "input": {
+        "name": "america-sao-paulo-today",
+        "ms": 1781179500000,
+        "startOfTodayMs": 1781146800000,
+        "locale": "pt-BR",
+        "timeZone": "America/Sao_Paulo",
+        "hourCycle": null
+      },
+      "expected": "9:05"
+    },
+    {
+      "input": {
+        "name": "america-sao-paulo-week",
+        "ms": 1780949820000,
+        "startOfTodayMs": 1781146800000,
+        "locale": "pt-BR",
+        "timeZone": "America/Sao_Paulo",
+        "hourCycle": null
+      },
+      "expected": "segunda-feira 17:17"
+    },
+    {
+      "input": {
+        "name": "america-new-york-today",
+        "ms": 1781183100000,
+        "startOfTodayMs": 1781150400000,
+        "locale": "en-US",
+        "timeZone": "America/New_York",
+        "hourCycle": null
+      },
+      "expected": "9:05 AM"
+    },
+    {
+      "input": {
+        "name": "america-new-york-week",
+        "ms": 1780953420000,
+        "startOfTodayMs": 1781150400000,
+        "locale": "en-US",
+        "timeZone": "America/New_York",
+        "hourCycle": null
+      },
+      "expected": "Monday 5:17 PM"
+    }
+  ]
+}

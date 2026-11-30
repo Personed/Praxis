@@ -16,5 +16,6 @@ chrono = { version = "0.4", default-features = false, features = ["std"] }
 chrono-tz = "0.10"
 fixed_decimal = "0.7.3"
 icu_decimal = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
+icu_datetime = { version = "2.4.0", default-features = false, features = ["compiled_data", "unstable_chrono_0_4", "unstable"] }
 icu_experimental = { version = "0.7.0", default-features = false, features = ["compiled_data"] }
 icu_locale_core = "2.4.0"
