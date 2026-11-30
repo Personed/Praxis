@@ -3,9 +3,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import normalizerFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/pi-event-normalizer.json";
 import shellCommandFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/shell-command.json";
 import toolFilterFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-filter.json";
+import toolRegistryFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-registry.json";
 import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-model.json";
 import { normalizePiEvent } from "./pi-event-normalizer";
-import { classifyShellCommand } from "./tools/registry";
+import { classifyShellCommand, ToolRegistry } from "./tools/registry";
 import {
   disallowedToolReason,
   filteredTurnToolNames,
@@ -96,6 +97,25 @@ describe("agent runtime Rust parity fixtures", () => {
           userTurnPromptInput(row.parsed, "turnModelId" in row ? row.turnModelId : undefined),
         ),
       ).toBe(JSON.stringify(row.expected));
+    }
+  });
+
+  it("resolves tool registry decisions exactly like the fixtures", () => {
+    const registry = new ToolRegistry(toolRegistryFixture.entries as never);
+    for (const row of toolRegistryFixture.resolveActiveTools as Row[]) {
+      expect(
+        registry.resolveActiveTools(row.profile, { enable: row.enable, disable: row.disable }),
+        row.name,
+      ).toEqual(row.expected);
+    }
+    for (const row of toolRegistryFixture.capabilitiesFor as Row[]) {
+      expect(registry.capabilitiesFor(row.tool), row.name).toEqual(row.expected);
+    }
+    for (const row of toolRegistryFixture.isReadOnlySafe as Row[]) {
+      expect(registry.isReadOnlySafe(row.tool), row.name).toBe(row.expected);
+    }
+    for (const row of toolRegistryFixture.matchesSelector as Row[]) {
+      expect(registry.matchesSelector(row.tool, row.selector), row.name).toBe(row.expected);
     }
   });
 
