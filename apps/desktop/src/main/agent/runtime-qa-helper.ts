@@ -34,6 +34,35 @@ export function requiredChecksForRun(
   return [...new Set(checks)].filter((check) => !prohibited.includes(check));
 }
 
+/** Adds synthetic failed tool-end rows for checks interrupted by abort/cancel. */
+export function qaEventsWithAbortedToolEnds(
+  events: readonly RunQAEvent[],
+  aborted?: boolean,
+): RunQAEvent[] {
+  const projected: RunQAEvent[] = [...events];
+  if (!aborted) return projected;
+  const endedCallIds = new Set(
+    projected.flatMap((event) => (event.type === "tool.ended" ? [event.toolCallId] : [])),
+  );
+  for (const event of projected) {
+    if (event.type !== "tool.started" || endedCallIds.has(event.toolCallId) || !event.checkName) {
+      continue;
+    }
+    projected.push({
+      type: "tool.ended",
+      sessionId: event.sessionId,
+      runId: event.runId,
+      toolCallId: event.toolCallId,
+      toolName: event.toolName,
+      checkName: event.checkName,
+      ...(event.paths ? { paths: event.paths } : {}),
+      error: true,
+      aborted: true,
+    });
+  }
+  return projected;
+}
+
 export const PLAN_CHECK_LABELS: Record<string, string> = {
   tests: "Tests",
   typecheck: "Typecheck",

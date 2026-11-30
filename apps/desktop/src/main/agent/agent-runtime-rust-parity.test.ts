@@ -9,6 +9,7 @@ import normalizerFixture from "../../../../../crates/modus-agent-runtime/tests/f
 import planBuildAdmissionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/plan-build-admission.json";
 import planEvidenceFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/plan-evidence.json";
 import promptQueueFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/prompt-queue.json";
+import qaAbortedProjectionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-aborted-projection.json";
 import requiredChecksFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/required-checks.json";
 import runCancellationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-cancellation.json";
 import runFinalizationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-finalization.json";
@@ -51,6 +52,7 @@ import { removeRunOutputTrackerIfOwned } from "./runtime-lifecycle-support";
 import {
   parseTrustedPackageScripts,
   planEvidenceFromQA,
+  qaEventsWithAbortedToolEnds,
   requiredChecksForRun,
   todoContinuationMessage,
 } from "./runtime-qa-helper";
@@ -676,6 +678,12 @@ describe("agent runtime Rust parity fixtures", () => {
   it("projects assistant output exactly like the fixtures", () => {
     for (const row of assistantOutputFixture.assistantOutputFromEventPages as Row[]) {
       expect(assistantOutputFromEventPages(row.pages), row.name).toBe(row.expected ?? undefined);
+    }
+  });
+
+  it("projects aborted QA tool endings exactly like the fixtures", () => {
+    for (const row of qaAbortedProjectionFixture.qaEventsWithAbortedToolEnds as Row[]) {
+      expect(qaEventsWithAbortedToolEnds(row.events, row.aborted), row.name).toEqual(row.expected);
     }
   });
 

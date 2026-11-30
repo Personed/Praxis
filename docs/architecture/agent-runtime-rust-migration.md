@@ -93,6 +93,8 @@ TypeScript implementation through shared fixtures):
   projection (`runtime-qa-helper.ts`).
 - `assistant_output`: newest assistant output projection across paginated raw
   events (`assistant-output.ts`).
+- `qa_aborted_projection`: synthetic failed tool-end projection for interrupted
+  QA checks (`runtime-qa-helper.ts`).
 - `js`: JavaScript value semantics these need (`String()`, `Number#toString`,
   `JSON.stringify(v, null, 2)` incl. array-index key order, ECMAScript
   whitespace, truthiness).

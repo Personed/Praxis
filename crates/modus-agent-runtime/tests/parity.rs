@@ -1340,3 +1340,19 @@ fn assistant_output_projection_matches_typescript() {
         );
     }
 }
+
+#[test]
+fn qa_aborted_projection_matches_typescript() {
+    let fixture = fixture("qa-aborted-projection.json");
+    for row in fixture["qaEventsWithAbortedToolEnds"].as_array().unwrap() {
+        let events = row["events"].as_array().unwrap();
+        assert_eq!(
+            modus_agent_runtime::qa_aborted_projection::qa_events_with_aborted_tool_ends(
+                events,
+                row.get("aborted"),
+            ),
+            row["expected"].as_array().unwrap().clone(),
+            "{row}"
+        );
+    }
+}

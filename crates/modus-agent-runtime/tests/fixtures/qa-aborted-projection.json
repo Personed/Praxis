@@ -1,0 +1,246 @@
+{
+  "qaEventsWithAbortedToolEnds": [
+    {
+      "name": "not aborted copies input unchanged",
+      "events": [
+        {
+          "type": "tool.started",
+          "eventId": "e1",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c1",
+          "toolName": "shell",
+          "checkName": "tests"
+        }
+      ],
+      "expected": [
+        {
+          "type": "tool.started",
+          "eventId": "e1",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c1",
+          "toolName": "shell",
+          "checkName": "tests"
+        }
+      ]
+    },
+    {
+      "name": "false aborted copies input unchanged",
+      "aborted": false,
+      "events": [
+        {
+          "type": "tool.started",
+          "eventId": "e1",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c1",
+          "toolName": "shell",
+          "checkName": "tests"
+        }
+      ],
+      "expected": [
+        {
+          "type": "tool.started",
+          "eventId": "e1",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c1",
+          "toolName": "shell",
+          "checkName": "tests"
+        }
+      ]
+    },
+    {
+      "name": "unfinished check receives synthetic failed end",
+      "aborted": true,
+      "events": [
+        {
+          "type": "tool.started",
+          "eventId": "e1",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c1",
+          "toolName": "shell",
+          "checkName": "tests",
+          "paths": ["src/a.ts"],
+          "command": "npm test"
+        }
+      ],
+      "expected": [
+        {
+          "type": "tool.started",
+          "eventId": "e1",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c1",
+          "toolName": "shell",
+          "checkName": "tests",
+          "paths": ["src/a.ts"],
+          "command": "npm test"
+        },
+        {
+          "type": "tool.ended",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c1",
+          "toolName": "shell",
+          "checkName": "tests",
+          "paths": ["src/a.ts"],
+          "error": true,
+          "aborted": true
+        }
+      ]
+    },
+    {
+      "name": "ended checks do not duplicate",
+      "aborted": true,
+      "events": [
+        {
+          "type": "tool.started",
+          "eventId": "e1",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c1",
+          "toolName": "shell",
+          "checkName": "tests"
+        },
+        {
+          "type": "tool.ended",
+          "eventId": "e2",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c1",
+          "toolName": "shell",
+          "checkName": "tests"
+        }
+      ],
+      "expected": [
+        {
+          "type": "tool.started",
+          "eventId": "e1",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c1",
+          "toolName": "shell",
+          "checkName": "tests"
+        },
+        {
+          "type": "tool.ended",
+          "eventId": "e2",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c1",
+          "toolName": "shell",
+          "checkName": "tests"
+        }
+      ]
+    },
+    {
+      "name": "noncheck and unrelated starts are unchanged",
+      "aborted": true,
+      "events": [
+        {
+          "type": "tool.started",
+          "eventId": "e1",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c1",
+          "toolName": "read"
+        },
+        {
+          "type": "tool.started",
+          "eventId": "e2",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c2",
+          "toolName": "shell",
+          "checkName": ""
+        }
+      ],
+      "expected": [
+        {
+          "type": "tool.started",
+          "eventId": "e1",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c1",
+          "toolName": "read"
+        },
+        {
+          "type": "tool.started",
+          "eventId": "e2",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c2",
+          "toolName": "shell",
+          "checkName": ""
+        }
+      ]
+    },
+    {
+      "name": "multiple unfinished checks project in input order",
+      "aborted": true,
+      "events": [
+        {
+          "type": "tool.started",
+          "eventId": "e1",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c1",
+          "toolName": "shell",
+          "checkName": "lint"
+        },
+        {
+          "type": "tool.started",
+          "eventId": "e2",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c2",
+          "toolName": "shell",
+          "checkName": "build"
+        }
+      ],
+      "expected": [
+        {
+          "type": "tool.started",
+          "eventId": "e1",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c1",
+          "toolName": "shell",
+          "checkName": "lint"
+        },
+        {
+          "type": "tool.started",
+          "eventId": "e2",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c2",
+          "toolName": "shell",
+          "checkName": "build"
+        },
+        {
+          "type": "tool.ended",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c1",
+          "toolName": "shell",
+          "checkName": "lint",
+          "error": true,
+          "aborted": true
+        },
+        {
+          "type": "tool.ended",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c2",
+          "toolName": "shell",
+          "checkName": "build",
+          "error": true,
+          "aborted": true
+        }
+      ]
+    }
+  ]
+}

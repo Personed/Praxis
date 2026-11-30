@@ -205,11 +205,7 @@ import {
 } from "./harness/project-model-store";
 import { PromptRegistry } from "./harness/prompt/prompt-registry";
 import { SkillsSectionProvider } from "./harness/prompt/sections/skills-section";
-import {
-  bindRunQAtoWorkspaceRevision,
-  type RunQAEvent,
-  summarizeRunQA,
-} from "./harness/qa-evidence";
+import { bindRunQAtoWorkspaceRevision, summarizeRunQA } from "./harness/qa-evidence";
 import { requestedCheckKinds } from "./harness/required-checks";
 import {
   defaultPromptBuildResponsePolicyHook,
@@ -291,6 +287,7 @@ export { removeRunOutputTrackerIfOwned } from "./runtime-lifecycle-support";
 import {
   eligibleCheckScripts,
   planEvidenceFromQA,
+  qaEventsWithAbortedToolEnds,
   requiredChecksForRun,
   todoContinuationMessage,
 } from "./runtime-qa-helper";
@@ -596,28 +593,7 @@ function summarizeHarnessQA(input: {
   const evidence = hasValidRunStart
     ? getRunToolEvidence(input.sessionId, input.runId, restoreRowId)
     : [];
-  const events: RunQAEvent[] = [...evidence];
-  if (input.aborted) {
-    const endedCallIds = new Set(
-      events.flatMap((event) => (event.type === "tool.ended" ? [event.toolCallId] : [])),
-    );
-    for (const event of events) {
-      if (event.type !== "tool.started" || endedCallIds.has(event.toolCallId) || !event.checkName) {
-        continue;
-      }
-      events.push({
-        type: "tool.ended",
-        sessionId: event.sessionId,
-        runId: event.runId,
-        toolCallId: event.toolCallId,
-        toolName: event.toolName,
-        checkName: event.checkName,
-        ...(event.paths ? { paths: event.paths } : {}),
-        error: true,
-        aborted: true,
-      });
-    }
-  }
+  const events = qaEventsWithAbortedToolEnds(evidence, input.aborted);
   const summarized = summarizeRunQA({ ...input, events });
   const result = summarized.evidence.some((item) => item.status === "passed")
     ? bindRunQAtoWorkspaceRevision({

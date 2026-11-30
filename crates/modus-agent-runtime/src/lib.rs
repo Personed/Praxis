@@ -71,6 +71,7 @@ pub mod orphan_reconciliation;
 pub mod plan_build_admission;
 pub mod plan_evidence;
 pub mod prompt_queue;
+pub mod qa_aborted_projection;
 pub mod required_checks;
 pub mod run_cancellation;
 pub mod run_finalization;
