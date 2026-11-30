@@ -8,6 +8,10 @@
  * color truth.
  */
 import editorWorker from "monaco-editor/editor/editor.worker.js?worker";
+import cssWorker from "monaco-editor/language/css/css.worker.js?worker";
+import htmlWorker from "monaco-editor/language/html/html.worker.js?worker";
+import jsonWorker from "monaco-editor/language/json/json.worker.js?worker";
+import tsWorker from "monaco-editor/language/typescript/ts.worker.js?worker";
 
 export type Monaco = typeof import("monaco-editor");
 
@@ -19,10 +23,17 @@ let monacoPromise: Promise<Monaco> | undefined;
 export function loadMonaco(): Promise<Monaco> {
   if (!monacoPromise) {
     self.MonacoEnvironment = {
-      // Diff computation, tokenization helpers etc. all run on the base
-      // editor worker; we register no language services, so it is the only
-      // worker monaco ever requests.
-      getWorker: () => new editorWorker(),
+      // Monaco's bundled HTML/CSS/JSON/TypeScript language services each expect
+      // their own worker; the base editor worker does not implement their RPCs.
+      getWorker: (_workerId: string, label: string) => {
+        if (label === "typescript" || label === "javascript") return new tsWorker();
+        if (label === "html" || label === "handlebars" || label === "razor") {
+          return new htmlWorker();
+        }
+        if (label === "css" || label === "scss" || label === "less") return new cssWorker();
+        if (label === "json") return new jsonWorker();
+        return new editorWorker();
+      },
     };
     monacoPromise = import("monaco-editor").then((monaco) => {
       defineModusTheme(monaco);
