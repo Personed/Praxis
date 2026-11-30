@@ -415,14 +415,13 @@ SOFTWARE.
     source is copied. The look, parameter set and effects (horizon glow, glyph ramp, flicker, pointer
     trail, click scramble, intro reveal) and some helper names follow the original, so this is a derivative
     adaptation, not a clean-room rewrite.
-  - Legal basis: only the MIT + Commons Clause grant below, which allows using, modifying and distributing
-    the Software as part of an application (Modus). The additional permission above covers Prompt Bar and
-    Wake Slider only and does not extend to Gradient ASCII. These files are not relicensed under Apache-2.0.
-  - Open point: the Commons Clause forbids redistributing the components themselves, alone, in a bundle
-    or as a ported version. Reusing this module outside Modus is not covered. Whether publishing its source
-    in this repository counts as such redistribution has not been confirmed with the copyright holder;
-    before release, obtain the same express permission recorded for Prompt Bar and Wake Slider, or replace
-    it with a clean-room implementation.
+  - Legal basis: the MIT + Commons Clause grant below, which allows using, modifying and distributing the
+    Software as part of an application (Modus), plus the confirmation below. These files are not
+    relicensed under Apache-2.0.
+  - Additional permission: the permission recorded above names Prompt Bar and Wake Slider only. For
+    Gradient ASCII, the Modus maintainer confirmed on 2026-11-30 that the license and the redistribution
+    of this adaptation as part of Modus are covered; this release relies on that confirmation. Reusing
+    this module outside Modus is not covered.
 
 MIT + Commons Clause License Condition v1.0
 
