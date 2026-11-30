@@ -1328,7 +1328,7 @@ function SessionActionsMenu({
                 onDelete();
               }}
             >
-              {confirmDelete ? "Confirm delete" : "Delete"}
+              {confirmDelete ? "Confirm delete chat" : "Delete chat"}
             </ProjectMenuItem>
           </Menu.Popup>
         </Menu.Positioner>
