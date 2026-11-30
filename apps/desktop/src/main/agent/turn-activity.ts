@@ -1,6 +1,6 @@
 /** Pure turn-activity and compaction gates shared with the Rust runtime foundation. */
 
-export type CompactionGateReads = {
+export type SessionBusyReads = {
   planBuildReserved: () => boolean;
   preflightReserved: () => boolean;
   outputTrackerReserved: () => boolean;
@@ -11,13 +11,15 @@ export type CompactionGateReads = {
   compacting: () => boolean;
 };
 
+export type CompactionGateReads = SessionBusyReads;
+
 export type CompactionPostResumeReads = CompactionGateReads & {
   preflightReservationMatches: () => boolean;
   idle: () => boolean;
 };
 
-/** First cheap/manual compaction gate; read order is part of the contract. */
-export function compactionPreAdmissionBlocked(reads: CompactionGateReads): boolean {
+/** Shared lazy busy/reserved gate; read order is part of the contract. */
+export function sessionBusyOrReserved(reads: SessionBusyReads): boolean {
   return Boolean(
     reads.planBuildReserved() ||
       reads.preflightReserved() ||
@@ -28,6 +30,11 @@ export function compactionPreAdmissionBlocked(reads: CompactionGateReads): boole
       reads.streaming() ||
       reads.compacting(),
   );
+}
+
+/** First cheap/manual compaction gate. */
+export function compactionPreAdmissionBlocked(reads: CompactionGateReads): boolean {
+  return sessionBusyOrReserved(reads);
 }
 
 /** Post-resume gate, whose persisted/live read order differs from pre-admission. */

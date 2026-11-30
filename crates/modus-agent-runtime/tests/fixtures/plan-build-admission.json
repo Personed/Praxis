@@ -1,0 +1,249 @@
+{
+  "planBuildStartBusy": [
+    {
+      "name": "idle fresh start admits",
+      "currentRunExists": false,
+      "isRetryRun": false,
+      "values": {
+        "preflightReserved": false,
+        "pendingIntentGate": false,
+        "streaming": false,
+        "compacting": false,
+        "outputTrackerReserved": false,
+        "planBuilding": false,
+        "persistedStatus": "idle"
+      },
+      "expected": false,
+      "order": [
+        "preflightReserved",
+        "pendingIntentGate",
+        "streaming",
+        "compacting",
+        "outputTrackerReserved",
+        "planBuilding",
+        "persistedStatus"
+      ]
+    },
+    {
+      "name": "foreign current run short circuits before probes",
+      "currentRunExists": true,
+      "isRetryRun": false,
+      "values": {
+        "preflightReserved": false,
+        "pendingIntentGate": false,
+        "streaming": false,
+        "compacting": false,
+        "outputTrackerReserved": false,
+        "planBuilding": false,
+        "persistedStatus": "idle"
+      },
+      "expected": true,
+      "order": []
+    },
+    {
+      "name": "matching retry run probes all gates",
+      "currentRunExists": true,
+      "isRetryRun": true,
+      "values": {
+        "preflightReserved": false,
+        "pendingIntentGate": false,
+        "streaming": false,
+        "compacting": false,
+        "outputTrackerReserved": false,
+        "planBuilding": false,
+        "persistedStatus": "idle"
+      },
+      "expected": false,
+      "order": [
+        "preflightReserved",
+        "pendingIntentGate",
+        "streaming",
+        "compacting",
+        "outputTrackerReserved",
+        "planBuilding",
+        "persistedStatus"
+      ]
+    },
+    {
+      "name": "preflight blocks even retry",
+      "currentRunExists": false,
+      "isRetryRun": true,
+      "values": {
+        "preflightReserved": true,
+        "pendingIntentGate": false,
+        "streaming": false,
+        "compacting": false,
+        "outputTrackerReserved": false,
+        "planBuilding": false,
+        "persistedStatus": "idle"
+      },
+      "expected": true,
+      "order": ["preflightReserved"]
+    },
+    {
+      "name": "pending intent gate blocks",
+      "currentRunExists": false,
+      "isRetryRun": false,
+      "values": {
+        "preflightReserved": false,
+        "pendingIntentGate": true,
+        "streaming": false,
+        "compacting": false,
+        "outputTrackerReserved": false,
+        "planBuilding": false,
+        "persistedStatus": "idle"
+      },
+      "expected": true,
+      "order": ["preflightReserved", "pendingIntentGate"]
+    },
+    {
+      "name": "streaming blocks fresh start",
+      "currentRunExists": false,
+      "isRetryRun": false,
+      "values": {
+        "preflightReserved": false,
+        "pendingIntentGate": false,
+        "streaming": true,
+        "compacting": false,
+        "outputTrackerReserved": false,
+        "planBuilding": false,
+        "persistedStatus": "idle"
+      },
+      "expected": true,
+      "order": ["preflightReserved", "pendingIntentGate", "streaming"]
+    },
+    {
+      "name": "streaming does not block matching retry",
+      "currentRunExists": true,
+      "isRetryRun": true,
+      "values": {
+        "preflightReserved": false,
+        "pendingIntentGate": false,
+        "streaming": true,
+        "compacting": false,
+        "outputTrackerReserved": false,
+        "planBuilding": false,
+        "persistedStatus": "idle"
+      },
+      "expected": false,
+      "order": [
+        "preflightReserved",
+        "pendingIntentGate",
+        "streaming",
+        "compacting",
+        "outputTrackerReserved",
+        "planBuilding",
+        "persistedStatus"
+      ]
+    },
+    {
+      "name": "compacting blocks fresh start",
+      "currentRunExists": false,
+      "isRetryRun": false,
+      "values": {
+        "preflightReserved": false,
+        "pendingIntentGate": false,
+        "streaming": false,
+        "compacting": true,
+        "outputTrackerReserved": false,
+        "planBuilding": false,
+        "persistedStatus": "idle"
+      },
+      "expected": true,
+      "order": ["preflightReserved", "pendingIntentGate", "streaming", "compacting"]
+    },
+    {
+      "name": "output tracker blocks fresh start",
+      "currentRunExists": false,
+      "isRetryRun": false,
+      "values": {
+        "preflightReserved": false,
+        "pendingIntentGate": false,
+        "streaming": false,
+        "compacting": false,
+        "outputTrackerReserved": true,
+        "planBuilding": false,
+        "persistedStatus": "idle"
+      },
+      "expected": true,
+      "order": [
+        "preflightReserved",
+        "pendingIntentGate",
+        "streaming",
+        "compacting",
+        "outputTrackerReserved"
+      ]
+    },
+    {
+      "name": "building plan blocks fresh start",
+      "currentRunExists": false,
+      "isRetryRun": false,
+      "values": {
+        "preflightReserved": false,
+        "pendingIntentGate": false,
+        "streaming": false,
+        "compacting": false,
+        "outputTrackerReserved": false,
+        "planBuilding": true,
+        "persistedStatus": "idle"
+      },
+      "expected": true,
+      "order": [
+        "preflightReserved",
+        "pendingIntentGate",
+        "streaming",
+        "compacting",
+        "outputTrackerReserved",
+        "planBuilding"
+      ]
+    },
+    {
+      "name": "running persisted session blocks fresh start",
+      "currentRunExists": false,
+      "isRetryRun": false,
+      "values": {
+        "preflightReserved": false,
+        "pendingIntentGate": false,
+        "streaming": false,
+        "compacting": false,
+        "outputTrackerReserved": false,
+        "planBuilding": false,
+        "persistedStatus": "running"
+      },
+      "expected": true,
+      "order": [
+        "preflightReserved",
+        "pendingIntentGate",
+        "streaming",
+        "compacting",
+        "outputTrackerReserved",
+        "planBuilding",
+        "persistedStatus"
+      ]
+    },
+    {
+      "name": "all live retry facts are allowed for matching retry",
+      "currentRunExists": true,
+      "isRetryRun": true,
+      "values": {
+        "preflightReserved": false,
+        "pendingIntentGate": false,
+        "streaming": true,
+        "compacting": true,
+        "outputTrackerReserved": true,
+        "planBuilding": true,
+        "persistedStatus": "running"
+      },
+      "expected": false,
+      "order": [
+        "preflightReserved",
+        "pendingIntentGate",
+        "streaming",
+        "compacting",
+        "outputTrackerReserved",
+        "planBuilding",
+        "persistedStatus"
+      ]
+    }
+  ]
+}
