@@ -402,7 +402,20 @@ export const MentionEditor = forwardRef<MentionEditorHandle, MentionEditorProps>
           emit();
         },
         insertText: (text: string, replaceLen = 0) => {
-          elementRef.current?.focus();
+          const root = elementRef.current;
+          root?.focus();
+          const sel = window.getSelection();
+          if (
+            root &&
+            sel &&
+            (sel.rangeCount === 0 || !root.contains(sel.getRangeAt(0).startContainer))
+          ) {
+            const end = document.createRange();
+            end.selectNodeContents(root);
+            end.collapse(false);
+            sel.removeAllRanges();
+            sel.addRange(end);
+          }
           replaceBeforeCaret(replaceLen, [document.createTextNode(text)]);
         },
         deleteBeforeCaret: (replaceLen: number) => replaceBeforeCaret(replaceLen, []),

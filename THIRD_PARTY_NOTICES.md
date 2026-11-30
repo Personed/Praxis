@@ -473,3 +473,12 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Design references (no source incorporated)
+
+The composer restyle (`apps/desktop/src/renderer/src/components/ui/react-bits/PromptBar.css`)
+and the dictation panel (`apps/desktop/src/renderer/src/features/dictation/`) take
+visual direction from two references supplied for the project: an "AI Prompt
+Composer" demo and "Dictation Dune" by Louis Studios (https://studios.lou15.com/).
+Neither reference shipped with license terms, so no source code, markup or assets
+from them are included; the implementation is original and built on Modus tokens.

@@ -39,6 +39,10 @@ import { composerImageChipMotion } from "../../lib/motion";
 import { ICON, ICON_STROKE } from "../../lib/uiDensity";
 import { formatUiNumber, useUiIntlLocale } from "../../lib/uiIntl";
 import { useWidthTier } from "../../lib/useWidthTier";
+import { DictationButton } from "../dictation/DictationButton";
+import { DictationDune } from "../dictation/DictationDune";
+import { dictationInsertion } from "../dictation/dictationModel";
+import { useDictation } from "../dictation/useDictation";
 import { ContextMentionMenu } from "./ContextMentionMenu";
 import { resolveComposerKeyboardAction } from "./composerKeyboardModel";
 import {
@@ -211,6 +215,17 @@ export function Composer({
   const value = activeDraft.value;
   const selectedSkills = activeDraft.selectedSkills;
   const [textBeforeCaret, setTextBeforeCaret] = useState(value);
+  const dictation = useDictation({
+    onCommit: (text) => {
+      const insertion = dictationInsertion(textBeforeCaret, text);
+      if (insertion) editorRef.current?.insertText(insertion);
+    },
+  });
+  const dictationOpen =
+    dictation.phase === "listening" ||
+    dictation.phase === "finishing" ||
+    dictation.phase === "requesting" ||
+    dictation.phase === "error";
   const hasText = value.trim().length > 0;
   const hasImages = images.length > 0;
   const reducedMotion = useReducedMotion() ?? false;
@@ -533,39 +548,54 @@ export function Composer({
         <ComposerToolbarTierContext.Provider value={toolbarTier}>
           <PromptBar
             accessory={
-              images.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  <AnimatePresence initial={false}>
-                    {images.map((image) => (
-                      <m.div
-                        animate={imageChipMotion.animate}
-                        className="composer-image-chip group/image relative rounded-xl has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus-ring/60"
-                        data-composer-image=""
-                        exit={imageChipMotion.exit}
-                        initial={imageChipMotion.initial}
-                        key={image.id}
-                        layout
-                        transition={imageChipMotion.transition}
-                      >
-                        <ImageThumb
-                          alt={image.name}
-                          className="composer-image-thumb size-14 rounded-xl object-contain outline-none"
-                          onSaveEdited={(dataUrl) => updateImage(image.id, dataUrl)}
-                          src={image.dataUrl}
-                          title={image.name}
-                        />
-                        <button
-                          aria-label={`Remove ${image.name}`}
-                          className="composer-image-remove absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full text-fg-muted opacity-0 outline-none transition-[opacity,color,background-color] duration-(--motion-duration-fast) hover:text-fg focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-focus-ring/60 group-focus-within/image:opacity-100 group-hover/image:opacity-100"
-                          onClick={() => removeImage(image.id)}
-                          type="button"
-                        >
-                          <IconX size={ICON.xs} stroke={ICON_STROKE.xs} />
-                        </button>
-                      </m.div>
-                    ))}
-                  </AnimatePresence>
-                </div>
+              dictationOpen || images.length > 0 ? (
+                <>
+                  {dictationOpen ? (
+                    <DictationDune
+                      error={dictation.error}
+                      levelRef={dictation.levelRef}
+                      onCancel={dictation.cancel}
+                      onStop={dictation.stop}
+                      phase={dictation.phase}
+                      seconds={dictation.seconds}
+                      words={dictation.words}
+                    />
+                  ) : null}
+                  {images.length > 0 ? (
+                    <div className="flex flex-wrap gap-2">
+                      <AnimatePresence initial={false}>
+                        {images.map((image) => (
+                          <m.div
+                            animate={imageChipMotion.animate}
+                            className="composer-image-chip group/image relative rounded-xl has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus-ring/60"
+                            data-composer-image=""
+                            exit={imageChipMotion.exit}
+                            initial={imageChipMotion.initial}
+                            key={image.id}
+                            layout
+                            transition={imageChipMotion.transition}
+                          >
+                            <ImageThumb
+                              alt={image.name}
+                              className="composer-image-thumb size-14 rounded-xl object-contain outline-none"
+                              onSaveEdited={(dataUrl) => updateImage(image.id, dataUrl)}
+                              src={image.dataUrl}
+                              title={image.name}
+                            />
+                            <button
+                              aria-label={`Remove ${image.name}`}
+                              className="composer-image-remove absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full text-fg-muted opacity-0 outline-none transition-[opacity,color,background-color] duration-(--motion-duration-fast) hover:text-fg focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-focus-ring/60 group-focus-within/image:opacity-100 group-hover/image:opacity-100"
+                              onClick={() => removeImage(image.id)}
+                              type="button"
+                            >
+                              <IconX size={ICON.xs} stroke={ICON_STROKE.xs} />
+                            </button>
+                          </m.div>
+                        ))}
+                      </AnimatePresence>
+                    </div>
+                  ) : null}
+                </>
               ) : null
             }
             background="var(--modus-prompt-field)"
@@ -732,6 +762,8 @@ export function Composer({
 
                 {trailingActions}
 
+                <DictationButton controller={dictation} />
+
                 {onCancel ? (
                   <button
                     aria-label="Cancel"
@@ -778,11 +810,12 @@ function ModePill({
       <button
         aria-label={`Change mode, currently ${label}`}
         className={cn(
-          "inline-flex h-7 items-center gap-1.5 rounded-[10px] px-2 transition-colors",
+          "composer-mode-pill inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 transition-colors",
           activePlanningMode
             ? "bg-accent/15 text-accent hover:bg-accent/20"
             : "bg-chip text-fg-muted hover:bg-hover hover:text-fg",
         )}
+        data-mode={mode}
         onClick={onCycle}
         title={`${label} mode — click or press Shift+Tab to change mode`}
         type="button"
