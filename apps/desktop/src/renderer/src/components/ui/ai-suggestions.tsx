@@ -33,7 +33,7 @@ export type AISuggestionsProps = {
  * matters most. These are alternatives of equal weight, and radiating from the
  * centre says so.
  */
-const centreOutOrder = (count: number): number[] => {
+export const centreOutOrder = (count: number): number[] => {
   const middle = (count - 1) / 2;
   return Array.from({ length: count }, (_, index) => Math.abs(index - middle));
 };

@@ -5,13 +5,25 @@
 //! host integration, clipboard actions, tooltips, and motion are supplied by UI
 //! contribution plugins rather than hidden inside these primitives.
 
+mod ai_suggestions;
 mod citation;
+mod conversation_message;
 mod menu;
 mod run_card;
 
 use dioxus::prelude::*;
 
+pub use ai_suggestions::{
+    AI_SUGGESTION_STAGGER_MS, AISuggestion, AISuggestions, ai_suggestion_stagger_delays_ms,
+};
 pub use citation::Citation;
+pub use conversation_message::{
+    BUBBLE_CLASS, BUBBLE_CONTENT_CLASS, BUBBLE_GROUP_CLASS, Bubble, BubbleContent, BubbleGroup,
+    BubbleReactions, BubbleReactionsSide, BubbleVariant, ConversationMessage, MESSAGE_AVATAR_CLASS,
+    MESSAGE_CLASS, MESSAGE_CONTENT_CLASS, MESSAGE_FOOTER_CLASS, MESSAGE_GROUP_CLASS,
+    MESSAGE_HEADER_CLASS, Message, MessageAlign, MessageAvatar, MessageContent, MessageFooter,
+    MessageGroup, MessageHeader,
+};
 pub use menu::MenuRow;
 pub use run_card::{
     ActivityRunCard, RunCard, RunCardAction, RunCardActivityProjection, RunCardButtonDef,
