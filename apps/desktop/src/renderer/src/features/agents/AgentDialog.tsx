@@ -513,7 +513,7 @@ export function AgentDialog(props: AgentDialogProps) {
             title="Resets the name, instructions and look"
             type="button"
           >
-            Use {template.name}'s defaults
+            {t("agent.useTemplateDefaults", { name: template.name })}
           </button>
         ) : null}
       </div>
@@ -526,18 +526,18 @@ export function AgentDialog(props: AgentDialogProps) {
               className={FIELD}
               maxLength={80}
               onChange={(event) => setName(event.target.value)}
-              placeholder="e.g. Ana"
+              placeholder={t("agent.namePlaceholder")}
               ref={nameRef}
               value={name}
             />
           </label>
           <div className="flex min-w-0 flex-col gap-1.5">
             <ModelPicker
-              defaultLabel={custom ? undefined : "App default"}
-              label="Model"
+              defaultLabel={custom ? undefined : t("agent.appDefault")}
+              label={t("agent.model")}
               models={allModels}
               onValueChange={setModelId}
-              placeholder={models.length === 0 ? "No model configured" : "Choose a model"}
+              placeholder={models.length === 0 ? t("agent.noModelConfigured") : t("agent.chooseModel")}
               savedModelId={agent ? agent.modelId : initial?.modelId}
               value={modelId}
             />
@@ -546,12 +546,12 @@ export function AgentDialog(props: AgentDialogProps) {
 
         {custom ? (
           <label className="flex flex-col gap-1.5">
-            <span className={LABEL}>What should it help with? (optional)</span>
+            <span className={LABEL}>{t("agent.helpLabel")}</span>
             <input
               className={FIELD}
               maxLength={500}
               onChange={(event) => setDescription(event.target.value)}
-              placeholder="e.g. keep the release notes and changelog tidy"
+              placeholder={t("agent.helpPlaceholder")}
               value={description}
             />
           </label>
@@ -568,13 +568,13 @@ export function AgentDialog(props: AgentDialogProps) {
             data-testid="agent-instructions"
             maxLength={20_000}
             onChange={(event) => setInstructions(event.target.value)}
-            placeholder={custom ? "Leave empty to generate" : "How this agent works"}
+            placeholder={custom ? t("agent.instructionsGeneratePlaceholder") : t("agent.instructionsPlaceholder")}
             value={instructions}
           />
         </label>
 
         <AvatarOptionGroup
-          label="Face"
+          label={t("agent.face")}
           onChange={pickFace}
           optionLabel={humanizeOption}
           options={AGENT_AVATAR_FACES}
@@ -591,9 +591,9 @@ export function AgentDialog(props: AgentDialogProps) {
           value={face}
         />
         <AvatarOptionGroup
-          disabledTitle="Used by another agent in this group"
+          disabledTitle={t("agent.shapeUsed")}
           isDisabled={(option) => occupiedShapes.has(option)}
-          label="Shape"
+          label={t("agent.shape")}
           onChange={setShape}
           optionLabel={humanizeOption}
           options={AGENT_AVATAR_SHAPES}
@@ -603,7 +603,7 @@ export function AgentDialog(props: AgentDialogProps) {
           value={shape}
         />
         <AvatarOptionGroup
-          label="Color"
+          label={t("agent.color")}
           onChange={setColor}
           optionLabel={humanizeOption}
           options={AGENT_AVATAR_COLORS}
