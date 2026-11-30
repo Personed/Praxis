@@ -167,3 +167,87 @@ pub fn DiffScopeSubmenuTriggerFrame(
         }
     }
 }
+
+/// Trigger for the compact overflow menu.
+#[component]
+pub fn DiffOverflowTriggerFrame(on_click: Option<EventHandler<MouseEvent>>) -> Element {
+    rsx! {
+        button {
+            aria_label: "Changes options",
+            class: "flex size-6 items-center justify-center rounded-md text-fg-faint outline-none transition-colors hover:bg-hover hover:text-fg-subtle data-popup-open:bg-hover",
+            onclick: move |event| call(on_click, event),
+            r#type: "button",
+            TablerIcon {
+                name: TablerGlyph::Dots,
+                size: 16,
+                stroke: "1.8".to_string(),
+            }
+        }
+    }
+}
+
+/// Trigger for the nested layout picker.
+#[component]
+pub fn DiffLayoutSubmenuTriggerFrame(
+    layout: String,
+    on_click: Option<EventHandler<MouseEvent>>,
+) -> Element {
+    rsx! {
+        button {
+            class: "flex w-full cursor-default items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-fg text-sm outline-none select-none data-highlighted:bg-hover data-popup-open:bg-hover",
+            onclick: move |event| call(on_click, event),
+            r#type: "button",
+            span { "Layout" }
+            span { class: "flex items-center gap-1 text-fg-muted text-xs",
+                "{layout}"
+                TablerIcon {
+                    name: TablerGlyph::ChevronRight,
+                    size: 13,
+                    stroke: "1.7".to_string(),
+                }
+            }
+        }
+    }
+}
+
+/// Ignore-whitespace row with the settled switch chrome.
+#[component]
+pub fn DiffWhitespaceToggleFrame(
+    enabled: bool,
+    on_click: Option<EventHandler<MouseEvent>>,
+) -> Element {
+    let track_class = crate::joined_class([
+        "flex h-4 w-7 items-center rounded-full p-0.5 transition-colors",
+        if enabled {
+            "bg-accent"
+        } else {
+            "bg-chip-strong"
+        },
+    ]);
+    let thumb_class = crate::joined_class([
+        "size-3 rounded-full bg-white transition-transform",
+        if enabled { "translate-x-3" } else { "" },
+    ]);
+    rsx! {
+        button {
+            class: "flex w-full cursor-default items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-fg text-sm outline-none select-none data-highlighted:bg-hover",
+            onclick: move |event| call(on_click, event),
+            r#type: "button",
+            span { "Ignore Whitespace" }
+            span { class: track_class,
+                span { class: thumb_class }
+            }
+        }
+    }
+}
+
+/// Commit label used inside a checkable commit choice row.
+#[component]
+pub fn DiffCommitChoiceContentFrame(subject: String, short_hash: String) -> Element {
+    rsx! {
+        span { class: "flex min-w-0 flex-col",
+            span { class: "max-w-[280px] truncate", "{subject}" }
+            span { class: "font-mono text-2xs text-fg-faint", "{short_hash}" }
+        }
+    }
+}

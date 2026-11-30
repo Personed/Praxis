@@ -115,3 +115,50 @@ fn diff_scope_submenu_trigger_matches_react_trigger() {
     assert!(!branch.contains("tabler-icon-check"));
     assert!(branch.contains(">Branch</span>"));
 }
+
+#[test]
+fn diff_overflow_frames_match_react_menu_rows() {
+    let trigger = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::DiffOverflowTriggerFrame {}
+    });
+    assert!(trigger.contains(r#"aria-label="Changes options""#));
+    assert!(trigger.contains("tabler-icon-dots"));
+
+    let layout = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::DiffLayoutSubmenuTriggerFrame {
+            layout: "Split".to_string(),
+        }
+    });
+    assert!(layout.contains("justify-between"));
+    assert!(layout.contains(">Layout</span>"));
+    assert!(layout.contains("Split"));
+    assert!(layout.contains("tabler-icon-chevron-right"));
+
+    let enabled = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::DiffWhitespaceToggleFrame { enabled: true }
+    });
+    assert!(enabled.contains("Ignore Whitespace"));
+    assert!(enabled.contains("bg-accent"));
+    assert!(enabled.contains("translate-x-3"));
+
+    let disabled = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::DiffWhitespaceToggleFrame { enabled: false }
+    });
+    assert!(disabled.contains("bg-chip-strong"));
+    assert!(!disabled.contains("translate-x-3"));
+}
+
+#[test]
+fn diff_commit_choice_content_matches_react_content() {
+    let html = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::DiffCommitChoiceContentFrame {
+            subject: "Port diff panel menu chrome".to_string(),
+            short_hash: "abc1234".to_string(),
+        }
+    });
+    assert!(html.contains("flex min-w-0 flex-col"));
+    assert!(html.contains("max-w-[280px] truncate"));
+    assert!(html.contains("Port diff panel menu chrome"));
+    assert!(html.contains("font-mono text-2xs text-fg-faint"));
+    assert!(html.contains("abc1234"));
+}
