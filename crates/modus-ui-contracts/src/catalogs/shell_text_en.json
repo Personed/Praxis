@@ -74,6 +74,7 @@
   "automation.weekday.6": "Sat",
   "shell.pinSidebar": "Pin sidebar open",
   "shell.unpinSidebar": "Unpin sidebar",
+  "shell.openNavigation": "Open navigation",
   "shell.menu": "Menu",
   "shell.editProfile": "Edit profile",
   "shell.profileRestoredAs": "Restored as \"{name}\"",

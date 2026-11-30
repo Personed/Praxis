@@ -408,6 +408,12 @@ SOFTWARE.
 - Adapted in: `apps/desktop/src/renderer/src/components/ui/react-bits/`
 - Additional permission: the copyright holder expressly authorized redistribution of this adapted
   component as part of Modus; this release relies on that permission alongside the terms below.
+- Component: [Gradient ASCII](https://reactbits.dev/backgrounds/gradient-ascii), JavaScript + CSS variant.
+  Its look and parameters (horizon glow, glyph ramp, flicker, pointer trail and click scramble, intro
+  reveal) are adapted, re-implemented as a 2D canvas, in
+  `apps/desktop/src/renderer/src/features/home/` (`asciiField.ts`, `HomeAsciiBackdrop.tsx`); no
+  WebGL shader source is copied. It is used only as part of Modus under the terms below; the additional
+  permission above names Prompt Bar and Wake Slider only.
 
 MIT + Commons Clause License Condition v1.0
 

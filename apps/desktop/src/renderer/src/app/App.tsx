@@ -68,8 +68,8 @@ import { AutomationsPage } from "../features/automations/AutomationsPage";
 import { type ComposerDraft, createEmptyComposerDraft } from "../features/composer/Composer";
 import { contextItemKey } from "../features/composer/composerTokens";
 import { HomeComposer } from "../features/composer/HomeComposer";
-import { DoomHome } from "../features/doom/DoomHome";
 import { BranchSwitcher } from "../features/git/BranchSwitcher";
+import { HomeStage } from "../features/home/HomeStage";
 import { INSPECTOR_MIN_WIDTH } from "../features/inspector/inspector-layout";
 import { normalizePlan } from "../features/plan/planState";
 import {
@@ -1071,19 +1071,19 @@ export function App() {
     visibleSession?.readOnly === true,
     window.modus?.agents.migratedTranscript,
   );
-  const isDoomHome = primaryNavigation.active === "direct-messages" && !visibleSession;
+  const isHomeStage = primaryNavigation.active === "direct-messages" && !visibleSession;
   const isMac = window.modus?.app.platform === "darwin";
   const usesCustomDragChrome = isMac || windowChrome === "windows-overlay";
   const dragRegionProps = usesCustomDragChrome
     ? ({ "data-tauri-drag-region": "deep" } as const)
     : {};
   const toggleSidebar = useCallback(() => {
-    if (isDoomHome) setHomeSidebarOpen((open) => !open);
+    if (isHomeStage) setHomeSidebarOpen((open) => !open);
     else setSidebarOpen((open) => !open);
-  }, [isDoomHome]);
+  }, [isHomeStage]);
   useEffect(() => {
-    if (!isDoomHome) setHomeSidebarOpen(false);
-  }, [isDoomHome]);
+    if (!isHomeStage) setHomeSidebarOpen(false);
+  }, [isHomeStage]);
   useSidebarToggleShortcut(toggleSidebar, isMac);
 
   useEffect(() => {
@@ -1209,27 +1209,27 @@ export function App() {
                 <div
                   className={cn(
                     "app-layout-row surface-app relative flex min-h-0 min-w-0 flex-1",
-                    isDoomHome && "doom-home-app-layout",
+                    isHomeStage && "home-stage-app-layout",
                   )}
                   ref={layoutRowRef}
                   style={{
-                    gap: isDoomHome ? 0 : WORKSPACE_GUTTER,
+                    gap: isHomeStage ? 0 : WORKSPACE_GUTTER,
                     paddingTop: 0,
-                    paddingRight: isDoomHome ? 0 : WORKSPACE_GUTTER,
-                    paddingBottom: isDoomHome ? 0 : WORKSPACE_GUTTER,
+                    paddingRight: isHomeStage ? 0 : WORKSPACE_GUTTER,
+                    paddingBottom: isHomeStage ? 0 : WORKSPACE_GUTTER,
                   }}
                 >
-                  {/* Keep the game mounted across navigation; it pauses while hidden. */}
-                  <div className="doom-home-layer" hidden={!isDoomHome}>
-                    <DoomHome
-                      active={isDoomHome}
+                  {/* Kept mounted across navigation; the backdrop stops while hidden. */}
+                  <div className="home-stage-layer" hidden={!isHomeStage}>
+                    <HomeStage
+                      active={isHomeStage}
                       sidebarOpen={homeSidebarOpen}
                       onToggleSidebar={toggleSidebar}
                     />
                   </div>
                   <div
-                    hidden={isDoomHome && !homeSidebarOpen}
-                    className={isDoomHome ? "doom-home-sidebar-overlay" : "contents"}
+                    hidden={isHomeStage && !homeSidebarOpen}
+                    className={isHomeStage ? "home-stage-sidebar-overlay" : "contents"}
                   >
                     <AppSidebar
                       active={primaryNavigation.active}
@@ -1253,8 +1253,8 @@ export function App() {
                       onNewMessage={() => openNewChat()}
                       onNewProfile={() => void openNewProfile()}
                       onOpenWorkspace={() => void openWorkspace()}
-                      onPinnedChange={isDoomHome ? setHomeSidebarOpen : setSidebarOpen}
-                      pinned={isDoomHome || responsiveSidebarOpen}
+                      onPinnedChange={isHomeStage ? setHomeSidebarOpen : setSidebarOpen}
+                      pinned={isHomeStage || responsiveSidebarOpen}
                       trafficLightClearance={isMac}
                     >
                       {settingsOpen ? (
@@ -1301,7 +1301,7 @@ export function App() {
                           onWidthChange={setSidebarWidth}
                           activeSessionId={activeSessionId}
                           maxWidth={sidebarMaxWidth}
-                          open={isDoomHome || responsiveSidebarOpen}
+                          open={isHomeStage || responsiveSidebarOpen}
                           width={sidebarWidth}
                           workspaces={workspaces}
                           onNewProfile={() => void openNewProfile()}
@@ -1396,7 +1396,7 @@ export function App() {
                         data-shell-layer="main-surface"
                         className={cn(
                           "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
-                          isDoomHome
+                          isHomeStage
                             ? "pointer-events-none"
                             : "surface-main rounded-b-lg border border-hairline-strong border-t-0",
                         )}
@@ -1408,7 +1408,7 @@ export function App() {
                           data-width-tier={topBarTier}
                           ref={topBarRef}
                           className={cn(
-                            isDoomHome
+                            isHomeStage
                               ? "hidden"
                               : "toolbar-row relative z-10 flex shrink-0 items-center pr-3 pl-1",
                             usesCustomDragChrome && "app-drag",
@@ -1479,7 +1479,7 @@ export function App() {
                           api={window.modus.update}
                           className={cn(
                             "pointer-events-auto top-11 right-3 z-30",
-                            isDoomHome ? "fixed" : "absolute",
+                            isHomeStage ? "fixed" : "absolute",
                           )}
                         />
 
@@ -1582,14 +1582,14 @@ export function App() {
                           ) : (
                             <m.div
                               animate={{ opacity: 1, y: 0 }}
-                              className="doom-home-layout pointer-events-none flex min-h-0 flex-1 flex-col justify-end overflow-visible"
+                              className="home-stage-layout pointer-events-none flex min-h-0 flex-1 flex-col justify-end overflow-visible"
                               exit={{ opacity: 0, y: motionOffset(-3, reduceMotion) }}
                               initial={{ opacity: 0, y: motionOffset(4, reduceMotion) }}
                               key="hero"
                               transition={swapTransition(tween("fast"), reduceMotion)}
                             >
                               <div
-                                className="doom-home-composer pointer-events-auto relative z-10"
+                                className="home-stage-composer pointer-events-auto relative z-10"
                                 data-home-composer
                               >
                                 <HomeComposer

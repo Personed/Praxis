@@ -74,6 +74,7 @@
   "automation.weekday.6": "周六",
   "shell.pinSidebar": "固定侧边栏",
   "shell.unpinSidebar": "取消固定侧边栏",
+  "shell.openNavigation": "打开导航",
   "shell.menu": "菜单",
   "shell.editProfile": "编辑档案",
   "shell.profileRestoredAs": "已恢复为“{name}”",
