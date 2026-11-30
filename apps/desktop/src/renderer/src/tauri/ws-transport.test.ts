@@ -463,6 +463,12 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(invoke).toHaveBeenCalledWith("modus_files_write", {
       input: { cwd: "/repo", path: "a.ts", content: "x" },
     });
+    await createWsTransport()?.invoke("files:watch", "/repo");
+    expect(invoke).toHaveBeenCalledWith("modus_files_watch", { input: "/repo" });
+    await createWsTransport()?.invoke("files:watch-status", "/repo");
+    expect(invoke).toHaveBeenCalledWith("modus_files_watch_status", { input: "/repo" });
+    await createWsTransport()?.invoke("files:unwatch", "/repo");
+    expect(invoke).toHaveBeenCalledWith("modus_files_unwatch", { input: "/repo" });
   });
 
   it("routes mcp:entry to Tauri and preserves undefined for missing entries", async () => {

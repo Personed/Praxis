@@ -6,7 +6,6 @@ const mocks = vi.hoisted(() => ({
   getAgentRuntime: vi.fn(),
   getRunWorkspaceRevision: vi.fn(),
   listAgentEventPage: vi.fn(),
-  isWorkspaceWatched: vi.fn(),
   readPlanById: vi.fn(),
   updatePlanContentById: vi.fn(),
   recordAgentEvent: vi.fn(),
@@ -52,10 +51,6 @@ vi.mock("../agent/agent-event-store", () => ({
   recordAgentEvent: mocks.recordAgentEvent,
   getRunWorkspaceRevision: mocks.getRunWorkspaceRevision,
   getWorkspaceHarnessInsightEvidence: vi.fn(() => ({ runs: [], events: [] })),
-}));
-vi.mock("../files/files-watcher", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../files/files-watcher")>()),
-  isWorkspaceWatched: mocks.isWorkspaceWatched,
 }));
 vi.mock("../agent/checkpoint-service", () => ({
   getLastTurnComparison: vi.fn(),

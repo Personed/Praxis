@@ -57,7 +57,12 @@ use plugins::file_open::{
 use plugins::image_tools::{
   CAPABILITY_SAVE_IMAGE, CAPABILITY_WRITE_IMAGE, IMAGE_TOOLS_PLUGIN_ID, ImageToolsPlugin,
 };
-use plugins::files::{CAPABILITY_LIST as FILES_CAPABILITY_LIST, CAPABILITY_READ as FILES_CAPABILITY_READ, CAPABILITY_WRITE as FILES_CAPABILITY_WRITE, FILES_PLUGIN_ID, FilesPlugin};
+use plugins::files::{
+  CAPABILITY_LIST as FILES_CAPABILITY_LIST, CAPABILITY_READ as FILES_CAPABILITY_READ,
+  CAPABILITY_UNWATCH as FILES_CAPABILITY_UNWATCH, CAPABILITY_WATCH as FILES_CAPABILITY_WATCH,
+  CAPABILITY_WATCH_STATUS as FILES_CAPABILITY_WATCH_STATUS, CAPABILITY_WRITE as FILES_CAPABILITY_WRITE,
+  FILES_PLUGIN_ID, FilesPlugin,
+};
 use plugins::preview::{CAPABILITY_READ as PREVIEW_CAPABILITY_READ, PREVIEW_PLUGIN_ID, PreviewPlugin};
 use plugins::skills::{
   CAPABILITY_CREATE as SKILLS_CAPABILITY_CREATE, CAPABILITY_GET as SKILLS_CAPABILITY_GET,
@@ -264,6 +269,21 @@ async fn modus_files_read(host: tauri::State<'_, PluginHost>, input: serde_json:
 #[tauri::command]
 async fn modus_files_write(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), FILES_CAPABILITY_WRITE, input).await
+}
+
+#[tauri::command]
+async fn modus_files_watch(host: tauri::State<'_, PluginHost>, input: String) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), FILES_CAPABILITY_WATCH, serde_json::Value::String(input)).await
+}
+
+#[tauri::command]
+async fn modus_files_watch_status(host: tauri::State<'_, PluginHost>, input: String) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), FILES_CAPABILITY_WATCH_STATUS, serde_json::Value::String(input)).await
+}
+
+#[tauri::command]
+async fn modus_files_unwatch(host: tauri::State<'_, PluginHost>, input: String) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), FILES_CAPABILITY_UNWATCH, serde_json::Value::String(input)).await
 }
 
 #[tauri::command]
@@ -1109,6 +1129,9 @@ pub fn run() {
       modus_files_list,
       modus_files_read,
       modus_files_write,
+      modus_files_watch,
+      modus_files_watch_status,
+      modus_files_unwatch,
       modus_context_search,
       modus_model_custom_provider_config,
       modus_workspace_open,

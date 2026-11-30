@@ -86,7 +86,6 @@ import {
 } from "../browser/browser-service";
 import { getComposioService } from "../composio/composio-service-instance";
 import { resolveContext } from "../context/context-service";
-import { isWorkspaceWatched, unwatchWorkspace, watchWorkspace } from "../files/files-watcher";
 import {
   abortSubagentWorktreeApply,
   applySubagentWorktree,
@@ -705,21 +704,6 @@ export function registerAppIpc({
     assertTrustedSender(event);
     const parsed = parseIpcInput(browserFindStopSchema, input, IPC_CHANNELS.browserFindStop);
     stopFindInBrowserPage(parsed.tabId, parsed.action ?? "clearSelection");
-  });
-
-  ipcMain.handle(IPC_CHANNELS.filesWatch, (event, cwd: string) => {
-    assertTrustedSender(event);
-    return watchWorkspace(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.filesWatch));
-  });
-
-  ipcMain.handle(IPC_CHANNELS.filesWatchStatus, (event, cwd: string) => {
-    assertTrustedSender(event);
-    return isWorkspaceWatched(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.filesWatchStatus));
-  });
-
-  ipcMain.handle(IPC_CHANNELS.filesUnwatch, (event, cwd: string) => {
-    assertTrustedSender(event);
-    unwatchWorkspace(parseIpcInput(cwdSchema, cwd, IPC_CHANNELS.filesUnwatch));
   });
 
   ipcMain.handle(IPC_CHANNELS.gitWatch, (event, cwd: string) => {

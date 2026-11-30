@@ -2,22 +2,38 @@ use modus_plugin_core::{
   CapabilityFuture, CapabilityImplementation, ModusPlugin, PluginCapabilityProvider, PluginError,
   PluginManifest, PluginPermissions, PluginRequirements, Result as PluginResult, TrustLevel,
 };
+use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use rand::RngCore;
 use serde_json::Value;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
+use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
 pub const FILES_PLUGIN_ID: &str = "@modus/files";
 pub const CAPABILITY_LIST: &str = "files.list";
 pub const CAPABILITY_READ: &str = "files.read";
 pub const CAPABILITY_WRITE: &str = "files.write";
+pub const CAPABILITY_WATCH: &str = "files.watch";
+pub const CAPABILITY_WATCH_STATUS: &str = "files.watch-status";
+pub const CAPABILITY_UNWATCH: &str = "files.unwatch";
 
-const CAPABILITIES: [&str; 3] = [CAPABILITY_LIST, CAPABILITY_READ, CAPABILITY_WRITE];
+const CAPABILITIES: [&str; 6] = [
+  CAPABILITY_LIST,
+  CAPABILITY_READ,
+  CAPABILITY_WRITE,
+  CAPABILITY_WATCH,
+  CAPABILITY_WATCH_STATUS,
+  CAPABILITY_UNWATCH,
+];
 const MAX_READ_BYTES: usize = 2 * 1024 * 1024;
 const BINARY_SNIFF_BYTES: usize = 8000;
+const FILES_EVENT: &str = "files:event";
+const WATCH_DEBOUNCE: Duration = Duration::from_millis(300);
 
 fn invalid(channel: &str) -> PluginError {
   PluginError::execution(format!("Invalid IPC payload for {channel}: expected object"))
@@ -76,6 +92,191 @@ fn input_object<'a>(
   channel: &str,
 ) -> PluginResult<&'a serde_json::Map<String, Value>> {
   input.as_object().ok_or_else(|| invalid(channel))
+}
+
+
+#[derive(Debug)]
+enum WatchSignal {
+  Paths(Vec<PathBuf>),
+  Error,
+}
+
+struct WatchEntry {
+  ref_count: usize,
+  root: PathBuf,
+  watcher: Option<RecommendedWatcher>,
+  worker: Option<thread::JoinHandle<()>>,
+}
+
+type WatcherEntries = Arc<Mutex<HashMap<PathBuf, WatchEntry>>>;
+
+fn watch_cwd<'a>(input: &'a Value, channel: &str) -> PluginResult<&'a str> {
+  input
+    .as_str()
+    .map(str::trim)
+    .filter(|value| !value.is_empty())
+    .ok_or_else(|| PluginError::execution(format!("Invalid IPC payload for {channel}: expected non-empty string")))
+}
+
+fn is_noise(path: &Path, root: &Path) -> bool {
+  let Ok(relative) = path.strip_prefix(root) else {
+    return true;
+  };
+  relative.components().any(|component| {
+    matches!(
+      component,
+      Component::Normal(part) if part == "node_modules" || part == ".git"
+    )
+  })
+}
+
+fn emit_files_event(app: &AppHandle, root: &Path, paths: &[PathBuf], watching: Option<bool>) {
+  let mut payload = serde_json::json!({
+    "cwd": root.to_string_lossy(),
+    "paths": paths.iter().map(|path| path.to_string_lossy()).collect::<Vec<_>>(),
+  });
+  if let Some(watching) = watching {
+    payload["watching"] = Value::Bool(watching);
+  }
+  let _ = app.emit(FILES_EVENT, payload);
+}
+
+fn mark_watcher_unavailable(entries: &WatcherEntries, root: &Path) {
+  if let Ok(mut entries) = entries.lock()
+    && let Some(entry) = entries.get_mut(root)
+  {
+    entry.watcher = None;
+  }
+}
+
+fn watch_worker(
+  receiver: mpsc::Receiver<WatchSignal>,
+  app: AppHandle,
+  root: PathBuf,
+  entries: WatcherEntries,
+) {
+  loop {
+    let Ok(first) = receiver.recv() else {
+      return;
+    };
+    if matches!(first, WatchSignal::Error) {
+      mark_watcher_unavailable(&entries, &root);
+      emit_files_event(&app, &root, &[], Some(false));
+      return;
+    }
+
+    let mut pending = Vec::<PathBuf>::new();
+    let mut seen = HashSet::<PathBuf>::new();
+    let mut collect = |signal: WatchSignal| {
+      match signal {
+        WatchSignal::Paths(paths) => {
+          for path in paths {
+            if seen.insert(path.clone()) {
+              pending.push(path);
+            }
+          }
+        }
+        WatchSignal::Error => {}
+      }
+    };
+    collect(first);
+    loop {
+      match receiver.recv_timeout(WATCH_DEBOUNCE) {
+        Ok(signal) => {
+          if matches!(signal, WatchSignal::Error) {
+            mark_watcher_unavailable(&entries, &root);
+            emit_files_event(&app, &root, &[], Some(false));
+            return;
+          }
+          collect(signal);
+        }
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+          emit_files_event(&app, &root, &pending, None);
+          break;
+        }
+        Err(mpsc::RecvTimeoutError::Disconnected) => return,
+      }
+    }
+  }
+}
+
+fn start_watcher(entry: &mut WatchEntry, app: &AppHandle, entries: &WatcherEntries) {
+  if entry.watcher.is_some() {
+    return;
+  }
+  let root = entry.root.clone();
+  let (sender, receiver) = mpsc::channel::<WatchSignal>();
+  let callback_root = root.clone();
+  let watcher_result = notify::recommended_watcher(move |result: notify::Result<Event>| {
+    match result {
+      Ok(event) => {
+        let paths = event
+          .paths
+          .iter()
+          .filter(|path| !is_noise(path, &callback_root))
+          .cloned()
+          .collect::<Vec<_>>();
+        if event.paths.is_empty() || !paths.is_empty() {
+          let _ = sender.send(WatchSignal::Paths(paths));
+        }
+      }
+      Err(_) => {
+        let _ = sender.send(WatchSignal::Error);
+      }
+    }
+  });
+  let Ok(mut watcher) = watcher_result else {
+    return;
+  };
+  if watcher.watch(&root, RecursiveMode::Recursive).is_err() {
+    return;
+  }
+  let worker = thread::spawn({
+    let app = app.clone();
+    let root = root.clone();
+    let entries = entries.clone();
+    move || watch_worker(receiver, app, root, entries)
+  });
+  entry.watcher = Some(watcher);
+  entry.worker = Some(worker);
+}
+
+fn watch_workspace(entries: &WatcherEntries, app: &AppHandle, input: &Value) -> PluginResult<Value> {
+  let cwd = watch_cwd(input, "files:watch")?;
+  let root = workspace_root(cwd);
+  let mut locked = entries.lock().map_err(|_| PluginError::PoisonedState)?;
+  let entry = locked.entry(root.clone()).or_insert_with(|| WatchEntry {
+    ref_count: 0,
+    root: root.clone(),
+    watcher: None,
+    worker: None,
+  });
+  entry.ref_count += 1;
+  start_watcher(entry, app, entries);
+  Ok(Value::String(root.to_string_lossy().to_string()))
+}
+
+fn watch_status(entries: &WatcherEntries, input: &Value) -> PluginResult<Value> {
+  let cwd = watch_cwd(input, "files:watch-status")?;
+  let root = workspace_root(cwd);
+  let entries = entries.lock().map_err(|_| PluginError::PoisonedState)?;
+  Ok(Value::Bool(
+    entries.get(&root).and_then(|entry| entry.watcher.as_ref()).is_some(),
+  ))
+}
+
+fn unwatch_workspace(entries: &WatcherEntries, input: &Value) -> PluginResult<Value> {
+  let cwd = watch_cwd(input, "files:unwatch")?;
+  let root = workspace_root(cwd);
+  let mut entries = entries.lock().map_err(|_| PluginError::PoisonedState)?;
+  let Some(entry) = entries.get_mut(&root) else {
+    return Ok(Value::Null);
+  };
+  entry.ref_count = entry.ref_count.saturating_sub(1);
+  if entry.ref_count == 0 {
+    entries.remove(&root);
+  }
+  Ok(Value::Null)
 }
 
 fn required_str<'a>(
@@ -257,11 +458,15 @@ enum FilesCapabilityKind {
   List,
   Read,
   Write,
+  Watch,
+  WatchStatus,
+  Unwatch,
 }
 
 struct FilesCapability {
   kind: FilesCapabilityKind,
   app: AppHandle,
+  watchers: WatcherEntries,
 }
 
 impl CapabilityImplementation for FilesCapability {
@@ -270,6 +475,9 @@ impl CapabilityImplementation for FilesCapability {
       match self.kind {
         FilesCapabilityKind::List => list_files(&context),
         FilesCapabilityKind::Read => read_file(&context),
+        FilesCapabilityKind::Watch => watch_workspace(&self.watchers, &self.app, &context),
+        FilesCapabilityKind::WatchStatus => watch_status(&self.watchers, &context),
+        FilesCapabilityKind::Unwatch => unwatch_workspace(&self.watchers, &context),
         FilesCapabilityKind::Write => {
           let outcome = write_file(&context)?;
           let _ = self.app.emit(
@@ -292,11 +500,12 @@ impl CapabilityImplementation for FilesCapability {
 
 pub struct FilesPlugin {
   app: AppHandle,
+  watchers: WatcherEntries,
 }
 
 impl FilesPlugin {
   pub fn new(app: AppHandle) -> Self {
-    Self { app }
+    Self { app, watchers: Arc::new(Mutex::new(HashMap::new())) }
   }
 
   fn manifest_definition() -> PluginManifest {
@@ -305,7 +514,7 @@ impl FilesPlugin {
       name: "Modus Files".to_string(),
       version: env!("CARGO_PKG_VERSION").to_string(),
       author: "Modus contributors".to_string(),
-      description: "Workspace file listing, reading, and atomic text writes".to_string(),
+      description: "Workspace file listing, reading, atomic text writes, and filesystem watching".to_string(),
       trust_level: TrustLevel::Core,
       provides: CAPABILITIES
         .iter()
@@ -338,6 +547,9 @@ impl ModusPlugin for FilesPlugin {
           CAPABILITY_LIST => FilesCapabilityKind::List,
           CAPABILITY_READ => FilesCapabilityKind::Read,
           CAPABILITY_WRITE => FilesCapabilityKind::Write,
+          CAPABILITY_WATCH => FilesCapabilityKind::Watch,
+          CAPABILITY_WATCH_STATUS => FilesCapabilityKind::WatchStatus,
+          CAPABILITY_UNWATCH => FilesCapabilityKind::Unwatch,
           _ => unreachable!("unmapped files capability"),
         };
         PluginCapabilityProvider {
@@ -346,6 +558,7 @@ impl ModusPlugin for FilesPlugin {
           implementation: Arc::new(FilesCapability {
             kind,
             app: self.app.clone(),
+            watchers: self.watchers.clone(),
           }),
         }
       })
@@ -441,7 +654,16 @@ mod tests {
   }
 
   #[test]
+  fn noise_filter_matches_git_and_node_modules() {
+    let root = Path::new("/repo");
+    assert!(is_noise(Path::new("/repo/.git/config"), root));
+    assert!(is_noise(Path::new("/repo/pkg/node_modules/x"), root));
+    assert!(!is_noise(Path::new("/repo/pkg/src/index.ts"), root));
+    assert!(is_noise(Path::new("/outside/file"), root));
+  }
+
+  #[test]
   fn manifest() {
-    assert_eq!(FilesPlugin::manifest_definition().provides.len(), 3);
+    assert_eq!(FilesPlugin::manifest_definition().provides.len(), 6);
   }
 }
