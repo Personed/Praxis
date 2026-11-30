@@ -136,6 +136,7 @@ export function SelectControl<T extends string>({
       <Select.Portal>
         <Select.Positioner
           align="start"
+          className="z-[60] outline-none"
           alignItemWithTrigger={false}
           collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
           side="bottom"

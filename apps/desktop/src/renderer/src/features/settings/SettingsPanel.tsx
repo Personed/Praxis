@@ -326,6 +326,16 @@ export function SettingsPanel({
     }
   }
 
+  async function reloadProviderDetail(providerId: string): Promise<void> {
+    try {
+      setDetail(await window.modus.model.providerDetail(providerId));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
   async function selectProvider(provider: ModelProviderInfo): Promise<void> {
     setCustomOpen(false);
     setCredentialEditorProvider(undefined);
@@ -605,7 +615,12 @@ export function SettingsPanel({
                 setCredentialEditorProvider(undefined);
                 setDetail(undefined);
                 setDetailLoading(true);
-                setSelectedProvider(provider);
+                // Editing keeps the same selection, so the selection effect would not refetch.
+                if (provider === selectedProvider) {
+                  void reloadProviderDetail(provider);
+                } else {
+                  setSelectedProvider(provider);
+                }
                 setProviderDetailOpen(true);
                 changeSection("model-provider");
                 onRefresh();

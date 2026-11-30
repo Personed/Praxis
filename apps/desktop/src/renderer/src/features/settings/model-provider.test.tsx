@@ -734,4 +734,62 @@ describe("Command Code credential submission", () => {
       cleanup();
     }
   });
+
+  it("refetches the open custom provider detail after saving its edits", async () => {
+    const user = userEvent.setup();
+    const atlas = provider({
+      id: "atlas-local",
+      name: "Atlas Local",
+      source: "custom",
+      configured: true,
+      modelCount: 1,
+      enabledModelCount: 1,
+    });
+    const atlasDetail = detail({
+      id: "atlas-local",
+      name: "Atlas Local",
+      source: "custom",
+      configured: true,
+      models: [],
+    });
+    const modelApi = {
+      providerDetail: vi.fn(async () => atlasDetail),
+      customProviderConfig: vi.fn(async () => ({
+        provider: "atlas-local",
+        name: "Atlas Local",
+        baseUrl: "http://localhost:11434/v1",
+        api: "openai-completions",
+        authHeader: true,
+        models: [{ id: "atlas", name: "Atlas", reasoning: true, input: ["text" as const] }],
+      })),
+      upsertCustomProvider: vi.fn(async () => undefined),
+    };
+    Object.defineProperty(window, "modus", {
+      configurable: true,
+      value: { model: modelApi },
+    });
+
+    const { unmount } = render(
+      <SettingsPanel
+        state={{ providers: [atlas], models: [] }}
+        onClose={noop}
+        onRefresh={noop}
+        onRefreshCatalog={async () => undefined}
+      />,
+    );
+
+    try {
+      await user.click(screen.getByRole("button", { name: /Atlas Local/ }));
+      await user.click(await screen.findByRole("button", { name: "Edit" }));
+      await user.click(await screen.findByRole("button", { name: "Save provider" }));
+
+      await waitFor(() => expect(modelApi.upsertCustomProvider).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(modelApi.providerDetail).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(screen.queryByText("Loading provider")).toBeNull());
+      expect(await screen.findByRole("button", { name: "Edit" })).toBeTruthy();
+    } finally {
+      unmount();
+      cleanup();
+    }
+  });
 });
