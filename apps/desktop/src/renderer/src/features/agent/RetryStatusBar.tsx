@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { SessionRunStatus } from "../../../../shared/contracts";
 import { WorkingText } from "../../components/ui/WorkingText";
+import { retryStatusInfo, retryStatusWorkingLabel } from "./retryStatusModel";
 
 /**
  * Single non-fatal line shown while the runtime auto-retries a transient
@@ -25,11 +26,7 @@ export function RetryStatusBar({
     return () => window.clearInterval(timer);
   }, []);
 
-  const seconds = Math.max(0, Math.round((status.nextAt - now) / 1000));
-  const countdown = seconds > 0 ? `in ${seconds}s` : "";
-  const info = [countdown, `attempt ${status.attempt}/${status.maxAttempts}`]
-    .filter(Boolean)
-    .join(" · ");
+  const info = retryStatusInfo(status.nextAt, now, status.attempt, status.maxAttempts);
 
   return (
     <div className="mb-2 rounded-md border border-hairline bg-chip/40 px-3 py-2 text-xs text-fg-muted">
@@ -37,7 +34,7 @@ export function RetryStatusBar({
         <span className="truncate" title={status.message}>
           {status.message}
         </span>
-        <WorkingText className="ml-2 text-fg-muted">{`retrying${info ? ` · ${info}` : ""}`}</WorkingText>
+        <WorkingText className="ml-2 text-fg-muted">{retryStatusWorkingLabel(info)}</WorkingText>
       </div>
     </div>
   );
