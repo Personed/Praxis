@@ -94,13 +94,6 @@ import {
   syncWorkspaceMcp,
   upsertMcpServer,
 } from "../mcp/mcp-service";
-import {
-  deleteProjectMemory,
-  getProjectMemorySnapshot,
-  markProjectMemoryObsolete,
-  setProjectMemoryEnabled,
-  verifyProjectMemory,
-} from "../memory/project-memory-service";
 import { resolvePermissionRequest } from "../permissions/permission-broker";
 import { onManagedProcessChange } from "../process/managed-process-bus";
 import { killManagedProcess, listManagedProcesses } from "../process/managed-process-facade";
@@ -121,7 +114,7 @@ import { IPC_CHANNELS } from "./channels";
 import { registerComposioIpcHandlers } from "./composio-ipc";
 import { toGroupIpcError } from "./group-ipc";
 import { registerPlanBuildIpcHandlers } from "./plan-build-ipc";
-import { registerProjectMemoryIpcHandlers } from "./project-memory-ipc";
+import { registerWorkspaceSelectIpcHandler } from "./project-memory-ipc";
 import { registerProviderLimitsIpcHandlers } from "./provider-limits-ipc";
 import {
   agentCreateSchema,
@@ -807,13 +800,7 @@ export function registerAppIpc({
       ),
   });
   registerComposioIpcHandlers(ipcMain, assertTrustedSender, getComposioService);
-  registerProjectMemoryIpcHandlers(ipcMain, assertTrustedSender, {
-    getProjectMemorySnapshot,
-    setProjectMemoryEnabled,
-    verifyProjectMemory,
-    markProjectMemoryObsolete,
-    deleteProjectMemory,
-  });
+  registerWorkspaceSelectIpcHandler(ipcMain, assertTrustedSender);
 
   ipcMain.handle(IPC_CHANNELS.modelSetDefault, (event, model: string) => {
     assertTrustedSender(event);

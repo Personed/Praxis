@@ -595,6 +595,32 @@ describe("createWsTransport Tauri-owned channels", () => {
   });
 });
 
+describe("createWsTransport project-memory routes", () => {
+  it("routes project-memory channels to Tauri commands with the single input", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue({
+      globalEnabled: true,
+      projectEnabled: true,
+      memories: [],
+    });
+    const transport = createWsTransport();
+    for (const [channel, command, input] of [
+      ["project-memory:snapshot", "modus_project_memory_snapshot", { workspaceId: "ws-1" }],
+      [
+        "project-memory:set-enabled",
+        "modus_project_memory_set_enabled",
+        { scope: { kind: "global" }, enabled: false },
+      ],
+      ["project-memory:verify", "modus_project_memory_verify", { memoryId: "m" }],
+      ["project-memory:mark-obsolete", "modus_project_memory_mark_obsolete", { memoryId: "m" }],
+      ["project-memory:delete", "modus_project_memory_delete", { memoryId: "m" }],
+    ] as const) {
+      await transport?.invoke(channel, input);
+      expect(invoke).toHaveBeenLastCalledWith(command, { input });
+    }
+  });
+});
+
 describe("createWsTransport workspace:select shadow", () => {
   class FakeSocket {
     static sent: { type: string; id: number; channel: string; args: unknown[] }[] = [];

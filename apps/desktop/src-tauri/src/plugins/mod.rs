@@ -35,4 +35,5 @@ pub mod permissions;
 pub mod sqlite;
 pub mod workspaces;
 pub mod workspace_selection;
+pub mod project_memory;
 pub mod model_config;

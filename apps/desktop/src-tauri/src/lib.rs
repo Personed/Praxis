@@ -127,6 +127,13 @@ use plugins::adaptive_harness::{
   CAPABILITY_PROMOTIONS_PROMOTE as HARNESS_CAPABILITY_PROMOTIONS_PROMOTE,
   CAPABILITY_PROMOTIONS_REJECT as HARNESS_CAPABILITY_PROMOTIONS_REJECT,
 };
+use plugins::project_memory::{
+  CAPABILITY_DELETE as PROJECT_MEMORY_CAPABILITY_DELETE,
+  CAPABILITY_MARK_OBSOLETE as PROJECT_MEMORY_CAPABILITY_MARK_OBSOLETE,
+  CAPABILITY_SET_ENABLED as PROJECT_MEMORY_CAPABILITY_SET_ENABLED,
+  CAPABILITY_SNAPSHOT as PROJECT_MEMORY_CAPABILITY_SNAPSHOT,
+  CAPABILITY_VERIFY as PROJECT_MEMORY_CAPABILITY_VERIFY, PROJECT_MEMORY_PLUGIN_ID, ProjectMemoryPlugin,
+};
 use plugins::workspaces::{
   CAPABILITY_ENSURE_CHATS as WORKSPACE_CAPABILITY_ENSURE_CHATS,
   CAPABILITY_LIST as WORKSPACE_CAPABILITY_LIST, CAPABILITY_OPEN as WORKSPACE_CAPABILITY_OPEN,
@@ -483,23 +490,8 @@ async fn modus_workspace_ensure_chats(host: tauri::State<'_, PluginHost>) -> Res
 async fn modus_workspace_pin(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), WORKSPACE_CAPABILITY_PIN, input).await
 }
-/// Passes the capability `{ windowLabel, input? }` so the selection is scoped to
-/// the calling window; `input` stays absent when the renderer sent `undefined`.
-#[tauri::command]
-async fn modus_workspace_select(
-  window: tauri::Window,
-  host: tauri::State<'_, PluginHost>,
-  request: tauri::ipc::Request<'_>,
-) -> Result<serde_json::Value, String> {
-  let mut context = serde_json::json!({ "windowLabel": window.label() });
-  if let tauri::ipc::InvokeBody::Json(serde_json::Value::Object(args)) = request.body()
-    && let Some(input) = args.get("input")
-  {
-    context["input"] = input.clone();
-  }
-  execute_plugin_capability(host.inner(), WORKSPACE_CAPABILITY_SELECT, context).await
-}
-/// `{ windowLabel, input? }` for capabilities scoped to the caller window's selected workspace.
+/// Capability context `{ windowLabel, input? }` for commands scoped to the calling
+/// window's workspace selection; `input` stays absent when the renderer sent `undefined`.
 fn window_scoped_context(window: &tauri::Window, request: &tauri::ipc::Request<'_>) -> serde_json::Value {
   let mut context = serde_json::json!({ "windowLabel": window.label() });
   if let tauri::ipc::InvokeBody::Json(serde_json::Value::Object(args)) = request.body()
@@ -508,6 +500,16 @@ fn window_scoped_context(window: &tauri::Window, request: &tauri::ipc::Request<'
     context["input"] = input.clone();
   }
   context
+}
+
+#[tauri::command]
+async fn modus_workspace_select(
+  window: tauri::Window,
+  host: tauri::State<'_, PluginHost>,
+  request: tauri::ipc::Request<'_>,
+) -> Result<serde_json::Value, String> {
+  let context = window_scoped_context(&window, &request);
+  execute_plugin_capability(host.inner(), WORKSPACE_CAPABILITY_SELECT, context).await
 }
 #[tauri::command]
 async fn modus_harness_insights_get(
@@ -556,6 +558,51 @@ async fn modus_harness_failure_blacklist_clear(
   request: tauri::ipc::Request<'_>,
 ) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), HARNESS_CAPABILITY_FAILURE_BLACKLIST_CLEAR, window_scoped_context(&window, &request)).await
+}
+#[tauri::command]
+async fn modus_project_memory_snapshot(
+  window: tauri::Window,
+  host: tauri::State<'_, PluginHost>,
+  request: tauri::ipc::Request<'_>,
+) -> Result<serde_json::Value, String> {
+  let context = window_scoped_context(&window, &request);
+  execute_plugin_capability(host.inner(), PROJECT_MEMORY_CAPABILITY_SNAPSHOT, context).await
+}
+#[tauri::command]
+async fn modus_project_memory_set_enabled(
+  window: tauri::Window,
+  host: tauri::State<'_, PluginHost>,
+  request: tauri::ipc::Request<'_>,
+) -> Result<serde_json::Value, String> {
+  let context = window_scoped_context(&window, &request);
+  execute_plugin_capability(host.inner(), PROJECT_MEMORY_CAPABILITY_SET_ENABLED, context).await
+}
+#[tauri::command]
+async fn modus_project_memory_verify(
+  window: tauri::Window,
+  host: tauri::State<'_, PluginHost>,
+  request: tauri::ipc::Request<'_>,
+) -> Result<serde_json::Value, String> {
+  let context = window_scoped_context(&window, &request);
+  execute_plugin_capability(host.inner(), PROJECT_MEMORY_CAPABILITY_VERIFY, context).await
+}
+#[tauri::command]
+async fn modus_project_memory_mark_obsolete(
+  window: tauri::Window,
+  host: tauri::State<'_, PluginHost>,
+  request: tauri::ipc::Request<'_>,
+) -> Result<serde_json::Value, String> {
+  let context = window_scoped_context(&window, &request);
+  execute_plugin_capability(host.inner(), PROJECT_MEMORY_CAPABILITY_MARK_OBSOLETE, context).await
+}
+#[tauri::command]
+async fn modus_project_memory_delete(
+  window: tauri::Window,
+  host: tauri::State<'_, PluginHost>,
+  request: tauri::ipc::Request<'_>,
+) -> Result<serde_json::Value, String> {
+  let context = window_scoped_context(&window, &request);
+  execute_plugin_capability(host.inner(), PROJECT_MEMORY_CAPABILITY_DELETE, context).await
 }
 #[tauri::command]
 async fn modus_workspace_rename(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
@@ -1102,6 +1149,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(ModelConfigPlugin)).await?;
         plugin_host.load_plugin(Arc::new(WorkspacesPlugin)).await?;
         plugin_host.load_plugin(Arc::new(AdaptiveHarnessPlugin)).await?;
+        plugin_host.load_plugin(Arc::new(ProjectMemoryPlugin)).await?;
         plugin_host.load_plugin(Arc::new(BrowserRecentsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(ContextSearchPlugin)).await?;
         plugin_host.load_plugin(Arc::new(DocsSourcesPlugin)).await?;
@@ -1139,6 +1187,7 @@ pub fn run() {
         plugin_host.enable_plugin(MODEL_CONFIG_PLUGIN_ID).await?;
         plugin_host.enable_plugin(WORKSPACES_PLUGIN_ID).await?;
         plugin_host.enable_plugin(ADAPTIVE_HARNESS_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(PROJECT_MEMORY_PLUGIN_ID).await?;
         plugin_host.enable_plugin(BROWSER_RECENTS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(CONTEXT_SEARCH_PLUGIN_ID).await?;
         plugin_host.enable_plugin(DOCS_SOURCES_PLUGIN_ID).await?;
@@ -1287,6 +1336,11 @@ pub fn run() {
       modus_workspace_ensure_chats,
       modus_workspace_pin,
       modus_workspace_select,
+      modus_project_memory_snapshot,
+      modus_project_memory_set_enabled,
+      modus_project_memory_verify,
+      modus_project_memory_mark_obsolete,
+      modus_project_memory_delete,
       modus_workspace_rename,
       modus_workspace_reveal,
       modus_harness_insights_get,

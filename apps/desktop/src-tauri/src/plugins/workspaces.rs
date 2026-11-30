@@ -27,7 +27,7 @@ const CAPABILITIES: [&str; 7] = [
   CAPABILITY_OPEN,
   CAPABILITY_SELECT,
 ];
-const CHATS_WORKSPACE_ID: &str = "modus-inbox-chats";
+pub(crate) const CHATS_WORKSPACE_ID: &str = "modus-inbox-chats";
 const SELECT_COLUMNS: &str = "id, root_path, display_name, is_git_repository, last_opened_at, pinned";
 
 fn invalid(channel: &str) -> PluginError {
@@ -124,7 +124,7 @@ fn row_value(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
   Ok(value)
 }
 
-fn get_workspace_in(connection: &rusqlite::Connection, id: &str) -> PluginResult<Option<Value>> {
+pub(crate) fn get_workspace_in(connection: &rusqlite::Connection, id: &str) -> PluginResult<Option<Value>> {
   ensure_schema(connection)?;
   let mut statement = connection
     .prepare(&format!("select {SELECT_COLUMNS} from workspaces where id = ?1"))
@@ -172,7 +172,7 @@ const SELECT_CHANNEL: &str = "workspace:select";
 
 /// JS `value.length < 1` for the value Zod's `.min(1)` check inspects after a
 /// failed string check (it still runs on any non-nullish value with a length).
-fn zod_too_small_after_type_error(value: &Value) -> Option<&'static str> {
+pub(crate) fn zod_too_small_after_type_error(value: &Value) -> Option<&'static str> {
   match value {
     Value::Array(items) if items.is_empty() => Some("Too small: expected array to have >=1 items"),
     Value::Object(object) => {
@@ -194,7 +194,7 @@ fn zod_too_small_after_type_error(value: &Value) -> Option<&'static str> {
 }
 
 /// `{ workspaceId?: string (trimmed, non-empty) }`, strict. `Ok(None)` when omitted.
-fn parse_select_input(input: Option<&Value>) -> Result<Option<String>, Vec<String>> {
+pub(crate) fn parse_optional_workspace_id(input: Option<&Value>) -> Result<Option<String>, Vec<String>> {
   let object = match input {
     Some(Value::Object(object)) => object,
     Some(other) => return Err(vec![format!("Invalid input: expected object, received {}", js_type_name(other))]),
@@ -235,7 +235,7 @@ fn select_workspace_in(
     .get("windowLabel")
     .and_then(Value::as_str)
     .ok_or_else(|| PluginError::execution("workspace:select requires a calling window"))?;
-  let requested = parse_select_input(context.get("input")).map_err(|issues| {
+  let requested = parse_optional_workspace_id(context.get("input")).map_err(|issues| {
     PluginError::execution(format!("Invalid IPC payload for {SELECT_CHANNEL}: {}", issues.join(", ")))
   })?;
   let workspace_id = requested.filter(|id| id != CHATS_WORKSPACE_ID);
