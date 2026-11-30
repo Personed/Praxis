@@ -1,0 +1,93 @@
+{
+  "exclusiveStartFailure": [
+    {
+      "name": "preserved started row skips persisted read",
+      "preserveStartedDeliveryForRetry": true,
+      "hasStartedRow": true,
+      "expected": "preserve-started",
+      "order": []
+    },
+    {
+      "name": "missing started row still resolves failure",
+      "preserveStartedDeliveryForRetry": true,
+      "hasStartedRow": false,
+      "persistedStatus": "running",
+      "cancelling": false,
+      "expected": "failed",
+      "order": ["persistedStatus", "cancelling"]
+    },
+    {
+      "name": "live cancellation resolves cancelled",
+      "preserveStartedDeliveryForRetry": false,
+      "hasStartedRow": true,
+      "persistedStatus": "running",
+      "cancelling": true,
+      "expected": "cancelled",
+      "order": ["persistedStatus", "cancelling"]
+    },
+    {
+      "name": "missing run row ignores failure",
+      "preserveStartedDeliveryForRetry": false,
+      "hasStartedRow": false,
+      "cancelling": true,
+      "expected": "ignore",
+      "order": ["persistedStatus"]
+    },
+    {
+      "name": "nonrunning row ignores failure",
+      "preserveStartedDeliveryForRetry": false,
+      "hasStartedRow": false,
+      "persistedStatus": "failed",
+      "cancelling": true,
+      "expected": "ignore",
+      "order": ["persistedStatus"]
+    },
+    {
+      "name": "absent preserve flag does not preserve",
+      "hasStartedRow": true,
+      "persistedStatus": "running",
+      "cancelling": false,
+      "expected": "failed",
+      "order": ["persistedStatus", "cancelling"]
+    }
+  ],
+  "ownership": [
+    {
+      "name": "foreign tracker short circuits active run probe",
+      "trackerOwned": false,
+      "activeRunMatches": true,
+      "expected": false,
+      "order": []
+    },
+    {
+      "name": "owned tracker and active run owns session",
+      "trackerOwned": true,
+      "activeRunMatches": true,
+      "expected": true,
+      "order": ["activeRunMatches"]
+    },
+    {
+      "name": "owned tracker with replacement run does not own",
+      "trackerOwned": true,
+      "activeRunMatches": false,
+      "expected": false,
+      "order": ["activeRunMatches"]
+    }
+  ],
+  "intentCancelled": [
+    {
+      "name": "running row is cancelled",
+      "persistedStatus": "running",
+      "expected": true
+    },
+    {
+      "name": "cancelled row is already settled",
+      "persistedStatus": "cancelled",
+      "expected": false
+    },
+    {
+      "name": "missing row is already absent",
+      "expected": false
+    }
+  ]
+}

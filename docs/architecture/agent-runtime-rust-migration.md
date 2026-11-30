@@ -68,6 +68,8 @@ TypeScript implementation through shared fixtures):
   (`turn-boundary.ts`).
 - `plan_build_admission`: retry-aware PlanBuild start/busy admission
   (`plan-build-admission.ts`).
+- `run_finalization`: exclusive-start failure resolution and cancellation
+  cleanup ownership (`run-finalization.ts`).
 - `js`: JavaScript value semantics these need (`String()`, `Number#toString`,
   `JSON.stringify(v, null, 2)` incl. array-index key order, ECMAScript
   whitespace, truthiness).

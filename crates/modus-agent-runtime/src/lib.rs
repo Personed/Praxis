@@ -35,6 +35,8 @@
 //!   ownership, continuation and intent-gate ownership (`turn-boundary.ts`).
 //! - [`plan_build_admission`]: retry-aware PlanBuild busy admission
 //!   (`plan-build-admission.ts`).
+//! - [`run_finalization`]: exclusive-start failure resolution and cancellation
+//!   cleanup ownership (`run-finalization.ts`).
 //!
 //! Values use the JSON wire form of the TypeScript objects: a property the
 //! TypeScript code leaves `undefined` is absent, and non-finite numbers are
@@ -47,6 +49,7 @@ pub mod orphan_reconciliation;
 pub mod plan_build_admission;
 pub mod prompt_queue;
 pub mod run_cancellation;
+pub mod run_finalization;
 pub mod shell_command;
 pub mod tool_filter;
 pub mod tool_registry;

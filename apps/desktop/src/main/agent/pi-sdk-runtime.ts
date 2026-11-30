@@ -272,6 +272,11 @@ import {
   shouldCleanupRunProcessesAfterAbort,
   shouldMarkSessionIdleAfterTurn,
 } from "./run-cancellation";
+import {
+  activeSessionOwnershipForRun,
+  resolveExclusiveStartFailure,
+  shouldMarkIntentRunCancelled,
+} from "./run-finalization";
 import type {
   AgentRuntime,
   BackgroundWaitResult,
@@ -1371,10 +1376,11 @@ export class PiSdkRuntime implements AgentRuntime {
     preflightReservation: symbol | undefined,
   ): void {
     clearMcpCitationRun(sessionId, runId);
-    const ownsActiveSession =
-      this.runOutputTrackers.get(sessionId) === outputTracker &&
-      getActiveAgentRun(sessionId)?.id === runId;
-    if (getAgentRun(runId)?.status === "running") {
+    const ownsActiveSession = activeSessionOwnershipForRun(
+      this.runOutputTrackers.get(sessionId) === outputTracker,
+      () => getActiveAgentRun(sessionId)?.id === runId,
+    );
+    if (shouldMarkIntentRunCancelled(getAgentRun(runId)?.status)) {
       updateAgentRunStatus(runId, "cancelled");
       runtimeSession.emit({ type: "run.cancelled", sessionId, runId });
     }
@@ -1411,17 +1417,19 @@ export class PiSdkRuntime implements AgentRuntime {
     const message = input.error instanceof Error ? input.error.message : String(input.error);
     let preserveStartedRun = false;
     try {
-      if (
-        input.preserveStartedDeliveryForRetry &&
-        input.outputTracker?.runStartedRowId !== undefined
-      ) {
+      const resolution = resolveExclusiveStartFailure({
+        preserveStartedDeliveryForRetry: input.preserveStartedDeliveryForRetry,
+        hasStartedRow: input.outputTracker?.runStartedRowId !== undefined,
+        persistedStatus: () => getAgentRun(input.runId)?.status,
+        cancelling: () => this.cancellingRuns.has(input.runId),
+      });
+      if (resolution === "preserve-started") {
         preserveStartedRun = true;
         this.releasePromptPreflight(input.sessionId, input.preflightReservation);
         return;
       }
-      const run = getAgentRun(input.runId);
-      if (run?.status !== "running") return;
-      const cancelled = this.cancellingRuns.has(input.runId);
+      if (resolution === "ignore") return;
+      const cancelled = resolution === "cancelled";
       updateAgentRunStatus(input.runId, cancelled ? "cancelled" : "failed", message);
       if (input.planId) {
         try {
