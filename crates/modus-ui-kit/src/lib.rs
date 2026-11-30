@@ -13,6 +13,7 @@ mod dictation;
 mod menu;
 mod run_card;
 mod select;
+mod shell;
 mod tooltip;
 mod transition;
 
@@ -52,6 +53,10 @@ pub use select::{
     SELECT_CONTROL_GROUP_LABEL_CLASS, SELECT_CONTROL_ITEM_CLASS, SELECT_CONTROL_POPUP_CLASS,
     SELECT_CONTROL_TRIGGER_CLASS, SelectControl, SelectControlGroup, SelectControlOption,
     SelectControlState, select_control_state,
+};
+pub use shell::{
+    AppRail, AppShell, AppSidebar, ContextSidebar, GlassMode, MainSurface, ModusBot, NavRail,
+    NavRailItem, NavRailReveal, PrimaryDestination, TopBar,
 };
 pub use tooltip::{
     TOOLTIP_DEFAULT_SIDE_OFFSET, TooltipMotion, TooltipPopupFrame, TooltipSide, tooltip_popup_class,
