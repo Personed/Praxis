@@ -1,3 +1,4 @@
+import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { m, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -113,6 +114,9 @@ export function SettingsPanel({
   // caller's job to gate the user path with the same rule.
   const [riskInterstitialProvider, setRiskInterstitialProvider] = useState<
     ModelProviderInfo | undefined
+  >();
+  const [pendingProviderAction, setPendingProviderAction] = useState<
+    { kind: "delete" | "disconnect"; provider: ModelProviderInfo } | undefined
   >();
 
   const providers = state?.providers ?? [];
@@ -275,13 +279,15 @@ export function SettingsPanel({
     }
   }
 
+  function requestDeleteProvider(provider: ModelProviderInfo): void {
+    setPendingProviderAction({ kind: "delete", provider });
+  }
+
+  function requestDisconnectProvider(provider: ModelProviderInfo): void {
+    setPendingProviderAction({ kind: "disconnect", provider });
+  }
+
   async function deleteProvider(provider: ModelProviderInfo): Promise<void> {
-    const confirmed = window.confirm(
-      t("settings.window.removeProviderConfirm", { name: provider.name }),
-    );
-    if (!confirmed) {
-      return;
-    }
     setBusy(true);
     setError(undefined);
     try {
@@ -302,14 +308,6 @@ export function SettingsPanel({
   }
 
   async function disconnectProvider(provider: ModelProviderInfo): Promise<void> {
-    const confirmed = window.confirm(
-      provider.source === "custom"
-        ? t("settings.window.disconnectProviderConfirmCustom", { name: provider.name })
-        : t("settings.window.disconnectProviderConfirmStandard", { name: provider.name }),
-    );
-    if (!confirmed) {
-      return;
-    }
     setBusy(true);
     setError(undefined);
     try {
@@ -333,6 +331,19 @@ export function SettingsPanel({
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setDetailLoading(false);
+    }
+  }
+
+  async function confirmPendingProviderAction(): Promise<void> {
+    const pending = pendingProviderAction;
+    if (!pending) {
+      return;
+    }
+    setPendingProviderAction(undefined);
+    if (pending.kind === "delete") {
+      await deleteProvider(pending.provider);
+    } else {
+      await disconnectProvider(pending.provider);
     }
   }
 
@@ -633,8 +644,8 @@ export function SettingsPanel({
               }}
               onEditModel={(model, patch) => void editModel(model, patch)}
               onEditProvider={(providerId) => void openCustomEditor(providerId)}
-              onDeleteProvider={(provider) => void deleteProvider(provider)}
-              onDisconnectProvider={(provider) => void disconnectProvider(provider)}
+              onDeleteProvider={requestDeleteProvider}
+              onDisconnectProvider={requestDisconnectProvider}
               onError={setError}
               onKeyChange={(apiKey) => {
                 if (!detail) {
@@ -679,6 +690,80 @@ export function SettingsPanel({
         onCancel={cancelRiskInterstitial}
         onConfirm={acknowledgeRiskAndStartProviderAuth}
       />
+
+      <AlertDialog.Root
+        onOpenChange={(open) => {
+          if (!open && !busy) {
+            setPendingProviderAction(undefined);
+          }
+        }}
+        open={Boolean(pendingProviderAction)}
+      >
+        <AlertDialog.Portal>
+          <AlertDialog.Backdrop
+            className={cn(
+              "fixed inset-0 z-[60] bg-black/50 transition-opacity duration-(--motion-duration-base) ease-standard motion-reduce:transition-reduced-fade",
+              "data-ending-style:opacity-0 data-starting-style:opacity-0",
+            )}
+          />
+          <AlertDialog.Popup
+            className={cn(
+              "-translate-x-1/2 -translate-y-1/2 fixed top-1/2 left-1/2 z-[60] w-[min(420px,calc(100vw-2rem))]",
+              "origin-center overflow-hidden popup-chrome px-4 pt-3.5 pb-3 outline-none",
+              "transition-[transform,opacity,scale] duration-(--motion-duration-base) ease-standard motion-reduce:transition-reduced-fade",
+              "data-ending-style:scale-[0.96] data-ending-style:opacity-0",
+              "data-starting-style:scale-[0.96] data-starting-style:opacity-0",
+            )}
+          >
+            {pendingProviderAction ? (
+              <>
+                <AlertDialog.Title className="font-medium text-fg text-sm">
+                  {pendingProviderAction.kind === "delete"
+                    ? t("settings.providerUi.removeProvider", {
+                        name: pendingProviderAction.provider.name,
+                      })
+                    : t("settings.providerUi.disconnect")}
+                </AlertDialog.Title>
+                <AlertDialog.Description className="mt-1 text-fg-muted text-xs leading-relaxed">
+                  {pendingProviderAction.kind === "delete"
+                    ? t("settings.window.removeProviderConfirm", {
+                        name: pendingProviderAction.provider.name,
+                      })
+                    : pendingProviderAction.provider.source === "custom"
+                      ? t("settings.window.disconnectProviderConfirmCustom", {
+                          name: pendingProviderAction.provider.name,
+                        })
+                      : t("settings.window.disconnectProviderConfirmStandard", {
+                          name: pendingProviderAction.provider.name,
+                        })}
+                </AlertDialog.Description>
+                <div className="mt-3 flex items-center justify-end gap-2">
+                  <button
+                    className="h-8 rounded-md px-3 text-fg-muted text-sm outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus-ring/35 disabled:opacity-50"
+                    disabled={busy}
+                    onClick={() => setPendingProviderAction(undefined)}
+                    type="button"
+                  >
+                    {t("settings.providerUi.cancel")}
+                  </button>
+                  <button
+                    className="h-8 rounded-md bg-danger/10 px-3 text-danger text-sm outline-none transition-colors hover:bg-danger/20 focus-visible:ring-2 focus-visible:ring-danger/35 disabled:opacity-50"
+                    disabled={busy}
+                    onClick={() => void confirmPendingProviderAction()}
+                    type="button"
+                  >
+                    {pendingProviderAction.kind === "delete"
+                      ? t("settings.providerUi.removeProvider", {
+                          name: pendingProviderAction.provider.name,
+                        })
+                      : t("settings.providerUi.disconnect")}
+                  </button>
+                </div>
+              </>
+            ) : null}
+          </AlertDialog.Popup>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
     </m.div>
   );
 }

@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CHATS_WORKSPACE_ID, type HarnessInsightsResult } from "../../../../shared/contracts";
 import {
   HarnessInsightsView,
@@ -11,6 +11,7 @@ import {
   harnessInsightsQueryForWorkspace,
   SettingsSidebar,
 } from "./SettingsPanel";
+import { HarnessInsightsSettingsPanel } from "./sections/harness-insights";
 
 const now = new Date("2026-09-27T12:00:00.000Z");
 const result: HarnessInsightsResult = {
@@ -173,5 +174,43 @@ describe("HarnessInsightsView", () => {
     );
 
     expect(markup).not.toContain("Harness Insights");
+  });
+
+  it("requires two-click inline confirmation before promoting an insight", async () => {
+    const user = userEvent.setup();
+    const confirmSpy = vi.fn(() => true);
+    const get = vi.fn(async () => result);
+    const promote = vi.fn(async () => undefined);
+    vi.stubGlobal("confirm", confirmSpy);
+    vi.stubGlobal("modus", {
+      harnessInsights: {
+        get,
+        promote,
+        clearFailureBlacklist: vi.fn(async () => undefined),
+      },
+    });
+
+    try {
+      render(<HarnessInsightsSettingsPanel workspaceId="workspace-1" />);
+      const promoteBtn = await screen.findByRole("button", { name: "Promote with confirmation" });
+      await user.click(promoteBtn);
+
+      expect(promote).not.toHaveBeenCalled();
+      expect(confirmSpy).not.toHaveBeenCalled();
+      expect(
+        screen.getByText(/Promote this harness suggestion\? This stores a versioned preference/),
+      ).toBeTruthy();
+
+      await user.click(screen.getByRole("button", { name: "Confirm promote" }));
+      await waitFor(() => expect(promote).toHaveBeenCalledTimes(1));
+      expect(promote).toHaveBeenCalledWith({
+        workspaceId: "workspace-1",
+        insight: result.insights[0],
+        confirmedByUser: true,
+      });
+      expect(confirmSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

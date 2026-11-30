@@ -205,4 +205,37 @@ describe("AutomationsPage", () => {
     expect(api.stop).toHaveBeenCalledWith("execution-b");
     expect(api.stop).not.toHaveBeenCalledWith("execution-a");
   });
+
+  it("requires two clicks to delete an automation and calls api.delete only on the second click", async () => {
+    const confirmSpy = vi.fn(() => true);
+    vi.stubGlobal("confirm", confirmSpy);
+    try {
+      const { api } = setup([definition()]);
+      fireEvent.click(await screen.findByRole("button", { name: /Daily summary/ }));
+      await screen.findByText("Recent runs");
+
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+      expect(api.delete).not.toHaveBeenCalled();
+      expect(confirmSpy).not.toHaveBeenCalled();
+      expect(
+        screen.getByText("Delete this automation? Its execution history will remain."),
+      ).toBeTruthy();
+
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(api.delete).not.toHaveBeenCalled();
+      expect(
+        screen.queryByText("Delete this automation? Its execution history will remain."),
+      ).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+      expect(api.delete).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+      await waitFor(() => expect(api.delete).toHaveBeenCalledWith("automation-1"));
+      expect(api.delete).toHaveBeenCalledTimes(1);
+      expect(confirmSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

@@ -793,3 +793,70 @@ describe("Command Code credential submission", () => {
     }
   });
 });
+
+describe("Provider disconnect confirmation dialog", () => {
+  it("confirms disconnect in an AlertDialog without calling window.confirm", async () => {
+    const user = userEvent.setup();
+    const confirmSpy = vi.fn(() => true);
+    vi.stubGlobal("confirm", confirmSpy);
+    const disconnectProvider = vi.fn(async () => undefined);
+    const connectedProvider = provider({
+      configured: true,
+      enabledModelCount: 1,
+      authKind: "api-key",
+      authSource: "stored",
+    });
+    const connectedDetail = detail({
+      configured: true,
+      enabledModelCount: 1,
+      authKind: "api-key",
+      authSource: "stored",
+    });
+    Object.defineProperty(window, "modus", {
+      configurable: true,
+      value: {
+        model: {
+          connectionMethods: vi.fn(async () => [{ kind: "api-key", label: "API key" }]),
+          providerDetail: vi.fn(async () => connectedDetail),
+          disconnectProvider,
+        },
+      },
+    });
+
+    const { unmount } = render(
+      <SettingsPanel
+        state={{ providers: [connectedProvider], models: [] }}
+        onClose={noop}
+        onRefresh={noop}
+        onRefreshCatalog={async () => undefined}
+      />,
+    );
+
+    try {
+      await user.click(screen.getByRole("button", { name: /OpenRouter/ }));
+      const disconnectBtn = await screen.findByRole("button", { name: "Disconnect" });
+      await user.click(disconnectBtn);
+
+      expect(disconnectProvider).not.toHaveBeenCalled();
+      expect(confirmSpy).not.toHaveBeenCalled();
+      expect(
+        await screen.findByText(/Disconnect "OpenRouter"\? This removes saved credentials/),
+      ).toBeTruthy();
+
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(disconnectProvider).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole("button", { name: "Disconnect" }));
+      const dialogButtons = await screen.findAllByRole("button", { name: "Disconnect" });
+      await user.click(dialogButtons[dialogButtons.length - 1] as HTMLElement);
+
+      await waitFor(() => expect(disconnectProvider).toHaveBeenCalledWith("openrouter"));
+      expect(disconnectProvider).toHaveBeenCalledTimes(1);
+      expect(confirmSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      unmount();
+      cleanup();
+    }
+  });
+});

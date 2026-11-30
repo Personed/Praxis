@@ -190,7 +190,6 @@ describe("FailureBlacklistSettingsPanel clear flows", () => {
   let root: Root;
   let listMock: ReturnType<typeof vi.fn>;
   let clearMock: ReturnType<typeof vi.fn>;
-  let confirmMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     container = document.createElement("div");
@@ -198,17 +197,11 @@ describe("FailureBlacklistSettingsPanel clear flows", () => {
     root = createRoot(container);
     listMock = vi.fn(async () => entries);
     clearMock = vi.fn(async () => ({ ok: true }));
-    confirmMock = vi.fn(() => true);
     vi.stubGlobal("modus", {
       harnessInsights: {
         listFailureBlacklist: listMock,
         clearFailureBlacklist: clearMock,
       },
-    });
-    Object.defineProperty(window, "confirm", {
-      configurable: true,
-      writable: true,
-      value: confirmMock,
     });
   });
 
@@ -221,7 +214,7 @@ describe("FailureBlacklistSettingsPanel clear flows", () => {
     vi.restoreAllMocks();
   });
 
-  it("reloads the list after a successful clear-all", async () => {
+  it("reloads the list after a two-click clear-all", async () => {
     await act(async () => {
       root.render(<FailureBlacklistSettingsPanel workspaceId="workspace-1" />);
     });
@@ -237,6 +230,18 @@ describe("FailureBlacklistSettingsPanel clear flows", () => {
 
     await act(async () => {
       clearAll?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await Promise.resolve();
+    });
+
+    expect(clearMock).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Clear all soft-blacklist entries for this workspace?");
+    const confirmClearAll = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent === "Confirm clear all",
+    );
+    expect(confirmClearAll).toBeTruthy();
+
+    await act(async () => {
+      confirmClearAll?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -264,6 +269,16 @@ describe("FailureBlacklistSettingsPanel clear flows", () => {
     await act(async () => {
       clearAll?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       await Promise.resolve();
+    });
+
+    const confirmClearAll = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent === "Confirm clear all",
+    );
+    expect(confirmClearAll).toBeTruthy();
+
+    await act(async () => {
+      confirmClearAll?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await Promise.resolve();
       await Promise.resolve();
     });
 
@@ -274,7 +289,7 @@ describe("FailureBlacklistSettingsPanel clear flows", () => {
     expect(clearAllAfter?.disabled).toBe(false);
   });
 
-  it("reloads the list after a successful clear-strategy and confirms scoped count", async () => {
+  it("reloads the list after a two-click clear-strategy and shows scoped count inline", async () => {
     await act(async () => {
       root.render(<FailureBlacklistSettingsPanel workspaceId="workspace-1" />);
     });
@@ -291,10 +306,21 @@ describe("FailureBlacklistSettingsPanel clear flows", () => {
     await act(async () => {
       clearStrategy?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       await Promise.resolve();
+    });
+
+    expect(clearMock).not.toHaveBeenCalled();
+    expect(container.textContent).toContain(buildClearStrategyConfirmMessage("blind_retry", 2));
+    const confirmStrategy = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent === "Confirm clear",
+    );
+    expect(confirmStrategy).toBeTruthy();
+
+    await act(async () => {
+      confirmStrategy?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await Promise.resolve();
       await Promise.resolve();
     });
 
-    expect(confirmMock).toHaveBeenCalledWith(buildClearStrategyConfirmMessage("blind_retry", 2));
     expect(clearMock).toHaveBeenCalledWith({
       workspaceId: "workspace-1",
       strategyCode: "blind_retry",
