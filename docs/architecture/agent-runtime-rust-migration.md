@@ -40,6 +40,8 @@ TypeScript implementation through shared fixtures):
   `resolveAgentTurnModel` and `userTurnPromptInput` (`user-turn-model.ts`).
 - `tool_filter`: grow-only turn tool exposure, RERANK-03 filtered exposure
   and exposed-but-disallowed refusal text (`turn-tool-exposure.ts`).
+- `shell_command`: bash/`terminal_run` risk classification (`agent/tools/registry.ts`),
+  including the exact legacy regular-expression boundary behavior.
 - `js`: JavaScript value semantics these need (`String()`, `Number#toString`,
   `JSON.stringify(v, null, 2)` incl. array-index key order, ECMAScript
   whitespace, truthiness).
@@ -49,7 +51,8 @@ TypeScript implementation through shared fixtures):
 1. **Pure runtime state machines (this crate).** Next candidates: the prompt
    queue ledger expressed over opaque message handles, the turn-lane /
    cancellation state machine, run-orphan reconciliation decisions, and
-   active-tool resolution (`activeToolNamesForSession`).
+   active-tool resolution (`activeToolNamesForSession`) and tool-registry
+   capability/selector resolution.
 2. **pi agent worker protocol.** Run pi `AgentSession`s in a dedicated Node
    worker behind `plugin-execution-protocol` messages: commands (`prompt`,
    `steer`, `followUp`, `abort`, `compact`, `setModel`, `clearQueue`,
