@@ -471,36 +471,16 @@ fn find_entry_source(cwd: &Path, name: &[u16], home: &Path) -> Option<PathBuf> {
   })
 }
 
-/// `writeFileSync(path, JSON.stringify(doc, null, 2) + "\n")`, but replaced atomically so
-/// sidecar readers never observe a truncated file. Existing files must be writable (as for
-/// Node), keep their mode, and symlinks are written through to their target.
+/// `writeFileSync(path, JSON.stringify(doc, null, 2) + "\n")`: truncate + write in place
+/// (follows symlinks, keeps inode/mode/owner). All mcp.json writers hold `CONFIG_WRITE_LOCK`.
 fn write_js_document(path: &Path, doc: &JsValue) -> Result<(), String> {
   if let Some(parent) = path.parent() {
     fs::create_dir_all(parent).map_err(|error| node_fs_error(&error, "mkdir", Some(parent)))?;
   }
-  let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-  let permissions = match fs::OpenOptions::new().write(true).open(&target) {
-    Ok(file) => file.metadata().ok().map(|metadata| metadata.permissions()),
-    Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-    Err(error) => return Err(node_fs_error(&error, "open", Some(path))),
-  };
-  let file_name = target.file_name().map_or_else(|| "mcp.json".into(), |name| name.to_string_lossy().into_owned());
-  let temp = target.with_file_name(format!(".{file_name}.{}.tmp", std::process::id()));
-  let written = (|| {
-    let mut file = fs::File::create(&temp).map_err(|error| node_fs_error(&error, "open", Some(path)))?;
-    file
-      .write_all(format!("{}\n", js_json::stringify_pretty(doc)).as_bytes())
-      .map_err(|error| node_fs_error(&error, "write", None))?;
-    if let Some(permissions) = permissions {
-      let _ = file.set_permissions(permissions);
-    }
-    drop(file);
-    fs::rename(&temp, &target).map_err(|error| node_fs_error(&error, "open", Some(path)))
-  })();
-  if written.is_err() {
-    let _ = fs::remove_file(&temp);
-  }
-  written
+  let mut file = fs::File::create(path).map_err(|error| node_fs_error(&error, "open", Some(path)))?;
+  file
+    .write_all(format!("{}\n", js_json::stringify_pretty(doc)).as_bytes())
+    .map_err(|error| node_fs_error(&error, "write", None))
 }
 
 fn edit_entry(edit: &EntryEdit, home: &Path) -> Result<(), String> {
@@ -1345,27 +1325,29 @@ mod upsert_tests {
   }
 
   #[test]
-  fn atomic_write_keeps_mode_and_symlink_and_rejects_read_only_files() {
-    let root = temp_dir("atomic");
+  fn writes_in_place_like_write_file_sync() {
+    let root = temp_dir("in-place");
     let real = root.join("real.json");
     fs::write(&real, "{}").unwrap();
     #[cfg(unix)]
     {
-      use std::os::unix::fs::PermissionsExt;
+      use std::os::unix::fs::{MetadataExt, PermissionsExt};
       fs::set_permissions(&real, fs::Permissions::from_mode(0o640)).unwrap();
+      let inode = fs::metadata(&real).unwrap().ino();
       let link = root.join("link.json");
+      let hard = root.join("hard.json");
       std::os::unix::fs::symlink(&real, &link).unwrap();
+      fs::hard_link(&real, &hard).unwrap();
       write_js_document(&link, &JsValue::Null).unwrap();
       assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
-      assert_eq!(fs::read_to_string(&real).unwrap(), "null\n");
+      assert_eq!(fs::read_to_string(&hard).unwrap(), "null\n");
+      assert_eq!(fs::metadata(&real).unwrap().ino(), inode);
       assert_eq!(fs::metadata(&real).unwrap().permissions().mode() & 0o777, 0o640);
       fs::set_permissions(&real, fs::Permissions::from_mode(0o440)).unwrap();
-      let error = write_js_document(&real, &JsValue::Null).unwrap_err();
-      if !error.starts_with("EACCES") {
-        // Running as root bypasses file modes.
-        assert!(error.is_empty(), "{error}");
+      if let Err(error) = write_js_document(&real, &JsValue::Bool(true)) {
+        assert_eq!(error, format!("EACCES: permission denied, open '{}'", real.display()));
       }
-      assert_eq!(fs::read_dir(&root).unwrap().count(), 2, "no temp files left behind");
+      fs::set_permissions(&real, fs::Permissions::from_mode(0o640)).unwrap();
     }
     let _ = fs::remove_dir_all(root);
   }
