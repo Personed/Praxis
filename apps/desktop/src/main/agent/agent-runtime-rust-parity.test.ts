@@ -1,8 +1,15 @@
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import normalizerFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/pi-event-normalizer.json";
+import toolFilterFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-filter.json";
 import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-model.json";
 import { normalizePiEvent } from "./pi-event-normalizer";
+import {
+  disallowedToolReason,
+  filteredTurnToolNames,
+  growOnlyToolNames,
+  type TurnToolDecision,
+} from "./turn-tool-exposure";
 import {
   resolveAgentTurnModel,
   resolveExplicitTurnModel,
@@ -87,6 +94,28 @@ describe("agent runtime Rust parity fixtures", () => {
           userTurnPromptInput(row.parsed, "turnModelId" in row ? row.turnModelId : undefined),
         ),
       ).toBe(JSON.stringify(row.expected));
+    }
+  });
+
+  it("applies turn tool exposure decisions exactly like the fixtures", () => {
+    for (const row of toolFilterFixture.growOnlyToolNames as Row[]) {
+      expect(growOnlyToolNames(row.previous, row.allowed), row.name).toEqual(row.expected);
+    }
+    for (const row of toolFilterFixture.filteredTurnToolNames as Row[]) {
+      const decision = (
+        row.mode === "on" ? { mode: "on", selected: row.selected } : { mode: row.mode }
+      ) as TurnToolDecision;
+      expect(filteredTurnToolNames(row.allowed, decision), row.name).toEqual(row.expected);
+    }
+    for (const row of toolFilterFixture.disallowedToolReason as Row[]) {
+      expect(
+        disallowedToolReason(row.toolName, {
+          profile: row.profile,
+          allowed: new Set(row.allowed),
+          allowedOutsidePlan: new Set(row.allowedOutsidePlan),
+        }),
+        row.name,
+      ).toBe(row.expected);
     }
   });
 });

@@ -1,0 +1,144 @@
+{
+  "growOnlyToolNames": [
+    {
+      "name": "undefined previous returns allowed in order",
+      "allowed": ["read", "edit"],
+      "expected": ["read", "edit"]
+    },
+    {
+      "name": "appends newly allowed without reordering previous",
+      "previous": ["read", "edit", "bash"],
+      "allowed": ["read", "plan_write"],
+      "expected": ["read", "edit", "bash", "plan_write"]
+    },
+    {
+      "name": "allowed order never reorders previous",
+      "previous": ["read", "edit"],
+      "allowed": ["edit", "read"],
+      "expected": ["read", "edit"]
+    },
+    {
+      "name": "empty previous is truthy and appends all allowed",
+      "previous": [],
+      "allowed": ["write", "read"],
+      "expected": ["write", "read"]
+    },
+    {
+      "name": "duplicates already exposed are preserved",
+      "previous": ["read", "read", "edit"],
+      "allowed": ["write", "read"],
+      "expected": ["read", "read", "edit", "write"]
+    },
+    {
+      "name": "duplicates newly allowed both pass because the JavaScript seen set is not updated",
+      "previous": [],
+      "allowed": ["custom", "custom", "read"],
+      "expected": ["custom", "custom", "read"]
+    },
+    {
+      "name": "empty allowed keeps previous",
+      "previous": ["bash", "read"],
+      "allowed": [],
+      "expected": ["bash", "read"]
+    }
+  ],
+  "filteredTurnToolNames": [
+    {
+      "name": "off returns every allowed tool in order",
+      "mode": "off",
+      "allowed": ["write", "custom", "read"],
+      "expected": ["write", "custom", "read"]
+    },
+    {
+      "name": "fallback returns every allowed tool in order",
+      "mode": "fallback",
+      "allowed": ["custom", "bash"],
+      "expected": ["custom", "bash"]
+    },
+    {
+      "name": "on keeps core expand goal and selected in allowed order",
+      "mode": "on",
+      "selected": ["custom_b", "custom_a"],
+      "allowed": ["write", "custom_a", "read", "tools_expand", "other", "create_goal", "custom_b"],
+      "expected": ["write", "custom_a", "read", "tools_expand", "create_goal", "custom_b"]
+    },
+    {
+      "name": "on drops selected tools that are not allowed",
+      "mode": "on",
+      "selected": ["missing", "custom"],
+      "allowed": ["read", "other"],
+      "expected": ["read"]
+    },
+    {
+      "name": "on preserves duplicate allowed entries",
+      "mode": "on",
+      "selected": ["custom"],
+      "allowed": ["custom", "custom", "edit"],
+      "expected": ["custom", "custom", "edit"]
+    },
+    {
+      "name": "on empty allowed stays empty",
+      "mode": "on",
+      "selected": ["custom"],
+      "allowed": [],
+      "expected": []
+    },
+    {
+      "name": "on empty selection still keeps core expand and goal tools",
+      "mode": "on",
+      "selected": [],
+      "allowed": ["bash", "other", "tools_expand", "get_goal", "complete_goal"],
+      "expected": ["bash", "tools_expand", "get_goal", "complete_goal"]
+    }
+  ],
+  "disallowedToolReason": [
+    {
+      "name": "plan mode explains when it is the cause",
+      "toolName": "edit",
+      "profile": "plan",
+      "allowed": ["read", "grep", "find", "ls", "plan_write", "ask_user"],
+      "allowedOutsidePlan": ["read", "edit", "write"],
+      "expected": "Blocked edit: Plan Mode is read-only. Use read, grep, find, ls, plan_write, ask_user to research and write the plan, or ask the user to switch to Build mode."
+    },
+    {
+      "name": "plan mode stays generic when the tool is also unavailable outside plan",
+      "toolName": "custom",
+      "profile": "plan",
+      "allowed": ["read", "plan_write"],
+      "allowedOutsidePlan": ["read"],
+      "expected": "custom is not available in this turn. Use the tools this turn allows."
+    },
+    {
+      "name": "chat profile stays generic even when the tool exists outside plan",
+      "toolName": "edit",
+      "profile": "chat",
+      "allowed": ["read"],
+      "allowedOutsidePlan": ["read", "edit"],
+      "expected": "edit is not available in this turn. Use the tools this turn allows."
+    },
+    {
+      "name": "review profile stays generic",
+      "toolName": "write",
+      "profile": "review",
+      "allowed": ["read"],
+      "allowedOutsidePlan": ["read", "write"],
+      "expected": "write is not available in this turn. Use the tools this turn allows."
+    },
+    {
+      "name": "plan allowed list order and empty entries are preserved in the message",
+      "toolName": "bash",
+      "profile": "plan",
+      "allowed": ["z_tool", "a_tool"],
+      "allowedOutsidePlan": ["bash"],
+      "expected": "Blocked bash: Plan Mode is read-only. Use z_tool, a_tool to research and write the plan, or ask the user to switch to Build mode."
+    },
+    {
+      "name": "plan empty allowed list produces the same double space as JavaScript join",
+      "toolName": "edit",
+      "profile": "plan",
+      "allowed": [],
+      "allowedOutsidePlan": ["edit"],
+      "expected": "Blocked edit: Plan Mode is read-only. Use  to research and write the plan, or ask the user to switch to Build mode."
+    }
+  ]
+}
