@@ -9140,17 +9140,17 @@ pub fn resolve_appearance(
 
 pub fn solid_window_background(effective_theme: &str) -> &'static str {
     if effective_theme == "light" {
-        "#f6f8fb"
+        "#f3f1ec"
     } else {
-        "#0f1520"
+        "#1f1e1c"
     }
 }
 
 pub fn window_symbol_color(effective_theme: &str) -> &'static str {
     if effective_theme == "light" {
-        "#161c27"
+        "#1f1e1c"
     } else {
-        "#f2f4f8"
+        "#f3f1ec"
     }
 }
 
