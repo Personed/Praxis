@@ -1,0 +1,143 @@
+{
+  "planEvidenceFromQA": [
+    {
+      "name": "no spec returns empty",
+      "plan": { "id": "plan-1", "todos": [] },
+      "qa": { "status": "passed", "evidence": [] },
+      "expected": []
+    },
+    {
+      "name": "linked criterion projects matching evidence",
+      "plan": {
+        "id": "plan-1",
+        "todos": [{ "id": "todo-1" }],
+        "spec": {
+          "acceptanceCriteria": [
+            { "id": "crit-1", "todoIds": ["todo-1"], "requiredCheckKinds": ["tests"] }
+          ]
+        }
+      },
+      "qa": {
+        "status": "passed",
+        "evidence": [
+          {
+            "id": "evidence-1",
+            "eventId": "event-1",
+            "kind": "command",
+            "status": "passed",
+            "label": "Tests",
+            "paths": ["src/a.ts"]
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "HASH:plan-1:crit-1:tests:evidence-1",
+          "eventId": "event-1",
+          "kind": "command",
+          "status": "passed",
+          "label": "Tests",
+          "paths": ["src/a.ts"],
+          "criterionId": "crit-1"
+        }
+      ]
+    },
+    {
+      "name": "unlinked criterion is skipped",
+      "plan": {
+        "id": "plan-1",
+        "todos": [{ "id": "todo-1" }],
+        "spec": {
+          "acceptanceCriteria": [
+            { "id": "crit-1", "todoIds": ["missing"], "requiredCheckKinds": ["tests"] }
+          ]
+        }
+      },
+      "qa": {
+        "status": "passed",
+        "evidence": [{ "id": "e", "eventId": "v", "status": "passed", "label": "Tests" }]
+      },
+      "expected": []
+    },
+    {
+      "name": "missing or unknown references are skipped",
+      "plan": {
+        "id": "plan-1",
+        "todos": [{ "id": "todo-1", "acceptanceCriterionIds": ["crit-1"] }],
+        "spec": {
+          "acceptanceCriteria": [
+            {
+              "id": "crit-1",
+              "todoIds": [],
+              "requiredCheckKinds": ["tests", "typecheck", "unknown"]
+            }
+          ]
+        }
+      },
+      "qa": {
+        "status": "passed",
+        "evidence": [
+          { "id": "", "eventId": "v", "status": "passed", "label": "Tests" },
+          { "id": "e2", "status": "passed", "label": "Typecheck" }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "cancelled run rejects passed evidence but accepts failed evidence",
+      "plan": {
+        "id": "plan-1",
+        "todos": [{ "id": "todo-1" }],
+        "spec": {
+          "acceptanceCriteria": [
+            { "id": "crit-1", "todoIds": ["todo-1"], "requiredCheckKinds": ["tests", "lint"] }
+          ]
+        }
+      },
+      "qa": {
+        "status": "cancelled",
+        "evidence": [
+          { "id": "e1", "eventId": "v1", "status": "passed", "label": "Tests" },
+          { "id": "e2", "eventId": "v2", "status": "failed", "label": "Lint" }
+        ]
+      },
+      "expected": [
+        {
+          "id": "HASH:plan-1:crit-1:lint:e2",
+          "eventId": "v2",
+          "status": "failed",
+          "label": "Lint",
+          "criterionId": "crit-1"
+        }
+      ]
+    },
+    {
+      "name": "first matching label is used",
+      "plan": {
+        "id": "plan-1",
+        "todos": [{ "id": "todo-1" }],
+        "spec": {
+          "acceptanceCriteria": [
+            { "id": "crit-1", "todoIds": ["todo-1"], "requiredCheckKinds": ["build"] }
+          ]
+        }
+      },
+      "qa": {
+        "status": "passed",
+        "evidence": [
+          { "id": "first", "eventId": "v1", "status": "failed", "label": "Build" },
+          { "id": "second", "eventId": "v2", "status": "passed", "label": "Build" }
+        ]
+      },
+      "expected": [
+        {
+          "id": "HASH:plan-1:crit-1:build:first",
+          "eventId": "v1",
+          "status": "failed",
+          "label": "Build",
+          "criterionId": "crit-1"
+        }
+      ]
+    }
+  ]
+}

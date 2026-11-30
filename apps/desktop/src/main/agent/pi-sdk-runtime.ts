@@ -31,7 +31,6 @@ import type {
   ModelInfo,
   MoveAgentSessionInput,
   PlanBuildStatus,
-  PlanEvidenceRef,
   PlanRef,
   QuestionResponse,
   QueuedPromptItem,
@@ -85,8 +84,6 @@ import { getAskMissingTarget } from "../permissions/permission-store";
 import {
   applyPlanAcceptanceEvidenceById,
   fingerprintPlanSource,
-  hashContent,
-  isPlanCriterionLinkedToTodos,
   readPlanById,
   setPlanBuildStatusById,
 } from "../plan/plan-store";
@@ -293,7 +290,11 @@ import { removeRunOutputTrackerIfOwned } from "./runtime-lifecycle-support";
 
 export { removeRunOutputTrackerIfOwned } from "./runtime-lifecycle-support";
 
-import { requiredChecksForRun, todoContinuationMessage } from "./runtime-qa-helper";
+import {
+  planEvidenceFromQA,
+  requiredChecksForRun,
+  todoContinuationMessage,
+} from "./runtime-qa-helper";
 import { normalizeWorkspacePath, setSessionThinkingBudget } from "./runtime-session-support";
 import { lastAssistantOutput, runAssistantOutput } from "./runtime-subagent-helper";
 import {
@@ -576,47 +577,6 @@ function projectMemoryHints(
     }
   }
   return { paths: [...paths], symbols: [...symbols] };
-}
-
-const PLAN_CHECK_LABELS: Record<string, string> = {
-  tests: "Tests",
-  typecheck: "Typecheck",
-  lint: "Lint",
-  build: "Build",
-};
-
-function planEvidenceFromQA(
-  plan: PlanRef,
-  qa: ReturnType<typeof summarizeRunQA>,
-): PlanEvidenceRef[] {
-  if (!plan.spec) return [];
-  const evidence: PlanEvidenceRef[] = [];
-  for (const criterion of plan.spec.acceptanceCriteria) {
-    if (
-      !isPlanCriterionLinkedToTodos(criterion, plan.todos) ||
-      !criterion.requiredCheckKinds?.length
-    ) {
-      continue;
-    }
-    for (const checkKind of criterion.requiredCheckKinds) {
-      const label = PLAN_CHECK_LABELS[checkKind];
-      if (!label) continue;
-      const reference = qa.evidence.find((item) => item.label === label);
-      if (
-        !reference?.id ||
-        !reference.eventId ||
-        (qa.status === "cancelled" && reference.status === "passed")
-      ) {
-        continue;
-      }
-      evidence.push({
-        ...reference,
-        id: hashContent(`${plan.id}:${criterion.id}:${checkKind}:${reference.id}`),
-        criterionId: criterion.id,
-      });
-    }
-  }
-  return evidence;
 }
 
 const CHECK_SCRIPT_BY_KIND: Record<string, string> = {

@@ -87,6 +87,8 @@ TypeScript implementation through shared fixtures):
   (`runtime-session-support.ts`).
 - `runtime_lifecycle_support`: ownership-checked removal of run output
   trackers (`runtime-lifecycle-support.ts`).
+- `plan_evidence`: linked acceptance-criterion evidence projection from
+  harness QA (`runtime-qa-helper.ts`).
 - `js`: JavaScript value semantics these need (`String()`, `Number#toString`,
   `JSON.stringify(v, null, 2)` incl. array-index key order, ECMAScript
   whitespace, truthiness).

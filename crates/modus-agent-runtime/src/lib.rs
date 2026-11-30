@@ -53,6 +53,8 @@
 //!   budget object mutation (`runtime-session-support.ts`).
 //! - [`runtime_lifecycle_support`]: ownership-checked removal of run output
 //!   trackers (`runtime-lifecycle-support.ts`).
+//! - [`plan_evidence`]: linked acceptance-criterion projection from harness QA
+//!   evidence (`runtime-qa-helper.ts`).
 //!
 //! Values use the JSON wire form of the TypeScript objects: a property the
 //! TypeScript code leaves `undefined` is absent, and non-finite numbers are
@@ -64,6 +66,7 @@ pub mod intent_turn;
 pub mod js;
 pub mod orphan_reconciliation;
 pub mod plan_build_admission;
+pub mod plan_evidence;
 pub mod prompt_queue;
 pub mod required_checks;
 pub mod run_cancellation;

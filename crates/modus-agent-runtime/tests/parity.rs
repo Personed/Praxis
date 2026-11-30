@@ -17,6 +17,7 @@ use modus_agent_runtime::orphan_reconciliation::{
 use modus_agent_runtime::plan_build_admission::{
     PlanBuildStartBusyReads, plan_build_start_busy_blocked,
 };
+use modus_agent_runtime::plan_evidence::plan_evidence_from_qa;
 use modus_agent_runtime::prompt_queue::{PromptQueueLedger, QueuedPromptItem};
 use modus_agent_runtime::required_checks::{requested_check_kinds, required_checks_for_run};
 use modus_agent_runtime::run_cancellation::{
@@ -1270,4 +1271,37 @@ fn runtime_lifecycle_support_matches_typescript() {
         }
         drop(entries);
     }
+}
+
+#[test]
+fn plan_evidence_matches_typescript() {
+    let fixture = fixture("plan-evidence.json");
+    for row in fixture["planEvidenceFromQA"].as_array().unwrap() {
+        let actual = plan_evidence_from_qa(&row["plan"], &row["qa"]);
+        let expected = row["expected"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| {
+                let mut entry = entry.clone();
+                if let Some(id) = entry.get("id").and_then(Value::as_str)
+                    && let Some(rest) = id.strip_prefix("HASH:")
+                {
+                    let digest = sha256_hex16(rest);
+                    entry["id"] = Value::String(digest);
+                }
+                entry
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(actual, expected, "{row}");
+    }
+}
+
+fn sha256_hex16(content: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(content.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>()[..16]
+        .to_owned()
 }

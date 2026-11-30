@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import activeToolFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/active-tool-resolution.json";
@@ -5,6 +6,7 @@ import intentTurnFixture from "../../../../../crates/modus-agent-runtime/tests/f
 import orphanFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/orphan-reconciliation.json";
 import normalizerFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/pi-event-normalizer.json";
 import planBuildAdmissionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/plan-build-admission.json";
+import planEvidenceFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/plan-evidence.json";
 import promptQueueFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/prompt-queue.json";
 import requiredChecksFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/required-checks.json";
 import runCancellationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-cancellation.json";
@@ -43,7 +45,11 @@ import {
   shouldMarkIntentRunCancelled,
 } from "./run-finalization";
 import { removeRunOutputTrackerIfOwned } from "./runtime-lifecycle-support";
-import { requiredChecksForRun, todoContinuationMessage } from "./runtime-qa-helper";
+import {
+  planEvidenceFromQA,
+  requiredChecksForRun,
+  todoContinuationMessage,
+} from "./runtime-qa-helper";
 import {
   normalizeWorkspacePathForPlatform,
   setSessionThinkingBudget,
@@ -660,6 +666,23 @@ describe("agent runtime Rust parity fixtures", () => {
       const session = structuredClone(row.session);
       setSessionThinkingBudget(session, row.budget ?? undefined);
       expect(session, row.name).toEqual(row.expected);
+    }
+  });
+
+  it("projects plan evidence exactly like the fixtures", () => {
+    for (const row of planEvidenceFixture.planEvidenceFromQA as Row[]) {
+      const expected = row.expected.map((entry: Row) => ({
+        ...entry,
+        ...(typeof entry.id === "string" && entry.id.startsWith("HASH:")
+          ? {
+              id: createHash("sha256")
+                .update(entry.id.slice("HASH:".length), "utf8")
+                .digest("hex")
+                .slice(0, 16),
+            }
+          : {}),
+      }));
+      expect(planEvidenceFromQA(row.plan, row.qa), row.name).toEqual(expected);
     }
   });
 
