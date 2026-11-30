@@ -44,6 +44,9 @@ TypeScript implementation through shared fixtures):
   including the exact legacy regular-expression boundary behavior.
 - `tool_registry`: profile activation, capability derivation, read-only safety
   and selector matching (`agent/tools/registry.ts`).
+- `active_tool_resolution`: deterministic combination of profile tools, subagent
+  selectors/limits, MCP allowlists, goal state and RERANK-03 state
+  (`active-tool-resolution.ts`).
 - `js`: JavaScript value semantics these need (`String()`, `Number#toString`,
   `JSON.stringify(v, null, 2)` incl. array-index key order, ECMAScript
   whitespace, truthiness).
@@ -52,8 +55,7 @@ TypeScript implementation through shared fixtures):
 
 1. **Pure runtime state machines (this crate).** Next candidates: the prompt
    queue ledger expressed over opaque message handles, the turn-lane /
-   cancellation state machine, run-orphan reconciliation decisions, and
-   active-tool resolution (`activeToolNamesForSession`).
+   cancellation state machine, and run-orphan reconciliation decisions.
 2. **pi agent worker protocol.** Run pi `AgentSession`s in a dedicated Node
    worker behind `plugin-execution-protocol` messages: commands (`prompt`,
    `steer`, `followUp`, `abort`, `compact`, `setModel`, `clearQueue`,

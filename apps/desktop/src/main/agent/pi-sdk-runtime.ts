@@ -39,14 +39,7 @@ import type {
 } from "../../shared/contracts";
 import { CHATS_WORKSPACE_ID } from "../../shared/contracts";
 import { buildPlanMessage } from "../../shared/plan-message";
-import {
-  GOAL_TOOL_NAMES,
-  isGoalToolName,
-  SUBAGENT_TOOL_NAMES,
-  TOOLS_EXPAND_TOOL_NAME,
-  type ToolProfileName,
-  WAIT_TOOL_NAME,
-} from "../../shared/tools";
+import { isGoalToolName, TOOLS_EXPAND_TOOL_NAME, type ToolProfileName } from "../../shared/tools";
 import { agentChatPersonaPrompt, getAgent, requireSessionWritable } from "../agents/agents-store";
 import { releaseAgentBrowserControl } from "../browser/browser-service";
 import { planTurnContext } from "../context/context-planner";
@@ -104,6 +97,7 @@ import { RULES_MAX_TOTAL_BYTES, resolveAlwaysRulesPrompt } from "../rules/rules-
 import { resolveSkillsPrompt } from "../skills/skills-service";
 import { summarizeTerminals } from "../terminal/terminal-service";
 import { getWorkspace } from "../workspace/workspace-store";
+import { resolveActiveToolNames } from "./active-tool-resolution";
 import {
   getLatestCheckpointRestoreRowId,
   getLatestSessionTodos,
@@ -508,7 +502,6 @@ const MAX_WAIT_MEMORY_CANDIDATES = 8;
 const WAIT_MEMORY_CLAIM_CHARS = 320;
 const MAX_WAIT_CODEGRAPH_DISCOVERIES = 50;
 const INTENT_ASSUMPTION_MAX_CHARS = 1000;
-const MCP_READ_ONLY_ALLOWLIST_SELECTOR = "mcp:read-only-allowlist";
 
 function finalizeProjectMemoryRunBestEffort(input: {
   sessionId: string;
@@ -818,7 +811,6 @@ export function activeToolNamesForSession(
   info: AgentSessionInfo,
   profile: ToolProfileName,
 ): string[] {
-  let active = toolRegistry.resolveActiveTools(profile);
   const configCwd = info.parentSessionId
     ? (getAgentSession(info.parentSessionId)?.cwd ?? info.cwd)
     : info.cwd;
@@ -826,51 +818,20 @@ export function activeToolNamesForSession(
     info.parentSessionId && info.subagentType
       ? resolveAvailableSubagent(configCwd, info.subagentType)
       : undefined;
-  const allowlistedMcpNames = info.parentSessionId ? listAllowlistedMcpToolNames() : [];
-  const includeAllowlistedMcp =
-    subagent?.role === "librarian" &&
-    subagent.tools?.includes(MCP_READ_ONLY_ALLOWLIST_SELECTOR) === true;
-  if (info.parentSessionId) {
-    const selectors = (subagent?.tools ?? []).filter(
-      (selector) => selector !== MCP_READ_ONLY_ALLOWLIST_SELECTOR,
-    );
-    active = active.filter((name) => {
-      if (allowlistedMcpNames.includes(name)) return includeAllowlistedMcp;
-      return (
-        !subagent?.tools?.length ||
-        selectors.some((selector) => toolRegistry.matchesSelector(name, selector))
-      );
-    });
-  }
-  const disabled = new Set<string>();
-  // RERANK-03: the meta-tool exists only while the local tool filter is on, and
-  // only for top-level sessions (subagents are not filtered).
-  if (info.parentSessionId || !turnToolFilterEnabled()) disabled.add(TOOLS_EXPAND_TOOL_NAME);
-  // define-goal: goal tools only once the skill is active in a top-level session
-  // (invoked, its built-in SKILL.md read, or a saved goal). See goal-state.ts.
-  if (info.parentSessionId || !goalToolsActive(info.id)) {
-    for (const name of GOAL_TOOL_NAMES) disabled.add(name);
-  }
-  if (info.parentSessionId) {
-    // Parent-only orchestration: children neither spawn peers nor wait on them.
-    for (const name of SUBAGENT_TOOL_NAMES) disabled.add(name);
-    disabled.add(WAIT_TOOL_NAME);
-  }
-  if (info.subagentReadOnly) {
-    for (const name of active) {
-      if (!toolRegistry.isReadOnlySafe(name)) {
-        disabled.add(name);
-      }
-    }
-  }
-  for (const selector of subagent?.disallowedTools ?? []) {
-    for (const name of active) {
-      if (toolRegistry.matchesSelector(name, selector)) {
-        disabled.add(name);
-      }
-    }
-  }
-  return active.filter((name) => !disabled.has(name));
+  return resolveActiveToolNames(
+    profile,
+    {
+      parentSession: Boolean(info.parentSessionId),
+      ...(subagent?.role ? { subagentRole: subagent.role } : {}),
+      ...(subagent?.tools ? { subagentTools: subagent.tools } : {}),
+      ...(subagent?.disallowedTools ? { subagentDisallowedTools: subagent.disallowedTools } : {}),
+      allowlistedMcpNames: info.parentSessionId ? listAllowlistedMcpToolNames() : [],
+      turnToolFilterEnabled: turnToolFilterEnabled(),
+      goalToolsActive: goalToolsActive(info.id),
+      ...(info.subagentReadOnly === undefined ? {} : { subagentReadOnly: info.subagentReadOnly }),
+    },
+    toolRegistry,
+  );
 }
 
 function composeSubagentPrompt(input: {

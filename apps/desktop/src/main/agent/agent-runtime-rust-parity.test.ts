@@ -1,10 +1,12 @@
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import activeToolFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/active-tool-resolution.json";
 import normalizerFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/pi-event-normalizer.json";
 import shellCommandFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/shell-command.json";
 import toolFilterFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-filter.json";
 import toolRegistryFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-registry.json";
 import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-model.json";
+import { resolveActiveToolNames } from "./active-tool-resolution";
 import { normalizePiEvent } from "./pi-event-normalizer";
 import { classifyShellCommand, ToolRegistry } from "./tools/registry";
 import {
@@ -97,6 +99,15 @@ describe("agent runtime Rust parity fixtures", () => {
           userTurnPromptInput(row.parsed, "turnModelId" in row ? row.turnModelId : undefined),
         ),
       ).toBe(JSON.stringify(row.expected));
+    }
+  });
+
+  it("resolves active session tools exactly like the fixtures", () => {
+    const registry = new ToolRegistry(activeToolFixture.entries as never);
+    for (const row of activeToolFixture.resolveActiveToolNames as Row[]) {
+      expect(resolveActiveToolNames(row.profile, row.facts, registry), row.name).toEqual(
+        row.expected,
+      );
     }
   });
 

@@ -4,6 +4,9 @@
 
 use std::cell::Cell;
 
+use modus_agent_runtime::active_tool_resolution::{
+    ActiveToolResolutionFacts, resolve_active_tool_names,
+};
 use modus_agent_runtime::event_normalizer::PiEventNormalizer;
 use modus_agent_runtime::shell_command::classify_shell_command;
 use modus_agent_runtime::tool_filter::{
@@ -308,6 +311,60 @@ fn tool_registry_decisions_match_typescript() {
                 row["selector"].as_str().unwrap(),
             ),
             row["expected"].as_bool().unwrap(),
+            "{}",
+            row["name"].as_str().unwrap()
+        );
+    }
+}
+
+fn optional_strings(value: Option<&Value>) -> Option<Vec<String>> {
+    value.map(|values| {
+        values
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|value| value.as_str().unwrap().to_owned())
+            .collect()
+    })
+}
+
+fn active_tool_facts(row: &Value) -> ActiveToolResolutionFacts {
+    let facts = &row["facts"];
+    ActiveToolResolutionFacts {
+        parent_session: facts["parentSession"].as_bool().unwrap(),
+        subagent_role: facts
+            .get("subagentRole")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        subagent_tools: optional_strings(facts.get("subagentTools")),
+        subagent_disallowed_tools: optional_strings(facts.get("subagentDisallowedTools"))
+            .unwrap_or_default(),
+        allowlisted_mcp_names: optional_strings(facts.get("allowlistedMcpNames"))
+            .unwrap_or_default(),
+        turn_tool_filter_enabled: facts["turnToolFilterEnabled"].as_bool().unwrap(),
+        goal_tools_active: facts["goalToolsActive"].as_bool().unwrap(),
+        subagent_read_only: facts["subagentReadOnly"].as_bool().unwrap(),
+    }
+}
+
+#[test]
+fn active_tool_resolution_matches_typescript() {
+    let fixture = fixture("active-tool-resolution.json");
+    let entries = registry_entries(&fixture);
+    for row in fixture["resolveActiveToolNames"].as_array().unwrap() {
+        let expected = row["expected"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|value| value.as_str().unwrap().to_owned())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            resolve_active_tool_names(
+                &entries,
+                row["profile"].as_str().unwrap(),
+                &active_tool_facts(row),
+            ),
+            expected,
             "{}",
             row["name"].as_str().unwrap()
         );

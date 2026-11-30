@@ -18,11 +18,15 @@
 //!   (`agent/tools/registry.ts`).
 //! - [`tool_registry`]: profile activation, capability derivation and selector
 //!   matching (`agent/tools/registry.ts`).
+//! - [`active_tool_resolution`]: deterministic combination of profile tools,
+//!   subagent selectors/limits, MCP allowlists, goal state and RERANK-03 state
+//!   (`active-tool-resolution.ts`).
 //!
 //! Values use the JSON wire form of the TypeScript objects: a property the
 //! TypeScript code leaves `undefined` is absent, and non-finite numbers are
 //! `null`, exactly as they reach the renderer through IPC.
 
+pub mod active_tool_resolution;
 pub mod event_normalizer;
 pub mod js;
 pub mod shell_command;
