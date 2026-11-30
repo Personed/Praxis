@@ -339,6 +339,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `features/settings/providerModelGroupsModel.ts` owns provider-model grouping independent of localized labels, and `features/settings/approvalProjectModel.ts` owns approval-scope project labels/tabs. `crates/modus-ui-contracts/src/provider_model_groups.rs` and `crates/modus-ui-contracts/src/approval_projects.rs` mirror those pure projections against `apps/desktop/ui-contracts/agent/settings-pure-models.cases.json`. Localization, permission IPC, React state, provider catalog loading, and settings mutations remain host-bound.
 
+## Provider catalog pure model slice
+
+`features/settings/providerCatalogModel.ts` owns provider status, normalized catalog/model search, model filtering, and model ordering. `crates/modus-ui-contracts/src/provider_catalog.rs` mirrors those pure projections against `apps/desktop/ui-contracts/agent/provider-catalog.cases.json`; localized summaries, provider IPC, React state, logos, menus, and mutations remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

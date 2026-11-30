@@ -35,6 +35,15 @@ import { approvalProjectTabs } from "./approvalProjectModel";
 import { Field, parsePositiveInteger, SelectField, SwitchControl } from "./form-controls";
 import { groupProviderModels, modelResultLabel } from "./modelListUtils";
 import { ProviderLogo } from "./ProviderLogo";
+import {
+  compareModelConfig,
+  type ModelFilter,
+  modelMatchesFilter,
+  modelMatchesQuery,
+  normalizeSearchValue,
+  type ProviderStatus,
+  providerStatus,
+} from "./providerCatalogModel";
 import { ReadOnlyPill } from "./settings-layout";
 import type { ModelConfigPatch } from "./settings-types";
 import { UnofficialProviderMark, UnofficialProviderNotice } from "./UnofficialProviderNotice";
@@ -930,19 +939,6 @@ export function TinyBadge({ children }: { children: string }) {
   );
 }
 
-export type ProviderStatus = "available" | "connected" | "error";
-export type ModelFilter = "all" | "enabled" | "thinking";
-
-export function providerStatus(provider: ModelProviderInfo): ProviderStatus {
-  if (provider.error) {
-    return "error";
-  }
-  if (provider.configured || provider.enabledModelCount > 0) {
-    return "connected";
-  }
-  return "available";
-}
-
 /**
  * Per-provider catalog summary that powers the `ProviderRow`. Native providers
  * (Command Code, Antigravity) get explicit, plan-approved copy; stock providers
@@ -1036,71 +1032,6 @@ export function providerDetailConnectionLabel(
     return t("settings.providerUi.managedBy", { source: detail.authLabel ?? detail.authSource });
   }
   return t("settings.providerUi.savedInModus");
-}
-
-export function normalizeSearchValue(value: string): string {
-  return value.trim().toLowerCase();
-}
-
-export function providerMatchesQuery(provider: ModelProviderInfo, query: string): boolean {
-  if (!query) {
-    return true;
-  }
-  const haystack = [
-    provider.name,
-    provider.id,
-    provider.source,
-    provider.baseUrl,
-    provider.authSource,
-    provider.authLabel,
-    provider.modelCount.toString(),
-    provider.enabledModelCount.toString(),
-  ]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
-  return haystack.includes(query);
-}
-
-export function compareModelConfig(a: ProviderModelConfig, b: ProviderModelConfig): number {
-  if (a.enabled !== b.enabled) {
-    return a.enabled ? -1 : 1;
-  }
-  if (a.reasoning !== b.reasoning) {
-    return a.reasoning ? -1 : 1;
-  }
-  return a.name.localeCompare(b.name);
-}
-
-export function modelMatchesFilter(model: ProviderModelConfig, filter: ModelFilter): boolean {
-  if (filter === "enabled") {
-    return model.enabled;
-  }
-  if (filter === "thinking") {
-    return model.reasoning;
-  }
-  return true;
-}
-
-export function modelMatchesQuery(model: ProviderModelConfig, query: string): boolean {
-  if (!query) {
-    return true;
-  }
-  const haystack = [
-    model.name,
-    model.id,
-    model.contextWindow?.toString(),
-    model.maxTokens?.toString(),
-    model.thinkingLevel,
-    model.thinkingVariant,
-    selectedThinkingLabel(model),
-    ...(model.thinkingOptions?.flatMap((option) => [option.value, option.label]) ?? []),
-    model.reasoning ? "thinking reasoning" : "standard",
-  ]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
-  return haystack.includes(query);
 }
 
 type SettingsProjectTab = { rootPath: string; displayName: string };

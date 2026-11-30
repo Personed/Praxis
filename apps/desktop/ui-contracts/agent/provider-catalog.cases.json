@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "provider error wins over connection state",
+      "operation": "providerStatus",
+      "input": { "provider": { "error": "failed", "configured": true, "enabledModelCount": 2 } },
+      "expected": "error"
+    },
+    {
+      "name": "provider with enabled models is connected",
+      "operation": "providerStatus",
+      "input": { "provider": { "configured": false, "enabledModelCount": 1 } },
+      "expected": "connected"
+    },
+    {
+      "name": "unconfigured provider is available",
+      "operation": "providerStatus",
+      "input": { "provider": { "configured": false, "enabledModelCount": 0 } },
+      "expected": "available"
+    },
+    {
+      "name": "normalize provider search trims and lowercases",
+      "operation": "normalize",
+      "input": { "value": "  Anthropic  " },
+      "expected": "anthropic"
+    },
+    {
+      "name": "provider query matches auth label",
+      "operation": "providerQuery",
+      "input": {
+        "provider": { "name": "OpenAI", "id": "openai", "modelCount": 4, "enabledModelCount": 1, "authLabel": "API key" },
+        "query": "api key"
+      },
+      "expected": true
+    },
+    {
+      "name": "provider query rejects missing text",
+      "operation": "providerQuery",
+      "input": {
+        "provider": { "name": "OpenAI", "id": "openai", "modelCount": 4, "enabledModelCount": 1 },
+        "query": "anthropic"
+      },
+      "expected": false
+    },
+    {
+      "name": "enabled models sort before disabled models",
+      "operation": "compareModels",
+      "input": {
+        "a": { "name": "z", "enabled": true, "reasoning": false },
+        "b": { "name": "a", "enabled": false, "reasoning": false }
+      },
+      "expected": -1
+    },
+    {
+      "name": "thinking models sort before standard models with same enabled state",
+      "operation": "compareModels",
+      "input": {
+        "a": { "name": "b", "enabled": false, "reasoning": true },
+        "b": { "name": "a", "enabled": false, "reasoning": false }
+      },
+      "expected": -1
+    },
+    {
+      "name": "model filter enabled and thinking",
+      "operation": "modelFilter",
+      "input": { "model": { "enabled": false, "reasoning": true }, "filter": "thinking" },
+      "expected": true
+    },
+    {
+      "name": "model query matches numeric context window",
+      "operation": "modelQuery",
+      "input": {
+        "model": { "name": "GPT", "id": "gpt", "contextWindow": 128000, "enabled": true, "reasoning": false, "thinkingLevel": "off" },
+        "query": "128000"
+      },
+      "expected": true
+    },
+    {
+      "name": "model query matches reasoning synonym",
+      "operation": "modelQuery",
+      "input": {
+        "model": { "name": "Claude", "id": "claude", "enabled": true, "reasoning": true, "thinkingLevel": "high" },
+        "query": "reasoning"
+      },
+      "expected": true
+    },
+    {
+      "name": "model query rejects absent text",
+      "operation": "modelQuery",
+      "input": {
+        "model": { "name": "Claude", "id": "claude", "enabled": true, "reasoning": false, "thinkingLevel": "off" },
+        "query": "missing"
+      },
+      "expected": false
+    }
+  ]
+}

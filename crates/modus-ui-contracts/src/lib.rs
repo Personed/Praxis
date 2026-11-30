@@ -36,6 +36,7 @@ mod group_room_texts;
 pub mod home_ascii;
 mod managed_process;
 mod message_queue;
+mod provider_catalog;
 mod provider_form;
 mod provider_model_groups;
 mod question_draft;
@@ -123,6 +124,10 @@ pub use files_panel::{
 };
 pub use format_clock::format_clock_core;
 pub use managed_process::managed_process_elapsed;
+pub use provider_catalog::{
+    compare_model_config, model_matches_filter, model_matches_query,
+    normalize_provider_search_value, provider_matches_query, provider_status,
+};
 pub use provider_form::{
     ProviderFormError, create_custom_model_row, model_config_to_row, parse_optional_number,
     record_to_key_value_rows, row_protocol, row_thinking_level_map, row_to_model_input,

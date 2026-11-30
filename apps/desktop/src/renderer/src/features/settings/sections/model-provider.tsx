@@ -28,14 +28,13 @@ import { useSettingsText } from "../../../lib/settingsText";
 import { CustomProviderForm } from "../CustomProviderForm";
 import { DefaultModelSetting } from "../DefaultModelSetting";
 import { ProviderLogo } from "../ProviderLogo";
+import { normalizeSearchValue, providerMatchesQuery } from "../providerCatalogModel";
 import { SettingsPageHeader } from "../settings-layout";
 import {
-  normalizeSearchValue,
   ProviderCatalogRow,
   ProviderDetail,
   ProviderDetailLoading,
   ProviderGroup,
-  providerMatchesQuery,
   SearchField,
 } from "../settings-provider-ui";
 import type { ModelConfigPatch } from "../settings-types";
