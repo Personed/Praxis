@@ -27,6 +27,8 @@
 //!   and settling crashed sessions idle (`orphan-reconciliation.ts`).
 //! - [`turn_lane`]: immediate/start/wait admission decisions for the per-session
 //!   prompt lane (`turn-lane.ts`).
+//! - [`run_cancellation`]: cancellation state interpretation, abort cleanup and
+//!   terminal idle/failure decisions (`run-cancellation.ts`).
 //!
 //! Values use the JSON wire form of the TypeScript objects: a property the
 //! TypeScript code leaves `undefined` is absent, and non-finite numbers are
@@ -37,6 +39,7 @@ pub mod event_normalizer;
 pub mod js;
 pub mod orphan_reconciliation;
 pub mod prompt_queue;
+pub mod run_cancellation;
 pub mod shell_command;
 pub mod tool_filter;
 pub mod tool_registry;

@@ -4,6 +4,7 @@ import activeToolFixture from "../../../../../crates/modus-agent-runtime/tests/f
 import orphanFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/orphan-reconciliation.json";
 import normalizerFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/pi-event-normalizer.json";
 import promptQueueFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/prompt-queue.json";
+import runCancellationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-cancellation.json";
 import shellCommandFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/shell-command.json";
 import toolFilterFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-filter.json";
 import toolRegistryFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-registry.json";
@@ -16,6 +17,12 @@ import {
 } from "./orphan-reconciliation";
 import { normalizePiEvent } from "./pi-event-normalizer";
 import { PromptQueueLedger } from "./prompt-queue-ledger";
+import {
+  isRunCancellationRequested,
+  resolveRunFailure,
+  shouldCleanupRunProcessesAfterAbort,
+  shouldMarkSessionIdleAfterTurn,
+} from "./run-cancellation";
 import { classifyShellCommand, ToolRegistry } from "./tools/registry";
 import { turnLaneAdmission } from "./turn-lane";
 import {
@@ -136,6 +143,44 @@ describe("agent runtime Rust parity fixtures", () => {
     }
     for (const row of toolRegistryFixture.matchesSelector as Row[]) {
       expect(registry.matchesSelector(row.tool, row.selector), row.name).toBe(row.expected);
+    }
+  });
+
+  it("applies run cancellation decisions exactly like the fixtures", () => {
+    for (const row of runCancellationFixture.cancellationRequested as Row[]) {
+      let persistedCalls = 0;
+      const actual = isRunCancellationRequested(row.cancelling, () => {
+        persistedCalls += 1;
+        return row.persistedStatus;
+      });
+      expect(actual, row.name).toBe(row.expected);
+      expect(persistedCalls, row.name).toBe(row.persistedCalls);
+    }
+    for (const row of runCancellationFixture.resolveRunFailure as Row[]) {
+      expect(
+        resolveRunFailure({
+          runExists: row.runExists,
+          persistedStatus: row.persistedStatus,
+          cancelling: row.cancelling,
+        }),
+        row.name,
+      ).toBe(row.expected);
+    }
+    for (const row of runCancellationFixture.cleanupAfterAbort as Row[]) {
+      let persistedCalls = 0;
+      const actual = shouldCleanupRunProcessesAfterAbort({
+        hasActiveRun: row.hasActiveRun,
+        runtimeWasLoaded: row.runtimeWasLoaded,
+        persistedStatus: () => {
+          persistedCalls += 1;
+          return row.persistedStatus;
+        },
+      });
+      expect(actual, row.name).toBe(row.expected);
+      expect(persistedCalls, row.name).toBe(row.persistedCalls);
+    }
+    for (const row of runCancellationFixture.markIdle as Row[]) {
+      expect(shouldMarkSessionIdleAfterTurn(row.persistedStatus), row.name).toBe(row.expected);
     }
   });
 
