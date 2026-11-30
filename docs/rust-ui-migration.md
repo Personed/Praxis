@@ -264,7 +264,6 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 Pure logic for this slice lives in `crates/modus-ui-contracts/src/composer_chrome.rs` (`context_token_view`, `context_token_remove_label`, `queued_attachments_label`, `queued_prompt_rows`) and mirrors `features/composer/composerChromeModel.ts`. It reuses the already-ported token metadata and queued-prompt whitespace preview instead of duplicating them. Both languages are validated against `apps/desktop/ui-contracts/composer/composer-chrome.cases.json`, which also pins the stable class strings; the React DOM is checked by `composerChrome.contract.test.tsx` and the Dioxus SSR output by `crates/modus-ui-kit/tests/composer_chrome.rs`.
 
 `Composer.tsx` integration is unchanged: React keeps mounting the React components, and the Rust versions are additive until a UI plugin mounts them. Editor focus/caret, motion playback, width tiers, drag, queue mutation and IPC must stay in the host/plugin runtime when that happens.
->>>>>>> e6edd68 (ui-kit: port composer chrome leaves (ContextToken, QueuedPromptStrip, ComposerDock, ComposerRail) to Dioxus)
 
 ## Acceptance checks for each migrated UI plugin
 
