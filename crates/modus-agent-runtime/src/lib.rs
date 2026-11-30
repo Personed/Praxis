@@ -25,6 +25,8 @@
 //!   state transitions (`prompt-queue-ledger.ts`).
 //! - [`orphan_reconciliation`]: pure gates for closing interrupted durable runs
 //!   and settling crashed sessions idle (`orphan-reconciliation.ts`).
+//! - [`turn_lane`]: immediate/start/wait admission decisions for the per-session
+//!   prompt lane (`turn-lane.ts`).
 //!
 //! Values use the JSON wire form of the TypeScript objects: a property the
 //! TypeScript code leaves `undefined` is absent, and non-finite numbers are
@@ -38,4 +40,5 @@ pub mod prompt_queue;
 pub mod shell_command;
 pub mod tool_filter;
 pub mod tool_registry;
+pub mod turn_lane;
 pub mod turn_model;
