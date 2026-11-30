@@ -12,6 +12,7 @@ mod agent_roles;
 mod anchored_popup;
 mod automation_schedule;
 mod avatar_options;
+mod color_format;
 mod composer_tokens;
 mod design_tokens;
 mod doom_input;
@@ -36,6 +37,7 @@ pub use agent_roles::{
     has_custom_work_types, normalize_group_member_capabilities, role_id_for_label,
 };
 pub use anchored_popup::anchored_popup_style;
+pub use color_format::css_color_to_monaco_hex;
 pub use composer_tokens::{composer_token_content, composer_token_meta, skill_token_content};
 pub use group_error_messages::{describe_group_error, group_error_message};
 pub use group_integration::{is_group_integration_preview, is_group_integration_record};

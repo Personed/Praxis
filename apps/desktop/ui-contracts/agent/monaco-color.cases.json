@@ -1,0 +1,49 @@
+{
+  "cases": [
+    {
+      "name": "hex passthrough",
+      "input": "#a1B2c3",
+      "expected": "#a1B2c3"
+    },
+    {
+      "name": "rgb",
+      "input": "rgb(255, 0, 128)",
+      "expected": "#ff0080"
+    },
+    {
+      "name": "rgba half alpha rounds",
+      "input": "rgba(255, 0, 128, 0.5)",
+      "expected": "#ff008080"
+    },
+    {
+      "name": "rgba full alpha",
+      "input": "rgba(1, 2, 3, 1)",
+      "expected": "#010203ff"
+    },
+    {
+      "name": "components clamp",
+      "input": "rgb(300, -1, 12)",
+      "expected": null
+    },
+    {
+      "name": "component above range clamps",
+      "input": "rgb(300, 4, 12)",
+      "expected": "#ff040c"
+    },
+    {
+      "name": "empty invalid",
+      "input": "",
+      "expected": null
+    },
+    {
+      "name": "invalid invalid",
+      "input": "blue",
+      "expected": null
+    },
+    {
+      "name": "unanchored match like javascript",
+      "input": "x rgb(1,2,3)",
+      "expected": "#010203"
+    }
+  ]
+}
