@@ -1265,7 +1265,10 @@ fn parse_review_diff(output: &str, staged: bool, unstaged: bool) -> Vec<Value> {
   while parts.get(index).is_some_and(|part| part.starts_with(':')) {
     let header = parts[index];
     index += 1;
-    let status = header.split_whitespace().last().unwrap_or("M").to_string();
+    let fields = header.split_whitespace().collect::<Vec<_>>();
+    let status = fields.last().copied().unwrap_or("M").to_string();
+    let same_mode_modify = status == "M"
+      && fields.first().is_some_and(|mode| mode.trim_start_matches(':') == fields.get(1).copied().unwrap_or(""));
     let renamed = status.starts_with('R') || status.starts_with('C');
     let first_path = parts.get(index).copied().unwrap_or("");
     index += 1;
@@ -1289,7 +1292,7 @@ fn parse_review_diff(output: &str, staged: bool, unstaged: bool) -> Vec<Value> {
     if renamed {
       change["renamedFrom"] = Value::String(first_path.to_string());
     }
-    changes.push(change);
+    changes.push((change, same_mode_modify));
   }
 
   let mut stats = std::collections::HashMap::<String, (u64, u64, bool)>::new();
@@ -1324,14 +1327,24 @@ fn parse_review_diff(output: &str, staged: bool, unstaged: bool) -> Vec<Value> {
     );
   }
 
-  for change in &mut changes {
+  let mut filtered = Vec::new();
+  for (mut change, same_mode_modify) in changes {
     let path = change.get("path").and_then(Value::as_str).unwrap_or("").to_string();
-    let (added, removed, binary) = stats.get(&path).copied().unwrap_or((0, 0, false));
+    let Some((added, removed, binary)) = stats.get(&path).copied() else {
+      if !same_mode_modify {
+        change["added"] = serde_json::json!(0);
+        change["removed"] = serde_json::json!(0);
+        change["binary"] = Value::Bool(false);
+        filtered.push(change);
+      }
+      continue;
+    };
     change["added"] = serde_json::json!(added);
     change["removed"] = serde_json::json!(removed);
     change["binary"] = Value::Bool(binary);
+    filtered.push(change);
   }
-  changes
+  filtered
 }
 
 fn untracked_review_files(cwd: &Path) -> Vec<Value> {
@@ -2606,6 +2619,19 @@ mod tests {
     assert!(files.iter().any(|file| file["path"] == "a.txt" && file["status"] == "M" && file["added"] == 1));
     assert!(files.iter().any(|file| file["path"] == "new.txt" && file["status"] == "??" && file["untracked"] == true));
     let _ = std::fs::remove_dir_all(root);
+  }
+
+  #[test]
+  fn review_diff_drops_stat_only_entries_but_keeps_mode_changes() {
+    let stat_only = ":100644 100644 df967b9 0000000 M\0roadmap.md\0";
+    assert!(parse_review_diff(stat_only, false, true).is_empty());
+
+    let mode_only = ":100644 100755 df967b9 0000000 M\0script.sh\0";
+    let files = parse_review_diff(mode_only, false, true);
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0]["path"], "script.sh");
+    assert_eq!(files[0]["added"], 0);
+    assert_eq!(files[0]["removed"], 0);
   }
 
   #[test]
