@@ -61,6 +61,8 @@ TypeScript implementation through shared fixtures):
 - `run_cancellation`: cancellation state interpretation (including lazy
   persisted reads), abort cleanup, missing/cancelled/failed turn failure
   resolution, and terminal idle preservation (`run-cancellation.ts`).
+- `turn_activity`: lazy active-turn scanning, ordered compaction admission
+  gates, and Project Memory completion gating (`turn-activity.ts`).
 - `js`: JavaScript value semantics these need (`String()`, `Number#toString`,
   `JSON.stringify(v, null, 2)` incl. array-index key order, ECMAScript
   whitespace, truthiness).
@@ -68,7 +70,7 @@ TypeScript implementation through shared fixtures):
 ## Ordered migration plan
 
 1. **Pure runtime state machines (this crate).** Next candidates: promise-bearing lane/serialization mechanics
-   and remaining cancellation/admission lifecycle composition.
+   and remaining post-abort ownership/finalization lifecycle composition.
 2. **pi agent worker protocol.** Run pi `AgentSession`s in a dedicated Node
    worker behind `plugin-execution-protocol` messages: commands (`prompt`,
    `steer`, `followUp`, `abort`, `compact`, `setModel`, `clearQueue`,

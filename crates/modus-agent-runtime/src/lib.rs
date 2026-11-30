@@ -29,6 +29,8 @@
 //!   prompt lane (`turn-lane.ts`).
 //! - [`run_cancellation`]: cancellation state interpretation, abort cleanup and
 //!   terminal idle/failure decisions (`run-cancellation.ts`).
+//! - [`turn_activity`]: lazy active-turn scans and ordered compaction admission
+//!   gates (`turn-activity.ts`).
 //!
 //! Values use the JSON wire form of the TypeScript objects: a property the
 //! TypeScript code leaves `undefined` is absent, and non-finite numbers are
@@ -43,5 +45,6 @@ pub mod run_cancellation;
 pub mod shell_command;
 pub mod tool_filter;
 pub mod tool_registry;
+pub mod turn_activity;
 pub mod turn_lane;
 pub mod turn_model;
