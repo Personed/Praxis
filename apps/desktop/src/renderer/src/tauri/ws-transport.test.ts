@@ -185,6 +185,18 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(result).toBeUndefined();
   });
 
+  it("preserves the void result of Rust automation deletion", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue(null);
+
+    const result = await createWsTransport()?.invoke("automation:delete", { id: "automation" });
+
+    expect(invoke).toHaveBeenCalledWith("modus_automations_delete", {
+      input: { id: "automation" },
+    });
+    expect(result).toBeUndefined();
+  });
+
   it("routes automation read channels to Tauri commands", async () => {
     window.__MODUS_RPC__ = { port: 1, token: "token" };
     vi.mocked(invoke).mockResolvedValue(null);

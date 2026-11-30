@@ -294,7 +294,8 @@ export function createWsTransport(): ModusTransport | null {
         command === "modus_subagents_get" ||
         command === "modus_mcp_entry" ||
         command === "modus_workspace_open" ||
-        command === "modus_model_custom_provider_config") &&
+        command === "modus_model_custom_provider_config" ||
+        command === "modus_automations_delete") &&
       result === null
         ? undefined
         : result
