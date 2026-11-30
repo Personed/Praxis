@@ -407,6 +407,22 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `crates/modus-ui-contracts/src/update_toast.rs` owns app-update status-to-toast projection and action metadata as a focused Rust module rather than inline `lib.rs` helpers. Existing shared fixture tests continue to pin TypeScript/Rust behavior while updater IPC, installation, window behavior, and React integration remain host-bound.
 
+## Plan status and criterion evidence slice
+
+`crates/modus-ui-contracts/src/plan_status.rs` owns plan shape normalization, effective build-status fallback, and criterion evidence verification decisions as a focused Rust module rather than inline `lib.rs` helpers. Existing shared fixture tests continue to pin TypeScript/Rust behavior while plan persistence, build execution, evidence collection, and React integration remain host-bound.
+
+## Branch menu grouping slice
+
+`crates/modus-ui-contracts/src/branch_menu.rs` owns local/remote branch grouping, worktree metadata, current-branch marking, busy labels, and empty-state rows as a focused Rust module rather than inline `lib.rs` helpers. Existing shared fixture tests continue to pin TypeScript/Rust behavior while Git IPC, checkout execution, menu interaction, and React integration remain host-bound.
+
+## Member label and branch value slice
+
+`crates/modus-ui-contracts/src/member_labels.rs` owns branch-menu value decoding, UTF-16-safe member disambiguation suffixes, label text composition, and duplicate-title suffix assignment as a focused Rust module rather than inline `lib.rs` helpers. Existing shared fixture tests continue to pin TypeScript/Rust behavior while session membership, Git IPC, menu interaction, and React integration remain host-bound.
+
+## Mention parsing and markdown linking slice
+
+`crates/modus-ui-contracts/src/mentions.rs` owns active mention detection, member suggestions, UTF-16 caret indexing, mention splitting, href recognition, and markdown member linking as a focused Rust module rather than inline `lib.rs` helpers. Existing shared fixture tests continue to pin TypeScript/Rust behavior while text editing, selection state, session membership, and React integration remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
