@@ -813,3 +813,51 @@ pub fn WorkStatusLine(
         }
     }
 }
+
+/// Compact context-fill donut shared by composer and session-title chrome.
+#[component]
+pub fn ContextUsageRing(percent: Option<f64>) -> Element {
+    let stroke_width = 1.8_f64;
+    let center = 8.0_f64;
+    let radius = center - stroke_width / 2.0;
+    let circumference = 2.0 * std::f64::consts::PI * radius;
+    let known = percent.is_some();
+    let offset = circumference * (1.0 - modus_ui_contracts::clamp_percent(percent) / 100.0);
+    let progress_class = joined_class([
+        "transition-[stroke-dashoffset] duration-(--motion-duration-emphasized) ease-standard",
+        if known { "" } else { "opacity-0" },
+    ]);
+    let center_text = center.to_string();
+    let radius_text = radius.to_string();
+    let stroke_width_text = stroke_width.to_string();
+    let circumference_text = circumference.to_string();
+    let offset_text = offset.to_string();
+    rsx! {
+        svg {
+            "aria-hidden": "true",
+            class: "-rotate-90 shrink-0",
+            fill: "none",
+            height: "15",
+            view_box: "0 0 16 16",
+            width: "15",
+            xmlns: "http://www.w3.org/2000/svg",
+            circle {
+                cx: center_text.clone(),
+                cy: center_text.clone(),
+                r: radius_text.clone(),
+                stroke: "var(--color-hairline-strong)",
+                stroke_width: stroke_width_text.clone(),
+            }
+            circle {
+                cx: center_text.clone(),
+                cy: center_text,
+                r: radius_text,
+                stroke: "currentColor",
+                stroke_dasharray: circumference_text,
+                stroke_dashoffset: offset_text,
+                stroke_width: stroke_width_text,
+                class: progress_class,
+            }
+        }
+    }
+}
