@@ -1,6 +1,7 @@
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import activeToolFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/active-tool-resolution.json";
+import orphanFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/orphan-reconciliation.json";
 import normalizerFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/pi-event-normalizer.json";
 import promptQueueFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/prompt-queue.json";
 import shellCommandFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/shell-command.json";
@@ -8,6 +9,10 @@ import toolFilterFixture from "../../../../../crates/modus-agent-runtime/tests/f
 import toolRegistryFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-registry.json";
 import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-model.json";
 import { resolveActiveToolNames } from "./active-tool-resolution";
+import {
+  mayReconcileOrphanedRuns,
+  shouldSettleSessionIdleAfterOrphanClosure,
+} from "./orphan-reconciliation";
 import { normalizePiEvent } from "./pi-event-normalizer";
 import { PromptQueueLedger } from "./prompt-queue-ledger";
 import { classifyShellCommand, ToolRegistry } from "./tools/registry";
@@ -129,6 +134,15 @@ describe("agent runtime Rust parity fixtures", () => {
     }
     for (const row of toolRegistryFixture.matchesSelector as Row[]) {
       expect(registry.matchesSelector(row.tool, row.selector), row.name).toBe(row.expected);
+    }
+  });
+
+  it("applies orphan reconciliation gates exactly like the fixtures", () => {
+    for (const row of orphanFixture.mayReconcile as Row[]) {
+      expect(mayReconcileOrphanedRuns(row.facts), row.name).toBe(row.expected);
+    }
+    for (const row of orphanFixture.settleIdle as Row[]) {
+      expect(shouldSettleSessionIdleAfterOrphanClosure(row.facts), row.name).toBe(row.expected);
     }
   });
 

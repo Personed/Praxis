@@ -254,6 +254,10 @@ import {
   modelToId,
   resolveModelThinking,
 } from "./model-service";
+import {
+  mayReconcileOrphanedRuns,
+  shouldSettleSessionIdleAfterOrphanClosure,
+} from "./orphan-reconciliation";
 import { createModusCompactionExtension } from "./pi-compaction-extension";
 import { createPiEventNormalizer } from "./pi-event-normalizer";
 import { createModusPermissionExtension } from "./pi-permission-extension";
@@ -4003,9 +4007,17 @@ export class PiSdkRuntime implements AgentRuntime {
 
   /** Reconcile durable runs only when no current-process owner can still settle them. */
   private reconcileOrphanedRuns(sessionId: string, emit: EmitAgentEvent): void {
-    if (isPlanBuildSessionReserved(sessionId) || this.preflightReservations.has(sessionId)) return;
     const runtimeSession = this.sessions.get(sessionId);
-    if (runtimeSession?.session.isStreaming || runtimeSession?.session.isCompacting) return;
+    if (
+      !mayReconcileOrphanedRuns({
+        planBuildReserved: isPlanBuildSessionReserved(sessionId),
+        preflightReserved: this.preflightReservations.has(sessionId),
+        isStreaming: runtimeSession?.session.isStreaming,
+        isCompacting: runtimeSession?.session.isCompacting,
+      })
+    ) {
+      return;
+    }
 
     this.closeOrphanedRuns(sessionId, emit);
     if (
@@ -4017,13 +4029,25 @@ export class PiSdkRuntime implements AgentRuntime {
     }
     const persistedSession = getAgentSession(sessionId);
     if (persistedSession?.status !== "running") return;
+    let openRunCount: number;
     try {
       // A crash can occur after run.cancelled is durable but before the
       // session-status write. Verify no open boundary remains before retrying
       // that second half of the reconciliation.
-      if (listUnterminatedAgentRunIds(sessionId).length > 0) return;
+      openRunCount = listUnterminatedAgentRunIds(sessionId).length;
     } catch (error) {
       console.warn("[modus] open run verification failed:", error);
+      return;
+    }
+    if (
+      !shouldSettleSessionIdleAfterOrphanClosure({
+        hasOutputTracker: this.runOutputTrackers.has(sessionId),
+        isStreaming: runtimeSession?.session.isStreaming,
+        isCompacting: runtimeSession?.session.isCompacting,
+        persistedStatus: persistedSession?.status,
+        openRunCount,
+      })
+    ) {
       return;
     }
     updateAgentSessionStatus(sessionId, "idle");

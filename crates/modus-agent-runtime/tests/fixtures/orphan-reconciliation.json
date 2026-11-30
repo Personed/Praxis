@@ -1,0 +1,124 @@
+{
+  "mayReconcile": [
+    {
+      "name": "unreserved idle session",
+      "facts": {
+        "planBuildReserved": false,
+        "preflightReserved": false,
+        "isStreaming": false,
+        "isCompacting": false
+      },
+      "expected": true
+    },
+    {
+      "name": "absent runtime streams as false",
+      "facts": {
+        "planBuildReserved": false,
+        "preflightReserved": false
+      },
+      "expected": true
+    },
+    {
+      "name": "plan build reservation blocks",
+      "facts": {
+        "planBuildReserved": true,
+        "preflightReserved": false
+      },
+      "expected": false
+    },
+    {
+      "name": "preflight reservation blocks",
+      "facts": {
+        "planBuildReserved": false,
+        "preflightReserved": true
+      },
+      "expected": false
+    },
+    {
+      "name": "streaming blocks",
+      "facts": {
+        "planBuildReserved": false,
+        "preflightReserved": false,
+        "isStreaming": true
+      },
+      "expected": false
+    },
+    {
+      "name": "compacting blocks",
+      "facts": {
+        "planBuildReserved": false,
+        "preflightReserved": false,
+        "isCompacting": true
+      },
+      "expected": false
+    }
+  ],
+  "settleIdle": [
+    {
+      "name": "running session with no open runs settles",
+      "facts": {
+        "hasOutputTracker": false,
+        "isStreaming": false,
+        "isCompacting": false,
+        "persistedStatus": "running",
+        "openRunCount": 0
+      },
+      "expected": true
+    },
+    {
+      "name": "output tracker blocks",
+      "facts": {
+        "hasOutputTracker": true,
+        "persistedStatus": "running",
+        "openRunCount": 0
+      },
+      "expected": false
+    },
+    {
+      "name": "streaming blocks idle settlement",
+      "facts": {
+        "hasOutputTracker": false,
+        "isStreaming": true,
+        "persistedStatus": "running",
+        "openRunCount": 0
+      },
+      "expected": false
+    },
+    {
+      "name": "compacting blocks idle settlement",
+      "facts": {
+        "hasOutputTracker": false,
+        "isCompacting": true,
+        "persistedStatus": "running",
+        "openRunCount": 0
+      },
+      "expected": false
+    },
+    {
+      "name": "idle persisted session is not rewritten",
+      "facts": {
+        "hasOutputTracker": false,
+        "persistedStatus": "idle",
+        "openRunCount": 0
+      },
+      "expected": false
+    },
+    {
+      "name": "missing persisted session is not rewritten",
+      "facts": {
+        "hasOutputTracker": false,
+        "openRunCount": 0
+      },
+      "expected": false
+    },
+    {
+      "name": "remaining open runs block idle settlement",
+      "facts": {
+        "hasOutputTracker": false,
+        "persistedStatus": "running",
+        "openRunCount": 1
+      },
+      "expected": false
+    }
+  ]
+}

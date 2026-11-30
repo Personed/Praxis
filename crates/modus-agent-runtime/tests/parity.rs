@@ -9,6 +9,10 @@ use modus_agent_runtime::active_tool_resolution::{
     ActiveToolResolutionFacts, resolve_active_tool_names,
 };
 use modus_agent_runtime::event_normalizer::PiEventNormalizer;
+use modus_agent_runtime::orphan_reconciliation::{
+    OrphanIdleSettlementFacts, OrphanReconciliationFacts, may_reconcile_orphaned_runs,
+    should_settle_session_idle_after_orphan_closure,
+};
 use modus_agent_runtime::prompt_queue::{PromptQueueLedger, QueuedPromptItem};
 use modus_agent_runtime::shell_command::classify_shell_command;
 use modus_agent_runtime::tool_filter::{
@@ -523,6 +527,55 @@ fn prompt_queue_ledger_matches_typescript() {
             *notifications.borrow(),
             expected_notifications,
             "{scenario_name}"
+        );
+    }
+}
+
+#[test]
+fn orphan_reconciliation_gates_match_typescript() {
+    let fixture = fixture("orphan-reconciliation.json");
+    for row in fixture["mayReconcile"].as_array().unwrap() {
+        let facts = &row["facts"];
+        assert_eq!(
+            may_reconcile_orphaned_runs(OrphanReconciliationFacts {
+                plan_build_reserved: facts["planBuildReserved"].as_bool().unwrap(),
+                preflight_reserved: facts["preflightReserved"].as_bool().unwrap(),
+                is_streaming: facts
+                    .get("isStreaming")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                is_compacting: facts
+                    .get("isCompacting")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+            }),
+            row["expected"].as_bool().unwrap(),
+            "{}",
+            row["name"].as_str().unwrap()
+        );
+    }
+    for row in fixture["settleIdle"].as_array().unwrap() {
+        let facts = &row["facts"];
+        assert_eq!(
+            should_settle_session_idle_after_orphan_closure(&OrphanIdleSettlementFacts {
+                has_output_tracker: facts["hasOutputTracker"].as_bool().unwrap(),
+                is_streaming: facts
+                    .get("isStreaming")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                is_compacting: facts
+                    .get("isCompacting")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                persisted_status: facts
+                    .get("persistedStatus")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                open_run_count: facts["openRunCount"].as_u64().unwrap() as usize,
+            }),
+            row["expected"].as_bool().unwrap(),
+            "{}",
+            row["name"].as_str().unwrap()
         );
     }
 }

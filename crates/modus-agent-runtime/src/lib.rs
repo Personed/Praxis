@@ -23,6 +23,8 @@
 //!   (`active-tool-resolution.ts`).
 //! - [`prompt_queue`]: pi-independent queued prompt identity, ordering and
 //!   state transitions (`prompt-queue-ledger.ts`).
+//! - [`orphan_reconciliation`]: pure gates for closing interrupted durable runs
+//!   and settling crashed sessions idle (`orphan-reconciliation.ts`).
 //!
 //! Values use the JSON wire form of the TypeScript objects: a property the
 //! TypeScript code leaves `undefined` is absent, and non-finite numbers are
@@ -31,6 +33,7 @@
 pub mod active_tool_resolution;
 pub mod event_normalizer;
 pub mod js;
+pub mod orphan_reconciliation;
 pub mod prompt_queue;
 pub mod shell_command;
 pub mod tool_filter;

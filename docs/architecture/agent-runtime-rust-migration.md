@@ -51,14 +51,17 @@ TypeScript implementation through shared fixtures):
   capture/consume/reconcile state transitions and snapshot notifications
   (`prompt-queue-ledger.ts`). pi's private queue arrays, object identity and
   async turn serialization remain host operations in `prompt-queue.ts`.
+- `orphan_reconciliation`: PlanBuild/preflight/streaming gates for closing
+  interrupted durable runs and the final no-open-boundary check before settling
+  a crashed session idle (`orphan-reconciliation.ts`).
 - `js`: JavaScript value semantics these need (`String()`, `Number#toString`,
   `JSON.stringify(v, null, 2)` incl. array-index key order, ECMAScript
   whitespace, truthiness).
 
 ## Ordered migration plan
 
-1. **Pure runtime state machines (this crate).** Next candidates: the turn-lane /
-   cancellation state machine and run-orphan reconciliation decisions.
+1. **Pure runtime state machines (this crate).** Next candidate: the turn-lane /
+   cancellation state machine.
 2. **pi agent worker protocol.** Run pi `AgentSession`s in a dedicated Node
    worker behind `plugin-execution-protocol` messages: commands (`prompt`,
    `steer`, `followUp`, `abort`, `compact`, `setModel`, `clearQueue`,
