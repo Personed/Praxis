@@ -245,7 +245,12 @@ export function DiffPanel({ cwd, sessionId, workspaceId }: DiffPanelProps) {
         clearDiffPreviewCache();
         setReview(next);
         setReviewUnavailable(undefined);
-        setExpanded(new Set());
+        setExpanded((prev) =>
+          pruneExpandedKeys(
+            prev,
+            next.files.map((file) => file.path),
+          ),
+        );
         setReviewTarget(
           target.type === "branch" && next.resolvedBase
             ? { type: "branch", base: next.resolvedBase }
