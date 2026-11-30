@@ -185,6 +185,34 @@ describe("createWsTransport Tauri-owned channels", () => {
     expect(result).toBeUndefined();
   });
 
+  it.each([
+    ["agent:pin", "modus_agent_sessions_pin", { id: "missing", pinned: true }],
+    ["agent:rename", "modus_agent_sessions_rename", { id: "missing", title: "Title" }],
+    [
+      "agent:run-workspace-revision",
+      "modus_git_run_workspace_revision",
+      { sessionId: "session", runId: "run" },
+    ],
+    ["git:watch", "modus_git_watch", "/not-a-repo"],
+  ] as const)("converts a null %s result back to undefined", async (channel, command, input) => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue(null);
+
+    const result = await createWsTransport()?.invoke(channel, input);
+
+    expect(invoke).toHaveBeenCalledWith(command, { input });
+    expect(result).toBeUndefined();
+  });
+
+  it("keeps a missing Rust automation definition as null", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue(null);
+
+    await expect(
+      createWsTransport()?.invoke("automation:get", { id: "missing" }),
+    ).resolves.toBeNull();
+  });
+
   it("preserves the void result of Rust automation deletion", async () => {
     window.__MODUS_RPC__ = { port: 1, token: "token" };
     vi.mocked(invoke).mockResolvedValue(null);
