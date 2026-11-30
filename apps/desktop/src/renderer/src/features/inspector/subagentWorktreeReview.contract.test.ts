@@ -13,9 +13,34 @@ import {
   subagentWorktreeWatchPlan,
 } from "./subagentWorktreeReview";
 
+type ReviewCardInput = Parameters<typeof subagentWorktreeReviewCardModel>[0];
+type ConflictChoiceInput = Parameters<typeof subagentConflictChoiceModel>[0];
+type ComposerReplacementInput = Parameters<typeof subagentComposerReplacement>[0];
+type ActionTargetsSession = Parameters<typeof subagentWorktreeActionTargets>[0];
+type WatchPlanSessions = Parameters<typeof subagentWorktreeWatchPlan>[0];
+type ConflictChoiceAfterApplyUpdated = Parameters<typeof subagentConflictChoiceAfterApply>[1];
+type ApplyBlockedStatus = Parameters<typeof subagentWorktreeApplyBlockedReason>[0];
+type Worktree = ReviewCardInput["worktree"];
+
+type FixtureInput = {
+  worktree?: Worktree | null;
+  status?: ApplyBlockedStatus | null;
+  applyBlockedReason?: string | null;
+  busy?: string | null;
+  mergeInProgress?: boolean;
+  stats?: ReviewCardInput["stats"] | null;
+  sessionId?: string;
+  conflictChoiceSessionId?: string | null;
+  updated?: ConflictChoiceAfterApplyUpdated;
+  path?: string | null;
+  sessions?: WatchPlanSessions;
+  session?: ActionTargetsSession;
+  parentCwd?: string | null;
+};
+
 type Fixture = {
   version: number;
-  cases: { name: string; operation: string; input: Record<string, never>; expected: unknown }[];
+  cases: { name: string; operation: string; input: FixtureInput; expected: unknown }[];
 };
 
 const fixture = JSON.parse(
@@ -27,7 +52,14 @@ const fixture = JSON.parse(
 
 const opt = <T>(value: T | null | undefined): T | undefined => value ?? undefined;
 
-function run(operation: string, input: Record<string, never>): unknown {
+function required<T>(value: T | null | undefined, field: string): T {
+  if (value === undefined || value === null) {
+    throw new Error(`fixture input is missing ${field}`);
+  }
+  return value;
+}
+
+function run(operation: string, input: FixtureInput): unknown {
   switch (operation) {
     case "show":
       return shouldShowSubagentWorktreeReviewCard(opt(input.worktree));
@@ -35,28 +67,41 @@ function run(operation: string, input: Record<string, never>): unknown {
       return subagentWorktreeApplyBlockedReason(opt(input.status));
     case "reviewCard":
       return subagentWorktreeReviewCardModel({
-        worktree: input.worktree,
+        worktree: required(input.worktree, "worktree"),
         applyBlockedReason: opt(input.applyBlockedReason),
         busy: opt(input.busy),
-        mergeInProgress: input.mergeInProgress,
+        mergeInProgress: required(input.mergeInProgress, "mergeInProgress"),
         stats: opt(input.stats),
       });
-    case "conflictChoice":
-      return subagentConflictChoiceModel({ worktree: input.worktree, busy: opt(input.busy) });
-    case "composerReplacement":
-      return subagentComposerReplacement({
-        sessionId: input.sessionId,
+    case "conflictChoice": {
+      const conflictInput: ConflictChoiceInput = {
+        worktree: required(input.worktree, "worktree"),
+        busy: opt(input.busy),
+      };
+      return subagentConflictChoiceModel(conflictInput);
+    }
+    case "composerReplacement": {
+      const replacementInput: ComposerReplacementInput = {
+        sessionId: required(input.sessionId, "sessionId"),
         worktree: opt(input.worktree),
         conflictChoiceSessionId: opt(input.conflictChoiceSessionId),
-      });
+      };
+      return subagentComposerReplacement(replacementInput);
+    }
     case "conflictChoiceAfterApply":
-      return subagentConflictChoiceAfterApply(input.sessionId, input.updated);
+      return subagentConflictChoiceAfterApply(
+        required(input.sessionId, "sessionId"),
+        required(input.updated, "updated"),
+      );
     case "normalizePath":
       return normalizeSubagentWorktreePath(opt(input.path));
     case "watchPlan":
-      return subagentWorktreeWatchPlan(input.sessions);
+      return subagentWorktreeWatchPlan(required(input.sessions, "sessions"));
     case "actionTargets":
-      return subagentWorktreeActionTargets(input.session, opt(input.parentCwd));
+      return subagentWorktreeActionTargets(
+        required(input.session, "session"),
+        opt(input.parentCwd),
+      );
     default:
       throw new Error(`unknown operation ${operation}`);
   }
