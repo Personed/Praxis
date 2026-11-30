@@ -4,7 +4,7 @@
  * the shim) is a CDP target in a per-workspace browser context.
  */
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { mkdirSync, readFileSync, readlinkSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readlinkSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { CdpConnection } from "./cdp-client";
@@ -18,15 +18,60 @@ const bundledChromium = () => {
   return join(resourcesPath, "bin", "chrome-headless-shell", name);
 };
 
-const CANDIDATES = [
-  process.env.MODUS_CHROMIUM_PATH,
-  bundledChromium(),
+const COMMAND_CANDIDATES = [
   "google-chrome",
   "google-chrome-stable",
   "chromium",
   "chromium-browser",
   "microsoft-edge",
-].filter((c): c is string => Boolean(c));
+  "msedge",
+  "brave-browser",
+  "brave",
+];
+
+function applicationCandidates(): string[] {
+  if (process.platform === "darwin") {
+    const apps = (name: string, binary: string) => [
+      join("/Applications", name, "Contents", "MacOS", binary),
+      join(homedir(), "Applications", name, "Contents", "MacOS", binary),
+    ];
+    return [
+      ...apps("Google Chrome.app", "Google Chrome"),
+      ...apps("Chromium.app", "Chromium"),
+      ...apps("Microsoft Edge.app", "Microsoft Edge"),
+      ...apps("Brave Browser.app", "Brave Browser"),
+    ];
+  }
+  if (process.platform === "win32") {
+    const roots = [
+      process.env.ProgramFiles,
+      process.env["ProgramFiles(x86)"],
+      process.env.LOCALAPPDATA,
+    ].filter((value): value is string => Boolean(value));
+    const installs = [
+      ["Google", "Chrome", "Application", "chrome.exe"],
+      ["Chromium", "Application", "chrome.exe"],
+      ["Microsoft", "Edge", "Application", "msedge.exe"],
+      ["BraveSoftware", "Brave-Browser", "Application", "brave.exe"],
+    ];
+    return roots.flatMap((root) => installs.map((parts) => join(root, ...parts)));
+  }
+  return [];
+}
+
+function executableCandidate(path: string | undefined): string | undefined {
+  return path && existsSync(path) ? path : undefined;
+}
+
+function commandCandidate(command: string): string | undefined {
+  try {
+    const locator = process.platform === "win32" ? "where" : "which";
+    const out = execFileSync(locator, [command], { encoding: "utf8" }).trim();
+    return out.split(/\r?\n/).find(Boolean);
+  } catch {
+    return undefined;
+  }
+}
 
 export class ChromiumManager {
   private child: ChildProcess | null = null;
@@ -38,13 +83,17 @@ export class ChromiumManager {
   >();
 
   private findBinary(): string | null {
-    for (const candidate of CANDIDATES) {
-      try {
-        const out = execFileSync("which", [candidate], { encoding: "utf8" }).trim();
-        if (out) return out;
-      } catch {
-        // try next
-      }
+    for (const candidate of [process.env.MODUS_CHROMIUM_PATH, bundledChromium()]) {
+      const resolved = executableCandidate(candidate);
+      if (resolved) return resolved;
+    }
+    for (const candidate of applicationCandidates()) {
+      const resolved = executableCandidate(candidate);
+      if (resolved) return resolved;
+    }
+    for (const command of COMMAND_CANDIDATES) {
+      const resolved = commandCandidate(command);
+      if (resolved) return resolved;
     }
     return null;
   }

@@ -84,7 +84,7 @@ export class RemoteDebugger extends EventEmitter {
 
   attach(_version?: string): void {
     this.attachedFlag = true;
-    void this.view.ensureAttached();
+    void this.view.ensureAttached().catch(() => undefined);
   }
 
   isAttached(): boolean {
