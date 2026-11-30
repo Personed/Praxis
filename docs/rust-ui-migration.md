@@ -399,6 +399,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `crates/modus-ui-contracts/src/ui_state_utils.rs` owns browser-view bounds comparison, composer-draft emptiness, persisted UI restore projection, navigation-default detection, key/value row conversion, positive integer parsing, thinking-preset detection, theme resolution, and provider-logo key normalization as a focused Rust module rather than inline `lib.rs` helpers. Existing shared fixture tests continue to pin TypeScript/Rust behavior while browser windows, persistence, DOM measurement, and React integration remain host-bound.
 
+## Provider logo resolution slice
+
+`crates/modus-ui-contracts/src/provider_logo.rs` owns provider-logo aliases, asset resolution, fallback labels, color lookup, luminance, fill, and foreground color decisions as a focused Rust module rather than inline `lib.rs` helpers. Existing shared fixture tests continue to pin TypeScript/Rust behavior while static assets, rendering, and React integration remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
