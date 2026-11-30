@@ -120,6 +120,13 @@ use plugins::model_config::{
   CAPABILITY_CUSTOM_PROVIDER_CONFIG as MODEL_CONFIG_CAPABILITY_CUSTOM_PROVIDER_CONFIG,
   MODEL_CONFIG_PLUGIN_ID, ModelConfigPlugin,
 };
+use plugins::adaptive_harness::{
+  ADAPTIVE_HARNESS_PLUGIN_ID, AdaptiveHarnessPlugin, CAPABILITY_FAILURE_BLACKLIST_CLEAR as HARNESS_CAPABILITY_FAILURE_BLACKLIST_CLEAR,
+  CAPABILITY_FAILURE_BLACKLIST_LIST as HARNESS_CAPABILITY_FAILURE_BLACKLIST_LIST,
+  CAPABILITY_INSIGHTS_GET as HARNESS_CAPABILITY_INSIGHTS_GET, CAPABILITY_PROMOTIONS_LIST as HARNESS_CAPABILITY_PROMOTIONS_LIST,
+  CAPABILITY_PROMOTIONS_PROMOTE as HARNESS_CAPABILITY_PROMOTIONS_PROMOTE,
+  CAPABILITY_PROMOTIONS_REJECT as HARNESS_CAPABILITY_PROMOTIONS_REJECT,
+};
 use plugins::workspaces::{
   CAPABILITY_ENSURE_CHATS as WORKSPACE_CAPABILITY_ENSURE_CHATS,
   CAPABILITY_LIST as WORKSPACE_CAPABILITY_LIST, CAPABILITY_OPEN as WORKSPACE_CAPABILITY_OPEN,
@@ -491,6 +498,64 @@ async fn modus_workspace_select(
     context["input"] = input.clone();
   }
   execute_plugin_capability(host.inner(), WORKSPACE_CAPABILITY_SELECT, context).await
+}
+/// `{ windowLabel, input? }` for capabilities scoped to the caller window's selected workspace.
+fn window_scoped_context(window: &tauri::Window, request: &tauri::ipc::Request<'_>) -> serde_json::Value {
+  let mut context = serde_json::json!({ "windowLabel": window.label() });
+  if let tauri::ipc::InvokeBody::Json(serde_json::Value::Object(args)) = request.body()
+    && let Some(input) = args.get("input")
+  {
+    context["input"] = input.clone();
+  }
+  context
+}
+#[tauri::command]
+async fn modus_harness_insights_get(
+  window: tauri::Window,
+  host: tauri::State<'_, PluginHost>,
+  request: tauri::ipc::Request<'_>,
+) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), HARNESS_CAPABILITY_INSIGHTS_GET, window_scoped_context(&window, &request)).await
+}
+#[tauri::command]
+async fn modus_harness_promotions_list(
+  window: tauri::Window,
+  host: tauri::State<'_, PluginHost>,
+  request: tauri::ipc::Request<'_>,
+) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), HARNESS_CAPABILITY_PROMOTIONS_LIST, window_scoped_context(&window, &request)).await
+}
+#[tauri::command]
+async fn modus_harness_promotions_promote(
+  window: tauri::Window,
+  host: tauri::State<'_, PluginHost>,
+  request: tauri::ipc::Request<'_>,
+) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), HARNESS_CAPABILITY_PROMOTIONS_PROMOTE, window_scoped_context(&window, &request)).await
+}
+#[tauri::command]
+async fn modus_harness_promotions_reject(
+  window: tauri::Window,
+  host: tauri::State<'_, PluginHost>,
+  request: tauri::ipc::Request<'_>,
+) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), HARNESS_CAPABILITY_PROMOTIONS_REJECT, window_scoped_context(&window, &request)).await
+}
+#[tauri::command]
+async fn modus_harness_failure_blacklist_list(
+  window: tauri::Window,
+  host: tauri::State<'_, PluginHost>,
+  request: tauri::ipc::Request<'_>,
+) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), HARNESS_CAPABILITY_FAILURE_BLACKLIST_LIST, window_scoped_context(&window, &request)).await
+}
+#[tauri::command]
+async fn modus_harness_failure_blacklist_clear(
+  window: tauri::Window,
+  host: tauri::State<'_, PluginHost>,
+  request: tauri::ipc::Request<'_>,
+) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), HARNESS_CAPABILITY_FAILURE_BLACKLIST_CLEAR, window_scoped_context(&window, &request)).await
 }
 #[tauri::command]
 async fn modus_workspace_rename(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
@@ -1036,6 +1101,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(McpConfigPlugin)).await?;
         plugin_host.load_plugin(Arc::new(ModelConfigPlugin)).await?;
         plugin_host.load_plugin(Arc::new(WorkspacesPlugin)).await?;
+        plugin_host.load_plugin(Arc::new(AdaptiveHarnessPlugin)).await?;
         plugin_host.load_plugin(Arc::new(BrowserRecentsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(ContextSearchPlugin)).await?;
         plugin_host.load_plugin(Arc::new(DocsSourcesPlugin)).await?;
@@ -1072,6 +1138,7 @@ pub fn run() {
         plugin_host.enable_plugin(MCP_CONFIG_PLUGIN_ID).await?;
         plugin_host.enable_plugin(MODEL_CONFIG_PLUGIN_ID).await?;
         plugin_host.enable_plugin(WORKSPACES_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(ADAPTIVE_HARNESS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(BROWSER_RECENTS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(CONTEXT_SEARCH_PLUGIN_ID).await?;
         plugin_host.enable_plugin(DOCS_SOURCES_PLUGIN_ID).await?;
@@ -1222,6 +1289,12 @@ pub fn run() {
       modus_workspace_select,
       modus_workspace_rename,
       modus_workspace_reveal,
+      modus_harness_insights_get,
+      modus_harness_promotions_list,
+      modus_harness_promotions_promote,
+      modus_harness_promotions_reject,
+      modus_harness_failure_blacklist_list,
+      modus_harness_failure_blacklist_clear,
       modus_docs_sources_list,
       modus_docs_sources_add,
       modus_docs_sources_search,

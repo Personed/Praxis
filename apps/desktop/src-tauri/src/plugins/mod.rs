@@ -1,3 +1,4 @@
+pub mod adaptive_harness;
 pub mod agent_event_page;
 pub mod agent_runs;
 pub mod agent_sessions;
@@ -10,6 +11,7 @@ pub mod context_search;
 pub mod reviews;
 pub mod docs_sources;
 pub mod groups_migration;
+pub mod harness_insights;
 pub mod uuid;
 pub mod ui_language;
 pub mod updater;

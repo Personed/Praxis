@@ -329,6 +329,23 @@ describe("createWsTransport Tauri-owned channels", () => {
     });
   });
 
+  it("routes adaptive harness channels to window-scoped Tauri commands", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    const { invoke } = await import("@tauri-apps/api/core");
+    const channels = {
+      "harness-insights:get": "modus_harness_insights_get",
+      "harness-promotions:list": "modus_harness_promotions_list",
+      "harness-promotions:promote": "modus_harness_promotions_promote",
+      "harness-promotions:reject": "modus_harness_promotions_reject",
+      "harness-failure-blacklist:list": "modus_harness_failure_blacklist_list",
+      "harness-failure-blacklist:clear": "modus_harness_failure_blacklist_clear",
+    };
+    for (const [channel, command] of Object.entries(channels)) {
+      await createWsTransport()?.invoke(channel, { workspaceId: "w" });
+      expect(invoke).toHaveBeenCalledWith(command, { input: { workspaceId: "w" } });
+    }
+  });
+
   it("routes permission settings channels to Tauri commands", async () => {
     window.__MODUS_RPC__ = { port: 1, token: "token" };
     vi.mocked(invoke).mockResolvedValue(null);

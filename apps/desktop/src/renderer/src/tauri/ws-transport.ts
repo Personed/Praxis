@@ -209,6 +209,12 @@ export function createWsTransport(): ModusTransport | null {
     "workspace:rename": "modus_workspace_rename",
     "workspace:reveal": "modus_workspace_reveal",
     "workspace:select": "modus_workspace_select",
+    "harness-insights:get": "modus_harness_insights_get",
+    "harness-promotions:list": "modus_harness_promotions_list",
+    "harness-promotions:promote": "modus_harness_promotions_promote",
+    "harness-promotions:reject": "modus_harness_promotions_reject",
+    "harness-failure-blacklist:list": "modus_harness_failure_blacklist_list",
+    "harness-failure-blacklist:clear": "modus_harness_failure_blacklist_clear",
     "git:is-repository": "modus_git_is_repository",
     "git:watch": "modus_git_watch",
     "git:unwatch": "modus_git_unwatch",
@@ -302,7 +308,7 @@ export function createWsTransport(): ModusTransport | null {
   }
 
   // Temporary shadow: after Rust accepts workspace:select, the sidecar handler still
-  // runs to feed its legacy selection map (harness/project-memory IPC) and CodeGraph
+  // runs to feed its legacy selection map (project-memory IPC) and CodeGraph
   // warmup. Remove once those consumers move to Rust.
   const sidecarShadowedChannels = new Set(["workspace:select"]);
 

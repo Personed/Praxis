@@ -8,7 +8,6 @@ import {
 import type { ReaIntegrationStatus } from "../../shared/contracts";
 import { recordAgentEvent } from "../agent/agent-event-store";
 import { getAgentSession } from "../agent/agent-store";
-import { getHarnessInsights } from "../agent/harness/harness-insights-service";
 import {
   cancelProviderAuth,
   completeWithModel,
@@ -116,13 +115,11 @@ import {
 import { getUpdateService } from "../updater/update-service";
 import { deleteProjectChats, removeProject } from "../workspace/workspace-service";
 import { getWorkspace } from "../workspace/workspace-store";
-import { registerAdaptiveHarnessIpcHandlers } from "./adaptive-harness-ipc";
 import { registerAgentsIpcHandlers } from "./agents-ipc";
 import { registerAppearanceIpcHandlers } from "./appearance-ipc";
 import { IPC_CHANNELS } from "./channels";
 import { registerComposioIpcHandlers } from "./composio-ipc";
 import { toGroupIpcError } from "./group-ipc";
-import { registerHarnessInsightsIpcHandlers } from "./harness-insights-ipc";
 import { registerPlanBuildIpcHandlers } from "./plan-build-ipc";
 import { registerProjectMemoryIpcHandlers } from "./project-memory-ipc";
 import { registerProviderLimitsIpcHandlers } from "./provider-limits-ipc";
@@ -817,8 +814,6 @@ export function registerAppIpc({
     markProjectMemoryObsolete,
     deleteProjectMemory,
   });
-  registerHarnessInsightsIpcHandlers(ipcMain, assertTrustedSender, { getHarnessInsights });
-  registerAdaptiveHarnessIpcHandlers(ipcMain, assertTrustedSender);
 
   ipcMain.handle(IPC_CHANNELS.modelSetDefault, (event, model: string) => {
     assertTrustedSender(event);
