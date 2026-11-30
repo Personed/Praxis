@@ -15,6 +15,7 @@ mod conversation_message;
 mod dictation;
 mod diff_commit;
 mod diff_menu;
+mod diff_preview;
 mod diff_rows;
 mod diff_states;
 mod files_panel;
@@ -74,6 +75,10 @@ pub use diff_menu::{
     DiffOverflowTriggerFrame, DiffScopeSubmenuTriggerFrame, DiffScopeTriggerFrame,
     DiffToolbarIconButtonFrame, DiffToolbarStatsFrame, DiffWhitespaceToggleFrame,
     DiffWorktreeChipFrame,
+};
+pub use diff_preview::{
+    DiffFileNoticeFrame, DiffLargePreviewNoticeFrame, DiffOpenFileButtonFrame,
+    DiffPreviewNoticeFrame,
 };
 pub use diff_rows::{DiffChangeMetaFrame, DiffFileRowHeaderFrame, DiffTreeDirRowFrame};
 pub use diff_states::{

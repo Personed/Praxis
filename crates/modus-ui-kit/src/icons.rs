@@ -13,6 +13,7 @@ pub enum TablerGlyph {
     Dots,
     Download,
     FileDiff,
+    FileUnknown,
     FolderOpen,
     GitBranch,
     GitCommit,
@@ -43,6 +44,7 @@ impl TablerGlyph {
             Self::Dots => "dots",
             Self::Download => "download",
             Self::FileDiff => "file-diff",
+            Self::FileUnknown => "file-unknown",
             Self::FolderOpen => "folder-open",
             Self::GitBranch => "git-branch",
             Self::GitCommit => "git-commit",
@@ -99,6 +101,12 @@ impl TablerGlyph {
                 "M12 10l0 4",
                 "M10 12l4 0",
                 "M10 17l4 0",
+            ],
+            Self::FileUnknown => &[
+                "M14 3v4a1 1 0 0 0 1 1h4",
+                "M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2",
+                "M12 17v.01",
+                "M12 14a1.5 1.5 0 0 0 1.5 -1.5a1.5 1.5 0 0 0 -3 0",
             ],
             Self::FolderOpen => &[
                 "M5 19l2.757 -7.351a1 1 0 0 1 .936 -.649h12.307a1 1 0 0 1 .986 1.164l-.996 5.211a2 2 0 0 1 -1.964 1.625h-14.026a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2h4l3 3h7a2 2 0 0 1 2 2v2",
