@@ -82,11 +82,11 @@ export function AutomationsPage({
       setDefinitions(await api.list());
       setError(null);
     } catch (cause) {
-      setError(errorMessage(cause));
+      setError(automationErrorMessage(cause, t));
     } finally {
       setLoading(false);
     }
-  }, [api]);
+  }, [api, t]);
 
   const refreshHistory = useCallback(
     async (id: string) => {
@@ -108,11 +108,11 @@ export function AutomationsPage({
           selectedAutomationIdRef.current === id
         ) {
           setHistory({ automationId: id, requestGeneration, entries: [], loading: false });
-          setError(errorMessage(cause));
+          setError(automationErrorMessage(cause, t));
         }
       }
     },
-    [api],
+    [api, t],
   );
 
   useEffect(() => {
@@ -158,7 +158,7 @@ export function AutomationsPage({
       await refreshDefinitions();
       setScreen({ kind: "detail", id: saved.id });
     } catch (cause) {
-      setError(errorMessage(cause));
+      setError(automationErrorMessage(cause, t));
       throw cause;
     }
   }
@@ -210,7 +210,7 @@ export function AutomationsPage({
               void api
                 .setEnabled(selected.id, !selected.enabled)
                 .then(refreshDefinitions)
-                .catch((cause) => setError(errorMessage(cause)))
+                .catch((cause) => setError(automationErrorMessage(cause, t)))
             }
             type="button"
           >
@@ -220,7 +220,9 @@ export function AutomationsPage({
             <button
               className={BUTTON_CLASS}
               onClick={() =>
-                void api.stop(activeExecution.id).catch((cause) => setError(errorMessage(cause)))
+                void api
+                  .stop(activeExecution.id)
+                  .catch((cause) => setError(automationErrorMessage(cause, t)))
               }
               type="button"
             >
@@ -234,7 +236,7 @@ export function AutomationsPage({
                   .runNow(selected.id)
                   .then(refreshDefinitions)
                   .then(() => refreshHistory(selected.id))
-                  .catch((cause) => setError(errorMessage(cause)))
+                  .catch((cause) => setError(automationErrorMessage(cause, t)))
               }
               type="button"
             >
@@ -267,7 +269,7 @@ export function AutomationsPage({
                     })
                     .catch((cause) => {
                       setConfirmingDeleteId((current) => (current === targetId ? null : current));
-                      setError(errorMessage(cause));
+                      setError(automationErrorMessage(cause, t));
                     })
                     .finally(() => {
                       setDeletingId((current) => (current === targetId ? null : current));
@@ -827,6 +829,13 @@ function isActive(status: AutomationExecution["status"]): boolean {
   return ["claimed", "running", "waiting_for_you", "cancelling", "cleanup_failed"].includes(status);
 }
 
-function errorMessage(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
+export function automationErrorMessage(
+  cause: unknown,
+  t: (key: "automation.deleteActiveError") => string,
+): string {
+  const message = cause instanceof Error ? cause.message : String(cause);
+  if (message.includes("Stop this automation and wait for it to finish before deleting it")) {
+    return t("automation.deleteActiveError");
+  }
+  return message;
 }

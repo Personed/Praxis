@@ -84,6 +84,7 @@
   "automation.edit": "Editar",
   "automation.stop": "Parar",
   "automation.deleteConfirm": "Excluir esta automação? O histórico de execuções será mantido.",
+  "automation.deleteActiveError": "Pare esta automação e aguarde ela terminar antes de excluí-la.",
   "automation.projectRequired": "Escolha um Projeto disponível.",
   "automation.modelRequired": "Escolha um modelo disponível.",
   "automation.invalidLocalTime": "Este horário não existe devido à mudança de horário de verão.",

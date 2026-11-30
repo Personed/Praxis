@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AutomationDefinition, AutomationExecution } from "../../../../shared/automations";
 import type { AgentInfo, ModelInfo, WorkspaceInfo } from "../../../../shared/contracts";
-import { AutomationsPage } from "./AutomationsPage";
+import { AutomationsPage, automationErrorMessage } from "./AutomationsPage";
 
 afterEach(cleanup);
 
@@ -237,5 +237,16 @@ describe("AutomationsPage", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+  it("maps the active-automation delete backend error through the translation catalog", () => {
+    const backendMessage = "Stop this automation and wait for it to finish before deleting it.";
+    expect(
+      automationErrorMessage(new Error(backendMessage), (key) =>
+        key === "automation.deleteActiveError" ? "Pare esta automação primeiro." : key,
+      ),
+    ).toBe("Pare esta automação primeiro.");
+    expect(automationErrorMessage(new Error("other failure"), () => "unused")).toBe(
+      "other failure",
+    );
   });
 });

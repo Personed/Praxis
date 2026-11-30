@@ -84,6 +84,7 @@
   "automation.edit": "Edit",
   "automation.stop": "Stop",
   "automation.deleteConfirm": "Delete this automation? Its execution history will remain.",
+  "automation.deleteActiveError": "Stop this automation and wait for it to finish before deleting it.",
   "automation.projectRequired": "Choose an available Project.",
   "automation.modelRequired": "Choose an available model.",
   "automation.invalidLocalTime": "This local time does not exist because of a daylight-saving change.",

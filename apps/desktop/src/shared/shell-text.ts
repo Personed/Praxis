@@ -97,6 +97,8 @@ export const SHELL_TEXT_EN = {
   "automation.edit": "Edit",
   "automation.stop": "Stop",
   "automation.deleteConfirm": "Delete this automation? Its execution history will remain.",
+  "automation.deleteActiveError":
+    "Stop this automation and wait for it to finish before deleting it.",
   "automation.projectRequired": "Choose an available Project.",
   "automation.modelRequired": "Choose an available model.",
   "automation.invalidLocalTime":
@@ -281,6 +283,7 @@ export const SHELL_TEXT_PT: Record<ShellTextKey, string> = {
   "automation.edit": "Editar",
   "automation.stop": "Parar",
   "automation.deleteConfirm": "Excluir esta automação? O histórico de execuções será mantido.",
+  "automation.deleteActiveError": "Pare esta automação e aguarde ela terminar antes de excluí-la.",
   "automation.projectRequired": "Escolha um Projeto disponível.",
   "automation.modelRequired": "Escolha um modelo disponível.",
   "automation.invalidLocalTime": "Este horário não existe devido à mudança de horário de verão.",
@@ -459,6 +462,7 @@ export const SHELL_TEXT_ZH: Record<ShellTextKey, string> = {
   "automation.edit": "编辑",
   "automation.stop": "停止",
   "automation.deleteConfirm": "删除此自动化？运行记录将保留。",
+  "automation.deleteActiveError": "请停止此自动化并等待其完成后再删除。",
   "automation.projectRequired": "请选择一个可用项目。",
   "automation.modelRequired": "请选择一个可用模型。",
   "automation.invalidLocalTime": "此本地时间因夏令时调整而不存在。",
