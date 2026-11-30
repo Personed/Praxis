@@ -537,7 +537,9 @@ export function AgentDialog(props: AgentDialogProps) {
               label={t("agent.model")}
               models={allModels}
               onValueChange={setModelId}
-              placeholder={models.length === 0 ? t("agent.noModelConfigured") : t("agent.chooseModel")}
+              placeholder={
+                models.length === 0 ? t("agent.noModelConfigured") : t("agent.chooseModel")
+              }
               savedModelId={agent ? agent.modelId : initial?.modelId}
               value={modelId}
             />
@@ -568,7 +570,11 @@ export function AgentDialog(props: AgentDialogProps) {
             data-testid="agent-instructions"
             maxLength={20_000}
             onChange={(event) => setInstructions(event.target.value)}
-            placeholder={custom ? t("agent.instructionsGeneratePlaceholder") : t("agent.instructionsPlaceholder")}
+            placeholder={
+              custom
+                ? t("agent.instructionsGeneratePlaceholder")
+                : t("agent.instructionsPlaceholder")
+            }
             value={instructions}
           />
         </label>
