@@ -1,0 +1,168 @@
+/* Dictation Dune panel. Ink follows the composer text colour so every theme works. */
+.dictation-dune {
+  --dune-ink: var(--modus-prompt-ink, var(--color-fg));
+  --dune-rec: var(--color-danger, #ef4444);
+  --dune-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 132px;
+  padding: 12px 10px 8px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--dune-ink) 4%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dune-ink) 8%, transparent);
+  animation: dictation-dune-in 260ms var(--dune-ease) both;
+}
+
+.dictation-dune__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--dune-ink);
+  pointer-events: none;
+}
+
+.dictation-dune__transcript {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.28em;
+  min-height: 44px;
+  max-height: 88px;
+  margin: 0;
+  overflow-y: auto;
+  color: var(--dune-ink);
+  font-size: 15px;
+  line-height: 22px;
+  letter-spacing: -0.011em;
+}
+
+.dictation-dune__word {
+  display: inline-block;
+  animation: dictation-dune-word 520ms var(--dune-ease) both;
+}
+
+.dictation-dune__placeholder {
+  color: color-mix(in srgb, var(--dune-ink) 45%, transparent);
+}
+
+.dictation-dune__bar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  color: color-mix(in srgb, var(--dune-ink) 62%, transparent);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dictation-dune__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--dune-rec);
+  animation: dictation-dune-pulse 1.2s ease-in-out infinite;
+}
+
+.dictation-dune:not([data-phase="listening"]) .dictation-dune__dot {
+  background: color-mix(in srgb, var(--dune-ink) 40%, transparent);
+  animation: none;
+}
+
+.dictation-dune__status[data-error] {
+  color: var(--dune-rec);
+}
+
+.dictation-dune__spacer {
+  flex: 1 1 auto;
+}
+
+.dictation-dune__action {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--dune-ink) 12%, transparent);
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--dune-ink) 6%, transparent);
+  color: var(--dune-ink);
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    transform 120ms ease;
+}
+
+.dictation-dune__action:hover {
+  background: color-mix(in srgb, var(--dune-ink) 12%, transparent);
+}
+
+.dictation-dune__action:active {
+  transform: scale(0.94);
+}
+
+.dictation-dune__action:focus-visible {
+  outline: 2px solid var(--color-focus-ring, currentColor);
+  outline-offset: 1px;
+}
+
+.dictation-dune__action--primary {
+  border-color: transparent;
+  background: var(--dune-ink);
+  color: var(--modus-prompt-field, var(--color-canvas));
+}
+
+.dictation-dune__action--primary:hover {
+  background: color-mix(in srgb, var(--dune-ink) 86%, transparent);
+}
+
+.dictation-dune__action:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+@keyframes dictation-dune-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes dictation-dune-word {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(6px);
+  }
+}
+
+@keyframes dictation-dune-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes dictation-dune-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Reduced motion: words and panel fade in, nothing travels or blurs. */
+@media (prefers-reduced-motion: reduce) {
+  .dictation-dune,
+  .dictation-dune__word {
+    animation: dictation-dune-fade 120ms ease both;
+  }
+
+  .dictation-dune__dot {
+    animation-duration: 2.4s;
+  }
+}
