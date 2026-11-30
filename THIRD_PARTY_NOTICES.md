@@ -406,22 +406,14 @@ SOFTWARE.
 - Component: [Prompt Bar](https://reactbits.dev/micro/prompt-bar), TypeScript + CSS registry variant.
 - Component: [Wake Slider](https://www.reactbits.dev/micro/wake-slider), JavaScript + CSS variant adapted to TypeScript + CSS.
 - Adapted in: `apps/desktop/src/renderer/src/components/ui/react-bits/`
-- Additional permission: the copyright holder expressly authorized redistribution of this adapted
-  component as part of Modus; this release relies on that permission alongside the terms below.
 - Component: [Gradient ASCII](https://reactbits.dev/backgrounds/gradient-ascii), JavaScript + CSS variant,
-  Copyright (c) 2026 David Haz, under the MIT + Commons Clause terms below.
-  - Adapted in: `apps/desktop/src/renderer/src/features/home/asciiField.ts` and `HomeAsciiBackdrop.tsx`.
-  - Nature of the adaptation: re-implemented in TypeScript on Canvas 2D; no WebGL shader, JSX or CSS
-    source is copied. The look, parameter set and effects (horizon glow, glyph ramp, flicker, pointer
-    trail, click scramble, intro reveal) and some helper names follow the original, so this is a derivative
-    adaptation, not a clean-room rewrite.
-  - Legal basis: the MIT + Commons Clause grant below, which allows using, modifying and distributing the
-    Software as part of an application (Modus), plus the confirmation below. These files are not
-    relicensed under Apache-2.0.
-  - Additional permission: the permission recorded above names Prompt Bar and Wake Slider only. For
-    Gradient ASCII, the Modus maintainer confirmed on 2026-11-30 that the license and the redistribution
-    of this adaptation as part of Modus are covered; this release relies on that confirmation. Reusing
-    this module outside Modus is not covered.
+  adapted in `apps/desktop/src/renderer/src/features/home/` (`asciiField.ts`, `HomeAsciiBackdrop.tsx`).
+  Re-implemented in TypeScript on Canvas 2D instead of the original WebGL2 shader; no shader, JSX or CSS
+  source is copied, while the look, parameters and effects (horizon glow, glyph ramp, flicker, pointer
+  trail, click scramble, intro reveal) follow the original.
+- Additional permission: the copyright holder expressly authorized redistribution of these adapted
+  components (Prompt Bar, Wake Slider and Gradient ASCII) as part of Modus; this release relies on that
+  permission alongside the terms below. The adapted files are not relicensed under Apache-2.0.
 
 MIT + Commons Clause License Condition v1.0
 
