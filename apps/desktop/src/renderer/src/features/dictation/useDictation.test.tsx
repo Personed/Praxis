@@ -11,6 +11,7 @@ const startSession: typeof startDictationSession = (handlers, options) =>
   startDictationSession(handlers, { ...options, win });
 
 afterEach(() => {
+  vi.useRealTimers();
   FakeRecognition.instances = [];
 });
 
@@ -39,6 +40,22 @@ describe("useDictation", () => {
     expect(onCommit).toHaveBeenCalledExactlyOnceWith("add a test");
     expect(result.current.phase).toBe("idle");
     expect(result.current.words).toEqual([]);
+  });
+
+  it("leaves finishing when the recognition end event is never delivered", () => {
+    vi.useFakeTimers();
+    const onCommit = vi.fn();
+    const { result } = renderHook(() =>
+      useDictation({ onCommit, support: SUPPORTED, startSession }),
+    );
+    act(() => result.current.start());
+    act(() => FakeRecognition.latest().emit([{ transcript: "final words", isFinal: true }]));
+    FakeRecognition.latest().endOnStop = false;
+    act(() => result.current.stop());
+    expect(result.current.phase).toBe("finishing");
+    act(() => vi.advanceTimersByTime(1800));
+    expect(result.current.phase).toBe("idle");
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith("final words");
   });
 
   it("discards the transcript on cancel", () => {

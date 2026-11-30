@@ -108,7 +108,16 @@ export function startDictationSession(
   let ended = false;
   let finalText = "";
   let meter: { stop(): void } | undefined;
+  let finishTimer: ReturnType<typeof setTimeout> | undefined;
   const recognition = new Ctor();
+  const finish = () => {
+    if (ended) return;
+    ended = true;
+    if (finishTimer) clearTimeout(finishTimer);
+    meter?.stop();
+    handlers.onLevel(0);
+    handlers.onEnd();
+  };
   recognition.lang = options.lang ?? win.navigator.language ?? "en-US";
   recognition.continuous = true;
   recognition.interimResults = true;
@@ -125,13 +134,7 @@ export function startDictationSession(
   recognition.onerror = (event) => {
     if (!isBenignDictationError(event.error)) handlers.onError(dictationErrorMessage(event.error));
   };
-  recognition.onend = () => {
-    if (ended) return;
-    ended = true;
-    meter?.stop();
-    handlers.onLevel(0);
-    handlers.onEnd();
-  };
+  recognition.onend = finish;
 
   recognition.start();
   void startLevelMeter(win, handlers.onLevel).then(
@@ -146,10 +149,30 @@ export function startDictationSession(
 
   return {
     stop: () => {
-      if (!ended) recognition.stop();
+      if (ended) return;
+      try {
+        recognition.stop();
+      } catch {
+        finish();
+        return;
+      }
+      // WKWebView can swallow `end` after stop() when recognition was already
+      // denied or no audio device exists. Do not leave the composer in the
+      // disabled "finishing" state forever; abort and finish locally instead.
+      finishTimer = setTimeout(() => {
+        if (!ended) {
+          try {
+            recognition.abort();
+          } catch {
+            // The local finish below is authoritative even when abort throws.
+          }
+          finish();
+        }
+      }, 1800);
     },
     abort: () => {
       if (ended) return;
+      if (finishTimer) clearTimeout(finishTimer);
       recognition.onresult = null;
       recognition.abort();
     },

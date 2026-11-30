@@ -10,6 +10,7 @@ export class FakeRecognition implements SpeechRecognitionLike {
   onerror: SpeechRecognitionLike["onerror"] = null;
   onend: SpeechRecognitionLike["onend"] = null;
   started = false;
+  endOnStop = true;
 
   constructor() {
     FakeRecognition.instances.push(this);
@@ -20,7 +21,7 @@ export class FakeRecognition implements SpeechRecognitionLike {
   }
 
   stop() {
-    this.onend?.();
+    if (this.endOnStop) this.onend?.();
   }
 
   abort() {
