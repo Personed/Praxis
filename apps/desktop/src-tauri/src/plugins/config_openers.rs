@@ -51,6 +51,9 @@ fn io_error(action: &str, error: std::io::Error) -> PluginError {
 
 fn ensure_mcp_config(cwd: &Path) -> PluginResult<PathBuf> {
   let path = cwd.join(".modus").join("mcp.json");
+  // Same lock as the mcp.json writers: the exists check and template write must not
+  // interleave with an upsert creating the file.
+  let _guard = super::mcp_config::lock_mcp_config();
   if !path.exists() {
     if let Some(parent) = path.parent() {
       fs::create_dir_all(parent).map_err(|error| io_error("create MCP config directory", error))?;
@@ -225,6 +228,20 @@ mod tests {
     fs::write(&path, "custom").unwrap();
     ensure_mcp_config(&root).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), "custom");
+    let _ = fs::remove_dir_all(root);
+  }
+
+  #[test]
+  fn template_creation_waits_for_the_mcp_config_lock() {
+    let root = temp_root("mcp-lock");
+    let guard = super::super::mcp_config::lock_mcp_config();
+    let worker_root = root.clone();
+    let worker = std::thread::spawn(move || ensure_mcp_config(&worker_root).unwrap());
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(!root.join(".modus").join("mcp.json").exists());
+    drop(guard);
+    assert_eq!(worker.join().unwrap(), root.join(".modus").join("mcp.json"));
+    assert!(root.join(".modus").join("mcp.json").exists());
     let _ = fs::remove_dir_all(root);
   }
 
