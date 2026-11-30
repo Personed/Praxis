@@ -26,6 +26,7 @@ mod format_clock;
 mod group_error_messages;
 mod group_integration;
 mod group_room_texts;
+pub mod home_ascii;
 mod managed_process;
 mod provider_form;
 mod question_draft;
