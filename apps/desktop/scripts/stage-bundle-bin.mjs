@@ -6,6 +6,7 @@
 import { copyFileSync, cpSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { unbundledNodeDependencies } from "./node-runtime-linkage.mjs";
 
 const DESKTOP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO_ROOT = resolve(DESKTOP_DIR, "../..");
@@ -13,10 +14,34 @@ const OUT = join(DESKTOP_DIR, "out", "bundle-bin");
 const TARGET_RELEASE = join(REPO_ROOT, "target", "release");
 const exe = (name) => (process.platform === "win32" ? `${name}.exe` : name);
 
+// The Node executable is bundled alone, so it must not depend on shared
+// libraries outside the OS (e.g. Homebrew's @rpath/libnode.*.dylib).
+const nodeRuntime = process.env.MODUS_BUNDLE_NODE
+  ? resolve(process.env.MODUS_BUNDLE_NODE)
+  : process.execPath;
+if (!existsSync(nodeRuntime)) {
+  console.error(`MODUS_BUNDLE_NODE does not exist: ${nodeRuntime}`);
+  process.exit(1);
+}
+const unbundledNodeLibraries = unbundledNodeDependencies(nodeRuntime);
+if (unbundledNodeLibraries.length > 0) {
+  console.error(
+    [
+      `${nodeRuntime} is dynamically linked against libraries that would not be bundled:`,
+      ...unbundledNodeLibraries.map((library) => `  ${library}`),
+      "The packaged app would fail to launch. Stage an official self-contained Node build",
+      "(nodejs.org, actions/setup-node, nvm, fnm, volta) by running this script with it,",
+      "or set MODUS_BUNDLE_NODE=/path/to/official/bin/node. Homebrew and distro Node builds are shared.",
+    ].join("\n"),
+  );
+  process.exit(1);
+}
+console.log(`bundling Node runtime ${nodeRuntime}`);
+
 mkdirSync(OUT, { recursive: true });
 
 const copies = [
-  { from: process.execPath, to: exe("node"), required: true },
+  { from: nodeRuntime, to: exe("node"), required: true },
   ...[
     "modus-pty-host",
     "modus-rea-process-supervisor",
