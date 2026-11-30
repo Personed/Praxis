@@ -157,6 +157,8 @@ export type AgentRuntime = {
     signal?: AbortSignal;
     onProgress?: (text: string) => void;
   }): Promise<BackgroundWaitResult>;
+  /** Close durable run boundaries left open by a previous process during application startup. */
+  reconcileOrphanedRunsAtStartup(): void;
   /** Stop the turn; prompts still queued come back (not sent) for the composer. */
   abort(sessionId: string, window?: BrowserWindowType): Promise<AbortAgentResult>;
   /** The chat's visible prompt queue (prompts waiting for the running turn). */

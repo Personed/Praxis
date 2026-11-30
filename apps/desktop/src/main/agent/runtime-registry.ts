@@ -15,6 +15,10 @@ export function getAgentRuntime(): AgentRuntime {
   return runtime;
 }
 
+export function reconcileOrphanedAgentRunsAtStartup(): void {
+  runtime.reconcileOrphanedRunsAtStartup();
+}
+
 export async function shutdownAgentRuntime(): Promise<void> {
   await runtime.shutdown();
 }

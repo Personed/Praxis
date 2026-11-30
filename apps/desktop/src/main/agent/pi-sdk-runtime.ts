@@ -128,6 +128,7 @@ import {
 import {
   createAgentSessionRecord,
   getAgentSession,
+  listAllAgentSessionIds,
   listSubagentSessions,
   moveAgentSessionWorkspace,
   setAgentSessionPinned,
@@ -1397,6 +1398,17 @@ export class PiSdkRuntime implements AgentRuntime {
     this.#pluginStateStore?.close();
     this.#pluginStateStore = undefined;
     this.#pluginLifecycleService = undefined;
+  }
+
+  /** Close run boundaries left open by a previous process before the renderer reads history. */
+  reconcileOrphanedRunsAtStartup(): void {
+    for (const sessionId of listAllAgentSessionIds()) {
+      try {
+        this.reconcileOrphanedRuns(sessionId, (event) => this.emitDetachedEvent(event));
+      } catch (error) {
+        console.warn(`[modus] startup run reconciliation failed for ${sessionId}:`, error);
+      }
+    }
   }
 
   /** Stop runtime-owned child services when the desktop application shuts down. */

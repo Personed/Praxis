@@ -9,7 +9,10 @@ import {
   startRemoteModelCatalog,
   stopRemoteModelCatalog,
 } from "../main/agent/model-service";
-import { shutdownAgentRuntime } from "../main/agent/runtime-registry";
+import {
+  reconcileOrphanedAgentRunsAtStartup,
+  shutdownAgentRuntime,
+} from "../main/agent/runtime-registry";
 import { disposeAllReaSessions } from "../main/agent/tools/rea-tools";
 import {
   closeAutomationServiceWindow,
@@ -81,6 +84,8 @@ async function main(): Promise<void> {
   });
   if (!opened) return;
   startupTimeline.mark("sidecar.db-open");
+
+  reconcileOrphanedAgentRunsAtStartup();
 
   registerAppIpc({
     toolFilter: getToolFilterController(app.getPath("userData")),

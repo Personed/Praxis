@@ -5433,6 +5433,25 @@ describe("PiSdkRuntime", () => {
       expect(mocks.createAgentSession).toHaveBeenCalledOnce();
     });
 
+    it("reconciles persisted orphan runs during startup before history is read", () => {
+      const sessionId = `startup-orphan-${crypto.randomUUID()}`;
+      insertSession(sessionId, `workspace-${crypto.randomUUID()}`, join(userData, "missing.jsonl"));
+      updateAgentSessionStatus(sessionId, "running");
+      const orphan = createAgentRun({ sessionId, prompt: "interrupted task" });
+      recordAgentEvent({ type: "run.started", sessionId, runId: orphan.id, delivery: "normal" });
+      const runtime = new PiSdkRuntime();
+
+      runtime.reconcileOrphanedRunsAtStartup();
+
+      expect(runLifecycle(sessionId)).toEqual([
+        { type: "run.started", runId: orphan.id },
+        { type: "run.cancelled", runId: orphan.id },
+      ]);
+      expect(getAgentRun(orphan.id)?.status).toBe("cancelled");
+      expect(getAgentSession(sessionId)?.status).toBe("idle");
+      expect(mocks.createAgentSession).not.toHaveBeenCalled();
+    });
+
     it("idles a session when cancellation persisted before a crash but session cleanup did not", async () => {
       const sessionId = `partial-cancel-${crypto.randomUUID()}`;
       insertSession(sessionId, `workspace-${crypto.randomUUID()}`, join(userData, "missing.jsonl"));

@@ -330,6 +330,13 @@ export function getAgentSession(sessionId: string): AgentSessionInfo | undefined
   return row ? toSession(row) : undefined;
 }
 
+export function listAllAgentSessionIds(): string[] {
+  const rows = getDatabase()
+    .prepare("select id from agent_sessions order by rowid")
+    .all() as Array<{ id: string }>;
+  return rows.map((row) => row.id);
+}
+
 /** Every surviving reference matters, including archived and hidden group sessions. */
 export function listOtherAgentSessionPiSessionFiles(sessionId: string): string[] {
   const rows = getDatabase()
