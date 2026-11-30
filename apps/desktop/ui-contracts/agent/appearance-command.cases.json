@@ -409,7 +409,7 @@
       "input": {
         "effectiveTheme": "dark"
       },
-      "expected": "#0f1520"
+      "expected": "#1f1e1c"
     },
     {
       "name": "solid light background",
@@ -417,7 +417,7 @@
       "input": {
         "effectiveTheme": "light"
       },
-      "expected": "#f6f8fb"
+      "expected": "#f3f1ec"
     },
     {
       "name": "symbol dark color",
@@ -425,7 +425,7 @@
       "input": {
         "effectiveTheme": "dark"
       },
-      "expected": "#f2f4f8"
+      "expected": "#f3f1ec"
     },
     {
       "name": "symbol light color",
@@ -433,7 +433,7 @@
       "input": {
         "effectiveTheme": "light"
       },
-      "expected": "#161c27"
+      "expected": "#1f1e1c"
     }
   ]
 }
