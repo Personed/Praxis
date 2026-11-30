@@ -34,7 +34,10 @@ pub use activity_panel::{
     ActivityHistoryControlFrame, ActivityHistoryControlKind, ActivityPanelFrame,
     ActivitySkeletonFrame,
 };
-pub use agent_status::{RetryStatusBarFrame, WorkingText};
+pub use agent_status::{
+    ChatRunStatusFrame, RetryStatusBarFrame, WorkingSubagentBarFrame, WorkingSubagentRow,
+    WorkingText,
+};
 pub use ai_suggestions::{
     AI_SUGGESTION_STAGGER_MS, AISuggestion, AISuggestions, ai_suggestion_stagger_delays_ms,
 };

@@ -335,6 +335,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 `RetryStatusBar.tsx` now delegates its pure countdown/attempt suffix and working label to `retryStatusModel.ts`; `crates/modus-ui-contracts/src/agent_status.rs` mirrors those functions against `apps/desktop/ui-contracts/agent/retry-status.cases.json`. `crates/modus-ui-kit/src/agent_status.rs` also modularizes the existing `WorkingText` SSR primitive and adds `RetryStatusBarFrame`, a settled controlled frame preserving the truncation, tooltip, tone, and sweep/pulse/static `data-working-text` contract. Timers, reduced-motion detection, retry lifecycle, and React integration remain host-bound.
 
 
+## Agent status indicators slice
+
+`crates/modus-ui-kit/src/agent_status.rs` adds `ChatRunStatusFrame` and `WorkingSubagentBarFrame` alongside the existing working/retry frames. The chat status frame preserves the non-layout-shifting composer slot, `role="status"`, truncation/title, `VortexMark`, and optional Activity action; the subagent frame reuses `ComposerRail` and preserves the settled row/task/activity-label structure with the static layout-board glyph. Localization, throttled stage labels, expansion state, row enter/exit motion, preview opening, event streams, timers, and React integration remain host-bound.
+
 ## Activity panel chrome slice
 
 `crates/modus-ui-kit/src/activity_panel.rs` ports the settled Activity sidebar shell, error/load-earlier controls, and first-page skeleton to controlled Dioxus frames. `ActivityPanelFrame` owns the borderless sidebar section, machine-readable event count, busy state, and scroll container; `ActivityHistoryControlFrame` preserves the compact retry and load-earlier buttons including the Tabler alert glyph; `ActivitySkeletonFrame` preserves the text-free loading bars. Cursor pagination, event merging, subscriptions, viewport measurement, scroll/click behavior, retries, RunCard projection, localization, timers, and React integration remain host-bound.
