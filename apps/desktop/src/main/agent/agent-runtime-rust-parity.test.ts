@@ -9,6 +9,7 @@ import shellCommandFixture from "../../../../../crates/modus-agent-runtime/tests
 import toolFilterFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-filter.json";
 import toolRegistryFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-registry.json";
 import turnActivityFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-activity.json";
+import turnBoundaryFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-boundary.json";
 import turnLaneFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-lane.json";
 import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-model.json";
 import { resolveActiveToolNames } from "./active-tool-resolution";
@@ -31,6 +32,13 @@ import {
   hasActiveTurnWork,
   shouldRecordProjectMemoryCompaction,
 } from "./turn-activity";
+import {
+  intentGateStillOwnsRun,
+  sessionOwnershipAfterAbort,
+  shouldReservePromptPreflight,
+  shouldStopHarnessContinuation,
+  streamingTurnAdmission,
+} from "./turn-boundary";
 import { turnLaneAdmission } from "./turn-lane";
 import {
   disallowedToolReason,
@@ -150,6 +158,79 @@ describe("agent runtime Rust parity fixtures", () => {
     }
     for (const row of toolRegistryFixture.matchesSelector as Row[]) {
       expect(registry.matchesSelector(row.tool, row.selector), row.name).toBe(row.expected);
+    }
+  });
+
+  it("applies turn boundary decisions exactly like the fixtures", () => {
+    for (const row of turnBoundaryFixture.preflight as Row[]) {
+      expect(
+        shouldReservePromptPreflight({
+          isStreaming: row.isStreaming,
+          delivery: row.delivery,
+          hasOutputTracker: row.hasOutputTracker,
+        }),
+        row.name,
+      ).toBe(row.expected);
+    }
+    for (const row of turnBoundaryFixture.streamingAdmission as Row[]) {
+      expect(
+        streamingTurnAdmission({
+          hasPlanBuildStart: row.hasPlanBuildStart,
+          delivery: row.delivery,
+          isStreaming: row.isStreaming,
+          hasOutputTracker: row.hasOutputTracker,
+        }),
+        row.name,
+      ).toBe(row.expected);
+    }
+    const boolRead = (row: Row, key: string, order: string[]) => () => {
+      order.push(key);
+      return row.values[key] ?? false;
+    };
+    const statusRead = (row: Row, order: string[]) => () => {
+      order.push("persistedStatus");
+      return row.values.persistedStatus;
+    };
+    for (const row of turnBoundaryFixture.postAbort as Row[]) {
+      const order: string[] = [];
+      expect(
+        sessionOwnershipAfterAbort({
+          hadActiveRun: row.hadActiveRun,
+          activeRunNowMatches: boolRead(row, "activeRunNowMatches", order),
+          outputTrackerCompatible: boolRead(row, "outputTrackerCompatible", order),
+          noActiveRunNow: boolRead(row, "noActiveRunNow", order),
+          noOutputTrackerNow: boolRead(row, "noOutputTrackerNow", order),
+          persistedStatus: statusRead(row, order),
+        }),
+        row.name,
+      ).toBe(row.expected);
+      expect(order, row.name).toEqual(row.order);
+    }
+    for (const row of turnBoundaryFixture.continuation as Row[]) {
+      const order: string[] = [];
+      expect(
+        shouldStopHarnessContinuation({
+          cancelling: row.cancelling,
+          persistedStatus: statusRead(row, order),
+          hasQueuedInput: boolRead(row, "hasQueuedInput", order),
+        }),
+        row.name,
+      ).toBe(row.expected);
+      expect(order, row.name).toEqual(row.order);
+    }
+    for (const row of turnBoundaryFixture.intentGate as Row[]) {
+      const order: string[] = [];
+      expect(
+        intentGateStillOwnsRun({
+          pendingGateOwned: boolRead(row, "pendingGateOwned", order),
+          preflightReservationHeld: boolRead(row, "preflightReservationHeld", order),
+          signalAborted: boolRead(row, "signalAborted", order),
+          activeRunMatches: boolRead(row, "activeRunMatches", order),
+          persistedStatus: statusRead(row, order),
+        }),
+        row.name,
+      ).toBe(row.expected);
+      expect(order, row.name).toEqual(row.order);
     }
   });
 

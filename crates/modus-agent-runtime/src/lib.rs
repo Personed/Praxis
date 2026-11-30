@@ -31,6 +31,8 @@
 //!   terminal idle/failure decisions (`run-cancellation.ts`).
 //! - [`turn_activity`]: lazy active-turn scans and ordered compaction admission
 //!   gates (`turn-activity.ts`).
+//! - [`turn_boundary`]: streaming-run admission, preflight reservation, abort
+//!   ownership, continuation and intent-gate ownership (`turn-boundary.ts`).
 //!
 //! Values use the JSON wire form of the TypeScript objects: a property the
 //! TypeScript code leaves `undefined` is absent, and non-finite numbers are
@@ -46,5 +48,6 @@ pub mod shell_command;
 pub mod tool_filter;
 pub mod tool_registry;
 pub mod turn_activity;
+pub mod turn_boundary;
 pub mod turn_lane;
 pub mod turn_model;

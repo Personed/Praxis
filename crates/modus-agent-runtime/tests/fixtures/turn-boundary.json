@@ -1,0 +1,334 @@
+{
+  "preflight": [
+    {
+      "name": "idle normal prompt reserves",
+      "isStreaming": false,
+      "delivery": "normal",
+      "hasOutputTracker": false,
+      "expected": true
+    },
+    {
+      "name": "streaming steer joins without reserve",
+      "isStreaming": true,
+      "delivery": "steer",
+      "hasOutputTracker": false,
+      "expected": false
+    },
+    {
+      "name": "streaming follow-up joins without reserve",
+      "isStreaming": true,
+      "delivery": "follow-up",
+      "hasOutputTracker": false,
+      "expected": false
+    },
+    {
+      "name": "streaming normal with tracker joins without reserve",
+      "isStreaming": true,
+      "delivery": "normal",
+      "hasOutputTracker": true,
+      "expected": false
+    },
+    {
+      "name": "streaming normal without tracker reserves",
+      "isStreaming": true,
+      "delivery": "normal",
+      "hasOutputTracker": false,
+      "expected": true
+    },
+    {
+      "name": "cold normal with tracker reserves",
+      "isStreaming": false,
+      "delivery": "normal",
+      "hasOutputTracker": true,
+      "expected": true
+    }
+  ],
+  "streamingAdmission": [
+    {
+      "name": "plan build never joins through prompt boundary",
+      "hasPlanBuildStart": true,
+      "delivery": "steer",
+      "isStreaming": true,
+      "hasOutputTracker": true,
+      "expected": "new-run"
+    },
+    {
+      "name": "steer joins streaming turn",
+      "hasPlanBuildStart": false,
+      "delivery": "steer",
+      "isStreaming": true,
+      "hasOutputTracker": false,
+      "expected": "join"
+    },
+    {
+      "name": "follow-up joins streaming turn",
+      "hasPlanBuildStart": false,
+      "delivery": "follow-up",
+      "isStreaming": true,
+      "hasOutputTracker": false,
+      "expected": "join"
+    },
+    {
+      "name": "normal joins owned streaming turn as follow-up",
+      "hasPlanBuildStart": false,
+      "delivery": "normal",
+      "isStreaming": true,
+      "hasOutputTracker": true,
+      "expected": "join-as-follow-up"
+    },
+    {
+      "name": "normal streaming without tracker starts a new run",
+      "hasPlanBuildStart": false,
+      "delivery": "normal",
+      "isStreaming": true,
+      "hasOutputTracker": false,
+      "expected": "new-run"
+    },
+    {
+      "name": "normal cold turn starts a new run",
+      "hasPlanBuildStart": false,
+      "delivery": "normal",
+      "isStreaming": false,
+      "hasOutputTracker": true,
+      "expected": "new-run"
+    },
+    {
+      "name": "steer cold turn starts a new run",
+      "hasPlanBuildStart": false,
+      "delivery": "steer",
+      "isStreaming": false,
+      "hasOutputTracker": false,
+      "expected": "new-run"
+    }
+  ],
+  "postAbort": [
+    {
+      "name": "no prior active run owns empty session",
+      "hadActiveRun": false,
+      "values": {
+        "noActiveRunNow": true,
+        "noOutputTrackerNow": true
+      },
+      "expected": true,
+      "order": ["noActiveRunNow", "noOutputTrackerNow"]
+    },
+    {
+      "name": "no prior active run loses replacement run",
+      "hadActiveRun": false,
+      "values": {
+        "noActiveRunNow": false,
+        "noOutputTrackerNow": true
+      },
+      "expected": false,
+      "order": ["noActiveRunNow"]
+    },
+    {
+      "name": "matching run with absent tracker still owns",
+      "hadActiveRun": true,
+      "values": {
+        "activeRunNowMatches": true,
+        "outputTrackerCompatible": true,
+        "noActiveRunNow": false,
+        "noOutputTrackerNow": false
+      },
+      "expected": true,
+      "order": ["activeRunNowMatches", "outputTrackerCompatible"]
+    },
+    {
+      "name": "mismatched replacement run short circuits",
+      "hadActiveRun": true,
+      "values": {
+        "activeRunNowMatches": false,
+        "outputTrackerCompatible": true,
+        "noActiveRunNow": false,
+        "noOutputTrackerNow": true
+      },
+      "expected": false,
+      "order": ["activeRunNowMatches", "noActiveRunNow"]
+    },
+    {
+      "name": "incompatible tracker prevents ownership",
+      "hadActiveRun": true,
+      "values": {
+        "activeRunNowMatches": true,
+        "outputTrackerCompatible": false,
+        "noActiveRunNow": false,
+        "noOutputTrackerNow": false
+      },
+      "expected": false,
+      "order": ["activeRunNowMatches", "outputTrackerCompatible", "noActiveRunNow"]
+    },
+    {
+      "name": "replacement tracker prevents cancelled fallback",
+      "hadActiveRun": true,
+      "values": {
+        "activeRunNowMatches": false,
+        "outputTrackerCompatible": false,
+        "noActiveRunNow": true,
+        "noOutputTrackerNow": false
+      },
+      "expected": false,
+      "order": ["activeRunNowMatches", "noActiveRunNow", "noOutputTrackerNow"]
+    },
+    {
+      "name": "persisted running run does not own after unwind",
+      "hadActiveRun": true,
+      "values": {
+        "activeRunNowMatches": false,
+        "outputTrackerCompatible": false,
+        "noActiveRunNow": true,
+        "noOutputTrackerNow": true,
+        "persistedStatus": "running"
+      },
+      "expected": false,
+      "order": ["activeRunNowMatches", "noActiveRunNow", "noOutputTrackerNow", "persistedStatus"]
+    },
+    {
+      "name": "persisted cancelled run owns after unwind",
+      "hadActiveRun": true,
+      "values": {
+        "activeRunNowMatches": false,
+        "outputTrackerCompatible": false,
+        "noActiveRunNow": true,
+        "noOutputTrackerNow": true,
+        "persistedStatus": "cancelled"
+      },
+      "expected": true,
+      "order": ["activeRunNowMatches", "noActiveRunNow", "noOutputTrackerNow", "persistedStatus"]
+    }
+  ],
+  "continuation": [
+    {
+      "name": "live cancellation stops without persisted read",
+      "cancelling": true,
+      "values": {},
+      "expected": true,
+      "order": []
+    },
+    {
+      "name": "running row without queued input continues",
+      "cancelling": false,
+      "values": {
+        "persistedStatus": "running",
+        "hasQueuedInput": false
+      },
+      "expected": false,
+      "order": ["persistedStatus", "hasQueuedInput"]
+    },
+    {
+      "name": "missing row stops without queued-input read",
+      "cancelling": false,
+      "values": {
+        "hasQueuedInput": false
+      },
+      "expected": true,
+      "order": ["persistedStatus"]
+    },
+    {
+      "name": "cancelled row stops without queued-input read",
+      "cancelling": false,
+      "values": {
+        "persistedStatus": "cancelled",
+        "hasQueuedInput": false
+      },
+      "expected": true,
+      "order": ["persistedStatus"]
+    },
+    {
+      "name": "queued input stops after running probe",
+      "cancelling": false,
+      "values": {
+        "persistedStatus": "running",
+        "hasQueuedInput": true
+      },
+      "expected": true,
+      "order": ["persistedStatus", "hasQueuedInput"]
+    }
+  ],
+  "intentGate": [
+    {
+      "name": "owned live running gate succeeds",
+      "values": {
+        "pendingGateOwned": true,
+        "preflightReservationHeld": true,
+        "signalAborted": false,
+        "activeRunMatches": true,
+        "persistedStatus": "running"
+      },
+      "expected": true,
+      "order": [
+        "pendingGateOwned",
+        "preflightReservationHeld",
+        "signalAborted",
+        "activeRunMatches",
+        "persistedStatus"
+      ]
+    },
+    {
+      "name": "detached pending gate short circuits",
+      "values": {
+        "pendingGateOwned": false,
+        "preflightReservationHeld": true,
+        "signalAborted": false,
+        "activeRunMatches": true,
+        "persistedStatus": "running"
+      },
+      "expected": false,
+      "order": ["pendingGateOwned"]
+    },
+    {
+      "name": "released preflight short circuits",
+      "values": {
+        "pendingGateOwned": true,
+        "preflightReservationHeld": false,
+        "signalAborted": false,
+        "activeRunMatches": true,
+        "persistedStatus": "running"
+      },
+      "expected": false,
+      "order": ["pendingGateOwned", "preflightReservationHeld"]
+    },
+    {
+      "name": "aborted signal short circuits",
+      "values": {
+        "pendingGateOwned": true,
+        "preflightReservationHeld": true,
+        "signalAborted": true,
+        "activeRunMatches": true,
+        "persistedStatus": "running"
+      },
+      "expected": false,
+      "order": ["pendingGateOwned", "preflightReservationHeld", "signalAborted"]
+    },
+    {
+      "name": "replacement active run short circuits",
+      "values": {
+        "pendingGateOwned": true,
+        "preflightReservationHeld": true,
+        "signalAborted": false,
+        "activeRunMatches": false,
+        "persistedStatus": "running"
+      },
+      "expected": false,
+      "order": ["pendingGateOwned", "preflightReservationHeld", "signalAborted", "activeRunMatches"]
+    },
+    {
+      "name": "cancelled persisted run does not own",
+      "values": {
+        "pendingGateOwned": true,
+        "preflightReservationHeld": true,
+        "signalAborted": false,
+        "activeRunMatches": true,
+        "persistedStatus": "cancelled"
+      },
+      "expected": false,
+      "order": [
+        "pendingGateOwned",
+        "preflightReservationHeld",
+        "signalAborted",
+        "activeRunMatches",
+        "persistedStatus"
+      ]
+    }
+  ]
+}
