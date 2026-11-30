@@ -728,7 +728,8 @@ function upsertModelConfig(input: {
   reasoning?: boolean;
   thinkingLevel?: ThinkingLevel;
   thinkingVariant?: string;
-  thinkingLevelMap?: Partial<Record<ThinkingLevel, string | null>>;
+  /** Omitted keeps the stored map; `null` clears it. */
+  thinkingLevelMap?: Partial<Record<ThinkingLevel, string | null>> | null;
 }): void {
   const now = new Date().toISOString();
   const existing = getModelConfig(modelConfigId(input.provider, input.modelId));
@@ -763,9 +764,11 @@ function upsertModelConfig(input: {
       (input.reasoning ?? Boolean(existing?.reasoning)) ? 1 : 0,
       normalizeThinkingLevel(input.thinkingLevel ?? existing?.thinking_level ?? "off"),
       normalizeThinkingVariant(input.thinkingVariant ?? existing?.thinking_variant),
-      input.thinkingLevelMap
-        ? JSON.stringify(input.thinkingLevelMap)
-        : (existing?.thinking_level_map_json ?? null),
+      input.thinkingLevelMap === undefined
+        ? (existing?.thinking_level_map_json ?? null)
+        : input.thinkingLevelMap === null
+          ? null
+          : JSON.stringify(input.thinkingLevelMap),
       now,
       now,
     );
@@ -1661,7 +1664,8 @@ export async function upsertCustomProvider(
       contextWindow: model.contextWindow ?? DEFAULT_CONTEXT_WINDOW,
       maxTokens: model.maxTokens ?? DEFAULT_MAX_TOKENS,
       reasoning: model.reasoning ?? false,
-      ...(model.thinkingLevelMap ? { thinkingLevelMap: model.thinkingLevelMap } : {}),
+      // The form submits the full model list, so a missing map means "use provider default".
+      thinkingLevelMap: model.thinkingLevelMap ?? null,
       thinkingLevel: "off",
     });
   }

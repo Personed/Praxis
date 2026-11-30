@@ -500,6 +500,50 @@ describe("model-service custom provider config", () => {
     expect(resolved.model.thinkingLevelMap?.max).toBe("max");
   });
 
+  it("clears the stored thinking level map when a custom model is re-saved without one", async () => {
+    const provider = `relay-${crypto.randomUUID().slice(0, 8)}`;
+    const base = {
+      provider,
+      name: "Atlas Local",
+      baseUrl: "http://127.0.0.1:11434/v1",
+      api: "openai-completions",
+      authHeader: false,
+    };
+    const storedMap = () =>
+      (
+        getDatabase()
+          .prepare(
+            "select thinking_level_map_json from model_configs where provider_id = ? and model_id = ?",
+          )
+          .get(provider, "atlas") as { thinking_level_map_json: string | null } | undefined
+      )?.thinking_level_map_json;
+
+    await upsertCustomProvider({
+      ...base,
+      models: [
+        {
+          id: "atlas",
+          name: "Atlas",
+          reasoning: true,
+          thinkingLevelMap: { minimal: null, low: "low", high: "high" },
+        },
+      ],
+    });
+    expect(JSON.parse(storedMap() ?? "null")).toEqual({ minimal: null, low: "low", high: "high" });
+
+    await upsertCustomProvider({
+      ...base,
+      models: [{ id: "atlas", name: "Atlas", reasoning: false }],
+    });
+
+    expect(storedMap()).toBeNull();
+    const modelsJson = JSON.parse(
+      await readFile(join(userData, "pi-agent", "models.json"), "utf-8"),
+    );
+    expect(modelsJson.providers[provider].models[0]).not.toHaveProperty("thinkingLevelMap");
+    expect(getCustomProviderConfig(provider)?.models[0]?.thinkingLevelMap).toBeUndefined();
+  });
+
   it("accepts the string-thinking format for OpenAI-compatible relays", async () => {
     const provider = `relay-${crypto.randomUUID().slice(0, 8)}`;
 
