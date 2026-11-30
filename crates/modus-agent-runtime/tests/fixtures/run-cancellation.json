@@ -1,0 +1,131 @@
+{
+  "cancellationRequested": [
+    {
+      "name": "live cancellation does not read persisted state",
+      "cancelling": true,
+      "expected": true,
+      "persistedCalls": 0
+    },
+    {
+      "name": "persisted cancellation requests cancellation",
+      "cancelling": false,
+      "persistedStatus": "cancelled",
+      "expected": true,
+      "persistedCalls": 1
+    },
+    {
+      "name": "running persisted run is not cancelled",
+      "cancelling": false,
+      "persistedStatus": "running",
+      "expected": false,
+      "persistedCalls": 1
+    },
+    {
+      "name": "missing persisted run is not cancelled",
+      "cancelling": false,
+      "expected": false,
+      "persistedCalls": 1
+    }
+  ],
+  "resolveRunFailure": [
+    {
+      "name": "missing row wins over live cancellation",
+      "runExists": false,
+      "cancelling": true,
+      "expected": "missing"
+    },
+    {
+      "name": "persisted cancellation settles cancelled",
+      "runExists": true,
+      "persistedStatus": "cancelled",
+      "cancelling": false,
+      "expected": "cancelled"
+    },
+    {
+      "name": "live cancellation settles cancelled",
+      "runExists": true,
+      "persistedStatus": "running",
+      "cancelling": true,
+      "expected": "cancelled"
+    },
+    {
+      "name": "running row without cancellation fails",
+      "runExists": true,
+      "persistedStatus": "running",
+      "cancelling": false,
+      "expected": "failed"
+    },
+    {
+      "name": "blocked row without cancellation fails",
+      "runExists": true,
+      "persistedStatus": "blocked",
+      "cancelling": false,
+      "expected": "failed"
+    }
+  ],
+  "cleanupAfterAbort": [
+    {
+      "name": "no active run never reads persisted state",
+      "hasActiveRun": false,
+      "runtimeWasLoaded": true,
+      "expected": false,
+      "persistedCalls": 0
+    },
+    {
+      "name": "loaded runtime does not read persisted state",
+      "hasActiveRun": true,
+      "runtimeWasLoaded": true,
+      "expected": true,
+      "persistedCalls": 0
+    },
+    {
+      "name": "cold cancelled run cleans processes",
+      "hasActiveRun": true,
+      "runtimeWasLoaded": false,
+      "persistedStatus": "cancelled",
+      "expected": true,
+      "persistedCalls": 1
+    },
+    {
+      "name": "cold running run does not clean",
+      "hasActiveRun": true,
+      "runtimeWasLoaded": false,
+      "persistedStatus": "running",
+      "expected": false,
+      "persistedCalls": 1
+    },
+    {
+      "name": "cold missing run does not clean",
+      "hasActiveRun": true,
+      "runtimeWasLoaded": false,
+      "expected": false,
+      "persistedCalls": 1
+    }
+  ],
+  "markIdle": [
+    {
+      "name": "running session may idle",
+      "persistedStatus": "running",
+      "expected": true
+    },
+    {
+      "name": "idle session may idle again",
+      "persistedStatus": "idle",
+      "expected": true
+    },
+    {
+      "name": "missing session row may idle",
+      "expected": true
+    },
+    {
+      "name": "error state is preserved",
+      "persistedStatus": "error",
+      "expected": false
+    },
+    {
+      "name": "cancelled state is preserved",
+      "persistedStatus": "cancelled",
+      "expected": false
+    }
+  ]
+}

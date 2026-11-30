@@ -265,6 +265,12 @@ import { createModusToolSpillHandler } from "./pi-tool-spill-extension";
 import { planModePreamble, profileForMode } from "./plan-prompt";
 import { PromptQueue } from "./prompt-queue";
 import { PI_ROOT_LEAF } from "./rollback-service";
+import {
+  isRunCancellationRequested,
+  resolveRunFailure,
+  shouldCleanupRunProcessesAfterAbort,
+  shouldMarkSessionIdleAfterTurn,
+} from "./run-cancellation";
 import type {
   AgentRuntime,
   BackgroundWaitResult,
@@ -1997,8 +2003,10 @@ export class PiSdkRuntime implements AgentRuntime {
       !activeRun ||
       !tracker ||
       activeRun.id !== tracker.runId ||
-      this.cancellingRuns.has(activeRun.id) ||
-      getAgentRun(activeRun.id)?.status === "cancelled"
+      isRunCancellationRequested(
+        this.cancellingRuns.has(activeRun.id),
+        () => getAgentRun(activeRun.id)?.status,
+      )
     ) {
       return;
     }
@@ -2035,8 +2043,10 @@ export class PiSdkRuntime implements AgentRuntime {
       activeRun.id !== invocation.runId ||
       !tracker ||
       tracker.runId !== invocation.runId ||
-      this.cancellingRuns.has(invocation.runId) ||
-      getAgentRun(invocation.runId)?.status === "cancelled"
+      isRunCancellationRequested(
+        this.cancellingRuns.has(invocation.runId),
+        () => getAgentRun(invocation.runId)?.status,
+      )
     ) {
       return undefined;
     }
@@ -2084,12 +2094,14 @@ export class PiSdkRuntime implements AgentRuntime {
       return;
     }
 
-    const outcome =
-      this.cancellingRuns.has(pending.runId) || getAgentRun(pending.runId)?.status === "cancelled"
-        ? "cancelled"
-        : event.isError
-          ? "failed"
-          : "success";
+    const outcome = isRunCancellationRequested(
+      this.cancellingRuns.has(pending.runId),
+      () => getAgentRun(pending.runId)?.status,
+    )
+      ? "cancelled"
+      : event.isError
+        ? "failed"
+        : "success";
     const resultFingerprint = fingerprintToolArgs({
       isError: event.isError,
       content: event.content.map((item) => {
@@ -2355,7 +2367,11 @@ export class PiSdkRuntime implements AgentRuntime {
     const result = summary.result;
     if (
       result.required &&
-      (aborted || this.cancellingRuns.has(runId) || getAgentRun(runId)?.status === "cancelled")
+      (aborted ||
+        isRunCancellationRequested(
+          this.cancellingRuns.has(runId),
+          () => getAgentRun(runId)?.status,
+        ))
     ) {
       result.status = "cancelled";
       result.reasonCode = "required_check_cancelled";
@@ -3058,8 +3074,10 @@ export class PiSdkRuntime implements AgentRuntime {
                 const activeRun = getActiveAgentRun(sessionId);
                 if (
                   !activeRun ||
-                  this.cancellingRuns.has(activeRun.id) ||
-                  getAgentRun(activeRun.id)?.status === "cancelled"
+                  isRunCancellationRequested(
+                    this.cancellingRuns.has(activeRun.id),
+                    () => getAgentRun(activeRun.id)?.status,
+                  )
                 ) {
                   return undefined;
                 }
@@ -4528,8 +4546,10 @@ export class PiSdkRuntime implements AgentRuntime {
       } else {
         const message = error instanceof Error ? error.message : String(error);
         const started = runStartedEmitted || outputTracker?.runStartedRowId !== undefined;
-        const cancelled =
-          this.cancellingRuns.has(run.id) || getAgentRun(run.id)?.status === "cancelled";
+        const cancelled = isRunCancellationRequested(
+          this.cancellingRuns.has(run.id),
+          () => getAgentRun(run.id)?.status,
+        );
         try {
           if (getAgentRun(run.id)?.status === "running") {
             updateAgentRunStatus(run.id, cancelled ? "cancelled" : "failed", message);
@@ -4641,7 +4661,10 @@ export class PiSdkRuntime implements AgentRuntime {
       settledChangedPaths = changes?.files.map((file) => file.path) ?? [];
     };
     const cancellationRequested = (): boolean =>
-      this.cancellingRuns.has(run.id) || getAgentRun(run.id)?.status === "cancelled";
+      isRunCancellationRequested(
+        this.cancellingRuns.has(run.id),
+        () => getAgentRun(run.id)?.status,
+      );
     const settleCancelledRun = async (): Promise<void> => {
       await captureCurrentRunScope();
       await captureTurnEnd();
@@ -5200,14 +5223,15 @@ export class PiSdkRuntime implements AgentRuntime {
       // aborted — swallow the rejection instead of resurrecting ghost
       // run.failed / runtime.error events into the rolled-back timeline.
       const currentRun = getAgentRun(run.id);
-      if (!currentRun) {
+      const failureResolution = resolveRunFailure({
+        runExists: Boolean(currentRun),
+        persistedStatus: currentRun?.status,
+        cancelling: this.cancellingRuns.has(run.id),
+      });
+      if (failureResolution === "missing") {
         return;
       }
-      if (currentRun.status === "cancelled") {
-        await settleCancelledRun();
-        return;
-      }
-      if (this.cancellingRuns.has(run.id)) {
+      if (failureResolution === "cancelled") {
         await settleCancelledRun();
         return;
       }
@@ -5267,9 +5291,8 @@ export class PiSdkRuntime implements AgentRuntime {
         `[modus-timing] turn end (idle emit) +${Date.now() - outputTracker.startedAt}ms`,
       );
       const session = getAgentSession(input.sessionId);
-      const sessionWasCancelled = session?.status === "cancelled";
       // A late subagent finalizer must preserve the terminal state set by tree abort.
-      if (session?.status !== "error" && !sessionWasCancelled) {
+      if (shouldMarkSessionIdleAfterTurn(session?.status)) {
         updateAgentSessionStatus(input.sessionId, "idle");
       }
       // `session.status` releases the composer; the run and database retain cancellation.
@@ -6226,8 +6249,14 @@ export class PiSdkRuntime implements AgentRuntime {
         restored = await this.abortSessionOnly(sessionId, window);
       }
     } finally {
-      if (activeRunId && (runtimeWasLoaded || getAgentRun(activeRunId)?.status === "cancelled")) {
-        await this.cleanupRunProcesses(sessionId, activeRunId);
+      if (
+        shouldCleanupRunProcessesAfterAbort({
+          hasActiveRun: Boolean(activeRunId),
+          runtimeWasLoaded,
+          persistedStatus: () => getAgentRun(activeRunId as string)?.status,
+        })
+      ) {
+        await this.cleanupRunProcesses(sessionId, activeRunId as string);
       }
     }
     return { restored };

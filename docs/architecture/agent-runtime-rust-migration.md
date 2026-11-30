@@ -58,14 +58,17 @@ TypeScript implementation through shared fixtures):
   prompt lane, including streaming steer/follow-up joins, output trackers,
   waiting lanes, holders, exclusive starts and preflight reservations
   (`turn-lane.ts`).
+- `run_cancellation`: cancellation state interpretation (including lazy
+  persisted reads), abort cleanup, missing/cancelled/failed turn failure
+  resolution, and terminal idle preservation (`run-cancellation.ts`).
 - `js`: JavaScript value semantics these need (`String()`, `Number#toString`,
   `JSON.stringify(v, null, 2)` incl. array-index key order, ECMAScript
   whitespace, truthiness).
 
 ## Ordered migration plan
 
-1. **Pure runtime state machines (this crate).** Next candidates: cancellation
-   state transitions and the promise-bearing lane/serialization mechanics.
+1. **Pure runtime state machines (this crate).** Next candidates: promise-bearing lane/serialization mechanics
+   and remaining cancellation/admission lifecycle composition.
 2. **pi agent worker protocol.** Run pi `AgentSession`s in a dedicated Node
    worker behind `plugin-execution-protocol` messages: commands (`prompt`,
    `steer`, `followUp`, `abort`, `compact`, `setModel`, `clearQueue`,

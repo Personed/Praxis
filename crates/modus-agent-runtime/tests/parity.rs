@@ -14,6 +14,10 @@ use modus_agent_runtime::orphan_reconciliation::{
     should_settle_session_idle_after_orphan_closure,
 };
 use modus_agent_runtime::prompt_queue::{PromptQueueLedger, QueuedPromptItem};
+use modus_agent_runtime::run_cancellation::{
+    RunFailureResolution, is_run_cancellation_requested, resolve_run_failure,
+    should_cleanup_run_processes_after_abort, should_mark_session_idle_after_turn,
+};
 use modus_agent_runtime::shell_command::classify_shell_command;
 use modus_agent_runtime::tool_filter::{
     TurnToolDecision, disallowed_tool_reason, filtered_turn_tool_names, grow_only_tool_names,
@@ -607,6 +611,73 @@ fn turn_lane_admission_matches_typescript() {
             expected,
             "{}",
             row["name"].as_str().unwrap()
+        );
+    }
+}
+
+#[test]
+fn run_cancellation_decisions_match_typescript() {
+    let fixture = fixture("run-cancellation.json");
+    for row in fixture["cancellationRequested"].as_array().unwrap() {
+        let calls = Cell::new(0usize);
+        let persisted = row
+            .get("persistedStatus")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let actual = is_run_cancellation_requested(row["cancelling"].as_bool().unwrap(), || {
+            calls.set(calls.get() + 1);
+            persisted.clone()
+        });
+        assert_eq!(actual, row["expected"].as_bool().unwrap(), "{row}");
+        assert_eq!(
+            calls.get(),
+            row["persistedCalls"].as_u64().unwrap() as usize,
+            "{row}"
+        );
+    }
+    for row in fixture["resolveRunFailure"].as_array().unwrap() {
+        let expected = match row["expected"].as_str().unwrap() {
+            "missing" => RunFailureResolution::Missing,
+            "cancelled" => RunFailureResolution::Cancelled,
+            "failed" => RunFailureResolution::Failed,
+            value => panic!("unknown resolution {value}"),
+        };
+        assert_eq!(
+            resolve_run_failure(
+                row["runExists"].as_bool().unwrap(),
+                row.get("persistedStatus").and_then(Value::as_str),
+                row["cancelling"].as_bool().unwrap(),
+            ),
+            expected,
+            "{row}"
+        );
+    }
+    for row in fixture["cleanupAfterAbort"].as_array().unwrap() {
+        let calls = Cell::new(0usize);
+        let persisted = row
+            .get("persistedStatus")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let actual = should_cleanup_run_processes_after_abort(
+            row["hasActiveRun"].as_bool().unwrap(),
+            row["runtimeWasLoaded"].as_bool().unwrap(),
+            || {
+                calls.set(calls.get() + 1);
+                persisted.clone()
+            },
+        );
+        assert_eq!(actual, row["expected"].as_bool().unwrap(), "{row}");
+        assert_eq!(
+            calls.get(),
+            row["persistedCalls"].as_u64().unwrap() as usize,
+            "{row}"
+        );
+    }
+    for row in fixture["markIdle"].as_array().unwrap() {
+        assert_eq!(
+            should_mark_session_idle_after_turn(row.get("persistedStatus").and_then(Value::as_str)),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
         );
     }
 }
