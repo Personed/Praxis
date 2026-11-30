@@ -1,7 +1,7 @@
 import { Menu } from "@base-ui/react/menu";
 import { IconCheck, IconGitBranch } from "@tabler/icons-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import type { GitBranchSummary } from "../../../../shared/contracts";
+import type { GitBranchSummary, GitChangeEvent } from "../../../../shared/contracts";
 import { WorkingText } from "../../components/ui/WorkingText";
 import { cn } from "../../lib/cn";
 
@@ -66,8 +66,13 @@ export function BranchSwitcher({
     }
     let active = true;
     void refreshBranches(cwd, () => active);
+    const off = window.modus.git.onChanged((event: GitChangeEvent) => {
+      if (!active || !["head", "refs", "remote-refs", "config"].includes(event.kind)) return;
+      void refreshBranches(cwd, () => active);
+    });
     return () => {
       active = false;
+      off();
     };
   }, [open, cwd, refreshBranches]);
 

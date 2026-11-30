@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { Menu } from "@base-ui/react/menu";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GitBranchSummary } from "../../../../shared/contracts";
@@ -117,6 +117,7 @@ describe("BranchSwitcher checkout", () => {
           remote: [{ name: "origin/feature" }],
         }),
         checkout,
+        onChanged: vi.fn(() => () => undefined),
       },
     };
     const user = userEvent.setup();
@@ -133,6 +134,56 @@ describe("BranchSwitcher checkout", () => {
     expect(onAfterSwitch).toHaveBeenCalledOnce();
   });
 
+  it("refreshes the checked branch while the menu stays open after an external checkout", async () => {
+    let listener: ((event: { cwd: string; kind: "head" }) => void) | undefined;
+    const branches = vi
+      .fn()
+      .mockResolvedValueOnce({
+        local: [
+          { name: "main", current: true },
+          { name: "qa", current: false },
+        ],
+        remote: [],
+      })
+      .mockResolvedValueOnce({
+        local: [
+          { name: "main", current: false },
+          { name: "qa", current: true },
+        ],
+        remote: [],
+      });
+    (window as unknown as { modus: unknown }).modus = {
+      git: {
+        branches,
+        checkout: vi.fn(async () => ({ kind: "ok", output: "" })),
+        onChanged: vi.fn((next: typeof listener) => {
+          listener = next;
+          return () => undefined;
+        }),
+      },
+    };
+    const user = userEvent.setup();
+    render(
+      <BranchSwitcher cwd="/repo" triggerClassName="">
+        Choose branch
+      </BranchSwitcher>,
+    );
+    await user.click(screen.getByRole("button", { name: "Choose branch" }));
+    expect(
+      (await screen.findByRole("menuitemradio", { name: /^main/ })).getAttribute("aria-checked"),
+    ).toBe("true");
+
+    act(() => listener?.({ cwd: "/repo", kind: "head" }));
+
+    await waitFor(() => expect(branches).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("menuitemradio", { name: /^qa/ }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    expect(screen.getByRole("menuitemradio", { name: /^main/ }).getAttribute("aria-checked")).toBe(
+      "false",
+    );
+  });
+
   it("keeps the last remote branch reachable by keyboard in a long menu", async () => {
     const remotes = Array.from({ length: 80 }, (_, index) => ({ name: `origin/feature-${index}` }));
     const checkout = vi.fn(async () => ({ kind: "ok", output: "" }));
@@ -140,6 +191,7 @@ describe("BranchSwitcher checkout", () => {
       git: {
         branches: async () => ({ local: [{ name: "main", current: true }], remote: remotes }),
         checkout,
+        onChanged: vi.fn(() => () => undefined),
       },
     };
     const user = userEvent.setup();
