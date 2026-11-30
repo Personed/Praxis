@@ -353,3 +353,18 @@ fn work_status_line_preserves_done_disclosure_timer_and_steps() {
     assert!(html.contains("width=\"15\""));
     assert!(html.contains("height=\"15\""));
 }
+
+#[test]
+fn context_usage_ring_matches_react_geometry() {
+    let html = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::ContextUsageRing { percent: Some(50.0) }
+    });
+    assert!(html.contains("stroke=\"currentColor\""));
+    assert!(html.contains("stroke_dashoffset") || html.contains("stroke-dashoffset"));
+    assert!(!html.contains("opacity-0"));
+
+    let unknown = dioxus_ssr::render_element(rsx! {
+        modus_ui_kit::ContextUsageRing { percent: None }
+    });
+    assert!(unknown.contains("opacity-0"));
+}
