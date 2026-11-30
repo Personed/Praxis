@@ -23,6 +23,7 @@ const APP_COMMANDS: &[&str] = &[
   "modus_mcp_entry",
   "modus_mcp_delete",
   "modus_mcp_set_enabled",
+  "modus_mcp_upsert",
   "modus_git_is_repository",
   "modus_git_watch",
   "modus_git_unwatch",

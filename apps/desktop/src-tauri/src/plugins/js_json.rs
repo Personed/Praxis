@@ -51,14 +51,20 @@ pub fn utf16(text: &str) -> Vec<u16> {
   text.encode_utf16().collect()
 }
 
-/// `JSON.parse`; `None` on any syntax error (or nesting beyond `MAX_DEPTH`).
-pub fn parse(text: &str) -> Option<JsValue> {
+/// `JSON.parse` with V8's (Node 24) error messages.
+pub fn parse(text: &str) -> Result<JsValue, String> {
   let mut parser = Parser { bytes: text.as_bytes(), text, position: 0 };
   parser.skip_whitespace();
   let value = parser.value(0)?;
   parser.skip_whitespace();
-  (parser.position == parser.bytes.len()).then_some(value)
+  if parser.position == parser.bytes.len() {
+    Ok(value)
+  } else {
+    Err(parser.at("Unexpected non-whitespace character after JSON"))
+  }
 }
+
+const UNEXPECTED_END: &str = "Unexpected end of JSON input";
 
 struct Parser<'a> {
   bytes: &'a [u8],
@@ -77,28 +83,74 @@ impl Parser<'_> {
     }
   }
 
-  fn literal(&mut self, word: &str, value: JsValue) -> Option<JsValue> {
-    if self.text[self.position..].starts_with(word) {
-      self.position += word.len();
-      Some(value)
-    } else {
-      None
+  /// `<message> at position P (line L column C)`, counted in UTF-16 units.
+  fn at(&self, message: &str) -> String {
+    let units: Vec<u16> = self.text[..self.position].encode_utf16().collect();
+    let (mut line, mut line_start, mut index) = (1, 0, 0);
+    while index < units.len() {
+      if units[index] == 0x0D && units.get(index + 1) == Some(&0x0A) {
+        index += 1;
+      }
+      if matches!(units[index], 0x0A | 0x0D) {
+        line += 1;
+        line_start = index + 1;
+      }
+      index += 1;
     }
+    format!("{message} at position {} (line {line} column {})", units.len(), units.len() - line_start + 1)
   }
 
-  fn value(&mut self, depth: usize) -> Option<JsValue> {
-    if depth > MAX_DEPTH {
-      return None;
+  fn unexpected_token(&self) -> String {
+    if self.position >= self.bytes.len() {
+      return UNEXPECTED_END.to_string();
     }
-    match self.peek()? {
-      b'{' => self.object(depth),
-      b'[' => self.array(depth),
-      b'"' => self.string().map(JsValue::String),
-      b't' => self.literal("true", JsValue::Bool(true)),
-      b'f' => self.literal("false", JsValue::Bool(false)),
-      b'n' => self.literal("null", JsValue::Null),
-      b'-' | b'0'..=b'9' => self.number(),
-      _ => None,
+    if matches!(self.text, "NaN" | "Infinity" | "undefined" | "[object Object]") {
+      return format!("\"{}\" is not valid JSON", self.text);
+    }
+    let source: Vec<u16> = self.text.encode_utf16().collect();
+    let (position, length) = (self.text[..self.position].encode_utf16().count(), source.len());
+    let slice = |start: usize, end: usize| String::from_utf16_lossy(&source[start..end.min(length)]);
+    let context = if length <= 21 {
+      format!("\"{}\" is not valid JSON", self.text)
+    } else if position < 10 {
+      format!("\"{}\"... is not valid JSON", slice(0, position + 10))
+    } else if position < length - 10 {
+      format!("...\"{}\"... is not valid JSON", slice(position - 10, position + 10))
+    } else {
+      format!("...\"{}\" is not valid JSON", slice(position - 10, length))
+    };
+    format!("Unexpected token '{}', {context}", slice(position, position + 1))
+  }
+
+  fn literal(&mut self, word: &str, value: JsValue) -> Result<JsValue, String> {
+    let start = self.position;
+    for (offset, expected) in word.bytes().enumerate().skip(1) {
+      self.position = start + offset;
+      match self.peek() {
+        Some(byte) if byte == expected => {}
+        None => return Err(UNEXPECTED_END.to_string()),
+        Some(b'"') => return Err(self.at("Unexpected string in JSON")),
+        Some(b'-' | b'0'..=b'9') => return Err(self.at("Unexpected number in JSON")),
+        Some(_) => return Err(self.unexpected_token()),
+      }
+    }
+    self.position = start + word.len();
+    Ok(value)
+  }
+
+  fn value(&mut self, depth: usize) -> Result<JsValue, String> {
+    if depth > MAX_DEPTH {
+      return Err("Maximum call stack size exceeded".to_string());
+    }
+    match self.peek() {
+      Some(b'{') => self.object(depth),
+      Some(b'[') => self.array(depth),
+      Some(b'"') => self.string().map(JsValue::String),
+      Some(b't') => self.literal("true", JsValue::Bool(true)),
+      Some(b'f') => self.literal("false", JsValue::Bool(false)),
+      Some(b'n') => self.literal("null", JsValue::Null),
+      Some(b'-' | b'0'..=b'9') => self.number(),
+      _ => Err(self.unexpected_token()),
     }
   }
 
@@ -110,22 +162,26 @@ impl Parser<'_> {
     self.position - start
   }
 
-  fn number(&mut self) -> Option<JsValue> {
+  fn number(&mut self) -> Result<JsValue, String> {
     let start = self.position;
     if self.peek() == Some(b'-') {
       self.position += 1;
-    }
-    match self.peek()? {
-      b'0' => self.position += 1,
-      b'1'..=b'9' => {
-        self.digits();
+      if !matches!(self.peek(), Some(b'0'..=b'9')) {
+        return Err(self.at("No number after minus sign in JSON"));
       }
-      _ => return None,
+    }
+    if self.peek() == Some(b'0') {
+      self.position += 1;
+      if matches!(self.peek(), Some(b'0'..=b'9')) {
+        return Err(self.at("Unexpected number in JSON"));
+      }
+    } else {
+      self.digits();
     }
     if self.peek() == Some(b'.') {
       self.position += 1;
       if self.digits() == 0 {
-        return None;
+        return Err(self.at("Unterminated fractional number in JSON"));
       }
     }
     if matches!(self.peek(), Some(b'e' | b'E')) {
@@ -134,33 +190,30 @@ impl Parser<'_> {
         self.position += 1;
       }
       if self.digits() == 0 {
-        return None;
+        return Err(self.at("Exponent part is missing a number in JSON"));
       }
     }
-    self.text[start..self.position].parse::<f64>().ok().map(JsValue::Number)
+    Ok(JsValue::Number(self.text[start..self.position].parse::<f64>().unwrap_or(f64::NAN)))
   }
 
-  fn hex4(&mut self) -> Option<u16> {
-    let digits = self.text.get(self.position..self.position + 4)?;
-    if !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-      return None;
-    }
-    self.position += 4;
-    u16::from_str_radix(digits, 16).ok()
-  }
-
-  fn string(&mut self) -> Option<Vec<u16>> {
+  fn string(&mut self) -> Result<Vec<u16>, String> {
     self.position += 1;
     let mut units = Vec::new();
     loop {
-      let character = self.text[self.position..].chars().next()?;
-      self.position += character.len_utf8();
+      let Some(character) = self.text[self.position..].chars().next() else {
+        return Err(self.at("Unterminated string in JSON"));
+      };
       match character {
-        '"' => return Some(units),
-        '\\' => {
-          let escape = self.peek()?;
+        '"' => {
           self.position += 1;
-          units.push(match escape {
+          return Ok(units);
+        }
+        '\\' => {
+          self.position += 1;
+          let Some(escape) = self.peek() else {
+            return Err(UNEXPECTED_END.to_string());
+          };
+          let unit = match escape {
             b'"' => 0x22,
             b'\\' => 0x5C,
             b'/' => 0x2F,
@@ -169,12 +222,25 @@ impl Parser<'_> {
             b'n' => 0x0A,
             b'r' => 0x0D,
             b't' => 0x09,
-            b'u' => self.hex4()?,
-            _ => return None,
-          });
+            b'u' => {
+              let mut unit = 0u16;
+              for _ in 0..4 {
+                self.position += 1;
+                let Some(digit) = self.peek().and_then(|byte| char::from(byte).to_digit(16)) else {
+                  return Err(self.at("Bad Unicode escape in JSON"));
+                };
+                unit = unit * 16 + digit as u16;
+              }
+              unit
+            }
+            _ => return Err(self.at("Bad escaped character in JSON")),
+          };
+          self.position += 1;
+          units.push(unit);
         }
-        '\u{0}'..='\u{1F}' => return None,
+        '\u{0}'..='\u{1F}' => return Err(self.at("Bad control character in string literal in JSON")),
         other => {
+          self.position += other.len_utf8();
           let mut buffer = [0u16; 2];
           units.extend_from_slice(other.encode_utf16(&mut buffer));
         }
@@ -182,59 +248,67 @@ impl Parser<'_> {
     }
   }
 
-  fn array(&mut self, depth: usize) -> Option<JsValue> {
+  fn array(&mut self, depth: usize) -> Result<JsValue, String> {
     self.position += 1;
     let mut items = Vec::new();
     self.skip_whitespace();
     if self.peek() == Some(b']') {
       self.position += 1;
-      return Some(JsValue::Array(items));
+      return Ok(JsValue::Array(items));
     }
     loop {
-      self.skip_whitespace();
       items.push(self.value(depth + 1)?);
       self.skip_whitespace();
-      match self.peek()? {
-        b',' => self.position += 1,
-        b']' => {
+      match self.peek() {
+        Some(b',') => {
           self.position += 1;
-          return Some(JsValue::Array(items));
+          self.skip_whitespace();
         }
-        _ => return None,
+        Some(b']') => {
+          self.position += 1;
+          return Ok(JsValue::Array(items));
+        }
+        _ => return Err(self.at("Expected ',' or ']' after array element in JSON")),
       }
     }
   }
 
-  fn object(&mut self, depth: usize) -> Option<JsValue> {
+  fn object(&mut self, depth: usize) -> Result<JsValue, String> {
     self.position += 1;
     let mut object = JsObject::default();
     self.skip_whitespace();
-    if self.peek() == Some(b'}') {
-      self.position += 1;
-      return Some(JsValue::Object(object));
+    match self.peek() {
+      Some(b'}') => {
+        self.position += 1;
+        return Ok(JsValue::Object(object));
+      }
+      Some(b'"') => {}
+      _ => return Err(self.at("Expected property name or '}' in JSON")),
     }
     loop {
-      self.skip_whitespace();
-      if self.peek()? != b'"' {
-        return None;
-      }
       let key = self.string()?;
       self.skip_whitespace();
-      if self.peek()? != b':' {
-        return None;
+      if self.peek() != Some(b':') {
+        return Err(self.at("Expected ':' after property name in JSON"));
       }
       self.position += 1;
       self.skip_whitespace();
       let value = self.value(depth + 1)?;
       object.set(key, value);
       self.skip_whitespace();
-      match self.peek()? {
-        b',' => self.position += 1,
-        b'}' => {
+      match self.peek() {
+        Some(b',') => {
           self.position += 1;
-          return Some(JsValue::Object(object));
+          self.skip_whitespace();
+          if self.peek() != Some(b'"') {
+            return Err(self.at("Expected double-quoted property name in JSON"));
+          }
         }
-        _ => return None,
+        Some(b'}') => {
+          self.position += 1;
+          return Ok(JsValue::Object(object));
+        }
+        _ => return Err(self.at("Expected ',' or '}' after property value in JSON")),
       }
     }
   }

@@ -1,15 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  defaultMcpConfigPath,
-  interpolateEnv,
-  mcpConfigPaths,
-  parseMcpConfig,
-  upsertMcpServerEntry,
-  userMcpConfigPath,
-} from "./mcp-config";
+import { defaultMcpConfigPath, interpolateEnv, mcpConfigPaths, parseMcpConfig } from "./mcp-config";
 
 /** Literal "${env:NAME}" built from parts so lint doesn't read it as a template placeholder. */
 const envRef = (name: string): string => ["${", "env:", name, "}"].join("");
@@ -40,63 +31,6 @@ describe("mcpConfigPaths", () => {
 
   it("creates new servers in the project Modus config", () => {
     expect(defaultMcpConfigPath("workspace")).toBe(join("workspace", ".modus", "mcp.json"));
-  });
-
-  it("creates explicitly global servers in the user Modus config", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "modus-mcp-cwd-"));
-    const home = mkdtempSync(join(tmpdir(), "modus-mcp-home-"));
-    try {
-      const target = upsertMcpServerEntry(
-        cwd,
-        {
-          name: "global",
-          scope: "user",
-          transport: "stdio",
-          command: "run",
-          enabled: true,
-        },
-        home,
-      );
-      expect(target).toBe(userMcpConfigPath(home));
-      expect(readFileSync(target, "utf8")).toContain('"global"');
-    } finally {
-      rmSync(cwd, { recursive: true, force: true });
-      rmSync(home, { recursive: true, force: true });
-    }
-  });
-
-  it("writes project and user allowlists back without changing raw credentials", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "modus-mcp-cwd-"));
-    const home = mkdtempSync(join(tmpdir(), "modus-mcp-home-"));
-    try {
-      for (const scope of ["user", "project"] as const) {
-        const target = upsertMcpServerEntry(
-          cwd,
-          {
-            name: scope,
-            scope,
-            transport: "http",
-            url: "https://example.com/mcp",
-            headers: { Authorization: envRef("TOKEN") },
-            readOnlyToolAllowlist: [" read_exact ", "search"],
-            enabled: true,
-          },
-          home,
-        );
-        const entry = JSON.parse(readFileSync(target, "utf8")).mcpServers[scope];
-        expect(entry.readOnlyToolAllowlist).toEqual([" read_exact ", "search"]);
-        expect(entry.headers.Authorization).toBe(envRef("TOKEN"));
-      }
-      expect(
-        parseMcpConfig(readFileSync(userMcpConfigPath(home), "utf8"), "user").servers[0],
-      ).toMatchObject({ readOnlyToolAllowlist: [" read_exact ", "search"] });
-      expect(
-        parseMcpConfig(readFileSync(defaultMcpConfigPath(cwd), "utf8"), "project").servers[0],
-      ).toMatchObject({ readOnlyToolAllowlist: [" read_exact ", "search"] });
-    } finally {
-      rmSync(cwd, { recursive: true, force: true });
-      rmSync(home, { recursive: true, force: true });
-    }
   });
 });
 

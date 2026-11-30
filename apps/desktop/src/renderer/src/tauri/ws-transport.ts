@@ -250,6 +250,7 @@ export function createWsTransport(): ModusTransport | null {
     "mcp:entry": "modus_mcp_entry",
     "mcp:delete": "modus_mcp_delete",
     "mcp:set-enabled": "modus_mcp_set_enabled",
+    "mcp:upsert": "modus_mcp_upsert",
     "mcp:open-config": "modus_mcp_open_config",
     "skills:open-dir": "modus_skills_open_dir",
     "subagents:open-dir": "modus_subagents_open_dir",
@@ -320,18 +321,12 @@ export function createWsTransport(): ModusTransport | null {
   // runs to feed its legacy selection map and CodeGraph
   // warmup. Remove once those consumers move to Rust.
   const sidecarShadowedChannels = new Set(["workspace:select"]);
-  // Rust persists these mcp.json edits; live MCP connections stay in the sidecar,
-  // so a successful edit is followed by `mcp:sync` on the validated cwd.
-  const sidecarMcpSyncChannels = new Set(["mcp:delete", "mcp:set-enabled"]);
 
   return {
     invoke: async <T = unknown>(channel: string, ...args: unknown[]) => {
       const command = tauriCommands[channel];
       if (command) {
         const result = await tauriInvoke<T>(command, args);
-        if (sidecarMcpSyncChannels.has(channel)) {
-          return await sidecarInvoke<T>("mcp:sync", [(result as { cwd: string }).cwd]);
-        }
         return sidecarShadowedChannels.has(channel)
           ? await sidecarInvoke<T>(channel, args)
           : result;

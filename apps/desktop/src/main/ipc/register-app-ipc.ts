@@ -87,10 +87,10 @@ import { getComposioService } from "../composio/composio-service-instance";
 import { resolveContext } from "../context/context-service";
 import { resolveQuestionRequest } from "../interaction/question-broker";
 import {
+  applyMcpServerUpsert,
   approveMcpServer,
   listMcpServers,
   syncWorkspaceMcp,
-  upsertMcpServer,
 } from "../mcp/mcp-service";
 import { resolvePermissionRequest } from "../permissions/permission-broker";
 import { onManagedProcessChange } from "../process/managed-process-bus";
@@ -715,11 +715,12 @@ export function registerAppIpc({
     return await approveMcpServer(parsed.cwd, parsed.name, parsed.expectedFingerprint);
   });
 
-  ipcMain.handle(IPC_CHANNELS.mcpUpsert, async (event, input) => {
+  ipcMain.handle(IPC_CHANNELS.mcpUpsertApplied, async (event, input, source) => {
     assertTrustedSender(event);
-    const parsed = parseIpcInput(mcpUpsertSchema, input, IPC_CHANNELS.mcpUpsert);
+    const parsed = parseIpcInput(mcpUpsertSchema, input, IPC_CHANNELS.mcpUpsertApplied);
+    const target = parseIpcInput(cwdSchema, source, IPC_CHANNELS.mcpUpsertApplied);
     const { cwd, ...server } = parsed;
-    return await upsertMcpServer(cwd, server);
+    return await applyMcpServerUpsert(cwd, server, target);
   });
 
   ipcMain.handle(IPC_CHANNELS.reaGetStatus, (event, input) => {

@@ -4,7 +4,7 @@ use modus_plugin_core::{
 };
 use serde_json::{Map, Value};
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -15,9 +15,14 @@ pub const MCP_CONFIG_PLUGIN_ID: &str = "@modus/mcp-config";
 pub const CAPABILITY_ENTRY: &str = "mcp.entry";
 pub const CAPABILITY_DELETE: &str = "mcp.delete";
 pub const CAPABILITY_SET_ENABLED: &str = "mcp.set-enabled";
-const CAPABILITIES: [&str; 3] = [CAPABILITY_ENTRY, CAPABILITY_DELETE, CAPABILITY_SET_ENABLED];
+pub const CAPABILITY_UPSERT: &str = "mcp.upsert";
+const CAPABILITIES: [&str; 4] = [CAPABILITY_ENTRY, CAPABILITY_DELETE, CAPABILITY_SET_ENABLED, CAPABILITY_UPSERT];
 const DELETE_CHANNEL: &str = "mcp:delete";
 const SET_ENABLED_CHANNEL: &str = "mcp:set-enabled";
+const UPSERT_CHANNEL: &str = "mcp:upsert";
+/// Sidecar channels: live MCP connections and the trust store stay in TypeScript.
+const SYNC_CHANNEL: &str = "mcp:sync";
+const UPSERT_APPLIED_CHANNEL: &str = "mcp:upsert-applied";
 
 /// Serializes Rust read-modify-write cycles on mcp.json files.
 static CONFIG_WRITE_LOCK: Mutex<()> = Mutex::new(());
@@ -158,7 +163,7 @@ impl McpConfigPlugin {
       name: "Modus MCP configuration".to_string(),
       version: env!("CARGO_PKG_VERSION").to_string(),
       author: "Modus contributors".to_string(),
-      description: "Raw MCP configuration entry lookup and in-place entry edits".to_string(),
+      description: "Raw MCP configuration entry lookup and mcp.json writes".to_string(),
       trust_level: TrustLevel::Core,
       provides: CAPABILITIES
         .iter()
@@ -193,6 +198,7 @@ impl ModusPlugin for McpConfigPlugin {
       provider(CAPABILITY_ENTRY, Arc::new(McpEntryCapability)),
       provider(CAPABILITY_DELETE, Arc::new(McpDeleteCapability)),
       provider(CAPABILITY_SET_ENABLED, Arc::new(McpSetEnabledCapability)),
+      provider(CAPABILITY_UPSERT, Arc::new(McpUpsertCapability)),
     ]
   }
 }
@@ -384,12 +390,16 @@ fn read_js_document(path: &Path) -> Result<JsValue, String> {
     doc.set(utf16("mcpServers"), JsValue::Object(JsObject::default()));
     return Ok(JsValue::Object(doc));
   }
-  let bytes = fs::read(path).map_err(|error| node_fs_error(&error, "open", Some(path)))?;
+  let mut bytes = Vec::new();
+  fs::File::open(path)
+    .map_err(|error| node_fs_error(&error, "open", Some(path)))?
+    .read_to_end(&mut bytes)
+    .map_err(|error| node_fs_error(&error, "read", None))?;
   match js_json::parse(&String::from_utf8_lossy(&bytes)) {
-    Some(value @ (JsValue::Object(_) | JsValue::Array(_))) => Ok(value),
-    Some(_) => Ok(JsValue::Object(JsObject::default())),
-    None => Err(format!(
-      "{} contains invalid JSON (Invalid JSON). Fix it before editing servers here.",
+    Ok(value @ (JsValue::Object(_) | JsValue::Array(_))) => Ok(value),
+    Ok(_) => Ok(JsValue::Object(JsObject::default())),
+    Err(message) => Err(format!(
+      "{} contains invalid JSON ({message}). Fix it before editing servers here.",
       path.to_string_lossy()
     )),
   }
@@ -461,17 +471,39 @@ fn find_entry_source(cwd: &Path, name: &[u16], home: &Path) -> Option<PathBuf> {
   })
 }
 
+/// `writeFileSync(path, JSON.stringify(doc, null, 2) + "\n")`, but replaced atomically so
+/// sidecar readers never observe a truncated file. Existing files must be writable (as for
+/// Node), keep their mode, and symlinks are written through to their target.
 fn write_js_document(path: &Path, doc: &JsValue) -> Result<(), String> {
   if let Some(parent) = path.parent() {
     fs::create_dir_all(parent).map_err(|error| node_fs_error(&error, "mkdir", Some(parent)))?;
   }
-  let mut file = fs::File::create(path).map_err(|error| node_fs_error(&error, "open", Some(path)))?;
-  file
-    .write_all(format!("{}\n", js_json::stringify_pretty(doc)).as_bytes())
-    .map_err(|error| node_fs_error(&error, "write", None))
+  let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+  let permissions = match fs::OpenOptions::new().write(true).open(&target) {
+    Ok(file) => file.metadata().ok().map(|metadata| metadata.permissions()),
+    Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+    Err(error) => return Err(node_fs_error(&error, "open", Some(path))),
+  };
+  let file_name = target.file_name().map_or_else(|| "mcp.json".into(), |name| name.to_string_lossy().into_owned());
+  let temp = target.with_file_name(format!(".{file_name}.{}.tmp", std::process::id()));
+  let written = (|| {
+    let mut file = fs::File::create(&temp).map_err(|error| node_fs_error(&error, "open", Some(path)))?;
+    file
+      .write_all(format!("{}\n", js_json::stringify_pretty(doc)).as_bytes())
+      .map_err(|error| node_fs_error(&error, "write", None))?;
+    if let Some(permissions) = permissions {
+      let _ = file.set_permissions(permissions);
+    }
+    drop(file);
+    fs::rename(&temp, &target).map_err(|error| node_fs_error(&error, "open", Some(path)))
+  })();
+  if written.is_err() {
+    let _ = fs::remove_file(&temp);
+  }
+  written
 }
 
-fn edit_entry(edit: &EntryEdit, home: &Path) -> Result<Value, String> {
+fn edit_entry(edit: &EntryEdit, home: &Path) -> Result<(), String> {
   let _guard = CONFIG_WRITE_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
   let name = utf16(&edit.name);
   let cwd = Path::new(&edit.cwd);
@@ -494,20 +526,20 @@ fn edit_entry(edit: &EntryEdit, home: &Path) -> Result<Value, String> {
       }
     }
   }
-  write_js_document(&source, &doc)?;
-  Ok(serde_json::json!({ "cwd": edit.cwd }))
+  write_js_document(&source, &doc)
 }
 
 fn run_entry_edit(context: &Value, channel: &str, with_enabled: bool) -> PluginResult<Value> {
   let edit = parse_entry_edit(context, channel, with_enabled)?;
-  edit_entry(&edit, &home_dir()).map_err(PluginError::execution)
+  edit_entry(&edit, &home_dir()).map_err(PluginError::execution)?;
+  super::sidecar_rpc::invoke(SYNC_CHANNEL, vec![Value::String(edit.cwd)])
 }
 
 struct McpDeleteCapability;
 
 impl CapabilityImplementation for McpDeleteCapability {
   fn execute<'a>(&'a self, context: Value) -> CapabilityFuture<'a> {
-    Box::pin(async move { run_entry_edit(&context, DELETE_CHANNEL, false) })
+    Box::pin(async move { run_blocking(move || run_entry_edit(&context, DELETE_CHANNEL, false)).await })
   }
 }
 
@@ -515,8 +547,415 @@ struct McpSetEnabledCapability;
 
 impl CapabilityImplementation for McpSetEnabledCapability {
   fn execute<'a>(&'a self, context: Value) -> CapabilityFuture<'a> {
-    Box::pin(async move { run_entry_edit(&context, SET_ENABLED_CHANNEL, true) })
+    Box::pin(async move { run_blocking(move || run_entry_edit(&context, SET_ENABLED_CHANNEL, true)).await })
   }
+}
+
+// ---- mcp:upsert -------------------------------------------------------------
+// Ports `mcpUpsertSchema` + `upsertMcpServerEntry`. Trust approval and live
+// reconciliation stay in the sidecar (`mcp:upsert-applied`), which never writes mcp.json.
+
+/// Zod issues; `aborted` mirrors Zod v4 non-continuable issues (type/enum) that skip refinements.
+#[derive(Default)]
+struct ZodIssues {
+  messages: Vec<String>,
+  aborted: bool,
+}
+
+impl ZodIssues {
+  fn abort(&mut self, message: String) {
+    self.messages.push(message);
+    self.aborted = true;
+  }
+
+  fn merge(&mut self, other: ZodIssues) {
+    self.messages.extend(other.messages);
+    self.aborted |= other.aborted;
+  }
+}
+
+enum JsLength<'a> {
+  Text(&'a str),
+  Items(usize),
+  Unknown(f64),
+}
+
+/// Zod's `_whenHasLength`: length checks also run after a type failure.
+fn js_length(value: Option<&Value>) -> Option<JsLength<'_>> {
+  match value? {
+    Value::String(text) => Some(JsLength::Text(text)),
+    Value::Array(items) => Some(JsLength::Items(items.len())),
+    Value::Object(object) => object.get("length").map(|length| JsLength::Unknown(js_to_number(length))),
+    _ => None,
+  }
+}
+
+fn zod_max(value: Option<&Value>, maximum: usize, issues: &mut ZodIssues) {
+  let message = match js_length(value) {
+    Some(JsLength::Text(text)) => {
+      let units = text.encode_utf16().count();
+      let length = if units > maximum { text.chars().count() } else { units };
+      (length > maximum).then(|| format!("Too big: expected string to have <={maximum} characters"))
+    }
+    Some(JsLength::Items(length)) => (length > maximum).then(|| format!("Too big: expected array to have <={maximum} items")),
+    Some(JsLength::Unknown(length)) => (length.is_nan() || length > maximum as f64).then(|| format!("Too big: expected unknown to be <={maximum}")),
+    None => None,
+  };
+  issues.messages.extend(message);
+}
+
+fn zod_min(value: Option<&Value>, minimum: usize, issues: &mut ZodIssues) {
+  let message = match js_length(value) {
+    Some(JsLength::Text(text)) => {
+      let units = text.encode_utf16().count();
+      let length = if units >= minimum && units < minimum * 2 { text.chars().count() } else { units };
+      (length < minimum).then(|| format!("Too small: expected string to have >={minimum} characters"))
+    }
+    Some(JsLength::Items(length)) => (length < minimum).then(|| format!("Too small: expected array to have >={minimum} items")),
+    Some(JsLength::Unknown(length)) => (length.is_nan() || length < minimum as f64).then(|| format!("Too small: expected unknown to be >={minimum}")),
+    None => None,
+  };
+  issues.messages.extend(message);
+}
+
+fn received(value: Option<&Value>) -> &'static str {
+  value.map_or("undefined", js_type_name)
+}
+
+fn zod_string<'a>(value: Option<&'a Value>, issues: &mut ZodIssues) -> Option<&'a str> {
+  match value {
+    Some(Value::String(text)) => Some(text),
+    other => {
+      issues.abort(format!("Invalid input: expected string, received {}", received(other)));
+      None
+    }
+  }
+}
+
+/// `z.string().trim()` + optional `.min()` / `.max()` (in that order).
+fn zod_trimmed_string(value: Option<&Value>, min: Option<usize>, max: Option<usize>, issues: &mut ZodIssues) -> Option<String> {
+  let trimmed = zod_string(value, issues).map(|text| Value::String(js_trim(text).to_string()));
+  let checked = trimmed.as_ref().or(value);
+  if let Some(minimum) = min {
+    zod_min(checked, minimum, issues);
+  }
+  if let Some(maximum) = max {
+    zod_max(checked, maximum, issues);
+  }
+  match trimmed {
+    Some(Value::String(text)) => Some(text),
+    _ => None,
+  }
+}
+
+fn zod_enum(value: Option<&Value>, options: &[&str], issues: &mut ZodIssues) -> Option<String> {
+  match value {
+    Some(Value::String(text)) if options.contains(&text.as_str()) => Some(text.clone()),
+    _ => {
+      let expected = options.iter().map(|option| format!("\"{option}\"")).collect::<Vec<_>>().join("|");
+      issues.abort(format!("Invalid option: expected one of {expected}"));
+      None
+    }
+  }
+}
+
+/// JavaScript own-key order: array-index keys ascending, then insertion order.
+fn js_key_order(object: &Map<String, Value>) -> Vec<(&String, &Value)> {
+  let index = |key: &str| {
+    (key == "0" || (!key.starts_with('0') && !key.is_empty() && key.bytes().all(|byte| byte.is_ascii_digit())))
+      .then(|| key.parse::<u32>().ok().filter(|value| *value < u32::MAX))
+      .flatten()
+  };
+  let mut indexed: Vec<_> = object.iter().filter_map(|(key, value)| index(key).map(|position| (position, key, value))).collect();
+  indexed.sort_by_key(|(position, _, _)| *position);
+  indexed
+    .into_iter()
+    .map(|(_, key, value)| (key, value))
+    .chain(object.iter().filter(|(key, _)| index(key).is_none()))
+    .collect()
+}
+
+/// `z.record(z.string(), z.string())`.
+fn zod_string_record(value: &Value, issues: &mut ZodIssues) -> Option<Map<String, Value>> {
+  let Value::Object(object) = value else {
+    issues.abort(format!("Invalid input: expected record, received {}", js_type_name(value)));
+    return None;
+  };
+  let mut output = Map::new();
+  let mut valid = true;
+  for (key, entry) in js_key_order(object) {
+    match entry {
+      Value::String(_) if key != "__proto__" => {
+        output.insert(key.clone(), entry.clone());
+      }
+      Value::String(_) => {}
+      other => {
+        valid = false;
+        issues.abort(format!("Invalid input: expected string, received {}", js_type_name(other)));
+      }
+    }
+  }
+  valid.then_some(output)
+}
+
+/// `z.array(z.string()).max(64)`.
+fn zod_args(value: &Value, issues: &mut ZodIssues) -> Option<Vec<Value>> {
+  let Value::Array(items) = value else {
+    issues.abort(format!("Invalid input: expected array, received {}", js_type_name(value)));
+    zod_max(Some(value), 64, issues);
+    return None;
+  };
+  let before = issues.messages.len();
+  for item in items {
+    zod_string(Some(item), issues);
+  }
+  zod_max(Some(value), 64, issues);
+  (issues.messages.len() == before).then(|| items.clone())
+}
+
+/// `mcpReadOnlyToolAllowlistSchema`.
+fn zod_allowlist(value: &Value, issues: &mut ZodIssues) -> Option<Vec<String>> {
+  let Value::Array(items) = value else {
+    issues.abort(format!("Invalid input: expected array, received {}", js_type_name(value)));
+    zod_max(Some(value), 100, issues);
+    return None;
+  };
+  let mut scope = ZodIssues::default();
+  let mut names = Vec::new();
+  for item in items {
+    let mut element = ZodIssues::default();
+    let name = zod_string(Some(item), &mut element);
+    zod_max(Some(item), 256, &mut element);
+    if let Some(name) = name.filter(|_| !element.aborted) {
+      if js_trim(name).is_empty() {
+        element.messages.push("Tool names cannot be empty.".to_string());
+      }
+      names.push(name.to_string());
+    }
+    scope.merge(element);
+  }
+  zod_max(Some(value), 100, &mut scope);
+  if !scope.aborted {
+    let mut seen = std::collections::HashSet::new();
+    if !names.iter().all(|name| seen.insert(name.as_str())) {
+      scope.messages.push("Tool names must be unique.".to_string());
+    }
+  }
+  let valid = scope.messages.is_empty();
+  issues.merge(scope);
+  valid.then_some(names)
+}
+
+#[derive(Debug)]
+struct UpsertInput {
+  cwd: String,
+  name: String,
+  original_name: Option<String>,
+  scope: Option<String>,
+  transport: String,
+  command: Option<String>,
+  args: Option<Vec<Value>>,
+  env: Option<Map<String, Value>>,
+  url: Option<String>,
+  headers: Option<Map<String, Value>>,
+  allowlist: Option<Vec<String>>,
+  enabled: bool,
+}
+
+impl UpsertInput {
+  /// The parsed payload in `mcpUpsertSchema` shape order (what `parseIpcInput` returns).
+  fn to_value(&self) -> Value {
+    let mut output = Map::new();
+    output.insert("cwd".into(), Value::String(self.cwd.clone()));
+    output.insert("name".into(), Value::String(self.name.clone()));
+    let mut optional = |key: &str, value: Option<Value>| {
+      if let Some(value) = value {
+        output.insert(key.into(), value);
+      }
+    };
+    optional("originalName", self.original_name.clone().map(Value::String));
+    optional("scope", self.scope.clone().map(Value::String));
+    optional("transport", Some(Value::String(self.transport.clone())));
+    optional("command", self.command.clone().map(Value::String));
+    optional("args", self.args.clone().map(Value::Array));
+    optional("env", self.env.clone().map(Value::Object));
+    optional("url", self.url.clone().map(Value::String));
+    optional("headers", self.headers.clone().map(Value::Object));
+    optional(
+      "readOnlyToolAllowlist",
+      self.allowlist.as_ref().map(|names| Value::Array(names.iter().cloned().map(Value::String).collect())),
+    );
+    optional("enabled", Some(Value::Bool(self.enabled)));
+    Value::Object(output)
+  }
+}
+
+fn server_name_is_valid(name: &str) -> bool {
+  !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'-'))
+}
+
+/// `parseIpcInput(mcpUpsertSchema, input, "mcp:upsert")`.
+fn parse_upsert(context: &Value) -> PluginResult<UpsertInput> {
+  let fail = |messages: Vec<String>| PluginError::execution(format!("Invalid IPC payload for {UPSERT_CHANNEL}: {}", messages.join(", ")));
+  let object = match context.get("input") {
+    Some(Value::Object(object)) => object,
+    other => return Err(fail(vec![format!("Invalid input: expected object, received {}", received(other))])),
+  };
+  let mut issues = ZodIssues::default();
+  let cwd = zod_trimmed_string(object.get("cwd"), Some(1), None, &mut issues);
+  let name = {
+    let mut field = ZodIssues::default();
+    let name = zod_trimmed_string(object.get("name"), Some(1), Some(64), &mut field);
+    if let Some(name) = name.as_deref().filter(|_| !field.aborted)
+      && !server_name_is_valid(name)
+    {
+      field.messages.push("Server names may use letters, numbers, dot, dash and underscore.".to_string());
+    }
+    issues.merge(field);
+    name
+  };
+  let original_name = object.get("originalName").map(|value| zod_trimmed_string(Some(value), Some(1), None, &mut issues));
+  let scope = object.get("scope").map(|value| zod_enum(Some(value), &["user", "project"], &mut issues));
+  let transport = zod_enum(object.get("transport"), &["stdio", "http"], &mut issues);
+  let command = object.get("command").map(|value| zod_trimmed_string(Some(value), None, None, &mut issues));
+  let args = object.get("args").map(|value| zod_args(value, &mut issues));
+  let env = object.get("env").map(|value| zod_string_record(value, &mut issues));
+  let url = object.get("url").map(|value| zod_trimmed_string(Some(value), None, None, &mut issues));
+  let headers = object.get("headers").map(|value| zod_string_record(value, &mut issues));
+  let allowlist = object.get("readOnlyToolAllowlist").map(|value| zod_allowlist(value, &mut issues));
+  let enabled = match object.get("enabled") {
+    Some(Value::Bool(flag)) => Some(*flag),
+    other => {
+      issues.abort(format!("Invalid input: expected boolean, received {}", received(other)));
+      None
+    }
+  };
+  if !issues.aborted {
+    let transport = transport.as_deref();
+    let command = command.as_ref().and_then(|command| command.as_deref());
+    let url = url.as_ref().and_then(|url| url.as_deref());
+    if transport == Some("stdio") && command.is_none_or(|command| js_trim(command).is_empty()) {
+      issues.messages.push("Local servers need a command.".to_string());
+    }
+    if transport == Some("http") && !url.is_some_and(|url| url.starts_with("http://") || url.starts_with("https://")) {
+      issues.messages.push("Remote servers need an http(s) URL.".to_string());
+    }
+  }
+  if !issues.messages.is_empty() {
+    return Err(fail(issues.messages));
+  }
+  let required = || PluginError::execution(format!("Invalid IPC payload for {UPSERT_CHANNEL}"));
+  Ok(UpsertInput {
+    cwd: cwd.ok_or_else(required)?,
+    name: name.ok_or_else(required)?,
+    original_name: original_name.flatten(),
+    scope: scope.flatten(),
+    transport: transport.ok_or_else(required)?,
+    command: command.flatten(),
+    args: args.flatten(),
+    env: env.flatten(),
+    url: url.flatten(),
+    headers: headers.flatten(),
+    allowlist: allowlist.flatten(),
+    enabled: enabled.ok_or_else(required)?,
+  })
+}
+
+fn js_value_from_json(value: &Value) -> JsValue {
+  match value {
+    Value::Null => JsValue::Null,
+    Value::Bool(flag) => JsValue::Bool(*flag),
+    Value::Number(number) => JsValue::Number(number.as_f64().unwrap_or(f64::NAN)),
+    Value::String(text) => JsValue::String(utf16(text)),
+    Value::Array(items) => JsValue::Array(items.iter().map(js_value_from_json).collect()),
+    Value::Object(object) => {
+      let mut output = JsObject::default();
+      for (key, entry) in object {
+        output.set(utf16(key), js_value_from_json(entry));
+      }
+      JsValue::Object(output)
+    }
+  }
+}
+
+/// TS `buildRawEntry` (including `validateReadOnlyToolAllowlist`).
+fn build_raw_entry(input: &UpsertInput) -> Result<JsValue, String> {
+  let allowlist = input.allowlist.clone().unwrap_or_default();
+  if allowlist.iter().any(|name| js_trim(name).is_empty() || name.encode_utf16().count() > 256) {
+    return Err("readOnlyToolAllowlist names must be non-empty strings of at most 256 characters.".to_string());
+  }
+  let mut entry = JsObject::default();
+  let non_empty = |map: &Option<Map<String, Value>>| map.as_ref().filter(|map| !map.is_empty()).map(|map| js_value_from_json(&Value::Object(map.clone())));
+  if input.transport == "http" {
+    let url = input.url.as_deref().map(js_trim).filter(|url| !url.is_empty()).ok_or("Remote servers need a URL.")?;
+    entry.set(utf16("url"), JsValue::String(utf16(url)));
+    if let Some(headers) = non_empty(&input.headers) {
+      entry.set(utf16("headers"), headers);
+    }
+  } else {
+    let command = input.command.as_deref().map(js_trim).filter(|command| !command.is_empty()).ok_or("Local servers need a command.")?;
+    entry.set(utf16("command"), JsValue::String(utf16(command)));
+    if let Some(args) = input.args.as_ref().filter(|args| !args.is_empty()) {
+      entry.set(utf16("args"), js_value_from_json(&Value::Array(args.clone())));
+    }
+    if let Some(env) = non_empty(&input.env) {
+      entry.set(utf16("env"), env);
+    }
+  }
+  if !allowlist.is_empty() {
+    entry.set(utf16("readOnlyToolAllowlist"), JsValue::Array(allowlist.iter().map(|name| JsValue::String(utf16(name))).collect()));
+  }
+  if !input.enabled {
+    entry.set(utf16("disabled"), JsValue::Bool(true));
+  }
+  Ok(JsValue::Object(entry))
+}
+
+/// TS `upsertMcpServerEntry`; returns the file that was written.
+fn upsert_entry(input: &UpsertInput, home: &Path) -> Result<PathBuf, String> {
+  let _guard = CONFIG_WRITE_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+  let cwd = Path::new(&input.cwd);
+  let lookup = utf16(input.original_name.as_deref().unwrap_or(&input.name));
+  let [user_path, workspace_path] = mcp_config_paths(cwd, home);
+  let target = find_entry_source(cwd, &lookup, home)
+    .unwrap_or(if input.scope.as_deref() == Some("user") { user_path } else { workspace_path });
+  let mut doc = read_js_document(&target)?;
+  let name = utf16(&input.name);
+  let mut map = editable_server_map(&mut doc);
+  if let (Some(map), Some(original)) = (map.as_deref_mut(), input.original_name.as_deref())
+    && original != input.name
+  {
+    map.remove(&utf16(original));
+  }
+  let raw = build_raw_entry(input)?;
+  if let Some(map) = map
+    && (name != utf16("__proto__") || map.get(&name).is_some())
+  {
+    map.set(name, raw);
+  }
+  write_js_document(&target, &doc)?;
+  Ok(target)
+}
+
+fn run_upsert(context: &Value) -> PluginResult<Value> {
+  let input = parse_upsert(context)?;
+  let target = upsert_entry(&input, &home_dir()).map_err(PluginError::execution)?;
+  super::sidecar_rpc::invoke(UPSERT_APPLIED_CHANNEL, vec![input.to_value(), Value::String(target.to_string_lossy().into_owned())])
+}
+
+struct McpUpsertCapability;
+
+impl CapabilityImplementation for McpUpsertCapability {
+  fn execute<'a>(&'a self, context: Value) -> CapabilityFuture<'a> {
+    Box::pin(async move { run_blocking(move || run_upsert(&context)).await })
+  }
+}
+
+/// Runs file edits and the blocking sidecar round trip off the async runtime workers.
+async fn run_blocking(task: impl FnOnce() -> PluginResult<Value> + Send + 'static) -> PluginResult<Value> {
+  tauri::async_runtime::spawn_blocking(task)
+    .await
+    .unwrap_or_else(|error| Err(PluginError::execution(error.to_string())))
 }
 
 #[cfg(test)]
@@ -592,8 +1031,8 @@ mod tests {
 
   #[test]
   fn manifest() {
-    assert_eq!(McpConfigPlugin::manifest_definition().provides.len(), 3);
-    assert_eq!(McpConfigPlugin.providers().len(), 3);
+    assert_eq!(McpConfigPlugin::manifest_definition().provides.len(), 4);
+    assert_eq!(McpConfigPlugin.providers().len(), 4);
   }
 }
 
@@ -609,7 +1048,7 @@ mod write_tests {
     root
   }
 
-  fn edit(cwd: &Path, name: &str, enabled: Option<bool>, home: &Path) -> Result<Value, String> {
+  fn edit(cwd: &Path, name: &str, enabled: Option<bool>, home: &Path) -> Result<(), String> {
     edit_entry(&EntryEdit { cwd: cwd.to_string_lossy().to_string(), name: name.to_string(), enabled }, home)
   }
 
@@ -749,8 +1188,7 @@ mod write_tests {
       let home = temp_root(&format!("{label}-home"));
       let path = cwd.join(".modus").join("mcp.json");
       fs::write(&path, input).unwrap();
-      let result = edit(&cwd, name, *enabled, &home).unwrap();
-      assert_eq!(result, json!({ "cwd": cwd.to_string_lossy() }), "{label}");
+      edit(&cwd, name, *enabled, &home).unwrap();
       assert_eq!(fs::read_to_string(&path).unwrap(), *expected, "{label}");
       let _ = fs::remove_dir_all(cwd);
       let _ = fs::remove_dir_all(home);
@@ -826,5 +1264,109 @@ mod write_tests {
   fn normalizes_relative_parent_segments_like_node_path_join() {
     assert_eq!(normalize_path(Path::new("../../a/./b/../c")), PathBuf::from("../../a/c"));
     assert_eq!(normalize_path(Path::new("/../a")), PathBuf::from("/a"));
+  }
+}
+
+#[cfg(test)]
+mod upsert_tests {
+  use super::*;
+  use serde_json::json;
+
+  fn temp_dir(label: &str) -> PathBuf {
+    let path = std::env::temp_dir().join(format!("modus-mcp-upsert-{label}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&path);
+    fs::create_dir_all(&path).unwrap();
+    path
+  }
+
+  /// Captured from Node 24 `JSON.parse`.
+  #[test]
+  fn json_parse_errors_match_v8() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("fixtures/v8_json_parse_errors.json")).unwrap();
+    for case in cases {
+      let input = case["input"].as_str().unwrap();
+      let actual = js_json::parse(input).err();
+      assert_eq!(actual.as_deref(), case["error"].as_str(), "{input:?}");
+    }
+  }
+
+  /// Captured from `parseIpcInput(mcpUpsertSchema, input, "mcp:upsert")` (Zod 4.6).
+  #[test]
+  fn upsert_validation_matches_zod() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("fixtures/mcp_upsert_zod.json")).unwrap();
+    for case in cases {
+      let context = json!({ "input": case["input"] });
+      match (parse_upsert(&context), case.get("ok").and_then(Value::as_str)) {
+        (Ok(parsed), Some(expected)) => assert_eq!(parsed.to_value().to_string(), expected, "{}", case["input"]),
+        (Err(error), None) => assert_eq!(error.to_string(), case["error"].as_str().unwrap(), "{}", case["input"]),
+        (Ok(parsed), None) => panic!("{} parsed as {parsed:?}, expected {}", case["input"], case["error"]),
+        (Err(error), Some(_)) => panic!("{} failed: {error}", case["input"]),
+      }
+    }
+    let missing = parse_upsert(&json!({})).unwrap_err();
+    assert_eq!(missing.to_string(), "Invalid IPC payload for mcp:upsert: Invalid input: expected object, received undefined");
+  }
+
+  /// Captured from `upsertMcpServerEntry` on Node.
+  #[test]
+  fn upsert_rewrites_match_typescript() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("fixtures/mcp_upsert_entries.json")).unwrap();
+    for case in cases {
+      let label = case["label"].as_str().unwrap();
+      let cwd = temp_dir(&format!("{label}-cwd"));
+      let home = temp_dir(&format!("{label}-home"));
+      let workspace_path = cwd.join(".modus").join("mcp.json");
+      let user_path = home.join(".modus").join("mcp.json");
+      for (path, text) in [(&workspace_path, &case["workspace"]), (&user_path, &case["user"])] {
+        if let Some(text) = text.as_str() {
+          fs::create_dir_all(path.parent().unwrap()).unwrap();
+          fs::write(path, text).unwrap();
+        }
+      }
+      let mut input = case["input"].clone();
+      input["cwd"] = Value::String(cwd.to_string_lossy().into_owned());
+      let parsed = parse_upsert(&json!({ "input": input })).unwrap();
+      match upsert_entry(&parsed, &home) {
+        Ok(target) => {
+          let expected = if case["target"] == "user" { &user_path } else { &workspace_path };
+          assert_eq!(&target, expected, "{label}");
+        }
+        Err(error) => {
+          let error = error.replace(&*cwd.to_string_lossy(), "<cwd>").replace(&*home.to_string_lossy(), "<home>");
+          assert_eq!(Some(error.as_str()), case["error"].as_str(), "{label}");
+        }
+      }
+      for (path, expected) in [(&workspace_path, &case["workspaceAfter"]), (&user_path, &case["userAfter"])] {
+        assert_eq!(fs::read_to_string(path).ok().as_deref(), expected.as_str(), "{label} {}", path.display());
+      }
+      let _ = fs::remove_dir_all(cwd);
+      let _ = fs::remove_dir_all(home);
+    }
+  }
+
+  #[test]
+  fn atomic_write_keeps_mode_and_symlink_and_rejects_read_only_files() {
+    let root = temp_dir("atomic");
+    let real = root.join("real.json");
+    fs::write(&real, "{}").unwrap();
+    #[cfg(unix)]
+    {
+      use std::os::unix::fs::PermissionsExt;
+      fs::set_permissions(&real, fs::Permissions::from_mode(0o640)).unwrap();
+      let link = root.join("link.json");
+      std::os::unix::fs::symlink(&real, &link).unwrap();
+      write_js_document(&link, &JsValue::Null).unwrap();
+      assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+      assert_eq!(fs::read_to_string(&real).unwrap(), "null\n");
+      assert_eq!(fs::metadata(&real).unwrap().permissions().mode() & 0o777, 0o640);
+      fs::set_permissions(&real, fs::Permissions::from_mode(0o440)).unwrap();
+      let error = write_js_document(&real, &JsValue::Null).unwrap_err();
+      if !error.starts_with("EACCES") {
+        // Running as root bypasses file modes.
+        assert!(error.is_empty(), "{error}");
+      }
+      assert_eq!(fs::read_dir(&root).unwrap().count(), 2, "no temp files left behind");
+    }
+    let _ = fs::remove_dir_all(root);
   }
 }
