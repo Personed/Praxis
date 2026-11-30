@@ -92,6 +92,21 @@ describe("SessionBranchPicker (L2)", () => {
     expect(onError).toHaveBeenCalledWith("Há alterações não commitadas nesta pasta.");
     expect(trigger.textContent).toContain("main");
   });
+
+  it("clears a prior checkout error after a successful switch", async () => {
+    setBranch.mockRejectedValueOnce(new Error("Há alterações não commitadas nesta pasta."));
+    const onError = vi.fn();
+    render(<SessionBranchPicker cwd="/repo" isRunning={false} onError={onError} sessionId="s1" />);
+    const trigger = await screen.findByTestId("session-branch-picker");
+    await waitFor(() => expect(trigger.textContent).toContain("main"));
+    await act(async () => fireEvent.click(trigger));
+    await act(async () => fireEvent.click(await screen.findByText("feat/l2")));
+    expect(onError).toHaveBeenLastCalledWith("Há alterações não commitadas nesta pasta.");
+    await act(async () => fireEvent.click(trigger));
+    await act(async () => fireEvent.click(trigger));
+    await act(async () => fireEvent.click(await screen.findByText("feat/l2")));
+    expect(onError).toHaveBeenLastCalledWith(undefined);
+  });
 });
 
 describe("SessionBranchPicker compact (L3c)", () => {

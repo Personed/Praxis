@@ -28,7 +28,7 @@ type SessionBranchPickerProps = {
   isRunning: boolean;
   /** True while the saved branch no longer exists: the host blocks sending. */
   onBlockedChange?(blocked: boolean): void;
-  onError?(message: string): void;
+  onError?(message: string | undefined): void;
 };
 
 /**
@@ -90,6 +90,7 @@ export function SessionBranchPicker({
       setBusy(name);
       try {
         setState(await window.modus.agent.setBranch({ sessionId, branch: name }));
+        onError?.(undefined);
         setOpen(false);
       } catch (cause) {
         onError?.(cause instanceof Error ? cause.message : String(cause));
