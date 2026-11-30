@@ -244,3 +244,26 @@ fn guards_git_preconditions() {
   }
   let _ = std::fs::remove_dir_all(&repo);
 }
+
+#[test]
+fn worktree_updates_never_write_back_the_session_cwd() {
+  let connection = database("/repo", "/repo/.modus/worktrees/child", "pending");
+  connection
+    .execute_batch(
+      "create trigger forbid_cwd_write before update of cwd on agent_sessions
+       begin select raise(abort, 'cwd written'); end;",
+    )
+    .unwrap();
+  let child = session(&connection, "child").unwrap().unwrap();
+  let updated = update_session_worktree(
+    &connection,
+    child,
+    &json!({ "path": "/repo/.modus/worktrees/child", "branch": "modus/child", "baseSha": "base-sha", "integrationStatus": "applied", "changedFiles": [], "conflictFiles": [] }),
+  )
+  .unwrap();
+  assert_eq!(updated["cwd"], json!("/repo/.modus/worktrees/child"));
+  let status: String = connection
+    .query_row("select subagent_integration_status from agent_sessions where id = 'child'", [], |row| row.get(0))
+    .unwrap();
+  assert_eq!(status, "applied");
+}

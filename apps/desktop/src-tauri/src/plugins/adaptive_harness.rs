@@ -962,15 +962,20 @@ fn handle_in(
       let (requested, insight) = parse_promote_input(input)?;
       let workspace_id = harness_scope(connection, selections, context, requested)?;
       ensure_schema(connection)?;
+      let transaction = crate::plugins::sqlite::immediate_transaction(connection).map_err(db_error("promote harness insight"))?;
       propose_promotion_in(connection, &workspace_id, &insight, &iso_from_millis(now_ms()))?;
-      promote_insight_in(connection, &workspace_id, &insight, &iso_from_millis(now_ms()))
+      let result = promote_insight_in(connection, &workspace_id, &insight, &iso_from_millis(now_ms()))?;
+      transaction.commit().map_err(db_error("promote harness insight"))?;
+      Ok(result)
     }
     HarnessCapabilityKind::Reject => {
       let (requested, promotion_id, reason) = parse_reject_input(input)?;
       let workspace_id = harness_scope(connection, selections, context, requested)?;
       ensure_schema(connection)?;
       let reason = reason.unwrap_or_else(|| "user_rejected".to_string());
+      let transaction = crate::plugins::sqlite::immediate_transaction(connection).map_err(db_error("reject harness promotion"))?;
       let ok = reject_promotion_in(connection, &workspace_id, &promotion_id, &reason, &iso_from_millis(now_ms()))?;
+      transaction.commit().map_err(db_error("reject harness promotion"))?;
       Ok(json!({ "ok": ok }))
     }
     HarnessCapabilityKind::BlacklistList => {

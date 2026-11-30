@@ -200,9 +200,9 @@ fn update_session_worktree(
   worktree: &Value,
 ) -> PluginResult<Value> {
   let id = text(&child, "id").to_string();
-  let Some(existing) = session(connection, &id)? else {
+  if session(connection, &id)?.is_none() {
     return Ok(child);
-  };
+  }
   for column in [
     "subagent_worktree_path",
     "subagent_worktree_branch",
@@ -216,16 +216,14 @@ fn update_session_worktree(
   connection
     .execute(
       "update agent_sessions
-       set cwd = ?1,
-           subagent_worktree_path = ?2,
-           subagent_worktree_branch = ?3,
-           subagent_worktree_base_sha = ?4,
-           subagent_integration_status = ?5,
-           subagent_changed_files_json = ?6,
-           subagent_conflict_files_json = ?7
-       where id = ?8",
+       set subagent_worktree_path = ?1,
+           subagent_worktree_branch = ?2,
+           subagent_worktree_base_sha = ?3,
+           subagent_integration_status = ?4,
+           subagent_changed_files_json = ?5,
+           subagent_conflict_files_json = ?6
+       where id = ?7",
       rusqlite::params![
-        text(&existing, "cwd"),
         worktree.get("path").and_then(Value::as_str),
         worktree.get("branch").and_then(Value::as_str),
         worktree.get("baseSha").and_then(Value::as_str),
