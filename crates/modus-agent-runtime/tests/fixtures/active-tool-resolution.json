@@ -1,0 +1,545 @@
+{
+  "entries": [
+    {
+      "name": "read",
+      "kind": "builtin",
+      "profiles": ["chat", "review", "plan"],
+      "permission": {
+        "danger": "safe"
+      },
+      "capabilities": ["read"],
+      "ui": {
+        "verb": "Read"
+      }
+    },
+    {
+      "name": "bash",
+      "kind": "builtin",
+      "profiles": ["chat"],
+      "permission": {
+        "danger": "dynamic"
+      },
+      "capabilities": ["shell", "process"],
+      "ui": {
+        "verb": "Ran"
+      }
+    },
+    {
+      "name": "edit",
+      "kind": "builtin",
+      "profiles": ["chat"],
+      "permission": {
+        "danger": "dangerous",
+        "action": "fs.write"
+      },
+      "capabilities": ["write"],
+      "ui": {
+        "verb": "Edit"
+      }
+    },
+    {
+      "name": "write",
+      "kind": "builtin",
+      "profiles": ["chat"],
+      "permission": {
+        "danger": "dangerous",
+        "action": "fs.write"
+      },
+      "capabilities": ["write"],
+      "ui": {
+        "verb": "Write"
+      }
+    },
+    {
+      "name": "grep",
+      "kind": "builtin",
+      "profiles": ["chat", "review", "plan"],
+      "permission": {
+        "danger": "safe"
+      },
+      "capabilities": ["read"],
+      "ui": {
+        "verb": "Grep"
+      }
+    },
+    {
+      "name": "find",
+      "kind": "builtin",
+      "profiles": ["chat", "review", "plan"],
+      "permission": {
+        "danger": "safe"
+      },
+      "capabilities": ["read"],
+      "ui": {
+        "verb": "Find"
+      }
+    },
+    {
+      "name": "ls",
+      "kind": "builtin",
+      "profiles": ["chat", "review", "plan"],
+      "permission": {
+        "danger": "safe"
+      },
+      "capabilities": ["read"],
+      "ui": {
+        "verb": "List"
+      }
+    },
+    {
+      "name": "fast_codebase",
+      "kind": "custom",
+      "profiles": ["chat"],
+      "permission": {
+        "danger": "safe"
+      },
+      "capabilities": ["read"],
+      "ui": {
+        "verb": "Search"
+      }
+    },
+    {
+      "name": "web_search",
+      "kind": "custom",
+      "profiles": ["chat"],
+      "permission": {
+        "danger": "safe"
+      },
+      "capabilities": ["network"],
+      "ui": {
+        "verb": "Search"
+      }
+    },
+    {
+      "name": "tools_expand",
+      "kind": "custom",
+      "profiles": ["chat"],
+      "permission": {
+        "danger": "safe"
+      },
+      "capabilities": ["read"],
+      "ui": {
+        "verb": "Expand"
+      }
+    },
+    {
+      "name": "task",
+      "kind": "custom",
+      "profiles": ["chat"],
+      "permission": {
+        "danger": "dangerous",
+        "action": "agent.task"
+      },
+      "capabilities": ["write"],
+      "ui": {
+        "verb": "Task"
+      }
+    },
+    {
+      "name": "wait",
+      "kind": "custom",
+      "profiles": ["chat"],
+      "permission": {
+        "danger": "safe"
+      },
+      "capabilities": ["read"],
+      "ui": {
+        "verb": "Wait"
+      }
+    },
+    {
+      "name": "get_goal",
+      "kind": "custom",
+      "profiles": ["chat", "plan"],
+      "permission": {
+        "danger": "safe"
+      },
+      "capabilities": ["read"],
+      "ui": {
+        "verb": "Get goal"
+      }
+    },
+    {
+      "name": "create_goal",
+      "kind": "custom",
+      "profiles": ["chat", "plan"],
+      "permission": {
+        "danger": "safe"
+      },
+      "capabilities": ["write"],
+      "ui": {
+        "verb": "Create goal"
+      }
+    },
+    {
+      "name": "complete_goal",
+      "kind": "custom",
+      "profiles": ["chat", "plan"],
+      "permission": {
+        "danger": "safe"
+      },
+      "capabilities": ["write"],
+      "ui": {
+        "verb": "Complete goal"
+      }
+    },
+    {
+      "name": "mcp_docs_search",
+      "kind": "custom",
+      "profiles": ["chat", "plan"],
+      "permission": {
+        "danger": "safe"
+      },
+      "capabilities": ["read"],
+      "ui": {
+        "verb": "Search docs"
+      }
+    },
+    {
+      "name": "terminal_run",
+      "kind": "custom",
+      "profiles": ["chat"],
+      "permission": {
+        "danger": "dynamic"
+      },
+      "capabilities": ["shell", "process"],
+      "ui": {
+        "verb": "Run"
+      }
+    },
+    {
+      "name": "notes_read",
+      "kind": "custom",
+      "profiles": ["chat", "review"],
+      "permission": {
+        "danger": "safe"
+      },
+      "ui": {
+        "verb": "Read notes"
+      }
+    },
+    {
+      "name": "safe_delete",
+      "kind": "custom",
+      "profiles": ["chat"],
+      "permission": {
+        "danger": "safe"
+      },
+      "readOnly": false,
+      "ui": {
+        "verb": "Delete safely"
+      }
+    },
+    {
+      "name": "net_lookup",
+      "kind": "custom",
+      "profiles": ["review"],
+      "permission": {
+        "danger": "safe"
+      },
+      "capabilities": ["network"],
+      "ui": {
+        "verb": "Look up"
+      }
+    }
+  ],
+  "resolveActiveToolNames": [
+    {
+      "name": "top-level session keeps filter and active goal tools",
+      "profile": "chat",
+      "facts": {
+        "parentSession": false,
+        "allowlistedMcpNames": ["mcp_docs_search"],
+        "turnToolFilterEnabled": true,
+        "goalToolsActive": true,
+        "subagentReadOnly": false,
+        "subagentRole": "reviewer",
+        "subagentTools": ["read"]
+      },
+      "expected": [
+        "read",
+        "bash",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls",
+        "fast_codebase",
+        "web_search",
+        "tools_expand",
+        "task",
+        "wait",
+        "get_goal",
+        "create_goal",
+        "complete_goal",
+        "mcp_docs_search",
+        "terminal_run",
+        "notes_read",
+        "safe_delete"
+      ]
+    },
+    {
+      "name": "top-level filter off removes tools_expand",
+      "profile": "chat",
+      "facts": {
+        "parentSession": false,
+        "allowlistedMcpNames": [],
+        "turnToolFilterEnabled": false,
+        "goalToolsActive": true,
+        "subagentReadOnly": false
+      },
+      "expected": [
+        "read",
+        "bash",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls",
+        "fast_codebase",
+        "web_search",
+        "task",
+        "wait",
+        "get_goal",
+        "create_goal",
+        "complete_goal",
+        "mcp_docs_search",
+        "terminal_run",
+        "notes_read",
+        "safe_delete"
+      ]
+    },
+    {
+      "name": "inactive goal removes goal tools",
+      "profile": "chat",
+      "facts": {
+        "parentSession": false,
+        "allowlistedMcpNames": [],
+        "turnToolFilterEnabled": true,
+        "goalToolsActive": false,
+        "subagentReadOnly": false
+      },
+      "expected": [
+        "read",
+        "bash",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls",
+        "fast_codebase",
+        "web_search",
+        "tools_expand",
+        "task",
+        "wait",
+        "mcp_docs_search",
+        "terminal_run",
+        "notes_read",
+        "safe_delete"
+      ]
+    },
+    {
+      "name": "top-level plan profile",
+      "profile": "plan",
+      "facts": {
+        "parentSession": false,
+        "allowlistedMcpNames": [],
+        "turnToolFilterEnabled": true,
+        "goalToolsActive": true,
+        "subagentReadOnly": false
+      },
+      "expected": [
+        "read",
+        "grep",
+        "find",
+        "ls",
+        "get_goal",
+        "create_goal",
+        "complete_goal",
+        "mcp_docs_search"
+      ]
+    },
+    {
+      "name": "parent without subagent keeps unrestricted tools but removes parent-only features",
+      "profile": "chat",
+      "facts": {
+        "parentSession": true,
+        "allowlistedMcpNames": ["mcp_docs_search"],
+        "turnToolFilterEnabled": true,
+        "goalToolsActive": true,
+        "subagentReadOnly": false
+      },
+      "expected": [
+        "read",
+        "bash",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls",
+        "fast_codebase",
+        "web_search",
+        "terminal_run",
+        "notes_read",
+        "safe_delete"
+      ]
+    },
+    {
+      "name": "unrestricted parent keeps non-allowlisted MCP tool",
+      "profile": "chat",
+      "facts": {
+        "parentSession": true,
+        "allowlistedMcpNames": [],
+        "turnToolFilterEnabled": true,
+        "goalToolsActive": true,
+        "subagentReadOnly": false
+      },
+      "expected": [
+        "read",
+        "bash",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls",
+        "fast_codebase",
+        "web_search",
+        "mcp_docs_search",
+        "terminal_run",
+        "notes_read",
+        "safe_delete"
+      ]
+    },
+    {
+      "name": "explore subagent exact selectors and read-only boundary",
+      "profile": "chat",
+      "facts": {
+        "parentSession": true,
+        "allowlistedMcpNames": ["mcp_docs_search"],
+        "turnToolFilterEnabled": true,
+        "goalToolsActive": true,
+        "subagentReadOnly": true,
+        "subagentRole": "explore",
+        "subagentTools": ["read", "grep", "find", "ls", "fast_codebase"],
+        "subagentDisallowedTools": ["write", "edit", "shell", "process"]
+      },
+      "expected": ["read", "grep", "find", "ls", "fast_codebase"]
+    },
+    {
+      "name": "librarian sentinel includes allowlisted MCP",
+      "profile": "chat",
+      "facts": {
+        "parentSession": true,
+        "allowlistedMcpNames": ["mcp_docs_search"],
+        "turnToolFilterEnabled": true,
+        "goalToolsActive": true,
+        "subagentReadOnly": true,
+        "subagentRole": "librarian",
+        "subagentTools": [
+          "read",
+          "grep",
+          "find",
+          "ls",
+          "fast_codebase",
+          "web_search",
+          "mcp:read-only-allowlist"
+        ],
+        "subagentDisallowedTools": ["write", "edit", "shell", "process", "mcp"]
+      },
+      "expected": ["read", "grep", "find", "ls", "fast_codebase", "web_search", "mcp_docs_search"]
+    },
+    {
+      "name": "workspace librarian without sentinel loses allowlisted MCP",
+      "profile": "chat",
+      "facts": {
+        "parentSession": true,
+        "allowlistedMcpNames": ["mcp_docs_search"],
+        "turnToolFilterEnabled": true,
+        "goalToolsActive": true,
+        "subagentReadOnly": true,
+        "subagentRole": "librarian",
+        "subagentTools": ["read", "grep", "find", "ls", "fast_codebase", "web_search"],
+        "subagentDisallowedTools": ["write", "edit", "shell", "process", "mcp"]
+      },
+      "expected": ["read", "grep", "find", "ls", "fast_codebase", "web_search"]
+    },
+    {
+      "name": "capability selector selects matching capability",
+      "profile": "chat",
+      "facts": {
+        "parentSession": true,
+        "allowlistedMcpNames": ["mcp_docs_search"],
+        "turnToolFilterEnabled": true,
+        "goalToolsActive": true,
+        "subagentReadOnly": false,
+        "subagentRole": "custom",
+        "subagentTools": ["network"]
+      },
+      "expected": ["web_search"]
+    },
+    {
+      "name": "disallowed capability and exact tool name keep registry precedence",
+      "profile": "chat",
+      "facts": {
+        "parentSession": true,
+        "allowlistedMcpNames": ["mcp_docs_search"],
+        "turnToolFilterEnabled": true,
+        "goalToolsActive": true,
+        "subagentReadOnly": false,
+        "subagentRole": "custom",
+        "subagentTools": [],
+        "subagentDisallowedTools": ["shell", "write"]
+      },
+      "expected": [
+        "read",
+        "edit",
+        "grep",
+        "find",
+        "ls",
+        "fast_codebase",
+        "web_search",
+        "notes_read",
+        "safe_delete"
+      ]
+    },
+    {
+      "name": "read-only parent without tool list drops mutating tools",
+      "profile": "chat",
+      "facts": {
+        "parentSession": true,
+        "allowlistedMcpNames": ["mcp_docs_search"],
+        "turnToolFilterEnabled": true,
+        "goalToolsActive": true,
+        "subagentReadOnly": true
+      },
+      "expected": ["read", "grep", "find", "ls", "fast_codebase", "web_search", "notes_read"]
+    },
+    {
+      "name": "empty tool list is unrestricted like an omitted list",
+      "profile": "chat",
+      "facts": {
+        "parentSession": true,
+        "allowlistedMcpNames": ["mcp_docs_search"],
+        "turnToolFilterEnabled": true,
+        "goalToolsActive": true,
+        "subagentReadOnly": false,
+        "subagentRole": "custom",
+        "subagentTools": []
+      },
+      "expected": [
+        "read",
+        "bash",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls",
+        "fast_codebase",
+        "web_search",
+        "terminal_run",
+        "notes_read",
+        "safe_delete"
+      ]
+    }
+  ]
+}
