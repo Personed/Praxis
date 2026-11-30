@@ -459,6 +459,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `markdown_math.rs`, `subagent_state.rs`, and `workspace_links.rs` now own pure math delimiter normalization, pending request/subagent projections, and search/workspace href parsing as focused Rust modules rather than inline `lib.rs` helpers. Runtime event ingestion, navigation side effects, DOM interaction, IPC, and React integration remain host-bound.
 
+## Composer draft and design prompt slice
+
+`crates/modus-ui-contracts/src/composer_draft.rs` owns pure empty-draft construction, context/design item insertion, image/annotation normalization, and design-event prompt input projection as a focused Rust module rather than inline `lib.rs` helpers. DOM selection, canvas capture, file upload, IPC submission, and React integration remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
