@@ -61,6 +61,7 @@ const APP_COMMANDS: &[&str] = &[
   "modus_checkpoints_restore",
   "modus_reviews_list",
   "modus_agent_runs_list",
+  "modus_agent_event_page_list",
   "modus_agent_sessions_list",
   "modus_agent_sessions_list_archived",
   "modus_agent_sessions_pin",

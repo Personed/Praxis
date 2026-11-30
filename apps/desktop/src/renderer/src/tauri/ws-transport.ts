@@ -190,6 +190,7 @@ export function createWsTransport(): ModusTransport | null {
     "agents:archive": "modus_agents_archive",
     "agents:open-chat": "modus_agents_open_chat",
     "agent:list-runs": "modus_agent_runs_list",
+    "agent:list-event-page": "modus_agent_event_page_list",
     "agent:list": "modus_agent_sessions_list",
     "agent:list-archived": "modus_agent_sessions_list_archived",
     "agent:pin": "modus_agent_sessions_pin",

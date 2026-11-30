@@ -1,3 +1,4 @@
+pub mod agent_event_page;
 pub mod agent_runs;
 pub mod agent_sessions;
 pub mod agents;

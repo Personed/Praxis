@@ -3,6 +3,7 @@ mod plugins;
 use modus_plugin_core::PluginHost;
 use plugins::checkpoints::{CAPABILITY_LIST as CHECKPOINTS_CAPABILITY_LIST, CAPABILITY_RESTORE as CHECKPOINTS_CAPABILITY_RESTORE, CHECKPOINTS_PLUGIN_ID, CheckpointsPlugin};
 use plugins::reviews::{CAPABILITY_LIST as REVIEWS_CAPABILITY_LIST, REVIEWS_PLUGIN_ID, ReviewsPlugin};
+use plugins::agent_event_page::{AGENT_EVENT_PAGE_PLUGIN_ID, AgentEventPagePlugin, CAPABILITY_LIST_PAGE as AGENT_EVENT_PAGE_CAPABILITY};
 use plugins::agent_runs::{AGENT_RUNS_PLUGIN_ID, AgentRunsPlugin, CAPABILITY_LIST as AGENT_RUNS_CAPABILITY_LIST};
 use plugins::agent_sessions::{
   AGENT_SESSIONS_PLUGIN_ID, AgentSessionsPlugin,
@@ -519,6 +520,14 @@ async fn modus_reviews_list(host: tauri::State<'_, PluginHost>, input: serde_jso
 }
 
 #[tauri::command]
+async fn modus_agent_event_page_list(
+  host: tauri::State<'_, PluginHost>,
+  input: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), AGENT_EVENT_PAGE_CAPABILITY, input).await
+}
+
+#[tauri::command]
 async fn modus_agent_runs_list(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), AGENT_RUNS_CAPABILITY_LIST, input).await
 }
@@ -988,6 +997,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(CheckpointsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(ReviewsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(AgentRunsPlugin)).await?;
+        plugin_host.load_plugin(Arc::new(AgentEventPagePlugin)).await?;
         plugin_host.load_plugin(Arc::new(AgentSessionsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(AgentsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(AutomationsPlugin)).await?;
@@ -1020,6 +1030,7 @@ pub fn run() {
         plugin_host.enable_plugin(CHECKPOINTS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(REVIEWS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(AGENT_RUNS_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(AGENT_EVENT_PAGE_PLUGIN_ID).await?;
         plugin_host.enable_plugin(AGENT_SESSIONS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(AGENTS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(AUTOMATIONS_PLUGIN_ID).await?;
@@ -1163,6 +1174,7 @@ pub fn run() {
       modus_checkpoints_restore,
       modus_reviews_list,
       modus_agent_runs_list,
+      modus_agent_event_page_list,
       modus_agent_sessions_list,
       modus_agent_sessions_list_archived,
       modus_agent_sessions_pin,

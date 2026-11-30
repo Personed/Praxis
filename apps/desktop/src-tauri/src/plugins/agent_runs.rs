@@ -13,7 +13,7 @@ fn invalid(channel: &str) -> PluginError {
   PluginError::execution(format!("Invalid IPC payload for {channel}: expected object"))
 }
 
-fn ensure_schema(connection: &rusqlite::Connection) -> PluginResult<()> {
+pub(crate) fn ensure_schema(connection: &rusqlite::Connection) -> PluginResult<()> {
   crate::plugins::workspaces::ensure_schema(connection)?;
   connection
     .execute_batch(

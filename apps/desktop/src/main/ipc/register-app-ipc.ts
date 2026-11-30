@@ -6,7 +6,7 @@ import {
   shell,
 } from "electron";
 import type { ReaIntegrationStatus } from "../../shared/contracts";
-import { listAgentEventPage, recordAgentEvent } from "../agent/agent-event-store";
+import { recordAgentEvent } from "../agent/agent-event-store";
 import { getAgentSession, updateAgentSessionWorktree } from "../agent/agent-store";
 import { getHarnessInsights } from "../agent/harness/harness-insights-service";
 import {
@@ -135,7 +135,6 @@ import { registerProviderLimitsIpcHandlers } from "./provider-limits-ipc";
 import {
   agentCreateSchema,
   agentCycleModelSchema,
-  agentEventPageRequestSchema,
   agentPromptSchema,
   agentQueueRemoveSchema,
   agentRollbackSchema,
@@ -253,16 +252,6 @@ export function registerAppIpc({
       ...(parsed.model !== undefined ? { model: parsed.model } : {}),
       ...(parsed.thinkingVariant !== undefined ? { thinkingVariant: parsed.thinkingVariant } : {}),
     });
-  });
-
-  ipcMain.handle(IPC_CHANNELS.agentListEventPage, (event, input) => {
-    assertTrustedSender(event);
-    const { sessionId, options } = parseIpcInput(
-      agentEventPageRequestSchema,
-      input,
-      IPC_CHANNELS.agentListEventPage,
-    );
-    return listAgentEventPage(sessionId, options);
   });
 
   ipcMain.handle(IPC_CHANNELS.agentEnsure, async (event, sessionId: string) => {

@@ -300,6 +300,9 @@ describe("createWsTransport Tauri-owned channels", () => {
     });
     await createWsTransport()?.invoke("agent:list-runs", "session");
     expect(invoke).toHaveBeenCalledWith("modus_agent_runs_list", { input: "session" });
+    const pageRequest = { sessionId: "session", options: { direction: "backward", limit: 32 } };
+    await createWsTransport()?.invoke("agent:list-event-page", pageRequest);
+    expect(invoke).toHaveBeenCalledWith("modus_agent_event_page_list", { input: pageRequest });
     await createWsTransport()?.invoke("agent:list", { includeSessionId: "session" });
     expect(invoke).toHaveBeenCalledWith("modus_agent_sessions_list", {
       input: { includeSessionId: "session" },
