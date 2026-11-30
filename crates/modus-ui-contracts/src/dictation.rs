@@ -108,7 +108,7 @@ pub fn resolve_dictation_availability(
 }
 
 /// ECMAScript `\s` (WhiteSpace + LineTerminator), the same set `trim` strips.
-fn is_js_whitespace(ch: char) -> bool {
+pub(crate) fn is_js_whitespace(ch: char) -> bool {
     matches!(
         ch,
         '\u{9}'..='\u{d}'

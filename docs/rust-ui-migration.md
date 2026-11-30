@@ -265,6 +265,22 @@ Pure logic for this slice lives in `crates/modus-ui-contracts/src/composer_chrom
 
 `Composer.tsx` integration is unchanged: React keeps mounting the React components, and the Rust versions are additive until a UI plugin mounts them. Editor focus/caret, motion playback, width tiers, drag, queue mutation and IPC must stay in the host/plugin runtime when that happens.
 
+## Remaining `components/ui` primitives slice
+
+Pure logic from the last unported `components/ui` primitives is exported from the React sources and ported to `crates/modus-ui-contracts/src/ui_primitives.rs`; both sides run `apps/desktop/ui-contracts/agent/ui-primitives.cases.json` (`uiPrimitives.contract.test.ts` and `crates/modus-ui-contracts/tests/ui_primitives.rs`, floats within `floatTolerance`). Settled, controlled Dioxus SSR frames live in `crates/modus-ui-kit` and are pinned against the React/Base UI DOM by `crates/modus-ui-kit/tests/remaining_primitives.rs`. React integration is unchanged; the Rust frames are additive.
+
+| React source | Rust contract | Rust SSR frame | Host-bound |
+| --- | --- | --- | --- |
+| `CollapsibleMotion.tsx` | `CollapsibleMotionPreset`, `collapsible_motion_transitions` (per-preset outer/inner transitions, reduced-motion fade + height snap, `-6` offset) | `CollapsibleMotionFrame` (mounted only while open, `data-collapsible-motion`, resting height/opacity) | `AnimatePresence` playback, `useReducedMotion` |
+| `collapsible.tsx` | — (Base UI wrapper, no own logic) | `Collapsible`, `CollapsibleTrigger`, `CollapsibleContent` (`data-open`/`data-closed`, `aria-expanded`, `aria-controls` only while the panel is mounted, closed panel unmounted) | Base UI toggling, generated ids, keyboard, panel height animation |
+| `trace.tsx` | — (static structure) | `Trace`, `TraceLine` (`TraceStatus`), `TraceIcon`, `TraceTitle`, `TraceDescription`, `TraceCollapsible`, `TraceCollapsibleTrigger` (chevron), `TraceCollapsibleContent` | collapsible behavior as above, chevron rotation transition; `cn`/tailwind-merge conflict resolution is not reproduced (classes are joined) |
+| `MorphingDialog.tsx` | `morphing_dialog_ids`, `resolve_morphing_dialog_open`, `morphing_dialog_open_change` (controlled vs uncontrolled), `morphing_dialog_spring` (`MOTION_SPRING.morph`) | `MorphingDialogTriggerFrame`, `MorphingDialogFrame` (root/scrim/content, renders nothing while closed), `MorphingDialogTitle`, `MorphingDialogClose` | portal into `document.body`, shared-layout morph (`layoutId`), Escape/outside-click dismissal, initial focus and focus return, body scroll lock, click handlers |
+| `ImageViewer.tsx` | `image_viewer_stage` (padded fit within 72% width / 1180 px and 62% height), `image_viewer_draw_point` (clamped 0..1 stroke point), `image_viewer_export_size` (2400 px cap), `image_thumb_natural_size`, `image_viewer_alt`, `image_viewer_save_name`; motion presets reuse the existing `image_viewer_motion` | `ImageThumbFrame`, `ImageViewerFrame` (settled backdrop/stage/toolbar for a precomputed stage, drawing canvas and Undo/Cancel/Save, Draw only when editable) | image loading/decoding, viewport resize, pointer capture and stroke events, canvas drawing/encoding, copy/save IPC, enter/exit motion, zoom gestures |
+| `nativeSurface.tsx` | `NativeSurfaceSuppression` (reference-counted leases, idempotent release, never negative), `native_surface_sync_action`, `STREAMDOWN_MERMAID_FULLSCREEN_SELECTOR` | — (no markup) | React context/effects, the body `MutationObserver` for the Streamdown mermaid fullscreen portal, hiding native browser views |
+| `MenuRow.tsx` | — | already ported as `MenuRow` (`crates/modus-ui-kit/src/menu.rs`); not duplicated | Base UI menu highlight/keyboard |
+
+`TablerIcon`/`TablerGlyph` in `crates/modus-ui-kit/src/icons.rs` render the static Tabler outline glyphs these frames need (chevron, pencil, copy, download, rotate, x). Inline pixel styles are rounded to 4 decimals to match browser style serialization.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

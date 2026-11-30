@@ -1,4 +1,4 @@
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import { AnimatePresence, m, type Transition, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import {
@@ -9,7 +9,7 @@ import {
   reducedFade,
 } from "../../lib/motion";
 
-type CollapsibleMotionPreset = "default" | "compact" | "timeline";
+export type CollapsibleMotionPreset = "default" | "compact" | "timeline";
 
 /**
  * Slightly deliberate expand/collapse — short snappy times feel abrupt in panels.
@@ -20,6 +20,24 @@ const COLLAPSIBLE_MOTION = {
   default: MOTION_DURATION.emphasized + 0.06,
   timeline: MOTION_DURATION.emphasized + 0.08,
 } satisfies Record<CollapsibleMotionPreset, number>;
+
+/**
+ * Outer (height) and inner (content) transitions plus the content's vertical
+ * entry offset. Reduced motion snaps the height and keeps a 120ms fade.
+ */
+export function collapsibleMotionTransitions(
+  preset: CollapsibleMotionPreset,
+  reduceMotion: boolean | null | undefined,
+): { outer: Transition; inner: Transition; offsetY: number } {
+  const duration = COLLAPSIBLE_MOTION[preset];
+  return {
+    outer: reduceMotion
+      ? { ...reducedFade, height: layoutSnap }
+      : { duration, ease: MOTION_EASE.gentle },
+    inner: reduceMotion ? reducedFade : { duration: duration * 0.9, ease: MOTION_EASE.standard },
+    offsetY: motionOffset(-6, reduceMotion),
+  };
+}
 
 export function CollapsibleMotion({
   children,
@@ -35,14 +53,7 @@ export function CollapsibleMotion({
   preset?: CollapsibleMotionPreset;
 }) {
   const reduceMotion = useReducedMotion();
-  const duration = COLLAPSIBLE_MOTION[preset];
-  // Reduced motion: height snaps open/closed, the content still fades (120ms).
-  const outer = reduceMotion
-    ? { ...reducedFade, height: layoutSnap }
-    : { duration, ease: MOTION_EASE.gentle };
-  const inner = reduceMotion
-    ? reducedFade
-    : { duration: duration * 0.9, ease: MOTION_EASE.standard };
+  const { inner, offsetY, outer } = collapsibleMotionTransitions(preset, reduceMotion);
 
   return (
     <AnimatePresence initial={false}>
@@ -60,8 +71,8 @@ export function CollapsibleMotion({
         >
           <m.div
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: motionOffset(-6, reduceMotion) }}
-            initial={{ opacity: 0, y: motionOffset(-6, reduceMotion) }}
+            exit={{ opacity: 0, y: offsetY }}
+            initial={{ opacity: 0, y: offsetY }}
             transition={inner}
           >
             {children}

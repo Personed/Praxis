@@ -7,10 +7,14 @@
 
 mod ai_suggestions;
 mod citation;
+mod collapsible;
 mod composer_chrome;
 mod conversation_message;
 mod dictation;
+mod icons;
+mod image_viewer;
 mod menu;
+mod morphing_dialog;
 mod run_card;
 mod select;
 mod shell;
@@ -23,6 +27,13 @@ pub use ai_suggestions::{
     AI_SUGGESTION_STAGGER_MS, AISuggestion, AISuggestions, ai_suggestion_stagger_delays_ms,
 };
 pub use citation::Citation;
+pub use collapsible::{
+    COLLAPSIBLE_PANEL_STYLE, Collapsible, CollapsibleContent, CollapsibleMotionFrame,
+    CollapsibleTrigger, TRACE_CHEVRON_CLASS, TRACE_CLASS, TRACE_COLLAPSIBLE_CONTENT_CLASS,
+    TRACE_COLLAPSIBLE_CONTENT_INNER_CLASS, TRACE_COLLAPSIBLE_TRIGGER_CLASS, TRACE_ICON_CLASS,
+    TRACE_LINE_CLASS, Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger,
+    TraceDescription, TraceIcon, TraceLine, TraceStatus, TraceTitle,
+};
 pub use composer_chrome::{
     COMPOSER_DOCK_CLASS, CONTEXT_TOKEN_CLASS, CONTEXT_TOKEN_REMOVE_CLASS, ComposerDock,
     ComposerRail, ComposerRailReviewButton, ComposerTokenContent, ContextToken,
@@ -40,7 +51,15 @@ pub use dictation::{
     DICTATION_DUNE_CELL_PX, DICTATION_DUNE_GRAINS_PER_WORD, DICTATION_DUNE_REDUCED_MOTION_LEVEL,
     DictationButton, DictationDune, dictation_dune_target_level,
 };
+pub use icons::{TablerGlyph, TablerIcon};
+pub use image_viewer::{
+    IMAGE_THUMB_CLASS, IMAGE_VIEWER_ACTION_CLASS, ImageThumbFrame, ImageViewerFrame,
+};
 pub use menu::MenuRow;
+pub use morphing_dialog::{
+    MORPHING_DIALOG_CLOSE_CLASS, MorphingDialogClose, MorphingDialogFrame, MorphingDialogTitle,
+    MorphingDialogTriggerFrame,
+};
 pub use run_card::{
     ActivityRunCard, RunCard, RunCardAction, RunCardActivityProjection, RunCardButtonDef,
     RunCardButtonSet, RunCardButtonVariant, RunCardColors, RunCardHeadKind, RunCardIcon,

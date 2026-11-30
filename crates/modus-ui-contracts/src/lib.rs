@@ -41,6 +41,7 @@ mod text_catalogs;
 mod timeline_blocks;
 mod tool_catalog;
 mod ui_intl;
+mod ui_primitives;
 
 pub use agent_errors::describe_agent_error;
 pub use agent_roles::{
@@ -134,6 +135,15 @@ pub use tool_catalog::{
     builtin_tool_catalog, builtin_tool_names, builtin_tool_ui_meta, group_member_tool_names,
     is_goal_tool_name, is_mcp_tool_name, mcp_tool_ui_meta, tool_catalog_data,
     tool_names_for_profile, tool_render_kind, tool_ui_meta,
+};
+pub use ui_primitives::{
+    CollapsibleMotionPreset, DrawPoint, ImageRect, ImageSize, ImageViewerStage, MorphingDialogIds,
+    MorphingDialogOpenChange, NativeSurfaceLease, NativeSurfaceSuppression,
+    NativeSurfaceSyncAction, STREAMDOWN_MERMAID_FULLSCREEN_SELECTOR,
+    collapsible_motion_transitions, image_thumb_natural_size, image_viewer_alt,
+    image_viewer_draw_point, image_viewer_export_size, image_viewer_save_name, image_viewer_stage,
+    morphing_dialog_ids, morphing_dialog_open_change, morphing_dialog_spring,
+    native_surface_sync_action, resolve_morphing_dialog_open,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

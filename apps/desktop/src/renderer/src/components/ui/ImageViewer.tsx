@@ -35,6 +35,84 @@ type ImageViewerContextValue = {
   ): void;
 };
 
+export type ImageViewerStage = {
+  width: number;
+  height: number;
+  padding: number;
+  imageWidth: number;
+  imageHeight: number;
+  /** Integer backing size of the drawing canvas. */
+  canvasWidth: number;
+  canvasHeight: number;
+};
+
+/**
+ * Center a real visual stage first, then fit the image inside it. This keeps
+ * screenshot gutters from visually blending into the backdrop and looking off-center.
+ */
+export function imageViewerStage(viewport: Size, natural: Size): ImageViewerStage {
+  const padding = Math.min(28, Math.max(16, viewport.width * 0.015));
+  const maxW = Math.max(1, Math.min(viewport.width * 0.72, 1180) - padding * 2);
+  const maxH = Math.max(1, viewport.height * 0.62 - padding * 2);
+  const scale = Math.min(maxW / natural.width, maxH / natural.height);
+  const imageWidth = Math.max(1, natural.width * scale);
+  const imageHeight = Math.max(1, natural.height * scale);
+  return {
+    width: imageWidth + padding * 2,
+    height: imageHeight + padding * 2,
+    padding,
+    imageWidth,
+    imageHeight,
+    canvasWidth: Math.max(1, Math.round(imageWidth)),
+    canvasHeight: Math.max(1, Math.round(imageHeight)),
+  };
+}
+
+/** Pointer position as a 0..1 fraction of the canvas rect, clamped to its edges. */
+export function imageViewerDrawPoint(
+  clientX: number,
+  clientY: number,
+  rect: { left: number; top: number; width: number; height: number },
+): DrawPoint {
+  return {
+    x: Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)),
+    y: Math.min(1, Math.max(0, (clientY - rect.top) / rect.height)),
+  };
+}
+
+/** Pixel size of an edited export: the source size, capped at 2400px on its long side. */
+export function imageViewerExportSize(natural: Size): Size {
+  const scale = Math.min(1, 2400 / Math.max(natural.width, natural.height));
+  return {
+    width: Math.max(1, Math.round(natural.width * scale)),
+    height: Math.max(1, Math.round(natural.height * scale)),
+  };
+}
+
+/** Thumbnail size handed to the viewer: the larger of intrinsic and rendered, at least 1px. */
+export function imageThumbNaturalSize(
+  naturalWidth: number,
+  naturalHeight: number,
+  clientWidth: number,
+  clientHeight: number,
+): Size {
+  return {
+    width: Math.max(1, naturalWidth, clientWidth),
+    height: Math.max(1, naturalHeight, clientHeight),
+  };
+}
+
+/** Viewer alt text; a missing alt reads as "image". */
+export function imageViewerAlt(alt: string | undefined): string {
+  return alt ?? "image";
+}
+
+/** Save-dialog default file name: the trimmed alt, or none when blank. */
+export function imageViewerSaveName(alt: string): string | null {
+  const name = alt.trim();
+  return name ? name : null;
+}
+
 const ImageViewerContext = createContext<ImageViewerContextValue | null>(null);
 const getViewportSize = (): Size => ({
   width: window.innerWidth,
@@ -54,7 +132,7 @@ export function ImageViewerProvider({ children }: { children: ReactNode }) {
   const open = useCallback<ImageViewerContextValue["open"]>((src, alt, natural, onSaveEdited) => {
     setState({
       src,
-      alt: alt ?? "image",
+      alt: imageViewerAlt(alt),
       ...(onSaveEdited ? { onSaveEdited } : {}),
       natural,
     });
@@ -132,10 +210,12 @@ export function ImageThumb({
           open(
             src,
             alt,
-            {
-              width: Math.max(1, image.naturalWidth, image.clientWidth),
-              height: Math.max(1, image.naturalHeight, image.clientHeight),
-            },
+            imageThumbNaturalSize(
+              image.naturalWidth,
+              image.naturalHeight,
+              image.clientWidth,
+              image.clientHeight,
+            ),
             onSaveEdited,
           );
         }
@@ -180,25 +260,7 @@ function ImageViewerOverlay({ state, onClose }: { state: ViewerState; onClose():
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  // Center a real visual stage first, then fit the image inside it. This keeps
-  // screenshot gutters from visually blending into the backdrop and looking off-center.
-  const stage = useMemo(() => {
-    const padding = Math.min(28, Math.max(16, viewport.width * 0.015));
-    const maxW = Math.max(1, Math.min(viewport.width * 0.72, 1180) - padding * 2);
-    const maxH = Math.max(1, viewport.height * 0.62 - padding * 2);
-    const scale = Math.min(maxW / natural.width, maxH / natural.height);
-    const imageWidth = Math.max(1, natural.width * scale);
-    const imageHeight = Math.max(1, natural.height * scale);
-    const width = imageWidth + padding * 2;
-    const height = imageHeight + padding * 2;
-    return {
-      width,
-      height,
-      padding,
-      imageWidth,
-      imageHeight,
-    };
-  }, [viewport, natural]);
+  const stage = useMemo(() => imageViewerStage(viewport, natural), [viewport, natural]);
 
   const redraw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -228,11 +290,11 @@ function ImageViewerOverlay({ state, onClose }: { state: ViewerState; onClose():
   }, [redraw]);
 
   const pointFromEvent = (event: React.PointerEvent<HTMLCanvasElement>): DrawPoint => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    return {
-      x: Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)),
-      y: Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)),
-    };
+    return imageViewerDrawPoint(
+      event.clientX,
+      event.clientY,
+      event.currentTarget.getBoundingClientRect(),
+    );
   };
 
   const finishStroke = (canvas: HTMLCanvasElement, pointerId: number, commit: boolean): void => {
@@ -258,9 +320,10 @@ function ImageViewerOverlay({ state, onClose }: { state: ViewerState; onClose():
     const overlay = canvasRef.current;
     if (!overlay || !onSaveEdited || strokes.length === 0) return;
     const image = await loadImage(src);
-    const scale = Math.min(1, 2400 / Math.max(image.naturalWidth, image.naturalHeight));
-    const width = Math.max(1, Math.round(image.naturalWidth * scale));
-    const height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const { width, height } = imageViewerExportSize({
+      width: image.naturalWidth,
+      height: image.naturalHeight,
+    });
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
@@ -310,7 +373,7 @@ function ImageViewerOverlay({ state, onClose }: { state: ViewerState; onClose():
           {drawing ? (
             <canvas
               className="absolute inset-0 cursor-crosshair touch-none rounded-lg"
-              height={Math.max(1, Math.round(stage.imageHeight))}
+              height={stage.canvasHeight}
               onPointerDown={(event) => {
                 event.currentTarget.setPointerCapture(event.pointerId);
                 const stroke = [pointFromEvent(event)];
@@ -331,7 +394,7 @@ function ImageViewerOverlay({ state, onClose }: { state: ViewerState; onClose():
                 finishStroke(event.currentTarget, event.pointerId, true);
               }}
               ref={canvasRef}
-              width={Math.max(1, Math.round(stage.imageWidth))}
+              width={stage.canvasWidth}
             />
           ) : null}
         </div>
@@ -450,8 +513,9 @@ async function copyImage(src: string): Promise<void> {
 
 async function saveImage(src: string, alt: string): Promise<void> {
   const png = await imageToPngBytes(src);
+  const defaultName = imageViewerSaveName(alt);
   await window.modus.dialog.saveImage({
     png,
-    ...(alt.trim() ? { defaultName: alt.trim() } : {}),
+    ...(defaultName ? { defaultName } : {}),
   });
 }
