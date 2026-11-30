@@ -39,7 +39,7 @@ const SELECT_CLASS = cn("flex h-10 items-center justify-between gap-2", FIELD_CL
 const BUTTON_CLASS =
   "inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-sm text-fg-subtle outline-none transition-colors hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-focus-ring/35 disabled:pointer-events-none disabled:opacity-45";
 const PRIMARY_BUTTON_CLASS =
-  "inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-accent px-3 text-sm font-medium text-accent-contrast outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-focus-ring/35 disabled:pointer-events-none disabled:opacity-45";
+  "inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-accent px-3 text-sm font-medium text-on-accent outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-focus-ring/35 disabled:pointer-events-none disabled:opacity-45";
 
 export function AutomationsPage({
   api,

@@ -43,13 +43,13 @@ const RECEIVER_HTML = `<!doctype html>
 <style>
 :root {
   color-scheme: dark;
-  --color-canvas: #131314;
+  --color-canvas: #1F1E1C;
   --color-surface: transparent;
   --color-elevated: rgba(128,128,128,.08);
-  --color-fg: #e4e4e3;
-  --color-fg-muted: #b4b4b1;
-  --color-fg-subtle: #8a8a87;
-  --color-fg-faint: #5a5a5d;
+  --color-fg: #F3F1EC;
+  --color-fg-muted: #D9D7D2;
+  --color-fg-subtle: #BFBDB9;
+  --color-fg-faint: #888681;
   --color-hairline: rgba(255,255,255,.08);
   --color-link: #6299c3;
   --color-link-hover: #7eb0d2;
@@ -60,10 +60,10 @@ const RECEIVER_HTML = `<!doctype html>
   --color-chip-strong: rgba(255,255,255,.08);
   --color-success: #3fae87;
   --color-danger: #ef4444;
-  --color-build: #3b82f6;
-  --color-build-fg: #ffffff;
-  --color-accent: #863ff5;
-  --color-on-accent: #ffffff;
+  --color-build: #E2664B;
+  --color-build-fg: #1F1E1C;
+  --color-accent: #E2664B;
+  --color-on-accent: #1F1E1C;
 }
 html, body {
   margin: 0 !important;

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { GridBackground } from "./GridBackground";
 
-/** Hover tint: the Modus logo purple at low opacity. */
-export const HOME_GRID_HOVER = "rgba(134, 63, 245, 0.18)";
+/** Hover tint: Coral 500 at low opacity. */
+export const HOME_GRID_HOVER = "rgba(226, 102, 75, 0.18)";
 
 function hexToRgba(hex: string, alpha: number): string | null {
   const m = hex.trim().match(/^#([0-9a-f]{6})$/i)?.[1];
