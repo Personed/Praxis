@@ -1,0 +1,51 @@
+{
+  "dedupeToolsByName": [
+    {
+      "name": "empty",
+      "input": [],
+      "expected": []
+    },
+    {
+      "name": "unique tools preserve order and payloads",
+      "input": [{ "name": "read", "rank": 1 }, { "name": "write", "rank": 2 }],
+      "expected": [{ "name": "read", "rank": 1 }, { "name": "write", "rank": 2 }]
+    },
+    {
+      "name": "later duplicate replaces value but keeps first position",
+      "input": [
+        { "name": "read", "version": 1 },
+        { "name": "write", "version": 1 },
+        { "name": "read", "version": 2, "extra": true }
+      ],
+      "expected": [
+        { "name": "read", "version": 2, "extra": true },
+        { "name": "write", "version": 1 }
+      ]
+    },
+    {
+      "name": "adjacent duplicate",
+      "input": [{ "name": "bash", "source": "chat" }, { "name": "bash", "source": "plan" }],
+      "expected": [{ "name": "bash", "source": "plan" }]
+    }
+  ],
+  "todoContinuationMessage": [
+    {
+      "name": "without QA",
+      "eligibleScripts": ["npm run test"],
+      "includeQA": false,
+      "expected": "Continue the remaining actionable to-dos from the current list. Update their statuses as work completes. This is the single bounded continuation for this user turn; do not request another continuation."
+    },
+    {
+      "name": "include QA but no scripts",
+      "eligibleScripts": [],
+      "includeQA": true,
+      "expected": "Continue the remaining actionable to-dos from the current list. Update their statuses as work completes. This is the single bounded continuation for this user turn; do not request another continuation."
+    },
+    {
+      "name": "include QA with scripts",
+      "eligibleScripts": ["npm run test", "npm --workspace @modus/desktop run typecheck"],
+      "includeQA": true,
+      "expected": "Continue the remaining actionable to-dos from the current list. Update their statuses as work completes. Required QA is still unverified. Eligible existing project check scripts: npm run test, npm --workspace @modus/desktop run typecheck. Run only these named scripts through the current tool permission flow. This is the single bounded continuation for this user turn; do not request another continuation."
+    }
+  ]
+}

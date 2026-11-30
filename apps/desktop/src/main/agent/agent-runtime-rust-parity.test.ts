@@ -8,6 +8,7 @@ import planBuildAdmissionFixture from "../../../../../crates/modus-agent-runtime
 import promptQueueFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/prompt-queue.json";
 import runCancellationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-cancellation.json";
 import runFinalizationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-finalization.json";
+import runtimeSupportFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/runtime-support.json";
 import shellCommandFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/shell-command.json";
 import streamProjectionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/stream-event-projection.json";
 import subagentPromptFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/subagent-prompt.json";
@@ -37,6 +38,7 @@ import {
   resolveExclusiveStartFailure,
   shouldMarkIntentRunCancelled,
 } from "./run-finalization";
+import { todoContinuationMessage } from "./runtime-qa-helper";
 import {
   buildTurnImages,
   createContextUsageEvent,
@@ -48,6 +50,7 @@ import {
   subagentUpdateFromChildEvent,
 } from "./stream-event-projection";
 import { composeSubagentPrompt } from "./subagent-prompt";
+import { dedupeToolsByName } from "./tool-dedupe";
 import { classifyShellCommand, ToolRegistry } from "./tools/registry";
 import {
   compactionPostResumeBlocked,
@@ -596,6 +599,17 @@ describe("agent runtime Rust parity fixtures", () => {
         messages: row.messages,
       });
       expect(JSON.stringify(actual), row.name).toBe(JSON.stringify(row.expected));
+    }
+  });
+
+  it("applies runtime support helpers exactly like the fixtures", () => {
+    for (const row of runtimeSupportFixture.dedupeToolsByName as Row[]) {
+      expect(dedupeToolsByName(row.input), row.name).toEqual(row.expected);
+    }
+    for (const row of runtimeSupportFixture.todoContinuationMessage as Row[]) {
+      expect(todoContinuationMessage(row.eligibleScripts, row.includeQA), row.name).toBe(
+        row.expected,
+      );
     }
   });
 

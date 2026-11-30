@@ -289,6 +289,7 @@ import type {
   TurnSettledEvent,
   WaitMemoryCandidateSummary,
 } from "./runtime";
+import { todoContinuationMessage } from "./runtime-qa-helper";
 import { lastAssistantOutput, runAssistantOutput } from "./runtime-subagent-helper";
 import {
   branchContextLine,
@@ -311,6 +312,7 @@ import {
 } from "./stream-event-projection";
 import { composeSubagentPrompt } from "./subagent-prompt";
 import { resolveAvailableSubagent, resolveSubagentsPrompt } from "./subagents-config";
+import { dedupeToolsByName } from "./tool-dedupe";
 import { registerAppTools } from "./tools/app-tools";
 import { registerAutomationProposalTool } from "./tools/automation-proposal-tool";
 import { registerBrowserTools } from "./tools/browser-tools";
@@ -752,15 +754,6 @@ function eligibleCheckScripts(cwd: string, requiredChecks: string[]): string[] {
   return [...new Set(eligible)];
 }
 
-function todoContinuationMessage(eligibleScripts: string[], includeQA: boolean): string {
-  const todo =
-    "Continue the remaining actionable to-dos from the current list. Update their statuses as work completes.";
-  if (!includeQA || eligibleScripts.length === 0) {
-    return `${todo} This is the single bounded continuation for this user turn; do not request another continuation.`;
-  }
-  return `${todo} Required QA is still unverified. Eligible existing project check scripts: ${eligibleScripts.join(", ")}. Run only these named scripts through the current tool permission flow. This is the single bounded continuation for this user turn; do not request another continuation.`;
-}
-
 function summarizeHarnessQA(input: {
   sessionId: string;
   runId: string;
@@ -838,15 +831,6 @@ function setSessionThinkingBudget(session: AgentSession, budget: number | undefi
   } else {
     session.agent.thinkingBudgets = { high: budget };
   }
-}
-
-/** Dedupe tool definitions by name (chat + plan custom-tool sets overlap). */
-function dedupeToolsByName<T extends { name: string }>(tools: T[]): T[] {
-  const byName = new Map<string, T>();
-  for (const tool of tools) {
-    byName.set(tool.name, tool);
-  }
-  return [...byName.values()];
 }
 
 export function activeToolNamesForSession(

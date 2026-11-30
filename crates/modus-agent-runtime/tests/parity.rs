@@ -26,6 +26,7 @@ use modus_agent_runtime::run_finalization::{
     ExclusiveStartFailureResolution, active_session_ownership_for_run,
     resolve_exclusive_start_failure, should_mark_intent_run_cancelled,
 };
+use modus_agent_runtime::runtime_support::{dedupe_tools_by_name, todo_continuation_message};
 use modus_agent_runtime::shell_command::classify_shell_command;
 use modus_agent_runtime::stream_event_projection::{
     build_turn_images, create_context_usage_event, escape_context_text, is_subagent_busy,
@@ -1123,6 +1124,31 @@ fn previous_intent_turn_matches_typescript() {
         assert_eq!(
             previous_intent_turn(|| prompt.clone(), row["messages"].as_array().unwrap(),),
             row["expected"],
+            "{row}"
+        );
+    }
+}
+
+#[test]
+fn runtime_support_helpers_match_typescript() {
+    let fixture = fixture("runtime-support.json");
+    for row in fixture["dedupeToolsByName"].as_array().unwrap() {
+        assert_eq!(
+            Value::Array(dedupe_tools_by_name(row["input"].as_array().unwrap())),
+            row["expected"],
+            "{row}"
+        );
+    }
+    for row in fixture["todoContinuationMessage"].as_array().unwrap() {
+        let scripts = row["eligibleScripts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|script| script.as_str().unwrap().to_owned())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            todo_continuation_message(&scripts, row["includeQA"].as_bool().unwrap()),
+            row["expected"].as_str().unwrap(),
             "{row}"
         );
     }

@@ -77,6 +77,8 @@ TypeScript implementation through shared fixtures):
   trim semantics (`subagent-prompt.ts`).
 - `intent_turn`: previous raw user prompt and newest assistant text extraction
   for the intent gate (`intent-turn.ts`).
+- `runtime_support`: JavaScript-`Map` custom-tool dedupe and bounded QA/to-do
+  continuation prompt formatting (`tool-dedupe.ts`, `runtime-qa-helper.ts`).
 - `js`: JavaScript value semantics these need (`String()`, `Number#toString`,
   `JSON.stringify(v, null, 2)` incl. array-index key order, ECMAScript
   whitespace, truthiness).
