@@ -9,6 +9,9 @@ use modus_agent_runtime::shell_command::classify_shell_command;
 use modus_agent_runtime::tool_filter::{
     TurnToolDecision, disallowed_tool_reason, filtered_turn_tool_names, grow_only_tool_names,
 };
+use modus_agent_runtime::tool_registry::{
+    ToolDescriptor, capabilities_for, is_read_only_safe, matches_selector, resolve_active_tools,
+};
 use modus_agent_runtime::turn_model::{
     TurnModelChoice, TurnModelDeps, TurnModelError, resolve_agent_turn_model,
     resolve_explicit_turn_model, resolve_turn_model, user_turn_prompt_input,
@@ -218,6 +221,94 @@ fn shell_command_classification_matches_typescript() {
             actual.dangerous,
             row["expected"]["dangerous"].as_bool().unwrap(),
             "{} dangerous",
+            row["name"].as_str().unwrap()
+        );
+    }
+}
+
+fn registry_entries(fixture: &Value) -> Vec<ToolDescriptor> {
+    fixture["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| ToolDescriptor {
+            name: entry["name"].as_str().unwrap().to_owned(),
+            profiles: entry["profiles"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|profile| profile.as_str().unwrap().to_owned())
+                .collect(),
+            capabilities: entry.get("capabilities").map(|capabilities| {
+                capabilities
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|capability| capability.as_str().unwrap().to_owned())
+                    .collect()
+            }),
+            read_only: entry.get("readOnly").and_then(Value::as_bool),
+            permission_danger: entry["permission"]["danger"].as_str().unwrap().to_owned(),
+        })
+        .collect()
+}
+
+#[test]
+fn tool_registry_decisions_match_typescript() {
+    let fixture = fixture("tool-registry.json");
+    let entries = registry_entries(&fixture);
+    for row in fixture["resolveActiveTools"].as_array().unwrap() {
+        let strings = |key: &str| {
+            row[key]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|value| value.as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            resolve_active_tools(
+                &entries,
+                row["profile"].as_str().unwrap(),
+                &strings("enable"),
+                &strings("disable"),
+            ),
+            strings("expected"),
+            "{}",
+            row["name"].as_str().unwrap()
+        );
+    }
+    for row in fixture["capabilitiesFor"].as_array().unwrap() {
+        let expected = row["expected"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|value| value.as_str().unwrap().to_owned())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            capabilities_for(&entries, row["tool"].as_str().unwrap()),
+            expected,
+            "{}",
+            row["name"].as_str().unwrap()
+        );
+    }
+    for row in fixture["isReadOnlySafe"].as_array().unwrap() {
+        assert_eq!(
+            is_read_only_safe(&entries, row["tool"].as_str().unwrap()),
+            row["expected"].as_bool().unwrap(),
+            "{}",
+            row["name"].as_str().unwrap()
+        );
+    }
+    for row in fixture["matchesSelector"].as_array().unwrap() {
+        assert_eq!(
+            matches_selector(
+                &entries,
+                row["tool"].as_str().unwrap(),
+                row["selector"].as_str().unwrap(),
+            ),
+            row["expected"].as_bool().unwrap(),
+            "{}",
             row["name"].as_str().unwrap()
         );
     }

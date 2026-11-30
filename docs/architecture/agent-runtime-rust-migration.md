@@ -42,6 +42,8 @@ TypeScript implementation through shared fixtures):
   and exposed-but-disallowed refusal text (`turn-tool-exposure.ts`).
 - `shell_command`: bash/`terminal_run` risk classification (`agent/tools/registry.ts`),
   including the exact legacy regular-expression boundary behavior.
+- `tool_registry`: profile activation, capability derivation, read-only safety
+  and selector matching (`agent/tools/registry.ts`).
 - `js`: JavaScript value semantics these need (`String()`, `Number#toString`,
   `JSON.stringify(v, null, 2)` incl. array-index key order, ECMAScript
   whitespace, truthiness).
@@ -51,8 +53,7 @@ TypeScript implementation through shared fixtures):
 1. **Pure runtime state machines (this crate).** Next candidates: the prompt
    queue ledger expressed over opaque message handles, the turn-lane /
    cancellation state machine, run-orphan reconciliation decisions, and
-   active-tool resolution (`activeToolNamesForSession`) and tool-registry
-   capability/selector resolution.
+   active-tool resolution (`activeToolNamesForSession`).
 2. **pi agent worker protocol.** Run pi `AgentSession`s in a dedicated Node
    worker behind `plugin-execution-protocol` messages: commands (`prompt`,
    `steer`, `followUp`, `abort`, `compact`, `setModel`, `clearQueue`,
