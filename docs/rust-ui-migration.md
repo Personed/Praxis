@@ -335,6 +335,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 `RetryStatusBar.tsx` now delegates its pure countdown/attempt suffix and working label to `retryStatusModel.ts`; `crates/modus-ui-contracts/src/agent_status.rs` mirrors those functions against `apps/desktop/ui-contracts/agent/retry-status.cases.json`. `crates/modus-ui-kit/src/agent_status.rs` also modularizes the existing `WorkingText` SSR primitive and adds `RetryStatusBarFrame`, a settled controlled frame preserving the truncation, tooltip, tone, and sweep/pulse/static `data-working-text` contract. Timers, reduced-motion detection, retry lifecycle, and React integration remain host-bound.
 
 
+## Settings pure model slice
+
+`features/settings/providerModelGroupsModel.ts` owns provider-model grouping independent of localized labels, and `features/settings/approvalProjectModel.ts` owns approval-scope project labels/tabs. `crates/modus-ui-contracts/src/provider_model_groups.rs` and `crates/modus-ui-contracts/src/approval_projects.rs` mirror those pure projections against `apps/desktop/ui-contracts/agent/settings-pure-models.cases.json`. Localization, permission IPC, React state, provider catalog loading, and settings mutations remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

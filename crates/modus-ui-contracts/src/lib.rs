@@ -11,6 +11,7 @@ mod agent_errors;
 mod agent_roles;
 mod agent_status;
 mod anchored_popup;
+mod approval_projects;
 mod automation_schedule;
 mod avatar_options;
 mod centre_out_order;
@@ -36,6 +37,7 @@ pub mod home_ascii;
 mod managed_process;
 mod message_queue;
 mod provider_form;
+mod provider_model_groups;
 mod question_draft;
 mod run_stage;
 mod search_normalize;
@@ -60,6 +62,7 @@ pub use agent_status::{
     retry_status_info, retry_status_working_label, retry_status_working_suffix,
 };
 pub use anchored_popup::anchored_popup_style;
+pub use approval_projects::{approval_project_label, approval_project_tabs};
 pub use centre_out_order::centre_out_order;
 pub use color_format::css_color_to_monaco_hex;
 pub use composer_chrome::{
@@ -125,6 +128,7 @@ pub use provider_form::{
     record_to_key_value_rows, row_protocol, row_thinking_level_map, row_to_model_input,
     slugify_provider_id,
 };
+pub use provider_model_groups::{ProviderModelGroupText, group_provider_models_with_text};
 pub use question_draft::{initial_question_draft, question_kind};
 pub use run_stage::{RunStage, RunStageText, current_run_stage, run_stage_text, tool_stage};
 pub use search_normalize::normalize_search_text;

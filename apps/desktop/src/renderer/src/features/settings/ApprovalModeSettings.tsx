@@ -4,6 +4,7 @@ import { APPROVAL_MODES, DEFAULT_APPROVAL_MODE } from "../../../../shared/approv
 import type { ApprovalMode, ApprovalModeState, WorkspaceInfo } from "../../../../shared/contracts";
 import { cn } from "../../lib/cn";
 import { type SettingsTextFn, settingsTextFor, useSettingsText } from "../../lib/settingsText";
+import { approvalProjectTabs } from "./approvalProjectModel";
 import { SettingsSegmented } from "./form-controls";
 import {
   SETTINGS_SELECTED,
@@ -26,27 +27,6 @@ type ApprovalModeSettingsProps = {
   workspaces?: WorkspaceInfo[] | undefined;
 };
 
-function projectLabel(rootPath: string, t: SettingsTextFn = settingsTextFor()): string {
-  return rootPath.split(/[\\/]/).filter(Boolean).at(-1) ?? t("settings.general.projectFallback");
-}
-
-function settingsProjectTabs(
-  cwd: string | undefined,
-  workspaces: WorkspaceInfo[],
-  t: SettingsTextFn = settingsTextFor(),
-): Array<{ rootPath: string; displayName: string }> {
-  const seen = new Set<string>();
-  const tabs: Array<{ rootPath: string; displayName: string }> = [];
-  const push = (rootPath: string, displayName: string): void => {
-    if (!rootPath || seen.has(rootPath)) return;
-    seen.add(rootPath);
-    tabs.push({ rootPath, displayName: displayName || projectLabel(rootPath, t) });
-  };
-  if (cwd) push(cwd, workspaces.find((workspace) => workspace.rootPath === cwd)?.displayName ?? "");
-  for (const workspace of workspaces) push(workspace.rootPath, workspace.displayName);
-  return tabs;
-}
-
 function modeLabel(mode: ApprovalMode, t: SettingsTextFn = settingsTextFor()): string {
   switch (mode) {
     case "request-approval":
@@ -64,7 +44,10 @@ function modeLabel(mode: ApprovalMode, t: SettingsTextFn = settingsTextFor()): s
  */
 export function ApprovalModeSettings({ cwd, workspaces = [] }: ApprovalModeSettingsProps) {
   const t = useSettingsText();
-  const projectTabs = useMemo(() => settingsProjectTabs(cwd, workspaces, t), [cwd, workspaces, t]);
+  const projectTabs = useMemo(
+    () => approvalProjectTabs(cwd, workspaces, t("settings.general.projectFallback")),
+    [cwd, workspaces, t],
+  );
   const [activeScope, setActiveScope] = useState<Scope>("user");
   const [selectedProjectCwd, setSelectedProjectCwd] = useState(cwd ?? "");
   const [state, setState] = useState<ApprovalModeState>({

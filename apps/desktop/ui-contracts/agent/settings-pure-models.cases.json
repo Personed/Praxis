@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "provider groups put enabled models first and preserve input order",
+      "operation": "providerGroups",
+      "input": {
+        "models": [
+          { "id": "standard", "enabled": false, "reasoning": false },
+          { "id": "enabled-standard", "enabled": true, "reasoning": false },
+          { "id": "thinking", "enabled": false, "reasoning": true },
+          { "id": "enabled-thinking", "enabled": true, "reasoning": true }
+        ],
+        "groupTexts": [
+          { "id": "enabled", "title": "Enabled", "description": "Enabled description" },
+          { "id": "thinking", "title": "Thinking", "description": "Thinking description" },
+          { "id": "standard", "title": "Standard", "description": "Standard description" }
+        ]
+      },
+      "expected": [
+        {
+          "id": "enabled",
+          "title": "Enabled",
+          "description": "Enabled description",
+          "models": [
+            { "id": "enabled-standard", "enabled": true, "reasoning": false },
+            { "id": "enabled-thinking", "enabled": true, "reasoning": true }
+          ]
+        },
+        {
+          "id": "thinking",
+          "title": "Thinking",
+          "description": "Thinking description",
+          "models": [{ "id": "thinking", "enabled": false, "reasoning": true }]
+        },
+        {
+          "id": "standard",
+          "title": "Standard",
+          "description": "Standard description",
+          "models": [{ "id": "standard", "enabled": false, "reasoning": false }]
+        }
+      ]
+    },
+    {
+      "name": "provider groups omit empty buckets",
+      "operation": "providerGroups",
+      "input": {
+        "models": [{ "id": "only", "enabled": false, "reasoning": false }],
+        "groupTexts": [
+          { "id": "enabled", "title": "Enabled", "description": "Enabled description" },
+          { "id": "thinking", "title": "Thinking", "description": "Thinking description" },
+          { "id": "standard", "title": "Standard", "description": "Standard description" }
+        ]
+      },
+      "expected": [
+        {
+          "id": "standard",
+          "title": "Standard",
+          "description": "Standard description",
+          "models": [{ "id": "only", "enabled": false, "reasoning": false }]
+        }
+      ]
+    },
+    {
+      "name": "project label uses final windows segment",
+      "operation": "projectLabel",
+      "input": { "rootPath": "C:\\work\\api", "fallback": "Project" },
+      "expected": "api"
+    },
+    {
+      "name": "project label ignores trailing separators",
+      "operation": "projectLabel",
+      "input": { "rootPath": "/work/landing-page/", "fallback": "Project" },
+      "expected": "landing-page"
+    },
+    {
+      "name": "project label falls back for separator-only path",
+      "operation": "projectLabel",
+      "input": { "rootPath": "/", "fallback": "Project" },
+      "expected": "Project"
+    },
+    {
+      "name": "project tabs put cwd first and dedupe exact paths",
+      "operation": "projectTabs",
+      "input": {
+        "cwd": "/work/api",
+        "fallback": "Project",
+        "workspaces": [
+          { "rootPath": "/work/landing-page", "displayName": "landing-page" },
+          { "rootPath": "/work/api", "displayName": "api" },
+          { "rootPath": "/work/api", "displayName": "duplicate ignored" }
+        ]
+      },
+      "expected": [
+        { "rootPath": "/work/api", "displayName": "api" },
+        { "rootPath": "/work/landing-page", "displayName": "landing-page" }
+      ]
+    },
+    {
+      "name": "project tabs derive missing display names",
+      "operation": "projectTabs",
+      "input": {
+        "cwd": "C:\\repo\\current",
+        "fallback": "Project",
+        "workspaces": [
+          { "rootPath": "/work/no-name", "displayName": "" },
+          { "rootPath": "/", "displayName": "" }
+        ]
+      },
+      "expected": [
+        { "rootPath": "C:\\repo\\current", "displayName": "current" },
+        { "rootPath": "/work/no-name", "displayName": "no-name" },
+        { "rootPath": "/", "displayName": "Project" }
+      ]
+    }
+  ]
+}
