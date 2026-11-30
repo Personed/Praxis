@@ -383,6 +383,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `crates/modus-ui-contracts/src/session_ui_state.rs` owns session scroll memory and structured group-error decoding; `crates/modus-ui-contracts/src/drag_geometry.rs` owns rectangle overlap, normalized drag boxes, and minimum-size decisions. Existing shared fixture tests continue to pin TypeScript/Rust behavior while scrolling, pointer capture, DOM measurement, and React integration remain host-bound.
 
+## Inline diff projection slice
+
+`crates/modus-ui-contracts/src/inline_diff.rs` owns edit/write inline-diff construction, line capping, and tool-argument projection as a focused Rust module rather than inline `lib.rs` helpers. Existing shared fixture tests continue to pin TypeScript/Rust behavior while editor integration, Monaco rendering, and React state remain host-bound.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.
