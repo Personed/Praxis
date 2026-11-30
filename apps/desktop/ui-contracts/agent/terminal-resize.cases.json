@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "narrow panel clamps columns",
+      "input": {
+        "cols": 8,
+        "rows": 24
+      },
+      "expected": {
+        "cols": 20,
+        "rows": 24
+      }
+    },
+    {
+      "name": "short panel clamps rows",
+      "input": {
+        "cols": 80,
+        "rows": 2
+      },
+      "expected": {
+        "cols": 80,
+        "rows": 5
+      }
+    },
+    {
+      "name": "normal size unchanged",
+      "input": {
+        "cols": 120,
+        "rows": 32
+      },
+      "expected": {
+        "cols": 120,
+        "rows": 32
+      }
+    },
+    {
+      "name": "large size clamps upper bounds",
+      "input": {
+        "cols": 900,
+        "rows": 300
+      },
+      "expected": {
+        "cols": 500,
+        "rows": 200
+      }
+    },
+    {
+      "name": "fractional sizes round before clamping",
+      "input": {
+        "cols": 20.5,
+        "rows": 5.5
+      },
+      "expected": {
+        "cols": 21,
+        "rows": 6
+      }
+    },
+    {
+      "name": "invalid sizes fall back to minimum",
+      "input": {
+        "cols": null,
+        "rows": null
+      },
+      "expected": {
+        "cols": 20,
+        "rows": 5
+      }
+    }
+  ]
+}

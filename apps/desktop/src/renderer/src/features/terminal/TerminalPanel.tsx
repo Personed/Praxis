@@ -22,6 +22,7 @@ import {
   MOTION_EASE,
   panelWidthMotion,
 } from "../../lib/motion";
+import { terminalResizeDimensions } from "./terminalResize";
 
 /** "C:\\WINDOWS\\system32\\cmd.exe" → "cmd", "/bin/bash" → "bash". */
 function shellLabel(shell: string): string {
@@ -248,7 +249,10 @@ function TerminalView({
       if (term.cols === lastCols && term.rows === lastRows) return;
       lastCols = term.cols;
       lastRows = term.rows;
-      void window.modus.terminal.resize({ terminalId: id, cols: term.cols, rows: term.rows });
+      void window.modus.terminal.resize({
+        terminalId: id,
+        ...terminalResizeDimensions(term.cols, term.rows),
+      });
     };
     const scheduleSync = () => {
       if (raf) return;
@@ -295,7 +299,10 @@ function TerminalView({
       } catch {
         return;
       }
-      void window.modus.terminal.resize({ terminalId: tab.id, cols: term.cols, rows: term.rows });
+      void window.modus.terminal.resize({
+        terminalId: tab.id,
+        ...terminalResizeDimensions(term.cols, term.rows),
+      });
       term.scrollToBottom();
       if (tab.status !== "exited") term.focus();
     });
