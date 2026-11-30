@@ -1,0 +1,91 @@
+{
+  "cases": [
+    {
+      "name": "mention normal",
+      "rect": {
+        "left": 100,
+        "top": 500,
+        "width": 400
+      },
+      "viewportHeight": 800,
+      "kind": "mention",
+      "expected": {
+        "position": "fixed",
+        "zIndex": 80,
+        "left": 104,
+        "bottom": 308,
+        "width": 340,
+        "maxWidth": 392
+      }
+    },
+    {
+      "name": "mention narrow clamps max width",
+      "rect": {
+        "left": 20,
+        "top": 300,
+        "width": 150
+      },
+      "viewportHeight": 700,
+      "kind": "mention",
+      "expected": {
+        "position": "fixed",
+        "zIndex": 80,
+        "left": 24,
+        "bottom": 408,
+        "width": 340,
+        "maxWidth": 180
+      }
+    },
+    {
+      "name": "slash normal",
+      "rect": {
+        "left": 40,
+        "top": 700,
+        "width": 500
+      },
+      "viewportHeight": 900,
+      "kind": "slash",
+      "expected": {
+        "position": "fixed",
+        "zIndex": 80,
+        "left": 52,
+        "bottom": 212,
+        "width": 476
+      }
+    },
+    {
+      "name": "slash narrow clamps width",
+      "rect": {
+        "left": 8,
+        "top": 100,
+        "width": 180
+      },
+      "viewportHeight": 600,
+      "kind": "slash",
+      "expected": {
+        "position": "fixed",
+        "zIndex": 80,
+        "left": 20,
+        "bottom": 512,
+        "width": 180
+      }
+    },
+    {
+      "name": "slash at viewport top",
+      "rect": {
+        "left": 0,
+        "top": 0,
+        "width": 320
+      },
+      "viewportHeight": 500,
+      "kind": "slash",
+      "expected": {
+        "position": "fixed",
+        "zIndex": 80,
+        "left": 12,
+        "bottom": 512,
+        "width": 296
+      }
+    }
+  ]
+}

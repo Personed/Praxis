@@ -7,6 +7,31 @@ export type AnchoredPopupKind = "mention" | "slash";
  * the prompt field because transformed/overflowing home surfaces (notably the
  * DOOM home) otherwise clip or cover the upward-opening list.
  */
+export function anchoredPopupStyle(
+  rect: { left: number; top: number; width: number },
+  viewportHeight: number,
+  kind: AnchoredPopupKind,
+): CSSProperties {
+  const bottom = viewportHeight - rect.top + (kind === "mention" ? 8 : 12);
+  if (kind === "mention") {
+    return {
+      position: "fixed",
+      zIndex: 80,
+      left: rect.left + 4,
+      bottom,
+      width: 340,
+      maxWidth: Math.max(180, rect.width - 8),
+    };
+  }
+  return {
+    position: "fixed",
+    zIndex: 80,
+    left: rect.left + 12,
+    bottom,
+    width: Math.max(180, rect.width - 24),
+  };
+}
+
 export function useAnchoredPopupStyle(
   anchor: HTMLElement | null,
   kind: AnchoredPopupKind,
@@ -15,26 +40,7 @@ export function useAnchoredPopupStyle(
   useLayoutEffect(() => {
     if (!anchor) return;
     const update = () => {
-      const rect = anchor.getBoundingClientRect();
-      const bottom = window.innerHeight - rect.top + (kind === "mention" ? 8 : 12);
-      if (kind === "mention") {
-        setStyle({
-          position: "fixed",
-          zIndex: 80,
-          left: rect.left + 4,
-          bottom,
-          width: 340,
-          maxWidth: Math.max(180, rect.width - 8),
-        });
-      } else {
-        setStyle({
-          position: "fixed",
-          zIndex: 80,
-          left: rect.left + 12,
-          bottom,
-          width: Math.max(180, rect.width - 24),
-        });
-      }
+      setStyle(anchoredPopupStyle(anchor.getBoundingClientRect(), window.innerHeight, kind));
     };
     update();
     window.addEventListener("resize", update);

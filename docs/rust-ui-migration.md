@@ -214,6 +214,8 @@ No `framer-motion` dependency was added; the repository already standardizes on 
 
 - `renderer/features/agents/AvatarOptionGroup.tsx`: avatar-picker radio keyboard movement, including cyclic disabled-option skipping and Home/End selection, plus option-label humanization. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/avatar-options.cases.json` alongside the TypeScript component model; focus movement, sliding selection-ring animation, and option rendering remain host interaction concerns.
 
+- `features/composer/useAnchoredPopupStyle.ts`: viewport-fixed mention/slash popup geometry, including upward offsets, horizontal padding, fixed mention width, max-width clamping, and slash narrow-width clamping. `modus-ui-contracts` validates this behavior against `apps/desktop/ui-contracts/agent/anchored-popup.cases.json` alongside the TypeScript renderer; ResizeObserver/scroll listeners, portal mounting, and DOM measurement remain host-bound.
+
 - `renderer/lib/uiIntl.ts`: narrow relative timestamps and compact ages across regional locales, including zero/negative clamping, minute/hour/day/week thresholds, day-capped relative output, grouping, and traditional versus simplified Chinese week presentation. `modus-ui-contracts` validates this behavior with ICU4X against `apps/desktop/ui-contracts/agent/ui-intl.cases.json` alongside the TypeScript renderer; locale discovery and React subscriptions remain host-bound.
 
 ## Acceptance checks for each migrated UI plugin
