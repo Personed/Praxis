@@ -1,20 +1,24 @@
 import { IconCube, IconTerminal2 } from "@tabler/icons-react";
+import { createPortal } from "react-dom";
 import { cn } from "../../lib/cn";
+import { useAnchoredPopupStyle } from "./useAnchoredPopupStyle";
 import type { SlashItem } from "./useComposerSlash";
 
 type SlashMenuProps = {
   items: SlashItem[];
   activeIndex: number;
+  anchor: HTMLElement | null;
   onSelect(item: SlashItem): void;
 };
 
-export function SlashMenu({ items, activeIndex, onSelect }: SlashMenuProps) {
+export function SlashMenu({ items, activeIndex, anchor, onSelect }: SlashMenuProps) {
+  const style = useAnchoredPopupStyle(anchor, "slash");
   if (items.length === 0) {
     return null;
   }
 
-  return (
-    <div className="scroll-thin absolute right-3 bottom-full left-3 z-20 mb-3 max-h-[320px] overflow-y-auto popup-chrome p-1">
+  return createPortal(
+    <div className="scroll-thin max-h-[320px] overflow-y-auto popup-chrome p-1" style={style}>
       {items.map((item, index) => {
         const showSectionHeader = item.kind !== "action" && items[index - 1]?.kind !== item.kind;
         const scopeLabel =
@@ -56,6 +60,7 @@ export function SlashMenu({ items, activeIndex, onSelect }: SlashMenuProps) {
           </div>
         );
       })}
-    </div>
+    </div>,
+    document.body,
   );
 }

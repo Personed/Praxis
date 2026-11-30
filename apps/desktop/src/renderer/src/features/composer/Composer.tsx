@@ -197,6 +197,7 @@ export function Composer({
     }
   };
   const editorRef = useRef<MentionEditorHandle>(null);
+  const editorWrapRef = useRef<HTMLDivElement>(null);
   const submissionInFlightRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [toolbarRef, toolbarTier] = useWidthTier<HTMLDivElement>(COMPOSER_TOOLBAR_BREAKPOINTS);
@@ -545,6 +546,7 @@ export function Composer({
             editor={
               <div
                 className="relative z-10"
+                ref={editorWrapRef}
                 onCompositionEnd={() => setIsComposing(false)}
                 onCompositionStart={() => setIsComposing(true)}
               >
@@ -569,6 +571,7 @@ export function Composer({
                 />
                 <ContextMentionMenu
                   activeIndex={activeIndex}
+                  anchor={editorWrapRef.current}
                   onHover={setActiveIndex}
                   onSelect={selectMentionRow}
                   rows={isOpen ? mentionRows : []}
@@ -576,6 +579,7 @@ export function Composer({
                 {slash.isOpen ? (
                   <SlashMenu
                     activeIndex={slash.activeIndex}
+                    anchor={editorWrapRef.current}
                     items={slash.items}
                     onSelect={selectSlashItem}
                   />

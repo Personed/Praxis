@@ -13,14 +13,17 @@ import {
   IconWorld,
 } from "@tabler/icons-react";
 import { Fragment } from "react";
+import { createPortal } from "react-dom";
 import type { ContextKind } from "../../../../shared/contracts";
 import { cn } from "../../lib/cn";
 import { materialIconForFile } from "../files/fileIcons";
 import type { MentionRow } from "./mentionMenuModel";
+import { useAnchoredPopupStyle } from "./useAnchoredPopupStyle";
 
 type ContextMentionMenuProps = {
   rows: MentionRow[];
   activeIndex: number;
+  anchor: HTMLElement | null;
   onSelect(row: MentionRow): void;
   onHover(index: number): void;
 };
@@ -73,15 +76,17 @@ function rowIcon(row: Extract<MentionRow, { row: "add" | "nav" }>) {
 export function ContextMentionMenu({
   rows,
   activeIndex,
+  anchor,
   onSelect,
   onHover,
 }: ContextMentionMenuProps) {
+  const style = useAnchoredPopupStyle(anchor, "mention");
   if (rows.length === 0) {
     return null;
   }
 
-  return (
-    <div className="scroll-thin absolute bottom-full left-1 z-20 mb-2 max-h-[336px] w-[340px] max-w-[calc(100%-0.5rem)] overflow-y-auto popup-chrome p-1">
+  return createPortal(
+    <div className="scroll-thin max-h-[336px] overflow-y-auto popup-chrome p-1" style={style}>
       {rows.map((row, index) => {
         if (row.row === "header") {
           return (
@@ -152,6 +157,7 @@ export function ContextMentionMenu({
           </Fragment>
         );
       })}
-    </div>
+    </div>,
+    document.body,
   );
 }
