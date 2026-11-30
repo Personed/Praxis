@@ -73,7 +73,7 @@ export function BranchSwitcher({
     let active = true;
     void refreshBranches(cwd, () => active);
     const off = window.modus.git.onChanged((event: GitChangeEvent) => {
-      if (!active || !["head", "refs", "remote-refs", "config"].includes(event.kind)) return;
+      if (!active || !["head", "refs", "remote-refs", "config", "index"].includes(event.kind)) return;
       void refreshBranches(cwd, () => active);
     });
     return () => {
