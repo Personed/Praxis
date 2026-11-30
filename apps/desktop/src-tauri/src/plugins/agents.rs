@@ -246,6 +246,8 @@ fn archive_agent_in(connection: &rusqlite::Connection, input: &Value) -> PluginR
   let archived = object.get("archived").and_then(Value::as_bool).ok_or_else(|| {
     PluginError::execution("Invalid IPC payload for agents:archive: expected object")
   })?;
+  let transaction = crate::plugins::sqlite::immediate_transaction(connection)
+    .map_err(|error| PluginError::execution(format!("could not read agents: {error}")))?;
   let row = connection
     .query_row(
       "select name, group_id, archived_at, updated_at from agents where id = ?1",
@@ -268,7 +270,11 @@ fn archive_agent_in(connection: &rusqlite::Connection, input: &Value) -> PluginR
     connection
       .execute("update agents set archived_at = ?1 where id = ?2", rusqlite::params![next_archived_at, id])
       .map_err(|error| PluginError::execution(format!("could not archive agent: {error}")))?;
-    return list_agents_in(connection);
+    let agents = list_agents_in(connection)?;
+    transaction
+      .commit()
+      .map_err(|error| PluginError::execution(format!("could not archive agent: {error}")))?;
+    return Ok(agents);
   }
 
   let mut next_name = name.clone();
@@ -282,37 +288,24 @@ fn archive_agent_in(connection: &rusqlite::Connection, input: &Value) -> PluginR
   let now = sqlite_now(connection)?;
   let next_updated_at = if next_name == name { updated_at } else { now };
   connection
-    .execute_batch("begin immediate")
+    .execute(
+      "update agents set archived_at = null, name = ?1, updated_at = ?2 where id = ?3",
+      rusqlite::params![next_name, next_updated_at, id],
+    )
     .map_err(|error| PluginError::execution(format!("could not restore agent: {error}")))?;
-  let result = (|| {
+  if next_name != name {
     connection
       .execute(
-        "update agents set archived_at = null, name = ?1, updated_at = ?2 where id = ?3",
-        rusqlite::params![next_name, next_updated_at, id],
+        "update agent_sessions set title = ?1 where agent_id = ?2 and kind = 'chat' and read_only = 0",
+        rusqlite::params![next_name, id],
       )
       .map_err(|error| PluginError::execution(format!("could not restore agent: {error}")))?;
-    if next_name != name {
-      connection
-        .execute(
-          "update agent_sessions set title = ?1 where agent_id = ?2 and kind = 'chat' and read_only = 0",
-          rusqlite::params![next_name, id],
-        )
-        .map_err(|error| PluginError::execution(format!("could not restore agent: {error}")))?;
-    }
-    list_agents_in(connection)
-  })();
-  match result {
-    Ok(value) => {
-      connection
-        .execute_batch("commit")
-        .map_err(|error| PluginError::execution(format!("could not restore agent: {error}")))?;
-      Ok(value)
-    }
-    Err(error) => {
-      let _ = connection.execute_batch("rollback");
-      Err(error)
-    }
   }
+  let agents = list_agents_in(connection)?;
+  transaction
+    .commit()
+    .map_err(|error| PluginError::execution(format!("could not restore agent: {error}")))?;
+  Ok(agents)
 }
 
 fn archive_agent(input: &Value) -> PluginResult<Value> {
@@ -322,6 +315,8 @@ fn archive_agent(input: &Value) -> PluginResult<Value> {
 fn open_chat_in(connection: &rusqlite::Connection, input: &Value) -> PluginResult<Value> {
   let object = object_input(input, "agents:open-chat", &["id"])?;
   let id = required_id(object, "agents:open-chat")?;
+  let transaction = crate::plugins::sqlite::immediate_transaction(connection)
+    .map_err(|error| PluginError::execution(format!("could not read agents: {error}")))?;
   let agent = connection
     .query_row(
       "select name, model_id, default_workspace_id from agents where id = ?1",
@@ -379,8 +374,12 @@ fn open_chat_in(connection: &rusqlite::Connection, input: &Value) -> PluginResul
       rusqlite::params![session_id, workspace_id, name, root_path, model_id, id, timestamp],
     )
     .map_err(|error| PluginError::execution(format!("could not create agent chat: {error}")))?;
-  crate::plugins::agent_sessions::session_by_id_in(connection, &session_id)?
-    .ok_or_else(|| group_error("session-not-found", format!("Session not found: {session_id}")))
+  let session = crate::plugins::agent_sessions::session_by_id_in(connection, &session_id)?
+    .ok_or_else(|| group_error("session-not-found", format!("Session not found: {session_id}")))?;
+  transaction
+    .commit()
+    .map_err(|error| PluginError::execution(format!("could not create agent chat: {error}")))?;
+  Ok(session)
 }
 
 fn open_chat(input: &Value) -> PluginResult<Value> {
@@ -600,6 +599,32 @@ mod tests {
 
     let reopened = open_chat_in(&connection, &serde_json::json!({"id":"a"})).unwrap();
     assert_eq!(reopened["id"], opened["id"]);
+  }
+
+  #[test]
+  fn open_chat_looks_up_the_existing_chat_under_the_write_lock() {
+    let path = std::env::temp_dir().join(format!("modus-open-chat-lock-{}.sqlite", crate::plugins::uuid::random_uuid()));
+    let holder = rusqlite::Connection::open(&path).unwrap();
+    ensure_schema(&holder).unwrap();
+    holder
+      .execute(
+        "insert into workspaces (id, root_path, display_name, is_git_repository, last_opened_at, created_at)
+         values ('w', '/repo', 'Repo', 1, '2025-01-01T00:00:00.000Z', '2025-01-01T00:00:00.000Z')",
+        [],
+      )
+      .unwrap();
+    insert_agent(&holder, "a", "Alpha");
+    holder.execute("update agents set default_workspace_id = 'w' where id = 'a'", []).unwrap();
+    let opened = open_chat_in(&holder, &serde_json::json!({"id":"a"})).unwrap();
+
+    let contender = rusqlite::Connection::open(&path).unwrap();
+    contender.busy_timeout(std::time::Duration::ZERO).unwrap();
+    let lock = crate::plugins::sqlite::immediate_transaction(&holder).unwrap();
+    let error = open_chat_in(&contender, &serde_json::json!({"id":"a"})).unwrap_err();
+    assert!(error.to_string().contains("could not read agents"), "{error}");
+    drop(lock);
+    assert_eq!(open_chat_in(&contender, &serde_json::json!({"id":"a"})).unwrap()["id"], opened["id"]);
+    let _ = std::fs::remove_file(&path);
   }
 
   #[test]

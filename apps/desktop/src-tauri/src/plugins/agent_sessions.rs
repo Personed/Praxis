@@ -575,6 +575,7 @@ fn finalize_project_memory_run(
   {
     return Ok(());
   }
+  let transaction = crate::plugins::sqlite::immediate_transaction(connection)?;
   let status = connection
     .query_row(
       "select status from agent_runs where id = ?1 and session_id = ?2",
@@ -607,7 +608,6 @@ fn finalize_project_memory_run(
       ))
     })?
     .collect::<Result<Vec<_>, _>>()?;
-  connection.execute_batch("begin")?;
   let result = (|| {
     for (memory_id, category, status, supersedes_id) in rows {
       if outcome == "completed" || category == "failed_attempt" {
@@ -649,13 +649,8 @@ fn finalize_project_memory_run(
     }
     Ok::<(), rusqlite::Error>(())
   })();
-  match result {
-    Ok(()) => connection.execute_batch("commit"),
-    Err(error) => {
-      let _ = connection.execute_batch("rollback");
-      Err(error)
-    },
-  }
+  result?;
+  transaction.commit()
 }
 
 fn finalize_terminal_project_memory_runs(connection: &rusqlite::Connection, session_id: &str) {

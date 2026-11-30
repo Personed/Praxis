@@ -363,3 +363,21 @@ fn requires_the_command_window_envelope() {
     .to_string();
   assert_eq!(error, "project-memory:snapshot requires a calling window");
 }
+
+#[test]
+fn transitions_take_the_write_lock_before_reading_status() {
+  let path = std::env::temp_dir().join(format!("modus-project-memory-lock-{}.sqlite", crate::plugins::uuid::random_uuid()));
+  let holder = Connection::open(&path).unwrap();
+  let contender = Connection::open(&path).unwrap();
+  contender.busy_timeout(std::time::Duration::ZERO).unwrap();
+  let lock = crate::plugins::sqlite::immediate_transaction(&holder).unwrap();
+  let mut read = false;
+  assert!(in_transaction(&contender, || {
+    read = true;
+    Ok(())
+  })
+  .is_err());
+  assert!(!read, "status must not be read before the write lock is held");
+  drop(lock);
+  let _ = std::fs::remove_file(&path);
+}

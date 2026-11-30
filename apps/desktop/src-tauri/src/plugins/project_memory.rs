@@ -440,7 +440,7 @@ fn memory_workspace(connection: &Connection, memory_id: &str) -> PluginResult<Op
 }
 
 fn in_transaction(connection: &Connection, apply: impl FnOnce() -> PluginResult<()>) -> PluginResult<()> {
-  let transaction = connection.unchecked_transaction().map_err(db_error)?;
+  let transaction = crate::plugins::sqlite::immediate_transaction(connection).map_err(db_error)?;
   apply()?;
   transaction.commit().map_err(db_error)
 }
