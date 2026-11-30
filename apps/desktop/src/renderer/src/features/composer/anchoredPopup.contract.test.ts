@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { anchoredPopupStyle, type AnchoredPopupKind } from "./useAnchoredPopupStyle";
+import { type AnchoredPopupKind, anchoredPopupStyle } from "./useAnchoredPopupStyle";
 
 type Fixture = {
   cases: Array<{
