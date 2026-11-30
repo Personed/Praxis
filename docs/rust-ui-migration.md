@@ -475,6 +475,10 @@ No `modus-ui-kit` frame is added in this slice: `SlashMenu`, `ContextMentionMenu
 
 `crates/modus-ui-contracts/src/change_tree.rs` now also owns the stable review-scope order/metadata contract, and `crates/modus-ui-contracts/src/diff_state.rs` owns file-preview request cache identity. The shared `diff-panel.cases.json` fixture runs in both TypeScript and Rust while React state, preview loading IPC, cache lifetime, and diff rendering remain host-bound.
 
+## Diff panel menu chrome slice
+
+`crates/modus-ui-kit/src/diff_menu.rs` owns controlled Dioxus frames for the scope toolbar trigger, +/- totals, linked-worktree chip, menu actions, checkable rows, submenu triggers, and empty rows. Menu portals, positioning, focus management, virtualized branch/commit lists, refresh mutations, and review dispatch remain host-owned.
+
 ## Acceptance checks for each migrated UI plugin
 
 - No Electron or Node runtime import in renderer/plugin UI code.

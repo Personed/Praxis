@@ -4,6 +4,7 @@ use dioxus::prelude::*;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TablerGlyph {
     AlertCircle,
+    Check,
     ChevronDown,
     ChevronRight,
     Cloud,
@@ -27,6 +28,7 @@ impl TablerGlyph {
     pub fn class_name(self) -> &'static str {
         match self {
             Self::AlertCircle => "alert-circle",
+            Self::Check => "check",
             Self::ChevronDown => "chevron-down",
             Self::ChevronRight => "chevron-right",
             Self::Cloud => "cloud",
@@ -54,6 +56,7 @@ impl TablerGlyph {
                 "M12 8v4",
                 "M12 16h.01",
             ],
+            Self::Check => &["M5 12l5 5l10 -10"],
             Self::ChevronDown => &["M6 9l6 6l6 -6"],
             Self::ChevronRight => &["M9 6l6 6l-6 6"],
             Self::Cloud => &[
