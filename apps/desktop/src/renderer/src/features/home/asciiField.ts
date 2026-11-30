@@ -1,3 +1,4 @@
+// Adapted from Gradient ASCII by David Haz (MIT + Commons Clause); see THIRD_PARTY_NOTICES.md.
 /*
  * Home backdrop model: a horizon of light over a dark curve, sampled per
  * character cell and drawn as ASCII glyphs over a soft colour wash.

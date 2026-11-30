@@ -1,5 +1,4 @@
 import { IconLayoutSidebarLeftExpand } from "@tabler/icons-react";
-import { useReducedMotion } from "motion/react";
 import { useSyncExternalStore } from "react";
 import { useShellText } from "../../lib/shellText";
 import type { HomeAsciiTheme } from "./asciiField";
@@ -21,6 +20,24 @@ function subscribeTheme(onChange: () => void): () => void {
   return () => observer.disconnect();
 }
 
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+
+function readReducedMotion(): boolean {
+  return typeof window !== "undefined" && (window.matchMedia?.(REDUCED_MOTION).matches ?? false);
+}
+
+function subscribeReducedMotion(onChange: () => void): () => void {
+  const query = typeof window === "undefined" ? undefined : window.matchMedia?.(REDUCED_MOTION);
+  if (!query) return () => {};
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+/** `prefers-reduced-motion`, updated live when the OS setting changes. */
+export function usePrefersReducedMotion(): boolean {
+  return useSyncExternalStore(subscribeReducedMotion, readReducedMotion, () => false);
+}
+
 /** Backdrop tone of the active `<html data-theme>`: light, or dark for dark / dark-plus. */
 export function useBackdropTheme(): HomeAsciiTheme {
   return useSyncExternalStore(subscribeTheme, readBackdropTheme, () => "dark");
@@ -37,7 +54,7 @@ export function HomeStage({
   onToggleSidebar(): void;
 }) {
   const t = useShellText();
-  const reducedMotion = useReducedMotion() ?? false;
+  const reducedMotion = usePrefersReducedMotion();
   const theme = useBackdropTheme();
   return (
     <div className="home-stage" data-testid="home-stage">

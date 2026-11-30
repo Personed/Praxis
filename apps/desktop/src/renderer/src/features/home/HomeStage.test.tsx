@@ -2,19 +2,36 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const motion = vi.hoisted(() => ({ reduced: false }));
-vi.mock("motion/react", () => ({ useReducedMotion: () => motion.reduced }));
-
 import { HomeStage } from "./HomeStage";
 
+const motion = { reduced: false, listeners: new Set<() => void>() };
+
+function setReducedMotion(reduced: boolean) {
+  motion.reduced = reduced;
+  for (const listener of motion.listeners) listener();
+}
+
 beforeEach(() => {
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (query: string) =>
+      ({
+        get matches() {
+          return query === "(prefers-reduced-motion: reduce)" && motion.reduced;
+        },
+        media: query,
+        addEventListener: (_: string, listener: () => void) => motion.listeners.add(listener),
+        removeEventListener: (_: string, listener: () => void) => motion.listeners.delete(listener),
+      }) as unknown as MediaQueryList,
+  );
   document.documentElement.lang = "pt-BR";
   document.documentElement.setAttribute("data-theme", "dark");
 });
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   motion.reduced = false;
+  motion.listeners.clear();
   document.documentElement.removeAttribute("data-theme");
   document.documentElement.lang = "";
 });
@@ -52,6 +69,16 @@ describe("home stage", () => {
     motion.reduced = true;
     render(<HomeStage sidebarOpen={false} onToggleSidebar={vi.fn()} />);
     expect(screen.getByTestId("home-ascii-backdrop").dataset.motion).toBe("still");
+  });
+
+  it("stops animating when reduced motion is turned on while the home is open", () => {
+    render(<HomeStage sidebarOpen={false} onToggleSidebar={vi.fn()} />);
+    const backdrop = screen.getByTestId("home-ascii-backdrop");
+    expect(backdrop.dataset.motion).toBe("animated");
+    act(() => setReducedMotion(true));
+    expect(backdrop.dataset.motion).toBe("still");
+    act(() => setReducedMotion(false));
+    expect(backdrop.dataset.motion).toBe("animated");
   });
 
   it("keeps the backdrop mounted while the route is inactive", () => {

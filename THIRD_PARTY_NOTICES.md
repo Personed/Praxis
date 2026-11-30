@@ -408,12 +408,21 @@ SOFTWARE.
 - Adapted in: `apps/desktop/src/renderer/src/components/ui/react-bits/`
 - Additional permission: the copyright holder expressly authorized redistribution of this adapted
   component as part of Modus; this release relies on that permission alongside the terms below.
-- Component: [Gradient ASCII](https://reactbits.dev/backgrounds/gradient-ascii), JavaScript + CSS variant.
-  Its look and parameters (horizon glow, glyph ramp, flicker, pointer trail and click scramble, intro
-  reveal) are adapted, re-implemented as a 2D canvas, in
-  `apps/desktop/src/renderer/src/features/home/` (`asciiField.ts`, `HomeAsciiBackdrop.tsx`); no
-  WebGL shader source is copied. It is used only as part of Modus under the terms below; the additional
-  permission above names Prompt Bar and Wake Slider only.
+- Component: [Gradient ASCII](https://reactbits.dev/backgrounds/gradient-ascii), JavaScript + CSS variant,
+  Copyright (c) 2026 David Haz, under the MIT + Commons Clause terms below.
+  - Adapted in: `apps/desktop/src/renderer/src/features/home/asciiField.ts` and `HomeAsciiBackdrop.tsx`.
+  - Nature of the adaptation: re-implemented in TypeScript on Canvas 2D; no WebGL shader, JSX or CSS
+    source is copied. The look, parameter set and effects (horizon glow, glyph ramp, flicker, pointer
+    trail, click scramble, intro reveal) and some helper names follow the original, so this is a derivative
+    adaptation, not a clean-room rewrite.
+  - Legal basis: only the MIT + Commons Clause grant below, which allows using, modifying and distributing
+    the Software as part of an application (Modus). The additional permission above covers Prompt Bar and
+    Wake Slider only and does not extend to Gradient ASCII. These files are not relicensed under Apache-2.0.
+  - Open point: the Commons Clause forbids redistributing the components themselves, alone, in a bundle
+    or as a ported version. Reusing this module outside Modus is not covered. Whether publishing its source
+    in this repository counts as such redistribution has not been confirmed with the copyright holder;
+    before release, obtain the same express permission recorded for Prompt Bar and Wake Slider, or replace
+    it with a clean-room implementation.
 
 MIT + Commons Clause License Condition v1.0
 

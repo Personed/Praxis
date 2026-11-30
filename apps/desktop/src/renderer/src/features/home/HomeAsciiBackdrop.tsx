@@ -1,3 +1,4 @@
+// Adapted from Gradient ASCII by David Haz (MIT + Commons Clause); see THIRD_PARTY_NOTICES.md.
 /*
  * Canvas renderer for the home backdrop (model in asciiField.ts): a soft
  * colour wash drawn at one pixel per cell and upscaled, plus one glyph sprite
