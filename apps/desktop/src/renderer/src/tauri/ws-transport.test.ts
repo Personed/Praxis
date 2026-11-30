@@ -693,3 +693,70 @@ describe("createWsTransport workspace:select shadow", () => {
     expect(FakeSocket.sent).toEqual([]);
   });
 });
+
+describe("createWsTransport MCP config edits", () => {
+  class FakeSocket {
+    static sent: { type: string; id: number; channel: string; args: unknown[] }[] = [];
+    static order: string[] = [];
+    onopen: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    onclose: (() => void) | null = null;
+    onmessage: ((evt: { data: string }) => void) | null = null;
+    constructor() {
+      queueMicrotask(() => this.onopen?.());
+    }
+    send(data: string) {
+      const message = JSON.parse(data);
+      FakeSocket.sent.push(message);
+      FakeSocket.order.push(`sidecar:${message.channel}`);
+      queueMicrotask(() =>
+        this.onmessage?.({
+          data: JSON.stringify({ type: "result", id: message.id, value: [{ name: "synced" }] }),
+        }),
+      );
+    }
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    FakeSocket.sent = [];
+    FakeSocket.order = [];
+  });
+
+  it.each([
+    ["mcp:delete", "modus_mcp_delete", { cwd: " /repo ", name: "server" }],
+    [
+      "mcp:set-enabled",
+      "modus_mcp_set_enabled",
+      { cwd: " /repo ", name: "server", enabled: false },
+    ],
+  ])("persists %s in Rust, then syncs the validated cwd in the sidecar", async (channel, command, input) => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.stubGlobal("WebSocket", FakeSocket);
+    vi.mocked(invoke).mockImplementation(async (name) => {
+      FakeSocket.order.push(`rust:${name}`);
+      return { cwd: "/repo" };
+    });
+
+    await expect(createWsTransport()?.invoke(channel, input)).resolves.toEqual([
+      { name: "synced" },
+    ]);
+
+    expect(invoke).toHaveBeenCalledWith(command, { input });
+    expect(FakeSocket.order).toEqual([`rust:${command}`, "sidecar:mcp:sync"]);
+    expect(FakeSocket.sent).toEqual([
+      { type: "invoke", id: 1, channel: "mcp:sync", args: ["/repo"] },
+    ]);
+  });
+
+  it("does not sync when the Rust edit rejects", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.stubGlobal("WebSocket", FakeSocket);
+    vi.mocked(invoke).mockRejectedValue('No editable entry found for "missing".');
+
+    await expect(
+      createWsTransport()?.invoke("mcp:delete", { cwd: "/repo", name: "missing" }),
+    ).rejects.toBe('No editable entry found for "missing".');
+    expect(FakeSocket.sent).toEqual([]);
+  });
+});

@@ -88,9 +88,7 @@ import { resolveContext } from "../context/context-service";
 import { resolveQuestionRequest } from "../interaction/question-broker";
 import {
   approveMcpServer,
-  deleteMcpServer,
   listMcpServers,
-  setMcpServerEnabled,
   syncWorkspaceMcp,
   upsertMcpServer,
 } from "../mcp/mcp-service";
@@ -137,8 +135,6 @@ import {
   contextResolveSchema,
   cwdSchema,
   mcpApproveSchema,
-  mcpServerNameSchema,
-  mcpSetEnabledSchema,
   mcpUpsertSchema,
   parseIpcInput,
   permissionDecideSchema,
@@ -724,18 +720,6 @@ export function registerAppIpc({
     const parsed = parseIpcInput(mcpUpsertSchema, input, IPC_CHANNELS.mcpUpsert);
     const { cwd, ...server } = parsed;
     return await upsertMcpServer(cwd, server);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.mcpDelete, async (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(mcpServerNameSchema, input, IPC_CHANNELS.mcpDelete);
-    return await deleteMcpServer(parsed.cwd, parsed.name);
-  });
-
-  ipcMain.handle(IPC_CHANNELS.mcpSetEnabled, async (event, input) => {
-    assertTrustedSender(event);
-    const parsed = parseIpcInput(mcpSetEnabledSchema, input, IPC_CHANNELS.mcpSetEnabled);
-    return await setMcpServerEnabled(parsed.cwd, parsed.name, parsed.enabled);
   });
 
   ipcMain.handle(IPC_CHANNELS.reaGetStatus, (event, input) => {
