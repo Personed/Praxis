@@ -5,6 +5,7 @@
 //! host integration, clipboard actions, tooltips, and motion are supplied by UI
 //! contribution plugins rather than hidden inside these primitives.
 
+mod activity_panel;
 mod agent_status;
 mod ai_suggestions;
 mod citation;
@@ -28,6 +29,10 @@ mod transition;
 
 use dioxus::prelude::*;
 
+pub use activity_panel::{
+    ActivityHistoryControlFrame, ActivityHistoryControlKind, ActivityPanelFrame,
+    ActivitySkeletonFrame,
+};
 pub use agent_status::{RetryStatusBarFrame, WorkingText};
 pub use ai_suggestions::{
     AI_SUGGESTION_STAGGER_MS, AISuggestion, AISuggestions, ai_suggestion_stagger_delays_ms,

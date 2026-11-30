@@ -3,6 +3,7 @@ use dioxus::prelude::*;
 /// Tabler outline glyphs used by the settled primitive frames.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TablerGlyph {
+    AlertCircle,
     ChevronDown,
     ChevronRight,
     Cloud,
@@ -23,6 +24,7 @@ pub enum TablerGlyph {
 impl TablerGlyph {
     pub fn class_name(self) -> &'static str {
         match self {
+            Self::AlertCircle => "alert-circle",
             Self::ChevronDown => "chevron-down",
             Self::ChevronRight => "chevron-right",
             Self::Cloud => "cloud",
@@ -43,6 +45,11 @@ impl TablerGlyph {
 
     fn paths(self) -> &'static [&'static str] {
         match self {
+            Self::AlertCircle => &[
+                "M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0",
+                "M12 8v4",
+                "M12 16h.01",
+            ],
             Self::ChevronDown => &["M6 9l6 6l6 -6"],
             Self::ChevronRight => &["M9 6l6 6l-6 6"],
             Self::Cloud => &[
