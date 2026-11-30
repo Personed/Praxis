@@ -20,5 +20,20 @@ pub fn connect() -> PluginResult<Connection> {
   connection
     .busy_timeout(std::time::Duration::from_secs(2))
     .map_err(|error| PluginError::execution(format!("could not configure Modus database: {error}")))?;
+  connection
+    .pragma_update(None, "foreign_keys", true)
+    .map_err(|error| PluginError::execution(format!("could not configure Modus database: {error}")))?;
   Ok(connection)
+}
+
+#[cfg(test)]
+mod tests {
+  #[test]
+  fn connections_enforce_foreign_keys() {
+    let connection = super::connect().expect("connect");
+    let enabled: i64 = connection
+      .pragma_query_value(None, "foreign_keys", |row| row.get(0))
+      .expect("read foreign_keys pragma");
+    assert_eq!(enabled, 1);
+  }
 }
