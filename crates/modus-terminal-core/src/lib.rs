@@ -6,6 +6,7 @@
 //! process lifecycle stays in `modus-pty-host`; the headless VT grid
 //! (`@xterm/headless`) is intentionally not ported here.
 
+pub mod agent_run;
 pub mod command_policy;
 pub mod contracts;
 pub mod host_protocol;
