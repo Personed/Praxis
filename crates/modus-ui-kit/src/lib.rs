@@ -18,6 +18,7 @@ mod diff_menu;
 mod diff_preview;
 mod diff_rows;
 mod diff_states;
+mod diff_tool;
 mod files_panel;
 mod icons;
 mod image_viewer;
@@ -85,6 +86,7 @@ pub use diff_rows::{DiffChangeMetaFrame, DiffFileRowHeaderFrame, DiffTreeDirRowF
 pub use diff_states::{
     DiffActionErrorFrame, DiffChangesEmptyFrame, DiffMergeWarningFrame, DiffRepositoryEmptyFrame,
 };
+pub use diff_tool::{DiffToolActionsFrame, DiffToolDeltaFrame, DiffToolHeaderFrame};
 pub use files_panel::{
     FileBreadcrumb, FileTreeMessage, FileTreeRow, FileViewerCentered, FileViewerEmpty,
     KeptDraftNotice, UnsavedChangesDialogFrame,
