@@ -32,6 +32,7 @@ mod question_draft;
 mod search_normalize;
 mod select_control;
 mod shell_state;
+mod subagent_worktree_review;
 mod text_catalogs;
 mod timeline_blocks;
 mod tool_catalog;
@@ -90,6 +91,17 @@ pub use shell_state::{
     is_session_conversation_visible, move_session_before, navigate_primary,
     normalize_primary_destination, order_sessions, question_prompt_display,
     question_prompt_option_label, restore_primary_navigation,
+};
+pub use subagent_worktree_review::{
+    SubagentComposerReplacement, SubagentConflictChoiceModel, SubagentParentGitStatus,
+    SubagentWorktreeAction, SubagentWorktreeActionId, SubagentWorktreeActionTargets,
+    SubagentWorktreeInfo, SubagentWorktreeReviewCardModel, SubagentWorktreeSession,
+    SubagentWorktreeStats, SubagentWorktreeStatsChip, SubagentWorktreeWatchPlan,
+    SubagentWorktreeWatchTarget, normalize_subagent_worktree_path,
+    should_show_subagent_worktree_review_card, subagent_composer_replacement,
+    subagent_conflict_choice_after_apply, subagent_conflict_choice_model,
+    subagent_worktree_action_targets, subagent_worktree_apply_blocked_reason,
+    subagent_worktree_review_card_model, subagent_worktree_watch_plan,
 };
 pub use text_catalogs::{settings_plural_text, settings_text, shell_text};
 pub use timeline_blocks::{
