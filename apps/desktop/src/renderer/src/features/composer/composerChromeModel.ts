@@ -1,4 +1,10 @@
 import type { QueuedPromptItem } from "../../../../shared/contracts";
+import {
+  queuedAttachmentsLabel,
+  queuedMessageLabels,
+} from "../../components/conversation/messageQueueModel";
+
+export { queuedAttachmentsLabel };
 
 /** One line of what the user typed: whitespace collapsed, truncated by CSS. */
 export function queuedPromptPreview(text: string): string {
@@ -8,11 +14,6 @@ export function queuedPromptPreview(text: string): string {
 /** Accessible name and tooltip of a context token's hover close button. */
 export function contextTokenRemoveLabel(label: string): string {
   return `Remove ${label}`;
-}
-
-/** Image-count suffix of a queued row; zero images show nothing. */
-export function queuedAttachmentsLabel(count: number): string | undefined {
-  return count ? `${count} ${count === 1 ? "image" : "images"}` : undefined;
 }
 
 export type QueuedPromptRow = {
@@ -36,9 +37,7 @@ export function queuedPromptRows(items: readonly QueuedPromptItem[]): QueuedProm
       content,
       attachments: item.imageCount,
       ...(attachmentsLabel ? { attachmentsLabel } : {}),
-      removeLabel: `Remove queued message: ${content}`,
-      reorderLabel: `Reorder message: ${content}`,
-      moreActionsLabel: `Mais ações para: ${content}`,
+      ...queuedMessageLabels(content),
     };
   });
 }

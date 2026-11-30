@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{composer_token_content, queued_prompt_preview};
+use crate::{composer_token_content, queued_message_labels, queued_prompt_preview};
 
 /// A prompt waiting in a chat's runtime queue (`QueuedPromptItem`).
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -76,13 +76,14 @@ pub fn queued_prompt_rows(items: &[QueuedPromptItem]) -> Option<Vec<QueuedPrompt
             .iter()
             .map(|item| {
                 let content = queued_prompt_preview(&item.text);
+                let labels = queued_message_labels(&content);
                 QueuedPromptRow {
                     id: item.id.clone(),
                     attachments: item.image_count,
                     attachments_label: queued_attachments_label(item.image_count),
-                    remove_label: format!("Remove queued message: {content}"),
-                    reorder_label: format!("Reorder message: {content}"),
-                    more_actions_label: format!("Mais ações para: {content}"),
+                    remove_label: labels.remove_label,
+                    reorder_label: labels.reorder_label,
+                    more_actions_label: labels.more_actions_label,
                     content,
                 }
             })
