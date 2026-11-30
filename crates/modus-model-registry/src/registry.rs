@@ -1,17 +1,24 @@
 //! Deterministic assembly of the ephemeral model list that the live pi `ModelRegistry` ends up
-//! with after `refreshRegistry()` in `model-service.ts`:
+//! with after the first `refreshRegistry()` of a process in `model-service.ts`:
 //!
-//! 1. bundled pi-ai models with `models.json` provider/model overrides (`loadBuiltInModels`),
-//! 2. custom `models.json` models merged by provider+id (`mergeCustomModels`, prebuilt by caller),
-//! 3. catalog providers (`catalogProviderConfigsFor` + `registerProvider`), in catalog order,
-//! 4. native providers (`nativeProviderRegistrations` + `registerProvider`), in manifest order.
+//! 1. `models.json` read (`models_json::load_models_json`),
+//! 2. bundled pi-ai models with provider/model overrides (`loadBuiltInModels`),
+//! 3. custom `models.json` models merged by provider+id (`mergeCustomModels`),
+//! 4. OAuth `modifyModels` for stored OAuth credentials (only GitHub Copilot defines one),
+//! 5. catalog providers (`catalogProviderConfigsFor` + `registerProvider`), in catalog order,
+//! 6. native providers (`nativeProviderRegistrations` + `registerProvider`), in manifest order,
 //!
-//! Auth-dependent inputs are passed in (OAuth provider ids, Antigravity project id presence).
-//! OAuth `modifyModels` hooks run against live credentials and are not applied here.
+//! plus the request configs, model request headers, auth availability, provider auth status and
+//! display names derived from them. Stored credentials, environment and the Vertex ADC file
+//! check are inputs; OAuth token refresh, command-backed keys and every writer stay in Node.
 //! Provider configs mark OAuth with `"oauth": true` instead of the live provider object.
 
 use serde_json::{Map, Value, json};
 
+use crate::auth_status::{auth_storage_status, has_auth, stored_credential};
+use crate::builtin;
+use crate::config_value::{self, Env};
+use crate::models_json::{ModelsJson, store_model_headers, store_provider_request_config};
 use crate::ordering::REMOVED_PROVIDER_ID;
 
 const CATALOG_API_KEY: &str = "$MODUS_MODEL_CATALOG_API_KEY";
@@ -21,7 +28,7 @@ const ANTIGRAVITY_API_ID: &str = "antigravity-cloud-code-assist";
 
 pub type ProviderConfig = (String, Map<String, Value>);
 
-fn truthy(value: Option<&Value>) -> bool {
+pub(crate) fn truthy(value: Option<&Value>) -> bool {
     match value {
         None | Some(Value::Null) => false,
         Some(Value::Bool(flag)) => *flag,
@@ -31,7 +38,7 @@ fn truthy(value: Option<&Value>) -> bool {
     }
 }
 
-fn defined(value: Option<&Value>) -> Option<&Value> {
+pub(crate) fn defined(value: Option<&Value>) -> Option<&Value> {
     value.filter(|value| !value.is_null())
 }
 
@@ -480,10 +487,48 @@ pub fn apply_provider_config(
     config: &Map<String, Value>,
     models_json_providers: &Map<String, Value>,
 ) {
+    let mut request = RequestState::default();
+    apply_provider_registration(
+        models,
+        &mut request,
+        provider,
+        config,
+        models_json_providers,
+        None,
+    );
+}
+
+/// `providerRequestConfigs` and `modelRequestHeaders` of a registry.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RequestState {
+    pub request_configs: Map<String, Value>,
+    pub model_headers: Map<String, Value>,
+}
+
+/// Full `applyProviderConfig`: request config, model headers, model list and, when the config
+/// carries an OAuth provider with `modifyModels`, that hook for a stored OAuth credential.
+pub fn apply_provider_registration(
+    models: &mut Vec<Value>,
+    request: &mut RequestState,
+    provider: &str,
+    config: &Map<String, Value>,
+    models_json_providers: &Map<String, Value>,
+    oauth_credential: Option<&Value>,
+) {
+    store_provider_request_config(&mut request.request_configs, provider, config);
     let definitions = models_of(config);
     if !definitions.is_empty() {
         models.retain(|model| str_field(model, "provider") != Some(provider));
         for definition in definitions {
+            let id = str_field(definition, "id").unwrap_or_default();
+            let over = model_override(models_json_providers, provider, id);
+            let definition_headers = definition.get("headers").filter(|h| truthy(Some(h)));
+            let override_headers = over
+                .and_then(|over| over.get("headers"))
+                .filter(|h| truthy(Some(h)));
+            let headers = (definition_headers.is_some() || override_headers.is_some())
+                .then(|| Value::Object(spread(definition_headers, override_headers)));
+            store_model_headers(&mut request.model_headers, provider, id, headers.as_ref());
             // `undefined` fields stay as null placeholders so overrides keep pi's key positions.
             let field = |value: Option<&Value>| defined(value).cloned().unwrap_or(Value::Null);
             let api = definition
@@ -515,7 +560,6 @@ pub fn apply_provider_config(
                 model.insert(key.to_string(), value);
             }
             let model = Value::Object(model);
-            let id = str_field(definition, "id").unwrap_or_default();
             let mut model = match model_override(models_json_providers, provider, id) {
                 Some(over) => apply_model_override(&model, over),
                 None => model,
@@ -524,6 +568,12 @@ pub fn apply_provider_config(
                 object.retain(|_, value| !value.is_null());
             }
             models.push(model);
+        }
+        if truthy(config.get("oauth"))
+            && oauth_has_modify_models(provider)
+            && let Some(credential) = oauth_credential
+        {
+            *models = apply_oauth_modify_models(provider, std::mem::take(models), credential);
         }
     } else if truthy(config.get("baseUrl")) || truthy(config.get("headers")) {
         for model in models
@@ -566,13 +616,106 @@ pub fn catalog_reasoning_capabilities(
         .collect()
 }
 
+fn oauth_has_modify_models(provider: &str) -> bool {
+    builtin::builtin_oauth_providers()
+        .iter()
+        .any(|(id, _, modify)| *id == provider && *modify)
+}
+
+/// Stored credential when it is an OAuth one (`cred?.type === "oauth"`).
+fn oauth_credential<'a>(auth: &'a Map<String, Value>, provider: &str) -> Option<&'a Value> {
+    stored_credential(auth, provider)
+        .filter(|credential| str_field(credential, "type") == Some("oauth"))
+}
+
+/// The `modifyModels` hook of a built-in OAuth provider. Only GitHub Copilot defines one in the
+/// pinned pi-ai; `tests/registry.rs` fails if a pi bump adds another.
+pub fn apply_oauth_modify_models(
+    provider: &str,
+    models: Vec<Value>,
+    credential: &Value,
+) -> Vec<Value> {
+    match provider {
+        "github-copilot" => github_copilot_modify_models(models, credential),
+        _ => models,
+    }
+}
+
+/// pi-ai `normalizeDomain`: WHATWG URL hostname, `None` when empty or unparsable.
+pub fn normalize_domain(input: &str) -> Option<String> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let url = if trimmed.contains("://") {
+        url::Url::parse(trimmed)
+    } else {
+        url::Url::parse(&format!("https://{trimmed}"))
+    };
+    url.ok()
+        .map(|url| url.host_str().unwrap_or_default().to_string())
+}
+
+/// pi-ai `getGitHubCopilotBaseUrl`.
+pub fn github_copilot_base_url(token: Option<&str>, enterprise_domain: Option<&str>) -> String {
+    if let Some(token) = token.filter(|token| !token.is_empty()) {
+        for (start, _) in token.match_indices("proxy-ep=") {
+            let rest = &token[start + "proxy-ep=".len()..];
+            let host = &rest[..rest.find(';').unwrap_or(rest.len())];
+            if !host.is_empty() {
+                let host = host
+                    .strip_prefix("proxy.")
+                    .map_or_else(|| host.to_string(), |rest| format!("api.{rest}"));
+                return format!("https://{host}");
+            }
+        }
+    }
+    match enterprise_domain.filter(|domain| !domain.is_empty()) {
+        Some(domain) => format!("https://copilot-api.{domain}"),
+        None => "https://api.individual.githubcopilot.com".to_string(),
+    }
+}
+
+/// pi-ai `githubCopilotOAuthProvider.modifyModels`: token/enterprise base URL and, when the
+/// credential lists `availableModelIds`, only those models.
+pub fn github_copilot_modify_models(models: Vec<Value>, credential: &Value) -> Vec<Value> {
+    let domain = credential
+        .get("enterpriseUrl")
+        .filter(|url| truthy(Some(url)))
+        .and_then(Value::as_str)
+        .and_then(normalize_domain);
+    let base_url = github_copilot_base_url(str_field(credential, "access"), domain.as_deref());
+    let available: Option<Vec<&Value>> = credential.get("availableModelIds").map(|ids| {
+        ids.as_array()
+            .map(|ids| ids.iter().collect())
+            .unwrap_or_default()
+    });
+    models
+        .into_iter()
+        .filter_map(|mut model| {
+            if str_field(&model, "provider") != Some("github-copilot") {
+                return Some(model);
+            }
+            if let Some(available) = &available
+                && !model.get("id").is_some_and(|id| available.contains(&id))
+            {
+                return None;
+            }
+            if let Some(object) = model.as_object_mut() {
+                object.insert("baseUrl".to_string(), Value::from(base_url.as_str()));
+            }
+            Some(model)
+        })
+        .collect()
+}
+
 pub struct RegistryInputs<'a> {
     /// Bundled pi-ai models (`builtin::builtin_models` for every provider).
     pub bundled: &'a [Value],
-    /// `models.json` `providers` object; empty when the file is absent or invalid.
-    pub models_json_providers: &'a Map<String, Value>,
-    /// Custom `models.json` models, already built by pi `parseModels`.
-    pub custom_models: &'a [Value],
+    /// `models_json::load_models_json` result for the current `models.json`.
+    pub models_json: &'a ModelsJson,
+    /// Parsed `auth.json` (`auth_status::parse_auth_json`).
+    pub auth: &'a Map<String, Value>,
     /// Active catalog `providers`.
     pub catalog_providers: &'a Map<String, Value>,
     /// `provider_configs` rows keyed by provider id.
@@ -588,17 +731,125 @@ pub struct AssembledRegistry {
     pub catalog_configs: Vec<ProviderConfig>,
     pub catalog_providers: Vec<String>,
     pub reasoning_capabilities: Map<String, Value>,
+    pub request: RequestState,
+    /// `ModelRegistry.getError()`.
+    pub load_error: Option<String>,
+    /// Registered OAuth provider ids, for display names.
+    pub oauth_provider_ids: Vec<String>,
 }
 
-/// Model list after `refreshRegistry()` + `applyModelCatalog()`, with the errors those throw.
+/// Auth-related environment of a registry query.
+pub struct AuthEnv<'a> {
+    pub auth: &'a Map<String, Value>,
+    /// Providers with a runtime `--api-key` override (none in Praxis).
+    pub runtime_api_keys: &'a [&'a str],
+    /// Process environment; empty values count as unset.
+    pub env: Env<'a>,
+    /// Whether the Vertex ADC credentials file exists (`hasVertexAdcCredentials`).
+    pub vertex_adc_credentials: bool,
+}
+
+impl AssembledRegistry {
+    fn provider_api_key(&self, provider: &str) -> Option<&str> {
+        self.request
+            .request_configs
+            .get(provider)
+            .and_then(|config| config.get("apiKey"))
+            .and_then(Value::as_str)
+    }
+
+    /// `ModelRegistry.hasConfiguredAuth` for a provider.
+    pub fn has_configured_auth(&self, provider: &str, auth: &AuthEnv) -> bool {
+        has_auth(
+            provider,
+            auth.auth,
+            auth.runtime_api_keys.contains(&provider),
+            auth.env,
+            auth.vertex_adc_credentials,
+        ) || self
+            .provider_api_key(provider)
+            .is_some_and(|key| config_value::is_configured(key, None, auth.env))
+    }
+
+    /// `ModelRegistry.getAvailable`.
+    pub fn available(&self, auth: &AuthEnv) -> Vec<&Value> {
+        self.models
+            .iter()
+            .filter(|model| {
+                self.has_configured_auth(str_field(model, "provider").unwrap_or_default(), auth)
+            })
+            .collect()
+    }
+
+    /// `ModelRegistry.getProviderAuthStatus` (command-backed keys are not executed).
+    pub fn provider_auth_status(&self, provider: &str, auth: &AuthEnv) -> Value {
+        let status = auth_storage_status(
+            provider,
+            truthy(auth.auth.get(provider)),
+            auth.runtime_api_keys.contains(&provider),
+            auth.env,
+        );
+        if status.get("source").is_some() {
+            return status;
+        }
+        let Some(key) = self
+            .provider_api_key(provider)
+            .filter(|key| !key.is_empty())
+        else {
+            return status;
+        };
+        if config_value::is_command(key) {
+            return json!({ "configured": true, "source": "models_json_command" });
+        }
+        let names = config_value::env_var_names(key);
+        if names.is_empty() {
+            return json!({ "configured": true, "source": "models_json_key" });
+        }
+        if config_value::is_configured(key, None, auth.env) {
+            json!({ "configured": true, "source": "environment", "label": names.join(", ") })
+        } else {
+            json!({ "configured": false })
+        }
+    }
+
+    /// `ModelRegistry.getProviderDisplayName`: registered name, OAuth provider name, pi built-in
+    /// display name, then the id.
+    pub fn provider_display_name(&self, provider: &str) -> String {
+        if provider == "antigravity" && self.oauth_provider_ids.iter().any(|id| id == "antigravity")
+        {
+            return "Antigravity".to_string();
+        }
+        if self.oauth_provider_ids.iter().any(|id| id == provider)
+            && let Some((_, name, _)) = builtin::builtin_oauth_providers()
+                .into_iter()
+                .find(|(id, _, _)| *id == provider)
+        {
+            return name.to_string();
+        }
+        builtin::builtin_provider_display_name(provider)
+            .unwrap_or(provider)
+            .to_string()
+    }
+}
+
+/// Model list after the first `refreshRegistry()` + `applyModelCatalog()` of a process, with the
+/// errors those throw. Re-registrations from earlier refreshes (pi keeps them and replays them
+/// on `refresh()`) are not modelled.
 pub fn assemble_registry(inputs: &RegistryInputs) -> Result<AssembledRegistry, String> {
+    // `ModelRegistry.inMemory(authStorage).getAll()`: bundled models after OAuth `modifyModels`.
+    let mut bundled_view = inputs.bundled.to_vec();
+    for (provider, _, modify) in builtin::builtin_oauth_providers() {
+        if modify && let Some(credential) = oauth_credential(inputs.auth, provider) {
+            bundled_view = apply_oauth_modify_models(provider, bundled_view, credential);
+        }
+    }
     check_native_provider_collisions(
-        inputs.bundled,
+        &bundled_view,
         inputs.catalog_providers,
         inputs.native_manifest,
     )?;
     let catalog_configs = catalog_provider_configs(
-        inputs.bundled,
+        &bundled_view,
         inputs.oauth_provider_ids,
         inputs.catalog_providers,
         inputs.local_rows,
@@ -606,12 +857,29 @@ pub fn assemble_registry(inputs: &RegistryInputs) -> Result<AssembledRegistry, S
     for (provider, config) in &catalog_configs {
         validate_provider_config(provider, config)?;
     }
+    let overrides = &inputs.models_json.providers;
     let mut models = merge_custom_models(
-        load_built_in_models(inputs.bundled, inputs.models_json_providers),
-        inputs.custom_models,
+        load_built_in_models(inputs.bundled, overrides),
+        &inputs.models_json.models,
     );
+    for (provider, _, modify) in builtin::builtin_oauth_providers() {
+        if modify && let Some(credential) = oauth_credential(inputs.auth, provider) {
+            models = apply_oauth_modify_models(provider, models, credential);
+        }
+    }
+    let mut request = RequestState {
+        request_configs: inputs.models_json.request_configs.clone(),
+        model_headers: inputs.models_json.model_headers.clone(),
+    };
     for (provider, config) in &catalog_configs {
-        apply_provider_config(&mut models, provider, config, inputs.models_json_providers);
+        apply_provider_registration(
+            &mut models,
+            &mut request,
+            provider,
+            config,
+            overrides,
+            oauth_credential(inputs.auth, provider),
+        );
     }
     for (provider, mut config) in
         native_provider_registrations(inputs.native_manifest, inputs.antigravity_has_project_id)
@@ -620,11 +888,13 @@ pub fn assemble_registry(inputs: &RegistryInputs) -> Result<AssembledRegistry, S
             config.insert("oauth".to_string(), Value::Bool(true));
         }
         validate_provider_config(&provider, &config)?;
-        apply_provider_config(
+        apply_provider_registration(
             &mut models,
+            &mut request,
             &provider,
             &config,
-            inputs.models_json_providers,
+            overrides,
+            None,
         );
     }
     let catalog_providers: Vec<String> = catalog_configs
@@ -638,5 +908,12 @@ pub fn assemble_registry(inputs: &RegistryInputs) -> Result<AssembledRegistry, S
         catalog_configs,
         catalog_providers,
         reasoning_capabilities,
+        request,
+        load_error: inputs.models_json.error.clone(),
+        oauth_provider_ids: inputs
+            .oauth_provider_ids
+            .iter()
+            .map(|id| id.to_string())
+            .collect(),
     })
 }

@@ -1,4 +1,4 @@
-use modus_model_registry::{builtin, catalog, registry};
+use modus_model_registry::{builtin, catalog, models_json, registry};
 use serde_json::{Map, Value, json};
 
 fn fixture(name: &str) -> Value {
@@ -28,10 +28,8 @@ fn registry_assembly_matches_live_pi_registry() {
     for case in fixture["cases"].as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
         let catalog = catalog::parse_model_catalog(&case["catalog"]).unwrap();
-        let models_json = case["modelsJson"]
-            .get("providers")
-            .and_then(Value::as_object)
-            .unwrap_or(&empty);
+        let content = (!case["modelsJson"].is_null()).then(|| case["modelsJson"].to_string());
+        let models_json = models_json::load_models_json(content.as_deref(), "models.json");
         let inspect: Vec<&str> = case["inspect"]
             .as_array()
             .unwrap()
@@ -40,8 +38,8 @@ fn registry_assembly_matches_live_pi_registry() {
             .collect();
         let inputs = registry::RegistryInputs {
             bundled: &bundled,
-            models_json_providers: models_json,
-            custom_models: &[],
+            models_json: &models_json,
+            auth: &empty,
             catalog_providers: &catalog.providers,
             local_rows: case["localRows"].as_object().unwrap(),
             oauth_provider_ids: &oauth,
