@@ -19,6 +19,7 @@ import streamProjectionFixture from "../../../../../crates/modus-agent-runtime/t
 import subagentPromptFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/subagent-prompt.json";
 import toolFilterFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-filter.json";
 import toolRegistryFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-registry.json";
+import trustedPackageScriptsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/trusted-package-scripts.json";
 import turnActivityFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-activity.json";
 import turnBoundaryFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-boundary.json";
 import turnLaneFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-lane.json";
@@ -46,6 +47,7 @@ import {
 } from "./run-finalization";
 import { removeRunOutputTrackerIfOwned } from "./runtime-lifecycle-support";
 import {
+  parseTrustedPackageScripts,
   planEvidenceFromQA,
   requiredChecksForRun,
   todoContinuationMessage,
@@ -666,6 +668,12 @@ describe("agent runtime Rust parity fixtures", () => {
       const session = structuredClone(row.session);
       setSessionThinkingBudget(session, row.budget ?? undefined);
       expect(session, row.name).toEqual(row.expected);
+    }
+  });
+
+  it("parses trusted package scripts exactly like the fixtures", () => {
+    for (const row of trustedPackageScriptsFixture.parseTrustedPackageScripts as Row[]) {
+      expect(parseTrustedPackageScripts(row.content), row.name).toEqual(row.expected ?? undefined);
     }
   });
 

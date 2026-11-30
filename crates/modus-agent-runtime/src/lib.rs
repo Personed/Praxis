@@ -55,6 +55,8 @@
 //!   trackers (`runtime-lifecycle-support.ts`).
 //! - [`plan_evidence`]: linked acceptance-criterion projection from harness QA
 //!   evidence (`runtime-qa-helper.ts`).
+//! - [`trusted_package_scripts`]: trusted `package.json` metadata projection
+//!   (`runtime-qa-helper.ts`).
 //!
 //! Values use the JSON wire form of the TypeScript objects: a property the
 //! TypeScript code leaves `undefined` is absent, and non-finite numbers are
@@ -79,6 +81,7 @@ pub mod stream_event_projection;
 pub mod subagent_prompt;
 pub mod tool_filter;
 pub mod tool_registry;
+pub mod trusted_package_scripts;
 pub mod turn_activity;
 pub mod turn_boundary;
 pub mod turn_lane;

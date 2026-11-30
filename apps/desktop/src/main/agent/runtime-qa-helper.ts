@@ -90,9 +90,8 @@ export type TrustedPackageScripts = {
   workspaces?: string[] | { packages?: string[] };
 };
 
-export function readTrustedPackageScripts(path: string): TrustedPackageScripts | undefined {
+export function parseTrustedPackageScripts(content: string): TrustedPackageScripts | undefined {
   try {
-    const content = readFileSync(path, "utf8");
     if (Buffer.byteLength(content, "utf8") > MAX_QA_PACKAGE_BYTES) return undefined;
     const parsed = JSON.parse(content) as Record<string, unknown>;
     const scripts = parsed.scripts;
@@ -116,6 +115,14 @@ export function readTrustedPackageScripts(path: string): TrustedPackageScripts |
             }
           : {}),
     };
+  } catch {
+    return undefined;
+  }
+}
+
+export function readTrustedPackageScripts(path: string): TrustedPackageScripts | undefined {
+  try {
+    return parseTrustedPackageScripts(readFileSync(path, "utf8"));
   } catch {
     return undefined;
   }

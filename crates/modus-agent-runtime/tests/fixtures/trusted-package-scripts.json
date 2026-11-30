@@ -1,0 +1,63 @@
+{
+  "parseTrustedPackageScripts": [
+    {
+      "name": "typical manifest projects trusted fields",
+      "content": "{\"name\":\"@scope/pkg\",\"scripts\":{\"test\":\"vitest\",\"build\":\"vite build\"},\"workspaces\":[\"apps/*\",3,null,\"packages/*\"],\"private\":true}",
+      "expected": {
+        "name": "@scope/pkg",
+        "scripts": { "test": "vitest", "build": "vite build" },
+        "workspaces": ["apps/*", "packages/*"]
+      }
+    },
+    {
+      "name": "missing optional fields projects empty object",
+      "content": "{\"private\":true}",
+      "expected": {}
+    },
+    {
+      "name": "invalid json is undefined",
+      "content": "{\"scripts\":",
+      "expected": null
+    },
+    {
+      "name": "json null is undefined",
+      "content": "null",
+      "expected": null
+    },
+    {
+      "name": "json primitive projects empty object",
+      "content": "5",
+      "expected": {}
+    },
+    {
+      "name": "json array projects empty object",
+      "content": "[{\"name\":\"ignored\"}]",
+      "expected": {}
+    },
+    {
+      "name": "script array and null are ignored",
+      "content": "{\"scripts\":[\"test\"]}",
+      "expected": {}
+    },
+    {
+      "name": "workspace object projects only string packages",
+      "content": "{\"workspaces\":{\"packages\":[\"apps/*\",4,\"libs/*\"],\"ignored\":true}}",
+      "expected": { "workspaces": { "packages": ["apps/*", "libs/*"] } }
+    },
+    {
+      "name": "workspace object without packages array is ignored",
+      "content": "{\"workspaces\":{\"packages\":\"apps/*\"}}",
+      "expected": {}
+    },
+    {
+      "name": "empty scripts object is preserved",
+      "content": "{\"scripts\":{}}",
+      "expected": { "scripts": {} }
+    },
+    {
+      "name": "unicode byte length counts utf8 bytes",
+      "content": "{\"name\":\"ç\"}",
+      "expected": { "name": "ç" }
+    }
+  ]
+}

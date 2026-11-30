@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep, win32 } from "node:path";
 import {
   type AgentSession,
@@ -208,8 +208,6 @@ import { SkillsSectionProvider } from "./harness/prompt/sections/skills-section"
 import {
   bindRunQAtoWorkspaceRevision,
   type RunQAEvent,
-  recognizeCheckInvocation,
-  resolvePackageCheckScript,
   summarizeRunQA,
 } from "./harness/qa-evidence";
 import { requestedCheckKinds } from "./harness/required-checks";
@@ -291,6 +289,7 @@ import { removeRunOutputTrackerIfOwned } from "./runtime-lifecycle-support";
 export { removeRunOutputTrackerIfOwned } from "./runtime-lifecycle-support";
 
 import {
+  eligibleCheckScripts,
   planEvidenceFromQA,
   requiredChecksForRun,
   todoContinuationMessage,
@@ -577,118 +576,6 @@ function projectMemoryHints(
     }
   }
   return { paths: [...paths], symbols: [...symbols] };
-}
-
-const CHECK_SCRIPT_BY_KIND: Record<string, string> = {
-  tests: "test",
-  typecheck: "typecheck",
-  lint: "lint",
-  build: "build",
-};
-const MAX_QA_WORKSPACE_MANIFESTS = 32;
-const MAX_QA_PACKAGE_BYTES = 256_000;
-
-type TrustedPackageScripts = {
-  name?: string;
-  scripts?: Record<string, unknown>;
-  workspaces?: string[] | { packages?: string[] };
-};
-
-function readTrustedPackageScripts(path: string): TrustedPackageScripts | undefined {
-  try {
-    const content = readFileSync(path, "utf8");
-    if (Buffer.byteLength(content, "utf8") > MAX_QA_PACKAGE_BYTES) return undefined;
-    const parsed = JSON.parse(content) as Record<string, unknown>;
-    const scripts = parsed.scripts;
-    const workspaces = parsed.workspaces;
-    return {
-      ...(typeof parsed.name === "string" ? { name: parsed.name } : {}),
-      ...(scripts && typeof scripts === "object" && !Array.isArray(scripts)
-        ? { scripts: scripts as Record<string, unknown> }
-        : {}),
-      ...(Array.isArray(workspaces)
-        ? { workspaces: workspaces.filter((entry): entry is string => typeof entry === "string") }
-        : workspaces &&
-            typeof workspaces === "object" &&
-            Array.isArray((workspaces as { packages?: unknown }).packages)
-          ? {
-              workspaces: {
-                packages: (workspaces as { packages: unknown[] }).packages.filter(
-                  (entry): entry is string => typeof entry === "string",
-                ),
-              },
-            }
-          : {}),
-    };
-  } catch {
-    return undefined;
-  }
-}
-
-function packageCheckScripts(
-  scripts: Record<string, unknown> | undefined,
-  requiredChecks: string[],
-  cwd: string,
-  workspaceName?: string,
-): string[] {
-  if (!scripts) return [];
-  return [
-    ...new Set(
-      requiredChecks
-        .map((check) => CHECK_SCRIPT_BY_KIND[check])
-        .filter((name): name is string => {
-          if (!name || typeof scripts[name] !== "string") return false;
-          const resolved = resolvePackageCheckScript(cwd, workspaceName, name);
-          if (!resolved || resolved.body !== scripts[name]) return false;
-          const invocation = recognizeCheckInvocation("terminal_run", resolved.body);
-          return Boolean(
-            invocation &&
-              !invocation.mutatesSource &&
-              invocation.checkName ===
-                requiredChecks.find((check) => CHECK_SCRIPT_BY_KIND[check] === name),
-          );
-        }),
-    ),
-  ];
-}
-
-function eligibleCheckScripts(cwd: string, requiredChecks: string[]): string[] {
-  if (requiredChecks.length === 0) return [];
-  const rootManifest = readTrustedPackageScripts(join(cwd, "package.json"));
-  if (!rootManifest) return [];
-  const eligible = packageCheckScripts(rootManifest.scripts, requiredChecks, cwd);
-  const workspacePatterns = Array.isArray(rootManifest.workspaces)
-    ? rootManifest.workspaces
-    : (rootManifest.workspaces?.packages ?? []);
-  let scanned = 0;
-  for (const pattern of workspacePatterns) {
-    const match = /^([a-zA-Z0-9._-]+)\/\*$/.exec(pattern);
-    if (!match?.[1]) continue;
-    let childNames: string[];
-    try {
-      childNames = readdirSync(join(cwd, match[1]), { withFileTypes: true })
-        .filter((entry) => entry.isDirectory())
-        .map((entry) => entry.name)
-        .sort((a, b) => a.localeCompare(b));
-    } catch {
-      continue;
-    }
-    for (const childName of childNames) {
-      if (scanned >= MAX_QA_WORKSPACE_MANIFESTS) return [...new Set(eligible)];
-      scanned += 1;
-      const manifest = readTrustedPackageScripts(join(cwd, match[1], childName, "package.json"));
-      if (!manifest?.name || !/^@[a-z0-9._-]+\/[a-z0-9._-]+$/i.test(manifest.name)) continue;
-      for (const scriptName of packageCheckScripts(
-        manifest.scripts,
-        requiredChecks,
-        cwd,
-        manifest.name,
-      )) {
-        eligible.push(`npm --workspace ${manifest.name} run ${scriptName}`);
-      }
-    }
-  }
-  return [...new Set(eligible)];
 }
 
 function summarizeHarnessQA(input: {

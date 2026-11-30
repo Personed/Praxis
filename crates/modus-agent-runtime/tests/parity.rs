@@ -42,6 +42,7 @@ use modus_agent_runtime::tool_filter::{
 use modus_agent_runtime::tool_registry::{
     ToolDescriptor, capabilities_for, is_read_only_safe, matches_selector, resolve_active_tools,
 };
+use modus_agent_runtime::trusted_package_scripts::parse_trusted_package_scripts;
 use modus_agent_runtime::turn_activity::{
     ActiveTurnReads, BoolRead, CompactionGateReads, StatusRead, compaction_post_resume_blocked,
     compaction_pre_admission_blocked, has_active_turn_work,
@@ -1304,4 +1305,20 @@ fn sha256_hex16(content: &str) -> String {
         .map(|byte| format!("{byte:02x}"))
         .collect::<String>()[..16]
         .to_owned()
+}
+
+#[test]
+fn trusted_package_script_parsing_matches_typescript() {
+    let fixture = fixture("trusted-package-scripts.json");
+    for row in fixture["parseTrustedPackageScripts"].as_array().unwrap() {
+        assert_eq!(
+            parse_trusted_package_scripts(row["content"].as_str().unwrap()),
+            if row["expected"].is_null() {
+                None
+            } else {
+                Some(row["expected"].clone())
+            },
+            "{row}"
+        );
+    }
 }
