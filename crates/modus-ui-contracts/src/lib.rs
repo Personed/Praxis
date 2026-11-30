@@ -32,6 +32,7 @@ mod diff_target;
 mod doom_input;
 mod doom_protocol;
 mod doom_text;
+mod drag_geometry;
 mod files_panel;
 mod format_clock;
 mod group_error_messages;
@@ -48,6 +49,7 @@ mod question_draft;
 mod run_stage;
 mod search_normalize;
 mod select_control;
+mod session_ui_state;
 mod shell_layout;
 mod shell_state;
 mod subagent_worktree_review;
@@ -167,6 +169,8 @@ pub use auto_scroll::{
 pub use automation_schedule::{
     find_missed_automation_occurrences, local_datetime_to_instant, next_automation_occurrence,
 };
+use drag_geometry::json_f64_exact;
+pub use drag_geometry::{drag_box_meets_minimum, normalized_drag_box, rects_overlap};
 pub use group_room_texts::{
     files_search_plural_text, files_search_text, group_plural_text, group_text,
     is_legacy_waiting_for_you_body, localize_group_status_body, match_group_status_body,
@@ -175,6 +179,7 @@ pub use select_control::{
     EMPTY_SELECT_OPTION, decode_select_control_value, encode_select_control_value,
     select_control_display_label, select_control_model, select_control_value,
 };
+pub use session_ui_state::{SessionScrollMemory, decode_group_error_message, is_group_error_code};
 pub use shell_layout::{
     APP_RAIL_WIDTH, NAV_RAIL_COLLAPSED_WIDTH, NAV_RAIL_COMPACT_QUERY, NAV_RAIL_EXPANDED_WIDTH,
     NavRailInput, NavRailLayout, SIDEBAR_PINNED_KEY, app_sidebar_reserved_width, nav_rail_layout,
@@ -4140,140 +4145,6 @@ pub fn inline_diff_from_tool_args(
             .map(|content| compute_write_inline_diff(content, options)),
         _ => None,
     }
-}
-
-#[derive(Default)]
-pub struct SessionScrollMemory {
-    positions: std::collections::HashMap<String, f64>,
-}
-
-impl SessionScrollMemory {
-    pub fn remember(&mut self, session_id: &str, scroll_top: f64) {
-        if session_id.is_empty() {
-            return;
-        }
-        self.positions
-            .insert(session_id.to_string(), scroll_top.max(0.0));
-    }
-
-    pub fn read(&self, session_id: &str) -> Option<f64> {
-        self.positions.get(session_id).copied()
-    }
-}
-
-const GROUP_ERROR_CODES: &[&str] = &[
-    "group-not-found",
-    "workspace-not-found",
-    "session-not-found",
-    "message-not-found",
-    "task-not-found",
-    "decision-not-found",
-    "workspace-mismatch",
-    "already-in-group",
-    "subagent-session",
-    "archived-session",
-    "not-a-member",
-    "invalid-value",
-    "not-owner",
-    "not-reviewer",
-    "task-taken",
-    "invalid-transition",
-    "verification-required",
-    "permission-denied",
-    "stale-task",
-    "dependency-cycle",
-    "invalid-dependency",
-    "stale-evidence",
-    "self-review",
-    "ambiguous-member",
-    "no-git-project",
-    "branch-checked-out",
-    "call-alone",
-    "invalid-text",
-    "limit-reached",
-    "not-coordinator",
-    "coordinator-off",
-    "agent-not-found",
-    "agent-name-taken",
-    "agent-avatar-shape-taken",
-    "group-project-required",
-    "member-archived",
-    "group-min-members",
-    "group-max-members",
-    "agent-model-required",
-    "agent-model-unavailable",
-    "session-read-only",
-];
-
-pub fn is_group_error_code(value: &str) -> bool {
-    GROUP_ERROR_CODES.contains(&value)
-}
-
-pub fn decode_group_error_message(input: &str) -> serde_json::Value {
-    let prefix = regex::Regex::new(r"\[group-error:([a-z-]+)\]\s*").unwrap();
-    let electron_prefix =
-        regex::Regex::new(r"^Error invoking remote method '[^']+': (?:\w*Error: )?").unwrap();
-    let (code, message) = if let Some(found) = prefix.captures(input) {
-        let whole = found.get(0).unwrap();
-        let code = found.get(1).unwrap().as_str();
-        (
-            if is_group_error_code(code) {
-                Some(code.to_string())
-            } else {
-                None
-            },
-            input[whole.end()..].to_string(),
-        )
-    } else {
-        (None, input.to_string())
-    };
-    let message = electron_prefix.replace(&message, "").to_string();
-    serde_json::json!({ "code": code, "message": message })
-}
-
-pub fn rects_overlap(a: &serde_json::Value, b: &serde_json::Value) -> bool {
-    let get = |rect: &serde_json::Value, key: &str| {
-        rect.get(key)
-            .and_then(serde_json::Value::as_f64)
-            .unwrap_or(0.0)
-    };
-    get(a, "left") < get(b, "right")
-        && get(a, "right") > get(b, "left")
-        && get(a, "top") < get(b, "bottom")
-        && get(a, "bottom") > get(b, "top")
-}
-
-fn json_f64_exact(value: f64) -> serde_json::Value {
-    if value.fract() == 0.0 && value.is_finite() {
-        serde_json::Value::from(value as i64)
-    } else {
-        serde_json::Value::from(value)
-    }
-}
-
-pub fn normalized_drag_box(
-    origin_x: f64,
-    origin_y: f64,
-    client_x: f64,
-    client_y: f64,
-) -> serde_json::Value {
-    serde_json::json!({
-        "left": json_f64_exact(origin_x.min(client_x)),
-        "top": json_f64_exact(origin_y.min(client_y)),
-        "right": json_f64_exact(origin_x.max(client_x)),
-        "bottom": json_f64_exact(origin_y.max(client_y)),
-    })
-}
-
-pub fn drag_box_meets_minimum(box_rect: &serde_json::Value, minimum: Option<f64>) -> bool {
-    let minimum = minimum.unwrap_or(4.0);
-    let get = |key: &str| {
-        box_rect
-            .get(key)
-            .and_then(serde_json::Value::as_f64)
-            .unwrap_or(0.0)
-    };
-    get("right") - get("left") >= minimum && get("bottom") - get("top") >= minimum
 }
 
 fn nonempty_json_array<'a>(value: Option<&'a serde_json::Value>) -> Option<&'a serde_json::Value> {
