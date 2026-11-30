@@ -2284,7 +2284,9 @@ fn cmp_positive_f64_to_rational(
     left.cmp(&right)
 }
 
-fn javascript_to_fixed_one_decimal(scaled: f64) -> String {
+/// JavaScript `Number.prototype.toFixed(1)` for non-negative finite input,
+/// including its exact-decimal round-half-up tie behavior.
+pub fn javascript_to_fixed_one_decimal(scaled: f64) -> String {
     let mut tenths = (scaled * 10.0).floor() as u64;
     while cmp_positive_f64_to_rational(scaled, tenths + 1, 10) != std::cmp::Ordering::Less {
         tenths += 1;
