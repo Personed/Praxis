@@ -290,6 +290,7 @@ import type {
   WaitMemoryCandidateSummary,
 } from "./runtime";
 import { requiredChecksForRun, todoContinuationMessage } from "./runtime-qa-helper";
+import { normalizeWorkspacePath, setSessionThinkingBudget } from "./runtime-session-support";
 import { lastAssistantOutput, runAssistantOutput } from "./runtime-subagent-helper";
 import {
   branchContextLine,
@@ -463,11 +464,6 @@ type PreviousSessionSelection = {
   thinkingLevel: AgentSession["thinkingLevel"];
   thinkingBudget?: number;
 };
-
-function normalizeWorkspacePath(path: string): string {
-  const normalized = path.replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
-  return process.platform === "win32" ? normalized.toLowerCase() : normalized;
-}
 
 function lastCompactionEnd(
   runtimeSession: SdkRuntimeSession,
@@ -809,14 +805,6 @@ function summarizeHarnessQA(input: {
     result,
     ...(restoreRowId !== undefined ? { restoreRowId } : {}),
   };
-}
-
-function setSessionThinkingBudget(session: AgentSession, budget: number | undefined): void {
-  if (budget === undefined) {
-    delete session.agent.thinkingBudgets;
-  } else {
-    session.agent.thinkingBudgets = { high: budget };
-  }
 }
 
 export function activeToolNamesForSession(

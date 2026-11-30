@@ -1,0 +1,66 @@
+{
+  "normalizeWorkspacePathForPlatform": [
+    {
+      "name": "posix preserves case and converts separators",
+      "path": "Src\\Nested/File.TS",
+      "platform": "darwin",
+      "expected": "Src/Nested/File.TS"
+    },
+    {
+      "name": "windows lowercases after normalization",
+      "path": "Src\\Nested/File.TS",
+      "platform": "win32",
+      "expected": "src/nested/file.ts"
+    },
+    {
+      "name": "strips repeated current directory prefixes",
+      "path": "././src/file.ts",
+      "platform": "linux",
+      "expected": "src/file.ts"
+    },
+    {
+      "name": "does not strip interior current directory segment",
+      "path": "src/./file.ts",
+      "platform": "linux",
+      "expected": "src/./file.ts"
+    },
+    {
+      "name": "only leading dot slash chain is stripped",
+      "path": "./../src/file.ts",
+      "platform": "linux",
+      "expected": "../src/file.ts"
+    },
+    {
+      "name": "empty path remains empty",
+      "path": "",
+      "platform": "win32",
+      "expected": ""
+    }
+  ],
+  "setSessionThinkingBudget": [
+    {
+      "name": "undefined deletes existing budgets",
+      "session": { "agent": { "thinkingBudgets": { "high": 4096 }, "other": true } },
+      "budget": null,
+      "expected": { "agent": { "other": true } }
+    },
+    {
+      "name": "undefined leaves absent budgets absent",
+      "session": { "agent": { "other": true } },
+      "budget": null,
+      "expected": { "agent": { "other": true } }
+    },
+    {
+      "name": "number replaces existing budgets object",
+      "session": { "agent": { "thinkingBudgets": { "high": 4096, "legacy": true } } },
+      "budget": 8192,
+      "expected": { "agent": { "thinkingBudgets": { "high": 8192 } } }
+    },
+    {
+      "name": "number creates budgets object",
+      "session": { "agent": { "other": true } },
+      "budget": 1024,
+      "expected": { "agent": { "other": true, "thinkingBudgets": { "high": 1024 } } }
+    }
+  ]
+}

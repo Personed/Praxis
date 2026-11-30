@@ -82,6 +82,9 @@ TypeScript implementation through shared fixtures):
 - `required_checks`: affirmative/prohibited check directive parsing, final
   directive precedence, citation scrubbing, and plan-linked required-check
   composition (`harness/required-checks.ts`, `runtime-qa-helper.ts`).
+- `runtime_session_support`: workspace path normalization for changed-file
+  comparison and exact thinking-budget object mutation
+  (`runtime-session-support.ts`).
 - `js`: JavaScript value semantics these need (`String()`, `Number#toString`,
   `JSON.stringify(v, null, 2)` incl. array-index key order, ECMAScript
   whitespace, truthiness).

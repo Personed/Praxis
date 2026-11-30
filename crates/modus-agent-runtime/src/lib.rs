@@ -49,6 +49,8 @@
 //! - [`required_checks`]: affirmative/prohibited check directives and
 //!   plan-linked required-check composition (`harness/required-checks.ts`,
 //!   `runtime-qa-helper.ts`).
+//! - [`runtime_session_support`]: workspace path normalization and thinking-
+//!   budget object mutation (`runtime-session-support.ts`).
 //!
 //! Values use the JSON wire form of the TypeScript objects: a property the
 //! TypeScript code leaves `undefined` is absent, and non-finite numbers are
@@ -64,6 +66,7 @@ pub mod prompt_queue;
 pub mod required_checks;
 pub mod run_cancellation;
 pub mod run_finalization;
+pub mod runtime_session_support;
 pub mod runtime_support;
 pub mod shell_command;
 pub mod stream_event_projection;

@@ -9,6 +9,7 @@ import promptQueueFixture from "../../../../../crates/modus-agent-runtime/tests/
 import requiredChecksFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/required-checks.json";
 import runCancellationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-cancellation.json";
 import runFinalizationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-finalization.json";
+import runtimeSessionSupportFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/runtime-session-support.json";
 import runtimeSupportFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/runtime-support.json";
 import shellCommandFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/shell-command.json";
 import streamProjectionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/stream-event-projection.json";
@@ -41,6 +42,10 @@ import {
   shouldMarkIntentRunCancelled,
 } from "./run-finalization";
 import { requiredChecksForRun, todoContinuationMessage } from "./runtime-qa-helper";
+import {
+  normalizeWorkspacePathForPlatform,
+  setSessionThinkingBudget,
+} from "./runtime-session-support";
 import {
   buildTurnImages,
   createContextUsageEvent,
@@ -612,6 +617,19 @@ describe("agent runtime Rust parity fixtures", () => {
       expect(todoContinuationMessage(row.eligibleScripts, row.includeQA), row.name).toBe(
         row.expected,
       );
+    }
+  });
+
+  it("applies runtime session support helpers exactly like the fixtures", () => {
+    for (const row of runtimeSessionSupportFixture.normalizeWorkspacePathForPlatform as Row[]) {
+      expect(normalizeWorkspacePathForPlatform(row.path, row.platform), row.name).toBe(
+        row.expected,
+      );
+    }
+    for (const row of runtimeSessionSupportFixture.setSessionThinkingBudget as Row[]) {
+      const session = structuredClone(row.session);
+      setSessionThinkingBudget(session, row.budget ?? undefined);
+      expect(session, row.name).toEqual(row.expected);
     }
   });
 

@@ -1204,3 +1204,29 @@ fn required_check_directives_match_typescript() {
         );
     }
 }
+
+#[test]
+fn runtime_session_support_matches_typescript() {
+    let fixture = fixture("runtime-session-support.json");
+    for row in fixture["normalizeWorkspacePathForPlatform"]
+        .as_array()
+        .unwrap()
+    {
+        assert_eq!(
+            modus_agent_runtime::runtime_session_support::normalize_workspace_path_for_platform(
+                row["path"].as_str().unwrap(),
+                row["platform"].as_str().unwrap(),
+            ),
+            row["expected"].as_str().unwrap(),
+            "{row}"
+        );
+    }
+    for row in fixture["setSessionThinkingBudget"].as_array().unwrap() {
+        let mut session = row["session"].clone();
+        modus_agent_runtime::runtime_session_support::set_session_thinking_budget(
+            &mut session,
+            row["budget"].as_f64(),
+        );
+        assert_eq!(session, row["expected"], "{row}");
+    }
+}
