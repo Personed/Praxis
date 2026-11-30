@@ -31,6 +31,7 @@ mod search_normalize;
 mod select_control;
 mod shell_state;
 mod text_catalogs;
+mod timeline_blocks;
 mod tool_catalog;
 mod ui_intl;
 
@@ -83,6 +84,10 @@ pub use shell_state::{
     question_prompt_option_label, restore_primary_navigation,
 };
 pub use text_catalogs::{settings_plural_text, settings_text, shell_text};
+pub use timeline_blocks::{
+    TimelineRunSourcesSnapshot, attach_turn_actions, build_timeline_blocks,
+    build_visible_timeline_blocks, latest_todos_block, pinned_todos_for_rail,
+};
 pub use tool_catalog::{
     builtin_tool_catalog, builtin_tool_names, builtin_tool_ui_meta, group_member_tool_names,
     is_goal_tool_name, is_mcp_tool_name, mcp_tool_ui_meta, tool_catalog_data,
