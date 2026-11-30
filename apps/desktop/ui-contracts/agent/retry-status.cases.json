@@ -10,7 +10,7 @@
         "attempt": 2,
         "maxAttempts": 4
       },
-      "expected": "in 1s \u00b7 attempt 2/4"
+      "expected": "in 1s · attempt 2/4"
     },
     {
       "name": "rounds half-second countdown like JavaScript",
@@ -35,20 +35,20 @@
       "expected": "attempt 3/3"
     },
     {
-      "name": "working label joins info",
-      "operation": "retryStatusWorkingLabel",
+      "name": "working suffix joins info",
+      "operation": "retryStatusWorkingSuffix",
       "input": {
-        "info": "in 2s \u00b7 attempt 1/4"
+        "info": "in 2s · attempt 1/4"
       },
-      "expected": "retrying \u00b7 in 2s \u00b7 attempt 1/4"
+      "expected": " · in 2s · attempt 1/4"
     },
     {
-      "name": "working label tolerates empty info",
-      "operation": "retryStatusWorkingLabel",
+      "name": "working suffix tolerates empty info",
+      "operation": "retryStatusWorkingSuffix",
       "input": {
         "info": ""
       },
-      "expected": "retrying"
+      "expected": ""
     }
   ]
 }

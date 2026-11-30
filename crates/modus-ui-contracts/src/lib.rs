@@ -55,7 +55,9 @@ pub use agent_roles::{
     get_agent_role, get_agent_template, group_capability_ids, group_supported_task_kinds,
     has_custom_work_types, normalize_group_member_capabilities, role_id_for_label,
 };
-pub use agent_status::{retry_status_info, retry_status_working_label};
+pub use agent_status::{
+    retry_status_info, retry_status_working_label, retry_status_working_suffix,
+};
 pub use anchored_popup::anchored_popup_style;
 pub use centre_out_order::centre_out_order;
 pub use color_format::css_color_to_monaco_hex;

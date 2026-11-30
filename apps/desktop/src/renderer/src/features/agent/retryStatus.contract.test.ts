@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { retryStatusInfo, retryStatusWorkingLabel } from "./retryStatusModel";
+import { retryStatusInfo, retryStatusWorkingSuffix } from "./retryStatusModel";
 
 type Fixture = {
   version: number;
@@ -29,7 +29,7 @@ describe("retry status shared contract", () => {
           ),
         ).toBe(testCase.expected);
       } else {
-        expect(retryStatusWorkingLabel(testCase.input.info as string)).toBe(testCase.expected);
+        expect(retryStatusWorkingSuffix(testCase.input.info as string)).toBe(testCase.expected);
       }
     });
   }

@@ -10,7 +10,7 @@ export function retryStatusInfo(
   return [countdown, `attempt ${attempt}/${maxAttempts}`].filter(Boolean).join(" · ");
 }
 
-/** Stable text rendered inside WorkingText for the retry line. */
-export function retryStatusWorkingLabel(info: string): string {
-  return `retrying${info ? ` · ${info}` : ""}`;
+/** Stable suffix after the visible `retrying` prefix. */
+export function retryStatusWorkingSuffix(info: string): string {
+  return info ? ` · ${info}` : "";
 }

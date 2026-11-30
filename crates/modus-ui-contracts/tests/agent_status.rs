@@ -1,4 +1,4 @@
-use modus_ui_contracts::{retry_status_info, retry_status_working_label};
+use modus_ui_contracts::{retry_status_info, retry_status_working_suffix};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -30,8 +30,8 @@ fn retry_status_matches_typescript_fixture() {
                 case.input["attempt"].as_u64().unwrap() as u32,
                 case.input["maxAttempts"].as_u64().unwrap() as u32,
             ),
-            "retryStatusWorkingLabel" => {
-                retry_status_working_label(case.input["info"].as_str().unwrap())
+            "retryStatusWorkingSuffix" => {
+                retry_status_working_suffix(case.input["info"].as_str().unwrap())
             }
             operation => panic!("unknown operation {operation}"),
         };
