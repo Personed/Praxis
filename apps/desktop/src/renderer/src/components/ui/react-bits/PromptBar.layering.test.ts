@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const promptBar = read("./PromptBar.css");
-const doomHome = read("../../../features/doom/DoomHome.css");
+const homeStage = read("../../../features/home/HomeStage.css");
 
 function declarations(css: string, selector: RegExp): string[] {
   const blocks: string[] = [];
@@ -15,7 +15,7 @@ function declarations(css: string, selector: RegExp): string[] {
 }
 
 // Composer `/` and `@` menus render inside the prompt bar and escape it upward; on the
-// DOOM home they must stay above the game stage (regression of #534 / #544).
+// home stage they must stay above the backdrop (regression of #534 / #544).
 describe("prompt bar menu layering", () => {
   it("never clips or flattens the containers that host the composer menus", () => {
     const hosts = /^(?:\.modus-prompt-bar|\.prompt-bar|\.prompt-bar__field|\.prompt-bar__bar)$/;
@@ -28,9 +28,9 @@ describe("prompt bar menu layering", () => {
     }
   });
 
-  it("keeps the composer surface stacked above the DOOM stage", () => {
-    const surface = declarations(doomHome, /\[data-shell-layer="main-surface"\]$/).join("\n");
-    const stage = declarations(doomHome, /^\.doom-home-layer$/).join("\n");
+  it("keeps the composer surface stacked above the home stage backdrop", () => {
+    const surface = declarations(homeStage, /\[data-shell-layer="main-surface"\]$/).join("\n");
+    const stage = declarations(homeStage, /^\.home-stage-layer$/).join("\n");
     expect(surface).toMatch(/z-index:\s*2\b/);
     expect(stage).toMatch(/z-index:\s*0\b/);
   });
