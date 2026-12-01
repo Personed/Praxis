@@ -8,15 +8,23 @@
 //! changing terminal semantics.
 
 use crate::{PtyHost, PtyHostEvent, PtyHostWriter, TerminalHostPoll, now_rfc3339};
-use modus_terminal_core::agent_run::read_yield_ms;
-use modus_terminal_core::contracts::{TerminalInfo, TerminalRead};
+use modus_terminal_core::agent_run::{
+    BACKGROUND_POLL_MS, BackgroundOutcome, DEFAULT_AGENT_COLS, DEFAULT_AGENT_ROWS, ReadyProbe,
+    ReadyWhen, RunCommandResult, RunExtras, RunSnapshot, background_yield_ms, command_yield_ms,
+    matches_ready_log, read_yield_ms, run_result,
+};
+use modus_terminal_core::command_policy::{Platform, agent_command_execution, default_shell};
+use modus_terminal_core::contracts::{TerminalInfo, TerminalOrigin, TerminalRead, TerminalStatus};
 use modus_terminal_core::host_protocol::{
     HostCommand, OrderedEnv, TerminalSpawnInput, spawn_host_command, terminal_info_for_spawn,
 };
+use modus_terminal_core::output::derive_title;
 use modus_terminal_core::registry::Effects;
 use modus_terminal_core::runtime::{TerminalRemoval, TerminalRuntime};
+use std::env;
 use std::fmt::{Display, Formatter};
 use std::io;
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -90,6 +98,30 @@ pub struct TerminalReadInput {
     pub yield_ms: Option<i64>,
 }
 
+/// Input shape of the agent-facing `terminal.run` operation. Window and abort
+/// signaling stay adapter-specific; the decision/result contract is identical.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TerminalRunInput {
+    pub workspace_id: String,
+    pub cwd: String,
+    pub command: String,
+    pub background: bool,
+    pub session_id: Option<String>,
+    pub run_id: Option<String>,
+    pub yield_ms: Option<i64>,
+    pub ready_when: Option<ReadyWhen>,
+    pub reuse: Option<bool>,
+    pub cols: Option<u32>,
+    pub rows: Option<u32>,
+    pub output_bytes: Option<usize>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ExitWaitOutcome {
+    Exited,
+    Timeout,
+}
+
 /// Live terminal owner used by future Tauri IPC and reverse-RPC adapters.
 pub struct TerminalService {
     shared: Arc<Shared>,
@@ -98,6 +130,8 @@ pub struct TerminalService {
     pump: Option<JoinHandle<()>>,
     fallback_cwd: String,
     agent_env: OrderedEnv,
+    platform: Platform,
+    default_shell: String,
 }
 
 impl TerminalService {
@@ -107,6 +141,19 @@ impl TerminalService {
         agent_env: OrderedEnv,
         sink: Option<NotificationSink>,
     ) -> Self {
+        let platform = if cfg!(windows) {
+            Platform::Windows
+        } else {
+            Platform::Other
+        };
+        let modus_default_shell = env::var("MODUS_DEFAULT_SHELL").ok();
+        let shell_env = env::var("SHELL").ok();
+        let default_shell = default_shell(
+            platform,
+            modus_default_shell.as_deref(),
+            shell_env.as_deref(),
+            resolve_on_path,
+        );
         let writer = host.writer();
         let shared = Arc::new(Shared {
             state: Mutex::new(ServiceState {
@@ -128,6 +175,8 @@ impl TerminalService {
             pump: Some(pump),
             fallback_cwd: fallback_cwd.into(),
             agent_env,
+            platform,
+            default_shell,
         }
     }
 
@@ -253,6 +302,272 @@ impl TerminalService {
             .read(&input.terminal_id, input.since_cursor, input.max_bytes))
     }
 
+    fn info(&self, id: &str) -> Option<TerminalInfo> {
+        self.shared
+            .lock()
+            .runtime
+            .list()
+            .into_iter()
+            .find(|info| info.id == id)
+    }
+
+    fn run_result_for(
+        &self,
+        id: &str,
+        background: bool,
+        output_bytes: Option<usize>,
+        started: Instant,
+        extras: RunExtras,
+    ) -> Result<RunCommandResult, TerminalServiceError> {
+        let state = self.shared.lock();
+        let info = state
+            .runtime
+            .list()
+            .into_iter()
+            .find(|info| info.id == id)
+            .ok_or_else(|| io::Error::other("terminal disappeared before its result"))?;
+        let rendered = state.runtime.render(id).unwrap_or_default();
+        let produced = state
+            .runtime
+            .read(id, None, Some(0))
+            .map(|read| read.cursor)
+            .unwrap_or_default();
+        Ok(run_result(
+            RunSnapshot {
+                info: &info,
+                rendered: &rendered,
+                produced,
+                background,
+                output_bytes,
+                duration_ms: started.elapsed().as_millis() as u64,
+            },
+            extras,
+        ))
+    }
+
+    fn wait_for_exit(
+        &self,
+        id: &str,
+        timeout: Duration,
+        cancelled: Option<&dyn Fn() -> bool>,
+    ) -> Result<ExitWaitOutcome, TerminalServiceError> {
+        let deadline = Instant::now() + timeout;
+        let mut state = self.shared.lock();
+        loop {
+            let exited = state
+                .runtime
+                .list()
+                .into_iter()
+                .find(|info| info.id == id)
+                .is_some_and(|info| info.status == TerminalStatus::Exited);
+            if exited {
+                return Ok(ExitWaitOutcome::Exited);
+            }
+            if is_cancelled(cancelled) {
+                let _ = self.kill(id);
+                return Err(TerminalServiceError::Aborted);
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                return Ok(ExitWaitOutcome::Timeout);
+            }
+            let step = deadline
+                .saturating_duration_since(now)
+                .min(Duration::from_millis(HOST_POLL_MS));
+            let (next_state, _) = self
+                .shared
+                .changed
+                .wait_timeout(state, step)
+                .unwrap_or_else(PoisonError::into_inner);
+            state = next_state;
+        }
+    }
+
+    fn evaluate_ready(
+        &self,
+        id: &str,
+        ready_when: &ReadyWhen,
+        cancelled: Option<&dyn Fn() -> bool>,
+    ) -> Result<Option<String>, TerminalServiceError> {
+        for probe in ready_when.probes() {
+            if is_cancelled(cancelled) {
+                return Err(TerminalServiceError::Aborted);
+            }
+            match probe {
+                ReadyProbe::Log(pattern) => {
+                    if self
+                        .render(id)
+                        .is_some_and(|output| matches_ready_log(&output, pattern))
+                    {
+                        return Ok(Some(probe.signal()));
+                    }
+                }
+                ReadyProbe::Port(port) => {
+                    if check_port(port, Duration::from_millis(500), cancelled)? {
+                        return Ok(Some(probe.signal()));
+                    }
+                }
+                ReadyProbe::Http(url) => {
+                    if check_http(url, Duration::from_millis(1_500), cancelled)? {
+                        return Ok(Some(probe.signal()));
+                    }
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    fn wait_for_ready_or_exit(
+        &self,
+        id: &str,
+        timeout: Duration,
+        ready_when: Option<&ReadyWhen>,
+        cancelled: Option<&dyn Fn() -> bool>,
+    ) -> Result<BackgroundOutcome, TerminalServiceError> {
+        let deadline = Instant::now() + timeout;
+        loop {
+            if self
+                .info(id)
+                .is_some_and(|info| info.status == TerminalStatus::Exited)
+            {
+                return Ok(BackgroundOutcome::Exited);
+            }
+            if is_cancelled(cancelled) {
+                let _ = self.kill(id);
+                return Err(TerminalServiceError::Aborted);
+            }
+            if let Some(ready_when) = ready_when
+                && let Some(signal) = self.evaluate_ready(id, ready_when, cancelled)?
+            {
+                return Ok(BackgroundOutcome::Ready(signal));
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                return Ok(if ready_when.is_some() {
+                    BackgroundOutcome::AliveNotReady
+                } else {
+                    BackgroundOutcome::Alive
+                });
+            }
+            let step = deadline
+                .saturating_duration_since(now)
+                .min(Duration::from_millis(BACKGROUND_POLL_MS as u64));
+            let state = self.shared.lock();
+            let _ = self
+                .shared
+                .changed
+                .wait_timeout(state, step)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+    }
+
+    /// Agent-facing command execution, including reuse, port preflight,
+    /// foreground timeout promotion and background readiness evaluation.
+    pub fn run_agent_command(
+        &self,
+        input: &TerminalRunInput,
+        cancelled: Option<&dyn Fn() -> bool>,
+    ) -> Result<RunCommandResult, TerminalServiceError> {
+        if is_cancelled(cancelled) {
+            return Err(TerminalServiceError::Aborted);
+        }
+        let started = Instant::now();
+
+        if input.background && input.reuse != Some(false) {
+            let existing = {
+                let state = self.shared.lock();
+                state
+                    .runtime
+                    .registry()
+                    .find_reusable_background(
+                        input.session_id.as_deref(),
+                        &input.cwd,
+                        &input.command,
+                    )
+                    .map(|record| record.info.id.clone())
+            };
+            if let Some(id) = existing {
+                if is_cancelled(cancelled) {
+                    return Err(TerminalServiceError::Aborted);
+                }
+                return self.run_result_for(
+                    &id,
+                    input.background,
+                    input.output_bytes,
+                    started,
+                    RunExtras::reused(),
+                );
+            }
+        }
+
+        let mut port_in_use = None;
+        if input.background
+            && let Some(port) = input.ready_when.as_ref().and_then(|ready| ready.port)
+            && check_port(port, Duration::from_millis(500), cancelled)?
+        {
+            port_in_use = Some(port);
+        }
+
+        let execution = agent_command_execution(
+            &input.command,
+            &input.cwd,
+            &self.default_shell,
+            self.platform,
+            &self.fallback_cwd,
+        );
+        if is_cancelled(cancelled) {
+            return Err(TerminalServiceError::Aborted);
+        }
+        let id = uuid::Uuid::new_v4().to_string();
+        self.spawn_terminal(
+            &id,
+            &TerminalSpawnInput {
+                workspace_id: input.workspace_id.clone(),
+                cwd: input.cwd.clone(),
+                shell: execution.shell,
+                cols: input.cols.unwrap_or(DEFAULT_AGENT_COLS),
+                rows: input.rows.unwrap_or(DEFAULT_AGENT_ROWS),
+                origin: TerminalOrigin::Agent,
+                command: Some(input.command.clone()),
+                title: Some(derive_title(&input.command)),
+                session_id: input.session_id.clone(),
+                run_id: input.run_id.clone(),
+                args: Some(execution.args),
+            },
+        )?;
+
+        if input.background {
+            let timeout = Duration::from_millis(background_yield_ms(input.yield_ms) as u64);
+            let outcome =
+                self.wait_for_ready_or_exit(&id, timeout, input.ready_when.as_ref(), cancelled)?;
+            if is_cancelled(cancelled) {
+                let _ = self.kill(&id);
+                return Err(TerminalServiceError::Aborted);
+            }
+            return self.run_result_for(
+                &id,
+                input.background,
+                input.output_bytes,
+                started,
+                RunExtras::background(outcome, port_in_use),
+            );
+        }
+
+        let timeout = Duration::from_millis(command_yield_ms(input.yield_ms) as u64);
+        let outcome = self.wait_for_exit(&id, timeout, cancelled)?;
+        if is_cancelled(cancelled) {
+            let _ = self.kill(&id);
+            return Err(TerminalServiceError::Aborted);
+        }
+        self.run_result_for(
+            &id,
+            input.background,
+            input.output_bytes,
+            started,
+            RunExtras::foreground(outcome == ExitWaitOutcome::Timeout),
+        )
+    }
+
     /// Stops the pump thread. The pump performs the orderly host shutdown so
     /// process ownership stays in exactly one thread.
     pub fn shutdown(mut self) {
@@ -272,6 +587,60 @@ impl Drop for TerminalService {
             let _ = pump.join();
         }
     }
+}
+
+fn resolve_on_path(exe: &str) -> Option<String> {
+    env::split_paths(&env::var_os("PATH")?)
+        .map(|dir| dir.join(exe))
+        .find(|candidate| candidate.exists())
+        .map(|candidate| candidate.to_string_lossy().into_owned())
+}
+
+fn is_cancelled(cancelled: Option<&dyn Fn() -> bool>) -> bool {
+    cancelled.is_some_and(|cancelled| cancelled())
+}
+
+fn check_port(
+    port: u32,
+    timeout: Duration,
+    cancelled: Option<&dyn Fn() -> bool>,
+) -> Result<bool, TerminalServiceError> {
+    if is_cancelled(cancelled) {
+        return Err(TerminalServiceError::Aborted);
+    }
+    let Ok(port) = u16::try_from(port) else {
+        return Ok(false);
+    };
+    let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    let connected = TcpStream::connect_timeout(&address, timeout).is_ok();
+    if is_cancelled(cancelled) {
+        return Err(TerminalServiceError::Aborted);
+    }
+    Ok(connected)
+}
+
+fn check_http(
+    url: &str,
+    timeout: Duration,
+    cancelled: Option<&dyn Fn() -> bool>,
+) -> Result<bool, TerminalServiceError> {
+    if is_cancelled(cancelled) {
+        return Err(TerminalServiceError::Aborted);
+    }
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(timeout)
+        .timeout_read(timeout)
+        .redirects(0)
+        .build();
+    let ok = agent
+        .get(url)
+        .call()
+        .map(|response| (200..400).contains(&response.status()))
+        .unwrap_or(false);
+    if is_cancelled(cancelled) {
+        return Err(TerminalServiceError::Aborted);
+    }
+    Ok(ok)
 }
 
 fn pump_host(
@@ -383,6 +752,59 @@ mod tests {
         panic!("condition did not become true");
     }
 
+    fn fake_command_host() -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "modus-service-command-host-{}-{}.sh",
+            std::process::id(),
+            NEXT_SCRIPT.fetch_add(1, AtomicOrdering::Relaxed)
+        ));
+        fs::write(
+            &path,
+            r#"#!/bin/sh
+while IFS= read -r line; do
+  case "$line" in
+    *'"type":"spawn"'*)
+      id=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
+      printf '%s\n' "{\"type\":\"spawned\",\"id\":\"$id\",\"pid\":123}"
+      case "$line" in
+        *exit-now*)
+          printf '%s\n' "{\"type\":\"data\",\"id\":\"$id\",\"data\":\"done\\n\"}"
+          printf '%s\n' "{\"type\":\"exit\",\"id\":\"$id\",\"exit_code\":3}"
+          ;;
+        *serve-ready*)
+          printf '%s\n' "{\"type\":\"data\",\"id\":\"$id\",\"data\":\"ready\\n\"}"
+          ;;
+      esac
+      ;;
+    *'"type":"shutdown"'*) exit 0 ;;
+  esac
+done
+"#,
+        )
+        .unwrap();
+        let mut permissions = fs::metadata(&path).unwrap().permissions();
+        permissions.set_mode(0o755);
+        fs::set_permissions(&path, permissions).unwrap();
+        path
+    }
+
+    fn run_input(command: &str, background: bool) -> TerminalRunInput {
+        TerminalRunInput {
+            workspace_id: "w".into(),
+            cwd: "/".into(),
+            command: command.into(),
+            background,
+            session_id: Some("s".into()),
+            run_id: None,
+            yield_ms: Some(1_000),
+            ready_when: None,
+            reuse: None,
+            cols: None,
+            rows: None,
+            output_bytes: None,
+        }
+    }
+
     #[test]
     fn pump_applies_host_events_while_operations_continue() {
         let service = TerminalService::start(
@@ -435,5 +857,44 @@ mod tests {
         let read = reading.join().unwrap();
         assert!(read.output.contains("ok"));
         assert!(read.cursor > 0);
+    }
+
+    #[test]
+    fn foreground_run_waits_for_exit_and_returns_rendered_result() {
+        let service = TerminalService::start(
+            PtyHost::spawn(fake_command_host()).unwrap(),
+            "/",
+            OrderedEnv::default(),
+            None,
+        );
+        let result = service
+            .run_agent_command(&run_input("exit-now", false), None)
+            .unwrap();
+        assert_eq!(result.status, TerminalStatus::Exited);
+        assert_eq!(result.exit_code, Some(3));
+        assert!(result.output.contains("done"));
+        assert!(!result.timed_out);
+        service.shutdown();
+    }
+
+    #[test]
+    fn background_run_reports_ready_from_log_probe() {
+        let service = TerminalService::start(
+            PtyHost::spawn(fake_command_host()).unwrap(),
+            "/",
+            OrderedEnv::default(),
+            None,
+        );
+        let mut input = run_input("serve-ready", true);
+        input.ready_when = Some(ReadyWhen {
+            log: Some("ready".into()),
+            ..ReadyWhen::default()
+        });
+        let result = service.run_agent_command(&input, None).unwrap();
+        assert_eq!(result.status, TerminalStatus::Running);
+        assert_eq!(result.alive, Some(true));
+        assert_eq!(result.ready, Some(true));
+        assert_eq!(result.ready_signal.as_deref(), Some("log matched /ready/"));
+        service.shutdown();
     }
 }

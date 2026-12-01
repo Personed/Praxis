@@ -22,7 +22,8 @@ use std::time::{Duration, Instant};
 mod service;
 
 pub use service::{
-    TerminalReadInput, TerminalService, TerminalServiceError, TerminalServiceNotification,
+    TerminalReadInput, TerminalRunInput, TerminalService, TerminalServiceError,
+    TerminalServiceNotification,
 };
 
 /// Events produced by the PTY host process boundary.
