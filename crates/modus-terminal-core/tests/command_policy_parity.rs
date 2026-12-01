@@ -31,7 +31,10 @@ fn command_policy_matches_typescript() {
             Some(expected) => {
                 let actual = actual.unwrap_or_else(|| panic!("{}", row["name"]));
                 assert_eq!(actual.script, expected["script"].as_str().unwrap());
-                assert_eq!(actual.desktop_workspace, expected.get("workspace").is_some());
+                assert_eq!(
+                    actual.desktop_workspace,
+                    expected.get("workspace").is_some()
+                );
             }
             None => assert!(actual.is_none(), "{}", row["name"]),
         }
@@ -75,11 +78,7 @@ fn command_policy_matches_typescript() {
             platform(row["platform"].as_str().unwrap()),
             row.get("modusDefaultShell").and_then(Value::as_str),
             row.get("shellEnv").and_then(Value::as_str),
-            |exe| {
-                path.get(exe)
-                    .and_then(Value::as_str)
-                    .map(str::to_string)
-            },
+            |exe| path.get(exe).and_then(Value::as_str).map(str::to_string),
         );
         assert_eq!(actual, row["expected"].as_str().unwrap(), "{}", row["name"]);
     }
