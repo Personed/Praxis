@@ -3527,6 +3527,7 @@ dependencies = [
 name = "modus-terminal-runtime"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "modus-terminal-core",
  "serde_json",
 ]

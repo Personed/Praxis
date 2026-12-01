@@ -5,7 +5,12 @@
 //! terminal service can therefore migrate without changing the newline-delimited
 //! host protocol or mixing process plumbing into registry/grid state.
 
-use modus_terminal_core::host_protocol::{HostCommand, HostEvent};
+use modus_terminal_core::host_protocol::{
+    HostCommand, HostEvent, OrderedEnv, TerminalSpawnInput, spawn_host_command,
+    terminal_info_for_spawn,
+};
+use modus_terminal_core::registry::Effects;
+use modus_terminal_core::runtime::{RuntimeEffects, TerminalRemoval, TerminalRuntime};
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -155,6 +160,129 @@ impl PtyHost {
     }
 }
 
+/// Result of polling one host boundary event after applying it to terminal state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TerminalHostPoll {
+    /// A protocol event was applied to the registry/grid composition.
+    Host { effects: RuntimeEffects },
+    /// A stdout line that did not parse as the host protocol.
+    MalformedLine { line: String, error: String },
+    /// One stderr line, preserved for diagnostics.
+    Stderr(String),
+    /// The host is gone; every live terminal was failed with exit code 1.
+    Disconnected { effects: RuntimeEffects },
+}
+
+/// Low-level live owner coupling a `PtyHost` process to the pure terminal
+/// runtime. It deliberately leaves throttled persistence, renderer delivery,
+/// readiness probes and async waiters to the service layer above it.
+pub struct TerminalHostRuntime {
+    host: PtyHost,
+    runtime: TerminalRuntime,
+    fallback_cwd: String,
+    agent_env: OrderedEnv,
+}
+
+impl TerminalHostRuntime {
+    pub fn new(host: PtyHost, fallback_cwd: impl Into<String>, agent_env: OrderedEnv) -> Self {
+        Self {
+            host,
+            runtime: TerminalRuntime::default(),
+            fallback_cwd: fallback_cwd.into(),
+            agent_env,
+        }
+    }
+
+    pub fn runtime(&self) -> &TerminalRuntime {
+        &self.runtime
+    }
+
+    pub fn into_host(self) -> PtyHost {
+        self.host
+    }
+
+    /// Registers a terminal, then writes the spawn command in the same order as
+    /// `terminal-service.ts`. Registry effects are returned so the service layer
+    /// can emit `terminal.created` and managed-process invalidation.
+    pub fn spawn_terminal(
+        &mut self,
+        id: &str,
+        input: &TerminalSpawnInput,
+    ) -> io::Result<(modus_terminal_core::contracts::TerminalInfo, Effects)> {
+        let info = terminal_info_for_spawn(id, input, &now_rfc3339());
+        let effects = self.runtime.insert(info.clone());
+        let command = spawn_host_command(id, input, &self.fallback_cwd, self.agent_env.clone());
+        self.host.send(&command)?;
+        Ok((info, effects))
+    }
+
+    pub fn write(&mut self, id: &str, data: &str) -> io::Result<bool> {
+        if !self.runtime.accepts_input(id) {
+            return Ok(false);
+        }
+        self.host.send(&HostCommand::Write {
+            id: id.to_string(),
+            data: data.to_string(),
+        })?;
+        Ok(true)
+    }
+
+    pub fn resize(&mut self, id: &str, cols: u32, rows: u32) -> io::Result<bool> {
+        if !self.runtime.resize(id, cols, rows) {
+            return Ok(false);
+        }
+        self.host.send(&HostCommand::Resize {
+            id: id.to_string(),
+            cols,
+            rows,
+        })?;
+        Ok(true)
+    }
+
+    pub fn kill(&mut self, id: &str) -> io::Result<bool> {
+        if !self.runtime.should_kill(id) {
+            return Ok(false);
+        }
+        self.host.send(&HostCommand::Kill { id: id.to_string() })?;
+        Ok(true)
+    }
+
+    /// Forget a terminal. As in TypeScript, a running process is signalled
+    /// before the record/grid snapshot is removed from local state.
+    pub fn remove(&mut self, id: &str) -> io::Result<Option<TerminalRemoval>> {
+        if self.runtime.should_kill(id) {
+            self.host.send(&HostCommand::Kill { id: id.to_string() })?;
+        }
+        Ok(self.runtime.remove(id))
+    }
+
+    /// Applies one host-boundary event to the owned runtime state.
+    pub fn poll(&mut self, timeout: Duration) -> Result<TerminalHostPoll, RecvTimeoutError> {
+        match self.host.recv_timeout(timeout)? {
+            PtyHostEvent::Event(event) => Ok(TerminalHostPoll::Host {
+                effects: self.runtime.apply_host_event(event, &now_rfc3339()),
+            }),
+            PtyHostEvent::MalformedLine { line, error } => {
+                Ok(TerminalHostPoll::MalformedLine { line, error })
+            }
+            PtyHostEvent::Stderr(line) => Ok(TerminalHostPoll::Stderr(line)),
+            PtyHostEvent::StdoutClosed => Ok(TerminalHostPoll::Disconnected {
+                effects: self.runtime.host_exited(&now_rfc3339()),
+            }),
+        }
+    }
+}
+
+fn now_rfc3339() -> String {
+    let millis = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as i64)
+        .unwrap_or(0);
+    chrono::DateTime::<chrono::Utc>::from_timestamp_millis(millis)
+        .map(|time| time.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
+        .unwrap_or_default()
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
@@ -175,7 +303,7 @@ mod tests {
         ));
         fs::write(
             &path,
-            "#!/bin/sh\nwhile IFS= read -r line; do\n  case \"$line\" in\n    *'\"type\":\"spawn\"'*) printf '%s\\n' '{\"type\":\"spawned\",\"id\":\"t\",\"pid\":123}' ;;\n    *'\"type\":\"write\"'*) printf '%s\\n' '{\"type\":\"data\",\"id\":\"t\",\"data\":\"ok\"}' ;;\n    *'\"type\":\"shutdown\"'*) exit 0 ;;\n  esac\ndone\n",
+            "#!/bin/sh\nwhile IFS= read -r line; do\n  case \"$line\" in\n    *'\"type\":\"spawn\"'*) printf '%s\\n' '{\"type\":\"spawned\",\"id\":\"t\",\"pid\":123}' ;;\n    *'\"type\":\"write\"'*) printf '%s\\n' '{\"type\":\"data\",\"id\":\"t\",\"data\":\"ok\"}' ;;\n    *'\"type\":\"kill\"'*) printf '%s\\n' '{\"type\":\"exit\",\"id\":\"t\",\"exit_code\":7}' ;;\n    *'\"type\":\"shutdown\"'*) exit 0 ;;\n  esac\ndone\n",
         )
         .unwrap();
         let mut permissions = fs::metadata(&path).unwrap().permissions();
@@ -226,5 +354,54 @@ mod tests {
             })
         );
         host.shutdown(Duration::from_secs(2)).unwrap();
+    }
+
+    #[test]
+    fn host_runtime_applies_spawn_data_and_exit_to_owned_state() {
+        let host = PtyHost::spawn(fake_host()).unwrap();
+        let mut host_runtime = TerminalHostRuntime::new(host, "/", OrderedEnv::default());
+        let input = TerminalSpawnInput {
+            workspace_id: "w".into(),
+            cwd: "/".into(),
+            shell: "/bin/sh".into(),
+            cols: 80,
+            rows: 24,
+            origin: TerminalOrigin::User,
+            command: None,
+            title: None,
+            session_id: None,
+            run_id: None,
+            args: None,
+        };
+        let (info, effects) = host_runtime.spawn_terminal("t", &input).unwrap();
+        assert_eq!(info.id, "t");
+        assert_eq!(effects.events.len(), 1);
+
+        let TerminalHostPoll::Host { effects } = host_runtime.poll(Duration::from_secs(2)).unwrap()
+        else {
+            panic!("expected spawned host event");
+        };
+        assert!(effects.registry.events.is_empty());
+        assert_eq!(host_runtime.runtime().list()[0].pid, Some(123));
+
+        assert!(host_runtime.write("t", "x").unwrap());
+        let TerminalHostPoll::Host { effects } = host_runtime.poll(Duration::from_secs(2)).unwrap()
+        else {
+            panic!("expected data host event");
+        };
+        assert_eq!(effects.registry.data_changed, vec!["t"]);
+        assert_eq!(host_runtime.runtime().render("t").as_deref(), Some("ok"));
+
+        assert!(host_runtime.kill("t").unwrap());
+        let TerminalHostPoll::Host { effects } = host_runtime.poll(Duration::from_secs(2)).unwrap()
+        else {
+            panic!("expected exit host event");
+        };
+        assert_eq!(effects.registry.exited, vec!["t"]);
+        assert_eq!(host_runtime.runtime().list()[0].exit_code, Some(7));
+        host_runtime
+            .into_host()
+            .shutdown(Duration::from_secs(2))
+            .unwrap();
     }
 }
