@@ -278,8 +278,14 @@ describe("Home composer suggestions", () => {
   it("does not render static suggestions on the home surface", () => {
     render(<Harness defaultModelId="openai/gpt-5" onSend={vi.fn()} />);
 
-    expect(screen.queryByRole("button", { name: "Plan a new feature" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Fix a bug" })).toBeNull();
+    for (const label of [
+      "Plan a new feature",
+      "Fix a bug",
+      "Review this project",
+      "Explain this codebase",
+    ]) {
+      expect(screen.queryByRole("button", { name: label })).toBeNull();
+    }
   });
 });
 
