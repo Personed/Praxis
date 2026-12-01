@@ -1,0 +1,132 @@
+{
+  "scenarios": [
+    {
+      "name": "data-resize-exit-remove",
+      "terminal": {
+        "id": "t",
+        "workspaceId": "w",
+        "cwd": "/repo",
+        "shell": "/bin/zsh",
+        "cols": 10,
+        "rows": 3,
+        "status": "running",
+        "origin": "user",
+        "startedAt": "2026-01-01T00:00:00.000Z"
+      },
+      "ops": [
+        {
+          "type": "data",
+          "data": "one\r\ntwo"
+        },
+        {
+          "type": "data",
+          "data": "\rX"
+        },
+        {
+          "type": "resize",
+          "cols": 10,
+          "rows": 4
+        },
+        {
+          "type": "exit",
+          "exitCode": 0,
+          "endedAt": "2026-01-01T00:00:01.000Z"
+        },
+        {
+          "type": "remove"
+        }
+      ],
+      "expected": {
+        "ids": [],
+        "records": [],
+        "removal": {
+          "wasRunning": false,
+          "rendered": "one\nXwo"
+        }
+      }
+    },
+    {
+      "name": "scrollback-resize-then-write",
+      "terminal": {
+        "id": "r",
+        "workspaceId": "w",
+        "cwd": "/repo",
+        "shell": "/bin/zsh",
+        "cols": 10,
+        "rows": 3,
+        "status": "running",
+        "origin": "user",
+        "startedAt": "2026-01-01T00:00:00.000Z"
+      },
+      "ops": [
+        {
+          "type": "data",
+          "data": "a\r\nb\r\nc\r\nd\r\ne\r\n"
+        },
+        {
+          "type": "resize",
+          "cols": 10,
+          "rows": 2
+        },
+        {
+          "type": "data",
+          "data": "f\r\n"
+        }
+      ],
+      "expected": {
+        "ids": ["r"],
+        "records": [
+          {
+            "id": "r",
+            "render": "a\nb\nc\nd\ne\nf",
+            "rawOutput": "a\r\nb\r\nc\r\nd\r\ne\r\nf\r\n",
+            "produced": 18,
+            "readOutput": "a\r\nb\r\nc\r\nd\r\ne\r\nf\r\n",
+            "exited": false,
+            "cols": 10,
+            "rows": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "error-output-and-host-exit",
+      "terminal": {
+        "id": "e",
+        "workspaceId": "w",
+        "cwd": "/repo",
+        "shell": "/bin/zsh",
+        "cols": 10,
+        "rows": 3,
+        "status": "running",
+        "origin": "user",
+        "startedAt": "2026-01-01T00:00:00.000Z"
+      },
+      "ops": [
+        {
+          "type": "error",
+          "message": "boom"
+        },
+        {
+          "type": "hostExit",
+          "endedAt": "2026-01-01T00:00:02.000Z"
+        }
+      ],
+      "expected": {
+        "ids": ["e"],
+        "records": [
+          {
+            "id": "e",
+            "render": "\n[pty-host \nerror] boo\nm",
+            "rawOutput": "\r\n[pty-host error] boom\r\n",
+            "produced": 25,
+            "readOutput": "\r\n[pty-host error] boom\r\n",
+            "exited": true,
+            "cols": 10,
+            "rows": 3
+          }
+        ]
+      }
+    }
+  ]
+}
