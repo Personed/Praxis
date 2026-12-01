@@ -9,6 +9,19 @@ import { PendingRequestRegistry } from "../interaction/pending-requests";
 import { type PermissionDecisionScope, recordPermissionDecision } from "./permission-store";
 
 type PermissionResult = PermissionDecision & { requestId: string };
+
+export function effectivePermissionDecision(
+  decision: PermissionDecision["decision"],
+  scope: PermissionDecisionScope,
+): PermissionDecision["decision"] {
+  return decision === "allow-workspace" && (!scope.workspaceId || !scope.toolName)
+    ? "allow-once"
+    : decision;
+}
+
+export function denialTargetSuffix(reason: string): string {
+  return ` (${reason})`;
+}
 type PermissionContext = {
   request: PermissionRequest;
   emit(event: AgentEvent): void;
@@ -26,10 +39,7 @@ function resolvedResult(
 ): PermissionResult {
   // A request without a host-verified workspace can be approved for this call,
   // but must never create a durable workspace grant.
-  const effectiveDecision =
-    decision === "allow-workspace" && (!context.scope.workspaceId || !context.scope.toolName)
-      ? "allow-once"
-      : decision;
+  const effectiveDecision = effectivePermissionDecision(decision, context.scope);
   const result = {
     ...recordPermissionDecision(
       context.request.action,
@@ -106,11 +116,11 @@ export function resolvePermissionRequest(
 }
 
 export function denyPendingPermissionRequests(reason = "Window closed"): void {
-  registry.cancelAll((context) => resolvedResult(context, "deny", ` (${reason})`));
+  registry.cancelAll((context) => resolvedResult(context, "deny", denialTargetSuffix(reason)));
 }
 
 export function denyPendingPermissionRequestsForSession(sessionId: string, reason: string): void {
   registry.cancelForSession(sessionId, (context) =>
-    resolvedResult(context, "deny", ` (${reason})`),
+    resolvedResult(context, "deny", denialTargetSuffix(reason)),
   );
 }

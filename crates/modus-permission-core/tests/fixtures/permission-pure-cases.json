@@ -1,0 +1,110 @@
+{
+  "normalizeTarget": [
+    { "input": "printf '%s' 'two  spaces'", "output": "printf '%s' 'two  spaces'" },
+    { "input": "  /tmp/a b  ", "output": "  /tmp/a b  " }
+  ],
+  "normalizeCwd": [
+    { "cwd": "F:\\CodeHub\\modus\\", "base": "/base", "output": "/base/F:/CodeHub/modus" },
+    { "cwd": "/tmp/../var/www/", "base": "/base", "output": "/var/www" },
+    { "cwd": "relative/../x", "base": "/base", "output": "/base/x" },
+    { "cwd": ".", "base": "/base", "output": "/base" },
+    { "cwd": "/", "base": "/base", "output": "" }
+  ],
+  "projectModeKey": [
+    { "cwd": "relative/../x", "base": "/base", "output": "approval_mode:cwd:/base/x" }
+  ],
+  "scopeValidation": [
+    {
+      "decision": "allow-workspace",
+      "scope": {},
+      "error": "Workspace and tool identity are required for workspace grants."
+    },
+    {
+      "decision": "allow-workspace",
+      "scope": { "workspaceId": "w", "toolName": "bash" },
+      "error": null
+    },
+    {
+      "decision": "allow-workspace",
+      "scope": { "workspaceId": " ", "toolName": "bash" },
+      "error": "Workspace and tool identity are required for workspace grants."
+    },
+    { "decision": "allow-once", "scope": {}, "error": null },
+    { "decision": "deny", "scope": {}, "error": null }
+  ],
+  "effectiveDecision": [
+    { "decision": "allow-workspace", "scope": {}, "output": "allow-once" },
+    { "decision": "allow-workspace", "scope": { "workspaceId": "w" }, "output": "allow-once" },
+    {
+      "decision": "allow-workspace",
+      "scope": { "workspaceId": " ", "toolName": "bash" },
+      "output": "allow-workspace"
+    },
+    {
+      "decision": "allow-workspace",
+      "scope": { "workspaceId": "w", "toolName": "bash" },
+      "output": "allow-workspace"
+    },
+    { "decision": "deny", "scope": {}, "output": "deny" }
+  ],
+  "denialSuffix": [
+    { "input": "Window closed", "output": " (Window closed)" },
+    { "input": "Session archived", "output": " (Session archived)" }
+  ],
+  "decisionEnvelope": [
+    {
+      "input": {
+        "id": "p1",
+        "action": "shell.execute",
+        "target": "printf '%s' 'two  spaces'",
+        "decision": "allow-once",
+        "createdAt": "2026-01-01T00:00:00.000Z"
+      },
+      "output": {
+        "id": "p1",
+        "action": "shell.execute",
+        "target": "printf '%s' 'two  spaces'",
+        "decision": "allow-once",
+        "createdAt": "2026-01-01T00:00:00.000Z"
+      }
+    }
+  ],
+  "approvalMode": [
+    {
+      "global": "request-approval",
+      "project": null,
+      "resolved": "request-approval",
+      "state": { "global": "request-approval", "project": null, "effective": "request-approval" }
+    },
+    {
+      "global": "request-approval",
+      "project": "auto",
+      "resolved": "auto",
+      "state": { "global": "request-approval", "project": "auto", "effective": "auto" }
+    }
+  ],
+  "workspaceLookup": [
+    {
+      "input": {
+        "action": "shell.execute",
+        "target": "printf '%s' 'two  spaces'",
+        "workspaceId": "w",
+        "toolName": "bash"
+      },
+      "output": {
+        "action": "shell.execute",
+        "target": "printf '%s' 'two  spaces'",
+        "workspaceId": "w",
+        "toolName": "bash"
+      }
+    },
+    {
+      "input": { "action": "shell.execute", "target": "x", "workspaceId": " ", "toolName": "bash" },
+      "output": null
+    },
+    {
+      "input": { "action": "shell.execute", "target": "x", "workspaceId": "w", "toolName": "" },
+      "output": null
+    }
+  ]
+}

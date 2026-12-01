@@ -3428,6 +3428,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "modus-permission-core"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "modus-plugin-core"
 version = "0.1.0"
 dependencies = [

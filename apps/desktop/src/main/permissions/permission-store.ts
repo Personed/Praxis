@@ -33,8 +33,69 @@ export function normalizePermissionTarget(target: string): string {
 }
 
 /** Stable key fragment for project-scoped approval overrides. */
+export function normalizeApprovalCwdFrom(cwd: string, baseCwd: string): string {
+  return resolvePath(baseCwd, cwd).replace(/\\/g, "/").replace(/\/+$/, "");
+}
+
 export function normalizeApprovalCwd(cwd: string): string {
-  return resolvePath(cwd).replace(/\\/g, "/").replace(/\/+$/, "");
+  return normalizeApprovalCwdFrom(cwd, process.cwd());
+}
+
+export function projectApprovalModeKeyFrom(cwd: string, baseCwd: string): string {
+  return `approval_mode:cwd:${normalizeApprovalCwdFrom(cwd, baseCwd)}`;
+}
+
+export function validatePermissionDecisionScope(
+  decision: PermissionDecision["decision"],
+  scope: PermissionDecisionScope = {},
+): void {
+  if (decision === "allow-workspace" && (!scope.workspaceId?.trim() || !scope.toolName?.trim())) {
+    throw new Error("Workspace and tool identity are required for workspace grants.");
+  }
+}
+
+export function permissionDecisionEnvelope(input: {
+  id: string;
+  action: PermissionAction;
+  target: string;
+  decision: PermissionDecision["decision"];
+  createdAt: string;
+}): PermissionDecision {
+  return {
+    id: input.id,
+    action: input.action,
+    target: normalizePermissionTarget(input.target),
+    decision: input.decision,
+    createdAt: input.createdAt,
+  };
+}
+
+export function resolveApprovalMode(
+  global: ApprovalMode,
+  project: ApprovalMode | undefined,
+): ApprovalMode {
+  return project ?? global;
+}
+
+export function approvalModeStateFrom(
+  global: ApprovalMode,
+  project: ApprovalMode | undefined,
+): ApprovalModeState {
+  return {
+    global,
+    project: project ?? null,
+    effective: resolveApprovalMode(global, project),
+  };
+}
+
+export function workspaceAllowLookupInput(
+  action: PermissionAction,
+  target: string,
+  workspaceId: string,
+  toolName: string,
+) {
+  if (!workspaceId.trim() || !toolName.trim()) return undefined;
+  return { action, target: normalizePermissionTarget(target), workspaceId, toolName };
 }
 
 function toPermission(row: PermissionRow): PermissionDecision {
@@ -53,17 +114,15 @@ export function recordPermissionDecision(
   decision: PermissionDecision["decision"],
   scope: PermissionDecisionScope = {},
 ): PermissionDecision {
-  if (decision === "allow-workspace" && (!scope.workspaceId?.trim() || !scope.toolName?.trim())) {
-    throw new Error("Workspace and tool identity are required for workspace grants.");
-  }
+  validatePermissionDecisionScope(decision, scope);
 
-  const entry = {
+  const entry = permissionDecisionEnvelope({
     id: randomUUID(),
     action,
-    target: normalizePermissionTarget(target),
+    target,
     decision,
     createdAt: new Date().toISOString(),
-  };
+  });
 
   getDatabase()
     .prepare(
@@ -87,7 +146,7 @@ export function recordPermissionDecision(
 const APPROVAL_MODE_KEY = "approval_mode";
 
 function projectApprovalModeKey(cwd: string): string {
-  return `approval_mode:cwd:${normalizeApprovalCwd(cwd)}`;
+  return projectApprovalModeKeyFrom(cwd, process.cwd());
 }
 
 function readSetting(key: string): string | undefined {
@@ -153,22 +212,15 @@ export function clearProjectApprovalMode(cwd: string): void {
  * Omit cwd to read the global default only.
  */
 export function getApprovalMode(cwd?: string): ApprovalMode {
-  if (cwd) {
-    const project = getProjectApprovalMode(cwd);
-    if (project) return project;
-  }
-  return getGlobalApprovalMode();
+  const project = cwd ? getProjectApprovalMode(cwd) : undefined;
+  return resolveApprovalMode(getGlobalApprovalMode(), project);
 }
 
 /** Settings / IPC snapshot: effective + layers. */
 export function getApprovalModeState(cwd?: string): ApprovalModeState {
   const global = getGlobalApprovalMode();
   const project = cwd ? (getProjectApprovalMode(cwd) ?? null) : null;
-  return {
-    global,
-    project,
-    effective: project ?? global,
-  };
+  return approvalModeStateFrom(global, project ?? undefined);
 }
 
 export function findWorkspaceAllowDecision(
@@ -177,7 +229,8 @@ export function findWorkspaceAllowDecision(
   workspaceId: string,
   toolName: string,
 ): PermissionDecision | undefined {
-  if (!workspaceId.trim() || !toolName.trim()) return undefined;
+  const lookup = workspaceAllowLookupInput(action, target, workspaceId, toolName);
+  if (!lookup) return undefined;
   const row = getDatabase()
     .prepare(
       `select id, action, target, decision, created_at
@@ -187,7 +240,7 @@ export function findWorkspaceAllowDecision(
        order by created_at desc
        limit 1`,
     )
-    .get(workspaceId, toolName, action, normalizePermissionTarget(target)) as
+    .get(lookup.workspaceId, lookup.toolName, lookup.action, lookup.target) as
     | PermissionRow
     | undefined;
 

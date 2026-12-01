@@ -80,6 +80,7 @@ Já está em main em fatias verticais com contrato preservado:
 - Permissions: histórico de decisões, modos de aprovação e ask-missing-target; decisões live continuam no broker TypeScript.
 - Rules, skills, subagent settings, docs sources, groups migration notices/transcripts, browser recents, context search, personalization e config openers em plugins Rust.
 - Fundação pura de browser portada para `crates/modus-browser-core`: locale/Accept-Language/search URL, URL/navigation security helpers e normalização de upsert/recents com fixtures TS/Rust; ainda sem rotear IPC ou mover estado vivo.
+- Fundação pura de permissions portada para `crates/modus-permission-core`: normalização de cwd/target, chaves/mode resolution, validação/downgrade de workspace grants, suffix de negação e envelopes/lookup inputs com fixtures TS/Rust; brokers, timers, SQLite e IPC continuam TypeScript.
 - Correções estruturais importantes: transações `BEGIN IMMEDIATE`, compare/replan em SQLite, escritas in-place onde necessário para preservar symlink/ownership semantics, e eliminação de corridas cross-process.
 
 ### 4.3 Fundações puras do agent runtime já portadas para Rust
@@ -198,7 +199,7 @@ Pendente:
 
 - Terminal/process registry vivo, PTYs, managed processes, cancellation e ownership de commands.
 - Browser tabs/remote views, writers/upserts vivos de recents, CDP/session lifecycle e permission coupling.
-- Live permission/question decision brokers, workspace grants e enforcement.
+- Live permission/question decision brokers, writers SQLite de workspace grants e enforcement.
 - Review execution e core agent runtime channels.
 - Window close totalmente desacoplado de pending permission/question denial se ainda houver restos de compatibilidade.
 
