@@ -16,6 +16,7 @@ import {
   providerConfigWriteValues,
   providerProtocol,
   providerSortIndex,
+  removeCustomModelsJsonData,
   resolveBaseUrlOverride,
   sanitizeHeaders,
   sanitizeProviderId,
@@ -72,6 +73,8 @@ describe("model provider writer Rust parity fixtures", () => {
         c.outputData,
         "mutation",
       );
+    for (const c of cases.removeRuntime)
+      expectJson(removeCustomModelsJsonData(c.content, c.provider), c.output, "remove runtime");
     for (const c of cases.migration)
       expectJson(migrateCustomProviderRuntimeConfigData(c.content), c.output, "migration");
     for (const c of cases.configFromJson)

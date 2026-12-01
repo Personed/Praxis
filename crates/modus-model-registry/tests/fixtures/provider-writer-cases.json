@@ -1044,5 +1044,53 @@
       "provider": "custom",
       "output": 9007199254740991
     }
+  ],
+  "removeRuntime": [
+    {
+      "content": "{\"providers\":{\"a\":{\"name\":\"A\"},\"b\":{\"name\":\"B\"}}}",
+      "provider": "a",
+      "output": {
+        "data": {
+          "providers": {
+            "b": {
+              "name": "B"
+            }
+          }
+        },
+        "changed": true
+      }
+    },
+    {
+      "content": "{\"providers\":{\"b\":{\"name\":\"B\"}}}",
+      "provider": "a",
+      "output": {
+        "data": {
+          "providers": {
+            "b": {
+              "name": "B"
+            }
+          }
+        },
+        "changed": false
+      }
+    },
+    {
+      "content": "{}",
+      "provider": "a",
+      "output": {
+        "data": {},
+        "changed": false
+      }
+    },
+    {
+      "content": "invalid",
+      "provider": "a",
+      "output": {
+        "data": {
+          "providers": {}
+        },
+        "changed": false
+      }
+    }
   ]
 }

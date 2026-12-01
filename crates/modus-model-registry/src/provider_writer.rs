@@ -402,6 +402,22 @@ pub fn custom_models_json_with_provider(
     data
 }
 
+/// `removeCustomModelsJsonData`: provider removal plus the no-op/write decision.
+pub fn remove_custom_models_json_data(content: Option<&str>, provider: &str) -> Value {
+    let mut data = parse_custom_models_json_text(content);
+    let exists = data
+        .get("providers")
+        .and_then(Value::as_object)
+        .is_some_and(|providers| providers.contains_key(provider));
+    if !exists {
+        return json!({"data":data,"changed":false});
+    }
+    if let Some(providers) = data.get_mut("providers").and_then(Value::as_object_mut) {
+        providers.shift_remove(provider);
+    }
+    json!({"data":data,"changed":true})
+}
+
 /// `migrateCustomProviderRuntimeConfigData`.
 pub fn migrate_custom_provider_runtime_config_data(content: Option<&str>) -> Value {
     let mut data = parse_custom_models_json_text(content);

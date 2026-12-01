@@ -129,6 +129,13 @@ fn provider_writer_matches_ts() {
             "mutation",
         )
     }
+    for c in f["removeRuntime"].as_array().unwrap() {
+        same(
+            remove_custom_models_json_data(c["content"].as_str(), c["provider"].as_str().unwrap()),
+            &c["output"],
+            "remove runtime",
+        )
+    }
     for c in f["migration"].as_array().unwrap() {
         same(
             migrate_custom_provider_runtime_config_data(c["content"].as_str()),

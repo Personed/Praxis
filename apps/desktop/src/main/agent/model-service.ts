@@ -2187,15 +2187,32 @@ export function getCustomProviderConfig(provider: string): CustomProviderConfig 
   return customProviderConfigFromJson(provider, stored);
 }
 
-function removeCustomModelsJson(provider: string): void {
-  const path = modelsPath();
-  const data = readCustomModelsJson();
+export function removeCustomModelsJsonData(
+  content: string | undefined,
+  provider: string,
+): { data: CustomModelsJson; changed: boolean } {
+  const data = parseCustomModelsJsonText(content);
   if (!data.providers || !(provider in data.providers)) {
-    return;
+    return { data, changed: false };
   }
   delete data.providers[provider];
+  return { data, changed: true };
+}
+
+function removeCustomModelsJson(provider: string): void {
+  const path = modelsPath();
+  let content: string | undefined;
+  try {
+    content = readFileSync(path, "utf-8");
+  } catch {
+    content = undefined;
+  }
+  const { data, changed } = removeCustomModelsJsonData(content, provider);
+  if (!changed) {
+    return;
+  }
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(data, null, 2)}\n`, "utf-8");
+  writeFileSync(path, serializeCustomModelsJson(data), "utf-8");
 }
 
 function clearProviderConnectionState(
