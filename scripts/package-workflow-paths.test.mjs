@@ -33,4 +33,6 @@ test("Tauri updater artifacts and signing secrets stay wired", () => {
   assert.match(releaseWorkflow, /TAURI_SIGNING_PRIVATE_KEY_PASSWORD/);
   assert.match(releaseWorkflow, /latest-json\.mjs/);
   assert.match(releaseWorkflow, /dist\/release-assets\//);
+  const matrixRustTarget = "$" + "{{ matrix.rust_target }}";
+  assert.ok(releaseWorkflow.includes(`target/${matrixRustTarget}/release/bundle/**/*.sig`));
 });
