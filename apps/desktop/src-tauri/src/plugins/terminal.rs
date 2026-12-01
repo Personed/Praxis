@@ -2,7 +2,9 @@ use modus_plugin_core::{
   CapabilityFuture, CapabilityImplementation, ModusPlugin, PluginCapabilityProvider,
   PluginManifest, PluginPermissions, PluginRequirements, TrustLevel,
 };
+use modus_terminal_core::contracts::TerminalInfo;
 use modus_terminal_core::shadow::{TerminalShadow, parse_sidecar_terminal_event};
+use rusqlite::OptionalExtension;
 use serde_json::Value;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread;
@@ -32,6 +34,59 @@ const RESIZE_CHANNEL: &str = "terminal:resize";
 const KILL_CHANNEL: &str = "terminal:kill";
 const REMOVE_CHANNEL: &str = "terminal:remove";
 const LIST_CHANNEL: &str = "terminal:list";
+
+/// Creates the scrollback table using the exact shape owned today by the
+/// TypeScript database migration. Kept separate so the Rust terminal owner can
+/// activate persistence without changing existing databases.
+#[allow(dead_code)]
+pub(crate) fn ensure_terminal_output_schema(
+  connection: &rusqlite::Connection,
+) -> rusqlite::Result<()> {
+  connection.execute_batch(
+    "create table if not exists terminal_outputs (
+      terminal_id text primary key,
+      workspace_id text not null,
+      cwd text not null,
+      output text not null,
+      updated_at text not null
+    );",
+  )
+}
+
+/// Exact upsert performed by `persistTerminalOutput`: workspace/cwd identify
+/// the original terminal row, while conflict resolution updates only the
+/// rendered output and timestamp.
+#[allow(dead_code)]
+pub(crate) fn upsert_terminal_output_in(
+  connection: &rusqlite::Connection,
+  info: &TerminalInfo,
+  output: &str,
+  updated_at: &str,
+) -> rusqlite::Result<usize> {
+  connection.execute(
+    "insert into terminal_outputs (terminal_id, workspace_id, cwd, output, updated_at)
+     values (?, ?, ?, ?, ?)
+     on conflict(terminal_id) do update set
+       output = excluded.output,
+       updated_at = excluded.updated_at",
+    rusqlite::params![info.id, info.workspace_id, info.cwd, output, updated_at],
+  )
+}
+
+/// Fallback read used by `getTerminalOutput` when no live terminal exists.
+#[allow(dead_code)]
+pub(crate) fn terminal_output_in(
+  connection: &rusqlite::Connection,
+  terminal_id: &str,
+) -> rusqlite::Result<Option<String>> {
+  connection
+    .query_row(
+      "select output from terminal_outputs where terminal_id = ?",
+      rusqlite::params![terminal_id],
+      |row| row.get(0),
+    )
+    .optional()
+}
 
 struct SidecarTerminalCapability {
   channel: &'static str,
@@ -226,5 +281,53 @@ mod tests {
     assert_eq!((record.info.cols, record.info.rows), (100, 30));
     apply_command_shadow_to(&mut shadow, REMOVE_CHANNEL, &serde_json::json!("t"));
     assert!(shadow.runtime().list().is_empty());
+  }
+
+  fn persisted_info(id: &str) -> TerminalInfo {
+    TerminalInfo {
+      id: id.into(),
+      workspace_id: "w".into(),
+      cwd: "/repo".into(),
+      shell: "/bin/zsh".into(),
+      cols: 80,
+      rows: 24,
+      status: modus_terminal_core::contracts::TerminalStatus::Exited,
+      origin: modus_terminal_core::contracts::TerminalOrigin::Agent,
+      started_at: "start".into(),
+      command: None,
+      title: None,
+      session_id: None,
+      run_id: None,
+      pid: None,
+      exit_code: Some(0),
+      ended_at: Some("end".into()),
+    }
+  }
+
+  #[test]
+  fn terminal_output_store_preserves_typescript_upsert_and_fallback_read() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    ensure_terminal_output_schema(&connection).unwrap();
+    assert_eq!(terminal_output_in(&connection, "t").unwrap(), None);
+
+    upsert_terminal_output_in(&connection, &persisted_info("t"), "first", "one").unwrap();
+    assert_eq!(
+      terminal_output_in(&connection, "t").unwrap().as_deref(),
+      Some("first")
+    );
+
+    upsert_terminal_output_in(&connection, &persisted_info("t"), "second", "two").unwrap();
+    assert_eq!(
+      terminal_output_in(&connection, "t").unwrap().as_deref(),
+      Some("second")
+    );
+    let updated_at: String = connection
+      .query_row(
+        "select updated_at from terminal_outputs where terminal_id = 't'",
+        [],
+        |row| row.get(0),
+      )
+      .unwrap();
+    assert_eq!(updated_at, "two");
   }
 }
