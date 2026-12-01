@@ -132,25 +132,35 @@ fn invoke_at(port: u16, token: &str, channel: &str, args: Vec<Value>) -> PluginR
 }
 
 fn connect_socket(port: u16, token: &str) -> PluginResult<tungstenite::WebSocket<TcpStream>> {
-  connect_socket_mode(port, token, false, Some(IO_TIMEOUT))
+  connect_socket_mode(port, token, false, &[], Some(IO_TIMEOUT))
 }
 
 /// Event-enabled loopback socket for Rust-owned shadow consumers. Unlike RPC
 /// sockets it must be read continuously; leaving it idle would buffer every
 /// sidecar broadcast in the server.
-pub(crate) fn connect_event_socket(port: u16, token: &str) -> PluginResult<tungstenite::WebSocket<TcpStream>> {
-  connect_socket_mode(port, token, true, None)
+pub(crate) fn connect_event_socket(
+  port: u16,
+  token: &str,
+  channels: &[&str],
+) -> PluginResult<tungstenite::WebSocket<TcpStream>> {
+  connect_socket_mode(port, token, true, channels, None)
 }
 
-fn socket_url(port: u16, token: &str, events: bool) -> String {
+fn socket_url(port: u16, token: &str, events: bool, channels: &[&str]) -> String {
   let events_query = if events { "" } else { "&events=0" };
-  format!("ws://127.0.0.1:{port}/?token={token}{events_query}")
+  let channels_query = if events && !channels.is_empty() {
+    format!("&channels={}", channels.join(","))
+  } else {
+    String::new()
+  };
+  format!("ws://127.0.0.1:{port}/?token={token}{events_query}{channels_query}")
 }
 
 fn connect_socket_mode(
   port: u16,
   token: &str,
   events: bool,
+  channels: &[&str],
   io_timeout: Option<Duration>,
 ) -> PluginResult<tungstenite::WebSocket<TcpStream>> {
   let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
@@ -159,7 +169,7 @@ fn connect_socket_mode(
   stream.set_write_timeout(io_timeout).map_err(|_| unavailable())?;
   let _ = stream.set_nodelay(true);
   // Errors are mapped to a fixed message so the token never reaches logs or the renderer.
-  let request = socket_url(port, token, events)
+  let request = socket_url(port, token, events, channels)
     .into_client_request()
     .map_err(|_| unavailable())?;
   let (socket, _) = tungstenite::client(request, stream).map_err(|_| unavailable())?;
@@ -230,8 +240,12 @@ mod tests {
 
   #[test]
   fn rpc_sockets_opt_out_of_events_and_event_sockets_do_not() {
-    assert!(socket_url(1234, "token", false).ends_with("/?token=token&events=0"));
-    assert!(socket_url(1234, "token", true).ends_with("/?token=token"));
+    assert!(socket_url(1234, "token", false, &[]).ends_with("/?token=token&events=0"));
+    assert!(socket_url(1234, "token", true, &[]).ends_with("/?token=token"));
+    assert!(
+      socket_url(1234, "token", true, &["terminal:event"])
+        .ends_with("/?token=token&channels=terminal:event")
+    );
   }
 
   #[test]

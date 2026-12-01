@@ -79,7 +79,9 @@ pub fn start_shadow(port: u16, token: String) {
 
 fn shadow_worker(port: u16, token: String) {
   loop {
-    if let Ok(mut socket) = crate::plugins::sidecar_rpc::connect_event_socket(port, &token) {
+    if let Ok(mut socket) =
+      crate::plugins::sidecar_rpc::connect_event_socket(port, &token, &["terminal:event"])
+    {
       loop {
         match socket.read() {
           Ok(Message::Text(text)) => {

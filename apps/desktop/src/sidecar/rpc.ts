@@ -103,26 +103,41 @@ export function rpcConnectionReceivesEvents(requestUrl: string | undefined): boo
   return url.searchParams.get("events") !== "0";
 }
 
+/** Optional comma-separated broadcast allowlist. Absence means every event for compatibility. */
+export function rpcConnectionEventChannels(requestUrl: string | undefined): Set<string> | null {
+  const url = new URL(requestUrl ?? "/", "http://localhost");
+  const raw = url.searchParams.get("channels");
+  if (raw === null) return null;
+  return new Set(
+    raw
+      .split(",")
+      .map((channel) => channel.trim())
+      .filter((channel) => channel.length > 0),
+  );
+}
+
 export type RpcServer = {
   port: number;
   close: () => void;
 };
 
 export function startRpcServer(port: number, token: string): Promise<RpcServer> {
-  const sockets = new Set<Duplex>();
+  const sockets = new Map<Duplex, Set<string> | null>();
 
   const send = (socket: Duplex, msg: unknown) => {
     if (!socket.destroyed) socket.write(encodeFrame(Buffer.from(JSON.stringify(msg))));
   };
-  const broadcast = (msg: unknown) => {
-    const frame = encodeFrame(Buffer.from(JSON.stringify(msg)));
-    for (const socket of sockets) {
-      if (!socket.destroyed) socket.write(frame);
+  const broadcast = (channel: string, payload: unknown) => {
+    const frame = encodeFrame(
+      Buffer.from(JSON.stringify({ type: "event", channel, args: [payload] })),
+    );
+    for (const [socket, channels] of sockets) {
+      if (!socket.destroyed && (channels === null || channels.has(channel))) socket.write(frame);
     }
   };
 
   __setEventBroadcaster((channel, payload) => {
-    broadcast({ type: "event", channel, args: [payload] });
+    broadcast(channel, payload);
   });
 
   const server: Server = createServer((_req, res) => {
@@ -152,7 +167,7 @@ export function startRpcServer(port: number, token: string): Promise<RpcServer> 
         `Sec-WebSocket-Accept: ${acceptKey(key)}\r\n\r\n`,
     );
     if (rpcConnectionReceivesEvents(req.url)) {
-      sockets.add(socket);
+      sockets.set(socket, rpcConnectionEventChannels(req.url));
     }
     socket.on("error", () => sockets.delete(socket));
     socket.on("close", () => sockets.delete(socket));
