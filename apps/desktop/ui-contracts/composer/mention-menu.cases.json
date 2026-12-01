@@ -164,6 +164,13 @@
           "label": "Past Chats",
           "icon": "past-chat",
           "target": "past-chat"
+        },
+        {
+          "row": "nav",
+          "id": "nav:terminal",
+          "label": "Terminals",
+          "icon": "terminal",
+          "target": "terminal"
         }
       ]
     },
@@ -267,6 +274,45 @@
           "label": "Past Chats",
           "icon": "past-chat",
           "target": "past-chat"
+        }
+      ]
+    },
+    {
+      "name": "terminal category rows use terminal suggestions",
+      "operation": "rows",
+      "input": {
+        "view": "terminal",
+        "query": "",
+        "results": [
+          {
+            "id": "terminal:term-1",
+            "type": "terminal",
+            "label": "npm run dev",
+            "detail": "agent · running",
+            "item": {
+              "type": "terminal",
+              "terminalId": "term-1"
+            }
+          }
+        ],
+        "expanded": false
+      },
+      "expected": [
+        {
+          "row": "header",
+          "id": "header",
+          "label": "Terminals"
+        },
+        {
+          "row": "add",
+          "id": "terminal:term-1",
+          "label": "npm run dev",
+          "detail": "agent · running",
+          "icon": "terminal",
+          "item": {
+            "type": "terminal",
+            "terminalId": "term-1"
+          }
         }
       ]
     },

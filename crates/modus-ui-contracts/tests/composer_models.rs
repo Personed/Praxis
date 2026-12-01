@@ -122,7 +122,7 @@ fn composer_models_match_shared_typescript_fixture() {
         include_str!("../../../apps/desktop/ui-contracts/composer/composer-models.cases.json");
     let fixture: Fixture = serde_json::from_str(raw).expect("valid fixture");
     assert_eq!(fixture.version, 1);
-    assert_eq!(fixture.cases.len(), 60);
+    assert_eq!(fixture.cases.len(), 61);
     for case in fixture.cases {
         assert_eq!(
             run(&case.operation, &case.input),

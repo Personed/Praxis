@@ -40,7 +40,7 @@ describe("mention menu shared contract", () => {
         expect(getMentionQuery(input as unknown as string) ?? null).toEqual(testCase.expected);
       } else if (testCase.operation === "rows") {
         const rowsInput = input as unknown as {
-          view: "root" | "file" | "past-chat";
+          view: "root" | "file" | "past-chat" | "terminal";
           query: string;
           results: ContextSuggestion[];
           expanded: boolean;
@@ -50,7 +50,7 @@ describe("mention menu shared contract", () => {
       } else if (testCase.operation === "open") {
         const openInput = input as unknown as {
           ready: boolean;
-          view: "root" | "file" | "past-chat";
+          view: "root" | "file" | "past-chat" | "terminal";
           rows: MentionRow[];
         };
         expect(isMentionMenuOpen(openInput.ready, openInput.view, openInput.rows)).toBe(

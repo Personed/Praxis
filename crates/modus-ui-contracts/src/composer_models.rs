@@ -439,6 +439,8 @@ pub fn mention_search_request(input: &Value) -> Option<Value> {
     if view != "root" {
         request["kind"] = json!(if view == "past-chat" {
             "past-chat"
+        } else if view == "terminal" {
+            "terminal"
         } else {
             "file"
         });

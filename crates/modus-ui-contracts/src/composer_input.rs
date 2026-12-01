@@ -455,6 +455,7 @@ pub fn build_mention_rows(input: &MentionRowsInput) -> Vec<serde_json::Value> {
         for (label, icon, target) in [
             ("Files & Folders", "folder", "file"),
             ("Past Chats", "past-chat", "past-chat"),
+            ("Terminals", "terminal", "terminal"),
         ] {
             if needle.is_empty() || label.to_lowercase().contains(&needle) {
                 out.push(root_nav_row(label, icon, target));
@@ -465,6 +466,8 @@ pub fn build_mention_rows(input: &MentionRowsInput) -> Vec<serde_json::Value> {
 
     let header = if input.view == "past-chat" {
         "Past Chats"
+    } else if input.view == "terminal" {
+        "Terminals"
     } else {
         "Files & Folders"
     };
