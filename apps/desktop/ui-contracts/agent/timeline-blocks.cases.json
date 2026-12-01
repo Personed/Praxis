@@ -540,7 +540,8 @@
               "model": "gpt",
               "responseModel": "gpt-2026"
             },
-            "answer": "Reading \n\nDone. Really."
+            "answer": "Reading \n\nDone. Really.",
+            "answerMessageId": "a1:segment:1"
           },
           "items": [
             {
@@ -3556,7 +3557,8 @@
           "runId": "r1",
           "status": "completed",
           "startedAt": 0,
-          "answer": "first\n\nsecond"
+          "answer": "first\n\nsecond",
+          "answerMessageId": "a3"
         },
         {
           "id": "a1",
@@ -3595,7 +3597,8 @@
           "runId": "r3",
           "status": "failed",
           "startedAt": 2,
-          "answer": "partial"
+          "answer": "partial",
+          "answerMessageId": "a5"
         },
         {
           "id": "a5",

@@ -3524,6 +3524,17 @@ body
  * body / #root / .app-shell rules repeat the native-glass selectors, so source
  * order decides. Pinned by styles/glassTokens.test.ts.
  */
+
+/* Thread-summary jump target: a quiet coral focus halo around the source bubble. */
+.message-role-row .chat-message-bubble {
+  transition:
+    box-shadow var(--motion-ui) var(--ease-ui),
+    border-color var(--motion-ui) var(--ease-ui);
+}
+.message-role-row[data-summary-jump-target] .chat-message-bubble {
+  box-shadow: 0 0 0 2px var(--color-focus-ring-soft);
+}
+
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   :root {
     --glass-alpha-chrome: 100%;
@@ -3555,14 +3566,4 @@ body
   :root[data-native-glass="true"] .app-shell {
     background-color: var(--color-panel);
   }
-}
-
-/* Thread-summary jump target: a quiet coral focus halo around the source bubble. */
-.message-role-row .chat-message-bubble {
-  transition:
-    box-shadow var(--motion-ui) var(--ease-ui),
-    border-color var(--motion-ui) var(--ease-ui);
-}
-.message-role-row[data-summary-jump-target] .chat-message-bubble {
-  box-shadow: 0 0 0 2px var(--color-focus-ring-soft);
 }
