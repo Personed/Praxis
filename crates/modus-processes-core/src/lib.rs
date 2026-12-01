@@ -180,3 +180,16 @@ pub fn select_managed_processes(
     selected.sort_by(|a, b| a.started_at.cmp(&b.started_at));
     selected
 }
+
+pub fn select_managed_process_sources(
+    terminals: &[TerminalProcessInput],
+    apps: &[AppProcessInput],
+    query: &Map<String, Value>,
+) -> Vec<ManagedProcessInfo> {
+    let all = terminals
+        .iter()
+        .map(terminal_to_managed)
+        .chain(apps.iter().map(app_to_managed))
+        .collect::<Vec<_>>();
+    select_managed_processes(&all, query)
+}

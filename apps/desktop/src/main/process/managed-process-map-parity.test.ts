@@ -26,5 +26,16 @@ describe("managed process Rust parity fixtures", () => {
         c.name,
       ).toEqual(c.ids);
     }
+    for (const c of cases.sourceSelections) {
+      const all = [
+        ...c.terminals.map((terminal) => terminalToManaged(terminal as never)),
+        ...c.apps.map((app) => appToManaged(app as never)),
+      ];
+      const selected = selectManagedProcesses(all, c.query as never);
+      expect(
+        selected.map((process) => process.id),
+        c.name,
+      ).toEqual(c.ids);
+    }
   });
 });

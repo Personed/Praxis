@@ -213,5 +213,113 @@
       "query": { "workspaceId": "w1", "sessionId": "s1" },
       "ids": ["user-in", "agent-in-workspace"]
     }
+  ],
+  "sourceSelections": [
+    {
+      "name": "cross-source merge keeps terminals before apps on equal startedAt",
+      "terminals": [
+        {
+          "id": "terminal-tie",
+          "workspaceId": "w1",
+          "shell": "cmd.exe",
+          "status": "running",
+          "origin": "agent",
+          "command": "npm test",
+          "sessionId": "s1",
+          "runId": "r1",
+          "startedAt": "2026-01-01T00:00:02.000Z"
+        },
+        {
+          "id": "terminal-other-run",
+          "workspaceId": "w1",
+          "shell": "cmd.exe",
+          "status": "running",
+          "origin": "agent",
+          "command": "npm run build",
+          "sessionId": "s1",
+          "runId": "r2",
+          "startedAt": "2026-01-01T00:00:03.000Z"
+        },
+        {
+          "id": "terminal-other-session",
+          "workspaceId": "w1",
+          "shell": "cmd.exe",
+          "status": "running",
+          "origin": "agent",
+          "command": "other session",
+          "sessionId": "s2",
+          "runId": "r1",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "apps": [
+        {
+          "id": "app-tie",
+          "pid": 102,
+          "name": "Tie app",
+          "workspaceId": "w1",
+          "sessionId": "s1",
+          "runId": "r1",
+          "startedAt": "2026-01-01T00:00:02.000Z",
+          "status": "running"
+        },
+        {
+          "id": "app-old",
+          "pid": 101,
+          "name": "Old app",
+          "workspaceId": "w1",
+          "sessionId": "s1",
+          "runId": "r1",
+          "startedAt": "2026-01-01T00:00:01.000Z",
+          "status": "running"
+        },
+        {
+          "id": "app-other-run",
+          "pid": 103,
+          "name": "Other run app",
+          "workspaceId": "w1",
+          "sessionId": "s1",
+          "runId": "r2",
+          "startedAt": "2026-01-01T00:00:00.000Z",
+          "status": "running"
+        }
+      ],
+      "query": { "workspaceId": "w1", "sessionId": "s1", "runId": "r1", "origin": "agent" },
+      "ids": ["app-old", "terminal-tie", "app-tie"]
+    },
+    {
+      "name": "cross-source user terminal workspace scope without origin filter",
+      "terminals": [
+        {
+          "id": "user-terminal",
+          "workspaceId": "w1",
+          "shell": "/bin/zsh",
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "other-workspace-terminal",
+          "workspaceId": "w2",
+          "shell": "/bin/zsh",
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:01.000Z"
+        }
+      ],
+      "apps": [
+        {
+          "id": "agent-app",
+          "pid": 104,
+          "name": "Agent app",
+          "workspaceId": "w1",
+          "sessionId": "s1",
+          "startedAt": "2026-01-01T00:00:02.000Z",
+          "status": "running"
+        }
+      ],
+      "query": { "workspaceId": "w1", "sessionId": "s1" },
+      "ids": ["user-terminal", "agent-app"]
+    }
   ]
 }

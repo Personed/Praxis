@@ -1,6 +1,6 @@
 use modus_processes_core::{
     AppProcessInput, ManagedProcessInfo, TerminalProcessInput, app_to_managed,
-    select_managed_processes, terminal_label, terminal_to_managed,
+    select_managed_process_sources, select_managed_processes, terminal_label, terminal_to_managed,
 };
 use serde_json::Value;
 
@@ -44,6 +44,33 @@ fn managed_processes_match_ts_fixtures() {
             .map(managed)
             .collect::<Vec<_>>();
         let selected = select_managed_processes(&all, case["query"].as_object().unwrap());
+        let ids = selected
+            .iter()
+            .map(|process| process.id.as_str())
+            .collect::<Vec<_>>();
+        let expected = case["ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>();
+        assert_eq!(ids, expected, "{}", case["name"]);
+    }
+    for case in fixture["sourceSelections"].as_array().unwrap() {
+        let terminals = case["terminals"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|value| serde_json::from_value::<TerminalProcessInput>(value.clone()).unwrap())
+            .collect::<Vec<_>>();
+        let apps = case["apps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|value| serde_json::from_value::<AppProcessInput>(value.clone()).unwrap())
+            .collect::<Vec<_>>();
+        let selected =
+            select_managed_process_sources(&terminals, &apps, case["query"].as_object().unwrap());
         let ids = selected
             .iter()
             .map(|process| process.id.as_str())
