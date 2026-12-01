@@ -1,0 +1,1249 @@
+{
+  "scenarios": [
+    {
+      "name": "successful-run-releases-and-schedules",
+      "source": "automation-service.ts startClaimedExecution/finalize happy path",
+      "ops": [
+        {
+          "type": "reserve",
+          "executionId": "e",
+          "automationId": "a",
+          "windowOpen": true
+        },
+        {
+          "type": "beginStartup"
+        },
+        {
+          "type": "sessionAttached",
+          "sessionId": "s"
+        },
+        {
+          "type": "turnSettled",
+          "outcome": "ok"
+        },
+        {
+          "type": "terminalPersisted"
+        }
+      ],
+      "expected": {
+        "decisions": [
+          [
+            {
+              "kind": "occupy",
+              "execution_id": "e"
+            },
+            {
+              "kind": "startDeadline",
+              "delay_ms": 600000
+            }
+          ],
+          [],
+          [
+            {
+              "kind": "persistStatus",
+              "status": "running",
+              "error": null
+            },
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "settleAdmission"
+            }
+          ],
+          [
+            {
+              "kind": "clearDeadline"
+            },
+            {
+              "kind": "persistStatus",
+              "status": "completed",
+              "error": null
+            }
+          ],
+          [
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "release"
+            },
+            {
+              "kind": "scheduleNext"
+            }
+          ]
+        ],
+        "state": {
+          "phase": "released",
+          "occupied": false,
+          "serviceOpen": true
+        }
+      }
+    },
+    {
+      "name": "cancel-during-create-never-aborts-and-admission-still-settles-on-attach",
+      "source": "cancellation races runtime.create; attach happens before the pre-prompt cancellation check",
+      "ops": [
+        {
+          "type": "reserve",
+          "executionId": "e",
+          "automationId": "a",
+          "windowOpen": true
+        },
+        {
+          "type": "beginStartup"
+        },
+        {
+          "type": "cancelRequested",
+          "reason": "Automation stopped by the user."
+        },
+        {
+          "type": "sessionAttached",
+          "sessionId": "s"
+        },
+        {
+          "type": "cancelAfterAttachBeforePrompt"
+        },
+        {
+          "type": "cleanupSucceeded"
+        },
+        {
+          "type": "terminalPersisted"
+        }
+      ],
+      "expected": {
+        "decisions": [
+          [
+            {
+              "kind": "occupy",
+              "execution_id": "e"
+            },
+            {
+              "kind": "startDeadline",
+              "delay_ms": 600000
+            }
+          ],
+          [],
+          [
+            {
+              "kind": "clearDeadline"
+            },
+            {
+              "kind": "persistStatus",
+              "status": "cancelling",
+              "error": "Automation stopped by the user."
+            },
+            {
+              "kind": "publishExecution"
+            }
+          ],
+          [
+            {
+              "kind": "persistStatus",
+              "status": "running",
+              "error": null
+            },
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "settleAdmission"
+            }
+          ],
+          [
+            {
+              "kind": "disposeSession",
+              "session_id": "s"
+            }
+          ],
+          [
+            {
+              "kind": "persistStatus",
+              "status": "cancelled",
+              "error": "Automation stopped by the user."
+            }
+          ],
+          [
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "release"
+            },
+            {
+              "kind": "scheduleNext"
+            }
+          ]
+        ],
+        "state": {
+          "phase": "released",
+          "occupied": false,
+          "serviceOpen": true
+        }
+      }
+    },
+    {
+      "name": "cancel-before-startup-failure-rejects-admission-without-abort",
+      "source": "user cancellation before validation/session creation reaches failBeforePrompt without sessionId",
+      "ops": [
+        {
+          "type": "reserve",
+          "executionId": "e",
+          "automationId": "a",
+          "windowOpen": true
+        },
+        {
+          "type": "beginStartup"
+        },
+        {
+          "type": "cancelRequested",
+          "reason": "Automation stopped by the user."
+        },
+        {
+          "type": "failBeforePrompt",
+          "code": "window-closed",
+          "message": "Automation stopped by the user."
+        },
+        {
+          "type": "terminalPersisted"
+        }
+      ],
+      "expected": {
+        "decisions": [
+          [
+            {
+              "kind": "occupy",
+              "execution_id": "e"
+            },
+            {
+              "kind": "startDeadline",
+              "delay_ms": 600000
+            }
+          ],
+          [],
+          [
+            {
+              "kind": "clearDeadline"
+            },
+            {
+              "kind": "persistStatus",
+              "status": "cancelling",
+              "error": "Automation stopped by the user."
+            },
+            {
+              "kind": "publishExecution"
+            }
+          ],
+          [
+            {
+              "kind": "persistStatus",
+              "status": "cancelled",
+              "error": null
+            }
+          ],
+          [
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "rejectAdmission",
+              "code": "window-closed",
+              "message": "Automation stopped by the user."
+            },
+            {
+              "kind": "release"
+            },
+            {
+              "kind": "scheduleNext"
+            }
+          ]
+        ],
+        "state": {
+          "phase": "released",
+          "occupied": false,
+          "serviceOpen": true
+        }
+      }
+    },
+    {
+      "name": "cancel-after-attach-requests-abort-and-terminal-waits-for-settlement",
+      "source": "automation-service.test.ts keeps the global slot occupied after window close until runtime cancellation settles",
+      "ops": [
+        {
+          "type": "reserve",
+          "executionId": "e",
+          "automationId": "a",
+          "windowOpen": true
+        },
+        {
+          "type": "beginStartup"
+        },
+        {
+          "type": "sessionAttached",
+          "sessionId": "s"
+        },
+        {
+          "type": "cancelRequested",
+          "reason": "Automation stopped by the user."
+        },
+        {
+          "type": "turnSettled",
+          "outcome": "aborted"
+        },
+        {
+          "type": "terminalPersisted"
+        }
+      ],
+      "expected": {
+        "decisions": [
+          [
+            {
+              "kind": "occupy",
+              "execution_id": "e"
+            },
+            {
+              "kind": "startDeadline",
+              "delay_ms": 600000
+            }
+          ],
+          [],
+          [
+            {
+              "kind": "persistStatus",
+              "status": "running",
+              "error": null
+            },
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "settleAdmission"
+            }
+          ],
+          [
+            {
+              "kind": "clearDeadline"
+            },
+            {
+              "kind": "persistStatus",
+              "status": "cancelling",
+              "error": "Automation stopped by the user."
+            },
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "requestAbort",
+              "session_id": "s"
+            }
+          ],
+          [
+            {
+              "kind": "persistStatus",
+              "status": "cancelled",
+              "error": "Automation stopped by the user."
+            }
+          ],
+          [
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "release"
+            },
+            {
+              "kind": "scheduleNext"
+            }
+          ]
+        ],
+        "state": {
+          "phase": "released",
+          "occupied": false,
+          "serviceOpen": true
+        }
+      }
+    },
+    {
+      "name": "question-pending-is-nonterminal-progress",
+      "source": "automation-service.test.ts marks a pending interaction without releasing the automation slot",
+      "ops": [
+        {
+          "type": "reserve",
+          "executionId": "e",
+          "automationId": "a",
+          "windowOpen": true
+        },
+        {
+          "type": "beginStartup"
+        },
+        {
+          "type": "sessionAttached",
+          "sessionId": "s"
+        },
+        {
+          "type": "questionPending",
+          "sessionId": "s"
+        },
+        {
+          "type": "turnSettled",
+          "outcome": "ok"
+        },
+        {
+          "type": "terminalPersisted"
+        }
+      ],
+      "expected": {
+        "decisions": [
+          [
+            {
+              "kind": "occupy",
+              "execution_id": "e"
+            },
+            {
+              "kind": "startDeadline",
+              "delay_ms": 600000
+            }
+          ],
+          [],
+          [
+            {
+              "kind": "persistStatus",
+              "status": "running",
+              "error": null
+            },
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "settleAdmission"
+            }
+          ],
+          [
+            {
+              "kind": "persistStatus",
+              "status": "waiting_for_you",
+              "error": null
+            },
+            {
+              "kind": "publishExecution"
+            }
+          ],
+          [
+            {
+              "kind": "clearDeadline"
+            },
+            {
+              "kind": "persistStatus",
+              "status": "completed",
+              "error": null
+            }
+          ],
+          [
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "release"
+            },
+            {
+              "kind": "scheduleNext"
+            }
+          ]
+        ],
+        "state": {
+          "phase": "released",
+          "occupied": false,
+          "serviceOpen": true
+        }
+      }
+    },
+    {
+      "name": "cleanup-failure-keeps-the-slot-occupied",
+      "source": "automation-service.test.ts fails closed and retains the slot when session cleanup cannot be confirmed",
+      "ops": [
+        {
+          "type": "reserve",
+          "executionId": "e",
+          "automationId": "a",
+          "windowOpen": true
+        },
+        {
+          "type": "beginStartup"
+        },
+        {
+          "type": "sessionAttached",
+          "sessionId": "s"
+        },
+        {
+          "type": "failBeforePrompt",
+          "message": "Prompt setup failed"
+        },
+        {
+          "type": "cleanupFailed",
+          "message": "Session cleanup failed: Dispose failed"
+        }
+      ],
+      "expected": {
+        "decisions": [
+          [
+            {
+              "kind": "occupy",
+              "execution_id": "e"
+            },
+            {
+              "kind": "startDeadline",
+              "delay_ms": 600000
+            }
+          ],
+          [],
+          [
+            {
+              "kind": "persistStatus",
+              "status": "running",
+              "error": null
+            },
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "settleAdmission"
+            }
+          ],
+          [
+            {
+              "kind": "clearDeadline"
+            },
+            {
+              "kind": "disposeSession",
+              "session_id": "s"
+            }
+          ],
+          [
+            {
+              "kind": "persistStatus",
+              "status": "cleanup_failed",
+              "error": "Session cleanup failed: Dispose failed"
+            },
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "keepOccupied"
+            }
+          ]
+        ],
+        "state": {
+          "phase": "attached",
+          "occupied": true,
+          "terminalizing": false,
+          "admission": "settled",
+          "serviceOpen": true
+        }
+      }
+    },
+    {
+      "name": "terminal-persistence-failure-keeps-the-slot-occupied",
+      "source": "finalize persistence failure in automation-service.ts: cleanup_failed is persisted and release is forbidden",
+      "ops": [
+        {
+          "type": "reserve",
+          "executionId": "e",
+          "automationId": "a",
+          "windowOpen": true
+        },
+        {
+          "type": "beginStartup"
+        },
+        {
+          "type": "sessionAttached",
+          "sessionId": "s"
+        },
+        {
+          "type": "turnSettled",
+          "outcome": "ok"
+        },
+        {
+          "type": "terminalPersistFailed",
+          "message": "Unable to persist the settled automation result: database locked"
+        }
+      ],
+      "expected": {
+        "decisions": [
+          [
+            {
+              "kind": "occupy",
+              "execution_id": "e"
+            },
+            {
+              "kind": "startDeadline",
+              "delay_ms": 600000
+            }
+          ],
+          [],
+          [
+            {
+              "kind": "persistStatus",
+              "status": "running",
+              "error": null
+            },
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "settleAdmission"
+            }
+          ],
+          [
+            {
+              "kind": "clearDeadline"
+            },
+            {
+              "kind": "persistStatus",
+              "status": "completed",
+              "error": null
+            }
+          ],
+          [
+            {
+              "kind": "persistStatus",
+              "status": "cleanup_failed",
+              "error": "Unable to persist the settled automation result: database locked"
+            },
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "keepOccupied"
+            }
+          ]
+        ],
+        "state": {
+          "phase": "attached",
+          "occupied": true,
+          "terminalizing": false,
+          "admission": "settled",
+          "serviceOpen": true
+        }
+      }
+    },
+    {
+      "name": "terminal-persist-confirmation-pending-keeps-the-lease-occupied",
+      "source": "the race characterized by automation_manual_admission_races.json: a terminal row is not enough to release the in-memory lease",
+      "ops": [
+        {
+          "type": "reserve",
+          "executionId": "e",
+          "automationId": "a",
+          "windowOpen": true
+        },
+        {
+          "type": "beginStartup"
+        },
+        {
+          "type": "sessionAttached",
+          "sessionId": "s"
+        },
+        {
+          "type": "turnSettled",
+          "outcome": "ok"
+        }
+      ],
+      "expected": {
+        "decisions": [
+          [
+            {
+              "kind": "occupy",
+              "execution_id": "e"
+            },
+            {
+              "kind": "startDeadline",
+              "delay_ms": 600000
+            }
+          ],
+          [],
+          [
+            {
+              "kind": "persistStatus",
+              "status": "running",
+              "error": null
+            },
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "settleAdmission"
+            }
+          ],
+          [
+            {
+              "kind": "clearDeadline"
+            },
+            {
+              "kind": "persistStatus",
+              "status": "completed",
+              "error": null
+            }
+          ]
+        ],
+        "state": {
+          "phase": "terminalizing",
+          "occupied": true,
+          "terminalizing": true,
+          "admission": "settled",
+          "serviceOpen": true
+        }
+      }
+    },
+    {
+      "name": "release-after-window-close-does-not-schedule",
+      "source": "windowClosed cancellation and release scheduling guard in automation-service.ts",
+      "ops": [
+        {
+          "type": "reserve",
+          "executionId": "e",
+          "automationId": "a",
+          "windowOpen": true
+        },
+        {
+          "type": "beginStartup"
+        },
+        {
+          "type": "sessionAttached",
+          "sessionId": "s"
+        },
+        {
+          "type": "windowClosed",
+          "reason": "Modus window closed; automation cancelled."
+        },
+        {
+          "type": "turnSettled",
+          "outcome": "aborted"
+        },
+        {
+          "type": "terminalPersisted"
+        }
+      ],
+      "expected": {
+        "decisions": [
+          [
+            {
+              "kind": "occupy",
+              "execution_id": "e"
+            },
+            {
+              "kind": "startDeadline",
+              "delay_ms": 600000
+            }
+          ],
+          [],
+          [
+            {
+              "kind": "persistStatus",
+              "status": "running",
+              "error": null
+            },
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "settleAdmission"
+            }
+          ],
+          [
+            {
+              "kind": "clearDeadline"
+            },
+            {
+              "kind": "persistStatus",
+              "status": "cancelling",
+              "error": "Modus window closed; automation cancelled."
+            },
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "requestAbort",
+              "session_id": "s"
+            }
+          ],
+          [
+            {
+              "kind": "persistStatus",
+              "status": "cancelled",
+              "error": "Modus window closed; automation cancelled."
+            }
+          ],
+          [
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "release"
+            }
+          ]
+        ],
+        "state": {
+          "phase": "released",
+          "occupied": false,
+          "serviceOpen": false
+        }
+      }
+    },
+    {
+      "name": "startup-validation-failure-rejects-admission-after-terminal-persistence",
+      "source": "pre-session validation/create error through failBeforePrompt in automation-service.ts",
+      "ops": [
+        {
+          "type": "reserve",
+          "executionId": "e",
+          "automationId": "a",
+          "windowOpen": true
+        },
+        {
+          "type": "beginStartup"
+        },
+        {
+          "type": "failBeforePrompt",
+          "message": "Validation failed"
+        },
+        {
+          "type": "terminalPersisted"
+        }
+      ],
+      "expected": {
+        "decisions": [
+          [
+            {
+              "kind": "occupy",
+              "execution_id": "e"
+            },
+            {
+              "kind": "startDeadline",
+              "delay_ms": 600000
+            }
+          ],
+          [],
+          [
+            {
+              "kind": "clearDeadline"
+            },
+            {
+              "kind": "persistStatus",
+              "status": "failed",
+              "error": "Validation failed"
+            }
+          ],
+          [
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "rejectAdmission",
+              "code": null,
+              "message": "Validation failed"
+            },
+            {
+              "kind": "release"
+            },
+            {
+              "kind": "scheduleNext"
+            }
+          ]
+        ],
+        "state": {
+          "phase": "released",
+          "occupied": false,
+          "serviceOpen": true
+        }
+      }
+    },
+    {
+      "name": "reserve-window-closed-rejects-without-occupying",
+      "source": "startClaimedExecution closed/stopped fail-closed path in automation-service.ts",
+      "ops": [
+        {
+          "type": "reserve",
+          "executionId": "e",
+          "automationId": "a",
+          "windowOpen": false
+        }
+      ],
+      "expected": {
+        "decisions": [
+          [
+            {
+              "kind": "persistStatus",
+              "status": "cancelled",
+              "error": "Modus is not open."
+            },
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "rejectAdmission",
+              "code": "window-closed",
+              "message": "Open Modus to run an automation."
+            }
+          ]
+        ],
+        "state": {
+          "phase": "free",
+          "occupied": false,
+          "serviceOpen": true
+        }
+      }
+    },
+    {
+      "name": "release-after-service-stop-does-not-schedule",
+      "source": "service stop cancellation and release scheduling guard in automation-service.ts",
+      "ops": [
+        {
+          "type": "reserve",
+          "executionId": "e",
+          "automationId": "a",
+          "windowOpen": true
+        },
+        {
+          "type": "beginStartup"
+        },
+        {
+          "type": "sessionAttached",
+          "sessionId": "s"
+        },
+        {
+          "type": "serviceStopped",
+          "reason": "Modus is shutting down; automation cancelled."
+        },
+        {
+          "type": "turnSettled",
+          "outcome": "aborted"
+        },
+        {
+          "type": "terminalPersisted"
+        }
+      ],
+      "expected": {
+        "decisions": [
+          [
+            {
+              "kind": "occupy",
+              "execution_id": "e"
+            },
+            {
+              "kind": "startDeadline",
+              "delay_ms": 600000
+            }
+          ],
+          [],
+          [
+            {
+              "kind": "persistStatus",
+              "status": "running",
+              "error": null
+            },
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "settleAdmission"
+            }
+          ],
+          [
+            {
+              "kind": "clearDeadline"
+            },
+            {
+              "kind": "persistStatus",
+              "status": "cancelling",
+              "error": "Modus is shutting down; automation cancelled."
+            },
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "requestAbort",
+              "session_id": "s"
+            }
+          ],
+          [
+            {
+              "kind": "persistStatus",
+              "status": "cancelled",
+              "error": "Modus is shutting down; automation cancelled."
+            }
+          ],
+          [
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "release"
+            }
+          ]
+        ],
+        "state": {
+          "phase": "released",
+          "occupied": false,
+          "serviceOpen": false
+        }
+      }
+    },
+    {
+      "name": "abort-failure-keeps-cancelling-lease-occupied",
+      "source": "requestCancellation abort rejection in automation-service.ts persists cleanup_failed without releasing active",
+      "ops": [
+        {
+          "type": "reserve",
+          "executionId": "e",
+          "automationId": "a",
+          "windowOpen": true
+        },
+        {
+          "type": "beginStartup"
+        },
+        {
+          "type": "sessionAttached",
+          "sessionId": "s"
+        },
+        {
+          "type": "cancelRequested",
+          "reason": "Automation stopped by the user."
+        },
+        {
+          "type": "cleanupFailed",
+          "message": "Unable to stop the automation session."
+        }
+      ],
+      "expected": {
+        "decisions": [
+          [
+            {
+              "kind": "occupy",
+              "execution_id": "e"
+            },
+            {
+              "kind": "startDeadline",
+              "delay_ms": 600000
+            }
+          ],
+          [],
+          [
+            {
+              "kind": "persistStatus",
+              "status": "running",
+              "error": null
+            },
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "settleAdmission"
+            }
+          ],
+          [
+            {
+              "kind": "clearDeadline"
+            },
+            {
+              "kind": "persistStatus",
+              "status": "cancelling",
+              "error": "Automation stopped by the user."
+            },
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "requestAbort",
+              "session_id": "s"
+            }
+          ],
+          [
+            {
+              "kind": "persistStatus",
+              "status": "cleanup_failed",
+              "error": "Unable to stop the automation session."
+            },
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "keepOccupied"
+            }
+          ]
+        ],
+        "state": {
+          "phase": "cancelling",
+          "occupied": true,
+          "terminalizing": false,
+          "admission": "settled",
+          "cancellationReason": "Automation stopped by the user.",
+          "serviceOpen": true
+        }
+      }
+    },
+    {
+      "name": "post-attach-validation-failure-disposes-before-terminal-persistence",
+      "source": "definition/resource validation after attach in automation-service.ts goes through failBeforePrompt with a live session",
+      "ops": [
+        {
+          "type": "reserve",
+          "executionId": "e",
+          "automationId": "a",
+          "windowOpen": true
+        },
+        {
+          "type": "beginStartup"
+        },
+        {
+          "type": "sessionAttached",
+          "sessionId": "s"
+        },
+        {
+          "type": "failBeforePrompt",
+          "code": "not-found",
+          "message": "This automation changed before it could start."
+        },
+        {
+          "type": "cleanupSucceeded"
+        },
+        {
+          "type": "terminalPersisted"
+        }
+      ],
+      "expected": {
+        "decisions": [
+          [
+            {
+              "kind": "occupy",
+              "execution_id": "e"
+            },
+            {
+              "kind": "startDeadline",
+              "delay_ms": 600000
+            }
+          ],
+          [],
+          [
+            {
+              "kind": "persistStatus",
+              "status": "running",
+              "error": null
+            },
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "settleAdmission"
+            }
+          ],
+          [
+            {
+              "kind": "clearDeadline"
+            },
+            {
+              "kind": "disposeSession",
+              "session_id": "s"
+            }
+          ],
+          [
+            {
+              "kind": "persistStatus",
+              "status": "failed",
+              "error": "This automation changed before it could start."
+            }
+          ],
+          [
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "release"
+            },
+            {
+              "kind": "scheduleNext"
+            }
+          ]
+        ],
+        "state": {
+          "phase": "released",
+          "occupied": false,
+          "serviceOpen": true
+        }
+      }
+    },
+    {
+      "name": "preprompt-terminal-persistence-failure-settles-admission-then-stays-occupied",
+      "source": "failBeforePrompt persistence catch in automation-service.ts rejects admission before writing cleanup_failed",
+      "ops": [
+        {
+          "type": "reserve",
+          "executionId": "e",
+          "automationId": "a",
+          "windowOpen": true
+        },
+        {
+          "type": "beginStartup"
+        },
+        {
+          "type": "failBeforePrompt",
+          "code": "not-found",
+          "message": "This automation is no longer available."
+        },
+        {
+          "type": "terminalPersistFailed",
+          "message": "Unable to persist the automation failure: database locked"
+        }
+      ],
+      "expected": {
+        "decisions": [
+          [
+            {
+              "kind": "occupy",
+              "execution_id": "e"
+            },
+            {
+              "kind": "startDeadline",
+              "delay_ms": 600000
+            }
+          ],
+          [],
+          [
+            {
+              "kind": "clearDeadline"
+            },
+            {
+              "kind": "persistStatus",
+              "status": "failed",
+              "error": "This automation is no longer available."
+            }
+          ],
+          [
+            {
+              "kind": "rejectAdmission",
+              "code": "not-found",
+              "message": "This automation is no longer available."
+            },
+            {
+              "kind": "persistStatus",
+              "status": "cleanup_failed",
+              "error": "Unable to persist the automation failure: database locked"
+            },
+            {
+              "kind": "publishExecution"
+            },
+            {
+              "kind": "keepOccupied"
+            }
+          ]
+        ],
+        "state": {
+          "phase": "starting",
+          "occupied": true,
+          "terminalizing": false,
+          "admission": "settled",
+          "serviceOpen": true
+        }
+      }
+    }
+  ]
+}
