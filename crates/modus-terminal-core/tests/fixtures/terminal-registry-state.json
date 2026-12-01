@@ -130,5 +130,93 @@
       ],
       "expected": ["first"]
     }
+  ],
+  "userReuse": [
+    {
+      "name": "first running user terminal in insertion order",
+      "records": [
+        {
+          "id": "agent",
+          "workspaceId": "w1",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "agent",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "exited",
+          "workspaceId": "w1",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "exited",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "other-workspace",
+          "workspaceId": "w2",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "match",
+          "workspaceId": "w1",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "second",
+          "workspaceId": "w1",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "input": {
+        "workspaceId": "w1",
+        "cwd": "/repo"
+      },
+      "expected": "match"
+    },
+    {
+      "name": "different cwd does not match",
+      "records": [
+        {
+          "id": "other-cwd",
+          "workspaceId": "w1",
+          "cwd": "/other",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "input": {
+        "workspaceId": "w1",
+        "cwd": "/repo"
+      },
+      "expected": null
+    }
   ]
 }

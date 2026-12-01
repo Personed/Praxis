@@ -24,7 +24,11 @@ import { TerminalGrid } from "./terminal-grid";
 import { pushHostEventLines } from "./terminal-host-lines";
 import { deriveTitle, interactiveShellArgs, matchesReadyLog } from "./terminal-output";
 import { type TerminalRead, terminalReadFor, terminalReadNeedsWait } from "./terminal-read";
-import { appendTerminalOutput, terminalIdsToPrune } from "./terminal-registry-state";
+import {
+  appendTerminalOutput,
+  findRunningUserTerminalRecord,
+  terminalIdsToPrune,
+} from "./terminal-registry-state";
 import { type RunCommandResult, runCommandResultFor } from "./terminal-run-result";
 import { spawnHostCommand, type TerminalSpawnInput, terminalInfoForSpawn } from "./terminal-spawn";
 import { summarizeTerminalRecords } from "./terminal-summary";
@@ -348,13 +352,7 @@ export function createTerminal(
 ): TerminalInfo {
   const cwd = input.cwd ?? homedir();
   if (input.cwd === undefined) {
-    const existing = [...terminals.values()].find(
-      (terminal) =>
-        terminal.info.workspaceId === input.workspaceId &&
-        terminal.info.origin === "user" &&
-        terminal.info.status === "running" &&
-        terminal.info.cwd === cwd,
-    );
+    const existing = findRunningUserTerminalRecord(terminals.values(), input.workspaceId, cwd);
     if (existing) {
       return { ...existing.info };
     }

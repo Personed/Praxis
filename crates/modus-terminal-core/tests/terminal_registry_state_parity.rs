@@ -1,6 +1,9 @@
 //! Parity with `apps/desktop/src/main/terminal/terminal-registry-state.ts`.
 
-use modus_terminal_core::registry::{append_terminal_output, terminal_ids_to_prune};
+use modus_terminal_core::contracts::TerminalInfo;
+use modus_terminal_core::registry::{
+    TerminalRegistry, append_terminal_output, terminal_ids_to_prune,
+};
 use serde_json::Value;
 
 fn fixture() -> Value {
@@ -24,6 +27,24 @@ fn terminal_registry_state_matches_typescript() {
         assert_eq!(
             serde_json::json!({ "text": actual.0, "produced": actual.1 }),
             row["expected"],
+            "{}",
+            row["name"]
+        );
+    }
+
+    for row in fixture["userReuse"].as_array().unwrap() {
+        let mut registry = TerminalRegistry::default();
+        for record in row["records"].as_array().unwrap() {
+            let info: TerminalInfo = serde_json::from_value(record.clone()).unwrap();
+            registry.insert(info);
+        }
+        let actual = registry.find_running_user_terminal(
+            row["input"]["workspaceId"].as_str().unwrap(),
+            row["input"]["cwd"].as_str().unwrap(),
+        );
+        assert_eq!(
+            actual.map(|info| info.id.as_str()),
+            row.get("expected").and_then(Value::as_str),
             "{}",
             row["name"]
         );

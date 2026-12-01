@@ -37,3 +37,26 @@ export function terminalIdsToPrune<T extends TerminalExitState>(
   exited.sort((a, b) => (a.info.endedAt ?? "").localeCompare(b.info.endedAt ?? ""));
   return exited.slice(0, Math.max(0, exited.length - maxRetained)).map((record) => record.info.id);
 }
+
+type TerminalUserReuseState = {
+  info: Pick<TerminalInfo, "id" | "workspaceId" | "origin" | "status" | "cwd">;
+};
+
+/** First running user terminal for implicit-cwd creation reuse, in insertion order. */
+export function findRunningUserTerminalRecord<T extends TerminalUserReuseState>(
+  records: Iterable<T>,
+  workspaceId: string,
+  cwd: string,
+): T | undefined {
+  for (const record of records) {
+    if (
+      record.info.workspaceId === workspaceId &&
+      record.info.origin === "user" &&
+      record.info.status === "running" &&
+      record.info.cwd === cwd
+    ) {
+      return record;
+    }
+  }
+  return undefined;
+}
