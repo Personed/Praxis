@@ -2826,7 +2826,7 @@ mod tests {
     (decision_groups, snapshots)
   }
 
-  fn manual_admission_execution() -> Value {
+  fn manual_admission_connection() -> (rusqlite::Connection, Value) {
     let fixture: Value = serde_json::from_str(include_str!("fixtures/automation_manual_admission_races.json")).unwrap();
     let claimed = fixture["decisionScenarios"]
       .as_array()
@@ -2840,10 +2840,14 @@ mod tests {
     assert_eq!(admitted["kind"], claimed["expected"]["rawKind"]);
     assert_eq!(admitted["external"], claimed["expected"]["external"]);
     assert_eq!(admitted["runtimeStart"]["executionId"], admitted["execution"]["id"]);
-    admitted["execution"].clone()
+    (connection, admitted["execution"].clone())
   }
 
-  fn due_admission_execution() -> Value {
+  fn manual_admission_execution() -> Value {
+    manual_admission_connection().1
+  }
+
+  fn due_admission_connection() -> (rusqlite::Connection, Value) {
     let mut connection = rusqlite::Connection::open_in_memory().unwrap();
     insert_definition(&connection);
     connection
@@ -2857,7 +2861,11 @@ mod tests {
     let claim = admitted["claims"][0].clone();
     assert_eq!(claim["kind"], "claimed");
     assert_eq!(admitted["runtimeStarts"][0]["executionId"], claim["execution"]["id"]);
-    claim["execution"].clone()
+    (connection, claim["execution"].clone())
+  }
+
+  fn due_admission_execution() -> Value {
+    due_admission_connection().1
   }
 
   fn admission_boundary_claims() -> Vec<(&'static str, Value)> {
@@ -2869,6 +2877,256 @@ mod tests {
 
   fn has_decision(decisions: &Value, kind: &str) -> bool {
     decisions.as_array().unwrap().iter().any(|decision| decision["kind"] == kind)
+  }
+
+  struct ShadowExecutionConductor<'a> {
+    connection: &'a rusqlite::Connection,
+    execution_id: String,
+    occupied: bool,
+    publications: Vec<String>,
+    admission_visibility: Vec<String>,
+    aborts: Vec<String>,
+    effects: Vec<String>,
+    pending_terminal: Option<(String, Option<String>)>,
+    releases: usize,
+    keep_occupied: usize,
+  }
+
+  impl<'a> ShadowExecutionConductor<'a> {
+    fn new(connection: &'a rusqlite::Connection, execution_id: &str) -> Self {
+      Self {
+        connection,
+        execution_id: execution_id.to_string(),
+        occupied: false,
+        publications: Vec::new(),
+        admission_visibility: Vec::new(),
+        aborts: Vec::new(),
+        effects: Vec::new(),
+        pending_terminal: None,
+        releases: 0,
+        keep_occupied: 0,
+      }
+    }
+
+    fn persist_status(&mut self, status: &str, error: Option<&str>, at: &str) {
+      if is_terminal_execution_status(status) {
+        self.pending_terminal = Some((status.to_string(), error.map(str::to_string)));
+        self.effects.push(format!("persistTerminalPending:{status}"));
+        return;
+      }
+      set_execution_status_in(self.connection, &self.execution_id, status, at, error).unwrap();
+      self.effects.push(format!("persistStatus:{status}"));
+    }
+
+    fn confirm_pending_terminal(&mut self, at: &str) {
+      if let Some((status, error)) = self.pending_terminal.take() {
+        set_execution_status_in(self.connection, &self.execution_id, &status, at, error.as_deref()).unwrap();
+        self.effects.push(format!("confirmTerminal:{status}"));
+      }
+    }
+
+    fn apply(&mut self, op: &Value, decisions: &Value, at: &str) {
+      let event_type = op["type"].as_str().unwrap();
+      if event_type == "terminalPersisted" {
+        self.confirm_pending_terminal(at);
+      } else if event_type == "terminalPersistFailed" {
+        self.pending_terminal = None;
+        self.effects.push("dropUnconfirmedTerminal".to_string());
+      }
+
+      for decision in decisions.as_array().unwrap() {
+        let kind = decision["kind"].as_str().unwrap();
+        match kind {
+          "occupy" => {
+            assert_eq!(decision["execution_id"], self.execution_id);
+            self.occupied = true;
+            self.effects.push("occupy".to_string());
+          }
+          "persistStatus" => {
+            let status = decision["status"].as_str().unwrap();
+            if event_type == "sessionAttached" && status == "running" {
+              attach_session_in(self.connection, &self.execution_id, op["sessionId"].as_str().unwrap(), at).unwrap();
+              self.effects.push("attachSession:running".to_string());
+            } else {
+              self.persist_status(status, decision["error"].as_str(), at);
+            }
+          }
+          "attachSessionNoop" => {
+            let execution = attach_session_in(self.connection, &self.execution_id, op["sessionId"].as_str().unwrap(), at).unwrap();
+            let status = execution["status"].as_str().unwrap();
+            assert_eq!(status, "cancelling", "cancelled attach must preserve the readback status");
+            self.effects.push(format!("attachSessionNoop:{status}"));
+          }
+          "publishExecution" => {
+            let execution = require_execution_in(self.connection, &self.execution_id).unwrap();
+            let status = execution["status"].as_str().unwrap().to_string();
+            self.publications.push(status.clone());
+            self.effects.push(format!("publishExecution:{status}"));
+          }
+          "settleAdmission" => {
+            assert!(!self.publications.is_empty(), "admission cannot settle before publish");
+            self.admission_visibility.push(self.publications.last().unwrap().clone());
+            self.effects.push("settleAdmission".to_string());
+          }
+          "rejectAdmission" => {
+            assert!(!self.publications.is_empty(), "admission cannot reject before terminal publish");
+            let code = decision["code"].as_str().unwrap_or("unavailable");
+            self.admission_visibility.push(format!("rejected:{code}"));
+            self.effects.push("rejectAdmission".to_string());
+          }
+          "requestAbort" => {
+            self.aborts.push(decision["session_id"].as_str().unwrap().to_string());
+            self.effects.push("requestAbort".to_string());
+          }
+          "release" => {
+            assert_eq!(event_type, "terminalPersisted", "release requires terminal persistence confirmation");
+            assert!(self.pending_terminal.is_none(), "release cannot precede terminal confirmation");
+            let execution = require_execution_in(self.connection, &self.execution_id).unwrap();
+            let status = execution["status"].as_str().unwrap();
+            assert!(is_terminal_execution_status(status), "release requires a persisted terminal status");
+            assert!(self.occupied, "release requires an occupied lease");
+            self.occupied = false;
+            self.releases += 1;
+            self.effects.push(format!("release:{status}"));
+          }
+          "keepOccupied" => {
+            assert!(self.occupied, "keepOccupied requires an occupied lease");
+            self.keep_occupied += 1;
+            self.effects.push("keepOccupied".to_string());
+          }
+          "scheduleNext" => {
+            assert!(!self.occupied, "scheduleNext requires a released lease");
+            self.effects.push("scheduleNext".to_string());
+          }
+          "startDeadline" | "clearDeadline" | "disposeSession" => {
+            self.effects.push(kind.to_string());
+          }
+          _ => panic!("unexpected ledger decision {kind}"),
+        }
+      }
+    }
+  }
+
+  fn conduct_active_ledger_scenario<'a>(
+    name: &str,
+    connection: &'a rusqlite::Connection,
+    execution_id: &str,
+  ) -> ShadowExecutionConductor<'a> {
+    let scenario = active_ledger_scenario(name);
+    let mut ops = scenario["ops"].clone();
+    let mut expected = scenario["expected"]["decisions"].clone();
+    rewrite_execution_id(&mut ops, execution_id);
+    rewrite_execution_id(&mut expected, execution_id);
+
+    let mut ledger = AutomationActiveLedger::default();
+    let mut conductor = ShadowExecutionConductor::new(connection, execution_id);
+    for (index, op) in ops.as_array().unwrap().iter().cloned().enumerate() {
+      let result = active_ledger_capability(
+        &serde_json::json!({
+          "reset": index == 0,
+          "events": [op],
+        }),
+        &mut ledger,
+      )
+      .unwrap();
+      let decisions = result["decisions"][0].clone();
+      assert_eq!(decisions, expected[index], "{name}: decisions for op {index}");
+      conductor.apply(&op, &decisions, "2026-01-01T12:00:10.000Z");
+    }
+    conductor
+  }
+
+  #[test]
+  fn shadow_conductor_applies_attach_publish_and_admission_in_lease_order() {
+    for (source, (connection, execution)) in [
+      ("admit-manual", manual_admission_connection()),
+      ("admit-due", due_admission_connection()),
+    ] {
+      let execution_id = execution["id"].as_str().unwrap();
+      let conductor = conduct_active_ledger_scenario("successful-run-releases-and-schedules", &connection, execution_id);
+      assert_eq!(conductor.publications, vec!["running", "completed"], "{source}: persisted publication order");
+      assert_eq!(conductor.admission_visibility, vec!["running"], "{source}: admission resolves only after running publish");
+      assert_eq!(conductor.releases, 1, "{source}: confirmed terminal effect releases once");
+      assert!(!conductor.occupied, "{source}: lease is released");
+      assert!(
+        conductor.effects.windows(2).any(|pair| pair == ["publishExecution:running", "settleAdmission"]),
+        "{source}: publish immediately precedes externally visible admission",
+      );
+      assert!(
+        conductor.effects.windows(3).any(|triple| triple == ["confirmTerminal:completed", "publishExecution:completed", "release:completed"]),
+        "{source}: terminal confirmation precedes publish and release",
+      );
+    }
+  }
+
+  #[test]
+  fn shadow_conductor_preserves_cancellation_abort_and_fail_closed_effects() {
+    for (source, (connection, execution)) in [
+      ("admit-manual", manual_admission_connection()),
+      ("admit-due", due_admission_connection()),
+    ] {
+      let execution_id = execution["id"].as_str().unwrap();
+      let before = conduct_active_ledger_scenario(
+        "cancel-during-create-never-aborts-and-admission-still-settles-on-attach",
+        &connection,
+        execution_id,
+      );
+      assert!(before.aborts.is_empty(), "{source}: cancellation before sessionId never aborts");
+      assert!(
+        before.effects.iter().any(|effect| effect == "attachSessionNoop:cancelling"),
+        "{source}: attach during cancelling is an explicit no-op readback",
+      );
+      assert_eq!(before.admission_visibility, vec!["cancelling"], "{source}: cancelled attach settles admission with the readback status");
+      assert_eq!(before.releases, 1, "{source}: cancellation release waits for confirmed terminal effect");
+
+      let (after_connection, after_execution) = if source == "admit-manual" {
+        manual_admission_connection()
+      } else {
+        due_admission_connection()
+      };
+      let after = conduct_active_ledger_scenario(
+        "cancel-after-attach-requests-abort-and-terminal-waits-for-settlement",
+        &after_connection,
+        after_execution["id"].as_str().unwrap(),
+      );
+      assert_eq!(after.aborts, vec!["s"], "{source}: cancellation after sessionId requests abort");
+      assert!(
+        after.effects.windows(3).any(|triple| triple == ["confirmTerminal:cancelled", "publishExecution:cancelled", "release:cancelled"]),
+        "{source}: cancelled release only follows terminal confirmation",
+      );
+
+      let (failed_connection, failed_execution) = if source == "admit-manual" {
+        manual_admission_connection()
+      } else {
+        due_admission_connection()
+      };
+      let failed = conduct_active_ledger_scenario(
+        "terminal-persistence-failure-keeps-the-slot-occupied",
+        &failed_connection,
+        failed_execution["id"].as_str().unwrap(),
+      );
+      let final_execution = require_execution_in(&failed_connection, failed_execution["id"].as_str().unwrap()).unwrap();
+      assert_eq!(final_execution["status"], "cleanup_failed", "{source}: failed terminal persistence is fail-closed");
+      assert_eq!(failed.releases, 0, "{source}: failed terminal persistence never releases");
+      assert_eq!(failed.keep_occupied, 1, "{source}: failure keeps lease occupied");
+      assert!(failed.occupied, "{source}: fail-closed lease remains occupied");
+    }
+  }
+
+  #[test]
+  fn shadow_conductor_keeps_unconfirmed_terminal_effects_invisible_to_the_store() {
+    let (connection, execution) = manual_admission_connection();
+    let execution_id = execution["id"].as_str().unwrap();
+    let conductor = conduct_active_ledger_scenario(
+      "terminal-persist-confirmation-pending-keeps-the-lease-occupied",
+      &connection,
+      execution_id,
+    );
+    let stored = require_execution_in(&connection, execution_id).unwrap();
+    assert_eq!(stored["status"], "running", "unconfirmed terminal write must not become visible");
+    assert_eq!(conductor.releases, 0, "unconfirmed terminal write cannot release");
+    assert!(conductor.occupied, "unconfirmed terminal write keeps the lease occupied");
+    assert!(conductor.pending_terminal.is_some(), "terminal effect remains pending confirmation");
   }
 
   #[test]

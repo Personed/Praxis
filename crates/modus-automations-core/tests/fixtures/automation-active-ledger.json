@@ -82,7 +82,7 @@
     },
     {
       "name": "cancel-during-create-never-aborts-and-admission-still-settles-on-attach",
-      "source": "cancellation races runtime.create; attach happens before the pre-prompt cancellation check",
+      "source": "cancellation races runtime.create; store attach is a no-op once the row is cancelling, so admission publishes the readback status",
       "ops": [
         {
           "type": "reserve",
@@ -139,9 +139,8 @@
           ],
           [
             {
-              "kind": "persistStatus",
-              "status": "running",
-              "error": null
+              "kind": "attachSessionNoop",
+              "session_id": "s"
             },
             {
               "kind": "publishExecution"
