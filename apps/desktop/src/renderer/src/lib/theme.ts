@@ -87,11 +87,25 @@ function syncThemeToMain(mode: ThemeMode): void {
 
 /** Call once before first render so the correct palette paints with no flash. */
 export function initTheme(): void {
+  const initialTheme =
+    typeof window === "undefined" ? undefined : window.modus?.app.appearance?.initial?.theme;
   if (
-    typeof window !== "undefined" &&
-    window.modus?.app.appearance &&
-    window.modus.app.appearance.initial?.theme !== current
+    initialTheme === "light" ||
+    initialTheme === "dark" ||
+    initialTheme === "dark-plus" ||
+    initialTheme === "system"
   ) {
+    if (initialTheme !== current) {
+      current = initialTheme;
+      try {
+        localStorage.setItem(STORAGE_KEY, current);
+      } catch {
+        // ignore persistence failures (private mode etc.)
+      }
+    }
+  } else if (typeof window !== "undefined" && window.modus?.app.appearance) {
+    // Pre-D2 installs only had the renderer cache. When no main-process initial
+    // state exists at all, migrate that cached preference once.
     syncThemeToMain(current);
   }
   const media = getSystemColorScheme();

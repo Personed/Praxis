@@ -76,6 +76,25 @@ describe("theme sync with the main process (D2)", () => {
     theme.initTheme();
     expect(set).toHaveBeenCalledWith({ theme: "dark-plus" });
   });
+
+  it("treats the main-process initial theme as authoritative and refreshes the renderer cache", async () => {
+    window.localStorage.setItem("modus.theme", "dark");
+    const set = stubModus("light");
+    const theme = await import("./theme");
+    theme.initTheme();
+    expect(set).not.toHaveBeenCalled();
+    expect(theme.getTheme()).toBe("light");
+    expect(window.localStorage.getItem("modus.theme")).toBe("light");
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+  });
+
+  it("does not overwrite a persisted light theme when the renderer cache is absent", async () => {
+    const set = stubModus("light");
+    const theme = await import("./theme");
+    theme.initTheme();
+    expect(set).not.toHaveBeenCalled();
+    expect(theme.getTheme()).toBe("light");
+  });
 });
 
 describe("theme look", () => {
