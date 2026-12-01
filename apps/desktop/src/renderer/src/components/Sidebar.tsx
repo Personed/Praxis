@@ -13,6 +13,7 @@ import {
   IconPin,
   IconPinnedOff,
   IconPlus,
+  IconSearch,
   IconTrash,
   IconUserEdit,
   IconUserPlus,
@@ -216,6 +217,21 @@ export function Sidebar({
       ),
     [agentSessions, sessionOrder],
   );
+  const [sidebarQuery, setSidebarQuery] = useState("");
+  const normalizedSidebarQuery = sidebarQuery.trim().toLowerCase();
+  const navigationSessions = useMemo(() => {
+    if (!normalizedSidebarQuery) return ungroupedSessions;
+    const workspaceNames = new Map(
+      workspaces.map((workspace) => [workspace.id, workspace.displayName.toLowerCase()]),
+    );
+    return ungroupedSessions.filter((session) => {
+      const title = session.title.toLowerCase();
+      const workspaceName = workspaceNames.get(session.workspaceId) ?? "";
+      return (
+        title.includes(normalizedSidebarQuery) || workspaceName.includes(normalizedSidebarQuery)
+      );
+    });
+  }, [normalizedSidebarQuery, ungroupedSessions, workspaces]);
   const workspaceIds = useMemo(
     () => new Set(workspaces.map((workspace) => workspace.id)),
     [workspaces],
@@ -232,24 +248,37 @@ export function Sidebar({
     () =>
       groupSessionsByWorkspace(
         // Agent (profile) chats are listed in their project like any chat.
-        ungroupedSessions.filter((session) => !session.pinnedAt),
+        navigationSessions.filter((session) => !session.pinnedAt),
       ),
-    [ungroupedSessions],
+    [navigationSessions],
   );
+  const visibleProjectWorkspaces = useMemo(() => {
+    if (!normalizedSidebarQuery) return projectWorkspaces;
+    return projectWorkspaces.filter(
+      (workspace) =>
+        workspace.displayName.toLowerCase().includes(normalizedSidebarQuery) ||
+        (sessionsByWorkspace.get(workspace.id)?.length ?? 0) > 0,
+    );
+  }, [normalizedSidebarQuery, projectWorkspaces, sessionsByWorkspace]);
+  const visibleInboxWorkspace =
+    inboxWorkspace &&
+    (!normalizedSidebarQuery || (sessionsByWorkspace.get(inboxWorkspace.id)?.length ?? 0) > 0)
+      ? inboxWorkspace
+      : undefined;
   // Pinned sessions have one location. Other sessions belong to their project.
   const pinnedSessions = useMemo(
     () =>
-      ungroupedSessions.filter(
+      navigationSessions.filter(
         (session) => !session.parentSessionId && !session.archivedAt && session.pinnedAt,
       ),
-    [ungroupedSessions],
+    [navigationSessions],
   );
   const unavailableProjectSessions = useMemo(
     () =>
-      ungroupedSessions.filter(
+      navigationSessions.filter(
         (session) => !session.pinnedAt && !workspaceIds.has(session.workspaceId),
       ),
-    [ungroupedSessions, workspaceIds],
+    [navigationSessions, workspaceIds],
   );
   const { ref: scrollFadeRef, fadeTop, fadeBottom } = useScrollFade();
 
@@ -545,6 +574,28 @@ export function Sidebar({
           {...(fadeBottom ? { "data-fade-bottom": "" } : {})}
           ref={scrollFadeRef}
         >
+          <div className="mb-2 flex h-8 items-center gap-2 rounded-lg border border-hairline bg-elevated/70 px-2 text-fg-muted focus-within:border-focus-ring/45">
+            <IconSearch aria-hidden className="shrink-0" size={14} stroke={1.7} />
+            <input
+              aria-label={t("shell.sidebar.search")}
+              className="min-w-0 flex-1 bg-transparent text-xs text-fg outline-none placeholder:text-fg-muted"
+              data-testid="sidebar-search"
+              onChange={(event) => setSidebarQuery(event.target.value)}
+              placeholder={t("shell.sidebar.search")}
+              type="search"
+              value={sidebarQuery}
+            />
+            {sidebarQuery ? (
+              <button
+                aria-label={t("shell.sidebar.clearSearch")}
+                className="rounded-md p-0.5 hover:bg-hover hover:text-fg"
+                onClick={() => setSidebarQuery("")}
+                type="button"
+              >
+                <IconX aria-hidden size={13} stroke={1.7} />
+              </button>
+            ) : null}
+          </div>
           {moveError ? (
             <div role="alert" className="px-2 py-2 text-danger text-xs">
               {moveError}
@@ -558,7 +609,7 @@ export function Sidebar({
 
           {section === "direct-messages" ? (
             <>
-              {inboxWorkspace ? (
+              {visibleInboxWorkspace ? (
                 <div
                   className={cn(
                     "rounded-md",
@@ -571,7 +622,7 @@ export function Sidebar({
                     activeSessionId={activeSessionId}
                     activityBySession={activityBySession}
                     agentsById={agentsById}
-                    expanded={chatsExpanded}
+                    expanded={chatsExpanded || normalizedSidebarQuery.length > 0}
                     onExpand={() => {
                       if (onExpandChats) onExpandChats();
                       else setChatsExpanded(true);
@@ -588,8 +639,8 @@ export function Sidebar({
                       if (onToggleChats) onToggleChats();
                       else setChatsExpanded((expanded) => !expanded);
                     }}
-                    sessions={sessionsByWorkspace.get(inboxWorkspace.id) ?? []}
-                    workspaceId={inboxWorkspace.id}
+                    sessions={sessionsByWorkspace.get(visibleInboxWorkspace.id) ?? []}
+                    workspaceId={visibleInboxWorkspace.id}
                   />
                 </div>
               ) : null}
@@ -609,9 +660,12 @@ export function Sidebar({
                   {t("shell.projects")}
                 </SectionHeader>
 
-                <CollapsibleMotion open={projectsExpanded} preset="default">
+                <CollapsibleMotion
+                  open={projectsExpanded || normalizedSidebarQuery.length > 0}
+                  preset="default"
+                >
                   <AnimatePresence initial={false}>
-                    {projectWorkspaces.map((workspace) => (
+                    {visibleProjectWorkspaces.map((workspace) => (
                       <m.div
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: motionOffset(-4, reduceMotion) }}

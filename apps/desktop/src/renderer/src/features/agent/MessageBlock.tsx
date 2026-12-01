@@ -166,6 +166,7 @@ export const MessageBlock = memo(function MessageBlock({
           "message-card-slot message-role-row message-user-row ml-auto flex w-1/2 min-w-0 items-start justify-end gap-2",
           compactClip && cn("sticky top-0 z-10 bg-elevated", COMPOSER_RADIUS_CLASS),
         )}
+        data-message-id={messageId}
         data-message-row="user"
       >
         {showEditor && onEditResend ? (
@@ -245,6 +246,7 @@ export const MessageBlock = memo(function MessageBlock({
   return (
     <div
       className="group/msg message-role-row message-assistant-row flex w-1/2 min-w-0 items-start gap-2"
+      data-message-id={messageId}
       data-message-row="assistant"
     >
       <AssistantAvatar agent={assistantAgent} agentId={assistantAgentId} streaming={streaming} />
