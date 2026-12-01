@@ -155,4 +155,3 @@ The only text that differs is V8's wording for `models.json` JSON syntax errors.
 - Root Cargo workspace required adding `apps/desktop/src-tauri` to `members`.
 - Bundle identifier must not end in `.app`.
 - `window.modus.app.appearance`/`uiLanguage` are objects `{initial,get,set,onChange}`, not scalars; `model.settings()` must return `{providers:[],models:[]}`.
-
