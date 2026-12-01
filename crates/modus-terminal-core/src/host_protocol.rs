@@ -91,6 +91,11 @@ pub struct HostLineReader {
 }
 
 impl HostLineReader {
+    /// Unterminated trailing bytes retained for the next chunk.
+    pub fn buffered(&self) -> &str {
+        &self.buffer
+    }
+
     pub fn push(&mut self, chunk: &str) -> Vec<Result<HostEvent, serde_json::Error>> {
         self.buffer.push_str(chunk);
         let mut events = Vec::new();

@@ -1,0 +1,59 @@
+{
+  "streams": [
+    {
+      "name": "events across chunk boundaries",
+      "chunks": [
+        "{\"type\":\"spawned\",\"id\":\"t\",",
+        "\"pid\":42}\n\n  {\"type\":\"data\",\"id\":\"t\",\"data\":\"hé\"}\n{\"type\":\"exit\",\"id\":\"t\",\"exit_code\":",
+        "null}\n{\"type\":\"error\",\"id\":null,\"message\":\"boom\"}\n"
+      ],
+      "expectedEvents": [
+        {
+          "type": "spawned",
+          "id": "t",
+          "pid": 42
+        },
+        {
+          "type": "data",
+          "id": "t",
+          "data": "hé"
+        },
+        {
+          "type": "exit",
+          "id": "t",
+          "exit_code": null
+        },
+        {
+          "type": "error",
+          "id": null,
+          "message": "boom"
+        }
+      ],
+      "expectedBuffer": ""
+    },
+    {
+      "name": "blank and whitespace-only lines are skipped",
+      "chunks": ["\n \t\n{\"type\":\"data\",\"id\":\"a\",\"data\":\"x\"}\r\n\t{\"type\":\"kill\""],
+      "expectedEvents": [
+        {
+          "type": "data",
+          "id": "a",
+          "data": "x"
+        }
+      ],
+      "expectedBuffer": "\t{\"type\":\"kill\""
+    },
+    {
+      "name": "unicode whitespace is trimmed like javascript",
+      "chunks": ["﻿{\"type\":\"data\",\"id\":\"u\",\"data\":\"😀\"}　\npartial"],
+      "expectedEvents": [
+        {
+          "type": "data",
+          "id": "u",
+          "data": "😀"
+        }
+      ],
+      "expectedBuffer": "partial"
+    }
+  ]
+}

@@ -21,6 +21,7 @@ import {
   readyProbes,
 } from "./terminal-agent-run";
 import { TerminalGrid } from "./terminal-grid";
+import { pushHostEventLines } from "./terminal-host-lines";
 import { deriveTitle, interactiveShellArgs, matchesReadyLog, tailText } from "./terminal-output";
 import { type TerminalRead, terminalReadFor, terminalReadNeedsWait } from "./terminal-read";
 import { type RunCommandResult, runCommandResultFor } from "./terminal-run-result";
@@ -298,22 +299,9 @@ function ensureHost(window?: BrowserWindowType): ChildProcessWithoutNullStreams 
   hostBuffer = "";
 
   host.stdout.on("data", (chunk) => {
-    hostBuffer += chunk.toString("utf8");
-
-    while (true) {
-      const newlineIndex = hostBuffer.indexOf("\n");
-
-      if (newlineIndex === -1) {
-        break;
-      }
-
-      const line = hostBuffer.slice(0, newlineIndex).trim();
-      hostBuffer = hostBuffer.slice(newlineIndex + 1);
-
-      if (!line) {
-        continue;
-      }
-
+    const split = pushHostEventLines(hostBuffer, chunk.toString("utf8"));
+    hostBuffer = split.buffer;
+    for (const line of split.lines) {
       handleHostEvent(JSON.parse(line) as HostEvent);
     }
   });
