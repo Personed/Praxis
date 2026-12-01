@@ -33,9 +33,11 @@
     ; after the handoff because it would remove the migrated install directory.
     Delete /REBOOTOK "$INSTDIR\Uninstall Modus.exe"
 
-    ; Remove only the old Electron runtime payload. The Tauri payload lives in
-    ; app.exe and the bin/sidecar/renderer/skills/licenses trees, none of which
-    ; overlap these electron-builder artifacts.
+    ; Remove only the old Electron runtime payload. On Windows the Tauri
+    ; resource dir is the install root, so app.exe and the root bin/sidecar/
+    ; renderer/skills/licenses trees are current payload. $INSTDIR\resources
+    ; is the legacy electron-builder tree; overlapping names under it are not
+    ; the Tauri copies and are enumerated explicitly below.
     Delete /REBOOTOK "$INSTDIR\Modus.exe"
     Delete /REBOOTOK "$INSTDIR\chrome_100_percent.pak"
     Delete /REBOOTOK "$INSTDIR\chrome_200_percent.pak"
@@ -44,6 +46,8 @@
     Delete /REBOOTOK "$INSTDIR\snapshot_blob.bin"
     Delete /REBOOTOK "$INSTDIR\v8_context_snapshot.bin"
     Delete /REBOOTOK "$INSTDIR\d3dcompiler_47.dll"
+    Delete /REBOOTOK "$INSTDIR\dxcompiler.dll"
+    Delete /REBOOTOK "$INSTDIR\dxil.dll"
     Delete /REBOOTOK "$INSTDIR\ffmpeg.dll"
     Delete /REBOOTOK "$INSTDIR\libEGL.dll"
     Delete /REBOOTOK "$INSTDIR\libGLESv2.dll"
@@ -52,11 +56,24 @@
     Delete /REBOOTOK "$INSTDIR\vulkan-1.dll"
     Delete /REBOOTOK "$INSTDIR\LICENSE.electron.txt"
     Delete /REBOOTOK "$INSTDIR\LICENSES.chromium.html"
+    Delete /REBOOTOK "$INSTDIR\version"
     RMDir /r /REBOOTOK "$INSTDIR\locales"
     RMDir /r /REBOOTOK "$INSTDIR\swiftshader"
     Delete /REBOOTOK "$INSTDIR\resources\app.asar"
+    Delete /REBOOTOK "$INSTDIR\resources\default_app.asar"
+    Delete /REBOOTOK "$INSTDIR\resources\app-update.yml"
+    Delete /REBOOTOK "$INSTDIR\resources\elevate.exe"
+    Delete /REBOOTOK "$INSTDIR\resources\icon.png"
+    Delete /REBOOTOK "$INSTDIR\resources\LICENSE"
+    Delete /REBOOTOK "$INSTDIR\resources\THIRD_PARTY_NOTICES.md"
     RMDir /r /REBOOTOK "$INSTDIR\resources\app.asar.unpacked"
     RMDir /r /REBOOTOK "$INSTDIR\resources\app"
+    RMDir /r /REBOOTOK "$INSTDIR\resources\bin"
+    RMDir /r /REBOOTOK "$INSTDIR\resources\skills"
+    RMDir /r /REBOOTOK "$INSTDIR\resources\licenses"
+    ; Remove the legacy resources directory itself only when every known entry
+    ; above was already removed; unexpected files keep the directory in place.
+    RMDir "$INSTDIR\resources"
 
     DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\c3f4e9e1-0c0f-562d-b301-a44ff0907019"
     DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\c3f4e9e1-0c0f-562d-b301-a44ff0907019"

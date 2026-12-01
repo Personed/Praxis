@@ -2,7 +2,10 @@
 //!
 //! The copy is deliberately selective: application state is merged without
 //! overwriting existing Tauri files, while Electron/Chromium caches and
-//! updater/REA transient directories are left behind.
+//! updater/REA transient directories are left behind. `remote-browser` and
+//! Electron `Partitions` are intentionally absent: the current CDP browser
+//! contexts are non-persistent/incognito-like Chromium state, and Electron's
+//! per-workspace partition layout cannot be consumed by that browser profile.
 
 use std::fs;
 use std::io;
@@ -24,6 +27,7 @@ const MIGRATED_ENTRIES: &[&str] = &[
     "plugins.db-journal",
     "ui-language.json",
     "appearance.json",
+    "tool-filter.json",
     "pi-agent",
     "pi-sessions",
     "plans",
@@ -32,6 +36,7 @@ const MIGRATED_ENTRIES: &[&str] = &[
     "migrated-groups",
     "composio",
     "models",
+    "browser-screenshots",
 ];
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -237,6 +242,8 @@ mod tests {
         fs::create_dir_all(source.join("Cache")).unwrap();
         fs::create_dir_all(source.join("updater")).unwrap();
         fs::create_dir_all(source.join("local-models")).unwrap();
+        fs::create_dir_all(source.join("rea")).unwrap();
+        fs::create_dir_all(source.join("Partitions")).unwrap();
         fs::write(source.join("Cache").join("blob"), "cache").unwrap();
         fs::write(source.join("updater").join("restore"), "transient").unwrap();
         fs::write(source.join("local-models").join("cache"), "cache").unwrap();
@@ -246,5 +253,27 @@ mod tests {
         assert!(!target.join("Cache").exists());
         assert!(!target.join("updater").exists());
         assert!(!target.join("local-models").exists());
+        assert!(!target.join("rea").exists());
+        assert!(!target.join("Partitions").exists());
+    }
+
+    #[test]
+    fn migrates_browser_artifacts_but_not_remote_chromium_profile() {
+        let (source, target) = fixture("browser");
+        fs::create_dir_all(source.join("remote-browser").join("Default")).unwrap();
+        fs::create_dir_all(source.join("browser-screenshots")).unwrap();
+        fs::write(
+            source.join("remote-browser").join("Default").join("Cookies"),
+            "cookies",
+        )
+        .unwrap();
+        fs::write(source.join("browser-screenshots").join("tab.png"), "png").unwrap();
+        fs::write(source.join("tool-filter.json"), "{}").unwrap();
+
+        migrate_electron_user_data(&source, &target).unwrap();
+
+        assert!(!target.join("remote-browser").exists());
+        assert!(target.join("browser-screenshots").join("tab.png").exists());
+        assert!(target.join("tool-filter.json").exists());
     }
 }

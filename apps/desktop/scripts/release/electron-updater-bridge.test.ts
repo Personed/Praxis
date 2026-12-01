@@ -175,7 +175,45 @@ describe("electron-updater bridge", () => {
     expect(hook).toContain('"--force-run"');
     expect(hook).toContain("c3f4e9e1-0c0f-562d-b301-a44ff0907019");
     expect(hook).toContain("$LOCALAPPDATA\\Programs\\@modusdesktop");
-    expect(hook).toContain('Delete "$INSTDIR\\Uninstall Modus.exe"');
+    expect(hook).toContain('Delete /REBOOTOK "$INSTDIR\\Uninstall Modus.exe"');
+    for (const artifact of [
+      "Modus.exe",
+      "chrome_100_percent.pak",
+      "chrome_200_percent.pak",
+      "resources.pak",
+      "icudtl.dat",
+      "snapshot_blob.bin",
+      "v8_context_snapshot.bin",
+      "d3dcompiler_47.dll",
+      "dxcompiler.dll",
+      "dxil.dll",
+      "ffmpeg.dll",
+      "vulkan-1.dll",
+      "vk_swiftshader.dll",
+      "vk_swiftshader_icd.json",
+      "LICENSES.chromium.html",
+      "version",
+    ]) {
+      expect(hook).toContain(`Delete /REBOOTOK "$INSTDIR\\${artifact}"`);
+    }
+    for (const artifact of [
+      "app.asar",
+      "default_app.asar",
+      "app-update.yml",
+      "elevate.exe",
+      "icon.png",
+      "LICENSE",
+      "THIRD_PARTY_NOTICES.md",
+    ]) {
+      expect(hook).toContain(`Delete /REBOOTOK "$INSTDIR\\resources\\${artifact}"`);
+    }
+    for (const directory of ["locales", "swiftshader"]) {
+      expect(hook).toContain(`RMDir /r /REBOOTOK "$INSTDIR\\${directory}"`);
+    }
+    for (const directory of ["app.asar.unpacked", "app", "bin", "skills", "licenses"]) {
+      expect(hook).toContain(`RMDir /r /REBOOTOK "$INSTDIR\\resources\\${directory}"`);
+    }
+    expect(hook).toContain('RMDir "$INSTDIR\\resources"');
     expect(hook).toContain(
       'DeleteRegKey HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\c3f4e9e1-0c0f-562d-b301-a44ff0907019"',
     );
