@@ -24,8 +24,9 @@ pub const CAPABILITY_RECONCILE_UNRESOLVED: &str = "automations.reconcile-unresol
 pub const CAPABILITY_SCAN_DUE: &str = "automations.scan-due";
 pub const CAPABILITY_SCAN_MISSED: &str = "automations.scan-missed";
 pub const CAPABILITY_ADMIT_DUE: &str = "automations.admit-due";
+pub const CAPABILITY_ADMIT_MANUAL: &str = "automations.admit-manual";
 
-const CAPABILITIES: [&str; 18] = [
+const CAPABILITIES: [&str; 19] = [
   CAPABILITY_LIST,
   CAPABILITY_GET,
   CAPABILITY_HISTORY,
@@ -44,6 +45,7 @@ const CAPABILITIES: [&str; 18] = [
   CAPABILITY_SCAN_DUE,
   CAPABILITY_SCAN_MISSED,
   CAPABILITY_ADMIT_DUE,
+  CAPABILITY_ADMIT_MANUAL,
 ];
 const DELETE_CHANNEL: &str = "automation:delete";
 const SET_ENABLED_CHANNEL: &str = "automation:set-enabled";
@@ -1215,6 +1217,81 @@ fn admit_due_capability(input: &Value) -> PluginResult<Value> {
   admit_due_in(&mut connection, &now)
 }
 
+fn admit_manual_fields(input: &Value) -> PluginResult<(String, bool)> {
+  let object = input
+    .as_object()
+    .ok_or_else(|| PluginError::execution("invalid automation manual admission input"))?;
+  if object.keys().any(|key| !matches!(key.as_str(), "id" | "now" | "windowOpen")) {
+    return Err(PluginError::execution("invalid automation manual admission input"));
+  }
+  let id = object
+    .get("id")
+    .and_then(Value::as_str)
+    .map(str::trim)
+    .filter(|value| !value.is_empty() && utf16_len(value) <= 128)
+    .ok_or_else(|| PluginError::execution("invalid automation manual admission input"))?
+    .to_string();
+  let window_open = match object.get("windowOpen") {
+    None => true,
+    Some(Value::Bool(value)) => *value,
+    _ => return Err(PluginError::execution("invalid automation manual admission input")),
+  };
+  Ok((id, window_open))
+}
+
+/// Shadows `runNow` admission: build the manual trigger, claim it exactly once, and report the
+/// runtime bridge request without invoking the TypeScript runtime.
+fn admit_manual_in(
+  connection: &mut rusqlite::Connection,
+  id: &str,
+  now: &str,
+  window_open: bool,
+) -> PluginResult<Value> {
+  if has_active_execution_in(connection, None)? {
+    return Ok(serde_json::json!({ "kind": "busy", "runtimeStart": Value::Null }));
+  }
+  if !window_open {
+    return Ok(serde_json::json!({ "kind": "window-closed", "runtimeStart": Value::Null }));
+  }
+  let definition = get_definition_in(connection, id)?;
+  if definition.is_null() {
+    return Ok(serde_json::json!({ "kind": "not-found", "runtimeStart": Value::Null }));
+  }
+  let expected_revision = definition["revision"]
+    .as_i64()
+    .ok_or_else(|| corrupt("automation definition revision has an invalid shape"))?;
+  let trigger_key = format!("manual:{id}:{}", crate::plugins::uuid::random_uuid());
+  let input = ClaimOccurrenceInput {
+    automation_id: id.to_string(),
+    expected_revision,
+    trigger_key: trigger_key.clone(),
+    trigger_kind: ClaimTriggerKind::Manual,
+    scheduled_for: None,
+    next_occurrence_at: None,
+    occurred_at: now.to_string(),
+  };
+  let outcome = claim_occurrence_in(connection, &input, now)?;
+  let mut value = serde_json::json!({
+    "kind": outcome.kind,
+    "triggerKey": trigger_key,
+    "runtimeStart": Value::Null,
+  });
+  if let Some(execution) = outcome.execution {
+    if outcome.kind == "claimed" {
+      value["runtimeStart"] = serde_json::json!({ "executionId": execution["id"].clone() });
+    }
+    value["execution"] = execution;
+  }
+  Ok(value)
+}
+
+fn admit_manual_capability(input: &Value) -> PluginResult<Value> {
+  let (id, window_open) = admit_manual_fields(input)?;
+  let mut connection = connect()?;
+  let now = scheduler_now(&connection, input)?;
+  admit_manual_in(&mut connection, &id, &now, window_open)
+}
+
 fn execution_store_input(input: &Value) -> PluginResult<&serde_json::Map<String, Value>> {
   input
     .as_object()
@@ -1603,6 +1680,7 @@ enum AutomationsCapabilityKind {
   ScanDue,
   ScanMissed,
   AdmitDue,
+  AdmitManual,
 }
 
 struct AutomationsCapability {
@@ -1660,6 +1738,9 @@ impl CapabilityImplementation for AutomationsCapability {
         }
         AutomationsCapabilityKind::AdmitDue => {
           crate::plugins::sidecar_rpc::run_blocking(move || admit_due_capability(&context)).await
+        }
+        AutomationsCapabilityKind::AdmitManual => {
+          crate::plugins::sidecar_rpc::run_blocking(move || admit_manual_capability(&context)).await
         }
       }
     })
@@ -1725,6 +1806,7 @@ impl ModusPlugin for AutomationsPlugin {
             CAPABILITY_SCAN_DUE => AutomationsCapabilityKind::ScanDue,
             CAPABILITY_SCAN_MISSED => AutomationsCapabilityKind::ScanMissed,
             CAPABILITY_ADMIT_DUE => AutomationsCapabilityKind::AdmitDue,
+            CAPABILITY_ADMIT_MANUAL => AutomationsCapabilityKind::AdmitManual,
             _ => AutomationsCapabilityKind::History,
           },
         }),
@@ -2209,6 +2291,62 @@ mod tests {
       .query_row("select count(*) from automation_executions", [], |row| row.get(0))
       .unwrap();
     assert_eq!(count, 2);
+  }
+
+  #[test]
+  fn admits_manual_run_once_and_returns_only_a_runtime_start_request() {
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+
+    let admitted = admit_manual_in(&mut connection, "a", "2026-01-01T12:00:00.000Z", true).unwrap();
+    assert_eq!(admitted["kind"], "claimed");
+    assert_eq!(admitted["execution"]["status"], "claimed");
+    assert_eq!(admitted["execution"]["triggerKind"], "manual");
+    assert!(admitted["triggerKey"].as_str().unwrap().starts_with("manual:a:"));
+    assert_eq!(admitted["runtimeStart"]["executionId"], admitted["execution"]["id"]);
+    assert_eq!(admitted["execution"]["createdAt"], "2026-01-01T12:00:00.000Z");
+  }
+
+  #[test]
+  fn manual_admission_preserves_busy_and_window_closed_decisions_without_writes() {
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    admit_manual_in(&mut connection, "a", "2026-01-01T12:00:00.000Z", true).unwrap();
+
+    let busy = admit_manual_in(&mut connection, "a", "2026-01-01T12:00:01.000Z", true).unwrap();
+    assert_eq!(busy["kind"], "busy");
+    assert_eq!(busy["runtimeStart"], Value::Null);
+    let count: i64 = connection
+      .query_row("select count(*) from automation_executions", [], |row| row.get(0))
+      .unwrap();
+    assert_eq!(count, 1);
+
+    let mut closed_connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&closed_connection);
+    let closed = admit_manual_in(&mut closed_connection, "a", "2026-01-01T12:00:00.000Z", false).unwrap();
+    assert_eq!(closed["kind"], "window-closed");
+    assert_eq!(closed["runtimeStart"], Value::Null);
+    let closed_count: i64 = closed_connection
+      .query_row("select count(*) from automation_executions", [], |row| row.get(0))
+      .unwrap();
+    assert_eq!(closed_count, 0);
+  }
+
+  #[test]
+  fn manual_admission_reports_missing_or_disabled_definitions_without_claiming() {
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+
+    let missing = admit_manual_in(&mut connection, "missing", "2026-01-01T12:00:00.000Z", true).unwrap();
+    assert_eq!(missing["kind"], "not-found");
+    connection.execute("update automations set enabled = 0 where id = 'a'", []).unwrap();
+    let disabled = admit_manual_in(&mut connection, "a", "2026-01-01T12:00:00.000Z", true).unwrap();
+    assert_eq!(disabled["kind"], "disabled");
+    assert_eq!(disabled["runtimeStart"], Value::Null);
+    let count: i64 = connection
+      .query_row("select count(*) from automation_executions", [], |row| row.get(0))
+      .unwrap();
+    assert_eq!(count, 0);
   }
 
   #[test]
