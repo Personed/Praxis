@@ -103,6 +103,97 @@
       },
       "now": 0,
       "error": "Antigravity token response was incomplete"
+    },
+    {
+      "payload": {
+        "access_token": "a",
+        "refresh_token": "r",
+        "expires_in": null
+      },
+      "now": 1000,
+      "output": {
+        "accessToken": "a",
+        "refreshToken": "r",
+        "expiresAt": 3601000
+      }
+    },
+    {
+      "payload": {
+        "access_token": "a",
+        "refresh_token": "r",
+        "expires_in": ""
+      },
+      "now": 1000,
+      "output": {
+        "accessToken": "a",
+        "refreshToken": "r",
+        "expiresAt": 1000
+      }
+    },
+    {
+      "payload": {
+        "access_token": "a",
+        "refresh_token": "r",
+        "expires_in": true
+      },
+      "now": 1000,
+      "output": {
+        "accessToken": "a",
+        "refreshToken": "r",
+        "expiresAt": 2000
+      }
+    },
+    {
+      "payload": {
+        "access_token": "a",
+        "refresh_token": "r",
+        "expires_in": "0x10"
+      },
+      "now": 1000,
+      "output": {
+        "accessToken": "a",
+        "refreshToken": "r",
+        "expiresAt": 17000
+      }
+    },
+    {
+      "payload": {
+        "access_token": "a",
+        "refresh_token": "r",
+        "expires_in": "0b11"
+      },
+      "now": 1000,
+      "output": {
+        "accessToken": "a",
+        "refreshToken": "r",
+        "expiresAt": 4000
+      }
+    },
+    {
+      "payload": {
+        "access_token": "a",
+        "refresh_token": "r",
+        "expires_in": "0o10"
+      },
+      "now": 1000,
+      "output": {
+        "accessToken": "a",
+        "refreshToken": "r",
+        "expiresAt": 9000
+      }
+    },
+    {
+      "payload": {
+        "access_token": "a",
+        "refresh_token": "r",
+        "expires_in": "1e2"
+      },
+      "now": 1000,
+      "output": {
+        "accessToken": "a",
+        "refreshToken": "r",
+        "expiresAt": 101000
+      }
     }
   ],
   "projectIds": [

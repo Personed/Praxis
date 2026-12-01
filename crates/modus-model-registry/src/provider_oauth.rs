@@ -37,27 +37,88 @@ fn js_numeric(value: Option<&Value>) -> f64 {
         None | Some(Value::Null) => 3600.0,
         Some(Value::Number(n)) => n.as_f64().unwrap_or(f64::NAN),
         Some(Value::Bool(b)) => i32::from(*b) as f64,
-        Some(Value::String(s)) => {
-            let trimmed = js_trim(s);
-            if trimmed.is_empty() {
-                0.0
-            } else if trimmed.eq_ignore_ascii_case("infinity") || trimmed == "+Infinity" {
-                f64::INFINITY
-            } else if trimmed == "-Infinity" {
-                f64::NEG_INFINITY
-            } else if let Some(hex) = trimmed
-                .strip_prefix("0x")
-                .or_else(|| trimmed.strip_prefix("0X"))
-            {
-                u64::from_str_radix(hex, 16)
-                    .map(|v| v as f64)
-                    .unwrap_or(f64::NAN)
-            } else {
-                trimmed.parse::<f64>().unwrap_or(f64::NAN)
-            }
-        }
+        Some(Value::String(s)) => js_numeric_string(js_trim(s)),
         Some(_) => f64::NAN,
     }
+}
+
+fn unsigned_radix_number(rest: &str, radix: u32) -> f64 {
+    if rest.is_empty() || !rest.chars().all(|c| c.is_digit(radix)) {
+        return f64::NAN;
+    }
+    rest.chars().fold(0.0, |acc, c| {
+        acc * radix as f64 + c.to_digit(radix).unwrap() as f64
+    })
+}
+
+fn valid_js_decimal(value: &str) -> bool {
+    let exponent_split = value.find(['e', 'E']);
+    let (mantissa, exponent) = match exponent_split {
+        Some(index) => (&value[..index], Some(&value[index + 1..])),
+        None => (value, None),
+    };
+    if let Some(exponent) = exponent {
+        let digits = exponent.strip_prefix(['+', '-']).unwrap_or(exponent);
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return false;
+        }
+    }
+    let mut digits = 0usize;
+    let mut dots = 0usize;
+    for b in mantissa.bytes() {
+        if b.is_ascii_digit() {
+            digits += 1;
+        } else if b == b'.' {
+            dots += 1;
+        } else {
+            return false;
+        }
+    }
+    digits > 0 && dots <= 1
+}
+
+fn js_numeric_string(trimmed: &str) -> f64 {
+    if trimmed.is_empty() {
+        return 0.0;
+    }
+    let (signed, negative, unsigned) = match trimmed.as_bytes()[0] {
+        b'+' => (true, false, &trimmed[1..]),
+        b'-' => (true, true, &trimmed[1..]),
+        _ => (false, false, trimmed),
+    };
+    if unsigned == "Infinity" {
+        return if negative {
+            f64::NEG_INFINITY
+        } else {
+            f64::INFINITY
+        };
+    }
+    if unsigned.starts_with("0x") || unsigned.starts_with("0X") {
+        if signed {
+            return f64::NAN;
+        }
+        return unsigned_radix_number(&unsigned[2..], 16);
+    }
+    if unsigned.starts_with("0b") || unsigned.starts_with("0B") {
+        if signed {
+            return f64::NAN;
+        }
+        return unsigned_radix_number(&unsigned[2..], 2);
+    }
+    if unsigned.starts_with("0o") || unsigned.starts_with("0O") {
+        if signed {
+            return f64::NAN;
+        }
+        return unsigned_radix_number(&unsigned[2..], 8);
+    }
+    if unsigned == "NaN" {
+        return f64::NAN;
+    }
+    if !valid_js_decimal(unsigned) {
+        return f64::NAN;
+    }
+    let parsed = unsigned.parse::<f64>().unwrap_or(f64::NAN);
+    if negative { -parsed } else { parsed }
 }
 
 /// Standard base64url encoding without padding, used for OAuth state/PKCE verifier material.
