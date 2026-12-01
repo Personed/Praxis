@@ -148,8 +148,22 @@ fn resolved_path(path: &str) -> PathBuf {
   normalized
 }
 
+fn normalized_path_string(path: &str) -> String {
+  resolved_path(path).to_string_lossy().into_owned()
+}
+
+fn paths_equal(left: &str, right: &str, windows_case_insensitive: bool) -> bool {
+  let left = normalized_path_string(left);
+  let right = normalized_path_string(right);
+  if windows_case_insensitive {
+    left.eq_ignore_ascii_case(&right)
+  } else {
+    left == right
+  }
+}
+
 fn same_path(left: &str, right: &str) -> bool {
-  resolved_path(left).to_string_lossy() == resolved_path(right).to_string_lossy()
+  paths_equal(left, right, cfg!(windows))
 }
 
 fn git_with_env(cwd: &Path, args: &[String], env: &[(&str, &str)]) -> PluginResult<String> {
@@ -491,5 +505,12 @@ mod tests {
     assert_eq!(std::fs::read(root.join("snapshot-only.txt")).unwrap(), b"snapshot\n");
     assert_eq!(crate::plugins::git::run_git(&root, &["diff", "--cached", "--name-only"]).unwrap(), "");
     let _ = std::fs::remove_dir_all(&root);
+  }
+
+  #[test]
+  fn windows_path_comparison_ignores_case_only_for_windows_semantics() {
+    assert!(paths_equal("C:/Users/Test/repo", "c:/users/test/repo", true));
+    assert!(!paths_equal("C:/Users/Test/repo", "c:/users/test/repo", false));
+    assert!(paths_equal("C:/Users/Test/./repo", "c:/users/test/repo", true));
   }
 }
