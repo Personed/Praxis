@@ -16,8 +16,12 @@ export class TerminalReverseOperations {
     return this.client.invoke<T>("terminal.run", input, signal);
   }
 
-  readTerminal<T>(input: TerminalReverseReadInput, signal?: AbortSignal): Promise<T | undefined> {
-    return this.client.invoke<T | undefined>("terminal.read", input, signal);
+  async readTerminal<T>(
+    input: TerminalReverseReadInput,
+    signal?: AbortSignal,
+  ): Promise<T | undefined> {
+    const value = await this.client.invoke<T | null>("terminal.read", input, signal);
+    return value ?? undefined;
   }
 
   listTerminals<T>(signal?: AbortSignal): Promise<T[]> {

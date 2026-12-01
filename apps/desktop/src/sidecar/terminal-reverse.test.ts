@@ -22,9 +22,12 @@ async function startEchoServer(): Promise<{
         const frame = JSON.parse(line) as Record<string, unknown>;
         frames.push(frame);
         if (frame.type === "invoke") {
-          socket.write(
-            `${JSON.stringify({ type: "result", id: frame.id, value: frame.params })}\n`,
-          );
+          const value =
+            frame.operation === "terminal.read" &&
+            (frame.params as Record<string, unknown>).terminalId === "missing"
+              ? null
+              : frame.params;
+          socket.write(`${JSON.stringify({ type: "result", id: frame.id, value })}\n`);
         }
       }
     });
@@ -63,5 +66,15 @@ describe("TerminalReverseOperations", () => {
     ]);
     expect(started.frames[3]?.params).toEqual({ terminalId: "t", data: "x" });
     expect(started.frames[4]?.params).toEqual({ terminalId: "t" });
+  });
+
+  it("maps a missing terminal read from JSON null back to undefined", async () => {
+    const started = await startEchoServer();
+    server = started.server;
+    const client = new ReverseRpcClient({ port: started.port, token: "secret" });
+    const operations = new TerminalReverseOperations(client);
+
+    await expect(operations.readTerminal({ terminalId: "missing" })).resolves.toBeUndefined();
+    client.close();
   });
 });
