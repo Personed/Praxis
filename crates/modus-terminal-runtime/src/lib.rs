@@ -25,7 +25,9 @@ mod reverse;
 mod service;
 
 pub use effects::{TerminalEffectAction, terminal_effect_actions};
-pub use persistence::{TERMINAL_PERSIST_THROTTLE, TerminalPersistencePlanner};
+pub use persistence::{
+    TERMINAL_PERSIST_THROTTLE, TerminalPersistencePlanner, TerminalPersistenceScheduler,
+};
 pub use reverse::terminal_reverse_rpc_handler;
 pub use service::{
     TerminalCreateInput, TerminalCreateOutcome, TerminalReadInput, TerminalRunInput,
