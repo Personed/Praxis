@@ -3491,6 +3491,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "modus-rea-core"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "modus-rea-process-supervisor"
 version = "0.1.0"
 dependencies = [

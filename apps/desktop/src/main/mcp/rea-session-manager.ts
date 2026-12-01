@@ -160,7 +160,7 @@ class ReaStartupError extends Error {
   }
 }
 
-function ownerKey(owner: ReaSessionOwner): string {
+export function ownerKey(owner: ReaSessionOwner): string {
   return JSON.stringify([owner.sessionId, owner.generation]);
 }
 
@@ -184,7 +184,14 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): 
   });
 }
 
-function safeEnvironment(npmCacheDirectory: string): Record<string, string> {
+export function safeEnvironment(npmCacheDirectory: string): Record<string, string> {
+  return safeEnvironmentFrom(process.env, npmCacheDirectory);
+}
+
+export function safeEnvironmentFrom(
+  sourceEnv: NodeJS.ProcessEnv,
+  npmCacheDirectory: string,
+): Record<string, string> {
   const allowed = [
     "PATH",
     "HOME",
@@ -200,18 +207,18 @@ function safeEnvironment(npmCacheDirectory: string): Record<string, string> {
   ];
   const env: Record<string, string> = {};
   for (const key of allowed) {
-    const value = process.env[key];
+    const value = sourceEnv[key];
     if (value) env[key] = value;
   }
   for (const key of REA_PROVIDER_ENV) {
-    const value = process.env[key];
+    const value = sourceEnv[key];
     if (value?.trim()) env[key] = value;
   }
   env.npm_config_cache = npmCacheDirectory;
   return env;
 }
 
-function normalizeTools(tools: ReaCatalogEntry[]): ReaCatalogEntry[] {
+export function normalizeTools(tools: ReaCatalogEntry[]): ReaCatalogEntry[] {
   return tools.map((tool) => ({
     name: tool.name,
     description: tool.description,
@@ -219,7 +226,7 @@ function normalizeTools(tools: ReaCatalogEntry[]): ReaCatalogEntry[] {
   }));
 }
 
-function boundedResult(result: CallToolResult): CallToolResult {
+export function boundedResult(result: CallToolResult): CallToolResult {
   const serialized = jsonByteLength(result);
   if (serialized <= MAX_REA_RESULT_BYTES) return result;
 
@@ -279,7 +286,7 @@ function boundedResult(result: CallToolResult): CallToolResult {
   return best as unknown as CallToolResult;
 }
 
-function jsonByteLength(value: unknown): number {
+export function jsonByteLength(value: unknown): number {
   try {
     const serialized = JSON.stringify(value);
     return serialized === undefined ? 0 : Buffer.byteLength(serialized, "utf8");
@@ -291,6 +298,52 @@ function jsonByteLength(value: unknown): number {
 function ensurePrivateDirectory(directory: string): void {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   if (process.platform !== "win32") chmodSync(directory, 0o700);
+}
+
+export function reaCatalogPage(tools: ReaCatalogEntry[], query: ReaCatalogQuery): ReaCatalogPage {
+  const search = query.query?.trim().toLocaleLowerCase();
+  const filtered = tools.filter(
+    (tool) =>
+      !search ||
+      tool.name.toLocaleLowerCase().includes(search) ||
+      tool.description.toLocaleLowerCase().includes(search),
+  );
+  const offset = Math.max(0, Math.trunc(Number.isFinite(query.offset) ? query.offset : 0));
+  const limit = Math.max(
+    1,
+    Math.min(
+      MAX_REA_CATALOG_PAGE_SIZE,
+      Math.trunc(Number.isFinite(query.limit) ? query.limit : MAX_REA_CATALOG_PAGE_SIZE),
+    ),
+  );
+  return { offset, limit, total: filtered.length, tools: filtered.slice(offset, offset + limit) };
+}
+
+export function reaWorkerAdmission(input: {
+  hasExistingActiveWorker: boolean;
+  hasRetiredExistingWorker: boolean;
+  workerCount: number;
+}): { allowed: true } | { allowed: false; error: string } {
+  if (input.hasExistingActiveWorker) return { allowed: true };
+  if (input.hasRetiredExistingWorker) {
+    return { allowed: false, error: "REA worker is closing; retry after cleanup completes." };
+  }
+  if (input.workerCount >= MAX_REA_WORKERS) {
+    return {
+      allowed: false,
+      error: "REA worker capacity is busy; retry after another session closes.",
+    };
+  }
+  return { allowed: true };
+}
+
+export function reaCallAdmission(input: {
+  callActive: boolean;
+  queuedCalls: number;
+}): { allowed: true } | { allowed: false; error: string } {
+  return input.callActive && input.queuedCalls >= REA_QUEUED_CALLS_PER_WORKER
+    ? { allowed: false, error: "REA worker is busy; retry the call later." }
+    : { allowed: true };
 }
 
 export class ReaSessionManager {
@@ -459,22 +512,7 @@ export class ReaSessionManager {
     await this.ensureCatalog(worker);
     this.assertCurrent(owner, worker);
     this.markReady();
-    const search = query.query?.trim().toLocaleLowerCase();
-    const filtered = (worker.tools ?? []).filter(
-      (tool) =>
-        !search ||
-        tool.name.toLocaleLowerCase().includes(search) ||
-        tool.description.toLocaleLowerCase().includes(search),
-    );
-    const offset = Math.max(0, Math.trunc(Number.isFinite(query.offset) ? query.offset : 0));
-    const limit = Math.max(
-      1,
-      Math.min(
-        MAX_REA_CATALOG_PAGE_SIZE,
-        Math.trunc(Number.isFinite(query.limit) ? query.limit : MAX_REA_CATALOG_PAGE_SIZE),
-      ),
-    );
-    return { offset, limit, total: filtered.length, tools: filtered.slice(offset, offset + limit) };
+    return reaCatalogPage(worker.tools ?? [], query);
   }
 
   async callTool(

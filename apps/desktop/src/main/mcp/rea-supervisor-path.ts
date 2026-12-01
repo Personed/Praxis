@@ -11,6 +11,48 @@ type ResolveOptions = {
   isPackaged?: boolean;
 };
 
+export function reaSupervisorCandidates(input: {
+  resourcesPath?: string;
+  cwd: string;
+  moduleDirectory: string;
+  platform: NodeJS.Platform;
+  isPackaged: boolean;
+}): string[] {
+  const binaryName =
+    input.platform === "win32"
+      ? "modus-rea-process-supervisor.exe"
+      : "modus-rea-process-supervisor";
+  const candidates = input.isPackaged
+    ? [input.resourcesPath ? join(input.resourcesPath, "bin", binaryName) : undefined]
+    : [
+        input.resourcesPath ? join(input.resourcesPath, "bin", binaryName) : undefined,
+        resolve(input.cwd, "target", "release", binaryName),
+        resolve(input.cwd, "..", "..", "target", "release", binaryName),
+        resolve(input.moduleDirectory, "../../../../../target/release", binaryName),
+      ];
+  return candidates.filter((candidate): candidate is string => Boolean(candidate));
+}
+
+export function resolveReaSupervisorPathFrom(
+  input: {
+    resourcesPath?: string;
+    cwd: string;
+    moduleDirectory: string;
+    platform: NodeJS.Platform;
+    isPackaged: boolean;
+  },
+  exists: (candidate: string) => boolean,
+): string {
+  const candidates = reaSupervisorCandidates(input);
+  const found = candidates.find((candidate) => exists(candidate));
+  if (!found) {
+    throw new Error(
+      `Modus REA process supervisor was not found. Build it with cargo build --release -p modus-rea-process-supervisor. Checked: ${candidates.join(", ")}`,
+    );
+  }
+  return found;
+}
+
 export function resolveReaSupervisorPath(options: ResolveOptions = {}): string {
   const platform = options.platform ?? process.platform;
   const binaryName =

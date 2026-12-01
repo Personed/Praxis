@@ -11,6 +11,23 @@ export type ReaSettings = {
 
 const SETTINGS_ERROR = "REA settings could not be read. Check the user-level Modus settings file.";
 
+export function parseReaSettingsContent(content: string): ReaSettings {
+  try {
+    const value: unknown = JSON.parse(content);
+    if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error();
+    const enabled = (value as { enabled?: unknown }).enabled;
+    if (enabled === undefined) return { enabled: true, settingsError: false };
+    if (typeof enabled !== "boolean") throw new Error();
+    return { enabled, settingsError: false };
+  } catch {
+    return { enabled: false, settingsError: true, error: SETTINGS_ERROR };
+  }
+}
+
+export function serializeReaSettings(enabled: boolean): string {
+  return `${JSON.stringify({ enabled }, null, 2)}\n`;
+}
+
 export class ReaSettingsStore {
   readonly filePath: string;
 
@@ -28,16 +45,7 @@ export class ReaSettingsStore {
       }
       return { enabled: false, settingsError: true, error: SETTINGS_ERROR };
     }
-    try {
-      const value: unknown = JSON.parse(content);
-      if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error();
-      const enabled = (value as { enabled?: unknown }).enabled;
-      if (enabled === undefined) return { enabled: true, settingsError: false };
-      if (typeof enabled !== "boolean") throw new Error();
-      return { enabled, settingsError: false };
-    } catch {
-      return { enabled: false, settingsError: true, error: SETTINGS_ERROR };
-    }
+    return parseReaSettingsContent(content);
   }
 
   setEnabled(enabled: boolean): ReaSettings {
@@ -45,7 +53,7 @@ export class ReaSettingsStore {
     mkdirSync(directory, { recursive: true });
     const temporaryPath = `${this.filePath}.${randomUUID()}.tmp`;
     try {
-      writeFileSync(temporaryPath, `${JSON.stringify({ enabled }, null, 2)}\n`, {
+      writeFileSync(temporaryPath, serializeReaSettings(enabled), {
         encoding: "utf8",
         mode: 0o600,
         flag: "wx",

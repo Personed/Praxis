@@ -1,0 +1,581 @@
+{
+  "ownerKeys": [
+    {
+      "sessionId": "s",
+      "generation": "g",
+      "output": "[\"s\",\"g\"]"
+    },
+    {
+      "sessionId": "a\"b",
+      "generation": "x\u0000y",
+      "output": "[\"a\\\"b\",\"x\\u0000y\"]"
+    }
+  ],
+  "safeEnvironment": [
+    {
+      "env": {
+        "PATH": "/bin",
+        "HOME": "",
+        "REA_IDA_MCP_CONFIG": " cfg ",
+        "REA_JADX_MCP_JAR": "  ",
+        "SECRET": "x"
+      },
+      "cache": "/cache",
+      "output": {
+        "PATH": "/bin",
+        "REA_IDA_MCP_CONFIG": " cfg ",
+        "npm_config_cache": "/cache"
+      }
+    }
+  ],
+  "normalizeTools": [
+    {
+      "input": [
+        {
+          "name": "n",
+          "description": "d",
+          "inputSchema": {
+            "type": "object"
+          },
+          "extra": 1
+        }
+      ],
+      "output": [
+        {
+          "name": "n",
+          "description": "d",
+          "inputSchema": {
+            "type": "object"
+          }
+        }
+      ]
+    }
+  ],
+  "jsonByteLength": [
+    {
+      "input": {
+        "a": "\u00e9"
+      },
+      "output": 10
+    },
+    {
+      "input": null,
+      "output": 4
+    }
+  ],
+  "catalogPages": [
+    {
+      "tools": [
+        {
+          "name": "inspect_0",
+          "description": "inspect target",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_1",
+          "description": "other operation",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_2",
+          "description": "inspect target",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_3",
+          "description": "other operation",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_4",
+          "description": "inspect target",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_5",
+          "description": "other operation",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_6",
+          "description": "inspect target",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_7",
+          "description": "other operation",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_8",
+          "description": "inspect target",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_9",
+          "description": "other operation",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_10",
+          "description": "inspect target",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_11",
+          "description": "other operation",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_12",
+          "description": "inspect target",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_13",
+          "description": "other operation",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_14",
+          "description": "inspect target",
+          "inputSchema": {
+            "type": "object"
+          }
+        }
+      ],
+      "query": {
+        "query": "inspect",
+        "offset": 2,
+        "limit": 50
+      },
+      "output": {
+        "offset": 2,
+        "limit": 10,
+        "total": 15,
+        "tools": [
+          {
+            "name": "inspect_2",
+            "description": "inspect target",
+            "inputSchema": {
+              "type": "object"
+            }
+          },
+          {
+            "name": "inspect_3",
+            "description": "other operation",
+            "inputSchema": {
+              "type": "object"
+            }
+          },
+          {
+            "name": "inspect_4",
+            "description": "inspect target",
+            "inputSchema": {
+              "type": "object"
+            }
+          },
+          {
+            "name": "inspect_5",
+            "description": "other operation",
+            "inputSchema": {
+              "type": "object"
+            }
+          },
+          {
+            "name": "inspect_6",
+            "description": "inspect target",
+            "inputSchema": {
+              "type": "object"
+            }
+          },
+          {
+            "name": "inspect_7",
+            "description": "other operation",
+            "inputSchema": {
+              "type": "object"
+            }
+          },
+          {
+            "name": "inspect_8",
+            "description": "inspect target",
+            "inputSchema": {
+              "type": "object"
+            }
+          },
+          {
+            "name": "inspect_9",
+            "description": "other operation",
+            "inputSchema": {
+              "type": "object"
+            }
+          },
+          {
+            "name": "inspect_10",
+            "description": "inspect target",
+            "inputSchema": {
+              "type": "object"
+            }
+          },
+          {
+            "name": "inspect_11",
+            "description": "other operation",
+            "inputSchema": {
+              "type": "object"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "tools": [
+        {
+          "name": "inspect_0",
+          "description": "inspect target",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_1",
+          "description": "other operation",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_2",
+          "description": "inspect target",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_3",
+          "description": "other operation",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_4",
+          "description": "inspect target",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_5",
+          "description": "other operation",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_6",
+          "description": "inspect target",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_7",
+          "description": "other operation",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_8",
+          "description": "inspect target",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_9",
+          "description": "other operation",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_10",
+          "description": "inspect target",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_11",
+          "description": "other operation",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_12",
+          "description": "inspect target",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_13",
+          "description": "other operation",
+          "inputSchema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "inspect_14",
+          "description": "inspect target",
+          "inputSchema": {
+            "type": "object"
+          }
+        }
+      ],
+      "query": {
+        "offset": -1.7,
+        "limit": 0
+      },
+      "output": {
+        "offset": 0,
+        "limit": 1,
+        "total": 15,
+        "tools": [
+          {
+            "name": "inspect_0",
+            "description": "inspect target",
+            "inputSchema": {
+              "type": "object"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "workerAdmission": [
+    {
+      "active": true,
+      "retired": false,
+      "count": 4,
+      "output": {
+        "allowed": true
+      }
+    },
+    {
+      "active": false,
+      "retired": true,
+      "count": 0,
+      "output": {
+        "allowed": false,
+        "error": "REA worker is closing; retry after cleanup completes."
+      }
+    },
+    {
+      "active": false,
+      "retired": false,
+      "count": 4,
+      "output": {
+        "allowed": false,
+        "error": "REA worker capacity is busy; retry after another session closes."
+      }
+    }
+  ],
+  "callAdmission": [
+    {
+      "active": true,
+      "queued": 4,
+      "output": {
+        "allowed": false,
+        "error": "REA worker is busy; retry the call later."
+      }
+    },
+    {
+      "active": true,
+      "queued": 3,
+      "output": {
+        "allowed": true
+      }
+    },
+    {
+      "active": false,
+      "queued": 4,
+      "output": {
+        "allowed": true
+      }
+    }
+  ],
+  "nodeVersions": [
+    {
+      "input": "v22.19.0",
+      "output": true
+    },
+    {
+      "input": "22.18.9",
+      "output": false
+    },
+    {
+      "input": "v24.11.0",
+      "output": true
+    },
+    {
+      "input": "v23.9.0",
+      "output": false
+    },
+    {
+      "input": "v26.0.0",
+      "output": true
+    },
+    {
+      "input": "not node",
+      "output": false
+    }
+  ],
+  "versionTokens": [
+    {
+      "input": "v22.19.0\n/path/secret",
+      "output": "v22.19.0"
+    },
+    {
+      "input": "garbage",
+      "output": "unknown"
+    }
+  ],
+  "settings": [
+    {
+      "content": "{}",
+      "output": {
+        "enabled": true,
+        "settingsError": false
+      }
+    },
+    {
+      "content": "{\"enabled\":false}",
+      "output": {
+        "enabled": false,
+        "settingsError": false
+      }
+    },
+    {
+      "content": "{\"enabled\":\"no\"}",
+      "output": {
+        "enabled": false,
+        "settingsError": true,
+        "error": "REA settings could not be read. Check the user-level Modus settings file."
+      }
+    },
+    {
+      "content": "[]",
+      "output": {
+        "enabled": false,
+        "settingsError": true,
+        "error": "REA settings could not be read. Check the user-level Modus settings file."
+      }
+    },
+    {
+      "content": "{bad",
+      "output": {
+        "enabled": false,
+        "settingsError": true,
+        "error": "REA settings could not be read. Check the user-level Modus settings file."
+      }
+    }
+  ],
+  "serializeSettings": [
+    {
+      "enabled": true,
+      "output": "{\n  \"enabled\": true\n}\n"
+    },
+    {
+      "enabled": false,
+      "output": "{\n  \"enabled\": false\n}\n"
+    }
+  ],
+  "supervisor": [
+    {
+      "input": {
+        "resourcesPath": "/res",
+        "cwd": "/app",
+        "moduleDirectory": "/app/apps/desktop/src/main/mcp",
+        "platform": "linux",
+        "isPackaged": false
+      },
+      "candidates": [
+        "/res/bin/modus-rea-process-supervisor",
+        "/app/target/release/modus-rea-process-supervisor",
+        "/target/release/modus-rea-process-supervisor",
+        "/app/target/release/modus-rea-process-supervisor"
+      ],
+      "existing": ["/target/release/modus-rea-process-supervisor"],
+      "output": "/target/release/modus-rea-process-supervisor"
+    },
+    {
+      "input": {
+        "resourcesPath": "/res",
+        "cwd": "/app",
+        "moduleDirectory": "/x",
+        "platform": "linux",
+        "isPackaged": true
+      },
+      "candidates": ["/res/bin/modus-rea-process-supervisor"],
+      "existing": [],
+      "error": "Modus REA process supervisor was not found. Build it with cargo build --release -p modus-rea-process-supervisor. Checked: /res/bin/modus-rea-process-supervisor"
+    }
+  ],
+  "boundedSmall": [
+    {
+      "input": {
+        "content": [
+          {
+            "type": "text",
+            "text": "ok"
+          }
+        ]
+      },
+      "output": {
+        "content": [
+          {
+            "type": "text",
+            "text": "ok"
+          }
+        ]
+      }
+    }
+  ],
+  "boundedLarge": {
+    "repeat": "a",
+    "count": 300000,
+    "maxBytes": 262144,
+    "marker": "\n[REA result truncated]"
+  }
+}

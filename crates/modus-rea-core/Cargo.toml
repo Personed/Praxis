@@ -1,0 +1,8 @@
+[package]
+name = "modus-rea-core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+serde_json = { version = "1.0", features = ["preserve_order"] }

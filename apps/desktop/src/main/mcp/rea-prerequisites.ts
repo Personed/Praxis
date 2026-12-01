@@ -32,7 +32,7 @@ export function isSupportedNodeVersion(version: string): boolean {
 }
 
 /** Keeps only the leading version token so an error string can never leak a path. */
-function versionToken(output: string): string {
+export function versionToken(output: string): string {
   const match = /^v?\d+(?:\.\d+){0,2}/.exec(output.trim());
   return match ? match[0] : "unknown";
 }
