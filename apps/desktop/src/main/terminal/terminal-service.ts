@@ -699,16 +699,17 @@ export function killTerminal(terminalId: string): void {
 
 /** Stop (if running) and forget the terminal entirely. */
 export function removeTerminal(terminalId: string): void {
-  const removal = removeTerminalRecord(terminals, terminalId);
-  if (!removal) {
+  const terminal = terminals.get(terminalId);
+  if (!terminal) {
     return;
   }
-  if (removal.wasRunning) {
+  if (shouldKillTerminal(terminal)) {
     writeHost({ type: "kill", id: terminalId });
   }
-  for (const waiter of removal.record.waiters) waiter("exit");
-  flushTerminalPersist(removal.record);
-  removal.record.grid.dispose();
+  for (const waiter of terminal.waiters) waiter("exit");
+  flushTerminalPersist(terminal);
+  terminal.grid.dispose();
+  removeTerminalRecord(terminals, terminalId);
 }
 
 export function listTerminals(): TerminalInfo[] {
