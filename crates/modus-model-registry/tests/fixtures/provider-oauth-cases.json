@@ -1,0 +1,332 @@
+{
+  "base64url": [
+    {
+      "hex": "",
+      "output": ""
+    },
+    {
+      "hex": "00",
+      "output": "AA"
+    },
+    {
+      "hex": "0001",
+      "output": "AAE"
+    },
+    {
+      "hex": "000102",
+      "output": "AAEC"
+    },
+    {
+      "hex": "fffe",
+      "output": "__4"
+    }
+  ],
+  "oauthErrors": [
+    {
+      "payload": {
+        "error": "invalid_grant"
+      },
+      "status": 400,
+      "output": {
+        "message": "Antigravity credentials were revoked",
+        "status": 400,
+        "code": "invalid_grant",
+        "permanent": true
+      }
+    },
+    {
+      "payload": {
+        "error": "temporarily_unavailable"
+      },
+      "status": 503,
+      "output": {
+        "message": "Antigravity OAuth request failed (503)",
+        "status": 503,
+        "code": "temporarily_unavailable",
+        "permanent": false
+      }
+    },
+    {
+      "payload": {},
+      "status": 500,
+      "output": {
+        "message": "Antigravity OAuth request failed (500)",
+        "status": 500,
+        "code": null,
+        "permanent": false
+      }
+    }
+  ],
+  "tokenResponses": [
+    {
+      "payload": {
+        "access_token": "a",
+        "refresh_token": "r",
+        "expires_in": 3600
+      },
+      "now": 1000,
+      "output": {
+        "accessToken": "a",
+        "refreshToken": "r",
+        "expiresAt": 3601000
+      }
+    },
+    {
+      "payload": {
+        "access_token": "a"
+      },
+      "now": 1000,
+      "fallback": "fallback-r",
+      "output": {
+        "accessToken": "a",
+        "refreshToken": "fallback-r",
+        "expiresAt": 3601000
+      }
+    },
+    {
+      "payload": {
+        "access_token": "a",
+        "expires_in": "2"
+      },
+      "now": 1000,
+      "current": "current-r",
+      "output": {
+        "accessToken": "a",
+        "refreshToken": "current-r",
+        "expiresAt": 3000
+      }
+    },
+    {
+      "payload": {
+        "access_token": "",
+        "refresh_token": "r"
+      },
+      "now": 0,
+      "error": "Antigravity token response was incomplete"
+    }
+  ],
+  "projectIds": [
+    {
+      "input": {
+        "cloudaicompanionProject": "p"
+      },
+      "output": "p"
+    },
+    {
+      "input": {
+        "cloudaicompanionProject": {
+          "id": "pid"
+        }
+      },
+      "output": "pid"
+    },
+    {
+      "input": {
+        "cloudaicompanionProject": "   "
+      },
+      "output": null
+    },
+    {
+      "input": {},
+      "output": null
+    }
+  ],
+  "piCredentials": [
+    {
+      "tokens": {
+        "accessToken": "a",
+        "refreshToken": "r",
+        "expiresAt": 10
+      },
+      "project": "p",
+      "output": {
+        "access": "a",
+        "refresh": "r",
+        "expires": 10,
+        "projectId": "p"
+      }
+    },
+    {
+      "tokens": {
+        "accessToken": "a",
+        "refreshToken": "r",
+        "expiresAt": 10
+      },
+      "project": null,
+      "output": {
+        "access": "a",
+        "refresh": "r",
+        "expires": 10
+      }
+    }
+  ],
+  "credentialMatches": [
+    {
+      "current": {
+        "accessToken": "a",
+        "refreshToken": "r",
+        "expiresAt": 1
+      },
+      "supplied": {
+        "accessToken": "a",
+        "refreshToken": "r",
+        "expiresAt": 1
+      },
+      "currentProject": "p",
+      "suppliedProject": "p",
+      "output": true
+    },
+    {
+      "current": {
+        "accessToken": "a",
+        "refreshToken": "r",
+        "expiresAt": 1
+      },
+      "supplied": {
+        "accessToken": "x",
+        "refreshToken": "r",
+        "expiresAt": 1
+      },
+      "currentProject": null,
+      "suppliedProject": null,
+      "output": false
+    },
+    {
+      "current": null,
+      "supplied": {
+        "accessToken": "a",
+        "refreshToken": "r",
+        "expiresAt": 1
+      },
+      "currentProject": null,
+      "suppliedProject": null,
+      "output": false
+    }
+  ],
+  "suppliedTokenSets": [
+    {
+      "input": {
+        "access": "a",
+        "refresh": "r",
+        "expires": 1,
+        "projectId": "p"
+      },
+      "output": {
+        "accessToken": "a",
+        "refreshToken": "r",
+        "expiresAt": 1
+      }
+    }
+  ],
+  "removeRejected": [
+    {
+      "content": "{\"antigravity\":{\"type\":\"oauth\",\"access\":\"a\",\"refresh\":\"r\",\"expires\":1,\"projectId\":\"p\"},\"other\":{\"type\":\"api_key\"}}",
+      "rejected": {
+        "access": "a",
+        "refresh": "r",
+        "expires": 1,
+        "projectId": "p"
+      },
+      "output": {
+        "data": {
+          "other": {
+            "type": "api_key"
+          }
+        },
+        "changed": true,
+        "next": "{\n  \"other\": {\n    \"type\": \"api_key\"\n  }\n}"
+      }
+    },
+    {
+      "content": "{\"antigravity\":{\"type\":\"oauth\",\"access\":\"new\",\"refresh\":\"r\",\"expires\":1}}",
+      "rejected": {
+        "access": "a",
+        "refresh": "r",
+        "expires": 1
+      },
+      "output": {
+        "data": {
+          "antigravity": {
+            "type": "oauth",
+            "access": "new",
+            "refresh": "r",
+            "expires": 1
+          }
+        },
+        "changed": false,
+        "next": null
+      }
+    },
+    {
+      "content": "invalid",
+      "rejected": {
+        "access": "a",
+        "refresh": "r",
+        "expires": 1
+      },
+      "output": {
+        "data": {},
+        "changed": false,
+        "next": null
+      }
+    }
+  ],
+  "maskSecrets": [
+    {
+      "input": "",
+      "output": "******"
+    },
+    {
+      "input": "123456",
+      "output": "******"
+    },
+    {
+      "input": "1234567",
+      "output": "123...567"
+    },
+    {
+      "input": "abcdefghi",
+      "output": "abc...ghi"
+    }
+  ],
+  "sensitiveEnvKeys": [
+    {
+      "input": "OPENAI_API_KEY",
+      "output": true
+    },
+    {
+      "input": "GITHUB_USER",
+      "output": true
+    },
+    {
+      "input": "PATH",
+      "output": false
+    },
+    {
+      "input": "MY_TOKEN",
+      "output": true
+    },
+    {
+      "input": "ordinary",
+      "output": false
+    }
+  ],
+  "filterEnv": [
+    {
+      "input": {
+        "PATH": "/bin",
+        "OPENAI_API_KEY": "secret",
+        "GH_USER": "u",
+        "PLAIN": "yes",
+        "OMITTED": null
+      },
+      "allowed": ["GH_USER"],
+      "output": {
+        "PATH": "/bin",
+        "GH_USER": "u",
+        "PLAIN": "yes",
+        "OMITTED": null
+      }
+    }
+  ]
+}

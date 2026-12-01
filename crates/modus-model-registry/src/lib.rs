@@ -12,6 +12,7 @@ pub mod custom_provider;
 pub mod models_json;
 pub mod ordering;
 pub mod provider_limits;
+pub mod provider_oauth;
 pub mod provider_writer;
 pub mod registry;
 pub mod thinking;

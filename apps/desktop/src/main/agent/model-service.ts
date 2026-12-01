@@ -370,6 +370,37 @@ function authPath(): string {
   return join(agentDir(), "auth.json");
 }
 
+export function removeRejectedAntigravityCredentialData(
+  content: string | undefined,
+  rejected: { access: string; refresh: string; expires: number; projectId?: string },
+): { data: Record<string, unknown>; changed: boolean; next: string | null } {
+  let current: Record<string, unknown>;
+  try {
+    const parsed: unknown = content ? JSON.parse(content) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+      return { data: {}, changed: false, next: null };
+    current = parsed as Record<string, unknown>;
+  } catch {
+    return { data: {}, changed: false, next: null };
+  }
+  const credential = current.antigravity;
+  if (!credential || typeof credential !== "object")
+    return { data: current, changed: false, next: null };
+  const stored = credential as Record<string, unknown>;
+  if (
+    stored.type !== "oauth" ||
+    stored.access !== rejected.access ||
+    stored.refresh !== rejected.refresh ||
+    stored.expires !== rejected.expires ||
+    (typeof stored.projectId === "string" ? stored.projectId : undefined) !== rejected.projectId
+  ) {
+    return { data: current, changed: false, next: null };
+  }
+  const next = { ...current };
+  delete next.antigravity;
+  return { data: next, changed: true, next: JSON.stringify(next, null, 2) };
+}
+
 /** Remove an invalid Antigravity credential only if it is still the rejected one. */
 export async function removeRejectedAntigravityCredential(
   rejected: { access: string; refresh: string; expires: number; projectId?: string },
@@ -377,30 +408,9 @@ export async function removeRejectedAntigravityCredential(
 ): Promise<void> {
   authBackend ??= new FileAuthStorageBackend(authPath());
   await authBackend.withLockAsync(async (content) => {
-    let current: Record<string, unknown>;
-    try {
-      const parsed: unknown = content ? JSON.parse(content) : {};
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-        return { result: undefined };
-      current = parsed as Record<string, unknown>;
-    } catch {
-      return { result: undefined };
-    }
-    const credential = current.antigravity;
-    if (!credential || typeof credential !== "object") return { result: undefined };
-    const stored = credential as Record<string, unknown>;
-    if (
-      stored.type !== "oauth" ||
-      stored.access !== rejected.access ||
-      stored.refresh !== rejected.refresh ||
-      stored.expires !== rejected.expires ||
-      (typeof stored.projectId === "string" ? stored.projectId : undefined) !== rejected.projectId
-    ) {
-      return { result: undefined };
-    }
-    const next = { ...current };
-    delete next.antigravity;
-    return { result: undefined, next: JSON.stringify(next, null, 2) };
+    const removal = removeRejectedAntigravityCredentialData(content, rejected);
+    if (!removal.changed) return { result: undefined };
+    return { result: undefined, next: removal.next! };
   });
   authStorage.reload();
 }

@@ -189,17 +189,86 @@ export async function shutdownAntigravityAuth(): Promise<void> {
   activeProviders.clear();
 }
 
-interface TokenSet {
+export interface TokenSet {
   accessToken: string;
   refreshToken: string;
   expiresAt: number;
 }
 
-function base64Url(bytes: Uint8Array): string {
+export function base64Url(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("base64url");
 }
 
-function oauthError(payload: unknown, status: number): AntigravityOAuthError {
+export function parseAntigravityTokenResponse(
+  payload: Record<string, unknown>,
+  now: number,
+  fallbackRefreshToken?: string,
+  currentRefreshToken?: string,
+): TokenSet {
+  const accessToken = typeof payload.access_token === "string" ? payload.access_token : "";
+  const refreshToken =
+    typeof payload.refresh_token === "string"
+      ? payload.refresh_token
+      : (fallbackRefreshToken ?? currentRefreshToken ?? "");
+  if (!accessToken || !refreshToken)
+    throw new AntigravityOAuthError("Antigravity token response was incomplete");
+  return {
+    accessToken,
+    refreshToken,
+    expiresAt: now + Number(payload.expires_in ?? 3600) * 1000,
+  };
+}
+
+export function antigravityProjectId(payload: Record<string, unknown>): string | null {
+  const candidate = payload.cloudaicompanionProject;
+  if (typeof candidate === "string" && candidate.trim()) return candidate;
+  if (
+    candidate &&
+    typeof candidate === "object" &&
+    "id" in candidate &&
+    typeof candidate.id === "string" &&
+    candidate.id.trim()
+  )
+    return candidate.id;
+  return null;
+}
+
+export function antigravityPiCredentials(
+  tokens: TokenSet,
+  projectId: string | null,
+): OAuthCredentials {
+  return {
+    access: tokens.accessToken,
+    refresh: tokens.refreshToken,
+    expires: tokens.expiresAt,
+    ...(projectId ? { projectId } : {}),
+  };
+}
+
+export function antigravitySuppliedTokenSet(credential: OAuthCredentials): TokenSet {
+  return {
+    accessToken: credential.access,
+    refreshToken: credential.refresh,
+    expiresAt: credential.expires,
+  };
+}
+
+export function antigravityCredentialsMatch(
+  current: TokenSet | null,
+  supplied: TokenSet,
+  currentProjectId: string | null,
+  suppliedProjectId: string | null,
+): boolean {
+  return (
+    current !== null &&
+    current.accessToken === supplied.accessToken &&
+    current.refreshToken === supplied.refreshToken &&
+    current.expiresAt === supplied.expiresAt &&
+    currentProjectId === suppliedProjectId
+  );
+}
+
+export function oauthError(payload: unknown, status: number): AntigravityOAuthError {
   const error =
     payload && typeof payload === "object" && "error" in payload ? String(payload.error) : "";
   if (error === "invalid_grant")
@@ -275,18 +344,12 @@ export function createAntigravityOAuthProvider(deps: AntigravityOAuthDependencie
       ...(signal ? { signal } : {}),
     });
     const payload = await readJson(response);
-    const accessToken = typeof payload.access_token === "string" ? payload.access_token : "";
-    const refreshToken =
-      typeof payload.refresh_token === "string"
-        ? payload.refresh_token
-        : (fallbackRefreshToken ?? credentials?.refreshToken ?? "");
-    if (!accessToken || !refreshToken)
-      throw new AntigravityOAuthError("Antigravity token response was incomplete");
-    return {
-      accessToken,
-      refreshToken,
-      expiresAt: now() + Number(payload.expires_in ?? 3600) * 1000,
-    };
+    return parseAntigravityTokenResponse(
+      payload,
+      now(),
+      fallbackRefreshToken,
+      credentials?.refreshToken,
+    );
   }
 
   async function discoverProject(token: string, signal?: AbortSignal): Promise<string | null> {
@@ -297,17 +360,7 @@ export function createAntigravityOAuthProvider(deps: AntigravityOAuthDependencie
       ...(signal ? { signal } : {}),
     });
     const payload = await readJson(response);
-    const candidate = payload.cloudaicompanionProject;
-    if (typeof candidate === "string" && candidate.trim()) return candidate;
-    if (
-      candidate &&
-      typeof candidate === "object" &&
-      "id" in candidate &&
-      typeof candidate.id === "string" &&
-      candidate.id.trim()
-    )
-      return candidate.id;
-    return null;
+    return antigravityProjectId(payload);
   }
 
   async function connectImpl(
@@ -468,12 +521,7 @@ export function createAntigravityOAuthProvider(deps: AntigravityOAuthDependencie
 
   function piCredentials(): OAuthCredentials {
     if (!credentials) throw new AntigravityOAuthError("Antigravity is not connected");
-    return {
-      access: credentials.accessToken,
-      refresh: credentials.refreshToken,
-      expires: credentials.expiresAt,
-      ...(projectId ? { projectId } : {}),
-    };
+    return antigravityPiCredentials(credentials, projectId);
   }
 
   function scheduleRejectedCredentialCleanup(rejected: OAuthCredentials): void {
@@ -510,19 +558,15 @@ export function createAntigravityOAuthProvider(deps: AntigravityOAuthDependencie
       return trackRefresh(async () => {
         const generationAtStart = generation;
         const currentAtStart = credentials;
-        const supplied: TokenSet = {
-          accessToken: rejected.access,
-          refreshToken: rejected.refresh,
-          expiresAt: rejected.expires,
-        };
+        const supplied = antigravitySuppliedTokenSet(rejected);
         const suppliedProjectId =
           typeof rejected.projectId === "string" ? rejected.projectId : null;
-        const suppliedMatchesCurrent =
-          currentAtStart !== null &&
-          currentAtStart.accessToken === supplied.accessToken &&
-          currentAtStart.refreshToken === supplied.refreshToken &&
-          currentAtStart.expiresAt === supplied.expiresAt &&
-          projectId === suppliedProjectId;
+        const suppliedMatchesCurrent = antigravityCredentialsMatch(
+          currentAtStart,
+          supplied,
+          projectId,
+          suppliedProjectId,
+        );
         if (currentAtStart !== null && !suppliedMatchesCurrent) {
           throw new AntigravityOAuthError(
             "Antigravity credentials changed before refresh",
