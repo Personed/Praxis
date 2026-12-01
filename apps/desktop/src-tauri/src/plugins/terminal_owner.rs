@@ -100,8 +100,8 @@ pub(crate) fn start_terminal_owner(
     &host_search_cwd,
   )
   .map_err(|error| PluginError::execution(format!("could not resolve terminal PTY host: {error}")))?;
-  let host = PtyHost::spawn(host_path)
-    .map_err(|error| PluginError::execution(format!("could not start terminal PTY host: {error}")))?;
+  let host_factory_path = host_path.clone();
+  let host_factory = move || PtyHost::spawn(&host_factory_path);
 
   let connection = crate::plugins::sqlite::connect()?;
   crate::plugins::terminal::ensure_terminal_output_schema(&connection)
@@ -133,8 +133,8 @@ pub(crate) fn start_terminal_owner(
   } else {
     Platform::Other
   };
-  let owner = Arc::new(TerminalEffectOwner::start(
-    host,
+  let owner = Arc::new(TerminalEffectOwner::start_lazy(
+    host_factory,
     fallback_cwd,
     OrderedEnv(agent_command_env(platform)),
     callbacks,

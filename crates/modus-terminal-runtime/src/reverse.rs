@@ -140,6 +140,8 @@ mod tests {
     use modus_terminal_core::host_protocol::{OrderedEnv, TerminalSpawnInput};
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU64, Ordering};
 
     fn idle_host() -> std::path::PathBuf {
         let path = std::env::temp_dir().join(format!(
@@ -227,6 +229,61 @@ done
         .unwrap();
         let text = rendered.as_str().unwrap();
         assert!(text.contains("echo TERM_CONTEXT_MARKER_741\nTERM_CONTEXT_MARKER_741\n"));
+        drop(handler);
+        Arc::try_unwrap(service).ok().unwrap().shutdown();
+    }
+
+    #[test]
+    fn lazy_reverse_passive_operations_do_not_start_and_run_uses_same_service() {
+        let starts = Arc::new(AtomicU64::new(0));
+        let host_path = idle_host();
+        let service = Arc::new(TerminalService::start_lazy(
+            {
+                let starts = Arc::clone(&starts);
+                move || {
+                    starts.fetch_add(1, Ordering::Relaxed);
+                    PtyHost::spawn(&host_path)
+                }
+            },
+            "/",
+            OrderedEnv::default(),
+            None,
+        ));
+        let handler = terminal_reverse_rpc_handler(Arc::clone(&service));
+
+        assert_eq!(
+            handler("terminal.list", Value::Null, CancellationToken::default()).unwrap(),
+            Value::Array(Vec::new())
+        );
+        assert_eq!(
+            handler(
+                "terminal.lifecycle_events",
+                serde_json::json!({ "timeoutMs": 0 }),
+                CancellationToken::default()
+            )
+            .unwrap(),
+            serde_json::json!({ "generation": 0, "changed": false })
+        );
+        assert_eq!(starts.load(Ordering::Relaxed), 0);
+
+        let run = handler(
+            "terminal.run",
+            serde_json::json!({
+                "workspaceId": "w",
+                "cwd": "/",
+                "command": "true",
+                "background": false,
+                "sessionId": "s",
+                "yieldMs": 250
+            }),
+            CancellationToken::default(),
+        )
+        .unwrap();
+        assert_eq!(starts.load(Ordering::Relaxed), 1);
+        let terminal_id = run["terminalId"].as_str().unwrap().to_string();
+        let listed = handler("terminal.list", Value::Null, CancellationToken::default()).unwrap();
+        assert_eq!(listed[0]["id"], Value::String(terminal_id));
+
         drop(handler);
         Arc::try_unwrap(service).ok().unwrap().shutdown();
     }

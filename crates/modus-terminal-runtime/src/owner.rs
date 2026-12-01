@@ -49,6 +49,11 @@ impl TerminalEffectCallbacks {
     }
 }
 
+enum TerminalServiceStart {
+    Ready(PtyHost),
+    Lazy(Box<dyn Fn() -> std::io::Result<PtyHost> + Send + Sync>),
+}
+
 /// Live terminal service plus the TypeScript-compatible external effect policy.
 pub struct TerminalEffectOwner {
     service: Arc<TerminalService>,
@@ -72,8 +77,58 @@ impl TerminalEffectOwner {
         )
     }
 
+    /// Starts owner/reverse-facing state without starting the PTY host process.
+    /// The logical service exists immediately; the host factory is invoked only
+    /// by the first operation that must write a host command.
+    pub fn start_lazy(
+        factory: impl Fn() -> std::io::Result<PtyHost> + Send + Sync + 'static,
+        fallback_cwd: impl Into<String>,
+        agent_env: OrderedEnv,
+        callbacks: TerminalEffectCallbacks,
+    ) -> Self {
+        Self::start_lazy_with_throttle(
+            factory,
+            fallback_cwd,
+            agent_env,
+            callbacks,
+            crate::TERMINAL_PERSIST_THROTTLE,
+        )
+    }
+
     pub(crate) fn start_with_throttle(
         host: PtyHost,
+        fallback_cwd: impl Into<String>,
+        agent_env: OrderedEnv,
+        callbacks: TerminalEffectCallbacks,
+        throttle: Duration,
+    ) -> Self {
+        Self::start_inner(
+            TerminalServiceStart::Ready(host),
+            fallback_cwd,
+            agent_env,
+            callbacks,
+            throttle,
+        )
+    }
+
+    pub(crate) fn start_lazy_with_throttle(
+        factory: impl Fn() -> std::io::Result<PtyHost> + Send + Sync + 'static,
+        fallback_cwd: impl Into<String>,
+        agent_env: OrderedEnv,
+        callbacks: TerminalEffectCallbacks,
+        throttle: Duration,
+    ) -> Self {
+        Self::start_inner(
+            TerminalServiceStart::Lazy(Box::new(factory)),
+            fallback_cwd,
+            agent_env,
+            callbacks,
+            throttle,
+        )
+    }
+
+    fn start_inner(
+        service_start: TerminalServiceStart,
         fallback_cwd: impl Into<String>,
         agent_env: OrderedEnv,
         callbacks: TerminalEffectCallbacks,
@@ -130,12 +185,14 @@ impl TerminalEffectOwner {
                 ) => {}
             })
         };
-        let service = Arc::new(TerminalService::start(
-            host,
-            fallback_cwd,
-            agent_env,
-            Some(sink),
-        ));
+        let service = Arc::new(match service_start {
+            TerminalServiceStart::Ready(host) => {
+                TerminalService::start(host, fallback_cwd, agent_env, Some(sink))
+            }
+            TerminalServiceStart::Lazy(factory) => {
+                TerminalService::start_lazy(factory, fallback_cwd, agent_env, Some(sink))
+            }
+        });
         *lock(&service_slot) = Some(Arc::downgrade(&service));
         Self {
             service,
@@ -277,6 +334,29 @@ mod tests {
             thread::sleep(Duration::from_millis(10));
         }
         panic!("condition did not become true");
+    }
+
+    #[test]
+    fn lazy_owner_shutdown_without_first_use_does_not_start_host() {
+        let starts = Arc::new(AtomicU64::new(0));
+        let host_path = fake_host();
+        let owner = TerminalEffectOwner::start_lazy(
+            {
+                let starts = Arc::clone(&starts);
+                move || {
+                    starts.fetch_add(1, Ordering::Relaxed);
+                    PtyHost::spawn(&host_path)
+                }
+            },
+            "/",
+            OrderedEnv::default(),
+            TerminalEffectCallbacks::new(|_| {}, |_| {}, |_| {}, || {}),
+        );
+
+        assert!(owner.service().list().is_empty());
+        owner.shutdown();
+        owner.shutdown();
+        assert_eq!(starts.load(Ordering::Relaxed), 0);
     }
 
     #[test]

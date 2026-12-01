@@ -79,6 +79,13 @@ pub enum TerminalServiceNotification {
 }
 
 type NotificationSink = Arc<dyn Fn(TerminalServiceNotification) + Send + Sync>;
+type PtyHostFactory = Arc<dyn Fn() -> io::Result<PtyHost> + Send + Sync>;
+
+struct LazyHost {
+    factory: PtyHostFactory,
+    writer: Option<PtyHostWriter>,
+    pump: Option<JoinHandle<()>>,
+}
 
 struct ServiceState {
     runtime: TerminalRuntime,
@@ -183,9 +190,8 @@ enum ExitWaitOutcome {
 /// Live terminal owner used by future Tauri IPC and reverse-RPC adapters.
 pub struct TerminalService {
     shared: Arc<Shared>,
-    writer: PtyHostWriter,
+    host: Mutex<LazyHost>,
     stop: Arc<AtomicBool>,
-    pump: Mutex<Option<JoinHandle<()>>>,
     fallback_cwd: String,
     agent_env: OrderedEnv,
     platform: Platform,
@@ -197,6 +203,34 @@ pub struct TerminalService {
 impl TerminalService {
     pub fn start(
         host: PtyHost,
+        fallback_cwd: impl Into<String>,
+        agent_env: OrderedEnv,
+        sink: Option<NotificationSink>,
+    ) -> Self {
+        let service = Self::start_lazy_with_factory(
+            Arc::new(|| unreachable!("eager terminal service host factory called")),
+            fallback_cwd,
+            agent_env,
+            sink,
+        );
+        service.activate_host(host);
+        service
+    }
+
+    /// Starts the logical service without starting the PTY host process. The
+    /// first operation that must write a host command activates the same
+    /// service-owned host/pump pair; passive reads and polling never do.
+    pub fn start_lazy(
+        factory: impl Fn() -> io::Result<PtyHost> + Send + Sync + 'static,
+        fallback_cwd: impl Into<String>,
+        agent_env: OrderedEnv,
+        sink: Option<NotificationSink>,
+    ) -> Self {
+        Self::start_lazy_with_factory(Arc::new(factory), fallback_cwd, agent_env, sink)
+    }
+
+    fn start_lazy_with_factory(
+        factory: PtyHostFactory,
         fallback_cwd: impl Into<String>,
         agent_env: OrderedEnv,
         sink: Option<NotificationSink>,
@@ -214,37 +248,75 @@ impl TerminalService {
             shell_env.as_deref(),
             resolve_on_path,
         );
-        let writer = host.writer();
         let shared = Arc::new(Shared {
             state: Mutex::new(ServiceState {
                 runtime: TerminalRuntime::default(),
-                host_connected: true,
+                host_connected: false,
                 managed_process_generation: 0,
             }),
             changed: Condvar::new(),
             managed_process_changed: Condvar::new(),
         });
-        let stop = Arc::new(AtomicBool::new(false));
-        let effect_order = Arc::new(Mutex::new(()));
-        let pump = thread::spawn({
-            let shared = Arc::clone(&shared);
-            let stop = Arc::clone(&stop);
-            let sink = sink.clone();
-            let effect_order = Arc::clone(&effect_order);
-            move || pump_host(host, shared, stop, sink, effect_order)
-        });
         Self {
             shared,
-            writer,
-            stop,
-            pump: Mutex::new(Some(pump)),
+            host: Mutex::new(LazyHost {
+                factory,
+                writer: None,
+                pump: None,
+            }),
+            stop: Arc::new(AtomicBool::new(false)),
             fallback_cwd: fallback_cwd.into(),
             agent_env,
             platform,
             default_shell,
             sink,
-            effect_order,
+            effect_order: Arc::new(Mutex::new(())),
         }
+    }
+
+    fn host_writer_and_pump(&self, host: PtyHost) -> (PtyHostWriter, JoinHandle<()>) {
+        let writer = host.writer();
+        let pump = thread::spawn({
+            let shared = Arc::clone(&self.shared);
+            let stop = Arc::clone(&self.stop);
+            let sink = self.sink.clone();
+            let effect_order = Arc::clone(&self.effect_order);
+            move || pump_host(host, shared, stop, sink, effect_order)
+        });
+        (writer, pump)
+    }
+
+    fn activate_host(&self, host: PtyHost) -> PtyHostWriter {
+        let (writer, pump) = self.host_writer_and_pump(host);
+        let mut lazy = self.host.lock().unwrap_or_else(PoisonError::into_inner);
+        lazy.writer = Some(writer.clone());
+        lazy.pump = Some(pump);
+        writer
+    }
+
+    fn ensure_host(&self) -> Result<PtyHostWriter, TerminalServiceError> {
+        let mut lazy = self.host.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(writer) = &lazy.writer {
+            return Ok(writer.clone());
+        }
+        if self.stop.load(Ordering::SeqCst) {
+            return Err(
+                io::Error::new(io::ErrorKind::BrokenPipe, "terminal service is shut down").into(),
+            );
+        }
+        let factory = Arc::clone(&lazy.factory);
+        let host = factory()?;
+        if self.stop.load(Ordering::SeqCst) {
+            drop(lazy);
+            let _ = host.shutdown(HOST_SHUTDOWN_TIMEOUT);
+            return Err(
+                io::Error::new(io::ErrorKind::BrokenPipe, "terminal service is shut down").into(),
+            );
+        }
+        let (writer, pump) = self.host_writer_and_pump(host);
+        lazy.writer = Some(writer.clone());
+        lazy.pump = Some(pump);
+        Ok(writer)
     }
 
     /// Registers a terminal, then sends the host spawn command in TypeScript order.
@@ -264,7 +336,7 @@ impl TerminalService {
             .unwrap_or_else(PoisonError::into_inner);
         let mut state = self.shared.lock();
         let effects = state.runtime.insert(info.clone());
-        self.writer.send(&command)?;
+        self.ensure_host()?.send(&command)?;
         drop(state);
         if let Some(sink) = &self.sink {
             sink(TerminalServiceNotification::Registered {
@@ -330,7 +402,7 @@ impl TerminalService {
         if !state.runtime.accepts_input(id) {
             return Ok(false);
         }
-        self.writer.send(&HostCommand::Write {
+        self.ensure_host()?.send(&HostCommand::Write {
             id: id.to_string(),
             data: data.to_string(),
         })?;
@@ -342,7 +414,7 @@ impl TerminalService {
         if !state.runtime.resize(id, cols, rows) {
             return Ok(false);
         }
-        self.writer.send(&HostCommand::Resize {
+        self.ensure_host()?.send(&HostCommand::Resize {
             id: id.to_string(),
             cols,
             rows,
@@ -355,7 +427,7 @@ impl TerminalService {
         if !state.runtime.should_kill(id) {
             return Ok(false);
         }
-        self.writer
+        self.ensure_host()?
             .send(&HostCommand::Kill { id: id.to_string() })?;
         Ok(true)
     }
@@ -366,7 +438,7 @@ impl TerminalService {
         let removal = {
             let mut state = self.shared.lock();
             if state.runtime.should_kill(id) {
-                self.writer
+                self.ensure_host()?
                     .send(&HostCommand::Kill { id: id.to_string() })?;
             }
             state.runtime.remove(id)
@@ -792,9 +864,10 @@ impl TerminalService {
         self.stop.store(true, Ordering::SeqCst);
         self.shared.changed.notify_all();
         if let Some(pump) = self
-            .pump
+            .host
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
+            .pump
             .take()
         {
             let _ = pump.join();
@@ -869,6 +942,7 @@ fn pump_host(
     sink: Option<NotificationSink>,
     effect_order: Arc<Mutex<()>>,
 ) {
+    shared.lock().host_connected = true;
     while !stop.load(Ordering::SeqCst) {
         let event = match host.recv_timeout(Duration::from_millis(HOST_POLL_MS)) {
             Ok(event) => event,
@@ -937,6 +1011,7 @@ mod tests {
     use modus_terminal_core::contracts::TerminalOrigin;
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
+    use std::sync::Arc;
     use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 
     static NEXT_SCRIPT: AtomicU64 = AtomicU64::new(0);
@@ -1040,6 +1115,102 @@ done
             rows: None,
             output_bytes: None,
         }
+    }
+
+    fn lazy_service(script: std::path::PathBuf, starts: Arc<AtomicU64>) -> TerminalService {
+        TerminalService::start_lazy(
+            move || {
+                starts.fetch_add(1, AtomicOrdering::Relaxed);
+                PtyHost::spawn(&script)
+            },
+            "/",
+            OrderedEnv::default(),
+            None,
+        )
+    }
+
+    fn starts(count: &Arc<AtomicU64>) -> u64 {
+        count.load(AtomicOrdering::Relaxed)
+    }
+
+    fn seed_running_terminal(service: &TerminalService) {
+        let info = terminal_info_for_spawn("t", &input(), &now_rfc3339());
+        service.shared.lock().runtime.insert(info);
+    }
+
+    #[test]
+    fn lazy_list_lifecycle_and_shutdown_do_not_start_host() {
+        let start_count = Arc::new(AtomicU64::new(0));
+        let service = lazy_service(fake_command_host(), Arc::clone(&start_count));
+
+        assert!(service.list().is_empty());
+        let handshake = service
+            .lifecycle_events(
+                &TerminalLifecycleEventsInput {
+                    since_generation: Some(0),
+                    timeout_ms: Some(10),
+                },
+                None,
+            )
+            .unwrap();
+        assert!(!handshake.changed);
+        assert_eq!(starts(&start_count), 0);
+
+        service.shutdown();
+        service.shutdown();
+        assert_eq!(starts(&start_count), 0);
+    }
+
+    #[test]
+    fn lazy_create_starts_host_on_first_host_command() {
+        let start_count = Arc::new(AtomicU64::new(0));
+        let service = lazy_service(fake_command_host(), Arc::clone(&start_count));
+        assert_eq!(starts(&start_count), 0);
+
+        let outcome = service
+            .create_terminal(&TerminalCreateInput {
+                workspace_id: "w".into(),
+                cwd: Some("/".into()),
+                ..TerminalCreateInput::default()
+            })
+            .unwrap();
+
+        assert!(matches!(outcome, TerminalCreateOutcome::Spawned(_, _)));
+        assert_eq!(starts(&start_count), 1);
+        service.shutdown();
+    }
+
+    #[test]
+    fn lazy_run_starts_host_on_first_command() {
+        let start_count = Arc::new(AtomicU64::new(0));
+        let service = lazy_service(fake_command_host(), Arc::clone(&start_count));
+        assert_eq!(starts(&start_count), 0);
+
+        service
+            .run_agent_command(&run_input("exit-now", false), None)
+            .unwrap();
+
+        assert_eq!(starts(&start_count), 1);
+        service.shutdown();
+    }
+
+    #[test]
+    fn lazy_write_and_resize_start_host_for_live_terminals() {
+        let write_count = Arc::new(AtomicU64::new(0));
+        let write_service = lazy_service(fake_host(), Arc::clone(&write_count));
+        seed_running_terminal(&write_service);
+        assert_eq!(starts(&write_count), 0);
+        assert!(write_service.write("t", "x").unwrap());
+        assert_eq!(starts(&write_count), 1);
+        write_service.shutdown();
+
+        let resize_count = Arc::new(AtomicU64::new(0));
+        let resize_service = lazy_service(fake_host(), Arc::clone(&resize_count));
+        seed_running_terminal(&resize_service);
+        assert_eq!(starts(&resize_count), 0);
+        assert!(resize_service.resize("t", 100, 30).unwrap());
+        assert_eq!(starts(&resize_count), 1);
+        resize_service.shutdown();
     }
 
     #[test]
