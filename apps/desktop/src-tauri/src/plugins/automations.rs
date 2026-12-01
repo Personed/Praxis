@@ -14,8 +14,15 @@ pub const CAPABILITY_SET_ENABLED: &str = "automations.set-enabled";
 pub const CAPABILITY_CREATE: &str = "automations.create";
 pub const CAPABILITY_UPDATE: &str = "automations.update";
 pub const CAPABILITY_NEXT_OCCURRENCE: &str = "automations.next-occurrence";
+pub const CAPABILITY_CLAIM_OCCURRENCE: &str = "automations.claim-occurrence";
+pub const CAPABILITY_RECORD_MISSED_INTERVAL: &str = "automations.record-missed-interval";
+pub const CAPABILITY_SET_EXECUTION_STATUS: &str = "automations.set-execution-status";
+pub const CAPABILITY_ATTACH_SESSION: &str = "automations.attach-session";
+pub const CAPABILITY_ATTACH_RUN: &str = "automations.attach-run";
+pub const CAPABILITY_LIST_UNRESOLVED: &str = "automations.list-unresolved";
+pub const CAPABILITY_RECONCILE_UNRESOLVED: &str = "automations.reconcile-unresolved";
 
-const CAPABILITIES: [&str; 8] = [
+const CAPABILITIES: [&str; 15] = [
   CAPABILITY_LIST,
   CAPABILITY_GET,
   CAPABILITY_HISTORY,
@@ -24,6 +31,13 @@ const CAPABILITIES: [&str; 8] = [
   CAPABILITY_CREATE,
   CAPABILITY_UPDATE,
   CAPABILITY_NEXT_OCCURRENCE,
+  CAPABILITY_CLAIM_OCCURRENCE,
+  CAPABILITY_RECORD_MISSED_INTERVAL,
+  CAPABILITY_SET_EXECUTION_STATUS,
+  CAPABILITY_ATTACH_SESSION,
+  CAPABILITY_ATTACH_RUN,
+  CAPABILITY_LIST_UNRESOLVED,
+  CAPABILITY_RECONCILE_UNRESOLVED,
 ];
 const DELETE_CHANNEL: &str = "automation:delete";
 const SET_ENABLED_CHANNEL: &str = "automation:set-enabled";
@@ -515,6 +529,618 @@ fn parse_write_plan(value: &Value) -> PluginResult<WritePlan> {
   })
 }
 
+const ACTIVE_EXECUTION_STATUSES: [&str; 5] = [
+  "claimed",
+  "running",
+  "waiting_for_you",
+  "cancelling",
+  "cleanup_failed",
+];
+const MAX_ERROR_LENGTH: usize = 1000;
+
+fn store_invalid(message: &str) -> PluginError {
+  PluginError::execution(message.to_string())
+}
+
+/// `canonicalInstant` for the ISO instants produced inside the automation runtime. Inputs that
+/// depend on JavaScript's loose `Date.parse` remain sidecar-owned until the runtime bridge moves.
+fn canonical_instant(value: &str, field: &str) -> PluginResult<String> {
+  let invalid = || store_invalid(&format!("{field} must be a valid date-time."));
+  let parsed = chrono::DateTime::parse_from_rfc3339(value.trim()).map_err(|_| invalid())?;
+  let milliseconds = parsed.timestamp_millis();
+  let instant = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(milliseconds).ok_or_else(invalid)?;
+  Ok(instant.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
+}
+
+fn require_store_text(value: &str, field: &str, max_length: usize) -> PluginResult<String> {
+  let trimmed = crate::plugins::agent_event_page::js_trim(value);
+  if trimmed.is_empty() || utf16_len(trimmed) > max_length {
+    return Err(store_invalid(&format!(
+      "{field} must contain between 1 and {max_length} characters."
+    )));
+  }
+  Ok(trimmed.to_string())
+}
+
+fn query_execution(
+  connection: &rusqlite::Connection,
+  sql: &str,
+  params: &[&dyn rusqlite::ToSql],
+) -> PluginResult<Value> {
+  let mut statement = connection
+    .prepare(sql)
+    .map_err(|error| PluginError::execution(format!("could not read automation execution: {error}")))?;
+  let mut rows = statement
+    .query_map(params, |row| Ok(map_execution(row)))
+    .map_err(|error| PluginError::execution(format!("could not read automation execution: {error}")))?;
+  match rows.next() {
+    Some(Ok(Ok(value))) => Ok(value),
+    Some(Ok(Err(error))) => Err(error),
+    Some(Err(error)) => Err(PluginError::execution(format!("could not read automation execution: {error}"))),
+    None => Ok(Value::Null),
+  }
+}
+
+fn read_execution_in(connection: &rusqlite::Connection, id: &str) -> PluginResult<Value> {
+  let sql = format!("select {EXECUTION_COLUMNS} from automation_executions where id = ?1");
+  query_execution(connection, &sql, &[&id])
+}
+
+fn require_execution_in(connection: &rusqlite::Connection, id: &str) -> PluginResult<Value> {
+  let execution = read_execution_in(connection, id)?;
+  if execution.is_null() {
+    return Err(store_invalid("Automation execution not found."));
+  }
+  Ok(execution)
+}
+
+fn read_execution_by_trigger_key_in(connection: &rusqlite::Connection, trigger_key: &str) -> PluginResult<Value> {
+  let sql = format!("select {EXECUTION_COLUMNS} from automation_executions where trigger_key = ?1");
+  query_execution(connection, &sql, &[&trigger_key])
+}
+
+fn active_status_placeholders() -> String {
+  ACTIVE_EXECUTION_STATUSES.iter().map(|_| "?").collect::<Vec<_>>().join(",")
+}
+
+fn has_active_execution_in(connection: &rusqlite::Connection, automation_id: Option<&str>) -> PluginResult<bool> {
+  let statuses = active_status_placeholders();
+  let result = match automation_id {
+    Some(automation_id) => {
+      let sql = format!("select exists(select 1 from automation_executions where status in ({statuses}) and automation_id = ?6)");
+      connection.query_row(
+        &sql,
+        rusqlite::params![
+          ACTIVE_EXECUTION_STATUSES[0],
+          ACTIVE_EXECUTION_STATUSES[1],
+          ACTIVE_EXECUTION_STATUSES[2],
+          ACTIVE_EXECUTION_STATUSES[3],
+          ACTIVE_EXECUTION_STATUSES[4],
+          automation_id,
+        ],
+        |row| row.get(0),
+      )
+    }
+    None => {
+      let sql = format!("select exists(select 1 from automation_executions where status in ({statuses}))");
+      connection.query_row(
+        &sql,
+        rusqlite::params![
+          ACTIVE_EXECUTION_STATUSES[0],
+          ACTIVE_EXECUTION_STATUSES[1],
+          ACTIVE_EXECUTION_STATUSES[2],
+          ACTIVE_EXECUTION_STATUSES[3],
+          ACTIVE_EXECUTION_STATUSES[4],
+        ],
+        |row| row.get(0),
+      )
+    }
+  };
+  result.map_err(|error| PluginError::execution(format!("could not read automation executions: {error}")))
+}
+
+fn snapshot_from_definition(definition: &Value) -> Value {
+  let mut snapshot = serde_json::json!({
+    "name": definition["name"],
+    "instruction": definition["instruction"],
+    "schedule": definition["schedule"],
+    "timeZone": definition["timeZone"],
+    "workspaceId": definition["workspaceId"],
+    "cwd": definition["cwd"],
+    "agentId": definition["agentId"],
+    "providerId": definition["providerId"],
+    "modelId": definition["modelId"],
+    "thinkingLevel": definition["thinkingLevel"],
+  });
+  if let Some(variant) = definition.get("thinkingVariant").and_then(Value::as_str).filter(|variant| !variant.is_empty()) {
+    snapshot["thinkingVariant"] = Value::String(variant.to_string());
+  }
+  snapshot
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ClaimTriggerKind {
+  Scheduled,
+  Manual,
+}
+
+impl ClaimTriggerKind {
+  fn as_str(self) -> &'static str {
+    match self {
+      Self::Scheduled => "scheduled",
+      Self::Manual => "manual",
+    }
+  }
+}
+
+struct ClaimOccurrenceInput {
+  automation_id: String,
+  expected_revision: i64,
+  trigger_key: String,
+  trigger_kind: ClaimTriggerKind,
+  scheduled_for: Option<String>,
+  /// Outer `None` is JavaScript `undefined`; inner `None` is an explicit JSON null.
+  next_occurrence_at: Option<Option<String>>,
+  occurred_at: String,
+}
+
+struct ClaimOccurrenceOutcome {
+  kind: &'static str,
+  execution: Option<Value>,
+}
+
+fn claim_occurrence_in(
+  connection: &mut rusqlite::Connection,
+  input: &ClaimOccurrenceInput,
+  now: &str,
+) -> PluginResult<ClaimOccurrenceOutcome> {
+  ensure_schema(connection)?;
+  let write_error = |error: rusqlite::Error| PluginError::execution(format!("could not claim automation occurrence: {error}"));
+  let transaction = connection
+    .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+    .map_err(write_error)?;
+  let outcome = (|| {
+    let trigger_key = require_store_text(&input.trigger_key, "triggerKey", 256)?;
+    let duplicate = read_execution_by_trigger_key_in(&transaction, &trigger_key)?;
+    if !duplicate.is_null() {
+      return Ok(ClaimOccurrenceOutcome { kind: "duplicate", execution: Some(duplicate) });
+    }
+
+    let definition = get_definition_in(&transaction, &input.automation_id)?;
+    if definition.is_null() || definition["revision"].as_i64() != Some(input.expected_revision) {
+      return Ok(ClaimOccurrenceOutcome { kind: "stale", execution: None });
+    }
+    if definition["enabled"].as_bool() != Some(true) {
+      return Ok(ClaimOccurrenceOutcome { kind: "disabled", execution: None });
+    }
+    let occurred_at = canonical_instant(&input.occurred_at, "occurredAt")?;
+
+    let mut canonical_scheduled_for = None;
+    let mut canonical_next_occurrence = None;
+    if input.trigger_kind == ClaimTriggerKind::Scheduled {
+      let Some(scheduled_for) = input.scheduled_for.as_deref() else {
+        return Err(store_invalid("Scheduled occurrence requires its due and next instants."));
+      };
+      if input.next_occurrence_at.is_none() {
+        return Err(store_invalid("Scheduled occurrence requires its due and next instants."));
+      }
+      let scheduled_for = canonical_instant(scheduled_for, "scheduledFor")?;
+      if definition["nextOccurrenceAt"].as_str() != Some(scheduled_for.as_str()) {
+        return Ok(ClaimOccurrenceOutcome { kind: "stale", execution: None });
+      }
+      if scheduled_for > occurred_at {
+        return Ok(ClaimOccurrenceOutcome { kind: "not-due", execution: None });
+      }
+      canonical_next_occurrence = match input.next_occurrence_at.as_ref() {
+        Some(Some(value)) => Some(canonical_instant(value, "nextOccurrenceAt")?),
+        Some(None) => None,
+        None => unreachable!(),
+      };
+      canonical_scheduled_for = Some(scheduled_for);
+    } else if input.scheduled_for.is_some() {
+      return Err(store_invalid("Manual executions cannot include a scheduled instant."));
+    }
+
+    let created_at = canonical_instant(now, "now")?;
+    let busy = has_active_execution_in(&transaction, None)?;
+    if busy && input.trigger_kind == ClaimTriggerKind::Manual {
+      return Ok(ClaimOccurrenceOutcome { kind: "busy", execution: None });
+    }
+
+    let status = if busy { "skipped" } else { "claimed" };
+    let id = crate::plugins::uuid::random_uuid();
+    let snapshot = serde_json::to_string(&snapshot_from_definition(&definition))
+      .map_err(|error| PluginError::execution(format!("could not snapshot automation: {error}")))?;
+    transaction
+      .execute(
+        "insert into automation_executions (
+           id, automation_id, automation_revision, trigger_key, trigger_kind, scheduled_for,
+           config_snapshot_json, status, created_at, completed_at
+         ) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        rusqlite::params![
+          id,
+          input.automation_id,
+          input.expected_revision,
+          trigger_key,
+          input.trigger_kind.as_str(),
+          canonical_scheduled_for,
+          snapshot,
+          status,
+          created_at,
+          if busy { Some(created_at.clone()) } else { None },
+        ],
+      )
+      .map_err(write_error)?;
+
+    if input.trigger_kind == ClaimTriggerKind::Scheduled {
+      transaction
+        .execute(
+          "update automations set next_occurrence_at = ?1, updated_at = ?2
+           where id = ?3 and revision = ?4 and next_occurrence_at = ?5",
+          rusqlite::params![
+            canonical_next_occurrence,
+            created_at,
+            input.automation_id,
+            input.expected_revision,
+            input.scheduled_for.as_deref().unwrap_or_default(),
+          ],
+        )
+        .map_err(write_error)?;
+    }
+
+    Ok(ClaimOccurrenceOutcome {
+      kind: if busy { "skipped" } else { "claimed" },
+      execution: Some(require_execution_in(&transaction, &id)?),
+    })
+  })()?;
+  transaction.commit().map_err(write_error)?;
+  Ok(outcome)
+}
+
+struct MissedIntervalInput {
+  automation_id: String,
+  expected_revision: i64,
+  first: String,
+  last: String,
+  count: i64,
+  next_occurrence_at: Option<String>,
+  through: String,
+}
+
+fn record_missed_interval_in(
+  connection: &mut rusqlite::Connection,
+  input: &MissedIntervalInput,
+  now: &str,
+) -> PluginResult<Value> {
+  ensure_schema(connection)?;
+  let write_error = |error: rusqlite::Error| PluginError::execution(format!("could not record missed automation interval: {error}"));
+  let transaction = connection
+    .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+    .map_err(write_error)?;
+  let execution = (|| {
+    if input.count < 1 {
+      return Err(store_invalid("A missed interval must contain at least one occurrence."));
+    }
+    let first = canonical_instant(&input.first, "first")?;
+    let last = canonical_instant(&input.last, "last")?;
+    let through = canonical_instant(&input.through, "through")?;
+    if last < first || through < last {
+      return Err(store_invalid("The missed interval dates are out of order."));
+    }
+    let trigger_key = format!("missed:{}:{first}:{last}", input.automation_id);
+    let existing = read_execution_by_trigger_key_in(&transaction, &trigger_key)?;
+    if !existing.is_null() {
+      return Ok(existing);
+    }
+    let definition = get_definition_in(&transaction, &input.automation_id)?;
+    if definition.is_null()
+      || definition["revision"].as_i64() != Some(input.expected_revision)
+      || definition["enabled"].as_bool() != Some(true)
+      || definition["nextOccurrenceAt"].as_str() != Some(first.as_str())
+    {
+      return Ok(Value::Null);
+    }
+    let created_at = canonical_instant(now, "now")?;
+    let next_occurrence_at = input
+      .next_occurrence_at
+      .as_deref()
+      .map(|value| canonical_instant(value, "nextOccurrenceAt"))
+      .transpose()?;
+    let id = crate::plugins::uuid::random_uuid();
+    let snapshot = serde_json::to_string(&snapshot_from_definition(&definition))
+      .map_err(|error| PluginError::execution(format!("could not snapshot automation: {error}")))?;
+    transaction
+      .execute(
+        "insert into automation_executions (
+           id, automation_id, automation_revision, trigger_key, trigger_kind, scheduled_for,
+           config_snapshot_json, status, created_at, completed_at, missed_first, missed_last, missed_count
+         ) values (?1, ?2, ?3, ?4, 'missed_interval', ?5, ?6, 'missed', ?7, ?7, ?8, ?9, ?10)",
+        rusqlite::params![
+          id,
+          input.automation_id,
+          input.expected_revision,
+          trigger_key,
+          first,
+          snapshot,
+          created_at,
+          first,
+          last,
+          input.count,
+        ],
+      )
+      .map_err(write_error)?;
+    transaction
+      .execute(
+        "update automations set next_occurrence_at = ?1, updated_at = ?2 where id = ?3 and revision = ?4",
+        rusqlite::params![next_occurrence_at, created_at, input.automation_id, input.expected_revision],
+      )
+      .map_err(write_error)?;
+    require_execution_in(&transaction, &id)
+  })();
+  match execution {
+    Ok(execution) => {
+      transaction.commit().map_err(write_error)?;
+      Ok(execution)
+    }
+    Err(error) => Err(error),
+  }
+}
+
+fn truncate_utf16(value: &str, max_units: usize) -> String {
+  let mut units = 0;
+  let mut end = value.len();
+  for (index, character) in value.char_indices() {
+    let width = character.len_utf16();
+    if units + width > max_units {
+      end = index;
+      break;
+    }
+    units += width;
+  }
+  value[..end].to_string()
+}
+
+fn is_terminal_execution_status(status: &str) -> bool {
+  matches!(status, "completed" | "failed" | "cancelled" | "interrupted" | "skipped" | "missed")
+}
+
+fn set_execution_status_in(
+  connection: &rusqlite::Connection,
+  execution_id: &str,
+  status: &str,
+  at: &str,
+  error: Option<&str>,
+) -> PluginResult<Value> {
+  let timestamp = canonical_instant(at, "at")?;
+  let terminal = is_terminal_execution_status(status);
+  let error = error.map(|error| truncate_utf16(error, MAX_ERROR_LENGTH));
+  let changes = connection
+    .execute(
+      "update automation_executions set status = ?1, completed_at = ?2, error = coalesce(?3, error)
+       where id = ?4 and status in ('claimed', 'running', 'waiting_for_you', 'cancelling', 'cleanup_failed')",
+      rusqlite::params![status, if terminal { Some(timestamp) } else { None }, error, execution_id],
+    )
+    .map_err(|error| PluginError::execution(format!("could not update automation execution: {error}")))?;
+  if changes == 0 {
+    let existing = require_execution_in(connection, execution_id)?;
+    if existing["status"].as_str() != Some(status) {
+      return Err(store_invalid(&format!(
+        "Cannot change execution from {} to {status}.",
+        existing["status"].as_str().unwrap_or_default()
+      )));
+    }
+  }
+  require_execution_in(connection, execution_id)
+}
+
+fn attach_session_in(
+  connection: &rusqlite::Connection,
+  execution_id: &str,
+  session_id: &str,
+  started_at: &str,
+) -> PluginResult<Value> {
+  let session_id = require_store_text(session_id, "sessionId", 128)?;
+  let timestamp = canonical_instant(started_at, "startedAt")?;
+  connection
+    .execute(
+      "update automation_executions set session_id = ?1, status = 'running', started_at = ?2
+       where id = ?3 and status = 'claimed'",
+      rusqlite::params![session_id, timestamp, execution_id],
+    )
+    .map_err(|error| PluginError::execution(format!("could not update automation execution: {error}")))?;
+  require_execution_in(connection, execution_id)
+}
+
+fn attach_run_in(connection: &rusqlite::Connection, execution_id: &str, run_id: &str) -> PluginResult<Value> {
+  let run_id = require_store_text(run_id, "runId", 128)?;
+  connection
+    .execute(
+      "update automation_executions set run_id = ?1 where id = ?2",
+      rusqlite::params![run_id, execution_id],
+    )
+    .map_err(|error| PluginError::execution(format!("could not update automation execution: {error}")))?;
+  require_execution_in(connection, execution_id)
+}
+
+fn list_unresolved_executions_in(connection: &rusqlite::Connection) -> PluginResult<Value> {
+  ensure_schema(connection)?;
+  let statuses = active_status_placeholders();
+  let sql = format!(
+    "select {EXECUTION_COLUMNS} from automation_executions where status in ({statuses}) order by created_at asc"
+  );
+  let mut statement = connection
+    .prepare(&sql)
+    .map_err(|error| PluginError::execution(format!("could not read automation executions: {error}")))?;
+  let rows = statement
+    .query_map(ACTIVE_EXECUTION_STATUSES, |row| Ok(map_execution(row)))
+    .map_err(|error| PluginError::execution(format!("could not read automation executions: {error}")))?
+    .collect::<Result<Vec<_>, _>>()
+    .map_err(|error| PluginError::execution(format!("could not read automation executions: {error}")))?
+    .into_iter()
+    .collect::<PluginResult<Vec<_>>>()?;
+  Ok(Value::Array(rows))
+}
+
+fn reconcile_unresolved_in(connection: &rusqlite::Connection, at: &str) -> PluginResult<usize> {
+  let timestamp = canonical_instant(at, "at")?;
+  let statuses = active_status_placeholders();
+  let sql = format!(
+    "update automation_executions set status = 'interrupted', completed_at = ?1,
+       error = coalesce(error, 'Execution interrupted when Modus closed.')
+     where status in ({statuses})"
+  );
+  let mut params: Vec<&dyn rusqlite::ToSql> = vec![&timestamp];
+  params.extend(ACTIVE_EXECUTION_STATUSES.iter().map(|status| status as &dyn rusqlite::ToSql));
+  connection
+    .execute(&sql, rusqlite::params_from_iter(params))
+    .map_err(|error| PluginError::execution(format!("could not reconcile automation executions: {error}")))
+}
+
+fn execution_store_input(input: &Value) -> PluginResult<&serde_json::Map<String, Value>> {
+  input
+    .as_object()
+    .ok_or_else(|| PluginError::execution("invalid automation execution store input"))
+}
+
+fn execution_store_string<'a>(object: &'a serde_json::Map<String, Value>, key: &str) -> PluginResult<&'a str> {
+  object
+    .get(key)
+    .and_then(Value::as_str)
+    .ok_or_else(|| PluginError::execution("invalid automation execution store input"))
+}
+
+fn execution_store_i64(object: &serde_json::Map<String, Value>, key: &str) -> PluginResult<i64> {
+  object
+    .get(key)
+    .and_then(Value::as_i64)
+    .ok_or_else(|| PluginError::execution("invalid automation execution store input"))
+}
+
+fn execution_store_nullable_string(object: &serde_json::Map<String, Value>, key: &str) -> PluginResult<Option<String>> {
+  match object.get(key) {
+    Some(Value::Null) => Ok(None),
+    Some(Value::String(value)) => Ok(Some(value.clone())),
+    _ => Err(PluginError::execution("invalid automation execution store input")),
+  }
+}
+
+fn parse_claim_occurrence_input(input: &Value) -> PluginResult<ClaimOccurrenceInput> {
+  let object = execution_store_input(input)?;
+  let trigger_kind = match execution_store_string(object, "triggerKind")? {
+    "scheduled" => ClaimTriggerKind::Scheduled,
+    "manual" => ClaimTriggerKind::Manual,
+    _ => return Err(PluginError::execution("invalid automation execution store input")),
+  };
+  let next_occurrence_at = match object.get("nextOccurrenceAt") {
+    None => None,
+    Some(Value::Null) => Some(None),
+    Some(Value::String(value)) => Some(Some(value.clone())),
+    _ => return Err(PluginError::execution("invalid automation execution store input")),
+  };
+  Ok(ClaimOccurrenceInput {
+    automation_id: execution_store_string(object, "automationId")?.to_string(),
+    expected_revision: execution_store_i64(object, "expectedRevision")?,
+    trigger_key: execution_store_string(object, "triggerKey")?.to_string(),
+    trigger_kind,
+    scheduled_for: execution_store_nullable_string(object, "scheduledFor")?,
+    next_occurrence_at,
+    occurred_at: execution_store_string(object, "occurredAt")?.to_string(),
+  })
+}
+
+fn claim_occurrence_capability(input: &Value) -> PluginResult<Value> {
+  let input = parse_claim_occurrence_input(input)?;
+  let mut connection = connect()?;
+  let now = now_timestamp(&connection)?;
+  let outcome = claim_occurrence_in(&mut connection, &input, &now)?;
+  let mut value = serde_json::json!({ "kind": outcome.kind });
+  if let Some(execution) = outcome.execution {
+    value["execution"] = execution;
+  }
+  Ok(value)
+}
+
+fn parse_missed_interval_input(input: &Value) -> PluginResult<MissedIntervalInput> {
+  let object = execution_store_input(input)?;
+  Ok(MissedIntervalInput {
+    automation_id: execution_store_string(object, "automationId")?.to_string(),
+    expected_revision: execution_store_i64(object, "expectedRevision")?,
+    first: execution_store_string(object, "first")?.to_string(),
+    last: execution_store_string(object, "last")?.to_string(),
+    count: execution_store_i64(object, "count")?,
+    next_occurrence_at: execution_store_nullable_string(object, "nextOccurrenceAt")?,
+    through: execution_store_string(object, "through")?.to_string(),
+  })
+}
+
+fn record_missed_interval_capability(input: &Value) -> PluginResult<Value> {
+  let input = parse_missed_interval_input(input)?;
+  let mut connection = connect()?;
+  let now = now_timestamp(&connection)?;
+  record_missed_interval_in(&mut connection, &input, &now)
+}
+
+fn set_execution_status_capability(input: &Value) -> PluginResult<Value> {
+  let object = execution_store_input(input)?;
+  let connection = connect()?;
+  let at = match object.get("at") {
+    None | Some(Value::Null) => now_timestamp(&connection)?,
+    Some(Value::String(value)) => value.clone(),
+    _ => return Err(PluginError::execution("invalid automation execution store input")),
+  };
+  let error = match object.get("error") {
+    None | Some(Value::Null) => None,
+    Some(Value::String(value)) => Some(value.as_str()),
+    _ => return Err(PluginError::execution("invalid automation execution store input")),
+  };
+  set_execution_status_in(
+    &connection,
+    execution_store_string(object, "executionId")?,
+    execution_store_string(object, "status")?,
+    &at,
+    error,
+  )
+}
+
+fn attach_session_capability(input: &Value) -> PluginResult<Value> {
+  let object = execution_store_input(input)?;
+  let connection = connect()?;
+  let started_at = match object.get("startedAt") {
+    None | Some(Value::Null) => now_timestamp(&connection)?,
+    Some(Value::String(value)) => value.clone(),
+    _ => return Err(PluginError::execution("invalid automation execution store input")),
+  };
+  attach_session_in(
+    &connection,
+    execution_store_string(object, "executionId")?,
+    execution_store_string(object, "sessionId")?,
+    &started_at,
+  )
+}
+
+fn attach_run_capability(input: &Value) -> PluginResult<Value> {
+  let object = execution_store_input(input)?;
+  attach_run_in(
+    &connect()?,
+    execution_store_string(object, "executionId")?,
+    execution_store_string(object, "runId")?,
+  )
+}
+
+fn list_unresolved_capability(_input: &Value) -> PluginResult<Value> {
+  list_unresolved_executions_in(&connect()?)
+}
+
+fn reconcile_unresolved_capability(input: &Value) -> PluginResult<Value> {
+  let connection = connect()?;
+  let at = match input.as_object().and_then(|object| object.get("at")) {
+    None | Some(Value::Null) => now_timestamp(&connection)?,
+    Some(Value::String(value)) => value.clone(),
+    _ => return Err(PluginError::execution("invalid automation execution store input")),
+  };
+  Ok(Value::from(reconcile_unresolved_in(&connection, &at)?))
+}
+
 /// The raw renderer payload, forwarded so the sidecar applies the exact Zod schema.
 fn sidecar_payload(input: &Value) -> Vec<Value> {
   wire_input(input).cloned().into_iter().collect()
@@ -748,6 +1374,13 @@ enum AutomationsCapabilityKind {
   Create,
   Update,
   NextOccurrence,
+  ClaimOccurrence,
+  RecordMissedInterval,
+  SetExecutionStatus,
+  AttachSession,
+  AttachRun,
+  ListUnresolved,
+  ReconcileUnresolved,
 }
 
 struct AutomationsCapability {
@@ -776,6 +1409,27 @@ impl CapabilityImplementation for AutomationsCapability {
         AutomationsCapabilityKind::NextOccurrence => {
           crate::plugins::sidecar_rpc::run_blocking(move || next_occurrence(&context)).await
         }
+        AutomationsCapabilityKind::ClaimOccurrence => {
+          crate::plugins::sidecar_rpc::run_blocking(move || claim_occurrence_capability(&context)).await
+        }
+        AutomationsCapabilityKind::RecordMissedInterval => {
+          crate::plugins::sidecar_rpc::run_blocking(move || record_missed_interval_capability(&context)).await
+        }
+        AutomationsCapabilityKind::SetExecutionStatus => {
+          crate::plugins::sidecar_rpc::run_blocking(move || set_execution_status_capability(&context)).await
+        }
+        AutomationsCapabilityKind::AttachSession => {
+          crate::plugins::sidecar_rpc::run_blocking(move || attach_session_capability(&context)).await
+        }
+        AutomationsCapabilityKind::AttachRun => {
+          crate::plugins::sidecar_rpc::run_blocking(move || attach_run_capability(&context)).await
+        }
+        AutomationsCapabilityKind::ListUnresolved => {
+          crate::plugins::sidecar_rpc::run_blocking(move || list_unresolved_capability(&context)).await
+        }
+        AutomationsCapabilityKind::ReconcileUnresolved => {
+          crate::plugins::sidecar_rpc::run_blocking(move || reconcile_unresolved_capability(&context)).await
+        }
       }
     })
   }
@@ -790,7 +1444,7 @@ impl AutomationsPlugin {
       name: "Modus Automations".to_string(),
       version: env!("CARGO_PKG_VERSION").to_string(),
       author: "Modus contributors".to_string(),
-      description: "Automation definition reads, execution history, and definition mutation capabilities".to_string(),
+      description: "Automation definitions, execution history, mutations, and execution-state shadow capabilities".to_string(),
       trust_level: TrustLevel::Core,
       provides: CAPABILITIES
         .iter()
@@ -830,6 +1484,13 @@ impl ModusPlugin for AutomationsPlugin {
             CAPABILITY_CREATE => AutomationsCapabilityKind::Create,
             CAPABILITY_UPDATE => AutomationsCapabilityKind::Update,
             CAPABILITY_NEXT_OCCURRENCE => AutomationsCapabilityKind::NextOccurrence,
+            CAPABILITY_CLAIM_OCCURRENCE => AutomationsCapabilityKind::ClaimOccurrence,
+            CAPABILITY_RECORD_MISSED_INTERVAL => AutomationsCapabilityKind::RecordMissedInterval,
+            CAPABILITY_SET_EXECUTION_STATUS => AutomationsCapabilityKind::SetExecutionStatus,
+            CAPABILITY_ATTACH_SESSION => AutomationsCapabilityKind::AttachSession,
+            CAPABILITY_ATTACH_RUN => AutomationsCapabilityKind::AttachRun,
+            CAPABILITY_LIST_UNRESOLVED => AutomationsCapabilityKind::ListUnresolved,
+            CAPABILITY_RECONCILE_UNRESOLVED => AutomationsCapabilityKind::ReconcileUnresolved,
             _ => AutomationsCapabilityKind::History,
           },
         }),
@@ -1119,6 +1780,250 @@ mod tests {
     assert_eq!(get_definition_in(&connection, "a").unwrap()["revision"], 3);
     drop((connection, sidecar));
     let _ = std::fs::remove_file(&path);
+  }
+
+  fn manual_claim(trigger_key: &str) -> ClaimOccurrenceInput {
+    ClaimOccurrenceInput {
+      automation_id: "a".to_string(),
+      expected_revision: 2,
+      trigger_key: trigger_key.to_string(),
+      trigger_kind: ClaimTriggerKind::Manual,
+      scheduled_for: None,
+      next_occurrence_at: None,
+      occurred_at: "2026-01-01T12:00:00.000Z".to_string(),
+    }
+  }
+
+  #[test]
+  fn claims_manual_occurrences_exactly_once_and_enforces_the_global_busy_slot() {
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    let input = manual_claim("manual:a:one");
+    let claimed = claim_occurrence_in(&mut connection, &input, "2026-01-01T12:00:00.000Z").unwrap();
+    assert_eq!(claimed.kind, "claimed");
+    let execution = claimed.execution.unwrap();
+    assert_eq!(execution["automationId"], "a");
+    assert_eq!(execution["automationRevision"], 2);
+    assert_eq!(execution["triggerKey"], "manual:a:one");
+    assert_eq!(execution["triggerKind"], "manual");
+    assert_eq!(execution["status"], "claimed");
+    assert_eq!(execution["scheduledFor"], Value::Null);
+    assert_eq!(execution["createdAt"], "2026-01-01T12:00:00.000Z");
+    assert_eq!(execution["config"]["name"], "Daily");
+    assert_eq!(execution["config"]["thinkingVariant"], "fast");
+
+    let duplicate = claim_occurrence_in(&mut connection, &input, "2026-01-01T12:00:01.000Z").unwrap();
+    assert_eq!(duplicate.kind, "duplicate");
+    assert_eq!(duplicate.execution.unwrap()["id"], execution["id"]);
+    let count: i64 = connection
+      .query_row("select count(*) from automation_executions", [], |row| row.get(0))
+      .unwrap();
+    assert_eq!(count, 1);
+
+    let busy = claim_occurrence_in(&mut connection, &manual_claim("manual:a:two"), "2026-01-01T12:00:02.000Z").unwrap();
+    assert_eq!(busy.kind, "busy");
+    assert!(busy.execution.is_none());
+    let count: i64 = connection
+      .query_row("select count(*) from automation_executions", [], |row| row.get(0))
+      .unwrap();
+    assert_eq!(count, 1);
+  }
+
+  #[test]
+  fn claims_scheduled_occurrences_and_advances_next_occurrence_atomically() {
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    connection
+      .execute("update automations set next_occurrence_at = '2026-01-01T09:00:00.000Z' where id = 'a'", [])
+      .unwrap();
+    let input = ClaimOccurrenceInput {
+      automation_id: "a".to_string(),
+      expected_revision: 2,
+      trigger_key: "scheduled:a:2026-01-01T09:00:00.000Z".to_string(),
+      trigger_kind: ClaimTriggerKind::Scheduled,
+      scheduled_for: Some("2026-01-01T09:00:00.000Z".to_string()),
+      next_occurrence_at: Some(Some("2026-01-02T09:00:00.000Z".to_string())),
+      occurred_at: "2026-01-01T09:00:00.000Z".to_string(),
+    };
+    let claimed = claim_occurrence_in(&mut connection, &input, "2026-01-01T09:00:00.000Z").unwrap();
+    assert_eq!(claimed.kind, "claimed");
+    let execution = claimed.execution.unwrap();
+    assert_eq!(execution["triggerKind"], "scheduled");
+    assert_eq!(execution["scheduledFor"], "2026-01-01T09:00:00.000Z");
+    let definition = get_definition_in(&connection, "a").unwrap();
+    assert_eq!(definition["nextOccurrenceAt"], "2026-01-02T09:00:00.000Z");
+    assert_eq!(definition["updatedAt"], "2026-01-01T09:00:00.000Z");
+
+    let stale = claim_occurrence_in(&mut connection, &input, "2026-01-01T09:00:01.000Z").unwrap();
+    assert_eq!(stale.kind, "duplicate");
+  }
+
+  #[test]
+  fn busy_scheduled_claims_are_recorded_as_skipped_and_still_advance() {
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    claim_occurrence_in(&mut connection, &manual_claim("manual:a:busy"), "2026-01-01T08:00:00.000Z").unwrap();
+    connection
+      .execute("update automations set next_occurrence_at = '2026-01-01T09:00:00.000Z' where id = 'a'", [])
+      .unwrap();
+    let input = ClaimOccurrenceInput {
+      automation_id: "a".to_string(),
+      expected_revision: 2,
+      trigger_key: "scheduled:a:2026-01-01T09:00:00.000Z".to_string(),
+      trigger_kind: ClaimTriggerKind::Scheduled,
+      scheduled_for: Some("2026-01-01T09:00:00.000Z".to_string()),
+      next_occurrence_at: Some(Some("2026-01-02T09:00:00.000Z".to_string())),
+      occurred_at: "2026-01-01T09:00:00.000Z".to_string(),
+    };
+    let skipped = claim_occurrence_in(&mut connection, &input, "2026-01-01T09:00:00.000Z").unwrap();
+    assert_eq!(skipped.kind, "skipped");
+    let execution = skipped.execution.unwrap();
+    assert_eq!(execution["status"], "skipped");
+    assert_eq!(execution["completedAt"], execution["createdAt"]);
+    assert_eq!(get_definition_in(&connection, "a").unwrap()["nextOccurrenceAt"], "2026-01-02T09:00:00.000Z");
+  }
+
+  #[test]
+  fn classifies_not_due_disabled_and_stale_claims_without_writes() {
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    connection
+      .execute("update automations set next_occurrence_at = '2026-01-01T09:00:00.000Z' where id = 'a'", [])
+      .unwrap();
+    let scheduled = |trigger_key: &str| ClaimOccurrenceInput {
+      automation_id: "a".to_string(),
+      expected_revision: 2,
+      trigger_key: trigger_key.to_string(),
+      trigger_kind: ClaimTriggerKind::Scheduled,
+      scheduled_for: Some("2026-01-01T09:00:00.000Z".to_string()),
+      next_occurrence_at: Some(None),
+      occurred_at: "2026-01-01T08:59:59.999Z".to_string(),
+    };
+    let not_due = claim_occurrence_in(&mut connection, &scheduled("scheduled:a:not-due"), "2026-01-01T08:59:59.999Z").unwrap();
+    assert_eq!(not_due.kind, "not-due");
+    connection.execute("update automations set enabled = 0 where id = 'a'", []).unwrap();
+    let disabled = claim_occurrence_in(&mut connection, &scheduled("scheduled:a:disabled"), "2026-01-01T09:00:00.000Z").unwrap();
+    assert_eq!(disabled.kind, "disabled");
+    connection.execute("update automations set enabled = 1, revision = 3 where id = 'a'", []).unwrap();
+    let stale = claim_occurrence_in(&mut connection, &scheduled("scheduled:a:stale"), "2026-01-01T09:00:00.000Z").unwrap();
+    assert_eq!(stale.kind, "stale");
+    let count: i64 = connection
+      .query_row("select count(*) from automation_executions", [], |row| row.get(0))
+      .unwrap();
+    assert_eq!(count, 0);
+  }
+
+  #[test]
+  fn attaches_session_and_run_then_applies_store_status_transitions() {
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    let claimed = claim_occurrence_in(&mut connection, &manual_claim("manual:a:transitions"), "2026-01-01T12:00:00.000Z").unwrap();
+    let execution_id = claimed.execution.unwrap()["id"].as_str().unwrap().to_string();
+
+    let running = attach_session_in(&connection, &execution_id, " session-1 ", "2026-01-01T12:00:01.000Z").unwrap();
+    assert_eq!(running["status"], "running");
+    assert_eq!(running["sessionId"], "session-1");
+    assert_eq!(running["startedAt"], "2026-01-01T12:00:01.000Z");
+
+    let waiting = set_execution_status_in(&connection, &execution_id, "waiting_for_you", "2026-01-01T12:00:02.000Z", None).unwrap();
+    assert_eq!(waiting["status"], "waiting_for_you");
+    assert_eq!(waiting["completedAt"], Value::Null);
+
+    let cancelling = set_execution_status_in(
+      &connection,
+      &execution_id,
+      "cancelling",
+      "2026-01-01T12:00:03.000Z",
+      Some("Automation stopped by the user."),
+    )
+    .unwrap();
+    assert_eq!(cancelling["status"], "cancelling");
+    assert_eq!(cancelling["error"], "Automation stopped by the user.");
+    assert_eq!(cancelling["completedAt"], Value::Null);
+
+    let cancelled = set_execution_status_in(&connection, &execution_id, "cancelled", "2026-01-01T12:00:04.000Z", None).unwrap();
+    assert_eq!(cancelled["status"], "cancelled");
+    assert_eq!(cancelled["completedAt"], "2026-01-01T12:00:04.000Z");
+    assert_eq!(cancelled["error"], "Automation stopped by the user.");
+
+    let with_run = attach_run_in(&connection, &execution_id, " run-1 ").unwrap();
+    assert_eq!(with_run["runId"], "run-1");
+    let invalid = set_execution_status_in(&connection, &execution_id, "running", "2026-01-01T12:00:05.000Z", None).unwrap_err();
+    assert_eq!(invalid.to_string(), "Cannot change execution from cancelled to running.");
+    let idempotent = set_execution_status_in(&connection, &execution_id, "cancelled", "2026-01-01T12:00:06.000Z", None).unwrap();
+    assert_eq!(idempotent["completedAt"], "2026-01-01T12:00:04.000Z");
+  }
+
+  #[test]
+  fn truncates_execution_errors_like_utf16_text() {
+    assert_eq!(truncate_utf16("abc", 1000), "abc");
+    assert_eq!(truncate_utf16("abcdef", 3), "abc");
+    assert_eq!(truncate_utf16("a😀bc", 2), "a");
+    assert_eq!(truncate_utf16("a😀bc", 3), "a😀");
+  }
+
+  #[test]
+  fn records_missed_intervals_once_and_advances_the_schedule() {
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    connection
+      .execute("update automations set next_occurrence_at = '2026-01-01T09:00:00.000Z' where id = 'a'", [])
+      .unwrap();
+    let input = MissedIntervalInput {
+      automation_id: "a".to_string(),
+      expected_revision: 2,
+      first: "2026-01-01T09:00:00.000Z".to_string(),
+      last: "2026-01-03T09:00:00.000Z".to_string(),
+      count: 3,
+      next_occurrence_at: Some("2026-01-04T09:00:00.000Z".to_string()),
+      through: "2026-01-03T10:00:00.000Z".to_string(),
+    };
+    let missed = record_missed_interval_in(&mut connection, &input, "2026-01-03T10:00:00.000Z").unwrap();
+    assert_eq!(missed["triggerKind"], "missed_interval");
+    assert_eq!(missed["status"], "missed");
+    assert_eq!(missed["scheduledFor"], "2026-01-01T09:00:00.000Z");
+    assert_eq!(missed["missedFirst"], "2026-01-01T09:00:00.000Z");
+    assert_eq!(missed["missedLast"], "2026-01-03T09:00:00.000Z");
+    assert_eq!(missed["missedCount"], 3);
+    assert_eq!(missed["createdAt"], missed["completedAt"]);
+    assert_eq!(get_definition_in(&connection, "a").unwrap()["nextOccurrenceAt"], "2026-01-04T09:00:00.000Z");
+
+    let duplicate = record_missed_interval_in(&mut connection, &input, "2026-01-03T10:00:01.000Z").unwrap();
+    assert_eq!(duplicate["id"], missed["id"]);
+    let count: i64 = connection
+      .query_row("select count(*) from automation_executions", [], |row| row.get(0))
+      .unwrap();
+    assert_eq!(count, 1);
+  }
+
+  #[test]
+  fn reconciles_only_unresolved_executions_in_creation_order() {
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    let first = claim_occurrence_in(&mut connection, &manual_claim("manual:a:first"), "2026-01-01T12:00:00.000Z").unwrap();
+    let first_id = first.execution.unwrap()["id"].as_str().unwrap().to_string();
+    attach_session_in(&connection, &first_id, "session-1", "2026-01-01T12:00:01.000Z").unwrap();
+    connection
+      .execute(
+        "insert into automation_executions (
+           id, automation_id, automation_revision, trigger_key, trigger_kind, config_snapshot_json,
+           status, created_at, completed_at
+         ) values ('terminal', 'a', 2, 'manual:a:terminal', 'manual', '{}', 'completed', '2026-01-01T11:00:00.000Z', '2026-01-01T11:01:00.000Z')",
+        [],
+      )
+      .unwrap();
+
+    let unresolved = list_unresolved_executions_in(&connection).unwrap();
+    let rows = unresolved.as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["id"], first_id);
+    assert_eq!(reconcile_unresolved_in(&connection, "2026-01-01T12:10:00.000Z").unwrap(), 1);
+    let interrupted = require_execution_in(&connection, &first_id).unwrap();
+    assert_eq!(interrupted["status"], "interrupted");
+    assert_eq!(interrupted["completedAt"], "2026-01-01T12:10:00.000Z");
+    assert_eq!(interrupted["error"], "Execution interrupted when Modus closed.");
+    assert_eq!(list_unresolved_executions_in(&connection).unwrap(), serde_json::json!([]));
+    assert_eq!(require_execution_in(&connection, "terminal").unwrap()["status"], "completed");
   }
 
   fn plan(id: &str, expected_revision: Value, name: &str) -> Value {
