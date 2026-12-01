@@ -2,8 +2,9 @@ use modus_plugin_core::{
   CapabilityFuture, CapabilityImplementation, ModusPlugin, PluginCapabilityProvider, PluginError,
   PluginManifest, PluginPermissions, PluginRequirements, Result as PluginResult, TrustLevel,
 };
+use modus_automations_core::AutomationActiveLedger;
 use serde_json::Value;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 pub const AUTOMATIONS_PLUGIN_ID: &str = "@modus/automations";
 pub const CAPABILITY_LIST: &str = "automations.list";
@@ -25,8 +26,9 @@ pub const CAPABILITY_SCAN_DUE: &str = "automations.scan-due";
 pub const CAPABILITY_SCAN_MISSED: &str = "automations.scan-missed";
 pub const CAPABILITY_ADMIT_DUE: &str = "automations.admit-due";
 pub const CAPABILITY_ADMIT_MANUAL: &str = "automations.admit-manual";
+pub const CAPABILITY_ACTIVE_LEDGER: &str = "automations.active-ledger";
 
-const CAPABILITIES: [&str; 19] = [
+const CAPABILITIES: [&str; 20] = [
   CAPABILITY_LIST,
   CAPABILITY_GET,
   CAPABILITY_HISTORY,
@@ -46,6 +48,7 @@ const CAPABILITIES: [&str; 19] = [
   CAPABILITY_SCAN_MISSED,
   CAPABILITY_ADMIT_DUE,
   CAPABILITY_ADMIT_MANUAL,
+  CAPABILITY_ACTIVE_LEDGER,
 ];
 const DELETE_CHANNEL: &str = "automation:delete";
 const SET_ENABLED_CHANNEL: &str = "automation:set-enabled";
@@ -1679,6 +1682,52 @@ fn delete_definition_in(connection: &mut rusqlite::Connection, id: &str) -> Plug
     .map_err(|error| PluginError::execution(format!("could not delete automation: {error}")))
 }
 
+fn active_ledger_decisions(
+  ledger: &mut AutomationActiveLedger,
+  op: &Value,
+) -> PluginResult<Vec<modus_automations_core::LedgerDecision>> {
+  let kind = op["type"].as_str().ok_or_else(|| invalid("automations.active-ledger"))?;
+  let text = |key: &str| op[key].as_str().ok_or_else(|| invalid("automations.active-ledger"));
+  Ok(match kind {
+    "reserve" => ledger.reserve(text("executionId")?, text("automationId")?, op["windowOpen"].as_bool().unwrap_or(false)),
+    "beginStartup" => {
+      ledger.begin_startup();
+      Vec::new()
+    }
+    "cancelRequested" => ledger.cancel_requested(text("reason")?),
+    "windowClosed" => ledger.window_closed(text("reason")?),
+    "serviceStopped" => ledger.service_stopped(text("reason")?),
+    "sessionAttached" => ledger.session_attached(text("sessionId")?),
+    "questionPending" => ledger.question_pending(text("sessionId")?),
+    "turnSettled" => ledger.turn_settled(text("outcome")?, op["error"].as_str()),
+    "failBeforePrompt" => ledger.fail_before_prompt(op["code"].as_str(), text("message")?),
+    "cancelAfterAttachBeforePrompt" => ledger.cancel_after_attach_before_prompt(),
+    "cleanupSucceeded" => ledger.cleanup_succeeded(),
+    "cleanupFailed" => ledger.cleanup_failed(text("message")?),
+    "terminalPersisted" => ledger.terminal_persisted(),
+    "terminalPersistFailed" => ledger.terminal_persist_failed(text("message")?),
+    _ => return Err(invalid("automations.active-ledger")),
+  })
+}
+
+fn active_ledger_capability(input: &Value, ledger: &mut AutomationActiveLedger) -> PluginResult<Value> {
+  if input.get("reset") == Some(&Value::Bool(true)) {
+    *ledger = AutomationActiveLedger::default();
+  }
+  let empty = Vec::new();
+  let ops = input["events"].as_array().unwrap_or(&empty);
+  let mut decision_groups = Vec::new();
+  for op in ops {
+    decision_groups.push(Value::Array(
+      active_ledger_decisions(ledger, op)?.into_iter().map(|decision| serde_json::to_value(decision).unwrap()).collect(),
+    ));
+  }
+  Ok(serde_json::json!({
+    "decisions": decision_groups,
+    "snapshot": ledger.snapshot(),
+  }))
+}
+
 fn delete_definition(input: &Value) -> PluginResult<Value> {
   let id = parse_id_input(wire_input(input), DELETE_CHANNEL)?;
   delete_definition_in(&mut connect()?, &id)?;
@@ -1718,10 +1767,12 @@ enum AutomationsCapabilityKind {
   ScanMissed,
   AdmitDue,
   AdmitManual,
+  ActiveLedger,
 }
 
 struct AutomationsCapability {
   kind: AutomationsCapabilityKind,
+  ledger: Arc<Mutex<AutomationActiveLedger>>,
 }
 
 impl CapabilityImplementation for AutomationsCapability {
@@ -1779,6 +1830,10 @@ impl CapabilityImplementation for AutomationsCapability {
         AutomationsCapabilityKind::AdmitManual => {
           crate::plugins::sidecar_rpc::run_blocking(move || admit_manual_capability(&context)).await
         }
+        AutomationsCapabilityKind::ActiveLedger => {
+          let mut ledger = self.ledger.lock().map_err(|_| corrupt("Automation active ledger lock is poisoned"))?;
+          active_ledger_capability(&context, &mut ledger)
+        }
       }
     })
   }
@@ -1819,12 +1874,14 @@ impl ModusPlugin for AutomationsPlugin {
   }
 
   fn providers(&self) -> Vec<PluginCapabilityProvider> {
+    let ledger = Arc::new(Mutex::new(AutomationActiveLedger::default()));
     CAPABILITIES
       .iter()
       .map(|capability| PluginCapabilityProvider {
         capability_id: (*capability).to_string(),
         capability_api_version: "1.0.0".to_string(),
         implementation: Arc::new(AutomationsCapability {
+          ledger: Arc::clone(&ledger),
           kind: match *capability {
             CAPABILITY_LIST => AutomationsCapabilityKind::List,
             CAPABILITY_GET => AutomationsCapabilityKind::Get,
@@ -1844,6 +1901,7 @@ impl ModusPlugin for AutomationsPlugin {
             CAPABILITY_SCAN_MISSED => AutomationsCapabilityKind::ScanMissed,
             CAPABILITY_ADMIT_DUE => AutomationsCapabilityKind::AdmitDue,
             CAPABILITY_ADMIT_MANUAL => AutomationsCapabilityKind::AdmitManual,
+            CAPABILITY_ACTIVE_LEDGER => AutomationsCapabilityKind::ActiveLedger,
             _ => AutomationsCapabilityKind::History,
           },
         }),
@@ -2705,5 +2763,28 @@ mod tests {
       parse_set_enabled_input(Some(&serde_json::json!({"id": format!(" {long} "), "enabled": false})), SET_ENABLED_CHANNEL).unwrap(),
       (long, false)
     );
+  }
+
+  #[test]
+  fn active_ledger_capability_replays_shadow_events_without_runtime() {
+    let mut ledger = AutomationActiveLedger::default();
+    let result = active_ledger_capability(
+      &serde_json::json!({
+        "reset": true,
+        "events": [
+          {"type":"reserve","executionId":"e","automationId":"a","windowOpen":true},
+          {"type":"beginStartup"},
+          {"type":"sessionAttached","sessionId":"s"},
+          {"type":"cancelRequested","reason":"Automation stopped by the user."}
+        ]
+      }),
+      &mut ledger,
+    )
+    .unwrap();
+    assert_eq!(result["decisions"].as_array().unwrap().len(), 4);
+    assert_eq!(result["decisions"][0][0]["kind"], "occupy");
+    assert_eq!(result["decisions"][3].as_array().unwrap().iter().any(|decision| decision["kind"] == "requestAbort"), true);
+    assert_eq!(result["snapshot"]["phase"], "cancelling");
+    assert_eq!(result["snapshot"]["occupied"], true);
   }
 }
