@@ -16,4 +16,5 @@ pub mod managed_process;
 pub mod output;
 pub mod registry;
 pub mod runtime;
+pub mod shadow;
 pub mod text;
