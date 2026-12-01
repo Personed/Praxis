@@ -1760,6 +1760,35 @@ export function listAgentEvents(
   return foldAgentEvents(backfillUserPromptEvents(sessionId, events, runs));
 }
 
+/** True when a completed-run snapshot still exists and no newer user turn has started. */
+export function isAgentRunSnapshotCurrent(
+  sessionId: string,
+  runId: string,
+  snapshotCursor: number,
+): boolean {
+  if (!Number.isSafeInteger(snapshotCursor) || snapshotCursor < 0) return false;
+  const db = getDatabase();
+  const completed = db
+    .prepare(
+      `select 1 as found from agent_events
+       where session_id = ? and rowid <= ? and type = 'run.completed'
+         and json_valid(payload_json) and json_extract(payload_json, '$.runId') = ?
+       limit 1`,
+    )
+    .get(sessionId, snapshotCursor, runId) as { found: number } | undefined;
+  if (!completed) return false;
+  const newerTurn = db
+    .prepare(
+      `select 1 as found from agent_events
+       where session_id = ? and rowid > ?
+         and (type = 'run.started' or (type = 'message.started' and json_valid(payload_json)
+           and json_extract(payload_json, '$.role') = 'user'))
+       limit 1`,
+    )
+    .get(sessionId, snapshotCursor) as { found: number } | undefined;
+  return newerTurn === undefined;
+}
+
 /** Read one bounded keyset page in the same order as the persisted event cursor. */
 export function listAgentEventPage(
   sessionId: string,

@@ -140,12 +140,12 @@ const followupSuggestionRequests = new Map<string, Promise<ConversationSuggestio
 
 function requestFollowupSuggestions(
   cacheKey: string,
-  sessionId: string,
+  input: { sessionId: string; runId: string; snapshotCursor: number },
 ): Promise<ConversationSuggestion[]> {
   const existing = followupSuggestionRequests.get(cacheKey);
   if (existing) return existing;
   const request = window.modus.agent
-    .suggestFollowups(sessionId)
+    .suggestFollowups(input)
     .then((items: ConversationSuggestion[] | undefined) => (Array.isArray(items) ? items : []))
     .catch(() => []);
   followupSuggestionRequests.set(cacheKey, request);
@@ -1146,10 +1146,14 @@ export function ChatPane({
 
   // A saved session model stays selected across Settings/catalog changes; only a session
   // without a saved model inherits the app default.
-  const latestCompletedRunId = useMemo(() => {
+  const latestCompletedRun = useMemo(() => {
     for (let index = stateAgentEvents.length - 1; index >= 0; index -= 1) {
       const event = stateAgentEvents[index]?.event;
-      if (event?.type === "run.completed") return event.runId;
+      if (event?.type === "run.completed") {
+        return event.eventCursor === undefined
+          ? undefined
+          : { runId: event.runId, snapshotCursor: event.eventCursor };
+      }
       if (
         event?.type === "run.failed" ||
         event?.type === "run.blocked" ||
@@ -1160,6 +1164,8 @@ export function ChatPane({
     }
     return undefined;
   }, [stateAgentEvents]);
+  const latestCompletedRunId = latestCompletedRun?.runId;
+  const latestCompletedSnapshotCursor = latestCompletedRun?.snapshotCursor;
 
   const paneModel = turnModelForPane(defaultModel, session.model);
   const { blocked: modelBlocked, selectors } = useSessionComposerSelectors({
@@ -1179,6 +1185,7 @@ export function ChatPane({
       hideComposer ||
       isRunning ||
       !latestCompletedRunId ||
+      latestCompletedSnapshotCursor === undefined ||
       !paneModel ||
       !window.modus?.agent.suggestFollowups
     ) {
@@ -1191,8 +1198,12 @@ export function ChatPane({
       return;
     }
     let active = true;
-    void requestFollowupSuggestions(cacheKey, sessionId).then((suggestions) => {
-      if (suggestions.length > 0) cacheFollowupSuggestions(cacheKey, suggestions);
+    void requestFollowupSuggestions(cacheKey, {
+      sessionId,
+      runId: latestCompletedRunId,
+      snapshotCursor: latestCompletedSnapshotCursor,
+    }).then((suggestions) => {
+      cacheFollowupSuggestions(cacheKey, suggestions);
       if (active && requestId === followupSuggestionRequestRef.current) {
         setFollowupSuggestions(suggestions);
       }
@@ -1200,7 +1211,14 @@ export function ChatPane({
     return () => {
       active = false;
     };
-  }, [hideComposer, isRunning, latestCompletedRunId, paneModel, sessionId]);
+  }, [
+    hideComposer,
+    isRunning,
+    latestCompletedRunId,
+    latestCompletedSnapshotCursor,
+    paneModel,
+    sessionId,
+  ]);
 
   const activeCwd = session.cwd;
   const retryStatus = sessionStatus.type === "retry" ? sessionStatus : undefined;

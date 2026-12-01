@@ -257,7 +257,7 @@ describe("ChatPane visible queue", () => {
     act(() => {
       hub.publish({
         id: "run-done",
-        event: { type: "run.completed", sessionId: SESSION.id, runId: "run" },
+        event: { type: "run.completed", sessionId: SESSION.id, runId: "run", eventCursor: 10 },
       } as AgentEventItem);
       hub.publish({
         id: "idle",
@@ -265,7 +265,13 @@ describe("ChatPane visible queue", () => {
       } as AgentEventItem);
     });
 
-    await waitFor(() => expect(suggestFollowups).toHaveBeenCalledWith(SESSION.id));
+    await waitFor(() =>
+      expect(suggestFollowups).toHaveBeenCalledWith({
+        sessionId: SESSION.id,
+        runId: "run",
+        snapshotCursor: 10,
+      }),
+    );
     const chip = await screen.findByRole("button", { name: "Run focused tests" });
     fireEvent.click(chip);
     expect(screen.getByRole("textbox").textContent).toContain(
@@ -283,7 +289,7 @@ describe("ChatPane visible queue", () => {
     act(() => {
       second.hub.publish({
         id: "run-done-again",
-        event: { type: "run.completed", sessionId: SESSION.id, runId: "run" },
+        event: { type: "run.completed", sessionId: SESSION.id, runId: "run", eventCursor: 10 },
       } as AgentEventItem);
       second.hub.publish({
         id: "idle-again",
@@ -291,6 +297,61 @@ describe("ChatPane visible queue", () => {
       } as AgentEventItem);
     });
     expect(await screen.findByRole("button", { name: "Run focused tests" })).toBeTruthy();
+    expect(secondSuggestFollowups).not.toHaveBeenCalled();
+  });
+
+  it("treats an empty generation as terminal for that completed run", async () => {
+    const suggestFollowups = vi.fn(async () => []);
+    const first = mount([], {
+      workspace: true,
+      defaultModel: "openai/gpt-5",
+      suggestFollowups,
+    });
+    act(() => {
+      first.hub.publish({
+        id: "empty-run-done",
+        event: {
+          type: "run.completed",
+          sessionId: SESSION.id,
+          runId: "empty-run",
+          eventCursor: 20,
+        },
+      } as AgentEventItem);
+      first.hub.publish({
+        id: "empty-idle",
+        event: { type: "session.status", sessionId: SESSION.id, status: { type: "idle" } },
+      } as AgentEventItem);
+    });
+    await waitFor(() =>
+      expect(suggestFollowups).toHaveBeenCalledWith({
+        sessionId: SESSION.id,
+        runId: "empty-run",
+        snapshotCursor: 20,
+      }),
+    );
+
+    first.view.unmount();
+    const secondSuggestFollowups = vi.fn(async () => []);
+    const second = mount([], {
+      workspace: true,
+      defaultModel: "openai/gpt-5",
+      suggestFollowups: secondSuggestFollowups,
+    });
+    act(() => {
+      second.hub.publish({
+        id: "empty-run-done-again",
+        event: {
+          type: "run.completed",
+          sessionId: SESSION.id,
+          runId: "empty-run",
+          eventCursor: 20,
+        },
+      } as AgentEventItem);
+      second.hub.publish({
+        id: "empty-idle-again",
+        event: { type: "session.status", sessionId: SESSION.id, status: { type: "idle" } },
+      } as AgentEventItem);
+    });
     expect(secondSuggestFollowups).not.toHaveBeenCalled();
   });
 

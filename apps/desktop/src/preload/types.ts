@@ -303,7 +303,11 @@ export type ModusApi = {
     compact(sessionId: string): Promise<void>;
     abort(sessionId: string): Promise<AbortAgentResult>;
     /** Model-generated contextual next prompts for this conversation. */
-    suggestFollowups(sessionId: string): Promise<ConversationSuggestion[]>;
+    suggestFollowups(input: {
+      sessionId: string;
+      runId: string;
+      snapshotCursor: number;
+    }): Promise<ConversationSuggestion[]>;
     /** Prompts waiting for the running turn, in arrival order. */
     listQueue(sessionId: string): Promise<QueuedPromptItem[]>;
     /**

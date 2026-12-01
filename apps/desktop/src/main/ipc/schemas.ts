@@ -175,6 +175,13 @@ export const agentPromptSchema = z.object({
 
 export const sessionIdSchema = nonEmptyString;
 const safeEventCursorSchema = z.number().int().safe().nonnegative();
+export const agentSuggestFollowupsSchema = z
+  .object({
+    sessionId: nonEmptyString,
+    runId: nonEmptyString.max(128),
+    snapshotCursor: safeEventCursorSchema,
+  })
+  .strict();
 const eventPageLimitSchema = z.number().int().min(1).max(MAX_AGENT_EVENT_PAGE_SIZE).optional();
 export const agentEventPageRequestSchema = z
   .object({

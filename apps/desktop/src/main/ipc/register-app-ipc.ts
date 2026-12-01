@@ -6,8 +6,12 @@ import {
   shell,
 } from "electron";
 import { MAX_AGENT_EVENT_PAGE_SIZE } from "../../shared/agent-events";
-import type { ReaIntegrationStatus } from "../../shared/contracts";
-import { listAgentEventPage, recordAgentEvent } from "../agent/agent-event-store";
+import type { ConversationSuggestion, ReaIntegrationStatus } from "../../shared/contracts";
+import {
+  isAgentRunSnapshotCurrent,
+  listAgentEventPage,
+  recordAgentEvent,
+} from "../agent/agent-event-store";
 import { getAgentSession } from "../agent/agent-store";
 import {
   CONVERSATION_SUGGESTIONS_TIMEOUT_MS,
@@ -124,6 +128,7 @@ import {
   agentRollbackSchema,
   agentSetBranchSchema,
   agentSetModelSchema,
+  agentSuggestFollowupsSchema,
   browserBoundsSchema,
   browserCreateTabSchema,
   browserDesignModeSchema,
@@ -211,6 +216,7 @@ export function registerAppIpc({
     defaultModelId: () => getDefaultModelId(),
     isUsable: (modelId) => isUsableModelId(modelId),
   };
+  const conversationSuggestionAttempts = new Map<string, Promise<ConversationSuggestion[]>>();
   ipcMain.handle(IPC_CHANNELS.workspaceDeleteChats, async (event, input) => {
     assertTrustedSender(event);
     const parsed = parseIpcInput(workspaceIdSchema, input, IPC_CHANNELS.workspaceDeleteChats);
@@ -264,12 +270,19 @@ export function registerAppIpc({
     );
   });
 
-  ipcMain.handle(IPC_CHANNELS.agentSuggestFollowups, async (event, sessionId: string) => {
+  ipcMain.handle(IPC_CHANNELS.agentSuggestFollowups, async (event, input) => {
     assertTrustedSender(event);
-    const parsedId = parseIpcInput(sessionIdSchema, sessionId, IPC_CHANNELS.agentSuggestFollowups);
-    const session = getAgentSession(parsedId);
+    const parsed = parseIpcInput(
+      agentSuggestFollowupsSchema,
+      input,
+      IPC_CHANNELS.agentSuggestFollowups,
+    );
+    const session = getAgentSession(parsed.sessionId);
     if (!session) {
-      throw new Error(`Unknown agent session: ${parsedId}`);
+      throw new Error(`Unknown agent session: ${parsed.sessionId}`);
+    }
+    if (!isAgentRunSnapshotCurrent(parsed.sessionId, parsed.runId, parsed.snapshotCursor)) {
+      return [];
     }
     const agentModelId = session.agentId ? getAgent(session.agentId)?.modelId : undefined;
     let modelId: string | null | undefined;
@@ -285,19 +298,40 @@ export function registerAppIpc({
       return [];
     }
     if (!modelId) return [];
-    const page = listAgentEventPage(parsedId, {
-      direction: "backward",
-      limit: MAX_AGENT_EVENT_PAGE_SIZE,
-    });
-    return await generateConversationSuggestions({
-      modelId,
-      events: page.events,
-      complete: (request) =>
-        completeWithModel({
-          ...request,
-          timeoutMs: CONVERSATION_SUGGESTIONS_TIMEOUT_MS,
-        }),
-    });
+    const attemptKey = `${parsed.sessionId}:${parsed.runId}:${modelId}`;
+    const existingAttempt = conversationSuggestionAttempts.get(attemptKey);
+    if (existingAttempt) return await existingAttempt;
+    const attempt = (async () => {
+      const page = listAgentEventPage(parsed.sessionId, {
+        direction: "backward",
+        snapshotCursor: parsed.snapshotCursor,
+        limit: MAX_AGENT_EVENT_PAGE_SIZE,
+      });
+      if (!isAgentRunSnapshotCurrent(parsed.sessionId, parsed.runId, parsed.snapshotCursor)) {
+        return [];
+      }
+      const suggestions = await generateConversationSuggestions({
+        modelId,
+        events: page.events,
+        complete: (request) =>
+          completeWithModel({
+            ...request,
+            timeoutMs: CONVERSATION_SUGGESTIONS_TIMEOUT_MS,
+          }),
+      });
+      if (!isAgentRunSnapshotCurrent(parsed.sessionId, parsed.runId, parsed.snapshotCursor)) {
+        return [];
+      }
+      return suggestions;
+    })();
+    conversationSuggestionAttempts.delete(attemptKey);
+    conversationSuggestionAttempts.set(attemptKey, attempt);
+    while (conversationSuggestionAttempts.size > 100) {
+      const oldest = conversationSuggestionAttempts.keys().next().value;
+      if (oldest === undefined) break;
+      conversationSuggestionAttempts.delete(oldest);
+    }
+    return await attempt;
   });
 
   ipcMain.handle(IPC_CHANNELS.agentPrompt, async (event, input) => {
