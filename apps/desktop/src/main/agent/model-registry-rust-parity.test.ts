@@ -7,6 +7,7 @@ import helperCases from "../../../../../crates/modus-model-registry/tests/fixtur
 import thinkingCases from "../../../../../crates/modus-model-registry/tests/fixtures/thinking-state-cases.json";
 import { parseModelCatalog } from "./model-catalog-service";
 import { parseCodexRateLimits, parseDeepSeek, parseOpenRouter } from "./provider-limits-service";
+import { mergeNativeProviderMetadata } from "./providers/native-provider-manifest";
 
 // Shared with crates/modus-model-registry/tests/parity.rs so the Rust port and the
 // TypeScript implementation are held to the same expectations.
@@ -87,6 +88,18 @@ describe("model registry Rust parity fixtures", () => {
       );
       expect(actual, c.name).toEqual(c.output);
       expect(JSON.stringify(actual), `${c.name} key order`).toBe(JSON.stringify(c.output));
+    }
+  });
+
+  it("native provider metadata merge", () => {
+    for (const c of cases("mergeNativeProviderMetadata")) {
+      if (c.error) {
+        expect(() => mergeNativeProviderMetadata(c.base, c.manifest)).toThrow(c.error);
+      } else {
+        expect(JSON.stringify(mergeNativeProviderMetadata(c.base, c.manifest))).toBe(
+          JSON.stringify(c.output),
+        );
+      }
     }
   });
 

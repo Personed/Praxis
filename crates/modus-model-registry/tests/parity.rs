@@ -2,7 +2,9 @@
 //! which asserts the same expectations against the TypeScript implementation.
 
 use modus_model_registry::thinking::{ThinkingStateInput, thinking_state_for_model};
-use modus_model_registry::{catalog, custom_provider, model_id, ordering, provider_limits};
+use modus_model_registry::{
+    catalog, custom_provider, model_id, native_provider, ordering, provider_limits,
+};
 use serde_json::{Map, Value};
 
 fn fixture(name: &str) -> Value {
@@ -141,6 +143,22 @@ fn thinking_state_matches_ts() {
             "{}: {actual:?}",
             case["name"].as_str().unwrap()
         );
+    }
+}
+
+#[test]
+fn native_provider_merge_matches_ts() {
+    for case in cases("mergeNativeProviderMetadata") {
+        let result =
+            native_provider::merge_native_provider_metadata(&case["base"], &case["manifest"]);
+        match case.get("error") {
+            Some(error) => assert_eq!(result.unwrap_err(), error.as_str().unwrap(), "{case:?}"),
+            None => assert_eq!(
+                serde_json::to_string(&result.unwrap()).unwrap(),
+                serde_json::to_string(&case["output"]).unwrap(),
+                "{case:?}"
+            ),
+        }
     }
 }
 

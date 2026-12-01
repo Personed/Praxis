@@ -277,5 +277,63 @@
     },
     { "input": { "rateLimits": { "primary": { "windowDurationMins": 60 } } }, "output": null },
     { "input": [], "output": null }
+  ],
+  "mergeNativeProviderMetadata": [
+    {
+      "base": {
+        "piVersion": "1",
+        "providers": {
+          "openai": [{ "id": "gpt-4.1", "name": "GPT" }],
+          "custom": [{ "id": "existing" }]
+        }
+      },
+      "manifest": {
+        "providers": {
+          "commandcode": {
+            "apiId": "commandcode-alpha-generate",
+            "models": [{ "id": "gpt-5.4", "name": "GPT 5.4" }]
+          },
+          "antigravity": [{ "id": "gemini-3", "name": "Gemini" }]
+        }
+      },
+      "output": {
+        "piVersion": "1",
+        "providers": {
+          "openai": [{ "id": "gpt-4.1", "name": "GPT" }],
+          "custom": [{ "id": "existing" }],
+          "commandcode": [{ "id": "gpt-5.4", "name": "GPT 5.4" }],
+          "antigravity": [{ "id": "gemini-3", "name": "Gemini" }]
+        }
+      }
+    },
+    {
+      "base": { "providers": { "commandcode": [{ "id": "gpt-5.4" }] } },
+      "manifest": {
+        "providers": {
+          "commandcode": { "models": [{ "id": "gpt-5.4" }] }
+        }
+      },
+      "error": "Native provider metadata collision: commandcode/gpt-5.4"
+    },
+    {
+      "base": { "providers": {} },
+      "manifest": {
+        "providers": {
+          "commandcode": { "models": [{ "id": "dup" }, { "id": "dup" }] }
+        }
+      },
+      "error": "Native provider metadata collision: commandcode/dup"
+    },
+    {
+      "base": { "providers": { "commandcode": [{ "id": "dup" }, { "id": "dup" }] } },
+      "manifest": {
+        "providers": {
+          "commandcode": { "models": [{ "id": "new" }] }
+        }
+      },
+      "output": {
+        "providers": { "commandcode": [{ "id": "dup" }, { "id": "dup" }, { "id": "new" }] }
+      }
+    }
   ]
 }
