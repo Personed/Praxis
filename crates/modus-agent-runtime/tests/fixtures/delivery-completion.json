@@ -162,9 +162,7 @@
           "required": false,
           "status": "passed",
           "reasonCode": "observed_check_passed",
-          "evidence": [
-            { "kind": "check", "status": "timed_out", "label": "Tests" }
-          ]
+          "evidence": [{ "kind": "check", "status": "timed_out", "label": "Tests" }]
         },
         "todos": [{ "status": "completed" }],
         "criteria": []
@@ -385,12 +383,7 @@
       },
       "expected": {
         "status": "verification_failed",
-        "reasonCodes": [
-          "qa_failed",
-          "todo_blocked",
-          "todo_incomplete",
-          "criterion_unverified"
-        ]
+        "reasonCodes": ["qa_failed", "todo_blocked", "todo_incomplete", "criterion_unverified"]
       }
     },
     {
