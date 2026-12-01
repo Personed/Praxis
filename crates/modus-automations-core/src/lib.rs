@@ -1,3 +1,4 @@
+pub mod publication_bridge;
 pub mod runtime_orchestrator;
 
 use serde::Serialize;

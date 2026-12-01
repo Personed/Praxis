@@ -1,0 +1,789 @@
+{
+  "cases": [
+    {
+      "name": "execution-publish-has-exact-event-payload-and-renderer-effects",
+      "context": {
+        "selectedAutomationId": "a",
+        "windowOpen": true
+      },
+      "input": {
+        "publications": [
+          {
+            "type": "publishExecution",
+            "execution": {
+              "id": "e",
+              "automationId": "a",
+              "automationRevision": 3,
+              "triggerKey": "manual:a:1",
+              "triggerKind": "manual",
+              "scheduledFor": null,
+              "config": {
+                "name": "Nightly",
+                "instruction": "Run checks",
+                "schedule": {
+                  "kind": "daily",
+                  "localTime": "09:30"
+                },
+                "timeZone": "UTC",
+                "workspaceId": "w",
+                "cwd": "/repo",
+                "agentId": null,
+                "providerId": "openai",
+                "modelId": "gpt",
+                "thinkingLevel": "medium"
+              },
+              "status": "running",
+              "sessionId": "s",
+              "runId": null,
+              "createdAt": "2026-10-18T12:00:00.000Z",
+              "startedAt": "2026-10-18T12:00:01.000Z",
+              "completedAt": null
+            }
+          }
+        ]
+      },
+      "expected": {
+        "ipcFrames": [
+          {
+            "channel": "automation:event",
+            "payload": {
+              "type": "execution-changed",
+              "execution": {
+                "id": "e",
+                "automationId": "a",
+                "automationRevision": 3,
+                "triggerKey": "manual:a:1",
+                "triggerKind": "manual",
+                "scheduledFor": null,
+                "config": {
+                  "name": "Nightly",
+                  "instruction": "Run checks",
+                  "schedule": {
+                    "kind": "daily",
+                    "localTime": "09:30"
+                  },
+                  "timeZone": "UTC",
+                  "workspaceId": "w",
+                  "cwd": "/repo",
+                  "agentId": null,
+                  "providerId": "openai",
+                  "modelId": "gpt",
+                  "thinkingLevel": "medium"
+                },
+                "status": "running",
+                "sessionId": "s",
+                "runId": null,
+                "createdAt": "2026-10-18T12:00:00.000Z",
+                "startedAt": "2026-10-18T12:00:01.000Z",
+                "completedAt": null
+              }
+            }
+          }
+        ],
+        "deliveryOrder": [
+          {
+            "publication": 0,
+            "target": "localListeners"
+          },
+          {
+            "publication": 0,
+            "target": "rendererIpc"
+          }
+        ],
+        "rendererEffects": [
+          {
+            "publication": 0,
+            "effects": [
+              {
+                "type": "refreshDefinitions"
+              },
+              {
+                "type": "refreshHistory",
+                "automationId": "a"
+              }
+            ]
+          }
+        ],
+        "deliveryPolicy": {
+          "localListeners": "first-isolated",
+          "rendererNotify": "after-local-best-effort",
+          "asyncRendererRefreshOverlap": true,
+          "historyGenerationGuard": true
+        }
+      }
+    },
+    {
+      "name": "mixed-publications-preserve-renderer-facing-order",
+      "context": {
+        "selectedAutomationId": "a",
+        "windowOpen": true
+      },
+      "input": {
+        "publications": [
+          {
+            "type": "publishExecution",
+            "execution": {
+              "id": "e",
+              "automationId": "a",
+              "automationRevision": 3,
+              "triggerKey": "manual:a:1",
+              "triggerKind": "manual",
+              "scheduledFor": null,
+              "config": {
+                "name": "Nightly",
+                "instruction": "Run checks",
+                "schedule": {
+                  "kind": "daily",
+                  "localTime": "09:30"
+                },
+                "timeZone": "UTC",
+                "workspaceId": "w",
+                "cwd": "/repo",
+                "agentId": null,
+                "providerId": "openai",
+                "modelId": "gpt",
+                "thinkingLevel": "medium"
+              },
+              "status": "running",
+              "sessionId": "s",
+              "runId": null,
+              "createdAt": "2026-10-18T12:00:00.000Z",
+              "startedAt": "2026-10-18T12:00:01.000Z",
+              "completedAt": null
+            }
+          },
+          {
+            "type": "publishExecution",
+            "execution": {
+              "id": "e",
+              "automationId": "a",
+              "automationRevision": 3,
+              "triggerKey": "manual:a:1",
+              "triggerKind": "manual",
+              "scheduledFor": null,
+              "config": {
+                "name": "Nightly",
+                "instruction": "Run checks",
+                "schedule": {
+                  "kind": "daily",
+                  "localTime": "09:30"
+                },
+                "timeZone": "UTC",
+                "workspaceId": "w",
+                "cwd": "/repo",
+                "agentId": null,
+                "providerId": "openai",
+                "modelId": "gpt",
+                "thinkingLevel": "medium"
+              },
+              "status": "failed",
+              "sessionId": "s",
+              "runId": null,
+              "createdAt": "2026-10-18T12:00:00.000Z",
+              "startedAt": "2026-10-18T12:00:01.000Z",
+              "completedAt": "2026-10-18T12:03:00.000Z",
+              "error": "boom"
+            }
+          },
+          {
+            "type": "definitionsChanged"
+          }
+        ]
+      },
+      "expected": {
+        "ipcFrames": [
+          {
+            "channel": "automation:event",
+            "payload": {
+              "type": "execution-changed",
+              "execution": {
+                "id": "e",
+                "automationId": "a",
+                "automationRevision": 3,
+                "triggerKey": "manual:a:1",
+                "triggerKind": "manual",
+                "scheduledFor": null,
+                "config": {
+                  "name": "Nightly",
+                  "instruction": "Run checks",
+                  "schedule": {
+                    "kind": "daily",
+                    "localTime": "09:30"
+                  },
+                  "timeZone": "UTC",
+                  "workspaceId": "w",
+                  "cwd": "/repo",
+                  "agentId": null,
+                  "providerId": "openai",
+                  "modelId": "gpt",
+                  "thinkingLevel": "medium"
+                },
+                "status": "running",
+                "sessionId": "s",
+                "runId": null,
+                "createdAt": "2026-10-18T12:00:00.000Z",
+                "startedAt": "2026-10-18T12:00:01.000Z",
+                "completedAt": null
+              }
+            }
+          },
+          {
+            "channel": "automation:event",
+            "payload": {
+              "type": "execution-changed",
+              "execution": {
+                "id": "e",
+                "automationId": "a",
+                "automationRevision": 3,
+                "triggerKey": "manual:a:1",
+                "triggerKind": "manual",
+                "scheduledFor": null,
+                "config": {
+                  "name": "Nightly",
+                  "instruction": "Run checks",
+                  "schedule": {
+                    "kind": "daily",
+                    "localTime": "09:30"
+                  },
+                  "timeZone": "UTC",
+                  "workspaceId": "w",
+                  "cwd": "/repo",
+                  "agentId": null,
+                  "providerId": "openai",
+                  "modelId": "gpt",
+                  "thinkingLevel": "medium"
+                },
+                "status": "failed",
+                "sessionId": "s",
+                "runId": null,
+                "createdAt": "2026-10-18T12:00:00.000Z",
+                "startedAt": "2026-10-18T12:00:01.000Z",
+                "completedAt": "2026-10-18T12:03:00.000Z",
+                "error": "boom"
+              }
+            }
+          },
+          {
+            "channel": "automation:event",
+            "payload": {
+              "type": "definitions-changed"
+            }
+          }
+        ],
+        "deliveryOrder": [
+          {
+            "publication": 0,
+            "target": "localListeners"
+          },
+          {
+            "publication": 0,
+            "target": "rendererIpc"
+          },
+          {
+            "publication": 1,
+            "target": "localListeners"
+          },
+          {
+            "publication": 1,
+            "target": "rendererIpc"
+          },
+          {
+            "publication": 2,
+            "target": "localListeners"
+          },
+          {
+            "publication": 2,
+            "target": "rendererIpc"
+          }
+        ],
+        "rendererEffects": [
+          {
+            "publication": 0,
+            "effects": [
+              {
+                "type": "refreshDefinitions"
+              },
+              {
+                "type": "refreshHistory",
+                "automationId": "a"
+              }
+            ]
+          },
+          {
+            "publication": 1,
+            "effects": [
+              {
+                "type": "refreshDefinitions"
+              },
+              {
+                "type": "refreshHistory",
+                "automationId": "a"
+              }
+            ]
+          },
+          {
+            "publication": 2,
+            "effects": [
+              {
+                "type": "refreshDefinitions"
+              }
+            ]
+          }
+        ],
+        "deliveryPolicy": {
+          "localListeners": "first-isolated",
+          "rendererNotify": "after-local-best-effort",
+          "asyncRendererRefreshOverlap": true,
+          "historyGenerationGuard": true
+        }
+      }
+    },
+    {
+      "name": "execution-publish-without-detail-selection-does-not-refresh-history",
+      "context": {
+        "selectedAutomationId": null,
+        "windowOpen": true
+      },
+      "input": {
+        "publications": [
+          {
+            "type": "publishExecution",
+            "execution": {
+              "id": "e",
+              "automationId": "a",
+              "automationRevision": 3,
+              "triggerKey": "manual:a:1",
+              "triggerKind": "manual",
+              "scheduledFor": null,
+              "config": {
+                "name": "Nightly",
+                "instruction": "Run checks",
+                "schedule": {
+                  "kind": "daily",
+                  "localTime": "09:30"
+                },
+                "timeZone": "UTC",
+                "workspaceId": "w",
+                "cwd": "/repo",
+                "agentId": null,
+                "providerId": "openai",
+                "modelId": "gpt",
+                "thinkingLevel": "medium"
+              },
+              "status": "completed",
+              "sessionId": "s",
+              "runId": "r",
+              "createdAt": "2026-10-18T12:00:00.000Z",
+              "startedAt": "2026-10-18T12:00:01.000Z",
+              "completedAt": "2026-10-18T12:04:00.000Z"
+            }
+          }
+        ]
+      },
+      "expected": {
+        "ipcFrames": [
+          {
+            "channel": "automation:event",
+            "payload": {
+              "type": "execution-changed",
+              "execution": {
+                "id": "e",
+                "automationId": "a",
+                "automationRevision": 3,
+                "triggerKey": "manual:a:1",
+                "triggerKind": "manual",
+                "scheduledFor": null,
+                "config": {
+                  "name": "Nightly",
+                  "instruction": "Run checks",
+                  "schedule": {
+                    "kind": "daily",
+                    "localTime": "09:30"
+                  },
+                  "timeZone": "UTC",
+                  "workspaceId": "w",
+                  "cwd": "/repo",
+                  "agentId": null,
+                  "providerId": "openai",
+                  "modelId": "gpt",
+                  "thinkingLevel": "medium"
+                },
+                "status": "completed",
+                "sessionId": "s",
+                "runId": "r",
+                "createdAt": "2026-10-18T12:00:00.000Z",
+                "startedAt": "2026-10-18T12:00:01.000Z",
+                "completedAt": "2026-10-18T12:04:00.000Z"
+              }
+            }
+          }
+        ],
+        "deliveryOrder": [
+          {
+            "publication": 0,
+            "target": "localListeners"
+          },
+          {
+            "publication": 0,
+            "target": "rendererIpc"
+          }
+        ],
+        "rendererEffects": [
+          {
+            "publication": 0,
+            "effects": [
+              {
+                "type": "refreshDefinitions"
+              }
+            ]
+          }
+        ],
+        "deliveryPolicy": {
+          "localListeners": "first-isolated",
+          "rendererNotify": "after-local-best-effort",
+          "asyncRendererRefreshOverlap": true,
+          "historyGenerationGuard": true
+        }
+      }
+    },
+    {
+      "name": "closed-window-keeps-local-delivery-but-emits-no-renderer-frame",
+      "context": {
+        "selectedAutomationId": "a",
+        "windowOpen": false
+      },
+      "input": {
+        "publications": [
+          {
+            "type": "publishExecution",
+            "execution": {
+              "id": "e",
+              "automationId": "a",
+              "automationRevision": 3,
+              "triggerKey": "manual:a:1",
+              "triggerKind": "manual",
+              "scheduledFor": null,
+              "config": {
+                "name": "Nightly",
+                "instruction": "Run checks",
+                "schedule": {
+                  "kind": "daily",
+                  "localTime": "09:30"
+                },
+                "timeZone": "UTC",
+                "workspaceId": "w",
+                "cwd": "/repo",
+                "agentId": null,
+                "providerId": "openai",
+                "modelId": "gpt",
+                "thinkingLevel": "medium"
+              },
+              "status": "running",
+              "sessionId": "s",
+              "runId": null,
+              "createdAt": "2026-10-18T12:00:00.000Z",
+              "startedAt": "2026-10-18T12:00:01.000Z",
+              "completedAt": null
+            }
+          }
+        ]
+      },
+      "expected": {
+        "ipcFrames": [],
+        "deliveryOrder": [
+          {
+            "publication": 0,
+            "target": "localListeners"
+          }
+        ],
+        "rendererEffects": [],
+        "deliveryPolicy": {
+          "localListeners": "first-isolated",
+          "rendererNotify": "after-local-best-effort",
+          "asyncRendererRefreshOverlap": true,
+          "historyGenerationGuard": true
+        }
+      }
+    },
+    {
+      "name": "optional-error-and-missed-fields-are-preserved-exactly",
+      "context": {
+        "selectedAutomationId": "a",
+        "windowOpen": true
+      },
+      "input": {
+        "publications": [
+          {
+            "type": "publishExecution",
+            "execution": {
+              "id": "e",
+              "automationId": "a",
+              "automationRevision": 3,
+              "triggerKey": "manual:a:1",
+              "triggerKind": "manual",
+              "scheduledFor": null,
+              "config": {
+                "name": "Nightly",
+                "instruction": "Run checks",
+                "schedule": {
+                  "kind": "daily",
+                  "localTime": "09:30"
+                },
+                "timeZone": "UTC",
+                "workspaceId": "w",
+                "cwd": "/repo",
+                "agentId": null,
+                "providerId": "openai",
+                "modelId": "gpt",
+                "thinkingLevel": "medium"
+              },
+              "status": "missed",
+              "sessionId": null,
+              "runId": null,
+              "createdAt": "2026-10-18T12:00:00.000Z",
+              "startedAt": null,
+              "completedAt": null,
+              "missedFirst": "2026-10-18T09:00:00.000Z",
+              "missedLast": "2026-10-18T10:00:00.000Z",
+              "missedCount": 2
+            }
+          }
+        ]
+      },
+      "expected": {
+        "ipcFrames": [
+          {
+            "channel": "automation:event",
+            "payload": {
+              "type": "execution-changed",
+              "execution": {
+                "id": "e",
+                "automationId": "a",
+                "automationRevision": 3,
+                "triggerKey": "manual:a:1",
+                "triggerKind": "manual",
+                "scheduledFor": null,
+                "config": {
+                  "name": "Nightly",
+                  "instruction": "Run checks",
+                  "schedule": {
+                    "kind": "daily",
+                    "localTime": "09:30"
+                  },
+                  "timeZone": "UTC",
+                  "workspaceId": "w",
+                  "cwd": "/repo",
+                  "agentId": null,
+                  "providerId": "openai",
+                  "modelId": "gpt",
+                  "thinkingLevel": "medium"
+                },
+                "status": "missed",
+                "sessionId": null,
+                "runId": null,
+                "createdAt": "2026-10-18T12:00:00.000Z",
+                "startedAt": null,
+                "completedAt": null,
+                "missedFirst": "2026-10-18T09:00:00.000Z",
+                "missedLast": "2026-10-18T10:00:00.000Z",
+                "missedCount": 2
+              }
+            }
+          }
+        ],
+        "deliveryOrder": [
+          {
+            "publication": 0,
+            "target": "localListeners"
+          },
+          {
+            "publication": 0,
+            "target": "rendererIpc"
+          }
+        ],
+        "rendererEffects": [
+          {
+            "publication": 0,
+            "effects": [
+              {
+                "type": "refreshDefinitions"
+              },
+              {
+                "type": "refreshHistory",
+                "automationId": "a"
+              }
+            ]
+          }
+        ],
+        "deliveryPolicy": {
+          "localListeners": "first-isolated",
+          "rendererNotify": "after-local-best-effort",
+          "asyncRendererRefreshOverlap": true,
+          "historyGenerationGuard": true
+        }
+      }
+    }
+  ],
+  "invalidCases": [
+    {
+      "name": "unknown-execution-field",
+      "context": {
+        "selectedAutomationId": null,
+        "windowOpen": true
+      },
+      "input": {
+        "publications": [
+          {
+            "type": "publishExecution",
+            "execution": {
+              "id": "e",
+              "automationId": "a",
+              "automationRevision": 3,
+              "triggerKey": "manual:a:1",
+              "triggerKind": "manual",
+              "scheduledFor": null,
+              "config": {
+                "name": "Nightly",
+                "instruction": "Run checks",
+                "schedule": {
+                  "kind": "daily",
+                  "localTime": "09:30"
+                },
+                "timeZone": "UTC",
+                "workspaceId": "w",
+                "cwd": "/repo",
+                "agentId": null,
+                "providerId": "openai",
+                "modelId": "gpt",
+                "thinkingLevel": "medium"
+              },
+              "status": "running",
+              "sessionId": "s",
+              "runId": null,
+              "createdAt": "2026-10-18T12:00:00.000Z",
+              "startedAt": "2026-10-18T12:00:01.000Z",
+              "completedAt": null,
+              "unexpected": true
+            }
+          }
+        ]
+      },
+      "error": "invalid-execution"
+    },
+    {
+      "name": "unknown-status",
+      "context": {
+        "selectedAutomationId": null,
+        "windowOpen": true
+      },
+      "input": {
+        "publications": [
+          {
+            "type": "publishExecution",
+            "execution": {
+              "id": "e",
+              "automationId": "a",
+              "automationRevision": 3,
+              "triggerKey": "manual:a:1",
+              "triggerKind": "manual",
+              "scheduledFor": null,
+              "config": {
+                "name": "Nightly",
+                "instruction": "Run checks",
+                "schedule": {
+                  "kind": "daily",
+                  "localTime": "09:30"
+                },
+                "timeZone": "UTC",
+                "workspaceId": "w",
+                "cwd": "/repo",
+                "agentId": null,
+                "providerId": "openai",
+                "modelId": "gpt",
+                "thinkingLevel": "medium"
+              },
+              "status": "bogus",
+              "sessionId": "s",
+              "runId": null,
+              "createdAt": "2026-10-18T12:00:00.000Z",
+              "startedAt": "2026-10-18T12:00:01.000Z",
+              "completedAt": null
+            }
+          }
+        ]
+      },
+      "error": "invalid-execution"
+    },
+    {
+      "name": "unknown-schedule-field",
+      "context": {
+        "selectedAutomationId": null,
+        "windowOpen": true
+      },
+      "input": {
+        "publications": [
+          {
+            "type": "publishExecution",
+            "execution": {
+              "id": "e",
+              "automationId": "a",
+              "automationRevision": 3,
+              "triggerKey": "manual:a:1",
+              "triggerKind": "manual",
+              "scheduledFor": null,
+              "config": {
+                "name": "Nightly",
+                "instruction": "Run checks",
+                "schedule": {
+                  "kind": "daily",
+                  "localTime": "09:30",
+                  "extra": true
+                },
+                "timeZone": "UTC",
+                "workspaceId": "w",
+                "cwd": "/repo",
+                "agentId": null,
+                "providerId": "openai",
+                "modelId": "gpt",
+                "thinkingLevel": "medium"
+              },
+              "status": "running",
+              "sessionId": "s",
+              "runId": null,
+              "createdAt": "2026-10-18T12:00:00.000Z",
+              "startedAt": "2026-10-18T12:00:01.000Z",
+              "completedAt": null
+            }
+          }
+        ]
+      },
+      "error": "invalid-execution"
+    },
+    {
+      "name": "unknown-publication",
+      "context": {
+        "selectedAutomationId": null,
+        "windowOpen": true
+      },
+      "input": {
+        "publications": [
+          {
+            "type": "something"
+          }
+        ]
+      },
+      "error": "invalid-publication"
+    },
+    {
+      "name": "bad-context",
+      "context": {
+        "selectedAutomationId": "",
+        "windowOpen": true
+      },
+      "input": {
+        "publications": []
+      },
+      "error": "invalid-context"
+    }
+  ]
+}

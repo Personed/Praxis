@@ -95,3 +95,33 @@ fn runtime_orchestrator_matches_shared_translation_fixtures() {
         );
     }
 }
+
+#[test]
+fn publication_bridge_matches_shared_renderer_fixtures() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("fixtures/automation-publication-bridge.json")).unwrap();
+    for case in fixture["cases"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        assert_eq!(
+            modus_automations_core::publication_bridge::translate_publication_batch(
+                &case["context"],
+                &case["input"]
+            )
+            .unwrap(),
+            case["expected"],
+            "{name}: publication plan"
+        );
+    }
+    for case in fixture["invalidCases"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        assert_eq!(
+            modus_automations_core::publication_bridge::translate_publication_batch(
+                &case["context"],
+                &case["input"]
+            )
+            .unwrap_err(),
+            case["error"].as_str().unwrap(),
+            "{name}: error"
+        );
+    }
+}
