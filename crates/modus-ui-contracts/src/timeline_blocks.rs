@@ -985,29 +985,40 @@ pub fn build_timeline_blocks(
 
 /// Aggregates each settled turn's non-blank assistant segments onto its run block.
 pub fn attach_turn_actions(mut blocks: Vec<Value>) -> Vec<Value> {
-    fn seal(blocks: &mut [Value], run: Option<usize>, parts: &mut Vec<String>) {
+    fn seal(
+        blocks: &mut [Value],
+        run: Option<usize>,
+        parts: &mut Vec<String>,
+        answer_message_id: &mut Option<String>,
+    ) {
         if let Some(index) = run
             && str_field(&blocks[index], "status") != Some("running")
             && !parts.is_empty()
         {
             set(&mut blocks[index], "answer", json!(parts.join("\n\n")));
+            if let Some(message_id) = answer_message_id.as_deref() {
+                set(&mut blocks[index], "answerMessageId", json!(message_id));
+            }
         }
         parts.clear();
+        *answer_message_id = None;
     }
     let mut run = None;
     let mut parts = Vec::new();
+    let mut answer_message_id = None;
     for index in 0..blocks.len() {
         if is_type(&blocks[index], "run") {
-            seal(&mut blocks, run, &mut parts);
+            seal(&mut blocks, run, &mut parts, &mut answer_message_id);
             run = Some(index);
         } else if is_message_role(&blocks[index], "assistant") {
             let content = str_field(&blocks[index], "content").unwrap_or_default();
             if !content.trim().is_empty() {
                 parts.push(content.to_string());
+                answer_message_id = str_field(&blocks[index], "id").map(str::to_string);
             }
         }
     }
-    seal(&mut blocks, run, &mut parts);
+    seal(&mut blocks, run, &mut parts, &mut answer_message_id);
     blocks
 }
 
