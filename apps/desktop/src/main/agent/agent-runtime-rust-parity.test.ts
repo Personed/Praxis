@@ -11,6 +11,7 @@ import planEvidenceFixture from "../../../../../crates/modus-agent-runtime/tests
 import projectMemoryHintsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/project-memory-hints.json";
 import promptQueueFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/prompt-queue.json";
 import qaAbortedProjectionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-aborted-projection.json";
+import qaRevisionBindingFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-revision-binding.json";
 import qaScopeFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-scope.json";
 import requiredChecksFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/required-checks.json";
 import runCancellationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-cancellation.json";
@@ -30,6 +31,7 @@ import turnLaneFixture from "../../../../../crates/modus-agent-runtime/tests/fix
 import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-model.json";
 import { resolveActiveToolNames } from "./active-tool-resolution";
 import { assistantOutputFromEventPages } from "./assistant-output";
+import { bindRunQAtoWorkspaceRevision } from "./harness/qa-evidence";
 import { coversChangedPaths, evidencePaths } from "./harness/qa-scope";
 import { requestedCheckKinds } from "./harness/required-checks";
 import { previousIntentTurn } from "./intent-turn";
@@ -711,6 +713,19 @@ describe("agent runtime Rust parity fixtures", () => {
   it("projects aborted QA tool endings exactly like the fixtures", () => {
     for (const row of qaAbortedProjectionFixture.qaEventsWithAbortedToolEnds as Row[]) {
       expect(qaEventsWithAbortedToolEnds(row.events, row.aborted), row.name).toEqual(row.expected);
+    }
+  });
+
+  it("binds QA evidence to workspace revisions exactly like the fixtures", () => {
+    for (const row of qaRevisionBindingFixture.bindRunQAtoWorkspaceRevision as Row[]) {
+      expect(
+        bindRunQAtoWorkspaceRevision({
+          result: row.result,
+          events: row.events,
+          workspaceRevision: row.workspaceRevision,
+        }),
+        row.name,
+      ).toEqual(row.expected);
     }
   });
 

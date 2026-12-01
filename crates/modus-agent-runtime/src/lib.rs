@@ -57,6 +57,8 @@
 //!   evidence (`runtime-qa-helper.ts`).
 //! - [`trusted_package_scripts`]: trusted `package.json` metadata projection
 //!   (`runtime-qa-helper.ts`).
+//! - [`qa_revision_binding`]: workspace-revision invalidation of passing QA
+//!   evidence (`harness/qa-evidence.ts`).
 //!
 //! Values use the JSON wire form of the TypeScript objects: a property the
 //! TypeScript code leaves `undefined` is absent, and non-finite numbers are
@@ -73,6 +75,7 @@ pub mod plan_evidence;
 pub mod project_memory_hints;
 pub mod prompt_queue;
 pub mod qa_aborted_projection;
+pub mod qa_revision_binding;
 pub mod qa_scope;
 pub mod required_checks;
 pub mod run_cancellation;

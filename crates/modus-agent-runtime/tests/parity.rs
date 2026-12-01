@@ -1376,6 +1376,23 @@ fn project_memory_hints_match_typescript() {
 }
 
 #[test]
+fn qa_revision_binding_matches_typescript() {
+    let fixture = fixture("qa-revision-binding.json");
+    for row in fixture["bindRunQAtoWorkspaceRevision"].as_array().unwrap() {
+        let events = row["events"].as_array().unwrap();
+        assert_eq!(
+            modus_agent_runtime::qa_revision_binding::bind_run_qa_to_workspace_revision(
+                &row["result"],
+                events,
+                row["workspaceRevision"].as_str(),
+            ),
+            row["expected"],
+            "{row}"
+        );
+    }
+}
+
+#[test]
 fn qa_scope_matches_typescript() {
     let fixture = fixture("qa-scope.json");
     for row in fixture["coversChangedPaths"].as_array().unwrap() {

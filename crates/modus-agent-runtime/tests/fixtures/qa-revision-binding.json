@@ -1,0 +1,447 @@
+{
+  "bindRunQAtoWorkspaceRevision": [
+    {
+      "name": "stable required pass is bound to the current revision",
+      "result": {
+        "required": true,
+        "status": "passed",
+        "reasonCode": "required_checks_passed",
+        "evidence": [
+          {
+            "id": "e2",
+            "kind": "check",
+            "status": "passed",
+            "runId": "r",
+            "eventId": "e2",
+            "label": "Tests",
+            "checkName": "tests"
+          }
+        ]
+      },
+      "events": [
+        {
+          "type": "tool.started",
+          "eventId": "e1",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c1",
+          "toolName": "terminal_run",
+          "workspaceRevision": "rev"
+        },
+        {
+          "type": "tool.ended",
+          "eventId": "e2",
+          "sessionId": "s",
+          "runId": "r",
+          "toolCallId": "c1",
+          "toolName": "terminal_run",
+          "workspaceRevision": "rev",
+          "sourceStable": true
+        }
+      ],
+      "workspaceRevision": "rev",
+      "expected": {
+        "required": true,
+        "status": "passed",
+        "reasonCode": "required_checks_passed",
+        "evidence": [
+          {
+            "id": "e2",
+            "kind": "check",
+            "status": "passed",
+            "runId": "r",
+            "eventId": "e2",
+            "label": "Tests",
+            "checkName": "tests",
+            "revision": "rev"
+          }
+        ]
+      }
+    },
+    {
+      "name": "passed evidence without event id becomes unavailable",
+      "result": {
+        "required": true,
+        "status": "passed",
+        "reasonCode": "required_checks_passed",
+        "evidence": [
+          {
+            "kind": "check",
+            "status": "passed",
+            "runId": "r",
+            "label": "Tests"
+          }
+        ]
+      },
+      "events": [],
+      "workspaceRevision": "rev",
+      "expected": {
+        "required": true,
+        "status": "unavailable",
+        "reasonCode": "required_check_unavailable",
+        "evidence": [
+          {
+            "kind": "check",
+            "status": "unavailable",
+            "runId": "r",
+            "label": "Tests"
+          }
+        ]
+      }
+    },
+    {
+      "name": "missing current revision invalidates a pass",
+      "result": {
+        "required": true,
+        "status": "passed",
+        "reasonCode": "required_checks_passed",
+        "evidence": [
+          {
+            "id": "e2",
+            "kind": "check",
+            "status": "passed",
+            "eventId": "e2",
+            "label": "Tests"
+          }
+        ]
+      },
+      "events": [
+        {
+          "type": "tool.started",
+          "eventId": "e1",
+          "toolCallId": "c1",
+          "workspaceRevision": "rev"
+        },
+        {
+          "type": "tool.ended",
+          "eventId": "e2",
+          "toolCallId": "c1",
+          "workspaceRevision": "rev",
+          "sourceStable": true
+        }
+      ],
+      "expected": {
+        "required": true,
+        "status": "unavailable",
+        "reasonCode": "required_check_unavailable",
+        "evidence": [
+          {
+            "id": "e2",
+            "kind": "check",
+            "status": "unavailable",
+            "eventId": "e2",
+            "label": "Tests"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unstable source invalidates a pass",
+      "result": {
+        "required": true,
+        "status": "passed",
+        "reasonCode": "required_checks_passed",
+        "evidence": [
+          {
+            "id": "e2",
+            "kind": "check",
+            "status": "passed",
+            "eventId": "e2",
+            "label": "Tests"
+          }
+        ]
+      },
+      "events": [
+        {
+          "type": "tool.started",
+          "eventId": "e1",
+          "toolCallId": "c1",
+          "workspaceRevision": "rev"
+        },
+        {
+          "type": "tool.ended",
+          "eventId": "e2",
+          "toolCallId": "c1",
+          "workspaceRevision": "rev",
+          "sourceStable": false
+        }
+      ],
+      "workspaceRevision": "rev",
+      "expected": {
+        "required": true,
+        "status": "unavailable",
+        "reasonCode": "required_check_unavailable",
+        "evidence": [
+          {
+            "id": "e2",
+            "kind": "check",
+            "status": "unavailable",
+            "eventId": "e2",
+            "label": "Tests"
+          }
+        ]
+      }
+    },
+    {
+      "name": "mismatched end revision invalidates a pass",
+      "result": {
+        "required": true,
+        "status": "passed",
+        "reasonCode": "required_checks_passed",
+        "evidence": [
+          {
+            "id": "e2",
+            "kind": "check",
+            "status": "passed",
+            "eventId": "e2",
+            "label": "Tests"
+          }
+        ]
+      },
+      "events": [
+        {
+          "type": "tool.started",
+          "eventId": "e1",
+          "toolCallId": "c1",
+          "workspaceRevision": "rev"
+        },
+        {
+          "type": "tool.ended",
+          "eventId": "e2",
+          "toolCallId": "c1",
+          "workspaceRevision": "other",
+          "sourceStable": true
+        }
+      ],
+      "workspaceRevision": "rev",
+      "expected": {
+        "required": true,
+        "status": "unavailable",
+        "reasonCode": "required_check_unavailable",
+        "evidence": [
+          {
+            "id": "e2",
+            "kind": "check",
+            "status": "unavailable",
+            "eventId": "e2",
+            "label": "Tests"
+          }
+        ]
+      }
+    },
+    {
+      "name": "nonpassed evidence is preserved without top-level rewriting",
+      "result": {
+        "required": true,
+        "status": "failed",
+        "reasonCode": "required_check_failed",
+        "evidence": [
+          {
+            "id": "e2",
+            "kind": "check",
+            "status": "failed",
+            "eventId": "e2",
+            "label": "Tests"
+          }
+        ]
+      },
+      "events": [
+        {
+          "type": "tool.ended",
+          "eventId": "e2",
+          "toolCallId": "c1",
+          "workspaceRevision": "other",
+          "sourceStable": false
+        }
+      ],
+      "workspaceRevision": "rev",
+      "expected": {
+        "required": true,
+        "status": "failed",
+        "reasonCode": "required_check_failed",
+        "evidence": [
+          {
+            "id": "e2",
+            "kind": "check",
+            "status": "failed",
+            "eventId": "e2",
+            "label": "Tests"
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalidated observed pass uses observed unavailable reason",
+      "result": {
+        "required": false,
+        "status": "passed",
+        "reasonCode": "observed_check_passed",
+        "evidence": [
+          {
+            "id": "e2",
+            "kind": "check",
+            "status": "passed",
+            "eventId": "e2",
+            "label": "Tests"
+          }
+        ]
+      },
+      "events": [],
+      "workspaceRevision": "rev",
+      "expected": {
+        "required": false,
+        "status": "unavailable",
+        "reasonCode": "observed_check_unavailable",
+        "evidence": [
+          {
+            "id": "e2",
+            "kind": "check",
+            "status": "unavailable",
+            "eventId": "e2",
+            "label": "Tests"
+          }
+        ]
+      }
+    },
+    {
+      "name": "first matching end event controls binding",
+      "result": {
+        "required": true,
+        "status": "passed",
+        "reasonCode": "required_checks_passed",
+        "evidence": [
+          {
+            "id": "e2",
+            "kind": "check",
+            "status": "passed",
+            "eventId": "e2",
+            "label": "Tests"
+          }
+        ]
+      },
+      "events": [
+        {
+          "type": "tool.started",
+          "eventId": "e1",
+          "toolCallId": "c1",
+          "workspaceRevision": "rev"
+        },
+        {
+          "type": "tool.ended",
+          "eventId": "e2",
+          "toolCallId": "c1",
+          "workspaceRevision": "other",
+          "sourceStable": true
+        },
+        {
+          "type": "tool.ended",
+          "eventId": "e2",
+          "toolCallId": "c1",
+          "workspaceRevision": "rev",
+          "sourceStable": true
+        }
+      ],
+      "workspaceRevision": "rev",
+      "expected": {
+        "required": true,
+        "status": "unavailable",
+        "reasonCode": "required_check_unavailable",
+        "evidence": [
+          {
+            "id": "e2",
+            "kind": "check",
+            "status": "unavailable",
+            "eventId": "e2",
+            "label": "Tests"
+          }
+        ]
+      }
+    },
+    {
+      "name": "latest start event for a call controls binding",
+      "result": {
+        "required": true,
+        "status": "passed",
+        "reasonCode": "required_checks_passed",
+        "evidence": [
+          {
+            "id": "e2",
+            "kind": "check",
+            "status": "passed",
+            "eventId": "e2",
+            "label": "Tests"
+          }
+        ]
+      },
+      "events": [
+        {
+          "type": "tool.started",
+          "eventId": "e1",
+          "toolCallId": "c1",
+          "workspaceRevision": "rev"
+        },
+        {
+          "type": "tool.started",
+          "eventId": "e1b",
+          "toolCallId": "c1",
+          "workspaceRevision": "other"
+        },
+        {
+          "type": "tool.ended",
+          "eventId": "e2",
+          "toolCallId": "c1",
+          "workspaceRevision": "rev",
+          "sourceStable": true
+        }
+      ],
+      "workspaceRevision": "rev",
+      "expected": {
+        "required": true,
+        "status": "unavailable",
+        "reasonCode": "required_check_unavailable",
+        "evidence": [
+          {
+            "id": "e2",
+            "kind": "check",
+            "status": "unavailable",
+            "eventId": "e2",
+            "label": "Tests"
+          }
+        ]
+      }
+    },
+    {
+      "name": "user confirmed evidence is not revision invalidated",
+      "result": {
+        "required": true,
+        "status": "user_confirmed",
+        "reasonCode": "automated_check_unverified",
+        "evidence": [
+          {
+            "id": "confirm1",
+            "kind": "check",
+            "status": "user_confirmed",
+            "eventId": "confirm1",
+            "label": "Tests"
+          }
+        ]
+      },
+      "events": [],
+      "workspaceRevision": "rev",
+      "expected": {
+        "required": true,
+        "status": "user_confirmed",
+        "reasonCode": "automated_check_unverified",
+        "evidence": [
+          {
+            "id": "confirm1",
+            "kind": "check",
+            "status": "user_confirmed",
+            "eventId": "confirm1",
+            "label": "Tests"
+          }
+        ]
+      }
+    }
+  ]
+}
