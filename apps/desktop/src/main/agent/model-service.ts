@@ -51,6 +51,7 @@ import { commandCodeStream } from "./providers/commandcode-adapter";
 import {
   ANTIGRAVITY_API_ID,
   COMMANDCODE_API_ID,
+  type NativeProviderModel,
   nativeProviderManifest,
 } from "./providers/native-provider-manifest";
 
@@ -816,6 +817,17 @@ function normalizeThinkingVariant(value: string | null | undefined): string | nu
   return trimmed ? trimmed : null;
 }
 
+type CatalogReasoningCapability = NonNullable<
+  ModelCatalog["providers"][string][number]["reasoningCapability"]
+>;
+
+export type ThinkingStateInput = {
+  model: Model<Api> | undefined;
+  config: ModelConfigRow | undefined;
+  nativeModel?: NativeProviderModel | undefined;
+  catalogCapability?: CatalogReasoningCapability | undefined;
+};
+
 function thinkingLevelMapForModel(
   model: Model<Api> | undefined,
   config: ModelConfigRow | undefined,
@@ -833,6 +845,12 @@ function catalogReasoningCapabilityForModel(model: Model<Api> | undefined) {
   return model ? catalogReasoningCapabilities.get(modelToId(model)) : undefined;
 }
 
+function nativeProviderModelFor(model: Model<Api> | undefined) {
+  return nativeProviderManifest.providers[
+    model?.provider as keyof typeof nativeProviderManifest.providers
+  ]?.models.find((item) => item.id === model?.id);
+}
+
 function isOpenRouterDynamicRoute(model: Model<Api> | undefined): boolean {
   return (
     model?.provider === "openrouter" &&
@@ -843,13 +861,12 @@ function isOpenRouterDynamicRoute(model: Model<Api> | undefined): boolean {
 function thinkingOptionsForModel(
   model: Model<Api> | undefined,
   config: ModelConfigRow | undefined,
-  levels = thinkingLevelsForModel(model, config),
+  levels: ThinkingLevel[],
+  nativeModel: NativeProviderModel | undefined,
+  catalogCapability: CatalogReasoningCapability | undefined,
 ): ThinkingOption[] {
-  const native = nativeProviderManifest.providers[
-    model?.provider as keyof typeof nativeProviderManifest.providers
-  ]?.models.find((item) => item.id === model?.id);
-  if (model?.provider === "antigravity" && native?.reasoningVariants) {
-    return Object.entries(native.reasoningVariants).map(([value, variant]) => ({
+  if (model?.provider === "antigravity" && nativeModel?.reasoningVariants) {
+    return Object.entries(nativeModel.reasoningVariants).map(([value, variant]) => ({
       value: variant.thinkingBudget ? String(variant.thinkingBudget) : value,
       label: variant.thinkingBudget
         ? `${Number(variant.thinkingBudget).toLocaleString()} tokens`
@@ -860,8 +877,8 @@ function thinkingOptionsForModel(
         : {}),
     }));
   }
-  if (model?.provider === "antigravity" && native?.quotaRoute === "gemini-cli") {
-    const isGemini3 = native.id.startsWith("gemini-3");
+  if (model?.provider === "antigravity" && nativeModel?.quotaRoute === "gemini-cli") {
+    const isGemini3 = nativeModel.id.startsWith("gemini-3");
     return [
       {
         value: "default",
@@ -870,15 +887,14 @@ function thinkingOptionsForModel(
       },
     ];
   }
-  const capability = catalogReasoningCapabilityForModel(model);
-  if (capability?.type === "options") {
+  if (catalogCapability?.type === "options") {
     return isOpenRouterDynamicRoute(model)
-      ? capability.options.map((option) =>
+      ? catalogCapability.options.map((option) =>
           option.level === "off"
             ? { value: option.value, label: "Provider default", level: option.level }
             : option,
         )
-      : capability.options;
+      : catalogCapability.options;
   }
 
   const map = thinkingLevelMapForModel(model, config);
@@ -894,12 +910,13 @@ function thinkingOptionsForModel(
   });
 }
 
-function thinkingBudgetForModel(model: Model<Api> | undefined) {
-  const capability = catalogReasoningCapabilityForModel(model);
-  return capability?.type === "budget"
+function thinkingBudgetForModel(
+  catalogCapability: CatalogReasoningCapability | undefined,
+): { min?: number; max?: number } | undefined {
+  return catalogCapability?.type === "budget"
     ? {
-        ...(capability.min !== undefined ? { min: capability.min } : {}),
-        ...(capability.max !== undefined ? { max: capability.max } : {}),
+        ...(catalogCapability.min !== undefined ? { min: catalogCapability.min } : {}),
+        ...(catalogCapability.max !== undefined ? { max: catalogCapability.max } : {}),
       }
     : undefined;
 }
@@ -953,34 +970,32 @@ function selectedThinkingOption(
 function thinkingLevelsForModel(
   model: Model<Api> | undefined,
   config: ModelConfigRow | undefined,
+  nativeModel: NativeProviderModel | undefined,
+  catalogCapability: CatalogReasoningCapability | undefined,
 ): ThinkingLevel[] {
-  const native = nativeProviderManifest.providers[
-    model?.provider as keyof typeof nativeProviderManifest.providers
-  ]?.models.find((item) => item.id === model?.id);
-  if (model?.provider === "antigravity" && native) {
-    if (!native.reasoningSupported) return ["off"];
-    if (native.reasoningVariants) {
+  if (model?.provider === "antigravity" && nativeModel) {
+    if (!nativeModel.reasoningSupported) return ["off"];
+    if (nativeModel.reasoningVariants) {
       return [
         ...new Set(
-          Object.values(native.reasoningVariants).map((item) =>
+          Object.values(nativeModel.reasoningVariants).map((item) =>
             item.thinkingBudget ? "high" : (item.thinkingLevel ?? "low"),
           ),
         ),
       ] as ThinkingLevel[];
     }
-    if (native.quotaRoute === "gemini-cli")
-      return native.id.startsWith("gemini-3") ? ["low"] : ["off"];
+    if (nativeModel.quotaRoute === "gemini-cli")
+      return nativeModel.id.startsWith("gemini-3") ? ["low"] : ["off"];
   }
   const reasoning = Boolean(config?.reasoning || model?.reasoning || (!model && !config));
   if (!reasoning) {
     return ["off"];
   }
 
-  const capability = catalogReasoningCapabilityForModel(model);
-  if (capability?.type === "options") {
-    return [...new Set(capability.options.map((option) => option.level))];
+  if (catalogCapability?.type === "options") {
+    return [...new Set(catalogCapability.options.map((option) => option.level))];
   }
-  if (capability?.type === "budget") {
+  if (catalogCapability?.type === "budget") {
     return ["off", "high"];
   }
 
@@ -1005,22 +1020,20 @@ function clampThinkingLevel(value: ThinkingLevel, levels: ThinkingLevel[]): Thin
   return levels.includes(value) ? value : (levels[0] ?? "off");
 }
 
-function thinkingStateForModel(model: Model<Api> | undefined, config: ModelConfigRow | undefined) {
-  const levels = thinkingLevelsForModel(model, config);
-  const budget = thinkingBudgetForModel(model);
-  if (
-    model?.provider === "antigravity" &&
-    nativeProviderManifest.providers.antigravity?.models.find((item) => item.id === model.id)
-      ?.reasoningVariants
-  ) {
-    const options = thinkingOptionsForModel(model, config, levels);
+/** Pure thinking-state projection: all live registry/catalog/manifest lookups are inputs. */
+export function thinkingStateForModelInput(input: ThinkingStateInput) {
+  const { model, config, nativeModel, catalogCapability } = input;
+  const levels = thinkingLevelsForModel(model, config, nativeModel, catalogCapability);
+  const budget = thinkingBudgetForModel(catalogCapability);
+  if (model?.provider === "antigravity" && nativeModel?.reasoningVariants) {
+    const options = thinkingOptionsForModel(model, config, levels, nativeModel, catalogCapability);
     const selected = config?.thinking_variant
       ? selectedThinkingOption(
           config.thinking_variant,
           clampThinkingLevel(config.thinking_level, levels),
           options,
         )
-      : options.at(-1)!;
+      : (options.at(-1) as ThinkingOption);
     return { levels, options, selected, budget: undefined };
   }
   if (budget) {
@@ -1035,13 +1048,22 @@ function thinkingStateForModel(model: Model<Api> | undefined, config: ModelConfi
       selected: selected ?? { value: "off", label: "Off", level: "off" as const },
     };
   }
-  const options = thinkingOptionsForModel(model, config, levels);
+  const options = thinkingOptionsForModel(model, config, levels, nativeModel, catalogCapability);
   const selected = selectedThinkingOption(
     config?.thinking_variant,
     clampThinkingLevel(config?.thinking_level ?? "off", levels),
     options,
   );
   return { levels, options, selected, budget: undefined };
+}
+
+function thinkingStateForModel(model: Model<Api> | undefined, config: ModelConfigRow | undefined) {
+  return thinkingStateForModelInput({
+    model,
+    config,
+    nativeModel: nativeProviderModelFor(model),
+    catalogCapability: catalogReasoningCapabilityForModel(model),
+  });
 }
 
 /**

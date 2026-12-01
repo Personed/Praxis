@@ -13,6 +13,7 @@ pub mod models_json;
 pub mod ordering;
 pub mod provider_limits;
 pub mod registry;
+pub mod thinking;
 
 use serde_json::{Number, Value};
 

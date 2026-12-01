@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import catalogCases from "../../../../../crates/modus-model-registry/tests/fixtures/catalog-cases.json";
 import helperCases from "../../../../../crates/modus-model-registry/tests/fixtures/pure-helpers.json";
+import thinkingCases from "../../../../../crates/modus-model-registry/tests/fixtures/thinking-state-cases.json";
 import { parseModelCatalog } from "./model-catalog-service";
 import { parseDeepSeek, parseOpenRouter } from "./provider-limits-service";
 
@@ -63,6 +64,16 @@ describe("model registry Rust parity fixtures", () => {
     for (const c of cases("isModelEnabled")) {
       const config = c.enabled === undefined ? undefined : { enabled: c.enabled };
       expect(service.isModelEnabled(c.provider, config)).toBe(c.output);
+    }
+  });
+
+  it("thinking state projection", () => {
+    for (const c of thinkingCases.cases) {
+      const actual = JSON.parse(
+        JSON.stringify(service.thinkingStateForModelInput(c.input as never)),
+      );
+      expect(actual, c.name).toEqual(c.output);
+      expect(JSON.stringify(actual), `${c.name} key order`).toBe(JSON.stringify(c.output));
     }
   });
 

@@ -1,0 +1,1199 @@
+{
+  "cases": [
+    {
+      "name": "no-model-default-levels",
+      "input": {},
+      "output": {
+        "levels": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+        "options": [
+          {
+            "value": "off",
+            "label": "off",
+            "level": "off"
+          },
+          {
+            "value": "minimal",
+            "label": "minimal",
+            "level": "minimal"
+          },
+          {
+            "value": "low",
+            "label": "low",
+            "level": "low"
+          },
+          {
+            "value": "medium",
+            "label": "medium",
+            "level": "medium"
+          },
+          {
+            "value": "high",
+            "label": "high",
+            "level": "high"
+          },
+          {
+            "value": "xhigh",
+            "label": "xhigh",
+            "level": "xhigh"
+          },
+          {
+            "value": "max",
+            "label": "max",
+            "level": "max"
+          }
+        ],
+        "selected": {
+          "value": "off",
+          "label": "off",
+          "level": "off"
+        }
+      }
+    },
+    {
+      "name": "non-reasoning-model",
+      "input": {
+        "model": {
+          "id": "test-model",
+          "name": "Test Model",
+          "api": "openai-completions",
+          "provider": "openai",
+          "baseUrl": "https://example.test",
+          "reasoning": false,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16384
+        }
+      },
+      "output": {
+        "levels": ["off"],
+        "options": [
+          {
+            "value": "off",
+            "label": "off",
+            "level": "off"
+          }
+        ],
+        "selected": {
+          "value": "off",
+          "label": "off",
+          "level": "off"
+        }
+      }
+    },
+    {
+      "name": "pi-reasoning-fallback",
+      "input": {
+        "model": {
+          "id": "test-model",
+          "name": "Test Model",
+          "api": "openai-completions",
+          "provider": "openai",
+          "baseUrl": "https://example.test",
+          "reasoning": true,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16384
+        }
+      },
+      "output": {
+        "levels": ["off", "minimal", "low", "medium", "high"],
+        "options": [
+          {
+            "value": "off",
+            "label": "off",
+            "level": "off"
+          },
+          {
+            "value": "minimal",
+            "label": "minimal",
+            "level": "minimal"
+          },
+          {
+            "value": "low",
+            "label": "low",
+            "level": "low"
+          },
+          {
+            "value": "medium",
+            "label": "medium",
+            "level": "medium"
+          },
+          {
+            "value": "high",
+            "label": "high",
+            "level": "high"
+          }
+        ],
+        "selected": {
+          "value": "off",
+          "label": "off",
+          "level": "off"
+        }
+      }
+    },
+    {
+      "name": "pi-level-selection-from-config",
+      "input": {
+        "model": {
+          "id": "test-model",
+          "name": "Test Model",
+          "api": "openai-completions",
+          "provider": "openai",
+          "baseUrl": "https://example.test",
+          "reasoning": true,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16384
+        },
+        "config": {
+          "id": "openai/test-model",
+          "provider_id": "openai",
+          "model_id": "test-model",
+          "display_name": "Test Model",
+          "source": "builtin",
+          "enabled": 1,
+          "context_window": null,
+          "max_tokens": null,
+          "reasoning": 1,
+          "thinking_level": "high",
+          "thinking_variant": null,
+          "thinking_level_map_json": null
+        }
+      },
+      "output": {
+        "levels": ["off", "minimal", "low", "medium", "high"],
+        "options": [
+          {
+            "value": "off",
+            "label": "off",
+            "level": "off"
+          },
+          {
+            "value": "minimal",
+            "label": "minimal",
+            "level": "minimal"
+          },
+          {
+            "value": "low",
+            "label": "low",
+            "level": "low"
+          },
+          {
+            "value": "medium",
+            "label": "medium",
+            "level": "medium"
+          },
+          {
+            "value": "high",
+            "label": "high",
+            "level": "high"
+          }
+        ],
+        "selected": {
+          "value": "high",
+          "label": "high",
+          "level": "high"
+        }
+      }
+    },
+    {
+      "name": "custom-map-wire-and-xhigh",
+      "input": {
+        "model": {
+          "id": "test-model",
+          "name": "Test Model",
+          "api": "openai-completions",
+          "provider": "openai",
+          "baseUrl": "https://example.test",
+          "reasoning": true,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16384,
+          "thinkingLevelMap": {
+            "minimal": null,
+            "low": "low",
+            "high": "effort-high",
+            "xhigh": "max",
+            "max": "max"
+          }
+        },
+        "config": {
+          "id": "openai/test-model",
+          "provider_id": "openai",
+          "model_id": "test-model",
+          "display_name": "Test Model",
+          "source": "builtin",
+          "enabled": 1,
+          "context_window": null,
+          "max_tokens": null,
+          "reasoning": 1,
+          "thinking_level": "off",
+          "thinking_variant": "effort-high",
+          "thinking_level_map_json": null
+        }
+      },
+      "output": {
+        "levels": ["off", "low", "medium", "high", "xhigh", "max"],
+        "options": [
+          {
+            "value": "off",
+            "label": "off",
+            "level": "off"
+          },
+          {
+            "value": "low",
+            "label": "low",
+            "level": "low"
+          },
+          {
+            "value": "medium",
+            "label": "medium",
+            "level": "medium"
+          },
+          {
+            "value": "effort-high",
+            "label": "effort-high",
+            "level": "high",
+            "wireValue": "effort-high"
+          },
+          {
+            "value": "max",
+            "label": "max",
+            "level": "xhigh",
+            "wireValue": "max"
+          },
+          {
+            "value": "max",
+            "label": "max",
+            "level": "max"
+          }
+        ],
+        "selected": {
+          "value": "effort-high",
+          "label": "effort-high",
+          "level": "high",
+          "wireValue": "effort-high"
+        }
+      }
+    },
+    {
+      "name": "legacy-minimal-map-migration",
+      "input": {
+        "model": {
+          "id": "test-model",
+          "name": "Test Model",
+          "api": "openai-completions",
+          "provider": "openai",
+          "baseUrl": "https://example.test",
+          "reasoning": true,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16384,
+          "thinkingLevelMap": {
+            "off": null,
+            "minimal": "minimal"
+          }
+        }
+      },
+      "output": {
+        "levels": ["off", "low", "medium", "high", "max"],
+        "options": [
+          {
+            "value": "off",
+            "label": "off",
+            "level": "off"
+          },
+          {
+            "value": "low",
+            "label": "low",
+            "level": "low"
+          },
+          {
+            "value": "medium",
+            "label": "medium",
+            "level": "medium"
+          },
+          {
+            "value": "high",
+            "label": "high",
+            "level": "high"
+          },
+          {
+            "value": "max",
+            "label": "max",
+            "level": "max"
+          }
+        ],
+        "selected": {
+          "value": "off",
+          "label": "off",
+          "level": "off"
+        }
+      }
+    },
+    {
+      "name": "config-map-overrides-model",
+      "input": {
+        "model": {
+          "id": "test-model",
+          "name": "Test Model",
+          "api": "openai-completions",
+          "provider": "openai",
+          "baseUrl": "https://example.test",
+          "reasoning": true,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16384,
+          "thinkingLevelMap": {
+            "high": "high"
+          }
+        },
+        "config": {
+          "id": "openai/test-model",
+          "provider_id": "openai",
+          "model_id": "test-model",
+          "display_name": "Test Model",
+          "source": "builtin",
+          "enabled": 1,
+          "context_window": null,
+          "max_tokens": null,
+          "reasoning": 1,
+          "thinking_level": "off",
+          "thinking_variant": "wire-low",
+          "thinking_level_map_json": "{\"low\": \" wire-low \", \"bogus\": \"x\"}"
+        }
+      },
+      "output": {
+        "levels": ["off", "minimal", "low", "medium", "high", "max"],
+        "options": [
+          {
+            "value": "off",
+            "label": "off",
+            "level": "off"
+          },
+          {
+            "value": "minimal",
+            "label": "minimal",
+            "level": "minimal"
+          },
+          {
+            "value": "wire-low",
+            "label": "wire-low",
+            "level": "low",
+            "wireValue": "wire-low"
+          },
+          {
+            "value": "medium",
+            "label": "medium",
+            "level": "medium"
+          },
+          {
+            "value": "high",
+            "label": "high",
+            "level": "high"
+          },
+          {
+            "value": "max",
+            "label": "max",
+            "level": "max"
+          }
+        ],
+        "selected": {
+          "value": "wire-low",
+          "label": "wire-low",
+          "level": "low",
+          "wireValue": "wire-low"
+        }
+      }
+    },
+    {
+      "name": "catalog-options",
+      "input": {
+        "model": {
+          "id": "future-model",
+          "name": "Test Model",
+          "api": "openai-completions",
+          "provider": "openai",
+          "baseUrl": "https://example.test",
+          "reasoning": true,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16384
+        },
+        "catalogCapability": {
+          "type": "options",
+          "source": "models.dev",
+          "options": [
+            {
+              "value": "low",
+              "label": "Low",
+              "level": "low",
+              "wireValue": "low"
+            },
+            {
+              "value": "high",
+              "label": "High",
+              "level": "high",
+              "wireValue": "high"
+            }
+          ]
+        }
+      },
+      "output": {
+        "levels": ["low", "high"],
+        "options": [
+          {
+            "value": "low",
+            "label": "Low",
+            "level": "low",
+            "wireValue": "low"
+          },
+          {
+            "value": "high",
+            "label": "High",
+            "level": "high",
+            "wireValue": "high"
+          }
+        ],
+        "selected": {
+          "value": "low",
+          "label": "Low",
+          "level": "low",
+          "wireValue": "low"
+        }
+      }
+    },
+    {
+      "name": "catalog-options-dynamic-openrouter",
+      "input": {
+        "model": {
+          "id": "openrouter/free",
+          "name": "Test Model",
+          "api": "openai-completions",
+          "provider": "openrouter",
+          "baseUrl": "https://example.test",
+          "reasoning": true,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16384
+        },
+        "catalogCapability": {
+          "type": "options",
+          "source": "models.dev",
+          "options": [
+            {
+              "value": "none",
+              "label": "None",
+              "level": "off",
+              "wireValue": "none"
+            },
+            {
+              "value": "high",
+              "label": "High",
+              "level": "high",
+              "wireValue": "high"
+            }
+          ]
+        }
+      },
+      "output": {
+        "levels": ["off", "high"],
+        "options": [
+          {
+            "value": "none",
+            "label": "Provider default",
+            "level": "off"
+          },
+          {
+            "value": "high",
+            "label": "High",
+            "level": "high",
+            "wireValue": "high"
+          }
+        ],
+        "selected": {
+          "value": "none",
+          "label": "Provider default",
+          "level": "off"
+        }
+      }
+    },
+    {
+      "name": "catalog-budget-selected",
+      "input": {
+        "model": {
+          "id": "budget-model",
+          "name": "Test Model",
+          "api": "openai-completions",
+          "provider": "openai",
+          "baseUrl": "https://example.test",
+          "reasoning": true,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16384
+        },
+        "config": {
+          "id": "openai/test-model",
+          "provider_id": "openai",
+          "model_id": "test-model",
+          "display_name": "Test Model",
+          "source": "builtin",
+          "enabled": 1,
+          "context_window": null,
+          "max_tokens": null,
+          "reasoning": 1,
+          "thinking_level": "high",
+          "thinking_variant": "8192",
+          "thinking_level_map_json": null
+        },
+        "catalogCapability": {
+          "type": "budget",
+          "source": "models.dev",
+          "min": 1024,
+          "max": 32768
+        }
+      },
+      "output": {
+        "levels": ["off", "high"],
+        "options": [
+          {
+            "value": "off",
+            "label": "Off",
+            "level": "off"
+          }
+        ],
+        "budget": {
+          "min": 1024,
+          "max": 32768
+        },
+        "selected": {
+          "value": "8192",
+          "label": "8,192 tokens",
+          "level": "high"
+        }
+      }
+    },
+    {
+      "name": "catalog-budget-off-wins",
+      "input": {
+        "model": {
+          "id": "budget-model",
+          "name": "Test Model",
+          "api": "openai-completions",
+          "provider": "openai",
+          "baseUrl": "https://example.test",
+          "reasoning": true,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16384
+        },
+        "config": {
+          "id": "openai/test-model",
+          "provider_id": "openai",
+          "model_id": "test-model",
+          "display_name": "Test Model",
+          "source": "builtin",
+          "enabled": 1,
+          "context_window": null,
+          "max_tokens": null,
+          "reasoning": 1,
+          "thinking_level": "off",
+          "thinking_variant": "8192",
+          "thinking_level_map_json": null
+        },
+        "catalogCapability": {
+          "type": "budget",
+          "source": "models.dev",
+          "min": 1024,
+          "max": 32768
+        }
+      },
+      "output": {
+        "levels": ["off", "high"],
+        "options": [
+          {
+            "value": "off",
+            "label": "Off",
+            "level": "off"
+          }
+        ],
+        "budget": {
+          "min": 1024,
+          "max": 32768
+        },
+        "selected": {
+          "value": "off",
+          "label": "Off",
+          "level": "off"
+        }
+      }
+    },
+    {
+      "name": "catalog-budget-null-edge",
+      "input": {
+        "model": {
+          "id": "budget-model",
+          "name": "Test Model",
+          "api": "openai-completions",
+          "provider": "openai",
+          "baseUrl": "https://example.test",
+          "reasoning": true,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16384
+        },
+        "config": {
+          "id": "openai/test-model",
+          "provider_id": "openai",
+          "model_id": "test-model",
+          "display_name": "Test Model",
+          "source": "builtin",
+          "enabled": 1,
+          "context_window": null,
+          "max_tokens": null,
+          "reasoning": 1,
+          "thinking_level": "high",
+          "thinking_variant": null,
+          "thinking_level_map_json": null
+        },
+        "catalogCapability": {
+          "type": "budget",
+          "source": "models.dev"
+        }
+      },
+      "output": {
+        "levels": ["off", "high"],
+        "options": [
+          {
+            "value": "off",
+            "label": "Off",
+            "level": "off"
+          }
+        ],
+        "budget": {},
+        "selected": {
+          "value": "0",
+          "label": "0 tokens",
+          "level": "high"
+        }
+      }
+    },
+    {
+      "name": "native-budget-variants-default-last",
+      "input": {
+        "model": {
+          "id": "native-thinking",
+          "name": "Test Model",
+          "api": "openai-completions",
+          "provider": "antigravity",
+          "baseUrl": "https://example.test",
+          "reasoning": true,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16384
+        },
+        "nativeModel": {
+          "id": "native-thinking",
+          "reasoningSupported": true,
+          "reasoningVariants": {
+            "low": {
+              "thinkingLevel": "low"
+            },
+            "big": {
+              "thinkingBudget": 8192
+            },
+            "huge": {
+              "thinkingBudget": 32768
+            }
+          }
+        }
+      },
+      "output": {
+        "levels": ["low", "high"],
+        "options": [
+          {
+            "value": "low",
+            "label": "low",
+            "level": "low"
+          },
+          {
+            "value": "8192",
+            "label": "8,192 tokens",
+            "level": "high"
+          },
+          {
+            "value": "32768",
+            "label": "32,768 tokens",
+            "level": "high"
+          }
+        ],
+        "selected": {
+          "value": "32768",
+          "label": "32,768 tokens",
+          "level": "high"
+        }
+      }
+    },
+    {
+      "name": "native-wire-level-selection",
+      "input": {
+        "model": {
+          "id": "native-thinking",
+          "name": "Test Model",
+          "api": "openai-completions",
+          "provider": "antigravity",
+          "baseUrl": "https://example.test",
+          "reasoning": true,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16384
+        },
+        "config": {
+          "id": "openai/test-model",
+          "provider_id": "antigravity",
+          "model_id": "native-thinking",
+          "display_name": "Test Model",
+          "source": "builtin",
+          "enabled": 1,
+          "context_window": null,
+          "max_tokens": null,
+          "reasoning": 1,
+          "thinking_level": "low",
+          "thinking_variant": "low",
+          "thinking_level_map_json": null
+        },
+        "nativeModel": {
+          "id": "native-thinking",
+          "reasoningSupported": true,
+          "reasoningVariants": {
+            "fast": {
+              "thinkingLevel": "low"
+            },
+            "deep": {
+              "thinkingLevel": "high"
+            }
+          }
+        }
+      },
+      "output": {
+        "levels": ["low", "high"],
+        "options": [
+          {
+            "value": "fast",
+            "label": "fast",
+            "level": "low",
+            "wireValue": "low"
+          },
+          {
+            "value": "deep",
+            "label": "deep",
+            "level": "high",
+            "wireValue": "high"
+          }
+        ],
+        "selected": {
+          "value": "fast",
+          "label": "fast",
+          "level": "low",
+          "wireValue": "low"
+        }
+      }
+    },
+    {
+      "name": "native-reasoning-unsupported",
+      "input": {
+        "model": {
+          "id": "native-plain",
+          "name": "Test Model",
+          "api": "openai-completions",
+          "provider": "antigravity",
+          "baseUrl": "https://example.test",
+          "reasoning": true,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16384
+        },
+        "nativeModel": {
+          "id": "native-plain",
+          "reasoningSupported": false
+        }
+      },
+      "output": {
+        "levels": ["off"],
+        "options": [
+          {
+            "value": "off",
+            "label": "off",
+            "level": "off"
+          }
+        ],
+        "selected": {
+          "value": "off",
+          "label": "off",
+          "level": "off"
+        }
+      }
+    },
+    {
+      "name": "gemini-cli-provider-default",
+      "input": {
+        "model": {
+          "id": "gemini-2.5-pro",
+          "name": "Test Model",
+          "api": "openai-completions",
+          "provider": "antigravity",
+          "baseUrl": "https://example.test",
+          "reasoning": true,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16384
+        },
+        "nativeModel": {
+          "id": "gemini-2.5-pro",
+          "reasoningSupported": true,
+          "quotaRoute": "gemini-cli"
+        }
+      },
+      "output": {
+        "levels": ["off"],
+        "options": [
+          {
+            "value": "default",
+            "label": "Provider default",
+            "level": "off"
+          }
+        ],
+        "selected": {
+          "value": "default",
+          "label": "Provider default",
+          "level": "off"
+        }
+      }
+    },
+    {
+      "name": "gemini3-provider-default-low",
+      "input": {
+        "model": {
+          "id": "gemini-3-pro",
+          "name": "Test Model",
+          "api": "openai-completions",
+          "provider": "antigravity",
+          "baseUrl": "https://example.test",
+          "reasoning": true,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16384
+        },
+        "nativeModel": {
+          "id": "gemini-3-pro",
+          "reasoningSupported": true,
+          "quotaRoute": "gemini-cli"
+        }
+      },
+      "output": {
+        "levels": ["low"],
+        "options": [
+          {
+            "value": "default",
+            "label": "Provider default (low)",
+            "level": "low"
+          }
+        ],
+        "selected": {
+          "value": "default",
+          "label": "Provider default (low)",
+          "level": "low"
+        }
+      }
+    },
+    {
+      "name": "config-zero-does-not-disable-model",
+      "input": {
+        "model": {
+          "id": "test-model",
+          "name": "Test Model",
+          "api": "openai-completions",
+          "provider": "openai",
+          "baseUrl": "https://example.test",
+          "reasoning": true,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16384
+        },
+        "config": {
+          "id": "openai/test-model",
+          "provider_id": "openai",
+          "model_id": "test-model",
+          "display_name": "Test Model",
+          "source": "builtin",
+          "enabled": 1,
+          "context_window": null,
+          "max_tokens": null,
+          "reasoning": 0,
+          "thinking_level": "off",
+          "thinking_variant": null,
+          "thinking_level_map_json": null
+        }
+      },
+      "output": {
+        "levels": ["off", "minimal", "low", "medium", "high"],
+        "options": [
+          {
+            "value": "off",
+            "label": "off",
+            "level": "off"
+          },
+          {
+            "value": "minimal",
+            "label": "minimal",
+            "level": "minimal"
+          },
+          {
+            "value": "low",
+            "label": "low",
+            "level": "low"
+          },
+          {
+            "value": "medium",
+            "label": "medium",
+            "level": "medium"
+          },
+          {
+            "value": "high",
+            "label": "high",
+            "level": "high"
+          }
+        ],
+        "selected": {
+          "value": "off",
+          "label": "off",
+          "level": "off"
+        }
+      }
+    },
+    {
+      "name": "config-reasoning-does-not-override-pi-gate",
+      "input": {
+        "model": {
+          "id": "test-model",
+          "name": "Test Model",
+          "api": "openai-completions",
+          "provider": "openai",
+          "baseUrl": "https://example.test",
+          "reasoning": false,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16384
+        },
+        "config": {
+          "id": "openai/test-model",
+          "provider_id": "openai",
+          "model_id": "test-model",
+          "display_name": "Test Model",
+          "source": "builtin",
+          "enabled": 1,
+          "context_window": null,
+          "max_tokens": null,
+          "reasoning": 1,
+          "thinking_level": "off",
+          "thinking_variant": null,
+          "thinking_level_map_json": null
+        }
+      },
+      "output": {
+        "levels": ["off"],
+        "options": [
+          {
+            "value": "off",
+            "label": "off",
+            "level": "off"
+          }
+        ],
+        "selected": {
+          "value": "off",
+          "label": "off",
+          "level": "off"
+        }
+      }
+    },
+    {
+      "name": "blank-variant-falls-back-to-level",
+      "input": {
+        "model": {
+          "id": "test-model",
+          "name": "Test Model",
+          "api": "openai-completions",
+          "provider": "openai",
+          "baseUrl": "https://example.test",
+          "reasoning": true,
+          "input": ["text"],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16384
+        },
+        "config": {
+          "id": "openai/test-model",
+          "provider_id": "openai",
+          "model_id": "test-model",
+          "display_name": "Test Model",
+          "source": "builtin",
+          "enabled": 1,
+          "context_window": null,
+          "max_tokens": null,
+          "reasoning": 1,
+          "thinking_level": "medium",
+          "thinking_variant": "   ",
+          "thinking_level_map_json": null
+        }
+      },
+      "output": {
+        "levels": ["off", "minimal", "low", "medium", "high"],
+        "options": [
+          {
+            "value": "off",
+            "label": "off",
+            "level": "off"
+          },
+          {
+            "value": "minimal",
+            "label": "minimal",
+            "level": "minimal"
+          },
+          {
+            "value": "low",
+            "label": "low",
+            "level": "low"
+          },
+          {
+            "value": "medium",
+            "label": "medium",
+            "level": "medium"
+          },
+          {
+            "value": "high",
+            "label": "high",
+            "level": "high"
+          }
+        ],
+        "selected": {
+          "value": "medium",
+          "label": "medium",
+          "level": "medium"
+        }
+      }
+    }
+  ]
+}

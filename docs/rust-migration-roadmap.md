@@ -105,6 +105,7 @@ Já está em main:
 - Montagem `assemble_registry` comparada com um pi registry real por fixtures.
 - Leitura/parsing de `models.json`, templates de config (`$NAME`, `${NAME}`, `$$`, `$!`, `!command`) e auth status de `auth.json` sem ownership de escrita.
 - Canal `model:provider-connection-methods` migrado com probe read-only limitado ao registry vivo.
+- Projeção pura de thinking-state portada para `crates/modus-model-registry` com fixtures de paridade TypeScript/Rust; ainda sem rotear IPC ou mover live state/writers.
 
 ### 4.5 UI, contratos compartilhados e Dioxus
 
@@ -165,7 +166,7 @@ Pendente:
 - OAuth login/refresh, callbacks, `getApiKeyAndHeaders`, comandos `!command` sob lock e in-flight sign-in state.
 - Catalog refresh e eventos `model:catalog-changed` como ownership Rust.
 - Teste real de custom providers preservando mensagens de erro dos drivers pi-ai.
-- Thinking-state projection e replay de provider registrations de refreshs anteriores.
+- Replay de provider registrations de refreshs anteriores.
 - Vertex ADC file check fora de inputs simulados.
 
 Pré-requisito recomendado: um `model-registry` Rust plugin com locking compatível e bridge temporária read/write, antes de migrar canais que dependem de listas/auth derivadas.

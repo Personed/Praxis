@@ -1,6 +1,7 @@
 //! Fixtures shared with `apps/desktop/src/main/agent/model-registry-rust-parity.test.ts`,
 //! which asserts the same expectations against the TypeScript implementation.
 
+use modus_model_registry::thinking::{ThinkingStateInput, thinking_state_for_model};
 use modus_model_registry::{catalog, custom_provider, ordering, provider_limits};
 use serde_json::{Map, Value};
 
@@ -92,6 +93,28 @@ fn ordering_helpers_match_ts() {
             case.get("enabled").and_then(Value::as_i64),
         );
         assert_eq!(actual, case["output"].as_bool().unwrap(), "{case:?}");
+    }
+}
+
+#[test]
+fn thinking_state_matches_ts() {
+    for case in fixture("thinking-state-cases.json")["cases"]
+        .as_array()
+        .unwrap()
+    {
+        let input = &case["input"];
+        let actual = thinking_state_for_model(ThinkingStateInput {
+            model: input.get("model"),
+            config: input.get("config"),
+            native_model: input.get("nativeModel"),
+            catalog_capability: input.get("catalogCapability"),
+        });
+        assert_eq!(
+            serde_json::to_string(&actual).unwrap(),
+            serde_json::to_string(&case["output"]).unwrap(),
+            "{}: {actual:?}",
+            case["name"].as_str().unwrap()
+        );
     }
 }
 
