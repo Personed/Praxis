@@ -1,5 +1,5 @@
 import type { Session } from "electron";
-import { applySessionLocale, googleSearchUrl } from "./browser-locale";
+import { applySessionLocale, googleSearchUrl, resolveBrowserLocale } from "./browser-locale";
 
 /**
  * Security policy for the in-app browser: URL normalization with a protocol
@@ -25,7 +25,7 @@ export function isNavigableUrl(url: string): boolean {
  * Anything outside the allowlist (file:, chrome:, custom schemes) becomes a
  * search query, so the agent cannot reach the local filesystem.
  */
-export function normalizeBrowserUrl(rawInput: string): string {
+export function normalizeBrowserUrlForLocale(rawInput: string, locale: string): string {
   const input = rawInput.trim();
   if (!input) {
     return DEFAULT_URL;
@@ -43,7 +43,11 @@ export function normalizeBrowserUrl(rawInput: string): string {
     return `https://${input}`;
   }
 
-  return googleSearchUrl(input);
+  return googleSearchUrl(input, locale);
+}
+
+export function normalizeBrowserUrl(rawInput: string): string {
+  return normalizeBrowserUrlForLocale(rawInput, resolveBrowserLocale());
 }
 
 /** Permissions that are harmless without a user gesture. Everything else —

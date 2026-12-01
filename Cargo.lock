@@ -3411,6 +3411,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "modus-browser-core"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "modus-model-registry"
 version = "0.1.0"
 dependencies = [

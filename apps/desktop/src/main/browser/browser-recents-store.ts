@@ -24,22 +24,37 @@ function fallbackTitle(url: string): string {
   }
 }
 
-export function upsertBrowserRecent(input: {
+export type BrowserRecentUpsertInput = {
   workspaceId: string;
   url: string;
   title?: string;
   favicon?: string;
   touch?: boolean;
-}): void {
+};
+
+/** Pure normalization for the upsert: URL key, title fallback, favicon empty-string nulling and touch default. */
+export function browserRecentWrite(input: BrowserRecentUpsertInput) {
   const urlKey = browserRecentKey(input.url);
   if (!urlKey) {
+    return undefined;
+  }
+  return {
+    urlKey,
+    title: input.title?.trim() || fallbackTitle(input.url),
+    favicon: input.favicon?.trim() || null,
+    touch: input.touch !== false,
+  };
+}
+
+export function upsertBrowserRecent(input: BrowserRecentUpsertInput): void {
+  const write = browserRecentWrite(input);
+  if (!write) {
     return;
   }
 
   const now = new Date().toISOString();
-  const title = input.title?.trim() || fallbackTitle(input.url);
-  const favicon = input.favicon?.trim() || null;
-  const touch = input.touch !== false ? 1 : 0;
+  const { urlKey, title, favicon } = write;
+  const touch = write.touch ? 1 : 0;
   const db = getDatabase();
 
   db.prepare(

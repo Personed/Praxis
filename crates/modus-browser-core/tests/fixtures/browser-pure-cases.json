@@ -1,0 +1,112 @@
+{
+  "locale": [
+    { "input": "pt_BR", "output": "pt-BR" },
+    { "input": "  en_US ", "output": "en-US" },
+    { "input": "\ufeffpt_BR\ufeff", "output": "pt-BR" },
+    { "input": "", "output": "en-US" }
+  ],
+  "acceptLanguage": [
+    { "input": "pt-BR", "output": "pt-BR,pt;q=0.9,en;q=0.8" },
+    { "input": "en-US", "output": "en-US,en;q=0.9" },
+    { "input": "fr", "output": "fr,en;q=0.8" },
+    { "input": "EN_us", "output": "EN-us,EN;q=0.9" }
+  ],
+  "googleSearch": [
+    {
+      "query": "hello",
+      "locale": "pt-BR",
+      "output": "https://www.google.com/search?hl=pt-BR&q=hello"
+    },
+    {
+      "query": "how to cook rice",
+      "locale": "en-US",
+      "output": "https://www.google.com/search?hl=en-US&q=how%20to%20cook%20rice"
+    },
+    {
+      "query": "a+b!~*'()",
+      "locale": "pt_BR",
+      "output": "https://www.google.com/search?hl=pt-BR&q=a%2Bb!~*'()"
+    }
+  ],
+  "workspacePartition": [
+    { "input": "ws-1", "output": "persist:modus-browser-ws-1" },
+    { "input": "a/b:c d", "output": "persist:modus-browser-a-b-c-d" },
+    { "input": "á/b", "output": "persist:modus-browser---b" }
+  ],
+  "navigable": [
+    { "input": "https://a.com", "output": true },
+    { "input": " HTTP://a.com ", "output": true },
+    { "input": "about:blank", "output": true },
+    { "input": "file:///etc/passwd", "output": false },
+    { "input": "data:text/html,x", "output": false }
+  ],
+  "normalizeUrl": [
+    { "input": "", "locale": "pt-BR", "output": "about:blank" },
+    {
+      "input": "https://example.com/a?b=1",
+      "locale": "pt-BR",
+      "output": "https://example.com/a?b=1"
+    },
+    { "input": "localhost:3000/app", "locale": "pt-BR", "output": "http://localhost:3000/app" },
+    { "input": "127.0.0.1:8080", "locale": "pt-BR", "output": "http://127.0.0.1:8080" },
+    { "input": "example.com/path", "locale": "pt-BR", "output": "https://example.com/path" },
+    {
+      "input": "exämple.com",
+      "locale": "en-US",
+      "output": "https://www.google.com/search?hl=en-US&q=ex%C3%A4mple.com"
+    },
+    {
+      "input": "file:///C:/Windows/system32/config",
+      "locale": "pt-BR",
+      "output": "https://www.google.com/search?hl=pt-BR&q=file%3A%2F%2F%2FC%3A%2FWindows%2Fsystem32%2Fconfig"
+    },
+    {
+      "input": "how to cook rice",
+      "locale": "en-US",
+      "output": "https://www.google.com/search?hl=en-US&q=how%20to%20cook%20rice"
+    }
+  ],
+  "recentKey": [
+    { "input": "https://example.com/a?x=1#top", "output": "https://example.com/a?x=1" },
+    { "input": "http://example.com:8080/a#x", "output": "http://example.com:8080/a" },
+    { "input": "https://EXAMPLE.COM:443/a", "output": "https://example.com/a" },
+    { "input": "https://user:pass@example.com/a", "output": "https://example.com/a" },
+    { "input": "https://example.com/a?", "output": "https://example.com/a" },
+    { "input": "about:blank", "output": null },
+    { "input": "file:///tmp/a", "output": null },
+    { "input": "not a url", "output": null }
+  ],
+  "recentWrite": [
+    {
+      "input": {
+        "workspaceId": "w",
+        "url": "https://example.com/page#hash",
+        "title": "  Title  ",
+        "favicon": " icon ",
+        "touch": false
+      },
+      "output": {
+        "urlKey": "https://example.com/page",
+        "title": "Title",
+        "favicon": "icon",
+        "touch": false
+      }
+    },
+    {
+      "input": {
+        "workspaceId": "w",
+        "url": "https://example.com/page",
+        "title": " ",
+        "favicon": " "
+      },
+      "output": {
+        "urlKey": "https://example.com/page",
+        "title": "example.com",
+        "favicon": null,
+        "touch": true
+      }
+    },
+    { "input": { "workspaceId": "w", "url": "file:///tmp/a" }, "output": null }
+  ],
+  "retentionLimit": 100
+}

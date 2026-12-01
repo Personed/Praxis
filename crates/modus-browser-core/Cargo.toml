@@ -1,0 +1,10 @@
+[package]
+name = "modus-browser-core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+regex = "1"
+serde_json = { version = "1.0", features = ["preserve_order"] }
+url = "2"
