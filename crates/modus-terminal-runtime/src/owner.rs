@@ -186,6 +186,7 @@ impl TerminalEffectOwner {
                 (self.persist)(&snapshot);
             }
         }
+        self.service.shutdown();
     }
 }
 

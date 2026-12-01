@@ -185,7 +185,7 @@ pub struct TerminalService {
     shared: Arc<Shared>,
     writer: PtyHostWriter,
     stop: Arc<AtomicBool>,
-    pump: Option<JoinHandle<()>>,
+    pump: Mutex<Option<JoinHandle<()>>>,
     fallback_cwd: String,
     agent_env: OrderedEnv,
     platform: Platform,
@@ -237,7 +237,7 @@ impl TerminalService {
             shared,
             writer,
             stop,
-            pump: Some(pump),
+            pump: Mutex::new(Some(pump)),
             fallback_cwd: fallback_cwd.into(),
             agent_env,
             platform,
@@ -782,10 +782,15 @@ impl TerminalService {
 
     /// Stops the pump thread. The pump performs the orderly host shutdown so
     /// process ownership stays in exactly one thread.
-    pub fn shutdown(mut self) {
+    pub fn shutdown(&self) {
         self.stop.store(true, Ordering::SeqCst);
         self.shared.changed.notify_all();
-        if let Some(pump) = self.pump.take() {
+        if let Some(pump) = self
+            .pump
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+        {
             let _ = pump.join();
         }
     }
@@ -793,11 +798,7 @@ impl TerminalService {
 
 impl Drop for TerminalService {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        self.shared.changed.notify_all();
-        if let Some(pump) = self.pump.take() {
-            let _ = pump.join();
-        }
+        self.shutdown();
     }
 }
 
