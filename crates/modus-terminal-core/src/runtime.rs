@@ -188,6 +188,13 @@ impl TerminalRuntime {
         Some(self.grids.get(id)?.render())
     }
 
+    /// Raw-output transcript for model context. The registry receives every
+    /// host data event before renderer emission, so this cannot lag behind a
+    /// terminal frame that the user can already see.
+    pub fn transcript(&self, id: &str) -> Option<String> {
+        self.registry.transcript(id)
+    }
+
     /// `summarizeTerminals`, with rendered text supplied by the owned grids.
     pub fn summarize(&self, session_id: Option<&str>, workspace_id: Option<&str>) -> String {
         self.registry.summarize(session_id, workspace_id, |id| {

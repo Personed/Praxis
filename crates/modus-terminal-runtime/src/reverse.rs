@@ -104,7 +104,7 @@ pub fn terminal_reverse_rpc_handler(service: Arc<TerminalService>) -> ReverseRpc
                 let input: TerminalIdParams =
                     serde_json::from_value(params).map_err(invalid_params)?;
                 Ok(service
-                    .render(&input.terminal_id)
+                    .transcript(&input.terminal_id)
                     .map(Value::String)
                     .unwrap_or(Value::Null))
             }
@@ -136,7 +136,8 @@ mod tests {
     use super::*;
     use crate::PtyHost;
     use modus_reverse_rpc::CancellationToken;
-    use modus_terminal_core::host_protocol::OrderedEnv;
+    use modus_terminal_core::contracts::TerminalOrigin;
+    use modus_terminal_core::host_protocol::{OrderedEnv, TerminalSpawnInput};
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
 
@@ -154,6 +155,80 @@ mod tests {
         permissions.set_mode(0o755);
         fs::set_permissions(&path, permissions).unwrap();
         path
+    }
+
+    fn write_host() -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "modus-reverse-terminal-write-host-{}.sh",
+            std::process::id()
+        ));
+        fs::write(
+            &path,
+            r#"#!/bin/sh
+while IFS= read -r line; do
+  case "$line" in
+    *'"type":"write"'*) printf '%s\n' '{"type":"data","id":"t","data":"echo TERM_CONTEXT_MARKER_741\r\nTERM_CONTEXT_MARKER_741\r\n"}' ;;
+    *'"type":"shutdown"'*) exit 0 ;;
+  esac
+done
+"#,
+        )
+        .unwrap();
+        let mut permissions = fs::metadata(&path).unwrap().permissions();
+        permissions.set_mode(0o755);
+        fs::set_permissions(&path, permissions).unwrap();
+        path
+    }
+
+    #[test]
+    fn render_returns_live_transcript_without_width_reflow() {
+        let service = Arc::new(TerminalService::start(
+            PtyHost::spawn(write_host()).unwrap(),
+            "/",
+            OrderedEnv::default(),
+            None,
+        ));
+        service
+            .spawn_terminal(
+                "t",
+                &TerminalSpawnInput {
+                    workspace_id: "w".into(),
+                    cwd: "/".into(),
+                    shell: "/bin/sh".into(),
+                    cols: 20,
+                    rows: 8,
+                    origin: TerminalOrigin::User,
+                    command: None,
+                    title: None,
+                    session_id: None,
+                    run_id: None,
+                    args: None,
+                },
+            )
+            .unwrap();
+        service.write("t", "x").unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while !service
+            .transcript("t")
+            .is_some_and(|text| text.contains("TERM_CONTEXT_MARKER_741"))
+        {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "terminal output did not arrive"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let handler = terminal_reverse_rpc_handler(Arc::clone(&service));
+        let rendered = handler(
+            "terminal.render",
+            serde_json::json!({ "terminalId": "t" }),
+            CancellationToken::default(),
+        )
+        .unwrap();
+        let text = rendered.as_str().unwrap();
+        assert!(text.contains("echo TERM_CONTEXT_MARKER_741\nTERM_CONTEXT_MARKER_741\n"));
+        drop(handler);
+        Arc::try_unwrap(service).ok().unwrap().shutdown();
     }
 
     #[test]

@@ -54,6 +54,23 @@ fn insert_emits_created_and_lists_in_insertion_order() {
 }
 
 #[test]
+fn transcript_strips_ansi_and_crlf_without_terminal_width_reflow() {
+    let mut registry = TerminalRegistry::default();
+    registry.insert(info("t", TerminalOrigin::User));
+    registry.apply_host_event(
+        data(
+            "t",
+            "\u{1b}[31mecho TERM_CONTEXT_MARKER_741\u{1b}[0m\r\nTERM_CONTEXT_MARKER_741\r\n",
+        ),
+        "now",
+    );
+    assert_eq!(
+        registry.transcript("t").as_deref(),
+        Some("echo TERM_CONTEXT_MARKER_741\nTERM_CONTEXT_MARKER_741\n")
+    );
+}
+
+#[test]
 fn host_events_map_to_renderer_events() {
     let mut registry = TerminalRegistry::default();
     registry.insert(info("t", TerminalOrigin::User));

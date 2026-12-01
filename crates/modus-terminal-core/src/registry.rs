@@ -53,6 +53,13 @@ pub fn terminal_read_needs_wait(exited: bool, produced: u64, since_cursor: i64) 
     !exited && produced as i64 <= since_cursor
 }
 
+/// Model-facing transcript projection of the capped raw output. Unlike the
+/// VT-grid render, this is not reflowed at the terminal width, so a long token
+/// remains contiguous even when the visual terminal wraps it across rows.
+pub fn terminal_transcript(output: &str) -> String {
+    strip_ansi(output).replace("\r\n", "\n").replace('\r', "")
+}
+
 /// The synchronous `TerminalRead` projection, independent of registry storage.
 pub fn terminal_read_for(
     info: &TerminalInfo,
@@ -360,6 +367,14 @@ impl TerminalRegistry {
             since_cursor,
             max_bytes,
         ))
+    }
+
+    /// Raw-output transcript used by context resolution. This stays current for
+    /// every host data event even when a VT emulator and xterm diverge on
+    /// shell-specific cursor/editing sequences.
+    pub fn transcript(&self, id: &str) -> Option<String> {
+        self.get(id)
+            .map(|record| terminal_transcript(&record.output))
     }
 
     /// `summarizeTerminals`; `render` supplies each terminal's rendered grid

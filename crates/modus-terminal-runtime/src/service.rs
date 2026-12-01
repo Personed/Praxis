@@ -385,6 +385,12 @@ impl TerminalService {
         self.shared.lock().runtime.render(id)
     }
 
+    /// Model-facing transcript used by reverse `terminal.render` context
+    /// resolution. It intentionally avoids terminal-width reflow.
+    pub fn transcript(&self, id: &str) -> Option<String> {
+        self.shared.lock().runtime.transcript(id)
+    }
+
     /// Atomically captures terminal metadata and its rendered grid. Persistence
     /// uses this single-lock snapshot so a timer cannot combine metadata and
     /// output observed on opposite sides of an exit/resize transition.
