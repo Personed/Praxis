@@ -295,7 +295,7 @@ export function createAutomationService(input: {
 
   const startClaimedExecution = (
     execution: AutomationExecution,
-    definition: AutomationDefinition,
+    definition: Pick<AutomationDefinition, "id" | "revision">,
   ) => {
     const currentWindow = window;
     if (!currentWindow || currentWindow.isDestroyed() || stopped) {
@@ -577,6 +577,21 @@ export function createAutomationService(input: {
       }
       publishExecution(result.execution);
       return startClaimedExecution(result.execution, definition);
+    },
+
+    /** Internal bridge for a Rust scheduler/admission owner: start an already-claimed persisted execution. */
+    async startPersistedExecution(executionId: string): Promise<AutomationExecution> {
+      if (active)
+        throw new AutomationServiceError("busy", "Another automation is already running.");
+      const execution = input.store.getExecution(executionId);
+      if (execution?.status !== "claimed") {
+        throw new AutomationServiceError("not-found", "This automation is unavailable.");
+      }
+      publishExecution(execution);
+      return startClaimedExecution(execution, {
+        id: execution.automationId,
+        revision: execution.automationRevision,
+      });
     },
 
     stopCurrent(): void {

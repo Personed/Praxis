@@ -181,6 +181,11 @@ export function createAutomationStore(
       return readDefinition(db, id);
     },
 
+    /** Internal runtime-bridge read used after the Rust scheduler claims an execution. */
+    getExecution(id: string): AutomationExecution | null {
+      return readExecution(db, id);
+    },
+
     listDefinitions(): AutomationDefinition[] {
       const rows = db
         .prepare(
@@ -660,12 +665,17 @@ function readExecutionByTriggerKey(
   return row ? mapExecution(row) : null;
 }
 
-function requireExecution(db: DatabaseSync, id: string): AutomationExecution {
+function readExecution(db: DatabaseSync, id: string): AutomationExecution | null {
   const row = db.prepare("select * from automation_executions where id = ?").get(id) as
     | ExecutionRow
     | undefined;
-  if (!row) throw new AutomationStoreError("not-found", "Automation execution not found.");
-  return mapExecution(row);
+  return row ? mapExecution(row) : null;
+}
+
+function requireExecution(db: DatabaseSync, id: string): AutomationExecution {
+  const execution = readExecution(db, id);
+  if (!execution) throw new AutomationStoreError("not-found", "Automation execution not found.");
+  return execution;
 }
 
 function mapExecution(row: ExecutionRow): AutomationExecution {

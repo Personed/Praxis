@@ -71,6 +71,8 @@ export const IPC_CHANNELS = {
   automationNextOccurrence: "automation:next-occurrence",
   automationPlanCreate: "automation:plan-create",
   automationPlanUpdate: "automation:plan-update",
+  // Internal runtime bridge used by the Rust automation scheduler after it claims an execution.
+  automationRuntimeStart: "automation:runtime-start",
   automationEvent: "automation:event",
   // 系统通知点击 → 渲染端把对应会话带到聚焦分栏（main→renderer push）
   agentFocusSession: "agent:focus-session",

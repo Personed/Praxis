@@ -6,6 +6,7 @@ import { IPC_CHANNELS } from "../ipc/channels";
 import {
   automationCreateSchema,
   automationRunNowSchema,
+  automationRuntimeStartSchema,
   automationStopSchema,
   automationUpdateSchema,
   parseIpcInput,
@@ -79,6 +80,14 @@ export function registerAutomationIpcHandlers(input: {
   handle(IPC_CHANNELS.automationRunNow, (_event, payload) => {
     const { id } = parseIpcInput(automationRunNowSchema, payload, IPC_CHANNELS.automationRunNow);
     return getService().runNow(id);
+  });
+  handle(IPC_CHANNELS.automationRuntimeStart, (_event, payload) => {
+    const { executionId } = parseIpcInput(
+      automationRuntimeStartSchema,
+      payload,
+      IPC_CHANNELS.automationRuntimeStart,
+    );
+    return getService().startPersistedExecution(executionId);
   });
   handle(IPC_CHANNELS.automationStop, (_event, payload) => {
     const { executionId } = parseIpcInput(

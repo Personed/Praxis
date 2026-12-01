@@ -205,6 +205,58 @@ describe("automation service", () => {
     db.close();
   });
 
+  it("starts a persisted claimed execution through the internal runtime bridge", async () => {
+    const { db, store, runtime, service, definition } = createFixture();
+    const window = makeWindow();
+    service.start(window);
+    const claim = store.claimOccurrence({
+      automationId: definition.id,
+      expectedRevision: definition.revision,
+      triggerKey: "manual:runtime-bridge",
+      triggerKind: "manual",
+      scheduledFor: null,
+      occurredAt: "2026-10-18T12:00:00.000Z",
+    });
+    if (!claim.execution) throw new Error("The execution was not claimed.");
+
+    const accepted = await service.startPersistedExecution(claim.execution.id);
+    await Promise.resolve();
+
+    expect(accepted.status).toBe("running");
+    expect(accepted.id).toBe(claim.execution.id);
+    expect(runtime.create).toHaveBeenCalledWith(
+      window,
+      expect.objectContaining({ title: definition.name, model: definition.modelId }),
+    );
+    runtime.promptGate.resolve({ outcome: "ok", finalText: "Done" });
+    await vi.waitFor(() => expect(store.listHistory(definition.id)[0]?.status).toBe("completed"));
+    await service.stop();
+    db.close();
+  });
+
+  it("fails closed instead of stranding a claimed execution when its definition changes", async () => {
+    const { db, store, runtime, service, definition } = createFixture();
+    service.start(makeWindow());
+    const claim = store.claimOccurrence({
+      automationId: definition.id,
+      expectedRevision: definition.revision,
+      triggerKey: "manual:stale-runtime-bridge",
+      triggerKind: "manual",
+      scheduledFor: null,
+      occurredAt: "2026-10-18T12:00:00.000Z",
+    });
+    if (!claim.execution) throw new Error("The execution was not claimed.");
+    store.updateDefinition(definition.id, definition.revision, { name: "Renamed summary" });
+
+    await expect(service.startPersistedExecution(claim.execution.id)).rejects.toMatchObject({
+      code: "not-found",
+    });
+    await vi.waitFor(() => expect(store.listHistory(definition.id)[0]?.status).toBe("failed"));
+    expect(runtime.create).not.toHaveBeenCalled();
+    await service.stop();
+    db.close();
+  });
+
   it("keeps the global slot occupied after window close until runtime cancellation settles", async () => {
     const { db, store, runtime, service, definition } = createFixture();
     const window = makeWindow();

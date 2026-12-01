@@ -25,6 +25,7 @@ function setup() {
     deleteDefinition: vi.fn(),
     notifyDefinitionsChanged: vi.fn(),
     runNow: vi.fn(async (id) => ({ id })),
+    startPersistedExecution: vi.fn(async (executionId) => ({ id: executionId })),
     stopExecution: vi.fn(),
   };
   const assertTrustedSender = vi.fn();
@@ -81,7 +82,7 @@ describe("automation IPC", () => {
       await expect(handler({ sender: {} }, undefined)).rejects.toThrow("untrusted sender");
     }
 
-    expect(automationHandlers).toHaveLength(6);
+    expect(automationHandlers).toHaveLength(7);
     expect(assertTrustedSender).toHaveBeenCalledTimes(automationHandlers.length);
     expect(service.listDefinitions).not.toHaveBeenCalled();
     expect(service.planCreateDefinition).not.toHaveBeenCalled();
@@ -133,6 +134,21 @@ describe("automation IPC", () => {
       /Invalid IPC payload/,
     );
     expect(service.runNow).not.toHaveBeenCalled();
+  });
+
+  it("validates the internal runtime bridge before starting a claimed execution", async () => {
+    const { invoke, service } = setup();
+
+    await expect(
+      invoke(IPC_CHANNELS.automationRuntimeStart, { executionId: "execution-1" }),
+    ).resolves.toEqual({
+      id: "execution-1",
+    });
+    expect(service.startPersistedExecution).toHaveBeenCalledWith("execution-1");
+    await expect(invoke(IPC_CHANNELS.automationRuntimeStart, { executionId: "" })).rejects.toThrow(
+      /Invalid IPC payload/,
+    );
+    expect(service.startPersistedExecution).toHaveBeenCalledTimes(1);
   });
 
   it("leaves deletion to Rust and lets it publish definition changes through the runtime", async () => {

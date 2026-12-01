@@ -153,6 +153,7 @@ export const automationSetEnabledSchema = workspaceIdSchema
 export const automationRunNowSchema = automationGetSchema;
 export const automationDeleteSchema = automationGetSchema;
 export const automationStopSchema = z.object({ executionId: nonEmptyString.max(128) }).strict();
+export const automationRuntimeStartSchema = automationStopSchema;
 
 export const agentPromptSchema = z.object({
   sessionId: nonEmptyString,
