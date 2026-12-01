@@ -21,7 +21,6 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { dump, load } from "js-yaml";
 
 /** @param {string} file */
 function sha512Base64(file) {
@@ -134,7 +133,21 @@ export function createMacUpdaterZip({ tarPath, outPath, expectedVersion }) {
  * @param {{ version: string, files: Array<Record<string, unknown>>, path: string, sha512: string, releaseDate: string }} info
  */
 function serializeUpdateInfo(info) {
-  return dump(info, { lineWidth: 8000, noRefs: true });
+  const quote = (value) => JSON.stringify(String(value));
+  const lines = [`version: ${quote(info.version)}`, "files:"];
+  for (const file of info.files) {
+    lines.push(
+      `  - url: ${quote(file.url)}`,
+      `    sha512: ${quote(file.sha512)}`,
+      `    size: ${file.size}`,
+    );
+  }
+  lines.push(
+    `path: ${quote(info.path)}`,
+    `sha512: ${quote(info.sha512)}`,
+    `releaseDate: ${quote(info.releaseDate)}`,
+  );
+  return `${lines.join("\n")}\n`;
 }
 
 /**
@@ -142,15 +155,16 @@ function serializeUpdateInfo(info) {
  */
 function writeAndValidateUpdateInfo({ outPath, info, assetsDir }) {
   writeFileSync(outPath, serializeUpdateInfo(/** @type never */ (info)));
-  const parsed = /** @type {{ version?: unknown, files?: unknown }} */ (
-    load(readFileSync(outPath, "utf8"))
-  );
-  if (parsed.version !== info.version || !Array.isArray(parsed.files)) {
+  const serialized = readFileSync(outPath, "utf8");
+  if (!serialized.includes(`version: ${JSON.stringify(String(info.version))}\n`)) {
     throw new Error(`${basename(outPath)} did not round-trip as valid update metadata`);
   }
-  for (const file of /** @type Array<{ url?: unknown }> */ (parsed.files)) {
+  for (const file of /** @type Array<{ url?: unknown }> */ (info.files)) {
     if (typeof file.url !== "string" || !existsSync(join(assetsDir, file.url))) {
       throw new Error(`${basename(outPath)} references missing asset ${String(file.url)}`);
+    }
+    if (!serialized.includes(`url: ${JSON.stringify(file.url)}`)) {
+      throw new Error(`${basename(outPath)} did not serialize asset ${file.url}`);
     }
   }
 }
