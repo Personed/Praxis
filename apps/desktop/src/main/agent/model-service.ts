@@ -625,11 +625,13 @@ function parseJson<T>(value: string | null | undefined, fallback: T): T {
   }
 }
 
-function hasKeys(value: Record<string, unknown> | undefined): value is Record<string, unknown> {
+export function hasKeys(
+  value: Record<string, unknown> | undefined,
+): value is Record<string, unknown> {
   return Boolean(value && Object.keys(value).length > 0);
 }
 
-function mergeJsonObjects(
+export function mergeJsonObjects(
   base: JsonObject | undefined,
   structured: JsonObject | undefined,
 ): JsonObject | undefined {
@@ -637,11 +639,13 @@ function mergeJsonObjects(
   return hasKeys(merged) ? merged : undefined;
 }
 
-function providerCompatibilityToJson(input: UpsertCustomProviderInput): JsonObject | undefined {
+export function providerCompatibilityToJson(
+  input: UpsertCustomProviderInput,
+): JsonObject | undefined {
   return mergeJsonObjects(input.compat, input.compatibility);
 }
 
-function modelCompatibilityToJson(input: CustomProviderModelInput): JsonObject | undefined {
+export function modelCompatibilityToJson(input: CustomProviderModelInput): JsonObject | undefined {
   const compatibility = input.compatibility;
   const structured: JsonObject = {
     ...(compatibility?.thinkingFormat && compatibility.thinkingFormat !== "none"
@@ -698,6 +702,36 @@ function getProviderConfig(provider: string): ProviderConfigRow | undefined {
     .get(provider) as ProviderConfigRow | undefined;
 }
 
+export function providerConfigWriteValues(
+  input: {
+    provider: string;
+    displayName: string;
+    source: "builtin" | "custom";
+    baseUrl?: string;
+    api?: string;
+    authHeader?: boolean;
+    headers?: Record<string, string>;
+    preserveExisting?: boolean;
+  },
+  existing: ProviderConfigRow | undefined,
+): {
+  baseUrl: string | null;
+  api: string | null;
+  authHeader: number;
+  headersJson: string | null;
+} {
+  return {
+    baseUrl: input.baseUrl ?? existing?.base_url ?? null,
+    api: input.api ?? existing?.api ?? null,
+    authHeader:
+      input.authHeader !== undefined ? (input.authHeader ? 1 : 0) : (existing?.auth_header ?? 0),
+    headersJson:
+      input.headers && Object.keys(input.headers).length > 0
+        ? JSON.stringify(input.headers)
+        : (existing?.headers_json ?? null),
+  };
+}
+
 function upsertProviderConfig(input: {
   provider: string;
   displayName: string;
@@ -710,6 +744,7 @@ function upsertProviderConfig(input: {
 }): void {
   const now = new Date().toISOString();
   const existing = input.preserveExisting ? getProviderConfig(input.provider) : undefined;
+  const values = providerConfigWriteValues(input, existing);
   getDatabase()
     .prepare(
       `insert into model_provider_configs (
@@ -729,12 +764,10 @@ function upsertProviderConfig(input: {
       input.provider,
       input.displayName,
       input.source,
-      input.baseUrl ?? existing?.base_url ?? null,
-      input.api ?? existing?.api ?? null,
-      input.authHeader !== undefined ? (input.authHeader ? 1 : 0) : (existing?.auth_header ?? 0),
-      input.headers && Object.keys(input.headers).length > 0
-        ? JSON.stringify(input.headers)
-        : (existing?.headers_json ?? null),
+      values.baseUrl,
+      values.api,
+      values.authHeader,
+      values.headersJson,
       now,
       now,
     );
@@ -749,6 +782,44 @@ export function isModelEnabled(
   config: Pick<ModelConfigRow, "enabled"> | undefined,
 ): boolean {
   return provider !== REMOVED_PROVIDER_ID && Boolean(config?.enabled);
+}
+
+export function modelConfigWriteValues(
+  input: {
+    provider: string;
+    modelId: string;
+    enabled?: boolean;
+    contextWindow?: number;
+    maxTokens?: number;
+    reasoning?: boolean;
+    thinkingLevel?: ThinkingLevel;
+    thinkingVariant?: string;
+    thinkingLevelMap?: Partial<Record<ThinkingLevel, string | null>> | null;
+  },
+  existing: ModelConfigRow | undefined,
+): {
+  enabled: number;
+  contextWindow: number | null;
+  maxTokens: number | null;
+  reasoning: number;
+  thinkingLevel: ThinkingLevel;
+  thinkingVariant: string | null;
+  thinkingLevelMapJson: string | null;
+} {
+  return {
+    enabled: (input.enabled ?? isModelEnabled(input.provider, existing)) ? 1 : 0,
+    contextWindow: input.contextWindow ?? existing?.context_window ?? null,
+    maxTokens: input.maxTokens ?? existing?.max_tokens ?? null,
+    reasoning: (input.reasoning ?? Boolean(existing?.reasoning)) ? 1 : 0,
+    thinkingLevel: normalizeThinkingLevel(input.thinkingLevel ?? existing?.thinking_level ?? "off"),
+    thinkingVariant: normalizeThinkingVariant(input.thinkingVariant ?? existing?.thinking_variant),
+    thinkingLevelMapJson:
+      input.thinkingLevelMap === undefined
+        ? (existing?.thinking_level_map_json ?? null)
+        : input.thinkingLevelMap === null
+          ? null
+          : JSON.stringify(input.thinkingLevelMap),
+  };
 }
 
 function upsertModelConfig(input: {
@@ -767,6 +838,7 @@ function upsertModelConfig(input: {
 }): void {
   const now = new Date().toISOString();
   const existing = getModelConfig(modelConfigId(input.provider, input.modelId));
+  const values = modelConfigWriteValues(input, existing);
   getDatabase()
     .prepare(
       `insert into model_configs (
@@ -792,27 +864,23 @@ function upsertModelConfig(input: {
       input.modelId,
       input.displayName,
       input.source,
-      (input.enabled ?? isModelEnabled(input.provider, existing)) ? 1 : 0,
-      input.contextWindow ?? existing?.context_window ?? null,
-      input.maxTokens ?? existing?.max_tokens ?? null,
-      (input.reasoning ?? Boolean(existing?.reasoning)) ? 1 : 0,
-      normalizeThinkingLevel(input.thinkingLevel ?? existing?.thinking_level ?? "off"),
-      normalizeThinkingVariant(input.thinkingVariant ?? existing?.thinking_variant),
-      input.thinkingLevelMap === undefined
-        ? (existing?.thinking_level_map_json ?? null)
-        : input.thinkingLevelMap === null
-          ? null
-          : JSON.stringify(input.thinkingLevelMap),
+      values.enabled,
+      values.contextWindow,
+      values.maxTokens,
+      values.reasoning,
+      values.thinkingLevel,
+      values.thinkingVariant,
+      values.thinkingLevelMapJson,
       now,
       now,
     );
 }
 
-function normalizeThinkingLevel(value: string | undefined): ThinkingLevel {
+export function normalizeThinkingLevel(value: string | undefined): ThinkingLevel {
   return THINKING_LEVELS.includes(value as ThinkingLevel) ? (value as ThinkingLevel) : "off";
 }
 
-function normalizeThinkingVariant(value: string | null | undefined): string | null {
+export function normalizeThinkingVariant(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
   return trimmed ? trimmed : null;
 }
@@ -1577,7 +1645,7 @@ function builtinProviderApi(provider: string, modelRegistry: ModelRegistry): str
  * not touch), `""` (explicit clear — revert to official), or a validated http(s)
  * URL (override). Throws on a non-empty value that isn't an http(s) URL.
  */
-function resolveBaseUrlOverride(value: string | undefined): string | undefined {
+export function resolveBaseUrlOverride(value: string | undefined): string | undefined {
   if (value === undefined) {
     return undefined;
   }
@@ -1692,6 +1760,46 @@ export async function configureProvider(
   );
 }
 
+export function customProviderJsonConfig(
+  provider: string,
+  input: UpsertCustomProviderInput,
+  models: CustomProviderModelInput[],
+): CustomProviderJson {
+  const api = input.api?.trim() || DEFAULT_CUSTOM_API;
+  const headers = sanitizeHeaders(input.headers);
+  const providerCompat = providerCompatibilityToJson(input);
+  const runtimeHeaders = applyClientHeaderOverrides(api, headers);
+  const jsonConfig: CustomProviderJson = {
+    name: input.name.trim(),
+    baseUrl: input.baseUrl.trim(),
+    api,
+    apiKey: customProviderApiKeyReference(provider),
+    models: models.map((model) => {
+      const compat = modelCompatibilityToJson(model);
+      return {
+        id: model.id,
+        name: model.name ?? model.id,
+        ...(model.api ? { api: model.api } : {}),
+        ...(model.baseUrl ? { baseUrl: model.baseUrl } : {}),
+        ...(model.headers && Object.keys(model.headers).length > 0
+          ? { headers: model.headers }
+          : {}),
+        reasoning: model.reasoning ?? false,
+        input: normalizeModelInputKinds(model.input),
+        contextWindow: model.contextWindow ?? DEFAULT_CONTEXT_WINDOW,
+        maxTokens: model.maxTokens ?? DEFAULT_MAX_TOKENS,
+        cost: normalizeCost(model.cost),
+        ...(compat ? { compat } : {}),
+        ...(model.thinkingLevelMap ? { thinkingLevelMap: model.thinkingLevelMap } : {}),
+      };
+    }),
+  };
+  if (input.authHeader !== undefined) jsonConfig.authHeader = input.authHeader;
+  if (runtimeHeaders) jsonConfig.headers = runtimeHeaders;
+  if (providerCompat) jsonConfig.compat = providerCompat;
+  return jsonConfig;
+}
+
 export async function upsertCustomProvider(
   input: UpsertCustomProviderInput,
 ): Promise<ModelProviderDetail> {
@@ -1706,9 +1814,7 @@ export async function upsertCustomProvider(
   if (input.models.length === 0) throw new Error("At least one model is required.");
 
   const headers = sanitizeHeaders(input.headers);
-  const providerCompat = providerCompatibilityToJson(input);
   const api = input.api?.trim() || DEFAULT_CUSTOM_API;
-  const runtimeHeaders = applyClientHeaderOverrides(api, headers);
   upsertProviderConfig({
     provider,
     displayName: name,
@@ -1739,34 +1845,7 @@ export async function upsertCustomProvider(
     });
   }
 
-  const jsonConfig: CustomProviderJson = {
-    name,
-    baseUrl,
-    api,
-    apiKey: customProviderApiKeyReference(provider),
-    models: models.map((model) => {
-      const compat = modelCompatibilityToJson(model);
-      return {
-        id: model.id,
-        name: model.name ?? model.id,
-        ...(model.api ? { api: model.api } : {}),
-        ...(model.baseUrl ? { baseUrl: model.baseUrl } : {}),
-        ...(model.headers && Object.keys(model.headers).length > 0
-          ? { headers: model.headers }
-          : {}),
-        reasoning: model.reasoning ?? false,
-        input: normalizeModelInputKinds(model.input),
-        contextWindow: model.contextWindow ?? DEFAULT_CONTEXT_WINDOW,
-        maxTokens: model.maxTokens ?? DEFAULT_MAX_TOKENS,
-        cost: normalizeCost(model.cost),
-        ...(compat ? { compat } : {}),
-        ...(model.thinkingLevelMap ? { thinkingLevelMap: model.thinkingLevelMap } : {}),
-      };
-    }),
-  };
-  if (input.authHeader !== undefined) jsonConfig.authHeader = input.authHeader;
-  if (runtimeHeaders) jsonConfig.headers = runtimeHeaders;
-  if (providerCompat) jsonConfig.compat = providerCompat;
+  const jsonConfig = customProviderJsonConfig(provider, input, models);
   writeCustomModelsJson(provider, jsonConfig);
   refreshRegistry();
   return (
@@ -1807,7 +1886,9 @@ export function sanitizeHeaders(
 }
 
 /** Fingerprint-header overrides for a custom provider protocol, or undefined when none apply. */
-function clientHeaderOverridesFor(api: string | undefined): Record<string, string> | undefined {
+export function clientHeaderOverridesFor(
+  api: string | undefined,
+): Record<string, string> | undefined {
   switch (api) {
     case "openai-completions":
     case "openai-responses":
@@ -1836,7 +1917,9 @@ export function applyClientHeaderOverrides(
   return { ...overrides, ...(headers ?? {}) };
 }
 
-function normalizeCustomModelInput(input: CustomProviderModelInput): CustomProviderModelInput {
+export function normalizeCustomModelInput(
+  input: CustomProviderModelInput,
+): CustomProviderModelInput {
   const id = input.id.trim();
   if (!id) {
     throw new Error("Model id is required.");
@@ -1913,46 +1996,44 @@ export function normalizeCost(cost: ModelCost | undefined): {
   };
 }
 
-function sanitizeNonNegativeNumber(value: number | undefined): number | undefined {
+export function sanitizeNonNegativeNumber(value: number | undefined): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
-function readCustomModelsJson(): CustomModelsJson {
-  const path = modelsPath();
+export function parseCustomModelsJsonText(content: string | undefined): CustomModelsJson {
   try {
-    return JSON.parse(readFileSync(path, "utf-8")) as CustomModelsJson;
+    return JSON.parse(content ?? "") as CustomModelsJson;
   } catch {
     return { providers: {} };
   }
 }
 
-function writeCustomModelsJson(provider: string, config: CustomProviderJson): void {
-  setProviderRuntimeConfig(provider, config);
+export function serializeCustomModelsJson(data: CustomModelsJson): string {
+  return `${JSON.stringify(data, null, 2)}\n`;
 }
 
-/**
- * Upsert (or, with `undefined`, remove) a provider's entry in the runtime
- * `models.json` that pi's ModelRegistry reads. This is the single write path for
- * both full custom-provider configs and override-only built-in entries.
- */
-function setProviderRuntimeConfig(provider: string, config: CustomProviderJson | undefined): void {
-  const path = modelsPath();
-  mkdirSync(dirname(path), { recursive: true });
-  const data = readCustomModelsJson();
+export function customModelsJsonWithProvider(
+  content: string | undefined,
+  provider: string,
+  config: CustomProviderJson | undefined,
+): CustomModelsJson {
+  const data = parseCustomModelsJsonText(content);
   data.providers = data.providers ?? {};
   if (config) {
     data.providers[provider] = config;
   } else {
     delete data.providers[provider];
   }
-  writeFileSync(path, `${JSON.stringify(data, null, 2)}\n`, "utf-8");
+  return data;
 }
 
-function migrateCustomProviderRuntimeConfig(): void {
-  const path = modelsPath();
-  const data = readCustomModelsJson();
+export function migrateCustomProviderRuntimeConfigData(content: string | undefined): {
+  data: CustomModelsJson;
+  changed: boolean;
+} {
+  const data = parseCustomModelsJsonText(content);
   if (!data.providers) {
-    return;
+    return { data, changed: false };
   }
 
   let changed = false;
@@ -1985,10 +2066,53 @@ function migrateCustomProviderRuntimeConfig(): void {
       }
     }
   }
+  return { data, changed };
+}
+
+function readCustomModelsJson(): CustomModelsJson {
+  const path = modelsPath();
+  try {
+    return parseCustomModelsJsonText(readFileSync(path, "utf-8"));
+  } catch {
+    return { providers: {} };
+  }
+}
+
+function writeCustomModelsJson(provider: string, config: CustomProviderJson): void {
+  setProviderRuntimeConfig(provider, config);
+}
+
+/**
+ * Upsert (or, with `undefined`, remove) a provider's entry in the runtime
+ * `models.json` that pi's ModelRegistry reads. This is the single write path for
+ * both full custom-provider configs and override-only built-in entries.
+ */
+function setProviderRuntimeConfig(provider: string, config: CustomProviderJson | undefined): void {
+  const path = modelsPath();
+  mkdirSync(dirname(path), { recursive: true });
+  let content: string | undefined;
+  try {
+    content = readFileSync(path, "utf-8");
+  } catch {
+    content = undefined;
+  }
+  const data = customModelsJsonWithProvider(content, provider, config);
+  writeFileSync(path, serializeCustomModelsJson(data), "utf-8");
+}
+
+function migrateCustomProviderRuntimeConfig(): void {
+  const path = modelsPath();
+  let content: string | undefined;
+  try {
+    content = readFileSync(path, "utf-8");
+  } catch {
+    content = undefined;
+  }
+  const { data, changed } = migrateCustomProviderRuntimeConfigData(content);
 
   if (changed) {
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, `${JSON.stringify(data, null, 2)}\n`, "utf-8");
+    writeFileSync(path, serializeCustomModelsJson(data), "utf-8");
   }
 }
 
@@ -1996,15 +2120,15 @@ function migrateCustomProviderRuntimeConfig(): void {
  * The wire protocol a stored custom provider uses: explicit provider-level api,
  * else the first model-level api override, else the OpenAI-completions default.
  */
-function providerProtocol(provider: CustomProviderJson): string {
+export function providerProtocol(provider: CustomProviderJson): string {
   return provider.api ?? provider.models?.find((model) => model.api)?.api ?? DEFAULT_CUSTOM_API;
 }
 
-function customProviderApiKeyReference(provider: string): string {
+export function customProviderApiKeyReference(provider: string): string {
   return `$MODUS_${provider.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY`;
 }
 
-function stripClientHeaderOverrides(
+export function stripClientHeaderOverrides(
   headers: Record<string, string> | undefined,
 ): Record<string, string> | undefined {
   if (!headers) {
@@ -2022,8 +2146,10 @@ function stripClientHeaderOverrides(
  * stored api-key reference is intentionally omitted; leaving the key blank on
  * re-save preserves the existing stored credential.
  */
-export function getCustomProviderConfig(provider: string): CustomProviderConfig | undefined {
-  const stored = readCustomModelsJson().providers?.[provider];
+export function customProviderConfigFromJson(
+  provider: string,
+  stored: CustomProviderJson | undefined,
+): CustomProviderConfig | undefined {
   if (!stored) {
     return undefined;
   }
@@ -2054,6 +2180,11 @@ export function getCustomProviderConfig(provider: string): CustomProviderConfig 
       };
     }),
   };
+}
+
+export function getCustomProviderConfig(provider: string): CustomProviderConfig | undefined {
+  const stored = readCustomModelsJson().providers?.[provider];
+  return customProviderConfigFromJson(provider, stored);
 }
 
 function removeCustomModelsJson(provider: string): void {

@@ -10,6 +10,7 @@ pub mod catalog;
 pub mod config_value;
 pub mod custom_provider;
 pub mod models_json;
+pub mod provider_writer;
 pub mod ordering;
 pub mod provider_limits;
 pub mod registry;

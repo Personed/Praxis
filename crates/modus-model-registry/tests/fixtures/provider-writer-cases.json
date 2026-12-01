@@ -1,0 +1,916 @@
+{
+  "providerIds": [
+    {
+      "input": " Relay-X ",
+      "output": "relay-x"
+    },
+    {
+      "input": "bad provider",
+      "error": "Provider id must use lowercase letters, numbers, dashes, or underscores."
+    }
+  ],
+  "baseUrlOverride": [
+    {
+      "input": null,
+      "output": null
+    },
+    {
+      "input": "  ",
+      "output": ""
+    },
+    {
+      "input": " https://relay.example/v1 ",
+      "output": "https://relay.example/v1"
+    },
+    {
+      "input": "ftp://x",
+      "error": "Provider base URL must start with http:// or https://."
+    }
+  ],
+  "headers": [
+    {
+      "input": {
+        " X-App ": " modus ",
+        "Empty": "  ",
+        "X-Empty": ""
+      },
+      "output": {
+        "X-App": "modus"
+      }
+    },
+    {
+      "input": {
+        "Empty": " "
+      },
+      "output": null
+    }
+  ],
+  "headerOverrides": [
+    {
+      "api": "openai-completions",
+      "headers": {
+        "X-App": "modus"
+      },
+      "output": {
+        "User-Agent": "Modus/0.1.0",
+        "X-Stainless-Arch": "",
+        "X-Stainless-Lang": "",
+        "X-Stainless-OS": "",
+        "X-Stainless-Package-Version": "",
+        "X-Stainless-Retry-Count": "",
+        "X-Stainless-Runtime": "",
+        "X-Stainless-Runtime-Version": "",
+        "X-Stainless-Timeout": "",
+        "X-App": "modus"
+      }
+    },
+    {
+      "api": "google-generative-ai",
+      "headers": {
+        "User-Agent": "custom",
+        "X-App": "modus"
+      },
+      "output": {
+        "User-Agent": "custom",
+        "x-goog-api-client": "",
+        "X-App": "modus"
+      }
+    },
+    {
+      "api": "unknown",
+      "headers": {
+        "X-App": "modus"
+      },
+      "output": {
+        "X-App": "modus"
+      }
+    }
+  ],
+  "stripHeaders": [
+    {
+      "input": {
+        "User-Agent": "Modus/0.1.0",
+        "X-Stainless-Lang": "",
+        "x-goog-api-client": "",
+        "X-App": "modus"
+      },
+      "output": {
+        "X-App": "modus"
+      }
+    }
+  ],
+  "thinkingMaps": [
+    {
+      "input": {
+        "high": " high ",
+        "off": null,
+        "minimal": "minimal",
+        "low": "  "
+      },
+      "output": {
+        "minimal": null,
+        "high": "high"
+      }
+    },
+    {
+      "input": {
+        "low": " "
+      },
+      "output": null
+    }
+  ],
+  "inputKinds": [
+    {
+      "input": [
+        "image",
+        "bogus",
+        "text",
+        "image"
+      ],
+      "output": [
+        "image",
+        "text"
+      ]
+    },
+    {
+      "input": [],
+      "output": [
+        "text"
+      ]
+    },
+    {
+      "input": null,
+      "output": [
+        "text"
+      ]
+    }
+  ],
+  "costs": [
+    {
+      "input": {
+        "input": 1,
+        "output": 2,
+        "cacheRead": -1,
+        "cacheWrite": 0.5
+      },
+      "output": {
+        "input": 1,
+        "output": 2,
+        "cacheRead": 0,
+        "cacheWrite": 0.5
+      }
+    }
+  ],
+  "compatibility": [
+    {
+      "input": {
+        "compat": {
+          "custom": true,
+          "supportsUsageInStreaming": false
+        },
+        "compatibility": {
+          "thinkingFormat": "string-thinking",
+          "supportsUsageInStreaming": true,
+          "forceAdaptiveThinking": true,
+          "allowEmptySignature": true
+        }
+      },
+      "output": {
+        "custom": true,
+        "supportsUsageInStreaming": true,
+        "thinkingFormat": "string-thinking",
+        "forceAdaptiveThinking": true,
+        "allowEmptySignature": true
+      }
+    },
+    {
+      "input": {
+        "compat": {
+          "custom": true
+        },
+        "compatibility": {
+          "thinkingFormat": "none",
+          "supportsUsageInStreaming": false
+        }
+      },
+      "output": {
+        "custom": true,
+        "supportsUsageInStreaming": false
+      }
+    }
+  ],
+  "apiKeys": [
+    {
+      "provider": "relay-x provider",
+      "output": "$MODUS_RELAY_X_PROVIDER_API_KEY"
+    }
+  ],
+  "providerProtocol": [
+    {
+      "input": {},
+      "output": "openai-completions"
+    },
+    {
+      "input": {
+        "models": [
+          {
+            "api": "anthropic-messages"
+          }
+        ]
+      },
+      "output": "anthropic-messages"
+    },
+    {
+      "input": {
+        "api": "google-generative-ai",
+        "models": [
+          {
+            "api": "x"
+          }
+        ]
+      },
+      "output": "google-generative-ai"
+    }
+  ],
+  "normalizeCustomModel": [
+    {
+      "input": {
+        "id": " qwen3-coder ",
+        "name": " Qwen3 Coder ",
+        "api": " openai-completions ",
+        "baseUrl": " https://model.example/v1 ",
+        "headers": {
+          " X-Model-Route ": " premium "
+        },
+        "reasoning": true,
+        "input": [
+          "image"
+        ],
+        "contextWindow": 262144,
+        "maxTokens": 65536,
+        "cost": {
+          "input": 1,
+          "output": 2,
+          "cacheRead": 0.25,
+          "cacheWrite": 0.5
+        },
+        "compatibility": {
+          "thinkingFormat": "qwen-chat-template",
+          "supportsUsageInStreaming": true
+        },
+        "thinkingLevelMap": {
+          "off": null,
+          "minimal": "minimal",
+          "high": " high ",
+          "xhigh": " max "
+        }
+      },
+      "output": {
+        "id": "qwen3-coder",
+        "name": "Qwen3 Coder",
+        "api": "openai-completions",
+        "baseUrl": "https://model.example/v1",
+        "headers": {
+          "X-Model-Route": "premium"
+        },
+        "reasoning": true,
+        "input": [
+          "image",
+          "text"
+        ],
+        "contextWindow": 262144,
+        "maxTokens": 65536,
+        "cost": {
+          "input": 1,
+          "output": 2,
+          "cacheRead": 0.25,
+          "cacheWrite": 0.5
+        },
+        "compatibility": {
+          "thinkingFormat": "qwen-chat-template",
+          "supportsUsageInStreaming": true
+        },
+        "thinkingLevelMap": {
+          "minimal": null,
+          "high": "high",
+          "xhigh": "max"
+        }
+      }
+    }
+  ],
+  "customProviderJsonConfig": [
+    {
+      "provider": "relay-x",
+      "input": {
+        "name": " Relay Test ",
+        "baseUrl": " https://relay.example/v1 ",
+        "api": "openai-completions",
+        "authHeader": true,
+        "headers": {
+          " X-Relay-App ": " modus "
+        },
+        "compat": {
+          "supportsDeveloperRole": false
+        },
+        "compatibility": {
+          "supportsReasoningEffort": true
+        }
+      },
+      "models": [
+        {
+          "id": "qwen3-coder",
+          "name": "Qwen3 Coder",
+          "api": "openai-completions",
+          "baseUrl": "https://model.example/v1",
+          "headers": {
+            "X-Model-Route": "premium"
+          },
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 262144,
+          "maxTokens": 65536,
+          "cost": {
+            "input": 1,
+            "output": 2,
+            "cacheRead": 0.25,
+            "cacheWrite": 0.5
+          },
+          "compatibility": {
+            "thinkingFormat": "qwen-chat-template",
+            "supportsUsageInStreaming": true
+          },
+          "thinkingLevelMap": {
+            "minimal": null,
+            "high": "high",
+            "xhigh": "max"
+          }
+        }
+      ],
+      "output": {
+        "name": "Relay Test",
+        "baseUrl": "https://relay.example/v1",
+        "api": "openai-completions",
+        "apiKey": "$MODUS_RELAY_X_API_KEY",
+        "models": [
+          {
+            "id": "qwen3-coder",
+            "name": "Qwen3 Coder",
+            "api": "openai-completions",
+            "baseUrl": "https://model.example/v1",
+            "headers": {
+              "X-Model-Route": "premium"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "contextWindow": 262144,
+            "maxTokens": 65536,
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0.25,
+              "cacheWrite": 0.5
+            },
+            "compat": {
+              "thinkingFormat": "qwen-chat-template",
+              "supportsUsageInStreaming": true
+            },
+            "thinkingLevelMap": {
+              "minimal": null,
+              "high": "high",
+              "xhigh": "max"
+            }
+          }
+        ],
+        "authHeader": true,
+        "headers": {
+          "User-Agent": "Modus/0.1.0",
+          "X-Stainless-Arch": "",
+          "X-Stainless-Lang": "",
+          "X-Stainless-OS": "",
+          "X-Stainless-Package-Version": "",
+          "X-Stainless-Retry-Count": "",
+          "X-Stainless-Runtime": "",
+          "X-Stainless-Runtime-Version": "",
+          "X-Stainless-Timeout": "",
+          "X-Relay-App": "modus"
+        },
+        "compat": {
+          "supportsDeveloperRole": false,
+          "supportsReasoningEffort": true
+        }
+      }
+    }
+  ],
+  "runtimeMutation": [
+    {
+      "content": "{\"providers\":{\"other\":{\"name\":\"Other\"}}}",
+      "provider": "relay-x",
+      "config": {
+        "name": "Relay Test",
+        "baseUrl": "https://relay.example/v1",
+        "api": "openai-completions",
+        "apiKey": "$MODUS_RELAY_X_API_KEY",
+        "models": [
+          {
+            "id": "qwen3-coder",
+            "name": "Qwen3 Coder",
+            "api": "openai-completions",
+            "baseUrl": "https://model.example/v1",
+            "headers": {
+              "X-Model-Route": "premium"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "contextWindow": 262144,
+            "maxTokens": 65536,
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0.25,
+              "cacheWrite": 0.5
+            },
+            "compat": {
+              "thinkingFormat": "qwen-chat-template",
+              "supportsUsageInStreaming": true
+            },
+            "thinkingLevelMap": {
+              "minimal": null,
+              "high": "high",
+              "xhigh": "max"
+            }
+          }
+        ],
+        "authHeader": true,
+        "headers": {
+          "User-Agent": "Modus/0.1.0",
+          "X-Stainless-Arch": "",
+          "X-Stainless-Lang": "",
+          "X-Stainless-OS": "",
+          "X-Stainless-Package-Version": "",
+          "X-Stainless-Retry-Count": "",
+          "X-Stainless-Runtime": "",
+          "X-Stainless-Runtime-Version": "",
+          "X-Stainless-Timeout": "",
+          "X-Relay-App": "modus"
+        },
+        "compat": {
+          "supportsDeveloperRole": false,
+          "supportsReasoningEffort": true
+        }
+      },
+      "outputData": {
+        "providers": {
+          "other": {
+            "name": "Other"
+          },
+          "relay-x": {
+            "name": "Relay Test",
+            "baseUrl": "https://relay.example/v1",
+            "api": "openai-completions",
+            "apiKey": "$MODUS_RELAY_X_API_KEY",
+            "models": [
+              {
+                "id": "qwen3-coder",
+                "name": "Qwen3 Coder",
+                "api": "openai-completions",
+                "baseUrl": "https://model.example/v1",
+                "headers": {
+                  "X-Model-Route": "premium"
+                },
+                "reasoning": true,
+                "input": [
+                  "text",
+                  "image"
+                ],
+                "contextWindow": 262144,
+                "maxTokens": 65536,
+                "cost": {
+                  "input": 1,
+                  "output": 2,
+                  "cacheRead": 0.25,
+                  "cacheWrite": 0.5
+                },
+                "compat": {
+                  "thinkingFormat": "qwen-chat-template",
+                  "supportsUsageInStreaming": true
+                },
+                "thinkingLevelMap": {
+                  "minimal": null,
+                  "high": "high",
+                  "xhigh": "max"
+                }
+              }
+            ],
+            "authHeader": true,
+            "headers": {
+              "User-Agent": "Modus/0.1.0",
+              "X-Stainless-Arch": "",
+              "X-Stainless-Lang": "",
+              "X-Stainless-OS": "",
+              "X-Stainless-Package-Version": "",
+              "X-Stainless-Retry-Count": "",
+              "X-Stainless-Runtime": "",
+              "X-Stainless-Runtime-Version": "",
+              "X-Stainless-Timeout": "",
+              "X-Relay-App": "modus"
+            },
+            "compat": {
+              "supportsDeveloperRole": false,
+              "supportsReasoningEffort": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "content": "{\"providers\":{\"other\":{\"name\":\"Other\"},\"relay-x\":{\"name\":\"Old\"}}}",
+      "provider": "relay-x",
+      "config": null,
+      "outputData": {
+        "providers": {
+          "other": {
+            "name": "Other"
+          }
+        }
+      }
+    },
+    {
+      "content": "bad json",
+      "provider": "relay-x",
+      "config": {
+        "name": "Relay Test",
+        "baseUrl": "https://relay.example/v1",
+        "api": "openai-completions",
+        "apiKey": "$MODUS_RELAY_X_API_KEY",
+        "models": [
+          {
+            "id": "qwen3-coder",
+            "name": "Qwen3 Coder",
+            "api": "openai-completions",
+            "baseUrl": "https://model.example/v1",
+            "headers": {
+              "X-Model-Route": "premium"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "contextWindow": 262144,
+            "maxTokens": 65536,
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0.25,
+              "cacheWrite": 0.5
+            },
+            "compat": {
+              "thinkingFormat": "qwen-chat-template",
+              "supportsUsageInStreaming": true
+            },
+            "thinkingLevelMap": {
+              "minimal": null,
+              "high": "high",
+              "xhigh": "max"
+            }
+          }
+        ],
+        "authHeader": true,
+        "headers": {
+          "User-Agent": "Modus/0.1.0",
+          "X-Stainless-Arch": "",
+          "X-Stainless-Lang": "",
+          "X-Stainless-OS": "",
+          "X-Stainless-Package-Version": "",
+          "X-Stainless-Retry-Count": "",
+          "X-Stainless-Runtime": "",
+          "X-Stainless-Runtime-Version": "",
+          "X-Stainless-Timeout": "",
+          "X-Relay-App": "modus"
+        },
+        "compat": {
+          "supportsDeveloperRole": false,
+          "supportsReasoningEffort": true
+        }
+      },
+      "outputData": {
+        "providers": {
+          "relay-x": {
+            "name": "Relay Test",
+            "baseUrl": "https://relay.example/v1",
+            "api": "openai-completions",
+            "apiKey": "$MODUS_RELAY_X_API_KEY",
+            "models": [
+              {
+                "id": "qwen3-coder",
+                "name": "Qwen3 Coder",
+                "api": "openai-completions",
+                "baseUrl": "https://model.example/v1",
+                "headers": {
+                  "X-Model-Route": "premium"
+                },
+                "reasoning": true,
+                "input": [
+                  "text",
+                  "image"
+                ],
+                "contextWindow": 262144,
+                "maxTokens": 65536,
+                "cost": {
+                  "input": 1,
+                  "output": 2,
+                  "cacheRead": 0.25,
+                  "cacheWrite": 0.5
+                },
+                "compat": {
+                  "thinkingFormat": "qwen-chat-template",
+                  "supportsUsageInStreaming": true
+                },
+                "thinkingLevelMap": {
+                  "minimal": null,
+                  "high": "high",
+                  "xhigh": "max"
+                }
+              }
+            ],
+            "authHeader": true,
+            "headers": {
+              "User-Agent": "Modus/0.1.0",
+              "X-Stainless-Arch": "",
+              "X-Stainless-Lang": "",
+              "X-Stainless-OS": "",
+              "X-Stainless-Package-Version": "",
+              "X-Stainless-Retry-Count": "",
+              "X-Stainless-Runtime": "",
+              "X-Stainless-Runtime-Version": "",
+              "X-Stainless-Timeout": "",
+              "X-Relay-App": "modus"
+            },
+            "compat": {
+              "supportsDeveloperRole": false,
+              "supportsReasoningEffort": true
+            }
+          }
+        }
+      }
+    }
+  ],
+  "migration": [
+    {
+      "content": "{\"providers\":{\"relay-x\":{\"api\":\"openai-completions\",\"headers\":{\" X-Relay-App \":\" modus \",\"X-Stainless-Lang\":\"stale\"},\"models\":[{\"id\":\"m\",\"thinkingLevelMap\":{\"off\":null,\"minimal\":\"minimal\",\"high\":\" high \"}}]}}}",
+      "output": {
+        "data": {
+          "providers": {
+            "relay-x": {
+              "api": "openai-completions",
+              "headers": {
+                "User-Agent": "Modus/0.1.0",
+                "X-Stainless-Arch": "",
+                "X-Stainless-Lang": "stale",
+                "X-Stainless-OS": "",
+                "X-Stainless-Package-Version": "",
+                "X-Stainless-Retry-Count": "",
+                "X-Stainless-Runtime": "",
+                "X-Stainless-Runtime-Version": "",
+                "X-Stainless-Timeout": "",
+                "X-Relay-App": "modus"
+              },
+              "models": [
+                {
+                  "id": "m",
+                  "thinkingLevelMap": {
+                    "minimal": null,
+                    "high": "high"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "changed": true
+      }
+    },
+    {
+      "content": "{}",
+      "output": {
+        "data": {},
+        "changed": false
+      }
+    }
+  ],
+  "configFromJson": [
+    {
+      "provider": "relay-x",
+      "stored": {
+        "name": "Relay Test",
+        "baseUrl": "https://relay.example/v1",
+        "api": "openai-completions",
+        "apiKey": "$MODUS_RELAY_X_API_KEY",
+        "models": [
+          {
+            "id": "qwen3-coder",
+            "name": "Qwen3 Coder",
+            "api": "openai-completions",
+            "baseUrl": "https://model.example/v1",
+            "headers": {
+              "X-Model-Route": "premium"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "contextWindow": 262144,
+            "maxTokens": 65536,
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0.25,
+              "cacheWrite": 0.5
+            },
+            "compat": {
+              "thinkingFormat": "qwen-chat-template",
+              "supportsUsageInStreaming": true
+            },
+            "thinkingLevelMap": {
+              "minimal": null,
+              "high": "high",
+              "xhigh": "max"
+            }
+          }
+        ],
+        "authHeader": true,
+        "headers": {
+          "User-Agent": "Modus/0.1.0",
+          "X-Stainless-Arch": "",
+          "X-Stainless-Lang": "",
+          "X-Stainless-OS": "",
+          "X-Stainless-Package-Version": "",
+          "X-Stainless-Retry-Count": "",
+          "X-Stainless-Runtime": "",
+          "X-Stainless-Runtime-Version": "",
+          "X-Stainless-Timeout": "",
+          "X-Relay-App": "modus"
+        },
+        "compat": {
+          "supportsDeveloperRole": false,
+          "supportsReasoningEffort": true
+        }
+      },
+      "output": {
+        "provider": "relay-x",
+        "name": "Relay Test",
+        "baseUrl": "https://relay.example/v1",
+        "api": "openai-completions",
+        "authHeader": true,
+        "headers": {
+          "X-Relay-App": "modus"
+        },
+        "compat": {
+          "supportsDeveloperRole": false,
+          "supportsReasoningEffort": true
+        },
+        "models": [
+          {
+            "id": "qwen3-coder",
+            "name": "Qwen3 Coder",
+            "api": "openai-completions",
+            "baseUrl": "https://model.example/v1",
+            "headers": {
+              "X-Model-Route": "premium"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "contextWindow": 262144,
+            "maxTokens": 65536,
+            "cost": {
+              "input": 1,
+              "output": 2,
+              "cacheRead": 0.25,
+              "cacheWrite": 0.5
+            },
+            "compat": {
+              "thinkingFormat": "qwen-chat-template",
+              "supportsUsageInStreaming": true
+            },
+            "thinkingLevelMap": {
+              "minimal": null,
+              "high": "high",
+              "xhigh": "max"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "providerWrite": [
+    {
+      "input": {
+        "baseUrl": "https://new",
+        "api": "openai-completions",
+        "authHeader": true,
+        "headers": {
+          "X": "y"
+        }
+      },
+      "existing": null,
+      "output": {
+        "baseUrl": "https://new",
+        "api": "openai-completions",
+        "authHeader": 1,
+        "headersJson": "{\"X\":\"y\"}"
+      }
+    },
+    {
+      "input": {},
+      "existing": {
+        "base_url": "https://old",
+        "api": "old-api",
+        "auth_header": 1,
+        "headers_json": "{\"A\":\"b\"}"
+      },
+      "output": {
+        "baseUrl": "https://old",
+        "api": "old-api",
+        "authHeader": 1,
+        "headersJson": "{\"A\":\"b\"}"
+      }
+    }
+  ],
+  "modelWrite": [
+    {
+      "input": {
+        "provider": "openai",
+        "enabled": true,
+        "contextWindow": 100,
+        "maxTokens": 20,
+        "reasoning": true,
+        "thinkingLevel": "high",
+        "thinkingVariant": " custom ",
+        "thinkingLevelMap": {
+          "high": "high"
+        }
+      },
+      "existing": null,
+      "output": {
+        "enabled": 1,
+        "contextWindow": 100,
+        "maxTokens": 20,
+        "reasoning": 1,
+        "thinkingLevel": "high",
+        "thinkingVariant": "custom",
+        "thinkingLevelMapJson": "{\"high\":\"high\"}"
+      }
+    },
+    {
+      "input": {
+        "provider": "openai",
+        "thinkingLevelMap": null
+      },
+      "existing": {
+        "enabled": 1,
+        "context_window": 200,
+        "max_tokens": 30,
+        "reasoning": 1,
+        "thinking_level": "low",
+        "thinking_variant": "wire",
+        "thinking_level_map_json": "{\"low\":\"low\"}"
+      },
+      "output": {
+        "enabled": 1,
+        "contextWindow": 200,
+        "maxTokens": 30,
+        "reasoning": 1,
+        "thinkingLevel": "low",
+        "thinkingVariant": "wire",
+        "thinkingLevelMapJson": null
+      }
+    }
+  ],
+  "sortIndex": [
+    {
+      "provider": "anthropic",
+      "output": 0
+    },
+    {
+      "provider": "opencode-go",
+      "output": 17
+    },
+    {
+      "provider": "custom",
+      "output": 9007199254740991
+    }
+  ]
+}
