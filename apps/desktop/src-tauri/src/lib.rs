@@ -725,7 +725,13 @@ async fn modus_checkpoints_restore(
   host: tauri::State<'_, PluginHost>,
   input: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
-  let checkpoint = execute_plugin_capability(host.inner(), CHECKPOINTS_CAPABILITY_RESTORE, input).await?;
+  let checkpoint = match execute_plugin_capability(host.inner(), CHECKPOINTS_CAPABILITY_RESTORE, input).await {
+    Ok(checkpoint) => checkpoint,
+    Err(error) => {
+      log::error!("checkpoint restore failed: {error}");
+      return Err(error);
+    }
+  };
   let _ = window.emit(
     "agent:event",
     serde_json::json!({
