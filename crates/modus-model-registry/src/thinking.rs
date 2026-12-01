@@ -58,20 +58,12 @@ fn off_option(label: &str) -> Value {
 
 fn positive_int_string(value: &Value) -> Option<String> {
     let number = value.as_f64()?;
-    (number != 0.0 && number.is_finite()).then(|| js_number_string(number))
-}
-
-fn js_number_string(value: f64) -> String {
-    if value.fract() == 0.0 && value.abs() <= 9_007_199_254_740_991.0 {
-        format!("{}", value as i64)
-    } else {
-        value.to_string()
-    }
+    (number != 0.0 && number.is_finite()).then(|| crate::js_number_string(number))
 }
 
 fn locale_number_string(value: f64) -> String {
     if value.fract() != 0.0 || value.abs() > 9_007_199_254_740_991.0 {
-        return js_number_string(value);
+        return crate::js_number_string(value);
     }
     let negative = value < 0.0;
     let digits = format!("{}", value.abs() as u64);
@@ -264,7 +256,7 @@ pub fn budget_thinking_option(
         return None;
     }
     Some(option(
-        &js_number_string(tokens),
+        &crate::js_number_string(tokens),
         &format!("{} tokens", locale_number_string(tokens)),
         "high",
         None,

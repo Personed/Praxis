@@ -55,6 +55,39 @@
         "code": null,
         "permanent": false
       }
+    },
+    {
+      "payload": {
+        "error": {
+          "nested": "x"
+        }
+      },
+      "status": 400,
+      "output": {
+        "message": "Antigravity OAuth request failed (400)",
+        "status": 400,
+        "code": "[object Object]",
+        "permanent": false
+      }
+    },
+    {
+      "payload": {
+        "error": [
+          "a",
+          null,
+          2,
+          {
+            "x": 1
+          }
+        ]
+      },
+      "status": 500,
+      "output": {
+        "message": "Antigravity OAuth request failed (500)",
+        "status": 500,
+        "code": "a,,2,[object Object]",
+        "permanent": false
+      }
     }
   ],
   "tokenResponses": [

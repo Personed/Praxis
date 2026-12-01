@@ -142,13 +142,31 @@ pub fn base64url(bytes: &[u8]) -> String {
     out
 }
 
+fn js_string_conversion(value: &Value) -> String {
+    match value {
+        Value::Null => "null".to_owned(),
+        Value::Bool(value) => value.to_string(),
+        Value::Number(value) => crate::js_number_string(value.as_f64().unwrap_or(f64::NAN)),
+        Value::String(value) => value.clone(),
+        Value::Array(values) => values
+            .iter()
+            .map(|value| match value {
+                Value::Null => String::new(),
+                other => js_string_conversion(other),
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+        Value::Object(_) => "[object Object]".to_owned(),
+    }
+}
+
 /// Classification of an OAuth error payload/status without exposing secret material.
 pub fn oauth_error(payload: Option<&Map<String, Value>>, status: u64) -> Value {
     let error = payload
         .and_then(|payload| payload.get("error"))
         .map(|value| match value {
             Value::String(s) => s.clone(),
-            other => other.to_string(),
+            other => js_string_conversion(other),
         })
         .unwrap_or_default();
     let permanent = error == "invalid_grant";

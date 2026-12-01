@@ -27,3 +27,11 @@ pub(crate) fn js_number(value: f64) -> Value {
         Number::from_f64(value).map_or(Value::Null, Value::Number)
     }
 }
+
+pub(crate) fn js_number_string(value: f64) -> String {
+    if value.fract() == 0.0 && value.abs() <= 9_007_199_254_740_991.0 {
+        format!("{}", value as i64)
+    } else {
+        value.to_string()
+    }
+}
