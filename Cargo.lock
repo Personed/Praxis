@@ -89,6 +89,7 @@ dependencies = [
  "image",
  "log",
  "modus-plugin-core",
+ "modus-terminal-core",
  "modus-ui-contracts",
  "notify",
  "os_info",

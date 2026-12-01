@@ -2,8 +2,12 @@ use modus_plugin_core::{
   CapabilityFuture, CapabilityImplementation, ModusPlugin, PluginCapabilityProvider,
   PluginManifest, PluginPermissions, PluginRequirements, TrustLevel,
 };
+use modus_terminal_core::shadow::{TerminalShadow, parse_sidecar_terminal_event};
 use serde_json::Value;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::thread;
+use std::time::Duration;
+use tungstenite::Message;
 
 pub const TERMINAL_PLUGIN_ID: &str = "@modus/terminal";
 pub const CAPABILITY_CREATE: &str = "terminal.create";
@@ -42,13 +46,90 @@ impl CapabilityImplementation for SidecarTerminalCapability {
       let response = crate::plugins::sidecar_rpc::enqueue_ordered(
         channel,
         if forwards_input {
-          vec![context]
+          vec![context.clone()]
         } else {
           Vec::new()
         },
       )?;
-      crate::plugins::sidecar_rpc::run_blocking(move || response.wait()).await
+      let result = crate::plugins::sidecar_rpc::run_blocking(move || response.wait()).await?;
+      apply_command_shadow(channel, &context);
+      Ok(result)
     })
+  }
+}
+
+static TERMINAL_SHADOW: OnceLock<Mutex<TerminalShadow>> = OnceLock::new();
+static TERMINAL_SHADOW_WORKER: OnceLock<()> = OnceLock::new();
+
+fn shadow_lock() -> MutexGuard<'static, TerminalShadow> {
+  TERMINAL_SHADOW
+    .get_or_init(|| Mutex::new(TerminalShadow::default()))
+    .lock()
+    .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Starts the sidecar terminal-event shadow exactly once. TypeScript remains
+/// authoritative; this mirror exists so a later ownership cutover can compare
+/// live state instead of trusting a cold rewrite.
+pub fn start_shadow(port: u16, token: String) {
+  TERMINAL_SHADOW_WORKER.get_or_init(|| {
+    thread::spawn(move || shadow_worker(port, token));
+  });
+}
+
+fn shadow_worker(port: u16, token: String) {
+  loop {
+    if let Ok(mut socket) = crate::plugins::sidecar_rpc::connect_event_socket(port, &token) {
+      loop {
+        match socket.read() {
+          Ok(Message::Text(text)) => {
+            if let Some(event) = parse_sidecar_terminal_event(&text) {
+              let millis = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|duration| duration.as_millis() as i64)
+                .unwrap_or(0);
+              let now = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(millis)
+                .map(|time| time.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
+                .unwrap_or_default();
+              shadow_lock().apply_event(event, &now);
+            }
+          }
+          Ok(Message::Close(_)) | Err(_) => break,
+          Ok(_) => {}
+        }
+      }
+    }
+    thread::sleep(Duration::from_millis(250));
+  }
+}
+
+fn apply_command_shadow(channel: &str, context: &Value) {
+  let mut shadow = shadow_lock();
+  apply_command_shadow_to(&mut shadow, channel, context);
+}
+
+fn apply_command_shadow_to(shadow: &mut TerminalShadow, channel: &str, context: &Value) {
+  match channel {
+    RESIZE_CHANNEL => {
+      let Some(id) = context.get("terminalId").and_then(Value::as_str) else {
+        return;
+      };
+      let Some(cols) = context.get("cols").and_then(Value::as_u64) else {
+        return;
+      };
+      let Some(rows) = context.get("rows").and_then(Value::as_u64) else {
+        return;
+      };
+      if let (Ok(cols), Ok(rows)) = (u32::try_from(cols), u32::try_from(rows)) {
+        shadow.resize(id, cols, rows);
+      }
+    }
+    REMOVE_CHANNEL => {
+      if let Some(id) = context.as_str() {
+        shadow.remove(id);
+      }
+    }
+    _ => {}
   }
 }
 
@@ -124,5 +205,24 @@ mod tests {
       .collect();
     assert_eq!(provided, CAPABILITIES);
     assert_eq!(TerminalPlugin.providers().len(), CAPABILITIES.len());
+  }
+
+  #[test]
+  fn resize_and_remove_commands_update_the_shadow() {
+    let mut shadow = TerminalShadow::default();
+    let created = parse_sidecar_terminal_event(
+      r#"{"type":"event","channel":"terminal:event","args":[{"type":"terminal.created","terminal":{"id":"t","workspaceId":"w","cwd":"/repo","shell":"/bin/zsh","cols":80,"rows":24,"status":"running","origin":"user","startedAt":"now"}}]}"#,
+    )
+    .unwrap();
+    shadow.apply_event(created, "now");
+    apply_command_shadow_to(
+      &mut shadow,
+      RESIZE_CHANNEL,
+      &serde_json::json!({ "terminalId": "t", "cols": 100, "rows": 30 }),
+    );
+    let record = shadow.runtime().registry().get("t").unwrap();
+    assert_eq!((record.info.cols, record.info.rows), (100, 30));
+    apply_command_shadow_to(&mut shadow, REMOVE_CHANNEL, &serde_json::json!("t"));
+    assert!(shadow.runtime().list().is_empty());
   }
 }

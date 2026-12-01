@@ -1335,6 +1335,7 @@ pub fn run() {
       let (child, port, token) = spawn_sidecar(app)
         .map_err(|e| std::io::Error::other(e.to_string()))?;
       plugins::sidecar_rpc::configure(port, token.clone());
+      plugins::terminal::start_shadow(port, token.clone());
       app.manage(SidecarState {
         child: Mutex::new(Some(child)),
       });
