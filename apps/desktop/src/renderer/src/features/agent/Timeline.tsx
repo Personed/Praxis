@@ -161,6 +161,8 @@ export type RunBlockItem = {
    * button. Absent when the turn produced no assistant text.
    */
   answer?: string;
+  /** Last assistant message segment aggregated into `answer`; used for turn-summary jump targets. */
+  answerMessageId?: string;
 };
 
 type NoticeBlockItem = {
@@ -1004,12 +1006,15 @@ export function buildBlocks(
 export function attachTurnActions(blocks: TimelineBlock[]): TimelineBlock[] {
   let run: RunBlockItem | undefined;
   let parts: string[] = [];
+  let answerMessageId: string | undefined;
 
   const seal = (): void => {
     if (run && run.status !== "running" && parts.length > 0) {
       run.answer = parts.join("\n\n");
+      if (answerMessageId) run.answerMessageId = answerMessageId;
     }
     parts = [];
+    answerMessageId = undefined;
   };
 
   for (const block of blocks) {
@@ -1020,6 +1025,7 @@ export function attachTurnActions(blocks: TimelineBlock[]): TimelineBlock[] {
     }
     if (block.type === "message" && block.role === "assistant" && block.content.trim()) {
       parts.push(block.content);
+      answerMessageId = block.id;
     }
   }
   seal();

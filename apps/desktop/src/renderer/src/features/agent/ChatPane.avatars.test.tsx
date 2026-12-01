@@ -195,6 +195,8 @@ describe("ChatPane message author wiring", () => {
     expect(avatar.getAttribute("data-state")).toBe("idle");
     expect(avatar.getAttribute("data-paused")).not.toBe("true");
     expect(await screen.findByText("A real rendered reply.")).toBeTruthy();
+    expect(await screen.findByTestId("thread-summary")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Jump to message" }).length).toBeGreaterThan(0);
     view.rerender(pane({ ...AGENT, avatarColor: "teal" }));
     expect(screen.getByRole("img", { name: "Judas" })).toBe(avatar);
     expect(avatar.getAttribute("data-color")).toBe("teal");

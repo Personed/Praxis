@@ -127,7 +127,7 @@ export function threadSummaryForLatestTurn(blocks: TimelineBlock[]): ThreadSumma
         item.type === "message" && item.role === "assistant" && item.content.trim().length > 0,
     );
     const answer = block.run.answer ?? assistantMessages.map((item) => item.content).join("\n\n");
-    const messageId = assistantMessages.at(-1)?.id;
+    const messageId = assistantMessages.at(-1)?.id ?? block.run.answerMessageId;
     const lines = splitProse(answer);
     if (lines.length === 0) return undefined;
 

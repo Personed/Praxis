@@ -89,6 +89,7 @@ import { ThreadSummary } from "./ThreadSummary";
 import { buildVisibleTimelineBlocks, pinnedTodosForRail, Timeline } from "./Timeline";
 import { TodosCard } from "./TodosCard";
 import { threadSummaryForLatestTurn } from "./thread-summary-model";
+import { jumpToMessageInContainer } from "./threadSummaryJump";
 
 import { useAutoScroll } from "./useAutoScroll";
 import { WorkingSubagentBar } from "./WorkingSubagentBar";
@@ -925,12 +926,7 @@ export function ChatPane({
   const [dismissedSummaryRunId, setDismissedSummaryRunId] = useState<string | undefined>();
   const jumpToSummaryMessage = useCallback((messageId: string): void => {
     const root = scrollContainerRef.current;
-    if (!root) return;
-    const target = Array.from(root.querySelectorAll<HTMLElement>("[data-message-id]")).find(
-      (element) => element.dataset.messageId === messageId,
-    );
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    target?.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
+    if (root) jumpToMessageInContainer(root, messageId);
   }, []);
 
   // The latest plan written/updated in this session. Keep the inspector's data

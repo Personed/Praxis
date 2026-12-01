@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TimelineBlock } from "./Timeline";
+import { attachTurnActions, groupTurnWork, type TimelineBlock } from "./Timeline";
 import { threadSummaryForLatestTurn } from "./thread-summary-model";
 
 function turn(answer: string): TimelineBlock {
@@ -63,5 +63,42 @@ describe("threadSummaryForLatestTurn", () => {
     expect(threadSummaryForLatestTurn([empty])).toBeUndefined();
     if (empty.type === "work-fold") empty.run.status = "running";
     expect(threadSummaryForLatestTurn([empty])).toBeUndefined();
+  });
+
+  it("uses the settled final assistant id even when that message renders outside the work fold", () => {
+    const blocks = groupTurnWork(
+      attachTurnActions([
+        {
+          id: "run-1",
+          type: "run",
+          runId: "run-1",
+          status: "completed",
+          startedAt: 1,
+          completedAt: 4,
+        },
+        {
+          id: "tool-1",
+          type: "tool",
+          name: "write_file",
+          args: { path: "src/example.ts" },
+          output: "",
+          isComplete: true,
+        },
+        {
+          id: "answer-final",
+          type: "message",
+          role: "assistant",
+          content: "Implemented the requested summary.",
+          runId: "run-1",
+          createdAt: 4,
+        },
+      ]),
+    );
+
+    expect(blocks[0]?.type).toBe("work-fold");
+    expect(blocks[1]?.type).toBe("message");
+    const result = threadSummaryForLatestTurn(blocks);
+    expect(result?.messageId).toBe("answer-final");
+    expect(result?.summary[0]?.messageId).toBe("answer-final");
   });
 });
