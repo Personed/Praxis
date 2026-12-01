@@ -1,0 +1,34 @@
+/**
+ * Narrow terminal operations exposed to Node-side agent tools through
+ * reverse RPC. The Rust terminal owner is authoritative; this adapter only
+ * preserves the operation names and result shapes needed by the compatibility
+ * layer.
+ */
+import type { ReverseRpcClient } from "./reverse-rpc";
+
+export type TerminalReverseRunInput = Record<string, unknown>;
+export type TerminalReverseReadInput = Record<string, unknown>;
+
+export class TerminalReverseOperations {
+  constructor(private readonly client: ReverseRpcClient) {}
+
+  runAgentCommand<T>(input: TerminalReverseRunInput, signal?: AbortSignal): Promise<T> {
+    return this.client.invoke<T>("terminal.run", input, signal);
+  }
+
+  readTerminal<T>(input: TerminalReverseReadInput, signal?: AbortSignal): Promise<T | undefined> {
+    return this.client.invoke<T | undefined>("terminal.read", input, signal);
+  }
+
+  listTerminals<T>(signal?: AbortSignal): Promise<T[]> {
+    return this.client.invoke<T[]>("terminal.list", {}, signal);
+  }
+
+  async writeTerminal(terminalId: string, data: string, signal?: AbortSignal): Promise<void> {
+    await this.client.invoke("terminal.write", { terminalId, data }, signal);
+  }
+
+  async killTerminal(terminalId: string, signal?: AbortSignal): Promise<void> {
+    await this.client.invoke("terminal.kill", { terminalId }, signal);
+  }
+}

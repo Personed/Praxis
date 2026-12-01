@@ -1,0 +1,67 @@
+import type { AddressInfo } from "node:net";
+import { createServer, type Server } from "node:net";
+import { afterEach, describe, expect, it } from "vitest";
+import { ReverseRpcClient } from "./reverse-rpc";
+import { TerminalReverseOperations } from "./terminal-reverse";
+
+async function startEchoServer(): Promise<{
+  server: Server;
+  port: number;
+  frames: Array<Record<string, unknown>>;
+}> {
+  const frames: Array<Record<string, unknown>> = [];
+  const server = createServer((socket) => {
+    let buffer = "";
+    socket.on("data", (chunk) => {
+      buffer += chunk.toString("utf8");
+      for (;;) {
+        const newline = buffer.indexOf("\n");
+        if (newline < 0) break;
+        const line = buffer.slice(0, newline);
+        buffer = buffer.slice(newline + 1);
+        const frame = JSON.parse(line) as Record<string, unknown>;
+        frames.push(frame);
+        if (frame.type === "invoke") {
+          socket.write(
+            `${JSON.stringify({ type: "result", id: frame.id, value: frame.params })}\n`,
+          );
+        }
+      }
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return { server, port: (server.address() as AddressInfo).port, frames };
+}
+
+describe("TerminalReverseOperations", () => {
+  let server: Server | undefined;
+
+  afterEach(async () => {
+    if (server) await new Promise((resolve) => server?.close(resolve));
+    server = undefined;
+  });
+
+  it("uses the narrow terminal operation names and payload shapes", async () => {
+    const started = await startEchoServer();
+    server = started.server;
+    const client = new ReverseRpcClient({ port: started.port, token: "secret" });
+    const operations = new TerminalReverseOperations(client);
+
+    await operations.runAgentCommand({ command: "echo ok" });
+    await operations.readTerminal({ terminalId: "t", sinceCursor: 3 });
+    await operations.listTerminals();
+    await operations.writeTerminal("t", "x");
+    await operations.killTerminal("t");
+    client.close();
+
+    expect(started.frames.map((frame) => frame.operation)).toEqual([
+      "terminal.run",
+      "terminal.read",
+      "terminal.list",
+      "terminal.write",
+      "terminal.kill",
+    ]);
+    expect(started.frames[3]?.params).toEqual({ terminalId: "t", data: "x" });
+    expect(started.frames[4]?.params).toEqual({ terminalId: "t" });
+  });
+});
