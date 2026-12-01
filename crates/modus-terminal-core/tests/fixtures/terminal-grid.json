@@ -1,0 +1,305 @@
+{
+  "cases": [
+    {
+      "name": "plain-lines",
+      "cols": 80,
+      "rows": 24,
+      "ops": [
+        {
+          "write": "hello\r\nworld\r\n"
+        }
+      ],
+      "expected": {
+        "scrollback": "",
+        "produced": 0,
+        "screen": "hello\nworld",
+        "render": "hello\nworld"
+      }
+    },
+    {
+      "name": "progress-redraw",
+      "cols": 80,
+      "rows": 24,
+      "ops": [
+        {
+          "write": "downloading 10%\rdownloading 55%\rdownloading 100%\r\ndone\r\n"
+        }
+      ],
+      "expected": {
+        "scrollback": "",
+        "produced": 0,
+        "screen": "downloading 100%\ndone",
+        "render": "downloading 100%\ndone"
+      }
+    },
+    {
+      "name": "cursor-up-rewrite",
+      "cols": 80,
+      "rows": 24,
+      "ops": [
+        {
+          "write": "a\r\nb\r\nc\r\n"
+        },
+        {
+          "write": "\u001b[3A"
+        },
+        {
+          "write": "X\r\nY\r\nZ\r\n"
+        }
+      ],
+      "expected": {
+        "scrollback": "",
+        "produced": 0,
+        "screen": "X\nY\nZ",
+        "render": "X\nY\nZ"
+      }
+    },
+    {
+      "name": "scrollback",
+      "cols": 80,
+      "rows": 3,
+      "ops": [
+        {
+          "write": "line 0\r\n"
+        },
+        {
+          "write": "line 1\r\n"
+        },
+        {
+          "write": "line 2\r\n"
+        },
+        {
+          "write": "line 3\r\n"
+        },
+        {
+          "write": "line 4\r\n"
+        },
+        {
+          "write": "line 5\r\n"
+        },
+        {
+          "write": "line 6\r\n"
+        },
+        {
+          "write": "line 7\r\n"
+        },
+        {
+          "write": "line 8\r\n"
+        },
+        {
+          "write": "line 9\r\n"
+        },
+        {
+          "write": "line 10\r\n"
+        },
+        {
+          "write": "line 11\r\n"
+        },
+        {
+          "write": "line 12\r\n"
+        },
+        {
+          "write": "line 13\r\n"
+        },
+        {
+          "write": "line 14\r\n"
+        },
+        {
+          "write": "line 15\r\n"
+        },
+        {
+          "write": "line 16\r\n"
+        },
+        {
+          "write": "line 17\r\n"
+        },
+        {
+          "write": "line 18\r\n"
+        },
+        {
+          "write": "line 19\r\n"
+        }
+      ],
+      "expected": {
+        "scrollback": "line 0\nline 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\n",
+        "produced": 134,
+        "screen": "line 18\nline 19",
+        "render": "line 0\nline 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19"
+      }
+    },
+    {
+      "name": "trailing-spaces",
+      "cols": 10,
+      "rows": 3,
+      "ops": [
+        {
+          "write": "e f g   \r\nx\r\ny\r\nz\r\n"
+        }
+      ],
+      "expected": {
+        "scrollback": "e f g   \nx\n",
+        "produced": 11,
+        "screen": "y\nz",
+        "render": "e f g   \nx\ny\nz"
+      }
+    },
+    {
+      "name": "ansi-color-erase",
+      "cols": 80,
+      "rows": 24,
+      "ops": [
+        {
+          "write": "\u001b[31mred\u001b[0m plain\r\nbefore\u001b[2Kclear\r\n"
+        }
+      ],
+      "expected": {
+        "scrollback": "",
+        "produced": 0,
+        "screen": "red plain\n      clear",
+        "render": "red plain\n      clear"
+      }
+    },
+    {
+      "name": "line-wrap",
+      "cols": 5,
+      "rows": 4,
+      "ops": [
+        {
+          "write": "abcdefghijKLM\r\n"
+        }
+      ],
+      "expected": {
+        "scrollback": "",
+        "produced": 0,
+        "screen": "abcde\nfghij\nKLM",
+        "render": "abcde\nfghij\nKLM"
+      }
+    },
+    {
+      "name": "unicode-wide",
+      "cols": 10,
+      "rows": 3,
+      "ops": [
+        {
+          "write": "a😀b\r\nnext\r\n"
+        }
+      ],
+      "expected": {
+        "scrollback": "",
+        "produced": 0,
+        "screen": "a😀b\nnext",
+        "render": "a😀b\nnext"
+      }
+    },
+    {
+      "name": "shrink-resize",
+      "cols": 10,
+      "rows": 3,
+      "ops": [
+        {
+          "write": "a\r\nb\r\nc\r\nd\r\ne\r\n"
+        },
+        {
+          "resize": {
+            "cols": 10,
+            "rows": 2
+          }
+        }
+      ],
+      "expected": {
+        "scrollback": "a\nb\nc\n",
+        "produced": 6,
+        "screen": "e",
+        "render": "a\nb\nc\ne"
+      }
+    },
+    {
+      "name": "grow-resize",
+      "cols": 10,
+      "rows": 3,
+      "ops": [
+        {
+          "write": "a\r\nb\r\nc\r\nd\r\ne\r\n"
+        },
+        {
+          "resize": {
+            "cols": 10,
+            "rows": 5
+          }
+        }
+      ],
+      "expected": {
+        "scrollback": "a\nb\nc\n",
+        "produced": 6,
+        "screen": "b\nc\nd\ne",
+        "render": "a\nb\nc\nb\nc\nd\ne"
+      }
+    },
+    {
+      "name": "erase-display",
+      "cols": 10,
+      "rows": 3,
+      "ops": [
+        {
+          "write": "one\r\ntwo\r\nthree\r\n"
+        },
+        {
+          "write": "\u001b[2Jafter\r\n"
+        }
+      ],
+      "expected": {
+        "scrollback": "one\n\n",
+        "produced": 5,
+        "screen": "\nafter",
+        "render": "one\n\n\nafter"
+      }
+    },
+    {
+      "name": "resize-after-scrollback-write",
+      "cols": 10,
+      "rows": 3,
+      "ops": [
+        {
+          "write": "a\r\nb\r\nc\r\nd\r\ne\r\n"
+        },
+        {
+          "resize": {
+            "cols": 10,
+            "rows": 2
+          }
+        },
+        {
+          "write": "f\r\n"
+        }
+      ],
+      "expected": {
+        "scrollback": "a\nb\nc\nd\ne\n",
+        "produced": 10,
+        "screen": "f",
+        "render": "a\nb\nc\nd\ne\nf"
+      }
+    },
+    {
+      "name": "alternate-screen",
+      "cols": 10,
+      "rows": 3,
+      "ops": [
+        {
+          "write": "a\r\nb\r\nc\r\nd\r\ne\r\n"
+        },
+        {
+          "write": "\u001b[?1049hX\r\nY\r\nZ\r\nW\r\n"
+        },
+        {
+          "write": "\u001b[?1049l"
+        }
+      ],
+      "expected": {
+        "scrollback": "a\nb\nc\na\nb\nc\n",
+        "produced": 12,
+        "screen": "d\ne",
+        "render": "a\nb\nc\na\nb\nc\nd\ne"
+      }
+    }
+  ]
+}

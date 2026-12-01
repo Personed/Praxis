@@ -44,6 +44,14 @@ pub fn utf16_prefix(value: &str, end: usize) -> String {
     String::from_utf16_lossy(&units)
 }
 
+/// `string.slice(-length)` in UTF-16 units. A split surrogate pair cannot be
+/// represented in Rust and becomes U+FFFD.
+pub fn utf16_suffix(value: &str, length: usize) -> String {
+    let units: Vec<u16> = value.encode_utf16().collect();
+    let start = units.len().saturating_sub(length);
+    String::from_utf16_lossy(&units[start..])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -71,5 +79,7 @@ mod tests {
         assert_eq!(utf16_len("a😀"), 3);
         assert_eq!(utf16_prefix("a😀b", 3), "a😀");
         assert_eq!(utf16_prefix("a😀b", 2), "a\u{FFFD}");
+        assert_eq!(utf16_suffix("a😀b", 3), "😀b");
+        assert_eq!(utf16_suffix("a😀b", 2), "\u{FFFD}b");
     }
 }
