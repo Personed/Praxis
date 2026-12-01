@@ -262,6 +262,24 @@
         ]
       },
       "output": "anthropic-messages"
+    },
+    {
+      "input": {
+        "api": "",
+        "models": [
+          {
+            "api": "google-generative-ai"
+          }
+        ]
+      },
+      "output": ""
+    },
+    {
+      "input": {
+        "api": "",
+        "models": []
+      },
+      "output": ""
     }
   ],
   "normalizeCustomModel": [
