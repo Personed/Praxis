@@ -155,3 +155,33 @@ fn scheduler_tick_matches_shared_ordering_fixtures() {
         );
     }
 }
+
+#[test]
+fn ownership_handoff_matches_shared_lifecycle_fixtures() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("fixtures/automation-ownership-handoff.json")).unwrap();
+    for case in fixture["cases"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        assert_eq!(
+            modus_automations_core::ownership_handoff::translate_ownership_handoff(
+                &case["context"],
+                &case["input"]
+            )
+            .unwrap(),
+            case["expected"],
+            "{name}: ownership plan"
+        );
+    }
+    for case in fixture["invalidCases"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        assert_eq!(
+            modus_automations_core::ownership_handoff::translate_ownership_handoff(
+                &case["context"],
+                &case["input"]
+            )
+            .unwrap_err(),
+            case["error"].as_str().unwrap(),
+            "{name}: error"
+        );
+    }
+}

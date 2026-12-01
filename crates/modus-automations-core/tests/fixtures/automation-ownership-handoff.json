@@ -1,0 +1,1323 @@
+{
+  "cases": [
+    {
+      "name": "startup-no-owner-acquires-and-fences",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": null,
+        "local": {
+          "mode": "unowned",
+          "fence": "not-started",
+          "barrier": "not-started",
+          "ownerEpoch": null
+        },
+        "activeControl": null
+      },
+      "input": {
+        "type": "startup"
+      },
+      "expected": {
+        "decision": "acquire",
+        "owner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 1,
+          "heartbeatAt": "2026-12-01T14:00:00.000Z",
+          "state": "active"
+        },
+        "ownerWrites": [
+          {
+            "type": "upsertOwner",
+            "ownerInstanceId": "instance-b",
+            "ownerEpoch": 1,
+            "heartbeatAt": "2026-12-01T14:00:00.000Z",
+            "state": "active"
+          }
+        ],
+        "effects": [
+          {
+            "type": "fenceRuntime",
+            "ownerEpoch": 1
+          }
+        ],
+        "lifecycle": {
+          "mode": "owner",
+          "fence": "pending",
+          "barrier": "pending-fence",
+          "scheduler": "barrier"
+        },
+        "activeControl": null
+      }
+    },
+    {
+      "name": "startup-live-foreign-owner-stands-by",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 4,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "local": {
+          "mode": "unowned",
+          "fence": "not-started",
+          "barrier": "not-started",
+          "ownerEpoch": null
+        },
+        "activeControl": null
+      },
+      "input": {
+        "type": "startup"
+      },
+      "expected": {
+        "decision": "standby",
+        "owner": {
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 4,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "ownerWrites": [],
+        "effects": [],
+        "lifecycle": {
+          "mode": "standby",
+          "fence": "not-started",
+          "barrier": "blocked",
+          "scheduler": "standby"
+        },
+        "activeControl": null
+      }
+    },
+    {
+      "name": "startup-expired-foreign-owner-takes-over",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 4,
+          "heartbeatAt": "2026-12-01T13:59:44.000Z",
+          "state": "active"
+        },
+        "local": {
+          "mode": "unowned",
+          "fence": "not-started",
+          "barrier": "not-started",
+          "ownerEpoch": null
+        },
+        "activeControl": null
+      },
+      "input": {
+        "type": "startup"
+      },
+      "expected": {
+        "decision": "takeover",
+        "owner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 5,
+          "heartbeatAt": "2026-12-01T14:00:00.000Z",
+          "state": "active"
+        },
+        "ownerWrites": [
+          {
+            "type": "upsertOwner",
+            "ownerInstanceId": "instance-b",
+            "ownerEpoch": 5,
+            "heartbeatAt": "2026-12-01T14:00:00.000Z",
+            "state": "active"
+          }
+        ],
+        "effects": [
+          {
+            "type": "fenceRuntime",
+            "ownerEpoch": 5
+          }
+        ],
+        "lifecycle": {
+          "mode": "owner",
+          "fence": "pending",
+          "barrier": "pending-fence",
+          "scheduler": "barrier"
+        },
+        "activeControl": null
+      }
+    },
+    {
+      "name": "startup-handoff-owner-takes-over-before-ttl",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 4,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "handoff"
+        },
+        "local": {
+          "mode": "unowned",
+          "fence": "not-started",
+          "barrier": "not-started",
+          "ownerEpoch": null
+        },
+        "activeControl": null
+      },
+      "input": {
+        "type": "startup"
+      },
+      "expected": {
+        "decision": "takeover",
+        "owner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 5,
+          "heartbeatAt": "2026-12-01T14:00:00.000Z",
+          "state": "active"
+        },
+        "ownerWrites": [
+          {
+            "type": "upsertOwner",
+            "ownerInstanceId": "instance-b",
+            "ownerEpoch": 5,
+            "heartbeatAt": "2026-12-01T14:00:00.000Z",
+            "state": "active"
+          }
+        ],
+        "effects": [
+          {
+            "type": "fenceRuntime",
+            "ownerEpoch": 5
+          }
+        ],
+        "lifecycle": {
+          "mode": "owner",
+          "fence": "pending",
+          "barrier": "pending-fence",
+          "scheduler": "barrier"
+        },
+        "activeControl": null
+      }
+    },
+    {
+      "name": "startup-live-same-owner-retains-and-refences",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 7,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "local": {
+          "mode": "unowned",
+          "fence": "not-started",
+          "barrier": "not-started",
+          "ownerEpoch": null
+        },
+        "activeControl": null
+      },
+      "input": {
+        "type": "startup"
+      },
+      "expected": {
+        "decision": "retain",
+        "owner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 7,
+          "heartbeatAt": "2026-12-01T14:00:00.000Z",
+          "state": "active"
+        },
+        "ownerWrites": [
+          {
+            "type": "updateHeartbeat",
+            "ownerInstanceId": "instance-b",
+            "ownerEpoch": 7,
+            "heartbeatAt": "2026-12-01T14:00:00.000Z"
+          }
+        ],
+        "effects": [
+          {
+            "type": "fenceRuntime",
+            "ownerEpoch": 7
+          }
+        ],
+        "lifecycle": {
+          "mode": "owner",
+          "fence": "pending",
+          "barrier": "pending-fence",
+          "scheduler": "barrier"
+        },
+        "activeControl": null
+      }
+    },
+    {
+      "name": "tick-owner-renews-heartbeat-and-preserves-enabled-state",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "local": {
+          "mode": "owner",
+          "fence": "accepted",
+          "barrier": "complete",
+          "ownerEpoch": 2
+        },
+        "activeControl": null
+      },
+      "input": {
+        "type": "tick"
+      },
+      "expected": {
+        "decision": "renew",
+        "owner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T14:00:00.000Z",
+          "state": "active"
+        },
+        "ownerWrites": [
+          {
+            "type": "updateHeartbeat",
+            "ownerInstanceId": "instance-b",
+            "ownerEpoch": 2,
+            "heartbeatAt": "2026-12-01T14:00:00.000Z"
+          }
+        ],
+        "effects": [],
+        "lifecycle": {
+          "mode": "owner",
+          "fence": "accepted",
+          "barrier": "complete",
+          "scheduler": "enabled"
+        },
+        "activeControl": null
+      }
+    },
+    {
+      "name": "tick-foreign-owner-is-stale-and-stops-local",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 4,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "local": {
+          "mode": "owner",
+          "fence": "accepted",
+          "barrier": "complete",
+          "ownerEpoch": 2
+        },
+        "activeControl": null
+      },
+      "input": {
+        "type": "tick"
+      },
+      "expected": {
+        "decision": "stale-owner",
+        "owner": {
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 4,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "ownerWrites": [],
+        "effects": [
+          {
+            "type": "stopLocal"
+          }
+        ],
+        "lifecycle": {
+          "mode": "stopped",
+          "fence": "stale",
+          "barrier": "blocked",
+          "scheduler": "stopped"
+        },
+        "activeControl": null
+      }
+    },
+    {
+      "name": "fence-accepted-without-active-control-completes-barrier",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "local": {
+          "mode": "owner",
+          "fence": "pending",
+          "barrier": "pending-fence",
+          "ownerEpoch": 2
+        },
+        "activeControl": null
+      },
+      "input": {
+        "type": "fenceResult",
+        "fenceResult": "accepted"
+      },
+      "expected": {
+        "decision": "fence-accepted",
+        "owner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "ownerWrites": [],
+        "effects": [],
+        "lifecycle": {
+          "mode": "owner",
+          "fence": "accepted",
+          "barrier": "complete",
+          "scheduler": "enabled"
+        },
+        "activeControl": null
+      }
+    },
+    {
+      "name": "fence-accepted-begins-handoff-with-separate-session-mapping",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "local": {
+          "mode": "owner",
+          "fence": "pending",
+          "barrier": "pending-fence",
+          "ownerEpoch": 2
+        },
+        "activeControl": {
+          "executionId": "exec-1",
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 1,
+          "automationSessionId": "automation-session-9f0e",
+          "promptUserMessageId": "automation:exec-1",
+          "phase": "create-requested"
+        }
+      },
+      "input": {
+        "type": "fenceResult",
+        "fenceResult": "accepted"
+      },
+      "expected": {
+        "decision": "fence-accepted",
+        "owner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "ownerWrites": [],
+        "effects": [
+          {
+            "type": "beginHandoff",
+            "executionId": "exec-1",
+            "automationSessionId": "automation-session-9f0e",
+            "promptUserMessageId": "automation:exec-1",
+            "ownerEpoch": 2
+          }
+        ],
+        "lifecycle": {
+          "mode": "owner",
+          "fence": "accepted",
+          "barrier": "handoff-required",
+          "scheduler": "barrier"
+        },
+        "activeControl": {
+          "executionId": "exec-1",
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 1,
+          "automationSessionId": "automation-session-9f0e",
+          "promptUserMessageId": "automation:exec-1",
+          "phase": "create-requested"
+        }
+      }
+    },
+    {
+      "name": "fence-unavailable-remains-behind-barrier-and-retries",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "local": {
+          "mode": "owner",
+          "fence": "pending",
+          "barrier": "pending-fence",
+          "ownerEpoch": 2
+        },
+        "activeControl": {
+          "executionId": "exec-1",
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 1,
+          "automationSessionId": "automation-session-9f0e",
+          "promptUserMessageId": "automation:exec-1",
+          "phase": "create-requested"
+        }
+      },
+      "input": {
+        "type": "fenceResult",
+        "fenceResult": "unavailable"
+      },
+      "expected": {
+        "decision": "fence-unavailable",
+        "owner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "ownerWrites": [],
+        "effects": [
+          {
+            "type": "retryFence",
+            "ownerEpoch": 2
+          }
+        ],
+        "lifecycle": {
+          "mode": "owner",
+          "fence": "unavailable",
+          "barrier": "pending-fence",
+          "scheduler": "barrier"
+        },
+        "activeControl": {
+          "executionId": "exec-1",
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 1,
+          "automationSessionId": "automation-session-9f0e",
+          "promptUserMessageId": "automation:exec-1",
+          "phase": "create-requested"
+        }
+      }
+    },
+    {
+      "name": "runtime-handoff-complete-enables-scheduler",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "local": {
+          "mode": "owner",
+          "fence": "accepted",
+          "barrier": "handoff-required",
+          "ownerEpoch": 2
+        },
+        "activeControl": {
+          "executionId": "exec-1",
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 1,
+          "automationSessionId": "automation-session-9f0e",
+          "promptUserMessageId": "automation:exec-1",
+          "phase": "create-requested"
+        }
+      },
+      "input": {
+        "type": "runtimeHandoff",
+        "handoffResult": "complete"
+      },
+      "expected": {
+        "decision": "handoff-complete",
+        "owner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "ownerWrites": [],
+        "effects": [],
+        "lifecycle": {
+          "mode": "owner",
+          "fence": "accepted",
+          "barrier": "complete",
+          "scheduler": "enabled"
+        },
+        "activeControl": {
+          "executionId": "exec-1",
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 1,
+          "automationSessionId": "automation-session-9f0e",
+          "promptUserMessageId": "automation:exec-1",
+          "phase": "create-requested"
+        }
+      }
+    },
+    {
+      "name": "runtime-handoff-unavailable-stays-recovering-and-retries",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "local": {
+          "mode": "owner",
+          "fence": "accepted",
+          "barrier": "handoff-required",
+          "ownerEpoch": 2
+        },
+        "activeControl": {
+          "executionId": "exec-1",
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 1,
+          "automationSessionId": "automation-session-9f0e",
+          "promptUserMessageId": "automation:exec-1",
+          "phase": "create-requested"
+        }
+      },
+      "input": {
+        "type": "runtimeHandoff",
+        "handoffResult": "unavailable"
+      },
+      "expected": {
+        "decision": "handoff-unavailable",
+        "owner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "ownerWrites": [],
+        "effects": [
+          {
+            "type": "retryHandoff",
+            "executionId": "exec-1",
+            "automationSessionId": "automation-session-9f0e",
+            "promptUserMessageId": "automation:exec-1",
+            "ownerEpoch": 2
+          }
+        ],
+        "lifecycle": {
+          "mode": "owner",
+          "fence": "accepted",
+          "barrier": "recovering",
+          "scheduler": "barrier"
+        },
+        "activeControl": {
+          "executionId": "exec-1",
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 1,
+          "automationSessionId": "automation-session-9f0e",
+          "promptUserMessageId": "automation:exec-1",
+          "phase": "create-requested"
+        }
+      }
+    },
+    {
+      "name": "stop-without-active-control-releases-ownership",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "local": {
+          "mode": "owner",
+          "fence": "accepted",
+          "barrier": "complete",
+          "ownerEpoch": 2
+        },
+        "activeControl": null
+      },
+      "input": {
+        "type": "stop"
+      },
+      "expected": {
+        "decision": "release",
+        "owner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T14:00:00.000Z",
+          "state": "released"
+        },
+        "ownerWrites": [
+          {
+            "type": "markReleased",
+            "ownerInstanceId": "instance-b",
+            "ownerEpoch": 2,
+            "heartbeatAt": "2026-12-01T14:00:00.000Z",
+            "state": "released"
+          }
+        ],
+        "effects": [
+          {
+            "type": "stopLocal"
+          }
+        ],
+        "lifecycle": {
+          "mode": "stopped",
+          "fence": "accepted",
+          "barrier": "blocked",
+          "scheduler": "stopped"
+        },
+        "activeControl": null
+      }
+    },
+    {
+      "name": "stop-with-active-control-defers-release-and-cancels",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "local": {
+          "mode": "owner",
+          "fence": "accepted",
+          "barrier": "complete",
+          "ownerEpoch": 2
+        },
+        "activeControl": {
+          "executionId": "exec-1",
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 1,
+          "automationSessionId": "automation-session-9f0e",
+          "promptUserMessageId": "automation:exec-1",
+          "phase": "create-requested"
+        }
+      },
+      "input": {
+        "type": "stop"
+      },
+      "expected": {
+        "decision": "stop-deferred",
+        "owner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "ownerWrites": [],
+        "effects": [
+          {
+            "type": "cancelActiveBeforeRelease",
+            "executionId": "exec-1",
+            "automationSessionId": "automation-session-9f0e",
+            "ownerEpoch": 2
+          }
+        ],
+        "lifecycle": {
+          "mode": "stopped",
+          "fence": "accepted",
+          "barrier": "blocked",
+          "scheduler": "stopped"
+        },
+        "activeControl": {
+          "executionId": "exec-1",
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 1,
+          "automationSessionId": "automation-session-9f0e",
+          "promptUserMessageId": "automation:exec-1",
+          "phase": "create-requested"
+        }
+      }
+    },
+    {
+      "name": "stop-standby-stops-local-without-owner-write",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 4,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "local": {
+          "mode": "standby",
+          "fence": "not-started",
+          "barrier": "blocked",
+          "ownerEpoch": null
+        },
+        "activeControl": null
+      },
+      "input": {
+        "type": "stop"
+      },
+      "expected": {
+        "decision": "stop-local",
+        "owner": {
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 4,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "ownerWrites": [],
+        "effects": [
+          {
+            "type": "stopLocal"
+          }
+        ],
+        "lifecycle": {
+          "mode": "stopped",
+          "fence": "not-started",
+          "barrier": "blocked",
+          "scheduler": "stopped"
+        },
+        "activeControl": null
+      }
+    },
+    {
+      "name": "startup-takeover-preserves-execution-control-mapping-under-new-fencing-epoch",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 4,
+          "heartbeatAt": "2026-12-01T13:59:44.000Z",
+          "state": "active"
+        },
+        "local": {
+          "mode": "unowned",
+          "fence": "not-started",
+          "barrier": "not-started",
+          "ownerEpoch": null
+        },
+        "activeControl": {
+          "executionId": "exec-1",
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 4,
+          "automationSessionId": "automation-session-9f0e",
+          "promptUserMessageId": "automation:exec-1",
+          "phase": "create-requested"
+        }
+      },
+      "input": {
+        "type": "startup"
+      },
+      "expected": {
+        "decision": "takeover",
+        "owner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 5,
+          "heartbeatAt": "2026-12-01T14:00:00.000Z",
+          "state": "active"
+        },
+        "ownerWrites": [
+          {
+            "type": "upsertOwner",
+            "ownerInstanceId": "instance-b",
+            "ownerEpoch": 5,
+            "heartbeatAt": "2026-12-01T14:00:00.000Z",
+            "state": "active"
+          }
+        ],
+        "effects": [
+          {
+            "type": "fenceRuntime",
+            "ownerEpoch": 5
+          }
+        ],
+        "lifecycle": {
+          "mode": "owner",
+          "fence": "pending",
+          "barrier": "pending-fence",
+          "scheduler": "barrier"
+        },
+        "activeControl": {
+          "executionId": "exec-1",
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 4,
+          "automationSessionId": "automation-session-9f0e",
+          "promptUserMessageId": "automation:exec-1",
+          "phase": "create-requested"
+        }
+      }
+    },
+    {
+      "name": "startup-after-released-owner-increments-fencing-epoch",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 8,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "released"
+        },
+        "local": {
+          "mode": "unowned",
+          "fence": "not-started",
+          "barrier": "not-started",
+          "ownerEpoch": null
+        },
+        "activeControl": null
+      },
+      "input": {
+        "type": "startup"
+      },
+      "expected": {
+        "decision": "acquire",
+        "owner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 9,
+          "heartbeatAt": "2026-12-01T14:00:00.000Z",
+          "state": "active"
+        },
+        "ownerWrites": [
+          {
+            "type": "upsertOwner",
+            "ownerInstanceId": "instance-b",
+            "ownerEpoch": 9,
+            "heartbeatAt": "2026-12-01T14:00:00.000Z",
+            "state": "active"
+          }
+        ],
+        "effects": [
+          {
+            "type": "fenceRuntime",
+            "ownerEpoch": 9
+          }
+        ],
+        "lifecycle": {
+          "mode": "owner",
+          "fence": "pending",
+          "barrier": "pending-fence",
+          "scheduler": "barrier"
+        },
+        "activeControl": null
+      }
+    },
+    {
+      "name": "explicit-handoff-marks-owner-and-moves-local-conductor-to-standby",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "local": {
+          "mode": "owner",
+          "fence": "accepted",
+          "barrier": "complete",
+          "ownerEpoch": 2
+        },
+        "activeControl": {
+          "executionId": "exec-1",
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 1,
+          "automationSessionId": "automation-session-9f0e",
+          "promptUserMessageId": "automation:exec-1",
+          "phase": "create-requested"
+        }
+      },
+      "input": {
+        "type": "handoff"
+      },
+      "expected": {
+        "decision": "handoff",
+        "owner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T14:00:00.000Z",
+          "state": "handoff"
+        },
+        "ownerWrites": [
+          {
+            "type": "markHandoff",
+            "ownerInstanceId": "instance-b",
+            "ownerEpoch": 2,
+            "heartbeatAt": "2026-12-01T14:00:00.000Z",
+            "state": "handoff"
+          }
+        ],
+        "effects": [],
+        "lifecycle": {
+          "mode": "standby",
+          "fence": "accepted",
+          "barrier": "blocked",
+          "scheduler": "standby"
+        },
+        "activeControl": {
+          "executionId": "exec-1",
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 1,
+          "automationSessionId": "automation-session-9f0e",
+          "promptUserMessageId": "automation:exec-1",
+          "phase": "create-requested"
+        }
+      }
+    }
+  ],
+  "invalidCases": [
+    {
+      "name": "rejects-nonpositive-owner-epoch",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "a",
+          "ownerEpoch": 0,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "local": {
+          "mode": "unowned",
+          "fence": "not-started",
+          "barrier": "not-started",
+          "ownerEpoch": null
+        },
+        "activeControl": null
+      },
+      "input": {
+        "type": "startup"
+      },
+      "error": "invalid-owner"
+    },
+    {
+      "name": "rejects-session-id-coupled-to-execution-id",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "local": {
+          "mode": "owner",
+          "fence": "pending",
+          "barrier": "pending-fence",
+          "ownerEpoch": 2
+        },
+        "activeControl": {
+          "executionId": "exec-1",
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 1,
+          "automationSessionId": "exec-1",
+          "promptUserMessageId": "automation:exec-1",
+          "phase": "create-requested"
+        }
+      },
+      "input": {
+        "type": "fenceResult",
+        "fenceResult": "accepted"
+      },
+      "error": "invalid-control"
+    },
+    {
+      "name": "rejects-nondeterministic-prompt-user-message-id",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "local": {
+          "mode": "owner",
+          "fence": "pending",
+          "barrier": "pending-fence",
+          "ownerEpoch": 2
+        },
+        "activeControl": {
+          "executionId": "exec-1",
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 1,
+          "automationSessionId": "automation-session-9f0e",
+          "promptUserMessageId": "other:exec-1",
+          "phase": "create-requested"
+        }
+      },
+      "input": {
+        "type": "fenceResult",
+        "fenceResult": "accepted"
+      },
+      "error": "invalid-control"
+    },
+    {
+      "name": "rejects-unknown-operation",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": null,
+        "local": {
+          "mode": "unowned",
+          "fence": "not-started",
+          "barrier": "not-started",
+          "ownerEpoch": null
+        },
+        "activeControl": null
+      },
+      "input": {
+        "type": "bogus"
+      },
+      "error": "invalid-input"
+    },
+    {
+      "name": "rejects-invalid-fence-result",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "local": {
+          "mode": "owner",
+          "fence": "pending",
+          "barrier": "pending-fence",
+          "ownerEpoch": 2
+        },
+        "activeControl": null
+      },
+      "input": {
+        "type": "fenceResult",
+        "fenceResult": "bogus"
+      },
+      "error": "invalid-fence-result"
+    },
+    {
+      "name": "rejects-invalid-handoff-result",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "local": {
+          "mode": "owner",
+          "fence": "accepted",
+          "barrier": "handoff-required",
+          "ownerEpoch": 2
+        },
+        "activeControl": {
+          "executionId": "exec-1",
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 1,
+          "automationSessionId": "automation-session-9f0e",
+          "promptUserMessageId": "automation:exec-1",
+          "phase": "create-requested"
+        }
+      },
+      "input": {
+        "type": "runtimeHandoff",
+        "handoffResult": "bogus"
+      },
+      "error": "invalid-handoff-result"
+    },
+    {
+      "name": "rejects-tick-outside-owner-mode",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "local": {
+          "mode": "standby",
+          "fence": "not-started",
+          "barrier": "blocked",
+          "ownerEpoch": null
+        },
+        "activeControl": null
+      },
+      "input": {
+        "type": "tick"
+      },
+      "error": "invalid-lifecycle"
+    },
+    {
+      "name": "rejects-runtime-handoff-before-fence-accepted",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "instance-b",
+          "ownerEpoch": 2,
+          "heartbeatAt": "2026-12-01T13:59:59.000Z",
+          "state": "active"
+        },
+        "local": {
+          "mode": "owner",
+          "fence": "pending",
+          "barrier": "pending-fence",
+          "ownerEpoch": 2
+        },
+        "activeControl": {
+          "executionId": "exec-1",
+          "ownerInstanceId": "instance-a",
+          "ownerEpoch": 1,
+          "automationSessionId": "automation-session-9f0e",
+          "promptUserMessageId": "automation:exec-1",
+          "phase": "create-requested"
+        }
+      },
+      "input": {
+        "type": "runtimeHandoff",
+        "handoffResult": "complete"
+      },
+      "error": "invalid-lifecycle"
+    },
+    {
+      "name": "rejects-unknown-input-key",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": null,
+        "local": {
+          "mode": "unowned",
+          "fence": "not-started",
+          "barrier": "not-started",
+          "ownerEpoch": null
+        },
+        "activeControl": null
+      },
+      "input": {
+        "type": "startup",
+        "extra": true
+      },
+      "error": "invalid-input"
+    },
+    {
+      "name": "rejects-heartbeat-not-less-than-ttl",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 15000,
+        "ttlMs": 15000,
+        "storedOwner": null,
+        "local": {
+          "mode": "unowned",
+          "fence": "not-started",
+          "barrier": "not-started",
+          "ownerEpoch": null
+        },
+        "activeControl": null
+      },
+      "input": {
+        "type": "startup"
+      },
+      "error": "invalid-context"
+    },
+    {
+      "name": "rejects-non-rfc3339-owner-heartbeat",
+      "context": {
+        "now": "2026-12-01T14:00:00.000Z",
+        "localInstanceId": "instance-b",
+        "heartbeatMs": 5000,
+        "ttlMs": 15000,
+        "storedOwner": {
+          "ownerInstanceId": "a",
+          "ownerEpoch": 1,
+          "heartbeatAt": "yesterday",
+          "state": "active"
+        },
+        "local": {
+          "mode": "unowned",
+          "fence": "not-started",
+          "barrier": "not-started",
+          "ownerEpoch": null
+        },
+        "activeControl": null
+      },
+      "input": {
+        "type": "startup"
+      },
+      "error": "invalid-owner"
+    }
+  ]
+}
