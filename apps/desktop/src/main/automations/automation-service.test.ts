@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { BrowserWindow as BrowserWindowType } from "electron";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import manualAdmissionFixture from "../../../../../apps/desktop/src-tauri/src/plugins/fixtures/automation_manual_admission_races.json";
+import activeLedgerFixture from "../../../../../crates/modus-automations-core/tests/fixtures/automation-active-ledger.json";
 import type { AutomationClock } from "./automation-service";
 
 let databaseRoot = "/tmp/modus-automation-service-test";
@@ -326,6 +327,67 @@ describe("automation service", () => {
     await service.stop();
     runtime.promptGate.resolve({ outcome: "ok", finalText: "Done" });
     await vi.waitFor(() => expect(store.listHistory(definition.id)[0]?.status).toBe("cancelled"));
+    db.close();
+  });
+
+  it("shares the cancel-after-attach ledger contract with Rust", async () => {
+    const scenario = activeLedgerFixture.scenarios.find(
+      (entry) =>
+        entry.name === "cancel-after-attach-requests-abort-and-terminal-waits-for-settlement",
+    );
+    if (!scenario) throw new Error("Missing shared ledger scenario.");
+    const cancel = scenario.ops.find((op) => op.type === "cancelRequested");
+    if (!cancel || !("reason" in cancel)) throw new Error("Missing shared cancellation reason.");
+    const { db, store, runtime, service, definition } = createFixture();
+    service.start(makeWindow());
+    const execution = await service.runNow(definition.id);
+    await Promise.resolve();
+
+    service.stopExecution(execution.id);
+
+    expect(runtime.abort).toHaveBeenCalledWith(execution.sessionId);
+    expect(store.listHistory(definition.id)[0]).toMatchObject({
+      status: "cancelling",
+      error: cancel.reason,
+    });
+    runtime.promptGate.resolve({ outcome: "ok", finalText: "Done" });
+    await vi.waitFor(() =>
+      expect(store.listHistory(definition.id)[0]).toMatchObject({
+        status: "cancelled",
+        error: cancel.reason,
+      }),
+    );
+    expect(scenario.expected.state.phase).toBe("released");
+    expect(scenario.expected.state.occupied).toBe(false);
+    await service.stop();
+    db.close();
+  });
+
+  it("shares the abort-failure fail-closed ledger contract with Rust", async () => {
+    const scenario = activeLedgerFixture.scenarios.find(
+      (entry) => entry.name === "abort-failure-keeps-cancelling-lease-occupied",
+    );
+    if (!scenario) throw new Error("Missing shared ledger scenario.");
+    const failure = scenario.ops.find((op) => op.type === "cleanupFailed");
+    if (!failure || !("message" in failure)) throw new Error("Missing shared cleanup failure.");
+    const { db, store, runtime, service, definition } = createFixture();
+    runtime.abort.mockRejectedValueOnce(new Error(failure.message));
+    service.start(makeWindow());
+    const execution = await service.runNow(definition.id);
+    await Promise.resolve();
+
+    service.stopExecution(execution.id);
+
+    await vi.waitFor(() =>
+      expect(store.listHistory(definition.id)[0]).toMatchObject({
+        status: "cleanup_failed",
+        error: failure.message,
+      }),
+    );
+    expect(scenario.expected.state.occupied).toBe(true);
+    await expect(service.runNow(definition.id)).rejects.toMatchObject({ code: "busy" });
+    await service.stop();
+    runtime.promptGate.resolve({ outcome: "ok", finalText: "Done" });
     db.close();
   });
 
