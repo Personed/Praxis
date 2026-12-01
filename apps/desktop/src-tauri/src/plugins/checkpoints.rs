@@ -156,7 +156,7 @@ fn paths_equal(left: &str, right: &str, windows_case_insensitive: bool) -> bool 
   let left = normalized_path_string(left);
   let right = normalized_path_string(right);
   if windows_case_insensitive {
-    left.eq_ignore_ascii_case(&right)
+    left.to_lowercase() == right.to_lowercase()
   } else {
     left == right
   }
@@ -512,5 +512,7 @@ mod tests {
     assert!(paths_equal("C:/Users/Test/repo", "c:/users/test/repo", true));
     assert!(!paths_equal("C:/Users/Test/repo", "c:/users/test/repo", false));
     assert!(paths_equal("C:/Users/Test/./repo", "c:/users/test/repo", true));
+    assert!(paths_equal("C:/Users/Álvaro/repo", "c:/users/álvaro/repo", true));
+    assert!(!paths_equal("C:/Users/Álvaro/repo", "c:/users/álvaro/repo", false));
   }
 }
