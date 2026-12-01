@@ -12,6 +12,7 @@ members = [
     "crates/modus-tool-filter",
     "crates/modus-plugin-core",
     "crates/modus-model-registry",
+    "crates/modus-processes-core",
     "crates/modus-browser-core",
     "crates/modus-permission-core",
     "crates/modus-mcp-core",

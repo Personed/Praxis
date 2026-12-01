@@ -1,0 +1,54 @@
+{
+  "labels": [
+    { "input": { "shell": "/bin/zsh", "origin": "user" }, "output": "zsh" },
+    { "input": { "shell": "C:\\Windows\\System32\\cmd.exe", "origin": "user" }, "output": "cmd" },
+    { "input": { "shell": "/usr/bin/bash.bat", "origin": "agent", "command": "npm test" }, "output": "npm test" },
+    { "input": { "shell": "pwsh.ps1", "origin": "agent", "title": "Build", "command": "npm run build" }, "output": "Build" },
+    { "input": { "shell": "/opt/tools/shell.PS1", "origin": "user" }, "output": "shell" },
+    { "input": { "shell": "powershell.exe", "origin": "agent" }, "output": "powershell" }
+  ],
+  "terminalMappings": [
+    {
+      "input": { "id": "t1", "workspaceId": "w1", "shell": "/bin/zsh", "status": "running", "origin": "user", "startedAt": "2026-01-01T00:00:00.000Z", "pid": 42 },
+      "output": { "id": "t1", "kind": "terminal", "origin": "user", "workspaceId": "w1", "label": "zsh", "status": "running", "startedAt": "2026-01-01T00:00:00.000Z", "pid": 42 }
+    },
+    {
+      "input": { "id": "t2", "workspaceId": "w2", "shell": "cmd.exe", "status": "exited", "origin": "agent", "command": "npm test", "sessionId": "s1", "runId": "r1", "startedAt": "2026-01-01T00:00:01.000Z", "pid": 43, "exitCode": 0 },
+      "output": { "id": "t2", "kind": "terminal", "origin": "agent", "workspaceId": "w2", "sessionId": "s1", "runId": "r1", "label": "npm test", "status": "exited", "startedAt": "2026-01-01T00:00:01.000Z", "pid": 43, "exitCode": 0 }
+    }
+  ],
+  "appMappings": [
+    {
+      "input": { "id": "a1", "pid": 99, "name": "Editor", "windowTitle": "main.rs", "workspaceId": "w1", "sessionId": "s1", "runId": "r1", "startedAt": "2026-01-01T00:00:02.000Z", "status": "running" },
+      "output": { "id": "a1", "kind": "app", "origin": "agent", "workspaceId": "w1", "sessionId": "s1", "runId": "r1", "label": "Editor", "status": "running", "startedAt": "2026-01-01T00:00:02.000Z", "pid": 99, "windowTitle": "main.rs" }
+    },
+    {
+      "input": { "id": "a2", "pid": 100, "name": "Browser", "startedAt": "2026-01-01T00:00:03.000Z", "status": "exited" },
+      "output": { "id": "a2", "kind": "app", "origin": "agent", "label": "Browser", "status": "exited", "startedAt": "2026-01-01T00:00:03.000Z", "pid": 100 }
+    }
+  ],
+  "selections": [
+    {
+      "name": "agent session isolation filters and oldest first",
+      "all": [
+        { "id": "new", "kind": "terminal", "origin": "agent", "workspaceId": "w1", "sessionId": "s1", "runId": "r2", "label": "new", "status": "running", "startedAt": "2026-01-01T00:00:03.000Z" },
+        { "id": "other-session", "kind": "terminal", "origin": "agent", "workspaceId": "w1", "sessionId": "s2", "runId": "r1", "label": "other", "status": "running", "startedAt": "2026-01-01T00:00:00.000Z" },
+        { "id": "old", "kind": "app", "origin": "agent", "workspaceId": "w1", "sessionId": "s1", "runId": "r1", "label": "old", "status": "running", "startedAt": "2026-01-01T00:00:01.000Z" },
+        { "id": "same-first", "kind": "app", "origin": "agent", "workspaceId": "w1", "sessionId": "s1", "runId": "r1", "label": "same1", "status": "running", "startedAt": "2026-01-01T00:00:02.000Z" },
+        { "id": "same-second", "kind": "terminal", "origin": "agent", "workspaceId": "w1", "sessionId": "s1", "runId": "r1", "label": "same2", "status": "running", "startedAt": "2026-01-01T00:00:02.000Z" }
+      ],
+      "query": { "workspaceId": "w1", "sessionId": "s1", "runId": "r1", "origin": "agent" },
+      "ids": ["old", "same-first", "same-second"]
+    },
+    {
+      "name": "user terminals are workspace scoped",
+      "all": [
+        { "id": "user-in", "kind": "terminal", "origin": "user", "workspaceId": "w1", "label": "zsh", "status": "running", "startedAt": "2026-01-01T00:00:00.000Z" },
+        { "id": "user-out", "kind": "terminal", "origin": "user", "workspaceId": "w2", "label": "zsh", "status": "running", "startedAt": "2026-01-01T00:00:01.000Z" },
+        { "id": "agent-in-workspace", "kind": "terminal", "origin": "agent", "workspaceId": "w1", "sessionId": "s1", "label": "cmd", "status": "running", "startedAt": "2026-01-01T00:00:02.000Z" }
+      ],
+      "query": { "workspaceId": "w1", "sessionId": "s1" },
+      "ids": ["user-in", "agent-in-workspace"]
+    }
+  ]
+}
