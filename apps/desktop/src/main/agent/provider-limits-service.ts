@@ -116,7 +116,7 @@ export function parseDeepSeek(body: unknown): ProviderUsageMetric[] | undefined 
   return [{ id: "balance", label: "Account balance", kind: "balance", value, unit: currency }];
 }
 
-function parseCodexRateLimits(payload: unknown): ProviderUsageMetric[] | undefined {
+export function parseCodexRateLimits(payload: unknown): ProviderUsageMetric[] | undefined {
   if (!isRecord(payload)) return undefined;
   const limits = isRecord(payload.rateLimits) ? payload.rateLimits : payload;
   const candidates = [

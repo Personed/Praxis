@@ -6,7 +6,7 @@ import catalogCases from "../../../../../crates/modus-model-registry/tests/fixtu
 import helperCases from "../../../../../crates/modus-model-registry/tests/fixtures/pure-helpers.json";
 import thinkingCases from "../../../../../crates/modus-model-registry/tests/fixtures/thinking-state-cases.json";
 import { parseModelCatalog } from "./model-catalog-service";
-import { parseDeepSeek, parseOpenRouter } from "./provider-limits-service";
+import { parseCodexRateLimits, parseDeepSeek, parseOpenRouter } from "./provider-limits-service";
 
 // Shared with crates/modus-model-registry/tests/parity.rs so the Rust port and the
 // TypeScript implementation are held to the same expectations.
@@ -83,6 +83,9 @@ describe("model registry Rust parity fixtures", () => {
     }
     for (const c of cases("parseDeepSeek")) {
       expect(JSON.stringify(orNull(parseDeepSeek(c.input)))).toBe(JSON.stringify(c.output));
+    }
+    for (const c of cases("parseCodexRateLimits")) {
+      expect(JSON.stringify(orNull(parseCodexRateLimits(c.input)))).toBe(JSON.stringify(c.output));
     }
   });
 

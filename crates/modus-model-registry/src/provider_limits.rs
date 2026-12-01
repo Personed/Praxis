@@ -1,9 +1,11 @@
-//! Response parsers for provider usage endpoints (`parseOpenRouter` / `parseDeepSeek` in
-//! `provider-limits-service.ts`). Fetching, caching and the Codex subprocess stay in Node.
+//! Response parsers for provider usage endpoints and Codex rate-limit payloads
+//! (`provider-limits-service.ts`). Fetching, caching and the Codex subprocess stay in Node.
 
 use serde_json::{Map, Value, json};
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 
-use crate::js_number;
+use crate::{js_number, js_number_string};
 
 /// JS `Number(string)` for the inputs these APIs return; `None` where JS yields `NaN`.
 fn js_string_to_number(text: &str) -> Option<f64> {
@@ -93,4 +95,71 @@ pub fn parse_deepseek(body: &Value) -> Option<Vec<Value>> {
     Some(vec![json!({
       "id": "balance", "label": "Account balance", "kind": "balance", "value": js_number(value), "unit": currency,
     })])
+}
+
+fn iso8601_ms(ms: i64) -> Option<String> {
+    let seconds = ms.div_euclid(1_000);
+    let millis = ms.rem_euclid(1_000);
+    let time = OffsetDateTime::from_unix_timestamp(seconds).ok()?;
+    Some(format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
+        time.year(),
+        time.month() as u8,
+        time.day(),
+        time.hour(),
+        time.minute(),
+        time.second(),
+        millis
+    ))
+}
+
+fn reset_at_iso(value: Option<&Value>) -> Option<String> {
+    match value? {
+        Value::Number(number) => {
+            let seconds = number.as_f64()?;
+            if !seconds.is_finite() {
+                return None;
+            }
+            iso8601_ms((seconds * 1_000.0).trunc() as i64)
+        }
+        Value::String(text) => {
+            let parsed = OffsetDateTime::parse(text, &Rfc3339).ok()?;
+            iso8601_ms(parsed.unix_timestamp() * 1_000 + i64::from(parsed.millisecond()))
+        }
+        _ => None,
+    }
+}
+
+/// `parseCodexRateLimits`: normalize the primary/secondary windows from the Codex app-server payload.
+pub fn parse_codex_rate_limits(payload: &Value) -> Option<Vec<Value>> {
+    let object = payload.as_object()?;
+    let limits = object
+        .get("rateLimits")
+        .and_then(Value::as_object)
+        .unwrap_or(object);
+    let mut metrics = Vec::new();
+    for (id, label) in [("primary", "Primary"), ("secondary", "Secondary")] {
+        let Some(raw) = limits.get(id).and_then(Value::as_object) else {
+            continue;
+        };
+        let Some(used) = usage_number(raw.get("usedPercent")) else {
+            continue;
+        };
+        if used > 100.0 {
+            continue;
+        }
+        let mut metric = json!({
+          "id": id, "label": label, "kind": "rate-limit", "value": js_number(used), "unit": "%",
+        });
+        if let Some(window) = raw.get("windowDurationMins").and_then(Value::as_f64) {
+            if window.is_finite() {
+                metric["window"] = Value::String(format!("{} minutes", js_number_string(window)));
+            }
+        }
+        if let Some(reset_at) = reset_at_iso(raw.get("resetsAt")) {
+            metric["resetAt"] = Value::String(reset_at);
+        }
+        metrics.push(metric);
+    }
+    (!metrics.is_empty()).then_some(metrics)
 }

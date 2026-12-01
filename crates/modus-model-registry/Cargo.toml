@@ -7,3 +7,4 @@ publish = false
 [dependencies]
 serde_json = { version = "1.0", features = ["preserve_order"] }
 url = "2"
+time = { version = "0.3.55", default-features = false, features = ["parsing", "std"] }

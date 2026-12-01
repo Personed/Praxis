@@ -126,6 +126,10 @@ fn provider_limit_parsers_match_ts() {
             provider_limits::parse_openrouter as fn(&Value) -> Option<Vec<Value>>,
         ),
         ("parseDeepSeek", provider_limits::parse_deepseek),
+        (
+            "parseCodexRateLimits",
+            provider_limits::parse_codex_rate_limits,
+        ),
     ] {
         for case in cases(group) {
             let actual = parse(&case["input"]).map_or(Value::Null, Value::from);

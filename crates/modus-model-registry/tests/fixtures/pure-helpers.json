@@ -176,5 +176,86 @@
     },
     { "input": { "balance_infos": [] }, "output": null },
     { "input": { "balance_infos": {} }, "output": null }
+  ],
+  "parseCodexRateLimits": [
+    {
+      "input": {
+        "rateLimits": {
+          "primary": { "usedPercent": "25", "windowDurationMins": 60, "resetsAt": 1730000000 },
+          "secondary": {
+            "usedPercent": 75.5,
+            "windowDurationMins": 300,
+            "resetsAt": "2025-10-09T08:53:20.000Z"
+          }
+        }
+      },
+      "output": [
+        {
+          "id": "primary",
+          "label": "Primary",
+          "kind": "rate-limit",
+          "value": 25,
+          "unit": "%",
+          "window": "60 minutes",
+          "resetAt": "2024-10-27T03:33:20.000Z"
+        },
+        {
+          "id": "secondary",
+          "label": "Secondary",
+          "kind": "rate-limit",
+          "value": 75.5,
+          "unit": "%",
+          "window": "300 minutes",
+          "resetAt": "2025-10-09T08:53:20.000Z"
+        }
+      ]
+    },
+    {
+      "input": {
+        "primary": { "usedPercent": 101, "windowDurationMins": 60, "resetsAt": 1730000000 },
+        "secondary": { "usedPercent": 0, "windowDurationMins": 0, "resetsAt": "bad" }
+      },
+      "output": [
+        {
+          "id": "secondary",
+          "label": "Secondary",
+          "kind": "rate-limit",
+          "value": 0,
+          "unit": "%",
+          "window": "0 minutes"
+        }
+      ]
+    },
+    {
+      "input": {
+        "primary": { "usedPercent": 12.5, "windowDurationMins": 5, "resetsAt": 1730000000.001 },
+        "secondary": { "usedPercent": 50, "resetsAt": "2025-10-09T10:53:20+02:00" }
+      },
+      "output": [
+        {
+          "id": "primary",
+          "label": "Primary",
+          "kind": "rate-limit",
+          "value": 12.5,
+          "unit": "%",
+          "window": "5 minutes",
+          "resetAt": "2024-10-27T03:33:20.001Z"
+        },
+        {
+          "id": "secondary",
+          "label": "Secondary",
+          "kind": "rate-limit",
+          "value": 50,
+          "unit": "%",
+          "resetAt": "2025-10-09T08:53:20.000Z"
+        }
+      ]
+    },
+    {
+      "input": { "primary": { "usedPercent": -1 }, "secondary": { "usedPercent": "bad" } },
+      "output": null
+    },
+    { "input": { "rateLimits": { "primary": { "windowDurationMins": 60 } } }, "output": null },
+    { "input": [], "output": null }
   ]
 }
