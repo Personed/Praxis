@@ -19,7 +19,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 /** @param {string} file */
@@ -181,9 +181,10 @@ export async function buildElectronUpdaterBridge(assetsDir, tag) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) {
     throw new Error(`unsupported stable release tag ${tag}`);
   }
-  const names = readdirSync(assetsDir);
+  const rootDir = resolve(assetsDir);
+  const names = readdirSync(rootDir);
   const exact = (name) => new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
-  const pathFor = (name) => join(assetsDir, name);
+  const pathFor = (name) => join(rootDir, name);
 
   const windowsSetup = pathFor(
     exactlyOne(names, exact(`Modus_${version}_x64-setup.exe`), "Windows NSIS setup artifact"),
@@ -241,7 +242,7 @@ export async function buildElectronUpdaterBridge(assetsDir, tag) {
 
   writeAndValidateUpdateInfo({
     outPath: pathFor("latest.yml"),
-    assetsDir,
+    assetsDir: rootDir,
     info: {
       version,
       files: [windowsEntry],
@@ -252,7 +253,7 @@ export async function buildElectronUpdaterBridge(assetsDir, tag) {
   });
   writeAndValidateUpdateInfo({
     outPath: pathFor("latest-mac.yml"),
-    assetsDir,
+    assetsDir: rootDir,
     info: {
       version,
       files: [x64ZipEntry, armZipEntry, x64DmgEntry, armDmgEntry],
@@ -263,7 +264,7 @@ export async function buildElectronUpdaterBridge(assetsDir, tag) {
   });
   writeAndValidateUpdateInfo({
     outPath: pathFor("latest-linux.yml"),
-    assetsDir,
+    assetsDir: rootDir,
     info: {
       version,
       files: [appImageEntry, debEntry],

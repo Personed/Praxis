@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { load } from "js-yaml";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -133,6 +133,23 @@ describe("electron-updater bridge", () => {
       `Modus_${version}_amd64.deb`,
     ]);
     expect(linux.path).toBe(`Modus_${version}_amd64.AppImage`);
+  });
+
+  it("accepts a relative assets directory path", async () => {
+    writeFakeAssets(dir);
+    writeFakeAppTar(dir, "x86_64");
+    writeFakeAppTar(dir, "aarch64");
+
+    const cwd = process.cwd();
+    process.chdir(dirname(dir));
+    try {
+      await buildElectronUpdaterBridge(basename(dir), `v${version}`);
+    } finally {
+      process.chdir(cwd);
+    }
+    expect(readFileSync(join(dir, "latest-mac.yml"), "utf8")).toContain(
+      `Modus-${version}-mac-x64.zip`,
+    );
   });
 
   it("fails instead of publishing metadata for a missing platform artifact", async () => {
