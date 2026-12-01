@@ -192,6 +192,10 @@ struct SidecarState {
   child: Mutex<Option<Child>>,
 }
 
+struct TerminalOwnerState {
+  runtime: Mutex<Option<plugins::terminal_owner::TerminalOwnerRuntime>>,
+}
+
 async fn execute_plugin_capability(
   host: &PluginHost,
   capability: &'static str,
@@ -1103,7 +1107,7 @@ fn resource_root(app: &tauri::App) -> Option<std::path::PathBuf> {
 }
 
 /// Spawn `node out/sidecar/index.js` and read the `MODUS_RPC_READY <port>` line.
-fn spawn_sidecar(app: &tauri::App) -> Result<(Child, u16, String), Box<dyn std::error::Error>> {
+fn spawn_sidecar(app: &tauri::App, terminal_reverse: Option<(u16, String)>) -> Result<(Child, u16, String), Box<dyn std::error::Error>> {
   let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
   // src-tauri -> desktop -> apps -> repo root (for service binary lookups like pty-host).
   let repo_root = manifest.join("../../..").canonicalize()?;
@@ -1122,6 +1126,12 @@ fn spawn_sidecar(app: &tauri::App) -> Result<(Child, u16, String), Box<dyn std::
     cmd.arg(&sidecar).current_dir(&repo_root);
     cmd
   };
+
+  if let Some((reverse_port, reverse_token)) = terminal_reverse {
+    command
+      .env("MODUS_TERMINAL_REVERSE_PORT", reverse_port.to_string())
+      .env("MODUS_TERMINAL_REVERSE_TOKEN", reverse_token);
+  }
 
   let mut child = command
     .env("MODUS_RPC_TOKEN", &token)
@@ -1258,6 +1268,31 @@ pub fn run() {
       let appearance_runtime = appearance_plugin.runtime();
       let window_controls_plugin = Arc::new(WindowControlsPlugin::new(app.handle().clone()));
       let window_controls_runtime = window_controls_plugin.runtime();
+      let terminal_owner = if std::env::var("MODUS_TERMINAL_OWNER").ok().as_deref() == Some("rust") {
+        let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let repo_root = manifest.join("../../..").canonicalize()?;
+        let resources_path = resource_root(app);
+        let host_search_cwd = resources_path.clone().unwrap_or_else(|| repo_root.clone());
+        let fallback_cwd = resources_path
+          .clone()
+          .unwrap_or(repo_root)
+          .to_string_lossy()
+          .into_owned();
+        Some(plugins::terminal_owner::start_terminal_owner(
+          app.handle().clone(),
+          resources_path,
+          resource_root(app).is_some(),
+          host_search_cwd,
+          fallback_cwd,
+          || {},
+        )?)
+      } else {
+        None
+      };
+      let terminal_reverse = terminal_owner.as_ref().map(|runtime| {
+        (runtime.reverse_port(), runtime.reverse_token().to_string())
+      });
+      let terminal_effect_owner = terminal_owner.as_ref().map(|runtime| runtime.owner_arc());
       tauri::async_runtime::block_on(async {
         plugin_host.load_plugin(updater_plugin).await?;
         plugin_host.load_plugin(Arc::new(ui_language_plugin)).await?;
@@ -1275,7 +1310,9 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(GitPlugin::new(app.handle().clone()))).await?;
         plugin_host.load_plugin(Arc::new(SubagentsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(McpConfigPlugin)).await?;
-        plugin_host.load_plugin(Arc::new(TerminalPlugin)).await?;
+        plugin_host
+          .load_plugin(Arc::new(TerminalPlugin::new(terminal_effect_owner)))
+          .await?;
         plugin_host.load_plugin(Arc::new(ModelConfigPlugin)).await?;
         plugin_host.load_plugin(Arc::new(WorkspacesPlugin)).await?;
         plugin_host.load_plugin(Arc::new(AdaptiveHarnessPlugin)).await?;
@@ -1337,8 +1374,13 @@ pub fn run() {
       .map_err(|error| std::io::Error::other(error.to_string()))?;
       app.manage(plugin_host);
       app.manage(updater_runtime);
+      if let Some(runtime) = terminal_owner {
+        app.manage(TerminalOwnerState {
+          runtime: Mutex::new(Some(runtime)),
+        });
+      }
 
-      let (child, port, token) = spawn_sidecar(app)
+      let (child, port, token) = spawn_sidecar(app, terminal_reverse)
         .map_err(|e| std::io::Error::other(e.to_string()))?;
       plugins::sidecar_rpc::configure(port, token.clone());
       plugins::terminal::start_shadow(port, token.clone());
@@ -1556,6 +1598,12 @@ pub fn run() {
         && let Some(runtime) = app_handle.try_state::<UpdateRuntime>()
       {
         runtime.write_restore_snapshot_on_quit();
+      }
+      if matches!(&event, tauri::RunEvent::Exit)
+        && let Some(state) = app_handle.try_state::<TerminalOwnerState>()
+        && let Some(runtime) = state.runtime.lock().unwrap().take()
+      {
+        runtime.shutdown();
       }
       if matches!(&event, tauri::RunEvent::Exit)
         && let Some(state) = app_handle.try_state::<SidecarState>()

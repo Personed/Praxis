@@ -1,9 +1,10 @@
 use modus_plugin_core::{
   CapabilityFuture, CapabilityImplementation, ModusPlugin, PluginCapabilityProvider,
-  PluginManifest, PluginPermissions, PluginRequirements, TrustLevel,
+  PluginError, PluginManifest, PluginPermissions, PluginRequirements, TrustLevel,
 };
 use modus_terminal_core::contracts::TerminalInfo;
 use modus_terminal_core::shadow::{TerminalShadow, parse_sidecar_terminal_event};
+use modus_terminal_runtime::{TerminalCreateInput, TerminalCreateOutcome};
 use rusqlite::OptionalExtension;
 use serde_json::Value;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -200,7 +201,166 @@ fn sidecar_capability(
   })
 }
 
-pub struct TerminalPlugin;
+struct RustTerminalCapability {
+  channel: &'static str,
+  owner: Arc<modus_terminal_runtime::TerminalEffectOwner>,
+}
+
+fn invalid_input(channel: &str) -> PluginError {
+  PluginError::execution(format!("Invalid IPC payload for {channel}"))
+}
+
+fn non_empty(value: Option<&Value>, channel: &str) -> modus_plugin_core::Result<String> {
+  let Some(text) = value.and_then(Value::as_str).map(str::trim) else {
+    return Err(invalid_input(channel));
+  };
+  if text.is_empty() {
+    return Err(invalid_input(channel));
+  }
+  Ok(text.to_string())
+}
+
+fn optional_dimension(
+  object: &serde_json::Map<String, Value>,
+  key: &str,
+  min: u32,
+  max: u32,
+  channel: &str,
+) -> modus_plugin_core::Result<Option<u32>> {
+  let Some(value) = object.get(key) else {
+    return Ok(None);
+  };
+  let Some(number) = value.as_u64() else {
+    return Err(invalid_input(channel));
+  };
+  let Ok(number) = u32::try_from(number) else {
+    return Err(invalid_input(channel));
+  };
+  if number < min || number > max {
+    return Err(invalid_input(channel));
+  }
+  Ok(Some(number))
+}
+
+fn create_input(context: &Value) -> modus_plugin_core::Result<TerminalCreateInput> {
+  let Some(object) = context.as_object() else {
+    return Err(invalid_input(CREATE_CHANNEL));
+  };
+  let workspace_id = non_empty(object.get("workspaceId"), CREATE_CHANNEL)?;
+  let cwd = match object.get("cwd") {
+    Some(value) => Some(non_empty(Some(value), CREATE_CHANNEL)?),
+    None => None,
+  };
+  let cols = optional_dimension(object, "cols", 20, 500, CREATE_CHANNEL)?;
+  let rows = optional_dimension(object, "rows", 5, 200, CREATE_CHANNEL)?;
+  Ok(TerminalCreateInput {
+    workspace_id,
+    cwd,
+    cols,
+    rows,
+    session_id: None,
+  })
+}
+
+fn execute_rust_terminal(
+  channel: &'static str,
+  owner: Arc<modus_terminal_runtime::TerminalEffectOwner>,
+  context: Value,
+) -> modus_plugin_core::Result<Value> {
+  match channel {
+    CREATE_CHANNEL => {
+      let input = create_input(&context)?;
+      let outcome = owner.service().create_terminal(&input).map_err(|error| {
+        PluginError::execution(error.to_string())
+      })?;
+      let info = match outcome {
+        TerminalCreateOutcome::Reused(info) | TerminalCreateOutcome::Spawned(info, _) => info,
+      };
+      serde_json::to_value(info).map_err(|error| PluginError::execution(error.to_string()))
+    }
+    WRITE_CHANNEL => {
+      let Some(object) = context.as_object() else {
+        return Err(invalid_input(channel));
+      };
+      let terminal_id = non_empty(object.get("terminalId"), channel)?;
+      let Some(data) = object.get("data").and_then(Value::as_str) else {
+        return Err(invalid_input(channel));
+      };
+      owner.service().write(&terminal_id, data).map_err(|error| {
+        PluginError::execution(error.to_string())
+      })?;
+      Ok(Value::Null)
+    }
+    RESIZE_CHANNEL => {
+      let Some(object) = context.as_object() else {
+        return Err(invalid_input(channel));
+      };
+      let terminal_id = non_empty(object.get("terminalId"), channel)?;
+      let cols = optional_dimension(object, "cols", 20, 500, channel)?.ok_or_else(|| invalid_input(channel))?;
+      let rows = optional_dimension(object, "rows", 5, 200, channel)?.ok_or_else(|| invalid_input(channel))?;
+      owner.service().resize(&terminal_id, cols, rows).map_err(|error| {
+        PluginError::execution(error.to_string())
+      })?;
+      Ok(Value::Null)
+    }
+    KILL_CHANNEL => {
+      let terminal_id = non_empty(Some(&context), channel)?;
+      owner.service().kill(&terminal_id).map_err(|error| {
+        PluginError::execution(error.to_string())
+      })?;
+      Ok(Value::Null)
+    }
+    REMOVE_CHANNEL => {
+      let terminal_id = non_empty(Some(&context), channel)?;
+      owner.remove_terminal(&terminal_id).map_err(|error| {
+        PluginError::execution(error.to_string())
+      })?;
+      Ok(Value::Null)
+    }
+    LIST_CHANNEL => serde_json::to_value(owner.service().list())
+      .map_err(|error| PluginError::execution(error.to_string())),
+    _ => Err(invalid_input(channel)),
+  }
+}
+
+impl CapabilityImplementation for RustTerminalCapability {
+  fn execute<'a>(&'a self, context: Value) -> CapabilityFuture<'a> {
+    Box::pin(async move {
+      let channel = self.channel;
+      let owner = Arc::clone(&self.owner);
+      crate::plugins::sidecar_rpc::run_blocking(move || {
+        execute_rust_terminal(channel, owner, context)
+      })
+      .await
+    })
+  }
+}
+
+fn rust_capability(
+  channel: &'static str,
+  owner: &Arc<modus_terminal_runtime::TerminalEffectOwner>,
+) -> Arc<RustTerminalCapability> {
+  Arc::new(RustTerminalCapability {
+    channel,
+    owner: Arc::clone(owner),
+  })
+}
+
+pub struct TerminalPlugin {
+  owner: Option<Arc<modus_terminal_runtime::TerminalEffectOwner>>,
+}
+
+impl TerminalPlugin {
+  pub fn new(owner: Option<Arc<modus_terminal_runtime::TerminalEffectOwner>>) -> Self {
+    Self { owner }
+  }
+}
+
+impl Default for TerminalPlugin {
+  fn default() -> Self {
+    Self { owner: None }
+  }
+}
 
 impl ModusPlugin for TerminalPlugin {
   fn manifest(&self) -> PluginManifest {
@@ -230,12 +390,42 @@ impl ModusPlugin for TerminalPlugin {
 
   fn providers(&self) -> Vec<PluginCapabilityProvider> {
     [
-      (CAPABILITY_CREATE, sidecar_capability(CREATE_CHANNEL, true)),
-      (CAPABILITY_WRITE, sidecar_capability(WRITE_CHANNEL, true)),
-      (CAPABILITY_RESIZE, sidecar_capability(RESIZE_CHANNEL, true)),
-      (CAPABILITY_KILL, sidecar_capability(KILL_CHANNEL, true)),
-      (CAPABILITY_REMOVE, sidecar_capability(REMOVE_CHANNEL, true)),
-      (CAPABILITY_LIST, sidecar_capability(LIST_CHANNEL, false)),
+      if let Some(owner) = &self.owner {
+        (
+          CAPABILITY_CREATE,
+          rust_capability(CREATE_CHANNEL, owner) as Arc<dyn CapabilityImplementation>,
+        )
+      } else {
+        (
+          CAPABILITY_CREATE,
+          sidecar_capability(CREATE_CHANNEL, true) as Arc<dyn CapabilityImplementation>,
+        )
+      },
+      if let Some(owner) = &self.owner {
+        (CAPABILITY_WRITE, rust_capability(WRITE_CHANNEL, owner) as Arc<dyn CapabilityImplementation>)
+      } else {
+        (CAPABILITY_WRITE, sidecar_capability(WRITE_CHANNEL, true) as Arc<dyn CapabilityImplementation>)
+      },
+      if let Some(owner) = &self.owner {
+        (CAPABILITY_RESIZE, rust_capability(RESIZE_CHANNEL, owner) as Arc<dyn CapabilityImplementation>)
+      } else {
+        (CAPABILITY_RESIZE, sidecar_capability(RESIZE_CHANNEL, true) as Arc<dyn CapabilityImplementation>)
+      },
+      if let Some(owner) = &self.owner {
+        (CAPABILITY_KILL, rust_capability(KILL_CHANNEL, owner) as Arc<dyn CapabilityImplementation>)
+      } else {
+        (CAPABILITY_KILL, sidecar_capability(KILL_CHANNEL, true) as Arc<dyn CapabilityImplementation>)
+      },
+      if let Some(owner) = &self.owner {
+        (CAPABILITY_REMOVE, rust_capability(REMOVE_CHANNEL, owner) as Arc<dyn CapabilityImplementation>)
+      } else {
+        (CAPABILITY_REMOVE, sidecar_capability(REMOVE_CHANNEL, true) as Arc<dyn CapabilityImplementation>)
+      },
+      if let Some(owner) = &self.owner {
+        (CAPABILITY_LIST, rust_capability(LIST_CHANNEL, owner) as Arc<dyn CapabilityImplementation>)
+      } else {
+        (CAPABILITY_LIST, sidecar_capability(LIST_CHANNEL, false) as Arc<dyn CapabilityImplementation>)
+      },
     ]
     .into_iter()
     .map(|(capability, implementation)| PluginCapabilityProvider {
@@ -253,7 +443,7 @@ mod tests {
 
   #[test]
   fn manifest_exposes_terminal_ipc_capabilities() {
-    let manifest = TerminalPlugin.manifest();
+    let manifest = TerminalPlugin::default().manifest();
     assert_eq!(manifest.id, TERMINAL_PLUGIN_ID);
     let provided: Vec<&str> = manifest
       .provides
@@ -261,7 +451,7 @@ mod tests {
       .map(|provision| provision.capability.as_str())
       .collect();
     assert_eq!(provided, CAPABILITIES);
-    assert_eq!(TerminalPlugin.providers().len(), CAPABILITIES.len());
+    assert_eq!(TerminalPlugin::default().providers().len(), CAPABILITIES.len());
   }
 
   #[test]

@@ -48,7 +48,7 @@ pub(crate) fn persist_terminal_snapshot(
 /// Started owner plus the reverse endpoint Node will use after cutover.
 #[allow(dead_code)]
 pub(crate) struct TerminalOwnerRuntime {
-  owner: TerminalEffectOwner,
+  owner: Arc<TerminalEffectOwner>,
   reverse_server: ReverseRpcServer,
   reverse_token: String,
 }
@@ -57,6 +57,10 @@ pub(crate) struct TerminalOwnerRuntime {
 impl TerminalOwnerRuntime {
   pub(crate) fn owner(&self) -> &TerminalEffectOwner {
     &self.owner
+  }
+
+  pub(crate) fn owner_arc(&self) -> Arc<TerminalEffectOwner> {
+    Arc::clone(&self.owner)
   }
 
   pub(crate) fn reverse_port(&self) -> u16 {
@@ -129,12 +133,12 @@ pub(crate) fn start_terminal_owner(
   } else {
     Platform::Other
   };
-  let owner = TerminalEffectOwner::start(
+  let owner = Arc::new(TerminalEffectOwner::start(
     host,
     fallback_cwd,
     OrderedEnv(agent_command_env(platform)),
     callbacks,
-  );
+  ));
   let reverse_token = crate::plugins::uuid::random_uuid();
   let reverse_server = start_terminal_reverse_rpc(owner.service_arc(), reverse_token.clone())
     .map_err(|error| PluginError::execution(format!("could not start terminal reverse RPC: {error}")))?;

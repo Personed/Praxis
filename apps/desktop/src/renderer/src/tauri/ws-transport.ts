@@ -295,6 +295,7 @@ export function createWsTransport(): ModusTransport | null {
     "files:event",
     "git:event",
     "agent:event",
+    "terminal:event",
   ]);
   const tauriEventsHooked = new Set<string>();
 

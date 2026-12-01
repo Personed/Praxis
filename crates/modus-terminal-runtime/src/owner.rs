@@ -179,7 +179,7 @@ impl TerminalEffectOwner {
 
     /// Flushes every retained terminal synchronously, suppresses pending timer
     /// callbacks, then drops the service so its pump performs host shutdown.
-    pub fn shutdown(self) {
+    pub fn shutdown(&self) {
         self.dispatcher.scheduler().clear();
         for info in self.service.list() {
             if let Some(snapshot) = self.service.snapshot(&info.id) {
