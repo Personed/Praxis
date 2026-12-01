@@ -46,9 +46,7 @@
                 "data": "hé\n"
               }
             ],
-            "dataChanged": [
-              "t"
-            ],
+            "dataChanged": ["t"],
             "exited": [],
             "pruned": [],
             "managedProcessChanged": false
@@ -69,9 +67,7 @@
                 "data": "\r\n[pty-host error] boom\r\n"
               }
             ],
-            "dataChanged": [
-              "t"
-            ],
+            "dataChanged": ["t"],
             "exited": [],
             "pruned": [],
             "managedProcessChanged": false
@@ -92,9 +88,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "t"
-            ],
+            "exited": ["t"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -121,9 +115,7 @@
           }
         }
       ],
-      "expectedIds": [
-        "t"
-      ],
+      "expectedIds": ["t"],
       "expectedRecords": [
         {
           "id": "t",
@@ -685,9 +677,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e00"
-            ],
+            "exited": ["e00"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -708,9 +698,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e01"
-            ],
+            "exited": ["e01"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -731,9 +719,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e02"
-            ],
+            "exited": ["e02"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -754,9 +740,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e03"
-            ],
+            "exited": ["e03"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -777,9 +761,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e04"
-            ],
+            "exited": ["e04"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -800,9 +782,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e05"
-            ],
+            "exited": ["e05"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -823,9 +803,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e06"
-            ],
+            "exited": ["e06"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -846,9 +824,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e07"
-            ],
+            "exited": ["e07"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -869,9 +845,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e08"
-            ],
+            "exited": ["e08"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -892,9 +866,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e09"
-            ],
+            "exited": ["e09"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -915,9 +887,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e10"
-            ],
+            "exited": ["e10"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -938,9 +908,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e11"
-            ],
+            "exited": ["e11"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -961,9 +929,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e12"
-            ],
+            "exited": ["e12"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -984,9 +950,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e13"
-            ],
+            "exited": ["e13"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1007,9 +971,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e14"
-            ],
+            "exited": ["e14"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1030,9 +992,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e15"
-            ],
+            "exited": ["e15"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1053,9 +1013,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e16"
-            ],
+            "exited": ["e16"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1076,9 +1034,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e17"
-            ],
+            "exited": ["e17"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1099,9 +1055,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e18"
-            ],
+            "exited": ["e18"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1122,9 +1076,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e19"
-            ],
+            "exited": ["e19"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1145,9 +1097,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e20"
-            ],
+            "exited": ["e20"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1168,9 +1118,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e21"
-            ],
+            "exited": ["e21"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1191,9 +1139,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e22"
-            ],
+            "exited": ["e22"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1214,9 +1160,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e23"
-            ],
+            "exited": ["e23"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1237,9 +1181,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e24"
-            ],
+            "exited": ["e24"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1260,9 +1202,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e25"
-            ],
+            "exited": ["e25"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1283,9 +1223,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e26"
-            ],
+            "exited": ["e26"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1306,9 +1244,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e27"
-            ],
+            "exited": ["e27"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1329,9 +1265,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e28"
-            ],
+            "exited": ["e28"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1352,9 +1286,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e29"
-            ],
+            "exited": ["e29"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1375,9 +1307,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e30"
-            ],
+            "exited": ["e30"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1398,9 +1328,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e31"
-            ],
+            "exited": ["e31"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1421,9 +1349,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e32"
-            ],
+            "exited": ["e32"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1444,9 +1370,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e33"
-            ],
+            "exited": ["e33"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1467,9 +1391,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e34"
-            ],
+            "exited": ["e34"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1490,9 +1412,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e35"
-            ],
+            "exited": ["e35"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1513,9 +1433,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e36"
-            ],
+            "exited": ["e36"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1536,9 +1454,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e37"
-            ],
+            "exited": ["e37"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1559,9 +1475,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e38"
-            ],
+            "exited": ["e38"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1582,9 +1496,7 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "e39"
-            ],
+            "exited": ["e39"],
             "pruned": [],
             "managedProcessChanged": true
           }
@@ -1605,12 +1517,8 @@
               }
             ],
             "dataChanged": [],
-            "exited": [
-              "live"
-            ],
-            "pruned": [
-              "e00"
-            ],
+            "exited": ["live"],
+            "pruned": ["e00"],
             "managedProcessChanged": true
           }
         }
@@ -2554,9 +2462,7 @@
             }
           ],
           "dataChanged": [],
-          "exited": [
-            "a"
-          ],
+          "exited": ["a"],
           "pruned": [],
           "managedProcessChanged": true
         }
@@ -2577,18 +2483,11 @@
         }
       ],
       "dataChanged": [],
-      "exited": [
-        "b",
-        "c"
-      ],
+      "exited": ["b", "c"],
       "pruned": [],
       "managedProcessChanged": true
     },
-    "expectedIds": [
-      "a",
-      "b",
-      "c"
-    ],
+    "expectedIds": ["a", "b", "c"],
     "expectedRecords": [
       {
         "id": "a",
