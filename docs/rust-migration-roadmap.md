@@ -1,6 +1,6 @@
 # ROADMAP — Migração completa do Modus para Rust
 
-Data da fotografia: 2026-11-30. Este documento consolida o plano backend/sidecar/Tauri e o plano renderer/UI/Dioxus. Os documentos detalhados de arquitetura continuam em `docs/tauri-migration.md`, `docs/architecture/agent-runtime-rust-migration.md` e `docs/rust-ui-migration.md`; este ROADMAP é a visão executiva e operacional unificada.
+Data da fotografia: 2026-12-01. Este documento consolida o plano backend/sidecar/Tauri e o plano renderer/UI/Dioxus. Os documentos detalhados de arquitetura continuam em `docs/tauri-migration.md`, `docs/architecture/agent-runtime-rust-migration.md` e `docs/rust-ui-migration.md`; este ROADMAP é a visão executiva e operacional unificada.
 
 ## 1. Objetivo e invariantes
 
@@ -136,11 +136,12 @@ Já está em main segundo a frente UI:
 
 | Item | Estado |
 | --- | --- |
-| Terminal [PR #717](https://github.com/Personed/Praxis/pull/717) | Aberta: `create_terminal`, `summarize` e primitivas de ownership/persistência no serviço Rust; requer smoke focal terminal antes do merge. |
-| Automações [PR #718](https://github.com/Personed/Praxis/pull/718) | Aberta atrás de #717: execution conductor compilado como capability shadow inerte, sem caller production/runtime/timers/IPC/cancelamento externo. |
-| Browser [PR #719](https://github.com/Personed/Praxis/pull/719) | Aberta: correção do bug real de Forward no histórico do browser integrado; requer CI real verde e reteste E2E. |
-| Terminal seguinte | Branches locais/empurradas preparam projeção ordenada de efeitos, scheduler de persistência de 600ms e helpers SQLite de `terminal_outputs`; ainda sem PR/ativação enquanto #717 aguarda gate. |
-| Roadmap unificado | Este documento; atualizado após terminal #692/#695/#697/#702/#705/#706/#713/#715 e automations #708/#709/#710/#714/#716. |
+| Managed processes [PR #725](https://github.com/Personed/Praxis/pull/725) | Aberta atrás da fila: mapeamento puro/unrouted de terminais/apps para processos gerenciados em `modus-processes-core`, com fixtures de paridade; aguarda rebase final/CI exato antes do merge. |
+| Automações [PR #726](https://github.com/Personed/Praxis/pull/726) | Aberta atrás da fila: `automations.stop-plan` compilado como shadow unrouted, caracterizando stop/cancelamento contra execução persistida + lease; exigirá smoke leve no SHA final. |
+| Terminal [PR #727](https://github.com/Personed/Praxis/pull/727) | Aberta atrás da fila: adaptador Tauri do terminal owner, persistência SQLite exata e reverse-RPC loopback, ainda uncalled/sem ativação; exigirá smoke terminal curto no SHA final. |
+| Terminal reverse-tools | Branch separada prepara a costura que faz terminal tools Node usarem reverse-RPC apenas quando `MODUS_TERMINAL_REVERSE_*` estiver configurado; sem PR/ativação enquanto #727 aguarda gate. |
+| Automações Stop/duplicidade | Investigação E2E indica corrida de UI em que `Stop` vira `Run now` sob o cursor após conclusão; correção visível aguarda decisão de UX antes da implementação. |
+| Roadmap unificado | Este documento; atualizado após merges #717-#719 e #721-#724. |
 
 ## 6. O que precisa ser feito — backlog completo por domínio
 
