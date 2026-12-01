@@ -19,10 +19,12 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+mod effects;
 mod persistence;
 mod reverse;
 mod service;
 
+pub use effects::{TerminalEffectAction, terminal_effect_actions};
 pub use persistence::{TERMINAL_PERSIST_THROTTLE, TerminalPersistencePlanner};
 pub use reverse::terminal_reverse_rpc_handler;
 pub use service::{
