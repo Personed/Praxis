@@ -12,7 +12,7 @@ use modus_terminal_core::host_protocol::{
 use modus_terminal_core::registry::Effects;
 use modus_terminal_core::runtime::{RuntimeEffects, TerminalRemoval, TerminalRuntime};
 use std::io::{self, BufRead, BufReader, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
@@ -158,6 +158,62 @@ impl PtyHost {
             thread::sleep(Duration::from_millis(10));
         }
     }
+}
+
+/// Binary name bundled/search for the PTY host on this platform.
+pub fn pty_host_executable_name() -> &'static str {
+    if cfg!(windows) {
+        "modus-pty-host.exe"
+    } else {
+        "modus-pty-host"
+    }
+}
+
+/// Resolve the PTY host in the same precedence order as
+/// `terminal-service.ts`: explicit override, bundled resources, then release
+/// and debug target directories relative to the working directory.
+pub fn resolve_pty_host_path(
+    override_path: Option<&Path>,
+    packaged: bool,
+    resources_path: Option<&Path>,
+    cwd: &Path,
+) -> io::Result<PathBuf> {
+    let executable = pty_host_executable_name();
+    let mut candidates = Vec::new();
+    if let Some(path) = override_path {
+        candidates.push(path.to_path_buf());
+    }
+    if packaged && let Some(resources_path) = resources_path {
+        candidates.push(resources_path.join("bin").join(executable));
+    }
+    candidates.push(cwd.join("target").join("release").join(executable));
+    candidates.push(
+        cwd.join("..")
+            .join("..")
+            .join("target")
+            .join("release")
+            .join(executable),
+    );
+    candidates.push(cwd.join("target").join("debug").join(executable));
+    candidates.push(
+        cwd.join("..")
+            .join("..")
+            .join("target")
+            .join("debug")
+            .join(executable),
+    );
+
+    candidates
+        .into_iter()
+        .find(|candidate| candidate.exists())
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                format!(
+                    "Unable to find {executable}. Run npm --workspace @modus/desktop run build:pty."
+                ),
+            )
+        })
 }
 
 /// Result of polling one host boundary event after applying it to terminal state.
@@ -403,5 +459,23 @@ mod tests {
             .into_host()
             .shutdown(Duration::from_secs(2))
             .unwrap();
+    }
+
+    #[test]
+    fn resolves_pty_host_with_typescript_precedence() {
+        let root = std::env::temp_dir().join(format!("modus-pty-path-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let cwd = root.join("cwd");
+        let debug = cwd.join("target").join("debug");
+        fs::create_dir_all(&debug).unwrap();
+        let binary = debug.join(pty_host_executable_name());
+        fs::write(&binary, "").unwrap();
+
+        assert_eq!(
+            resolve_pty_host_path(None, false, None, &cwd).unwrap(),
+            binary
+        );
+        assert!(resolve_pty_host_path(None, false, None, &root.join("missing")).is_err());
+        let _ = fs::remove_dir_all(&root);
     }
 }
