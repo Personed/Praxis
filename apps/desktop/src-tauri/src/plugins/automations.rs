@@ -23,8 +23,9 @@ pub const CAPABILITY_LIST_UNRESOLVED: &str = "automations.list-unresolved";
 pub const CAPABILITY_RECONCILE_UNRESOLVED: &str = "automations.reconcile-unresolved";
 pub const CAPABILITY_SCAN_DUE: &str = "automations.scan-due";
 pub const CAPABILITY_SCAN_MISSED: &str = "automations.scan-missed";
+pub const CAPABILITY_ADMIT_DUE: &str = "automations.admit-due";
 
-const CAPABILITIES: [&str; 17] = [
+const CAPABILITIES: [&str; 18] = [
   CAPABILITY_LIST,
   CAPABILITY_GET,
   CAPABILITY_HISTORY,
@@ -42,6 +43,7 @@ const CAPABILITIES: [&str; 17] = [
   CAPABILITY_RECONCILE_UNRESOLVED,
   CAPABILITY_SCAN_DUE,
   CAPABILITY_SCAN_MISSED,
+  CAPABILITY_ADMIT_DUE,
 ];
 const DELETE_CHANNEL: &str = "automation:delete";
 const SET_ENABLED_CHANNEL: &str = "automation:set-enabled";
@@ -1099,6 +1101,120 @@ fn scan_missed_capability(input: &Value) -> PluginResult<Value> {
   scan_missed_in(&connection, &now)
 }
 
+fn record_missed_intervals_in(connection: &mut rusqlite::Connection, now: &str) -> PluginResult<Vec<Value>> {
+  let scan = scan_missed_in(connection, now)?;
+  let mut executions = Vec::new();
+  for interval in scan["intervals"].as_array().into_iter().flatten() {
+    let input = parse_missed_interval_input(interval)?;
+    let execution = record_missed_interval_in(connection, &input, now)?;
+    if !execution.is_null() {
+      executions.push(execution);
+    }
+  }
+  Ok(executions)
+}
+
+fn next_wake_in(connection: &rusqlite::Connection) -> PluginResult<Value> {
+  let definitions = list_definitions_in(connection)?;
+  let mut next_wake = None::<String>;
+  for definition in definitions.as_array().into_iter().flatten() {
+    if definition["enabled"].as_bool() != Some(true) {
+      continue;
+    }
+    let Some(next_occurrence) = definition["nextOccurrenceAt"].as_str() else {
+      continue;
+    };
+    if next_wake.as_deref().is_none_or(|current| next_occurrence < current) {
+      next_wake = Some(next_occurrence.to_string());
+    }
+  }
+  Ok(next_wake.map(Value::String).unwrap_or(Value::Null))
+}
+
+/// Shadows the TypeScript scheduler admission loop: claim due occurrences and report which
+/// persisted execution the runtime bridge should start, without driving timers or the runtime.
+fn admit_due_in(connection: &mut rusqlite::Connection, now: &str) -> PluginResult<Value> {
+  let definitions = list_definitions_in(connection)?;
+  let mut claims = Vec::new();
+  let mut runtime_starts = Vec::new();
+  let mut missed = Vec::new();
+
+  for definition in definitions.as_array().into_iter().flatten() {
+    let mut current = definition.clone();
+    let Some(automation_id) = current["id"].as_str().map(str::to_string) else {
+      continue;
+    };
+    let mut occurrence_count = 0i64;
+    loop {
+      if current["enabled"].as_bool() != Some(true) {
+        break;
+      }
+      let Some(scheduled_for) = current["nextOccurrenceAt"].as_str().map(str::to_string) else {
+        break;
+      };
+      if scheduled_for.as_str() > now {
+        break;
+      }
+      occurrence_count += 1;
+      let next = next_occurrence_value(&current["schedule"], &current["timeZone"], &scheduled_for)?;
+      let next_occurrence_at = match next {
+        Value::String(value) => Some(value),
+        Value::Null => None,
+        _ => return Err(corrupt("automation next occurrence has an invalid shape")),
+      };
+      let Some(expected_revision) = current["revision"].as_i64() else {
+        break;
+      };
+      let trigger_key = format!("scheduled:{automation_id}:{scheduled_for}");
+      let input = ClaimOccurrenceInput {
+        automation_id: automation_id.clone(),
+        expected_revision,
+        trigger_key: trigger_key.clone(),
+        trigger_kind: ClaimTriggerKind::Scheduled,
+        scheduled_for: Some(scheduled_for.clone()),
+        next_occurrence_at: Some(next_occurrence_at),
+        occurred_at: now.to_string(),
+      };
+      let outcome = claim_occurrence_in(connection, &input, now)?;
+      let mut claim = serde_json::json!({
+        "automationId": automation_id.clone(),
+        "triggerKey": trigger_key,
+        "kind": outcome.kind,
+      });
+      if let Some(execution) = outcome.execution {
+        if outcome.kind == "claimed" {
+          runtime_starts.push(serde_json::json!({ "executionId": execution["id"].clone() }));
+        }
+        claim["execution"] = execution;
+      }
+      claims.push(claim);
+
+      let refreshed = get_definition_in(connection, &automation_id)?;
+      if !refreshed.is_null() {
+        current = refreshed;
+      }
+      if occurrence_count >= 500 {
+        missed.extend(record_missed_intervals_in(connection, now)?);
+        break;
+      }
+    }
+  }
+
+  Ok(serde_json::json!({
+    "now": now,
+    "claims": claims,
+    "runtimeStarts": runtime_starts,
+    "missed": missed,
+    "nextWakeAt": next_wake_in(connection)?,
+  }))
+}
+
+fn admit_due_capability(input: &Value) -> PluginResult<Value> {
+  let mut connection = connect()?;
+  let now = scheduler_now(&connection, input)?;
+  admit_due_in(&mut connection, &now)
+}
+
 fn execution_store_input(input: &Value) -> PluginResult<&serde_json::Map<String, Value>> {
   input
     .as_object()
@@ -1486,6 +1602,7 @@ enum AutomationsCapabilityKind {
   ReconcileUnresolved,
   ScanDue,
   ScanMissed,
+  AdmitDue,
 }
 
 struct AutomationsCapability {
@@ -1540,6 +1657,9 @@ impl CapabilityImplementation for AutomationsCapability {
         }
         AutomationsCapabilityKind::ScanMissed => {
           crate::plugins::sidecar_rpc::run_blocking(move || scan_missed_capability(&context)).await
+        }
+        AutomationsCapabilityKind::AdmitDue => {
+          crate::plugins::sidecar_rpc::run_blocking(move || admit_due_capability(&context)).await
         }
       }
     })
@@ -1604,6 +1724,7 @@ impl ModusPlugin for AutomationsPlugin {
             CAPABILITY_RECONCILE_UNRESOLVED => AutomationsCapabilityKind::ReconcileUnresolved,
             CAPABILITY_SCAN_DUE => AutomationsCapabilityKind::ScanDue,
             CAPABILITY_SCAN_MISSED => AutomationsCapabilityKind::ScanMissed,
+            CAPABILITY_ADMIT_DUE => AutomationsCapabilityKind::AdmitDue,
             _ => AutomationsCapabilityKind::History,
           },
         }),
@@ -2021,6 +2142,73 @@ mod tests {
     assert_eq!(intervals[0]["last"], "2026-01-03T09:00:00.000Z");
     assert_eq!(intervals[0]["count"], 3);
     assert_eq!(intervals[0]["nextOccurrenceAt"], "2026-01-04T09:00:00.000Z");
+  }
+
+  #[test]
+  fn admits_elapsed_occurrences_once_and_records_later_due_occurrences_as_skipped() {
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    connection
+      .execute(
+        "update automations set time_zone = 'UTC', next_occurrence_at = '2026-01-01T09:00:00.000Z' where id = 'a'",
+        [],
+      )
+      .unwrap();
+
+    let admitted = admit_due_in(&mut connection, "2026-01-03T10:00:00.000Z").unwrap();
+    let claims = admitted["claims"].as_array().unwrap();
+    assert_eq!(claims.len(), 3);
+    assert_eq!(claims[0]["kind"], "claimed");
+    assert_eq!(claims[0]["execution"]["status"], "claimed");
+    assert_eq!(claims[1]["kind"], "skipped");
+    assert_eq!(claims[1]["execution"]["status"], "skipped");
+    assert_eq!(claims[2]["kind"], "skipped");
+    assert_eq!(admitted["runtimeStarts"].as_array().unwrap().len(), 1);
+    assert_eq!(admitted["runtimeStarts"][0]["executionId"], claims[0]["execution"]["id"]);
+    assert_eq!(admitted["nextWakeAt"], "2026-01-04T09:00:00.000Z");
+    assert_eq!(
+      get_definition_in(&connection, "a").unwrap()["nextOccurrenceAt"],
+      "2026-01-04T09:00:00.000Z",
+    );
+  }
+
+  #[test]
+  fn admits_only_one_runtime_start_across_due_automations() {
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    connection
+      .execute(
+        "update automations set name = 'A daily', time_zone = 'UTC', next_occurrence_at = '2026-01-01T09:00:00.000Z' where id = 'a'",
+        [],
+      )
+      .unwrap();
+    connection
+      .execute(
+        "insert into automations (
+           id, revision, name, instruction, schedule_json, time_zone, next_occurrence_at,
+           workspace_id, cwd, agent_id, provider_id, model_id, thinking_level, thinking_variant,
+           enabled, created_at, updated_at, deleted_at
+         ) values (
+           'b', 2, 'Z daily', 'Summarize', '{\"kind\":\"daily\",\"localTime\":\"09:30\"}',
+           'UTC', '2026-01-01T09:30:00.000Z', 'workspace', '/repo', null, 'openai', 'model', 'minimal',
+           null, 1, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:01.000Z', null
+         )",
+        [],
+      )
+      .unwrap();
+
+    let admitted = admit_due_in(&mut connection, "2026-01-01T10:00:00.000Z").unwrap();
+    let claims = admitted["claims"].as_array().unwrap();
+    assert_eq!(claims.len(), 2);
+    assert_eq!(claims[0]["automationId"], "a");
+    assert_eq!(claims[0]["kind"], "claimed");
+    assert_eq!(claims[1]["automationId"], "b");
+    assert_eq!(claims[1]["kind"], "skipped");
+    assert_eq!(admitted["runtimeStarts"].as_array().unwrap().len(), 1);
+    let count: i64 = connection
+      .query_row("select count(*) from automation_executions", [], |row| row.get(0))
+      .unwrap();
+    assert_eq!(count, 2);
   }
 
   #[test]
