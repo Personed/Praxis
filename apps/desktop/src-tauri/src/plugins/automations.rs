@@ -2765,6 +2765,218 @@ mod tests {
     );
   }
 
+  fn active_ledger_scenario(name: &str) -> Value {
+    let fixture: Value = serde_json::from_str(include_str!(
+      "../../../../../crates/modus-automations-core/tests/fixtures/automation-active-ledger.json"
+    ))
+    .unwrap();
+    fixture["scenarios"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .find(|scenario| scenario["name"] == name)
+      .unwrap_or_else(|| panic!("missing active ledger scenario {name}"))
+      .clone()
+  }
+
+  fn rewrite_execution_id(value: &mut Value, execution_id: &str) {
+    match value {
+      Value::Object(object) => {
+        for (key, nested) in object.iter_mut() {
+          if matches!(key.as_str(), "executionId" | "execution_id") && nested.as_str() == Some("e") {
+            *nested = Value::String(execution_id.to_string());
+          } else {
+            rewrite_execution_id(nested, execution_id);
+          }
+        }
+      }
+      Value::Array(values) => {
+        for nested in values {
+          rewrite_execution_id(nested, execution_id);
+        }
+      }
+      _ => {}
+    }
+  }
+
+  fn replay_active_ledger_scenario(name: &str, execution_id: &str) -> (Vec<Value>, Vec<Value>) {
+    let scenario = active_ledger_scenario(name);
+    let mut ops = scenario["ops"].clone();
+    let mut expected = scenario["expected"]["decisions"].clone();
+    rewrite_execution_id(&mut ops, execution_id);
+    rewrite_execution_id(&mut expected, execution_id);
+
+    let mut ledger = AutomationActiveLedger::default();
+    let mut decision_groups = Vec::new();
+    let mut snapshots = Vec::new();
+    for (index, op) in ops.as_array().unwrap().iter().cloned().enumerate() {
+      let result = active_ledger_capability(
+        &serde_json::json!({
+          "reset": index == 0,
+          "events": [op],
+        }),
+        &mut ledger,
+      )
+      .unwrap();
+      let decisions = result["decisions"][0].clone();
+      assert_eq!(decisions, expected[index], "{name}: decisions for op {index}");
+      decision_groups.push(decisions);
+      snapshots.push(result["snapshot"].clone());
+    }
+    (decision_groups, snapshots)
+  }
+
+  fn manual_admission_execution() -> Value {
+    let fixture: Value = serde_json::from_str(include_str!("fixtures/automation_manual_admission_races.json")).unwrap();
+    let claimed = fixture["decisionScenarios"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .find(|scenario| scenario["name"] == "claimed")
+      .unwrap();
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    let admitted = admit_manual_in(&mut connection, "a", "2026-01-01T12:00:00.000Z", true).unwrap();
+    assert_eq!(admitted["kind"], claimed["expected"]["rawKind"]);
+    assert_eq!(admitted["external"], claimed["expected"]["external"]);
+    assert_eq!(admitted["runtimeStart"]["executionId"], admitted["execution"]["id"]);
+    admitted["execution"].clone()
+  }
+
+  fn due_admission_execution() -> Value {
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    connection
+      .execute(
+        "update automations set time_zone = 'UTC', next_occurrence_at = '2026-01-01T09:00:00.000Z' where id = 'a'",
+        [],
+      )
+      .unwrap();
+    let admitted = admit_due_in(&mut connection, "2026-01-01T10:00:00.000Z").unwrap();
+    assert_eq!(admitted["runtimeStarts"].as_array().unwrap().len(), 1);
+    let claim = admitted["claims"][0].clone();
+    assert_eq!(claim["kind"], "claimed");
+    assert_eq!(admitted["runtimeStarts"][0]["executionId"], claim["execution"]["id"]);
+    claim["execution"].clone()
+  }
+
+  fn admission_boundary_claims() -> Vec<(&'static str, Value)> {
+    vec![
+      ("admit-manual", manual_admission_execution()),
+      ("admit-due", due_admission_execution()),
+    ]
+  }
+
+  fn has_decision(decisions: &Value, kind: &str) -> bool {
+    decisions.as_array().unwrap().iter().any(|decision| decision["kind"] == kind)
+  }
+
+  #[test]
+  fn admission_claims_replay_through_active_ledger_boundary_until_confirmed_release() {
+    for (source, execution) in admission_boundary_claims() {
+      let execution_id = execution["id"].as_str().unwrap();
+      let (decisions, snapshots) = replay_active_ledger_scenario("successful-run-releases-and-schedules", execution_id);
+
+      assert_eq!(snapshots[0]["phase"], "reserved", "{source}: claim reserves synchronously");
+      assert_eq!(snapshots[0]["occupied"], true, "{source}: reserve occupies the lease");
+      assert!(
+        decisions[0].as_array().unwrap().iter().any(|decision| {
+          decision["kind"] == "occupy" && decision["execution_id"] == execution_id
+        }),
+        "{source}: reserve occupies the admitted execution",
+      );
+      assert_eq!(snapshots[1]["phase"], "starting", "{source}: startup follows reservation");
+
+      let attach = &decisions[2];
+      assert_eq!(snapshots[2]["phase"], "attached", "{source}: attach publishes attached lease");
+      assert_eq!(snapshots[2]["admission"], "settled", "{source}: attach settles admission");
+      assert!(has_decision(attach, "publishExecution"), "{source}: attach publishes the execution");
+      assert!(has_decision(attach, "settleAdmission"), "{source}: attach settles admission");
+
+      assert_eq!(snapshots[3]["phase"], "terminalizing", "{source}: settlement is not release");
+      assert_eq!(snapshots[3]["occupied"], true, "{source}: terminalizing keeps the lease occupied");
+      assert!(
+        !has_decision(&decisions[3], "release"),
+        "{source}: terminal persistence is still unconfirmed",
+      );
+      assert!(has_decision(&decisions[4], "release"), "{source}: confirmation releases the lease");
+      assert!(has_decision(&decisions[4], "scheduleNext"), "{source}: release schedules the next scan");
+      assert_eq!(snapshots[4]["phase"], "released", "{source}: confirmed terminal effects release");
+      assert_eq!(snapshots[4]["occupied"], false, "{source}: released lease is free");
+    }
+  }
+
+  #[test]
+  fn admission_claims_follow_shared_cancel_before_and_after_attach_contracts() {
+    for (source, execution) in admission_boundary_claims() {
+      let execution_id = execution["id"].as_str().unwrap();
+      let (before, before_snapshots) = replay_active_ledger_scenario(
+        "cancel-during-create-never-aborts-and-admission-still-settles-on-attach",
+        execution_id,
+      );
+      assert_eq!(before_snapshots[2]["phase"], "cancelling", "{source}: cancel before session is lease state");
+      assert!(
+        !has_decision(&before[2], "requestAbort"),
+        "{source}: cancel before sessionId never requests abort",
+      );
+      assert!(
+        has_decision(&before[3], "settleAdmission"),
+        "{source}: attach may win the create/cancel race and still settle admission",
+      );
+      assert!(has_decision(&before[6], "release"), "{source}: pre-prompt cancellation releases only after confirmation");
+
+      let (after, after_snapshots) = replay_active_ledger_scenario(
+        "cancel-after-attach-requests-abort-and-terminal-waits-for-settlement",
+        execution_id,
+      );
+      assert_eq!(after_snapshots[3]["phase"], "cancelling", "{source}: cancel after attach enters cancelling");
+      assert!(
+        after[3].as_array().unwrap().iter().any(|decision| {
+          decision["kind"] == "requestAbort" && decision["session_id"] == "s"
+        }),
+        "{source}: cancel after sessionId requests abort",
+      );
+      assert!(
+        !has_decision(&after[4], "release"),
+        "{source}: settled cancellation does not release before persistence confirmation",
+      );
+      assert!(has_decision(&after[5], "release"), "{source}: confirmed cancellation releases the lease");
+    }
+  }
+
+  #[test]
+  fn admission_claims_keep_the_lease_fail_closed_until_terminal_effects_are_confirmed() {
+    for (source, execution) in admission_boundary_claims() {
+      let execution_id = execution["id"].as_str().unwrap();
+      let (pending_decisions, pending_snapshots) = replay_active_ledger_scenario(
+        "terminal-persist-confirmation-pending-keeps-the-lease-occupied",
+        execution_id,
+      );
+      let final_pending = pending_snapshots.last().unwrap();
+      assert_eq!(final_pending["phase"], "terminalizing", "{source}: terminal write is in flight");
+      assert_eq!(final_pending["occupied"], true, "{source}: unconfirmed terminal effect keeps the lease");
+      assert!(
+        pending_decisions.iter().all(|decisions| !has_decision(decisions, "release")),
+        "{source}: no release decision exists before terminal persistence confirmation",
+      );
+
+      let (failed_decisions, failed_snapshots) = replay_active_ledger_scenario(
+        "terminal-persistence-failure-keeps-the-slot-occupied",
+        execution_id,
+      );
+      let final_failed = failed_snapshots.last().unwrap();
+      assert_eq!(final_failed["occupied"], true, "{source}: persistence failure stays fail-closed");
+      assert!(
+        has_decision(failed_decisions.last().unwrap(), "keepOccupied"),
+        "{source}: persistence failure explicitly keeps the lease occupied",
+      );
+      assert!(
+        failed_decisions.iter().all(|decisions| !has_decision(decisions, "release")),
+        "{source}: persistence failure never releases the lease",
+      );
+    }
+  }
+
   #[test]
   fn active_ledger_capability_replays_shadow_events_without_runtime() {
     let mut ledger = AutomationActiveLedger::default();
