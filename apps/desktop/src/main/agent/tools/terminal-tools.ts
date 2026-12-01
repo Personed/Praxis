@@ -4,9 +4,11 @@ import {
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
+import type { TerminalInfo } from "../../../shared/contracts";
 import { TERMINAL_TOOL_UI } from "../../../shared/tools";
 import { isAppId, killApp, listApps } from "../../process/app-process-service";
 import { formatDuration } from "../../terminal/terminal-output";
+import { terminalReverseOperationsFromEnv } from "../../terminal/terminal-reverse-owner";
 import {
   killTerminal,
   listTerminals,
@@ -184,7 +186,7 @@ const runTool: ToolDefinition = defineTool({
   execute: async (_toolCallId, params, signal, _onUpdate, ctx) => {
     const context = resolveContext(ctx.cwd);
     const readyWhen = toReadyWhen(params.ready_when);
-    const result = await runAgentCommand({
+    const input = {
       workspaceId: context.workspaceId,
       cwd: context.cwd || ctx.cwd,
       sessionId: context.sessionId,
@@ -194,9 +196,15 @@ const runTool: ToolDefinition = defineTool({
       ...(params.yield_time_ms !== undefined ? { yieldMs: params.yield_time_ms } : {}),
       ...(readyWhen ? { readyWhen } : {}),
       ...(params.reuse !== undefined ? { reuse: params.reuse } : {}),
-      ...(signal ? { signal } : {}),
-      ...(context.window ? { window: context.window } : {}),
-    });
+    };
+    const reverse = terminalReverseOperationsFromEnv();
+    const result = reverse
+      ? await reverse.runAgentCommand<RunCommandResult>(input, signal)
+      : await runAgentCommand({
+          ...input,
+          ...(signal ? { signal } : {}),
+          ...(context.window ? { window: context.window } : {}),
+        });
     return toResult(formatRun(result, params.command), result);
   },
 });
@@ -247,12 +255,18 @@ const readTool: ToolDefinition = defineTool({
     "terminal_read(terminal_id, since_cursor?, yield_time_ms?) — read new output, waiting briefly when caught up.",
   parameters: readToolParams,
   execute: async (_toolCallId, params: Static<typeof readToolParams>, signal) => {
-    const read = await readTerminal({
+    const input = {
       terminalId: params.terminal_id,
       ...(params.since_cursor !== undefined ? { sinceCursor: params.since_cursor } : {}),
       ...(params.yield_time_ms !== undefined ? { yieldMs: params.yield_time_ms } : {}),
-      ...(signal ? { signal } : {}),
-    });
+    };
+    const reverse = terminalReverseOperationsFromEnv();
+    const read = reverse
+      ? await reverse.readTerminal<TerminalRead>(input, signal)
+      : await readTerminal({
+          ...input,
+          ...(signal ? { signal } : {}),
+        });
     if (!read) {
       throw new Error(`No terminal with id ${params.terminal_id}.`);
     }
@@ -270,7 +284,9 @@ const listTool: ToolDefinition = defineTool({
   parameters: Type.Object({}),
   execute: async (_toolCallId, _params, _signal, _onUpdate, ctx) => {
     const context = resolveContext(ctx.cwd);
-    const terminals = listTerminals().filter(
+    const reverse = terminalReverseOperationsFromEnv();
+    const allTerminals = reverse ? await reverse.listTerminals<TerminalInfo>() : listTerminals();
+    const terminals = allTerminals.filter(
       (terminal) =>
         terminal.sessionId === context.sessionId ||
         (terminal.origin === "user" && terminal.workspaceId === context.workspaceId),
@@ -319,7 +335,10 @@ const writeTool: ToolDefinition = defineTool({
   promptSnippet: "terminal_write(terminal_id, input, submit?) — send input to a running terminal.",
   parameters: writeToolParams,
   execute: async (_toolCallId, params: Static<typeof writeToolParams>) => {
-    const read = await readTerminal({ terminalId: params.terminal_id });
+    const reverse = terminalReverseOperationsFromEnv();
+    const read = reverse
+      ? await reverse.readTerminal<TerminalRead>({ terminalId: params.terminal_id })
+      : await readTerminal({ terminalId: params.terminal_id });
     if (!read) {
       throw new Error(`No terminal with id ${params.terminal_id}.`);
     }
@@ -327,7 +346,8 @@ const writeTool: ToolDefinition = defineTool({
       throw new Error(`Terminal ${params.terminal_id} has already exited.`);
     }
     const data = params.submit === false ? params.input : `${params.input}\r`;
-    writeTerminal(params.terminal_id, data);
+    if (reverse) await reverse.writeTerminal(params.terminal_id, data);
+    else writeTerminal(params.terminal_id, data);
     return toResult(`Sent input to terminal ${params.terminal_id}.`, {
       terminalId: params.terminal_id,
     });
@@ -363,7 +383,9 @@ const killTool: ToolDefinition = defineTool({
         terminalId: params.terminal_id,
       });
     }
-    killTerminal(params.terminal_id);
+    const reverse = terminalReverseOperationsFromEnv();
+    if (reverse) await reverse.killTerminal(params.terminal_id);
+    else killTerminal(params.terminal_id);
     return toResult(`Requested termination of terminal ${params.terminal_id}.`, {
       terminalId: params.terminal_id,
     });
