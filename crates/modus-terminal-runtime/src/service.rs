@@ -18,7 +18,7 @@ use modus_terminal_core::contracts::{TerminalInfo, TerminalOrigin, TerminalRead,
 use modus_terminal_core::host_protocol::{
     HostCommand, OrderedEnv, TerminalSpawnInput, spawn_host_command, terminal_info_for_spawn,
 };
-use modus_terminal_core::output::derive_title;
+use modus_terminal_core::output::{derive_title, interactive_shell_args};
 use modus_terminal_core::registry::Effects;
 use modus_terminal_core::runtime::{TerminalRemoval, TerminalRuntime};
 use serde::{Deserialize, Serialize};
@@ -119,6 +119,25 @@ pub struct TerminalRunInput {
     pub output_bytes: Option<usize>,
 }
 
+/// Input shape of renderer-facing `terminal:create`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalCreateInput {
+    pub workspace_id: String,
+    pub cwd: Option<String>,
+    pub cols: Option<u32>,
+    pub rows: Option<u32>,
+    pub session_id: Option<String>,
+}
+
+/// Result of `createTerminal`; a reused terminal has no registration effects
+/// because TypeScript returns early without emitting `terminal.created`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TerminalCreateOutcome {
+    Reused(TerminalInfo),
+    Spawned(TerminalInfo, Effects),
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ExitWaitOutcome {
     Exited,
@@ -197,6 +216,53 @@ impl TerminalService {
         Ok((info, effects))
     }
 
+    /// Renderer-facing interactive terminal creation. When cwd is omitted,
+    /// reuse a running user terminal for the workspace home cwd exactly like
+    /// `createTerminal`; an explicit cwd always spawns a distinct terminal.
+    pub fn create_terminal(
+        &self,
+        input: &TerminalCreateInput,
+    ) -> Result<TerminalCreateOutcome, TerminalServiceError> {
+        let cwd = input.cwd.clone().unwrap_or_else(|| {
+            dirs::home_dir()
+                .map(|path| path.to_string_lossy().into_owned())
+                .unwrap_or_else(|| self.fallback_cwd.clone())
+        });
+        if input.cwd.is_none() {
+            let existing = {
+                let state = self.shared.lock();
+                state
+                    .runtime
+                    .registry()
+                    .find_running_user_terminal(&input.workspace_id, &cwd)
+                    .cloned()
+            };
+            if let Some(info) = existing {
+                return Ok(TerminalCreateOutcome::Reused(info));
+            }
+        }
+        let shell = self.default_shell.clone();
+        let args = interactive_shell_args(&shell);
+        let id = uuid::Uuid::new_v4().to_string();
+        let (info, effects) = self.spawn_terminal(
+            &id,
+            &TerminalSpawnInput {
+                workspace_id: input.workspace_id.clone(),
+                cwd,
+                shell,
+                cols: input.cols.unwrap_or(80),
+                rows: input.rows.unwrap_or(24),
+                origin: TerminalOrigin::User,
+                command: None,
+                title: None,
+                session_id: input.session_id.clone(),
+                run_id: None,
+                args,
+            },
+        )?;
+        Ok(TerminalCreateOutcome::Spawned(info, effects))
+    }
+
     pub fn write(&self, id: &str, data: &str) -> Result<bool, TerminalServiceError> {
         let state = self.shared.lock();
         if !state.runtime.accepts_input(id) {
@@ -255,6 +321,15 @@ impl TerminalService {
 
     pub fn render(&self, id: &str) -> Option<String> {
         self.shared.lock().runtime.render(id)
+    }
+
+    /// Passive model-facing terminal summary; persistence fallback stays with
+    /// the embedding service because this owner does not know SQLite.
+    pub fn summarize(&self, session_id: Option<&str>, workspace_id: Option<&str>) -> String {
+        self.shared
+            .lock()
+            .runtime
+            .summarize(session_id, workspace_id)
     }
 
     pub fn read_terminal(
@@ -929,5 +1004,47 @@ done
         assert_eq!(error.name(), "AbortError");
         wait_until(|| service.list().first().and_then(|info| info.exit_code) == Some(9));
         drop(service);
+    }
+
+    #[test]
+    fn create_terminal_reuses_home_terminal_only_when_cwd_is_implicit() {
+        let service = TerminalService::start(
+            PtyHost::spawn(fake_host()).unwrap(),
+            "/",
+            OrderedEnv::default(),
+            None,
+        );
+        let first = service
+            .create_terminal(&TerminalCreateInput {
+                workspace_id: "w".into(),
+                ..TerminalCreateInput::default()
+            })
+            .unwrap();
+        let TerminalCreateOutcome::Spawned(first_info, effects) = first else {
+            panic!("first implicit create must spawn");
+        };
+        assert_eq!(effects.events.len(), 1);
+
+        let second = service
+            .create_terminal(&TerminalCreateInput {
+                workspace_id: "w".into(),
+                ..TerminalCreateInput::default()
+            })
+            .unwrap();
+        assert_eq!(second, TerminalCreateOutcome::Reused(first_info.clone()));
+
+        let explicit = service
+            .create_terminal(&TerminalCreateInput {
+                workspace_id: "w".into(),
+                cwd: Some("/".into()),
+                ..TerminalCreateInput::default()
+            })
+            .unwrap();
+        let TerminalCreateOutcome::Spawned(explicit_info, _) = explicit else {
+            panic!("explicit cwd must spawn a distinct terminal");
+        };
+        assert_ne!(explicit_info.id, first_info.id);
+        assert_eq!(service.list().len(), 2);
+        service.shutdown();
     }
 }

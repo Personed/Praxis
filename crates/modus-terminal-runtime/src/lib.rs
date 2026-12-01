@@ -24,8 +24,8 @@ mod service;
 
 pub use reverse::terminal_reverse_rpc_handler;
 pub use service::{
-    TerminalReadInput, TerminalRunInput, TerminalService, TerminalServiceError,
-    TerminalServiceNotification,
+    TerminalCreateInput, TerminalCreateOutcome, TerminalReadInput, TerminalRunInput,
+    TerminalService, TerminalServiceError, TerminalServiceNotification,
 };
 
 /// Events produced by the PTY host process boundary.
