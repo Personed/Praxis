@@ -27,8 +27,9 @@ pub const CAPABILITY_SCAN_MISSED: &str = "automations.scan-missed";
 pub const CAPABILITY_ADMIT_DUE: &str = "automations.admit-due";
 pub const CAPABILITY_ADMIT_MANUAL: &str = "automations.admit-manual";
 pub const CAPABILITY_ACTIVE_LEDGER: &str = "automations.active-ledger";
+pub const CAPABILITY_EXECUTION_CONDUCTOR: &str = "automations.execution-conductor";
 
-const CAPABILITIES: [&str; 20] = [
+const CAPABILITIES: [&str; 21] = [
   CAPABILITY_LIST,
   CAPABILITY_GET,
   CAPABILITY_HISTORY,
@@ -49,6 +50,7 @@ const CAPABILITIES: [&str; 20] = [
   CAPABILITY_ADMIT_DUE,
   CAPABILITY_ADMIT_MANUAL,
   CAPABILITY_ACTIVE_LEDGER,
+  CAPABILITY_EXECUTION_CONDUCTOR,
 ];
 const DELETE_CHANNEL: &str = "automation:delete";
 const SET_ENABLED_CHANNEL: &str = "automation:set-enabled";
@@ -1682,6 +1684,219 @@ fn delete_definition_in(connection: &mut rusqlite::Connection, id: &str) -> Plug
     .map_err(|error| PluginError::execution(format!("could not delete automation: {error}")))
 }
 
+#[derive(Debug, Default)]
+struct ShadowExecutionConductor {
+  execution_id: Option<String>,
+  occupied: bool,
+  publications: Vec<String>,
+  admission_visibility: Vec<String>,
+  aborts: Vec<String>,
+  effects: Vec<String>,
+  pending_terminal: Option<(String, Option<String>)>,
+  releases: usize,
+  keep_occupied: usize,
+}
+
+impl ShadowExecutionConductor {
+  fn reset(&mut self, execution_id: &str) {
+    *self = Self::default();
+    self.execution_id = Some(execution_id.to_string());
+  }
+
+  fn required_execution_id(&self) -> PluginResult<&str> {
+    self
+      .execution_id
+      .as_deref()
+      .ok_or_else(|| corrupt("shadow execution conductor has no execution id"))
+  }
+
+  fn persist_status(&mut self, connection: &rusqlite::Connection, status: &str, error: Option<&str>, at: &str) -> PluginResult<()> {
+    if is_terminal_execution_status(status) {
+      self.pending_terminal = Some((status.to_string(), error.map(str::to_string)));
+      self.effects.push(format!("persistTerminalPending:{status}"));
+      return Ok(());
+    }
+    let execution_id = self.required_execution_id()?.to_string();
+    set_execution_status_in(connection, &execution_id, status, at, error)?;
+    self.effects.push(format!("persistStatus:{status}"));
+    Ok(())
+  }
+
+  fn confirm_pending_terminal(&mut self, connection: &rusqlite::Connection, at: &str) -> PluginResult<()> {
+    if let Some((status, error)) = self.pending_terminal.take() {
+      let execution_id = self.required_execution_id()?.to_string();
+      set_execution_status_in(connection, &execution_id, &status, at, error.as_deref())?;
+      self.effects.push(format!("confirmTerminal:{status}"));
+    }
+    Ok(())
+  }
+
+  fn invariant(&self, condition: bool, message: &str) -> PluginResult<()> {
+    if condition {
+      Ok(())
+    } else {
+      Err(corrupt(&format!("shadow execution conductor invariant failed: {message}")))
+    }
+  }
+
+  fn apply(&mut self, connection: &rusqlite::Connection, op: &Value, decisions: &Value, at: &str) -> PluginResult<()> {
+    let event_type = op["type"].as_str().ok_or_else(|| invalid("automations.execution-conductor"))?;
+    if event_type == "terminalPersisted" {
+      self.confirm_pending_terminal(connection, at)?;
+    } else if event_type == "terminalPersistFailed" {
+      self.pending_terminal = None;
+      self.effects.push("dropUnconfirmedTerminal".to_string());
+    }
+
+    let empty = Vec::new();
+    for decision in decisions.as_array().unwrap_or(&empty) {
+      let kind = decision["kind"].as_str().ok_or_else(|| invalid("automations.execution-conductor"))?;
+      match kind {
+        "occupy" => {
+          let execution_id = self.required_execution_id()?.to_string();
+          self.invariant(decision["execution_id"].as_str() == Some(execution_id.as_str()), "occupy execution mismatch")?;
+          self.occupied = true;
+          self.effects.push("occupy".to_string());
+        }
+        "persistStatus" => {
+          let status = decision["status"].as_str().ok_or_else(|| invalid("automations.execution-conductor"))?;
+          if event_type == "sessionAttached" && status == "running" {
+            let session_id = op["sessionId"].as_str().ok_or_else(|| invalid("automations.execution-conductor"))?;
+            let execution_id = self.required_execution_id()?.to_string();
+            attach_session_in(connection, &execution_id, session_id, at)?;
+            self.effects.push("attachSession:running".to_string());
+          } else {
+            self.persist_status(connection, status, decision["error"].as_str(), at)?;
+          }
+        }
+        "attachSessionNoop" => {
+          let session_id = decision["session_id"].as_str().ok_or_else(|| invalid("automations.execution-conductor"))?;
+          let execution_id = self.required_execution_id()?.to_string();
+          let execution = attach_session_in(connection, &execution_id, session_id, at)?;
+          let status = execution["status"].as_str().ok_or_else(|| invalid("automations.execution-conductor"))?;
+          self.invariant(status == "cancelling", "cancelled attach must preserve the readback status")?;
+          self.effects.push(format!("attachSessionNoop:{status}"));
+        }
+        "publishExecution" => {
+          let execution_id = self.required_execution_id()?.to_string();
+          let execution = require_execution_in(connection, &execution_id)?;
+          let status = execution["status"].as_str().ok_or_else(|| invalid("automations.execution-conductor"))?.to_string();
+          self.publications.push(status.clone());
+          self.effects.push(format!("publishExecution:{status}"));
+        }
+        "settleAdmission" => {
+          self.invariant(!self.publications.is_empty(), "admission cannot settle before publish")?;
+          let visibility = self.publications.last().cloned().ok_or_else(|| invalid("automations.execution-conductor"))?;
+          self.admission_visibility.push(visibility);
+          self.effects.push("settleAdmission".to_string());
+        }
+        "rejectAdmission" => {
+          self.invariant(!self.publications.is_empty(), "admission cannot reject before terminal publish")?;
+          let code = decision["code"].as_str().unwrap_or("unavailable");
+          self.admission_visibility.push(format!("rejected:{code}"));
+          self.effects.push("rejectAdmission".to_string());
+        }
+        "requestAbort" => {
+          let session_id = decision["session_id"].as_str().ok_or_else(|| invalid("automations.execution-conductor"))?;
+          self.aborts.push(session_id.to_string());
+          self.effects.push("requestAbort".to_string());
+        }
+        "release" => {
+          self.invariant(event_type == "terminalPersisted", "release requires terminal persistence confirmation")?;
+          self.invariant(self.pending_terminal.is_none(), "release cannot precede terminal confirmation")?;
+          let execution_id = self.required_execution_id()?.to_string();
+          let execution = require_execution_in(connection, &execution_id)?;
+          let status = execution["status"].as_str().ok_or_else(|| invalid("automations.execution-conductor"))?;
+          self.invariant(is_terminal_execution_status(status), "release requires a persisted terminal status")?;
+          self.invariant(self.occupied, "release requires an occupied lease")?;
+          self.occupied = false;
+          self.releases += 1;
+          self.effects.push(format!("release:{status}"));
+        }
+        "keepOccupied" => {
+          self.invariant(self.occupied, "keepOccupied requires an occupied lease")?;
+          self.keep_occupied += 1;
+          self.effects.push("keepOccupied".to_string());
+        }
+        "scheduleNext" => {
+          self.invariant(!self.occupied, "scheduleNext requires a released lease")?;
+          self.effects.push("scheduleNext".to_string());
+        }
+        "startDeadline" | "clearDeadline" | "disposeSession" => {
+          self.effects.push(kind.to_string());
+        }
+        _ => return Err(corrupt(&format!("unexpected ledger decision {kind}"))),
+      }
+    }
+    Ok(())
+  }
+}
+
+fn conductor_now(connection: &rusqlite::Connection) -> PluginResult<String> {
+  connection
+    .query_row("select strftime('%Y-%m-%dT%H:%M:%fZ', 'now')", [], |row| row.get(0))
+    .map_err(|error| PluginError::execution(format!("could not read automation conductor time: {error}")))
+}
+
+fn execution_conductor_in(
+  input: &Value,
+  connection: &rusqlite::Connection,
+  ledger: &mut AutomationActiveLedger,
+  conductor: &mut ShadowExecutionConductor,
+) -> PluginResult<Value> {
+  let execution_id = input["executionId"].as_str().ok_or_else(|| invalid("automations.execution-conductor"))?;
+  let reset = input.get("reset") == Some(&Value::Bool(true));
+  if reset {
+    *ledger = AutomationActiveLedger::default();
+    conductor.reset(execution_id);
+  } else if conductor.execution_id.is_none() {
+    conductor.reset(execution_id);
+  } else {
+    conductor.invariant(conductor.execution_id.as_deref() == Some(execution_id), "execution conductor state belongs to another execution")?;
+  }
+
+  let at = match input["at"].as_str() {
+    Some(at) => at.to_string(),
+    None => conductor_now(connection)?,
+  };
+  let empty = Vec::new();
+  let ops = input["events"].as_array().unwrap_or(&empty);
+  let mut decision_groups = Vec::new();
+  for op in ops {
+    let decisions = active_ledger_decisions(ledger, op)?;
+    conductor.apply(connection, op, &serde_json::to_value(&decisions).unwrap(), &at)?;
+    decision_groups.push(Value::Array(
+      decisions.into_iter().map(|decision| serde_json::to_value(decision).unwrap()).collect(),
+    ));
+  }
+  let pending_terminal = conductor
+    .pending_terminal
+    .as_ref()
+    .map(|(status, error)| serde_json::json!({"status": status, "error": error}))
+    .unwrap_or(Value::Null);
+  Ok(serde_json::json!({
+    "decisions": decision_groups,
+    "snapshot": ledger.snapshot(),
+    "effects": conductor.effects,
+    "publications": conductor.publications,
+    "admissionVisibility": conductor.admission_visibility,
+    "aborts": conductor.aborts,
+    "occupied": conductor.occupied,
+    "pendingTerminal": pending_terminal,
+    "releases": conductor.releases,
+    "keepOccupied": conductor.keep_occupied,
+  }))
+}
+
+fn execution_conductor_capability(
+  input: &Value,
+  ledger: &mut AutomationActiveLedger,
+  conductor: &mut ShadowExecutionConductor,
+) -> PluginResult<Value> {
+  let connection = connect()?;
+  execution_conductor_in(input, &connection, ledger, conductor)
+}
+
 fn active_ledger_decisions(
   ledger: &mut AutomationActiveLedger,
   op: &Value,
@@ -1768,11 +1983,14 @@ enum AutomationsCapabilityKind {
   AdmitDue,
   AdmitManual,
   ActiveLedger,
+  ExecutionConductor,
 }
 
 struct AutomationsCapability {
   kind: AutomationsCapabilityKind,
   ledger: Arc<Mutex<AutomationActiveLedger>>,
+  conductor_ledger: Arc<Mutex<AutomationActiveLedger>>,
+  conductor: Arc<Mutex<ShadowExecutionConductor>>,
 }
 
 impl CapabilityImplementation for AutomationsCapability {
@@ -1834,6 +2052,16 @@ impl CapabilityImplementation for AutomationsCapability {
           let mut ledger = self.ledger.lock().map_err(|_| corrupt("Automation active ledger lock is poisoned"))?;
           active_ledger_capability(&context, &mut ledger)
         }
+        AutomationsCapabilityKind::ExecutionConductor => {
+          let ledger = Arc::clone(&self.conductor_ledger);
+          let conductor = Arc::clone(&self.conductor);
+          crate::plugins::sidecar_rpc::run_blocking(move || {
+            let mut ledger = ledger.lock().map_err(|_| corrupt("Automation execution conductor ledger lock is poisoned"))?;
+            let mut conductor = conductor.lock().map_err(|_| corrupt("Automation execution conductor lock is poisoned"))?;
+            execution_conductor_capability(&context, &mut ledger, &mut conductor)
+          })
+          .await
+        }
       }
     })
   }
@@ -1875,6 +2103,8 @@ impl ModusPlugin for AutomationsPlugin {
 
   fn providers(&self) -> Vec<PluginCapabilityProvider> {
     let ledger = Arc::new(Mutex::new(AutomationActiveLedger::default()));
+    let conductor_ledger = Arc::new(Mutex::new(AutomationActiveLedger::default()));
+    let conductor = Arc::new(Mutex::new(ShadowExecutionConductor::default()));
     CAPABILITIES
       .iter()
       .map(|capability| PluginCapabilityProvider {
@@ -1882,6 +2112,8 @@ impl ModusPlugin for AutomationsPlugin {
         capability_api_version: "1.0.0".to_string(),
         implementation: Arc::new(AutomationsCapability {
           ledger: Arc::clone(&ledger),
+          conductor_ledger: Arc::clone(&conductor_ledger),
+          conductor: Arc::clone(&conductor),
           kind: match *capability {
             CAPABILITY_LIST => AutomationsCapabilityKind::List,
             CAPABILITY_GET => AutomationsCapabilityKind::Get,
@@ -1902,6 +2134,7 @@ impl ModusPlugin for AutomationsPlugin {
             CAPABILITY_ADMIT_DUE => AutomationsCapabilityKind::AdmitDue,
             CAPABILITY_ADMIT_MANUAL => AutomationsCapabilityKind::AdmitManual,
             CAPABILITY_ACTIVE_LEDGER => AutomationsCapabilityKind::ActiveLedger,
+            CAPABILITY_EXECUTION_CONDUCTOR => AutomationsCapabilityKind::ExecutionConductor,
             _ => AutomationsCapabilityKind::History,
           },
         }),
@@ -2879,139 +3112,11 @@ mod tests {
     decisions.as_array().unwrap().iter().any(|decision| decision["kind"] == kind)
   }
 
-  struct ShadowExecutionConductor<'a> {
-    connection: &'a rusqlite::Connection,
-    execution_id: String,
-    occupied: bool,
-    publications: Vec<String>,
-    admission_visibility: Vec<String>,
-    aborts: Vec<String>,
-    effects: Vec<String>,
-    pending_terminal: Option<(String, Option<String>)>,
-    releases: usize,
-    keep_occupied: usize,
-  }
-
-  impl<'a> ShadowExecutionConductor<'a> {
-    fn new(connection: &'a rusqlite::Connection, execution_id: &str) -> Self {
-      Self {
-        connection,
-        execution_id: execution_id.to_string(),
-        occupied: false,
-        publications: Vec::new(),
-        admission_visibility: Vec::new(),
-        aborts: Vec::new(),
-        effects: Vec::new(),
-        pending_terminal: None,
-        releases: 0,
-        keep_occupied: 0,
-      }
-    }
-
-    fn persist_status(&mut self, status: &str, error: Option<&str>, at: &str) {
-      if is_terminal_execution_status(status) {
-        self.pending_terminal = Some((status.to_string(), error.map(str::to_string)));
-        self.effects.push(format!("persistTerminalPending:{status}"));
-        return;
-      }
-      set_execution_status_in(self.connection, &self.execution_id, status, at, error).unwrap();
-      self.effects.push(format!("persistStatus:{status}"));
-    }
-
-    fn confirm_pending_terminal(&mut self, at: &str) {
-      if let Some((status, error)) = self.pending_terminal.take() {
-        set_execution_status_in(self.connection, &self.execution_id, &status, at, error.as_deref()).unwrap();
-        self.effects.push(format!("confirmTerminal:{status}"));
-      }
-    }
-
-    fn apply(&mut self, op: &Value, decisions: &Value, at: &str) {
-      let event_type = op["type"].as_str().unwrap();
-      if event_type == "terminalPersisted" {
-        self.confirm_pending_terminal(at);
-      } else if event_type == "terminalPersistFailed" {
-        self.pending_terminal = None;
-        self.effects.push("dropUnconfirmedTerminal".to_string());
-      }
-
-      for decision in decisions.as_array().unwrap() {
-        let kind = decision["kind"].as_str().unwrap();
-        match kind {
-          "occupy" => {
-            assert_eq!(decision["execution_id"], self.execution_id);
-            self.occupied = true;
-            self.effects.push("occupy".to_string());
-          }
-          "persistStatus" => {
-            let status = decision["status"].as_str().unwrap();
-            if event_type == "sessionAttached" && status == "running" {
-              attach_session_in(self.connection, &self.execution_id, op["sessionId"].as_str().unwrap(), at).unwrap();
-              self.effects.push("attachSession:running".to_string());
-            } else {
-              self.persist_status(status, decision["error"].as_str(), at);
-            }
-          }
-          "attachSessionNoop" => {
-            let execution = attach_session_in(self.connection, &self.execution_id, op["sessionId"].as_str().unwrap(), at).unwrap();
-            let status = execution["status"].as_str().unwrap();
-            assert_eq!(status, "cancelling", "cancelled attach must preserve the readback status");
-            self.effects.push(format!("attachSessionNoop:{status}"));
-          }
-          "publishExecution" => {
-            let execution = require_execution_in(self.connection, &self.execution_id).unwrap();
-            let status = execution["status"].as_str().unwrap().to_string();
-            self.publications.push(status.clone());
-            self.effects.push(format!("publishExecution:{status}"));
-          }
-          "settleAdmission" => {
-            assert!(!self.publications.is_empty(), "admission cannot settle before publish");
-            self.admission_visibility.push(self.publications.last().unwrap().clone());
-            self.effects.push("settleAdmission".to_string());
-          }
-          "rejectAdmission" => {
-            assert!(!self.publications.is_empty(), "admission cannot reject before terminal publish");
-            let code = decision["code"].as_str().unwrap_or("unavailable");
-            self.admission_visibility.push(format!("rejected:{code}"));
-            self.effects.push("rejectAdmission".to_string());
-          }
-          "requestAbort" => {
-            self.aborts.push(decision["session_id"].as_str().unwrap().to_string());
-            self.effects.push("requestAbort".to_string());
-          }
-          "release" => {
-            assert_eq!(event_type, "terminalPersisted", "release requires terminal persistence confirmation");
-            assert!(self.pending_terminal.is_none(), "release cannot precede terminal confirmation");
-            let execution = require_execution_in(self.connection, &self.execution_id).unwrap();
-            let status = execution["status"].as_str().unwrap();
-            assert!(is_terminal_execution_status(status), "release requires a persisted terminal status");
-            assert!(self.occupied, "release requires an occupied lease");
-            self.occupied = false;
-            self.releases += 1;
-            self.effects.push(format!("release:{status}"));
-          }
-          "keepOccupied" => {
-            assert!(self.occupied, "keepOccupied requires an occupied lease");
-            self.keep_occupied += 1;
-            self.effects.push("keepOccupied".to_string());
-          }
-          "scheduleNext" => {
-            assert!(!self.occupied, "scheduleNext requires a released lease");
-            self.effects.push("scheduleNext".to_string());
-          }
-          "startDeadline" | "clearDeadline" | "disposeSession" => {
-            self.effects.push(kind.to_string());
-          }
-          _ => panic!("unexpected ledger decision {kind}"),
-        }
-      }
-    }
-  }
-
-  fn conduct_active_ledger_scenario<'a>(
+  fn conduct_active_ledger_scenario(
     name: &str,
-    connection: &'a rusqlite::Connection,
+    connection: &rusqlite::Connection,
     execution_id: &str,
-  ) -> ShadowExecutionConductor<'a> {
+  ) -> ShadowExecutionConductor {
     let scenario = active_ledger_scenario(name);
     let mut ops = scenario["ops"].clone();
     let mut expected = scenario["expected"]["decisions"].clone();
@@ -3019,21 +3124,35 @@ mod tests {
     rewrite_execution_id(&mut expected, execution_id);
 
     let mut ledger = AutomationActiveLedger::default();
-    let mut conductor = ShadowExecutionConductor::new(connection, execution_id);
-    for (index, op) in ops.as_array().unwrap().iter().cloned().enumerate() {
-      let result = active_ledger_capability(
-        &serde_json::json!({
-          "reset": index == 0,
-          "events": [op],
-        }),
-        &mut ledger,
-      )
-      .unwrap();
-      let decisions = result["decisions"][0].clone();
-      assert_eq!(decisions, expected[index], "{name}: decisions for op {index}");
-      conductor.apply(&op, &decisions, "2026-01-01T12:00:10.000Z");
-    }
+    let mut conductor = ShadowExecutionConductor::default();
+    let result = execution_conductor_in(
+      &serde_json::json!({
+        "reset": true,
+        "executionId": execution_id,
+        "at": "2026-01-01T12:00:10.000Z",
+        "events": ops,
+      }),
+      connection,
+      &mut ledger,
+      &mut conductor,
+    )
+    .unwrap();
+    assert_eq!(result["decisions"], expected, "{name}: conductor decisions");
+    assert_eq!(result["effects"], serde_json::to_value(&conductor.effects).unwrap(), "{name}: output effects");
     conductor
+  }
+
+  #[test]
+  fn execution_conductor_is_registered_as_a_compiled_shadow_capability() {
+    let manifest = AutomationsPlugin::manifest_definition();
+    assert!(
+      manifest.provides.iter().any(|provision| provision.capability == CAPABILITY_EXECUTION_CONDUCTOR),
+      "execution conductor must be declared in the plugin manifest",
+    );
+    assert!(
+      AutomationsPlugin.providers().iter().any(|provider| provider.capability_id == CAPABILITY_EXECUTION_CONDUCTOR),
+      "execution conductor must be compiled into the plugin providers",
+    );
   }
 
   #[test]
