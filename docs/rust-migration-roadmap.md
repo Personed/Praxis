@@ -84,6 +84,8 @@ Já está em main em fatias verticais com contrato preservado:
 - Fundação pura de MCP portada para `crates/modus-mcp-core`: parsing/interpolação de config, paths/precedência, canonicalização/fingerprint/trust key, nomes de tools, truncamento UTF-8, schemas e projeções de content/tool com fixtures TS/Rust; clients/processos/transports/writers/IPC continuam TypeScript.
 - Fundação pura de writers/config de model providers portada para `crates/modus-model-registry`: sanitização/validação de provider/model inputs, header fingerprint stripping, compat serialization, mutations/migration de `models.json`, read-back config e valores de escrita provider/model com fixtures TS/Rust; registry vivo, OAuth, probes, IPC e writers reais de disco continuam TypeScript.
 - Fundação pura de OAuth/credenciais de model providers portada para `crates/modus-model-registry`: token response parsing/expiry com `now` explícito, projections/compare/refresh-race decisions, remoção condicional de credenciais rejeitadas e redaction/filtering de secrets com fixtures TS/Rust; sign-in/refresh/probes/networking/writers/IPC continuam TypeScript.
+- Terminal: facade IPC no plugin Rust, grid/runtime/registry/shadow em `crates/modus-terminal-core`, shadow de eventos com filtro server-side, adapter `modus-terminal-runtime` para `pty-host`, fundação reverse-RPC loopback e serviço vivo/concorrente Rust com `run/read/list/write/kill/remove/resize` já mergeados; em produção o plugin ainda delega ao sidecar e TypeScript continua dono de renderer events, persistence, timers, waiters e ativação reverse-RPC.
+- Automações: active lease/admission ledger puro, fixtures compartilhadas, capability shadow, boundary harness e execution conductor shadow mergeados; o comportamento atual de cancelamento durante `runtime.create` foi caracterizado sem alterar a corrida. Scheduler/run-now/stop e caller production continuam TypeScript.
 - Fundação pura de REA portada para `crates/modus-rea-core`: owner keys, safe environment explícita, normalização/paginação/admissão de catálogo e chamadas, result truncation/json byte length, versões Node, settings e supervisor path com fixtures TS/Rust; workers/processes/locks/sessões/IPC continuam TypeScript.
 - Correções estruturais importantes: transações `BEGIN IMMEDIATE`, compare/replan em SQLite, escritas in-place onde necessário para preservar symlink/ownership semantics, e eliminação de corridas cross-process.
 
@@ -134,10 +136,11 @@ Já está em main segundo a frente UI:
 
 | Item | Estado |
 | --- | --- |
-| Backend [PR #655](https://github.com/Personed/Praxis/pull/655) | **Mergeada**: composição pura de prompts de subagentes portada para Rust com paridade. |
-| UI [PR #654](https://github.com/Personed/Praxis/pull/654) | **Mergeada**: batch UI com `files_provider`, `model_thinking`, `runtime_state`, `permission_describe` e `locale_catalog`. |
-| Roadmap unificado | Este documento; atualizado com a conclusão da modularização inline de `modus-ui-contracts` na batch UI em preparação. |
-| Sessões child backend/QA | Suspensas por quota; backend principal absorveu o trabalho incrementalmente. |
+| Terminal [PR #717](https://github.com/Personed/Praxis/pull/717) | Aberta: `create_terminal`, `summarize` e primitivas de ownership/persistência no serviço Rust; requer smoke focal terminal antes do merge. |
+| Automações [PR #718](https://github.com/Personed/Praxis/pull/718) | Aberta atrás de #717: execution conductor compilado como capability shadow inerte, sem caller production/runtime/timers/IPC/cancelamento externo. |
+| Browser [PR #719](https://github.com/Personed/Praxis/pull/719) | Aberta: correção do bug real de Forward no histórico do browser integrado; requer CI real verde e reteste E2E. |
+| Terminal seguinte | Branches locais/empurradas preparam projeção ordenada de efeitos, scheduler de persistência de 600ms e helpers SQLite de `terminal_outputs`; ainda sem PR/ativação enquanto #717 aguarda gate. |
+| Roadmap unificado | Este documento; atualizado após terminal #692/#695/#697/#702/#705/#706/#713/#715 e automations #708/#709/#710/#714/#716. |
 
 ## 6. O que precisa ser feito — backlog completo por domínio
 
@@ -187,20 +190,25 @@ Pendente:
 
 ### 6.4 Automations
 
-Já migrado: CRUD seguro, history/list/get/set-enabled/next-occurrence.
+Já migrado: CRUD seguro, history/list/get/set-enabled/next-occurrence; active lease/admission ledger, fixtures compartilhadas, capability shadow, boundary harness e execution conductor shadow em Rust.
 
 Pendente:
 
+- Promover o execution conductor compilado de shadow para um caller production apenas depois de reteste E2E.
 - Scheduler e timers vivos.
 - `run-now`/`stop` e admission/cancellation de execuções ativas.
 - Integração com `AgentRuntime`, janelas, prompts, notificações e runtime state.
-- Bridge/shadow seguro antes de mover execução real.
+- Decidir separadamente se a corrida cancel-during-create caracterizada deve ser corrigida; isso é mudança de comportamento, não migração pura.
 
 ### 6.5 Terminal, processos, browser e permissions live
 
+Já migrado ou em fundação mergeada: facade IPC Rust, grid/runtime/registry/shadow, event filtering server-side, adapter `pty-host`, reverse-RPC foundation e serviço vivo/concorrente com operações principais.
+
 Pendente:
 
-- Terminal/process registry vivo, PTYs, managed processes, cancellation e ownership de commands.
+- Ownership production do terminal: renderer events, SQLite `terminal_outputs`, timers de persistência, waiters/readiness, shutdown, pruning/dispose e managed-process publication.
+- Ativação reverse-RPC e migração das chamadas diretas de terminal tools Node para o owner Rust.
+- Process registry/managed apps, cancellation e ownership de commands fora do path já coberto pelo terminal service.
 - Browser tabs/remote views, writers/upserts vivos de recents, CDP/session lifecycle e permission coupling.
 - Live permission/question decision brokers, writers SQLite de workspace grants e enforcement.
 - Review execution e core agent runtime channels.
@@ -258,9 +266,10 @@ Próximas entregas em ordem:
 3. Criar design/implementação do pi agent worker protocol sem mudar comportamento externo.
 4. Em paralelo, transformar os primeiros componentes Dioxus já validados em uma contribuição montada real, começando por leaf/shell/activity surfaces de baixo acoplamento.
 5. Construir o `model-registry` Rust plugin como pré-requisito para provider/model IPC.
-6. Criar bridge/shadow de automation runtime antes de mover scheduler/run-now/stop.
-7. Avaliar terminal/process/browser somente depois de resolver registries vivos compartilhados.
-8. Fazer marco de remoção progressiva de canais sidecar acompanhado de QA nativo.
+6. Mergear #717 após CI real verde + smoke terminal; depois promover as fatias de efeitos/persistência do terminal e somente então avaliar ativação reverse-RPC com reteste completo.
+7. Mergear a capability shadow de automations após seu gate e preparar um único passo de caller production pequeno, ainda sem scheduler/run-now/stop completo.
+8. Avaliar browser/process/permissions live em paralelo somente após os gates terminal/automation imediatos.
+9. Fazer marco de remoção progressiva de canais sidecar acompanhado de QA nativo.
 
 ## 8. Marcos com critérios de aceite
 
