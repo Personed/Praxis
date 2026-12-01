@@ -14,6 +14,7 @@ const LIFECYCLE_MIN_BACKOFF_MS = 250;
 const LIFECYCLE_MAX_BACKOFF_MS = 2_000;
 
 type LifecycleLoopState = {
+  operations: TerminalReverseOperations;
   cursor?: number;
   failures: number;
 };
@@ -33,8 +34,8 @@ function lifecycleBackoffMs(failures: number): number {
 }
 
 function startLifecycleBridge(key: string, operations: TerminalReverseOperations): void {
-  if (lifecycleLoops.has(key)) return;
-  const state: LifecycleLoopState = { failures: 0 };
+  if (lifecycleLoops.get(key)?.operations === operations) return;
+  const state: LifecycleLoopState = { operations, failures: 0 };
   lifecycleLoops.set(key, state);
   void (async () => {
     try {
