@@ -151,7 +151,7 @@ export function threadSummaryForLatestTurn(blocks: TimelineBlock[]): ThreadSumma
       .filter((line) => !decisionTexts.has(line) && !questionTexts.has(line))
       .slice(0, MAX_POINTS)
       .map((text, pointIndex) =>
-        point(`summary-${block.run.runId}-${pointIndex}`, text, messageId),
+        point(`summary-${block.run.runId}-${pointIndex}`, text.replace(/\.$/, ""), messageId),
       );
     const tools = items.filter((item): item is ToolBlockItem => item.type === "tool");
 

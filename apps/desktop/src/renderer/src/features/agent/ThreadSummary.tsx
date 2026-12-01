@@ -1,5 +1,5 @@
 import {
-  IconChevronDown,
+  IconChevronRight,
   IconCornerUpLeft,
   IconFile,
   IconRefresh,
@@ -123,12 +123,10 @@ export function ThreadSummary({
           onClick={() => setCollapsed((value) => !value)}
           type="button"
         >
-          <IconChevronDown
+          <IconChevronRight
             aria-hidden
-            className={cn(
-              "transition-transform duration-200 motion-reduce:transition-none",
-              collapsed && "-rotate-90",
-            )}
+            className="disclosure-chevron duration-(--motion-duration-base)"
+            data-open={!collapsed ? "" : undefined}
             size={15}
             stroke={1.7}
           />

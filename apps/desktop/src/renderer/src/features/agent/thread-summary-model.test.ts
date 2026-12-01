@@ -47,7 +47,7 @@ describe("threadSummaryForLatestTurn", () => {
     expect(result?.runId).toBe("run-1");
     expect(result?.messageId).toBe("assistant-1");
     expect(result?.summary.map((point) => point.text)).toEqual([
-      "Implemented the new sidebar search.",
+      "Implemented the new sidebar search",
     ]);
     expect(result?.decisions.map((point) => point.text)).toEqual([
       "Chose the existing Praxis glass tokens for the surface.",
