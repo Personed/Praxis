@@ -1,5 +1,6 @@
 //! Newline-delimited JSON protocol spoken with the `modus-pty-host` binary.
 
+use crate::contracts::{TerminalInfo, TerminalOrigin, TerminalStatus};
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Serialize, Serializer};
 
@@ -15,6 +16,77 @@ impl Serialize for OrderedEnv {
             map.serialize_entry(key, value)?;
         }
         map.end()
+    }
+}
+
+/// Inputs `spawnTerminal` uses to build `TerminalInfo` and the host command.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalSpawnInput {
+    pub workspace_id: String,
+    pub cwd: String,
+    pub shell: String,
+    pub cols: u32,
+    pub rows: u32,
+    pub origin: TerminalOrigin,
+    #[serde(default)]
+    pub command: Option<String>,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub session_id: Option<String>,
+    #[serde(default)]
+    pub run_id: Option<String>,
+    #[serde(default)]
+    pub args: Option<Vec<String>>,
+}
+
+/// `TerminalInfo` construction shared by interactive and agent terminal spawns.
+pub fn terminal_info_for_spawn(
+    id: &str,
+    input: &TerminalSpawnInput,
+    started_at: &str,
+) -> TerminalInfo {
+    TerminalInfo {
+        id: id.to_string(),
+        workspace_id: input.workspace_id.clone(),
+        cwd: input.cwd.clone(),
+        shell: input.shell.clone(),
+        cols: input.cols,
+        rows: input.rows,
+        status: TerminalStatus::Running,
+        origin: input.origin,
+        started_at: started_at.to_string(),
+        command: input.command.clone(),
+        title: input.title.clone(),
+        session_id: input.session_id.clone(),
+        run_id: input.run_id.clone(),
+        pid: None,
+        exit_code: None,
+        ended_at: None,
+    }
+}
+
+/// Newline-delimited host `spawn` command, before JSON serialization.
+pub fn spawn_host_command(
+    id: &str,
+    input: &TerminalSpawnInput,
+    fallback_cwd: &str,
+    agent_env: OrderedEnv,
+) -> HostCommand {
+    HostCommand::Spawn {
+        id: id.to_string(),
+        shell: input.shell.clone(),
+        cwd: if input.cwd.is_empty() {
+            fallback_cwd.to_string()
+        } else {
+            input.cwd.clone()
+        },
+        cols: input.cols,
+        rows: input.rows,
+        encoding: "utf-8".to_string(),
+        args: input.args.clone(),
+        env: (input.origin == TerminalOrigin::Agent).then_some(agent_env),
     }
 }
 

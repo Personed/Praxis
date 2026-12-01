@@ -5,7 +5,7 @@ import { connect as netConnect } from "node:net";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import { app, BrowserWindow, type BrowserWindow as BrowserWindowType } from "electron";
-import type { TerminalEvent, TerminalInfo, TerminalOrigin } from "../../shared/contracts";
+import type { TerminalEvent, TerminalInfo } from "../../shared/contracts";
 import { getDatabase } from "../db/database";
 import { IPC_CHANNELS } from "../ipc/channels";
 import { publishManagedProcessChange } from "../process/managed-process-bus";
@@ -25,6 +25,7 @@ import { pushHostEventLines } from "./terminal-host-lines";
 import { deriveTitle, interactiveShellArgs, matchesReadyLog, tailText } from "./terminal-output";
 import { type TerminalRead, terminalReadFor, terminalReadNeedsWait } from "./terminal-read";
 import { type RunCommandResult, runCommandResultFor } from "./terminal-run-result";
+import { spawnHostCommand, type TerminalSpawnInput, terminalInfoForSpawn } from "./terminal-spawn";
 import { summarizeTerminalRecords } from "./terminal-summary";
 
 type TerminalRecord = {
@@ -323,18 +324,7 @@ function ensureHost(window?: BrowserWindowType): ChildProcessWithoutNullStreams 
   return host;
 }
 
-type SpawnTerminalInput = {
-  workspaceId: string;
-  cwd: string;
-  shell: string;
-  cols: number;
-  rows: number;
-  origin: TerminalOrigin;
-  command?: string;
-  title?: string;
-  sessionId?: string;
-  runId?: string;
-  args?: string[];
+type SpawnTerminalInput = TerminalSpawnInput & {
   window?: BrowserWindowType;
 };
 
@@ -343,21 +333,7 @@ function spawnTerminal(input: SpawnTerminalInput): TerminalRecord {
   ensureHost(input.window);
 
   const id = randomUUID();
-  const info: TerminalInfo = {
-    id,
-    workspaceId: input.workspaceId,
-    cwd: input.cwd,
-    shell: input.shell,
-    cols: input.cols,
-    rows: input.rows,
-    status: "running",
-    origin: input.origin,
-    startedAt: new Date().toISOString(),
-    ...(input.command !== undefined ? { command: input.command } : {}),
-    ...(input.title !== undefined ? { title: input.title } : {}),
-    ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
-    ...(input.runId !== undefined ? { runId: input.runId } : {}),
-  };
+  const info: TerminalInfo = terminalInfoForSpawn(id, input, new Date().toISOString());
 
   const record: TerminalRecord = {
     info,
@@ -368,19 +344,7 @@ function spawnTerminal(input: SpawnTerminalInput): TerminalRecord {
   };
   terminals.set(id, record);
 
-  const isAgent = input.origin === "agent";
-  writeHost({
-    type: "spawn",
-    id,
-    shell: input.shell,
-    cwd: input.cwd || process.cwd(),
-    cols: input.cols,
-    rows: input.rows,
-    // ConPTY pipe bytes are always UTF-8 (Microsoft Pseudoconsole contract).
-    encoding: "utf-8",
-    ...(input.args !== undefined ? { args: input.args } : {}),
-    ...(isAgent ? { env: AGENT_COMMAND_ENV } : {}),
-  });
+  writeHost(spawnHostCommand(id, input, process.cwd(), AGENT_COMMAND_ENV));
 
   emit({ type: "terminal.created", terminal: { ...info } }, input.window);
   publishManagedProcessChange();

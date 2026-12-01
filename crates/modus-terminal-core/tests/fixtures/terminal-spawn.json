@@ -1,0 +1,97 @@
+{
+  "spawns": [
+    {
+      "name": "interactive shell omits args env and optional metadata",
+      "id": "t1",
+      "startedAt": "2026-01-01T00:00:00.000Z",
+      "fallbackCwd": "/fallback",
+      "agentEnv": [["CI", "1"], ["NO_COLOR", "1"]],
+      "input": {
+        "workspaceId": "w1",
+        "cwd": "/home/user",
+        "shell": "/bin/zsh",
+        "cols": 80,
+        "rows": 24,
+        "origin": "user"
+      },
+      "expectedInfo": {
+        "id": "t1",
+        "workspaceId": "w1",
+        "cwd": "/home/user",
+        "shell": "/bin/zsh",
+        "cols": 80,
+        "rows": 24,
+        "status": "running",
+        "origin": "user",
+        "startedAt": "2026-01-01T00:00:00.000Z"
+      },
+      "expectedCommandLine": "{\"type\":\"spawn\",\"id\":\"t1\",\"shell\":\"/bin/zsh\",\"cwd\":\"/home/user\",\"cols\":80,\"rows\":24,\"encoding\":\"utf-8\"}\n"
+    },
+    {
+      "name": "interactive shell keeps args and session metadata",
+      "id": "t2",
+      "startedAt": "2026-01-01T00:00:00.000Z",
+      "fallbackCwd": "/fallback",
+      "agentEnv": [["CI", "1"], ["NO_COLOR", "1"]],
+      "input": {
+        "workspaceId": "w1",
+        "cwd": "C:\\repo",
+        "shell": "pwsh.exe",
+        "cols": 100,
+        "rows": 40,
+        "origin": "user",
+        "sessionId": "s1",
+        "args": ["-NoLogo", "-NoExit"]
+      },
+      "expectedInfo": {
+        "id": "t2",
+        "workspaceId": "w1",
+        "cwd": "C:\\repo",
+        "shell": "pwsh.exe",
+        "cols": 100,
+        "rows": 40,
+        "status": "running",
+        "origin": "user",
+        "startedAt": "2026-01-01T00:00:00.000Z",
+        "sessionId": "s1"
+      },
+      "expectedCommandLine": "{\"type\":\"spawn\",\"id\":\"t2\",\"shell\":\"pwsh.exe\",\"cwd\":\"C:\\\\repo\",\"cols\":100,\"rows\":40,\"encoding\":\"utf-8\",\"args\":[\"-NoLogo\",\"-NoExit\"]}\n"
+    },
+    {
+      "name": "agent spawn adds env and empty cwd falls back only on host command",
+      "id": "t3",
+      "startedAt": "2026-01-01T00:00:00.000Z",
+      "fallbackCwd": "/fallback",
+      "agentEnv": [["CI", "1"], ["NO_COLOR", "1"]],
+      "input": {
+        "workspaceId": "w2",
+        "cwd": "",
+        "shell": "bash",
+        "cols": 120,
+        "rows": 30,
+        "origin": "agent",
+        "command": "npm run dev",
+        "title": "npm run dev",
+        "sessionId": "s2",
+        "runId": "r1",
+        "args": ["-lc", "npm run dev"]
+      },
+      "expectedInfo": {
+        "id": "t3",
+        "workspaceId": "w2",
+        "cwd": "",
+        "shell": "bash",
+        "cols": 120,
+        "rows": 30,
+        "status": "running",
+        "origin": "agent",
+        "startedAt": "2026-01-01T00:00:00.000Z",
+        "command": "npm run dev",
+        "title": "npm run dev",
+        "sessionId": "s2",
+        "runId": "r1"
+      },
+      "expectedCommandLine": "{\"type\":\"spawn\",\"id\":\"t3\",\"shell\":\"bash\",\"cwd\":\"/fallback\",\"cols\":120,\"rows\":30,\"encoding\":\"utf-8\",\"args\":[\"-lc\",\"npm run dev\"],\"env\":{\"CI\":\"1\",\"NO_COLOR\":\"1\"}}\n"
+    }
+  ]
+}
