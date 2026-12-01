@@ -84,7 +84,7 @@ Já está em main em fatias verticais com contrato preservado:
 - Fundação pura de MCP portada para `crates/modus-mcp-core`: parsing/interpolação de config, paths/precedência, canonicalização/fingerprint/trust key, nomes de tools, truncamento UTF-8, schemas e projeções de content/tool com fixtures TS/Rust; clients/processos/transports/writers/IPC continuam TypeScript.
 - Fundação pura de writers/config de model providers portada para `crates/modus-model-registry`: sanitização/validação de provider/model inputs, header fingerprint stripping, compat serialization, mutations/migration de `models.json`, read-back config e valores de escrita provider/model com fixtures TS/Rust; registry vivo, OAuth, probes, IPC e writers reais de disco continuam TypeScript.
 - Fundação pura de OAuth/credenciais de model providers portada para `crates/modus-model-registry`: token response parsing/expiry com `now` explícito, projections/compare/refresh-race decisions, remoção condicional de credenciais rejeitadas e redaction/filtering de secrets com fixtures TS/Rust; sign-in/refresh/probes/networking/writers/IPC continuam TypeScript.
-- Terminal: facade IPC no plugin Rust, grid/runtime/registry/shadow em `crates/modus-terminal-core`, shadow de eventos com filtro server-side, adapter `modus-terminal-runtime` para `pty-host`, fundação reverse-RPC loopback, serviço vivo/concorrente Rust com `run/read/list/write/kill/remove/resize`, projeção ordenada de efeitos, scheduler de persistência, output store, dispatcher serializado, composition/bind do effect owner, adaptador Tauri uncalled e costura reverse-tools inerte por env já mergeados; em produção o plugin ainda delega ao sidecar e TypeScript continua dono de renderer events, persistence, timers, waiters e ativação reverse-RPC.
+- Terminal: facade IPC no plugin Rust, grid/runtime/registry/shadow em `crates/modus-terminal-core`, shadow de eventos com filtro server-side, adapter `modus-terminal-runtime` para `pty-host`, fundação reverse-RPC loopback, serviço vivo/concorrente Rust com `run/read/list/write/kill/remove/resize`, projeção ordenada de efeitos, scheduler de persistência, output store, dispatcher serializado, composition/bind do effect owner, adaptador Tauri, costura reverse-tools e ativação opt-in `MODUS_TERMINAL_OWNER=rust` já mergeados; o caminho default ainda preserva o sidecar/TypeScript como owner até lazy startup e rollout production.
 - Automações: active lease/admission ledger puro, fixtures compartilhadas, capability shadow, boundary harness, execution conductor shadow, stop-plan/cancel shadow, reverse runtime contract, conductor orchestrator, publication bridge e scheduler tick owner strict pure/unrouted mergeados; scheduler/run-now/stop, handoff/recovery e caller production continuam TypeScript.
 - Managed processes: mapeamento puro terminal/app para processos gerenciados e projeção cross-source preservando terminals-antes-de-apps antes do sort estável mergeados em `modus-processes-core`; facade/IPC/eventos production continuam TypeScript.
 - Fundação pura de REA portada para `crates/modus-rea-core`: owner keys, safe environment explícita, normalização/paginação/admissão de catálogo e chamadas, result truncation/json byte length, versões Node, settings e supervisor path com fixtures TS/Rust; workers/processes/locks/sessões/IPC continuam TypeScript.
@@ -115,6 +115,7 @@ Já está em main:
 - Leitura/parsing de `models.json`, templates de config (`$NAME`, `${NAME}`, `$$`, `$!`, `!command`) e auth status de `auth.json` sem ownership de escrita.
 - Canal `model:provider-connection-methods` migrado com probe read-only limitado ao registry vivo.
 - Projeção pura de thinking-state portada para `crates/modus-model-registry` com fixtures de paridade TypeScript/Rust; ainda sem rotear IPC ou mover live state/writers.
+- Parser puro de rate limits do Codex portado para Rust com fixtures de paridade, ainda sem caller production.
 
 ### 4.5 UI, contratos compartilhados e Dioxus
 
@@ -144,16 +145,21 @@ Já está em main segundo a frente UI:
 | Automações publication bridge [PR #734](https://github.com/Personed/Praxis/pull/734) | **Mergeada**: mapeamento pure/unrouted das decisões/publish do conductor para payloads exatos `automation:event`/`execution-changed`. |
 | Automações scheduler tick [PR #735](https://github.com/Personed/Praxis/pull/735) | **Mergeada**: scheduler tick owner strict pure/unrouted com plano de scan/admit/lease/wake/window/stop; sem timers reais ou caller production. |
 | Automações ownership handoff [PR #737](https://github.com/Personed/Praxis/pull/737) | **Mergeada** no SHA exato `83500b5`: fixtures/adapters strict pure/unrouted para acquire/standby/takeover, heartbeat, fencing, barrier de handoff e stale-owner shutdown, com `automationSessionId` separado de `executionId`. |
-| Automações handoff/recovery | Design decidido; próxima fatia autorizada é reverse-runtime contract shadow para envelopes de correlação/idempotência/`beginHandoff`, ainda sem transporte, timers, runtime ou caller production. |
+| Automações handoff/recovery [PR #740](https://github.com/Personed/Praxis/pull/740) | **Mergeada** no SHA exato `fd6a4cf`: validação reverse-handoff pure/unrouted endurecida para envelopes de correlação/idempotência, ainda sem transporte, timers, runtime ou caller production. |
 | Checkpoints Unicode [PR #732](https://github.com/Personed/Praxis/pull/732) | **Mergeada** no SHA exato `e65d292` após CI real verde e smoke focal checkpoint/restore PASS. |
 | Managed processes [PR #728](https://github.com/Personed/Praxis/pull/728) | **Mergeada**: projeção cross-source pure/unrouted em `modus-processes-core` preservando terminals-antes-de-apps antes do sort estável. |
 | Managed-process async facade [PR #736](https://github.com/Personed/Praxis/pull/736) | **Mergeada** no SHA exato `6ae7ac1` após CI real verde e smoke default PASS; `listManagedProcesses` é async/reverse-aware apenas com `MODUS_TERMINAL_REVERSE_*` e preserva o edge behavior atual de kill. |
 | Terminal lifecycle bridge [PR #738](https://github.com/Personed/Praxis/pull/738) | **Mergeada** no SHA exato `355f69a`: geração coarse pós-sink e long-poll unary `terminal.lifecycle_events` env-gated/shadow para invalidar `managed-process-bus`; sem ativação production. |
 | Checkpoints [PR #729](https://github.com/Personed/Praxis/pull/729) | **Mergeada**: paridade case-insensitive Windows e logging de erro de restore; o reteste válido passou e mostrou que as falhas anteriores eram artefato do timeout de 4s da confirmação, não bug backend. |
 | UX hardening separado | Duas decisões visíveis aguardam alinhamento e não bloqueiam migração: `Stop` virar `Run now` sob o cursor e a confirmação de checkpoint desarmar invisivelmente após 4s. |
-| Sugestões de prompt | Correção UX prioritária em implementação: remover sugestões estáticas da home e exibir sugestões contextuais na conversa, geradas pelo modelo/runtime; exigirá evidência focal E2E. |
-| Ativação reverse terminal | Próximo gate estrutural: wiring seguro do owner Rust/reverse env e full terminal reverse E2E (`run/read/list/write/kill/render`, lifecycle invalidation/process bus, cancel/cleanup/reconnect/failure) antes de qualquer rollout production. |
-| Roadmap unificado | Este documento; atualizado após merges #727-#738. |
+| Sugestões de prompt [PR #742](https://github.com/Personed/Praxis/pull/742) | **Mergeada** no SHA exato `1fd6c718`: home sem chips estáticos e sugestões contextuais na conversa geradas pelo modelo, com snapshot por run/cursor, cache terminal e proteção contra corrida; E2E focal final PASS. |
+| Ativação reverse terminal [PR #741](https://github.com/Personed/Praxis/pull/741) | **Mergeada** no SHA exato `5f9023f6` após CI real verde e E2E focal reverse terminal PASS: wiring opt-in `MODUS_TERMINAL_OWNER=rust`, lifecycle bridge eager, shutdown correto, `terminal.summarize`, busca/chip `@terminal` e reverse `terminal.render` por transcript vivo sem wrapping/staleness. |
+| Release 0.1.22 [PR #743](https://github.com/Personed/Praxis/pull/743)/[PR #749](https://github.com/Personed/Praxis/pull/749)/[PR #750](https://github.com/Personed/Praxis/pull/750)/[PR #753](https://github.com/Personed/Praxis/pull/753) | **Publicada como latest**: tag congelada em `5fc42deb`; artifact-centric PASS, runtime Windows `--updated /S --force-run` PASS, packaged launch sem console Node, migração seletiva de estado Electron→Tauri comprovada por sentinel SQLite e cleanup seletivo do payload Electron validado. URL: https://github.com/Personed/Praxis/releases/tag/v0.1.22 |
+| Model helpers [PR #746](https://github.com/Personed/Praxis/pull/746)/[PR #747](https://github.com/Personed/Praxis/pull/747)/[PR #752](https://github.com/Personed/Praxis/pull/752) | **Mergeadas**: `modelToId`/`splitModelId` em `29ec60c4`; `mergeNativeProviderMetadata` em `ab38c442`; projeção pura/unrouted `modelToInfo` em `87928882`, todas com CI real verde. |
+| Sidebar/Thread Summary [PR #748](https://github.com/Personed/Praxis/pull/748) | **Mergeada** no SHA exato `54e2e5a3` após CI real verde e E2E focal PASS: sidebar com busca/grupos, Thread Summary renderer-only, jump-to-message com scroll/highlight, regenerate ausente nesta V1 |
+| Terminal lazy owner [PR #751](https://github.com/Personed/Praxis/pull/751) | **Mergeada** no SHA exato `37ec3f2b` após CI real 16/16 verde e reteste E2E PASS: reverse server/coordenadas continuam eager, PTY host inicia só no primeiro uso vivo e a navegação passiva do `TerminalPanel` não cria shells default |
+| UX Thought/Praxis | **Nova fatia solicitada**: substituir Thought pelo componente anexado pelo usuário, remover Thread Summary, ampliar respostas do agente mantendo limite apenas no prompt e trocar marca visível para Praxis/laranja; implementação em PR separada pendente. |
+| Roadmap unificado | Este documento; atualizado após publicação da release 0.1.22, merge de #752/#753 e estado atual de #751/UX. |
 
 ## 6. O que precisa ser feito — backlog completo por domínio
 
@@ -216,14 +222,12 @@ Pendente:
 
 ### 6.5 Terminal, processos, browser e permissions live
 
-Já migrado ou em fundação mergeada: facade IPC Rust, grid/runtime/registry/shadow, event filtering server-side, adapter `pty-host`, reverse-RPC foundation, serviço vivo/concorrente com operações principais, adaptador Tauri uncalled e costura reverse-tools inerte por env.
+Já migrado ou em fundação mergeada: facade IPC Rust, grid/runtime/registry/shadow, event filtering server-side, adapter `pty-host`, reverse-RPC foundation, serviço vivo/concorrente com operações principais, adaptador Tauri, costura reverse-tools e ativação opt-in validada por E2E.
 
 Pendente:
 
-- Async managed-process facade usando reverse `terminal.list/kill` quando configurado, preservando exatamente o edge behavior atual de kill.
-- Event bridge de managed processes por long-poll unary dedicado (`terminal.lifecycle_events`), sem alterar o framing reverse-RPC para push e sem polling periódico.
-- Ownership production do terminal: renderer events, SQLite `terminal_outputs`, timers de persistência, waiters/readiness, shutdown, pruning/dispose e managed-process publication.
-- Ativação reverse-RPC e migração completa das chamadas diretas de terminal tools Node para o owner Rust, com E2E focal obrigatório de `run/read/list/write/kill/render`.
+- Avaliar rollout production default do reverse terminal owner agora que #751 lazy está mergeada; manter a invariante de que navegação/listagem passiva nunca cria shells default.
+- Validar persistência SQLite `terminal_outputs`, timers, waiters/readiness, shutdown, pruning/dispose e managed-process publication continuamente no owner Rust antes de tornar o caminho default.
 - Process registry/managed apps, cancellation e ownership de commands fora do path já coberto pelo terminal service.
 - Browser tabs/remote views, writers/upserts vivos de recents, CDP/session lifecycle e permission coupling.
 - Live permission/question decision brokers, writers SQLite de workspace grants e enforcement.
@@ -269,7 +273,7 @@ Pendente:
 - QA final em macOS/Windows/Linux das rotas migradas, incluindo smoke nativo após cada lote maior.
 - Validar microfone/dictation real em hardware ou VM com audio input; a VM macOS atual não tinha dispositivo de entrada.
 - Completar QA E2E de insights/blacklist/project memory quando sessões QA voltarem de quota.
-- Confirmar secrets de assinatura Tauri (`TAURI_SIGNING_PRIVATE_KEY`, password) antes de release.
+- Manter o processo de release por marco agora que 0.1.22 está publicada; validar artefatos e runtime equivalente antes de cada próxima release.
 - Resolver diagnóstico MCP inválido e decisões de erro visíveis.
 - Medir e otimizar startup, memória, IPC e uso de disco depois da remoção do sidecar.
 
@@ -277,9 +281,9 @@ Pendente:
 
 Próximas entregas em ordem:
 
-1. Implementar a correção UX das sugestões de prompt: home sem sugestões estáticas e conversa com sugestões contextuais geradas pelo modelo/runtime, com E2E focal.
-2. Preparar a ativação reverse terminal em cortes pequenos, mas não ativar produção antes do full terminal reverse E2E obrigatório.
-3. Evoluir o reverse-runtime contract shadow de automations para envelopes de correlação/idempotência/`beginHandoff`, ainda strict pure/unrouted.
+1. Avaliar rollout production default do reverse terminal owner agora que #751 lazy está mergeada.
+2. Implementar a fatia UX Thought/Praxis solicitada, com E2E visual/comportamental antes de merge.
+3. Evoluir automations handoff/recovery além dos envelopes strict pure/unrouted somente depois do gate terminal imediato.
 4. Continuar fundações puras restantes do agent runtime, priorizando qualquer decisão ainda embutida em `pi-sdk-runtime.ts`.
 5. Criar design/implementação do pi agent worker protocol sem mudar comportamento externo.
 6. Em paralelo, transformar os primeiros componentes Dioxus já validados em uma contribuição montada real, começando por leaf/shell/activity surfaces de baixo acoplamento.
