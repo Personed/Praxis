@@ -1,0 +1,145 @@
+use modus_mcp_core::{config, service, trust};
+use serde_json::{Map, Value};
+
+fn fixture() -> Value {
+    serde_json::from_str(
+        &std::fs::read_to_string(format!(
+            "{}/tests/fixtures/mcp-pure-cases.json",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap(),
+    )
+    .unwrap()
+}
+
+fn env(case: &Value) -> Map<String, Value> {
+    case.get("env")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default()
+}
+
+#[test]
+fn mcp_pure_helpers_match_ts() {
+    let f = fixture();
+    for c in f["interpolate"].as_array().unwrap() {
+        assert_eq!(
+            config::interpolate_env(c["input"].as_str().unwrap(), &env(c)),
+            c["output"]
+        );
+    }
+    for c in f["serverMapDetection"].as_array().unwrap() {
+        let actual = config::find_server_map(&c["input"]);
+        assert_eq!(
+            actual.map_or(Value::Null, |m| Value::Object(m.clone())),
+            c["output"],
+            "{c:?}"
+        );
+    }
+    for c in f["parseCases"].as_array().unwrap() {
+        let text = serde_json::to_string(&c["input"]).unwrap();
+        assert_eq!(
+            serde_json::to_string(&config::parse_mcp_config(
+                &text,
+                c["source"].as_str().unwrap(),
+                &env(c)
+            ))
+            .unwrap(),
+            serde_json::to_string(&c["output"]).unwrap(),
+            "{}",
+            c["name"]
+        );
+    }
+    for c in f["paths"].as_array().unwrap() {
+        let home = c["home"].as_str().unwrap();
+        let cwd = c["cwd"].as_str().unwrap();
+        assert_eq!(config::user_mcp_config_path(home), c["user"]);
+        assert_eq!(
+            config::mcp_config_paths(cwd, home),
+            c["paths"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(config::default_mcp_config_path(cwd), c["default"]);
+    }
+    for c in f["loadFiles"].as_array().unwrap() {
+        assert_eq!(
+            serde_json::to_string(&config::load_mcp_config_files(
+                c["files"].as_array().unwrap(),
+                &env(c)
+            ))
+            .unwrap(),
+            serde_json::to_string(&c["output"]).unwrap()
+        );
+    }
+    for c in f["trust"].as_array().unwrap() {
+        let root = c["workspaceRoot"].as_str().unwrap();
+        assert_eq!(
+            serde_json::to_string(&trust::canonical_config(&c["config"], root)).unwrap(),
+            serde_json::to_string(&c["canonical"]).unwrap()
+        );
+        assert_eq!(
+            trust::get_mcp_config_fingerprint(&c["config"], root),
+            c["fingerprint"]
+        );
+        assert_eq!(trust::trust_key(&c["config"], root), c["trustKey"]);
+    }
+    for c in f["validateStoredAllowlist"].as_array().unwrap() {
+        let actual = trust::validate_allowlist(Some(&c["input"]));
+        assert_eq!(actual.map_or(Value::Null, |v| v.into()), c["output"]);
+    }
+    for c in f["userOwned"].as_array().unwrap() {
+        assert_eq!(
+            trust::is_user_owned_global_config(
+                c["source"].as_str().unwrap(),
+                c["userPath"].as_str().unwrap()
+            ),
+            c["output"]
+        );
+    }
+    for c in f["toolNames"].as_array().unwrap() {
+        assert_eq!(
+            service::mcp_tool_name(
+                c["server"].as_str().unwrap(),
+                c["tool"].as_str().unwrap(),
+                c["mode"].as_str().unwrap(),
+                c.get("configIdentity").and_then(Value::as_str),
+            ),
+            c["output"]
+        );
+    }
+    for c in f["truncate"].as_array().unwrap() {
+        assert_eq!(
+            service::truncate_utf8(
+                c["input"].as_str().unwrap(),
+                c["maxBytes"].as_u64().unwrap() as usize
+            ),
+            c["output"]
+        );
+    }
+    for c in f["parametersSchema"].as_array().unwrap() {
+        assert_eq!(
+            serde_json::to_string(&service::to_parameters_schema(c.get("input"))).unwrap(),
+            serde_json::to_string(&c["output"]).unwrap()
+        );
+    }
+    for c in f["staticProjection"].as_array().unwrap() {
+        assert_eq!(
+            serde_json::to_string(&service::mcp_tool_static_projection(&c["input"])).unwrap(),
+            serde_json::to_string(&c["output"]).unwrap()
+        );
+    }
+    for c in f["agentContent"].as_array().unwrap() {
+        assert_eq!(
+            serde_json::to_string(&service::to_agent_content(
+                c["items"].as_array().unwrap(),
+                c.get("appended").and_then(Value::as_str),
+            ))
+            .unwrap(),
+            serde_json::to_string(&c["output"]).unwrap()
+        );
+    }
+}

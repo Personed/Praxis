@@ -12,6 +12,7 @@ members = [
     "crates/modus-model-registry",
     "crates/modus-browser-core",
     "crates/modus-permission-core",
+    "crates/modus-mcp-core",
     "crates/modus-agent-runtime",
     "crates/modus-ui-contracts",
     "crates/modus-ui-kit",

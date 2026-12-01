@@ -1,0 +1,606 @@
+{
+  "interpolate": [
+    {
+      "input": "Bearer ${env:TOKEN}",
+      "env": {
+        "TOKEN": "abc"
+      },
+      "output": "Bearer abc"
+    },
+    {
+      "input": "x${env:MISSING}y",
+      "env": {},
+      "output": "xy"
+    },
+    {
+      "input": "${env:} ${env:A",
+      "env": {
+        "A": "x"
+      },
+      "output": "${env:} ${env:A"
+    },
+    {
+      "input": "${env:A}_${env:A}",
+      "env": {
+        "A": "x"
+      },
+      "output": "x_x"
+    }
+  ],
+  "serverMapDetection": [
+    {
+      "input": {
+        "mcp": {
+          "servers": {
+            "nested": {
+              "command": "run"
+            }
+          }
+        }
+      },
+      "output": {
+        "nested": {
+          "command": "run"
+        }
+      }
+    },
+    {
+      "input": {
+        "servers": {
+          "vscode": {
+            "command": "run"
+          }
+        }
+      },
+      "output": {
+        "vscode": {
+          "command": "run"
+        }
+      }
+    },
+    {
+      "input": {
+        "mcpServers": {
+          "main": {
+            "url": "https://x"
+          }
+        }
+      },
+      "output": {
+        "main": {
+          "url": "https://x"
+        }
+      }
+    },
+    {
+      "input": {
+        "mcp_servers": {
+          "snake": {
+            "command": "run"
+          }
+        }
+      },
+      "output": {
+        "snake": {
+          "command": "run"
+        }
+      }
+    },
+    {
+      "input": {
+        "bare": {
+          "command": "run"
+        }
+      },
+      "output": {
+        "bare": {
+          "command": "run"
+        }
+      }
+    },
+    {
+      "input": {},
+      "output": null
+    }
+  ],
+  "parseCases": [
+    {
+      "name": "stdio",
+      "input": {
+        "mcpServers": {
+          "files": {
+            "command": " npx ",
+            "args": ["-y", "server-${env:API_KEY}", 1],
+            "env": {
+              "KEY": "${env:API_KEY}",
+              "BAD": 2
+            },
+            "cwd": "${env:API_KEY}/work"
+          }
+        }
+      },
+      "env": {
+        "API_KEY": "k-123"
+      },
+      "source": "test.json",
+      "output": {
+        "servers": [
+          {
+            "name": "files",
+            "source": "test.json",
+            "enabled": true,
+            "readOnlyToolAllowlist": [],
+            "transport": "stdio",
+            "command": "npx",
+            "args": ["-y", "server-k-123"],
+            "env": {
+              "KEY": "k-123"
+            },
+            "cwd": "k-123/work"
+          }
+        ],
+        "errors": []
+      }
+    },
+    {
+      "name": "http-disabled-allowlist",
+      "input": {
+        "mcpServers": {
+          "remote": {
+            "url": " https://example.com/mcp ",
+            "headers": {
+              "Authorization": "${env:API_KEY}",
+              "BAD": 2
+            },
+            "disabled": true,
+            "readOnlyToolAllowlist": [" exact name ", "mcp_search"]
+          }
+        }
+      },
+      "env": {
+        "API_KEY": "k-123"
+      },
+      "source": "test.json",
+      "output": {
+        "servers": [
+          {
+            "name": "remote",
+            "source": "test.json",
+            "enabled": false,
+            "readOnlyToolAllowlist": [" exact name ", "mcp_search"],
+            "transport": "http",
+            "url": "https://example.com/mcp",
+            "headers": {
+              "Authorization": "k-123"
+            }
+          }
+        ],
+        "errors": []
+      }
+    },
+    {
+      "name": "entry-errors",
+      "input": {
+        "mcpServers": {
+          "broken": {},
+          "notObject": null,
+          "ok": {
+            "command": "run"
+          }
+        }
+      },
+      "env": {},
+      "source": "test.json",
+      "output": {
+        "servers": [
+          {
+            "name": "ok",
+            "source": "test.json",
+            "enabled": true,
+            "readOnlyToolAllowlist": [],
+            "transport": "stdio",
+            "command": "run",
+            "args": [],
+            "env": {}
+          }
+        ],
+        "errors": [
+          {
+            "source": "test.json",
+            "message": "Server \"broken\" needs a \"command\" or a \"url\"."
+          },
+          {
+            "source": "test.json",
+            "message": "Server \"notObject\" must be an object."
+          }
+        ]
+      }
+    },
+    {
+      "name": "missing-map",
+      "input": {},
+      "env": {},
+      "source": "empty.json",
+      "output": {
+        "servers": [],
+        "errors": [
+          {
+            "source": "empty.json",
+            "message": "Missing \"mcpServers\", \"servers\" or \"mcp.servers\" object."
+          }
+        ]
+      }
+    },
+    {
+      "name": "duplicate-allowlist",
+      "input": {
+        "mcpServers": {
+          "invalid": {
+            "command": "run",
+            "readOnlyToolAllowlist": ["duplicate", "duplicate"]
+          }
+        }
+      },
+      "env": {},
+      "source": "test.json",
+      "output": {
+        "servers": [],
+        "errors": [
+          {
+            "source": "test.json",
+            "message": "Server \"invalid\": readOnlyToolAllowlist names must be unique."
+          }
+        ]
+      }
+    }
+  ],
+  "paths": [
+    {
+      "home": "home",
+      "cwd": "workspace",
+      "user": "home/.modus/mcp.json",
+      "paths": ["home/.modus/mcp.json", "workspace/.modus/mcp.json"],
+      "default": "workspace/.modus/mcp.json"
+    },
+    {
+      "home": "/home/u",
+      "cwd": "/work/w",
+      "user": "/home/u/.modus/mcp.json",
+      "paths": ["/home/u/.modus/mcp.json", "/work/w/.modus/mcp.json"],
+      "default": "/work/w/.modus/mcp.json"
+    }
+  ],
+  "loadFiles": [
+    {
+      "env": {},
+      "files": [
+        {
+          "path": "/home/.modus/mcp.json",
+          "seq": 1,
+          "exists": true,
+          "text": "{\"mcpServers\": {\"a\": {\"url\": \"https://user\"}, \"b\": {\"url\": \"https://b\"}}}"
+        },
+        {
+          "path": "/w/.modus/mcp.json",
+          "seq": 2,
+          "exists": true,
+          "text": "{\"mcpServers\": {\"a\": {\"url\": \"https://workspace\"}}}"
+        },
+        {
+          "path": "/missing/mcp.json",
+          "seq": 3,
+          "exists": false
+        },
+        {
+          "path": "/dir/mcp.json",
+          "seq": 4,
+          "exists": true,
+          "readError": "EISDIR: illegal operation"
+        }
+      ],
+      "output": {
+        "servers": [
+          {
+            "name": "a",
+            "source": "/w/.modus/mcp.json",
+            "enabled": true,
+            "readOnlyToolAllowlist": [],
+            "transport": "http",
+            "url": "https://workspace",
+            "headers": {}
+          },
+          {
+            "name": "b",
+            "source": "/home/.modus/mcp.json",
+            "enabled": true,
+            "readOnlyToolAllowlist": [],
+            "transport": "http",
+            "url": "https://b",
+            "headers": {}
+          }
+        ],
+        "errors": [
+          {
+            "source": "/dir/mcp.json",
+            "message": "EISDIR: illegal operation"
+          }
+        ]
+      }
+    }
+  ],
+  "trust": [
+    {
+      "config": {
+        "name": "project-tools",
+        "source": "/work/sample/.modus/mcp.json",
+        "enabled": true,
+        "readOnlyToolAllowlist": ["z", "a"],
+        "transport": "stdio",
+        "command": "node",
+        "args": ["server.mjs"],
+        "env": {
+          "B": "2",
+          "A": "1"
+        },
+        "cwd": "/work/sample"
+      },
+      "workspaceRoot": "/work/sample",
+      "canonical": {
+        "version": 1,
+        "workspaceRoot": "/work/sample",
+        "source": "/work/sample/.modus/mcp.json",
+        "name": "project-tools",
+        "enabled": true,
+        "transport": "stdio",
+        "requestedReadOnlyToolAllowlist": ["a", "z"],
+        "command": "node",
+        "args": ["server.mjs"],
+        "env": {
+          "A": "1",
+          "B": "2"
+        },
+        "cwd": "/work/sample"
+      },
+      "fingerprint": "08bbd00bc8a74cdfdae81f03fc6b5ce5e14b9f9bf4b8d5b62d1804e0ced85f82",
+      "trustKey": "mcp.trust:v1:a19311c44ec6a060e0e804bf1e0d6295e1bb69fc40ea354bc9d0f21327885d31"
+    }
+  ],
+  "validateStoredAllowlist": [
+    {
+      "input": [" exact name ", "mcp_search"],
+      "output": [" exact name ", "mcp_search"]
+    },
+    {
+      "input": ["duplicate", "duplicate"],
+      "output": null
+    },
+    {
+      "input": [""],
+      "output": null
+    }
+  ],
+  "userOwned": [
+    {
+      "source": "/home/u/.modus/mcp.json",
+      "userPath": "/home/u/.modus/mcp.json",
+      "output": true
+    },
+    {
+      "source": "/work/w/.modus/mcp.json",
+      "userPath": "/home/u/.modus/mcp.json",
+      "output": false
+    }
+  ],
+  "toolNames": [
+    {
+      "server": "docs",
+      "tool": "search",
+      "mode": "allowlisted",
+      "output": "mcp_v1_allowlisted_4_646f6373_6_736561726368"
+    },
+    {
+      "server": "docs",
+      "tool": "search",
+      "mode": "dangerous",
+      "output": "mcp_v1_dangerous_4_646f6373_6_736561726368"
+    },
+    {
+      "server": "__modus_composio",
+      "tool": "COMPOSIO_MULTI_EXECUTE_TOOL",
+      "mode": "dangerous",
+      "output": "mcp_v1_dangerous_h_AHFCOLC05MMtgQ3NEptJyM1RNQ8Taov30sx6e2Fdcaw"
+    },
+    {
+      "server": "a",
+      "tool": "bcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbcbc",
+      "mode": "dangerous",
+      "output": "mcp_v1_dangerous_h_eZK2Q4QIp-EOKZXgdWrlECMUrqy3aN2aa9XG5EfhvU0"
+    },
+    {
+      "server": "docs",
+      "tool": "search",
+      "mode": "allowlisted",
+      "configIdentity": "fingerprint",
+      "output": "mcp_v1_allowlisted_h_J3bm_j9Nx9GY2RxvD6yBsZdp6x0NgkBHa-xUrLk_3Xc"
+    }
+  ],
+  "truncate": [
+    {
+      "input": "hello",
+      "maxBytes": 3,
+      "output": "hel"
+    },
+    {
+      "input": "aé🙂z",
+      "maxBytes": 4,
+      "output": "aé"
+    },
+    {
+      "input": "aé🙂z",
+      "maxBytes": 5,
+      "output": "aé"
+    },
+    {
+      "input": "aé🙂z",
+      "maxBytes": 6,
+      "output": "aé"
+    },
+    {
+      "input": "aé🙂z",
+      "maxBytes": 7,
+      "output": "aé🙂"
+    },
+    {
+      "input": "x",
+      "maxBytes": 0,
+      "output": ""
+    }
+  ],
+  "parametersSchema": [
+    {
+      "input": null,
+      "output": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "input": ["a", 2],
+      "output": {
+        "0": "a",
+        "1": 2,
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "input": {
+        "description": "x",
+        "properties": {
+          "a": {
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "description": "x",
+        "properties": {
+          "a": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    }
+  ],
+  "staticProjection": [
+    {
+      "input": {
+        "serverName": "docs",
+        "toolName": "search",
+        "description": "  Search docs  ",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "q": {
+              "type": "string"
+            }
+          }
+        },
+        "readOnlyAllowlisted": true
+      },
+      "output": {
+        "name": "mcp_v1_allowlisted_4_646f6373_6_736561726368",
+        "label": "docs: search",
+        "description": "Search docs",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "q": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "input": {
+        "serverName": "docs",
+        "toolName": "search",
+        "description": "  ",
+        "inputSchema": null,
+        "readOnlyAllowlisted": false
+      },
+      "output": {
+        "name": "mcp_v1_dangerous_4_646f6373_6_736561726368",
+        "label": "docs: search",
+        "description": "Tool \"search\" provided by the \"docs\" MCP server.",
+        "parameters": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    }
+  ],
+  "agentContent": [
+    {
+      "items": [],
+      "output": [
+        {
+          "type": "text",
+          "text": "(no content)"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "type": "text",
+          "text": "hello"
+        },
+        {
+          "type": "image",
+          "data": "abc",
+          "mimeType": "image/png"
+        },
+        {
+          "type": "unknown"
+        }
+      ],
+      "output": [
+        {
+          "type": "text",
+          "text": "hello"
+        },
+        {
+          "type": "image",
+          "data": "abc",
+          "mimeType": "image/png"
+        },
+        {
+          "type": "text",
+          "text": "[Unsupported MCP content omitted.]"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "type": "text",
+          "text": "body"
+        }
+      ],
+      "appended": "citations",
+      "output": [
+        {
+          "type": "text",
+          "text": "body"
+        },
+        {
+          "type": "text",
+          "text": "citations"
+        }
+      ]
+    }
+  ]
+}

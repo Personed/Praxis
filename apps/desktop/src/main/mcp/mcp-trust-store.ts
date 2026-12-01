@@ -18,11 +18,11 @@ type StoredMcpTrust = {
   readOnlyToolAllowlist: string[];
 };
 
-function sortedRecord(record: Record<string, string>): Record<string, string> {
+export function sortedRecord(record: Record<string, string>): Record<string, string> {
   return Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b)));
 }
 
-function canonicalConfig(config: McpServerConfig, workspaceRoot: string): unknown {
+export function canonicalConfig(config: McpServerConfig, workspaceRoot: string): unknown {
   const common = {
     version: 1,
     workspaceRoot: resolve(workspaceRoot),
@@ -57,12 +57,12 @@ export function getMcpConfigFingerprint(config: McpServerConfig, workspaceRoot: 
     .digest("hex");
 }
 
-function trustKey(config: McpServerConfig, workspaceRoot: string): string {
+export function trustKey(config: McpServerConfig, workspaceRoot: string): string {
   const identity = [resolve(workspaceRoot), resolve(config.source), config.name].join("\0");
   return `${MCP_TRUST_KEY_PREFIX}${createHash("sha256").update(identity).digest("hex")}`;
 }
 
-function validateAllowlist(value: unknown): string[] | undefined {
+export function validateAllowlist(value: unknown): string[] | undefined {
   if (!Array.isArray(value) || value.length > MAX_READ_ONLY_TOOL_ALLOWLIST) return undefined;
   const names: string[] = [];
   const seen = new Set<string>();
@@ -106,9 +106,13 @@ function readStoredTrust(key: string): StoredMcpTrust | undefined {
   }
 }
 
+export function isUserOwnedGlobalConfigFor(configSource: string, userConfigPath: string): boolean {
+  return resolve(configSource) === resolve(userConfigPath);
+}
+
 /** User-owned global settings keep their existing host-controlled policy. */
 function isUserOwnedGlobalConfig(config: McpServerConfig): boolean {
-  return resolve(config.source) === resolve(userMcpConfigPath());
+  return isUserOwnedGlobalConfigFor(config.source, userMcpConfigPath());
 }
 
 export function readMcpTrust(config: McpServerConfig, workspaceRoot: string): McpTrustState {

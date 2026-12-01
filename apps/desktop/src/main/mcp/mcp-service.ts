@@ -228,7 +228,7 @@ async function createConnectedClient(config: McpServerConfig): Promise<Client> {
 }
 
 /** MCP inputSchema (JSON Schema) → the TSchema PI forwards to the model. */
-function toParametersSchema(inputSchema: unknown): TSchema {
+export function toParametersSchema(inputSchema: unknown): TSchema {
   const schema =
     typeof inputSchema === "object" && inputSchema !== null
       ? (inputSchema as Record<string, unknown>)
@@ -247,7 +247,7 @@ type McpContentItem = {
   mimeType?: unknown;
 };
 
-function truncateUtf8(text: string, maxBytes: number): string {
+export function truncateUtf8(text: string, maxBytes: number): string {
   if (maxBytes <= 0) return "";
   let output = "";
   let used = 0;
@@ -260,7 +260,7 @@ function truncateUtf8(text: string, maxBytes: number): string {
   return output;
 }
 
-function toAgentContent(
+export function toAgentContent(
   items: readonly unknown[],
   appendedText?: string,
 ): (TextContent | ImageContent)[] {
@@ -351,6 +351,26 @@ async function callToolWithDeadline(
   }
 }
 
+export function mcpToolStaticProjection(
+  serverName: string,
+  tool: { name: string; description?: string | undefined; inputSchema?: unknown },
+  readOnlyAllowlisted: boolean,
+  configIdentity?: string,
+) {
+  return {
+    name: mcpToolName(
+      serverName,
+      tool.name,
+      readOnlyAllowlisted ? "allowlisted" : "dangerous",
+      configIdentity,
+    ),
+    label: `${serverName}: ${tool.name}`,
+    description:
+      tool.description?.trim() || `Tool "${tool.name}" provided by the "${serverName}" MCP server.`,
+    parameters: toParametersSchema(tool.inputSchema),
+  };
+}
+
 function buildToolDefinition(
   serverName: string,
   client: Client,
@@ -358,18 +378,9 @@ function buildToolDefinition(
   readOnlyAllowlisted: boolean,
   configIdentity?: string,
 ): ToolDefinition {
-  const registeredName = mcpToolName(
-    serverName,
-    tool.name,
-    readOnlyAllowlisted ? "allowlisted" : "dangerous",
-    configIdentity,
-  );
+  const projection = mcpToolStaticProjection(serverName, tool, readOnlyAllowlisted, configIdentity);
   return defineTool({
-    name: registeredName,
-    label: `${serverName}: ${tool.name}`,
-    description:
-      tool.description?.trim() || `Tool "${tool.name}" provided by the "${serverName}" MCP server.`,
-    parameters: toParametersSchema(tool.inputSchema),
+    ...projection,
     execute: async (_toolCallId, params, signal, _onUpdate, toolContext) => {
       const result = await callToolWithDeadline(
         client,

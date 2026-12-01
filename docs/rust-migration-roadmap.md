@@ -81,6 +81,7 @@ Já está em main em fatias verticais com contrato preservado:
 - Rules, skills, subagent settings, docs sources, groups migration notices/transcripts, browser recents, context search, personalization e config openers em plugins Rust.
 - Fundação pura de browser portada para `crates/modus-browser-core`: locale/Accept-Language/search URL, URL/navigation security helpers e normalização de upsert/recents com fixtures TS/Rust; ainda sem rotear IPC ou mover estado vivo.
 - Fundação pura de permissions portada para `crates/modus-permission-core`: normalização de cwd/target, chaves/mode resolution, validação/downgrade de workspace grants, suffix de negação e envelopes/lookup inputs com fixtures TS/Rust; brokers, timers, SQLite e IPC continuam TypeScript.
+- Fundação pura de MCP portada para `crates/modus-mcp-core`: parsing/interpolação de config, paths/precedência, canonicalização/fingerprint/trust key, nomes de tools, truncamento UTF-8, schemas e projeções de content/tool com fixtures TS/Rust; clients/processos/transports/writers/IPC continuam TypeScript.
 - Correções estruturais importantes: transações `BEGIN IMMEDIATE`, compare/replan em SQLite, escritas in-place onde necessário para preservar symlink/ownership semantics, e eliminação de corridas cross-process.
 
 ### 4.3 Fundações puras do agent runtime já portadas para Rust
@@ -178,7 +179,6 @@ Pré-requisito recomendado: um `model-registry` Rust plugin com locking compatí
 Pendente:
 
 - Runtime de conexões MCP vivas, processos, handshake, trust, sync e tool bridging.
-- Env interpolation completa preservando diferenças/edge cases do sidecar.
 - Diagnóstico de JSON inválido/truncado no contrato; hoje entradas inválidas podem virar lista vazia sem erro visível.
 - Migração coordenada de `mcp:sync`, trusts e errors com UI/backend para não descartar falhas silenciosamente.
 

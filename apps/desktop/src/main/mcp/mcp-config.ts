@@ -43,7 +43,7 @@ export type McpServerConfig = {
 const MAX_READ_ONLY_TOOL_ALLOWLIST = 100;
 const MAX_MCP_TOOL_NAME_LENGTH = 256;
 
-function validateReadOnlyToolAllowlist(value: unknown): string[] {
+export function validateReadOnlyToolAllowlist(value: unknown): string[] {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > MAX_READ_ONLY_TOOL_ALLOWLIST) {
     throw new Error(
@@ -74,7 +74,7 @@ export function interpolateEnv(value: string, env: NodeJS.ProcessEnv = process.e
   return value.replace(/\$\{env:([\w]+)\}/g, (_, name: string) => env[name] ?? "");
 }
 
-function interpolateRecord(
+export function interpolateRecord(
   record: Record<string, string>,
   env: NodeJS.ProcessEnv,
 ): Record<string, string> {
@@ -83,7 +83,7 @@ function interpolateRecord(
   );
 }
 
-function asStringRecord(value: unknown): Record<string, string> {
+export function asStringRecord(value: unknown): Record<string, string> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return {};
   }
@@ -94,20 +94,20 @@ function asStringRecord(value: unknown): Record<string, string> {
   );
 }
 
-function asRecord(value: unknown): Record<string, unknown> | undefined {
+export function asRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : undefined;
 }
 
-function looksLikeServerMap(record: Record<string, unknown>): boolean {
+export function looksLikeServerMap(record: Record<string, unknown>): boolean {
   return Object.values(record).some((value) => {
     const server = asRecord(value);
     return typeof server?.command === "string" || typeof server?.url === "string";
   });
 }
 
-function findServerMap(root: unknown): Record<string, unknown> | undefined {
+export function findServerMap(root: unknown): Record<string, unknown> | undefined {
   const record = asRecord(root);
   const nestedMcp = asRecord(record?.mcp);
   return (
