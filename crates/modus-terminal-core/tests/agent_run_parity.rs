@@ -1,6 +1,8 @@
 //! Parity with `apps/desktop/src/main/terminal/terminal-agent-run.ts`.
 
-use modus_terminal_core::agent_run::{background_yield_ms, command_yield_ms, read_yield_ms};
+use modus_terminal_core::agent_run::{
+    ReadyProbe, ReadyWhen, background_yield_ms, command_yield_ms, read_yield_ms,
+};
 use modus_terminal_core::contracts::TerminalInfo;
 use modus_terminal_core::registry::TerminalRegistry;
 use serde_json::Value;
@@ -25,6 +27,28 @@ fn agent_run_decisions_match_typescript() {
             other => panic!("unknown yield kind {other}"),
         };
         assert_eq!(actual, row["expected"].as_i64().unwrap());
+    }
+
+    for row in fixture["ready"].as_array().unwrap() {
+        let ready: ReadyWhen = serde_json::from_value(row["input"].clone()).unwrap();
+        let actual: Vec<Value> = ready
+            .probes()
+            .iter()
+            .map(|probe| {
+                let kind = match probe {
+                    ReadyProbe::Log(_) => "log",
+                    ReadyProbe::Port(_) => "port",
+                    ReadyProbe::Http(_) => "http",
+                };
+                serde_json::json!({ "kind": kind, "signal": probe.signal() })
+            })
+            .collect();
+        assert_eq!(
+            serde_json::Value::Array(actual),
+            row["expected"],
+            "{}",
+            row["name"]
+        );
     }
 
     for row in fixture["reuse"].as_array().unwrap() {

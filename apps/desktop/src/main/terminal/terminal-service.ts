@@ -16,10 +16,14 @@ import { IPC_CHANNELS } from "../ipc/channels";
 import { publishManagedProcessChange } from "../process/managed-process-bus";
 import { agentCommandEnv, agentCommandExecution, defaultShellFor } from "./agent-command-policy";
 import {
+  BACKGROUND_POLL_MS,
   backgroundYieldMs,
   commandYieldMs,
   findReusableBackgroundTerminalRecord,
+  type ReadyWhen,
   readYieldMs,
+  readyProbeSignal,
+  readyProbes,
 } from "./terminal-agent-run";
 import { TerminalGrid } from "./terminal-grid";
 import {
@@ -77,10 +81,9 @@ export {
   MAX_BACKGROUND_YIELD_MS,
   MAX_COMMAND_YIELD_MS,
   MIN_BACKGROUND_YIELD_MS,
+  type ReadyWhen,
 } from "./terminal-agent-run";
 
-/** Poll cadence while waiting for a background process to exit or become ready. */
-const BACKGROUND_POLL_MS = 150;
 // Cap how often a terminal's scrollback snapshot hits SQLite. Without this, a
 // burst of output (think `npm install`) fires one synchronous upsert per chunk
 // on the main process and visibly stalls every terminal.
@@ -480,16 +483,6 @@ function waitForExit(
 
 export type { RunCommandResult } from "./terminal-run-result";
 
-/** A readiness contract for a background launch: "ready" when one of these holds. */
-export type ReadyWhen = {
-  /** A TCP port that should start accepting connections (e.g. a dev server). */
-  port?: number;
-  /** A regex tested against the terminal's output (e.g. "ready in \\d+ ms"). */
-  log?: string;
-  /** A URL that should return a 2xx response. */
-  httpUrl?: string;
-};
-
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) return Promise.reject(abortError());
   return new Promise((resolve, reject) => {
@@ -574,16 +567,16 @@ async function evaluateReady(
   signal?: AbortSignal,
 ): Promise<string | undefined> {
   if (signal?.aborted) throw abortError();
-  if (readyWhen.log) {
-    if (matchesReadyLog(record.grid.render(), readyWhen.log)) {
-      return `log matched /${readyWhen.log}/`;
+  for (const probe of readyProbes(readyWhen)) {
+    if (probe.kind === "log" && matchesReadyLog(record.grid.render(), probe.pattern)) {
+      return readyProbeSignal(probe);
     }
-  }
-  if (readyWhen.port !== undefined && (await checkPort(readyWhen.port, "127.0.0.1", 500, signal))) {
-    return `port ${readyWhen.port} is accepting connections`;
-  }
-  if (readyWhen.httpUrl && (await checkHttp(readyWhen.httpUrl, 1500, signal))) {
-    return `${readyWhen.httpUrl} returned a successful response`;
+    if (probe.kind === "port" && (await checkPort(probe.port, "127.0.0.1", 500, signal))) {
+      return readyProbeSignal(probe);
+    }
+    if (probe.kind === "http" && (await checkHttp(probe.url, 1500, signal))) {
+      return readyProbeSignal(probe);
+    }
   }
   return undefined;
 }

@@ -6,6 +6,8 @@ import {
   commandYieldMs,
   findReusableBackgroundTerminalRecord,
   readYieldMs,
+  readyProbeSignal,
+  readyProbes,
 } from "./terminal-agent-run";
 
 // biome-ignore lint/suspicious/noExplicitAny: heterogeneous fixture rows shared with Rust.
@@ -22,6 +24,16 @@ describe("terminal agent run Rust parity", () => {
             ? backgroundYieldMs(input)
             : readYieldMs(input);
       expect(actual).toBe(row.expected);
+    }
+  });
+
+  it("orders readiness probes exactly like the fixtures", () => {
+    for (const row of fixture.ready as Row[]) {
+      const actual = readyProbes(row.input).map((probe) => ({
+        kind: probe.kind,
+        signal: readyProbeSignal(probe),
+      }));
+      expect(actual, row.name).toEqual(row.expected);
     }
   });
 

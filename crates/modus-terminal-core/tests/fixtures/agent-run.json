@@ -494,5 +494,60 @@
       },
       "expected": "other-cwd"
     }
+  ],
+  "ready": [
+    {
+      "name": "all probes keep evaluate order",
+      "input": {
+        "log": "ready in \\d+ ms",
+        "port": 5173,
+        "httpUrl": "http://localhost:5173/"
+      },
+      "expected": [
+        {
+          "kind": "log",
+          "signal": "log matched /ready in \\d+ ms/"
+        },
+        {
+          "kind": "port",
+          "signal": "port 5173 is accepting connections"
+        },
+        {
+          "kind": "http",
+          "signal": "http://localhost:5173/ returned a successful response"
+        }
+      ]
+    },
+    {
+      "name": "empty strings are falsy and port zero survives",
+      "input": {
+        "log": "",
+        "port": 0,
+        "httpUrl": ""
+      },
+      "expected": [
+        {
+          "kind": "port",
+          "signal": "port 0 is accepting connections"
+        }
+      ]
+    },
+    {
+      "name": "missing fields produce no probes",
+      "input": {},
+      "expected": []
+    },
+    {
+      "name": "http only",
+      "input": {
+        "httpUrl": "https://example.test/health"
+      },
+      "expected": [
+        {
+          "kind": "http",
+          "signal": "https://example.test/health returned a successful response"
+        }
+      ]
+    }
   ]
 }
