@@ -2630,17 +2630,19 @@ export class PiSdkRuntime implements AgentRuntime {
       ) {
         throw new Error("Finish active work before moving this session.");
       }
-      if (
-        (await listManagedProcesses({ sessionId: current.id, origin: "agent" })).some(
-          (process) => process.status === "running",
-        )
-      ) {
-        throw new Error("Stop the session's running processes before moving it.");
-      }
       queue.push(...listSubagentSessions(current.id));
     }
     for (const id of seen) this.preflightReservations.set(id, WORKSPACE_MOVE_RESERVATION);
     try {
+      for (const current of queue) {
+        if (
+          (await listManagedProcesses({ sessionId: current.id, origin: "agent" })).some(
+            (process) => process.status === "running",
+          )
+        ) {
+          throw new Error("Stop the session's running processes before moving it.");
+        }
+      }
       for (const id of seen) await this.releaseRuntime(id);
       const current = getAgentSession(info.id);
       if (
