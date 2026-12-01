@@ -1113,6 +1113,7 @@ fn sidecar_command(
   if let Some(res) = resources {
     let node = res.join("bin").join(if cfg!(windows) { "node.exe" } else { "node" });
     let mut cmd = Command::new(node);
+    crate::plugins::hide_console_window(&mut cmd);
     cmd.arg(res.join("sidecar").join("index.js"))
       .current_dir(res)
       .env("MODUS_RESOURCES_PATH", res);
@@ -1267,6 +1268,18 @@ pub fn run() {
       }
       app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
       app.handle().plugin(tauri_plugin_process::init())?;
+
+      let migration = plugins::electron_migration::migrate_before_state_reads();
+      if !migration.errors.is_empty() {
+        log::warn!("electron state migration incomplete: {:?}", migration.errors);
+      } else if migration.copied > 0 {
+        log::info!(
+          "electron state migration copied {} entr{}; skipped {} existing",
+          migration.copied,
+          if migration.copied == 1 { "y" } else { "ies" },
+          migration.skipped
+        );
+      }
 
       let plugin_host = PluginHost::default();
       let updater_plugin = Arc::new(UpdaterPlugin::new(app.handle().clone()));

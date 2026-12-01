@@ -269,6 +269,7 @@ export function spawnBinaryModelProcess(binPath: string): ModelProcess {
   const child = spawn(binPath, [], {
     stdio: ["pipe", "pipe", "inherit"],
     env: { ...process.env },
+    windowsHide: true,
   });
   let buffer = "";
   const listeners = new Set<(message: WorkerToMain) => void>();

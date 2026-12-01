@@ -11,6 +11,7 @@ pub mod context_search;
 pub mod reviews;
 pub mod docs_sources;
 pub mod groups_migration;
+pub mod electron_migration;
 pub mod harness_insights;
 pub mod uuid;
 pub mod ui_language;
@@ -41,3 +42,13 @@ pub mod project_memory;
 pub mod model_config;
 pub mod terminal;
 pub mod terminal_owner;
+
+#[cfg(windows)]
+pub(crate) fn hide_console_window(command: &mut std::process::Command) {
+  use std::os::windows::process::CommandExt;
+  // CREATE_NO_WINDOW: packaged helper processes must not flash a console.
+  command.creation_flags(0x08000000);
+}
+
+#[cfg(not(windows))]
+pub(crate) fn hide_console_window(_command: &mut std::process::Command) {}

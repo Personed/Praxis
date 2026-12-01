@@ -578,7 +578,7 @@ function probeSystemDark(): boolean {
           "/v",
           "AppsUseLightTheme",
         ],
-        { encoding: "utf8" },
+        { encoding: "utf8", windowsHide: true },
       );
       return !/0x1/i.test(out);
     }
@@ -875,7 +875,7 @@ export class Notification extends EventEmitter {
         ]);
       } else if (process.platform === "win32") {
         const ps = `Add-Type -AssemblyName System.Windows.Forms; $n=New-Object System.Windows.Forms.NotifyIcon; $n.Icon=[System.Drawing.SystemIcons]::Information; $n.Visible=$true; $n.ShowBalloonTip(4000,${JSON.stringify(title)},${JSON.stringify(body)},'Info'); Start-Sleep 4; $n.Dispose()`;
-        execFile("powershell", ["-NoProfile", "-Command", ps]);
+        execFile("powershell", ["-NoProfile", "-Command", ps], { windowsHide: true }, () => {});
       } else {
         execFile("notify-send", [title, body]);
       }
@@ -902,6 +902,7 @@ export const utilityProcess = {
           ? ["inherit", "inherit", "inherit", "ipc"]
           : ["pipe", "pipe", "pipe", "ipc"],
       env: { ...process.env, ...options?.env },
+      windowsHide: true,
     }) as ChildProcess & { postMessage: (m: unknown) => void };
     child.postMessage = (m: unknown) => child.send?.(m as Serializable);
     return child;

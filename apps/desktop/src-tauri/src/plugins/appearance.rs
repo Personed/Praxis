@@ -223,7 +223,10 @@ pub fn host_window_appearance() -> WindowAppearance {
 }
 
 fn command_output(command: &str, args: &[&str]) -> Option<String> {
-  let output = Command::new(command).args(args).output().ok()?;
+  let mut command = Command::new(command);
+  command.args(args);
+  crate::plugins::hide_console_window(&mut command);
+  let output = command.output().ok()?;
   if !output.status.success() {
     return None;
   }

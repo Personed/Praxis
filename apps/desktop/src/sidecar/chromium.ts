@@ -205,7 +205,7 @@ export class ChromiumManager {
           "--disable-component-update",
           "about:blank",
         ],
-        { stdio: ["ignore", "ignore", "pipe"] },
+        { stdio: ["ignore", "ignore", "pipe"], windowsHide: true },
       );
       this.child = child;
 

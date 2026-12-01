@@ -31,7 +31,33 @@
     ; Remove the superseded Electron registration so Apps & Features keeps only
     ; the Tauri entry written by this installer. Its uninstaller must not run
     ; after the handoff because it would remove the migrated install directory.
-    Delete "$INSTDIR\Uninstall Modus.exe"
+    Delete /REBOOTOK "$INSTDIR\Uninstall Modus.exe"
+
+    ; Remove only the old Electron runtime payload. The Tauri payload lives in
+    ; app.exe and the bin/sidecar/renderer/skills/licenses trees, none of which
+    ; overlap these electron-builder artifacts.
+    Delete /REBOOTOK "$INSTDIR\Modus.exe"
+    Delete /REBOOTOK "$INSTDIR\chrome_100_percent.pak"
+    Delete /REBOOTOK "$INSTDIR\chrome_200_percent.pak"
+    Delete /REBOOTOK "$INSTDIR\resources.pak"
+    Delete /REBOOTOK "$INSTDIR\icudtl.dat"
+    Delete /REBOOTOK "$INSTDIR\snapshot_blob.bin"
+    Delete /REBOOTOK "$INSTDIR\v8_context_snapshot.bin"
+    Delete /REBOOTOK "$INSTDIR\d3dcompiler_47.dll"
+    Delete /REBOOTOK "$INSTDIR\ffmpeg.dll"
+    Delete /REBOOTOK "$INSTDIR\libEGL.dll"
+    Delete /REBOOTOK "$INSTDIR\libGLESv2.dll"
+    Delete /REBOOTOK "$INSTDIR\vk_swiftshader.dll"
+    Delete /REBOOTOK "$INSTDIR\vk_swiftshader_icd.json"
+    Delete /REBOOTOK "$INSTDIR\vulkan-1.dll"
+    Delete /REBOOTOK "$INSTDIR\LICENSE.electron.txt"
+    Delete /REBOOTOK "$INSTDIR\LICENSES.chromium.html"
+    RMDir /r /REBOOTOK "$INSTDIR\locales"
+    RMDir /r /REBOOTOK "$INSTDIR\swiftshader"
+    Delete /REBOOTOK "$INSTDIR\resources\app.asar"
+    RMDir /r /REBOOTOK "$INSTDIR\resources\app.asar.unpacked"
+    RMDir /r /REBOOTOK "$INSTDIR\resources\app"
+
     DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\c3f4e9e1-0c0f-562d-b301-a44ff0907019"
     DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\c3f4e9e1-0c0f-562d-b301-a44ff0907019"
     DeleteRegKey HKCU "Software\c3f4e9e1-0c0f-562d-b301-a44ff0907019"
