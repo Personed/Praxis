@@ -66,7 +66,7 @@ function executableCandidate(path: string | undefined): string | undefined {
 function commandCandidate(command: string): string | undefined {
   try {
     const locator = process.platform === "win32" ? "where" : "which";
-    const out = execFileSync(locator, [command], { encoding: "utf8" }).trim();
+    const out = execFileSync(locator, [command], { encoding: "utf8", windowsHide: true }).trim();
     return out.split(/\r?\n/).find(Boolean);
   } catch {
     return undefined;

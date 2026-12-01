@@ -18,13 +18,7 @@ const MARKER: &str = ".electron-migration-complete";
 const MIGRATED_ENTRIES: &[&str] = &[
     ".storage-key",
     "modus.sqlite",
-    "modus.sqlite-wal",
-    "modus.sqlite-shm",
-    "modus.sqlite-journal",
     "plugins.db",
-    "plugins.db-wal",
-    "plugins.db-shm",
-    "plugins.db-journal",
     "ui-language.json",
     "appearance.json",
     "tool-filter.json",
@@ -110,6 +104,22 @@ fn copy_file_once(source: &Path, target: &Path, report: &mut MigrationReport) {
     }
 }
 
+fn copy_sqlite_group(base: &str, source_root: &Path, target_root: &Path, report: &mut MigrationReport) {
+    let names = [
+        base.to_string(),
+        format!("{base}-wal"),
+        format!("{base}-shm"),
+        format!("{base}-journal"),
+    ];
+    if !source_root.join(base).is_file() || names.iter().any(|name| target_root.join(name).exists()) {
+        report.skipped += 1;
+        return;
+    }
+    for name in names {
+        copy_entry(&source_root.join(&name), &target_root.join(&name), report);
+    }
+}
+
 fn copy_entry(source: &Path, target: &Path, report: &mut MigrationReport) {
     let Ok(metadata) = fs::symlink_metadata(source) else {
         return;
@@ -153,7 +163,11 @@ pub fn migrate_electron_user_data(source: &Path, target: &Path) -> io::Result<Mi
     }
     fs::create_dir_all(target)?;
     for entry in MIGRATED_ENTRIES {
-        copy_entry(&source.join(entry), &target.join(entry), &mut report);
+        if matches!(*entry, "modus.sqlite" | "plugins.db") {
+            copy_sqlite_group(entry, source, target, &mut report);
+        } else {
+            copy_entry(&source.join(entry), &target.join(entry), &mut report);
+        }
     }
     if report.errors.is_empty() {
         fs::write(target.join(MARKER), b"done\n")?;
@@ -204,6 +218,7 @@ mod tests {
         )
         .unwrap();
         fs::write(source.join("modus.sqlite"), "electron-db").unwrap();
+        fs::write(source.join("modus.sqlite-wal"), "electron-wal").unwrap();
         fs::write(source.join("ui-language.json"), "{}").unwrap();
         fs::write(target.join("modus.sqlite"), "tauri-db").unwrap();
 
@@ -217,6 +232,7 @@ mod tests {
             fs::read_to_string(target.join("pi-agent").join("nested").join("auth.json")).unwrap(),
             "new"
         );
+        assert!(!target.join("modus.sqlite-wal").exists());
         assert!(target.join("ui-language.json").exists());
         assert!(target.join(MARKER).exists());
         assert!(report.copied >= 2);
