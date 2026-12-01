@@ -21,8 +21,10 @@ pub const CAPABILITY_ATTACH_SESSION: &str = "automations.attach-session";
 pub const CAPABILITY_ATTACH_RUN: &str = "automations.attach-run";
 pub const CAPABILITY_LIST_UNRESOLVED: &str = "automations.list-unresolved";
 pub const CAPABILITY_RECONCILE_UNRESOLVED: &str = "automations.reconcile-unresolved";
+pub const CAPABILITY_SCAN_DUE: &str = "automations.scan-due";
+pub const CAPABILITY_SCAN_MISSED: &str = "automations.scan-missed";
 
-const CAPABILITIES: [&str; 15] = [
+const CAPABILITIES: [&str; 17] = [
   CAPABILITY_LIST,
   CAPABILITY_GET,
   CAPABILITY_HISTORY,
@@ -38,6 +40,8 @@ const CAPABILITIES: [&str; 15] = [
   CAPABILITY_ATTACH_RUN,
   CAPABILITY_LIST_UNRESOLVED,
   CAPABILITY_RECONCILE_UNRESOLVED,
+  CAPABILITY_SCAN_DUE,
+  CAPABILITY_SCAN_MISSED,
 ];
 const DELETE_CHANNEL: &str = "automation:delete";
 const SET_ENABLED_CHANNEL: &str = "automation:set-enabled";
@@ -996,6 +1000,105 @@ fn reconcile_unresolved_in(connection: &rusqlite::Connection, at: &str) -> Plugi
     .map_err(|error| PluginError::execution(format!("could not reconcile automation executions: {error}")))
 }
 
+fn scheduler_now(connection: &rusqlite::Connection, input: &Value) -> PluginResult<String> {
+  match input.as_object().and_then(|object| object.get("now")) {
+    Some(Value::String(value)) => canonical_instant(value, "now"),
+    None | Some(Value::Null) => now_timestamp(connection),
+    _ => Err(PluginError::execution("invalid automation scheduler scan input")),
+  }
+}
+
+fn instant_plus_milliseconds(value: &str, delta: i64) -> PluginResult<String> {
+  let parsed = chrono::DateTime::parse_from_rfc3339(value)
+    .map_err(|_| store_invalid("instant must be a valid date-time."))?;
+  let milliseconds = parsed.timestamp_millis() + delta;
+  let instant = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(milliseconds)
+    .ok_or_else(|| store_invalid("instant must be a valid date-time."))?;
+  Ok(instant.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
+}
+
+fn scan_due_in(connection: &rusqlite::Connection, now: &str) -> PluginResult<Value> {
+  let definitions = list_definitions_in(connection)?;
+  let mut actions = Vec::new();
+  let mut next_wake = None::<String>;
+  for definition in definitions.as_array().into_iter().flatten() {
+    if definition["enabled"].as_bool() != Some(true) {
+      continue;
+    }
+    let Some(scheduled_for) = definition["nextOccurrenceAt"].as_str() else {
+      continue;
+    };
+    if next_wake.as_deref().is_none_or(|current| scheduled_for < current) {
+      next_wake = Some(scheduled_for.to_string());
+    }
+    if scheduled_for > now {
+      continue;
+    }
+    let next = next_occurrence_value(&definition["schedule"], &definition["timeZone"], scheduled_for)?;
+    actions.push(serde_json::json!({
+      "automationId": definition["id"],
+      "expectedRevision": definition["revision"],
+      "triggerKey": format!("scheduled:{}:{scheduled_for}", definition["id"].as_str().unwrap_or_default()),
+      "triggerKind": "scheduled",
+      "scheduledFor": scheduled_for,
+      "nextOccurrenceAt": next,
+      "occurredAt": now,
+    }));
+  }
+  Ok(serde_json::json!({ "now": now, "actions": actions, "nextWakeAt": next_wake }))
+}
+
+fn scan_missed_in(connection: &rusqlite::Connection, now: &str) -> PluginResult<Value> {
+  let definitions = list_definitions_in(connection)?;
+  let mut intervals = Vec::new();
+  for definition in definitions.as_array().into_iter().flatten() {
+    if definition["enabled"].as_bool() != Some(true) {
+      continue;
+    }
+    let Some(first_due) = definition["nextOccurrenceAt"].as_str() else {
+      continue;
+    };
+    if first_due > now {
+      continue;
+    }
+    let after = instant_plus_milliseconds(first_due, -1)?;
+    let mut occurrence = next_occurrence_value(&definition["schedule"], &definition["timeZone"], &after)?;
+    let mut first = None::<String>;
+    let mut last = None::<String>;
+    let mut count = 0i64;
+    while let Some(value) = occurrence.as_str().map(str::to_string).filter(|value| value.as_str() <= now) {
+      first.get_or_insert_with(|| value.clone());
+      last = Some(value.clone());
+      count += 1;
+      occurrence = next_occurrence_value(&definition["schedule"], &definition["timeZone"], &value)?;
+    }
+    if count > 0 {
+      intervals.push(serde_json::json!({
+        "automationId": definition["id"],
+        "expectedRevision": definition["revision"],
+        "first": first,
+        "last": last,
+        "count": count,
+        "nextOccurrenceAt": occurrence,
+        "through": now,
+      }));
+    }
+  }
+  Ok(serde_json::json!({ "now": now, "intervals": intervals }))
+}
+
+fn scan_due_capability(input: &Value) -> PluginResult<Value> {
+  let connection = connect()?;
+  let now = scheduler_now(&connection, input)?;
+  scan_due_in(&connection, &now)
+}
+
+fn scan_missed_capability(input: &Value) -> PluginResult<Value> {
+  let connection = connect()?;
+  let now = scheduler_now(&connection, input)?;
+  scan_missed_in(&connection, &now)
+}
+
 fn execution_store_input(input: &Value) -> PluginResult<&serde_json::Map<String, Value>> {
   input
     .as_object()
@@ -1381,6 +1484,8 @@ enum AutomationsCapabilityKind {
   AttachRun,
   ListUnresolved,
   ReconcileUnresolved,
+  ScanDue,
+  ScanMissed,
 }
 
 struct AutomationsCapability {
@@ -1429,6 +1534,12 @@ impl CapabilityImplementation for AutomationsCapability {
         }
         AutomationsCapabilityKind::ReconcileUnresolved => {
           crate::plugins::sidecar_rpc::run_blocking(move || reconcile_unresolved_capability(&context)).await
+        }
+        AutomationsCapabilityKind::ScanDue => {
+          crate::plugins::sidecar_rpc::run_blocking(move || scan_due_capability(&context)).await
+        }
+        AutomationsCapabilityKind::ScanMissed => {
+          crate::plugins::sidecar_rpc::run_blocking(move || scan_missed_capability(&context)).await
         }
       }
     })
@@ -1491,6 +1602,8 @@ impl ModusPlugin for AutomationsPlugin {
             CAPABILITY_ATTACH_RUN => AutomationsCapabilityKind::AttachRun,
             CAPABILITY_LIST_UNRESOLVED => AutomationsCapabilityKind::ListUnresolved,
             CAPABILITY_RECONCILE_UNRESOLVED => AutomationsCapabilityKind::ReconcileUnresolved,
+            CAPABILITY_SCAN_DUE => AutomationsCapabilityKind::ScanDue,
+            CAPABILITY_SCAN_MISSED => AutomationsCapabilityKind::ScanMissed,
             _ => AutomationsCapabilityKind::History,
           },
         }),
@@ -1856,6 +1969,58 @@ mod tests {
 
     let stale = claim_occurrence_in(&mut connection, &input, "2026-01-01T09:00:01.000Z").unwrap();
     assert_eq!(stale.kind, "duplicate");
+  }
+
+  #[test]
+  fn scans_only_the_first_due_action_and_the_next_wake() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    connection
+      .execute(
+        "update automations set time_zone = 'UTC', next_occurrence_at = '2026-01-01T09:00:00.000Z' where id = 'a'",
+        [],
+      )
+      .unwrap();
+    let scan = scan_due_in(&connection, "2026-01-01T10:00:00.000Z").unwrap();
+    let actions = scan["actions"].as_array().unwrap();
+    assert_eq!(actions.len(), 1);
+    assert_eq!(actions[0]["triggerKey"], "scheduled:a:2026-01-01T09:00:00.000Z");
+    assert_eq!(actions[0]["nextOccurrenceAt"], "2026-01-02T09:00:00.000Z");
+    assert_eq!(scan["nextWakeAt"], "2026-01-01T09:00:00.000Z");
+  }
+
+  #[test]
+  fn scans_future_wake_times_without_due_actions() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    connection
+      .execute(
+        "update automations set time_zone = 'UTC', next_occurrence_at = '2026-01-02T09:00:00.000Z' where id = 'a'",
+        [],
+      )
+      .unwrap();
+    let scan = scan_due_in(&connection, "2026-01-01T10:00:00.000Z").unwrap();
+    assert_eq!(scan["actions"].as_array().unwrap().len(), 0);
+    assert_eq!(scan["nextWakeAt"], "2026-01-02T09:00:00.000Z");
+  }
+
+  #[test]
+  fn scans_elapsed_occurrences_as_one_missed_interval() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    connection
+      .execute(
+        "update automations set time_zone = 'UTC', next_occurrence_at = '2026-01-01T09:00:00.000Z' where id = 'a'",
+        [],
+      )
+      .unwrap();
+    let scan = scan_missed_in(&connection, "2026-01-03T10:00:00.000Z").unwrap();
+    let intervals = scan["intervals"].as_array().unwrap();
+    assert_eq!(intervals.len(), 1);
+    assert_eq!(intervals[0]["first"], "2026-01-01T09:00:00.000Z");
+    assert_eq!(intervals[0]["last"], "2026-01-03T09:00:00.000Z");
+    assert_eq!(intervals[0]["count"], 3);
+    assert_eq!(intervals[0]["nextOccurrenceAt"], "2026-01-04T09:00:00.000Z");
   }
 
   #[test]
