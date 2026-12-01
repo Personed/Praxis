@@ -75,7 +75,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function mount(initialQueue: QueuedPromptItem[], options: { workspace?: boolean } = {}) {
+function mount(
+  initialQueue: QueuedPromptItem[],
+  options: { workspace?: boolean; defaultModel?: string; suggestFollowups?: unknown } = {},
+) {
   let browserListener: ((event: unknown) => void) | undefined;
   const removeQueued = vi.fn(async () => ({ removed: true }));
   const prompt = vi.fn(async (_input: unknown) => undefined);
@@ -93,6 +96,7 @@ function mount(initialQueue: QueuedPromptItem[], options: { workspace?: boolean 
         listQueue,
         removeQueued,
         prompt,
+        suggestFollowups: options.suggestFollowups ?? vi.fn(async () => []),
         releaseRuntime: vi.fn(async () => undefined),
       },
       process: { list: vi.fn(async () => []) },
@@ -120,7 +124,7 @@ function mount(initialQueue: QueuedPromptItem[], options: { workspace?: boolean 
         session={SESSION}
         hub={hub}
         models={[]}
-        defaultModel=""
+        defaultModel={options.defaultModel ?? ""}
         workspace={
           options.workspace
             ? ({ id: SESSION.workspaceId, rootPath: "/repo", name: "repo" } as never)
@@ -230,6 +234,64 @@ describe("ChatPane visible queue", () => {
     snapshot([]);
     await waitFor(() => expect(transcriptCount()).toBe(1));
     await waitFor(() => expect(queue()).toBeNull());
+  });
+
+  it("shows model-generated follow-ups after a completed run and inserts the selected prompt", async () => {
+    const suggestFollowups = vi.fn(async () => [
+      {
+        id: "suggestion-1",
+        label: "Run focused tests",
+        prompt: "Run the focused tests for this change.",
+      },
+      { id: "suggestion-2", label: "Review diff", prompt: "Review the diff for regressions." },
+    ]);
+    const first = mount([], {
+      workspace: true,
+      defaultModel: "openai/gpt-5",
+      suggestFollowups,
+    });
+    const { hub } = first;
+    await waitFor(() => expect(hub.getHistory(SESSION.id).length).toBeGreaterThan(0));
+    expect(suggestFollowups).not.toHaveBeenCalled();
+
+    act(() => {
+      hub.publish({
+        id: "run-done",
+        event: { type: "run.completed", sessionId: SESSION.id, runId: "run" },
+      } as AgentEventItem);
+      hub.publish({
+        id: "idle",
+        event: { type: "session.status", sessionId: SESSION.id, status: { type: "idle" } },
+      } as AgentEventItem);
+    });
+
+    await waitFor(() => expect(suggestFollowups).toHaveBeenCalledWith(SESSION.id));
+    const chip = await screen.findByRole("button", { name: "Run focused tests" });
+    fireEvent.click(chip);
+    expect(screen.getByRole("textbox").textContent).toContain(
+      "Run the focused tests for this change.",
+    );
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Review diff" })).toBeNull());
+
+    first.view.unmount();
+    const secondSuggestFollowups = vi.fn(async () => []);
+    const second = mount([], {
+      workspace: true,
+      defaultModel: "openai/gpt-5",
+      suggestFollowups: secondSuggestFollowups,
+    });
+    act(() => {
+      second.hub.publish({
+        id: "run-done-again",
+        event: { type: "run.completed", sessionId: SESSION.id, runId: "run" },
+      } as AgentEventItem);
+      second.hub.publish({
+        id: "idle-again",
+        event: { type: "session.status", sessionId: SESSION.id, status: { type: "idle" } },
+      } as AgentEventItem);
+    });
+    expect(await screen.findByRole("button", { name: "Run focused tests" })).toBeTruthy();
+    expect(secondSuggestFollowups).not.toHaveBeenCalled();
   });
 
   it("a prompt sent while the agent runs gets no optimistic chat bubble", async () => {

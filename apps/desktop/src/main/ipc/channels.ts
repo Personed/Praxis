@@ -56,6 +56,7 @@ export const IPC_CHANNELS = {
   agentCleanupSubagentWorktree: "agent:cleanup-subagent-worktree",
   agentSetModel: "agent:set-model",
   agentCycleModel: "agent:cycle-model",
+  agentSuggestFollowups: "agent:suggest-followups",
   agentEvent: "agent:event",
   automationList: "automation:list",
   automationGet: "automation:get",

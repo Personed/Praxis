@@ -177,6 +177,7 @@ export function createModusApi(t: ModusTransport): ModusApi {
       startPlanBuild: (input) => t.invoke("agent:start-plan-build", input),
       compact: (sessionId) => t.invoke("agent:compact", sessionId),
       abort: (sessionId) => t.invoke("agent:abort", sessionId),
+      suggestFollowups: (sessionId) => t.invoke("agent:suggest-followups", sessionId),
       listQueue: (sessionId) => t.invoke("agent:queue-list", sessionId),
       removeQueued: (input) => t.invoke("agent:queue-remove", input),
       rollback: (input) => t.invoke("agent:rollback", input),

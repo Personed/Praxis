@@ -275,13 +275,10 @@ describe("Composer draft admission", () => {
 });
 
 describe("Home composer suggestions", () => {
-  it("fills the controlled draft from a suggestion chip", async () => {
-    const user = userEvent.setup();
+  it("does not render static suggestions on the home surface", () => {
     render(<Harness defaultModelId="openai/gpt-5" onSend={vi.fn()} />);
 
-    await user.click(screen.getByRole("button", { name: "Plan a new feature" }));
-
-    expect(screen.getByRole("textbox").textContent).toContain("Plan a new feature");
+    expect(screen.queryByRole("button", { name: "Plan a new feature" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Fix a bug" })).toBeNull();
   });
 });

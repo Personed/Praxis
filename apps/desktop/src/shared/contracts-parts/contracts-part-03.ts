@@ -45,6 +45,15 @@ export type AbortAgentResult = {
   restored: Array<{ text: string; attachments: PromptImageAttachment[] }>;
 };
 
+/** A model-generated contextual next prompt shown inside a conversation. */
+export type ConversationSuggestion = {
+  id: string;
+  /** Short chip text. */
+  label: string;
+  /** Full prompt inserted into the composer when selected. */
+  prompt: string;
+};
+
 /** Durable SQLite event position, used to merge history with live IPC safely. */
 export type AgentEvent = AgentEventPayload & { eventCursor?: number };
 

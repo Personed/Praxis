@@ -5,9 +5,14 @@ import {
   ipcMain,
   shell,
 } from "electron";
+import { MAX_AGENT_EVENT_PAGE_SIZE } from "../../shared/agent-events";
 import type { ReaIntegrationStatus } from "../../shared/contracts";
-import { recordAgentEvent } from "../agent/agent-event-store";
+import { listAgentEventPage, recordAgentEvent } from "../agent/agent-event-store";
 import { getAgentSession } from "../agent/agent-store";
+import {
+  CONVERSATION_SUGGESTIONS_TIMEOUT_MS,
+  generateConversationSuggestions,
+} from "../agent/conversation-suggestions";
 import {
   cancelProviderAuth,
   completeWithModel,
@@ -257,6 +262,42 @@ export function registerAppIpc({
     await getAgentRuntime().releaseRuntime(
       parseIpcInput(sessionIdSchema, sessionId, IPC_CHANNELS.agentReleaseRuntime),
     );
+  });
+
+  ipcMain.handle(IPC_CHANNELS.agentSuggestFollowups, async (event, sessionId: string) => {
+    assertTrustedSender(event);
+    const parsedId = parseIpcInput(sessionIdSchema, sessionId, IPC_CHANNELS.agentSuggestFollowups);
+    const session = getAgentSession(parsedId);
+    if (!session) {
+      throw new Error(`Unknown agent session: ${parsedId}`);
+    }
+    const agentModelId = session.agentId ? getAgent(session.agentId)?.modelId : undefined;
+    let modelId: string | null | undefined;
+    try {
+      modelId =
+        resolveAgentTurnModel(
+          agentModelId,
+          session.model,
+          session.agentId !== undefined,
+          turnModelDeps,
+        ) || getDefaultModelId();
+    } catch {
+      return [];
+    }
+    if (!modelId) return [];
+    const page = listAgentEventPage(parsedId, {
+      direction: "backward",
+      limit: MAX_AGENT_EVENT_PAGE_SIZE,
+    });
+    return await generateConversationSuggestions({
+      modelId,
+      events: page.events,
+      complete: (request) =>
+        completeWithModel({
+          ...request,
+          timeoutMs: CONVERSATION_SUGGESTIONS_TIMEOUT_MS,
+        }),
+    });
   });
 
   ipcMain.handle(IPC_CHANNELS.agentPrompt, async (event, input) => {

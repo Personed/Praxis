@@ -17,6 +17,7 @@ import type {
   BrowserEvent,
   ContextItem,
   ContextUsageInfo,
+  ConversationSuggestion,
   ModelInfo,
   PermissionDecision,
   PermissionRequest,
@@ -32,8 +33,10 @@ import type {
   WorkspaceInfo,
 } from "../../../../shared/contracts";
 import { CHATS_WORKSPACE_ID } from "../../../../shared/contracts";
+import AISuggestions, { type AISuggestion } from "../../components/ui/ai-suggestions";
 import { VortexMark } from "../../components/ui/VortexMark";
 import { lookupModel } from "../../lib/modelIdentity";
+import { useShellText } from "../../lib/shellText";
 import {
   Composer,
   type ComposerDraft,
@@ -131,6 +134,39 @@ type ChatEventHistoryPageState = {
   /** The last older page added no events: stop auto-filling (the button still works). */
   fillStalled?: boolean | undefined;
 };
+const FOLLOWUP_SUGGESTION_CACHE_LIMIT = 40;
+const followupSuggestionCache = new Map<string, ConversationSuggestion[]>();
+const followupSuggestionRequests = new Map<string, Promise<ConversationSuggestion[]>>();
+
+function requestFollowupSuggestions(
+  cacheKey: string,
+  sessionId: string,
+): Promise<ConversationSuggestion[]> {
+  const existing = followupSuggestionRequests.get(cacheKey);
+  if (existing) return existing;
+  const request = window.modus.agent
+    .suggestFollowups(sessionId)
+    .then((items: ConversationSuggestion[] | undefined) => (Array.isArray(items) ? items : []))
+    .catch(() => []);
+  followupSuggestionRequests.set(cacheKey, request);
+  void request.finally(() => {
+    if (followupSuggestionRequests.get(cacheKey) === request) {
+      followupSuggestionRequests.delete(cacheKey);
+    }
+  });
+  return request;
+}
+
+function cacheFollowupSuggestions(key: string, suggestions: ConversationSuggestion[]): void {
+  followupSuggestionCache.delete(key);
+  followupSuggestionCache.set(key, suggestions);
+  while (followupSuggestionCache.size > FOLLOWUP_SUGGESTION_CACHE_LIMIT) {
+    const oldest = followupSuggestionCache.keys().next().value;
+    if (oldest === undefined) break;
+    followupSuggestionCache.delete(oldest);
+  }
+}
+
 const EMPTY_CHAT_EVENT_HISTORY_PAGE: ChatEventHistoryPageState = {
   hasOlder: false,
   loadingOlder: false,
@@ -533,6 +569,7 @@ export function ChatPane({
 }: ChatPaneProps) {
   const isLite = lite ?? hideComposer;
   const sessionId = session.id;
+  const t = useShellText();
   const [agentEvents, setAgentEvents] = useState<AgentEventItem[]>([]);
   const [eventSummaryEvents, setEventSummaryEvents] = useState<AgentEventItem[]>([]);
   const [eventHistoryPage, setEventHistoryPage] = useState(EMPTY_CHAT_EVENT_HISTORY_PAGE);
@@ -580,6 +617,8 @@ export function ChatPane({
   const [workingStats, setWorkingStats] = useState<WorkingChangeStats | undefined>();
   const [dismissedPlanHash, setDismissedPlanHash] = useState<string | undefined>(undefined);
   const [startingPlan, setStartingPlan] = useState(false);
+  const [followupSuggestions, setFollowupSuggestions] = useState<ConversationSuggestion[]>([]);
+  const followupSuggestionRequestRef = useRef(0);
 
   const planBuildGeneration = useRef(0);
   const planBuildOperations = useRef(createPlanBuildOperations(window.modus.agent));
@@ -648,6 +687,11 @@ export function ChatPane({
     showTodosRail || runningProcesses.length > 0 || workingSubagents.length > 0 || showChangesRail;
   const activeComposerDraft = composerDraft ?? localComposerDraft;
   const contextItems = activeComposerDraft.contextItems;
+  const composerEmpty =
+    activeComposerDraft.value.trim().length === 0 &&
+    activeComposerDraft.images.length === 0 &&
+    activeComposerDraft.selectedSkills.length === 0 &&
+    contextItems.length === 0;
   const composerMode = activeComposerDraft.mode;
   const setComposerDraft = useCallback(
     (update: ChatComposerDraftUpdate): void => {
@@ -1102,6 +1146,15 @@ export function ChatPane({
 
   // A saved session model stays selected across Settings/catalog changes; only a session
   // without a saved model inherits the app default.
+  const latestCompletedRunId = useMemo(() => {
+    for (let index = stateAgentEvents.length - 1; index >= 0; index -= 1) {
+      const event = stateAgentEvents[index]?.event;
+      if (event?.type === "run.completed") return event.runId;
+      if (event?.type === "run.failed" || event?.type === "run.cancelled") return undefined;
+    }
+    return undefined;
+  }, [stateAgentEvents]);
+
   const paneModel = turnModelForPane(defaultModel, session.model);
   const { blocked: modelBlocked, selectors } = useSessionComposerSelectors({
     sessionId,
@@ -1113,6 +1166,36 @@ export function ChatPane({
     onError: setPromptError,
     onChanged: onSessionsChanged,
   });
+  useEffect(() => {
+    const requestId = ++followupSuggestionRequestRef.current;
+    setFollowupSuggestions([]);
+    if (
+      hideComposer ||
+      isRunning ||
+      !latestCompletedRunId ||
+      !paneModel ||
+      !window.modus?.agent.suggestFollowups
+    ) {
+      return;
+    }
+    const cacheKey = `${sessionId}:${latestCompletedRunId}:${paneModel}`;
+    const cached = followupSuggestionCache.get(cacheKey);
+    if (cached) {
+      setFollowupSuggestions(cached);
+      return;
+    }
+    let active = true;
+    void requestFollowupSuggestions(cacheKey, sessionId).then((suggestions) => {
+      if (suggestions.length > 0) cacheFollowupSuggestions(cacheKey, suggestions);
+      if (active && requestId === followupSuggestionRequestRef.current) {
+        setFollowupSuggestions(suggestions);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [hideComposer, isRunning, latestCompletedRunId, paneModel, sessionId]);
+
   const activeCwd = session.cwd;
   const retryStatus = sessionStatus.type === "retry" ? sessionStatus : undefined;
   const runStage = useMemo(() => currentRunStage(stateAgentEvents), [stateAgentEvents]);
@@ -1134,6 +1217,13 @@ export function ChatPane({
     () => latestPendingQuestionRequest(stateAgentEvents),
     [stateAgentEvents],
   );
+
+  function selectFollowupSuggestion(chip: AISuggestion): void {
+    const suggestion = followupSuggestions.find((item) => item.id === chip.id);
+    if (!suggestion) return;
+    setComposerFields((current) => ({ ...current, value: suggestion.prompt, parts: undefined }));
+    setFollowupSuggestions([]);
+  }
 
   function submitPrompt(
     message: string,
@@ -1521,6 +1611,14 @@ export function ChatPane({
                     <ModusUnavailableNotice modelIds={[paneModel, session.model]} />
                     {retryStatus ? <RetryStatusBar status={retryStatus} /> : null}
                     <QueuedPromptStrip items={queuedPrompts} onRemove={removeQueuedPrompt} />
+                    {!isRunning && composerEmpty && followupSuggestions.length > 0 ? (
+                      <AISuggestions
+                        className="mb-2"
+                        label={t("shell.conversationSuggestions")}
+                        onSelect={selectFollowupSuggestion}
+                        suggestions={followupSuggestions}
+                      />
+                    ) : null}
                     <ComposerDock
                       rails={
                         hasComposerRails ? (

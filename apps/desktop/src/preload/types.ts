@@ -37,6 +37,7 @@ import type {
   ContextItem,
   ContextKind,
   ContextSuggestion,
+  ConversationSuggestion,
   CustomProviderConfig,
   DiffFilePatch,
   DiffReview,
@@ -301,6 +302,8 @@ export type ModusApi = {
     }): Promise<PlanBuildStart>;
     compact(sessionId: string): Promise<void>;
     abort(sessionId: string): Promise<AbortAgentResult>;
+    /** Model-generated contextual next prompts for this conversation. */
+    suggestFollowups(sessionId: string): Promise<ConversationSuggestion[]>;
     /** Prompts waiting for the running turn, in arrival order. */
     listQueue(sessionId: string): Promise<QueuedPromptItem[]>;
     /**
