@@ -7,6 +7,10 @@
     {
       "input": "bad provider",
       "error": "Provider id must use lowercase letters, numbers, dashes, or underscores."
+    },
+    {
+      "input": "\ufeffrelay-x\ufeff",
+      "output": "relay-x"
     }
   ],
   "baseUrlOverride": [
@@ -43,6 +47,14 @@
         "Empty": " "
       },
       "output": null
+    },
+    {
+      "input": {
+        "\ufeffX-FEFF\ufeff": "\ufeffvalue\ufeff"
+      },
+      "output": {
+        "X-FEFF": "value"
+      }
     }
   ],
   "headerOverrides": [
@@ -117,6 +129,14 @@
         "low": " "
       },
       "output": null
+    },
+    {
+      "input": {
+        "high": "\ufeffhigh\ufeff"
+      },
+      "output": {
+        "high": "high"
+      }
     }
   ],
   "inputKinds": [
@@ -185,6 +205,17 @@
         "custom": true,
         "supportsUsageInStreaming": false
       }
+    },
+    {
+      "input": {
+        "compatibility": {
+          "thinkingFormat": "",
+          "supportsUsageInStreaming": null
+        }
+      },
+      "output": {
+        "supportsUsageInStreaming": null
+      }
     }
   ],
   "apiKeys": [
@@ -218,6 +249,19 @@
         ]
       },
       "output": "google-generative-ai"
+    },
+    {
+      "input": {
+        "models": [
+          {
+            "api": ""
+          },
+          {
+            "api": "anthropic-messages"
+          }
+        ]
+      },
+      "output": "anthropic-messages"
     }
   ],
   "normalizeCustomModel": [
@@ -627,6 +671,28 @@
           }
         }
       }
+    },
+    {
+      "content": "{\"providers\":null}",
+      "provider": "relay-x",
+      "config": {
+        "name": "Relay"
+      },
+      "outputData": {
+        "providers": {
+          "relay-x": {
+            "name": "Relay"
+          }
+        }
+      }
+    },
+    {
+      "content": "{\"providers\":null}",
+      "provider": "relay-x",
+      "config": null,
+      "outputData": {
+        "providers": {}
+      }
     }
   ],
   "migration": [
@@ -772,6 +838,46 @@
           }
         ]
       }
+    },
+    {
+      "provider": "edge",
+      "stored": {
+        "name": "Edge",
+        "baseUrl": "https://edge.example",
+        "api": "openai-completions",
+        "models": [
+          {
+            "id": "m",
+            "name": null,
+            "api": "",
+            "baseUrl": null,
+            "reasoning": 1,
+            "input": [],
+            "contextWindow": null,
+            "cost": {},
+            "compat": null,
+            "thinkingLevelMap": {}
+          }
+        ]
+      },
+      "output": {
+        "provider": "edge",
+        "name": "Edge",
+        "baseUrl": "https://edge.example",
+        "api": "openai-completions",
+        "authHeader": true,
+        "models": [
+          {
+            "id": "m",
+            "name": "m",
+            "reasoning": true,
+            "input": ["text"],
+            "contextWindow": null,
+            "cost": {},
+            "thinkingLevelMap": {}
+          }
+        ]
+      }
     }
   ],
   "providerWrite": [
@@ -804,6 +910,26 @@
         "baseUrl": "https://old",
         "api": "old-api",
         "authHeader": 1,
+        "headersJson": "{\"A\":\"b\"}"
+      }
+    },
+    {
+      "input": {
+        "baseUrl": null,
+        "api": null,
+        "authHeader": null,
+        "headers": {}
+      },
+      "existing": {
+        "base_url": "https://old",
+        "api": "old-api",
+        "auth_header": 1,
+        "headers_json": "{\"A\":\"b\"}"
+      },
+      "output": {
+        "baseUrl": "https://old",
+        "api": "old-api",
+        "authHeader": 0,
         "headersJson": "{\"A\":\"b\"}"
       }
     }
@@ -855,6 +981,35 @@
         "thinkingLevel": "low",
         "thinkingVariant": "wire",
         "thinkingLevelMapJson": null
+      }
+    },
+    {
+      "input": {
+        "provider": "openai",
+        "enabled": null,
+        "contextWindow": null,
+        "maxTokens": null,
+        "reasoning": null,
+        "thinkingLevel": null,
+        "thinkingVariant": null
+      },
+      "existing": {
+        "enabled": 1,
+        "context_window": 200,
+        "max_tokens": 30,
+        "reasoning": 1,
+        "thinking_level": "low",
+        "thinking_variant": "wire",
+        "thinking_level_map_json": "{\"low\":\"low\"}"
+      },
+      "output": {
+        "enabled": 1,
+        "contextWindow": 200,
+        "maxTokens": 30,
+        "reasoning": 1,
+        "thinkingLevel": "low",
+        "thinkingVariant": "wire",
+        "thinkingLevelMapJson": "{\"low\":\"low\"}"
       }
     }
   ],

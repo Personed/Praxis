@@ -1,63 +1,67 @@
-use serde_json::{Map, Value};
+//! IO-free writer/config transformations for custom model providers.
+//!
+//! Inputs are current JSON text/data plus an explicit mutation; outputs are deterministic. The
+//! real filesystem writers, SQLite statements, live registry, OAuth/probe flows and IPC remain in
+//! TypeScript until the owning domain is migrated.
 
-const DEFAULT_CUSTOM_API: &str = "openai-completions";
-const DEFAULT_CONTEXT_WINDOW: i64 = 128_000;
-const DEFAULT_MAX_TOKENS: i64 = 16_384;
-const THINKING_LEVELS: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
-const DEFAULT_PROVIDER_ORDER: [&str; 18] = [
-    "anthropic",
-    "openai",
-    "google",
-    "openrouter",
-    "zai",
-    "xai",
-    "groq",
-    "mistral",
-    "deepseek",
-    "cerebras",
-    "together",
-    "vercel-ai-gateway",
-    "github-copilot",
-    "amazon-bedrock",
-    "cloudflare-workers-ai",
-    "cloudflare-ai-gateway",
-    "opencode",
-    "opencode-go",
-];
+use serde_json::{Map, Value, json};
 
-fn trim(value: &str) -> &str {
-    value.trim_matches(|c: char| {
-        matches!(
-            c,
-            '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
-                ..='\u{200a}'
-                    | '\u{2028}'
-                    | '\u{2029}'
-                    | '\u{202f}'
-                    | '\u{205f}'
-                    | '\u{3000}'
-                    | '\u{feff}'
-        )
-    })
+use crate::custom_provider;
+use crate::custom_provider::{
+    DEFAULT_CONTEXT_WINDOW, DEFAULT_CUSTOM_API, DEFAULT_MAX_TOKENS, MANAGED_CLIENT_HEADER_KEYS,
+};
+use crate::ordering;
+use crate::registry::truthy;
+
+fn is_js_space(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | '\n' | '\u{000B}' | '\u{000C}' | '\r' | ' ' | '\u{00A0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200A}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202F}'
+                | '\u{205F}'
+                | '\u{3000}'
+                | '\u{FEFF}'
+    )
 }
 
-pub fn sanitize_provider_id(value: &str) -> Result<String, String> {
-    let provider = trim(value).to_lowercase();
-    let valid = !provider.is_empty()
-        && provider
-            .bytes()
-            .next()
-            .is_some_and(|b| b.is_ascii_alphanumeric())
-        && provider
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
-    if valid {
-        Ok(provider)
+fn trim(value: &str) -> &str {
+    value.trim_matches(is_js_space)
+}
+
+fn is_nullish(value: Option<&Value>) -> bool {
+    value.is_none_or(Value::is_null)
+}
+
+fn nullish_or(value: Option<&Value>, fallback: Value) -> Value {
+    if is_nullish(value) {
+        fallback
     } else {
-        Err("Provider id must use lowercase letters, numbers, dashes, or underscores.".into())
+        value.cloned().unwrap()
     }
 }
 
+fn merge_objects(
+    base: Option<&Map<String, Value>>,
+    overlay: Option<&Map<String, Value>>,
+) -> Option<Map<String, Value>> {
+    let mut merged = base.cloned().unwrap_or_default();
+    if let Some(overlay) = overlay {
+        for (key, value) in overlay {
+            merged.insert(key.clone(), value.clone());
+        }
+    }
+    (!merged.is_empty()).then_some(merged)
+}
+
+/// `sanitizeProviderId`.
+pub fn sanitize_provider_id(value: &str) -> Result<String, String> {
+    custom_provider::sanitize_provider_id(value)
+}
+
+/// `resolveBaseUrlOverride`.
 pub fn resolve_base_url_override(value: Option<&str>) -> Result<Option<String>, String> {
     let Some(value) = value else { return Ok(None) };
     let trimmed = trim(value);
@@ -65,192 +69,86 @@ pub fn resolve_base_url_override(value: Option<&str>) -> Result<Option<String>, 
         return Ok(Some(String::new()));
     }
     if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-        Ok(Some(trimmed.into()))
+        Ok(Some(trimmed.to_owned()))
     } else {
-        Err("Provider base URL must start with http:// or https://.".into())
+        Err("Provider base URL must start with http:// or https://.".to_owned())
     }
 }
 
+/// `sanitizeHeaders`.
 pub fn sanitize_headers(headers: Option<&Map<String, Value>>) -> Option<Map<String, Value>> {
-    let mut out = Map::new();
-    for (key, value) in headers? {
-        let Some(value) = value.as_str() else {
-            continue;
-        };
-        let key = trim(key).to_owned();
-        let value = trim(value).to_owned();
-        if !key.is_empty() && !value.is_empty() {
-            out.insert(key, value.into());
-        }
-    }
-    (!out.is_empty()).then_some(out)
+    custom_provider::sanitize_headers(headers)
 }
 
-fn stainless_overrides() -> Map<String, Value> {
-    [
-        ("User-Agent", "Modus/0.1.0"),
-        ("X-Stainless-Arch", ""),
-        ("X-Stainless-Lang", ""),
-        ("X-Stainless-OS", ""),
-        ("X-Stainless-Package-Version", ""),
-        ("X-Stainless-Retry-Count", ""),
-        ("X-Stainless-Runtime", ""),
-        ("X-Stainless-Runtime-Version", ""),
-        ("X-Stainless-Timeout", ""),
-    ]
-    .into_iter()
-    .map(|(k, v)| (k.to_owned(), v.into()))
-    .collect()
-}
-fn google_overrides() -> Map<String, Value> {
-    [("User-Agent", "Modus/0.1.0"), ("x-goog-api-client", "")]
-        .into_iter()
-        .map(|(k, v)| (k.to_owned(), v.into()))
-        .collect()
-}
+/// `clientHeaderOverridesFor`.
 pub fn client_header_overrides_for(api: Option<&str>) -> Option<Map<String, Value>> {
-    match api {
-        Some("openai-completions" | "openai-responses" | "anthropic-messages") => {
-            Some(stainless_overrides())
-        }
-        Some("google-generative-ai") => Some(google_overrides()),
-        _ => None,
-    }
+    custom_provider::client_header_overrides_for(api)
 }
-fn merge_objects(
-    base: Option<&Map<String, Value>>,
-    overlay: Option<&Map<String, Value>>,
-) -> Option<Map<String, Value>> {
-    let mut out = base.cloned().unwrap_or_default();
-    if let Some(overlay) = overlay {
-        for (k, v) in overlay {
-            out.insert(k.clone(), v.clone());
-        }
-    }
-    (!out.is_empty()).then_some(out)
-}
+
+/// `applyClientHeaderOverrides`.
 pub fn apply_client_header_overrides(
     api: Option<&str>,
     headers: Option<&Map<String, Value>>,
 ) -> Option<Map<String, Value>> {
-    let Some(overrides) = client_header_overrides_for(api) else {
-        return headers.cloned();
-    };
-    merge_objects(Some(&overrides), headers)
+    custom_provider::apply_client_header_overrides(api, headers.cloned())
 }
 
+/// `stripClientHeaderOverrides`.
 pub fn strip_client_header_overrides(
     headers: Option<&Map<String, Value>>,
 ) -> Option<Map<String, Value>> {
-    let managed =
-        merge_objects(Some(&stainless_overrides()), Some(&google_overrides())).unwrap_or_default();
-    let mut out = Map::new();
+    let mut result = Map::new();
     for (key, value) in headers? {
-        if !managed.contains_key(key) {
-            out.insert(key.clone(), value.clone());
+        if !MANAGED_CLIENT_HEADER_KEYS.contains(&key.as_str()) {
+            result.insert(key.clone(), value.clone());
         }
     }
-    (!out.is_empty()).then_some(out)
+    (!result.is_empty()).then_some(result)
 }
 
+/// `normalizeThinkingLevelMap`.
 pub fn normalize_thinking_level_map(
     input: Option<&Map<String, Value>>,
 ) -> Option<Map<String, Value>> {
-    let input = input?;
-    let mut out = Map::new();
-    for level in THINKING_LEVELS {
-        match input.get(level) {
-            Some(Value::Null) => {
-                out.insert(level.into(), Value::Null);
-            }
-            Some(Value::String(value)) if !trim(value).is_empty() => {
-                out.insert(level.into(), trim(value).into());
-            }
-            _ => {}
-        }
-    }
-    if out.get("off") == Some(&Value::Null)
-        && out.get("minimal").and_then(Value::as_str) == Some("minimal")
-    {
-        out.shift_remove("off");
-        out.insert("minimal".into(), Value::Null);
-    }
-    (!out.is_empty()).then_some(out)
+    custom_provider::normalize_thinking_level_map(input)
 }
 
+/// `normalizeModelInputKinds`.
 pub fn normalize_model_input_kinds(input: Option<&[Value]>) -> Vec<String> {
-    let source: Vec<&str> = input
-        .filter(|items| !items.is_empty())
-        .map(|items| items.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_else(|| vec!["text"]);
-    let mut out: Vec<&str> = Vec::new();
-    for kind in source.into_iter().chain(["text"]) {
-        if (kind == "text" || kind == "image") && !out.contains(&kind) {
-            out.push(kind);
-        }
-    }
-    out.into_iter().map(str::to_owned).collect()
-}
-fn nonnegative(value: Option<&Value>) -> Option<f64> {
-    value
-        .and_then(Value::as_f64)
-        .filter(|v| v.is_finite() && *v >= 0.0)
-}
-fn json_number(value: f64) -> Value {
-    if value.fract() == 0.0 && value <= i64::MAX as f64 && value >= i64::MIN as f64 {
-        Value::from(value as i64)
-    } else {
-        Value::from(value)
-    }
-}
-pub fn normalize_cost(cost: Option<&Map<String, Value>>) -> Map<String, Value> {
-    let get = |key| nonnegative(cost.and_then(|c| c.get(key))).unwrap_or(0.0);
-    [
-        ("input", get("input")),
-        ("output", get("output")),
-        ("cacheRead", get("cacheRead")),
-        ("cacheWrite", get("cacheWrite")),
-    ]
-    .into_iter()
-    .map(|(k, v)| (k.to_owned(), json_number(v)))
-    .collect()
+    custom_provider::normalize_model_input_kinds(input)
 }
 
+/// `normalizeCost`.
+pub fn normalize_cost(cost: Option<&Map<String, Value>>) -> Map<String, Value> {
+    custom_provider::normalize_cost(cost)
+}
+
+/// `providerCompatibilityToJson`.
 pub fn provider_compatibility_to_json(input: &Map<String, Value>) -> Option<Map<String, Value>> {
     merge_objects(
         input.get("compat").and_then(Value::as_object),
         input.get("compatibility").and_then(Value::as_object),
     )
 }
+
+/// `modelCompatibilityToJson`.
 pub fn model_compatibility_to_json(input: &Map<String, Value>) -> Option<Map<String, Value>> {
     let compatibility = input.get("compatibility").and_then(Value::as_object);
     let mut structured = Map::new();
-    if let Some(format) = compatibility
-        .and_then(|c| c.get("thinkingFormat"))
-        .and_then(Value::as_str)
-        .filter(|v| *v != "none")
+    if let Some(format) = compatibility.and_then(|value| value.get("thinkingFormat"))
+        && truthy(Some(format))
+        && format.as_str() != Some("none")
     {
-        structured.insert("thinkingFormat".into(), format.into());
+        structured.insert("thinkingFormat".to_owned(), format.clone());
     }
-    if let Some(v) = compatibility
-        .and_then(|c| c.get("supportsUsageInStreaming"))
-        .and_then(Value::as_bool)
-    {
-        structured.insert("supportsUsageInStreaming".into(), v.into());
+    if let Some(value) = compatibility.and_then(|value| value.get("supportsUsageInStreaming")) {
+        structured.insert("supportsUsageInStreaming".to_owned(), value.clone());
     }
-    if compatibility
-        .and_then(|c| c.get("forceAdaptiveThinking"))
-        .and_then(Value::as_bool)
-        == Some(true)
-    {
-        structured.insert("forceAdaptiveThinking".into(), true.into());
+    if truthy(compatibility.and_then(|value| value.get("forceAdaptiveThinking"))) {
+        structured.insert("forceAdaptiveThinking".to_owned(), true.into());
     }
-    if compatibility
-        .and_then(|c| c.get("allowEmptySignature"))
-        .and_then(Value::as_bool)
-        == Some(true)
-    {
-        structured.insert("allowEmptySignature".into(), true.into());
+    if truthy(compatibility.and_then(|value| value.get("allowEmptySignature"))) {
+        structured.insert("allowEmptySignature".to_owned(), true.into());
     }
     merge_objects(
         input.get("compat").and_then(Value::as_object),
@@ -258,63 +156,63 @@ pub fn model_compatibility_to_json(input: &Map<String, Value>) -> Option<Map<Str
     )
 }
 
+/// `normalizeCustomModelInput`, including object-spread retention of unknown/input fields.
 pub fn normalize_custom_model_input(
     input: &Map<String, Value>,
 ) -> Result<Map<String, Value>, String> {
     let id = trim(input.get("id").and_then(Value::as_str).unwrap_or("")).to_owned();
     if id.is_empty() {
-        return Err("Model id is required.".into());
+        return Err("Model id is required.".to_owned());
     }
-    let mut out = input.clone();
+    let mut output = input.clone();
     let name = input
         .get("name")
         .and_then(Value::as_str)
         .map(trim)
-        .filter(|v| !v.is_empty())
+        .filter(|value| !value.is_empty())
         .unwrap_or(&id)
         .to_owned();
-    out.insert("id".into(), id.into());
-    out.insert("name".into(), name.into());
+    output.insert("id".to_owned(), id.into());
+    output.insert("name".to_owned(), name.into());
+
     if let Some(api) = input
         .get("api")
         .and_then(Value::as_str)
         .map(trim)
-        .filter(|v| !v.is_empty())
+        .filter(|value| !value.is_empty())
     {
-        out.insert("api".into(), api.into());
+        output.insert("api".to_owned(), api.into());
     }
-    if let Some(url) = input
+    if let Some(base_url) = input
         .get("baseUrl")
         .and_then(Value::as_str)
         .map(trim)
-        .filter(|v| !v.is_empty())
+        .filter(|value| !value.is_empty())
     {
-        out.insert("baseUrl".into(), url.into());
+        output.insert("baseUrl".to_owned(), base_url.into());
     }
     if let Some(headers) = sanitize_headers(input.get("headers").and_then(Value::as_object)) {
-        out.insert("headers".into(), headers.into());
+        output.insert("headers".to_owned(), headers.into());
     }
     if let Some(map) =
         normalize_thinking_level_map(input.get("thinkingLevelMap").and_then(Value::as_object))
     {
-        out.insert("thinkingLevelMap".into(), map.into());
+        output.insert("thinkingLevelMap".to_owned(), map.into());
     }
-    out.insert(
-        "contextWindow".into(),
-        input
-            .get("contextWindow")
-            .cloned()
-            .unwrap_or_else(|| DEFAULT_CONTEXT_WINDOW.into()),
+
+    output.insert(
+        "contextWindow".to_owned(),
+        nullish_or(
+            input.get("contextWindow"),
+            crate::js_number(DEFAULT_CONTEXT_WINDOW),
+        ),
     );
-    out.insert(
-        "maxTokens".into(),
-        input
-            .get("maxTokens")
-            .cloned()
-            .unwrap_or_else(|| DEFAULT_MAX_TOKENS.into()),
+    output.insert(
+        "maxTokens".to_owned(),
+        nullish_or(input.get("maxTokens"), crate::js_number(DEFAULT_MAX_TOKENS)),
     );
-    out.insert(
-        "input".into(),
+    output.insert(
+        "input".to_owned(),
         normalize_model_input_kinds(
             input
                 .get("input")
@@ -323,13 +221,14 @@ pub fn normalize_custom_model_input(
         )
         .into(),
     );
-    out.insert(
-        "cost".into(),
+    output.insert(
+        "cost".to_owned(),
         normalize_cost(input.get("cost").and_then(Value::as_object)).into(),
     );
-    Ok(out)
+    Ok(output)
 }
 
+/// `customProviderApiKeyReference`.
 pub fn custom_provider_api_key_reference(provider: &str) -> String {
     let upper: String = provider
         .chars()
@@ -338,25 +237,28 @@ pub fn custom_provider_api_key_reference(provider: &str) -> String {
         .collect();
     format!("$MODUS_{upper}_API_KEY")
 }
+
+/// `providerProtocol`: provider-level api, else the first truthy model-level api, else default.
 pub fn provider_protocol(provider: &Map<String, Value>) -> String {
+    if let Some(api) = provider.get("api").and_then(Value::as_str) {
+        return api.to_owned();
+    }
     provider
-        .get("api")
-        .and_then(Value::as_str)
-        .or_else(|| {
-            provider
-                .get("models")
-                .and_then(Value::as_array)
-                .and_then(|models| {
-                    models
-                        .iter()
-                        .filter_map(|m| m.get("api").and_then(Value::as_str))
-                        .next()
-                })
+        .get("models")
+        .and_then(Value::as_array)
+        .and_then(|models| {
+            models.iter().find_map(|model| {
+                model
+                    .get("api")
+                    .filter(|api| truthy(Some(api)))
+                    .and_then(Value::as_str)
+            })
         })
         .unwrap_or(DEFAULT_CUSTOM_API)
         .to_owned()
 }
 
+/// The deterministic `CustomProviderJson` written by `upsertCustomProvider` for normalized models.
 pub fn custom_provider_json_config(
     provider: &str,
     input: &Map<String, Value>,
@@ -366,62 +268,59 @@ pub fn custom_provider_json_config(
         .get("api")
         .and_then(Value::as_str)
         .map(trim)
-        .filter(|v| !v.is_empty())
+        .filter(|value| !value.is_empty())
         .unwrap_or(DEFAULT_CUSTOM_API);
     let headers = sanitize_headers(input.get("headers").and_then(Value::as_object));
     let provider_compat = provider_compatibility_to_json(input);
     let runtime_headers = apply_client_header_overrides(Some(api), headers.as_ref());
-    let mut out = Map::new();
-    out.insert(
-        "name".into(),
+
+    let mut output = Map::new();
+    output.insert(
+        "name".to_owned(),
         trim(input.get("name").and_then(Value::as_str).unwrap_or("")).into(),
     );
-    out.insert(
-        "baseUrl".into(),
+    output.insert(
+        "baseUrl".to_owned(),
         trim(input.get("baseUrl").and_then(Value::as_str).unwrap_or("")).into(),
     );
-    out.insert("api".into(), api.into());
-    out.insert(
-        "apiKey".into(),
+    output.insert("api".to_owned(), api.into());
+    output.insert(
+        "apiKey".to_owned(),
         custom_provider_api_key_reference(provider).into(),
     );
+
     let mut json_models = Vec::new();
     for model in models {
         let mut item = Map::new();
-        item.insert("id".into(), model.get("id").cloned().unwrap_or(Value::Null));
         item.insert(
-            "name".into(),
-            model
-                .get("name")
-                .cloned()
-                .unwrap_or_else(|| model.get("id").cloned().unwrap_or(Value::Null)),
+            "id".to_owned(),
+            model.get("id").cloned().unwrap_or(Value::Null),
+        );
+        item.insert(
+            "name".to_owned(),
+            nullish_or(
+                model.get("name"),
+                model.get("id").cloned().unwrap_or(Value::Null),
+            ),
         );
         for key in ["api", "baseUrl"] {
-            if let Some(v) = model
-                .get(key)
-                .and_then(Value::as_str)
-                .filter(|v| !v.is_empty())
-            {
-                item.insert(key.into(), v.into());
+            if let Some(value) = model.get(key).filter(|value| truthy(Some(value))) {
+                item.insert(key.to_owned(), value.clone());
             }
         }
         if let Some(headers) = model
             .get("headers")
             .and_then(Value::as_object)
-            .filter(|h| !h.is_empty())
+            .filter(|headers| !headers.is_empty())
         {
-            item.insert("headers".into(), headers.clone().into());
+            item.insert("headers".to_owned(), headers.clone().into());
         }
         item.insert(
-            "reasoning".into(),
-            model
-                .get("reasoning")
-                .and_then(Value::as_bool)
-                .unwrap_or(false)
-                .into(),
+            "reasoning".to_owned(),
+            nullish_or(model.get("reasoning"), false.into()),
         );
         item.insert(
-            "input".into(),
+            "input".to_owned(),
             normalize_model_input_kinds(
                 model
                     .get("input")
@@ -431,118 +330,120 @@ pub fn custom_provider_json_config(
             .into(),
         );
         item.insert(
-            "contextWindow".into(),
-            model
-                .get("contextWindow")
-                .cloned()
-                .unwrap_or_else(|| DEFAULT_CONTEXT_WINDOW.into()),
+            "contextWindow".to_owned(),
+            nullish_or(
+                model.get("contextWindow"),
+                crate::js_number(DEFAULT_CONTEXT_WINDOW),
+            ),
         );
         item.insert(
-            "maxTokens".into(),
-            model
-                .get("maxTokens")
-                .cloned()
-                .unwrap_or_else(|| DEFAULT_MAX_TOKENS.into()),
+            "maxTokens".to_owned(),
+            nullish_or(model.get("maxTokens"), crate::js_number(DEFAULT_MAX_TOKENS)),
         );
         item.insert(
-            "cost".into(),
+            "cost".to_owned(),
             normalize_cost(model.get("cost").and_then(Value::as_object)).into(),
         );
-        if let Some(compat) = model_compatibility_to_json(model.as_object().unwrap()) {
-            item.insert("compat".into(), compat.into());
+        if let Some(compat) = model
+            .as_object()
+            .and_then(model_compatibility_to_json)
+            .filter(|compat| truthy(Some(&Value::Object(compat.clone()))))
+        {
+            item.insert("compat".to_owned(), compat.into());
         }
-        if let Some(map) = model.get("thinkingLevelMap") {
-            item.insert("thinkingLevelMap".into(), map.clone());
+        if let Some(map) = model
+            .get("thinkingLevelMap")
+            .filter(|value| truthy(Some(value)))
+        {
+            item.insert("thinkingLevelMap".to_owned(), map.clone());
         }
         json_models.push(Value::Object(item));
     }
-    out.insert("models".into(), json_models.into());
-    if let Some(v) = input.get("authHeader").and_then(Value::as_bool) {
-        out.insert("authHeader".into(), v.into());
+    output.insert("models".to_owned(), json_models.into());
+    if let Some(value) = input.get("authHeader") {
+        output.insert("authHeader".to_owned(), value.clone());
     }
-    if let Some(v) = runtime_headers {
-        out.insert("headers".into(), v.into());
+    if let Some(headers) = runtime_headers {
+        output.insert("headers".to_owned(), headers.into());
     }
-    if let Some(v) = provider_compat {
-        out.insert("compat".into(), v.into());
+    if let Some(compat) = provider_compat {
+        output.insert("compat".to_owned(), compat.into());
     }
-    out
+    output
 }
 
+/// `parseCustomModelsJsonText`.
 pub fn parse_custom_models_json_text(content: Option<&str>) -> Value {
     content
         .and_then(|text| serde_json::from_str(text).ok())
-        .unwrap_or_else(|| serde_json::json!({"providers":{}}))
+        .unwrap_or_else(|| json!({"providers":{}}))
 }
+
+/// `serializeCustomModelsJson`.
 pub fn serialize_custom_models_json(data: &Value) -> String {
     format!("{}\n", serde_json::to_string_pretty(data).unwrap())
 }
+
+/// `customModelsJsonWithProvider`.
 pub fn custom_models_json_with_provider(
     content: Option<&str>,
     provider: &str,
     config: Option<&Value>,
 ) -> Value {
     let mut data = parse_custom_models_json_text(content);
-    if !data.is_object() {
-        data = serde_json::json!({"providers":{}})
+    if data.is_object() && is_nullish(data.get("providers")) {
+        data["providers"] = json!({});
     }
-    if data.get("providers").is_none() {
-        data["providers"] = serde_json::json!({});
-    }
-    if let Some(config) = config {
+    if let Some(config) = config.filter(|config| truthy(Some(config))) {
         data["providers"][provider] = config.clone();
-    } else {
-        data["providers"]
-            .as_object_mut()
-            .unwrap()
-            .shift_remove(provider);
+    } else if let Some(providers) = data.get_mut("providers").and_then(Value::as_object_mut) {
+        providers.shift_remove(provider);
     }
     data
 }
 
+/// `migrateCustomProviderRuntimeConfigData`.
 pub fn migrate_custom_provider_runtime_config_data(content: Option<&str>) -> Value {
     let mut data = parse_custom_models_json_text(content);
-    if data.get("providers").is_none() {
-        return serde_json::json!({"data":data,"changed":false});
+    if !truthy(data.get("providers")) {
+        return json!({"data":data,"changed":false});
     }
     let mut changed = false;
     if let Some(providers) = data.get_mut("providers").and_then(Value::as_object_mut) {
-        for provider in providers.values_mut() {
-            let protocol = provider_protocol(provider.as_object().unwrap());
+        for provider in providers.values_mut().filter_map(Value::as_object_mut) {
+            let protocol = provider_protocol(provider);
             let headers = apply_client_header_overrides(
                 Some(&protocol),
                 sanitize_headers(provider.get("headers").and_then(Value::as_object)).as_ref(),
             );
             let previous = provider
                 .get("headers")
-                .map(|v| serde_json::to_string(v).unwrap());
+                .map(|value| serde_json::to_string(value).unwrap());
             let next = headers
                 .as_ref()
-                .map(|v| serde_json::to_string(&Value::Object(v.clone())).unwrap());
+                .map(|value| serde_json::to_string(&Value::Object(value.clone())).unwrap());
             if let (Some(headers), true) = (headers, previous != next) {
-                provider["headers"] = Value::Object(headers);
+                provider.insert("headers".to_owned(), Value::Object(headers));
                 changed = true;
             }
+
             if let Some(models) = provider.get_mut("models").and_then(Value::as_array_mut) {
-                for model in models {
+                for model in models.iter_mut().filter_map(Value::as_object_mut) {
                     let normalized = normalize_thinking_level_map(
                         model.get("thinkingLevelMap").and_then(Value::as_object),
                     );
                     match normalized {
-                        None if model.get("thinkingLevelMap").is_some() => {
-                            model
-                                .as_object_mut()
-                                .unwrap()
-                                .shift_remove("thinkingLevelMap");
+                        None if model.contains_key("thinkingLevelMap") => {
+                            model.shift_remove("thinkingLevelMap");
                             changed = true;
                         }
                         Some(map) => {
                             let previous = model
                                 .get("thinkingLevelMap")
-                                .map(|v| serde_json::to_string(v).unwrap());
+                                .map(|value| serde_json::to_string(value).unwrap());
                             let next = serde_json::to_string(&Value::Object(map.clone())).unwrap();
                             if previous.as_deref() != Some(next.as_str()) {
-                                model["thinkingLevelMap"] = Value::Object(map);
+                                model.insert("thinkingLevelMap".to_owned(), Value::Object(map));
                                 changed = true;
                             }
                         }
@@ -552,56 +453,42 @@ pub fn migrate_custom_provider_runtime_config_data(content: Option<&str>) -> Val
             }
         }
     }
-    serde_json::json!({"data":data,"changed":changed})
+    json!({"data":data,"changed":changed})
 }
 
+/// `customProviderConfigFromJson`: stored runtime JSON projected back into edit form data.
 pub fn custom_provider_config_from_json(
     provider: &str,
     stored: Option<&Map<String, Value>>,
 ) -> Option<Map<String, Value>> {
     let stored = stored?;
-    let mut out = Map::new();
-    out.insert("provider".into(), provider.into());
-    out.insert(
-        "name".into(),
-        stored
-            .get("name")
-            .cloned()
-            .and_then(|v| v.as_str().map(str::to_owned))
-            .unwrap_or_else(|| provider.into())
-            .into(),
+    let mut output = Map::new();
+    output.insert("provider".to_owned(), provider.into());
+    output.insert(
+        "name".to_owned(),
+        nullish_or(stored.get("name"), provider.into()),
     );
-    out.insert(
-        "baseUrl".into(),
-        stored
-            .get("baseUrl")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .into(),
+    output.insert(
+        "baseUrl".to_owned(),
+        nullish_or(stored.get("baseUrl"), "".into()),
     );
-    out.insert(
-        "api".into(),
-        stored
-            .get("api")
-            .and_then(Value::as_str)
-            .unwrap_or(DEFAULT_CUSTOM_API)
-            .into(),
+    output.insert(
+        "api".to_owned(),
+        nullish_or(stored.get("api"), DEFAULT_CUSTOM_API.into()),
     );
-    out.insert(
-        "authHeader".into(),
-        stored
-            .get("authHeader")
-            .and_then(Value::as_bool)
-            .unwrap_or(true)
-            .into(),
+    output.insert(
+        "authHeader".to_owned(),
+        nullish_or(stored.get("authHeader"), true.into()),
     );
-    if let Some(v) = strip_client_header_overrides(stored.get("headers").and_then(Value::as_object))
+    if let Some(headers) =
+        strip_client_header_overrides(stored.get("headers").and_then(Value::as_object))
     {
-        out.insert("headers".into(), v.into());
+        output.insert("headers".to_owned(), headers.into());
     }
-    if let Some(v) = stored.get("compat") {
-        out.insert("compat".into(), v.clone());
+    if let Some(compat) = stored.get("compat").filter(|value| truthy(Some(value))) {
+        output.insert("compat".to_owned(), compat.clone());
     }
+
     let mut models = Vec::new();
     for model in stored
         .get("models")
@@ -610,35 +497,33 @@ pub fn custom_provider_config_from_json(
         .unwrap_or_default()
     {
         let mut item = Map::new();
-        item.insert("id".into(), model.get("id").cloned().unwrap_or(Value::Null));
         item.insert(
-            "name".into(),
-            model
-                .get("name")
-                .cloned()
-                .filter(|v| v.is_string())
-                .unwrap_or_else(|| model.get("id").cloned().unwrap_or(Value::Null)),
+            "id".to_owned(),
+            model.get("id").cloned().unwrap_or(Value::Null),
+        );
+        item.insert(
+            "name".to_owned(),
+            nullish_or(
+                model.get("name"),
+                model.get("id").cloned().unwrap_or(Value::Null),
+            ),
         );
         for key in ["api", "baseUrl"] {
-            if let Some(v) = model.get(key) {
-                item.insert(key.into(), v.clone());
+            if let Some(value) = model.get(key).filter(|value| truthy(Some(value))) {
+                item.insert(key.to_owned(), value.clone());
             }
         }
-        if let Some(v) =
+        if let Some(headers) =
             strip_client_header_overrides(model.get("headers").and_then(Value::as_object))
         {
-            item.insert("headers".into(), v.into());
+            item.insert("headers".to_owned(), headers.into());
         }
         item.insert(
-            "reasoning".into(),
-            model
-                .get("reasoning")
-                .and_then(Value::as_bool)
-                .unwrap_or(false)
-                .into(),
+            "reasoning".to_owned(),
+            truthy(model.get("reasoning")).into(),
         );
         item.insert(
-            "input".into(),
+            "input".to_owned(),
             normalize_model_input_kinds(
                 model
                     .get("input")
@@ -647,73 +532,81 @@ pub fn custom_provider_config_from_json(
             )
             .into(),
         );
-        for key in [
-            "contextWindow",
-            "maxTokens",
-            "cost",
-            "compat",
-            "thinkingLevelMap",
-        ] {
-            if let Some(v) = model.get(key) {
-                item.insert(key.into(), v.clone());
+        for key in ["contextWindow", "maxTokens"] {
+            if let Some(value) = model.get(key) {
+                item.insert(key.to_owned(), value.clone());
+            }
+        }
+        for key in ["cost", "compat", "thinkingLevelMap"] {
+            if let Some(value) = model.get(key).filter(|value| truthy(Some(value))) {
+                item.insert(key.to_owned(), value.clone());
             }
         }
         models.push(Value::Object(item));
     }
-    out.insert("models".into(), models.into());
-    Some(out)
+    output.insert("models".to_owned(), models.into());
+    Some(output)
 }
 
+fn existing_value<'a>(existing: Option<&'a Map<String, Value>>, key: &str) -> Option<&'a Value> {
+    existing.and_then(|existing| existing.get(key))
+}
+
+/// Values serialized into a `model_provider_configs` row by `upsertProviderConfig`.
 pub fn provider_config_write_values(
     input: &Map<String, Value>,
     existing: Option<&Map<String, Value>>,
 ) -> Map<String, Value> {
-    let get_existing = |key: &str| {
-        existing
-            .and_then(|e| e.get(key))
-            .cloned()
-            .unwrap_or(Value::Null)
-    };
     let headers_json = input
         .get("headers")
         .and_then(Value::as_object)
-        .filter(|h| !h.is_empty())
-        .map(|h| serde_json::to_string(h).unwrap())
-        .or_else(|| get_existing("headers_json").as_str().map(str::to_owned));
-    let mut out = Map::new();
-    out.insert(
-        "baseUrl".into(),
-        input
-            .get("baseUrl")
-            .cloned()
-            .or_else(|| Some(get_existing("base_url")))
-            .unwrap_or(Value::Null),
+        .filter(|headers| truthy(Some(&Value::Object((*headers).clone()))) && !headers.is_empty())
+        .map(|headers| serde_json::to_string(headers).unwrap())
+        .or_else(|| {
+            existing_value(existing, "headers_json")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        });
+
+    let mut output = Map::new();
+    output.insert(
+        "baseUrl".to_owned(),
+        nullish_or(
+            input.get("baseUrl"),
+            existing_value(existing, "base_url")
+                .cloned()
+                .unwrap_or(Value::Null),
+        ),
     );
-    out.insert(
-        "api".into(),
-        input
-            .get("api")
-            .cloned()
-            .or_else(|| Some(get_existing("api")))
-            .unwrap_or(Value::Null),
+    output.insert(
+        "api".to_owned(),
+        nullish_or(
+            input.get("api"),
+            existing_value(existing, "api")
+                .cloned()
+                .unwrap_or(Value::Null),
+        ),
     );
-    out.insert(
-        "authHeader".into(),
-        input
-            .get("authHeader")
-            .and_then(Value::as_bool)
-            .map(i64::from)
-            .or_else(|| get_existing("auth_header").as_i64())
-            .unwrap_or(0)
-            .into(),
+    output.insert(
+        "authHeader".to_owned(),
+        input.get("authHeader").map_or_else(
+            || {
+                existing_value(existing, "auth_header")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0)
+                    .into()
+            },
+            |value| i64::from(truthy(Some(value))).into(),
+        ),
     );
-    out.insert(
-        "headersJson".into(),
+    output.insert(
+        "headersJson".to_owned(),
         headers_json.map_or(Value::Null, Into::into),
     );
-    out
+    output
 }
 
+/// `normalizeThinkingLevel`.
 pub fn normalize_thinking_level(value: Option<&str>) -> &'static str {
     match value {
         Some("minimal") => "minimal",
@@ -725,96 +618,90 @@ pub fn normalize_thinking_level(value: Option<&str>) -> &'static str {
         _ => "off",
     }
 }
+
+/// `normalizeThinkingVariant`.
 pub fn normalize_thinking_variant(value: Option<&str>) -> Option<String> {
-    value.map(trim).filter(|v| !v.is_empty()).map(str::to_owned)
+    value
+        .map(trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
 }
+
+/// `isModelEnabled` for a boolean/nullable pure input.
 pub fn is_model_enabled(provider: &str, enabled: Option<bool>) -> bool {
-    provider != "modus" && enabled.unwrap_or(false)
+    ordering::is_model_enabled(provider, enabled.map(i64::from))
 }
+
+fn truthy_json_number(value: Option<&Value>) -> bool {
+    truthy(value)
+}
+
+/// Values serialized into a `model_configs` row by `upsertModelConfig`.
 pub fn model_config_write_values(
     input: &Map<String, Value>,
     existing: Option<&Map<String, Value>>,
 ) -> Map<String, Value> {
-    let truthy = |value: Option<&Value>| {
-        value
-            .and_then(|v| v.as_bool().or_else(|| v.as_i64().map(|n| n != 0)))
-            .unwrap_or(false)
+    let provider = input.get("provider").and_then(Value::as_str).unwrap_or("");
+    let existing_enabled =
+        existing_value(existing, "enabled").map(|value| truthy_json_number(Some(value)));
+    let fallback_enabled = is_model_enabled(provider, existing_enabled);
+
+    let mut output = Map::new();
+    output.insert(
+        "enabled".to_owned(),
+        i64::from(if is_nullish(input.get("enabled")) {
+            fallback_enabled
+        } else {
+            truthy(input.get("enabled"))
+        })
+        .into(),
+    );
+    output.insert(
+        "contextWindow".to_owned(),
+        nullish_or(
+            input.get("contextWindow"),
+            existing_value(existing, "context_window")
+                .cloned()
+                .unwrap_or(Value::Null),
+        ),
+    );
+    output.insert(
+        "maxTokens".to_owned(),
+        nullish_or(
+            input.get("maxTokens"),
+            existing_value(existing, "max_tokens")
+                .cloned()
+                .unwrap_or(Value::Null),
+        ),
+    );
+    output.insert(
+        "reasoning".to_owned(),
+        i64::from(if is_nullish(input.get("reasoning")) {
+            truthy(existing_value(existing, "reasoning"))
+        } else {
+            truthy(input.get("reasoning"))
+        })
+        .into(),
+    );
+    let thinking_level_input = if is_nullish(input.get("thinkingLevel")) {
+        existing_value(existing, "thinking_level").and_then(Value::as_str)
+    } else {
+        input.get("thinkingLevel").and_then(Value::as_str)
     };
-    let existing_enabled = existing
-        .and_then(|e| e.get("enabled"))
-        .map(|v| truthy(Some(v)));
-    let existing_i64 = |key: &str| {
-        existing
-            .and_then(|e| e.get(key))
-            .cloned()
-            .unwrap_or(Value::Null)
+    output.insert(
+        "thinkingLevel".to_owned(),
+        normalize_thinking_level(thinking_level_input).into(),
+    );
+    let thinking_variant_input = if is_nullish(input.get("thinkingVariant")) {
+        existing_value(existing, "thinking_variant").and_then(Value::as_str)
+    } else {
+        input.get("thinkingVariant").and_then(Value::as_str)
     };
-    let mut out = Map::new();
-    out.insert(
-        "enabled".into(),
-        i64::from(
-            input
-                .get("enabled")
-                .and_then(Value::as_bool)
-                .unwrap_or(is_model_enabled(
-                    input.get("provider").and_then(Value::as_str).unwrap_or(""),
-                    existing_enabled,
-                )),
-        )
-        .into(),
+    output.insert(
+        "thinkingVariant".to_owned(),
+        normalize_thinking_variant(thinking_variant_input).map_or(Value::Null, Into::into),
     );
-    out.insert(
-        "contextWindow".into(),
-        input
-            .get("contextWindow")
-            .cloned()
-            .unwrap_or_else(|| existing_i64("context_window")),
-    );
-    out.insert(
-        "maxTokens".into(),
-        input
-            .get("maxTokens")
-            .cloned()
-            .unwrap_or_else(|| existing_i64("max_tokens")),
-    );
-    out.insert(
-        "reasoning".into(),
-        i64::from(
-            input
-                .get("reasoning")
-                .and_then(Value::as_bool)
-                .unwrap_or_else(|| {
-                    existing
-                        .and_then(|e| e.get("reasoning"))
-                        .map(|v| truthy(Some(v)))
-                        .unwrap_or(false)
-                }),
-        )
-        .into(),
-    );
-    out.insert(
-        "thinkingLevel".into(),
-        normalize_thinking_level(
-            input
-                .get("thinkingLevel")
-                .and_then(Value::as_str)
-                .or_else(|| existing.and_then(|e| e.get("thinking_level").and_then(Value::as_str))),
-        )
-        .into(),
-    );
-    out.insert(
-        "thinkingVariant".into(),
-        normalize_thinking_variant(
-            input
-                .get("thinkingVariant")
-                .and_then(Value::as_str)
-                .or_else(|| {
-                    existing.and_then(|e| e.get("thinking_variant").and_then(Value::as_str))
-                }),
-        )
-        .map_or(Value::Null, Into::into),
-    );
-    let map_json = if input.contains_key("thinkingLevelMap") {
+    let thinking_map_json = if input.contains_key("thinkingLevelMap") {
         if input.get("thinkingLevelMap").is_some_and(Value::is_null) {
             Value::Null
         } else {
@@ -823,15 +710,15 @@ pub fn model_config_write_values(
                 .into()
         }
     } else {
-        existing_i64("thinking_level_map_json")
+        existing_value(existing, "thinking_level_map_json")
+            .cloned()
+            .unwrap_or(Value::Null)
     };
-    out.insert("thinkingLevelMapJson".into(), map_json);
-    out
+    output.insert("thinkingLevelMapJson".to_owned(), thinking_map_json);
+    output
 }
 
-pub fn provider_sort_index(provider: &str) -> usize {
-    DEFAULT_PROVIDER_ORDER
-        .iter()
-        .position(|p| *p == provider)
-        .unwrap_or(usize::MAX)
+/// `providerSortIndex`; unknown providers use JavaScript's `Number.MAX_SAFE_INTEGER`.
+pub fn provider_sort_index(provider: &str) -> u64 {
+    ordering::provider_sort_index(provider)
 }

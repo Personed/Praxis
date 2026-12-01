@@ -168,9 +168,9 @@ fn provider_writer_matches_ts() {
         )
     }
     for c in f["sortIndex"].as_array().unwrap() {
-        let expected = c["output"].as_u64().unwrap() as usize;
+        let expected = c["output"].as_u64().unwrap();
         assert_eq!(
-            provider_sort_index(c["provider"].as_str().unwrap()).min(9007199254740991),
+            provider_sort_index(c["provider"].as_str().unwrap()),
             expected
         )
     }

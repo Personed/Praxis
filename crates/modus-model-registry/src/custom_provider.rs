@@ -2,6 +2,24 @@ use serde_json::{Map, Value};
 
 use crate::js_number;
 
+fn is_js_space(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | '\n' | '\u{000B}' | '\u{000C}' | '\r' | ' ' | '\u{00A0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200A}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202F}'
+                | '\u{205F}'
+                | '\u{3000}'
+                | '\u{FEFF}'
+    )
+}
+
+fn js_trim(value: &str) -> &str {
+    value.trim_matches(is_js_space)
+}
+
 pub const THINKING_LEVELS: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 pub const DEFAULT_CUSTOM_API: &str = "openai-completions";
 pub const DEFAULT_CONTEXT_WINDOW: f64 = 128_000.0;
@@ -38,7 +56,7 @@ const PROVIDER_ID_ERROR: &str =
 
 /// `sanitizeProviderId`: `^[a-z0-9][a-z0-9-_]*$` after `trim().toLowerCase()`.
 pub fn sanitize_provider_id(value: &str) -> Result<String, String> {
-    let provider = value.trim().to_lowercase();
+    let provider = js_trim(value).to_lowercase();
     let mut chars = provider.chars();
     let valid = chars
         .next()
@@ -56,8 +74,8 @@ pub fn sanitize_provider_id(value: &str) -> Result<String, String> {
 pub fn sanitize_headers(headers: Option<&Map<String, Value>>) -> Option<Map<String, Value>> {
     let mut result = Map::new();
     for (key, value) in headers? {
-        let key = key.trim();
-        let value = value.as_str().unwrap_or_default().trim();
+        let key = js_trim(key);
+        let value = value.as_str().map(js_trim).unwrap_or_default();
         if !key.is_empty() && !value.is_empty() {
             result.insert(key.to_string(), Value::String(value.to_string()));
         }
@@ -113,7 +131,7 @@ pub fn normalize_thinking_level_map(
                 next.insert(level.to_string(), Value::Null);
             }
             Some(Value::String(value)) => {
-                let trimmed = value.trim();
+                let trimmed = js_trim(value);
                 if !trimmed.is_empty() {
                     next.insert(level.to_string(), Value::String(trimmed.to_string()));
                 }
