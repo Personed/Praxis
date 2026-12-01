@@ -82,6 +82,16 @@ fn provider_oauth_matches_ts() {
             "supplied token set",
         );
     }
+    for c in f["refreshDecisions"].as_array().unwrap() {
+        assert_eq!(
+            oauth_refresh_decision(
+                c["type"].as_str(),
+                c["expires"].as_f64().unwrap(),
+                c["now"].as_f64().unwrap(),
+            ),
+            c["output"].as_str().unwrap()
+        );
+    }
     for c in f["removeRejected"].as_array().unwrap() {
         same(
             remove_rejected_credential_data(c["content"].as_str(), obj(&c["rejected"])),

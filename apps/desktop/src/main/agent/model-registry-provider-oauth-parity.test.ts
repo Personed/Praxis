@@ -9,6 +9,7 @@ import {
   antigravitySuppliedTokenSet,
   base64Url,
   oauthError,
+  oauthRefreshDecision,
   parseAntigravityTokenResponse,
 } from "./providers/antigravity-oauth";
 
@@ -64,6 +65,10 @@ describe("provider OAuth Rust parity fixtures", () => {
       ).toBe(c.output);
     for (const c of cases.suppliedTokenSets)
       expectJson(antigravitySuppliedTokenSet(c.input as never), c.output, "supplied token set");
+    for (const c of cases.refreshDecisions)
+      expect(
+        oauthRefreshDecision({ type: c.type ?? undefined, expires: c.expires } as never, c.now),
+      ).toBe(c.output);
     for (const c of cases.removeRejected)
       expectJson(
         removeRejectedAntigravityCredentialData(c.content, c.rejected as never),

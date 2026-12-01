@@ -419,5 +419,37 @@
         "OMITTED": null
       }
     }
+  ],
+  "refreshDecisions": [
+    {
+      "type": "oauth",
+      "expires": 10,
+      "now": 9,
+      "output": "valid"
+    },
+    {
+      "type": "oauth",
+      "expires": 10,
+      "now": 10,
+      "output": "refresh"
+    },
+    {
+      "type": "oauth",
+      "expires": 10,
+      "now": 11,
+      "output": "refresh"
+    },
+    {
+      "type": "api_key",
+      "expires": 10,
+      "now": 11,
+      "output": "not-oauth"
+    },
+    {
+      "type": null,
+      "expires": 10,
+      "now": 11,
+      "output": "not-oauth"
+    }
   ]
 }

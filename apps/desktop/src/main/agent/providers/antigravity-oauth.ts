@@ -253,6 +253,14 @@ export function antigravitySuppliedTokenSet(credential: OAuthCredentials): Token
   };
 }
 
+export function oauthRefreshDecision(
+  credential: { type?: unknown; expires?: number } | undefined,
+  now: number,
+): "not-oauth" | "valid" | "refresh" {
+  if (credential?.type !== "oauth") return "not-oauth";
+  return now < (credential.expires ?? Number.NaN) ? "valid" : "refresh";
+}
+
 export function antigravityCredentialsMatch(
   current: TokenSet | null,
   supplied: TokenSet,

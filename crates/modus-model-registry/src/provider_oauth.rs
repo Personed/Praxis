@@ -247,6 +247,19 @@ fn js_strict_equal(left: Option<&Value>, right: Option<&Value>) -> bool {
     }
 }
 
+/// Pi auth resolution's expiry/refresh decision with explicit time: non-OAuth credentials are
+/// ignored, unexpired credentials are valid, and expiry exactly at `now` requires refresh.
+pub fn oauth_refresh_decision(
+    credential_type: Option<&str>,
+    expires: f64,
+    now: f64,
+) -> &'static str {
+    if credential_type != Some("oauth") {
+        return "not-oauth";
+    }
+    if now < expires { "valid" } else { "refresh" }
+}
+
 /// Refresh-race decision: whether the rejected/supplied credential exactly matches current state.
 pub fn credentials_match(
     current: Option<&Map<String, Value>>,
