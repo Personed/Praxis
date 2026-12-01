@@ -101,6 +101,20 @@
     { "provider": "openai", "output": false },
     { "provider": "modus", "enabled": 1, "output": false }
   ],
+  "resolveBaseUrlOverride": [
+    { "output": null },
+    { "input": "   ", "output": "" },
+    { "input": "  https://relay.example/v1  ", "output": "https://relay.example/v1" },
+    { "input": "http://127.0.0.1:8080", "output": "http://127.0.0.1:8080" },
+    {
+      "input": "ftp://example.com",
+      "error": "Provider base URL must start with http:// or https://."
+    },
+    {
+      "input": "example.com",
+      "error": "Provider base URL must start with http:// or https://."
+    }
+  ],
   "parseOpenRouter": [
     {
       "input": { "data": { "usage": 1.25, "limit": "10", "limit_remaining": 8.75 } },

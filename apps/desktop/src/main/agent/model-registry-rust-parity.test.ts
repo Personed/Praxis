@@ -67,6 +67,13 @@ describe("model registry Rust parity fixtures", () => {
     }
   });
 
+  it("provider config helpers", () => {
+    for (const c of cases("resolveBaseUrlOverride")) {
+      if (c.error) expect(() => service.resolveBaseUrlOverride(c.input)).toThrow(c.error);
+      else expect(orNull(service.resolveBaseUrlOverride(c.input))).toBe(c.output);
+    }
+  });
+
   it("thinking state projection", () => {
     for (const c of thinkingCases.cases) {
       const actual = JSON.parse(

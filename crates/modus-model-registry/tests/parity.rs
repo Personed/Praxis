@@ -2,7 +2,7 @@
 //! which asserts the same expectations against the TypeScript implementation.
 
 use modus_model_registry::thinking::{ThinkingStateInput, thinking_state_for_model};
-use modus_model_registry::{catalog, custom_provider, ordering, provider_limits};
+use modus_model_registry::{catalog, custom_provider, ordering, provider_config, provider_limits};
 use serde_json::{Map, Value};
 
 fn fixture(name: &str) -> Value {
@@ -93,6 +93,21 @@ fn ordering_helpers_match_ts() {
             case.get("enabled").and_then(Value::as_i64),
         );
         assert_eq!(actual, case["output"].as_bool().unwrap(), "{case:?}");
+    }
+}
+
+#[test]
+fn provider_config_helpers_match_ts() {
+    for case in cases("resolveBaseUrlOverride") {
+        let result =
+            provider_config::resolve_base_url_override(case.get("input").and_then(Value::as_str));
+        match case.get("error") {
+            Some(error) => assert_eq!(result.unwrap_err(), error.as_str().unwrap(), "{case:?}"),
+            None => {
+                let actual = result.unwrap().map_or(Value::Null, Value::String);
+                assert_eq!(actual, case["output"], "{case:?}");
+            }
+        }
     }
 }
 
