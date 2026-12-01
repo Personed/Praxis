@@ -37,6 +37,8 @@ sys-locale = "0.3"
 modus-plugin-core = { path = "../../../crates/modus-plugin-core" }
 modus-ui-contracts = { path = "../../../crates/modus-ui-contracts" }
 modus-terminal-core = { path = "../../../crates/modus-terminal-core" }
+modus-terminal-runtime = { path = "../../../crates/modus-terminal-runtime" }
+modus-reverse-rpc = { path = "../../../crates/modus-reverse-rpc" }
 modus-automations-core = { path = "../../../crates/modus-automations-core" }
 os_info = "3.15.0"
 window-vibrancy = "0.8.1"

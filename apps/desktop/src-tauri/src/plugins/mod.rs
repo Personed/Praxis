@@ -40,3 +40,4 @@ pub mod workspace_selection;
 pub mod project_memory;
 pub mod model_config;
 pub mod terminal;
+pub mod terminal_owner;

@@ -1,0 +1,200 @@
+//! Tauri-facing composition of the Rust terminal owner.
+//!
+//! This module is deliberately not started by `lib.rs` yet. It centralizes the
+//! concrete adapters that the production cutover will need — PTY-host lookup,
+//! SQLite output persistence, renderer event emission and the reverse-RPC
+//! endpoint — while managed-process ownership remains an explicit callback
+//! because that model is still sidecar-owned.
+
+use modus_plugin_core::{PluginError, Result as PluginResult};
+use modus_reverse_rpc::ReverseRpcServer;
+use modus_terminal_core::command_policy::{Platform, agent_command_env};
+use modus_terminal_core::host_protocol::OrderedEnv;
+use modus_terminal_core::runtime::TerminalSnapshot;
+use modus_terminal_runtime::{
+  PtyHost, TerminalEffectCallbacks, TerminalEffectOwner, resolve_pty_host_path,
+  start_terminal_reverse_rpc,
+};
+use rusqlite::Connection;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use tauri::{AppHandle, Emitter};
+
+const TERMINAL_EVENT_CHANNEL: &str = "terminal:event";
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+  mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn now_iso() -> String {
+  chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+/// Writes one latest-rendered snapshot with the exact upsert contract used by
+/// `terminal-service.ts`; `updated_at` is produced at flush time, not when the
+/// dirty output was first observed.
+pub(crate) fn persist_terminal_snapshot(
+  connection: &Connection,
+  snapshot: &TerminalSnapshot,
+) -> rusqlite::Result<usize> {
+  crate::plugins::terminal::upsert_terminal_output_in(
+    connection,
+    &snapshot.info,
+    &snapshot.rendered,
+    &now_iso(),
+  )
+}
+
+/// Started owner plus the reverse endpoint Node will use after cutover.
+#[allow(dead_code)]
+pub(crate) struct TerminalOwnerRuntime {
+  owner: TerminalEffectOwner,
+  reverse_server: ReverseRpcServer,
+  reverse_token: String,
+}
+
+#[allow(dead_code)]
+impl TerminalOwnerRuntime {
+  pub(crate) fn owner(&self) -> &TerminalEffectOwner {
+    &self.owner
+  }
+
+  pub(crate) fn reverse_port(&self) -> u16 {
+    self.reverse_server.addr().port()
+  }
+
+  pub(crate) fn reverse_token(&self) -> &str {
+    &self.reverse_token
+  }
+
+  /// Stop reverse admission first so no new agent operation can arrive while
+  /// terminal output is being flushed and the PTY host is shutting down.
+  pub(crate) fn shutdown(self) {
+    self.reverse_server.shutdown();
+    self.owner.shutdown();
+  }
+}
+
+/// Starts the unrouted production-shaped owner. `publish_managed_process_change`
+/// remains injected because the synchronous managed-process facade has not yet
+/// been migrated; starting this function before that boundary is solved would
+/// otherwise silently drop composer/process invalidations.
+#[allow(dead_code)]
+pub(crate) fn start_terminal_owner(
+  app: AppHandle,
+  resources_path: Option<PathBuf>,
+  packaged: bool,
+  host_search_cwd: PathBuf,
+  fallback_cwd: String,
+  publish_managed_process_change: impl Fn() + Send + Sync + 'static,
+) -> PluginResult<TerminalOwnerRuntime> {
+  let override_path = std::env::var_os("MODUS_PTY_HOST_PATH").map(PathBuf::from);
+  let host_path = resolve_pty_host_path(
+    override_path.as_deref(),
+    packaged,
+    resources_path.as_deref(),
+    &host_search_cwd,
+  )
+  .map_err(|error| PluginError::execution(format!("could not resolve terminal PTY host: {error}")))?;
+  let host = PtyHost::spawn(host_path)
+    .map_err(|error| PluginError::execution(format!("could not start terminal PTY host: {error}")))?;
+
+  let connection = crate::plugins::sqlite::connect()?;
+  crate::plugins::terminal::ensure_terminal_output_schema(&connection)
+    .map_err(|error| PluginError::execution(format!("could not initialize terminal output store: {error}")))?;
+  let connection = Arc::new(Mutex::new(connection));
+
+  let emit_app = app.clone();
+  let callbacks = TerminalEffectCallbacks::new(
+    {
+      let connection = Arc::clone(&connection);
+      move |snapshot| {
+        if let Err(error) = persist_terminal_snapshot(&lock(&connection), snapshot) {
+          log::error!("could not persist terminal output for {}: {error}", snapshot.id);
+        }
+      }
+    },
+    move |event| {
+      let _ = emit_app.emit(TERMINAL_EVENT_CHANNEL, event);
+    },
+    |_terminal_id| {
+      // Rust grids are owned memory and disappear with the runtime record; unlike
+      // xterm.js there is no external canvas/parser object to dispose here.
+    },
+    publish_managed_process_change,
+  );
+
+  let platform = if cfg!(windows) {
+    Platform::Windows
+  } else {
+    Platform::Other
+  };
+  let owner = TerminalEffectOwner::start(
+    host,
+    fallback_cwd,
+    OrderedEnv(agent_command_env(platform)),
+    callbacks,
+  );
+  let reverse_token = crate::plugins::uuid::random_uuid();
+  let reverse_server = start_terminal_reverse_rpc(owner.service_arc(), reverse_token.clone())
+    .map_err(|error| PluginError::execution(format!("could not start terminal reverse RPC: {error}")))?;
+  Ok(TerminalOwnerRuntime {
+    owner,
+    reverse_server,
+    reverse_token,
+  })
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use modus_terminal_core::contracts::{TerminalInfo, TerminalOrigin, TerminalStatus};
+
+  fn info() -> TerminalInfo {
+    TerminalInfo {
+      id: "t".into(),
+      workspace_id: "w".into(),
+      cwd: "/repo".into(),
+      shell: "/bin/zsh".into(),
+      cols: 80,
+      rows: 24,
+      status: TerminalStatus::Running,
+      origin: TerminalOrigin::Agent,
+      started_at: "start".into(),
+      command: None,
+      title: None,
+      session_id: None,
+      run_id: None,
+      pid: None,
+      exit_code: None,
+      ended_at: None,
+    }
+  }
+
+  #[test]
+  fn persist_snapshot_uses_exact_store_shape_and_iso_millis_timestamp() {
+    let connection = Connection::open_in_memory().unwrap();
+    crate::plugins::terminal::ensure_terminal_output_schema(&connection).unwrap();
+    persist_terminal_snapshot(
+      &connection,
+      &TerminalSnapshot {
+        id: "t".into(),
+        info: info(),
+        rendered: "output".into(),
+      },
+    )
+    .unwrap();
+    let row: (String, String, String, String) = connection
+      .query_row(
+        "select workspace_id, cwd, output, updated_at from terminal_outputs where terminal_id = 't'",
+        [],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+      )
+      .unwrap();
+    assert_eq!(row.0, "w");
+    assert_eq!(row.1, "/repo");
+    assert_eq!(row.2, "output");
+    assert_eq!(row.3.len(), 24);
+    assert!(row.3.ends_with('Z'));
+  }
+}
