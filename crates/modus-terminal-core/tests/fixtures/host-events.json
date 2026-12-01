@@ -1,0 +1,2658 @@
+{
+  "scenarios": [
+    {
+      "name": "lifecycle",
+      "infos": [
+        {
+          "id": "t",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "event": {
+            "type": "spawned",
+            "id": "t",
+            "pid": 42
+          },
+          "endedAt": "ignore",
+          "expectedEffects": {
+            "events": [],
+            "dataChanged": [],
+            "exited": [],
+            "pruned": [],
+            "managedProcessChanged": false
+          }
+        },
+        {
+          "event": {
+            "type": "data",
+            "id": "t",
+            "data": "hé\n"
+          },
+          "endedAt": "ignore",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.data",
+                "terminalId": "t",
+                "data": "hé\n"
+              }
+            ],
+            "dataChanged": [
+              "t"
+            ],
+            "exited": [],
+            "pruned": [],
+            "managedProcessChanged": false
+          }
+        },
+        {
+          "event": {
+            "type": "error",
+            "id": "t",
+            "message": "boom"
+          },
+          "endedAt": "ignore",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.data",
+                "terminalId": "t",
+                "data": "\r\n[pty-host error] boom\r\n"
+              }
+            ],
+            "dataChanged": [
+              "t"
+            ],
+            "exited": [],
+            "pruned": [],
+            "managedProcessChanged": false
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "t"
+          },
+          "endedAt": "2026-01-02T00:00:00.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "t",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "t"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "t",
+            "exit_code": 3
+          },
+          "endedAt": "later",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "t",
+                "exitCode": 3
+              }
+            ],
+            "dataChanged": [],
+            "exited": [],
+            "pruned": [],
+            "managedProcessChanged": false
+          }
+        }
+      ],
+      "expectedIds": [
+        "t"
+      ],
+      "expectedRecords": [
+        {
+          "id": "t",
+          "info": {
+            "id": "t",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "pid": 42,
+            "exitCode": 0,
+            "endedAt": "2026-01-02T00:00:00.000Z"
+          },
+          "output": {
+            "text": "hé\n\r\n[pty-host error] boom\r\n",
+            "produced": 29
+          },
+          "exited": true
+        }
+      ]
+    },
+    {
+      "name": "unknown ids",
+      "infos": [],
+      "steps": [
+        {
+          "event": {
+            "type": "data",
+            "id": "ghost",
+            "data": "x"
+          },
+          "endedAt": "ignore",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.data",
+                "terminalId": "ghost",
+                "data": "x"
+              }
+            ],
+            "dataChanged": [],
+            "exited": [],
+            "pruned": [],
+            "managedProcessChanged": false
+          }
+        },
+        {
+          "event": {
+            "type": "error",
+            "message": "boom"
+          },
+          "endedAt": "ignore",
+          "expectedEffects": {
+            "events": [],
+            "dataChanged": [],
+            "exited": [],
+            "pruned": [],
+            "managedProcessChanged": false
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "ghost",
+            "exit_code": 7
+          },
+          "endedAt": "now",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "ghost",
+                "exitCode": 7
+              }
+            ],
+            "dataChanged": [],
+            "exited": [],
+            "pruned": [],
+            "managedProcessChanged": false
+          }
+        }
+      ],
+      "expectedIds": [],
+      "expectedRecords": []
+    },
+    {
+      "name": "exit pruning",
+      "infos": [
+        {
+          "id": "e00",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e01",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e02",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e03",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e04",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e05",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e06",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e07",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e08",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e09",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e10",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e11",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e12",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e13",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e14",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e15",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e16",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e17",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e18",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e19",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e20",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e21",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e22",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e23",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e24",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e25",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e26",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e27",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e28",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e29",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e30",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e31",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e32",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e33",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e34",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e35",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e36",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e37",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e38",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "e39",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "live",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "steps": [
+        {
+          "event": {
+            "type": "exit",
+            "id": "e00",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:00.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e00",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e00"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e01",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:01.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e01",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e01"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e02",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:02.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e02",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e02"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e03",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:03.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e03",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e03"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e04",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:04.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e04",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e04"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e05",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:05.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e05",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e05"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e06",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:06.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e06",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e06"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e07",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:07.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e07",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e07"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e08",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:08.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e08",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e08"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e09",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:09.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e09",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e09"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e10",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:10.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e10",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e10"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e11",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:11.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e11",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e11"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e12",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:12.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e12",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e12"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e13",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:13.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e13",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e13"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e14",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:14.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e14",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e14"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e15",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:15.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e15",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e15"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e16",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:16.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e16",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e16"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e17",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:17.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e17",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e17"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e18",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:18.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e18",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e18"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e19",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:19.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e19",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e19"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e20",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:20.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e20",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e20"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e21",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:21.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e21",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e21"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e22",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:22.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e22",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e22"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e23",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:23.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e23",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e23"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e24",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:24.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e24",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e24"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e25",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:25.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e25",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e25"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e26",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:26.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e26",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e26"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e27",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:27.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e27",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e27"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e28",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:28.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e28",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e28"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e29",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:29.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e29",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e29"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e30",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:30.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e30",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e30"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e31",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:31.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e31",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e31"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e32",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:32.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e32",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e32"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e33",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:33.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e33",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e33"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e34",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:34.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e34",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e34"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e35",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:35.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e35",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e35"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e36",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:36.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e36",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e36"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e37",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:37.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e37",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e37"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e38",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:38.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e38",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e38"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "e39",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:39.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "e39",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "e39"
+            ],
+            "pruned": [],
+            "managedProcessChanged": true
+          }
+        },
+        {
+          "event": {
+            "type": "exit",
+            "id": "live",
+            "exit_code": 0
+          },
+          "endedAt": "2026-01-01T00:00:40.000Z",
+          "expectedEffects": {
+            "events": [
+              {
+                "type": "terminal.exit",
+                "terminalId": "live",
+                "exitCode": 0
+              }
+            ],
+            "dataChanged": [],
+            "exited": [
+              "live"
+            ],
+            "pruned": [
+              "e00"
+            ],
+            "managedProcessChanged": true
+          }
+        }
+      ],
+      "expectedIds": [
+        "e01",
+        "e02",
+        "e03",
+        "e04",
+        "e05",
+        "e06",
+        "e07",
+        "e08",
+        "e09",
+        "e10",
+        "e11",
+        "e12",
+        "e13",
+        "e14",
+        "e15",
+        "e16",
+        "e17",
+        "e18",
+        "e19",
+        "e20",
+        "e21",
+        "e22",
+        "e23",
+        "e24",
+        "e25",
+        "e26",
+        "e27",
+        "e28",
+        "e29",
+        "e30",
+        "e31",
+        "e32",
+        "e33",
+        "e34",
+        "e35",
+        "e36",
+        "e37",
+        "e38",
+        "e39",
+        "live"
+      ],
+      "expectedRecords": [
+        {
+          "id": "e01",
+          "info": {
+            "id": "e01",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:01.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e02",
+          "info": {
+            "id": "e02",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:02.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e03",
+          "info": {
+            "id": "e03",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:03.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e04",
+          "info": {
+            "id": "e04",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:04.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e05",
+          "info": {
+            "id": "e05",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:05.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e06",
+          "info": {
+            "id": "e06",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:06.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e07",
+          "info": {
+            "id": "e07",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:07.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e08",
+          "info": {
+            "id": "e08",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:08.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e09",
+          "info": {
+            "id": "e09",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:09.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e10",
+          "info": {
+            "id": "e10",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:10.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e11",
+          "info": {
+            "id": "e11",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:11.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e12",
+          "info": {
+            "id": "e12",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:12.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e13",
+          "info": {
+            "id": "e13",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:13.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e14",
+          "info": {
+            "id": "e14",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:14.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e15",
+          "info": {
+            "id": "e15",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:15.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e16",
+          "info": {
+            "id": "e16",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:16.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e17",
+          "info": {
+            "id": "e17",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:17.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e18",
+          "info": {
+            "id": "e18",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:18.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e19",
+          "info": {
+            "id": "e19",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:19.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e20",
+          "info": {
+            "id": "e20",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:20.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e21",
+          "info": {
+            "id": "e21",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:21.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e22",
+          "info": {
+            "id": "e22",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:22.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e23",
+          "info": {
+            "id": "e23",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:23.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e24",
+          "info": {
+            "id": "e24",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:24.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e25",
+          "info": {
+            "id": "e25",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:25.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e26",
+          "info": {
+            "id": "e26",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:26.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e27",
+          "info": {
+            "id": "e27",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:27.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e28",
+          "info": {
+            "id": "e28",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:28.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e29",
+          "info": {
+            "id": "e29",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:29.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e30",
+          "info": {
+            "id": "e30",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:30.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e31",
+          "info": {
+            "id": "e31",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:31.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e32",
+          "info": {
+            "id": "e32",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:32.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e33",
+          "info": {
+            "id": "e33",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:33.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e34",
+          "info": {
+            "id": "e34",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:34.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e35",
+          "info": {
+            "id": "e35",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:35.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e36",
+          "info": {
+            "id": "e36",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:36.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e37",
+          "info": {
+            "id": "e37",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:37.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e38",
+          "info": {
+            "id": "e38",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:38.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "e39",
+          "info": {
+            "id": "e39",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:39.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        },
+        {
+          "id": "live",
+          "info": {
+            "id": "live",
+            "workspaceId": "w",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "exitCode": 0,
+            "endedAt": "2026-01-01T00:00:40.000Z"
+          },
+          "output": {
+            "text": "",
+            "produced": 0
+          },
+          "exited": true
+        }
+      ]
+    }
+  ],
+  "hostExit": {
+    "infos": [
+      {
+        "id": "a",
+        "workspaceId": "w",
+        "cwd": "/repo",
+        "shell": "/bin/zsh",
+        "cols": 80,
+        "rows": 24,
+        "status": "running",
+        "origin": "user",
+        "startedAt": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "id": "b",
+        "workspaceId": "w",
+        "cwd": "/repo",
+        "shell": "/bin/zsh",
+        "cols": 80,
+        "rows": 24,
+        "status": "running",
+        "origin": "user",
+        "startedAt": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "id": "c",
+        "workspaceId": "w",
+        "cwd": "/repo",
+        "shell": "/bin/zsh",
+        "cols": 80,
+        "rows": 24,
+        "status": "running",
+        "origin": "user",
+        "startedAt": "2026-01-01T00:00:00.000Z"
+      }
+    ],
+    "steps": [
+      {
+        "event": {
+          "type": "exit",
+          "id": "a",
+          "exit_code": 0
+        },
+        "endedAt": "now",
+        "expectedEffects": {
+          "events": [
+            {
+              "type": "terminal.exit",
+              "terminalId": "a",
+              "exitCode": 0
+            }
+          ],
+          "dataChanged": [],
+          "exited": [
+            "a"
+          ],
+          "pruned": [],
+          "managedProcessChanged": true
+        }
+      }
+    ],
+    "endedAt": "later",
+    "expectedEffects": {
+      "events": [
+        {
+          "type": "terminal.exit",
+          "terminalId": "b",
+          "exitCode": 1
+        },
+        {
+          "type": "terminal.exit",
+          "terminalId": "c",
+          "exitCode": 1
+        }
+      ],
+      "dataChanged": [],
+      "exited": [
+        "b",
+        "c"
+      ],
+      "pruned": [],
+      "managedProcessChanged": true
+    },
+    "expectedIds": [
+      "a",
+      "b",
+      "c"
+    ],
+    "expectedRecords": [
+      {
+        "id": "a",
+        "info": {
+          "id": "a",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "exited",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z",
+          "exitCode": 0,
+          "endedAt": "now"
+        },
+        "output": {
+          "text": "",
+          "produced": 0
+        },
+        "exited": true
+      },
+      {
+        "id": "b",
+        "info": {
+          "id": "b",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "exited",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z",
+          "exitCode": 1,
+          "endedAt": "later"
+        },
+        "output": {
+          "text": "",
+          "produced": 0
+        },
+        "exited": true
+      },
+      {
+        "id": "c",
+        "info": {
+          "id": "c",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "exited",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z",
+          "exitCode": 1,
+          "endedAt": "later"
+        },
+        "output": {
+          "text": "",
+          "produced": 0
+        },
+        "exited": true
+      }
+    ]
+  }
+}

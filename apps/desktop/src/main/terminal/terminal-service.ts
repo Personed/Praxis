@@ -21,14 +21,11 @@ import {
   readyProbes,
 } from "./terminal-agent-run";
 import { TerminalGrid } from "./terminal-grid";
+import { applyTerminalHostEvent, type HostEvent } from "./terminal-host-events";
 import { pushHostEventLines } from "./terminal-host-lines";
 import { deriveTitle, interactiveShellArgs, matchesReadyLog } from "./terminal-output";
 import { type TerminalRead, terminalReadFor, terminalReadNeedsWait } from "./terminal-read";
-import {
-  appendTerminalOutput,
-  findRunningUserTerminalRecord,
-  terminalIdsToPrune,
-} from "./terminal-registry-state";
+import { findRunningUserTerminalRecord } from "./terminal-registry-state";
 import { type RunCommandResult, runCommandResultFor } from "./terminal-run-result";
 import { spawnHostCommand, type TerminalSpawnInput, terminalInfoForSpawn } from "./terminal-spawn";
 import { summarizeTerminalRecords } from "./terminal-summary";
@@ -46,12 +43,6 @@ type TerminalRecord = {
   waiters: Set<(change: "data" | "exit") => void>;
   exited: boolean;
 };
-
-type HostEvent =
-  | { type: "spawned"; id: string; pid?: number }
-  | { type: "data"; id: string; data: string }
-  | { type: "exit"; id: string; exit_code?: number }
-  | { type: "error"; id?: string; message: string };
 
 const terminals = new Map<string, TerminalRecord>();
 const persistTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -155,12 +146,7 @@ function emit(event: TerminalEvent, explicit?: BrowserWindowType): void {
   }
 }
 
-function persistOutput(terminalId: string): void {
-  const terminal = terminals.get(terminalId);
-  if (!terminal) {
-    return;
-  }
-
+function persistTerminalOutput(terminal: TerminalRecord): void {
   getDatabase()
     .prepare(
       `insert into terminal_outputs (terminal_id, workspace_id, cwd, output, updated_at)
@@ -176,6 +162,13 @@ function persistOutput(terminalId: string): void {
       terminal.grid.render(),
       new Date().toISOString(),
     );
+}
+
+function persistOutput(terminalId: string): void {
+  const terminal = terminals.get(terminalId);
+  if (terminal) {
+    persistTerminalOutput(terminal);
+  }
 }
 
 /** Throttle SQLite writes: at most one upsert per terminal per window. */
@@ -202,23 +195,13 @@ function flushPersist(terminalId: string): void {
   persistOutput(terminalId);
 }
 
-function appendOutput(terminalId: string, data: string): void {
-  const terminal = terminals.get(terminalId);
-  if (!terminal) {
-    return;
+function flushTerminalPersist(terminal: TerminalRecord): void {
+  const timer = persistTimers.get(terminal.info.id);
+  if (timer) {
+    clearTimeout(timer);
+    persistTimers.delete(terminal.info.id);
   }
-  terminal.output = appendTerminalOutput(terminal.output, data);
-  terminal.grid.write(data);
-  for (const waiter of terminal.waiters) waiter("data");
-  schedulePersist(terminalId);
-}
-
-/** Drop the oldest exited terminals once we exceed the retention cap. */
-function pruneExited(): void {
-  for (const terminalId of terminalIdsToPrune(terminals.values())) {
-    terminals.get(terminalId)?.grid.dispose();
-    terminals.delete(terminalId);
-  }
+  persistTerminalOutput(terminal);
 }
 
 function writeHost(command: unknown): void {
@@ -229,55 +212,43 @@ function writeHost(command: unknown): void {
   host.stdin.write(`${JSON.stringify(command)}\n`);
 }
 
-function markExited(terminalId: string, exitCode: number): void {
-  const terminal = terminals.get(terminalId);
-  if (!terminal || terminal.exited) {
-    return;
+function applyHostEventEffects(event: HostEvent): void {
+  const effects = applyTerminalHostEvent(terminals, event, new Date().toISOString());
+
+  // Output effects precede the renderer event, matching the original append path.
+  if (event.type === "data" || (event.type === "error" && event.id)) {
+    const data = event.type === "data" ? event.data : `\r\n[pty-host error] ${event.message}\r\n`;
+    for (const terminalId of effects.dataChanged) {
+      const terminal = terminals.get(terminalId);
+      if (!terminal) {
+        continue;
+      }
+      terminal.grid.write(data);
+      for (const waiter of terminal.waiters) waiter("data");
+      schedulePersist(terminalId);
+    }
   }
-  terminal.exited = true;
-  terminal.info.status = "exited";
-  terminal.info.exitCode = exitCode;
-  terminal.info.endedAt = new Date().toISOString();
-  flushPersist(terminalId);
-  for (const waiter of terminal.waiters) waiter("exit");
-  pruneExited();
-  publishManagedProcessChange();
+
+  for (const terminalEvent of effects.events) {
+    emit(terminalEvent);
+  }
+
+  for (const terminal of effects.exitedRecords) {
+    flushTerminalPersist(terminal);
+    for (const waiter of terminal.waiters) waiter("exit");
+  }
+
+  for (const terminal of effects.prunedRecords) {
+    terminal.grid.dispose();
+  }
+
+  if (effects.managedProcessChanged) {
+    publishManagedProcessChange();
+  }
 }
 
 function handleHostEvent(event: HostEvent): void {
-  if (event.type === "spawned") {
-    const terminal = terminals.get(event.id);
-    if (terminal && event.pid !== undefined) {
-      terminal.info.pid = event.pid;
-    }
-    return;
-  }
-
-  if (event.type === "data") {
-    appendOutput(event.id, event.data);
-    emit({ type: "terminal.data", terminalId: event.id, data: event.data });
-    return;
-  }
-
-  if (event.type === "exit") {
-    emit({
-      type: "terminal.exit",
-      terminalId: event.id,
-      exitCode: event.exit_code ?? 0,
-    });
-    markExited(event.id, event.exit_code ?? 0);
-    return;
-  }
-
-  if (event.type === "error" && event.id) {
-    const data = `\r\n[pty-host error] ${event.message}\r\n`;
-    appendOutput(event.id, data);
-    emit({
-      type: "terminal.data",
-      terminalId: event.id,
-      data,
-    });
-  }
+  applyHostEventEffects(event);
 }
 
 function ensureHost(window?: BrowserWindowType): ChildProcessWithoutNullStreams {
@@ -310,8 +281,7 @@ function ensureHost(window?: BrowserWindowType): ChildProcessWithoutNullStreams 
     host = undefined;
     for (const terminal of terminals.values()) {
       if (!terminal.exited) {
-        emit({ type: "terminal.exit", terminalId: terminal.info.id, exitCode: 1 });
-        markExited(terminal.info.id, 1);
+        applyHostEventEffects({ type: "exit", id: terminal.info.id, exit_code: 1 });
       }
     }
   });
