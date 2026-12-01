@@ -17,6 +17,30 @@ fn fixture() -> Value {
 #[test]
 fn terminal_registry_state_matches_typescript() {
     let fixture = fixture();
+
+    for row in fixture["insert"].as_array().unwrap() {
+        let mut registry = TerminalRegistry::default();
+        let info: TerminalInfo = serde_json::from_value(row["record"]["info"].clone()).unwrap();
+        let effects = registry.insert(info);
+        let actual = serde_json::json!({
+            "events": effects.events,
+            "managedProcessChanged": effects.managed_process_changed,
+        });
+        assert_eq!(actual, row["expectedEffects"], "{}", row["name"]);
+        let ids: Vec<String> = registry.list().into_iter().map(|info| info.id).collect();
+        assert_eq!(
+            ids,
+            row["expectedIds"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|id| id.as_str().unwrap().to_string())
+                .collect::<Vec<_>>(),
+            "{}",
+            row["name"]
+        );
+    }
+
     for row in fixture["append"].as_array().unwrap() {
         let actual = append_terminal_output(
             row["output"]["text"].as_str().unwrap(),

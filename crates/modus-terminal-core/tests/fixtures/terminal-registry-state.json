@@ -45,10 +45,10 @@
         "text": "h",
         "produced": 1
       },
-      "data": "\u00e9",
+      "data": "é",
       "maxBytes": 10,
       "expected": {
-        "text": "h\u00e9",
+        "text": "hé",
         "produced": 3
       }
     }
@@ -217,6 +217,53 @@
         "cwd": "/repo"
       },
       "expected": null
+    }
+  ],
+  "insert": [
+    {
+      "name": "insert emits created projection",
+      "records": [],
+      "record": {
+        "info": {
+          "id": "t",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "agent",
+          "command": "npm test",
+          "title": "npm test",
+          "sessionId": "s",
+          "runId": "r",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        }
+      },
+      "expectedEffects": {
+        "events": [
+          {
+            "type": "terminal.created",
+            "terminal": {
+              "id": "t",
+              "workspaceId": "w",
+              "cwd": "/repo",
+              "shell": "/bin/zsh",
+              "cols": 80,
+              "rows": 24,
+              "status": "running",
+              "origin": "agent",
+              "command": "npm test",
+              "title": "npm test",
+              "sessionId": "s",
+              "runId": "r",
+              "startedAt": "2026-01-01T00:00:00.000Z"
+            }
+          }
+        ],
+        "managedProcessChanged": true
+      },
+      "expectedIds": ["t"]
     }
   ]
 }

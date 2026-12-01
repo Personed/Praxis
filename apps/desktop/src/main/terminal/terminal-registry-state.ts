@@ -1,10 +1,31 @@
-import type { TerminalInfo } from "../../shared/contracts";
+import type { TerminalEvent, TerminalInfo } from "../../shared/contracts";
 import { tailText } from "./terminal-output";
 
 /** Cap retained exited terminals so agent history doesn't grow unbounded. */
 export const MAX_EXITED_RETAINED = 40;
 /** Cap on the raw output kept for agent reads. */
 export const MAX_AGENT_OUTPUT_BYTES = 1024 * 1024;
+
+export type TerminalRegistrationEffects = {
+  events: TerminalEvent[];
+  managedProcessChanged: boolean;
+};
+
+type TerminalRegistrationState = {
+  info: TerminalInfo;
+};
+
+/** Register a freshly spawned terminal before the caller sends the host spawn command. */
+export function insertTerminalRecord<T extends TerminalRegistrationState>(
+  records: Map<string, T>,
+  record: T,
+): TerminalRegistrationEffects {
+  records.set(record.info.id, record);
+  return {
+    events: [{ type: "terminal.created", terminal: { ...record.info } }],
+    managedProcessChanged: true,
+  };
+}
 
 export type TerminalOutputState = {
   text: string;

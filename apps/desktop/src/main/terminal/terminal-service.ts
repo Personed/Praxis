@@ -32,7 +32,7 @@ import { applyTerminalHostEvent, type HostEvent } from "./terminal-host-events";
 import { pushHostEventLines } from "./terminal-host-lines";
 import { deriveTitle, interactiveShellArgs, matchesReadyLog } from "./terminal-output";
 import { type TerminalRead, terminalReadFor, terminalReadNeedsWait } from "./terminal-read";
-import { findRunningUserTerminalRecord } from "./terminal-registry-state";
+import { findRunningUserTerminalRecord, insertTerminalRecord } from "./terminal-registry-state";
 import { type RunCommandResult, runCommandResultFor } from "./terminal-run-result";
 import { spawnHostCommand, type TerminalSpawnInput, terminalInfoForSpawn } from "./terminal-spawn";
 import { summarizeTerminalRecords } from "./terminal-summary";
@@ -314,12 +314,16 @@ function spawnTerminal(input: SpawnTerminalInput): TerminalRecord {
     waiters: new Set(),
     exited: false,
   };
-  terminals.set(id, record);
+  const registration = insertTerminalRecord(terminals, record);
 
   writeHost(spawnHostCommand(id, input, process.cwd(), AGENT_COMMAND_ENV));
 
-  emit({ type: "terminal.created", terminal: { ...info } }, input.window);
-  publishManagedProcessChange();
+  for (const event of registration.events) {
+    emit(event, input.window);
+  }
+  if (registration.managedProcessChanged) {
+    publishManagedProcessChange();
+  }
   return record;
 }
 
