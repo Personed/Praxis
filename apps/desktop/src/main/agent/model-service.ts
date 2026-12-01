@@ -408,9 +408,30 @@ export async function removeRejectedAntigravityCredential(
 ): Promise<void> {
   authBackend ??= new FileAuthStorageBackend(authPath());
   await authBackend.withLockAsync(async (content) => {
-    const removal = removeRejectedAntigravityCredentialData(content, rejected);
-    if (!removal.changed) return { result: undefined };
-    return { result: undefined, next: removal.next! };
+    let current: Record<string, unknown>;
+    try {
+      const parsed: unknown = content ? JSON.parse(content) : {};
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+        return { result: undefined };
+      current = parsed as Record<string, unknown>;
+    } catch {
+      return { result: undefined };
+    }
+    const credential = current.antigravity;
+    if (!credential || typeof credential !== "object") return { result: undefined };
+    const stored = credential as Record<string, unknown>;
+    if (
+      stored.type !== "oauth" ||
+      stored.access !== rejected.access ||
+      stored.refresh !== rejected.refresh ||
+      stored.expires !== rejected.expires ||
+      (typeof stored.projectId === "string" ? stored.projectId : undefined) !== rejected.projectId
+    ) {
+      return { result: undefined };
+    }
+    const next = { ...current };
+    delete next.antigravity;
+    return { result: undefined, next: JSON.stringify(next, null, 2) };
   });
   authStorage.reload();
 }
