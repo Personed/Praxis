@@ -1,0 +1,112 @@
+{
+  "decisionScenarios": [
+    {
+      "name": "claimed",
+      "definition": "enabled",
+      "activeStatus": null,
+      "windowOpen": true,
+      "expected": {
+        "rawKind": "claimed",
+        "executionCountDelta": 1,
+        "runtimeStart": true,
+        "external": {
+          "kind": "start",
+          "errorCode": null,
+          "errorMessage": null
+        }
+      }
+    },
+    {
+      "name": "busy-beats-window-closed",
+      "definition": "enabled",
+      "activeStatus": "running",
+      "windowOpen": false,
+      "expected": {
+        "rawKind": "busy",
+        "executionCountDelta": 0,
+        "runtimeStart": false,
+        "external": {
+          "kind": "error",
+          "errorCode": "busy",
+          "errorMessage": "Another automation is already running."
+        }
+      }
+    },
+    {
+      "name": "busy-beats-disabled-definition",
+      "definition": "disabled",
+      "activeStatus": "running",
+      "windowOpen": true,
+      "expected": {
+        "rawKind": "busy",
+        "executionCountDelta": 0,
+        "runtimeStart": false,
+        "external": {
+          "kind": "error",
+          "errorCode": "busy",
+          "errorMessage": "Another automation is already running."
+        }
+      }
+    },
+    {
+      "name": "window-closed-beats-missing-definition",
+      "definition": "missing",
+      "activeStatus": null,
+      "windowOpen": false,
+      "expected": {
+        "rawKind": "window-closed",
+        "executionCountDelta": 0,
+        "runtimeStart": false,
+        "external": {
+          "kind": "error",
+          "errorCode": "window-closed",
+          "errorMessage": "Open Modus to run an automation."
+        }
+      }
+    },
+    {
+      "name": "missing-definition",
+      "definition": "missing",
+      "activeStatus": null,
+      "windowOpen": true,
+      "expected": {
+        "rawKind": "not-found",
+        "executionCountDelta": 0,
+        "runtimeStart": false,
+        "external": {
+          "kind": "error",
+          "errorCode": "not-found",
+          "errorMessage": "Automation not found."
+        }
+      }
+    },
+    {
+      "name": "disabled-definition-is-unavailable-after-admission",
+      "definition": "disabled",
+      "activeStatus": null,
+      "windowOpen": true,
+      "expected": {
+        "rawKind": "disabled",
+        "executionCountDelta": 0,
+        "runtimeStart": false,
+        "external": {
+          "kind": "error",
+          "errorCode": "not-found",
+          "errorMessage": "This automation is unavailable."
+        }
+      }
+    }
+  ],
+  "raceScenarios": [
+    {
+      "name": "persisted-terminal-before-in-memory-release",
+      "terminalStatus": "completed",
+      "expected": {
+        "manualClaim": "claimed",
+        "runtimeStartError": "busy",
+        "orphanStatus": "claimed",
+        "activationSafe": false
+      }
+    }
+  ]
+}
