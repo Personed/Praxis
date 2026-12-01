@@ -37,6 +37,7 @@ import {
 } from "../main/local-models/startup";
 import { disposeAllMcp } from "../main/mcp/mcp-service";
 import { createStartupTimeline } from "../main/startup/startup-timeline";
+import { terminalReverseOperationsFromEnv } from "../main/terminal/terminal-reverse-owner";
 import { shutdownTerminals } from "../main/terminal/terminal-service";
 import { app, BrowserWindow, mainWebContents, powerMonitor } from "./electron-shim";
 import { startRpcServer } from "./rpc";
@@ -61,6 +62,10 @@ async function main(): Promise<void> {
   if (!token) {
     throw new Error("MODUS_RPC_TOKEN is required");
   }
+  // Start the reverse lifecycle bridge eagerly when the Tauri shell activates
+  // the Rust terminal owner; renderer-created terminals must invalidate the
+  // managed-process bus before any agent tool happens to use reverse RPC.
+  terminalReverseOperationsFromEnv();
   const rpc = await startRpcServer(Number(process.env.MODUS_RPC_PORT ?? 0), token);
   // stdout handshake line consumed by the Tauri spawn code.
   console.log(`MODUS_RPC_READY ${rpc.port}`);
