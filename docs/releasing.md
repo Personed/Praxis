@@ -1,155 +1,120 @@
 # Releasing Modus Desktop
 
-Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed. The
-workflow builds every platform, creates (or reuses) a **draft** GitHub release and
-uploads the installers and the auto-update metadata to it. A person publishes the
-draft by hand; nothing is visible to users before that.
-
-## Channels
-
-| Tag | Example | GitHub release | Update metadata |
-| --- | --- | --- | --- |
-| `vX.Y.Z` | `v0.3.0` | normal release | `latest.yml`, `latest-mac.yml`, `latest-linux.yml` |
-| `vX.Y.Z-beta.N` | `v0.3.0-beta.2` | pre-release | `beta.yml`, `beta-mac.yml`, `beta-linux.yml` |
-
-Any other tag shape (`v0.3.0-rc.1`, `v0.3`, `0.3.0`, …) fails the workflow in its
-first job, before anything is built or created.
-
-The channel also ends up inside the app (`resources/app-update.yml`), because
-`electron-builder.config.ts` sets `publish.channel` from the `apps/desktop/package.json`
-version.
+Releases are built by `.github/workflows/release.yml` when a `vX.Y.Z` tag is pushed.
+The workflow builds the Tauri bundles for macOS arm64/x64, Windows x64 and Linux x64,
+generates the update feeds, uploads every installer and creates a **draft** GitHub
+release. A draft is not visible to users or update clients. A person validates the
+artifacts and publishes the draft by hand; the workflow itself never publishes a
+user-visible release.
 
 ## Cutting a release
 
-1. Bump `version` in `apps/desktop/package.json` to the release version, without the
-   `v` (for example `0.3.0` or `0.3.0-beta.2`), and merge that to `main`.
-2. Tag the merged commit and push the tag:
+1. Align the stable version, without the `v`, in the root `package.json`,
+   `package-lock.json`, `apps/desktop/package.json` and
+   `apps/desktop/src-tauri/tauri.conf.json`, then merge that change to `main`.
+2. Tag the merged commit and push the tag only after the release decision has been
+   made:
 
    ```bash
-   git tag v0.3.0
-   git push origin v0.3.0
+   git tag v0.1.22
+   git push origin v0.1.22
    ```
 
-3. Wait for the **Release** workflow. When it is green, open the draft release on
-   GitHub, check the assets and notes, and click **Publish release**.
+3. Wait for the **release** workflow. It fails before creating the draft if a
+   platform artifact, updater signature or required compatibility artifact is missing.
+4. Open the draft release, inspect the assets and update feeds, and publish the draft
+   only after the explicit release approval for that version.
 
-The tag must equal the package.json version. The version is written into the update
-metadata, so a mismatch would publish a feed that points at the wrong version; the
-workflow refuses to continue when they differ.
-
-## Existing releases
-
-The workflow looks up the release for the tag before building:
-
-- **No release:** creates a draft (marked pre-release for betas) with generated notes.
-- **Draft with the right pre-release flag:** reuses it. Re-running the workflow for
-  the same tag re-uploads the assets (`--clobber`).
-- **Draft with the wrong pre-release flag:** fails. Fix the flag with
-  `gh release edit <tag> --prerelease=<true|false>` or delete the draft, then re-run.
-- **Published release:** fails. Published releases are never modified; bump the version
-  and push a new tag.
+The tag version must match the version baked into the bundles. Mismatches fail the
+asset generation because the expected installer names cannot be found.
 
 ## What gets uploaded
 
-| Platform | Assets |
+The exact Tauri bundle names are versioned with underscores, while the repackaged mac
+update zips use electron-builder's historical dash-separated shape:
+
+| Platform | Principal assets |
 | --- | --- |
-| macOS arm64 / x64 | `Modus-<v>-mac-<arch>.dmg` and `.zip`, each with a `.blockmap` |
-| Windows x64 | `Modus-<v>-win-x64-setup.exe` and `.exe.blockmap` |
-| Linux x64 | `Modus-<v>-linux-x86_64.AppImage`, `Modus-<v>-linux-amd64.deb` |
-| Metadata | `<channel>.yml`, `<channel>-mac.yml`, `<channel>-linux.yml` |
+| macOS arm64 / x64 | `Modus_<v>_aarch64.dmg`, `Modus_<v>_x64.dmg`, plus `Modus-<v>-mac-arm64.zip` and `Modus-<v>-mac-x64.zip` for the compatibility updater |
+| Windows x64 | `Modus_<v>_x64-setup.exe` (the NSIS installer consumed by the updater); the MSI is also uploaded as a manual artifact |
+| Linux x64 | `Modus_<v>_amd64.AppImage` (the updater artifact) and `Modus_<v>_amd64.deb`; the RPM is also uploaded as a manual artifact |
+| Tauri updater | `latest.json` plus the signed `.app.tar.gz`, NSIS or AppImage payloads it references |
+| Electron compatibility updater | `latest.yml`, `latest-mac.yml` and `latest-linux.yml` |
 
-The two mac architectures are built in separate jobs, and each job writes its own
-`<channel>-mac.yml` listing only its files. The `merge-mac-metadata` job combines them
-with `apps/desktop/scripts/release/merge-mac-update-yml.mjs` so the uploaded file lists
-both zips (electron-updater picks the entry whose URL contains `arm64` on Apple
-Silicon). The script refuses to merge different versions or conflicting entries.
+## Electron-to-Tauri update bridge
 
-## Unsigned builds
+Release `v0.1.21` and older stable installations are Electron builds. They do not read
+Tauri's `latest.json`; they read the electron-updater `latest*.yml` feeds. The release
+workflow therefore runs `apps/desktop/scripts/release/electron-updater-bridge.mjs`
+after `latest-json.mjs`. The bridge fails the release instead of publishing a
+manual-download-only update when a required artifact is absent or malformed.
 
-There are no signing certificates yet:
+### Windows
 
-- **Windows:** the installer is not Authenticode-signed, so SmartScreen warns on first
-  install ("Windows protected your PC" → *More info* → *Run anyway*).
-- **macOS:** builds are not signed with a Developer ID or notarized. Gatekeeper blocks
-  the first launch of a downloaded app (right-click → *Open*, or
-  `xattr -dr com.apple.quarantine /Applications/Modus.app`). electron-updater's mac
-  installer (Squirrel.Mac) rejects apps without a Developer ID, so the app installs mac
-  updates with its own installer instead (see [In-app updates](#in-app-updates)).
-- Both mac arches are ad-hoc signed (`mac.identity: "-"` in
-  `electron-builder.config.ts`); without it electron-builder 26 only ad-hoc signs
-  arm64 and leaves x64 unsigned. The release workflow also sets
-  `CSC_FOR_PULL_REQUEST=true` on the mac packaging step, because electron-builder
-  otherwise skips signing entirely on pull request runs. That is safe only while the
-  identity is ad-hoc: revisit it when a real certificate is added.
-- Each mac job runs `codesign --verify --deep --strict` on the built `Modus.app` and on
-  the copy extracted from the zip, and logs `codesign -dv`. The job fails if the
-  signature does not verify, which catches builds that macOS would report as damaged.
+electron-updater 6.8.9 starts the downloaded installer as:
 
-## electron-builder version pin
+```text
+<setup.exe> --updated /S --force-run
+```
 
-`electron-builder` is pinned to `26.15.3` in `apps/desktop/package.json`. Keep it below
-v28: starting with v28 the NSIS updater fails closed on unsigned builds, which would
-break Windows auto-update until the installer is signed. Treat any upgrade as a change
-to the release pipeline and dry-run it (next section).
+Tauri's stock NSIS installer does not use `--force-run` and normally installs to its
+own per-user directory. `apps/desktop/src-tauri/nsis/electron-migration.nsh` handles
+that handoff during the Tauri installation:
 
-`electron-updater` (the in-app updater) is pinned to `6.8.9`; the resolved
-`builder-util-runtime` version is `9.7.0`. These versions are recorded in the root
-`package-lock.json`. Review the lockfile when upgrading the release toolchain; keep
-electron-builder below v28 until unsigned Windows updates are supported.
+- reads the existing Electron install location from electron-builder's deterministic
+  registry key `Software\c3f4e9e1-0c0f-562d-b301-a44ff0907019` (derived from app id
+  `dev.modus.desktop`), falling back to the default one-click Electron location
+  `%LOCALAPPDATA%\Programs\@modusdesktop`;
+- installs over that directory so the update replaces the Electron installation;
+- removes the superseded Electron uninstall registration and `Uninstall Modus.exe`;
+- relaunches the newly installed Tauri binary because Tauri's stock installer only
+  understands its own `/R` relaunch flag.
 
-## In-app updates
+The bridge is designed for the default per-user Electron installations. A per-machine
+installation can be discovered in `HKLM`, but Tauri's current-user installer cannot
+write to a protected machine directory without elevation; such installations need a
+manual installer. The migration does not attempt to wipe every obsolete Electron file
+in the install directory; the Tauri installer writes its own executable, resources,
+shortcuts and uninstall registration.
 
-The main-process update service (`apps/desktop/src/main/updater/`) reads the stable
-channel of this repository's GitHub Releases through electron-updater
-(`resources/app-update.yml`). The repository is defined once, in
-`apps/desktop/src/shared/release-repo.ts`, for both the electron-builder `publish`
-config and the updater's download URL allowlist. It checks 15 s after startup and every 5 minutes, and only
-ever moves to a newer `X.Y.Z` release: no downgrades, no pre-releases. It does nothing
-in dev (`npm run dev`) or in builds whose version is not a plain `X.Y.Z` (betas).
+### macOS
 
-- Until the first release is published every check fails (no releases, missing
-  `latest*.yml`, 404). That is expected: background failures never show up in the UI and
-  are logged at most once an hour as `[modus-updater] background update check failed`.
-  Set `MODUS_UPDATER_DEBUG=1` to log every check.
-- Downloads start only when the user clicks Install. The restart waits until no agent
-  turn is running.
-- **Windows / AppImage:** electron-updater downloads the installer (sha512 from
-  `latest*.yml`) and restarts into it.
-- **macOS:** electron-updater only checks. The app downloads the zip for its
-  architecture from the release, checks its sha512 and size against `latest-mac.yml`,
-  extracts it with `ditto`, checks the bundle id, version and `codesign --verify`, then a
-  detached script swaps `/Applications/Modus.app` after the app quits (keeping a backup
-  until the new version starts). Apps outside `/Applications`, translocated, on a
-  mounted volume, or in a folder the user cannot write get a link to the release instead.
-- **Linux deb:** the app cannot replace itself, so it only links to the release page.
+The installed Electron app does not use Squirrel.Mac for these unsigned builds. It
+selects a zip from `latest-mac.yml`, verifies sha512/size, checks the bundle id,
+version and code signature, then swaps `/Applications/Modus.app` with its own detached
+installer.
 
-## Dry runs on pull requests
+Tauri publishes updater payloads as `.app.tar.gz`, which that installer cannot use.
+The bridge extracts each real Tauri archive and repackages it as a zip while preserving
+symlinks. It refuses the release unless the archive contains exactly one `Modus.app`,
+`CFBundleIdentifier` is `dev.modus.desktop`, `CFBundleShortVersionString` equals the
+release version, and the executable exists with an executable bit.
 
-A pull request that changes the app, its Rust crates, npm manifests/lockfile, `.npmrc`,
-or a package workflow runs platform packaging checks. These are three coordinated
-dry-run workflows, not a single release run:
+There is no Developer ID certificate or notarization yet. Both macOS architectures are
+therefore ad-hoc signed (`bundle.macOS.signingIdentity: "-"` in `tauri.conf.json`),
+matching the last Electron release line. This matters for x64 as well as arm64: an
+unsigned x64 bundle would fail the installed updater's `codesign --verify --deep
+--strict` check. Each macOS release job verifies the signed `.app` before uploading
+its bundles.
 
-- `Package macOS` builds arm64 and x64 on macOS and checks sidecar architectures,
-  expected zip/DMG outputs, and ad-hoc signatures of both the `.app` and the app
-  extracted from the zip. It has no Developer ID or release credentials.
-- `Package Windows` builds x64 and checks sidecar architecture and package outputs;
-  Windows remains unsigned and has no Authenticode credentials.
-- The PR path of `Release` builds Linux x64 and checks package outputs. It does not
-  create a draft release, merge macOS metadata, or upload public release assets.
-- Each workflow has `contents: read`. The channel for metadata comes from
-  `apps/desktop/package.json` (`-beta.N` → beta, otherwise latest).
-- macOS and Windows package workflows retain test artifacts as Actions artifacts for
-  7 days. The Linux release dry run retains update metadata for 7 days; its large
-  installers are not uploaded for PRs.
+### Linux
 
-The real tag path separately builds all three platforms, merges the two macOS feeds,
-and only then uploads to a draft release. Creating and uploading to a GitHub release
-remain tag-only. These dry runs do not prove Developer ID notarization, Authenticode,
-installation on every supported OS version, or updater behavior after publication.
+AppImage installs consume `Modus_<v>_amd64.AppImage` through `latest-linux.yml` and are
+replaced in place by electron-updater. Debian package installations cannot replace
+themselves without root; the existing app offers the release page instead, so the deb
+is listed in the feed as a downloadable artifact but is not the preferred updater
+payload.
 
-On tag runs the installers are passed to `publish-assets` as `release-assets-*`
-artifacts with a 1-day retention. To redo a release later, re-run the whole workflow
-(the existing draft is reused), not just the upload job.
+## Unsigned-build limitations
 
-`workflow_dispatch` is not used because it only works once the workflow is on the
-default branch.
+- **Windows:** installers are not Authenticode-signed, so SmartScreen can warn on a
+  manual first install. The last Electron release line uses electron-updater 6.8.9,
+  which skips publisher verification when the installed `app-update.yml` has no
+  `publisherName`; do not add one until a real certificate exists.
+- **macOS:** builds are not Developer ID-signed or notarized. First launches of a
+  manually downloaded app can require right-click → *Open* or removing the quarantine
+  attribute. The compatibility updater removes quarantine only for its own verified
+  in-place update path.
+
+Published releases are immutable in practice. If a published asset or feed is wrong,
+bump the version and cut the next release instead of rewriting the published release.

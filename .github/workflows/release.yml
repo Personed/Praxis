@@ -68,6 +68,13 @@ jobs:
         env:
           MODUS_REA_RUST_TARGET: ${{ matrix.rust_target }}
 
+      - name: Verify macOS ad-hoc signature
+        if: runner.os == 'macOS'
+        run: |
+          app="target/${{ matrix.rust_target }}/release/bundle/macos/Modus.app"
+          codesign -dv --verbose=4 "$app" 2>&1 || true
+          codesign --verify --deep --strict --verbose=2 "$app"
+
       - name: Upload bundles
         uses: actions/upload-artifact@v4
         with:
@@ -111,10 +118,13 @@ jobs:
       - name: Generate latest.json updater manifest
         run: node apps/desktop/scripts/release/latest-json.mjs dist "${{ github.ref_name }}"
 
+      - name: Generate electron-updater compatibility metadata
+        run: node apps/desktop/scripts/release/electron-updater-bridge.mjs dist/release-assets "${{ github.ref_name }}"
+
       - name: List staged assets
         run: ls -lh dist/release-assets/
 
-      - name: Publish GitHub release
+      - name: Create draft GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -122,4 +132,5 @@ jobs:
           gh release create "${{ github.ref_name }}" dist/release-assets/* \
             --title "Modus ${{ github.ref_name }}" \
             --generate-notes \
+            --draft \
             --repo "$GH_REPO"
