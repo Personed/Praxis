@@ -71,7 +71,11 @@ jobs:
       - name: Verify macOS ad-hoc signature
         if: runner.os == 'macOS'
         run: |
-          app="target/${{ matrix.rust_target }}/release/bundle/macos/Modus.app"
+          app="target/release/bundle/macos/Modus.app"
+          if [ ! -d "$app" ]; then
+            app="target/${{ matrix.rust_target }}/release/bundle/macos/Modus.app"
+          fi
+          test -d "$app"
           codesign -dv --verbose=4 "$app" 2>&1 || true
           codesign --verify --deep --strict --verbose=2 "$app"
 
