@@ -28,8 +28,9 @@ pub const CAPABILITY_ADMIT_DUE: &str = "automations.admit-due";
 pub const CAPABILITY_ADMIT_MANUAL: &str = "automations.admit-manual";
 pub const CAPABILITY_ACTIVE_LEDGER: &str = "automations.active-ledger";
 pub const CAPABILITY_EXECUTION_CONDUCTOR: &str = "automations.execution-conductor";
+pub const CAPABILITY_STOP_PLAN: &str = "automations.stop-plan";
 
-const CAPABILITIES: [&str; 21] = [
+const CAPABILITIES: [&str; 22] = [
   CAPABILITY_LIST,
   CAPABILITY_GET,
   CAPABILITY_HISTORY,
@@ -51,6 +52,7 @@ const CAPABILITIES: [&str; 21] = [
   CAPABILITY_ADMIT_MANUAL,
   CAPABILITY_ACTIVE_LEDGER,
   CAPABILITY_EXECUTION_CONDUCTOR,
+  CAPABILITY_STOP_PLAN,
 ];
 const DELETE_CHANNEL: &str = "automation:delete";
 const SET_ENABLED_CHANNEL: &str = "automation:set-enabled";
@@ -1943,6 +1945,87 @@ fn active_ledger_capability(input: &Value, ledger: &mut AutomationActiveLedger) 
   }))
 }
 
+fn stop_external_error() -> Value {
+  serde_json::json!({
+    "kind": "error",
+    "errorCode": "not-found",
+    "errorMessage": "This automation run is not active.",
+  })
+}
+
+fn stop_external_success() -> Value {
+  serde_json::json!({
+    "kind": "stop",
+    "errorCode": Value::Null,
+    "errorMessage": Value::Null,
+  })
+}
+
+/// Shadows `stopExecution` admission without mutating persisted state, requesting runtime abort,
+/// or consuming any caller. The in-memory lease remains authoritative for the active execution;
+/// cloning it for `cancel_requested` produces the same decisions a future conductor would apply.
+fn stop_plan_in(input: &Value, connection: &rusqlite::Connection, ledger: &AutomationActiveLedger) -> PluginResult<Value> {
+  let object = object(input, "automations.stop-plan", &["executionId", "reason"])?;
+  let execution_id = required_trimmed_string(object, "executionId", 128, "automations.stop-plan")?;
+  let reason = match object.get("reason") {
+    None | Some(Value::Null) => "Automation stopped by the user.".to_string(),
+    Some(Value::String(value)) if !value.trim().is_empty() && utf16_len(value) <= MAX_ERROR_LENGTH => value.clone(),
+    _ => return Err(invalid("automations.stop-plan")),
+  };
+  let execution = read_execution_in(connection, &execution_id)?;
+  let active_status = execution["status"]
+    .as_str()
+    .is_some_and(|status| ACTIVE_EXECUTION_STATUSES.contains(&status));
+  let lease_snapshot = ledger.snapshot();
+  let is_current = ledger.execution_id() == Some(execution_id.as_str()) && lease_snapshot["occupied"] == Value::Bool(true);
+  if execution.is_null() || !active_status || !is_current {
+    return Ok(serde_json::json!({
+      "kind": "not-found",
+      "execution": if execution.is_null() { Value::Null } else { execution },
+      "external": stop_external_error(),
+      "decisions": [],
+      "runtimeAbort": Value::Null,
+      "lease": lease_snapshot,
+    }));
+  }
+
+  if lease_snapshot["terminalizing"] == Value::Bool(true) || !lease_snapshot["cancellationReason"].is_null() {
+    return Ok(serde_json::json!({
+      "kind": "noop",
+      "execution": execution,
+      "external": stop_external_success(),
+      "decisions": [],
+      "runtimeAbort": Value::Null,
+      "lease": lease_snapshot,
+    }));
+  }
+
+  let mut planned = ledger.clone();
+  let decisions = planned.cancel_requested(&reason);
+  let serialized = decisions
+    .iter()
+    .map(|decision| serde_json::to_value(decision).unwrap())
+    .collect::<Vec<Value>>();
+  let runtime_abort = serialized
+    .iter()
+    .find(|decision| decision["kind"] == "requestAbort")
+    .map(|decision| serde_json::json!({"sessionId": decision["session_id"].clone()}))
+    .unwrap_or(Value::Null);
+  Ok(serde_json::json!({
+    "kind": "cancel-planned",
+    "execution": execution,
+    "external": stop_external_success(),
+    "decisions": serialized,
+    "runtimeAbort": runtime_abort,
+    "lease": lease_snapshot,
+  }))
+}
+
+fn stop_plan_capability(input: &Value, ledger: &mut AutomationActiveLedger) -> PluginResult<Value> {
+  let connection = connect()?;
+  stop_plan_in(input, &connection, ledger)
+}
+
 fn delete_definition(input: &Value) -> PluginResult<Value> {
   let id = parse_id_input(wire_input(input), DELETE_CHANNEL)?;
   delete_definition_in(&mut connect()?, &id)?;
@@ -1984,6 +2067,7 @@ enum AutomationsCapabilityKind {
   AdmitManual,
   ActiveLedger,
   ExecutionConductor,
+  StopPlan,
 }
 
 struct AutomationsCapability {
@@ -2062,6 +2146,10 @@ impl CapabilityImplementation for AutomationsCapability {
           })
           .await
         }
+        AutomationsCapabilityKind::StopPlan => {
+          let mut ledger = self.ledger.lock().map_err(|_| corrupt("Automation active ledger lock is poisoned"))?;
+          stop_plan_capability(&context, &mut ledger)
+        }
       }
     })
   }
@@ -2135,6 +2223,7 @@ impl ModusPlugin for AutomationsPlugin {
             CAPABILITY_ADMIT_MANUAL => AutomationsCapabilityKind::AdmitManual,
             CAPABILITY_ACTIVE_LEDGER => AutomationsCapabilityKind::ActiveLedger,
             CAPABILITY_EXECUTION_CONDUCTOR => AutomationsCapabilityKind::ExecutionConductor,
+            CAPABILITY_STOP_PLAN => AutomationsCapabilityKind::StopPlan,
             _ => AutomationsCapabilityKind::History,
           },
         }),
@@ -3140,6 +3229,116 @@ mod tests {
     assert_eq!(result["decisions"], expected, "{name}: conductor decisions");
     assert_eq!(result["effects"], serde_json::to_value(&conductor.effects).unwrap(), "{name}: output effects");
     conductor
+  }
+
+  fn insert_execution(connection: &rusqlite::Connection, id: &str, status: &str, session_id: Option<&str>) {
+    connection
+      .execute(
+        "insert into automation_executions (
+           id, automation_id, automation_revision, trigger_key, trigger_kind, scheduled_for,
+           config_snapshot_json, status, session_id, run_id, created_at, started_at, completed_at,
+           error, missed_first, missed_last, missed_count
+         ) values (?1, 'a', 2, ?1, 'manual', null, '{\"name\":\"Daily\"}', ?2, ?3, null,
+           '2026-01-01T12:00:00.000Z', null, null, null, null, null, null)",
+        rusqlite::params![id, status, session_id],
+      )
+      .unwrap();
+  }
+
+  fn stop_plan(ledger: &AutomationActiveLedger, connection: &rusqlite::Connection, execution_id: &str) -> Value {
+    stop_plan_in(&serde_json::json!({"executionId": execution_id}), connection, ledger).unwrap()
+  }
+
+  fn decision_kinds(plan: &Value) -> Vec<String> {
+    plan["decisions"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .map(|decision| decision["kind"].as_str().unwrap().to_string())
+      .collect()
+  }
+
+  #[test]
+  fn stop_plan_cancels_before_attach_without_runtime_abort_or_mutation() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    insert_execution(&connection, "e", "claimed", None);
+    let mut ledger = AutomationActiveLedger::default();
+    ledger.reserve("e", "a", true);
+
+    let plan = stop_plan(&ledger, &connection, "e");
+    assert_eq!(plan["kind"], "cancel-planned");
+    assert_eq!(plan["external"]["kind"], "stop");
+    assert_eq!(plan["runtimeAbort"], Value::Null);
+    assert_eq!(decision_kinds(&plan), vec!["clearDeadline", "persistStatus", "publishExecution"]);
+    assert_eq!(plan["decisions"][1]["status"], "cancelling");
+    assert_eq!(plan["decisions"][1]["error"], "Automation stopped by the user.");
+    assert_eq!(read_execution_in(&connection, "e").unwrap()["status"], "claimed", "plan must not write cancellation");
+    assert!(ledger.snapshot()["cancellationReason"].is_null(), "plan must not mutate the lease");
+  }
+
+  #[test]
+  fn stop_plan_after_attach_requests_runtime_abort() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    insert_execution(&connection, "e", "running", Some("s"));
+    let mut ledger = AutomationActiveLedger::default();
+    ledger.reserve("e", "a", true);
+    ledger.session_attached("s");
+
+    let plan = stop_plan(&ledger, &connection, "e");
+    assert_eq!(plan["kind"], "cancel-planned");
+    assert_eq!(plan["runtimeAbort"]["sessionId"], "s");
+    assert_eq!(decision_kinds(&plan), vec!["clearDeadline", "persistStatus", "publishExecution", "requestAbort"]);
+  }
+
+  #[test]
+  fn stop_plan_noops_for_duplicate_cancellation_and_rejects_non_current_execution() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    insert_execution(&connection, "e", "running", Some("s"));
+    insert_execution(&connection, "other", "claimed", None);
+    let mut ledger = AutomationActiveLedger::default();
+    ledger.reserve("e", "a", true);
+    ledger.session_attached("s");
+    ledger.cancel_requested("Automation stopped by the user.");
+
+    let duplicate = stop_plan(&ledger, &connection, "e");
+    assert_eq!(duplicate["kind"], "noop");
+    assert_eq!(duplicate["decisions"].as_array().unwrap().len(), 0);
+
+    let other = stop_plan(&ledger, &connection, "other");
+    assert_eq!(other["kind"], "not-found");
+    assert_eq!(other["external"]["errorMessage"], "This automation run is not active.");
+  }
+
+  #[test]
+  fn stop_plan_noops_while_terminalizing() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    insert_definition(&connection);
+    insert_execution(&connection, "e", "running", Some("s"));
+    let mut ledger = AutomationActiveLedger::default();
+    ledger.reserve("e", "a", true);
+    ledger.session_attached("s");
+    ledger.turn_settled("ok", None);
+
+    let plan = stop_plan(&ledger, &connection, "e");
+    assert_eq!(plan["kind"], "noop");
+    assert_eq!(plan["decisions"].as_array().unwrap().len(), 0);
+    assert_eq!(plan["runtimeAbort"], Value::Null);
+  }
+
+  #[test]
+  fn stop_plan_is_registered_as_a_compiled_shadow_capability() {
+    let manifest = AutomationsPlugin::manifest_definition();
+    assert!(
+      manifest.provides.iter().any(|provision| provision.capability == CAPABILITY_STOP_PLAN),
+      "stop plan must be declared in the plugin manifest",
+    );
+    assert!(
+      AutomationsPlugin.providers().iter().any(|provider| provider.capability_id == CAPABILITY_STOP_PLAN),
+      "stop plan must be compiled into the plugin providers",
+    );
   }
 
   #[test]

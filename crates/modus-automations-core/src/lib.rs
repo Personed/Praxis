@@ -158,6 +158,10 @@ impl AutomationActiveLedger {
         })
     }
 
+    pub fn execution_id(&self) -> Option<&str> {
+        self.execution_id.as_deref()
+    }
+
     /// Reserves the global slot synchronously before any async validation or session creation.
     pub fn reserve(
         &mut self,
