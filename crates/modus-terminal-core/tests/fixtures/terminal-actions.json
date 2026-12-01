@@ -1,0 +1,169 @@
+{
+  "scenarios": [
+    {
+      "name": "running actions",
+      "infos": [
+        {
+          "id": "a",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "b",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "operations": [
+        {
+          "op": "acceptsInput",
+          "id": "a",
+          "expected": true
+        },
+        {
+          "op": "acceptsInput",
+          "id": "missing",
+          "expected": false
+        },
+        {
+          "op": "resize",
+          "id": "a",
+          "cols": 100,
+          "rows": 40,
+          "expected": true
+        },
+        {
+          "op": "resize",
+          "id": "missing",
+          "cols": 100,
+          "rows": 40,
+          "expected": false
+        },
+        {
+          "op": "shouldKill",
+          "id": "a",
+          "expected": true
+        },
+        {
+          "op": "list",
+          "expectedInfos": [
+            {
+              "id": "a",
+              "workspaceId": "w",
+              "cwd": "/repo",
+              "shell": "/bin/zsh",
+              "cols": 100,
+              "rows": 40,
+              "status": "running",
+              "origin": "user",
+              "startedAt": "2026-01-01T00:00:00.000Z"
+            },
+            {
+              "id": "b",
+              "workspaceId": "w",
+              "cwd": "/repo",
+              "shell": "/bin/zsh",
+              "cols": 80,
+              "rows": 24,
+              "status": "running",
+              "origin": "user",
+              "startedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ]
+        },
+        {
+          "op": "remove",
+          "id": "a",
+          "expected": {
+            "found": true,
+            "wasRunning": true
+          }
+        },
+        {
+          "op": "remove",
+          "id": "missing",
+          "expected": {
+            "found": false
+          }
+        }
+      ],
+      "expectedIds": ["b"],
+      "expectedInfos": [
+        {
+          "id": "b",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "name": "exited actions",
+      "infos": [
+        {
+          "id": "t",
+          "workspaceId": "w",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 80,
+          "rows": 24,
+          "status": "running",
+          "origin": "user",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        }
+      ],
+      "operations": [
+        {
+          "op": "applyExit",
+          "id": "t",
+          "exitCode": 0,
+          "endedAt": "now"
+        },
+        {
+          "op": "acceptsInput",
+          "id": "t",
+          "expected": false
+        },
+        {
+          "op": "resize",
+          "id": "t",
+          "cols": 100,
+          "rows": 40,
+          "expected": false
+        },
+        {
+          "op": "shouldKill",
+          "id": "t",
+          "expected": false
+        },
+        {
+          "op": "remove",
+          "id": "t",
+          "expected": {
+            "found": true,
+            "wasRunning": false
+          }
+        }
+      ],
+      "expectedIds": [],
+      "expectedInfos": []
+    }
+  ]
+}

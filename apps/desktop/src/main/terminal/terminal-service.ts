@@ -11,6 +11,13 @@ import { IPC_CHANNELS } from "../ipc/channels";
 import { publishManagedProcessChange } from "../process/managed-process-bus";
 import { agentCommandEnv, agentCommandExecution, defaultShellFor } from "./agent-command-policy";
 import {
+  acceptsTerminalInput,
+  removeTerminalRecord,
+  resizeTerminalRecord,
+  shouldKillTerminal,
+  terminalInfos,
+} from "./terminal-actions";
+import {
   BACKGROUND_POLL_MS,
   backgroundYieldMs,
   commandYieldMs,
@@ -670,48 +677,42 @@ export async function runAgentCommand(input: {
 }
 
 export function writeTerminal(terminalId: string, data: string): void {
-  const terminal = terminals.get(terminalId);
-  if (terminal && !terminal.exited) {
+  if (acceptsTerminalInput(terminals.get(terminalId))) {
     writeHost({ type: "write", id: terminalId, data });
   }
 }
 
 export function resizeTerminal(terminalId: string, cols: number, rows: number): void {
   const terminal = terminals.get(terminalId);
-  if (terminal && !terminal.exited) {
-    terminal.info.cols = cols;
-    terminal.info.rows = rows;
-    terminal.grid.resize(cols, rows);
+  if (resizeTerminalRecord(terminal, cols, rows)) {
+    terminal?.grid.resize(cols, rows);
     writeHost({ type: "resize", id: terminalId, cols, rows });
   }
 }
 
 /** Stop the process but keep the record as `exited` (history stays readable). */
 export function killTerminal(terminalId: string): void {
-  const terminal = terminals.get(terminalId);
-  if (!terminal || terminal.exited) {
-    return;
+  if (shouldKillTerminal(terminals.get(terminalId))) {
+    writeHost({ type: "kill", id: terminalId });
   }
-  writeHost({ type: "kill", id: terminalId });
 }
 
 /** Stop (if running) and forget the terminal entirely. */
 export function removeTerminal(terminalId: string): void {
-  const terminal = terminals.get(terminalId);
-  if (!terminal) {
+  const removal = removeTerminalRecord(terminals, terminalId);
+  if (!removal) {
     return;
   }
-  if (!terminal.exited) {
+  if (removal.wasRunning) {
     writeHost({ type: "kill", id: terminalId });
   }
-  for (const waiter of terminal.waiters) waiter("exit");
-  flushPersist(terminalId);
-  terminal.grid.dispose();
-  terminals.delete(terminalId);
+  for (const waiter of removal.record.waiters) waiter("exit");
+  flushTerminalPersist(removal.record);
+  removal.record.grid.dispose();
 }
 
 export function listTerminals(): TerminalInfo[] {
-  return [...terminals.values()].map((terminal) => ({ ...terminal.info }));
+  return terminalInfos(terminals.values());
 }
 
 export type { TerminalRead } from "./terminal-read";
