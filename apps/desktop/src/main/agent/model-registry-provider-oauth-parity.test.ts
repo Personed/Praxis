@@ -73,7 +73,7 @@ describe("provider OAuth Rust parity fixtures", () => {
     for (const c of cases.sensitiveEnvKeys)
       expect(CredentialGuard.isSensitiveEnvKey(c.input)).toBe(c.output);
     for (const c of cases.filterEnv)
-      expectJson(CredentialGuard.filterEnv(c.input, c.allowed), c.output, "filter env");
+      expectJson(CredentialGuard.filterEnv(c.input as never, c.allowed), c.output, "filter env");
     for (const c of cases.maskSecrets) expect(CredentialGuard.maskSecret(c.input)).toBe(c.output);
   });
 });
