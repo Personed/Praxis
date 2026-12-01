@@ -21,8 +21,8 @@ use modus_agent_runtime::plan_evidence::plan_evidence_from_qa;
 use modus_agent_runtime::prompt_queue::{PromptQueueLedger, QueuedPromptItem};
 use modus_agent_runtime::required_checks::{requested_check_kinds, required_checks_for_run};
 use modus_agent_runtime::reverse_runtime::{
-    RuntimeOperation, parse_runtime_event, parse_runtime_request, runtime_request,
-    validate_operation_result,
+    RuntimeOperation, automation_runtime_request, parse_automation_runtime_request,
+    parse_runtime_event, parse_runtime_request, runtime_request, validate_operation_result,
 };
 use modus_agent_runtime::run_cancellation::{
     RunFailureResolution, is_run_cancellation_requested, resolve_run_failure,
@@ -1577,6 +1577,32 @@ fn reverse_runtime_contract_matches_shared_fixtures() {
     for row in fixture["invalidEvents"].as_array().unwrap() {
         assert_eq!(
             parse_runtime_event(&row["input"]).unwrap_err().code(),
+            row["error"].as_str().unwrap(),
+            "{}",
+            row["name"]
+        );
+    }
+    for row in fixture["automationEnvelopes"].as_array().unwrap() {
+        let operation = RuntimeOperation::parse(row["operation"].as_str().unwrap()).unwrap();
+        let actual =
+            automation_runtime_request(operation, &row["correlation"], &row["params"]).unwrap();
+        assert_eq!(actual, row["expected"], "{}", row["name"]);
+        assert_eq!(
+            parse_automation_runtime_request(&actual).unwrap(),
+            actual,
+            "{} round trip",
+            row["name"]
+        );
+    }
+    for row in fixture["invalidAutomationEnvelopes"].as_array().unwrap() {
+        let actual = if row["mode"].as_str().unwrap() == "parse" {
+            parse_automation_runtime_request(&row["input"]).unwrap_err()
+        } else {
+            let operation = RuntimeOperation::parse(row["operation"].as_str().unwrap()).unwrap();
+            automation_runtime_request(operation, &row["correlation"], &row["params"]).unwrap_err()
+        };
+        assert_eq!(
+            actual.code(),
             row["error"].as_str().unwrap(),
             "{}",
             row["name"]

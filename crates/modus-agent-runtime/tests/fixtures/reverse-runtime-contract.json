@@ -45,6 +45,15 @@
       "params": {
         "sessionId": "session-1"
       }
+    },
+    {
+      "name": "beginHandoff params",
+      "operation": "runtime.beginHandoff",
+      "params": {
+        "sessionId": "session-auto-1",
+        "executionId": "exec-1",
+        "promptUserMessageId": "automation:exec-1"
+      }
     }
   ],
   "invalidRequests": [
@@ -125,6 +134,16 @@
         "id": "request-1"
       },
       "error": "invalid-request"
+    },
+    {
+      "name": "beginHandoff requires execution correlation",
+      "input": {
+        "operation": "runtime.beginHandoff",
+        "params": {
+          "sessionId": "session-auto-1"
+        }
+      },
+      "error": "invalid-params"
     }
   ],
   "events": [
@@ -254,6 +273,43 @@
           "model": "openai/gpt-6.1-sol"
         }
       ]
+    },
+    {
+      "name": "beginHandoff composite inspection result",
+      "operation": "runtime.beginHandoff",
+      "value": {
+        "runtimeInstanceId": "node-instance-1",
+        "session": {
+          "id": "session-auto-1",
+          "status": "running"
+        },
+        "inFlight": {
+          "operation": "runtime.prompt",
+          "executionId": "exec-1",
+          "automationSessionId": "session-auto-1",
+          "promptUserMessageId": "automation:exec-1"
+        },
+        "run": {
+          "id": "run-1",
+          "sessionId": "session-auto-1",
+          "prompt": "Run",
+          "status": "running",
+          "startedAt": "2026-10-18T12:00:00.000Z",
+          "userMessageId": "automation:exec-1"
+        },
+        "questionPending": false
+      }
+    },
+    {
+      "name": "beginHandoff empty inspection result",
+      "operation": "runtime.beginHandoff",
+      "value": {
+        "runtimeInstanceId": "node-instance-2",
+        "session": null,
+        "inFlight": null,
+        "run": null,
+        "questionPending": false
+      }
     }
   ],
   "invalidOperationResults": [
@@ -308,6 +364,355 @@
         }
       ],
       "error": "invalid-result"
+    },
+    {
+      "name": "beginHandoff rejects read-only in-flight operation",
+      "operation": "runtime.beginHandoff",
+      "value": {
+        "runtimeInstanceId": "node-1",
+        "session": null,
+        "inFlight": {
+          "operation": "runtime.listRuns",
+          "executionId": "exec-1",
+          "automationSessionId": "session-auto-1",
+          "promptUserMessageId": "automation:exec-1"
+        },
+        "run": null,
+        "questionPending": false
+      },
+      "error": "invalid-result"
+    },
+    {
+      "name": "beginHandoff requires question pending boolean",
+      "operation": "runtime.beginHandoff",
+      "value": {
+        "runtimeInstanceId": "node-1",
+        "session": null,
+        "inFlight": null,
+        "run": null
+      },
+      "error": "invalid-result"
+    },
+    {
+      "name": "beginHandoff rejects unknown run status",
+      "operation": "runtime.beginHandoff",
+      "value": {
+        "runtimeInstanceId": "node-1",
+        "session": null,
+        "inFlight": null,
+        "run": {
+          "id": "run-1",
+          "sessionId": "session-auto-1",
+          "prompt": "Run",
+          "status": "interrupted",
+          "startedAt": "now"
+        },
+        "questionPending": false
+      },
+      "error": "invalid-result"
+    }
+  ],
+  "automationEnvelopes": [
+    {
+      "name": "create envelope canonicalizes automation session id",
+      "operation": "runtime.create",
+      "correlation": {
+        "executionId": "exec-1",
+        "automationSessionId": "session-auto-1",
+        "ownerInstanceId": "conductor-1",
+        "ownerEpoch": 3
+      },
+      "params": {
+        "workspaceId": "workspace-1",
+        "cwd": "/repo",
+        "title": "Automation run"
+      },
+      "expected": {
+        "type": "automation-runtime-invocation",
+        "operation": "runtime.create",
+        "params": {
+          "workspaceId": "workspace-1",
+          "cwd": "/repo",
+          "title": "Automation run",
+          "id": "session-auto-1"
+        },
+        "correlation": {
+          "executionId": "exec-1",
+          "automationSessionId": "session-auto-1",
+          "ownerInstanceId": "conductor-1",
+          "ownerEpoch": 3
+        },
+        "idempotency": {
+          "sessionId": "session-auto-1",
+          "userMessageId": "automation:exec-1"
+        }
+      }
+    },
+    {
+      "name": "prompt envelope canonicalizes session and deterministic user message",
+      "operation": "runtime.prompt",
+      "correlation": {
+        "executionId": "exec-1",
+        "automationSessionId": "session-auto-1",
+        "ownerInstanceId": "conductor-1",
+        "ownerEpoch": 3
+      },
+      "params": {
+        "message": "Run the automation.",
+        "context": []
+      },
+      "expected": {
+        "type": "automation-runtime-invocation",
+        "operation": "runtime.prompt",
+        "params": {
+          "message": "Run the automation.",
+          "context": [],
+          "sessionId": "session-auto-1",
+          "userMessageId": "automation:exec-1"
+        },
+        "correlation": {
+          "executionId": "exec-1",
+          "automationSessionId": "session-auto-1",
+          "ownerInstanceId": "conductor-1",
+          "ownerEpoch": 3
+        },
+        "idempotency": {
+          "sessionId": "session-auto-1",
+          "userMessageId": "automation:exec-1"
+        }
+      }
+    },
+    {
+      "name": "abort envelope preserves canonical session",
+      "operation": "runtime.abort",
+      "correlation": {
+        "executionId": "exec-1",
+        "automationSessionId": "session-auto-1",
+        "ownerInstanceId": "conductor-1",
+        "ownerEpoch": 3
+      },
+      "params": {
+        "sessionId": "session-auto-1"
+      },
+      "expected": {
+        "type": "automation-runtime-invocation",
+        "operation": "runtime.abort",
+        "params": {
+          "sessionId": "session-auto-1"
+        },
+        "correlation": {
+          "executionId": "exec-1",
+          "automationSessionId": "session-auto-1",
+          "ownerInstanceId": "conductor-1",
+          "ownerEpoch": 3
+        },
+        "idempotency": {
+          "sessionId": "session-auto-1",
+          "userMessageId": "automation:exec-1"
+        }
+      }
+    },
+    {
+      "name": "beginHandoff envelope canonicalizes full correlation",
+      "operation": "runtime.beginHandoff",
+      "correlation": {
+        "executionId": "exec-1",
+        "automationSessionId": "session-auto-1",
+        "ownerInstanceId": "conductor-1",
+        "ownerEpoch": 3
+      },
+      "params": {},
+      "expected": {
+        "type": "automation-runtime-invocation",
+        "operation": "runtime.beginHandoff",
+        "params": {
+          "sessionId": "session-auto-1",
+          "executionId": "exec-1",
+          "promptUserMessageId": "automation:exec-1"
+        },
+        "correlation": {
+          "executionId": "exec-1",
+          "automationSessionId": "session-auto-1",
+          "ownerInstanceId": "conductor-1",
+          "ownerEpoch": 3
+        },
+        "idempotency": {
+          "sessionId": "session-auto-1",
+          "userMessageId": "automation:exec-1"
+        }
+      }
+    }
+  ],
+  "invalidAutomationEnvelopes": [
+    {
+      "name": "automation correlation rejects coupled session execution id",
+      "mode": "build",
+      "operation": "runtime.create",
+      "correlation": {
+        "executionId": "exec-1",
+        "automationSessionId": "exec-1",
+        "ownerInstanceId": "conductor-1",
+        "ownerEpoch": 3
+      },
+      "params": {
+        "workspaceId": "w",
+        "cwd": "/repo",
+        "title": "Run"
+      },
+      "error": "invalid-correlation"
+    },
+    {
+      "name": "automation correlation rejects nonpositive owner epoch",
+      "mode": "build",
+      "operation": "runtime.create",
+      "correlation": {
+        "executionId": "exec-1",
+        "automationSessionId": "session-auto-1",
+        "ownerInstanceId": "conductor-1",
+        "ownerEpoch": 0
+      },
+      "params": {
+        "workspaceId": "w",
+        "cwd": "/repo",
+        "title": "Run"
+      },
+      "error": "invalid-correlation"
+    },
+    {
+      "name": "create envelope rejects conflicting session id",
+      "mode": "build",
+      "operation": "runtime.create",
+      "correlation": {
+        "executionId": "exec-1",
+        "automationSessionId": "session-auto-1",
+        "ownerInstanceId": "conductor-1",
+        "ownerEpoch": 3
+      },
+      "params": {
+        "workspaceId": "w",
+        "cwd": "/repo",
+        "title": "Run",
+        "id": "other-session"
+      },
+      "error": "invalid-correlation"
+    },
+    {
+      "name": "prompt envelope rejects conflicting session id",
+      "mode": "build",
+      "operation": "runtime.prompt",
+      "correlation": {
+        "executionId": "exec-1",
+        "automationSessionId": "session-auto-1",
+        "ownerInstanceId": "conductor-1",
+        "ownerEpoch": 3
+      },
+      "params": {
+        "sessionId": "other-session",
+        "message": "Run",
+        "context": []
+      },
+      "error": "invalid-correlation"
+    },
+    {
+      "name": "prompt envelope rejects nondeterministic user message id",
+      "mode": "build",
+      "operation": "runtime.prompt",
+      "correlation": {
+        "executionId": "exec-1",
+        "automationSessionId": "session-auto-1",
+        "ownerInstanceId": "conductor-1",
+        "ownerEpoch": 3
+      },
+      "params": {
+        "message": "Run",
+        "context": [],
+        "userMessageId": "other-message"
+      },
+      "error": "invalid-correlation"
+    },
+    {
+      "name": "beginHandoff rejects unknown params",
+      "mode": "build",
+      "operation": "runtime.beginHandoff",
+      "correlation": {
+        "executionId": "exec-1",
+        "automationSessionId": "session-auto-1",
+        "ownerInstanceId": "conductor-1",
+        "ownerEpoch": 3
+      },
+      "params": {
+        "runtimeInstanceId": "node-1"
+      },
+      "error": "invalid-params"
+    },
+    {
+      "name": "parse rejects extra automation envelope field",
+      "mode": "parse",
+      "input": {
+        "type": "automation-runtime-invocation",
+        "operation": "runtime.abort",
+        "params": {
+          "sessionId": "session-auto-1"
+        },
+        "correlation": {
+          "executionId": "exec-1",
+          "automationSessionId": "session-auto-1",
+          "ownerInstanceId": "conductor-1",
+          "ownerEpoch": 3
+        },
+        "idempotency": {
+          "sessionId": "session-auto-1",
+          "userMessageId": "automation:exec-1"
+        },
+        "extra": true
+      },
+      "error": "invalid-envelope"
+    },
+    {
+      "name": "parse requires canonical prompt user message id",
+      "mode": "parse",
+      "input": {
+        "type": "automation-runtime-invocation",
+        "operation": "runtime.prompt",
+        "params": {
+          "message": "Run",
+          "context": [],
+          "sessionId": "session-auto-1"
+        },
+        "correlation": {
+          "executionId": "exec-1",
+          "automationSessionId": "session-auto-1",
+          "ownerInstanceId": "conductor-1",
+          "ownerEpoch": 3
+        },
+        "idempotency": {
+          "sessionId": "session-auto-1",
+          "userMessageId": "automation:exec-1"
+        }
+      },
+      "error": "invalid-envelope"
+    },
+    {
+      "name": "parse rejects mismatched idempotency envelope",
+      "mode": "parse",
+      "input": {
+        "type": "automation-runtime-invocation",
+        "operation": "runtime.abort",
+        "params": {
+          "sessionId": "session-auto-1"
+        },
+        "correlation": {
+          "executionId": "exec-1",
+          "automationSessionId": "session-auto-1",
+          "ownerInstanceId": "conductor-1",
+          "ownerEpoch": 3
+        },
+        "idempotency": {
+          "sessionId": "session-auto-1",
+          "userMessageId": "wrong"
+        }
+      },
+      "error": "invalid-envelope"
     }
   ]
 }

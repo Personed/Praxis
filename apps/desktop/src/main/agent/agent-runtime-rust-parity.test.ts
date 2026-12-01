@@ -54,6 +54,8 @@ import { planBuildStartBusyBlocked } from "./plan-build-admission";
 import { projectMemoryHintsForPlatform } from "./project-memory-hints";
 import { PromptQueueLedger } from "./prompt-queue-ledger";
 import {
+  automationRuntimeRequest,
+  parseAutomationRuntimeRequest,
   parseRuntimeEvent,
   parseRuntimeRequest,
   ReverseRuntimeContractError,
@@ -875,6 +877,29 @@ describe("agent runtime Rust parity fixtures", () => {
     for (const row of reverseRuntimeContractFixture.invalidEvents as Row[]) {
       expect(
         errorCode(() => parseRuntimeEvent(row.input)),
+        row.name,
+      ).toBe(row.error);
+    }
+    for (const row of reverseRuntimeContractFixture.automationEnvelopes as Row[]) {
+      const actual = automationRuntimeRequest(
+        row.operation as ReverseRuntimeOperation,
+        row.correlation,
+        row.params,
+      );
+      expect(actual, row.name).toEqual(row.expected);
+      expect(parseAutomationRuntimeRequest(actual), `${row.name} round trip`).toEqual(actual);
+    }
+    for (const row of reverseRuntimeContractFixture.invalidAutomationEnvelopes as Row[]) {
+      expect(
+        errorCode(() =>
+          row.mode === "parse"
+            ? parseAutomationRuntimeRequest(row.input)
+            : automationRuntimeRequest(
+                row.operation as ReverseRuntimeOperation,
+                row.correlation,
+                row.params,
+              ),
+        ),
         row.name,
       ).toBe(row.error);
     }
