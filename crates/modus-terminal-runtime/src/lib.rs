@@ -19,6 +19,12 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+mod service;
+
+pub use service::{
+    TerminalReadInput, TerminalService, TerminalServiceError, TerminalServiceNotification,
+};
+
 /// Events produced by the PTY host process boundary.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PtyHostEvent {
@@ -30,6 +36,28 @@ pub enum PtyHostEvent {
     Stderr(String),
     /// stdout closed, which means this host can no longer report terminal state.
     StdoutClosed,
+}
+
+/// Cloneable write half of a running PTY host.
+///
+/// The service layer keeps this half while a pump thread owns the host child
+/// and receiver. `stdin` was already serialized by `PtyHost`, so exposing the
+/// same arc here preserves the single-writer ordering guarantee.
+#[derive(Clone)]
+pub struct PtyHostWriter {
+    stdin: Arc<Mutex<ChildStdin>>,
+}
+
+impl PtyHostWriter {
+    /// Writes one command line and flushes it, matching `writeHost` semantics.
+    pub fn send(&self, command: &HostCommand) -> io::Result<()> {
+        let mut stdin = self
+            .stdin
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        stdin.write_all(command.to_line().as_bytes())?;
+        stdin.flush()
+    }
 }
 
 /// Running `modus-pty-host` child with a threaded stdout/stderr reader.
@@ -112,14 +140,15 @@ impl PtyHost {
         })
     }
 
+    pub fn writer(&self) -> PtyHostWriter {
+        PtyHostWriter {
+            stdin: Arc::clone(&self.stdin),
+        }
+    }
+
     /// Writes one command line and flushes it, matching `writeHost` semantics.
     pub fn send(&self, command: &HostCommand) -> io::Result<()> {
-        let mut stdin = self
-            .stdin
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        stdin.write_all(command.to_line().as_bytes())?;
-        stdin.flush()
+        self.writer().send(command)
     }
 
     pub fn try_recv(&self) -> Result<PtyHostEvent, mpsc::TryRecvError> {
@@ -329,7 +358,7 @@ impl TerminalHostRuntime {
     }
 }
 
-fn now_rfc3339() -> String {
+pub(crate) fn now_rfc3339() -> String {
     let millis = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|duration| duration.as_millis() as i64)
