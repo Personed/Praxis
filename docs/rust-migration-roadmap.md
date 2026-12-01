@@ -85,7 +85,7 @@ Já está em main em fatias verticais com contrato preservado:
 - Fundação pura de writers/config de model providers portada para `crates/modus-model-registry`: sanitização/validação de provider/model inputs, header fingerprint stripping, compat serialization, mutations/migration de `models.json`, read-back config e valores de escrita provider/model com fixtures TS/Rust; registry vivo, OAuth, probes, IPC e writers reais de disco continuam TypeScript.
 - Fundação pura de OAuth/credenciais de model providers portada para `crates/modus-model-registry`: token response parsing/expiry com `now` explícito, projections/compare/refresh-race decisions, remoção condicional de credenciais rejeitadas e redaction/filtering de secrets com fixtures TS/Rust; sign-in/refresh/probes/networking/writers/IPC continuam TypeScript.
 - Terminal: facade IPC no plugin Rust, grid/runtime/registry/shadow em `crates/modus-terminal-core`, shadow de eventos com filtro server-side, adapter `modus-terminal-runtime` para `pty-host`, fundação reverse-RPC loopback e serviço vivo/concorrente Rust com `run/read/list/write/kill/remove/resize` já mergeados; em produção o plugin ainda delega ao sidecar e TypeScript continua dono de renderer events, persistence, timers, waiters e ativação reverse-RPC.
-- Automações: active lease/admission ledger puro, fixtures compartilhadas, capability shadow, boundary harness e execution conductor shadow mergeados; o comportamento atual de cancelamento durante `runtime.create` foi caracterizado sem alterar a corrida. Scheduler/run-now/stop e caller production continuam TypeScript.
+- Automações: active lease/admission ledger puro, fixtures compartilhadas, capability shadow, boundary harness, execution conductor shadow e stop-plan/cancel shadow mergeados; o comportamento atual de cancelamento durante `runtime.create` foi caracterizado sem alterar a corrida. Scheduler/run-now/stop e caller production continuam TypeScript.
 - Fundação pura de REA portada para `crates/modus-rea-core`: owner keys, safe environment explícita, normalização/paginação/admissão de catálogo e chamadas, result truncation/json byte length, versões Node, settings e supervisor path com fixtures TS/Rust; workers/processes/locks/sessões/IPC continuam TypeScript.
 - Correções estruturais importantes: transações `BEGIN IMMEDIATE`, compare/replan em SQLite, escritas in-place onde necessário para preservar symlink/ownership semantics, e eliminação de corridas cross-process.
 
@@ -136,12 +136,13 @@ Já está em main segundo a frente UI:
 
 | Item | Estado |
 | --- | --- |
-| Managed processes [PR #725](https://github.com/Personed/Praxis/pull/725) | Aberta atrás da fila: mapeamento puro/unrouted de terminais/apps para processos gerenciados em `modus-processes-core`, com fixtures de paridade; aguarda rebase final/CI exato antes do merge. |
-| Automações [PR #726](https://github.com/Personed/Praxis/pull/726) | Aberta atrás da fila: `automations.stop-plan` compilado como shadow unrouted, caracterizando stop/cancelamento contra execução persistida + lease; exigirá smoke leve no SHA final. |
+| Managed processes [PR #728](https://github.com/Personed/Praxis/pull/728) | Aberta atrás da fila: projeção cross-source pure/unrouted em `modus-processes-core` preservando terminals-antes-de-apps antes do sort estável; CI real verde no SHA anterior e rebase final pendente após a correção crítica de checkpoint. |
+| Checkpoints [PR #729](https://github.com/Personed/Praxis/pull/729) | Correção crítica de produção para restore no Windows: a migração Rust perdeu a comparação case-insensitive de `samePath`; CI real verde no SHA `426da744` e reteste focal Windows em andamento. |
 | Terminal [PR #727](https://github.com/Personed/Praxis/pull/727) | Aberta atrás da fila: adaptador Tauri do terminal owner, persistência SQLite exata e reverse-RPC loopback, ainda uncalled/sem ativação; exigirá smoke terminal curto no SHA final. |
-| Terminal reverse-tools | Branch separada prepara a costura que faz terminal tools Node usarem reverse-RPC apenas quando `MODUS_TERMINAL_REVERSE_*` estiver configurado; sem PR/ativação enquanto #727 aguarda gate. |
+| Terminal reverse-tools | Branch separada já contém costura inerte por `MODUS_TERMINAL_REVERSE_*`, `terminal.render` e booleano de `terminal.kill`; sem PR/ativação enquanto #727 aguarda gate. |
+| Automações reverse runtime contract | Próxima fatia shadow/unrouted autorizada: fixtures/adapters dos contratos de primitivas Node (`create/prompt/abort/dispose/listRuns` e eventos) necessários ao conductor Rust. |
 | Automações Stop/duplicidade | Investigação E2E indica corrida de UI em que `Stop` vira `Run now` sob o cursor após conclusão; correção visível aguarda decisão de UX antes da implementação. |
-| Roadmap unificado | Este documento; atualizado após merges #717-#719 e #721-#724. |
+| Roadmap unificado | Este documento; atualizado após merges #717-#719, #721-#726 e abertura de #727-#729. |
 
 ## 6. O que precisa ser feito — backlog completo por domínio
 
@@ -191,7 +192,7 @@ Pendente:
 
 ### 6.4 Automations
 
-Já migrado: CRUD seguro, history/list/get/set-enabled/next-occurrence; active lease/admission ledger, fixtures compartilhadas, capability shadow, boundary harness e execution conductor shadow em Rust.
+Já migrado: CRUD seguro, history/list/get/set-enabled/next-occurrence; active lease/admission ledger, fixtures compartilhadas, capability shadow, boundary harness, execution conductor shadow e stop-plan/cancel shadow em Rust.
 
 Pendente:
 
