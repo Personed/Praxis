@@ -20,6 +20,10 @@ use modus_agent_runtime::plan_build_admission::{
 use modus_agent_runtime::plan_evidence::plan_evidence_from_qa;
 use modus_agent_runtime::prompt_queue::{PromptQueueLedger, QueuedPromptItem};
 use modus_agent_runtime::required_checks::{requested_check_kinds, required_checks_for_run};
+use modus_agent_runtime::reverse_runtime::{
+    RuntimeOperation, parse_runtime_event, parse_runtime_request, runtime_request,
+    validate_operation_result,
+};
 use modus_agent_runtime::run_cancellation::{
     RunFailureResolution, is_run_cancellation_requested, resolve_run_failure,
     should_cleanup_run_processes_after_abort, should_mark_session_idle_after_turn,
@@ -1503,6 +1507,79 @@ fn qa_scope_matches_typescript() {
             modus_agent_runtime::qa_scope::evidence_paths(event_paths.as_deref()),
             expected,
             "{row}"
+        );
+    }
+}
+
+#[test]
+fn reverse_runtime_contract_matches_shared_fixtures() {
+    let fixture = fixture("reverse-runtime-contract.json");
+    for row in fixture["requests"].as_array().unwrap() {
+        let operation = RuntimeOperation::parse(row["operation"].as_str().unwrap()).unwrap();
+        let request = runtime_request(operation, row["params"].clone()).unwrap();
+        assert_eq!(
+            serde_json::to_value(request).unwrap(),
+            serde_json::json!({
+                "operation": row["operation"].clone(),
+                "params": row["params"].clone(),
+            }),
+            "{}",
+            row["name"]
+        );
+        let wire = serde_json::json!({
+            "operation": row["operation"].clone(),
+            "params": row["params"].clone(),
+        });
+        assert_eq!(
+            parse_runtime_request(&wire).unwrap(),
+            runtime_request(operation, row["params"].clone()).unwrap(),
+            "{} round trip",
+            row["name"]
+        );
+    }
+    for row in fixture["invalidRequests"].as_array().unwrap() {
+        assert_eq!(
+            parse_runtime_request(&row["input"]).unwrap_err().code(),
+            row["error"].as_str().unwrap(),
+            "{}",
+            row["name"]
+        );
+    }
+
+    for row in fixture["operationResults"].as_array().unwrap() {
+        let operation = RuntimeOperation::parse(row["operation"].as_str().unwrap()).unwrap();
+        assert!(
+            validate_operation_result(operation, &row["value"]).is_ok(),
+            "{}",
+            row["name"]
+        );
+    }
+    for row in fixture["invalidOperationResults"].as_array().unwrap() {
+        let operation = RuntimeOperation::parse(row["operation"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            validate_operation_result(operation, &row["value"])
+                .unwrap_err()
+                .code(),
+            row["error"].as_str().unwrap(),
+            "{}",
+            row["name"]
+        );
+    }
+    for row in fixture["events"].as_array().unwrap() {
+        let event = parse_runtime_event(&row["input"]).unwrap();
+        assert_eq!(
+            serde_json::to_value(event).unwrap(),
+            row["input"],
+            "{}",
+            row["name"]
+        );
+    }
+    for row in fixture["invalidEvents"].as_array().unwrap() {
+        assert_eq!(
+            parse_runtime_event(&row["input"]).unwrap_err().code(),
+            row["error"].as_str().unwrap(),
+            "{}",
+            row["name"]
         );
     }
 }

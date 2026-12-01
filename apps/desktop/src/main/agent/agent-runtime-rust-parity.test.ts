@@ -15,6 +15,7 @@ import qaAbortedProjectionFixture from "../../../../../crates/modus-agent-runtim
 import qaRevisionBindingFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-revision-binding.json";
 import qaScopeFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/qa-scope.json";
 import requiredChecksFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/required-checks.json";
+import reverseRuntimeContractFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/reverse-runtime-contract.json";
 import runCancellationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-cancellation.json";
 import runFinalizationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/run-finalization.json";
 import runtimeLifecycleSupportFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/runtime-lifecycle-support.json";
@@ -52,6 +53,14 @@ import { normalizePiEvent } from "./pi-event-normalizer";
 import { planBuildStartBusyBlocked } from "./plan-build-admission";
 import { projectMemoryHintsForPlatform } from "./project-memory-hints";
 import { PromptQueueLedger } from "./prompt-queue-ledger";
+import {
+  parseRuntimeEvent,
+  parseRuntimeRequest,
+  ReverseRuntimeContractError,
+  type ReverseRuntimeOperation,
+  runtimeRequest,
+  validateOperationResult,
+} from "./reverse-runtime-contract";
 import {
   isRunCancellationRequested,
   resolveRunFailure,
@@ -814,6 +823,60 @@ describe("agent runtime Rust parity fixtures", () => {
   it("classifies shell command risk exactly like the fixtures", () => {
     for (const row of shellCommandFixture.classifyShellCommand as Row[]) {
       expect(classifyShellCommand(row.command), row.name).toEqual(row.expected);
+    }
+  });
+
+  it("validates reverse runtime operations and events exactly like the fixtures", () => {
+    const errorCode = (run: () => unknown): string => {
+      try {
+        run();
+      } catch (error) {
+        if (error instanceof ReverseRuntimeContractError) return error.code;
+        throw error;
+      }
+      throw new Error("Expected contract error");
+    };
+
+    for (const row of reverseRuntimeContractFixture.requests as Row[]) {
+      const operation = row.operation as ReverseRuntimeOperation;
+      expect(runtimeRequest(operation, row.params), row.name).toEqual({
+        operation: row.operation,
+        params: row.params,
+      });
+      expect(
+        parseRuntimeRequest({ operation: row.operation, params: row.params }),
+        `${row.name} round trip`,
+      ).toEqual(runtimeRequest(operation, row.params));
+    }
+    for (const row of reverseRuntimeContractFixture.invalidRequests as Row[]) {
+      expect(
+        errorCode(() => parseRuntimeRequest(row.input)),
+        row.name,
+      ).toBe(row.error);
+    }
+
+    for (const row of reverseRuntimeContractFixture.operationResults as Row[]) {
+      expect(
+        () => validateOperationResult(row.operation as ReverseRuntimeOperation, row.value),
+        row.name,
+      ).not.toThrow();
+    }
+    for (const row of reverseRuntimeContractFixture.invalidOperationResults as Row[]) {
+      expect(
+        errorCode(() =>
+          validateOperationResult(row.operation as ReverseRuntimeOperation, row.value),
+        ),
+        row.name,
+      ).toBe(row.error);
+    }
+    for (const row of reverseRuntimeContractFixture.events as Row[]) {
+      expect(parseRuntimeEvent(row.input), row.name).toEqual(row.input);
+    }
+    for (const row of reverseRuntimeContractFixture.invalidEvents as Row[]) {
+      expect(
+        errorCode(() => parseRuntimeEvent(row.input)),
+        row.name,
+      ).toBe(row.error);
     }
   });
 

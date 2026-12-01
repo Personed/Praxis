@@ -1,0 +1,313 @@
+{
+  "requests": [
+    {
+      "name": "create validation preserves exact params",
+      "operation": "runtime.create",
+      "params": {
+        "workspaceId": "workspace-1",
+        "cwd": "/repo",
+        "title": "Automation run",
+        "model": "openai/gpt-6.1-sol",
+        "agentId": "agent-1",
+        "subagentReadOnly": false
+      }
+    },
+    {
+      "name": "prompt accepts nullable model and omits absent optional fields",
+      "operation": "runtime.prompt",
+      "params": {
+        "sessionId": "session-1",
+        "message": "Run the automation instruction.",
+        "context": [],
+        "delivery": "normal",
+        "mode": "build",
+        "model": null,
+        "thinkingLevel": "minimal"
+      }
+    },
+    {
+      "name": "abort session params",
+      "operation": "runtime.abort",
+      "params": {
+        "sessionId": "session-1"
+      }
+    },
+    {
+      "name": "dispose session params",
+      "operation": "runtime.dispose",
+      "params": {
+        "sessionId": "session-1"
+      }
+    },
+    {
+      "name": "listRuns session params",
+      "operation": "runtime.listRuns",
+      "params": {
+        "sessionId": "session-1"
+      }
+    }
+  ],
+  "invalidRequests": [
+    {
+      "name": "unknown operation",
+      "input": {
+        "operation": "runtime.ensure",
+        "params": {}
+      },
+      "error": "unknown-operation"
+    },
+    {
+      "name": "missing create cwd",
+      "input": {
+        "operation": "runtime.create",
+        "params": {
+          "workspaceId": "workspace-1",
+          "title": "Run"
+        }
+      },
+      "error": "invalid-params"
+    },
+    {
+      "name": "unknown create field",
+      "input": {
+        "operation": "runtime.create",
+        "params": {
+          "workspaceId": "workspace-1",
+          "cwd": "/repo",
+          "title": "Run",
+          "window": "main"
+        }
+      },
+      "error": "invalid-params"
+    },
+    {
+      "name": "prompt requires context array",
+      "input": {
+        "operation": "runtime.prompt",
+        "params": {
+          "sessionId": "session-1",
+          "message": "Run"
+        }
+      },
+      "error": "invalid-params"
+    },
+    {
+      "name": "prompt rejects null delivery",
+      "input": {
+        "operation": "runtime.prompt",
+        "params": {
+          "sessionId": "session-1",
+          "message": "Run",
+          "context": [],
+          "delivery": null
+        }
+      },
+      "error": "invalid-params"
+    },
+    {
+      "name": "session operations reject extra fields",
+      "input": {
+        "operation": "runtime.abort",
+        "params": {
+          "sessionId": "session-1",
+          "force": true
+        }
+      },
+      "error": "invalid-params"
+    },
+    {
+      "name": "request rejects extra envelope fields",
+      "input": {
+        "operation": "runtime.abort",
+        "params": {
+          "sessionId": "session-1"
+        },
+        "id": "request-1"
+      },
+      "error": "invalid-request"
+    }
+  ],
+  "events": [
+    {
+      "name": "turn settled ok",
+      "input": {
+        "type": "turnSettled",
+        "sessionId": "session-1",
+        "origin": "prompt",
+        "result": {
+          "outcome": "ok",
+          "finalText": "Done"
+        }
+      }
+    },
+    {
+      "name": "turn settled aborted with error",
+      "input": {
+        "type": "turnSettled",
+        "sessionId": "session-1",
+        "origin": "plan-build",
+        "result": {
+          "outcome": "aborted",
+          "error": "Automation stopped by the user."
+        }
+      }
+    },
+    {
+      "name": "question pending",
+      "input": {
+        "type": "questionPending",
+        "sessionId": "session-1"
+      }
+    }
+  ],
+  "invalidEvents": [
+    {
+      "name": "unknown event",
+      "input": {
+        "type": "turnStarted",
+        "sessionId": "session-1"
+      },
+      "error": "invalid-event"
+    },
+    {
+      "name": "bad outcome",
+      "input": {
+        "type": "turnSettled",
+        "sessionId": "session-1",
+        "origin": "prompt",
+        "result": {
+          "outcome": "cancelled"
+        }
+      },
+      "error": "invalid-event"
+    },
+    {
+      "name": "question pending extra field",
+      "input": {
+        "type": "questionPending",
+        "sessionId": "session-1",
+        "runId": "run-1"
+      },
+      "error": "invalid-event"
+    },
+    {
+      "name": "turn settled missing result",
+      "input": {
+        "type": "turnSettled",
+        "sessionId": "session-1",
+        "origin": "prompt"
+      },
+      "error": "invalid-event"
+    }
+  ],
+  "operationResults": [
+    {
+      "name": "create result keeps additive session fields",
+      "operation": "runtime.create",
+      "value": {
+        "id": "session-1",
+        "workspaceId": "workspace-1",
+        "title": "Automation run",
+        "cwd": "/repo",
+        "status": "starting",
+        "createdAt": "2026-10-18T12:00:00.000Z",
+        "updatedAt": "2026-10-18T12:00:00.000Z",
+        "model": "openai/gpt-6.1-sol",
+        "piSessionId": "pi-1"
+      }
+    },
+    {
+      "name": "prompt result",
+      "operation": "runtime.prompt",
+      "value": {
+        "outcome": "ok",
+        "finalText": "Done"
+      }
+    },
+    {
+      "name": "abort result restored prompts",
+      "operation": "runtime.abort",
+      "value": {
+        "restored": [
+          {
+            "text": "queued",
+            "attachments": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "dispose result null",
+      "operation": "runtime.dispose",
+      "value": null
+    },
+    {
+      "name": "listRuns result keeps additive run fields",
+      "operation": "runtime.listRuns",
+      "value": [
+        {
+          "id": "run-1",
+          "sessionId": "session-1",
+          "prompt": "Run",
+          "status": "running",
+          "startedAt": "2026-10-18T12:00:00.000Z",
+          "model": "openai/gpt-6.1-sol"
+        }
+      ]
+    }
+  ],
+  "invalidOperationResults": [
+    {
+      "name": "create missing status",
+      "operation": "runtime.create",
+      "value": {
+        "id": "session-1",
+        "workspaceId": "workspace-1",
+        "title": "Run",
+        "cwd": "/repo",
+        "createdAt": "now",
+        "updatedAt": "now"
+      },
+      "error": "invalid-result"
+    },
+    {
+      "name": "prompt bad outcome",
+      "operation": "runtime.prompt",
+      "value": {
+        "outcome": "cancelled"
+      },
+      "error": "invalid-result"
+    },
+    {
+      "name": "abort restored malformed",
+      "operation": "runtime.abort",
+      "value": {
+        "restored": [
+          {
+            "text": "queued"
+          }
+        ]
+      },
+      "error": "invalid-result"
+    },
+    {
+      "name": "dispose must be null",
+      "operation": "runtime.dispose",
+      "value": {},
+      "error": "invalid-result"
+    },
+    {
+      "name": "listRuns run missing startedAt",
+      "operation": "runtime.listRuns",
+      "value": [
+        {
+          "id": "run-1",
+          "sessionId": "session-1",
+          "prompt": "Run",
+          "status": "running"
+        }
+      ],
+      "error": "invalid-result"
+    }
+  ]
+}
