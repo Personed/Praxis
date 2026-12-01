@@ -26,7 +26,9 @@ async function startEchoServer(): Promise<{
             frame.operation === "terminal.read" &&
             (frame.params as Record<string, unknown>).terminalId === "missing"
               ? null
-              : frame.params;
+              : frame.operation === "terminal.kill"
+                ? true
+                : frame.params;
           socket.write(`${JSON.stringify({ type: "result", id: frame.id, value })}\n`);
         }
       }
@@ -55,7 +57,7 @@ describe("TerminalReverseOperations", () => {
     await operations.listTerminals();
     await operations.renderTerminal("t");
     await operations.writeTerminal("t", "x");
-    await operations.killTerminal("t");
+    await expect(operations.killTerminal("t")).resolves.toBe(true);
     client.close();
 
     expect(started.frames.map((frame) => frame.operation)).toEqual([

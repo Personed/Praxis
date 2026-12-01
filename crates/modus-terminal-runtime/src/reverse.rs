@@ -94,8 +94,9 @@ pub fn terminal_reverse_rpc_handler(service: Arc<TerminalService>) -> ReverseRpc
             "terminal.kill" => {
                 let input: TerminalIdParams =
                     serde_json::from_value(params).map_err(invalid_params)?;
-                service.kill(&input.terminal_id).map_err(service_error)?;
-                Ok(Value::Null)
+                Ok(Value::Bool(
+                    service.kill(&input.terminal_id).map_err(service_error)?,
+                ))
             }
             _ => Err(ReverseRpcError::named(
                 "Error",
@@ -151,6 +152,15 @@ mod tests {
             )
             .unwrap(),
             Value::Null
+        );
+        assert_eq!(
+            handler(
+                "terminal.kill",
+                serde_json::json!({ "terminalId": "missing" }),
+                CancellationToken::default()
+            )
+            .unwrap(),
+            Value::Bool(false)
         );
         assert!(
             handler(

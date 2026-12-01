@@ -41,7 +41,7 @@ export class TerminalReverseOperations {
     await this.client.invoke("terminal.write", { terminalId, data }, signal);
   }
 
-  async killTerminal(terminalId: string, signal?: AbortSignal): Promise<void> {
-    await this.client.invoke("terminal.kill", { terminalId }, signal);
+  killTerminal(terminalId: string, signal?: AbortSignal): Promise<boolean> {
+    return this.client.invoke<boolean>("terminal.kill", { terminalId }, signal);
   }
 }
