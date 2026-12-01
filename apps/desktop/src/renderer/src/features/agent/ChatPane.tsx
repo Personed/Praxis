@@ -1150,7 +1150,13 @@ export function ChatPane({
     for (let index = stateAgentEvents.length - 1; index >= 0; index -= 1) {
       const event = stateAgentEvents[index]?.event;
       if (event?.type === "run.completed") return event.runId;
-      if (event?.type === "run.failed" || event?.type === "run.cancelled") return undefined;
+      if (
+        event?.type === "run.failed" ||
+        event?.type === "run.blocked" ||
+        event?.type === "run.cancelled"
+      ) {
+        return undefined;
+      }
     }
     return undefined;
   }, [stateAgentEvents]);
