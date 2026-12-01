@@ -19,9 +19,11 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+mod persistence;
 mod reverse;
 mod service;
 
+pub use persistence::{TERMINAL_PERSIST_THROTTLE, TerminalPersistencePlanner};
 pub use reverse::terminal_reverse_rpc_handler;
 pub use service::{
     TerminalCreateInput, TerminalCreateOutcome, TerminalReadInput, TerminalRunInput,

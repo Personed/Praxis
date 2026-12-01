@@ -15,6 +15,7 @@ use std::collections::HashMap;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TerminalSnapshot {
     pub id: String,
+    pub info: TerminalInfo,
     pub rendered: String,
 }
 
@@ -36,6 +37,7 @@ pub struct RuntimeEffects {
 /// the snapshot is returned here before the grid is dropped.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TerminalRemoval {
+    pub info: TerminalInfo,
     pub was_running: bool,
     pub rendered: String,
 }
@@ -110,8 +112,15 @@ impl TerminalRuntime {
             .exited
             .iter()
             .filter_map(|id| {
+                let info = effects
+                    .exited_infos
+                    .iter()
+                    .find(|info| info.id == *id)
+                    .cloned()
+                    .or_else(|| self.registry.get(id).map(|record| record.info.clone()))?;
                 self.grids.get(id).map(|grid| TerminalSnapshot {
                     id: id.clone(),
+                    info,
                     rendered: grid.render(),
                 })
             })
@@ -138,10 +147,12 @@ impl TerminalRuntime {
 
     /// Forget a terminal after capturing the snapshot TypeScript persists.
     pub fn remove(&mut self, id: &str) -> Option<TerminalRemoval> {
+        let info = self.registry.get(id)?.info.clone();
         let rendered = self.render(id)?;
         let was_running = self.registry.remove(id)?;
         self.grids.remove(id);
         Some(TerminalRemoval {
+            info,
             was_running,
             rendered,
         })
@@ -243,14 +254,14 @@ mod tests {
             },
             "later",
         );
-        assert_eq!(
-            exit_effects.exit_snapshots,
-            vec![TerminalSnapshot {
-                id: "t".into(),
-                rendered: "one\nXwo".into()
-            }]
-        );
+        let snapshot = exit_effects.exit_snapshots.first().unwrap();
+        assert_eq!(snapshot.id, "t");
+        assert_eq!(snapshot.rendered, "one\nXwo");
+        assert_eq!(snapshot.info.status, TerminalStatus::Exited);
+        assert_eq!(snapshot.info.exit_code, Some(0));
+        assert_eq!(snapshot.info.ended_at.as_deref(), Some("later"));
         let removal = runtime.remove("t").unwrap();
+        assert_eq!(removal.info.id, "t");
         assert!(!removal.was_running);
         assert_eq!(removal.rendered, "one\nXwo");
         assert!(runtime.grid("t").is_none());

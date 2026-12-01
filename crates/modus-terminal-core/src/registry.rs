@@ -101,8 +101,15 @@ pub struct Effects {
     pub data_changed: Vec<String>,
     /// Terminals that just exited (flush persist + `exit` waiters).
     pub exited: Vec<String>,
+    /// Metadata of newly exited records, captured before retention pruning.
+    /// TypeScript exposes object references for the same reason: persistence
+    /// still needs metadata even if retention drops the registry entry.
+    pub exited_infos: Vec<TerminalInfo>,
     /// Terminals dropped by the retention cap (dispose their grids).
     pub pruned: Vec<String>,
+    /// Metadata of records dropped by retention, mirroring `prunedRecords` in
+    /// TypeScript without cloning their bounded-but-large raw output buffers.
+    pub pruned_infos: Vec<TerminalInfo>,
     /// Whether `publishManagedProcessChange` must fire.
     pub managed_process_changed: bool,
 }
@@ -241,6 +248,7 @@ impl TerminalRegistry {
         record.info.exit_code = Some(exit_code);
         record.info.ended_at = Some(now.to_string());
         effects.exited.push(id.to_string());
+        effects.exited_infos.push(record.info.clone());
         self.prune_exited(effects);
         effects.managed_process_changed = true;
     }
@@ -258,8 +266,15 @@ impl TerminalRegistry {
             MAX_EXITED_RETAINED,
         );
         for id in pruned {
-            self.records.retain(|record| record.info.id != id);
-            effects.pruned.push(id);
+            if let Some(index) = self
+                .records
+                .iter()
+                .position(|record| record.info.id == id)
+            {
+                let record = self.records.remove(index);
+                effects.pruned.push(id);
+                effects.pruned_infos.push(record.info.clone());
+            }
         }
     }
 

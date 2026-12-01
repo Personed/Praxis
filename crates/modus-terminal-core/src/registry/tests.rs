@@ -177,10 +177,17 @@ fn prunes_oldest_exited_beyond_retention_cap() {
             },
             &format!("2026-01-01T00:00:{index:02}.000Z"),
         );
+        assert_eq!(effects.exited_infos.len(), 1);
+        assert_eq!(effects.exited_infos[0].id, id);
+        assert_eq!(effects.exited_infos[0].exit_code, Some(0));
         if index == MAX_EXITED_RETAINED {
             assert_eq!(effects.pruned, ["00"]);
+            assert_eq!(effects.pruned_infos.len(), 1);
+            assert_eq!(effects.pruned_infos[0].id, "00");
+            assert_eq!(effects.pruned_infos[0].workspace_id, "w");
         } else {
             assert!(effects.pruned.is_empty());
+            assert!(effects.pruned_infos.is_empty());
         }
     }
     registry.insert(info("live", TerminalOrigin::User));
