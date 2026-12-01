@@ -44,15 +44,16 @@ const mocks = vi.hoisted(() => {
   return {
     createAgentSession: vi.fn(),
     killManagedProcess: vi.fn(async () => true),
-    listManagedProcesses: vi.fn((query: { sessionId?: string; runId?: string; origin?: string }) =>
-      processState.processes.filter((process) => {
-        const item = process as { sessionId?: string; runId?: string; origin?: string };
-        return (
-          (query.sessionId === undefined || item.sessionId === query.sessionId) &&
-          (query.runId === undefined || item.runId === query.runId) &&
-          (query.origin === undefined || item.origin === query.origin)
-        );
-      }),
+    listManagedProcesses: vi.fn(
+      async (query: { sessionId?: string; runId?: string; origin?: string }) =>
+        processState.processes.filter((process) => {
+          const item = process as { sessionId?: string; runId?: string; origin?: string };
+          return (
+            (query.sessionId === undefined || item.sessionId === query.sessionId) &&
+            (query.runId === undefined || item.runId === query.runId) &&
+            (query.origin === undefined || item.origin === query.origin)
+          );
+        }),
     ),
     model,
     emitPiEvent: (event: unknown) => subscriber?.(event),

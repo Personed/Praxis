@@ -2631,7 +2631,7 @@ export class PiSdkRuntime implements AgentRuntime {
         throw new Error("Finish active work before moving this session.");
       }
       if (
-        listManagedProcesses({ sessionId: current.id, origin: "agent" }).some(
+        (await listManagedProcesses({ sessionId: current.id, origin: "agent" })).some(
           (process) => process.status === "running",
         )
       ) {
@@ -6235,7 +6235,7 @@ export class PiSdkRuntime implements AgentRuntime {
 
   private async cleanupSessionProcesses(sessionId: string): Promise<void> {
     await Promise.all(
-      listManagedProcesses({ sessionId, origin: "agent" }).map((process) =>
+      (await listManagedProcesses({ sessionId, origin: "agent" })).map((process) =>
         killManagedProcess(process.id).catch(() => false),
       ),
     );
@@ -6243,7 +6243,7 @@ export class PiSdkRuntime implements AgentRuntime {
 
   private async cleanupRunProcesses(sessionId: string, runId: string): Promise<void> {
     await Promise.all(
-      listManagedProcesses({ sessionId, runId, origin: "agent" }).map((process) =>
+      (await listManagedProcesses({ sessionId, runId, origin: "agent" })).map((process) =>
         killManagedProcess(process.id).catch(() => false),
       ),
     );

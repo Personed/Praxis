@@ -1,4 +1,5 @@
-import type { ManagedProcessInfo } from "../../shared/contracts";
+import type { ManagedProcessInfo, TerminalInfo } from "../../shared/contracts";
+import { terminalReverseOperationsFromEnv } from "../terminal/terminal-reverse-owner";
 import { killTerminal, listTerminals } from "../terminal/terminal-service";
 import { isAppId, killApp, listApps } from "./app-process-service";
 import {
@@ -23,9 +24,13 @@ import {
  * plus the optional `origin` predicate the composer bar uses to show only what
  * the agent is running.
  */
-export function listManagedProcesses(query: ManagedProcessQuery): ManagedProcessInfo[] {
+export async function listManagedProcesses(
+  query: ManagedProcessQuery,
+): Promise<ManagedProcessInfo[]> {
+  const reverse = terminalReverseOperationsFromEnv();
+  const terminals = reverse ? await reverse.listTerminals<TerminalInfo>() : listTerminals();
   const all: ManagedProcessInfo[] = [
-    ...listTerminals().map(terminalToManaged),
+    ...terminals.map(terminalToManaged),
     ...listApps().map(appToManaged),
   ];
   return selectManagedProcesses(all, query);
@@ -41,6 +46,15 @@ export function listManagedProcesses(query: ManagedProcessQuery): ManagedProcess
 export async function killManagedProcess(id: string): Promise<boolean> {
   if (isAppId(id)) {
     return killApp(id);
+  }
+  const reverse = terminalReverseOperationsFromEnv();
+  if (reverse) {
+    const terminals = await reverse.listTerminals<TerminalInfo>();
+    if (!terminals.some((terminal) => terminal.id === id)) {
+      return false;
+    }
+    await reverse.killTerminal(id);
+    return true;
   }
   if (listTerminals().some((terminal) => terminal.id === id)) {
     killTerminal(id);
