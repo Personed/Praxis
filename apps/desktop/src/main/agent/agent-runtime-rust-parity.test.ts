@@ -3,6 +3,7 @@ import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import activeToolFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/active-tool-resolution.json";
 import assistantOutputFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/assistant-output.json";
+import deliveryCompletionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/delivery-completion.json";
 import intentTurnFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/intent-turn.json";
 import orphanFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/orphan-reconciliation.json";
 import normalizerFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/pi-event-normalizer.json";
@@ -31,9 +32,11 @@ import turnLaneFixture from "../../../../../crates/modus-agent-runtime/tests/fix
 import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-model.json";
 import { resolveActiveToolNames } from "./active-tool-resolution";
 import { assistantOutputFromEventPages } from "./assistant-output";
+import { assessDeliveryAcceptance } from "./harness/delivery-acceptance";
 import { bindRunQAtoWorkspaceRevision } from "./harness/qa-evidence";
 import { coversChangedPaths, evidencePaths } from "./harness/qa-scope";
 import { requestedCheckKinds } from "./harness/required-checks";
+import { evaluateTodoContinuation } from "./harness/todo-continuation";
 import { previousIntentTurn } from "./intent-turn";
 import {
   mayReconcileOrphanedRuns,
@@ -707,6 +710,15 @@ describe("agent runtime Rust parity fixtures", () => {
       expect(evidencePaths(row.eventPaths ?? undefined), row.name).toEqual(
         row.expected ?? undefined,
       );
+    }
+  });
+
+  it("evaluates delivery completion exactly like the fixtures", () => {
+    for (const row of deliveryCompletionFixture.evaluateTodoContinuation as Row[]) {
+      expect(evaluateTodoContinuation(row.input as never), row.name).toEqual(row.expected);
+    }
+    for (const row of deliveryCompletionFixture.assessDeliveryAcceptance as Row[]) {
+      expect(assessDeliveryAcceptance(row.input as never), row.name).toEqual(row.expected);
     }
   });
 

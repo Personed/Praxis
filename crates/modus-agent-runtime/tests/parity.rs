@@ -1376,6 +1376,25 @@ fn project_memory_hints_match_typescript() {
 }
 
 #[test]
+fn delivery_completion_matches_typescript() {
+    let fixture = fixture("delivery-completion.json");
+    for row in fixture["evaluateTodoContinuation"].as_array().unwrap() {
+        assert_eq!(
+            modus_agent_runtime::delivery_completion::evaluate_todo_continuation(&row["input"]),
+            row["expected"],
+            "{row}"
+        );
+    }
+    for row in fixture["assessDeliveryAcceptance"].as_array().unwrap() {
+        assert_eq!(
+            modus_agent_runtime::delivery_completion::assess_delivery_acceptance(&row["input"]),
+            row["expected"],
+            "{row}"
+        );
+    }
+}
+
+#[test]
 fn qa_revision_binding_matches_typescript() {
     let fixture = fixture("qa-revision-binding.json");
     for row in fixture["bindRunQAtoWorkspaceRevision"].as_array().unwrap() {

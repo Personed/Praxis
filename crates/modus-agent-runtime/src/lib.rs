@@ -59,6 +59,9 @@
 //!   (`runtime-qa-helper.ts`).
 //! - [`qa_revision_binding`]: workspace-revision invalidation of passing QA
 //!   evidence (`harness/qa-evidence.ts`).
+//! - [`delivery_completion`]: formal delivery acceptance and bounded todo
+//!   continuation decisions (`harness/delivery-acceptance.ts`,
+//!   `harness/todo-continuation.ts`).
 //!
 //! Values use the JSON wire form of the TypeScript objects: a property the
 //! TypeScript code leaves `undefined` is absent, and non-finite numbers are
@@ -66,6 +69,7 @@
 
 pub mod active_tool_resolution;
 pub mod assistant_output;
+pub mod delivery_completion;
 pub mod event_normalizer;
 pub mod intent_turn;
 pub mod js;

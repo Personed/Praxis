@@ -1,0 +1,414 @@
+{
+  "evaluateTodoContinuation": [
+    {
+      "name": "aborted runs stop first",
+      "input": {
+        "todos": [{ "status": "pending" }],
+        "outcome": "completed",
+        "aborted": true,
+        "hasQueuedInput": true,
+        "attempts": 0
+      },
+      "expected": { "action": "stop", "reason": "run_aborted" }
+    },
+    {
+      "name": "failed runs do not continue",
+      "input": {
+        "todos": [{ "status": "pending" }],
+        "outcome": "failed",
+        "aborted": false,
+        "hasQueuedInput": false,
+        "attempts": 0
+      },
+      "expected": { "action": "stop", "reason": "run_not_completed" }
+    },
+    {
+      "name": "queued input stops continuation",
+      "input": {
+        "todos": [{ "status": "pending" }],
+        "outcome": "completed",
+        "aborted": false,
+        "hasQueuedInput": true,
+        "attempts": 0
+      },
+      "expected": { "action": "stop", "reason": "queued_input" }
+    },
+    {
+      "name": "blocked todo returns trimmed reason",
+      "input": {
+        "todos": [
+          { "status": "completed" },
+          { "status": "blocked", "blockedReason": "  Needs product decision  " }
+        ],
+        "outcome": "completed",
+        "aborted": false,
+        "hasQueuedInput": false,
+        "attempts": 0
+      },
+      "expected": { "action": "blocked", "reason": "Needs product decision" }
+    },
+    {
+      "name": "blank blocked reason falls back",
+      "input": {
+        "todos": [{ "status": "blocked", "blockedReason": "   " }],
+        "outcome": "completed",
+        "aborted": false,
+        "hasQueuedInput": false,
+        "attempts": 0
+      },
+      "expected": { "action": "blocked", "reason": "Todo requires user input." }
+    },
+    {
+      "name": "completed and cancelled todos stop as complete",
+      "input": {
+        "todos": [{ "status": "completed" }, { "status": "cancelled" }],
+        "outcome": "completed",
+        "aborted": false,
+        "hasQueuedInput": false,
+        "attempts": 0
+      },
+      "expected": { "action": "stop", "reason": "all_todos_complete" }
+    },
+    {
+      "name": "pending todo allows one continuation",
+      "input": {
+        "todos": [{ "status": "pending" }],
+        "outcome": "completed",
+        "aborted": false,
+        "hasQueuedInput": false,
+        "attempts": 0
+      },
+      "expected": { "action": "continue", "reason": "actionable_todos" }
+    },
+    {
+      "name": "in progress todo allows one continuation",
+      "input": {
+        "todos": [{ "status": "in_progress" }],
+        "outcome": "completed",
+        "aborted": false,
+        "hasQueuedInput": false,
+        "attempts": 0
+      },
+      "expected": { "action": "continue", "reason": "actionable_todos" }
+    },
+    {
+      "name": "continuation budget is exhausted",
+      "input": {
+        "todos": [{ "status": "pending" }],
+        "outcome": "completed",
+        "aborted": false,
+        "hasQueuedInput": false,
+        "attempts": 1
+      },
+      "expected": { "action": "stop", "reason": "max_attempts" }
+    }
+  ],
+  "assessDeliveryAcceptance": [
+    {
+      "name": "fulfilled tracked work is accepted",
+      "input": {
+        "qa": {
+          "required": false,
+          "status": "not_required",
+          "reasonCode": "qa_not_required",
+          "evidence": []
+        },
+        "todos": [{ "status": "completed" }],
+        "criteria": [{ "status": "verified" }]
+      },
+      "expected": {
+        "status": "accepted",
+        "reasonCodes": ["tracked_requirements_satisfied"]
+      }
+    },
+    {
+      "name": "absence of tracked requirements is unverified",
+      "input": {
+        "qa": {
+          "required": false,
+          "status": "passed",
+          "reasonCode": "observed_check_passed",
+          "evidence": []
+        },
+        "todos": [],
+        "criteria": []
+      },
+      "expected": {
+        "status": "unverified",
+        "reasonCodes": ["no_tracked_requirements"]
+      }
+    },
+    {
+      "name": "failed QA is verification failure",
+      "input": {
+        "qa": {
+          "required": false,
+          "status": "failed",
+          "reasonCode": "observed_check_failed",
+          "evidence": []
+        },
+        "todos": [{ "status": "completed" }],
+        "criteria": []
+      },
+      "expected": {
+        "status": "verification_failed",
+        "reasonCodes": ["qa_failed"]
+      }
+    },
+    {
+      "name": "timed out evidence is verification failure",
+      "input": {
+        "qa": {
+          "required": false,
+          "status": "passed",
+          "reasonCode": "observed_check_passed",
+          "evidence": [
+            { "kind": "check", "status": "timed_out", "label": "Tests" }
+          ]
+        },
+        "todos": [{ "status": "completed" }],
+        "criteria": []
+      },
+      "expected": {
+        "status": "verification_failed",
+        "reasonCodes": ["qa_failed"]
+      }
+    },
+    {
+      "name": "unavailable QA is unverified",
+      "input": {
+        "qa": {
+          "required": true,
+          "status": "unavailable",
+          "reasonCode": "required_check_unavailable",
+          "evidence": []
+        },
+        "todos": [{ "status": "completed" }],
+        "criteria": []
+      },
+      "expected": {
+        "status": "unverified",
+        "reasonCodes": ["qa_unverified"]
+      }
+    },
+    {
+      "name": "required aggregate not required is unverified",
+      "input": {
+        "qa": {
+          "required": true,
+          "status": "not_required",
+          "reasonCode": "qa_not_required",
+          "evidence": []
+        },
+        "todos": [{ "status": "completed" }],
+        "criteria": []
+      },
+      "expected": {
+        "status": "unverified",
+        "reasonCodes": ["qa_unverified"]
+      }
+    },
+    {
+      "name": "verification gate requires passing check evidence",
+      "input": {
+        "qa": {
+          "required": false,
+          "status": "passed",
+          "reasonCode": "observed_check_passed",
+          "evidence": []
+        },
+        "todos": [{ "status": "completed" }],
+        "criteria": [],
+        "verificationRequired": true
+      },
+      "expected": {
+        "status": "unverified",
+        "reasonCodes": ["verification_gate_unverified"]
+      }
+    },
+    {
+      "name": "verification gate accepts passing check evidence",
+      "input": {
+        "qa": {
+          "required": false,
+          "status": "passed",
+          "reasonCode": "observed_check_passed",
+          "evidence": [
+            {
+              "kind": "check",
+              "status": "passed",
+              "label": "Tests",
+              "eventId": "check-end"
+            }
+          ]
+        },
+        "todos": [{ "status": "completed" }],
+        "criteria": [],
+        "verificationRequired": true
+      },
+      "expected": {
+        "status": "accepted",
+        "reasonCodes": ["tracked_requirements_satisfied"]
+      }
+    },
+    {
+      "name": "verification failure keeps priority and gate reason order",
+      "input": {
+        "qa": {
+          "required": false,
+          "status": "failed",
+          "reasonCode": "observed_check_failed",
+          "evidence": []
+        },
+        "todos": [{ "status": "completed" }],
+        "criteria": [],
+        "verificationRequired": true
+      },
+      "expected": {
+        "status": "verification_failed",
+        "reasonCodes": ["qa_failed", "verification_gate_unverified"]
+      }
+    },
+    {
+      "name": "blocked todo blocks delivery",
+      "input": {
+        "qa": {
+          "required": false,
+          "status": "passed",
+          "reasonCode": "observed_check_passed",
+          "evidence": []
+        },
+        "todos": [{ "status": "blocked" }],
+        "criteria": []
+      },
+      "expected": {
+        "status": "blocked",
+        "reasonCodes": ["todo_blocked"]
+      }
+    },
+    {
+      "name": "pending todo keeps delivery incomplete",
+      "input": {
+        "qa": {
+          "required": false,
+          "status": "passed",
+          "reasonCode": "observed_check_passed",
+          "evidence": []
+        },
+        "todos": [{ "status": "pending" }],
+        "criteria": []
+      },
+      "expected": {
+        "status": "incomplete",
+        "reasonCodes": ["todo_incomplete"]
+      }
+    },
+    {
+      "name": "failed criterion is verification failure",
+      "input": {
+        "qa": {
+          "required": false,
+          "status": "passed",
+          "reasonCode": "observed_check_passed",
+          "evidence": []
+        },
+        "todos": [],
+        "criteria": [{ "status": "failed" }]
+      },
+      "expected": {
+        "status": "verification_failed",
+        "reasonCodes": ["criterion_failed"]
+      }
+    },
+    {
+      "name": "blocked criterion blocks delivery",
+      "input": {
+        "qa": {
+          "required": false,
+          "status": "passed",
+          "reasonCode": "observed_check_passed",
+          "evidence": []
+        },
+        "todos": [],
+        "criteria": [{ "status": "blocked" }]
+      },
+      "expected": {
+        "status": "blocked",
+        "reasonCodes": ["criterion_blocked"]
+      }
+    },
+    {
+      "name": "pending criterion keeps delivery incomplete",
+      "input": {
+        "qa": {
+          "required": false,
+          "status": "passed",
+          "reasonCode": "observed_check_passed",
+          "evidence": []
+        },
+        "todos": [],
+        "criteria": [{ "status": "pending" }]
+      },
+      "expected": {
+        "status": "incomplete",
+        "reasonCodes": ["criterion_incomplete"]
+      }
+    },
+    {
+      "name": "unknown criterion is unverified",
+      "input": {
+        "qa": {
+          "required": false,
+          "status": "passed",
+          "reasonCode": "observed_check_passed",
+          "evidence": []
+        },
+        "todos": [],
+        "criteria": [{ "status": "unknown" }]
+      },
+      "expected": {
+        "status": "unverified",
+        "reasonCodes": ["criterion_unverified"]
+      }
+    },
+    {
+      "name": "all reasons are preserved in evaluation order",
+      "input": {
+        "qa": {
+          "required": false,
+          "status": "failed",
+          "reasonCode": "observed_check_failed",
+          "evidence": []
+        },
+        "todos": [{ "status": "blocked" }, { "status": "pending" }],
+        "criteria": [{ "status": "unknown" }]
+      },
+      "expected": {
+        "status": "verification_failed",
+        "reasonCodes": [
+          "qa_failed",
+          "todo_blocked",
+          "todo_incomplete",
+          "criterion_unverified"
+        ]
+      }
+    },
+    {
+      "name": "user confirmed criterion can satisfy tracked work",
+      "input": {
+        "qa": {
+          "required": false,
+          "status": "passed",
+          "reasonCode": "observed_check_passed",
+          "evidence": []
+        },
+        "todos": [],
+        "criteria": [{ "status": "user_confirmed" }]
+      },
+      "expected": {
+        "status": "accepted",
+        "reasonCodes": ["tracked_requirements_satisfied"]
+      }
+    }
+  ]
+}
