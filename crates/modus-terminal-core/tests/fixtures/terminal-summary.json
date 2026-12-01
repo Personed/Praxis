@@ -1,0 +1,455 @@
+{
+  "cases": [
+    {
+      "name": "empty registry",
+      "filter": {},
+      "records": [],
+      "expected": ""
+    },
+    {
+      "name": "unfiltered sorted interactive and command labels",
+      "filter": {},
+      "records": [
+        {
+          "info": {
+            "id": "agent-a",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:02.000Z",
+            "command": "npm run dev",
+            "sessionId": "s1",
+            "pid": 100
+          },
+          "rendered": "booting\nready on 5173\n"
+        },
+        {
+          "info": {
+            "id": "user-a",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/fish",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:01.000Z"
+          },
+          "rendered": "  prompt ready  \n"
+        },
+        {
+          "info": {
+            "id": "other-session",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:03.000Z",
+            "command": "sleep 10",
+            "sessionId": "s2"
+          },
+          "rendered": "sleeping"
+        }
+      ],
+      "expected": "- user-a [running] /bin/fish (interactive) → prompt ready\n- agent-a [running, pid 100] npm run dev → ready on 5173\n- other-session [running] sleep 10 → sleeping"
+    },
+    {
+      "name": "session filter includes matching agents and same-workspace user terminals",
+      "filter": {
+        "sessionId": "s1",
+        "workspaceId": "w1"
+      },
+      "records": [
+        {
+          "info": {
+            "id": "agent-a",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:02.000Z",
+            "command": "npm run dev",
+            "sessionId": "s1",
+            "pid": 100
+          },
+          "rendered": "booting\nready on 5173\n"
+        },
+        {
+          "info": {
+            "id": "user-a",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/fish",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:01.000Z"
+          },
+          "rendered": "  prompt ready  \n"
+        },
+        {
+          "info": {
+            "id": "other-session",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:03.000Z",
+            "command": "sleep 10",
+            "sessionId": "s2"
+          },
+          "rendered": "sleeping"
+        }
+      ],
+      "expected": "- user-a [running] /bin/fish (interactive) → prompt ready\n- agent-a [running, pid 100] npm run dev → ready on 5173"
+    },
+    {
+      "name": "session user fallback requires workspace",
+      "filter": {
+        "sessionId": "s1",
+        "workspaceId": "other-workspace"
+      },
+      "records": [
+        {
+          "info": {
+            "id": "agent-a",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:02.000Z",
+            "command": "npm run dev",
+            "sessionId": "s1",
+            "pid": 100
+          },
+          "rendered": "booting\nready on 5173\n"
+        },
+        {
+          "info": {
+            "id": "user-a",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/fish",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:01.000Z"
+          },
+          "rendered": "  prompt ready  \n"
+        },
+        {
+          "info": {
+            "id": "other-session",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:03.000Z",
+            "command": "sleep 10",
+            "sessionId": "s2"
+          },
+          "rendered": "sleeping"
+        }
+      ],
+      "expected": ""
+    },
+    {
+      "name": "exited state uses code or question mark",
+      "filter": {},
+      "records": [
+        {
+          "info": {
+            "id": "dead",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:04.000Z",
+            "command": "false",
+            "exitCode": 7
+          },
+          "rendered": "done"
+        },
+        {
+          "info": {
+            "id": "unknown",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "exited",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:05.000Z",
+            "command": "x"
+          },
+          "rendered": ""
+        }
+      ],
+      "expected": "- dead [exited 7] false → done\n- unknown [exited ?] x"
+    },
+    {
+      "name": "last nonempty line trims and caps at eighty utf16 units",
+      "filter": {},
+      "records": [
+        {
+          "info": {
+            "id": "tail",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "command": "x"
+          },
+          "rendered": "\n  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaatail  \n"
+        }
+      ],
+      "expected": "- tail [running] x → aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "name": "keeps newest twelve after started-at sort",
+      "filter": {},
+      "records": [
+        {
+          "info": {
+            "id": "t13",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:13.000Z",
+            "command": "cmd 13"
+          },
+          "rendered": "line 13"
+        },
+        {
+          "info": {
+            "id": "t12",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:12.000Z",
+            "command": "cmd 12"
+          },
+          "rendered": "line 12"
+        },
+        {
+          "info": {
+            "id": "t11",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:11.000Z",
+            "command": "cmd 11"
+          },
+          "rendered": "line 11"
+        },
+        {
+          "info": {
+            "id": "t10",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:10.000Z",
+            "command": "cmd 10"
+          },
+          "rendered": "line 10"
+        },
+        {
+          "info": {
+            "id": "t09",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:09.000Z",
+            "command": "cmd 9"
+          },
+          "rendered": "line 9"
+        },
+        {
+          "info": {
+            "id": "t08",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:08.000Z",
+            "command": "cmd 8"
+          },
+          "rendered": "line 8"
+        },
+        {
+          "info": {
+            "id": "t07",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:07.000Z",
+            "command": "cmd 7"
+          },
+          "rendered": "line 7"
+        },
+        {
+          "info": {
+            "id": "t06",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:06.000Z",
+            "command": "cmd 6"
+          },
+          "rendered": "line 6"
+        },
+        {
+          "info": {
+            "id": "t05",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:05.000Z",
+            "command": "cmd 5"
+          },
+          "rendered": "line 5"
+        },
+        {
+          "info": {
+            "id": "t04",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:04.000Z",
+            "command": "cmd 4"
+          },
+          "rendered": "line 4"
+        },
+        {
+          "info": {
+            "id": "t03",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:03.000Z",
+            "command": "cmd 3"
+          },
+          "rendered": "line 3"
+        },
+        {
+          "info": {
+            "id": "t02",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:02.000Z",
+            "command": "cmd 2"
+          },
+          "rendered": "line 2"
+        },
+        {
+          "info": {
+            "id": "t01",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:01.000Z",
+            "command": "cmd 1"
+          },
+          "rendered": "line 1"
+        },
+        {
+          "info": {
+            "id": "t00",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 80,
+            "rows": 24,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "command": "cmd 0"
+          },
+          "rendered": "line 0"
+        }
+      ],
+      "expected": "- t02 [running] cmd 2 → line 2\n- t03 [running] cmd 3 → line 3\n- t04 [running] cmd 4 → line 4\n- t05 [running] cmd 5 → line 5\n- t06 [running] cmd 6 → line 6\n- t07 [running] cmd 7 → line 7\n- t08 [running] cmd 8 → line 8\n- t09 [running] cmd 9 → line 9\n- t10 [running] cmd 10 → line 10\n- t11 [running] cmd 11 → line 11\n- t12 [running] cmd 12 → line 12\n- t13 [running] cmd 13 → line 13"
+    }
+  ]
+}
