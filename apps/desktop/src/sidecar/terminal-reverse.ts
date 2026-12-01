@@ -9,6 +9,16 @@ import type { ReverseRpcClient } from "./reverse-rpc";
 export type TerminalReverseRunInput = Record<string, unknown>;
 export type TerminalReverseReadInput = Record<string, unknown>;
 
+export type TerminalLifecycleEventsInput = {
+  sinceGeneration?: number;
+  timeoutMs?: number;
+};
+
+export type TerminalLifecycleEventsResult = {
+  generation: number;
+  changed: boolean;
+};
+
 export class TerminalReverseOperations {
   constructor(private readonly client: ReverseRpcClient) {}
 
@@ -28,6 +38,17 @@ export class TerminalReverseOperations {
     return this.client.invoke<T[]>("terminal.list", {}, signal);
   }
 
+  lifecycleEvents(
+    input: TerminalLifecycleEventsInput,
+    signal?: AbortSignal,
+  ): Promise<TerminalLifecycleEventsResult> {
+    return this.client.invoke<TerminalLifecycleEventsResult>(
+      "terminal.lifecycle_events",
+      input,
+      signal,
+    );
+  }
+
   async renderTerminal(terminalId: string, signal?: AbortSignal): Promise<string | undefined> {
     const value = await this.client.invoke<string | null>(
       "terminal.render",
@@ -43,5 +64,9 @@ export class TerminalReverseOperations {
 
   killTerminal(terminalId: string, signal?: AbortSignal): Promise<boolean> {
     return this.client.invoke<boolean>("terminal.kill", { terminalId }, signal);
+  }
+
+  close(): void {
+    this.client.close();
   }
 }

@@ -4,16 +4,77 @@
  * variables the existing in-process TypeScript terminal service remains the
  * implementation, so this module is inert until production activation.
  */
+
 import { ReverseRpcClient } from "../../sidecar/reverse-rpc";
 import { TerminalReverseOperations } from "../../sidecar/terminal-reverse";
+import { publishManagedProcessChange } from "../process/managed-process-bus";
+
+const LIFECYCLE_TIMEOUT_MS = 30_000;
+const LIFECYCLE_MIN_BACKOFF_MS = 250;
+const LIFECYCLE_MAX_BACKOFF_MS = 2_000;
+
+type LifecycleLoopState = {
+  cursor?: number;
+  failures: number;
+};
 
 let cachedKey: string | undefined;
 let cachedOperations: TerminalReverseOperations | undefined;
+const lifecycleLoops = new Map<string, LifecycleLoopState>();
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+function lifecycleBackoffMs(failures: number): number {
+  return Math.min(LIFECYCLE_MAX_BACKOFF_MS, LIFECYCLE_MIN_BACKOFF_MS * 2 ** Math.min(failures, 3));
+}
+
+function startLifecycleBridge(key: string, operations: TerminalReverseOperations): void {
+  if (lifecycleLoops.has(key)) return;
+  const state: LifecycleLoopState = { failures: 0 };
+  lifecycleLoops.set(key, state);
+  void (async () => {
+    try {
+      while (cachedKey === key && cachedOperations === operations) {
+        try {
+          const result = await operations.lifecycleEvents({
+            ...(state.cursor === undefined ? {} : { sinceGeneration: state.cursor }),
+            timeoutMs: LIFECYCLE_TIMEOUT_MS,
+          });
+          if (cachedKey !== key || cachedOperations !== operations) break;
+          const previousCursor = state.cursor;
+          state.failures = 0;
+          state.cursor = result.generation;
+          if (
+            previousCursor !== undefined &&
+            (result.changed || result.generation !== previousCursor)
+          ) {
+            publishManagedProcessChange();
+          }
+        } catch {
+          if (cachedKey !== key || cachedOperations !== operations) break;
+          state.failures += 1;
+          await delay(lifecycleBackoffMs(state.failures));
+        }
+      }
+    } finally {
+      if (lifecycleLoops.get(key) === state) lifecycleLoops.delete(key);
+    }
+  })();
+}
 
 export function terminalReverseOperationsFromEnv(): TerminalReverseOperations | undefined {
   const portValue = process.env.MODUS_TERMINAL_REVERSE_PORT;
   const token = process.env.MODUS_TERMINAL_REVERSE_TOKEN;
   if (!portValue || !token) {
+    if (cachedOperations) {
+      cachedOperations.close();
+      cachedKey = undefined;
+      cachedOperations = undefined;
+    }
     return undefined;
   }
   const port = Number(portValue);
@@ -22,8 +83,11 @@ export function terminalReverseOperationsFromEnv(): TerminalReverseOperations | 
   }
   const key = `${port}:${token}`;
   if (!cachedOperations || cachedKey !== key) {
+    const previousOperations = cachedOperations;
     cachedKey = key;
     cachedOperations = new TerminalReverseOperations(new ReverseRpcClient({ port, token }));
+    previousOperations?.close();
+    startLifecycleBridge(key, cachedOperations);
   }
   return cachedOperations;
 }

@@ -4,6 +4,7 @@
 //! still unrouted until the Tauri terminal plugin starts the reverse server and
 //! Node-side tools are switched to the client.
 
+use crate::service::TerminalLifecycleEventsInput;
 use crate::{TerminalReadInput, TerminalRunInput, TerminalService, TerminalServiceError};
 use modus_reverse_rpc::{ReverseRpcError, ReverseRpcHandler};
 use serde::Deserialize;
@@ -75,6 +76,15 @@ pub fn terminal_reverse_rpc_handler(service: Arc<TerminalService>) -> ReverseRpc
             }
             "terminal.list" => serde_json::to_value(service.list())
                 .map_err(|error| ReverseRpcError::message(error.to_string())),
+            "terminal.lifecycle_events" => {
+                let input: TerminalLifecycleEventsInput =
+                    serde_json::from_value(params).map_err(invalid_params)?;
+                let result = service
+                    .lifecycle_events(&input, Some(&cancelled))
+                    .map_err(service_error)?;
+                serde_json::to_value(result)
+                    .map_err(|error| ReverseRpcError::message(error.to_string()))
+            }
             "terminal.render" => {
                 let input: TerminalIdParams =
                     serde_json::from_value(params).map_err(invalid_params)?;
@@ -143,6 +153,15 @@ mod tests {
         assert_eq!(
             handler("terminal.list", Value::Null, CancellationToken::default()).unwrap(),
             Value::Array(Vec::new())
+        );
+        assert_eq!(
+            handler(
+                "terminal.lifecycle_events",
+                serde_json::json!({ "timeoutMs": 0 }),
+                CancellationToken::default()
+            )
+            .unwrap(),
+            serde_json::json!({ "generation": 0, "changed": false })
         );
         assert_eq!(
             handler(

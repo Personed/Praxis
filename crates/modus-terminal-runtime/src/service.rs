@@ -83,11 +83,21 @@ type NotificationSink = Arc<dyn Fn(TerminalServiceNotification) + Send + Sync>;
 struct ServiceState {
     runtime: TerminalRuntime,
     host_connected: bool,
+    managed_process_generation: u64,
 }
 
 struct Shared {
     state: Mutex<ServiceState>,
     changed: Condvar,
+    managed_process_changed: Condvar,
+}
+
+fn bump_managed_process_generation(shared: &Shared) {
+    {
+        let mut state = shared.lock();
+        state.managed_process_generation = state.managed_process_generation.saturating_add(1);
+    }
+    shared.managed_process_changed.notify_all();
 }
 
 impl Shared {
@@ -144,6 +154,26 @@ pub enum TerminalCreateOutcome {
     Spawned(TerminalInfo, Effects),
 }
 
+/// Long-poll input for coarse managed-process lifecycle invalidations.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalLifecycleEventsInput {
+    /// Omit this on the first call to observe the current generation without
+    /// producing an initial invalidation.
+    pub since_generation: Option<u64>,
+    pub timeout_ms: Option<u64>,
+}
+
+/// One coarse lifecycle poll result. `changed` means the generation advanced
+/// or wrapped/reset relative to the caller's cursor; it carries no per-event
+/// payload because managed-process consumers always re-read the source list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalLifecycleEventsResult {
+    pub generation: u64,
+    pub changed: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ExitWaitOutcome {
     Exited,
@@ -189,8 +219,10 @@ impl TerminalService {
             state: Mutex::new(ServiceState {
                 runtime: TerminalRuntime::default(),
                 host_connected: true,
+                managed_process_generation: 0,
             }),
             changed: Condvar::new(),
+            managed_process_changed: Condvar::new(),
         });
         let stop = Arc::new(AtomicBool::new(false));
         let effect_order = Arc::new(Mutex::new(()));
@@ -238,6 +270,9 @@ impl TerminalService {
             sink(TerminalServiceNotification::Registered {
                 effects: effects.clone(),
             });
+        }
+        if effects.managed_process_changed {
+            bump_managed_process_generation(&self.shared);
         }
         drop(effect_order);
         Ok((info, effects))
@@ -375,6 +410,59 @@ impl TerminalService {
             .lock()
             .runtime
             .summarize(session_id, workspace_id)
+    }
+
+    /// Long-poll the coarse managed-process generation. The first call may omit
+    /// `since_generation` to initialize its cursor without a spurious change.
+    pub fn lifecycle_events(
+        &self,
+        input: &TerminalLifecycleEventsInput,
+        cancelled: Option<&dyn Fn() -> bool>,
+    ) -> Result<TerminalLifecycleEventsResult, TerminalServiceError> {
+        const MAX_TIMEOUT: Duration = Duration::from_millis(30_000);
+        const CANCELLATION_SLICE: Duration = Duration::from_millis(100);
+
+        let timeout = input
+            .timeout_ms
+            .map(Duration::from_millis)
+            .unwrap_or(MAX_TIMEOUT)
+            .min(MAX_TIMEOUT);
+        let deadline = Instant::now() + timeout;
+        let mut state = self.shared.lock();
+        let Some(since_generation) = input.since_generation else {
+            return Ok(TerminalLifecycleEventsResult {
+                generation: state.managed_process_generation,
+                changed: false,
+            });
+        };
+        loop {
+            let generation = state.managed_process_generation;
+            if generation != since_generation {
+                return Ok(TerminalLifecycleEventsResult {
+                    generation,
+                    changed: true,
+                });
+            }
+            if is_cancelled(cancelled) {
+                return Err(TerminalServiceError::Aborted);
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                return Ok(TerminalLifecycleEventsResult {
+                    generation,
+                    changed: false,
+                });
+            }
+            let wait = deadline
+                .saturating_duration_since(now)
+                .min(CANCELLATION_SLICE);
+            let (guard, _) = self
+                .shared
+                .managed_process_changed
+                .wait_timeout(state, wait)
+                .unwrap_or_else(PoisonError::into_inner);
+            state = guard;
+        }
     }
 
     pub fn read_terminal(
@@ -813,9 +901,21 @@ fn pump_host(
             notification,
             TerminalServiceNotification::Host(TerminalHostPoll::Disconnected { .. })
         );
+        let managed_process_changed = match &notification {
+            TerminalServiceNotification::Host(TerminalHostPoll::Host { effects })
+            | TerminalServiceNotification::Host(TerminalHostPoll::Disconnected { effects }) => {
+                effects.registry.managed_process_changed
+            }
+            _ => false,
+        };
         if let Some(sink) = &sink {
             let _effect_order = effect_order.lock().unwrap_or_else(PoisonError::into_inner);
             sink(notification);
+            if managed_process_changed {
+                bump_managed_process_generation(&shared);
+            }
+        } else if managed_process_changed {
+            bump_managed_process_generation(&shared);
         }
         if disconnected {
             break;
@@ -933,6 +1033,76 @@ done
             rows: None,
             output_bytes: None,
         }
+    }
+
+    #[test]
+    fn lifecycle_generation_tracks_registration_and_first_exit_only() {
+        let service = TerminalService::start(
+            PtyHost::spawn(fake_host()).unwrap(),
+            "/",
+            OrderedEnv::default(),
+            None,
+        );
+        let handshake = service
+            .lifecycle_events(&TerminalLifecycleEventsInput::default(), None)
+            .unwrap();
+        assert_eq!(handshake.generation, 0);
+        assert!(!handshake.changed);
+
+        service.spawn_terminal("t", &input()).unwrap();
+        let after_spawn = service
+            .lifecycle_events(
+                &TerminalLifecycleEventsInput {
+                    since_generation: Some(0),
+                    timeout_ms: Some(0),
+                },
+                None,
+            )
+            .unwrap();
+        assert_eq!(after_spawn.generation, 1);
+        assert!(after_spawn.changed);
+
+        assert!(service.write("t", "x").unwrap());
+        wait_until(|| service.render("t").as_deref() == Some("ok"));
+        let after_data = service
+            .lifecycle_events(
+                &TerminalLifecycleEventsInput {
+                    since_generation: Some(1),
+                    timeout_ms: Some(0),
+                },
+                None,
+            )
+            .unwrap();
+        assert_eq!(after_data.generation, 1);
+        assert!(!after_data.changed);
+
+        assert!(service.kill("t").unwrap());
+        wait_until(|| service.list().first().and_then(|info| info.exit_code) == Some(7));
+        let after_exit = service
+            .lifecycle_events(
+                &TerminalLifecycleEventsInput {
+                    since_generation: Some(1),
+                    timeout_ms: Some(0),
+                },
+                None,
+            )
+            .unwrap();
+        assert_eq!(after_exit.generation, 2);
+        assert!(after_exit.changed);
+
+        assert!(service.remove("t").unwrap().is_some());
+        let after_remove = service
+            .lifecycle_events(
+                &TerminalLifecycleEventsInput {
+                    since_generation: Some(2),
+                    timeout_ms: Some(0),
+                },
+                None,
+            )
+            .unwrap();
+        assert_eq!(after_remove.generation, 2);
+        assert!(!after_remove.changed);
+        service.shutdown();
     }
 
     #[test]
