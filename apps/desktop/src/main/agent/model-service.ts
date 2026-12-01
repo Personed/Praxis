@@ -1176,7 +1176,7 @@ function providerDisplayName(provider: string, row: ProviderConfigRow | undefine
   return row?.display_name ?? getModelRegistry().getProviderDisplayName(provider);
 }
 
-function modelToInfo(
+export function modelToInfo(
   model: Model<Api>,
   available: boolean,
   config?: ModelConfigRow,

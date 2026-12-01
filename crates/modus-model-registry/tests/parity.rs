@@ -1,6 +1,7 @@
 //! Fixtures shared with `apps/desktop/src/main/agent/model-registry-rust-parity.test.ts`,
 //! which asserts the same expectations against the TypeScript implementation.
 
+use modus_model_registry::model_info::model_to_info;
 use modus_model_registry::thinking::{ThinkingStateInput, thinking_state_for_model};
 use modus_model_registry::{
     catalog, custom_provider, model_id, native_provider, ordering, provider_limits,
@@ -141,6 +142,33 @@ fn thinking_state_matches_ts() {
             serde_json::to_string(&actual).unwrap(),
             serde_json::to_string(&case["output"]).unwrap(),
             "{}: {actual:?}",
+            case["name"].as_str().unwrap()
+        );
+    }
+}
+
+#[test]
+fn model_info_matches_ts() {
+    for case in fixture("model-info-cases.json")["cases"]
+        .as_array()
+        .unwrap()
+    {
+        let input = &case["input"];
+        let actual = model_to_info(
+            &input["model"],
+            input["available"].as_bool().unwrap(),
+            input.get("config").filter(|value| !value.is_null()),
+            input.get("providerRow").filter(|value| !value.is_null()),
+            input["registryProviderName"].as_str().unwrap(),
+            input.get("nativeModel").filter(|value| !value.is_null()),
+            input
+                .get("catalogCapability")
+                .filter(|value| !value.is_null()),
+        );
+        assert_eq!(
+            serde_json::to_string(&actual).unwrap(),
+            serde_json::to_string(&case["output"]).unwrap(),
+            "{}",
             case["name"].as_str().unwrap()
         );
     }

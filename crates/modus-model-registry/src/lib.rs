@@ -10,6 +10,7 @@ pub mod catalog;
 pub mod config_value;
 pub mod custom_provider;
 pub mod model_id;
+pub mod model_info;
 pub mod models_json;
 pub mod native_provider;
 pub mod ordering;

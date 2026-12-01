@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import catalogCases from "../../../../../crates/modus-model-registry/tests/fixtures/catalog-cases.json";
+import modelInfoCases from "../../../../../crates/modus-model-registry/tests/fixtures/model-info-cases.json";
 import helperCases from "../../../../../crates/modus-model-registry/tests/fixtures/pure-helpers.json";
 import thinkingCases from "../../../../../crates/modus-model-registry/tests/fixtures/thinking-state-cases.json";
 import { parseModelCatalog } from "./model-catalog-service";
@@ -85,6 +86,24 @@ describe("model registry Rust parity fixtures", () => {
     for (const c of thinkingCases.cases) {
       const actual = JSON.parse(
         JSON.stringify(service.thinkingStateForModelInput(c.input as never)),
+      );
+      expect(actual, c.name).toEqual(c.output);
+      expect(JSON.stringify(actual), `${c.name} key order`).toBe(JSON.stringify(c.output));
+    }
+  });
+
+  it("model info projection", () => {
+    for (const c of modelInfoCases.cases as Case[]) {
+      const input = c.input;
+      const actual = JSON.parse(
+        JSON.stringify(
+          service.modelToInfo(
+            input.model as never,
+            input.available,
+            input.config as never,
+            input.providerRow as never,
+          ),
+        ),
       );
       expect(actual, c.name).toEqual(c.output);
       expect(JSON.stringify(actual), `${c.name} key order`).toBe(JSON.stringify(c.output));

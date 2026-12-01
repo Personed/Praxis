@@ -1,0 +1,156 @@
+{
+  "cases": [
+    {
+      "name": "unconfigured-non-reasoning",
+      "input": {
+        "model": {
+          "id": "test-model",
+          "name": "Test Model",
+          "api": "openai-completions",
+          "provider": "openai",
+          "baseUrl": "https://example.test",
+          "reasoning": false,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16384
+        },
+        "available": true,
+        "config": null,
+        "providerRow": {
+          "provider_id": "openai",
+          "display_name": "OpenAI Settings"
+        },
+        "registryProviderName": "OpenAI",
+        "nativeModel": null,
+        "catalogCapability": null
+      },
+      "output": {
+        "id": "openai/test-model",
+        "provider": "openai",
+        "providerName": "OpenAI Settings",
+        "name": "Test Model",
+        "available": true,
+        "enabled": false,
+        "configured": false,
+        "source": "builtin",
+        "contextWindow": 128000,
+        "maxTokens": 16384,
+        "supportsThinking": false,
+        "thinkingLevel": "off",
+        "thinkingLevels": [
+          "off"
+        ],
+        "thinkingVariant": "off",
+        "thinkingOptions": [
+          {
+            "value": "off",
+            "label": "off",
+            "level": "off"
+          }
+        ]
+      }
+    },
+    {
+      "name": "configured-overrides",
+      "input": {
+        "model": {
+          "id": "test-model",
+          "name": "Test Model",
+          "api": "openai-completions",
+          "provider": "openai",
+          "baseUrl": "https://example.test",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 128000,
+          "maxTokens": 16384
+        },
+        "available": false,
+        "config": {
+          "id": "openai/test-model",
+          "provider_id": "openai",
+          "model_id": "test-model",
+          "display_name": "Renamed",
+          "source": "custom",
+          "enabled": 1,
+          "context_window": 64000,
+          "max_tokens": 1024,
+          "reasoning": 1,
+          "thinking_level": "off",
+          "thinking_variant": null
+        },
+        "providerRow": {
+          "provider_id": "openai",
+          "display_name": "OpenAI Settings"
+        },
+        "registryProviderName": "OpenAI",
+        "nativeModel": null,
+        "catalogCapability": null
+      },
+      "output": {
+        "id": "openai/test-model",
+        "provider": "openai",
+        "providerName": "OpenAI Settings",
+        "name": "Renamed",
+        "available": false,
+        "enabled": true,
+        "configured": true,
+        "source": "custom",
+        "contextWindow": 64000,
+        "maxTokens": 1024,
+        "supportsThinking": true,
+        "thinkingLevel": "off",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "thinkingVariant": "off",
+        "thinkingOptions": [
+          {
+            "value": "off",
+            "label": "off",
+            "level": "off"
+          },
+          {
+            "value": "minimal",
+            "label": "minimal",
+            "level": "minimal"
+          },
+          {
+            "value": "low",
+            "label": "low",
+            "level": "low"
+          },
+          {
+            "value": "medium",
+            "label": "medium",
+            "level": "medium"
+          },
+          {
+            "value": "high",
+            "label": "high",
+            "level": "high"
+          }
+        ]
+      }
+    }
+  ]
+}
