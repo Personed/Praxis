@@ -24,7 +24,9 @@
         "error": { "code": "not-found", "message": "automation missing" }
       },
       "expected": {
-        "ledgerOps": [{ "type": "failBeforePrompt", "message": "automation missing", "code": "not-found" }],
+        "ledgerOps": [
+          { "type": "failBeforePrompt", "message": "automation missing", "code": "not-found" }
+        ],
         "effects": [{ "type": "persistTerminal" }]
       }
     },
@@ -246,7 +248,12 @@
     {
       "name": "malformed-create-result",
       "lease": { "occupied": true, "terminalizing": false, "sessionId": null },
-      "input": { "type": "operationResult", "operation": "runtime.create", "ok": true, "result": {} },
+      "input": {
+        "type": "operationResult",
+        "operation": "runtime.create",
+        "ok": true,
+        "result": {}
+      },
       "error": "invalid-input"
     },
     {
