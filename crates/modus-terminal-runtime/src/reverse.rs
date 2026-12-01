@@ -37,6 +37,20 @@ fn service_error(error: TerminalServiceError) -> ReverseRpcError {
 /// Handler implementing the reverse operations used by Node's terminal tools:
 /// `terminal.run`, `terminal.read`, `terminal.list`, `terminal.write` and
 /// `terminal.kill`.
+/// Starts the loopback reverse-RPC endpoint for an already-owned live service.
+/// The caller chooses when to expose the resulting port/token to the Node
+/// sidecar; this function itself only binds the transport.
+pub fn start_terminal_reverse_rpc(
+    service: Arc<TerminalService>,
+    token: impl Into<String>,
+) -> std::io::Result<modus_reverse_rpc::ReverseRpcServer> {
+    modus_reverse_rpc::ReverseRpcServer::start(
+        std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, 0)),
+        token,
+        terminal_reverse_rpc_handler(service),
+    )
+}
+
 pub fn terminal_reverse_rpc_handler(service: Arc<TerminalService>) -> ReverseRpcHandler {
     Arc::new(move |operation, params, cancellation| {
         let cancelled = || cancellation.is_cancelled();

@@ -30,7 +30,7 @@ pub use owner::{TerminalEffectCallbacks, TerminalEffectOwner};
 pub use persistence::{
     TERMINAL_PERSIST_THROTTLE, TerminalPersistencePlanner, TerminalPersistenceScheduler,
 };
-pub use reverse::terminal_reverse_rpc_handler;
+pub use reverse::{start_terminal_reverse_rpc, terminal_reverse_rpc_handler};
 pub use service::{
     TerminalCreateInput, TerminalCreateOutcome, TerminalReadInput, TerminalRunInput,
     TerminalService, TerminalServiceError, TerminalServiceNotification,
