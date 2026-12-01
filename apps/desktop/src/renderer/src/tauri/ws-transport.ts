@@ -298,6 +298,16 @@ export function createWsTransport(): ModusTransport | null {
   ]);
   const tauriEventsHooked = new Set<string>();
 
+  const orderedTerminalCommands = new Set([
+    "modus_terminal_create",
+    "modus_terminal_write",
+    "modus_terminal_resize",
+    "modus_terminal_kill",
+    "modus_terminal_remove",
+    "modus_terminal_list",
+  ]);
+  let terminalCommandQueue = Promise.resolve();
+
   async function tauriInvoke<T>(command: string, args: unknown[]): Promise<T> {
     const { invoke } = await import("@tauri-apps/api/core");
     const encodedArgs = args.map((arg) => encodeBinaryPayload(arg));
@@ -327,6 +337,15 @@ export function createWsTransport(): ModusTransport | null {
     ) as T;
   }
 
+  function orderedTerminalInvoke<T>(command: string, args: unknown[]): Promise<T> {
+    const result = terminalCommandQueue.then(() => tauriInvoke<T>(command, args));
+    terminalCommandQueue = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
+
   const { port, token } = rpc;
   async function sidecarInvoke<T>(channel: string, args: unknown[]): Promise<T> {
     await connect(port, token);
@@ -348,7 +367,9 @@ export function createWsTransport(): ModusTransport | null {
     invoke: async <T = unknown>(channel: string, ...args: unknown[]) => {
       const command = tauriCommands[channel];
       if (command) {
-        const result = await tauriInvoke<T>(command, args);
+        const result = await (orderedTerminalCommands.has(command)
+          ? orderedTerminalInvoke<T>(command, args)
+          : tauriInvoke<T>(command, args));
         return sidecarShadowedChannels.has(channel)
           ? await sidecarInvoke<T>(channel, args)
           : result;

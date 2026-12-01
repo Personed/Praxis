@@ -670,6 +670,35 @@ describe("createWsTransport terminal routes", () => {
     expect(invoke).toHaveBeenLastCalledWith(command, { input });
   });
 
+  it("serializes terminal commands so rapid writes keep renderer order", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    let resolveFirst: ((value: null) => void) | undefined;
+    vi.mocked(invoke)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValue(null);
+    const transport = createWsTransport();
+
+    const first = transport?.invoke("terminal:write", { terminalId: "t", data: "a" });
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
+    const second = transport?.invoke("terminal:write", { terminalId: "t", data: "b" });
+    await Promise.resolve();
+    expect(invoke).toHaveBeenCalledTimes(1);
+
+    resolveFirst?.(null);
+    await first;
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
+    await second;
+    expect(vi.mocked(invoke).mock.calls.map((call) => call[1])).toEqual([
+      { input: { terminalId: "t", data: "a" } },
+      { input: { terminalId: "t", data: "b" } },
+    ]);
+  });
+
   it("invokes terminal:list without an input payload", async () => {
     window.__MODUS_RPC__ = { port: 1, token: "token" };
     vi.mocked(invoke).mockResolvedValue([]);
