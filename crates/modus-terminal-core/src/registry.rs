@@ -15,6 +15,39 @@ pub const MAX_AGENT_OUTPUT_BYTES: usize = 1024 * 1024;
 /// Default `readTerminal` byte budget.
 pub const DEFAULT_READ_MAX_BYTES: usize = 16 * 1024;
 
+/// Append raw PTY bytes to the capped incremental-read buffer.
+pub fn append_terminal_output(
+    output: &str,
+    produced: u64,
+    data: &str,
+    max_bytes: usize,
+) -> (String, u64) {
+    let combined = format!("{output}{data}");
+    (
+        tail_text(&combined, max_bytes).text,
+        produced + data.len() as u64,
+    )
+}
+
+/// Oldest exited terminal ids beyond the retention cap, stable for timestamp ties.
+pub fn terminal_ids_to_prune<'a>(
+    records: impl IntoIterator<Item = (bool, &'a str, Option<&'a str>)>,
+    max_retained: usize,
+) -> Vec<String> {
+    let mut exited: Vec<(Option<&str>, &str)> = records
+        .into_iter()
+        .filter(|(exited, _, _)| *exited)
+        .map(|(_, id, ended_at)| (ended_at, id))
+        .collect();
+    exited.sort_by(|a, b| a.0.unwrap_or_default().cmp(b.0.unwrap_or_default()));
+    let excess = exited.len().saturating_sub(max_retained);
+    exited
+        .into_iter()
+        .take(excess)
+        .map(|(_, id)| id.to_string())
+        .collect()
+}
+
 /// Whether a cursor-based read must wait for more output or process exit.
 pub fn terminal_read_needs_wait(exited: bool, produced: u64, since_cursor: i64) -> bool {
     !exited && produced as i64 <= since_cursor
@@ -184,9 +217,14 @@ impl TerminalRegistry {
 
     fn append_output(&mut self, id: &str, data: &str, effects: &mut Effects) {
         if let Some(record) = self.get_mut(id) {
-            let combined = format!("{}{data}", record.output);
-            record.output = tail_text(&combined, MAX_AGENT_OUTPUT_BYTES).text;
-            record.produced += data.len() as u64;
+            let (output, produced) = append_terminal_output(
+                &record.output,
+                record.produced,
+                data,
+                MAX_AGENT_OUTPUT_BYTES,
+            );
+            record.output = output;
+            record.produced = produced;
             effects.data_changed.push(id.to_string());
         }
     }
@@ -209,20 +247,17 @@ impl TerminalRegistry {
 
     /// Drops the oldest exited terminals beyond `MAX_EXITED_RETAINED`.
     fn prune_exited(&mut self, effects: &mut Effects) {
-        let mut exited: Vec<(String, String)> = self
-            .records
-            .iter()
-            .filter(|record| record.exited)
-            .map(|record| {
+        let pruned = terminal_ids_to_prune(
+            self.records.iter().map(|record| {
                 (
-                    record.info.ended_at.clone().unwrap_or_default(),
-                    record.info.id.clone(),
+                    record.exited,
+                    record.info.id.as_str(),
+                    record.info.ended_at.as_deref(),
                 )
-            })
-            .collect();
-        exited.sort_by(|a, b| a.0.cmp(&b.0));
-        let excess = exited.len().saturating_sub(MAX_EXITED_RETAINED);
-        for (_, id) in exited.into_iter().take(excess) {
+            }),
+            MAX_EXITED_RETAINED,
+        );
+        for id in pruned {
             self.records.retain(|record| record.info.id != id);
             effects.pruned.push(id);
         }

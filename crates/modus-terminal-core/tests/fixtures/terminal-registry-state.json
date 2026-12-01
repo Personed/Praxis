@@ -1,0 +1,134 @@
+{
+  "append": [
+    {
+      "name": "append within cap",
+      "output": {
+        "text": "abc",
+        "produced": 3
+      },
+      "data": "def",
+      "maxBytes": 10,
+      "expected": {
+        "text": "abcdef",
+        "produced": 6
+      }
+    },
+    {
+      "name": "append keeps utf8 byte tail",
+      "output": {
+        "text": "abcdef",
+        "produced": 6
+      },
+      "data": "gh",
+      "maxBytes": 4,
+      "expected": {
+        "text": "efgh",
+        "produced": 8
+      }
+    },
+    {
+      "name": "dropped first newline is removed by tail text",
+      "output": {
+        "text": "aaa\nbbbb",
+        "produced": 8
+      },
+      "data": "cc",
+      "maxBytes": 7,
+      "expected": {
+        "text": "bbbbcc",
+        "produced": 10
+      }
+    },
+    {
+      "name": "unicode data counts utf8 bytes",
+      "output": {
+        "text": "h",
+        "produced": 1
+      },
+      "data": "\u00e9",
+      "maxBytes": 10,
+      "expected": {
+        "text": "h\u00e9",
+        "produced": 3
+      }
+    }
+  ],
+  "prune": [
+    {
+      "name": "oldest exited beyond cap",
+      "maxRetained": 2,
+      "records": [
+        {
+          "id": "old",
+          "exited": true,
+          "endedAt": "2026-01-01T00:00:01.000Z"
+        },
+        {
+          "id": "mid",
+          "exited": true,
+          "endedAt": "2026-01-01T00:00:02.000Z"
+        },
+        {
+          "id": "new",
+          "exited": true,
+          "endedAt": "2026-01-01T00:00:03.000Z"
+        }
+      ],
+      "expected": ["old"]
+    },
+    {
+      "name": "running records are ignored and exact cap is kept",
+      "maxRetained": 2,
+      "records": [
+        {
+          "id": "running",
+          "exited": false
+        },
+        {
+          "id": "one",
+          "exited": true,
+          "endedAt": "2026-01-01T00:00:01.000Z"
+        },
+        {
+          "id": "two",
+          "exited": true,
+          "endedAt": "2026-01-01T00:00:02.000Z"
+        }
+      ],
+      "expected": []
+    },
+    {
+      "name": "missing ended timestamps sort before dated exits",
+      "maxRetained": 1,
+      "records": [
+        {
+          "id": "dated",
+          "exited": true,
+          "endedAt": "2026-01-01T00:00:01.000Z"
+        },
+        {
+          "id": "missing",
+          "exited": true
+        }
+      ],
+      "expected": ["missing"]
+    },
+    {
+      "name": "timestamp ties keep insertion order",
+      "maxRetained": 1,
+      "records": [
+        {
+          "id": "first",
+          "exited": true,
+          "endedAt": "2026-01-01T00:00:01.000Z"
+        },
+        {
+          "id": "second",
+          "exited": true,
+          "endedAt": "2026-01-01T00:00:01.000Z"
+        }
+      ],
+      "expected": ["first"]
+    }
+  ]
+}

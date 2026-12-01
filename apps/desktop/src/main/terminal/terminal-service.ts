@@ -22,8 +22,9 @@ import {
 } from "./terminal-agent-run";
 import { TerminalGrid } from "./terminal-grid";
 import { pushHostEventLines } from "./terminal-host-lines";
-import { deriveTitle, interactiveShellArgs, matchesReadyLog, tailText } from "./terminal-output";
+import { deriveTitle, interactiveShellArgs, matchesReadyLog } from "./terminal-output";
 import { type TerminalRead, terminalReadFor, terminalReadNeedsWait } from "./terminal-read";
+import { appendTerminalOutput, terminalIdsToPrune } from "./terminal-registry-state";
 import { type RunCommandResult, runCommandResultFor } from "./terminal-run-result";
 import { spawnHostCommand, type TerminalSpawnInput, terminalInfoForSpawn } from "./terminal-spawn";
 import { summarizeTerminalRecords } from "./terminal-summary";
@@ -55,9 +56,6 @@ let hostBuffer = "";
 /** Last window that touched the terminal system; agent-run terminals emit here. */
 let lastWindow: BrowserWindowType | undefined;
 
-/** Cap retained exited terminals so agent history doesn't grow unbounded. */
-const MAX_EXITED_RETAINED = 40;
-
 /**
  * Environment for agent-run commands: deterministic and non-interactive.
  * Disables animated progress redraws, pagers, and color. Runtime UTF-8 knobs
@@ -79,7 +77,6 @@ export {
 // burst of output (think `npm install`) fires one synchronous upsert per chunk
 // on the main process and visibly stalls every terminal.
 const PERSIST_THROTTLE_MS = 600;
-const MAX_AGENT_OUTPUT_BYTES = 1024 * 1024;
 
 /** First match for `exe` across the PATH dirs, or undefined. */
 function resolveOnPath(exe: string): string | undefined {
@@ -206,10 +203,7 @@ function appendOutput(terminalId: string, data: string): void {
   if (!terminal) {
     return;
   }
-  terminal.output = {
-    text: tailText(terminal.output.text + data, MAX_AGENT_OUTPUT_BYTES).text,
-    produced: terminal.output.produced + Buffer.byteLength(data, "utf8"),
-  };
+  terminal.output = appendTerminalOutput(terminal.output, data);
   terminal.grid.write(data);
   for (const waiter of terminal.waiters) waiter("data");
   schedulePersist(terminalId);
@@ -217,12 +211,9 @@ function appendOutput(terminalId: string, data: string): void {
 
 /** Drop the oldest exited terminals once we exceed the retention cap. */
 function pruneExited(): void {
-  const exited = [...terminals.values()]
-    .filter((record) => record.exited)
-    .sort((a, b) => (a.info.endedAt ?? "").localeCompare(b.info.endedAt ?? ""));
-  for (const record of exited.slice(0, Math.max(0, exited.length - MAX_EXITED_RETAINED))) {
-    record.grid.dispose();
-    terminals.delete(record.info.id);
+  for (const terminalId of terminalIdsToPrune(terminals.values())) {
+    terminals.get(terminalId)?.grid.dispose();
+    terminals.delete(terminalId);
   }
 }
 
