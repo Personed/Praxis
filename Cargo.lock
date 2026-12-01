@@ -3537,7 +3537,9 @@ name = "modus-terminal-runtime"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "modus-reverse-rpc",
  "modus-terminal-core",
+ "serde",
  "serde_json",
  "ureq",
  "uuid",

@@ -1,0 +1,135 @@
+//! Reverse-RPC operation adapter for the live terminal service.
+//!
+//! This module only translates wire JSON into typed terminal operations. It is
+//! still unrouted until the Tauri terminal plugin starts the reverse server and
+//! Node-side tools are switched to the client.
+
+use crate::{TerminalReadInput, TerminalRunInput, TerminalService, TerminalServiceError};
+use modus_reverse_rpc::{ReverseRpcError, ReverseRpcHandler};
+use serde::Deserialize;
+use serde_json::Value;
+use std::sync::Arc;
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TerminalWriteParams {
+    terminal_id: String,
+    data: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TerminalIdParams {
+    terminal_id: String,
+}
+
+fn invalid_params(error: serde_json::Error) -> ReverseRpcError {
+    ReverseRpcError::named(
+        "Error",
+        format!("invalid terminal operation params: {error}"),
+    )
+}
+
+fn service_error(error: TerminalServiceError) -> ReverseRpcError {
+    ReverseRpcError::named(error.name(), error.to_string())
+}
+
+/// Handler implementing the reverse operations used by Node's terminal tools:
+/// `terminal.run`, `terminal.read`, `terminal.list`, `terminal.write` and
+/// `terminal.kill`.
+pub fn terminal_reverse_rpc_handler(service: Arc<TerminalService>) -> ReverseRpcHandler {
+    Arc::new(move |operation, params, cancellation| {
+        let cancelled = || cancellation.is_cancelled();
+        match operation {
+            "terminal.run" => {
+                let input: TerminalRunInput =
+                    serde_json::from_value(params).map_err(invalid_params)?;
+                let result = service
+                    .run_agent_command(&input, Some(&cancelled))
+                    .map_err(service_error)?;
+                serde_json::to_value(result)
+                    .map_err(|error| ReverseRpcError::message(error.to_string()))
+            }
+            "terminal.read" => {
+                let input: TerminalReadInput =
+                    serde_json::from_value(params).map_err(invalid_params)?;
+                let result = service
+                    .read_terminal(&input, Some(&cancelled))
+                    .map_err(service_error)?;
+                serde_json::to_value(result)
+                    .map_err(|error| ReverseRpcError::message(error.to_string()))
+            }
+            "terminal.list" => serde_json::to_value(service.list())
+                .map_err(|error| ReverseRpcError::message(error.to_string())),
+            "terminal.write" => {
+                let input: TerminalWriteParams =
+                    serde_json::from_value(params).map_err(invalid_params)?;
+                service
+                    .write(&input.terminal_id, &input.data)
+                    .map_err(service_error)?;
+                Ok(Value::Null)
+            }
+            "terminal.kill" => {
+                let input: TerminalIdParams =
+                    serde_json::from_value(params).map_err(invalid_params)?;
+                service.kill(&input.terminal_id).map_err(service_error)?;
+                Ok(Value::Null)
+            }
+            _ => Err(ReverseRpcError::named(
+                "Error",
+                format!("unknown terminal reverse operation: {operation}"),
+            )),
+        }
+    })
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use crate::PtyHost;
+    use modus_reverse_rpc::CancellationToken;
+    use modus_terminal_core::host_protocol::OrderedEnv;
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn idle_host() -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "modus-reverse-terminal-host-{}.sh",
+            std::process::id()
+        ));
+        fs::write(
+            &path,
+            "#!/bin/sh\nwhile IFS= read -r line; do\n  case \"$line\" in\n    *'\"type\":\"shutdown\"'*) exit 0 ;;\n  esac\ndone\n",
+        )
+        .unwrap();
+        let mut permissions = fs::metadata(&path).unwrap().permissions();
+        permissions.set_mode(0o755);
+        fs::set_permissions(&path, permissions).unwrap();
+        path
+    }
+
+    #[test]
+    fn lists_empty_terminal_state_and_rejects_unknown_operations() {
+        let service = Arc::new(TerminalService::start(
+            PtyHost::spawn(idle_host()).unwrap(),
+            "/",
+            OrderedEnv::default(),
+            None,
+        ));
+        let handler = terminal_reverse_rpc_handler(Arc::clone(&service));
+        assert_eq!(
+            handler("terminal.list", Value::Null, CancellationToken::default()).unwrap(),
+            Value::Array(Vec::new())
+        );
+        assert!(
+            handler(
+                "terminal.unknown",
+                Value::Null,
+                CancellationToken::default()
+            )
+            .is_err()
+        );
+        drop(handler);
+        Arc::try_unwrap(service).ok().unwrap().shutdown();
+    }
+}

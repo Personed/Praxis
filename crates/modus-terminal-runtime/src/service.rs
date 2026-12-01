@@ -21,6 +21,7 @@ use modus_terminal_core::host_protocol::{
 use modus_terminal_core::output::derive_title;
 use modus_terminal_core::registry::Effects;
 use modus_terminal_core::runtime::{TerminalRemoval, TerminalRuntime};
+use serde::{Deserialize, Serialize};
 use std::env;
 use std::fmt::{Display, Formatter};
 use std::io;
@@ -90,7 +91,8 @@ impl Shared {
 }
 
 /// Input shape of the agent-facing `terminal.read` operation.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TerminalReadInput {
     pub terminal_id: String,
     pub since_cursor: Option<i64>,
@@ -100,7 +102,8 @@ pub struct TerminalReadInput {
 
 /// Input shape of the agent-facing `terminal.run` operation. Window and abort
 /// signaling stay adapter-specific; the decision/result contract is identical.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TerminalRunInput {
     pub workspace_id: String,
     pub cwd: String,
