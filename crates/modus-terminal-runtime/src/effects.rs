@@ -8,6 +8,7 @@
 
 use modus_terminal_core::contracts::TerminalEvent;
 use modus_terminal_core::runtime::{RuntimeEffects, TerminalSnapshot};
+use std::sync::Arc;
 
 /// One externally visible effect, in the exact order TypeScript performs it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,11 +54,81 @@ pub fn terminal_effect_actions(effects: &RuntimeEffects) -> Vec<TerminalEffectAc
     actions
 }
 
+type EmitCallback = Arc<dyn Fn(TerminalEvent) + Send + Sync>;
+type FlushCallback = Arc<dyn Fn(&TerminalSnapshot) + Send + Sync>;
+type DisposeCallback = Arc<dyn Fn(&str) + Send + Sync>;
+type PublishCallback = Arc<dyn Fn() + Send + Sync>;
+
+/// Applies projected terminal effects to embedding callbacks.
+///
+/// The dispatcher owns no renderer, SQLite or window types. The embedding
+/// service supplies those adapters, while this type keeps the ordering and
+/// persistence-throttle policy attached to the live runtime.
+pub struct TerminalEffectDispatcher {
+    scheduler: crate::TerminalPersistenceScheduler,
+    emit: EmitCallback,
+    flush: FlushCallback,
+    dispose: DisposeCallback,
+    publish: PublishCallback,
+}
+
+impl TerminalEffectDispatcher {
+    pub fn new(
+        scheduler: crate::TerminalPersistenceScheduler,
+        emit: impl Fn(TerminalEvent) + Send + Sync + 'static,
+        flush: impl Fn(&TerminalSnapshot) + Send + Sync + 'static,
+        dispose: impl Fn(&str) + Send + Sync + 'static,
+        publish: impl Fn() + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            scheduler,
+            emit: Arc::new(emit),
+            flush: Arc::new(flush),
+            dispose: Arc::new(dispose),
+            publish: Arc::new(publish),
+        }
+    }
+
+    pub fn scheduler(&self) -> crate::TerminalPersistenceScheduler {
+        self.scheduler.clone()
+    }
+
+    /// Registration effects use `spawnTerminal` order: renderer events first,
+    /// then managed-process publication. There is deliberately no persistence
+    /// work for a newly registered empty terminal.
+    pub fn dispatch_registration(&self, effects: &modus_terminal_core::registry::Effects) {
+        for event in &effects.events {
+            (self.emit)(event.clone());
+        }
+        if effects.managed_process_changed {
+            (self.publish)();
+        }
+    }
+
+    /// Host effects use the exact `applyHostEventEffects` external ordering.
+    pub fn dispatch_runtime(&self, effects: &RuntimeEffects) {
+        for action in terminal_effect_actions(effects) {
+            match action {
+                TerminalEffectAction::SchedulePersist { terminal_id } => {
+                    self.scheduler.schedule_data(&terminal_id);
+                }
+                TerminalEffectAction::Emit(event) => (self.emit)(event),
+                TerminalEffectAction::FlushPersist(snapshot) => (self.flush)(&snapshot),
+                TerminalEffectAction::DisposePruned { terminal_id } => {
+                    (self.dispose)(&terminal_id);
+                }
+                TerminalEffectAction::PublishManagedProcessChange => (self.publish)(),
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use modus_terminal_core::contracts::{TerminalInfo, TerminalOrigin, TerminalStatus};
     use modus_terminal_core::registry::Effects;
+    use std::sync::Mutex;
 
     fn info(id: &str) -> TerminalInfo {
         TerminalInfo {
@@ -78,6 +149,121 @@ mod tests {
             exit_code: Some(0),
             ended_at: Some("end".into()),
         }
+    }
+
+    fn event_name(event: &TerminalEvent) -> &'static str {
+        match event {
+            TerminalEvent::Created { .. } => "terminal.created",
+            TerminalEvent::Data { .. } => "terminal.data",
+            TerminalEvent::Exit { .. } => "terminal.exit",
+        }
+    }
+
+    #[test]
+    fn dispatcher_applies_registration_before_managed_publication() {
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let scheduler = crate::TerminalPersistenceScheduler::new(|_| {});
+        let dispatcher = TerminalEffectDispatcher::new(
+            scheduler,
+            {
+                let log = Arc::clone(&log);
+                move |event| {
+                    log.lock()
+                        .unwrap()
+                        .push(format!("emit:{}", event_name(&event)));
+                }
+            },
+            |_| {},
+            |_| {},
+            {
+                let log = Arc::clone(&log);
+                move || log.lock().unwrap().push("publish".to_string())
+            },
+        );
+        dispatcher.dispatch_registration(&Effects {
+            events: vec![TerminalEvent::Created {
+                terminal: Box::new(info("t")),
+            }],
+            managed_process_changed: true,
+            ..Effects::default()
+        });
+        assert_eq!(
+            log.lock().unwrap().as_slice(),
+            ["emit:terminal.created", "publish"]
+        );
+    }
+
+    #[test]
+    fn dispatcher_applies_runtime_effects_and_marks_persistence_pending() {
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let scheduler = crate::TerminalPersistenceScheduler::new(|_| {});
+        let observed_scheduler = scheduler.clone();
+        let dispatcher = TerminalEffectDispatcher::new(
+            scheduler,
+            {
+                let log = Arc::clone(&log);
+                move |event| {
+                    log.lock()
+                        .unwrap()
+                        .push(format!("emit:{}", event_name(&event)));
+                }
+            },
+            {
+                let log = Arc::clone(&log);
+                move |snapshot| {
+                    log.lock().unwrap().push(format!("flush:{}", snapshot.id));
+                }
+            },
+            {
+                let log = Arc::clone(&log);
+                move |terminal_id| {
+                    log.lock().unwrap().push(format!("dispose:{terminal_id}"));
+                }
+            },
+            {
+                let log = Arc::clone(&log);
+                move || log.lock().unwrap().push("publish".to_string())
+            },
+        );
+        let effects = RuntimeEffects {
+            registry: Effects {
+                events: vec![
+                    TerminalEvent::Data {
+                        terminal_id: "t".into(),
+                        data: "x".into(),
+                    },
+                    TerminalEvent::Exit {
+                        terminal_id: "t".into(),
+                        exit_code: 0,
+                        signal: None,
+                    },
+                ],
+                data_changed: vec!["t".into()],
+                exited: vec!["t".into()],
+                exited_infos: vec![info("t")],
+                pruned: vec!["old".into()],
+                pruned_infos: vec![info("old")],
+                managed_process_changed: true,
+            },
+            exit_snapshots: vec![TerminalSnapshot {
+                id: "t".into(),
+                info: info("t"),
+                rendered: "x".into(),
+            }],
+        };
+        dispatcher.dispatch_runtime(&effects);
+        assert!(observed_scheduler.is_pending("t"));
+        assert!(observed_scheduler.cancel_pending("t"));
+        assert_eq!(
+            log.lock().unwrap().as_slice(),
+            [
+                "emit:terminal.data",
+                "emit:terminal.exit",
+                "flush:t",
+                "dispose:old",
+                "publish"
+            ]
+        );
     }
 
     #[test]

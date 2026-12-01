@@ -24,7 +24,7 @@ mod persistence;
 mod reverse;
 mod service;
 
-pub use effects::{TerminalEffectAction, terminal_effect_actions};
+pub use effects::{TerminalEffectAction, TerminalEffectDispatcher, terminal_effect_actions};
 pub use persistence::{
     TERMINAL_PERSIST_THROTTLE, TerminalPersistencePlanner, TerminalPersistenceScheduler,
 };

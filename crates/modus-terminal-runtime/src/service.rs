@@ -70,6 +70,12 @@ impl From<io::Error> for TerminalServiceError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TerminalServiceNotification {
     Host(TerminalHostPoll),
+    /// A terminal registration became externally visible after its host spawn
+    /// command was accepted. This notification is serialized against host
+    /// effects so `terminal.created` cannot be overtaken by output/exit events.
+    Registered {
+        effects: Effects,
+    },
 }
 
 type NotificationSink = Arc<dyn Fn(TerminalServiceNotification) + Send + Sync>;
@@ -154,6 +160,8 @@ pub struct TerminalService {
     agent_env: OrderedEnv,
     platform: Platform,
     default_shell: String,
+    sink: Option<NotificationSink>,
+    effect_order: Arc<Mutex<()>>,
 }
 
 impl TerminalService {
@@ -185,10 +193,13 @@ impl TerminalService {
             changed: Condvar::new(),
         });
         let stop = Arc::new(AtomicBool::new(false));
+        let effect_order = Arc::new(Mutex::new(()));
         let pump = thread::spawn({
             let shared = Arc::clone(&shared);
             let stop = Arc::clone(&stop);
-            move || pump_host(host, shared, stop, sink)
+            let sink = sink.clone();
+            let effect_order = Arc::clone(&effect_order);
+            move || pump_host(host, shared, stop, sink, effect_order)
         });
         Self {
             shared,
@@ -199,6 +210,8 @@ impl TerminalService {
             agent_env,
             platform,
             default_shell,
+            sink,
+            effect_order,
         }
     }
 
@@ -210,9 +223,23 @@ impl TerminalService {
     ) -> Result<(TerminalInfo, Effects), TerminalServiceError> {
         let info = terminal_info_for_spawn(id, input, &now_rfc3339());
         let command = spawn_host_command(id, input, &self.fallback_cwd, self.agent_env.clone());
+        // Always take external-effect ordering before runtime state. Host-effect
+        // callbacks may need runtime state; the reverse order could deadlock when
+        // a pump callback and a spawning caller wait on each other's mutex.
+        let effect_order = self
+            .effect_order
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let mut state = self.shared.lock();
         let effects = state.runtime.insert(info.clone());
         self.writer.send(&command)?;
+        drop(state);
+        if let Some(sink) = &self.sink {
+            sink(TerminalServiceNotification::Registered {
+                effects: effects.clone(),
+            });
+        }
+        drop(effect_order);
         Ok((info, effects))
     }
 
@@ -727,6 +754,7 @@ fn pump_host(
     shared: Arc<Shared>,
     stop: Arc<AtomicBool>,
     sink: Option<NotificationSink>,
+    effect_order: Arc<Mutex<()>>,
 ) {
     while !stop.load(Ordering::SeqCst) {
         let event = match host.recv_timeout(Duration::from_millis(HOST_POLL_MS)) {
@@ -768,6 +796,7 @@ fn pump_host(
             TerminalServiceNotification::Host(TerminalHostPoll::Disconnected { .. })
         );
         if let Some(sink) = &sink {
+            let _effect_order = effect_order.lock().unwrap_or_else(PoisonError::into_inner);
             sink(notification);
         }
         if disconnected {
@@ -904,6 +933,45 @@ done
 
         assert!(service.kill("t").unwrap());
         wait_until(|| service.list().first().and_then(|info| info.exit_code) == Some(7));
+        service.shutdown();
+    }
+
+    #[test]
+    fn registration_notification_precedes_immediate_host_output() {
+        let notifications = Arc::new(Mutex::new(Vec::new()));
+        let sink_notifications = Arc::clone(&notifications);
+        let service = TerminalService::start(
+            PtyHost::spawn(fake_command_host()).unwrap(),
+            "/",
+            OrderedEnv::default(),
+            Some(Arc::new(move |notification| {
+                let label = match notification {
+                    TerminalServiceNotification::Registered { .. } => "registered",
+                    TerminalServiceNotification::Host(TerminalHostPoll::Host { .. }) => "host",
+                    TerminalServiceNotification::Host(TerminalHostPoll::Disconnected {
+                        ..
+                    }) => "disconnected",
+                    _ => "diagnostic",
+                };
+                sink_notifications.lock().unwrap().push(label);
+            })),
+        );
+        let mut spawn = input();
+        spawn.command = Some("exit-now".into());
+        spawn.args = Some(vec!["exit-now".into()]);
+        service.spawn_terminal("t", &spawn).unwrap();
+        wait_until(|| {
+            notifications
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|label| **label == "host")
+                .count()
+                >= 3
+        });
+        let notifications = notifications.lock().unwrap();
+        assert_eq!(notifications.first().copied(), Some("registered"));
+        assert!(notifications.iter().skip(1).any(|label| *label == "host"));
         service.shutdown();
     }
 
