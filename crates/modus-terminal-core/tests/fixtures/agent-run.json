@@ -1,0 +1,498 @@
+{
+  "yields": [
+    {
+      "kind": "command",
+      "input": null,
+      "expected": 10000
+    },
+    {
+      "kind": "command",
+      "input": 1,
+      "expected": 250
+    },
+    {
+      "kind": "command",
+      "input": 90000,
+      "expected": 30000
+    },
+    {
+      "kind": "background",
+      "input": null,
+      "expected": 2500
+    },
+    {
+      "kind": "background",
+      "input": 0,
+      "expected": 500
+    },
+    {
+      "kind": "background",
+      "input": 31000,
+      "expected": 30000
+    },
+    {
+      "kind": "read",
+      "input": null,
+      "expected": 5000
+    },
+    {
+      "kind": "read",
+      "input": -5,
+      "expected": 0
+    },
+    {
+      "kind": "read",
+      "input": 40000,
+      "expected": 30000
+    }
+  ],
+  "reuse": [
+    {
+      "name": "exact command collapses whitespace",
+      "records": [
+        {
+          "id": "live",
+          "exited": false,
+          "info": {
+            "id": "live",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s1",
+            "command": "npm   run\tdev"
+          }
+        },
+        {
+          "id": "exited",
+          "exited": true,
+          "info": {
+            "id": "exited",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s1",
+            "command": "npm run dev"
+          }
+        },
+        {
+          "id": "user",
+          "exited": false,
+          "info": {
+            "id": "user",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s1",
+            "command": "npm run dev"
+          }
+        },
+        {
+          "id": "other-session",
+          "exited": false,
+          "info": {
+            "id": "other-session",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s2",
+            "command": "npm run dev"
+          }
+        },
+        {
+          "id": "other-cwd",
+          "exited": false,
+          "info": {
+            "id": "other-cwd",
+            "workspaceId": "w1",
+            "cwd": "/other",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s1",
+            "command": "npm run dev"
+          }
+        },
+        {
+          "id": "interactive",
+          "exited": false,
+          "info": {
+            "id": "interactive",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s1"
+          }
+        }
+      ],
+      "input": {
+        "sessionId": "s1",
+        "cwd": "/repo",
+        "command": "npm run   dev"
+      },
+      "expected": "live"
+    },
+    {
+      "name": "session must match exactly",
+      "records": [
+        {
+          "id": "live",
+          "exited": false,
+          "info": {
+            "id": "live",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s1",
+            "command": "npm   run\tdev"
+          }
+        },
+        {
+          "id": "exited",
+          "exited": true,
+          "info": {
+            "id": "exited",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s1",
+            "command": "npm run dev"
+          }
+        },
+        {
+          "id": "user",
+          "exited": false,
+          "info": {
+            "id": "user",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s1",
+            "command": "npm run dev"
+          }
+        },
+        {
+          "id": "other-session",
+          "exited": false,
+          "info": {
+            "id": "other-session",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s2",
+            "command": "npm run dev"
+          }
+        },
+        {
+          "id": "other-cwd",
+          "exited": false,
+          "info": {
+            "id": "other-cwd",
+            "workspaceId": "w1",
+            "cwd": "/other",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s1",
+            "command": "npm run dev"
+          }
+        },
+        {
+          "id": "interactive",
+          "exited": false,
+          "info": {
+            "id": "interactive",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s1"
+          }
+        }
+      ],
+      "input": {
+        "sessionId": "missing",
+        "cwd": "/repo",
+        "command": "npm run dev"
+      },
+      "expected": null
+    },
+    {
+      "name": "absent session matches only absent session",
+      "records": [
+        {
+          "id": "live",
+          "exited": false,
+          "info": {
+            "id": "live",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s1",
+            "command": "npm   run\tdev"
+          }
+        },
+        {
+          "id": "exited",
+          "exited": true,
+          "info": {
+            "id": "exited",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s1",
+            "command": "npm run dev"
+          }
+        },
+        {
+          "id": "user",
+          "exited": false,
+          "info": {
+            "id": "user",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s1",
+            "command": "npm run dev"
+          }
+        },
+        {
+          "id": "other-session",
+          "exited": false,
+          "info": {
+            "id": "other-session",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s2",
+            "command": "npm run dev"
+          }
+        },
+        {
+          "id": "other-cwd",
+          "exited": false,
+          "info": {
+            "id": "other-cwd",
+            "workspaceId": "w1",
+            "cwd": "/other",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s1",
+            "command": "npm run dev"
+          }
+        },
+        {
+          "id": "interactive",
+          "exited": false,
+          "info": {
+            "id": "interactive",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s1"
+          }
+        }
+      ],
+      "input": {
+        "cwd": "/repo",
+        "command": "npm run dev"
+      },
+      "expected": null
+    },
+    {
+      "name": "cwd must match",
+      "records": [
+        {
+          "id": "live",
+          "exited": false,
+          "info": {
+            "id": "live",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s1",
+            "command": "npm   run\tdev"
+          }
+        },
+        {
+          "id": "exited",
+          "exited": true,
+          "info": {
+            "id": "exited",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s1",
+            "command": "npm run dev"
+          }
+        },
+        {
+          "id": "user",
+          "exited": false,
+          "info": {
+            "id": "user",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "user",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s1",
+            "command": "npm run dev"
+          }
+        },
+        {
+          "id": "other-session",
+          "exited": false,
+          "info": {
+            "id": "other-session",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s2",
+            "command": "npm run dev"
+          }
+        },
+        {
+          "id": "other-cwd",
+          "exited": false,
+          "info": {
+            "id": "other-cwd",
+            "workspaceId": "w1",
+            "cwd": "/other",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s1",
+            "command": "npm run dev"
+          }
+        },
+        {
+          "id": "interactive",
+          "exited": false,
+          "info": {
+            "id": "interactive",
+            "workspaceId": "w1",
+            "cwd": "/repo",
+            "shell": "/bin/zsh",
+            "cols": 120,
+            "rows": 30,
+            "status": "running",
+            "origin": "agent",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "sessionId": "s1"
+          }
+        }
+      ],
+      "input": {
+        "sessionId": "s1",
+        "cwd": "/other",
+        "command": "npm run dev"
+      },
+      "expected": "other-cwd"
+    }
+  ]
+}

@@ -1,0 +1,165 @@
+{
+  "cases": [
+    {
+      "name": "foreground exited result tails output",
+      "snapshot": {
+        "info": {
+          "id": "term-1",
+          "workspaceId": "w1",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 120,
+          "rows": 30,
+          "status": "exited",
+          "origin": "agent",
+          "startedAt": "2026-01-01T00:00:00.000Z",
+          "command": "npm test",
+          "exitCode": 1
+        },
+        "rendered": "alpha\nbeta\ngamma",
+        "produced": 16,
+        "background": false,
+        "outputBytes": 10,
+        "durationMs": 123
+      },
+      "extra": {
+        "timedOut": true
+      },
+      "expected": {
+        "terminalId": "term-1",
+        "status": "exited",
+        "background": false,
+        "timedOut": true,
+        "exitCode": 1,
+        "output": "gamma",
+        "truncated": true,
+        "cursor": 16,
+        "durationMs": 123
+      }
+    },
+    {
+      "name": "background ready includes port then readiness fields",
+      "snapshot": {
+        "info": {
+          "id": "term-1",
+          "workspaceId": "w1",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 120,
+          "rows": 30,
+          "status": "running",
+          "origin": "agent",
+          "startedAt": "2026-01-01T00:00:00.000Z",
+          "command": "npm test",
+          "pid": 42
+        },
+        "rendered": "ready\n",
+        "produced": 6,
+        "background": true,
+        "outputBytes": null,
+        "durationMs": 2500
+      },
+      "extra": {
+        "portInUse": 5173,
+        "alive": true,
+        "ready": true,
+        "readySignal": "port 5173 is accepting connections"
+      },
+      "expected": {
+        "terminalId": "term-1",
+        "status": "running",
+        "background": true,
+        "timedOut": false,
+        "output": "ready\n",
+        "truncated": false,
+        "cursor": 6,
+        "durationMs": 2500,
+        "pid": 42,
+        "portInUse": 5173,
+        "alive": true,
+        "ready": true,
+        "readySignal": "port 5173 is accepting connections"
+      }
+    },
+    {
+      "name": "background alive not ready",
+      "snapshot": {
+        "info": {
+          "id": "term-1",
+          "workspaceId": "w1",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 120,
+          "rows": 30,
+          "status": "running",
+          "origin": "agent",
+          "startedAt": "2026-01-01T00:00:00.000Z",
+          "command": "npm test",
+          "pid": 42
+        },
+        "rendered": "booting",
+        "produced": 7,
+        "background": true,
+        "outputBytes": null,
+        "durationMs": 2500
+      },
+      "extra": {
+        "alive": true,
+        "ready": false
+      },
+      "expected": {
+        "terminalId": "term-1",
+        "status": "running",
+        "background": true,
+        "timedOut": false,
+        "output": "booting",
+        "truncated": false,
+        "cursor": 7,
+        "durationMs": 2500,
+        "pid": 42,
+        "alive": true,
+        "ready": false
+      }
+    },
+    {
+      "name": "reused live terminal",
+      "snapshot": {
+        "info": {
+          "id": "term-1",
+          "workspaceId": "w1",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 120,
+          "rows": 30,
+          "status": "running",
+          "origin": "agent",
+          "startedAt": "2026-01-01T00:00:00.000Z",
+          "command": "npm test",
+          "pid": 42
+        },
+        "rendered": "server",
+        "produced": 6,
+        "background": true,
+        "outputBytes": null,
+        "durationMs": 20
+      },
+      "extra": {
+        "alive": true,
+        "reused": true
+      },
+      "expected": {
+        "terminalId": "term-1",
+        "status": "running",
+        "background": true,
+        "timedOut": false,
+        "output": "server",
+        "truncated": false,
+        "cursor": 6,
+        "durationMs": 20,
+        "pid": 42,
+        "alive": true,
+        "reused": true
+      }
+    }
+  ]
+}

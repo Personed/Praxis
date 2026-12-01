@@ -15,6 +15,12 @@ import { getDatabase } from "../db/database";
 import { IPC_CHANNELS } from "../ipc/channels";
 import { publishManagedProcessChange } from "../process/managed-process-bus";
 import { agentCommandEnv, agentCommandExecution, defaultShellFor } from "./agent-command-policy";
+import {
+  backgroundYieldMs,
+  commandYieldMs,
+  findReusableBackgroundTerminalRecord,
+  readYieldMs,
+} from "./terminal-agent-run";
 import { TerminalGrid } from "./terminal-grid";
 import {
   deriveTitle,
@@ -24,6 +30,7 @@ import {
   stripAnsi,
   tailText,
 } from "./terminal-output";
+import { type RunCommandResult, runCommandResultFor } from "./terminal-run-result";
 import { summarizeTerminalRecords } from "./terminal-summary";
 
 type TerminalRecord = {
@@ -62,19 +69,16 @@ const MAX_EXITED_RETAINED = 40;
  * (Python) remain here; console CP 65001 is applied by the shared shell prelude.
  */
 const AGENT_COMMAND_ENV: Record<string, string> = agentCommandEnv();
-/** Default foreground yield before a still-running command returns its terminal id. */
-export const DEFAULT_COMMAND_YIELD_MS = 10_000;
-export const MAX_COMMAND_YIELD_MS = 30_000;
-const MIN_COMMAND_YIELD_MS = 250;
-/**
- * Default "yield window" for a background launch: spawn the process, watch it
- * for this long, then report whether it stayed ALIVE or already EXITED. This is
- * the liveness check that turns "started a server" into a verifiable outcome
- * instead of a fire-and-forget guess (codex `unified_exec` parity).
- */
-export const DEFAULT_BACKGROUND_YIELD_MS = 2_500;
-export const MIN_BACKGROUND_YIELD_MS = 500;
-export const MAX_BACKGROUND_YIELD_MS = 30_000;
+
+export {
+  DEFAULT_BACKGROUND_YIELD_MS,
+  DEFAULT_COMMAND_YIELD_MS,
+  DEFAULT_READ_YIELD_MS,
+  MAX_BACKGROUND_YIELD_MS,
+  MAX_COMMAND_YIELD_MS,
+  MIN_BACKGROUND_YIELD_MS,
+} from "./terminal-agent-run";
+
 /** Poll cadence while waiting for a background process to exit or become ready. */
 const BACKGROUND_POLL_MS = 150;
 // Cap how often a terminal's scrollback snapshot hits SQLite. Without this, a
@@ -82,7 +86,6 @@ const BACKGROUND_POLL_MS = 150;
 // on the main process and visibly stalls every terminal.
 const PERSIST_THROTTLE_MS = 600;
 const MAX_AGENT_OUTPUT_BYTES = 1024 * 1024;
-export const DEFAULT_READ_YIELD_MS = 5_000;
 
 /** First match for `exe` across the PATH dirs, or undefined. */
 function resolveOnPath(exe: string): string | undefined {
@@ -475,40 +478,7 @@ function waitForExit(
   });
 }
 
-export type RunCommandResult = {
-  terminalId: string;
-  status: TerminalStatus;
-  background: boolean;
-  /** True when a foreground command outran its yield window and was kept running. */
-  timedOut: boolean;
-  exitCode?: number;
-  output: string;
-  truncated: boolean;
-  /** Cursor to pass to `readTerminal` for incremental follow-up reads. */
-  cursor: number;
-  /** Wall-clock time the command ran before this result was produced (ms). */
-  durationMs: number;
-  /**
-   * Real OS process id of the spawned shell — the authoritative identity for
-   * inspecting or killing this process. This is the actual Windows/Unix PID,
-   * not a shell-internal id (e.g. Git Bash `ps -W` column 1), so the model
-   * should use it (or `terminal_kill`) rather than parsing `ps`.
-   */
-  pid?: number;
-  /** Background: the process was still running at the end of the yield window. */
-  alive?: boolean;
-  /** Background + `readyWhen`: a readiness signal (port/log/http) was satisfied. */
-  ready?: boolean;
-  /** Human-readable readiness signal, e.g. `port 5173 is accepting connections`. */
-  readySignal?: string;
-  /** Returned an already-running terminal instead of spawning a duplicate. */
-  reused?: boolean;
-  /**
-   * `readyWhen.port` was already in use by some other process *before* spawn —
-   * the new process likely can't bind it (a server may already be running).
-   */
-  portInUse?: number;
-};
+export type { RunCommandResult } from "./terminal-run-result";
 
 /** A readiness contract for a background launch: "ready" when one of these holds. */
 export type ReadyWhen = {
@@ -666,36 +636,12 @@ async function waitForReadyOrExit(
   }
 }
 
-/** Normalize a command for reuse matching (collapse whitespace). */
-function normalizeCommandKey(command: string): string {
-  return command.replace(/\s+/g, " ").trim();
-}
-
-/**
- * Find a still-running agent terminal in the same session that is already
- * running the identical command in the same cwd. Lets a background launch reuse
- * a live process instead of spawning a duplicate — the fix for "restart the dev
- * server" spawning a new terminal each time and drifting the port.
- */
 function findReusableBackgroundTerminal(input: {
   sessionId?: string;
   cwd: string;
   command: string;
 }): TerminalRecord | undefined {
-  const key = normalizeCommandKey(input.command);
-  for (const record of terminals.values()) {
-    if (
-      !record.exited &&
-      record.info.origin === "agent" &&
-      record.info.sessionId === input.sessionId &&
-      record.info.cwd === input.cwd &&
-      record.info.command !== undefined &&
-      normalizeCommandKey(record.info.command) === key
-    ) {
-      return record;
-    }
-  }
-  return undefined;
+  return findReusableBackgroundTerminalRecord(terminals.values(), input);
 }
 
 /**
@@ -734,22 +680,18 @@ export async function runAgentCommand(input: {
   const resultFor = (
     record: TerminalRecord,
     extra: Partial<RunCommandResult> = {},
-  ): RunCommandResult => {
-    const tail = tailText(record.grid.render(), outputBytes);
-    return {
-      terminalId: record.info.id,
-      status: record.info.status,
-      background: input.background,
-      timedOut: false,
-      ...(record.info.exitCode !== undefined ? { exitCode: record.info.exitCode } : {}),
-      output: tail.text,
-      truncated: tail.truncated,
-      cursor: record.output.produced,
-      durationMs: Date.now() - startedAt,
-      ...(record.info.pid !== undefined ? { pid: record.info.pid } : {}),
-      ...extra,
-    };
-  };
+  ): RunCommandResult =>
+    runCommandResultFor(
+      {
+        info: record.info,
+        rendered: record.grid.render(),
+        produced: record.output.produced,
+        background: input.background,
+        outputBytes,
+        durationMs: Date.now() - startedAt,
+      },
+      extra,
+    );
 
   // Background reuse: if an identical command is already running in this session
   // and cwd, hand back the live terminal instead of spawning a duplicate (avoids
@@ -795,10 +737,7 @@ export async function runAgentCommand(input: {
   });
 
   if (input.background) {
-    const yieldMs = Math.min(
-      Math.max(input.yieldMs ?? DEFAULT_BACKGROUND_YIELD_MS, MIN_BACKGROUND_YIELD_MS),
-      MAX_BACKGROUND_YIELD_MS,
-    );
+    const yieldMs = backgroundYieldMs(input.yieldMs);
     const outcome = await waitForReadyOrExit(record, {
       yieldMs,
       ...(input.readyWhen ? { readyWhen: input.readyWhen } : {}),
@@ -827,10 +766,7 @@ export async function runAgentCommand(input: {
     }
   }
 
-  const yieldMs = Math.min(
-    Math.max(input.yieldMs ?? DEFAULT_COMMAND_YIELD_MS, MIN_COMMAND_YIELD_MS),
-    MAX_COMMAND_YIELD_MS,
-  );
+  const yieldMs = commandYieldMs(input.yieldMs);
   const outcome = await waitForExit(record, yieldMs, input.signal);
   await record.grid.flush();
   if (input.signal?.aborted) {
@@ -944,7 +880,7 @@ export async function readTerminal(input: {
   if (!terminal) return undefined;
 
   if (input.sinceCursor !== undefined) {
-    const yieldMs = Math.min(Math.max(input.yieldMs ?? DEFAULT_READ_YIELD_MS, 0), 30_000);
+    const yieldMs = readYieldMs(input.yieldMs);
     if (!terminal.exited && terminal.output.produced <= input.sinceCursor) {
       await waitForChange(terminal, yieldMs, input.signal);
     }
