@@ -24,6 +24,13 @@ struct TerminalIdParams {
     terminal_id: String,
 }
 
+#[derive(Debug, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct TerminalSummarizeParams {
+    session_id: Option<String>,
+    workspace_id: Option<String>,
+}
+
 fn invalid_params(error: serde_json::Error) -> ReverseRpcError {
     ReverseRpcError::named(
         "Error",
@@ -76,6 +83,14 @@ pub fn terminal_reverse_rpc_handler(service: Arc<TerminalService>) -> ReverseRpc
             }
             "terminal.list" => serde_json::to_value(service.list())
                 .map_err(|error| ReverseRpcError::message(error.to_string())),
+            "terminal.summarize" => {
+                let input: TerminalSummarizeParams =
+                    serde_json::from_value(params).map_err(invalid_params)?;
+                Ok(Value::String(service.summarize(
+                    input.session_id.as_deref(),
+                    input.workspace_id.as_deref(),
+                )))
+            }
             "terminal.lifecycle_events" => {
                 let input: TerminalLifecycleEventsInput =
                     serde_json::from_value(params).map_err(invalid_params)?;
@@ -162,6 +177,15 @@ mod tests {
             )
             .unwrap(),
             serde_json::json!({ "generation": 0, "changed": false })
+        );
+        assert_eq!(
+            handler(
+                "terminal.summarize",
+                serde_json::json!({ "sessionId": "s", "workspaceId": "w" }),
+                CancellationToken::default()
+            )
+            .unwrap(),
+            Value::String(String::new())
         );
         assert_eq!(
             handler(

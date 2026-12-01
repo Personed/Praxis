@@ -19,6 +19,11 @@ export type TerminalLifecycleEventsResult = {
   changed: boolean;
 };
 
+export type TerminalSummarizeInput = {
+  sessionId?: string;
+  workspaceId?: string;
+};
+
 export class TerminalReverseOperations {
   constructor(private readonly client: ReverseRpcClient) {}
 
@@ -36,6 +41,10 @@ export class TerminalReverseOperations {
 
   listTerminals<T>(signal?: AbortSignal): Promise<T[]> {
     return this.client.invoke<T[]>("terminal.list", {}, signal);
+  }
+
+  summarizeTerminals(input: TerminalSummarizeInput, signal?: AbortSignal): Promise<string> {
+    return this.client.invoke<string>("terminal.summarize", input, signal);
   }
 
   lifecycleEvents(

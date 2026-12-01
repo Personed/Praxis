@@ -90,6 +90,7 @@ import { summarizeApps } from "../process/app-process-service";
 import { killManagedProcess, listManagedProcesses } from "../process/managed-process-facade";
 import { RULES_MAX_TOTAL_BYTES, resolveAlwaysRulesPrompt } from "../rules/rules-service";
 import { resolveSkillsPrompt } from "../skills/skills-service";
+import { terminalReverseOperationsFromEnv } from "../terminal/terminal-reverse-owner";
 import { summarizeTerminals } from "../terminal/terminal-service";
 import { getWorkspace } from "../workspace/workspace-store";
 import { resolveActiveToolNames } from "./active-tool-resolution";
@@ -5375,10 +5376,14 @@ export class PiSdkRuntime implements AgentRuntime {
     // Passive terminal awareness (like Cursor's terminal status): tell the model
     // what's running so it can decide to read/restart instead of blindly
     // re-launching. Covers both PTY terminals and launched GUI apps.
-    const terminalDigest = summarizeTerminals({
+    const terminalFilter = {
       sessionId: runtimeSession.info.id,
       workspaceId: runtimeSession.info.workspaceId,
-    });
+    };
+    const terminalReverse = terminalReverseOperationsFromEnv();
+    const terminalDigest = terminalReverse
+      ? await terminalReverse.summarizeTerminals(terminalFilter)
+      : summarizeTerminals(terminalFilter);
     const appDigest = summarizeApps({ sessionId: runtimeSession.info.id });
     const digest = [terminalDigest, appDigest].filter(Boolean).join("\n");
     const awareness = digest ? `<active_terminals>\n${digest}\n</active_terminals>` : "";
