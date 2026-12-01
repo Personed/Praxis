@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { posix } from "node:path";
 import { shellCommandArgs } from "./terminal-output";
 
 export type ControlledNpmCheck = {
@@ -50,16 +50,17 @@ function quotePosix(value: string): string {
  * Root checks reject hidden workspace selection with --workspaces=false; explicit
  * CLI workspace selection replaces lower-priority arrays and excludes the root.
  */
-export function controlledAgentCommand(
+export function controlledAgentCommandForPlatform(
   command: string,
   cwd: string,
-  platform: NodeJS.Platform = process.platform,
+  platform: NodeJS.Platform,
+  processCwd: string,
 ): string {
   const invocation = parseControlledNpmCheck(command);
   const scriptShell = controlledNpmScriptShell(platform);
   if (!invocation || !scriptShell) return command;
   const options = [
-    `--prefix=${quotePosix(resolve(cwd))}`,
+    `--prefix=${quotePosix(posix.resolve(processCwd, cwd))}`,
     "--global=false",
     `--script-shell=${quotePosix(scriptShell)}`,
     ...(invocation.workspace
@@ -71,6 +72,56 @@ export function controlledAgentCommand(
       : ["--workspaces=false"]),
   ];
   return `npm ${options.join(" ")} run ${invocation.script}`;
+}
+
+export function controlledAgentCommand(
+  command: string,
+  cwd: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  return controlledAgentCommandForPlatform(command, cwd, platform, process.cwd());
+}
+
+/** Agent command environment in the exact insertion order used over process spawn. */
+export function agentCommandEnv(
+  platform: NodeJS.Platform = process.platform,
+): Record<string, string> {
+  const scriptShell = controlledNpmScriptShell(platform);
+  return {
+    CI: "1",
+    NO_COLOR: "1",
+    FORCE_COLOR: "0",
+    npm_config_progress: "false",
+    npm_config_fund: "false",
+    npm_config_audit: "false",
+    npm_config_color: "false",
+    ...(scriptShell ? { npm_config_script_shell: scriptShell } : {}),
+    PIP_PROGRESS_BAR: "off",
+    PIP_NO_INPUT: "1",
+    PYTHONUTF8: "1",
+    PYTHONIOENCODING: "utf-8",
+    PAGER: "cat",
+    GIT_PAGER: "cat",
+    GIT_TERMINAL_PROMPT: "0",
+  };
+}
+
+/** Pure default-shell selection, parameterized for exact host environment semantics. */
+export function defaultShellFor(
+  platform: NodeJS.Platform,
+  modusDefaultShell: string | undefined,
+  shellEnv: string | undefined,
+  resolveOnPath: (exe: string) => string | undefined,
+): string {
+  if (modusDefaultShell) {
+    return modusDefaultShell;
+  }
+
+  if (platform === "win32") {
+    return resolveOnPath("pwsh.exe") ?? "powershell.exe";
+  }
+
+  return shellEnv ?? "bash";
 }
 
 export function agentCommandExecution(

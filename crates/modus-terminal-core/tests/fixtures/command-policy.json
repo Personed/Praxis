@@ -1,0 +1,289 @@
+{
+  "parseControlledNpmCheck": [
+    {
+      "name": "root script",
+      "command": "npm test",
+      "expected": {
+        "script": "test"
+      }
+    },
+    {
+      "name": "run form",
+      "command": "npm run lint",
+      "expected": {
+        "script": "lint"
+      }
+    },
+    {
+      "name": "workspace long",
+      "command": "npm --workspace @modus/desktop run typecheck",
+      "expected": {
+        "script": "typecheck",
+        "workspace": "@modus/desktop"
+      }
+    },
+    {
+      "name": "workspace short equals",
+      "command": "npm -w=@modus/desktop build",
+      "expected": {
+        "script": "build",
+        "workspace": "@modus/desktop"
+      }
+    },
+    {
+      "name": "unsupported workspace",
+      "command": "npm --workspace @other/package test",
+      "expected": null
+    },
+    {
+      "name": "extra args",
+      "command": "npm test -- --watch",
+      "expected": null
+    },
+    {
+      "name": "shell metachar",
+      "command": "npm test; echo no",
+      "expected": null
+    },
+    {
+      "name": "missing workspace value",
+      "command": "npm --workspace",
+      "expected": null
+    },
+    {
+      "name": "not npm",
+      "command": "pnpm test",
+      "expected": null
+    }
+  ],
+  "controlledAgentCommand": [
+    {
+      "name": "root controlled",
+      "command": "npm test",
+      "cwd": "/repo",
+      "platform": "linux",
+      "processCwd": "/work",
+      "expected": "npm --prefix='/repo' --global=false --script-shell='/bin/sh' --workspaces=false run test"
+    },
+    {
+      "name": "workspace controlled",
+      "command": "npm --workspace @modus/desktop run typecheck",
+      "cwd": "/repo",
+      "platform": "linux",
+      "processCwd": "/work",
+      "expected": "npm --prefix='/repo' --global=false --script-shell='/bin/sh' --workspaces=true --include-workspace-root=false --workspace=@modus/desktop run typecheck"
+    },
+    {
+      "name": "relative cwd resolved against process cwd",
+      "command": "npm test",
+      "cwd": "project",
+      "platform": "linux",
+      "processCwd": "/work/root",
+      "expected": "npm --prefix='/work/root/project' --global=false --script-shell='/bin/sh' --workspaces=false run test"
+    },
+    {
+      "name": "posix quoting",
+      "command": "npm test",
+      "cwd": "/repo/o'h",
+      "platform": "linux",
+      "processCwd": "/work",
+      "expected": "npm --prefix='/repo/o'\\''h' --global=false --script-shell='/bin/sh' --workspaces=false run test"
+    },
+    {
+      "name": "windows closed",
+      "command": "npm test",
+      "cwd": "C:/repo",
+      "platform": "win32",
+      "processCwd": "C:/work",
+      "expected": "npm test"
+    },
+    {
+      "name": "unsupported unchanged",
+      "command": "npm test -- --watch",
+      "cwd": "/repo",
+      "platform": "linux",
+      "processCwd": "/work",
+      "expected": "npm test -- --watch"
+    }
+  ],
+  "agentCommandEnv": [
+    {
+      "platform": "linux",
+      "expected": [
+        [
+          "CI",
+          "1"
+        ],
+        [
+          "NO_COLOR",
+          "1"
+        ],
+        [
+          "FORCE_COLOR",
+          "0"
+        ],
+        [
+          "npm_config_progress",
+          "false"
+        ],
+        [
+          "npm_config_fund",
+          "false"
+        ],
+        [
+          "npm_config_audit",
+          "false"
+        ],
+        [
+          "npm_config_color",
+          "false"
+        ],
+        [
+          "npm_config_script_shell",
+          "/bin/sh"
+        ],
+        [
+          "PIP_PROGRESS_BAR",
+          "off"
+        ],
+        [
+          "PIP_NO_INPUT",
+          "1"
+        ],
+        [
+          "PYTHONUTF8",
+          "1"
+        ],
+        [
+          "PYTHONIOENCODING",
+          "utf-8"
+        ],
+        [
+          "PAGER",
+          "cat"
+        ],
+        [
+          "GIT_PAGER",
+          "cat"
+        ],
+        [
+          "GIT_TERMINAL_PROMPT",
+          "0"
+        ]
+      ]
+    },
+    {
+      "platform": "win32",
+      "expected": [
+        [
+          "CI",
+          "1"
+        ],
+        [
+          "NO_COLOR",
+          "1"
+        ],
+        [
+          "FORCE_COLOR",
+          "0"
+        ],
+        [
+          "npm_config_progress",
+          "false"
+        ],
+        [
+          "npm_config_fund",
+          "false"
+        ],
+        [
+          "npm_config_audit",
+          "false"
+        ],
+        [
+          "npm_config_color",
+          "false"
+        ],
+        [
+          "PIP_PROGRESS_BAR",
+          "off"
+        ],
+        [
+          "PIP_NO_INPUT",
+          "1"
+        ],
+        [
+          "PYTHONUTF8",
+          "1"
+        ],
+        [
+          "PYTHONIOENCODING",
+          "utf-8"
+        ],
+        [
+          "PAGER",
+          "cat"
+        ],
+        [
+          "GIT_PAGER",
+          "cat"
+        ],
+        [
+          "GIT_TERMINAL_PROMPT",
+          "0"
+        ]
+      ]
+    }
+  ],
+  "defaultShell": [
+    {
+      "name": "override wins",
+      "platform": "linux",
+      "modusDefaultShell": "fish",
+      "shellEnv": "/bin/zsh",
+      "path": {},
+      "expected": "fish"
+    },
+    {
+      "name": "posix shell env",
+      "platform": "linux",
+      "modusDefaultShell": null,
+      "shellEnv": "/bin/zsh",
+      "path": {},
+      "expected": "/bin/zsh"
+    },
+    {
+      "name": "posix fallback",
+      "platform": "linux",
+      "modusDefaultShell": null,
+      "shellEnv": null,
+      "path": {},
+      "expected": "bash"
+    },
+    {
+      "name": "windows resolves pwsh",
+      "platform": "win32",
+      "modusDefaultShell": null,
+      "shellEnv": null,
+      "path": {
+        "pwsh.exe": "C:/tools/pwsh.exe"
+      },
+      "expected": "C:/tools/pwsh.exe"
+    },
+    {
+      "name": "windows powershell fallback",
+      "platform": "win32",
+      "modusDefaultShell": null,
+      "shellEnv": null,
+      "path": {},
+      "expected": "powershell.exe"
+    },
+    {
+      "name": "empty override ignored",
+      "platform": "linux",
+      "modusDefaultShell": "",
+      "shellEnv": "/bin/zsh",
+      "path": {},
+      "expected": "/bin/zsh"
+    }
+  ]
+}

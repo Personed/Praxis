@@ -14,7 +14,7 @@ import type {
 import { getDatabase } from "../db/database";
 import { IPC_CHANNELS } from "../ipc/channels";
 import { publishManagedProcessChange } from "../process/managed-process-bus";
-import { agentCommandExecution, controlledNpmScriptShell } from "./agent-command-policy";
+import { agentCommandEnv, agentCommandExecution, defaultShellFor } from "./agent-command-policy";
 import { TerminalGrid } from "./terminal-grid";
 import {
   deriveTitle,
@@ -61,24 +61,7 @@ const MAX_EXITED_RETAINED = 40;
  * Disables animated progress redraws, pagers, and color. Runtime UTF-8 knobs
  * (Python) remain here; console CP 65001 is applied by the shared shell prelude.
  */
-const NPM_SCRIPT_SHELL = controlledNpmScriptShell();
-const AGENT_COMMAND_ENV: Record<string, string> = {
-  CI: "1",
-  NO_COLOR: "1",
-  FORCE_COLOR: "0",
-  npm_config_progress: "false",
-  npm_config_fund: "false",
-  npm_config_audit: "false",
-  npm_config_color: "false",
-  ...(NPM_SCRIPT_SHELL ? { npm_config_script_shell: NPM_SCRIPT_SHELL } : {}),
-  PIP_PROGRESS_BAR: "off",
-  PIP_NO_INPUT: "1",
-  PYTHONUTF8: "1",
-  PYTHONIOENCODING: "utf-8",
-  PAGER: "cat",
-  GIT_PAGER: "cat",
-  GIT_TERMINAL_PROMPT: "0",
-};
+const AGENT_COMMAND_ENV: Record<string, string> = agentCommandEnv();
 /** Default foreground yield before a still-running command returns its terminal id. */
 export const DEFAULT_COMMAND_YIELD_MS = 10_000;
 export const MAX_COMMAND_YIELD_MS = 30_000;
@@ -122,15 +105,12 @@ function resolveOnPath(exe: string): string | undefined {
  * overrides everything.
  */
 function defaultShell(): string {
-  if (process.env.MODUS_DEFAULT_SHELL) {
-    return process.env.MODUS_DEFAULT_SHELL;
-  }
-
-  if (process.platform === "win32") {
-    return resolveOnPath("pwsh.exe") ?? "powershell.exe";
-  }
-
-  return process.env.SHELL ?? "bash";
+  return defaultShellFor(
+    process.platform,
+    process.env.MODUS_DEFAULT_SHELL,
+    process.env.SHELL,
+    resolveOnPath,
+  );
 }
 
 function sidecarExecutableName(): string {
