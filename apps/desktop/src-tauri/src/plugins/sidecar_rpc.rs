@@ -5,13 +5,14 @@
 use modus_plugin_core::{PluginError, Result as PluginResult};
 use serde_json::Value;
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
-use std::sync::OnceLock;
+use std::sync::{OnceLock, mpsc};
+use std::thread;
 use std::time::Duration;
 use tungstenite::{Message, client::IntoClientRequest};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const IO_TIMEOUT: Duration = Duration::from_secs(30);
-const REQUEST_ID: u64 = 1;
+const FIRST_REQUEST_ID: u64 = 1;
 
 struct Endpoint {
   port: u16,
@@ -41,6 +42,79 @@ pub async fn invoke_async(channel: String, args: Vec<Value>) -> PluginResult<Val
   run_blocking(move || invoke(&channel, args)).await
 }
 
+struct OrderedJob {
+  channel: String,
+  args: Vec<Value>,
+  response: mpsc::Sender<PluginResult<Value>>,
+}
+
+/// Receiving half of a queued sidecar invocation.
+pub struct OrderedResponse {
+  receiver: mpsc::Receiver<PluginResult<Value>>,
+}
+
+impl OrderedResponse {
+  pub fn wait(self) -> PluginResult<Value> {
+    self.receiver.recv().map_err(|_| unavailable())?
+  }
+}
+
+static ORDERED_SENDER: OnceLock<mpsc::Sender<OrderedJob>> = OnceLock::new();
+
+/// Enqueues an invocation on the plugin host's ordered sidecar connection.
+/// Queueing is synchronous so rapid renderer calls retain their dispatch order;
+/// waiting on [`OrderedResponse`] can then be moved to a blocking thread.
+pub fn enqueue_ordered(channel: &str, args: Vec<Value>) -> PluginResult<OrderedResponse> {
+  let endpoint = ENDPOINT.get().ok_or_else(unavailable)?;
+  let port = endpoint.port;
+  let token = endpoint.token.clone();
+  let sender = ORDERED_SENDER.get_or_init(|| ordered_sender(port, token));
+  enqueue_with_sender(sender, channel, args)
+}
+
+fn enqueue_with_sender(
+  sender: &mpsc::Sender<OrderedJob>,
+  channel: &str,
+  args: Vec<Value>,
+) -> PluginResult<OrderedResponse> {
+  let (response, receiver) = mpsc::channel();
+  sender
+    .send(OrderedJob {
+      channel: channel.to_string(),
+      args,
+      response,
+    })
+    .map_err(|_| unavailable())?;
+  Ok(OrderedResponse { receiver })
+}
+
+fn ordered_sender(port: u16, token: String) -> mpsc::Sender<OrderedJob> {
+  let (sender, receiver) = mpsc::channel();
+  thread::spawn(move || ordered_worker(receiver, port, token));
+  sender
+}
+
+fn ordered_worker(receiver: mpsc::Receiver<OrderedJob>, port: u16, token: String) {
+  let mut socket = None;
+  let mut request_id = FIRST_REQUEST_ID;
+  while let Ok(job) = receiver.recv() {
+    if socket.is_none() {
+      socket = connect_socket(port, &token).ok();
+    }
+    let outcome = if let Some(active) = socket.as_mut() {
+      let (outcome, reusable) = invoke_on_socket(active, request_id, &job.channel, job.args);
+      if !reusable {
+        socket = None;
+      }
+      outcome
+    } else {
+      Err(unavailable())
+    };
+    request_id = request_id.wrapping_add(1).max(FIRST_REQUEST_ID);
+    let _ = job.response.send(outcome);
+  }
+}
+
 /// Runs blocking work (sidecar round trips, SQLite) off the async runtime's worker threads.
 pub async fn run_blocking<T: Send + 'static>(
   operation: impl FnOnce() -> PluginResult<T> + Send + 'static,
@@ -51,40 +125,57 @@ pub async fn run_blocking<T: Send + 'static>(
 }
 
 fn invoke_at(port: u16, token: &str, channel: &str, args: Vec<Value>) -> PluginResult<Value> {
+  let mut socket = connect_socket(port, token)?;
+  let (outcome, _) = invoke_on_socket(&mut socket, FIRST_REQUEST_ID, channel, args);
+  let _ = socket.close(None);
+  outcome
+}
+
+fn connect_socket(port: u16, token: &str) -> PluginResult<tungstenite::WebSocket<TcpStream>> {
   let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
   let stream = TcpStream::connect_timeout(&address, CONNECT_TIMEOUT).map_err(|_| unavailable())?;
   stream.set_read_timeout(Some(IO_TIMEOUT)).map_err(|_| unavailable())?;
   stream.set_write_timeout(Some(IO_TIMEOUT)).map_err(|_| unavailable())?;
   let _ = stream.set_nodelay(true);
   // Errors are mapped to a fixed message so the token never reaches logs or the renderer.
-  let request = format!("ws://127.0.0.1:{port}/?token={token}")
+  let request = format!("ws://127.0.0.1:{port}/?token={token}&events=0")
     .into_client_request()
     .map_err(|_| unavailable())?;
-  let (mut socket, _) = tungstenite::client(request, stream).map_err(|_| unavailable())?;
-  let message = serde_json::json!({ "type": "invoke", "id": REQUEST_ID, "channel": channel, "args": args });
-  socket
-    .send(Message::text(message.to_string()))
-    .map_err(|_| unavailable())?;
-  let outcome = loop {
-    let frame = socket.read().map_err(|_| unavailable())?;
+  let (socket, _) = tungstenite::client(request, stream).map_err(|_| unavailable())?;
+  Ok(socket)
+}
+
+fn invoke_on_socket(
+  socket: &mut tungstenite::WebSocket<TcpStream>,
+  request_id: u64,
+  channel: &str,
+  args: Vec<Value>,
+) -> (PluginResult<Value>, bool) {
+  let message = serde_json::json!({ "type": "invoke", "id": request_id, "channel": channel, "args": args });
+  if socket.send(Message::text(message.to_string())).is_err() {
+    return (Err(unavailable()), false);
+  }
+  loop {
+    let frame = match socket.read() {
+      Ok(frame) => frame,
+      Err(_) => return (Err(unavailable()), false),
+    };
     let text = match frame {
       Message::Text(text) => text.to_string(),
       Message::Binary(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-      Message::Close(_) => break Err(unavailable()),
+      Message::Close(_) => return (Err(unavailable()), false),
       _ => continue,
     };
-    if let Some(outcome) = response_outcome(&text) {
-      break outcome;
+    if let Some(outcome) = response_outcome(&text, request_id) {
+      return (outcome, true);
     }
-  };
-  let _ = socket.close(None);
-  outcome
+  }
 }
 
 /// Returns the outcome for this client's request; broadcast events and unrelated frames yield `None`.
-fn response_outcome(text: &str) -> Option<PluginResult<Value>> {
+fn response_outcome(text: &str, request_id: u64) -> Option<PluginResult<Value>> {
   let message = serde_json::from_str::<Value>(text).ok()?;
-  if message.get("id").and_then(Value::as_u64) != Some(REQUEST_ID) {
+  if message.get("id").and_then(Value::as_u64) != Some(request_id) {
     return None;
   }
   match message.get("type").and_then(Value::as_str) {
@@ -118,14 +209,40 @@ mod tests {
 
   #[test]
   fn maps_results_errors_and_ignores_events() {
-    assert!(response_outcome(r#"{"type":"event","channel":"automation:event","args":[]}"#).is_none());
-    assert!(response_outcome(r#"{"type":"result","id":2,"value":1}"#).is_none());
-    assert_eq!(response_outcome(r#"{"type":"result","id":1}"#).unwrap().unwrap(), Value::Null);
-    assert_eq!(response_outcome(r#"{"type":"result","id":1,"value":{"a":1}}"#).unwrap().unwrap()["a"], 1);
-    let error = response_outcome(r#"{"type":"error","id":1,"error":"Automation not found."}"#)
+    assert!(response_outcome(r#"{"type":"event","channel":"automation:event","args":[]}"#, FIRST_REQUEST_ID).is_none());
+    assert!(response_outcome(r#"{"type":"result","id":2,"value":1}"#, FIRST_REQUEST_ID).is_none());
+    assert_eq!(response_outcome(r#"{"type":"result","id":1}"#, FIRST_REQUEST_ID).unwrap().unwrap(), Value::Null);
+    assert_eq!(response_outcome(r#"{"type":"result","id":1,"value":{"a":1}}"#, FIRST_REQUEST_ID).unwrap().unwrap()["a"], 1);
+    let error = response_outcome(r#"{"type":"error","id":1,"error":"Automation not found."}"#, FIRST_REQUEST_ID)
       .unwrap()
       .unwrap_err();
     assert!(error.to_string().contains("Automation not found."));
+  }
+
+  #[test]
+  fn ordered_client_reuses_one_connection_and_processes_requests_in_order() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+      let (stream, _) = listener.accept().unwrap();
+      let mut socket = tungstenite::accept(stream).unwrap();
+      let first: Value = serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap();
+      assert_eq!(first["id"], 1);
+      assert_eq!(first["channel"], "terminal:write");
+      socket.send(Message::text(r#"{"type":"result","id":1}"#)).unwrap();
+      let second: Value = serde_json::from_str(socket.read().unwrap().to_text().unwrap()).unwrap();
+      assert_eq!(second["id"], 2);
+      assert_eq!(second["channel"], "terminal:resize");
+      socket.send(Message::text(r#"{"type":"result","id":2,"value":{"ok":true}}"#)).unwrap();
+    });
+
+    let sender = ordered_sender(port, "secret-token".to_string());
+    let first = enqueue_with_sender(&sender, "terminal:write", Vec::new()).unwrap();
+    let second = enqueue_with_sender(&sender, "terminal:resize", Vec::new()).unwrap();
+    assert_eq!(first.wait().unwrap(), Value::Null);
+    assert_eq!(second.wait().unwrap()["ok"], true);
+    drop(sender);
+    server.join().unwrap();
   }
 
   #[test]

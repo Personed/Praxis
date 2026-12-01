@@ -39,17 +39,15 @@ impl CapabilityImplementation for SidecarTerminalCapability {
         Box::pin(async move {
             let channel = self.channel;
             let forwards_input = self.forwards_input;
-            crate::plugins::sidecar_rpc::run_blocking(move || {
-                crate::plugins::sidecar_rpc::invoke(
-                    channel,
-                    if forwards_input {
-                        vec![context]
-                    } else {
-                        Vec::new()
-                    },
-                )
-            })
-            .await
+            let response = crate::plugins::sidecar_rpc::enqueue_ordered(
+                channel,
+                if forwards_input {
+                    vec![context]
+                } else {
+                    Vec::new()
+                },
+            )?;
+            crate::plugins::sidecar_rpc::run_blocking(move || response.wait()).await
         })
     }
 }

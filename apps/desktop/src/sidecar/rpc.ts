@@ -97,6 +97,12 @@ export function redactRequestUrl(requestUrl: string | undefined): string {
   return `${target.slice(0, queryStart)}?<redacted>`;
 }
 
+/** RPC-only clients may pass events=0 so high-volume broadcasts are not queued to them. */
+export function rpcConnectionReceivesEvents(requestUrl: string | undefined): boolean {
+  const url = new URL(requestUrl ?? "/", "http://localhost");
+  return url.searchParams.get("events") !== "0";
+}
+
 export type RpcServer = {
   port: number;
   close: () => void;
@@ -145,7 +151,9 @@ export function startRpcServer(port: number, token: string): Promise<RpcServer> 
         "Upgrade: websocket\r\nConnection: Upgrade\r\n" +
         `Sec-WebSocket-Accept: ${acceptKey(key)}\r\n\r\n`,
     );
-    sockets.add(socket);
+    if (rpcConnectionReceivesEvents(req.url)) {
+      sockets.add(socket);
+    }
     socket.on("error", () => sockets.delete(socket));
     socket.on("close", () => sockets.delete(socket));
 
