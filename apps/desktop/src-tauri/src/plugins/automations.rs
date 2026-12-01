@@ -1239,8 +1239,25 @@ fn admit_manual_fields(input: &Value) -> PluginResult<(String, bool)> {
   Ok((id, window_open))
 }
 
+fn manual_external_error(code: &str, message: &str) -> Value {
+  serde_json::json!({
+    "kind": "error",
+    "errorCode": code,
+    "errorMessage": message,
+  })
+}
+
+fn manual_external_start() -> Value {
+  serde_json::json!({
+    "kind": "start",
+    "errorCode": Value::Null,
+    "errorMessage": Value::Null,
+  })
+}
+
 /// Shadows `runNow` admission: build the manual trigger, claim it exactly once, and report the
-/// runtime bridge request without invoking the TypeScript runtime.
+/// runtime bridge request without invoking the TypeScript runtime. `external` is the decision the
+/// current TypeScript `runNow` facade would expose; it is still not routed to production IPC.
 fn admit_manual_in(
   connection: &mut rusqlite::Connection,
   id: &str,
@@ -1248,14 +1265,26 @@ fn admit_manual_in(
   window_open: bool,
 ) -> PluginResult<Value> {
   if has_active_execution_in(connection, None)? {
-    return Ok(serde_json::json!({ "kind": "busy", "runtimeStart": Value::Null }));
+    return Ok(serde_json::json!({
+      "kind": "busy",
+      "runtimeStart": Value::Null,
+      "external": manual_external_error("busy", "Another automation is already running."),
+    }));
   }
   if !window_open {
-    return Ok(serde_json::json!({ "kind": "window-closed", "runtimeStart": Value::Null }));
+    return Ok(serde_json::json!({
+      "kind": "window-closed",
+      "runtimeStart": Value::Null,
+      "external": manual_external_error("window-closed", "Open Modus to run an automation."),
+    }));
   }
   let definition = get_definition_in(connection, id)?;
   if definition.is_null() {
-    return Ok(serde_json::json!({ "kind": "not-found", "runtimeStart": Value::Null }));
+    return Ok(serde_json::json!({
+      "kind": "not-found",
+      "runtimeStart": Value::Null,
+      "external": manual_external_error("not-found", "Automation not found."),
+    }));
   }
   let expected_revision = definition["revision"]
     .as_i64()
@@ -1271,10 +1300,18 @@ fn admit_manual_in(
     occurred_at: now.to_string(),
   };
   let outcome = claim_occurrence_in(connection, &input, now)?;
+  let external = if outcome.kind == "claimed" {
+    manual_external_start()
+  } else if outcome.kind == "busy" {
+    manual_external_error("busy", "Another automation is already running.")
+  } else {
+    manual_external_error("not-found", "This automation is unavailable.")
+  };
   let mut value = serde_json::json!({
     "kind": outcome.kind,
     "triggerKey": trigger_key,
     "runtimeStart": Value::Null,
+    "external": external,
   });
   if let Some(execution) = outcome.execution {
     if outcome.kind == "claimed" {
@@ -2347,6 +2384,82 @@ mod tests {
       .query_row("select count(*) from automation_executions", [], |row| row.get(0))
       .unwrap();
     assert_eq!(count, 0);
+  }
+
+  fn execution_count(connection: &rusqlite::Connection) -> i64 {
+    connection
+      .query_row("select count(*) from automation_executions", [], |row| row.get(0))
+      .unwrap()
+  }
+
+  fn seed_active_execution(connection: &mut rusqlite::Connection, status: &str) -> String {
+    let admitted = admit_manual_in(connection, "a", "2026-01-01T11:00:00.000Z", true).unwrap();
+    let execution_id = admitted["execution"]["id"].as_str().unwrap().to_string();
+    if status != "claimed" {
+      set_execution_status_in(connection, &execution_id, status, "2026-01-01T11:00:01.000Z", None).unwrap();
+    }
+    execution_id
+  }
+
+  #[test]
+  fn manual_admission_matches_shared_decision_fixtures() {
+    let fixture: Value = serde_json::from_str(include_str!("fixtures/automation_manual_admission_races.json")).unwrap();
+    for scenario in fixture["decisionScenarios"].as_array().unwrap() {
+      let name = scenario["name"].as_str().unwrap();
+      let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+      insert_definition(&connection);
+      if let Some(status) = scenario["activeStatus"].as_str() {
+        seed_active_execution(&mut connection, status);
+      }
+      if scenario["definition"].as_str().unwrap() == "disabled" {
+        connection.execute("update automations set enabled = 0 where id = 'a'", []).unwrap();
+      }
+      let target = if scenario["definition"].as_str().unwrap() == "missing" { "missing" } else { "a" };
+      let before = execution_count(&connection);
+      let admitted = admit_manual_in(
+        &mut connection,
+        target,
+        "2026-01-01T12:00:00.000Z",
+        scenario["windowOpen"].as_bool().unwrap(),
+      )
+      .unwrap();
+      let expected = &scenario["expected"];
+      assert_eq!(admitted["kind"], expected["rawKind"], "{name}: raw kind");
+      assert_eq!(admitted["external"], expected["external"], "{name}: external decision");
+      assert_eq!(
+        !admitted["runtimeStart"].is_null(),
+        expected["runtimeStart"].as_bool().unwrap(),
+        "{name}: runtimeStart",
+      );
+      assert_eq!(
+        execution_count(&connection) - before,
+        expected["executionCountDelta"].as_i64().unwrap(),
+        "{name}: execution count",
+      );
+    }
+  }
+
+  #[test]
+  fn manual_admission_claim_survives_as_claimed_when_runtime_start_is_not_consumed() {
+    let fixture: Value = serde_json::from_str(include_str!("fixtures/automation_manual_admission_races.json")).unwrap();
+    for scenario in fixture["raceScenarios"].as_array().unwrap() {
+      assert!(!scenario["expected"]["activationSafe"].as_bool().unwrap());
+      assert_eq!(scenario["expected"]["runtimeStartError"], "busy");
+      let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+      insert_definition(&connection);
+      let active_id = seed_active_execution(&mut connection, "running");
+      connection
+        .execute(
+          "update automation_executions set status = ?1, completed_at = '2026-01-01T11:59:00.000Z' where id = ?2",
+          rusqlite::params![scenario["terminalStatus"].as_str().unwrap(), active_id],
+        )
+        .unwrap();
+
+      let admitted = admit_manual_in(&mut connection, "a", "2026-01-01T12:00:00.000Z", true).unwrap();
+      assert_eq!(admitted["kind"], scenario["expected"]["manualClaim"]);
+      assert_eq!(admitted["execution"]["status"], scenario["expected"]["orphanStatus"]);
+      assert!(!admitted["runtimeStart"].is_null());
+    }
   }
 
   #[test]

@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import type { BrowserWindow as BrowserWindowType } from "electron";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import manualAdmissionFixture from "../../../../../apps/desktop/src-tauri/src/plugins/fixtures/automation_manual_admission_races.json";
 import type { AutomationClock } from "./automation-service";
 
 let databaseRoot = "/tmp/modus-automation-service-test";
@@ -428,4 +429,91 @@ describe("automation service", () => {
     expect(runtime.create).not.toHaveBeenCalled();
     db.close();
   });
+
+  for (const scenario of manualAdmissionFixture.decisionScenarios) {
+    it(`matches the shared manual admission decision fixture: ${scenario.name}`, async () => {
+      const { db, store, runtime, service, definition } = createFixture();
+      const countExecutions = () =>
+        (
+          db.prepare("select count(*) as count from automation_executions").get() as {
+            count: number;
+          }
+        ).count;
+      service.start(makeWindow());
+      if (scenario.activeStatus) {
+        await service.runNow(definition.id);
+        await Promise.resolve();
+      }
+      if (scenario.definition === "disabled") {
+        store.setEnabled(definition.id, false);
+      }
+      if (!scenario.windowOpen) {
+        service.windowClosed();
+      }
+      const target = scenario.definition === "missing" ? "missing" : definition.id;
+      const before = countExecutions();
+      let result: unknown;
+      let error: { code?: unknown; message?: unknown } | undefined;
+      try {
+        result = await service.runNow(target);
+      } catch (cause) {
+        error = cause as { code?: unknown; message?: unknown };
+      }
+
+      if (scenario.expected.external.kind === "start") {
+        expect(error).toBeUndefined();
+        expect(result).toMatchObject({ automationId: definition.id });
+      } else {
+        expect(result).toBeUndefined();
+        expect(error).toMatchObject({
+          code: scenario.expected.external.errorCode,
+          message: scenario.expected.external.errorMessage,
+        });
+      }
+      expect(countExecutions() - before).toBe(scenario.expected.executionCountDelta);
+
+      runtime.promptGate.resolve({ outcome: "ok", finalText: "Done" });
+      await service.stop();
+      db.close();
+    });
+  }
+
+  for (const scenario of manualAdmissionFixture.raceScenarios) {
+    it(`characterizes the shared manual admission race fixture: ${scenario.name}`, async () => {
+      const { db, store, runtime, service, definition } = createFixture();
+      service.start(makeWindow());
+      const first = await service.runNow(definition.id);
+      await Promise.resolve();
+
+      // Model the cross-process instant in which TypeScript still owns `active` in memory,
+      // but the persisted row has already become terminal. Rust admission can then claim.
+      db.prepare("update automation_executions set status = ?, completed_at = ? where id = ?").run(
+        scenario.terminalStatus,
+        "2026-10-18T12:01:00.000Z",
+        first.id,
+      );
+      const current = store.getDefinition(definition.id);
+      if (!current) throw new Error("The automation definition disappeared.");
+      const claim = store.claimOccurrence({
+        automationId: definition.id,
+        expectedRevision: current.revision,
+        triggerKey: `manual:${definition.id}:race-fixture`,
+        triggerKind: "manual",
+        scheduledFor: null,
+        occurredAt: "2026-10-18T12:01:00.000Z",
+      });
+      expect(claim.kind).toBe(scenario.expected.manualClaim);
+      if (!claim.execution) throw new Error("The race fixture did not claim an execution.");
+
+      await expect(service.startPersistedExecution(claim.execution.id)).rejects.toMatchObject({
+        code: scenario.expected.runtimeStartError,
+      });
+      expect(store.getExecution(claim.execution.id)?.status).toBe(scenario.expected.orphanStatus);
+      expect(scenario.expected.activationSafe).toBe(false);
+
+      runtime.promptGate.resolve({ outcome: "ok", finalText: "Done" });
+      await service.stop();
+      db.close();
+    });
+  }
 });
