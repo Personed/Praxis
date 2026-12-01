@@ -1,0 +1,254 @@
+{
+  "reads": [
+    {
+      "name": "full read strips ansi and keeps optional metadata",
+      "snapshot": {
+        "info": {
+          "id": "t1",
+          "workspaceId": "w1",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 120,
+          "rows": 30,
+          "status": "running",
+          "origin": "agent",
+          "startedAt": "2026-01-01T00:00:00.000Z",
+          "command": "npm run dev",
+          "title": "npm run dev",
+          "sessionId": "s1",
+          "runId": "r1",
+          "pid": 42
+        },
+        "output": "one\n\u001b[31mred\u001b[0m\n",
+        "produced": 17
+      },
+      "input": {},
+      "expected": {
+        "terminalId": "t1",
+        "status": "running",
+        "origin": "agent",
+        "command": "npm run dev",
+        "cwd": "/repo",
+        "shell": "/bin/zsh",
+        "pid": 42,
+        "startedAt": "2026-01-01T00:00:00.000Z",
+        "output": "one\nred\n",
+        "cursor": 17,
+        "truncated": false
+      }
+    },
+    {
+      "name": "cursor inside buffer returns only later output",
+      "snapshot": {
+        "info": {
+          "id": "t1",
+          "workspaceId": "w1",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 120,
+          "rows": 30,
+          "status": "running",
+          "origin": "agent",
+          "startedAt": "2026-01-01T00:00:00.000Z",
+          "command": "npm run dev",
+          "title": "npm run dev",
+          "sessionId": "s1",
+          "runId": "r1",
+          "pid": 42
+        },
+        "output": "one\n\u001b[31mred\u001b[0m\n",
+        "produced": 17
+      },
+      "input": {
+        "sinceCursor": 4
+      },
+      "expected": {
+        "terminalId": "t1",
+        "status": "running",
+        "origin": "agent",
+        "command": "npm run dev",
+        "cwd": "/repo",
+        "shell": "/bin/zsh",
+        "pid": 42,
+        "startedAt": "2026-01-01T00:00:00.000Z",
+        "output": "red\n",
+        "cursor": 17,
+        "truncated": false
+      }
+    },
+    {
+      "name": "cursor before retained window is truncated",
+      "snapshot": {
+        "info": {
+          "id": "t1",
+          "workspaceId": "w1",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 120,
+          "rows": 30,
+          "status": "exited",
+          "origin": "agent",
+          "startedAt": "2026-01-01T00:00:00.000Z",
+          "command": "npm run dev",
+          "title": "npm run dev",
+          "sessionId": "s1",
+          "runId": "r1",
+          "pid": 42,
+          "exitCode": 0,
+          "endedAt": "2026-01-01T00:00:02.000Z"
+        },
+        "output": "3456789",
+        "produced": 15
+      },
+      "input": {
+        "sinceCursor": 4
+      },
+      "expected": {
+        "terminalId": "t1",
+        "status": "exited",
+        "origin": "agent",
+        "command": "npm run dev",
+        "cwd": "/repo",
+        "shell": "/bin/zsh",
+        "pid": 42,
+        "exitCode": 0,
+        "startedAt": "2026-01-01T00:00:00.000Z",
+        "endedAt": "2026-01-01T00:00:02.000Z",
+        "output": "3456789",
+        "cursor": 15,
+        "truncated": true
+      }
+    },
+    {
+      "name": "max bytes bounds the returned tail",
+      "snapshot": {
+        "info": {
+          "id": "t1",
+          "workspaceId": "w1",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 120,
+          "rows": 30,
+          "status": "running",
+          "origin": "agent",
+          "startedAt": "2026-01-01T00:00:00.000Z",
+          "command": "npm run dev",
+          "title": "npm run dev",
+          "sessionId": "s1",
+          "runId": "r1",
+          "pid": 42
+        },
+        "output": "abcdef",
+        "produced": 6
+      },
+      "input": {
+        "maxBytes": 3
+      },
+      "expected": {
+        "terminalId": "t1",
+        "status": "running",
+        "origin": "agent",
+        "command": "npm run dev",
+        "cwd": "/repo",
+        "shell": "/bin/zsh",
+        "pid": 42,
+        "startedAt": "2026-01-01T00:00:00.000Z",
+        "output": "def",
+        "cursor": 6,
+        "truncated": true
+      }
+    },
+    {
+      "name": "utf8 partial sequences use replacement characters",
+      "snapshot": {
+        "info": {
+          "id": "t1",
+          "workspaceId": "w1",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 120,
+          "rows": 30,
+          "status": "running",
+          "origin": "agent",
+          "startedAt": "2026-01-01T00:00:00.000Z",
+          "command": "npm run dev",
+          "title": "npm run dev",
+          "sessionId": "s1",
+          "runId": "r1",
+          "pid": 42
+        },
+        "output": "héllo",
+        "produced": 6
+      },
+      "input": {
+        "maxBytes": 4
+      },
+      "expected": {
+        "terminalId": "t1",
+        "status": "running",
+        "origin": "agent",
+        "command": "npm run dev",
+        "cwd": "/repo",
+        "shell": "/bin/zsh",
+        "pid": 42,
+        "startedAt": "2026-01-01T00:00:00.000Z",
+        "output": "�llo",
+        "cursor": 6,
+        "truncated": true
+      }
+    },
+    {
+      "name": "missing terminal metadata omits optional keys",
+      "snapshot": {
+        "info": {
+          "id": "t1",
+          "workspaceId": "w1",
+          "cwd": "/repo",
+          "shell": "/bin/zsh",
+          "cols": 120,
+          "rows": 30,
+          "status": "running",
+          "origin": "agent",
+          "startedAt": "2026-01-01T00:00:00.000Z"
+        },
+        "output": "plain",
+        "produced": 5
+      },
+      "input": {},
+      "expected": {
+        "terminalId": "t1",
+        "status": "running",
+        "origin": "agent",
+        "cwd": "/repo",
+        "shell": "/bin/zsh",
+        "startedAt": "2026-01-01T00:00:00.000Z",
+        "output": "plain",
+        "cursor": 5,
+        "truncated": false
+      }
+    }
+  ],
+  "waits": [
+    {
+      "name": "live output at cursor waits",
+      "exited": false,
+      "produced": 5,
+      "sinceCursor": 5,
+      "expected": true
+    },
+    {
+      "name": "live output past cursor reads immediately",
+      "exited": false,
+      "produced": 5,
+      "sinceCursor": 4,
+      "expected": false
+    },
+    {
+      "name": "exited terminal never waits",
+      "exited": true,
+      "produced": 5,
+      "sinceCursor": 9,
+      "expected": false
+    }
+  ]
+}

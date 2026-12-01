@@ -15,6 +15,42 @@ pub const MAX_AGENT_OUTPUT_BYTES: usize = 1024 * 1024;
 /// Default `readTerminal` byte budget.
 pub const DEFAULT_READ_MAX_BYTES: usize = 16 * 1024;
 
+/// Whether a cursor-based read must wait for more output or process exit.
+pub fn terminal_read_needs_wait(exited: bool, produced: u64, since_cursor: i64) -> bool {
+    !exited && produced as i64 <= since_cursor
+}
+
+/// The synchronous `TerminalRead` projection, independent of registry storage.
+pub fn terminal_read_for(
+    info: &TerminalInfo,
+    output: &str,
+    produced: u64,
+    since_cursor: Option<i64>,
+    max_bytes: Option<usize>,
+) -> TerminalRead {
+    let slice = slice_since(
+        output,
+        produced,
+        since_cursor,
+        max_bytes.unwrap_or(DEFAULT_READ_MAX_BYTES),
+    );
+    TerminalRead {
+        terminal_id: info.id.clone(),
+        status: info.status,
+        origin: info.origin,
+        command: info.command.clone(),
+        cwd: info.cwd.clone(),
+        shell: info.shell.clone(),
+        pid: info.pid,
+        exit_code: info.exit_code,
+        started_at: info.started_at.clone(),
+        ended_at: info.ended_at.clone(),
+        output: strip_ansi(&slice.text),
+        cursor: produced,
+        truncated: slice.truncated,
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TerminalRecord {
     pub info: TerminalInfo,
@@ -258,8 +294,9 @@ impl TerminalRegistry {
 
     /// Whether `readTerminal` with `since_cursor` must wait for a change.
     pub fn read_needs_wait(&self, id: &str, since_cursor: i64) -> bool {
-        self.get(id)
-            .is_some_and(|record| !record.exited && record.produced as i64 <= since_cursor)
+        self.get(id).is_some_and(|record| {
+            terminal_read_needs_wait(record.exited, record.produced, since_cursor)
+        })
     }
 
     /// The synchronous part of `readTerminal` (after any wait).
@@ -270,28 +307,13 @@ impl TerminalRegistry {
         max_bytes: Option<usize>,
     ) -> Option<TerminalRead> {
         let record = self.get(id)?;
-        let slice = slice_since(
+        Some(terminal_read_for(
+            &record.info,
             &record.output,
             record.produced,
             since_cursor,
-            max_bytes.unwrap_or(DEFAULT_READ_MAX_BYTES),
-        );
-        let info = &record.info;
-        Some(TerminalRead {
-            terminal_id: info.id.clone(),
-            status: info.status,
-            origin: info.origin,
-            command: info.command.clone(),
-            cwd: info.cwd.clone(),
-            shell: info.shell.clone(),
-            pid: info.pid,
-            exit_code: info.exit_code,
-            started_at: info.started_at.clone(),
-            ended_at: info.ended_at.clone(),
-            output: strip_ansi(&slice.text),
-            cursor: record.produced,
-            truncated: slice.truncated,
-        })
+            max_bytes,
+        ))
     }
 
     /// `summarizeTerminals`; `render` supplies each terminal's rendered grid

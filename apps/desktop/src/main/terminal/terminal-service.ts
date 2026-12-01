@@ -5,12 +5,7 @@ import { connect as netConnect } from "node:net";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import { app, BrowserWindow, type BrowserWindow as BrowserWindowType } from "electron";
-import type {
-  TerminalEvent,
-  TerminalInfo,
-  TerminalOrigin,
-  TerminalStatus,
-} from "../../shared/contracts";
+import type { TerminalEvent, TerminalInfo, TerminalOrigin } from "../../shared/contracts";
 import { getDatabase } from "../db/database";
 import { IPC_CHANNELS } from "../ipc/channels";
 import { publishManagedProcessChange } from "../process/managed-process-bus";
@@ -26,14 +21,8 @@ import {
   readyProbes,
 } from "./terminal-agent-run";
 import { TerminalGrid } from "./terminal-grid";
-import {
-  deriveTitle,
-  interactiveShellArgs,
-  matchesReadyLog,
-  sliceSince,
-  stripAnsi,
-  tailText,
-} from "./terminal-output";
+import { deriveTitle, interactiveShellArgs, matchesReadyLog, tailText } from "./terminal-output";
+import { type TerminalRead, terminalReadFor, terminalReadNeedsWait } from "./terminal-read";
 import { type RunCommandResult, runCommandResultFor } from "./terminal-run-result";
 import { summarizeTerminalRecords } from "./terminal-summary";
 
@@ -814,21 +803,7 @@ export function listTerminals(): TerminalInfo[] {
   return [...terminals.values()].map((terminal) => ({ ...terminal.info }));
 }
 
-export type TerminalRead = {
-  terminalId: string;
-  status: TerminalStatus;
-  origin: TerminalOrigin;
-  command?: string;
-  cwd: string;
-  shell: string;
-  pid?: number;
-  exitCode?: number;
-  startedAt: string;
-  endedAt?: string;
-  output: string;
-  cursor: number;
-  truncated: boolean;
-};
+export type { TerminalRead } from "./terminal-read";
 
 function waitForChange(
   terminal: TerminalRecord,
@@ -874,34 +849,19 @@ export async function readTerminal(input: {
 
   if (input.sinceCursor !== undefined) {
     const yieldMs = readYieldMs(input.yieldMs);
-    if (!terminal.exited && terminal.output.produced <= input.sinceCursor) {
+    if (terminalReadNeedsWait(terminal.exited, terminal.output.produced, input.sinceCursor)) {
       await waitForChange(terminal, yieldMs, input.signal);
     }
   }
 
-  const maxBytes = input.maxBytes ?? 16 * 1024;
-  const { text, truncated } = sliceSince({
-    output: terminal.output.text,
-    produced: terminal.output.produced,
-    sinceCursor: input.sinceCursor,
-    maxBytes,
-  });
-
-  return {
-    terminalId: terminal.info.id,
-    status: terminal.info.status,
-    origin: terminal.info.origin,
-    ...(terminal.info.command !== undefined ? { command: terminal.info.command } : {}),
-    cwd: terminal.info.cwd,
-    shell: terminal.info.shell,
-    ...(terminal.info.pid !== undefined ? { pid: terminal.info.pid } : {}),
-    ...(terminal.info.exitCode !== undefined ? { exitCode: terminal.info.exitCode } : {}),
-    startedAt: terminal.info.startedAt,
-    ...(terminal.info.endedAt !== undefined ? { endedAt: terminal.info.endedAt } : {}),
-    output: stripAnsi(text),
-    cursor: terminal.output.produced,
-    truncated,
-  };
+  return terminalReadFor(
+    {
+      info: terminal.info,
+      output: terminal.output.text,
+      produced: terminal.output.produced,
+    },
+    input,
+  );
 }
 
 export function shutdownTerminals(): void {
