@@ -2,7 +2,7 @@
 //! which asserts the same expectations against the TypeScript implementation.
 
 use modus_model_registry::thinking::{ThinkingStateInput, thinking_state_for_model};
-use modus_model_registry::{catalog, custom_provider, ordering, provider_limits};
+use modus_model_registry::{catalog, custom_provider, model_id, ordering, provider_limits};
 use serde_json::{Map, Value};
 
 fn fixture(name: &str) -> Value {
@@ -93,6 +93,32 @@ fn ordering_helpers_match_ts() {
             case.get("enabled").and_then(Value::as_i64),
         );
         assert_eq!(actual, case["output"].as_bool().unwrap(), "{case:?}");
+    }
+}
+
+#[test]
+fn model_id_helpers_match_ts() {
+    for case in cases("modelToId") {
+        assert_eq!(
+            model_id::model_to_id(
+                case["provider"].as_str().unwrap(),
+                case["id"].as_str().unwrap(),
+            ),
+            case["output"].as_str().unwrap(),
+            "{case:?}"
+        );
+    }
+    for case in cases("splitModelId") {
+        let actual = model_id::split_model_id(case.get("input").and_then(Value::as_str));
+        let actual = actual.map_or(
+            Value::Null,
+            |(provider, id)| serde_json::json!({ "provider": provider, "id": id }),
+        );
+        assert_eq!(
+            serde_json::to_string(&actual).unwrap(),
+            serde_json::to_string(&case["output"]).unwrap(),
+            "{case:?}"
+        );
     }
 }
 

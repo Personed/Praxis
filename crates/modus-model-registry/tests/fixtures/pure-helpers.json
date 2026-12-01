@@ -101,6 +101,26 @@
     { "provider": "openai", "output": false },
     { "provider": "modus", "enabled": 1, "output": false }
   ],
+  "modelToId": [
+    { "provider": "openai", "id": "gpt-5", "output": "openai/gpt-5" },
+    { "provider": "custom", "id": "nested/model", "output": "custom/nested/model" },
+    { "provider": "", "id": "x", "output": "/x" }
+  ],
+  "splitModelId": [
+    {
+      "input": "openai/gpt-5",
+      "output": { "provider": "openai", "id": "gpt-5" }
+    },
+    {
+      "input": "custom/nested/model",
+      "output": { "provider": "custom", "id": "nested/model" }
+    },
+    { "input": "openai/", "output": { "provider": "openai", "id": "" } },
+    { "input": "openai", "output": null },
+    { "input": "/gpt-5", "output": null },
+    { "input": "", "output": null },
+    { "output": null }
+  ],
   "parseOpenRouter": [
     {
       "input": { "data": { "usage": 1.25, "limit": "10", "limit_remaining": 8.75 } },

@@ -67,6 +67,19 @@ describe("model registry Rust parity fixtures", () => {
     }
   });
 
+  it("model id helpers", () => {
+    for (const c of cases("modelToId")) {
+      expect(
+        service.modelToId({ provider: c.provider, id: c.id } as Parameters<
+          typeof service.modelToId
+        >[0]),
+      ).toBe(c.output);
+    }
+    for (const c of cases("splitModelId")) {
+      expect(JSON.stringify(orNull(service.splitModelId(c.input)))).toBe(JSON.stringify(c.output));
+    }
+  });
+
   it("thinking state projection", () => {
     for (const c of thinkingCases.cases) {
       const actual = JSON.parse(

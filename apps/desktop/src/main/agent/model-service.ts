@@ -598,7 +598,9 @@ export function modelToId(model: Model<Api>): string {
   return `${model.provider}/${model.id}`;
 }
 
-function splitModelId(modelId: string | undefined): { provider: string; id: string } | undefined {
+export function splitModelId(
+  modelId: string | undefined,
+): { provider: string; id: string } | undefined {
   if (!modelId) {
     return undefined;
   }
