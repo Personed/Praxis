@@ -1376,6 +1376,55 @@ fn project_memory_hints_match_typescript() {
 }
 
 #[test]
+fn text_projection_matches_typescript() {
+    let fixture = fixture("text-projection.json");
+    for row in fixture["shouldReplaceSessionTitle"].as_array().unwrap() {
+        assert_eq!(
+            modus_agent_runtime::session_title::should_replace_session_title(row["title"].as_str()),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
+    }
+    for row in fixture["deriveSessionTitle"].as_array().unwrap() {
+        assert_eq!(
+            modus_agent_runtime::session_title::derive_session_title(
+                row["prompt"].as_str().unwrap()
+            ),
+            row["expected"].as_str().unwrap(),
+            "{row}"
+        );
+    }
+    for row in fixture["capOracleDigest"].as_array().unwrap() {
+        assert_eq!(
+            modus_agent_runtime::oracle_findings::cap_oracle_digest(
+                row.get("text"),
+                row["maxBytes"].as_u64().map(|value| value as usize),
+            ),
+            row["expected"].as_str().unwrap(),
+            "{row}"
+        );
+    }
+    for row in fixture["escapeOracleDigestForEnvelope"].as_array().unwrap() {
+        assert_eq!(
+            modus_agent_runtime::oracle_findings::escape_oracle_digest_for_envelope(
+                row["digest"].as_str().unwrap()
+            ),
+            row["expected"].as_str().unwrap(),
+            "{row}"
+        );
+    }
+    for row in fixture["formatOracleFindingsEnvelope"].as_array().unwrap() {
+        assert_eq!(
+            modus_agent_runtime::oracle_findings::format_oracle_findings_envelope(
+                row["digest"].as_str().unwrap()
+            ),
+            row["expected"].as_str().map(str::to_owned),
+            "{row}"
+        );
+    }
+}
+
+#[test]
 fn delivery_completion_matches_typescript() {
     let fixture = fixture("delivery-completion.json");
     for row in fixture["evaluateTodoContinuation"].as_array().unwrap() {

@@ -23,6 +23,7 @@ import runtimeSupportFixture from "../../../../../crates/modus-agent-runtime/tes
 import shellCommandFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/shell-command.json";
 import streamProjectionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/stream-event-projection.json";
 import subagentPromptFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/subagent-prompt.json";
+import textProjectionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/text-projection.json";
 import toolFilterFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-filter.json";
 import toolRegistryFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-registry.json";
 import trustedPackageScriptsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/trusted-package-scripts.json";
@@ -33,6 +34,11 @@ import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fi
 import { resolveActiveToolNames } from "./active-tool-resolution";
 import { assistantOutputFromEventPages } from "./assistant-output";
 import { assessDeliveryAcceptance } from "./harness/delivery-acceptance";
+import {
+  capOracleDigest,
+  escapeOracleDigestForEnvelope,
+  formatOracleFindingsEnvelope,
+} from "./harness/oracle-findings";
 import { bindRunQAtoWorkspaceRevision } from "./harness/qa-evidence";
 import { coversChangedPaths, evidencePaths } from "./harness/qa-scope";
 import { requestedCheckKinds } from "./harness/required-checks";
@@ -69,6 +75,7 @@ import {
   normalizeWorkspacePathForPlatform,
   setSessionThinkingBudget,
 } from "./runtime-session-support";
+import { deriveSessionTitle, shouldReplaceSessionTitle } from "./session-title";
 import {
   buildTurnImages,
   createContextUsageEvent,
@@ -719,6 +726,24 @@ describe("agent runtime Rust parity fixtures", () => {
     }
     for (const row of deliveryCompletionFixture.assessDeliveryAcceptance as Row[]) {
       expect(assessDeliveryAcceptance(row.input as never), row.name).toEqual(row.expected);
+    }
+  });
+
+  it("projects session titles and Oracle text exactly like the fixtures", () => {
+    for (const row of textProjectionFixture.shouldReplaceSessionTitle as Row[]) {
+      expect(shouldReplaceSessionTitle(row.title), row.name).toBe(row.expected);
+    }
+    for (const row of textProjectionFixture.deriveSessionTitle as Row[]) {
+      expect(deriveSessionTitle(row.prompt), row.name).toBe(row.expected);
+    }
+    for (const row of textProjectionFixture.capOracleDigest as Row[]) {
+      expect(capOracleDigest(row.text, row.maxBytes), row.name).toBe(row.expected);
+    }
+    for (const row of textProjectionFixture.escapeOracleDigestForEnvelope as Row[]) {
+      expect(escapeOracleDigestForEnvelope(row.digest), row.name).toBe(row.expected);
+    }
+    for (const row of textProjectionFixture.formatOracleFindingsEnvelope as Row[]) {
+      expect(formatOracleFindingsEnvelope(row.digest) ?? null, row.name).toBe(row.expected);
     }
   });
 

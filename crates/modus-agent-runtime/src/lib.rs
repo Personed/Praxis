@@ -62,6 +62,10 @@
 //! - [`delivery_completion`]: formal delivery acceptance and bounded todo
 //!   continuation decisions (`harness/delivery-acceptance.ts`,
 //!   `harness/todo-continuation.ts`).
+//! - [`session_title`]: generated-title replacement and first-prompt title
+//!   derivation (`session-title.ts`).
+//! - [`oracle_findings`]: untrusted Oracle digest sanitization, byte capping
+//!   and envelope projection (`harness/oracle-findings.ts`).
 //!
 //! Values use the JSON wire form of the TypeScript objects: a property the
 //! TypeScript code leaves `undefined` is absent, and non-finite numbers are
@@ -73,6 +77,7 @@ pub mod delivery_completion;
 pub mod event_normalizer;
 pub mod intent_turn;
 pub mod js;
+pub mod oracle_findings;
 pub mod orphan_reconciliation;
 pub mod plan_build_admission;
 pub mod plan_evidence;
@@ -87,6 +92,7 @@ pub mod run_finalization;
 pub mod runtime_lifecycle_support;
 pub mod runtime_session_support;
 pub mod runtime_support;
+pub mod session_title;
 pub mod shell_command;
 pub mod stream_event_projection;
 pub mod subagent_prompt;

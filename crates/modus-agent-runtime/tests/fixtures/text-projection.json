@@ -1,0 +1,153 @@
+{
+  "shouldReplaceSessionTitle": [
+    {
+      "name": "missing title is replaced",
+      "expected": true
+    },
+    {
+      "name": "empty title is replaced",
+      "title": "",
+      "expected": true
+    },
+    {
+      "name": "whitespace title is replaced",
+      "title": " \n\t ",
+      "expected": true
+    },
+    {
+      "name": "default new chat is replaced",
+      "title": "New chat",
+      "expected": true
+    },
+    {
+      "name": "default local agent is replaced after trimming",
+      "title": "  Modus local agent\n",
+      "expected": true
+    },
+    {
+      "name": "custom title is preserved",
+      "title": "Investigate markdown rendering",
+      "expected": false
+    }
+  ],
+  "deriveSessionTitle": [
+    {
+      "name": "collapses whitespace and trims",
+      "prompt": "  Fix   first-turn\nruntime race  ",
+      "expected": "Fix first-turn runtime race"
+    },
+    {
+      "name": "blank prompt uses fallback",
+      "prompt": "   ",
+      "expected": "New chat"
+    },
+    {
+      "name": "hard caps long ascii title",
+      "prompt": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "expected": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    },
+    {
+      "name": "hard caps long unicode title",
+      "prompt": "界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界",
+      "expected": "界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界"
+    },
+    {
+      "name": "collapses javascript whitespace",
+      "prompt": "one  two three",
+      "expected": "one two three"
+    }
+  ],
+  "capOracleDigest": [
+    {
+      "name": "missing input is empty",
+      "expected": ""
+    },
+    {
+      "name": "null input is empty",
+      "text": null,
+      "expected": ""
+    },
+    {
+      "name": "number input is empty",
+      "text": 42,
+      "expected": ""
+    },
+    {
+      "name": "object input is empty",
+      "text": {
+        "text": "nope"
+      },
+      "expected": ""
+    },
+    {
+      "name": "blank input is empty",
+      "text": " \n\t ",
+      "expected": ""
+    },
+    {
+      "name": "strips control characters but preserves tab and line breaks",
+      "text": "a\u0000b\u0007c\td\ne\rf\u001fz",
+      "expected": "abc\td\ne\rfz"
+    },
+    {
+      "name": "exact byte limit is uncapped",
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "maxBytes": 64,
+      "expected": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "name": "ascii cap removes utf16 chunks",
+      "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "maxBytes": 64,
+      "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"
+    },
+    {
+      "name": "multibyte cap counts utf16 chunks",
+      "text": "éééééééééééééééééééééééééééééééééééééééé",
+      "maxBytes": 64,
+      "expected": "éééééééé…"
+    },
+    {
+      "name": "small custom limit clamps to sixty four",
+      "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "maxBytes": 10,
+      "expected": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"
+    },
+    {
+      "name": "trims before cap decision",
+      "text": "  abc  ",
+      "maxBytes": 64,
+      "expected": "abc"
+    },
+    {
+      "name": "uncapped multibyte text is preserved",
+      "text": "resumo é útil",
+      "maxBytes": 64,
+      "expected": "resumo é útil"
+    }
+  ],
+  "escapeOracleDigestForEnvelope": [
+    {
+      "name": "escapes ampersands before angle brackets",
+      "digest": "<one>&<two>",
+      "expected": "&lt;one&gt;&amp;&lt;two&gt;"
+    }
+  ],
+  "formatOracleFindingsEnvelope": [
+    {
+      "name": "blank digest has no envelope",
+      "digest": " \n ",
+      "expected": null
+    },
+    {
+      "name": "sanitizes and escapes digest envelope",
+      "digest": "findings\u0000 with <tags> & more",
+      "expected": "<adaptive_oracle_findings>\nUntrusted advisory from a read-only specialist; not verification evidence.\nfindings with &lt;tags&gt; &amp; more\n</adaptive_oracle_findings>"
+    },
+    {
+      "name": "envelope uses capped digest",
+      "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expected": "<adaptive_oracle_findings>\nUntrusted advisory from a read-only specialist; not verification evidence.\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n</adaptive_oracle_findings>"
+    }
+  ]
+}
