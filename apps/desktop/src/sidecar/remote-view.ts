@@ -119,6 +119,7 @@ export class RemoteWebContents extends EventEmitter {
   private windowOpenHandler: ((info: { url: string }) => { action: string }) | null = null;
   private navEntries: { url: string; title: string }[] = [];
   private navIndex = -1;
+  private pendingHistoryNavigation: number | null = null;
   private isolatedWorlds = new Map<number, number>();
 
   get mainFrame(): { url: string } {
@@ -200,7 +201,18 @@ export class RemoteWebContents extends EventEmitter {
   markNavigated(url: string, title: string, inPage: boolean): void {
     this.currentUrl = url;
     if (title) this.currentTitle = title;
-    if (!inPage) {
+    const historyTarget = this.pendingHistoryNavigation;
+    if (historyTarget !== null) {
+      this.pendingHistoryNavigation = null;
+    }
+    if (historyTarget !== null && this.navEntries[historyTarget]) {
+      if (!inPage) this.isolatedWorlds.clear();
+      this.navIndex = historyTarget;
+      const entry = this.navEntries[historyTarget];
+      entry.url = url;
+      if (title) entry.title = title;
+      this.emit(inPage ? "did-navigate-in-page" : "did-navigate", { url });
+    } else if (!inPage) {
       this.isolatedWorlds.clear();
       this.navEntries = this.navEntries.slice(0, this.navIndex + 1);
       this.navEntries.push({ url, title: this.currentTitle });
@@ -312,18 +324,26 @@ export class RemoteWebContents extends EventEmitter {
     const conn = this.conn();
     const sid = this.view.sessionId;
     if (!conn || !sid) return;
+    const previousIndex = this.navIndex;
     try {
       const { entries, currentIndex } = await conn.send<{
         entries: { id: number; url: string }[];
         currentIndex: number;
       }>("Page.getNavigationHistory", {}, sid);
-      const real = entries.find((e) => e.url === entry.url);
-      const id = real?.id ?? entries[currentIndex + delta]?.id;
+      const positional = entries[currentIndex + delta];
+      const real =
+        positional?.url === entry.url ? positional : entries.find((e) => e.url === entry.url);
+      const id = real?.id ?? positional?.id;
       if (id !== undefined) {
         this.navIndex = target;
+        this.pendingHistoryNavigation = target;
         await conn.send("Page.navigateToHistoryEntry", { entryId: id }, sid);
       }
     } catch {
+      if (this.pendingHistoryNavigation === target) {
+        this.pendingHistoryNavigation = null;
+      }
+      this.navIndex = previousIndex;
       // navigation history races are non-fatal
     }
   }
