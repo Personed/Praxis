@@ -1,0 +1,265 @@
+{
+  "cases": [
+    {
+      "name": "create-success-attaches-and-requests-preprompt-evaluation",
+      "lease": { "occupied": true, "terminalizing": false, "sessionId": null },
+      "input": {
+        "type": "operationResult",
+        "operation": "runtime.create",
+        "ok": true,
+        "result": { "id": "s", "status": "starting" }
+      },
+      "expected": {
+        "ledgerOps": [{ "type": "sessionAttached", "sessionId": "s" }],
+        "effects": [{ "type": "evaluatePreprompt", "sessionId": "s" }]
+      }
+    },
+    {
+      "name": "create-validation-failure-before-attach-persists-terminal",
+      "lease": { "occupied": true, "terminalizing": false, "sessionId": null },
+      "input": {
+        "type": "operationResult",
+        "operation": "runtime.create",
+        "ok": false,
+        "error": { "code": "not-found", "message": "automation missing" }
+      },
+      "expected": {
+        "ledgerOps": [{ "type": "failBeforePrompt", "message": "automation missing", "code": "not-found" }],
+        "effects": [{ "type": "persistTerminal" }]
+      }
+    },
+    {
+      "name": "create-failure-after-attach-requires-dispose-first",
+      "lease": { "occupied": true, "terminalizing": false, "sessionId": "s" },
+      "input": {
+        "type": "operationResult",
+        "operation": "runtime.create",
+        "ok": false,
+        "error": { "message": "validation failed" }
+      },
+      "expected": {
+        "ledgerOps": [{ "type": "failBeforePrompt", "message": "validation failed" }],
+        "effects": [{ "type": "runtimeDispose", "sessionId": "s" }]
+      }
+    },
+    {
+      "name": "prompt-resolution-becomes-terminal-settlement",
+      "lease": { "occupied": true, "terminalizing": false, "sessionId": "s" },
+      "input": {
+        "type": "operationResult",
+        "operation": "runtime.prompt",
+        "sessionId": "s",
+        "ok": true,
+        "result": { "outcome": "ok", "finalText": "done" }
+      },
+      "expected": {
+        "ledgerOps": [{ "type": "turnSettled", "outcome": "ok" }],
+        "effects": [{ "type": "persistTerminal" }]
+      }
+    },
+    {
+      "name": "prompt-rejection-is-a-failed-terminal-settlement",
+      "lease": { "occupied": true, "terminalizing": false, "sessionId": "s" },
+      "input": {
+        "type": "operationResult",
+        "operation": "runtime.prompt",
+        "sessionId": "s",
+        "ok": false,
+        "error": { "message": "transport failed" }
+      },
+      "expected": {
+        "ledgerOps": [{ "type": "turnSettled", "outcome": "failed", "error": "transport failed" }],
+        "effects": [{ "type": "persistTerminal" }]
+      }
+    },
+    {
+      "name": "turn-settled-event-carries-error",
+      "lease": { "occupied": true, "terminalizing": false, "sessionId": "s" },
+      "input": {
+        "type": "runtimeEvent",
+        "event": {
+          "type": "turnSettled",
+          "sessionId": "s",
+          "result": { "outcome": "blocked", "error": "needs input" }
+        }
+      },
+      "expected": {
+        "ledgerOps": [{ "type": "turnSettled", "outcome": "blocked", "error": "needs input" }],
+        "effects": [{ "type": "persistTerminal" }]
+      }
+    },
+    {
+      "name": "question-event-is-nonterminal-progress",
+      "lease": { "occupied": true, "terminalizing": false, "sessionId": "s" },
+      "input": {
+        "type": "runtimeEvent",
+        "event": { "type": "questionPending", "sessionId": "s" }
+      },
+      "expected": {
+        "ledgerOps": [{ "type": "questionPending", "sessionId": "s" }],
+        "effects": []
+      }
+    },
+    {
+      "name": "stale-event-is-ignored",
+      "lease": { "occupied": true, "terminalizing": false, "sessionId": "s" },
+      "input": {
+        "type": "runtimeEvent",
+        "event": { "type": "questionPending", "sessionId": "other" }
+      },
+      "expected": { "ledgerOps": [], "effects": [], "ignored": "stale-session" }
+    },
+    {
+      "name": "duplicate-terminal-event-is-ignored",
+      "lease": { "occupied": true, "terminalizing": true, "sessionId": "s" },
+      "input": {
+        "type": "runtimeEvent",
+        "event": {
+          "type": "turnSettled",
+          "sessionId": "s",
+          "result": { "outcome": "ok" }
+        }
+      },
+      "expected": { "ledgerOps": [], "effects": [], "ignored": "duplicate-terminal" }
+    },
+    {
+      "name": "abort-resolution-waits-for-settlement",
+      "lease": { "occupied": true, "terminalizing": false, "sessionId": "s" },
+      "input": {
+        "type": "operationResult",
+        "operation": "runtime.abort",
+        "sessionId": "s",
+        "ok": true,
+        "result": { "restored": [] }
+      },
+      "expected": { "ledgerOps": [], "effects": [] }
+    },
+    {
+      "name": "abort-rejection-is-fail-closed-cleanup-failure",
+      "lease": { "occupied": true, "terminalizing": false, "sessionId": "s" },
+      "input": {
+        "type": "operationResult",
+        "operation": "runtime.abort",
+        "sessionId": "s",
+        "ok": false,
+        "error": { "message": "abort failed" }
+      },
+      "expected": {
+        "ledgerOps": [{ "type": "cleanupFailed", "message": "abort failed" }],
+        "effects": []
+      }
+    },
+    {
+      "name": "dispose-resolution-confirms-cleanup-before-terminal-persistence",
+      "lease": { "occupied": true, "terminalizing": true, "sessionId": "s" },
+      "input": {
+        "type": "operationResult",
+        "operation": "runtime.dispose",
+        "sessionId": "s",
+        "ok": true,
+        "result": null
+      },
+      "expected": {
+        "ledgerOps": [{ "type": "cleanupSucceeded" }],
+        "effects": [{ "type": "persistTerminal" }]
+      }
+    },
+    {
+      "name": "dispose-rejection-is-fail-closed-cleanup-failure",
+      "lease": { "occupied": true, "terminalizing": true, "sessionId": "s" },
+      "input": {
+        "type": "operationResult",
+        "operation": "runtime.dispose",
+        "sessionId": "s",
+        "ok": false,
+        "error": { "message": "dispose failed" }
+      },
+      "expected": {
+        "ledgerOps": [{ "type": "cleanupFailed", "message": "dispose failed" }],
+        "effects": []
+      }
+    },
+    {
+      "name": "list-runs-resolution-plans-best-effort-run-attachment",
+      "lease": { "occupied": false, "terminalizing": false, "sessionId": "s" },
+      "input": {
+        "type": "operationResult",
+        "operation": "runtime.listRuns",
+        "sessionId": "s",
+        "ok": true,
+        "result": [{ "id": "run-1" }, { "id": "run-2" }]
+      },
+      "expected": {
+        "ledgerOps": [],
+        "effects": [{ "type": "attachRun", "runId": "run-2" }]
+      }
+    },
+    {
+      "name": "list-runs-rejection-is-best-effort-ignore",
+      "lease": { "occupied": false, "terminalizing": false, "sessionId": "s" },
+      "input": {
+        "type": "operationResult",
+        "operation": "runtime.listRuns",
+        "sessionId": "s",
+        "ok": false,
+        "error": { "message": "runtime gone" }
+      },
+      "expected": { "ledgerOps": [], "effects": [], "ignored": "best-effort-list-runs" }
+    },
+    {
+      "name": "terminal-persistence-success-releases-and-requests-run-listing",
+      "lease": { "occupied": true, "terminalizing": true, "sessionId": "s" },
+      "input": { "type": "storeResult", "operation": "persistTerminal", "ok": true },
+      "expected": {
+        "ledgerOps": [{ "type": "terminalPersisted" }],
+        "effects": [{ "type": "runtimeListRuns", "sessionId": "s" }]
+      }
+    },
+    {
+      "name": "terminal-persistence-failure-stays-occupied",
+      "lease": { "occupied": true, "terminalizing": true, "sessionId": "s" },
+      "input": {
+        "type": "storeResult",
+        "operation": "persistTerminal",
+        "ok": false,
+        "error": { "message": "database locked" }
+      },
+      "expected": {
+        "ledgerOps": [{ "type": "terminalPersistFailed", "message": "database locked" }],
+        "effects": []
+      }
+    }
+  ],
+  "invalidCases": [
+    {
+      "name": "unknown-operation",
+      "lease": { "occupied": true, "terminalizing": false, "sessionId": null },
+      "input": { "type": "operationResult", "operation": "runtime.explode", "ok": true },
+      "error": "invalid-operation"
+    },
+    {
+      "name": "unknown-event",
+      "lease": { "occupied": true, "terminalizing": false, "sessionId": "s" },
+      "input": { "type": "runtimeEvent", "event": { "type": "unknown", "sessionId": "s" } },
+      "error": "invalid-event"
+    },
+    {
+      "name": "malformed-create-result",
+      "lease": { "occupied": true, "terminalizing": false, "sessionId": null },
+      "input": { "type": "operationResult", "operation": "runtime.create", "ok": true, "result": {} },
+      "error": "invalid-input"
+    },
+    {
+      "name": "malformed-prompt-outcome",
+      "lease": { "occupied": true, "terminalizing": false, "sessionId": "s" },
+      "input": {
+        "type": "operationResult",
+        "operation": "runtime.prompt",
+        "sessionId": "s",
+        "ok": true,
+        "result": { "outcome": "surprise" }
+      },
+      "error": "invalid-result"
+    }
+  ]
+}

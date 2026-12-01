@@ -65,3 +65,33 @@ fn active_ledger_matches_service_scenario_fixtures() {
         }
     }
 }
+
+#[test]
+fn runtime_orchestrator_matches_shared_translation_fixtures() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("fixtures/runtime-orchestrator.json")).unwrap();
+    for case in fixture["cases"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        assert_eq!(
+            modus_automations_core::runtime_orchestrator::translate_runtime_input(
+                &case["lease"],
+                &case["input"]
+            )
+            .unwrap(),
+            case["expected"],
+            "{name}: translation"
+        );
+    }
+    for case in fixture["invalidCases"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        assert_eq!(
+            modus_automations_core::runtime_orchestrator::translate_runtime_input(
+                &case["lease"],
+                &case["input"]
+            )
+            .unwrap_err(),
+            case["error"].as_str().unwrap(),
+            "{name}: error"
+        );
+    }
+}
