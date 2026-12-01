@@ -131,6 +131,12 @@ use plugins::model_config::{
   CAPABILITY_PROVIDER_CONNECTION_METHODS as MODEL_CONFIG_CAPABILITY_PROVIDER_CONNECTION_METHODS,
   MODEL_CONFIG_PLUGIN_ID, ModelConfigPlugin,
 };
+use plugins::terminal::{
+  CAPABILITY_CREATE as TERMINAL_CAPABILITY_CREATE, CAPABILITY_KILL as TERMINAL_CAPABILITY_KILL,
+  CAPABILITY_LIST as TERMINAL_CAPABILITY_LIST, CAPABILITY_REMOVE as TERMINAL_CAPABILITY_REMOVE,
+  CAPABILITY_RESIZE as TERMINAL_CAPABILITY_RESIZE, CAPABILITY_WRITE as TERMINAL_CAPABILITY_WRITE,
+  TERMINAL_PLUGIN_ID, TerminalPlugin,
+};
 use plugins::adaptive_harness::{
   ADAPTIVE_HARNESS_PLUGIN_ID, AdaptiveHarnessPlugin, CAPABILITY_FAILURE_BLACKLIST_CLEAR as HARNESS_CAPABILITY_FAILURE_BLACKLIST_CLEAR,
   CAPABILITY_FAILURE_BLACKLIST_LIST as HARNESS_CAPABILITY_FAILURE_BLACKLIST_LIST,
@@ -514,6 +520,36 @@ async fn modus_git_diff_review(
 #[tauri::command]
 async fn modus_context_search(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), CONTEXT_CAPABILITY_SEARCH, input).await
+}
+
+#[tauri::command]
+async fn modus_terminal_create(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), TERMINAL_CAPABILITY_CREATE, input).await
+}
+
+#[tauri::command]
+async fn modus_terminal_write(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), TERMINAL_CAPABILITY_WRITE, input).await
+}
+
+#[tauri::command]
+async fn modus_terminal_resize(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), TERMINAL_CAPABILITY_RESIZE, input).await
+}
+
+#[tauri::command]
+async fn modus_terminal_kill(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), TERMINAL_CAPABILITY_KILL, input).await
+}
+
+#[tauri::command]
+async fn modus_terminal_remove(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), TERMINAL_CAPABILITY_REMOVE, input).await
+}
+
+#[tauri::command]
+async fn modus_terminal_list(host: tauri::State<'_, PluginHost>) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), TERMINAL_CAPABILITY_LIST, serde_json::Value::Null).await
 }
 
 #[tauri::command]
@@ -1233,6 +1269,7 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(GitPlugin::new(app.handle().clone()))).await?;
         plugin_host.load_plugin(Arc::new(SubagentsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(McpConfigPlugin)).await?;
+        plugin_host.load_plugin(Arc::new(TerminalPlugin)).await?;
         plugin_host.load_plugin(Arc::new(ModelConfigPlugin)).await?;
         plugin_host.load_plugin(Arc::new(WorkspacesPlugin)).await?;
         plugin_host.load_plugin(Arc::new(AdaptiveHarnessPlugin)).await?;
@@ -1271,6 +1308,7 @@ pub fn run() {
         plugin_host.enable_plugin(GIT_PLUGIN_ID).await?;
         plugin_host.enable_plugin(SUBAGENTS_PLUGIN_ID).await?;
         plugin_host.enable_plugin(MCP_CONFIG_PLUGIN_ID).await?;
+        plugin_host.enable_plugin(TERMINAL_PLUGIN_ID).await?;
         plugin_host.enable_plugin(MODEL_CONFIG_PLUGIN_ID).await?;
         plugin_host.enable_plugin(WORKSPACES_PLUGIN_ID).await?;
         plugin_host.enable_plugin(ADAPTIVE_HARNESS_PLUGIN_ID).await?;
@@ -1423,6 +1461,12 @@ pub fn run() {
       modus_files_watch_status,
       modus_files_unwatch,
       modus_context_search,
+      modus_terminal_create,
+      modus_terminal_write,
+      modus_terminal_resize,
+      modus_terminal_kill,
+      modus_terminal_remove,
+      modus_terminal_list,
       modus_model_custom_provider_config,
       modus_model_provider_connection_methods,
       modus_workspace_open,

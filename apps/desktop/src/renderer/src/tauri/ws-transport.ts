@@ -207,6 +207,12 @@ export function createWsTransport(): ModusTransport | null {
     "agent:branch-state": "modus_agent_branch_state",
     "agent:archive": "modus_agent_sessions_archive",
     "workspace:archive-chats": "modus_agent_sessions_archive_workspace_chats",
+    "terminal:create": "modus_terminal_create",
+    "terminal:write": "modus_terminal_write",
+    "terminal:resize": "modus_terminal_resize",
+    "terminal:kill": "modus_terminal_kill",
+    "terminal:remove": "modus_terminal_remove",
+    "terminal:list": "modus_terminal_list",
     "model:custom-provider-config": "modus_model_custom_provider_config",
     "model:provider-connection-methods": "modus_model_provider_connection_methods",
     "workspace:open": "modus_workspace_open",
@@ -309,6 +315,10 @@ export function createWsTransport(): ModusTransport | null {
         command === "modus_automations_delete" ||
         command === "modus_agent_sessions_pin" ||
         command === "modus_agent_sessions_rename" ||
+        command === "modus_terminal_write" ||
+        command === "modus_terminal_resize" ||
+        command === "modus_terminal_kill" ||
+        command === "modus_terminal_remove" ||
         command === "modus_git_run_workspace_revision" ||
         command === "modus_git_watch") &&
       result === null

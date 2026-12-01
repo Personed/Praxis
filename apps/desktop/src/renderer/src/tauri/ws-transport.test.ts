@@ -654,6 +654,44 @@ describe("createWsTransport Tauri-owned channels", () => {
   });
 });
 
+describe("createWsTransport terminal routes", () => {
+  it.each([
+    ["terminal:create", "modus_terminal_create", { workspaceId: "ws-1" }],
+    ["terminal:write", "modus_terminal_write", { terminalId: "t", data: "x" }],
+    ["terminal:resize", "modus_terminal_resize", { terminalId: "t", cols: 80, rows: 24 }],
+    ["terminal:kill", "modus_terminal_kill", "t"],
+    ["terminal:remove", "modus_terminal_remove", "t"],
+  ] as const)("routes %s through the Rust terminal plugin boundary", async (channel, command, input) => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue(null);
+
+    await createWsTransport()?.invoke(channel, input);
+
+    expect(invoke).toHaveBeenLastCalledWith(command, { input });
+  });
+
+  it("invokes terminal:list without an input payload", async () => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue([]);
+
+    await expect(createWsTransport()?.invoke("terminal:list")).resolves.toEqual([]);
+
+    expect(invoke).toHaveBeenCalledWith("modus_terminal_list", undefined);
+  });
+
+  it.each([
+    ["terminal:write", { terminalId: "t", data: "x" }],
+    ["terminal:resize", { terminalId: "t", cols: 80, rows: 24 }],
+    ["terminal:kill", "t"],
+    ["terminal:remove", "t"],
+  ] as const)("maps the void result of %s back to undefined", async (channel, input) => {
+    window.__MODUS_RPC__ = { port: 1, token: "token" };
+    vi.mocked(invoke).mockResolvedValue(null);
+
+    await expect(createWsTransport()?.invoke(channel, input)).resolves.toBeUndefined();
+  });
+});
+
 describe("createWsTransport project-memory routes", () => {
   it("routes project-memory channels to Tauri commands with the single input", async () => {
     window.__MODUS_RPC__ = { port: 1, token: "token" };
