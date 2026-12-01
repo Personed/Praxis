@@ -13,6 +13,7 @@ import { listAgentSessions } from "../agent/agent-store";
 import { activeBrowserContext } from "../browser/browser-service";
 import { getDocChunk } from "../docs/docs-service";
 import { isGitRepository, readBranchDiff, readDiff } from "../git/git-service";
+import { terminalReverseOperationsFromEnv } from "../terminal/terminal-reverse-owner";
 import { getTerminalOutput } from "../terminal/terminal-service";
 
 const MAX_FILE_BYTES = 64 * 1024;
@@ -395,10 +396,12 @@ export async function resolveContext(
     }
 
     if (item.type === "terminal") {
+      const reverse = terminalReverseOperationsFromEnv();
+      const rendered = reverse ? await reverse.renderTerminal(item.terminalId) : undefined;
       resolvedItems.push({
         item,
         title: `terminal:${item.terminalId}`,
-        content: getTerminalOutput(item.terminalId),
+        content: rendered ?? getTerminalOutput(item.terminalId),
       });
     }
 

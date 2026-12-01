@@ -28,6 +28,15 @@ export class TerminalReverseOperations {
     return this.client.invoke<T[]>("terminal.list", {}, signal);
   }
 
+  async renderTerminal(terminalId: string, signal?: AbortSignal): Promise<string | undefined> {
+    const value = await this.client.invoke<string | null>(
+      "terminal.render",
+      { terminalId },
+      signal,
+    );
+    return value ?? undefined;
+  }
+
   async writeTerminal(terminalId: string, data: string, signal?: AbortSignal): Promise<void> {
     await this.client.invoke("terminal.write", { terminalId, data }, signal);
   }

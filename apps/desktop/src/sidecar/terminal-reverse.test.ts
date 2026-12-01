@@ -53,6 +53,7 @@ describe("TerminalReverseOperations", () => {
     await operations.runAgentCommand({ command: "echo ok" });
     await operations.readTerminal({ terminalId: "t", sinceCursor: 3 });
     await operations.listTerminals();
+    await operations.renderTerminal("t");
     await operations.writeTerminal("t", "x");
     await operations.killTerminal("t");
     client.close();
@@ -61,11 +62,13 @@ describe("TerminalReverseOperations", () => {
       "terminal.run",
       "terminal.read",
       "terminal.list",
+      "terminal.render",
       "terminal.write",
       "terminal.kill",
     ]);
-    expect(started.frames[3]?.params).toEqual({ terminalId: "t", data: "x" });
-    expect(started.frames[4]?.params).toEqual({ terminalId: "t" });
+    expect(started.frames[3]?.params).toEqual({ terminalId: "t" });
+    expect(started.frames[4]?.params).toEqual({ terminalId: "t", data: "x" });
+    expect(started.frames[5]?.params).toEqual({ terminalId: "t" });
   });
 
   it("maps a missing terminal read from JSON null back to undefined", async () => {

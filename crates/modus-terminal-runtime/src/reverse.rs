@@ -35,8 +35,8 @@ fn service_error(error: TerminalServiceError) -> ReverseRpcError {
 }
 
 /// Handler implementing the reverse operations used by Node's terminal tools:
-/// `terminal.run`, `terminal.read`, `terminal.list`, `terminal.write` and
-/// `terminal.kill`.
+/// `terminal.run`, `terminal.read`, `terminal.list`, `terminal.render`,
+/// `terminal.write` and `terminal.kill`.
 /// Starts the loopback reverse-RPC endpoint for an already-owned live service.
 /// The caller chooses when to expose the resulting port/token to the Node
 /// sidecar; this function itself only binds the transport.
@@ -75,6 +75,14 @@ pub fn terminal_reverse_rpc_handler(service: Arc<TerminalService>) -> ReverseRpc
             }
             "terminal.list" => serde_json::to_value(service.list())
                 .map_err(|error| ReverseRpcError::message(error.to_string())),
+            "terminal.render" => {
+                let input: TerminalIdParams =
+                    serde_json::from_value(params).map_err(invalid_params)?;
+                Ok(service
+                    .render(&input.terminal_id)
+                    .map(Value::String)
+                    .unwrap_or(Value::Null))
+            }
             "terminal.write" => {
                 let input: TerminalWriteParams =
                     serde_json::from_value(params).map_err(invalid_params)?;
@@ -134,6 +142,15 @@ mod tests {
         assert_eq!(
             handler("terminal.list", Value::Null, CancellationToken::default()).unwrap(),
             Value::Array(Vec::new())
+        );
+        assert_eq!(
+            handler(
+                "terminal.render",
+                serde_json::json!({ "terminalId": "missing" }),
+                CancellationToken::default()
+            )
+            .unwrap(),
+            Value::Null
         );
         assert!(
             handler(
