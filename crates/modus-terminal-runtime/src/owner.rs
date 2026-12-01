@@ -148,6 +148,13 @@ impl TerminalEffectOwner {
         &self.service
     }
 
+    /// Shared service handle for adapters such as the reverse-RPC handler.
+    /// Owner-level operations (`remove_terminal`, shutdown persistence) must
+    /// still go through this owner rather than bypassing its effect policy.
+    pub fn service_arc(&self) -> Arc<TerminalService> {
+        Arc::clone(&self.service)
+    }
+
     pub fn dispatcher(&self) -> &TerminalEffectDispatcher {
         &self.dispatcher
     }
