@@ -1106,26 +1106,35 @@ fn resource_root(app: &tauri::App) -> Option<std::path::PathBuf> {
     .filter(|dir| dir.join("sidecar").join("index.js").exists())
 }
 
-/// Spawn `node out/sidecar/index.js` and read the `MODUS_RPC_READY <port>` line.
-fn spawn_sidecar(app: &tauri::App, terminal_reverse: Option<(u16, String)>) -> Result<(Child, u16, String), Box<dyn std::error::Error>> {
-  let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-  // src-tauri -> desktop -> apps -> repo root (for service binary lookups like pty-host).
-  let repo_root = manifest.join("../../..").canonicalize()?;
-  let token = random_token();
-
-  let mut command = if let Some(res) = resource_root(app) {
+fn sidecar_command(
+  manifest: &std::path::Path,
+  resources: Option<&std::path::Path>,
+) -> Result<Command, Box<dyn std::error::Error>> {
+  if let Some(res) = resources {
     let node = res.join("bin").join(if cfg!(windows) { "node.exe" } else { "node" });
     let mut cmd = Command::new(node);
     cmd.arg(res.join("sidecar").join("index.js"))
-      .current_dir(&res)
-      .env("MODUS_RESOURCES_PATH", &res);
-    cmd
-  } else {
-    let sidecar = manifest.join("../out/sidecar/index.js").canonicalize()?;
-    let mut cmd = Command::new("node");
-    cmd.arg(&sidecar).current_dir(&repo_root);
-    cmd
-  };
+      .current_dir(res)
+      .env("MODUS_RESOURCES_PATH", res);
+    return Ok(cmd);
+  }
+
+  // Dev-only layout: src-tauri -> desktop -> apps -> repo root. This path is
+  // compiled into packaged binaries too, so it must stay lazy and must not be
+  // canonicalized when packaged resources are present.
+  let repo_root = manifest.join("../../..").canonicalize()?;
+  let sidecar = manifest.join("../out/sidecar/index.js").canonicalize()?;
+  let mut cmd = Command::new("node");
+  cmd.arg(&sidecar).current_dir(repo_root);
+  Ok(cmd)
+}
+
+/// Spawn `node out/sidecar/index.js` and read the `MODUS_RPC_READY <port>` line.
+fn spawn_sidecar(app: &tauri::App, terminal_reverse: Option<(u16, String)>) -> Result<(Child, u16, String), Box<dyn std::error::Error>> {
+  let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+  let token = random_token();
+  let resources = resource_root(app);
+  let mut command = sidecar_command(manifest, resources.as_deref())?;
 
   if let Some((reverse_port, reverse_token)) = terminal_reverse {
     command
@@ -1614,4 +1623,59 @@ pub fn run() {
         let _ = child.kill();
       }
     });
+}
+
+
+#[cfg(test)]
+mod sidecar_command_tests {
+  use super::sidecar_command;
+  use std::fs;
+
+  fn test_root(name: &str) -> std::path::PathBuf {
+    let root = std::env::temp_dir().join(format!("modus-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    root
+  }
+
+  #[test]
+  fn packaged_resources_do_not_touch_the_compiled_dev_repo_path() {
+    let root = test_root("packaged-sidecar");
+    fs::create_dir_all(root.join("sidecar")).unwrap();
+    fs::write(root.join("sidecar").join("index.js"), "").unwrap();
+    let missing_manifest = root.join("missing-runner-manifest");
+
+    let command = sidecar_command(&missing_manifest, Some(&root)).unwrap();
+
+    assert_eq!(command.get_current_dir(), Some(root.as_path()));
+    assert_eq!(
+      command.get_args().next(),
+      Some(root.join("sidecar").join("index.js").as_os_str())
+    );
+    assert!(command.get_envs().any(|(key, value)| {
+      key == "MODUS_RESOURCES_PATH" && value == Some(root.as_os_str())
+    }));
+    let _ = fs::remove_dir_all(root);
+  }
+
+  #[test]
+  fn dev_layout_still_canonicalizes_repo_and_sidecar() {
+    let root = test_root("dev-sidecar");
+    let manifest = root.join("apps/desktop/src-tauri");
+    let sidecar = root.join("apps/desktop/out/sidecar");
+    fs::create_dir_all(&manifest).unwrap();
+    fs::create_dir_all(&sidecar).unwrap();
+    fs::write(sidecar.join("index.js"), "").unwrap();
+
+    let command = sidecar_command(&manifest, None).unwrap();
+
+    assert_eq!(
+      command.get_current_dir(),
+      Some(root.canonicalize().unwrap().as_path())
+    );
+    assert_eq!(
+      command.get_args().next(),
+      Some(sidecar.join("index.js").canonicalize().unwrap().as_os_str())
+    );
+    let _ = fs::remove_dir_all(root);
+  }
 }
