@@ -447,6 +447,9 @@ export function Composer({
   /** Route an @-menu row: drill into a category, add an item, or expand "more". */
   function selectMentionRow(row: MentionRow): void {
     if (row.row === "nav") {
+      if (mention) {
+        editorRef.current?.deleteBeforeCaret(mention.query.length);
+      }
       openCategory(row.target);
     } else if (row.row === "add") {
       addContextItem(row.item);

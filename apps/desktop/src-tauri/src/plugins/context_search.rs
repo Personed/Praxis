@@ -2,6 +2,7 @@ use modus_plugin_core::{
   CapabilityFuture, CapabilityImplementation, ModusPlugin, PluginCapabilityProvider, PluginError,
   PluginManifest, PluginPermissions, PluginRequirements, Result as PluginResult, TrustLevel,
 };
+use modus_terminal_core::contracts::{TerminalInfo, TerminalOrigin, TerminalStatus};
 use serde_json::Value;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -186,43 +187,171 @@ fn search_past_chats_in(connection: &rusqlite::Connection, workspace_id: &str, q
   )
 }
 
-fn search_context(input: &Value) -> PluginResult<Value> {
+struct SearchInput {
+  workspace_id: String,
+  cwd: String,
+  query: String,
+  kind: Option<String>,
+}
+
+fn parse_search_input(input: &Value) -> PluginResult<SearchInput> {
   let object = input.as_object().ok_or_else(invalid)?;
   let workspace_id = object
     .get("workspaceId")
     .and_then(Value::as_str)
     .map(str::trim)
     .filter(|value| !value.is_empty())
-    .ok_or_else(invalid)?;
+    .ok_or_else(invalid)?
+    .to_string();
   let cwd = object
     .get("cwd")
     .and_then(Value::as_str)
     .map(str::trim)
     .filter(|value| !value.is_empty())
-    .ok_or_else(invalid)?;
-  let query = object.get("query").and_then(Value::as_str).ok_or_else(invalid)?.trim();
-  if let Some(kind) = object.get("kind") {
-    let kind = kind.as_str().ok_or_else(invalid)?;
-    if !VALID_KINDS.contains(&kind) {
-      return Err(invalid());
+    .ok_or_else(invalid)?
+    .to_string();
+  let query = object
+    .get("query")
+    .and_then(Value::as_str)
+    .ok_or_else(invalid)?
+    .trim()
+    .to_string();
+  let kind = match object.get("kind") {
+    Some(kind) => {
+      let kind = kind.as_str().ok_or_else(invalid)?;
+      if !VALID_KINDS.contains(&kind) {
+        return Err(invalid());
+      }
+      Some(kind.to_string())
     }
-    if kind == "past-chat" {
-      let connection = crate::plugins::sqlite::connect()?;
-      return Ok(Value::Array(search_past_chats_in(&connection, workspace_id, query)?));
-    }
-  }
-  Ok(Value::Array(search_files(cwd, query)))
+    None => None,
+  };
+  Ok(SearchInput {
+    workspace_id,
+    cwd,
+    query,
+    kind,
+  })
 }
 
-struct ContextSearchCapability;
+fn search_terminals(
+  terminals: Vec<TerminalInfo>,
+  workspace_id: &str,
+  query: &str,
+) -> Vec<Value> {
+  let needle = query.to_lowercase();
+  terminals
+    .into_iter()
+    .filter(|terminal| terminal.workspace_id == workspace_id)
+    .filter(|terminal| {
+      if needle.is_empty() {
+        return true;
+      }
+      let label = terminal
+        .title
+        .as_deref()
+        .or(terminal.command.as_deref())
+        .unwrap_or(&terminal.shell);
+      [
+        Some(label),
+        terminal.command.as_deref(),
+        Some(&terminal.shell),
+        Some(&terminal.id),
+      ]
+      .into_iter()
+      .flatten()
+      .any(|value| value.to_lowercase().contains(&needle))
+    })
+    .take(MAX_SUGGESTIONS)
+    .map(|terminal| {
+      let label = terminal
+        .title
+        .clone()
+        .or_else(|| terminal.command.clone())
+        .unwrap_or_else(|| terminal.shell.clone());
+      let state = if terminal.status == TerminalStatus::Running {
+        "running".to_string()
+      } else {
+        format!(
+          "exited {}",
+          terminal
+            .exit_code
+            .map(|code| code.to_string())
+            .unwrap_or_else(|| "?".to_string())
+        )
+      };
+      let origin = if terminal.origin == TerminalOrigin::User {
+        "user"
+      } else {
+        "agent"
+      };
+      serde_json::json!({
+        "id": format!("terminal:{}", terminal.id),
+        "type": "terminal",
+        "label": label,
+        "detail": format!("{origin} · {state}"),
+        "item": {
+          "type": "terminal",
+          "terminalId": terminal.id,
+        },
+      })
+    })
+    .collect()
+}
+
+fn search_context(input: &SearchInput) -> PluginResult<Value> {
+  if input.kind.as_deref() == Some("past-chat") {
+    let connection = crate::plugins::sqlite::connect()?;
+    return Ok(Value::Array(search_past_chats_in(
+      &connection,
+      &input.workspace_id,
+      &input.query,
+    )?));
+  }
+  Ok(Value::Array(search_files(&input.cwd, &input.query)))
+}
+
+struct ContextSearchCapability {
+  owner: Option<Arc<modus_terminal_runtime::TerminalEffectOwner>>,
+}
 
 impl CapabilityImplementation for ContextSearchCapability {
   fn execute<'a>(&'a self, context: Value) -> CapabilityFuture<'a> {
-    Box::pin(async move { search_context(&context) })
+    Box::pin(async move {
+      let input = parse_search_input(&context)?;
+      if input.kind.as_deref() == Some("terminal") {
+        let terminals = if let Some(owner) = &self.owner {
+          owner.service().list()
+        } else {
+          let value = crate::plugins::sidecar_rpc::invoke_async(
+            "terminal:list".to_string(),
+            Vec::new(),
+          )
+          .await?;
+          serde_json::from_value(value).map_err(|error| {
+            PluginError::execution(format!("could not decode terminal list: {error}"))
+          })?
+        };
+        return Ok(Value::Array(search_terminals(
+          terminals,
+          &input.workspace_id,
+          &input.query,
+        )));
+      }
+      search_context(&input)
+    })
   }
 }
 
-pub struct ContextSearchPlugin;
+pub struct ContextSearchPlugin {
+  owner: Option<Arc<modus_terminal_runtime::TerminalEffectOwner>>,
+}
+
+impl ContextSearchPlugin {
+  pub fn new(owner: Option<Arc<modus_terminal_runtime::TerminalEffectOwner>>) -> Self {
+    Self { owner }
+  }
+}
 
 impl ModusPlugin for ContextSearchPlugin {
   fn manifest(&self) -> PluginManifest {
@@ -247,7 +376,9 @@ impl ModusPlugin for ContextSearchPlugin {
     vec![PluginCapabilityProvider {
       capability_id: CAPABILITY_SEARCH.to_string(),
       capability_api_version: "1.0.0".to_string(),
-      implementation: Arc::new(ContextSearchCapability),
+      implementation: Arc::new(ContextSearchCapability {
+        owner: self.owner.as_ref().map(Arc::clone),
+      }),
     }]
   }
 }
@@ -283,6 +414,46 @@ mod tests {
     let root = temp_dir("escape");
     assert!(search_files(root.to_str().unwrap(), "../modus").is_empty());
     let _ = fs::remove_dir_all(root);
+  }
+
+  fn terminal(id: &str, workspace_id: &str, shell: &str) -> TerminalInfo {
+    TerminalInfo {
+      id: id.into(),
+      workspace_id: workspace_id.into(),
+      cwd: "/repo".into(),
+      shell: shell.into(),
+      cols: 80,
+      rows: 24,
+      status: TerminalStatus::Running,
+      origin: TerminalOrigin::User,
+      started_at: "2026-01-01T00:00:00.000Z".into(),
+      command: None,
+      title: None,
+      session_id: None,
+      run_id: None,
+      pid: None,
+      exit_code: None,
+      ended_at: None,
+    }
+  }
+
+  #[test]
+  fn terminal_search_filters_workspace_and_shell_query() {
+    let results = search_terminals(
+      vec![
+        terminal("t1", "w1", "powershell"),
+        terminal("t2", "w2", "powershell"),
+        terminal("t3", "w1", "cmd.exe"),
+      ],
+      "w1",
+      "power",
+    );
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0]["id"], "terminal:t1");
+    assert_eq!(results[0]["type"], "terminal");
+    assert_eq!(results[0]["label"], "powershell");
+    assert_eq!(results[0]["detail"], "user · running");
+    assert_eq!(results[0]["item"], serde_json::json!({ "type": "terminal", "terminalId": "t1" }));
   }
 
   #[test]

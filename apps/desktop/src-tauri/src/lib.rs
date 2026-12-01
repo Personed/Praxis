@@ -1311,14 +1311,16 @@ pub fn run() {
         plugin_host.load_plugin(Arc::new(SubagentsPlugin)).await?;
         plugin_host.load_plugin(Arc::new(McpConfigPlugin)).await?;
         plugin_host
-          .load_plugin(Arc::new(TerminalPlugin::new(terminal_effect_owner)))
+          .load_plugin(Arc::new(TerminalPlugin::new(terminal_effect_owner.clone())))
           .await?;
         plugin_host.load_plugin(Arc::new(ModelConfigPlugin)).await?;
         plugin_host.load_plugin(Arc::new(WorkspacesPlugin)).await?;
         plugin_host.load_plugin(Arc::new(AdaptiveHarnessPlugin)).await?;
         plugin_host.load_plugin(Arc::new(ProjectMemoryPlugin)).await?;
         plugin_host.load_plugin(Arc::new(BrowserRecentsPlugin)).await?;
-        plugin_host.load_plugin(Arc::new(ContextSearchPlugin)).await?;
+        plugin_host
+          .load_plugin(Arc::new(ContextSearchPlugin::new(terminal_effect_owner)))
+          .await?;
         plugin_host.load_plugin(Arc::new(DocsSourcesPlugin)).await?;
         plugin_host.load_plugin(Arc::new(GroupsMigrationPlugin)).await?;
         plugin_host.load_plugin(Arc::new(CheckpointsPlugin)).await?;
