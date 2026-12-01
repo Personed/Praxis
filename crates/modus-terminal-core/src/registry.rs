@@ -266,11 +266,7 @@ impl TerminalRegistry {
             MAX_EXITED_RETAINED,
         );
         for id in pruned {
-            if let Some(index) = self
-                .records
-                .iter()
-                .position(|record| record.info.id == id)
-            {
+            if let Some(index) = self.records.iter().position(|record| record.info.id == id) {
                 let record = self.records.remove(index);
                 effects.pruned.push(id);
                 effects.pruned_infos.push(record.info.clone());
