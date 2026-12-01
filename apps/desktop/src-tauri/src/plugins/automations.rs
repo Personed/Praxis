@@ -2925,7 +2925,8 @@ mod tests {
       }
     }
 
-    fn apply(&mut self, event_type: &str, decisions: &Value, at: &str) {
+    fn apply(&mut self, op: &Value, decisions: &Value, at: &str) {
+      let event_type = op["type"].as_str().unwrap();
       if event_type == "terminalPersisted" {
         self.confirm_pending_terminal(at);
       } else if event_type == "terminalPersistFailed" {
@@ -2942,11 +2943,19 @@ mod tests {
             self.effects.push("occupy".to_string());
           }
           "persistStatus" => {
-            self.persist_status(
-              decision["status"].as_str().unwrap(),
-              decision["error"].as_str(),
-              at,
-            );
+            let status = decision["status"].as_str().unwrap();
+            if event_type == "sessionAttached" && status == "running" {
+              attach_session_in(self.connection, &self.execution_id, op["sessionId"].as_str().unwrap(), at).unwrap();
+              self.effects.push("attachSession:running".to_string());
+            } else {
+              self.persist_status(status, decision["error"].as_str(), at);
+            }
+          }
+          "attachSessionNoop" => {
+            let execution = attach_session_in(self.connection, &self.execution_id, op["sessionId"].as_str().unwrap(), at).unwrap();
+            let status = execution["status"].as_str().unwrap();
+            assert_eq!(status, "cancelling", "cancelled attach must preserve the readback status");
+            self.effects.push(format!("attachSessionNoop:{status}"));
           }
           "publishExecution" => {
             let execution = require_execution_in(self.connection, &self.execution_id).unwrap();
@@ -3022,11 +3031,7 @@ mod tests {
       .unwrap();
       let decisions = result["decisions"][0].clone();
       assert_eq!(decisions, expected[index], "{name}: decisions for op {index}");
-      conductor.apply(
-        op["type"].as_str().unwrap(),
-        &decisions,
-        "2026-01-01T12:00:10.000Z",
-      );
+      conductor.apply(&op, &decisions, "2026-01-01T12:00:10.000Z");
     }
     conductor
   }
@@ -3067,7 +3072,11 @@ mod tests {
         execution_id,
       );
       assert!(before.aborts.is_empty(), "{source}: cancellation before sessionId never aborts");
-      assert_eq!(before.admission_visibility, vec!["running"], "{source}: attach still settles admission");
+      assert!(
+        before.effects.iter().any(|effect| effect == "attachSessionNoop:cancelling"),
+        "{source}: attach during cancelling is an explicit no-op readback",
+      );
+      assert_eq!(before.admission_visibility, vec!["cancelling"], "{source}: cancelled attach settles admission with the readback status");
       assert_eq!(before.releases, 1, "{source}: cancellation release waits for confirmed terminal effect");
 
       let (after_connection, after_execution) = if source == "admit-manual" {

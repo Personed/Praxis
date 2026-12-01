@@ -70,6 +70,11 @@ pub enum LedgerDecision {
     DisposeSession {
         session_id: String,
     },
+    /// The store attach update is a no-op outside `claimed`; the following publish is the
+    /// readback of the unchanged execution row. The lease still learns the in-memory session id.
+    AttachSessionNoop {
+        session_id: String,
+    },
     Release,
     KeepOccupied,
     ScheduleNext,
@@ -227,18 +232,26 @@ impl AutomationActiveLedger {
     }
 
     /// Session attachment can win the race with a cancellation that happened while `create` was
-    /// pending. It still publishes/running and settles admission; cleanup is ordered afterwards.
+    /// pending. The lease still learns the in-memory session id and settles admission after the
+    /// publish, but the store transition itself is a no-op when cancellation already moved the
+    /// persisted row out of `claimed`; in that case the publish exposes the readback status.
     pub fn session_attached(&mut self, session_id: &str) -> Vec<LedgerDecision> {
         if !self.occupied || self.terminalizing || self.session_id.is_some() {
             return Vec::new();
         }
         self.session_id = Some(session_id.to_string());
         self.admission_settled = true;
-        vec![
-            persist_status("running", None),
-            LedgerDecision::PublishExecution,
-            LedgerDecision::SettleAdmission,
-        ]
+        let mut decisions = Vec::new();
+        if self.cancellation_reason.is_some() {
+            decisions.push(LedgerDecision::AttachSessionNoop {
+                session_id: session_id.to_string(),
+            });
+        } else {
+            decisions.push(persist_status("running", None));
+        }
+        decisions.push(LedgerDecision::PublishExecution);
+        decisions.push(LedgerDecision::SettleAdmission);
+        decisions
     }
 
     pub fn question_pending(&self, session_id: &str) -> Vec<LedgerDecision> {
