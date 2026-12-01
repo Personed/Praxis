@@ -103,7 +103,7 @@ describe("composer models shared contract", () => {
 
   it("uses the versioned fixture format", () => {
     expect(fixture.version).toBe(1);
-    expect(fixture.cases.length).toBe(60);
+    expect(fixture.cases.length).toBe(61);
   });
 
   for (const testCase of fixture.cases) {

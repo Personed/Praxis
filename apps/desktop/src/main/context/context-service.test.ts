@@ -3,7 +3,9 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resolveContext } from "./context-service";
+import { terminalReverseOperationsFromEnv } from "../terminal/terminal-reverse-owner";
+import { listTerminals } from "../terminal/terminal-service";
+import { resolveContext, searchContext } from "./context-service";
 
 // File context needs no Electron process, database, browser, or terminal host.
 vi.mock("../agent/agent-event-store", () => ({
@@ -18,7 +20,13 @@ vi.mock("../git/git-service", () => ({
   readBranchDiff: vi.fn(),
   readDiff: vi.fn(),
 }));
-vi.mock("../terminal/terminal-service", () => ({ getTerminalOutput: vi.fn() }));
+vi.mock("../terminal/terminal-reverse-owner", () => ({
+  terminalReverseOperationsFromEnv: vi.fn(() => undefined),
+}));
+vi.mock("../terminal/terminal-service", () => ({
+  getTerminalOutput: vi.fn(),
+  listTerminals: vi.fn(() => []),
+}));
 
 const execFileAsync = promisify(execFile);
 let repo: string;
@@ -43,6 +51,80 @@ afterEach(async () => {
 });
 
 describe("context-service", () => {
+  it("searches workspace terminals for terminal context", async () => {
+    vi.mocked(listTerminals).mockReturnValueOnce([
+      {
+        id: "term-1",
+        workspaceId: "ws-1",
+        cwd: repo,
+        shell: "bash",
+        cols: 80,
+        rows: 24,
+        status: "running",
+        origin: "agent",
+        command: "npm run dev",
+        startedAt: new Date().toISOString(),
+      },
+      {
+        id: "term-2",
+        workspaceId: "ws-2",
+        cwd: repo,
+        shell: "bash",
+        cols: 80,
+        rows: 24,
+        status: "running",
+        origin: "user",
+        startedAt: new Date().toISOString(),
+      },
+    ]);
+
+    const results = await searchContext({
+      workspaceId: "ws-1",
+      cwd: repo,
+      query: "dev",
+      kind: "terminal",
+    });
+
+    expect(results).toEqual([
+      {
+        id: "terminal:term-1",
+        type: "terminal",
+        label: "npm run dev",
+        detail: "agent · running",
+        item: { type: "terminal", terminalId: "term-1" },
+      },
+    ]);
+  });
+
+  it("searches terminals through reverse operations when active", async () => {
+    const listReverse = vi.fn().mockResolvedValue([
+      {
+        id: "term-reverse",
+        workspaceId: "ws-1",
+        cwd: repo,
+        shell: "bash",
+        cols: 80,
+        rows: 24,
+        status: "running",
+        origin: "user",
+        startedAt: new Date().toISOString(),
+      },
+    ]);
+    vi.mocked(terminalReverseOperationsFromEnv).mockReturnValueOnce({
+      listTerminals: listReverse,
+    } as never);
+
+    const results = await searchContext({
+      workspaceId: "ws-1",
+      cwd: repo,
+      query: "",
+      kind: "terminal",
+    });
+
+    expect(listReverse).toHaveBeenCalledOnce();
+    expect(results[0]?.item).toEqual({ type: "terminal", terminalId: "term-reverse" });
+  });
+
   it("ignores file context outside cwd", async () => {
     const outside = join(process.cwd(), "outside.txt");
     const resolved = await resolveContext(repo, [{ type: "file", path: outside }]);

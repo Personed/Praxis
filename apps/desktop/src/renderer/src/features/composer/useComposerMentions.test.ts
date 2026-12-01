@@ -63,8 +63,31 @@ describe("buildMentionRows", () => {
       "file-3",
       "nav:file",
       "nav:past-chat",
+      "nav:terminal",
     ]);
     expect(rows[1]).toMatchObject({ item: { type: "browser", workspaceId: "ws-1" } });
+  });
+
+  it("builds terminal category rows", () => {
+    const rows = buildMentionRows({
+      view: "terminal",
+      query: "",
+      results: [
+        {
+          id: "terminal:term-1",
+          type: "terminal",
+          label: "npm run dev",
+          detail: "agent · running",
+          item: { type: "terminal", terminalId: "term-1" },
+        },
+      ],
+      expanded: false,
+      workspaceId: "ws-1",
+    });
+
+    expect(rows.map((row) => row.id)).toEqual(["header", "terminal:term-1"]);
+    expect(rows[0]).toMatchObject({ label: "Terminals" });
+    expect(rows[1]).toMatchObject({ item: { type: "terminal", terminalId: "term-1" } });
   });
 
   it("paginates category rows until expanded", () => {

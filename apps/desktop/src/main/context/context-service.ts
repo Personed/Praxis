@@ -7,6 +7,7 @@ import type {
   ContextKind,
   ContextSuggestion,
   ResolvedContext,
+  TerminalInfo,
 } from "../../shared/contracts";
 import { listAgentEventRawPage, MAX_AGENT_EVENT_PAGE_SIZE } from "../agent/agent-event-store";
 import { listAgentSessions } from "../agent/agent-store";
@@ -14,7 +15,7 @@ import { activeBrowserContext } from "../browser/browser-service";
 import { getDocChunk } from "../docs/docs-service";
 import { isGitRepository, readBranchDiff, readDiff } from "../git/git-service";
 import { terminalReverseOperationsFromEnv } from "../terminal/terminal-reverse-owner";
-import { getTerminalOutput } from "../terminal/terminal-service";
+import { getTerminalOutput, listTerminals } from "../terminal/terminal-service";
 
 const MAX_FILE_BYTES = 64 * 1024;
 const MAX_FOLDER_ENTRIES = 80;
@@ -177,12 +178,51 @@ export async function searchContext(input: {
   const query = input.query.trim();
 
   // Route by the category the user explicitly opened in the @ menu — never by
-  // guessing intent from the query text. Past Chats lists this workspace's
-  // sessions; every other category (and root free-typing) lists files/folders.
+  // guessing intent from the query text. Past Chats and Terminals list their
+  // workspace-scoped records; every other category (and root) lists files/folders.
   if (input.kind === "past-chat") {
     return searchPastChats(input.workspaceId, query);
   }
+  if (input.kind === "terminal") {
+    return searchTerminals(input.workspaceId, query);
+  }
   return searchFiles(input.cwd, query);
+}
+
+async function terminalInfosForContext(): Promise<TerminalInfo[]> {
+  const reverse = terminalReverseOperationsFromEnv();
+  if (!reverse) {
+    return listTerminals();
+  }
+  return reverse.listTerminals<TerminalInfo>().catch(() => []);
+}
+
+/** Live and exited terminals in this workspace, for the @ Terminals category. */
+async function searchTerminals(workspaceId: string, query: string): Promise<ContextSuggestion[]> {
+  const needle = query.toLowerCase();
+  const terminals = await terminalInfosForContext();
+  return terminals
+    .filter((terminal) => terminal.workspaceId === workspaceId)
+    .filter((terminal) => {
+      if (!needle) return true;
+      const label = terminal.title ?? terminal.command ?? terminal.shell;
+      return [label, terminal.command, terminal.shell, terminal.id]
+        .filter((value): value is string => Boolean(value))
+        .some((value) => value.toLowerCase().includes(needle));
+    })
+    .slice(0, 30)
+    .map((terminal) => {
+      const label = terminal.title ?? terminal.command ?? terminal.shell;
+      const state =
+        terminal.status === "running" ? "running" : `exited ${terminal.exitCode ?? "?"}`;
+      return {
+        id: `terminal:${terminal.id}`,
+        type: "terminal" as const,
+        label,
+        detail: `${terminal.origin} · ${state}`,
+        item: { type: "terminal", terminalId: terminal.id },
+      };
+    });
 }
 
 /** Sessions in this workspace, newest-first, for the @ Past Chats category. */

@@ -1805,6 +1805,23 @@
       }
     },
     {
+      "name": "mention search terminal category",
+      "operation": "mentionSearch",
+      "input": {
+        "ready": true,
+        "workspaceId": "w",
+        "cwd": "/r",
+        "query": "dev",
+        "view": "terminal"
+      },
+      "expected": {
+        "workspaceId": "w",
+        "cwd": "/r",
+        "query": "dev",
+        "kind": "terminal"
+      }
+    },
+    {
       "name": "mention search not ready",
       "operation": "mentionSearch",
       "input": {

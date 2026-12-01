@@ -1,7 +1,7 @@
 import type { ContextItem, ContextKind, ContextSuggestion } from "../../../../shared/contracts";
 
 /** A drill-in category in the @ menu (lists results when opened). */
-export type MentionCategoryView = "file" | "past-chat";
+export type MentionCategoryView = "file" | "past-chat" | "terminal";
 export type MentionMenuView = "root" | MentionCategoryView;
 
 /**
@@ -26,6 +26,7 @@ export type MentionRow =
 const ROOT_NAV: ReadonlyArray<{ label: string; icon: ContextKind; target: MentionCategoryView }> = [
   { label: "Files & Folders", icon: "folder", target: "file" },
   { label: "Past Chats", icon: "past-chat", target: "past-chat" },
+  { label: "Terminals", icon: "terminal", target: "terminal" },
 ];
 
 /** How many category results to show before the "Show N more" row. */
@@ -115,7 +116,8 @@ export function buildMentionRows(input: {
     return out;
   }
 
-  const header = view === "past-chat" ? "Past Chats" : "Files & Folders";
+  const header =
+    view === "past-chat" ? "Past Chats" : view === "terminal" ? "Terminals" : "Files & Folders";
   const out: MentionRow[] = [{ row: "header", id: "header", label: header }];
   const shown = expanded ? results : results.slice(0, MENTION_PAGE_SIZE);
   for (const item of shown) {
@@ -170,7 +172,8 @@ export function mentionSearchRequest(input: {
   if (!ready || !workspaceId || !cwd) {
     return undefined;
   }
-  const kind: ContextKind = view === "past-chat" ? "past-chat" : "file";
+  const kind: ContextKind =
+    view === "past-chat" ? "past-chat" : view === "terminal" ? "terminal" : "file";
   return { workspaceId, cwd, query, ...(view !== "root" ? { kind } : {}) };
 }
 
