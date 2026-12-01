@@ -3524,6 +3524,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "modus-terminal-runtime"
+version = "0.1.0"
+dependencies = [
+ "modus-terminal-core",
+ "serde_json",
+]
+
+[[package]]
 name = "modus-tool-filter"
 version = "0.1.0"
 dependencies = [
