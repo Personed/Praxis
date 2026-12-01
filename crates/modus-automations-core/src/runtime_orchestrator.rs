@@ -1,15 +1,17 @@
 use serde_json::{Map, Value};
 
 /// Pure translation boundary between serializable agent-runtime contract results/events and the
-/// ledger operations a future automation conductor must apply. This module neither invokes the
-/// runtime nor mutates the ledger; callers provide the current lease snapshot and receive the
-/// exact shadow operation/effect plan to apply elsewhere.
+/// ledger operations a future automation conductor must apply. `sessionId`/`executionId` on
+/// operation envelopes are conductor correlation metadata, not fields of runtime result payloads.
+/// This module neither invokes the runtime nor mutates the ledger; callers provide the current
+/// lease/correlation context and receive the exact shadow operation/effect plan to apply elsewhere.
 pub fn translate_runtime_input(lease: &Value, input: &Value) -> Result<Value, String> {
     let lease = lease_object(lease)?;
     let input = object(input, "invalid-input")?;
     let kind = required_str(input, "type")?;
     match kind {
         "operationResult" => translate_operation_result(lease, input),
+        "conductorResult" => translate_conductor_result(lease, input),
         "runtimeEvent" => translate_runtime_event(lease, input),
         "storeResult" => translate_store_result(lease, input),
         _ => Err("invalid-input".to_string()),
@@ -22,7 +24,15 @@ fn translate_operation_result(
 ) -> Result<Value, String> {
     reject_unknown(
         input,
-        &["type", "operation", "sessionId", "ok", "result", "error"],
+        &[
+            "type",
+            "operation",
+            "sessionId",
+            "executionId",
+            "ok",
+            "result",
+            "error",
+        ],
     )?;
     let operation = required_str(input, "operation")?;
     let ok = input
@@ -65,7 +75,7 @@ fn translate_create(
         ));
     }
 
-    if !occupied(lease) || terminalizing(lease) {
+    if !occupied(lease) || terminalizing(lease) || lease_session(lease).is_some() {
         return Ok(ignored("stale-create-failure"));
     }
     let error = error_object(input)?;
@@ -76,12 +86,10 @@ fn translate_create(
     if let Some(code) = error.get("code").and_then(Value::as_str) {
         op["code"] = Value::String(code.to_string());
     }
-    let effects = if let Some(session_id) = lease_session(lease) {
-        vec![serde_json::json!({ "type": "runtimeDispose", "sessionId": session_id })]
-    } else {
-        vec![serde_json::json!({ "type": "persistTerminal" })]
-    };
-    Ok(plan(vec![op], effects))
+    Ok(plan(
+        vec![op],
+        vec![serde_json::json!({ "type": "persistTerminal" })],
+    ))
 }
 
 fn translate_prompt(
@@ -173,12 +181,13 @@ fn translate_dispose(
 }
 
 fn translate_list_runs(
-    lease: &Map<String, Value>,
+    _lease: &Map<String, Value>,
     input: &Map<String, Value>,
     ok: bool,
 ) -> Result<Value, String> {
-    if !session_matches(lease, input)? {
-        return Ok(ignored("stale-session"));
+    let execution_id = required_str(input, "executionId")?;
+    if required_str(input, "sessionId")?.is_empty() || execution_id.is_empty() {
+        return Err("invalid-input".to_string());
     }
     if !ok {
         return Ok(ignored("best-effort-list-runs"));
@@ -196,7 +205,61 @@ fn translate_list_runs(
     };
     Ok(plan(
         Vec::new(),
-        vec![serde_json::json!({ "type": "attachRun", "runId": run_id })],
+        vec![
+            serde_json::json!({ "type": "attachRun", "executionId": execution_id, "runId": run_id }),
+        ],
+    ))
+}
+
+fn translate_conductor_result(
+    lease: &Map<String, Value>,
+    input: &Map<String, Value>,
+) -> Result<Value, String> {
+    reject_unknown(input, &["type", "operation", "sessionId", "ok", "error"])?;
+    if required_str(input, "operation")? != "validatePreprompt" {
+        return Err("invalid-operation".to_string());
+    }
+    if !session_matches(lease, input)? {
+        return Ok(ignored("stale-session"));
+    }
+    if terminalizing(lease) {
+        return Ok(ignored("duplicate-terminal"));
+    }
+    let Some(session_id) = lease_session(lease) else {
+        return Ok(ignored("stale-session"));
+    };
+    let ok = input
+        .get("ok")
+        .and_then(Value::as_bool)
+        .ok_or_else(|| "invalid-input".to_string())?;
+    if ok {
+        if lease
+            .get("cancellationReason")
+            .and_then(Value::as_str)
+            .is_some()
+            || lease.get("serviceOpen").and_then(Value::as_bool) == Some(false)
+        {
+            return Ok(plan(
+                vec![serde_json::json!({ "type": "cancelAfterAttachBeforePrompt" })],
+                vec![serde_json::json!({ "type": "runtimeDispose", "sessionId": session_id })],
+            ));
+        }
+        return Ok(plan(
+            Vec::new(),
+            vec![serde_json::json!({ "type": "runtimePrompt", "sessionId": session_id })],
+        ));
+    }
+    let error = error_object(input)?;
+    let mut op = serde_json::json!({
+        "type": "failBeforePrompt",
+        "message": required_str(error, "message")?,
+    });
+    if let Some(code) = error.get("code").and_then(Value::as_str) {
+        op["code"] = Value::String(code.to_string());
+    }
+    Ok(plan(
+        vec![op],
+        vec![serde_json::json!({ "type": "runtimeDispose", "sessionId": session_id })],
     ))
 }
 

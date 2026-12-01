@@ -31,16 +31,53 @@
       }
     },
     {
-      "name": "create-failure-after-attach-requires-dispose-first",
-      "lease": { "occupied": true, "terminalizing": false, "sessionId": "s" },
+      "name": "preprompt-validation-success-requests-runtime-prompt",
+      "lease": { "occupied": true, "terminalizing": false, "sessionId": "s", "serviceOpen": true },
       "input": {
-        "type": "operationResult",
-        "operation": "runtime.create",
-        "ok": false,
-        "error": { "message": "validation failed" }
+        "type": "conductorResult",
+        "operation": "validatePreprompt",
+        "sessionId": "s",
+        "ok": true
       },
       "expected": {
-        "ledgerOps": [{ "type": "failBeforePrompt", "message": "validation failed" }],
+        "ledgerOps": [],
+        "effects": [{ "type": "runtimePrompt", "sessionId": "s" }]
+      }
+    },
+    {
+      "name": "preprompt-validation-failure-disposes-before-terminal-persistence",
+      "lease": { "occupied": true, "terminalizing": false, "sessionId": "s", "serviceOpen": true },
+      "input": {
+        "type": "conductorResult",
+        "operation": "validatePreprompt",
+        "sessionId": "s",
+        "ok": false,
+        "error": { "code": "not-found", "message": "validation failed" }
+      },
+      "expected": {
+        "ledgerOps": [
+          { "type": "failBeforePrompt", "message": "validation failed", "code": "not-found" }
+        ],
+        "effects": [{ "type": "runtimeDispose", "sessionId": "s" }]
+      }
+    },
+    {
+      "name": "preprompt-cancellation-disposes-before-cancelled-persistence",
+      "lease": {
+        "occupied": true,
+        "terminalizing": false,
+        "sessionId": "s",
+        "cancellationReason": "stop requested",
+        "serviceOpen": true
+      },
+      "input": {
+        "type": "conductorResult",
+        "operation": "validatePreprompt",
+        "sessionId": "s",
+        "ok": true
+      },
+      "expected": {
+        "ledgerOps": [{ "type": "cancelAfterAttachBeforePrompt" }],
         "effects": [{ "type": "runtimeDispose", "sessionId": "s" }]
       }
     },
@@ -183,26 +220,28 @@
     },
     {
       "name": "list-runs-resolution-plans-best-effort-run-attachment",
-      "lease": { "occupied": false, "terminalizing": false, "sessionId": "s" },
+      "lease": { "occupied": false, "terminalizing": false, "sessionId": null },
       "input": {
         "type": "operationResult",
         "operation": "runtime.listRuns",
         "sessionId": "s",
+        "executionId": "e",
         "ok": true,
         "result": [{ "id": "run-1" }, { "id": "run-2" }]
       },
       "expected": {
         "ledgerOps": [],
-        "effects": [{ "type": "attachRun", "runId": "run-2" }]
+        "effects": [{ "type": "attachRun", "executionId": "e", "runId": "run-2" }]
       }
     },
     {
       "name": "list-runs-rejection-is-best-effort-ignore",
-      "lease": { "occupied": false, "terminalizing": false, "sessionId": "s" },
+      "lease": { "occupied": false, "terminalizing": false, "sessionId": null },
       "input": {
         "type": "operationResult",
         "operation": "runtime.listRuns",
         "sessionId": "s",
+        "executionId": "e",
         "ok": false,
         "error": { "message": "runtime gone" }
       },

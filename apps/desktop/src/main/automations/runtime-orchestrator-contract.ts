@@ -9,21 +9,23 @@ type Translation = {
 /**
  * Pure serializable translation boundary for a future Rust automation conductor.
  * It maps reverse-runtime results/events plus persistence confirmations to ledger
- * operation plans and follow-up effects. It never invokes runtime, transport,
- * timers, IPC, or the store.
+ * operation plans and follow-up effects. `sessionId`/`executionId` on operation
+ * envelopes are conductor correlation metadata, not runtime result payload fields.
+ * It never invokes runtime, transport, timers, IPC, or the store.
  */
 export function translateRuntimeInput(lease: unknown, input: unknown): Translation {
   const leaseObject = asObject(lease, "invalid-lease");
   const inputObject = asObject(input, "invalid-input");
   const type = requiredString(inputObject, "type");
   if (type === "operationResult") return translateOperationResult(leaseObject, inputObject);
+  if (type === "conductorResult") return translateConductorResult(leaseObject, inputObject);
   if (type === "runtimeEvent") return translateRuntimeEvent(leaseObject, inputObject);
   if (type === "storeResult") return translateStoreResult(leaseObject, inputObject);
   throw new Error("invalid-input");
 }
 
 function translateOperationResult(lease: JsonObject, input: JsonObject): Translation {
-  rejectUnknown(input, ["type", "operation", "sessionId", "ok", "result", "error"]);
+  rejectUnknown(input, ["type", "operation", "sessionId", "executionId", "ok", "result", "error"]);
   const ok = input.ok;
   if (typeof ok !== "boolean") throw new Error("invalid-input");
   switch (requiredString(input, "operation")) {
@@ -55,17 +57,13 @@ function translateCreate(lease: JsonObject, input: JsonObject, ok: boolean): Tra
       [{ type: "evaluatePreprompt", sessionId }],
     );
   }
-  if (!occupied(lease) || terminalizing(lease)) return ignored("stale-create-failure");
+  if (!occupied(lease) || terminalizing(lease) || leaseSession(lease) !== undefined) {
+    return ignored("stale-create-failure");
+  }
   const error = errorObject(input);
   const op: JsonObject = { type: "failBeforePrompt", message: requiredString(error, "message") };
   if (typeof error.code === "string") op.code = error.code;
-  const sessionId = leaseSession(lease);
-  return plan(
-    [op],
-    sessionId === undefined
-      ? [{ type: "persistTerminal" }]
-      : [{ type: "runtimeDispose", sessionId }],
-  );
+  return plan([op], [{ type: "persistTerminal" }]);
 }
 
 function translatePrompt(lease: JsonObject, input: JsonObject, ok: boolean): Translation {
@@ -105,14 +103,42 @@ function translateDispose(lease: JsonObject, input: JsonObject, ok: boolean): Tr
   return plan([{ type: "cleanupFailed", message: requiredString(error, "message") }], []);
 }
 
-function translateListRuns(lease: JsonObject, input: JsonObject, ok: boolean): Translation {
-  if (!sessionMatches(lease, input)) return ignored("stale-session");
+function translateListRuns(_lease: JsonObject, input: JsonObject, ok: boolean): Translation {
+  const executionId = requiredString(input, "executionId");
+  if (requiredString(input, "sessionId").length === 0 || executionId.length === 0) {
+    throw new Error("invalid-input");
+  }
   if (!ok) return ignored("best-effort-list-runs");
   if (!Array.isArray(input.result)) throw new Error("invalid-result");
   const last = input.result.at(-1);
   const runId = isObject(last) && typeof last.id === "string" ? last.id : undefined;
   if (runId === undefined) return ignored("empty-run-list");
-  return plan([], [{ type: "attachRun", runId }]);
+  return plan([], [{ type: "attachRun", executionId, runId }]);
+}
+
+function translateConductorResult(lease: JsonObject, input: JsonObject): Translation {
+  rejectUnknown(input, ["type", "operation", "sessionId", "ok", "error"]);
+  if (requiredString(input, "operation") !== "validatePreprompt") {
+    throw new Error("invalid-operation");
+  }
+  if (!sessionMatches(lease, input)) return ignored("stale-session");
+  if (terminalizing(lease)) return ignored("duplicate-terminal");
+  const sessionId = leaseSession(lease);
+  if (sessionId === undefined) return ignored("stale-session");
+  if (typeof input.ok !== "boolean") throw new Error("invalid-input");
+  if (input.ok) {
+    if (typeof lease.cancellationReason === "string" || lease.serviceOpen === false) {
+      return plan(
+        [{ type: "cancelAfterAttachBeforePrompt" }],
+        [{ type: "runtimeDispose", sessionId }],
+      );
+    }
+    return plan([], [{ type: "runtimePrompt", sessionId }]);
+  }
+  const error = errorObject(input);
+  const op: JsonObject = { type: "failBeforePrompt", message: requiredString(error, "message") };
+  if (typeof error.code === "string") op.code = error.code;
+  return plan([op], [{ type: "runtimeDispose", sessionId }]);
 }
 
 function translateRuntimeEvent(lease: JsonObject, input: JsonObject): Translation {
