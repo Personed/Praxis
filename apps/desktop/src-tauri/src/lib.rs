@@ -1357,19 +1357,14 @@ pub fn run() {
       );
       let language_page_load = ui_language_runtime.clone();
       let appearance_page_load = appearance_runtime.clone();
-      let mut window_builder = tauri::WebviewWindowBuilder::new(app, "main", webview_url)
+      let window_builder = tauri::WebviewWindowBuilder::new(app, "main", webview_url)
         .title("Modus")
         .inner_size(1440.0, 900.0)
         .resizable(true)
+        .decorations(false)
         .theme(appearance_runtime.preferred_theme())
         .transparent(appearance_runtime.initial_window_transparent())
         .background_color(appearance_runtime.initial_background_color());
-      #[cfg(target_os = "macos")]
-      {
-        window_builder = window_builder
-          .title_bar_style(tauri::TitleBarStyle::Overlay)
-          .traffic_light_position(tauri::Position::Logical(tauri::LogicalPosition::new(14.0, 10.0)));
-      }
       let window = window_builder
         .initialization_script(&init_script)
         .on_page_load(move |_window, payload| {

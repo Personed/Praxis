@@ -133,8 +133,8 @@ describe("Modus semantic design tokens", () => {
     expect(mainSurface).not.toContain("backdrop-filter");
   });
 
-  it("does not render custom caption controls in the application chrome", () => {
-    expect(app).not.toContain("WindowControls");
+  it("renders application-owned caption controls in the frameless shell", () => {
+    expect(app).toContain("<WindowControls");
     expect(app).not.toContain("CaptionButton");
   });
 
@@ -167,9 +167,10 @@ describe("Modus semantic design tokens", () => {
     );
     expect(css).toMatch(/\.menu-bar\s*\{[^}]*height: var\(--space-native-titlebar\)/su);
     expect(css).toMatch(/\.toolbar-row\s*\{[^}]*height: var\(--space-native-titlebar\)/su);
-    // One animated sidebar replaced the rail + context panel; it clears the
-    // macOS traffic lights itself on every route, Settings included (it now lives in the sidebar).
-    expect(app).toContain("trafficLightClearance={isMac}");
+    // One animated sidebar replaced the rail + context panel. The frameless
+    // shell owns caption controls on every platform, so no traffic-light
+    // clearance is needed.
+    expect(app).not.toContain("trafficLightClearance");
     expect(app).not.toContain("<MenuBar");
     expect(app).not.toContain("<AppRail");
   });

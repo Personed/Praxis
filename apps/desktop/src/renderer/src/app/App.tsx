@@ -46,6 +46,7 @@ import {
   restorePrimaryNavigation,
 } from "../components/shell/navigation-state";
 import { TopBar } from "../components/shell/TopBar";
+import { WindowControls } from "../components/shell/WindowControls";
 import { ImageViewerProvider } from "../components/ui/ImageViewer";
 import { ModusLoadingFallback } from "../components/ui/ModusLoadingMark";
 import { NativeSurfaceProvider } from "../components/ui/nativeSurface";
@@ -128,7 +129,7 @@ function logInitialHydrationError(resource: string, error: unknown): void {
 
 export function App() {
   const reduceMotion = useReducedMotion();
-  const windowChrome = window.modus?.app.windowChrome ?? "system";
+  const isTauriShell = "__TAURI_INTERNALS__" in window;
   const [nativeGlass, setNativeGlass] = useState(
     () => window.modus?.app.isNativeGlassAvailable?.() ?? window.modus?.app.nativeGlass === true,
   );
@@ -1073,10 +1074,7 @@ export function App() {
   );
   const isHomeStage = primaryNavigation.active === "direct-messages" && !visibleSession;
   const isMac = window.modus?.app.platform === "darwin";
-  const usesCustomDragChrome = isMac || windowChrome === "windows-overlay";
-  const dragRegionProps = usesCustomDragChrome
-    ? ({ "data-tauri-drag-region": "deep" } as const)
-    : {};
+  const dragRegionProps = { "data-tauri-drag-region": "deep" } as const;
   const toggleSidebar = useCallback(() => {
     if (isHomeStage) setHomeSidebarOpen((open) => !open);
     else setSidebarOpen((open) => !open);
@@ -1201,9 +1199,10 @@ export function App() {
         <NativeSurfaceProvider>
           <ImageViewerProvider>
             <AppShell className="app-root" glassMode={nativeGlass ? "native" : "solid"}>
-              {/* Settings keeps a dedicated titlebar. Conversation chrome uses the
-                  main toolbar as the drag/traffic-light row so there is no empty
-                  band above the chat header. */}
+              {isTauriShell ? <WindowControls /> : null}
+              {/* Settings keeps a dedicated drag row. Conversation chrome uses the
+                  main toolbar as the drag row so there is no empty band above the
+                  chat header. */}
 
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <div
@@ -1255,7 +1254,6 @@ export function App() {
                       onOpenWorkspace={() => void openWorkspace()}
                       onPinnedChange={isHomeStage ? setHomeSidebarOpen : setSidebarOpen}
                       pinned={isHomeStage || responsiveSidebarOpen}
-                      trafficLightClearance={isMac}
                     >
                       {settingsOpen ? (
                         <div
@@ -1316,7 +1314,7 @@ export function App() {
                     >
                       <div
                         aria-hidden="true"
-                        className={cn("toolbar-row shrink-0", usesCustomDragChrome && "app-drag")}
+                        className="toolbar-row app-drag shrink-0"
                         {...dragRegionProps}
                       />
                       <Suspense fallback={<ModusLoadingFallback />}>
@@ -1341,9 +1339,8 @@ export function App() {
                         data-width-tier={topBarTier}
                         ref={topBarRef}
                         className={cn(
-                          "toolbar-row relative z-10 flex shrink-0 items-center pr-3 pl-1",
-                          usesCustomDragChrome && "app-drag",
-                          windowChrome === "windows-overlay" && "pr-[138px]",
+                          "toolbar-row relative z-10 flex shrink-0 items-center pl-1",
+                          "app-drag pr-[138px]",
                         )}
                         {...dragRegionProps}
                       />
@@ -1410,17 +1407,14 @@ export function App() {
                           className={cn(
                             isHomeStage
                               ? "hidden"
-                              : "toolbar-row relative z-10 flex shrink-0 items-center pr-3 pl-1",
-                            usesCustomDragChrome && "app-drag",
-                            windowChrome === "windows-overlay" && "pr-[138px]",
+                              : "toolbar-row relative z-10 flex shrink-0 items-center pl-1",
+                            "app-drag pr-[138px]",
                           )}
                           {...dragRegionProps}
                         >
                           <div
                             className="app-no-drag flex min-w-0 flex-1 items-center gap-1.5"
-                            {...(usesCustomDragChrome
-                              ? ({ "data-tauri-drag-region": "false" } as const)
-                              : {})}
+                            data-tauri-drag-region="false"
                           >
                             {primaryNavigation.active === "direct-messages" && !visibleSession ? (
                               <WorkspaceMenu
@@ -1436,11 +1430,7 @@ export function App() {
                             <div
                               className={cn(
                                 "pointer-events-none absolute inset-y-0 flex items-center justify-center",
-                                windowChrome !== "windows-overlay"
-                                  ? "inset-x-12"
-                                  : topBarTier === "sm"
-                                    ? "right-[176px] left-12"
-                                    : "inset-x-[176px]",
+                                topBarTier === "sm" ? "right-[176px] left-12" : "inset-x-[176px]",
                               )}
                             >
                               <div className="pointer-events-auto flex min-w-0 max-w-full">
