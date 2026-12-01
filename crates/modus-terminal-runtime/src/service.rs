@@ -367,6 +367,7 @@ impl TerminalService {
                 return Ok(ExitWaitOutcome::Exited);
             }
             if is_cancelled(cancelled) {
+                drop(state);
                 let _ = self.kill(id);
                 return Err(TerminalServiceError::Aborted);
             }
@@ -779,6 +780,10 @@ while IFS= read -r line; do
           ;;
       esac
       ;;
+    *'"type":"kill"'*)
+      id=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
+      printf '%s\n' "{\"type\":\"exit\",\"id\":\"$id\",\"exit_code\":9}"
+      ;;
     *'"type":"shutdown"'*) exit 0 ;;
   esac
 done
@@ -899,5 +904,30 @@ done
         assert_eq!(result.ready, Some(true));
         assert_eq!(result.ready_signal.as_deref(), Some("log matched /ready/"));
         service.shutdown();
+    }
+
+    #[test]
+    fn cancelled_foreground_run_kills_without_deadlocking() {
+        let service = Arc::new(TerminalService::start(
+            PtyHost::spawn(fake_command_host()).unwrap(),
+            "/",
+            OrderedEnv::default(),
+            None,
+        ));
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let running = thread::spawn({
+            let service = Arc::clone(&service);
+            let cancelled = Arc::clone(&cancelled);
+            move || {
+                let is_cancelled = || cancelled.load(Ordering::SeqCst);
+                service.run_agent_command(&run_input("stay", false), Some(&is_cancelled))
+            }
+        });
+        thread::sleep(Duration::from_millis(50));
+        cancelled.store(true, Ordering::SeqCst);
+        let error = running.join().unwrap().unwrap_err();
+        assert_eq!(error.name(), "AbortError");
+        wait_until(|| service.list().first().and_then(|info| info.exit_code) == Some(9));
+        drop(service);
     }
 }
