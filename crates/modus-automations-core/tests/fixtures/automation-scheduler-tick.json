@@ -1,0 +1,943 @@
+{
+  "cases": [
+    {
+      "name": "wake-records-missed-before-clearing-and-scheduling-next",
+      "context": {
+        "windowOpen": true,
+        "stopped": false,
+        "timerAt": null,
+        "activeLease": {
+          "executionId": null,
+          "automationId": null,
+          "phase": "free",
+          "occupied": false,
+          "terminalizing": false,
+          "admission": "settled",
+          "sessionId": null,
+          "cancellationReason": null,
+          "serviceOpen": true
+        }
+      },
+      "input": {
+        "type": "wake",
+        "now": "2026-01-01T10:00:00.000Z",
+        "scanMissed": {
+          "now": "2026-01-01T10:00:00.000Z",
+          "intervals": [
+            {
+              "automationId": "a",
+              "expectedRevision": 2,
+              "first": "2026-01-01T08:00:00.000Z",
+              "last": "2026-01-01T09:00:00.000Z",
+              "count": 2,
+              "nextOccurrenceAt": "2026-01-01T11:00:00.000Z",
+              "through": "2026-01-01T10:00:00.000Z"
+            }
+          ]
+        },
+        "scanDue": {
+          "now": "2026-01-01T10:00:00.000Z",
+          "actions": [],
+          "nextWakeAt": "2026-01-01T11:00:00.000Z"
+        },
+        "admitDue": null
+      },
+      "expected": {
+        "operation": "wake",
+        "accepted": true,
+        "effects": [
+          {
+            "type": "recordMissedInterval",
+            "interval": {
+              "automationId": "a",
+              "expectedRevision": 2,
+              "first": "2026-01-01T08:00:00.000Z",
+              "last": "2026-01-01T09:00:00.000Z",
+              "count": 2,
+              "nextOccurrenceAt": "2026-01-01T11:00:00.000Z",
+              "through": "2026-01-01T10:00:00.000Z"
+            }
+          },
+          {
+            "type": "clearTimer"
+          },
+          {
+            "type": "scheduleTimer",
+            "at": "2026-01-01T11:00:00.000Z",
+            "delayMs": 3600000,
+            "clamped": false
+          }
+        ],
+        "publicationOrder": [
+          {
+            "type": "publishExecution",
+            "source": "missed-record",
+            "automationId": "a",
+            "triggerKey": "missed:a:2026-01-01T08:00:00.000Z:2026-01-01T09:00:00.000Z"
+          }
+        ],
+        "runtimeStartOrder": [],
+        "timerPlan": {
+          "action": "schedule",
+          "at": "2026-01-01T11:00:00.000Z",
+          "delayMs": 3600000,
+          "clamped": false,
+          "timerAt": "2026-01-01T11:00:00.000Z"
+        },
+        "leasePlan": {
+          "action": "none"
+        },
+        "schedulerState": {
+          "windowOpen": true,
+          "stopped": false,
+          "timerAt": "2026-01-01T11:00:00.000Z"
+        },
+        "guards": {
+          "noRealTimers": true,
+          "noStoreWrites": true,
+          "noRuntimeCalls": true,
+          "noIpc": true,
+          "asyncRuntimeStartOverlap": true,
+          "scheduleAfterTickFinally": true
+        }
+      }
+    },
+    {
+      "name": "tick-publishes-claims-and-starts-runtime-in-order",
+      "context": {
+        "windowOpen": true,
+        "stopped": false,
+        "timerAt": null,
+        "activeLease": {
+          "executionId": null,
+          "automationId": null,
+          "phase": "free",
+          "occupied": false,
+          "terminalizing": false,
+          "admission": "settled",
+          "sessionId": null,
+          "cancellationReason": null,
+          "serviceOpen": true
+        }
+      },
+      "input": {
+        "type": "tick",
+        "now": "2026-01-01T10:00:00.000Z",
+        "scanMissed": null,
+        "scanDue": {
+          "now": "2026-01-01T10:00:00.000Z",
+          "actions": [
+            {
+              "automationId": "a",
+              "expectedRevision": 1,
+              "triggerKey": "scheduled:a:2026-01-01T10:00:00.000Z",
+              "triggerKind": "scheduled",
+              "scheduledFor": "2026-01-01T10:00:00.000Z",
+              "nextOccurrenceAt": "2026-01-01T10:30:00.000Z",
+              "occurredAt": "2026-01-01T10:00:00.000Z"
+            }
+          ],
+          "nextWakeAt": "2026-01-01T10:30:00.000Z"
+        },
+        "admitDue": {
+          "now": "2026-01-01T10:00:00.000Z",
+          "claims": [
+            {
+              "automationId": "a",
+              "triggerKey": "scheduled:a:2026-01-01T10:00:00.000Z",
+              "kind": "claimed",
+              "execution": {
+                "id": "e1"
+              }
+            },
+            {
+              "automationId": "b",
+              "triggerKey": "scheduled:b:2026-01-01T10:00:00.000Z",
+              "kind": "skipped",
+              "execution": {
+                "id": "e2"
+              }
+            },
+            {
+              "automationId": "c",
+              "triggerKey": "scheduled:c:2026-01-01T10:00:00.000Z",
+              "kind": "duplicate",
+              "execution": {
+                "id": "e3"
+              }
+            },
+            {
+              "automationId": "d",
+              "triggerKey": "scheduled:d:2026-01-01T10:00:00.000Z",
+              "kind": "stale"
+            }
+          ],
+          "runtimeStarts": [
+            {
+              "executionId": "e1"
+            }
+          ],
+          "missed": [],
+          "nextWakeAt": "2026-01-01T10:30:00.000Z"
+        }
+      },
+      "expected": {
+        "operation": "tick",
+        "accepted": true,
+        "effects": [
+          {
+            "type": "publishExecution",
+            "source": "claim",
+            "executionId": "e1",
+            "claimKind": "claimed"
+          },
+          {
+            "type": "runtimeStart",
+            "executionId": "e1"
+          },
+          {
+            "type": "publishExecution",
+            "source": "claim",
+            "executionId": "e2",
+            "claimKind": "skipped"
+          },
+          {
+            "type": "publishExecution",
+            "source": "claim",
+            "executionId": "e3",
+            "claimKind": "duplicate"
+          },
+          {
+            "type": "clearTimer"
+          },
+          {
+            "type": "scheduleTimer",
+            "at": "2026-01-01T10:30:00.000Z",
+            "delayMs": 1800000,
+            "clamped": false
+          }
+        ],
+        "publicationOrder": [
+          {
+            "type": "publishExecution",
+            "source": "claim",
+            "executionId": "e1",
+            "claimKind": "claimed"
+          },
+          {
+            "type": "publishExecution",
+            "source": "claim",
+            "executionId": "e2",
+            "claimKind": "skipped"
+          },
+          {
+            "type": "publishExecution",
+            "source": "claim",
+            "executionId": "e3",
+            "claimKind": "duplicate"
+          }
+        ],
+        "runtimeStartOrder": [
+          {
+            "executionId": "e1"
+          }
+        ],
+        "timerPlan": {
+          "action": "schedule",
+          "at": "2026-01-01T10:30:00.000Z",
+          "delayMs": 1800000,
+          "clamped": false,
+          "timerAt": "2026-01-01T10:30:00.000Z"
+        },
+        "leasePlan": {
+          "action": "none"
+        },
+        "schedulerState": {
+          "windowOpen": true,
+          "stopped": false,
+          "timerAt": "2026-01-01T10:30:00.000Z"
+        },
+        "guards": {
+          "noRealTimers": true,
+          "noStoreWrites": true,
+          "noRuntimeCalls": true,
+          "noIpc": true,
+          "asyncRuntimeStartOverlap": true,
+          "scheduleAfterTickFinally": true
+        }
+      }
+    },
+    {
+      "name": "closed-window-tick-is-inactive",
+      "context": {
+        "windowOpen": false,
+        "stopped": false,
+        "timerAt": null,
+        "activeLease": {
+          "executionId": null,
+          "automationId": null,
+          "phase": "free",
+          "occupied": false,
+          "terminalizing": false,
+          "admission": "settled",
+          "sessionId": null,
+          "cancellationReason": null,
+          "serviceOpen": false
+        }
+      },
+      "input": {
+        "type": "tick",
+        "now": "2026-01-01T10:00:00.000Z",
+        "scanMissed": null,
+        "scanDue": {
+          "now": "2026-01-01T10:00:00.000Z",
+          "actions": [
+            {
+              "automationId": "a",
+              "expectedRevision": 1,
+              "triggerKey": "scheduled:a:2026-01-01T10:00:00.000Z",
+              "triggerKind": "scheduled",
+              "scheduledFor": "2026-01-01T10:00:00.000Z",
+              "nextOccurrenceAt": "2026-01-01T10:30:00.000Z",
+              "occurredAt": "2026-01-01T10:00:00.000Z"
+            }
+          ],
+          "nextWakeAt": "2026-01-01T10:30:00.000Z"
+        },
+        "admitDue": {
+          "now": "2026-01-01T10:00:00.000Z",
+          "claims": [
+            {
+              "automationId": "a",
+              "triggerKey": "scheduled:a:2026-01-01T10:00:00.000Z",
+              "kind": "claimed",
+              "execution": {
+                "id": "e1"
+              }
+            },
+            {
+              "automationId": "b",
+              "triggerKey": "scheduled:b:2026-01-01T10:00:00.000Z",
+              "kind": "skipped",
+              "execution": {
+                "id": "e2"
+              }
+            },
+            {
+              "automationId": "c",
+              "triggerKey": "scheduled:c:2026-01-01T10:00:00.000Z",
+              "kind": "duplicate",
+              "execution": {
+                "id": "e3"
+              }
+            },
+            {
+              "automationId": "d",
+              "triggerKey": "scheduled:d:2026-01-01T10:00:00.000Z",
+              "kind": "stale"
+            }
+          ],
+          "runtimeStarts": [
+            {
+              "executionId": "e1"
+            }
+          ],
+          "missed": [],
+          "nextWakeAt": "2026-01-01T10:30:00.000Z"
+        }
+      },
+      "expected": {
+        "operation": "tick",
+        "accepted": false,
+        "effects": [],
+        "publicationOrder": [],
+        "runtimeStartOrder": [],
+        "timerPlan": {
+          "action": "none",
+          "at": null,
+          "delayMs": null,
+          "clamped": false,
+          "timerAt": null
+        },
+        "leasePlan": {
+          "action": "none"
+        },
+        "schedulerState": {
+          "windowOpen": false,
+          "stopped": false,
+          "timerAt": null
+        },
+        "guards": {
+          "noRealTimers": true,
+          "noStoreWrites": true,
+          "noRuntimeCalls": true,
+          "noIpc": true,
+          "asyncRuntimeStartOverlap": true,
+          "scheduleAfterTickFinally": true
+        }
+      }
+    },
+    {
+      "name": "window-close-cancels-attached-active-and-aborts",
+      "context": {
+        "windowOpen": true,
+        "stopped": false,
+        "timerAt": null,
+        "activeLease": {
+          "executionId": "e-active",
+          "automationId": "a-active",
+          "phase": "attached",
+          "occupied": true,
+          "terminalizing": false,
+          "admission": "settled",
+          "sessionId": "s-active",
+          "cancellationReason": null,
+          "serviceOpen": true
+        }
+      },
+      "input": {
+        "type": "windowClosed",
+        "now": "2026-01-01T10:00:00.000Z",
+        "scanMissed": null,
+        "scanDue": null,
+        "admitDue": null
+      },
+      "expected": {
+        "operation": "windowClosed",
+        "accepted": true,
+        "effects": [
+          {
+            "type": "clearTimer"
+          },
+          {
+            "type": "cancelActive",
+            "executionId": "e-active",
+            "reason": "Modus window closed; automation cancelled.",
+            "persistsStatus": "cancelling",
+            "publishesExecution": true,
+            "clearsDeadline": true
+          },
+          {
+            "type": "runtimeAbort",
+            "sessionId": "s-active"
+          }
+        ],
+        "publicationOrder": [
+          {
+            "type": "publishExecution",
+            "source": "cancellation",
+            "executionId": "e-active"
+          }
+        ],
+        "runtimeStartOrder": [],
+        "timerPlan": {
+          "action": "clear",
+          "at": null,
+          "delayMs": null,
+          "clamped": false,
+          "timerAt": null
+        },
+        "leasePlan": {
+          "action": "cancelActive",
+          "executionId": "e-active",
+          "reason": "Modus window closed; automation cancelled.",
+          "persistsCancelling": true,
+          "publishExecution": true,
+          "runtimeAbort": "s-active"
+        },
+        "schedulerState": {
+          "windowOpen": false,
+          "stopped": false,
+          "timerAt": null
+        },
+        "guards": {
+          "noRealTimers": true,
+          "noStoreWrites": true,
+          "noRuntimeCalls": true,
+          "noIpc": true,
+          "asyncRuntimeStartOverlap": true,
+          "scheduleAfterTickFinally": true
+        }
+      }
+    },
+    {
+      "name": "stop-idle-clears-timer-and-removes-runtime-listeners",
+      "context": {
+        "windowOpen": true,
+        "stopped": false,
+        "timerAt": null,
+        "activeLease": {
+          "executionId": null,
+          "automationId": null,
+          "phase": "free",
+          "occupied": false,
+          "terminalizing": false,
+          "admission": "settled",
+          "sessionId": null,
+          "cancellationReason": null,
+          "serviceOpen": true
+        }
+      },
+      "input": {
+        "type": "stop",
+        "now": "2026-01-01T10:00:00.000Z",
+        "scanMissed": null,
+        "scanDue": null,
+        "admitDue": null
+      },
+      "expected": {
+        "operation": "stop",
+        "accepted": true,
+        "effects": [
+          {
+            "type": "clearTimer"
+          },
+          {
+            "type": "removeRuntimeListeners"
+          }
+        ],
+        "publicationOrder": [],
+        "runtimeStartOrder": [],
+        "timerPlan": {
+          "action": "clear",
+          "at": null,
+          "delayMs": null,
+          "clamped": false,
+          "timerAt": null
+        },
+        "leasePlan": {
+          "action": "removeRuntimeListeners"
+        },
+        "schedulerState": {
+          "windowOpen": false,
+          "stopped": true,
+          "timerAt": null
+        },
+        "guards": {
+          "noRealTimers": true,
+          "noStoreWrites": true,
+          "noRuntimeCalls": true,
+          "noIpc": true,
+          "asyncRuntimeStartOverlap": true,
+          "scheduleAfterTickFinally": true
+        }
+      }
+    },
+    {
+      "name": "stop-unattached-active-cancels-without-runtime-abort",
+      "context": {
+        "windowOpen": true,
+        "stopped": false,
+        "timerAt": null,
+        "activeLease": {
+          "executionId": "e-active",
+          "automationId": "a-active",
+          "phase": "starting",
+          "occupied": true,
+          "terminalizing": false,
+          "admission": "pending",
+          "sessionId": null,
+          "cancellationReason": null,
+          "serviceOpen": true
+        }
+      },
+      "input": {
+        "type": "stop",
+        "now": "2026-01-01T10:00:00.000Z",
+        "scanMissed": null,
+        "scanDue": null,
+        "admitDue": null
+      },
+      "expected": {
+        "operation": "stop",
+        "accepted": true,
+        "effects": [
+          {
+            "type": "clearTimer"
+          },
+          {
+            "type": "cancelActive",
+            "executionId": "e-active",
+            "reason": "Modus is shutting down; automation cancelled.",
+            "persistsStatus": "cancelling",
+            "publishesExecution": true,
+            "clearsDeadline": true
+          }
+        ],
+        "publicationOrder": [
+          {
+            "type": "publishExecution",
+            "source": "cancellation",
+            "executionId": "e-active"
+          }
+        ],
+        "runtimeStartOrder": [],
+        "timerPlan": {
+          "action": "clear",
+          "at": null,
+          "delayMs": null,
+          "clamped": false,
+          "timerAt": null
+        },
+        "leasePlan": {
+          "action": "cancelActive",
+          "executionId": "e-active",
+          "reason": "Modus is shutting down; automation cancelled.",
+          "persistsCancelling": true,
+          "publishExecution": true,
+          "runtimeAbort": null
+        },
+        "schedulerState": {
+          "windowOpen": false,
+          "stopped": true,
+          "timerAt": null
+        },
+        "guards": {
+          "noRealTimers": true,
+          "noStoreWrites": true,
+          "noRuntimeCalls": true,
+          "noIpc": true,
+          "asyncRuntimeStartOverlap": true,
+          "scheduleAfterTickFinally": true
+        }
+      }
+    }
+  ],
+  "invalidCases": [
+    {
+      "name": "unknown-context-field",
+      "context": {
+        "windowOpen": true,
+        "stopped": false,
+        "timerAt": null,
+        "activeLease": {
+          "executionId": null,
+          "automationId": null,
+          "phase": "free",
+          "occupied": false,
+          "terminalizing": false,
+          "admission": "settled",
+          "sessionId": null,
+          "cancellationReason": null,
+          "serviceOpen": true
+        },
+        "extra": true
+      },
+      "input": {
+        "type": "wake",
+        "now": "2026-01-01T10:00:00.000Z",
+        "scanMissed": {
+          "now": "2026-01-01T10:00:00.000Z",
+          "intervals": [
+            {
+              "automationId": "a",
+              "expectedRevision": 2,
+              "first": "2026-01-01T08:00:00.000Z",
+              "last": "2026-01-01T09:00:00.000Z",
+              "count": 2,
+              "nextOccurrenceAt": "2026-01-01T11:00:00.000Z",
+              "through": "2026-01-01T10:00:00.000Z"
+            }
+          ]
+        },
+        "scanDue": {
+          "now": "2026-01-01T10:00:00.000Z",
+          "actions": [],
+          "nextWakeAt": "2026-01-01T11:00:00.000Z"
+        },
+        "admitDue": null
+      },
+      "error": "invalid-context"
+    },
+    {
+      "name": "scan-missed-now-mismatch",
+      "context": {
+        "windowOpen": true,
+        "stopped": false,
+        "timerAt": null,
+        "activeLease": {
+          "executionId": null,
+          "automationId": null,
+          "phase": "free",
+          "occupied": false,
+          "terminalizing": false,
+          "admission": "settled",
+          "sessionId": null,
+          "cancellationReason": null,
+          "serviceOpen": true
+        }
+      },
+      "input": {
+        "type": "wake",
+        "now": "2026-01-01T10:00:00.000Z",
+        "scanMissed": {
+          "now": "2026-01-01T10:00:01.000Z",
+          "intervals": [
+            {
+              "automationId": "a",
+              "expectedRevision": 2,
+              "first": "2026-01-01T08:00:00.000Z",
+              "last": "2026-01-01T09:00:00.000Z",
+              "count": 2,
+              "nextOccurrenceAt": "2026-01-01T11:00:00.000Z",
+              "through": "2026-01-01T10:00:00.000Z"
+            }
+          ]
+        },
+        "scanDue": {
+          "now": "2026-01-01T10:00:00.000Z",
+          "actions": [],
+          "nextWakeAt": "2026-01-01T11:00:00.000Z"
+        },
+        "admitDue": null
+      },
+      "error": "inconsistent-now"
+    },
+    {
+      "name": "runtime-start-order-mismatch",
+      "context": {
+        "windowOpen": true,
+        "stopped": false,
+        "timerAt": null,
+        "activeLease": {
+          "executionId": null,
+          "automationId": null,
+          "phase": "free",
+          "occupied": false,
+          "terminalizing": false,
+          "admission": "settled",
+          "sessionId": null,
+          "cancellationReason": null,
+          "serviceOpen": true
+        }
+      },
+      "input": {
+        "type": "tick",
+        "now": "2026-01-01T10:00:00.000Z",
+        "scanMissed": null,
+        "scanDue": {
+          "now": "2026-01-01T10:00:00.000Z",
+          "actions": [
+            {
+              "automationId": "a",
+              "expectedRevision": 1,
+              "triggerKey": "scheduled:a:2026-01-01T10:00:00.000Z",
+              "triggerKind": "scheduled",
+              "scheduledFor": "2026-01-01T10:00:00.000Z",
+              "nextOccurrenceAt": "2026-01-01T10:30:00.000Z",
+              "occurredAt": "2026-01-01T10:00:00.000Z"
+            }
+          ],
+          "nextWakeAt": "2026-01-01T10:30:00.000Z"
+        },
+        "admitDue": {
+          "now": "2026-01-01T10:00:00.000Z",
+          "claims": [
+            {
+              "automationId": "a",
+              "triggerKey": "scheduled:a:2026-01-01T10:00:00.000Z",
+              "kind": "claimed",
+              "execution": {
+                "id": "e1"
+              }
+            },
+            {
+              "automationId": "b",
+              "triggerKey": "scheduled:b:2026-01-01T10:00:00.000Z",
+              "kind": "skipped",
+              "execution": {
+                "id": "e2"
+              }
+            },
+            {
+              "automationId": "c",
+              "triggerKey": "scheduled:c:2026-01-01T10:00:00.000Z",
+              "kind": "duplicate",
+              "execution": {
+                "id": "e3"
+              }
+            },
+            {
+              "automationId": "d",
+              "triggerKey": "scheduled:d:2026-01-01T10:00:00.000Z",
+              "kind": "stale"
+            }
+          ],
+          "runtimeStarts": [],
+          "missed": [],
+          "nextWakeAt": "2026-01-01T10:30:00.000Z"
+        }
+      },
+      "error": "inconsistent-runtime-starts"
+    },
+    {
+      "name": "wake-cannot-include-admit-due",
+      "context": {
+        "windowOpen": true,
+        "stopped": false,
+        "timerAt": null,
+        "activeLease": {
+          "executionId": null,
+          "automationId": null,
+          "phase": "free",
+          "occupied": false,
+          "terminalizing": false,
+          "admission": "settled",
+          "sessionId": null,
+          "cancellationReason": null,
+          "serviceOpen": true
+        }
+      },
+      "input": {
+        "type": "wake",
+        "now": "2026-01-01T10:00:00.000Z",
+        "scanMissed": {
+          "now": "2026-01-01T10:00:00.000Z",
+          "intervals": [
+            {
+              "automationId": "a",
+              "expectedRevision": 2,
+              "first": "2026-01-01T08:00:00.000Z",
+              "last": "2026-01-01T09:00:00.000Z",
+              "count": 2,
+              "nextOccurrenceAt": "2026-01-01T11:00:00.000Z",
+              "through": "2026-01-01T10:00:00.000Z"
+            }
+          ]
+        },
+        "scanDue": {
+          "now": "2026-01-01T10:00:00.000Z",
+          "actions": [],
+          "nextWakeAt": "2026-01-01T11:00:00.000Z"
+        },
+        "admitDue": {
+          "now": "2026-01-01T10:00:00.000Z",
+          "claims": [
+            {
+              "automationId": "a",
+              "triggerKey": "scheduled:a:2026-01-01T10:00:00.000Z",
+              "kind": "claimed",
+              "execution": {
+                "id": "e1"
+              }
+            },
+            {
+              "automationId": "b",
+              "triggerKey": "scheduled:b:2026-01-01T10:00:00.000Z",
+              "kind": "skipped",
+              "execution": {
+                "id": "e2"
+              }
+            },
+            {
+              "automationId": "c",
+              "triggerKey": "scheduled:c:2026-01-01T10:00:00.000Z",
+              "kind": "duplicate",
+              "execution": {
+                "id": "e3"
+              }
+            },
+            {
+              "automationId": "d",
+              "triggerKey": "scheduled:d:2026-01-01T10:00:00.000Z",
+              "kind": "stale"
+            }
+          ],
+          "runtimeStarts": [
+            {
+              "executionId": "e1"
+            }
+          ],
+          "missed": [],
+          "nextWakeAt": "2026-01-01T10:30:00.000Z"
+        }
+      },
+      "error": "invalid-input"
+    },
+    {
+      "name": "admission-missed-ordering-is-not-representable",
+      "context": {
+        "windowOpen": true,
+        "stopped": false,
+        "timerAt": null,
+        "activeLease": {
+          "executionId": null,
+          "automationId": null,
+          "phase": "free",
+          "occupied": false,
+          "terminalizing": false,
+          "admission": "settled",
+          "sessionId": null,
+          "cancellationReason": null,
+          "serviceOpen": true
+        }
+      },
+      "input": {
+        "type": "tick",
+        "now": "2026-01-01T10:00:00.000Z",
+        "scanMissed": null,
+        "scanDue": {
+          "now": "2026-01-01T10:00:00.000Z",
+          "actions": [
+            {
+              "automationId": "a",
+              "expectedRevision": 1,
+              "triggerKey": "scheduled:a:2026-01-01T10:00:00.000Z",
+              "triggerKind": "scheduled",
+              "scheduledFor": "2026-01-01T10:00:00.000Z",
+              "nextOccurrenceAt": "2026-01-01T10:30:00.000Z",
+              "occurredAt": "2026-01-01T10:00:00.000Z"
+            }
+          ],
+          "nextWakeAt": "2026-01-01T10:30:00.000Z"
+        },
+        "admitDue": {
+          "now": "2026-01-01T10:00:00.000Z",
+          "claims": [
+            {
+              "automationId": "a",
+              "triggerKey": "scheduled:a:2026-01-01T10:00:00.000Z",
+              "kind": "claimed",
+              "execution": {
+                "id": "e1"
+              }
+            },
+            {
+              "automationId": "b",
+              "triggerKey": "scheduled:b:2026-01-01T10:00:00.000Z",
+              "kind": "skipped",
+              "execution": {
+                "id": "e2"
+              }
+            },
+            {
+              "automationId": "c",
+              "triggerKey": "scheduled:c:2026-01-01T10:00:00.000Z",
+              "kind": "duplicate",
+              "execution": {
+                "id": "e3"
+              }
+            },
+            {
+              "automationId": "d",
+              "triggerKey": "scheduled:d:2026-01-01T10:00:00.000Z",
+              "kind": "stale"
+            }
+          ],
+          "runtimeStarts": [
+            {
+              "executionId": "e1"
+            }
+          ],
+          "missed": [
+            {
+              "id": "m1"
+            }
+          ],
+          "nextWakeAt": "2026-01-01T10:30:00.000Z"
+        }
+      },
+      "error": "unsupported-admission-missed-ordering"
+    }
+  ]
+}

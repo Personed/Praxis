@@ -1,5 +1,6 @@
 pub mod publication_bridge;
 pub mod runtime_orchestrator;
+pub mod scheduler_tick;
 
 use serde::Serialize;
 use serde_json::Value;

@@ -125,3 +125,33 @@ fn publication_bridge_matches_shared_renderer_fixtures() {
         );
     }
 }
+
+#[test]
+fn scheduler_tick_matches_shared_ordering_fixtures() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("fixtures/automation-scheduler-tick.json")).unwrap();
+    for case in fixture["cases"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        assert_eq!(
+            modus_automations_core::scheduler_tick::translate_scheduler_tick(
+                &case["context"],
+                &case["input"]
+            )
+            .unwrap(),
+            case["expected"],
+            "{name}: scheduler plan"
+        );
+    }
+    for case in fixture["invalidCases"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        assert_eq!(
+            modus_automations_core::scheduler_tick::translate_scheduler_tick(
+                &case["context"],
+                &case["input"]
+            )
+            .unwrap_err(),
+            case["error"].as_str().unwrap(),
+            "{name}: error"
+        );
+    }
+}
