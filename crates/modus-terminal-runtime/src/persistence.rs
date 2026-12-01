@@ -76,7 +76,10 @@ impl TerminalPersistenceScheduler {
         Self::with_throttle(persist, TERMINAL_PERSIST_THROTTLE)
     }
 
-    fn with_throttle(persist: impl Fn(&str) + Send + Sync + 'static, throttle: Duration) -> Self {
+    pub(crate) fn with_throttle(
+        persist: impl Fn(&str) + Send + Sync + 'static,
+        throttle: Duration,
+    ) -> Self {
         Self {
             planner: Arc::new(Mutex::new(TerminalPersistencePlanner::default())),
             persist: Arc::new(persist),

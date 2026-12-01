@@ -20,7 +20,7 @@ use modus_terminal_core::host_protocol::{
 };
 use modus_terminal_core::output::{derive_title, interactive_shell_args};
 use modus_terminal_core::registry::Effects;
-use modus_terminal_core::runtime::{TerminalRemoval, TerminalRuntime};
+use modus_terminal_core::runtime::{TerminalRemoval, TerminalRuntime, TerminalSnapshot};
 use serde::{Deserialize, Serialize};
 use std::env;
 use std::fmt::{Display, Formatter};
@@ -348,6 +348,24 @@ impl TerminalService {
 
     pub fn render(&self, id: &str) -> Option<String> {
         self.shared.lock().runtime.render(id)
+    }
+
+    /// Atomically captures terminal metadata and its rendered grid. Persistence
+    /// uses this single-lock snapshot so a timer cannot combine metadata and
+    /// output observed on opposite sides of an exit/resize transition.
+    pub fn snapshot(&self, id: &str) -> Option<TerminalSnapshot> {
+        let state = self.shared.lock();
+        let info = state
+            .runtime
+            .list()
+            .into_iter()
+            .find(|info| info.id == id)?;
+        let rendered = state.runtime.render(id)?;
+        Some(TerminalSnapshot {
+            id: id.to_string(),
+            info,
+            rendered,
+        })
     }
 
     /// Passive model-facing terminal summary; persistence fallback stays with

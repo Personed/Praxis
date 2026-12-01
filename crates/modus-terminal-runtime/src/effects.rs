@@ -113,7 +113,10 @@ impl TerminalEffectDispatcher {
                     self.scheduler.schedule_data(&terminal_id);
                 }
                 TerminalEffectAction::Emit(event) => (self.emit)(event),
-                TerminalEffectAction::FlushPersist(snapshot) => (self.flush)(&snapshot),
+                TerminalEffectAction::FlushPersist(snapshot) => {
+                    self.scheduler.cancel_pending(&snapshot.id);
+                    (self.flush)(&snapshot);
+                }
                 TerminalEffectAction::DisposePruned { terminal_id } => {
                     (self.dispose)(&terminal_id);
                 }
@@ -252,8 +255,8 @@ mod tests {
             }],
         };
         dispatcher.dispatch_runtime(&effects);
-        assert!(observed_scheduler.is_pending("t"));
-        assert!(observed_scheduler.cancel_pending("t"));
+        assert!(!observed_scheduler.is_pending("t"));
+        assert!(!observed_scheduler.cancel_pending("t"));
         assert_eq!(
             log.lock().unwrap().as_slice(),
             [
