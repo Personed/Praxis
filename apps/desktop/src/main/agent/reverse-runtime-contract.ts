@@ -336,7 +336,7 @@ function validateAutomationCorrelation(value: unknown): JsonObject {
   }
   if (
     typeof correlation.ownerEpoch !== "number" ||
-    !Number.isInteger(correlation.ownerEpoch) ||
+    !Number.isSafeInteger(correlation.ownerEpoch) ||
     correlation.ownerEpoch <= 0
   ) {
     throw new ReverseRuntimeContractError("invalid-correlation");

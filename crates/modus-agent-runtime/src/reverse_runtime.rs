@@ -476,7 +476,7 @@ fn validate_automation_correlation(
     if !correlation
         .get("ownerEpoch")
         .and_then(Value::as_u64)
-        .is_some_and(|epoch| epoch > 0)
+        .is_some_and(|epoch| (1..=9_007_199_254_740_991).contains(&epoch))
     {
         return Err(ReverseRuntimeContractError::new("invalid-correlation"));
     }
@@ -610,7 +610,11 @@ pub fn parse_automation_runtime_request(
         &["type", "operation", "params", "correlation", "idempotency"],
         "invalid-envelope",
     )?;
-    if envelope.get("type").and_then(Value::as_str) != Some("automation-runtime-invocation") {
+    if !["type", "operation", "params", "correlation", "idempotency"]
+        .iter()
+        .all(|key| envelope.contains_key(*key))
+        || envelope.get("type").and_then(Value::as_str) != Some("automation-runtime-invocation")
+    {
         return Err(ReverseRuntimeContractError::new("invalid-envelope"));
     }
     let operation = envelope

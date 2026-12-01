@@ -713,6 +713,42 @@
         }
       },
       "error": "invalid-envelope"
+    },
+    {
+      "name": "parse requires params envelope field",
+      "mode": "parse",
+      "input": {
+        "type": "automation-runtime-invocation",
+        "operation": "runtime.abort",
+        "correlation": {
+          "executionId": "exec-1",
+          "automationSessionId": "session-auto-1",
+          "ownerInstanceId": "conductor-1",
+          "ownerEpoch": 3
+        },
+        "idempotency": {
+          "sessionId": "session-auto-1",
+          "userMessageId": "automation:exec-1"
+        }
+      },
+      "error": "invalid-envelope"
+    },
+    {
+      "name": "automation correlation rejects unsafe owner epoch",
+      "mode": "build",
+      "operation": "runtime.create",
+      "correlation": {
+        "executionId": "exec-1",
+        "automationSessionId": "session-auto-1",
+        "ownerInstanceId": "conductor-1",
+        "ownerEpoch": 9007199254740992
+      },
+      "params": {
+        "workspaceId": "w",
+        "cwd": "/repo",
+        "title": "Run"
+      },
+      "error": "invalid-correlation"
     }
   ]
 }
