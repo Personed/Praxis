@@ -272,7 +272,10 @@ fn normalize_posix_joined(joined: &str) -> String {
 
 fn normalize_win32_joined(joined: &str) -> String {
     let joined = joined.replace('/', "\\");
-    let (root, rest) = if joined.len() >= 2 && joined.as_bytes()[1] == b':' {
+    let (root, rest) = if joined.len() >= 2
+        && joined.as_bytes()[0].is_ascii_alphabetic()
+        && joined.as_bytes()[1] == b':'
+    {
         let drive = &joined[..2];
         if joined.as_bytes().get(2) == Some(&b'\\') {
             (format!("{drive}\\"), &joined[3..])

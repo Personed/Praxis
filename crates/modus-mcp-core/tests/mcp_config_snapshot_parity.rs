@@ -15,11 +15,12 @@ fn mcp_config_snapshot_reducer_matches_ts() {
             Some("win32") => NodePathPlatform::Win32,
             _ => NodePathPlatform::Posix,
         };
+        let home = case.get("home").and_then(Value::as_str).unwrap_or("$HOME");
         let mut state = Map::new();
         for step in case["steps"].as_array().unwrap() {
             let input = step["input"].as_array().unwrap();
             let (accepted, reduced_state) =
-                accept_mcp_config_files(platform, cwd, "$HOME", &state, input);
+                accept_mcp_config_files(platform, cwd, home, &state, input);
             assert_eq!(
                 accepted,
                 step["accepted"].as_array().unwrap().clone(),
@@ -27,7 +28,7 @@ fn mcp_config_snapshot_reducer_matches_ts() {
                 case["name"]
             );
             let (servers, next_state) =
-                resolve_workspace_mcp_configs(platform, cwd, "$HOME", &state, input, &Map::new());
+                resolve_workspace_mcp_configs(platform, cwd, home, &state, input, &Map::new());
             assert_eq!(next_state, reduced_state, "{} state", case["name"]);
             state = next_state;
             assert_eq!(

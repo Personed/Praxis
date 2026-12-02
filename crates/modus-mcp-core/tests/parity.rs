@@ -66,9 +66,12 @@ fn mcp_pure_helpers_match_ts() {
     for c in f["paths"].as_array().unwrap() {
         let home = c["home"].as_str().unwrap();
         let cwd = c["cwd"].as_str().unwrap();
-        assert_eq!(config::user_mcp_config_path(home), c["user"]);
         assert_eq!(
-            config::mcp_config_paths(cwd, home),
+            config::user_mcp_config_path_for(config::NodePathPlatform::Posix, home),
+            c["user"]
+        );
+        assert_eq!(
+            config::mcp_config_paths_for(config::NodePathPlatform::Posix, cwd, home),
             c["paths"]
                 .as_array()
                 .unwrap()
@@ -76,7 +79,10 @@ fn mcp_pure_helpers_match_ts() {
                 .map(|v| v.as_str().unwrap().to_owned())
                 .collect::<Vec<_>>()
         );
-        assert_eq!(config::default_mcp_config_path(cwd), c["default"]);
+        assert_eq!(
+            config::default_mcp_config_path_for(config::NodePathPlatform::Posix, cwd),
+            c["default"]
+        );
     }
     for c in f["loadFiles"].as_array().unwrap() {
         assert_eq!(

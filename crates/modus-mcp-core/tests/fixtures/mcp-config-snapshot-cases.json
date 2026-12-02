@@ -328,6 +328,78 @@
         }
       ],
       "platform": "posix"
+    },
+    {
+      "name": "win32 drive paths compose canonical config paths",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "home": "C:\\Users\\u",
+      "steps": [
+        {
+          "input": [],
+          "accepted": [
+            {
+              "path": "C:\\Users\\u\\.modus\\mcp.json",
+              "seq": 0,
+              "exists": false
+            },
+            {
+              "path": "C:\\work\\ws\\.modus\\mcp.json",
+              "seq": 0,
+              "exists": false
+            }
+          ],
+          "servers": []
+        }
+      ]
+    },
+    {
+      "name": "win32 mixed separators normalize reducer paths",
+      "platform": "win32",
+      "cwd": "C:\\work//a\\../ws",
+      "home": "C:\\Users/u",
+      "steps": [
+        {
+          "input": [],
+          "accepted": [
+            {
+              "path": "C:\\Users\\u\\.modus\\mcp.json",
+              "seq": 0,
+              "exists": false
+            },
+            {
+              "path": "C:\\work\\ws\\.modus\\mcp.json",
+              "seq": 0,
+              "exists": false
+            }
+          ],
+          "servers": []
+        }
+      ]
+    },
+    {
+      "name": "win32 UNC paths compose canonical config paths",
+      "platform": "win32",
+      "cwd": "\\\\server\\share\\ws",
+      "home": "\\\\server\\share\\home",
+      "steps": [
+        {
+          "input": [],
+          "accepted": [
+            {
+              "path": "\\\\server\\share\\home\\.modus\\mcp.json",
+              "seq": 0,
+              "exists": false
+            },
+            {
+              "path": "\\\\server\\share\\ws\\.modus\\mcp.json",
+              "seq": 0,
+              "exists": false
+            }
+          ],
+          "servers": []
+        }
+      ]
     }
   ]
 }

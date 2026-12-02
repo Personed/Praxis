@@ -653,6 +653,16 @@
       "platform": "win32",
       "parts": ["\\\\server\\share\\x", ".modus", "mcp.json"],
       "output": "\\\\server\\share\\x\\.modus\\mcp.json"
+    },
+    {
+      "platform": "win32",
+      "parts": ["1:foo\\..\\bar", "x"],
+      "output": "bar\\x"
+    },
+    {
+      "platform": "win32",
+      "parts": ["_:foo\\..\\bar", "x"],
+      "output": "bar\\x"
     }
   ]
 }

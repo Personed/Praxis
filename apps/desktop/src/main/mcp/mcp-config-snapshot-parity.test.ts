@@ -30,7 +30,9 @@ function expectJson(actual: unknown, expected: unknown, label: string): void {
 
 describe("MCP config snapshot reducer Rust parity", () => {
   for (const row of validationCases.cases as Row[]) {
-    it(row.name, async () => {
+    const rowPlatform = row.platform === "win32" ? "win32" : "posix";
+    const currentPlatform = process.platform === "win32" ? "win32" : "posix";
+    (rowPlatform === currentPlatform ? it : it.skip)(row.name, async () => {
       vi.resetModules();
       const service = await import("./mcp-service");
       const config = await import("./mcp-config");

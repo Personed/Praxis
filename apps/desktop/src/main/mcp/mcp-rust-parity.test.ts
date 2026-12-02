@@ -48,10 +48,12 @@ describe("MCP Rust parity fixtures", () => {
     for (const c of cases.pathJoin) {
       expect(path[c.platform as "posix" | "win32"].join(...c.parts)).toBe(c.output);
     }
-    for (const c of cases.paths) {
-      expect(userMcpConfigPath(c.home)).toBe(c.user);
-      expect(mcpConfigPaths(c.cwd, c.home)).toEqual(c.paths);
-      expect(defaultMcpConfigPath(c.cwd)).toBe(c.default);
+    if (process.platform !== "win32") {
+      for (const c of cases.paths) {
+        expect(userMcpConfigPath(c.home)).toBe(c.user);
+        expect(mcpConfigPaths(c.cwd, c.home)).toEqual(c.paths);
+        expect(defaultMcpConfigPath(c.cwd)).toBe(c.default);
+      }
     }
     for (const c of cases.loadFiles) {
       expectJson(
