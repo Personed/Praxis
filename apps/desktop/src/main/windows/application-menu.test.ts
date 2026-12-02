@@ -1,7 +1,7 @@
 import type { MenuItemConstructorOptions } from "electron";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("electron", () => ({ app: { name: "Modus" }, Menu: {} }));
+vi.mock("electron", () => ({ app: { name: "Praxis" }, Menu: {} }));
 
 const { buildApplicationMenuTemplate } = await import("./application-menu");
 
@@ -33,11 +33,11 @@ describe("native application menu language", () => {
         "Colar",
       ]),
     );
-    expect(win).toContain("Encerrar Modus");
+    expect(win).toContain("Encerrar Praxis");
     const mac = labels(
-      buildApplicationMenuTemplate({ locale: "pt-BR", platform: "darwin", appName: "Modus" }),
+      buildApplicationMenuTemplate({ locale: "pt-BR", platform: "darwin", appName: "Praxis" }),
     );
-    expect(mac).toEqual(expect.arrayContaining(["Modus", "Sobre o Modus", "Ocultar Modus"]));
+    expect(mac).toEqual(expect.arrayContaining(["Praxis", "Sobre o Praxis", "Ocultar Praxis"]));
     expect(mac).not.toContain("Edit");
   });
 });

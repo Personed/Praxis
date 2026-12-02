@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const setAboutPanelOptions = vi.fn();
 vi.mock("electron", () => ({
-  app: { name: "Modus", getVersion: () => "9.9.9", setAboutPanelOptions },
+  app: { name: "Praxis", getVersion: () => "9.9.9", setAboutPanelOptions },
   Menu: { buildFromTemplate: vi.fn(() => ({})), setApplicationMenu: vi.fn() },
 }));
 

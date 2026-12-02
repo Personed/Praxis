@@ -99,10 +99,10 @@ class AppShim extends EventEmitter {
     }
   }
   getName(): string {
-    return "Modus";
+    return "Praxis";
   }
   get name(): string {
-    return "Modus";
+    return "Praxis";
   }
   setName(_name: string): void {}
   setAboutPanelOptions(_o: unknown): void {}
@@ -865,7 +865,7 @@ export class Notification extends EventEmitter {
     super();
   }
   show(): void {
-    const title = this.options?.title ?? "Modus";
+    const title = this.options?.title ?? "Praxis";
     const body = this.options?.body ?? "";
     try {
       if (process.platform === "darwin") {

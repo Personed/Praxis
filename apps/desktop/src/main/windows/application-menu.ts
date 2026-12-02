@@ -11,7 +11,7 @@ import { type MainTextKey, mainText } from "../../shared/main-text";
 export function buildApplicationMenuTemplate({
   locale,
   platform = process.platform,
-  appName = "Modus",
+  appName = "Praxis",
 }: {
   locale?: string | undefined;
   platform?: NodeJS.Platform;
