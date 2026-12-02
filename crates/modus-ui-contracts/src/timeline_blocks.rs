@@ -498,7 +498,7 @@ impl Projection {
             .map(|(_, index)| *index)
     }
 
-    fn thinking_delta(&mut self, event: &Value) {
+    fn thinking_delta(&mut self, event: &Value, at: i64) {
         let message_id = str_field(event, "messageId").unwrap_or_default();
         let target_id = if self.b.block_by_id.contains_key(message_id) {
             message_id.to_string()
@@ -518,6 +518,7 @@ impl Projection {
                     "type": "thought",
                     "text": "",
                     "streaming": true,
+                    "startedAt": at,
                 }));
                 b.block_by_id.insert(thought_id, index);
                 let sibling = b.lookup(&target_id);
@@ -810,11 +811,14 @@ impl Projection {
             }
             "message.started" => self.message_started(event, at),
             "message.delta" => self.message_delta(event),
-            "thinking.delta" => self.thinking_delta(event),
+            "thinking.delta" => self.thinking_delta(event, at),
             "thinking.completed" => {
                 let message_id = str_field(event, "messageId").unwrap_or_default();
                 if let Some(index) = self.thought_for(message_id) {
                     set(&mut self.b.nodes[index], "streaming", json!(false));
+                    if self.b.nodes[index].get("completedAt").is_none() {
+                        set(&mut self.b.nodes[index], "completedAt", json!(at));
+                    }
                 }
             }
             "message.completed" => self.message_completed(event, at),
@@ -895,8 +899,17 @@ impl Projection {
                 set(&mut b.nodes[index], "streaming", json!(true));
             }
         } else {
+            let fallback = event_time(
+                agent_events
+                    .last()
+                    .and_then(|item| str_field(item, "createdAt")),
+                self.order,
+            );
             for (_, index) in &self.thought_by_message {
                 set(&mut b.nodes[*index], "streaming", json!(false));
+                if b.nodes[*index].get("completedAt").is_none() {
+                    set(&mut b.nodes[*index], "completedAt", json!(fallback));
+                }
             }
         }
         if attach_sources {
@@ -985,40 +998,29 @@ pub fn build_timeline_blocks(
 
 /// Aggregates each settled turn's non-blank assistant segments onto its run block.
 pub fn attach_turn_actions(mut blocks: Vec<Value>) -> Vec<Value> {
-    fn seal(
-        blocks: &mut [Value],
-        run: Option<usize>,
-        parts: &mut Vec<String>,
-        answer_message_id: &mut Option<String>,
-    ) {
+    fn seal(blocks: &mut [Value], run: Option<usize>, parts: &mut Vec<String>) {
         if let Some(index) = run
             && str_field(&blocks[index], "status") != Some("running")
             && !parts.is_empty()
         {
             set(&mut blocks[index], "answer", json!(parts.join("\n\n")));
-            if let Some(message_id) = answer_message_id.as_deref() {
-                set(&mut blocks[index], "answerMessageId", json!(message_id));
-            }
         }
         parts.clear();
-        *answer_message_id = None;
     }
     let mut run = None;
     let mut parts = Vec::new();
-    let mut answer_message_id = None;
     for index in 0..blocks.len() {
         if is_type(&blocks[index], "run") {
-            seal(&mut blocks, run, &mut parts, &mut answer_message_id);
+            seal(&mut blocks, run, &mut parts);
             run = Some(index);
         } else if is_message_role(&blocks[index], "assistant") {
             let content = str_field(&blocks[index], "content").unwrap_or_default();
             if !content.trim().is_empty() {
                 parts.push(content.to_string());
-                answer_message_id = str_field(&blocks[index], "id").map(str::to_string);
             }
         }
     }
-    seal(&mut blocks, run, &mut parts, &mut answer_message_id);
+    seal(&mut blocks, run, &mut parts);
     blocks
 }
 

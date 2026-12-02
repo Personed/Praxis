@@ -252,7 +252,9 @@
           "id": "thought:a1",
           "type": "thought",
           "text": "Planning more",
-          "streaming": false
+          "streaming": false,
+          "startedAt": 1000,
+          "completedAt": 1000
         },
         {
           "id": "a1",
@@ -540,8 +542,7 @@
               "model": "gpt",
               "responseModel": "gpt-2026"
             },
-            "answer": "Reading \n\nDone. Really.",
-            "answerMessageId": "a1:segment:1"
+            "answer": "Reading \n\nDone. Really."
           },
           "items": [
             {
@@ -552,7 +553,9 @@
                   "id": "thought:a1",
                   "type": "thought",
                   "text": "Planning more",
-                  "streaming": false
+                  "streaming": false,
+                  "startedAt": 1000,
+                  "completedAt": 1000
                 }
               ]
             },
@@ -2691,7 +2694,8 @@
           "id": "thought:a",
           "type": "thought",
           "text": "thinking",
-          "streaming": true
+          "streaming": true,
+          "startedAt": 1000
         },
         {
           "id": "a",
@@ -2777,7 +2781,8 @@
                   "id": "thought:a",
                   "type": "thought",
                   "text": "thinking",
-                  "streaming": true
+                  "streaming": true,
+                  "startedAt": 1000
                 }
               ]
             },
@@ -2856,7 +2861,9 @@
           "id": "thought:m",
           "type": "thought",
           "text": "why",
-          "streaming": false
+          "streaming": false,
+          "startedAt": 0,
+          "completedAt": 3000
         },
         {
           "id": "m",
@@ -2961,7 +2968,9 @@
           }
         ],
         "completeRunSources": {
-          "requestedRunIds": ["r"],
+          "requestedRunIds": [
+            "r"
+          ],
           "loadingRunIds": [],
           "failedRunIds": [],
           "sourcesByRun": {
@@ -3240,8 +3249,12 @@
           }
         ],
         "completeRunSources": {
-          "requestedRunIds": ["r"],
-          "loadingRunIds": ["r"],
+          "requestedRunIds": [
+            "r"
+          ],
+          "loadingRunIds": [
+            "r"
+          ],
           "failedRunIds": [],
           "sourcesByRun": {}
         }
@@ -3343,9 +3356,13 @@
           }
         ],
         "completeRunSources": {
-          "requestedRunIds": ["r"],
+          "requestedRunIds": [
+            "r"
+          ],
           "loadingRunIds": [],
-          "failedRunIds": ["r"],
+          "failedRunIds": [
+            "r"
+          ],
           "sourcesByRun": {}
         }
       },
@@ -3557,8 +3574,7 @@
           "runId": "r1",
           "status": "completed",
           "startedAt": 0,
-          "answer": "first\n\nsecond",
-          "answerMessageId": "a3"
+          "answer": "first\n\nsecond"
         },
         {
           "id": "a1",
@@ -3597,8 +3613,7 @@
           "runId": "r3",
           "status": "failed",
           "startedAt": 2,
-          "answer": "partial",
-          "answerMessageId": "a5"
+          "answer": "partial"
         },
         {
           "id": "a5",
