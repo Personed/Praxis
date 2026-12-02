@@ -74,10 +74,10 @@ describe("terminalReverseOperationsFromEnv lifecycle bridge", () => {
       { sinceGeneration: 4, timeoutMs: 30_000 },
       undefined,
     );
-    expect(mocks.publish).not.toHaveBeenCalled();
+    expect(mocks.publish).toHaveBeenCalledTimes(1);
   });
 
-  it("publishes only after the cursor is initialized and the generation changes", async () => {
+  it("publishes the initial synchronization and later generation changes", async () => {
     mocks.invoke
       .mockImplementationOnce(async () => ({ generation: 4, changed: false }))
       .mockImplementationOnce(async () => ({ generation: 5, changed: true }))
@@ -90,7 +90,7 @@ describe("terminalReverseOperationsFromEnv lifecycle bridge", () => {
     await flushMicrotasks();
 
     expect(mocks.invoke).toHaveBeenCalledTimes(3);
-    expect(mocks.publish).toHaveBeenCalledTimes(1);
+    expect(mocks.publish).toHaveBeenCalledTimes(2);
   });
 
   it("restarts the bridge when the same reverse key is recreated", async () => {

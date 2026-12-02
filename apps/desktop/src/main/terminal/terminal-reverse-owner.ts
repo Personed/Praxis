@@ -49,10 +49,12 @@ function startLifecycleBridge(key: string, operations: TerminalReverseOperations
           const previousCursor = state.cursor;
           state.failures = 0;
           state.cursor = result.generation;
-          if (
-            previousCursor !== undefined &&
-            (result.changed || result.generation !== previousCursor)
-          ) {
+          if (previousCursor === undefined) {
+            // The first response is also a synchronization point: the owner may
+            // already have registered renderer-created terminals before this
+            // bridge connected. Invalidate once so consumers observe that state.
+            publishManagedProcessChange();
+          } else if (result.changed || result.generation !== previousCursor) {
             publishManagedProcessChange();
           }
         } catch {
