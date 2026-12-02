@@ -2968,9 +2968,7 @@
           }
         ],
         "completeRunSources": {
-          "requestedRunIds": [
-            "r"
-          ],
+          "requestedRunIds": ["r"],
           "loadingRunIds": [],
           "failedRunIds": [],
           "sourcesByRun": {
@@ -3249,12 +3247,8 @@
           }
         ],
         "completeRunSources": {
-          "requestedRunIds": [
-            "r"
-          ],
-          "loadingRunIds": [
-            "r"
-          ],
+          "requestedRunIds": ["r"],
+          "loadingRunIds": ["r"],
           "failedRunIds": [],
           "sourcesByRun": {}
         }
@@ -3356,13 +3350,9 @@
           }
         ],
         "completeRunSources": {
-          "requestedRunIds": [
-            "r"
-          ],
+          "requestedRunIds": ["r"],
           "loadingRunIds": [],
-          "failedRunIds": [
-            "r"
-          ],
+          "failedRunIds": ["r"],
           "sourcesByRun": {}
         }
       },
