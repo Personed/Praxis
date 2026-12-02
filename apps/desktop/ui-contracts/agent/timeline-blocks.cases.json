@@ -546,18 +546,12 @@
           },
           "items": [
             {
-              "id": "work-activity:thought:a1",
-              "type": "work-activity-group",
-              "items": [
-                {
-                  "id": "thought:a1",
-                  "type": "thought",
-                  "text": "Planning more",
-                  "streaming": false,
-                  "startedAt": 1000,
-                  "completedAt": 1000
-                }
-              ]
+              "id": "thought:a1",
+              "type": "thought",
+              "text": "Planning more",
+              "streaming": false,
+              "startedAt": 1000,
+              "completedAt": 1000
             },
             {
               "id": "a1",
@@ -2237,7 +2231,7 @@
           "type": "notice"
         },
         {
-          "body": "Reviewing local changes…",
+          "body": "Reviewing local changes\u2026",
           "id": "rs",
           "title": "review started",
           "type": "notice"
@@ -2545,7 +2539,7 @@
               "type": "notice"
             },
             {
-              "body": "Reviewing local changes…",
+              "body": "Reviewing local changes\u2026",
               "id": "rs",
               "title": "review started",
               "type": "notice"
@@ -2774,17 +2768,11 @@
           },
           "items": [
             {
-              "id": "work-activity:thought:a",
-              "type": "work-activity-group",
-              "items": [
-                {
-                  "id": "thought:a",
-                  "type": "thought",
-                  "text": "thinking",
-                  "streaming": true,
-                  "startedAt": 1000
-                }
-              ]
+              "id": "thought:a",
+              "type": "thought",
+              "text": "thinking",
+              "streaming": true,
+              "startedAt": 1000
             },
             {
               "id": "a",

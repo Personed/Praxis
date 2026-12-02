@@ -149,13 +149,13 @@
               "id": "t1",
               "type": "tool",
               "name": "ls"
-            },
-            {
-              "id": "thought",
-              "type": "thought",
-              "text": "inspect"
             }
           ]
+        },
+        {
+          "id": "thought",
+          "type": "thought",
+          "text": "inspect"
         },
         {
           "id": "n1",
