@@ -58,7 +58,7 @@ pub fn update_toast_content(state: &serde_json::Value) -> serde_json::Value {
                 .unwrap_or(false)
             {
                 return serde_json::json!({
-                    "title": "The update will be applied when Modus closes",
+                    "title": "The update will be applied when Praxis closes",
                     "detail": format!("Version {version} is ready."),
                     "tone": "info",
                     "actions": [],
