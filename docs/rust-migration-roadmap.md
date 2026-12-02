@@ -1,6 +1,6 @@
 # ROADMAP — Migração completa do Modus para Rust
 
-Data da fotografia: 2026-12-01. Este documento consolida o plano backend/sidecar/Tauri e o plano renderer/UI/Dioxus. Os documentos detalhados de arquitetura continuam em `docs/tauri-migration.md`, `docs/architecture/agent-runtime-rust-migration.md` e `docs/rust-ui-migration.md`; este ROADMAP é a visão executiva e operacional unificada.
+Data da fotografia: 2026-12-02. Este documento consolida o plano backend/sidecar/Tauri e o plano renderer/UI/Dioxus. Os documentos detalhados de arquitetura continuam em `docs/tauri-migration.md`, `docs/architecture/agent-runtime-rust-migration.md` e `docs/rust-ui-migration.md`; este ROADMAP é a visão executiva e operacional unificada.
 
 ## 1. Objetivo e invariantes
 
@@ -166,7 +166,14 @@ Já está em main segundo a frente UI:
 | Terminal persistence observability [PR #761](https://github.com/Personed/Praxis/pull/761) | **Mergeada** no SHA exato `c6ac8bc6`: flush/persistência `terminal_outputs` por throttle/exit/removal/shutdown e falha/reconnect reverse com resultado real SQLite, somente metadados bounded. |
 | Reverse reconnect recovery [PR #762](https://github.com/Personed/Praxis/pull/762) | **Mergeada** no SHA exato `534fca3f`: falha inicial de conexão reverse não deixa `connectPromise` rejeitado permanentemente; nova invocação tenta nova conexão, com teste falha-inicial→sucesso posterior. |
 | PTY host rollout diagnostics [PR #763](https://github.com/Personed/Praxis/pull/763) | **Mergeada** no SHA exato `a55298dc`: diagnóstico bounded de ativação/resolução/spawn do PTY host por origem/plataforma/packaged/error-kind e confirmação lazy, sem paths/ids/tokens/output/comando/cwd. |
-| Roadmap unificado | Este documento; atualizado após merge dos gates/correções #757-#763 e antes do gate E2E final de rollout terminal. |
+| Terminal Unicode input [PR #764](https://github.com/Personed/Praxis/pull/764)/[PR #765](https://github.com/Personed/Praxis/pull/765) | **Mergeadas** nos SHAs exatos `e0ac1743`/`3f0498e5`: estado do rollout atualizado e input UTF-16 batching/sanitização de surrogate pairs antes do JSON reverse, com reteste Unicode/renderer PASS. |
+| Sidebar Liquid Glass [PR #766](https://github.com/Personed/Praxis/pull/766) | **Mergeada** no SHA exato `be4bab50` após CI real verde e gate visual focal PASS: rail flutuante/colapsável com controle explícito, labels flutuantes, empty search, seleção compartilhada, material glass/reduced-motion conforme referência. |
+| SQLite approval concurrency [PR #767](https://github.com/Personed/Praxis/pull/767) | **Mergeada** no SHA exato `68b77887`: busy timeout compatível entre writers TS/Rust e pending permission registry retry-safe; regressão reversa passou sem `database is locked`. |
+| Terminal rollout Windows-first [PR #768](https://github.com/Personed/Praxis/pull/768) | **Mergeada** no SHA exato `50655101` após CI real 16/16 verde e matriz E2E RT-ENV-01..04 PASS: Windows x64 usa Rust owner por default, `legacy` é opt-out, overrides inválidos caem no default com diagnóstico bounded e paths packaged/dev corrigidos. |
+| Agent event folding [PR #769](https://github.com/Personed/Praxis/pull/769)/[PR #770](https://github.com/Personed/Praxis/pull/770) | **Mergeadas** nos SHAs exatos `dbc59b80`/`34728747`: tool lifecycle não colapsa chamadas distintas no mesmo run e `permission.resolved` é terminal independentemente da ordenação de hidratação; reteste E2E write+kill/remount PASS sem reaparecimento do ApprovalPanel. |
+| Release 0.1.23 [PR #771](https://github.com/Personed/Praxis/pull/771) | **Versionamento mergeado** no SHA exato `62964b64`; tag `v0.1.23` criada no mesmo commit e workflow de draft/assets iniciado pelo processo oficial, pendente de validação/publicação. |
+| Turn lane counters [PR #772](https://github.com/Personed/Praxis/pull/772) | **Mergeada** no SHA exato `7c078dbf`: lifecycle pure/unrouted de holders/waiters das turn lanes em `modus-agent-runtime`, com fixtures TS/Rust e sem routing production. |
+| Roadmap unificado | Este documento; atualizado após #764-#772, rollout Windows-first, correção do ApprovalPanel e início da release 0.1.23. |
 
 ## 6. O que precisa ser feito — backlog completo por domínio
 
@@ -176,7 +183,7 @@ Ainda em TypeScript/Node porque dependem de estado vivo e promises dentro do pro
 
 - pi `AgentSession` por chat, provider streams, transcript JSONL e loop de execução.
 - `agent:prompt`, abort, compact, set-model, cycle-model, queue list/remove, ensure/create/move/release/delete/archive, PlanBuild runtime e rollback.
-- Filas internas do pi por identidade de objeto e promises de serialização (`turnLanes`, `preflightReservations`, `resumePromises`, `cancellingRuns`, `pendingIntentGates`).
+- Filas internas do pi por identidade de objeto e promises de serialização (`turnLanes`, `preflightReservations`, `resumePromises`, `cancellingRuns`, `pendingIntentGates`). Os contadores/lifecycle das `turnLanes` já foram portados em fundação pure/unrouted, mas tail/promises e ownership vivo continuam TypeScript.
 - Permission/question brokers com promises resolvidas por IPC.
 - Harness hooks executados sincronamente dentro do pi loop.
 - Event pipeline ordenado: subscribe → normalize → throttle/filter → persist SQLite → emit renderer.
@@ -240,14 +247,13 @@ Rollout default do terminal owner:
 
 `MODUS_TERMINAL_OWNER=rust` continua override explícito em qualquer plataforma. Valores inválidos caem no default da plataforma e emitem diagnóstico bounded/metadata-only; o valor bruto nunca entra em logs.
 
-Já migrado ou em fundação mergeada: facade IPC Rust, grid/runtime/registry/shadow, event filtering server-side, adapter `pty-host`, reverse-RPC foundation, serviço vivo/concorrente com operações principais, adaptador Tauri, costura reverse-tools, ativação opt-in validada por E2E, lazy startup/passive navigation, correção da sincronização inicial de lifecycle, recovery após falha inicial reverse e observabilidade bounded de rotas/lifecycle/persistência/reconnect/PTY host. E2E de rotas/lifecycle passou em `6f60ec19`.
+Já migrado ou em fundação mergeada: facade IPC Rust, grid/runtime/registry/shadow, event filtering server-side, adapter `pty-host`, reverse-RPC foundation, serviço vivo/concorrente com operações principais, adaptador Tauri, costura reverse-tools, ativação opt-in validada por E2E, lazy startup/passive navigation, correção da sincronização inicial de lifecycle, recovery após falha inicial reverse e observabilidade bounded de rotas/lifecycle/persistência/reconnect/PTY host. E2E de rotas/lifecycle passou em `6f60ec19`; a matriz Windows-first RT-ENV-01..04 passou em `50655101`, incluindo default sem env, override `rust`, opt-out `legacy` e override inválido com fallback bounded.
 
 Pendente antes de ampliar o default além de Windows x64:
 
-- Smoke/regressão de persistência `terminal_outputs`, shutdown/flush e reconnect/recovery reverse no rollout Windows-first usando os sinais bounded já mergeados.
+- Completar stress/restart e regressão packaged confidence do rollout Windows-first usando os sinais bounded já mergeados; persistência básica, Unicode spot-check, rotas rust-only/legacy-only, host único/no split-brain e cleanup já passaram na matriz RT-ENV.
 - Smoke packaged em macOS x64/arm64 antes de ampliar o default além de Windows x64.
 - Linux x64 permanece limitado por PTY host glibc/non-musl e ausência de smoke packaged; arm64 permanece fora de escopo.
-- Stress/restart e packaged confidence conforme a matriz E2E, incluindo resolução/spawn do PTY host sem vazar paths.
 - Manter a invariante de que navegação/listagem passiva nunca cria shells default; qualquer ampliação de plataforma além de Windows x64 exige novo gate/sequenciamento.
 - Process registry/managed apps, cancellation e ownership de commands fora do path já coberto pelo terminal service.
 - Browser tabs/remote views, writers/upserts vivos de recents, CDP/session lifecycle e permission coupling.
