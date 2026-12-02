@@ -367,6 +367,12 @@ import {
   shouldStopHarnessContinuation,
   streamingTurnAdmission,
 } from "./turn-boundary";
+import {
+  firstQaTodoContinuationAdmission,
+  MAX_THRESHOLD_CONTINUES,
+  shouldAdmitPostPromptContinuation,
+  shouldContinueAfterThresholdCompaction,
+} from "./turn-continuation";
 import { turnLaneAdmission } from "./turn-lane";
 import {
   disallowedToolReason,
@@ -482,7 +488,6 @@ const WORKSPACE_MOVE_RESERVATION = Symbol("workspace move");
  * After PI threshold compaction (willRetry=false), Modus re-prompts so long
  * tasks are not stranded. Bound prevents compact→continue loops.
  */
-const MAX_THRESHOLD_CONTINUES = 2;
 const CONTINUE_AFTER_COMPACTION =
   "Context was compacted. Continue any unfinished work from the summary Next Steps. If already complete, briefly confirm done.";
 
@@ -4667,13 +4672,12 @@ export class PiSdkRuntime implements AgentRuntime {
         // The cwd moved this turn: never auto-continue in the old one.
         const cwdMoved = getAgentSession(input.sessionId)?.cwd !== runtimeSession.info.cwd;
         if (
-          stillRunning &&
-          !cwdMoved &&
-          compact &&
-          compact.reason === "threshold" &&
-          !compact.willRetry &&
-          !compact.aborted &&
-          thresholdContinues < MAX_THRESHOLD_CONTINUES
+          shouldContinueAfterThresholdCompaction({
+            stillRunning,
+            cwdMoved,
+            compact,
+            thresholdContinues,
+          })
         ) {
           thresholdContinues += 1;
           turnMessage = CONTINUE_AFTER_COMPACTION;
@@ -4685,12 +4689,14 @@ export class PiSdkRuntime implements AgentRuntime {
         const settledRun = getAgentRun(run.id);
         const turnError = lastAssistantTurnError(runtimeSession.session);
         if (
-          settledRun?.status === "running" &&
-          outputTracker.hasVisibleOutput &&
-          !turnError &&
-          !this.cancellingRuns.has(run.id) &&
-          !continuationStarted &&
-          !cwdMoved
+          shouldAdmitPostPromptContinuation({
+            settledStatus: settledRun?.status,
+            hasVisibleOutput: outputTracker.hasVisibleOutput,
+            turnError,
+            cancelling: this.cancellingRuns.has(run.id),
+            continuationStarted,
+            cwdMoved,
+          })
         ) {
           if (requiredChecks.length > 0 && runCheckpoint) {
             const scopedChanges = await getChangeStatsSinceStrict(
@@ -4746,21 +4752,19 @@ export class PiSdkRuntime implements AgentRuntime {
             hasQueuedInput: outputTracker.hasQueuedInput,
             attempts: continuationAttempt,
           });
-          const todoNeedsContinuation = decision.action === "continue";
-          const qaNeedsContinuation =
-            decision.action !== "blocked" &&
-            !outputTracker.hasQueuedInput &&
-            continuationAttempt < 1 &&
-            eligibleScripts.length > 0 &&
-            qa.required &&
-            (qa.status === "missing" || qa.status === "unavailable" || qa.status === "failed");
-          const avoidRetry = midDecision?.action === "avoid_retry";
+          const continuationAdmission = firstQaTodoContinuationAdmission({
+            todoDecisionAction: decision.action,
+            hasQueuedInput: outputTracker.hasQueuedInput,
+            continuationAttempt,
+            eligibleScriptCount: eligibleScripts.length,
+            qaRequired: qa.required,
+            qaStatus: qa.status,
+            adaptiveAction: midDecision?.action,
+          });
+          const qaNeedsContinuation = continuationAdmission.qaNeedsContinuation;
           // A failed check permits one diagnostic turn, including explicit strategy-avoidance advice.
           // It never authorizes a blind retry or bypasses tool permissions.
-          if (
-            (todoNeedsContinuation || qaNeedsContinuation) &&
-            (!avoidRetry || qa.status === "failed")
-          ) {
+          if (continuationAdmission.startContinuation) {
             await this.flushPendingAdaptiveSpawn(
               window,
               runtimeSession,
@@ -4785,11 +4789,7 @@ export class PiSdkRuntime implements AgentRuntime {
               sessionId: input.sessionId,
               runId: run.id,
               attempt: 1,
-              reasonCode: todoNeedsContinuation
-                ? "actionable_todos"
-                : qa.status === "failed"
-                  ? "failed_qa"
-                  : "missing_qa",
+              reasonCode: continuationAdmission.reasonCode,
             });
             turnMessage = todoContinuationMessage(eligibleScripts, qaNeedsContinuation);
             if (qa.status === "failed")

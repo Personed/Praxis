@@ -31,6 +31,7 @@ import toolRegistryFixture from "../../../../../crates/modus-agent-runtime/tests
 import trustedPackageScriptsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/trusted-package-scripts.json";
 import turnActivityFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-activity.json";
 import turnBoundaryFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-boundary.json";
+import turnContinuationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-continuation.json";
 import turnLaneFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-lane.json";
 import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-model.json";
 import { resolveActiveToolNames } from "./active-tool-resolution";
@@ -117,6 +118,11 @@ import {
   shouldStopHarnessContinuation,
   streamingTurnAdmission,
 } from "./turn-boundary";
+import {
+  firstQaTodoContinuationAdmission,
+  shouldAdmitPostPromptContinuation,
+  shouldContinueAfterThresholdCompaction,
+} from "./turn-continuation";
 import {
   turnLaneAdmission,
   turnLaneBegin,
@@ -524,6 +530,47 @@ describe("agent runtime Rust parity fixtures", () => {
     }
     for (const row of runCancellationFixture.markIdle as Row[]) {
       expect(shouldMarkSessionIdleAfterTurn(row.persistedStatus), row.name).toBe(row.expected);
+    }
+  });
+
+  it("applies post-prompt continuation gates exactly like the fixtures", () => {
+    for (const row of turnContinuationFixture.thresholdCompaction as Row[]) {
+      expect(
+        shouldContinueAfterThresholdCompaction({
+          stillRunning: row.stillRunning,
+          cwdMoved: row.cwdMoved,
+          compact: row.compact,
+          thresholdContinues: row.thresholdContinues,
+        }),
+        row.name,
+      ).toBe(row.expected);
+    }
+    for (const row of turnContinuationFixture.postPromptAdmission as Row[]) {
+      expect(
+        shouldAdmitPostPromptContinuation({
+          settledStatus: row.settledStatus,
+          hasVisibleOutput: row.hasVisibleOutput,
+          turnError: row.turnError,
+          cancelling: row.cancelling,
+          continuationStarted: row.continuationStarted,
+          cwdMoved: row.cwdMoved,
+        }),
+        row.name,
+      ).toBe(row.expected);
+    }
+    for (const row of turnContinuationFixture.firstQaTodoAdmission as Row[]) {
+      expect(
+        firstQaTodoContinuationAdmission({
+          todoDecisionAction: row.todoDecisionAction,
+          hasQueuedInput: row.hasQueuedInput,
+          continuationAttempt: row.continuationAttempt,
+          eligibleScriptCount: row.eligibleScriptCount,
+          qaRequired: row.qaRequired,
+          qaStatus: row.qaStatus,
+          adaptiveAction: row.adaptiveAction,
+        }),
+        row.name,
+      ).toEqual(row.expected);
     }
   });
 

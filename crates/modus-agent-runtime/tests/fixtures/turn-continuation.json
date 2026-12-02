@@ -1,0 +1,315 @@
+{
+  "thresholdCompaction": [
+    {
+      "name": "threshold compaction can continue within budget",
+      "stillRunning": true,
+      "cwdMoved": false,
+      "compact": { "reason": "threshold", "willRetry": false, "aborted": false },
+      "thresholdContinues": 1,
+      "expected": true
+    },
+    {
+      "name": "missing compaction cannot continue",
+      "stillRunning": true,
+      "cwdMoved": false,
+      "thresholdContinues": 0,
+      "expected": false
+    },
+    {
+      "name": "manual compaction cannot continue",
+      "stillRunning": true,
+      "cwdMoved": false,
+      "compact": { "reason": "manual", "willRetry": false, "aborted": false },
+      "thresholdContinues": 0,
+      "expected": false
+    },
+    {
+      "name": "pi retry owns retrying compaction",
+      "stillRunning": true,
+      "cwdMoved": false,
+      "compact": { "reason": "threshold", "willRetry": true, "aborted": false },
+      "thresholdContinues": 0,
+      "expected": false
+    },
+    {
+      "name": "aborted compaction cannot continue",
+      "stillRunning": true,
+      "cwdMoved": false,
+      "compact": { "reason": "threshold", "willRetry": false, "aborted": true },
+      "thresholdContinues": 0,
+      "expected": false
+    },
+    {
+      "name": "continuation budget is bounded",
+      "stillRunning": true,
+      "cwdMoved": false,
+      "compact": { "reason": "threshold", "willRetry": false, "aborted": false },
+      "thresholdContinues": 2,
+      "expected": false
+    },
+    {
+      "name": "inactive run cannot continue",
+      "stillRunning": false,
+      "cwdMoved": false,
+      "compact": { "reason": "threshold", "willRetry": false, "aborted": false },
+      "thresholdContinues": 0,
+      "expected": false
+    },
+    {
+      "name": "moved workspace cannot continue",
+      "stillRunning": true,
+      "cwdMoved": true,
+      "compact": { "reason": "threshold", "willRetry": false, "aborted": false },
+      "thresholdContinues": 0,
+      "expected": false
+    }
+  ],
+  "postPromptAdmission": [
+    {
+      "name": "running visible clean turn is admitted",
+      "settledStatus": "running",
+      "hasVisibleOutput": true,
+      "cancelling": false,
+      "continuationStarted": false,
+      "cwdMoved": false,
+      "expected": true
+    },
+    {
+      "name": "missing settled row is not admitted",
+      "hasVisibleOutput": true,
+      "cancelling": false,
+      "continuationStarted": false,
+      "cwdMoved": false,
+      "expected": false
+    },
+    {
+      "name": "empty assistant error follows JavaScript falsiness",
+      "settledStatus": "running",
+      "hasVisibleOutput": true,
+      "turnError": "",
+      "cancelling": false,
+      "continuationStarted": false,
+      "cwdMoved": false,
+      "expected": true
+    },
+    {
+      "name": "assistant error is not admitted",
+      "settledStatus": "running",
+      "hasVisibleOutput": true,
+      "turnError": "provider failed",
+      "cancelling": false,
+      "continuationStarted": false,
+      "cwdMoved": false,
+      "expected": false
+    },
+    {
+      "name": "invisible output is not admitted",
+      "settledStatus": "running",
+      "hasVisibleOutput": false,
+      "cancelling": false,
+      "continuationStarted": false,
+      "cwdMoved": false,
+      "expected": false
+    },
+    {
+      "name": "cancelling run is not admitted",
+      "settledStatus": "running",
+      "hasVisibleOutput": true,
+      "cancelling": true,
+      "continuationStarted": false,
+      "cwdMoved": false,
+      "expected": false
+    },
+    {
+      "name": "started continuation is not admitted again",
+      "settledStatus": "running",
+      "hasVisibleOutput": true,
+      "cancelling": false,
+      "continuationStarted": true,
+      "cwdMoved": false,
+      "expected": false
+    },
+    {
+      "name": "moved workspace is not admitted",
+      "settledStatus": "running",
+      "hasVisibleOutput": true,
+      "cancelling": false,
+      "continuationStarted": false,
+      "cwdMoved": true,
+      "expected": false
+    }
+  ],
+  "firstQaTodoAdmission": [
+    {
+      "name": "actionable todos start with todo reason even without scripts",
+      "todoDecisionAction": "continue",
+      "hasQueuedInput": false,
+      "continuationAttempt": 0,
+      "eligibleScriptCount": 0,
+      "qaRequired": false,
+      "qaStatus": "missing",
+      "expected": {
+        "qaNeedsContinuation": false,
+        "startContinuation": true,
+        "reasonCode": "actionable_todos"
+      }
+    },
+    {
+      "name": "missing required qa starts with missing reason",
+      "todoDecisionAction": "stop",
+      "hasQueuedInput": false,
+      "continuationAttempt": 0,
+      "eligibleScriptCount": 1,
+      "qaRequired": true,
+      "qaStatus": "missing",
+      "expected": {
+        "qaNeedsContinuation": true,
+        "startContinuation": true,
+        "reasonCode": "missing_qa"
+      }
+    },
+    {
+      "name": "unavailable required qa starts with missing reason",
+      "todoDecisionAction": "stop",
+      "hasQueuedInput": false,
+      "continuationAttempt": 0,
+      "eligibleScriptCount": 1,
+      "qaRequired": true,
+      "qaStatus": "unavailable",
+      "expected": {
+        "qaNeedsContinuation": true,
+        "startContinuation": true,
+        "reasonCode": "missing_qa"
+      }
+    },
+    {
+      "name": "failed required qa starts with failed reason",
+      "todoDecisionAction": "stop",
+      "hasQueuedInput": false,
+      "continuationAttempt": 0,
+      "eligibleScriptCount": 1,
+      "qaRequired": true,
+      "qaStatus": "failed",
+      "expected": {
+        "qaNeedsContinuation": true,
+        "startContinuation": true,
+        "reasonCode": "failed_qa"
+      }
+    },
+    {
+      "name": "blocked todo decision suppresses qa continuation",
+      "todoDecisionAction": "blocked",
+      "hasQueuedInput": false,
+      "continuationAttempt": 0,
+      "eligibleScriptCount": 1,
+      "qaRequired": true,
+      "qaStatus": "missing",
+      "expected": { "qaNeedsContinuation": false, "startContinuation": false }
+    },
+    {
+      "name": "queued input suppresses qa continuation",
+      "todoDecisionAction": "stop",
+      "hasQueuedInput": true,
+      "continuationAttempt": 0,
+      "eligibleScriptCount": 1,
+      "qaRequired": true,
+      "qaStatus": "missing",
+      "expected": { "qaNeedsContinuation": false, "startContinuation": false }
+    },
+    {
+      "name": "spent continuation budget suppresses qa continuation",
+      "todoDecisionAction": "stop",
+      "hasQueuedInput": false,
+      "continuationAttempt": 1,
+      "eligibleScriptCount": 1,
+      "qaRequired": true,
+      "qaStatus": "missing",
+      "expected": { "qaNeedsContinuation": false, "startContinuation": false }
+    },
+    {
+      "name": "no eligible script suppresses qa continuation",
+      "todoDecisionAction": "stop",
+      "hasQueuedInput": false,
+      "continuationAttempt": 0,
+      "eligibleScriptCount": 0,
+      "qaRequired": true,
+      "qaStatus": "missing",
+      "expected": { "qaNeedsContinuation": false, "startContinuation": false }
+    },
+    {
+      "name": "optional qa suppresses qa continuation",
+      "todoDecisionAction": "stop",
+      "hasQueuedInput": false,
+      "continuationAttempt": 0,
+      "eligibleScriptCount": 1,
+      "qaRequired": false,
+      "qaStatus": "missing",
+      "expected": { "qaNeedsContinuation": false, "startContinuation": false }
+    },
+    {
+      "name": "avoid retry blocks missing qa continuation",
+      "todoDecisionAction": "stop",
+      "hasQueuedInput": false,
+      "continuationAttempt": 0,
+      "eligibleScriptCount": 1,
+      "qaRequired": true,
+      "qaStatus": "missing",
+      "adaptiveAction": "avoid_retry",
+      "expected": { "qaNeedsContinuation": true, "startContinuation": false }
+    },
+    {
+      "name": "avoid retry still permits failed qa diagnostic continuation",
+      "todoDecisionAction": "stop",
+      "hasQueuedInput": false,
+      "continuationAttempt": 0,
+      "eligibleScriptCount": 1,
+      "qaRequired": true,
+      "qaStatus": "failed",
+      "adaptiveAction": "avoid_retry",
+      "expected": {
+        "qaNeedsContinuation": true,
+        "startContinuation": true,
+        "reasonCode": "failed_qa"
+      }
+    },
+    {
+      "name": "non avoidance adaptive action does not block",
+      "todoDecisionAction": "stop",
+      "hasQueuedInput": false,
+      "continuationAttempt": 0,
+      "eligibleScriptCount": 1,
+      "qaRequired": true,
+      "qaStatus": "missing",
+      "adaptiveAction": "replan",
+      "expected": {
+        "qaNeedsContinuation": true,
+        "startContinuation": true,
+        "reasonCode": "missing_qa"
+      }
+    },
+    {
+      "name": "todo reason takes precedence over failed qa reason",
+      "todoDecisionAction": "continue",
+      "hasQueuedInput": false,
+      "continuationAttempt": 0,
+      "eligibleScriptCount": 1,
+      "qaRequired": true,
+      "qaStatus": "failed",
+      "expected": {
+        "qaNeedsContinuation": true,
+        "startContinuation": true,
+        "reasonCode": "actionable_todos"
+      }
+    },
+    {
+      "name": "passed qa without todos does not start",
+      "todoDecisionAction": "stop",
+      "hasQueuedInput": false,
+      "continuationAttempt": 0,
+      "eligibleScriptCount": 1,
+      "qaRequired": true,
+      "qaStatus": "passed",
+      "expected": { "qaNeedsContinuation": false, "startContinuation": false }
+    }
+  ]
+}

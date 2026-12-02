@@ -62,6 +62,10 @@ use modus_agent_runtime::turn_boundary::{
     intent_gate_still_owns_run, session_ownership_after_abort, should_reserve_prompt_preflight,
     should_stop_harness_continuation, streaming_turn_admission,
 };
+use modus_agent_runtime::turn_continuation::{
+    first_qa_todo_continuation_admission, should_admit_post_prompt_continuation,
+    should_continue_after_threshold_compaction,
+};
 use modus_agent_runtime::turn_lane::{
     TurnLaneAdmission, TurnLaneAdmissionFacts, TurnLaneBeginAction, TurnLaneCounters,
     turn_lane_admission, turn_lane_begin, turn_lane_finish, turn_lane_waiting_finished,
@@ -720,6 +724,67 @@ fn orphan_reconciliation_gates_match_typescript() {
             "{}",
             row["name"].as_str().unwrap()
         );
+    }
+}
+
+#[test]
+fn turn_continuation_gates_match_typescript() {
+    let fixture = fixture("turn-continuation.json");
+    for row in fixture["thresholdCompaction"].as_array().unwrap() {
+        let compact = row.get("compact");
+        assert_eq!(
+            should_continue_after_threshold_compaction(
+                row["stillRunning"].as_bool().unwrap(),
+                row["cwdMoved"].as_bool().unwrap(),
+                compact.is_some(),
+                compact
+                    .and_then(|value| value.get("reason"))
+                    .and_then(Value::as_str),
+                compact
+                    .and_then(|value| value.get("willRetry"))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                compact
+                    .and_then(|value| value.get("aborted"))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                row["thresholdContinues"].as_u64().unwrap() as u32,
+            ),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
+    }
+    for row in fixture["postPromptAdmission"].as_array().unwrap() {
+        assert_eq!(
+            should_admit_post_prompt_continuation(
+                row.get("settledStatus").and_then(Value::as_str),
+                row["hasVisibleOutput"].as_bool().unwrap(),
+                row.get("turnError").and_then(Value::as_str),
+                row["cancelling"].as_bool().unwrap(),
+                row["continuationStarted"].as_bool().unwrap(),
+                row["cwdMoved"].as_bool().unwrap(),
+            ),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
+    }
+    for row in fixture["firstQaTodoAdmission"].as_array().unwrap() {
+        let actual = first_qa_todo_continuation_admission(
+            row["todoDecisionAction"].as_str().unwrap(),
+            row["hasQueuedInput"].as_bool().unwrap(),
+            row["continuationAttempt"].as_u64().unwrap() as u32,
+            row["eligibleScriptCount"].as_u64().unwrap() as usize,
+            row["qaRequired"].as_bool().unwrap(),
+            row["qaStatus"].as_str().unwrap(),
+            row.get("adaptiveAction").and_then(Value::as_str),
+        );
+        let expected = &row["expected"];
+        let expected_reason = expected.get("reasonCode").and_then(Value::as_str);
+        let matches = actual.qa_needs_continuation
+            == expected["qaNeedsContinuation"].as_bool().unwrap()
+            && actual.start_continuation == expected["startContinuation"].as_bool().unwrap()
+            && actual.reason_code == expected_reason;
+        assert!(matches, "{row}: {actual:?}");
     }
 }
 

@@ -66,6 +66,9 @@ TypeScript implementation through shared fixtures):
 - `turn_boundary`: preflight reservation, streaming-run admission, post-abort
   ownership, harness continuation stopping, and intent-gate ownership
   (`turn-boundary.ts`).
+- `turn_continuation`: post-prompt threshold-compaction retry gates and first
+  bounded QA/to-do continuation admission/reason composition
+  (`turn-continuation.ts`).
 - `plan_build_admission`: retry-aware PlanBuild start/busy admission
   (`plan-build-admission.ts`).
 - `plan_build_finalization`: completed-run diff attribution for the PlanBuild

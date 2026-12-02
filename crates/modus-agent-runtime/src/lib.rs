@@ -33,6 +33,8 @@
 //!   gates (`turn-activity.ts`).
 //! - [`turn_boundary`]: streaming-run admission, preflight reservation, abort
 //!   ownership, continuation and intent-gate ownership (`turn-boundary.ts`).
+//! - [`turn_continuation`]: post-prompt threshold-compaction and first bounded
+//!   QA/todo continuation gates (`turn-continuation.ts`).
 //! - [`plan_build_admission`]: retry-aware PlanBuild busy admission
 //!   (`plan-build-admission.ts`).
 //! - [`plan_build_finalization`]: completed-run diff attribution for the
@@ -109,5 +111,6 @@ pub mod tool_registry;
 pub mod trusted_package_scripts;
 pub mod turn_activity;
 pub mod turn_boundary;
+pub mod turn_continuation;
 pub mod turn_lane;
 pub mod turn_model;
