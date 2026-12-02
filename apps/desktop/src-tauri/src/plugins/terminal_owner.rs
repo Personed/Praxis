@@ -79,6 +79,23 @@ impl TerminalOwnerRuntime {
   }
 }
 
+fn pty_host_factory(
+  override_path: Option<PathBuf>,
+  packaged: bool,
+  resources_path: Option<PathBuf>,
+  host_search_cwd: PathBuf,
+) -> impl Fn() -> std::io::Result<PtyHost> + Send + Sync + 'static {
+  move || {
+    let host_path = resolve_pty_host_path(
+      override_path.as_deref(),
+      packaged,
+      resources_path.as_deref(),
+      &host_search_cwd,
+    )?;
+    PtyHost::spawn(&host_path)
+  }
+}
+
 /// Starts the unrouted production-shaped owner. `publish_managed_process_change`
 /// remains injected because the synchronous managed-process facade has not yet
 /// been migrated; starting this function before that boundary is solved would
@@ -93,15 +110,7 @@ pub(crate) fn start_terminal_owner(
   publish_managed_process_change: impl Fn() + Send + Sync + 'static,
 ) -> PluginResult<TerminalOwnerRuntime> {
   let override_path = std::env::var_os("MODUS_PTY_HOST_PATH").map(PathBuf::from);
-  let host_path = resolve_pty_host_path(
-    override_path.as_deref(),
-    packaged,
-    resources_path.as_deref(),
-    &host_search_cwd,
-  )
-  .map_err(|error| PluginError::execution(format!("could not resolve terminal PTY host: {error}")))?;
-  let host_factory_path = host_path.clone();
-  let host_factory = move || PtyHost::spawn(&host_factory_path);
+  let host_factory = pty_host_factory(override_path, packaged, resources_path, host_search_cwd);
 
   let connection = crate::plugins::sqlite::connect()?;
   crate::plugins::terminal::ensure_terminal_output_schema(&connection)
@@ -173,6 +182,20 @@ mod tests {
       exit_code: None,
       ended_at: None,
     }
+  }
+
+  #[test]
+  fn pty_host_factory_defers_missing_host_lookup_until_first_live_use() {
+    let missing = std::env::temp_dir().join(format!(
+      "modus-missing-pty-host-{}",
+      std::process::id()
+    ));
+    let factory = pty_host_factory(None, false, None, missing);
+    let error = match factory() {
+      Ok(_) => panic!("missing host unexpectedly spawned"),
+      Err(error) => error,
+    };
+    assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
   }
 
   #[test]
