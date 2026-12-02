@@ -1,3 +1,4 @@
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import cases from "../../../../../crates/modus-mcp-core/tests/fixtures/mcp-pure-cases.json";
 import {
@@ -43,6 +44,9 @@ describe("MCP Rust parity fixtures", () => {
         c.output,
         c.name,
       );
+    }
+    for (const c of cases.pathJoin) {
+      expect(path[c.platform as "posix" | "win32"].join(...c.parts)).toBe(c.output);
     }
     for (const c of cases.paths) {
       expect(userMcpConfigPath(c.home)).toBe(c.user);

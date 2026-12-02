@@ -50,6 +50,19 @@ fn mcp_pure_helpers_match_ts() {
             c["name"]
         );
     }
+    for c in f["pathJoin"].as_array().unwrap() {
+        let platform = match c["platform"].as_str().unwrap() {
+            "win32" => config::NodePathPlatform::Win32,
+            _ => config::NodePathPlatform::Posix,
+        };
+        let parts: Vec<_> = c["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|part| part.as_str().unwrap())
+            .collect();
+        assert_eq!(config::node_join(platform, &parts), c["output"]);
+    }
     for c in f["paths"].as_array().unwrap() {
         let home = c["home"].as_str().unwrap();
         let cwd = c["cwd"].as_str().unwrap();

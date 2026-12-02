@@ -7,12 +7,21 @@
         {
           "input": [],
           "accepted": [
-            { "path": "$HOME/.modus/mcp.json", "seq": 0, "exists": false },
-            { "path": "/workspace/.modus/mcp.json", "seq": 0, "exists": false }
+            {
+              "path": "$HOME/.modus/mcp.json",
+              "seq": 0,
+              "exists": false
+            },
+            {
+              "path": "/workspace/.modus/mcp.json",
+              "seq": 0,
+              "exists": false
+            }
           ],
           "servers": []
         }
-      ]
+      ],
+      "platform": "posix"
     },
     {
       "name": "accepts ordered files and applies workspace cwd only to stdio without cwd",
@@ -77,11 +86,14 @@
               "readOnlyToolAllowlist": [],
               "transport": "http",
               "url": "https://example.com/mcp",
-              "headers": { "A": "b" }
+              "headers": {
+                "A": "b"
+              }
             }
           ]
         }
-      ]
+      ],
+      "platform": "posix"
     },
     {
       "name": "stale snapshots never replace newer accepted state",
@@ -89,7 +101,11 @@
       "steps": [
         {
           "input": [
-            { "path": "user", "seq": 0, "exists": false },
+            {
+              "path": "user",
+              "seq": 0,
+              "exists": false
+            },
             {
               "path": "project",
               "seq": 10,
@@ -98,7 +114,11 @@
             }
           ],
           "accepted": [
-            { "path": "$HOME/.modus/mcp.json", "seq": 0, "exists": false },
+            {
+              "path": "$HOME/.modus/mcp.json",
+              "seq": 0,
+              "exists": false
+            },
             {
               "path": "/workspace/.modus/mcp.json",
               "seq": 10,
@@ -122,7 +142,11 @@
         },
         {
           "input": [
-            { "path": "user", "seq": 0, "exists": false },
+            {
+              "path": "user",
+              "seq": 0,
+              "exists": false
+            },
             {
               "path": "project",
               "seq": 9,
@@ -131,7 +155,11 @@
             }
           ],
           "accepted": [
-            { "path": "$HOME/.modus/mcp.json", "seq": 0, "exists": false },
+            {
+              "path": "$HOME/.modus/mcp.json",
+              "seq": 0,
+              "exists": false
+            },
             {
               "path": "/workspace/.modus/mcp.json",
               "seq": 10,
@@ -155,7 +183,11 @@
         },
         {
           "input": [
-            { "path": "user", "seq": 0, "exists": false },
+            {
+              "path": "user",
+              "seq": 0,
+              "exists": false
+            },
             {
               "path": "project",
               "seq": 11,
@@ -164,7 +196,11 @@
             }
           ],
           "accepted": [
-            { "path": "$HOME/.modus/mcp.json", "seq": 0, "exists": false },
+            {
+              "path": "$HOME/.modus/mcp.json",
+              "seq": 0,
+              "exists": false
+            },
             {
               "path": "/workspace/.modus/mcp.json",
               "seq": 11,
@@ -186,7 +222,8 @@
             }
           ]
         }
-      ]
+      ],
+      "platform": "posix"
     },
     {
       "name": "missing incoming snapshots reuse state and newer tombstones remove servers",
@@ -194,7 +231,11 @@
       "steps": [
         {
           "input": [
-            { "path": "user", "seq": 1, "exists": false },
+            {
+              "path": "user",
+              "seq": 1,
+              "exists": false
+            },
             {
               "path": "project",
               "seq": 4,
@@ -203,7 +244,11 @@
             }
           ],
           "accepted": [
-            { "path": "$HOME/.modus/mcp.json", "seq": 1, "exists": false },
+            {
+              "path": "$HOME/.modus/mcp.json",
+              "seq": 1,
+              "exists": false
+            },
             {
               "path": "/workspace/.modus/mcp.json",
               "seq": 4,
@@ -228,7 +273,11 @@
         {
           "input": [],
           "accepted": [
-            { "path": "$HOME/.modus/mcp.json", "seq": 1, "exists": false },
+            {
+              "path": "$HOME/.modus/mcp.json",
+              "seq": 1,
+              "exists": false
+            },
             {
               "path": "/workspace/.modus/mcp.json",
               "seq": 4,
@@ -252,16 +301,33 @@
         },
         {
           "input": [
-            { "path": "user", "seq": 1, "exists": false },
-            { "path": "project", "seq": 5, "exists": false }
+            {
+              "path": "user",
+              "seq": 1,
+              "exists": false
+            },
+            {
+              "path": "project",
+              "seq": 5,
+              "exists": false
+            }
           ],
           "accepted": [
-            { "path": "$HOME/.modus/mcp.json", "seq": 1, "exists": false },
-            { "path": "/workspace/.modus/mcp.json", "seq": 5, "exists": false }
+            {
+              "path": "$HOME/.modus/mcp.json",
+              "seq": 1,
+              "exists": false
+            },
+            {
+              "path": "/workspace/.modus/mcp.json",
+              "seq": 5,
+              "exists": false
+            }
           ],
           "servers": []
         }
-      ]
+      ],
+      "platform": "posix"
     }
   ]
 }

@@ -237,30 +237,149 @@ pub fn parse_mcp_config(json_text: &str, source: &str, env: &Map<String, Value>)
     Value::Object(out)
 }
 
-pub fn join_posix(parts: &[&str]) -> String {
-    let mut out = parts.first().unwrap_or(&"").to_string();
-    for part in &parts[1..] {
-        if !out.ends_with('/') {
-            out.push('/');
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NodePathPlatform {
+    Posix,
+    Win32,
+}
+
+fn normalize_posix_joined(joined: &str) -> String {
+    let absolute = joined.starts_with('/');
+    let mut parts: Vec<&str> = Vec::new();
+    for part in joined.split('/') {
+        match part {
+            "" | "." => {}
+            ".." if !parts.is_empty() && parts.last() != Some(&"..") => {
+                parts.pop();
+            }
+            ".." if absolute => {}
+            _ => parts.push(part),
         }
-        out.push_str(part);
     }
-    out
+    let body = parts.join("/");
+    if absolute {
+        if body.is_empty() {
+            "/".to_string()
+        } else {
+            format!("/{body}")
+        }
+    } else if body.is_empty() {
+        ".".to_string()
+    } else {
+        body
+    }
 }
 
-pub fn user_mcp_config_path(home: &str) -> String {
-    join_posix(&[home, ".modus", "mcp.json"])
+fn normalize_win32_joined(joined: &str) -> String {
+    let joined = joined.replace('/', "\\");
+    let (root, rest) = if joined.len() >= 2 && joined.as_bytes()[1] == b':' {
+        let drive = &joined[..2];
+        if joined.as_bytes().get(2) == Some(&b'\\') {
+            (format!("{drive}\\"), &joined[3..])
+        } else {
+            (drive.to_string(), &joined[2..])
+        }
+    } else if joined.starts_with("\\\\") {
+        let mut pieces = joined[2..].splitn(3, '\\');
+        let server = pieces.next().unwrap_or("");
+        let share = pieces.next().unwrap_or("");
+        if !server.is_empty() && !share.is_empty() {
+            let consumed = 2 + server.len() + 1 + share.len();
+            let suffix = joined[consumed..].strip_prefix('\\').unwrap_or("");
+            (format!("\\\\{server}\\{share}\\"), suffix)
+        } else {
+            ("\\".to_string(), joined.trim_start_matches('\\'))
+        }
+    } else if joined.starts_with('\\') {
+        ("\\".to_string(), joined.trim_start_matches('\\'))
+    } else {
+        (String::new(), joined.as_str())
+    };
+    let rooted = root.ends_with('\\');
+    let mut parts: Vec<&str> = Vec::new();
+    for part in rest.split('\\') {
+        match part {
+            "" | "." => {}
+            ".." if !parts.is_empty() && parts.last() != Some(&"..") => {
+                parts.pop();
+            }
+            ".." if rooted => {}
+            _ => parts.push(part),
+        }
+    }
+    let body = parts.join("\\");
+    if !root.is_empty() {
+        if body.is_empty() {
+            root
+        } else {
+            format!("{root}{body}")
+        }
+    } else if body.is_empty() {
+        ".".to_string()
+    } else {
+        body
+    }
 }
 
-pub fn mcp_config_paths(cwd: &str, home: &str) -> Vec<String> {
+/// JavaScript `path.join` for an explicitly supplied platform. Inputs are
+/// expected to be host path strings; no platform detection heuristic is used.
+pub fn node_join(platform: NodePathPlatform, parts: &[&str]) -> String {
+    let separator = match platform {
+        NodePathPlatform::Posix => "/",
+        NodePathPlatform::Win32 => "\\",
+    };
+    let nonempty: Vec<_> = parts
+        .iter()
+        .filter(|part| !part.is_empty())
+        .copied()
+        .collect();
+    if nonempty.is_empty() {
+        return ".".to_string();
+    }
+    let joined = nonempty.join(separator);
+    match platform {
+        NodePathPlatform::Posix => normalize_posix_joined(&joined),
+        NodePathPlatform::Win32 => normalize_win32_joined(&joined),
+    }
+}
+
+fn host_platform() -> NodePathPlatform {
+    if cfg!(windows) {
+        NodePathPlatform::Win32
+    } else {
+        NodePathPlatform::Posix
+    }
+}
+
+pub fn join_posix(parts: &[&str]) -> String {
+    node_join(NodePathPlatform::Posix, parts)
+}
+
+pub fn user_mcp_config_path_for(platform: NodePathPlatform, home: &str) -> String {
+    node_join(platform, &[home, ".modus", "mcp.json"])
+}
+
+pub fn mcp_config_paths_for(platform: NodePathPlatform, cwd: &str, home: &str) -> Vec<String> {
     vec![
-        user_mcp_config_path(home),
-        join_posix(&[cwd, ".modus", "mcp.json"]),
+        user_mcp_config_path_for(platform, home),
+        node_join(platform, &[cwd, ".modus", "mcp.json"]),
     ]
 }
 
+pub fn default_mcp_config_path_for(platform: NodePathPlatform, cwd: &str) -> String {
+    node_join(platform, &[cwd, ".modus", "mcp.json"])
+}
+
+pub fn user_mcp_config_path(home: &str) -> String {
+    user_mcp_config_path_for(host_platform(), home)
+}
+
+pub fn mcp_config_paths(cwd: &str, home: &str) -> Vec<String> {
+    mcp_config_paths_for(host_platform(), cwd, home)
+}
+
 pub fn default_mcp_config_path(cwd: &str) -> String {
-    join_posix(&[cwd, ".modus", "mcp.json"])
+    default_mcp_config_path_for(host_platform(), cwd)
 }
 
 pub fn load_mcp_config_files(files: &[Value], env: &Map<String, Value>) -> Value {

@@ -602,5 +602,57 @@
         }
       ]
     }
+  ],
+  "pathJoin": [
+    {
+      "platform": "posix",
+      "parts": ["home", ".modus", "mcp.json"],
+      "output": "home/.modus/mcp.json"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/home/u/", ".modus", "mcp.json"],
+      "output": "/home/u/.modus/mcp.json"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/work//ws/../ws2", ".modus", "mcp.json"],
+      "output": "/work/ws2/.modus/mcp.json"
+    },
+    {
+      "platform": "posix",
+      "parts": ["work/./ws//a/../b", ".modus", "mcp.json"],
+      "output": "work/ws/b/.modus/mcp.json"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\Users\\u", ".modus", "mcp.json"],
+      "output": "C:\\Users\\u\\.modus\\mcp.json"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\work\\ws", ".modus", "mcp.json"],
+      "output": "C:\\work\\ws\\.modus\\mcp.json"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\work//a\\../ws", ".modus", "mcp.json"],
+      "output": "C:\\work\\ws\\.modus\\mcp.json"
+    },
+    {
+      "platform": "win32",
+      "parts": ["work\\./ws\\\\a\\..\\b", ".modus", "mcp.json"],
+      "output": "work\\ws\\b\\.modus\\mcp.json"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\", ".modus", "mcp.json"],
+      "output": "C:\\.modus\\mcp.json"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server\\share\\x", ".modus", "mcp.json"],
+      "output": "\\\\server\\share\\x\\.modus\\mcp.json"
+    }
   ]
 }

@@ -6,7 +6,7 @@
 
 use serde_json::{Map, Value};
 
-use crate::config::{load_mcp_config_files, mcp_config_paths};
+use crate::config::{NodePathPlatform, load_mcp_config_files, mcp_config_paths_for};
 
 fn empty_file(path: &str) -> Value {
     let mut output = Map::new();
@@ -26,13 +26,14 @@ fn seq(value: &Value) -> f64 {
 /// updated explicit state. Unrelated state entries are preserved. A missing or
 /// stale incoming snapshot never replaces a newer accepted one.
 pub fn accept_mcp_config_files(
+    platform: NodePathPlatform,
     cwd: &str,
     home: &str,
     latest: &Map<String, Value>,
     config_files: &[Value],
 ) -> (Vec<Value>, Map<String, Value>) {
     let mut next_state = latest.clone();
-    let accepted = mcp_config_paths(cwd, home)
+    let accepted = mcp_config_paths_for(platform, cwd, home)
         .into_iter()
         .enumerate()
         .map(|(index, path)| {
@@ -58,13 +59,14 @@ pub fn accept_mcp_config_files(
 /// Compose the explicit snapshot reducer with config loading and the stdio
 /// workspace-`cwd` default from `resolvedWorkspaceMcpConfigs`.
 pub fn resolve_workspace_mcp_configs(
+    platform: NodePathPlatform,
     cwd: &str,
     home: &str,
     latest: &Map<String, Value>,
     config_files: &[Value],
     env: &Map<String, Value>,
 ) -> (Vec<Value>, Map<String, Value>) {
-    let (accepted, next_state) = accept_mcp_config_files(cwd, home, latest, config_files);
+    let (accepted, next_state) = accept_mcp_config_files(platform, cwd, home, latest, config_files);
     let loaded = load_mcp_config_files(&accepted, env);
     let servers = loaded["servers"]
         .as_array()
