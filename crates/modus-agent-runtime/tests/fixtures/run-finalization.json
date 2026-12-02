@@ -188,10 +188,22 @@
     {
       "name": "usage and response model preserve nested values",
       "hasReportedUsage": true,
-      "tokenUsage": { "input": 11, "output": 7, "cacheRead": 5, "cacheWrite": 3, "totalTokens": 26 },
+      "tokenUsage": {
+        "input": 11,
+        "output": 7,
+        "cacheRead": 5,
+        "cacheWrite": 3,
+        "totalTokens": 26
+      },
       "responseModel": { "provider": "custom", "model": "base", "responseModel": "wire-name" },
       "expected": {
-        "tokenUsage": { "input": 11, "output": 7, "cacheRead": 5, "cacheWrite": 3, "totalTokens": 26 },
+        "tokenUsage": {
+          "input": 11,
+          "output": 7,
+          "cacheRead": 5,
+          "cacheWrite": 3,
+          "totalTokens": 26
+        },
         "responseModel": { "provider": "custom", "model": "base", "responseModel": "wire-name" }
       }
     }
