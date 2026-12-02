@@ -338,6 +338,14 @@ fn js_add(left: Option<&Value>, right: Option<&Value>) -> Value {
 
 fn fold_key(event: &Map<String, Value>) -> Option<String> {
   let event_type = js_string(event.get("type"));
+  // Tool starts/ends are lifecycle events for one call, not for the whole run.
+  // Keying them by run alone collapses every same-type tool event in a turn and
+  // can erase an earlier terminal tool when a later one hydrates in the same page.
+  if matches!(event_type.as_str(), "tool.started" | "tool.ended")
+    && let Some(Value::String(tool_call_id)) = event.get("toolCallId")
+  {
+    return Some(format!("{event_type}:{tool_call_id}"));
+  }
   if let Some(Value::String(run_id)) = event.get("runId") {
     return Some(format!("{event_type}:{run_id}"));
   }

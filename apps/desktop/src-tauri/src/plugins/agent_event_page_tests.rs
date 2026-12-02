@@ -204,6 +204,44 @@ fn expands_tool_output_streams_crossing_page_boundaries() {
 }
 
 #[test]
+fn keeps_distinct_tool_lifecycle_events_in_the_same_run_independently_folded() {
+  let connection = database();
+  record(&connection, json!({ "type": "run.started", "runId": "r" }));
+  record(&connection, json!({ "type": "message.started", "messageId": "m1", "role": "assistant" }));
+  record(&connection, json!({ "type": "thinking.delta", "messageId": "m1", "delta": "THOUGHT_ZERO" }));
+  record(&connection, json!({ "type": "thinking.completed", "messageId": "m1" }));
+  record(&connection, json!({ "type": "message.completed", "messageId": "m1" }));
+  record(&connection, json!({ "type": "tool.started", "runId": "r", "toolCallId": "tool-one", "toolName": "terminal_run", "args": { "command": "echo TOOL_ONE_OK" } }));
+  record(&connection, json!({ "type": "tool.ended", "runId": "r", "toolCallId": "tool-one", "isError": false }));
+  record(&connection, json!({ "type": "message.started", "messageId": "m2", "role": "assistant" }));
+  record(&connection, json!({ "type": "thinking.delta", "messageId": "m2", "delta": "THOUGHT_MIDDLE" }));
+  record(&connection, json!({ "type": "thinking.completed", "messageId": "m2" }));
+  record(&connection, json!({ "type": "message.completed", "messageId": "m2" }));
+  record(&connection, json!({ "type": "tool.started", "runId": "r", "toolCallId": "tool-two", "toolName": "terminal_run", "args": { "command": "echo TOOL_TWO_OK" } }));
+  record(&connection, json!({ "type": "tool.ended", "runId": "r", "toolCallId": "tool-two", "isError": false }));
+
+  let page = page(&connection, json!({ "direction": "backward" }));
+  let started = page["events"].as_array().unwrap().iter().filter(|item| item["event"]["type"] == "tool.started").collect::<Vec<_>>();
+  assert_eq!(started.len(), 2);
+  assert_eq!(started[0]["event"]["toolCallId"], "tool-one");
+  assert_eq!(started[0]["event"]["args"]["command"], "echo TOOL_ONE_OK");
+  assert_eq!(started[1]["event"]["toolCallId"], "tool-two");
+  assert_eq!(started[1]["event"]["args"]["command"], "echo TOOL_TWO_OK");
+  let positions = page["events"].as_array().unwrap().iter().map(|item| {
+    let event = &item["event"];
+    if event["type"] == "tool.started" {
+      format!("tool:{}", event["toolCallId"].as_str().unwrap())
+    } else if event["type"] == "thinking.delta" {
+      format!("thought:{}", event["delta"].as_str().unwrap())
+    } else {
+      event["type"].as_str().unwrap().to_string()
+    }
+  }).collect::<Vec<_>>();
+  assert!(positions.iter().position(|entry| entry == "tool:tool-one") < positions.iter().position(|entry| entry == "thought:THOUGHT_MIDDLE"));
+  assert!(positions.iter().position(|entry| entry == "thought:THOUGHT_MIDDLE") < positions.iter().position(|entry| entry == "tool:tool-two"));
+}
+
+#[test]
 fn restores_the_owning_run_start_for_assistant_messages_only_when_boundaries_are_valid() {
   let connection = database();
   record(&connection, json!({ "type": "run.started", "runId": "r" }));
