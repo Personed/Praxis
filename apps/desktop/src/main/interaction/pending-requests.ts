@@ -58,9 +58,9 @@ export class PendingRequestRegistry<Result, Context = undefined> {
     if (!entry) {
       return undefined;
     }
+    const result = makeResult(entry.context);
     clearTimeout(entry.timeout);
     this.pending.delete(id);
-    const result = makeResult(entry.context);
     entry.resolve(result);
     return result;
   }
@@ -83,9 +83,10 @@ export class PendingRequestRegistry<Result, Context = undefined> {
       if (!predicate(entry)) {
         continue;
       }
+      const result = makeResult(entry.context);
       clearTimeout(entry.timeout);
       this.pending.delete(entry.id);
-      entry.resolve(makeResult(entry.context));
+      entry.resolve(result);
     }
   }
 }

@@ -29,6 +29,19 @@ describe("PendingRequestRegistry", () => {
     await expect(pending).resolves.toBe("done:a");
   });
 
+  it("keeps a request retryable when building its result throws", async () => {
+    const registry = new PendingRequestRegistry<string, Ctx>();
+    const pending = open(registry, "a");
+    expect(() =>
+      registry.settle("a", () => {
+        throw new Error("database is locked");
+      }),
+    ).toThrow("database is locked");
+
+    expect(registry.settle("a", (context) => `done:${context.value}`)).toBe("done:a");
+    await expect(pending).resolves.toBe("done:a");
+  });
+
   it("returns undefined when settling an unknown id and does not throw", () => {
     const registry = new PendingRequestRegistry<string, Ctx>();
     expect(registry.settle("missing", () => "x")).toBeUndefined();

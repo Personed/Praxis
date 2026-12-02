@@ -22,6 +22,9 @@ import {
 
 let database: DatabaseSync | undefined;
 
+/** Matches the Rust sidecar SQLite busy timeout so cross-process writers wait briefly instead of surfacing SQLITE_BUSY. */
+const DATABASE_BUSY_TIMEOUT_MS = 2_000;
+
 /** `'a','b'` for a CHECK (... in (...)) over a list of known literals. */
 function sqlList(values: readonly string[]): string {
   return values.map((value) => `'${value}'`).join(",");
@@ -1619,6 +1622,7 @@ export function getDatabase(options: { forceGroupsMigration?: boolean } = {}): D
     db.close();
     throw error;
   }
+  db.exec(`PRAGMA busy_timeout = ${DATABASE_BUSY_TIMEOUT_MS}`);
   db.exec("PRAGMA journal_mode = WAL");
   db.exec("PRAGMA foreign_keys = ON");
   try {

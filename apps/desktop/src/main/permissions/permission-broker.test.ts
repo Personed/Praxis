@@ -73,6 +73,30 @@ describe("permission-broker", () => {
     ).toBe(true);
   });
 
+  it("keeps the approval retryable when persisting its resolution fails", async () => {
+    const events: AgentEvent[] = [];
+    const pending = requestPermission({
+      sessionId: "session-sqlite-lock",
+      action: "shell.execute",
+      target: "echo retry",
+      reason: "dangerous",
+      emit: (event) => events.push(event),
+    });
+    const requested = events.find((event) => event.type === "permission.requested");
+    if (requested?.type !== "permission.requested") throw new Error("missing request");
+    mocks.recordPermissionDecision.mockImplementationOnce(() => {
+      throw new Error("database is locked");
+    });
+
+    expect(() => resolvePermissionRequest(requested.request.id, "allow-once")).toThrow(
+      "database is locked",
+    );
+    expect(resolvePermissionRequest(requested.request.id, "allow-once")).toMatchObject({
+      decision: "allow-once",
+    });
+    await expect(pending).resolves.toMatchObject({ decision: "allow-once" });
+  });
+
   it("downgrades a workspace grant to one call when trusted scope is unavailable", async () => {
     const events: AgentEvent[] = [];
     const pending = requestPermission({
