@@ -33,7 +33,7 @@ use modus_agent_runtime::run_cancellation::{
 };
 use modus_agent_runtime::run_finalization::{
     ExclusiveStartFailureResolution, TurnTerminalOutcome, active_session_ownership_for_run,
-    classify_turn_terminal_outcome, resolve_exclusive_start_failure,
+    classify_turn_terminal_outcome, resolve_exclusive_start_failure, run_response_metadata,
     should_mark_intent_run_cancelled,
 };
 use modus_agent_runtime::runtime_support::{dedupe_tools_by_name, todo_continuation_message};
@@ -1134,6 +1134,17 @@ fn run_finalization_decisions_match_typescript() {
         assert_eq!(
             should_mark_intent_run_cancelled(row.get("persistedStatus").and_then(Value::as_str)),
             row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
+    }
+    for row in fixture["responseMetadata"].as_array().unwrap() {
+        assert_eq!(
+            run_response_metadata(
+                row["hasReportedUsage"].as_bool().unwrap(),
+                &row["tokenUsage"],
+                row.get("responseModel"),
+            ),
+            row["expected"],
             "{row}"
         );
     }

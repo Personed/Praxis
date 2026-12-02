@@ -1,3 +1,5 @@
+import type { AgentResponseModel, AgentRunTokenUsage } from "../../shared/contracts";
+
 /** Pure run-finalization decisions shared with the Rust runtime foundation. */
 
 export type ExclusiveStartFailureResolution =
@@ -56,4 +58,16 @@ export function classifyTurnTerminalOutcome(input: {
   return input.hasVisibleOutput
     ? { kind: "completion-candidate" }
     : { kind: "missing-output-error" };
+}
+
+/** Terminal run-event metadata: include usage only after the provider reported it. */
+export function runResponseMetadata(input: {
+  hasReportedUsage: boolean;
+  tokenUsage: AgentRunTokenUsage;
+  responseModel?: AgentResponseModel | undefined;
+}): { tokenUsage?: AgentRunTokenUsage; responseModel?: AgentResponseModel } {
+  return {
+    ...(input.hasReportedUsage ? { tokenUsage: input.tokenUsage } : {}),
+    ...(input.responseModel ? { responseModel: input.responseModel } : {}),
+  };
 }

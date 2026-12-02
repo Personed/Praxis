@@ -72,9 +72,9 @@ TypeScript implementation through shared fixtures):
   `built`/`not_built` transition, including platform-aware normalized path
   intersection (`plan-build-finalization.ts`).
 - `run_finalization`: exclusive-start failure resolution, cancellation cleanup
-  ownership and initial turn-terminal outcome classification (`cancelled`,
-  inactive rows, assistant/model error, completion candidate, missing output)
-  (`run-finalization.ts`).
+  ownership, initial turn-terminal outcome classification (`cancelled`, inactive
+  rows, assistant/model error, completion candidate, missing output) and
+  terminal run response metadata composition (`run-finalization.ts`).
 - `stream_event_projection`: prompt image mapping, pi/child event projection,
   context usage publication, assistant terminal errors, subagent busy/persist
   gates and XML-ish context escaping (`stream-event-projection.ts`).

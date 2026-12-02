@@ -75,6 +75,7 @@ import {
   activeSessionOwnershipForRun,
   classifyTurnTerminalOutcome,
   resolveExclusiveStartFailure,
+  runResponseMetadata,
   shouldMarkIntentRunCancelled,
 } from "./run-finalization";
 import { removeRunOutputTrackerIfOwned } from "./runtime-lifecycle-support";
@@ -276,6 +277,16 @@ describe("agent runtime Rust parity fixtures", () => {
     }
     for (const row of runFinalizationFixture.intentCancelled as Row[]) {
       expect(shouldMarkIntentRunCancelled(row.persistedStatus), row.name).toBe(row.expected);
+    }
+    for (const row of runFinalizationFixture.responseMetadata as Row[]) {
+      expect(
+        runResponseMetadata({
+          hasReportedUsage: row.hasReportedUsage,
+          tokenUsage: row.tokenUsage,
+          responseModel: row.responseModel,
+        }),
+        row.name,
+      ).toEqual(row.expected);
     }
     for (const row of runFinalizationFixture.terminalOutcome as Row[]) {
       const order: string[] = [];

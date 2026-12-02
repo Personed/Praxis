@@ -160,5 +160,40 @@
       "expected": { "kind": "completion-candidate" },
       "order": ["cancellationRequested", "turnError"]
     }
+  ],
+  "responseMetadata": [
+    {
+      "name": "unreported usage and absent model are omitted",
+      "hasReportedUsage": false,
+      "tokenUsage": { "input": 1, "output": 2, "cacheRead": 3, "cacheWrite": 4, "totalTokens": 10 },
+      "expected": {}
+    },
+    {
+      "name": "reported zero usage is included",
+      "hasReportedUsage": true,
+      "tokenUsage": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0 },
+      "expected": {
+        "tokenUsage": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0 }
+      }
+    },
+    {
+      "name": "response model is included without usage",
+      "hasReportedUsage": false,
+      "tokenUsage": { "input": 1, "output": 2, "cacheRead": 3, "cacheWrite": 4, "totalTokens": 10 },
+      "responseModel": { "provider": "openai", "model": "gpt-6" },
+      "expected": {
+        "responseModel": { "provider": "openai", "model": "gpt-6" }
+      }
+    },
+    {
+      "name": "usage and response model preserve nested values",
+      "hasReportedUsage": true,
+      "tokenUsage": { "input": 11, "output": 7, "cacheRead": 5, "cacheWrite": 3, "totalTokens": 26 },
+      "responseModel": { "provider": "custom", "model": "base", "responseModel": "wire-name" },
+      "expected": {
+        "tokenUsage": { "input": 11, "output": 7, "cacheRead": 5, "cacheWrite": 3, "totalTokens": 26 },
+        "responseModel": { "provider": "custom", "model": "base", "responseModel": "wire-name" }
+      }
+    }
   ]
 }

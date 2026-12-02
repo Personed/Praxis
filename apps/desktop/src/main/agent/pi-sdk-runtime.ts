@@ -266,6 +266,7 @@ import {
 } from "./run-cancellation";
 import {
   activeSessionOwnershipForRun,
+  runResponseMetadata as buildRunResponseMetadata,
   classifyTurnTerminalOutcome,
   resolveExclusiveStartFailure,
   shouldMarkIntentRunCancelled,
@@ -2375,10 +2376,7 @@ export class PiSdkRuntime implements AgentRuntime {
     tokenUsage?: AgentRunTokenUsage;
     responseModel?: AgentResponseModel;
   } {
-    return {
-      ...(tracker.hasReportedUsage ? { tokenUsage: tracker.tokenUsage } : {}),
-      ...(tracker.responseModel ? { responseModel: tracker.responseModel } : {}),
-    };
+    return buildRunResponseMetadata(tracker);
   }
 
   private emitContextUsage(runtimeSession: SdkRuntimeSession): void {

@@ -76,3 +76,19 @@ pub fn classify_turn_terminal_outcome(
         TurnTerminalOutcome::MissingOutputError
     }
 }
+
+/// Terminal run-event metadata: include usage only after the provider reported it.
+pub fn run_response_metadata(
+    has_reported_usage: bool,
+    token_usage: &serde_json::Value,
+    response_model: Option<&serde_json::Value>,
+) -> serde_json::Value {
+    let mut metadata = serde_json::Map::new();
+    if has_reported_usage {
+        metadata.insert("tokenUsage".to_owned(), token_usage.clone());
+    }
+    if let Some(response_model) = response_model {
+        metadata.insert("responseModel".to_owned(), response_model.clone());
+    }
+    serde_json::Value::Object(metadata)
+}

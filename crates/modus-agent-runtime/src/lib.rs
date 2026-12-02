@@ -38,8 +38,8 @@
 //! - [`plan_build_finalization`]: completed-run diff attribution for the
 //!   PlanBuild `built`/`not_built` transition (`plan-build-finalization.ts`).
 //! - [`run_finalization`]: exclusive-start failure resolution, cancellation
-//!   cleanup ownership and initial turn-terminal outcome classification
-//!   (`run-finalization.ts`).
+//!   cleanup ownership, initial turn-terminal outcome classification and
+//!   terminal run response metadata composition (`run-finalization.ts`).
 //! - [`stream_event_projection`]: pi/child event projection, context usage,
 //!   assistant terminal errors and XML-ish context escaping
 //!   (`stream-event-projection.ts`).
