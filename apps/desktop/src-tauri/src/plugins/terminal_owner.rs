@@ -13,7 +13,7 @@ use modus_terminal_core::host_protocol::OrderedEnv;
 use modus_terminal_core::runtime::TerminalSnapshot;
 use modus_terminal_runtime::{
   PtyHost, TerminalEffectCallbacks, TerminalEffectOwner, TerminalPersistenceReason,
-  resolve_pty_host_path, start_terminal_reverse_rpc,
+  resolve_pty_host_path_with_source, start_terminal_reverse_rpc,
 };
 use rusqlite::Connection;
 use std::path::PathBuf;
@@ -132,6 +132,118 @@ impl TerminalOwnerRuntime {
   }
 }
 
+#[derive(Default)]
+struct PtyHostRolloutLog {
+  activations: AtomicU64,
+  resolution_successes: AtomicU64,
+  resolution_errors: AtomicU64,
+  spawn_successes: AtomicU64,
+  spawn_errors: AtomicU64,
+}
+
+static PTY_HOST_ROLLOUT_LOG: PtyHostRolloutLog = PtyHostRolloutLog {
+  activations: AtomicU64::new(0),
+  resolution_successes: AtomicU64::new(0),
+  resolution_errors: AtomicU64::new(0),
+  spawn_successes: AtomicU64::new(0),
+  spawn_errors: AtomicU64::new(0),
+};
+
+impl PtyHostRolloutLog {
+  fn activation(&self, packaged: bool) {
+    let count = self.activations.fetch_add(1, Ordering::Relaxed) + 1;
+    log::info!(
+      "[terminal-rollout] pty-host activation platform={} packaged={packaged} count={count}",
+      std::env::consts::OS
+    );
+  }
+
+  fn resolution_success(
+    &self,
+    source: modus_terminal_runtime::PtyHostResolutionSource,
+    packaged: bool,
+  ) {
+    let count = self.resolution_successes.fetch_add(1, Ordering::Relaxed) + 1;
+    log::info!(
+      "[terminal-rollout] pty-host resolution result=success source={} platform={} packaged={packaged} count={count}",
+      source.as_str(),
+      std::env::consts::OS
+    );
+  }
+
+  fn resolution_error(&self, error: &std::io::Error, packaged: bool) {
+    let count = self.resolution_errors.fetch_add(1, Ordering::Relaxed) + 1;
+    log::warn!(
+      "[terminal-rollout] pty-host resolution result=error kind={:?} platform={} packaged={packaged} count={count}",
+      error.kind(),
+      std::env::consts::OS
+    );
+  }
+
+  fn spawn_success(
+    &self,
+    source: modus_terminal_runtime::PtyHostResolutionSource,
+    packaged: bool,
+  ) {
+    let count = self.spawn_successes.fetch_add(1, Ordering::Relaxed) + 1;
+    log::info!(
+      "[terminal-rollout] pty-host spawn result=success source={} platform={} packaged={packaged} count={count}",
+      source.as_str(),
+      std::env::consts::OS
+    );
+  }
+
+  fn spawn_error(
+    &self,
+    source: modus_terminal_runtime::PtyHostResolutionSource,
+    error: &std::io::Error,
+    packaged: bool,
+  ) {
+    let count = self.spawn_errors.fetch_add(1, Ordering::Relaxed) + 1;
+    log::warn!(
+      "[terminal-rollout] pty-host spawn result=error source={} kind={:?} platform={} packaged={packaged} count={count}",
+      source.as_str(),
+      error.kind(),
+      std::env::consts::OS
+    );
+  }
+}
+
+fn resolve_and_spawn_pty_host(
+  override_path: Option<PathBuf>,
+  packaged: bool,
+  resources_path: Option<PathBuf>,
+  host_search_cwd: PathBuf,
+  rollout_log: &PtyHostRolloutLog,
+) -> std::io::Result<PtyHost> {
+  rollout_log.activation(packaged);
+  let resolution = match resolve_pty_host_path_with_source(
+    override_path.as_deref(),
+    packaged,
+    resources_path.as_deref(),
+    &host_search_cwd,
+  ) {
+    Ok(resolution) => {
+      rollout_log.resolution_success(resolution.source, packaged);
+      resolution
+    }
+    Err(error) => {
+      rollout_log.resolution_error(&error, packaged);
+      return Err(error);
+    }
+  };
+  match PtyHost::spawn(&resolution.path) {
+    Ok(host) => {
+      rollout_log.spawn_success(resolution.source, packaged);
+      Ok(host)
+    }
+    Err(error) => {
+      rollout_log.spawn_error(resolution.source, &error, packaged);
+      Err(error)
+    }
+  }
+}
+
 fn pty_host_factory(
   override_path: Option<PathBuf>,
   packaged: bool,
@@ -139,13 +251,13 @@ fn pty_host_factory(
   host_search_cwd: PathBuf,
 ) -> impl Fn() -> std::io::Result<PtyHost> + Send + Sync + 'static {
   move || {
-    let host_path = resolve_pty_host_path(
-      override_path.as_deref(),
+    resolve_and_spawn_pty_host(
+      override_path.clone(),
       packaged,
-      resources_path.as_deref(),
-      &host_search_cwd,
-    )?;
-    PtyHost::spawn(&host_path)
+      resources_path.clone(),
+      host_search_cwd.clone(),
+      &PTY_HOST_ROLLOUT_LOG,
+    )
   }
 }
 
@@ -292,6 +404,77 @@ mod tests {
     )
     .unwrap();
     assert_eq!(EXIT_SUCCESSES.load(Ordering::Relaxed), before + 1);
+  }
+
+  #[test]
+  fn pty_host_resolution_error_does_not_count_spawn_attempt() {
+    let missing = std::env::temp_dir().join(format!(
+      "modus-missing-pty-cwd-{}",
+      std::process::id()
+    ));
+    let rollout_log = PtyHostRolloutLog::default();
+    let result = resolve_and_spawn_pty_host(None, true, None, missing, &rollout_log);
+
+    assert!(result.is_err());
+    assert_eq!(rollout_log.activations.load(Ordering::Relaxed), 1);
+    assert_eq!(rollout_log.resolution_errors.load(Ordering::Relaxed), 1);
+    assert_eq!(rollout_log.resolution_successes.load(Ordering::Relaxed), 0);
+    assert_eq!(rollout_log.spawn_errors.load(Ordering::Relaxed), 0);
+    assert_eq!(rollout_log.spawn_successes.load(Ordering::Relaxed), 0);
+  }
+
+  #[test]
+  fn pty_host_spawn_error_is_reported_after_successful_resolution() {
+    let binary = std::env::temp_dir().join(format!(
+      "modus-empty-pty-host-{}.exe",
+      std::process::id()
+    ));
+    std::fs::write(&binary, "").unwrap();
+    let rollout_log = PtyHostRolloutLog::default();
+    let result = resolve_and_spawn_pty_host(
+      Some(binary.clone()),
+      true,
+      None,
+      std::env::temp_dir(),
+      &rollout_log,
+    );
+    let _ = std::fs::remove_file(&binary);
+
+    assert!(result.is_err());
+    assert_eq!(rollout_log.activations.load(Ordering::Relaxed), 1);
+    assert_eq!(rollout_log.resolution_successes.load(Ordering::Relaxed), 1);
+    assert_eq!(rollout_log.spawn_errors.load(Ordering::Relaxed), 1);
+    assert_eq!(rollout_log.spawn_successes.load(Ordering::Relaxed), 0);
+  }
+
+
+  #[cfg(unix)]
+  #[test]
+  fn pty_host_spawn_success_is_counted_after_real_spawn() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let binary = std::env::temp_dir().join(format!(
+      "modus-exit-pty-host-{}.sh",
+      std::process::id()
+    ));
+    std::fs::write(&binary, "#!/bin/sh\nexit 0\n").unwrap();
+    let mut permissions = std::fs::metadata(&binary).unwrap().permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(&binary, permissions).unwrap();
+    let rollout_log = PtyHostRolloutLog::default();
+    let result = resolve_and_spawn_pty_host(
+      Some(binary.clone()),
+      true,
+      None,
+      std::env::temp_dir(),
+      &rollout_log,
+    );
+    let _ = std::fs::remove_file(&binary);
+
+    assert!(result.is_ok());
+    assert_eq!(rollout_log.resolution_successes.load(Ordering::Relaxed), 1);
+    assert_eq!(rollout_log.spawn_successes.load(Ordering::Relaxed), 1);
+    assert_eq!(rollout_log.spawn_errors.load(Ordering::Relaxed), 0);
   }
 
   #[test]

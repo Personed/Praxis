@@ -212,43 +212,87 @@ pub fn pty_host_executable_name() -> &'static str {
     }
 }
 
+/// Bounded classification of the PTY host candidate selected by resolution.
+/// This intentionally carries no path or user-directory information.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PtyHostResolutionSource {
+    Override,
+    PackagedResource,
+    CwdRelease,
+    WorkspaceRelease,
+    CwdDebug,
+    WorkspaceDebug,
+}
+
+impl PtyHostResolutionSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Override => "override",
+            Self::PackagedResource => "packaged-resource",
+            Self::CwdRelease => "cwd-release",
+            Self::WorkspaceRelease => "workspace-release",
+            Self::CwdDebug => "cwd-debug",
+            Self::WorkspaceDebug => "workspace-debug",
+        }
+    }
+}
+
+/// Resolved host path plus bounded source metadata for rollout diagnostics.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PtyHostResolution {
+    pub path: PathBuf,
+    pub source: PtyHostResolutionSource,
+}
+
 /// Resolve the PTY host in the same precedence order as
 /// `terminal-service.ts`: explicit override, bundled resources, then release
 /// and debug target directories relative to the working directory.
-pub fn resolve_pty_host_path(
+pub fn resolve_pty_host_path_with_source(
     override_path: Option<&Path>,
     packaged: bool,
     resources_path: Option<&Path>,
     cwd: &Path,
-) -> io::Result<PathBuf> {
+) -> io::Result<PtyHostResolution> {
     let executable = pty_host_executable_name();
     let mut candidates = Vec::new();
     if let Some(path) = override_path {
-        candidates.push(path.to_path_buf());
+        candidates.push((PtyHostResolutionSource::Override, path.to_path_buf()));
     }
     if packaged && let Some(resources_path) = resources_path {
-        candidates.push(resources_path.join("bin").join(executable));
+        candidates.push((
+            PtyHostResolutionSource::PackagedResource,
+            resources_path.join("bin").join(executable),
+        ));
     }
-    candidates.push(cwd.join("target").join("release").join(executable));
-    candidates.push(
+    candidates.push((
+        PtyHostResolutionSource::CwdRelease,
+        cwd.join("target").join("release").join(executable),
+    ));
+    candidates.push((
+        PtyHostResolutionSource::WorkspaceRelease,
         cwd.join("..")
             .join("..")
             .join("target")
             .join("release")
             .join(executable),
-    );
-    candidates.push(cwd.join("target").join("debug").join(executable));
-    candidates.push(
+    ));
+    candidates.push((
+        PtyHostResolutionSource::CwdDebug,
+        cwd.join("target").join("debug").join(executable),
+    ));
+    candidates.push((
+        PtyHostResolutionSource::WorkspaceDebug,
         cwd.join("..")
             .join("..")
             .join("target")
             .join("debug")
             .join(executable),
-    );
+    ));
 
     candidates
         .into_iter()
-        .find(|candidate| candidate.exists())
+        .find(|(_source, candidate)| candidate.exists())
+        .map(|(source, path)| PtyHostResolution { path, source })
         .ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::NotFound,
@@ -257,6 +301,17 @@ pub fn resolve_pty_host_path(
                 ),
             )
         })
+}
+
+/// Resolve the PTY host path without exposing bounded source metadata.
+pub fn resolve_pty_host_path(
+    override_path: Option<&Path>,
+    packaged: bool,
+    resources_path: Option<&Path>,
+    cwd: &Path,
+) -> io::Result<PathBuf> {
+    resolve_pty_host_path_with_source(override_path, packaged, resources_path, cwd)
+        .map(|resolution| resolution.path)
 }
 
 /// Result of polling one host boundary event after applying it to terminal state.
@@ -517,6 +572,32 @@ mod tests {
         assert_eq!(
             resolve_pty_host_path(None, false, None, &cwd).unwrap(),
             binary
+        );
+        assert_eq!(
+            resolve_pty_host_path_with_source(None, false, None, &cwd)
+                .unwrap()
+                .source,
+            PtyHostResolutionSource::CwdDebug
+        );
+
+        let resources = root.join("resources");
+        fs::create_dir_all(resources.join("bin")).unwrap();
+        let packaged_binary = resources.join("bin").join(pty_host_executable_name());
+        fs::write(&packaged_binary, "").unwrap();
+        assert_eq!(
+            resolve_pty_host_path_with_source(None, true, Some(&resources), &cwd)
+                .unwrap()
+                .source,
+            PtyHostResolutionSource::PackagedResource
+        );
+
+        let override_binary = root.join("override-host");
+        fs::write(&override_binary, "").unwrap();
+        assert_eq!(
+            resolve_pty_host_path_with_source(Some(&override_binary), true, Some(&resources), &cwd)
+                .unwrap()
+                .source,
+            PtyHostResolutionSource::Override
         );
         assert!(resolve_pty_host_path(None, false, None, &root.join("missing")).is_err());
         let _ = fs::remove_dir_all(&root);
