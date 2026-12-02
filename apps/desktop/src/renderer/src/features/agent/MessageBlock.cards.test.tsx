@@ -142,12 +142,12 @@ describe("message cards", () => {
     ).toBeTruthy();
   });
 
-  it("uses Modus for a normal chat and an id-derived Agent avatar when the profile is unavailable", () => {
+  it("uses Praxis for a normal chat and an id-derived Agent avatar when the profile is unavailable", () => {
     const props = { content: "Reply", messageId: "a", messageRole: "assistant" as const };
     const view = render(<MessageBlock {...props} />);
-    expect(screen.getByRole("img", { name: "Modus" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Praxis" })).toBeTruthy();
     view.rerender(<MessageBlock {...props} assistantAgentId="missing-profile" />);
-    expect(screen.queryByRole("img", { name: "Modus" })).toBeNull();
+    expect(screen.queryByRole("img", { name: "Praxis" })).toBeNull();
     expect(screen.getByTestId("agent-avatar").getAttribute("data-paused")).not.toBe("true");
     expect(screen.getByTestId("agent-avatar").getAttribute("data-seed")).toBe("missing-profile");
   });

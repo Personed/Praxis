@@ -7,7 +7,7 @@ import { Composer, type ComposerDraft, createEmptyComposerDraft } from "./Compos
 
 afterEach(cleanup);
 
-const PLACEHOLDER = "What will you build with Modus?";
+const PLACEHOLDER = "What will you build with Praxis?";
 
 /** Mirrors ChatPane: the session owns the draft and rebuilds the object it passes down. */
 function SessionHarness({

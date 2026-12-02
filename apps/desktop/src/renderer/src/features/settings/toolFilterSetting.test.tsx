@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ModusApi } from "../../../../preload/types";
+import type { PraxisApi } from "../../../../preload/types";
 import {
   DEFAULT_TOOL_FILTER_STATE,
   type ToolFilterApi,
@@ -48,7 +48,7 @@ function setupBridge(initialState: Partial<ToolFilterState> = {}) {
 
   Object.defineProperty(window, "modus", {
     configurable: true,
-    value: { app: { toolFilter: api } } as unknown as ModusApi,
+    value: { app: { toolFilter: api } } as unknown as PraxisApi,
   });
 
   const push = (patch: Partial<ToolFilterState>) => {
@@ -213,7 +213,7 @@ describe("ToolFilterSetting", () => {
     expect(toggle.getAttribute("aria-disabled")).toBe("true");
     expect(
       screen.getByText(
-        "Needs the Microsoft Visual C++ Redistributable (2015–2022). Install it, then restart Modus.",
+        "Needs the Microsoft Visual C++ Redistributable (2015–2022). Install it, then restart Praxis.",
       ),
     ).toBeTruthy();
   });

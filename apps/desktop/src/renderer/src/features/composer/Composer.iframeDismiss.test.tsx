@@ -134,7 +134,7 @@ describe("composer trigger menus and iframe focus", () => {
   it("localizes the placeholder from the UI language", () => {
     document.documentElement.lang = "pt-BR";
     renderComposer();
-    expect(screen.getByText("O que você vai construir com o Modus?")).toBeTruthy();
-    expect(screen.queryByText("What will you build with Modus?")).toBeNull();
+    expect(screen.getByText("O que você vai construir com o Praxis?")).toBeTruthy();
+    expect(screen.queryByText("What will you build with Praxis?")).toBeNull();
   });
 });

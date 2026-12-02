@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ModusApi } from "../../../../preload/types";
+import type { PraxisApi } from "../../../../preload/types";
 import { SettingsSidebar } from "./sections/SettingsSidebar";
 
 function renderSidebar() {
@@ -16,10 +16,10 @@ function renderSidebar() {
   );
 }
 
-function setBridge(app: Partial<ModusApi["app"]> | undefined) {
+function setBridge(app: Partial<PraxisApi["app"]> | undefined) {
   Object.defineProperty(window, "modus", {
     configurable: true,
-    value: app ? ({ app } as unknown as ModusApi) : undefined,
+    value: app ? ({ app } as unknown as PraxisApi) : undefined,
   });
 }
 
@@ -39,8 +39,8 @@ describe("Settings sidebar version label", () => {
   it("renders no version line when the bridge is missing", () => {
     setBridge(undefined);
     renderSidebar();
-    expect(screen.getByText("Modus Desktop")).toBeTruthy();
-    expect(screen.queryByText("Modus")).toBeNull();
+    expect(screen.getByText("Praxis Desktop")).toBeTruthy();
+    expect(screen.queryByText("Praxis")).toBeNull();
     expect(screen.queryByText(/^v\d/)).toBeNull();
   });
 
@@ -49,8 +49,8 @@ describe("Settings sidebar version label", () => {
     renderSidebar();
     await Promise.resolve();
     await Promise.resolve();
-    expect(screen.getByText("Modus Desktop")).toBeTruthy();
-    expect(screen.queryByText("Modus")).toBeNull();
+    expect(screen.getByText("Praxis Desktop")).toBeTruthy();
+    expect(screen.queryByText("Praxis")).toBeNull();
     expect(screen.queryByText(/^v\d/)).toBeNull();
   });
 
