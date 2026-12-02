@@ -84,7 +84,7 @@ Já está em main em fatias verticais com contrato preservado:
 - Fundação pura de MCP portada para `crates/modus-mcp-core`: parsing/interpolação de config, paths/precedência, canonicalização/fingerprint/trust key, nomes de tools, truncamento UTF-8, schemas e projeções de content/tool com fixtures TS/Rust; clients/processos/transports/writers/IPC continuam TypeScript.
 - Fundação pura de writers/config de model providers portada para `crates/modus-model-registry`: sanitização/validação de provider/model inputs, header fingerprint stripping, compat serialization, mutations/migration de `models.json`, read-back config e valores de escrita provider/model com fixtures TS/Rust; registry vivo, OAuth, probes, IPC e writers reais de disco continuam TypeScript.
 - Fundação pura de OAuth/credenciais de model providers portada para `crates/modus-model-registry`: token response parsing/expiry com `now` explícito, projections/compare/refresh-race decisions, remoção condicional de credenciais rejeitadas e redaction/filtering de secrets com fixtures TS/Rust; sign-in/refresh/probes/networking/writers/IPC continuam TypeScript.
-- Terminal: facade IPC no plugin Rust, grid/runtime/registry/shadow em `crates/modus-terminal-core`, shadow de eventos com filtro server-side, adapter `modus-terminal-runtime` para `pty-host`, fundação reverse-RPC loopback, serviço vivo/concorrente Rust com `run/read/list/write/kill/remove/resize`, projeção ordenada de efeitos, scheduler de persistência, output store, dispatcher serializado, composition/bind do effect owner, adaptador Tauri, costura reverse-tools e ativação opt-in `MODUS_TERMINAL_OWNER=rust` já mergeados; o caminho default ainda preserva o sidecar/TypeScript como owner até lazy startup e rollout production.
+- Terminal: facade IPC no plugin Rust, grid/runtime/registry/shadow em `crates/modus-terminal-core`, shadow de eventos com filtro server-side, adapter `modus-terminal-runtime` para `pty-host`, fundação reverse-RPC loopback, serviço vivo/concorrente Rust com `run/read/list/write/kill/remove/resize`, projeção ordenada de efeitos, scheduler de persistência, output store, dispatcher serializado, composition/bind do effect owner, adaptador Tauri, costura reverse-tools, ativação opt-in `MODUS_TERMINAL_OWNER=rust`, lazy startup, correção da sincronização inicial do lifecycle, retry após falha inicial de reverse-RPC e observabilidade bounded de rotas/lifecycle/persistência/reconnect/PTY host já mergeados; o caminho default ainda preserva o sidecar/TypeScript como owner até o gate E2E restante de rollout production.
 - Automações: active lease/admission ledger puro, fixtures compartilhadas, capability shadow, boundary harness, execution conductor shadow, stop-plan/cancel shadow, reverse runtime contract, conductor orchestrator, publication bridge e scheduler tick owner strict pure/unrouted mergeados; scheduler/run-now/stop, handoff/recovery e caller production continuam TypeScript.
 - Managed processes: mapeamento puro terminal/app para processos gerenciados e projeção cross-source preservando terminals-antes-de-apps antes do sort estável mergeados em `modus-processes-core`; facade/IPC/eventos production continuam TypeScript.
 - Fundação pura de REA portada para `crates/modus-rea-core`: owner keys, safe environment explícita, normalização/paginação/admissão de catálogo e chamadas, result truncation/json byte length, versões Node, settings e supervisor path com fixtures TS/Rust; workers/processes/locks/sessões/IPC continuam TypeScript.
@@ -159,7 +159,14 @@ Já está em main segundo a frente UI:
 | Sidebar/Thread Summary [PR #748](https://github.com/Personed/Praxis/pull/748) | **Mergeada** no SHA exato `54e2e5a3` após CI real verde e E2E focal PASS: sidebar com busca/grupos, Thread Summary renderer-only, jump-to-message com scroll/highlight, regenerate ausente nesta V1 |
 | Terminal lazy owner [PR #751](https://github.com/Personed/Praxis/pull/751) | **Mergeada** no SHA exato `37ec3f2b` após CI real 16/16 verde e reteste E2E PASS: reverse server/coordenadas continuam eager, PTY host inicia só no primeiro uso vivo e a navegação passiva do `TerminalPanel` não cria shells default |
 | UX Thought/Praxis [PR #755](https://github.com/Personed/Praxis/pull/755) | **Mergeada** no SHA exato `2a464a45` após CI real 16/16 verde e gate visual Windows PASS: Thought do anexo com streaming real/duração/collapse/scroll pinado no tail e fades dinâmicos, Thread Summary removido, resposta do agente usando largura disponível, prompt do usuário limitado e branding visível Praxis/laranja. `productName`, identifiers, install/userData paths e asset names ficam para follow-up release/migration dedicado. |
-| Roadmap unificado | Este documento; atualizado após publicação da release 0.1.22, merge lazy terminal #751 e merge UX #755. |
+| Terminal lifecycle sync [PR #757](https://github.com/Personed/Praxis/pull/757) | **Mergeada** no SHA exato `62ce1d6a`: invalidação inicial idempotente fecha a corrida do primeiro cursor do lifecycle bridge sem alterar rotas/default. |
+| Terminal host lookup lazy [PR #758](https://github.com/Personed/Praxis/pull/758) | **Mergeada** no SHA exato `ef3ab409`: resolução do PTY host adiada até o primeiro uso vivo, evitando falha de startup quando nenhum terminal foi criado. |
+| Model usability helpers [PR #759](https://github.com/Personed/Praxis/pull/759) | **Mergeada** no SHA exato `e9377f37`: `getDefaultModelId`/`isUsableModelId` portados como fundação pure/unrouted com fixtures TS/Rust, sem reescrever callsites. |
+| Terminal rollout observability [PR #760](https://github.com/Personed/Praxis/pull/760) | **Mergeada** no SHA exato `6f60ec19`: contadores/logs bounded de rotas `rust-reverse`/`legacy-ts`, lifecycle/publicação e oracle event-vs-poll; E2E de rotas/lifecycle PASS em `6f60ec19`, sem payload/dados sensíveis nem mudança de comportamento. |
+| Terminal persistence observability [PR #761](https://github.com/Personed/Praxis/pull/761) | **Mergeada** no SHA exato `c6ac8bc6`: flush/persistência `terminal_outputs` por throttle/exit/removal/shutdown e falha/reconnect reverse com resultado real SQLite, somente metadados bounded. |
+| Reverse reconnect recovery [PR #762](https://github.com/Personed/Praxis/pull/762) | **Mergeada** no SHA exato `534fca3f`: falha inicial de conexão reverse não deixa `connectPromise` rejeitado permanentemente; nova invocação tenta nova conexão, com teste falha-inicial→sucesso posterior. |
+| PTY host rollout diagnostics [PR #763](https://github.com/Personed/Praxis/pull/763) | **Mergeada** no SHA exato `a55298dc`: diagnóstico bounded de ativação/resolução/spawn do PTY host por origem/plataforma/packaged/error-kind e confirmação lazy, sem paths/ids/tokens/output/comando/cwd. |
+| Roadmap unificado | Este documento; atualizado após merge dos gates/correções #757-#763 e antes do gate E2E final de rollout terminal. |
 
 ## 6. O que precisa ser feito — backlog completo por domínio
 
@@ -222,12 +229,14 @@ Pendente:
 
 ### 6.5 Terminal, processos, browser e permissions live
 
-Já migrado ou em fundação mergeada: facade IPC Rust, grid/runtime/registry/shadow, event filtering server-side, adapter `pty-host`, reverse-RPC foundation, serviço vivo/concorrente com operações principais, adaptador Tauri, costura reverse-tools e ativação opt-in validada por E2E.
+Já migrado ou em fundação mergeada: facade IPC Rust, grid/runtime/registry/shadow, event filtering server-side, adapter `pty-host`, reverse-RPC foundation, serviço vivo/concorrente com operações principais, adaptador Tauri, costura reverse-tools, ativação opt-in validada por E2E, lazy startup/passive navigation, correção da sincronização inicial de lifecycle, recovery após falha inicial reverse e observabilidade bounded de rotas/lifecycle/persistência/reconnect/PTY host. E2E de rotas/lifecycle passou em `6f60ec19`.
 
-Pendente:
+Pendente antes de qualquer default-on:
 
-- Avaliar rollout production default do reverse terminal owner agora que #751 lazy está mergeada; manter a invariante de que navegação/listagem passiva nunca cria shells default.
-- Validar persistência SQLite `terminal_outputs`, timers, waiters/readiness, shutdown, pruning/dispose e managed-process publication continuamente no owner Rust antes de tornar o caminho default.
+- Gate E2E de persistência `terminal_outputs`, shutdown/flush e reconnect/recovery reverse usando os sinais bounded já mergeados.
+- Decisão explícita para macOS/Linux ou limitação documentada do rollout, conforme a matriz E2E.
+- Stress/restart e packaged confidence conforme a matriz E2E, incluindo resolução/spawn do PTY host sem vazar paths.
+- Manter a invariante de que navegação/listagem passiva nunca cria shells default; não há autorização para flipar `MODUS_TERMINAL_OWNER` antes desses gates.
 - Process registry/managed apps, cancellation e ownership de commands fora do path já coberto pelo terminal service.
 - Browser tabs/remote views, writers/upserts vivos de recents, CDP/session lifecycle e permission coupling.
 - Live permission/question decision brokers, writers SQLite de workspace grants e enforcement.
@@ -281,7 +290,7 @@ Pendente:
 
 Próximas entregas em ordem:
 
-1. Avaliar rollout production default do reverse terminal owner agora que #751 lazy está mergeada.
+1. Executar o gate E2E restante do reverse terminal owner (persistência/shutdown/reconnect, decisão macOS/Linux, stress/restart/packaged confidence) antes de qualquer proposta default-on.
 2. Evoluir automations handoff/recovery além dos envelopes strict pure/unrouted somente depois do gate terminal imediato.
 3. Continuar fundações puras restantes do agent runtime, priorizando qualquer decisão ainda embutida em `pi-sdk-runtime.ts`.
 4. Criar design/implementação do pi agent worker protocol sem mudar comportamento externo.
