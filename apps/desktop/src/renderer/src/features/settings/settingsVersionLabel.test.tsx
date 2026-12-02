@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { PraxisApi } from "../../../../preload/types";
+import type { ModusApi } from "../../../../preload/types";
 import { SettingsSidebar } from "./sections/SettingsSidebar";
 
 function renderSidebar() {
@@ -16,10 +16,10 @@ function renderSidebar() {
   );
 }
 
-function setBridge(app: Partial<PraxisApi["app"]> | undefined) {
+function setBridge(app: Partial<ModusApi["app"]> | undefined) {
   Object.defineProperty(window, "modus", {
     configurable: true,
-    value: app ? ({ app } as unknown as PraxisApi) : undefined,
+    value: app ? ({ app } as unknown as ModusApi) : undefined,
   });
 }
 

@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { PraxisApi } from "../../../../preload/types";
+import type { ModusApi } from "../../../../preload/types";
 import { MOTION_EASE, reducedFade, tween } from "../../lib/motion";
 import { ProviderLogo, providerLogoMotion } from "./ProviderLogo";
 import { SettingsSidebar } from "./sections/SettingsSidebar";
@@ -20,7 +20,7 @@ describe("Settings footer keeps the version", () => {
   it("shows the app name and the bridge version", async () => {
     Object.defineProperty(window, "modus", {
       configurable: true,
-      value: { app: { platform: "linux", version: async () => "0.1.12" } } as unknown as PraxisApi,
+      value: { app: { platform: "linux", version: async () => "0.1.12" } } as unknown as ModusApi,
     });
     render(
       <SettingsSidebar

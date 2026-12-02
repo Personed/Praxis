@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PraxisApi } from "../../../../preload/types";
+import type { ModusApi } from "../../../../preload/types";
 import {
   DEFAULT_TOOL_FILTER_STATE,
   type ToolFilterApi,
@@ -48,7 +48,7 @@ function setupBridge(initialState: Partial<ToolFilterState> = {}) {
 
   Object.defineProperty(window, "modus", {
     configurable: true,
-    value: { app: { toolFilter: api } } as unknown as PraxisApi,
+    value: { app: { toolFilter: api } } as unknown as ModusApi,
   });
 
   const push = (patch: Partial<ToolFilterState>) => {
