@@ -7,6 +7,7 @@ describe("session title helpers", () => {
     expect(shouldReplaceSessionTitle("")).toBe(true);
     expect(shouldReplaceSessionTitle("New chat")).toBe(true);
     expect(shouldReplaceSessionTitle("Praxis local agent")).toBe(true);
+    expect(shouldReplaceSessionTitle("Modus local agent")).toBe(true);
     expect(shouldReplaceSessionTitle("Investigate markdown rendering")).toBe(false);
   });
 

@@ -1,4 +1,4 @@
-const DEFAULT_SESSION_TITLES = new Set(["Praxis local agent", "New chat"]);
+const DEFAULT_SESSION_TITLES = new Set(["Modus local agent", "Praxis local agent", "New chat"]);
 const MAX_TITLE_LENGTH = 50;
 
 export function shouldReplaceSessionTitle(title: string | undefined): boolean {
