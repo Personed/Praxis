@@ -91,9 +91,7 @@ fn app_rail_labels_destinations_and_marks_the_active_one() {
         "aria-label=\"Projects\" aria-current=\"page\" class=\"app-rail-item app-rail-item-selected\" title=\"Projects\""
     ));
     assert!(html.contains("aria-label=\"Settings\" class=\"app-rail-item\" title=\"Settings\""));
-    assert!(
-        html.contains("class=\"app-rail-mark\" data-testid=\"app-rail-brand\" title=\"Modus\"")
-    );
+    assert!(html.contains("class=\"app-rail-mark\" data-testid=\"app-rail-brand\" title=\"Modus\""));
     assert!(html.contains("aria-label=\"Modus\" class=\"overflow-visible size-7\" role=\"img\""));
     assert_eq!(count(&html, "width=\"20\""), 2);
     assert_eq!(count(&html, "stroke-width=\"1.65\""), 2);
@@ -189,8 +187,8 @@ fn pinned_sidebar_reserves_the_expanded_width_with_list_and_labels() {
     ));
     assert!(html.contains("data-expanded=\"true\" data-overlay=\"false\" data-pinned=\"true\""));
     assert!(html.contains("aria-label=\"Unpin sidebar\" aria-pressed=\"true\""));
-    assert!(html.contains("tabler-icon-pinned-off"));
-    assert!(html.contains(">Modus</span>"));
+    assert!(html.contains("tabler-icon-layout-sidebar-left-collapse"));
+    assert!(html.contains(">Praxis</span>"));
     assert!(html.contains("Pinned chats"));
     assert!(html.contains("data-shell-layer=\"context-sidebar\""));
     assert!(html.contains("Chat list"));
@@ -208,8 +206,8 @@ fn unpinned_idle_sidebar_is_a_floating_icon_rail() {
     assert!(html.contains("style=\"width: 92px;\""));
     assert!(html.contains("absolute inset-y-0 left-0 z-40"));
     assert!(html.contains("data-expanded=\"false\""));
-    assert!(!html.contains(">Modus</span>"));
-    assert!(!html.contains("sidebar-pin-button"));
+    assert!(!html.contains(">Praxis</span>"));
+    assert!(html.contains("sidebar-pin-button"));
     assert!(!html.contains("Pinned chats"));
     assert!(!html.contains("Chat list"));
     assert!(html.contains("<div class=\"flex-1\"></div>"));
@@ -222,18 +220,17 @@ fn unpinned_idle_sidebar_is_a_floating_icon_rail() {
 }
 
 #[test]
-fn hovered_unpinned_sidebar_overlays_without_reflowing_main() {
+fn hover_state_does_not_expand_the_unpinned_sidebar() {
     let rail = NavRailInput {
         pointer_inside: true,
         ..NavRailInput::default()
     };
     let html = sidebar(PrimaryDestination::DirectMessages, false, rail);
     assert!(html.contains("style=\"width: 92px;\""));
-    assert!(html.contains("style=\"width: 260px;\""));
-    assert!(html.contains("data-expanded=\"true\" data-overlay=\"true\""));
+    assert!(html.contains("style=\"width: 68px;\""));
+    assert!(html.contains("data-expanded=\"false\" data-overlay=\"false\""));
     assert!(html.contains("aria-label=\"Pin sidebar open\" aria-pressed=\"false\""));
-    assert!(html.contains("tabler-icon-pin\""));
-    assert!(html.contains("Chat list"));
+    assert!(!html.contains("Chat list"));
 }
 
 #[test]
@@ -263,7 +260,7 @@ fn compact_sidebar_renders_the_menu_button_and_sheet() {
     assert!(open.contains("data-compact=\"true\" data-expanded=\"true\" data-overlay=\"true\""));
     assert!(!open.contains("absolute inset-y-0 left-0 z-40"));
     assert!(!open.contains("sidebar-pin-button"));
-    assert!(open.contains(">Modus</span>"));
+    assert!(open.contains(">Praxis</span>"));
 }
 
 #[test]
@@ -334,7 +331,7 @@ fn StandaloneRail() -> Element {
 #[test]
 fn nav_rail_items_follow_expansion_and_reduced_motion() {
     let html = dioxus_ssr::render_element(rsx! { StandaloneRail {} });
-    assert!(html.contains("data-expanded=\"true\" data-overlay=\"true\" data-pinned=\"false\""));
+    assert!(html.contains("data-expanded=\"false\" data-overlay=\"false\" data-pinned=\"false\""));
     assert!(html.contains("style=\"opacity: 1; transform: none;\">New message</span>"));
     assert!(html.contains("style=\"opacity: 0; transform: none;\">Settings</span>"));
     assert!(html.contains("title=\"Settings\""));

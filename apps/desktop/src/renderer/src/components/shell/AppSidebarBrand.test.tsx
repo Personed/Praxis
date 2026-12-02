@@ -79,7 +79,7 @@ describe.each([
     expect(nav().getAttribute("data-expanded")).toBe("false");
     expect(brandText()).toBeNull();
 
-    fireEvent.mouseEnter(nav());
+    view.rerender(sidebar(true));
     expect(nav().getAttribute("data-expanded")).toBe("true");
     const text = brandText();
     expect(text?.hasAttribute("data-appear")).toBe(true);

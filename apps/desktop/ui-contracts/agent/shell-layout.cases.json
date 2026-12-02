@@ -128,7 +128,7 @@
       }
     },
     {
-      "name": "pointer expands an unpinned rail as an overlay",
+      "name": "pointer never expands an unpinned rail",
       "operation": "navRail",
       "input": {
         "pinned": false,
@@ -140,14 +140,14 @@
       },
       "expected": {
         "navMounted": true,
-        "expanded": true,
-        "overlay": true,
+        "expanded": false,
+        "overlay": false,
         "floating": true,
-        "width": 260
+        "width": 68
       }
     },
     {
-      "name": "keyboard focus expands an unpinned rail as an overlay",
+      "name": "keyboard focus never expands an unpinned rail",
       "operation": "navRail",
       "input": {
         "pinned": false,
@@ -159,14 +159,14 @@
       },
       "expected": {
         "navMounted": true,
-        "expanded": true,
-        "overlay": true,
+        "expanded": false,
+        "overlay": false,
         "floating": true,
-        "width": 260
+        "width": 68
       }
     },
     {
-      "name": "a drag hold expands an unpinned rail as an overlay",
+      "name": "a drag hold never expands an unpinned rail",
       "operation": "navRail",
       "input": {
         "pinned": false,
@@ -178,10 +178,10 @@
       },
       "expected": {
         "navMounted": true,
-        "expanded": true,
-        "overlay": true,
+        "expanded": false,
+        "overlay": false,
         "floating": true,
-        "width": 260
+        "width": 68
       }
     },
     {

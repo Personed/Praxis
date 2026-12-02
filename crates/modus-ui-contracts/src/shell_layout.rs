@@ -14,7 +14,7 @@ pub const NAV_RAIL_COMPACT_QUERY: &str = "(max-width: 640px)";
 /// Storage key of the saved sidebar pin choice (`SIDEBAR_PINNED_KEY`).
 pub const SIDEBAR_PINNED_KEY: &str = "modus.sidebar.pinned";
 
-/// Width the layout reserves for the floating sidebar plus its 12px gutters; an unpinned hover never reflows main.
+/// Width the layout reserves for the floating sidebar plus its 12px gutters; an unpinned rail never reflows main.
 pub fn app_sidebar_reserved_width(pinned: bool) -> u32 {
     if pinned {
         NAV_RAIL_EXPANDED_WIDTH + 24
@@ -30,7 +30,11 @@ pub fn parse_sidebar_pinned(stored: Option<&str>) -> bool {
 
 /// Stored representation of a pin choice.
 pub fn serialize_sidebar_pinned(pinned: bool) -> &'static str {
-    if pinned { "true" } else { "false" }
+    if pinned {
+        "true"
+    } else {
+        "false"
+    }
 }
 
 /// Expansion reasons tracked by the host rail runtime.
@@ -65,13 +69,9 @@ pub fn nav_rail_layout(input: NavRailInput) -> NavRailLayout {
     let expanded = if input.compact {
         input.sheet_open
     } else {
-        input.pinned || input.pointer_inside || input.keyboard_focus || input.held
+        input.pinned
     };
-    let overlay = if input.compact {
-        input.sheet_open
-    } else {
-        !input.pinned && expanded
-    };
+    let overlay = input.compact && input.sheet_open;
     NavRailLayout {
         nav_mounted: !input.compact || input.sheet_open,
         expanded,

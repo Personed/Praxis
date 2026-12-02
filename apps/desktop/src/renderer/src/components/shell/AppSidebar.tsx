@@ -1,8 +1,8 @@
 import {
   IconClock,
   IconEdit,
-  IconPin,
-  IconPinnedOff,
+  IconLayoutSidebarLeftCollapse,
+  IconLayoutSidebarLeftExpand,
   IconSettings,
   IconUserPlus,
 } from "@tabler/icons-react";
@@ -175,23 +175,24 @@ function Brand({
           >
             Praxis
           </NavRailReveal>
-          {!compact ? (
-            <button
-              aria-label={pinLabel}
-              aria-pressed={pinned}
-              className="nav-rail-icon-button sidebar-pin-button shrink-0"
-              onClick={() => onPinnedChange(!pinned)}
-              title={pinLabel}
-              type="button"
-            >
-              {pinned ? (
-                <IconPinnedOff aria-hidden size={ICON.sm} stroke={ICON_STROKE.sm} />
-              ) : (
-                <IconPin aria-hidden size={ICON.sm} stroke={ICON_STROKE.sm} />
-              )}
-            </button>
-          ) : null}
         </>
+      ) : null}
+      {!compact ? (
+        <button
+          aria-expanded={expanded}
+          aria-label={pinLabel}
+          aria-pressed={pinned}
+          className="nav-rail-icon-button sidebar-pin-button shrink-0"
+          onClick={() => onPinnedChange(!pinned)}
+          title={pinLabel}
+          type="button"
+        >
+          {pinned ? (
+            <IconLayoutSidebarLeftCollapse aria-hidden size={ICON.sm} stroke={ICON_STROKE.sm} />
+          ) : (
+            <IconLayoutSidebarLeftExpand aria-hidden size={ICON.sm} stroke={ICON_STROKE.sm} />
+          )}
+        </button>
       ) : null}
     </div>
   );

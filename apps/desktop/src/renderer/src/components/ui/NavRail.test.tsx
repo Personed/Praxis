@@ -1,23 +1,14 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { domMax, LazyMotion } from "motion/react";
-import { useState } from "react";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
-import {
-  NAV_RAIL_COMPACT_QUERY,
-  NavRail,
-  NavRailItem,
-  navRailMotion,
-  useHoldNavRail,
-  useNavRail,
-} from "./NavRail";
+import { NAV_RAIL_COMPACT_QUERY, NavRail, NavRailItem, navRailMotion, useNavRail } from "./NavRail";
 
 const motionPrefs = vi.hoisted(() => ({ reduced: false }));
 vi.mock("motion/react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("motion/react")>()),
   useReducedMotion: () => motionPrefs.reduced,
 }));
-// Happy DOM's WAAPI differs from browsers; Motion falls back to its JS animator.
 const nativeAnimation = vi.hoisted(() => {
   const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, "animate");
   Reflect.deleteProperty(Element.prototype, "animate");
@@ -37,16 +28,6 @@ function ExpandedProbe() {
   return expanded ? <div data-testid="expanded-content">List</div> : null;
 }
 
-function HoldingMenu() {
-  const [open, setOpen] = useState(false);
-  useHoldNavRail(open);
-  return (
-    <button onClick={() => setOpen((value) => !value)} type="button">
-      {open ? "Close row menu" : "Open row menu"}
-    </button>
-  );
-}
-
 function renderRail({ pinned = false, onSelect = vi.fn() } = {}) {
   render(
     <LazyMotion features={domMax} strict>
@@ -54,7 +35,6 @@ function renderRail({ pinned = false, onSelect = vi.fn() } = {}) {
         <NavRailItem icon={<span />} label="New message" onSelect={onSelect} />
         <NavRailItem current icon={<span />} label="Settings" onSelect={() => {}} />
         <ExpandedProbe />
-        <HoldingMenu />
       </NavRail>
       <button type="button">Main content</button>
     </LazyMotion>,
@@ -63,120 +43,49 @@ function renderRail({ pinned = false, onSelect = vi.fn() } = {}) {
 }
 
 describe("NavRail", () => {
-  it("expands while the pointer is over an unpinned rail and collapses after the pointer leaves", async () => {
+  it("never expands an unpinned rail from hover, focus, or drag", () => {
     const { nav } = renderRail();
     expect(nav.getAttribute("data-expanded")).toBe("false");
     expect(nav.getAttribute("data-overlay")).toBe("false");
-    expect(screen.queryByTestId("expanded-content")).toBeNull();
     fireEvent.mouseEnter(nav);
-    expect(nav.getAttribute("data-expanded")).toBe("true");
-    // Floating over main: the overlay state is what gets the blurred glass.
-    expect(nav.getAttribute("data-overlay")).toBe("true");
-    expect(nav.className).toContain("absolute");
-    expect(screen.getByTestId("expanded-content")).toBeTruthy();
-    fireEvent.mouseLeave(nav);
-    expect(nav.getAttribute("data-expanded")).toBe("true");
-    await waitFor(() => expect(nav.getAttribute("data-expanded")).toBe("false"));
+    fireEvent.focus(screen.getByRole("button", { name: "New message" }));
+    fireEvent.dragStart(nav);
+    expect(nav.getAttribute("data-expanded")).toBe("false");
+    expect(nav.getAttribute("data-overlay")).toBe("false");
     expect(screen.queryByTestId("expanded-content")).toBeNull();
   });
 
-  it("cancels hover collapse when the pointer returns during the grace period", () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    try {
-      const { nav } = renderRail();
-      fireEvent.mouseEnter(nav);
-      fireEvent.mouseLeave(nav);
-      act(() => vi.advanceTimersByTime(150));
-      fireEvent.mouseEnter(nav);
-      act(() => vi.advanceTimersByTime(500));
-      expect(nav.getAttribute("data-expanded")).toBe("true");
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("stays expanded and in the layout when pinned", () => {
+  it("stays expanded and in the layout only when pinned", () => {
     const { nav } = renderRail({ pinned: true });
     expect(nav.getAttribute("data-expanded")).toBe("true");
     expect(nav.getAttribute("data-overlay")).toBe("false");
     expect(nav.className).not.toContain("absolute");
+    expect(screen.getByTestId("expanded-content")).toBeTruthy();
     fireEvent.mouseEnter(nav);
     fireEvent.mouseLeave(nav);
     expect(nav.getAttribute("data-expanded")).toBe("true");
   });
 
-  it("expands for keyboard focus and collapses when focus leaves or on Escape", () => {
-    const { nav } = renderRail();
-    const item = screen.getByRole("button", { name: "New message" });
-    fireEvent.keyDown(document.body, { key: "Tab" });
-    fireEvent.focus(item);
-    expect(nav.getAttribute("data-expanded")).toBe("true");
-    // Moving between items keeps it open.
-    const settings = screen.getByRole("button", { name: "Settings" });
-    fireEvent.blur(item, { relatedTarget: settings });
-    fireEvent.focus(settings);
-    expect(nav.getAttribute("data-expanded")).toBe("true");
-    fireEvent.blur(settings, {
-      relatedTarget: screen.getByRole("button", { name: "Main content" }),
-    });
-    expect(nav.getAttribute("data-expanded")).toBe("false");
-
-    fireEvent.focus(item);
-    expect(nav.getAttribute("data-expanded")).toBe("true");
-    fireEvent.keyDown(item, { key: "Escape" });
-    expect(nav.getAttribute("data-expanded")).toBe("false");
-  });
-
-  it("does not stay open for focus left behind by a click once the pointer leaves", async () => {
-    const { nav, onSelect } = renderRail();
-    const item = screen.getByRole("button", { name: "New message" });
-    fireEvent.mouseEnter(nav);
-    fireEvent.pointerDown(item);
-    fireEvent.focus(item);
-    fireEvent.click(item);
-    expect(onSelect).toHaveBeenCalledOnce();
-    fireEvent.mouseLeave(nav);
-    await waitFor(() => expect(nav.getAttribute("data-expanded")).toBe("false"));
-  });
-
-  it("keeps the rail expanded while a row menu holds it, then releases", () => {
-    const { nav } = renderRail();
-    fireEvent.mouseEnter(nav);
-    fireEvent.click(screen.getByRole("button", { name: "Open row menu" }));
-    // The pointer moves into the menu popup, which is portalled outside the rail.
-    fireEvent.mouseLeave(nav);
-    expect(nav.getAttribute("data-expanded")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Close row menu" }));
-    expect(nav.getAttribute("data-expanded")).toBe("false");
-  });
-
-  it("labels items for assistive tech and shows a tooltip only while collapsed", () => {
-    const { nav } = renderRail();
+  it("labels items for assistive tech and keeps tooltips available while collapsed", () => {
+    renderRail();
     const settings = screen.getByRole("button", { name: "Settings" });
     expect(settings.getAttribute("aria-current")).toBe("page");
-    expect(
-      screen.getByRole("button", { name: "New message" }).getAttribute("aria-current"),
-    ).toBeNull();
     expect(settings.getAttribute("title")).toBe("Settings");
-    fireEvent.mouseEnter(nav);
-    expect(settings.getAttribute("title")).toBeNull();
+    fireEvent.mouseEnter(settings);
+    expect(settings.getAttribute("title")).toBe("Settings");
   });
 
-  it("swaps slides for a short fade when the system asks for reduced motion", () => {
+  it("swaps movement for a short fade when the system asks for reduced motion", () => {
     const full = navRailMotion(false);
     const reduced = navRailMotion(true);
     expect(full.width).toMatchObject({ duration: 0.2 });
-    expect(full.offsetX).toBeLessThan(0);
-    // Reduced: the width snaps, nothing slides, but content still fades briefly.
     expect(reduced.width).toMatchObject({ duration: 0 });
     expect(reduced.offsetX).toBe(0);
     expect(reduced.content).toMatchObject({ duration: 0.12 });
-    expect(reduced.sheetOffsetX).toBe(0);
 
     motionPrefs.reduced = true;
-    const { nav } = renderRail();
+    const { nav } = renderRail({ pinned: true });
     expect(nav.getAttribute("data-reduced-motion")).toBe("true");
-    fireEvent.mouseEnter(nav);
     expect(nav.getAttribute("data-expanded")).toBe("true");
   });
 

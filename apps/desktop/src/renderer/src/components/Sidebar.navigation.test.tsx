@@ -458,23 +458,6 @@ describe("sidebar project and Agent navigation", () => {
     expect(screen.getAllByTitle("Idle")).toHaveLength(1);
   });
 
-  it("does not mistake expanded Projects for a popup and preserves hover collapse state", async () => {
-    render(<Navigation initialSessions={[session("Oi")]} pinned={false} />);
-    const nav = screen.getByRole("navigation");
-    fireEvent.mouseEnter(nav);
-    expect(screen.getAllByText("Oi")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Projects" }));
-    await waitFor(() => expect(screen.queryByText("Dayz")).toBeNull());
-    fireEvent.mouseLeave(nav);
-    await waitFor(() => expect(nav.getAttribute("data-expanded")).toBe("false"));
-    fireEvent.mouseEnter(nav);
-    expect(screen.queryByText("Dayz")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Projects" }));
-    expect(await screen.findByText("Oi")).toBeTruthy();
-    fireEvent.mouseLeave(nav);
-    await waitFor(() => expect(nav.getAttribute("data-expanded")).toBe("false"));
-  });
-
   it.each([
     {
       activity: { running: false, needsInput: true, failed: false, unread: false },
@@ -628,19 +611,6 @@ describe("sidebar session drag and drop", () => {
     expect(onMove).not.toHaveBeenCalled();
   });
 
-  it("closes an unpinned sidebar after a successful drop even when the source row is replaced", async () => {
-    render(<Navigation initialSessions={[session("Oi")]} pinned={false} />);
-    const nav = screen.getByRole("navigation");
-    fireEvent.mouseEnter(nav);
-    const drag = dragSession("Oi");
-    fireEvent.mouseLeave(nav);
-    fireEvent.drop(screen.getByText("Destination"), { dataTransfer: drag.dataTransfer });
-    await waitFor(() => expect(nav.getAttribute("data-expanded")).toBe("false"));
-    fireEvent.mouseEnter(nav);
-    fireEvent.mouseLeave(nav);
-    await waitFor(() => expect(nav.getAttribute("data-expanded")).toBe("false"));
-  });
-
   it("offers the same project transfer through the keyboard-accessible menu", async () => {
     const onMove = vi.fn(async () => {});
     render(
@@ -651,45 +621,6 @@ describe("sidebar session drag and drop", () => {
     await waitFor(() =>
       expect(onMove).toHaveBeenCalledWith({ id: "Atlas", workspaceId: "modus", pinned: false }),
     );
-  });
-
-  it("keeps an unpinned sidebar open during a drag and releases it on cancellation", () => {
-    render(<Navigation initialSessions={[session("Oi")]} pinned={false} />);
-    const nav = screen.getByRole("navigation");
-    fireEvent.mouseEnter(nav);
-    const drag = dragSession("Oi");
-    fireEvent.mouseLeave(nav);
-    expect(nav.getAttribute("data-expanded")).toBe("true");
-    fireEvent.dragEnd(drag.row);
-    expect(nav.getAttribute("data-expanded")).toBe("false");
-  });
-});
-
-describe("sidebar chat row actions", () => {
-  it("shows only Pin and the actions menu on a row; the rest moves into the menu", async () => {
-    render(<Navigation initialSessions={[session("Oi")]} />);
-    const row = screen
-      .getByRole("button", { name: "Oi" })
-      .closest("[data-session-id]") as HTMLElement;
-    const actions = within(row)
-      .getAllByRole("button")
-      .map((button) => button.getAttribute("aria-label") ?? button.textContent);
-    expect(actions).toEqual(["Oi", "Pin chat", "Chat actions"]);
-    expect(row.textContent).toBe("Oi");
-
-    fireEvent.click(within(row).getByRole("button", { name: "Chat actions" }));
-    const items = (await screen.findAllByRole("menuitem")).map((item) => item.textContent);
-    expect(items).toEqual([
-      "Rename",
-      "Move up",
-      "Move down",
-      "Move to Dayz",
-      "Move to Destination",
-      "Archive",
-      "Delete chat",
-    ]);
-    // The relative time left the row and is the menu's caption instead.
-    expect(screen.getByTestId("session-last-active").textContent).not.toBe("");
   });
 
   it("asks for a second click before deleting from the menu", async () => {
@@ -709,16 +640,15 @@ describe("sidebar chat row actions", () => {
     expect(await screen.findByDisplayValue("Oi")).toBeTruthy();
   });
 
-  it("keeps an unpinned rail expanded while a row menu is open", async () => {
-    render(<Navigation initialSessions={[session("Oi")]} pinned={false} />);
+  it("keeps an explicitly expanded rail stable while a row menu is open", async () => {
+    render(<Navigation initialSessions={[session("Oi")]} pinned={true} />);
     const nav = screen.getByRole("navigation");
-    fireEvent.mouseEnter(nav);
     fireEvent.click(screen.getByRole("button", { name: "Chat actions" }));
     expect(await screen.findByRole("menu")).toBeTruthy();
     // The pointer travels into the portalled popup, outside the rail.
     fireEvent.mouseLeave(nav);
     expect(nav.getAttribute("data-expanded")).toBe("true");
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-    await waitFor(() => expect(nav.getAttribute("data-expanded")).toBe("false"));
+    await waitFor(() => expect(nav.getAttribute("data-expanded")).toBe("true"));
   });
 });

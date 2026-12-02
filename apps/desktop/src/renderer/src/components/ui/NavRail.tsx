@@ -127,15 +127,10 @@ export type NavRailProps = {
 };
 
 /**
- * Modus navigation rail: a 68px icon column that widens to 260px while the
- * pointer is over it, keyboard focus is inside it, a row menu is open, or a chat
- * is being dragged. Pinned keeps it wide. Narrow viewports get a menu button that
- * opens the same content in an overlay sheet.
- *
- * Expansion reasons are tracked separately (pointer / keyboard focus / holds), so
- * one ending never cancels another. Hover and focus use native listeners on the
- * landmark because portalled content (Settings navigation) is inside it in the
- * DOM but outside it in the React tree.
+ * Praxis navigation rail: a 68px icon column that widens to 260px only through
+ * its explicit expand/collapse control (the host's persisted pin choice). Hover
+ * and keyboard focus show floating item labels but never expand the rail.
+ * Narrow viewports get a menu button that opens the same content in an overlay sheet.
  */
 export function NavRail({ label, pinned, compactMenuLabel, className, children }: NavRailProps) {
   const reduced = useReducedMotion() ?? false;
@@ -279,8 +274,8 @@ export function NavRail({ label, pinned, compactMenuLabel, className, children }
     };
   }, [compact, sheetOpen, navElement]);
 
-  const expanded = compact ? sheetOpen : pinned || pointerInside || keyboardFocus || held;
-  const overlay = compact ? sheetOpen : !pinned && expanded;
+  const expanded = compact ? sheetOpen : pinned;
+  const overlay = compact ? sheetOpen : false;
 
   const state = useMemo<NavRailState>(
     () => ({ expanded, pinned, compact, motion, collapse, hold }),
@@ -390,6 +385,7 @@ export function NavRailItem({
   disabled = false,
 }: NavRailItemProps) {
   const { expanded, compact, collapse, motion } = useNavRail();
+  const reducedMotion = useReducedMotion() ?? false;
   return (
     <button
       aria-current={current ? "page" : undefined}
@@ -404,6 +400,14 @@ export function NavRailItem({
       title={expanded ? undefined : label}
       type="button"
     >
+      {current ? (
+        <m.span
+          aria-hidden
+          className="sidebar-selection-face"
+          layoutId="sidebar-selection-face"
+          transition={reducedMotion ? { duration: 0 } : motion.content}
+        />
+      ) : null}
       <span aria-hidden className="nav-rail-item-icon">
         {icon}
       </span>

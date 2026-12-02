@@ -265,6 +265,10 @@ export function Sidebar({
     (!normalizedSidebarQuery || (sessionsByWorkspace.get(inboxWorkspace.id)?.length ?? 0) > 0)
       ? inboxWorkspace
       : undefined;
+  const hasSidebarResults =
+    normalizedSidebarQuery.length === 0 ||
+    navigationSessions.length > 0 ||
+    visibleProjectWorkspaces.length > 0;
   // Pinned sessions have one location. Other sessions belong to their project.
   const pinnedSessions = useMemo(
     () =>
@@ -600,6 +604,11 @@ export function Sidebar({
             <div role="alert" className="px-2 py-2 text-danger text-xs">
               {moveError}
             </div>
+          ) : null}
+          {normalizedSidebarQuery && !hasSidebarResults ? (
+            <p className="sidebar-empty" role="status">
+              No matching pages. Try another name.
+            </p>
           ) : null}
           {pinnedContainer === undefined
             ? pinnedList
@@ -1152,13 +1161,14 @@ function SessionRow({
   };
 
   const avatar = agentId ? (agent ?? agentAvatarForId(agentId)) : undefined;
+  const reducedMotion = useReducedMotion() ?? false;
   return (
     <m.div
       data-session-id={sessionId}
       draggable={Boolean(movement) && !movement?.pending && !isRenaming}
       className={cn(
         SB_SESSION,
-        "sidebar-session-row group",
+        "sidebar-session-row group relative",
         movement?.before === sessionId && "border-t border-accent",
         isActive ? "text-fg-subtle" : "text-fg-subtle hover:bg-hover hover:text-fg-muted",
         menuOpen && !isActive && "bg-hover text-fg-muted",
@@ -1166,6 +1176,14 @@ function SessionRow({
       layout
       transition={LIST_MOTION}
     >
+      {isActive ? (
+        <m.span
+          aria-hidden
+          className="sidebar-selection-face"
+          layoutId="sidebar-selection-face"
+          transition={reducedMotion ? { duration: 0 } : LIST_MOTION}
+        />
+      ) : null}
       <span className={cn(SB_RAIL, "relative")}>
         {avatar && agentId ? (
           <>

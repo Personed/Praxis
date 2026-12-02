@@ -77,7 +77,7 @@ describe("AppSidebar", () => {
           onNavigate={() => {}}
           onNewMessage={() => {}}
           onPinnedChange={() => {}}
-          pinned={false}
+          pinned={true}
         >
           <div ref={setSlot} />
         </AppSidebar>
@@ -101,10 +101,10 @@ describe("AppSidebar", () => {
     );
   }
 
-  it("keeps portal Settings navigation open when the pointer moves into its items", async () => {
+  it("keeps portal Settings navigation available when explicitly expanded", async () => {
     render(<SettingsNavigation />);
     const nav = screen.getByRole("navigation");
-    fireEvent.mouseEnter(nav);
+    expect(nav.getAttribute("data-expanded")).toBe("true");
     const settings = screen.getByRole("button", { name: "Settings" });
     const general = screen.getByRole("button", { name: "General" });
     fireEvent.mouseOut(settings, { relatedTarget: general });
@@ -126,18 +126,17 @@ describe("AppSidebar", () => {
     fireEvent.mouseLeave(nav, {
       relatedTarget: screen.getByRole("button", { name: "Settings content" }),
     });
-    await waitFor(() => expect(screen.queryByRole("button", { name: "General" })).toBeNull());
+    expect(screen.getByRole("button", { name: "General" })).toBeTruthy();
   });
 
-  it("closes after keyboard focus leaves portal Settings navigation", () => {
-    render(<SettingsNavigation />);
-    fireEvent.focus(screen.getByRole("button", { name: "Settings" }));
-    const general = screen.getByRole("button", { name: "General" });
-    fireEvent.focus(general);
-    fireEvent.blur(general, {
-      relatedTarget: screen.getByRole("button", { name: "Settings content" }),
-    });
-    expect(screen.queryByRole("button", { name: "General" })).toBeNull();
+  it("does not expand from hover or keyboard focus while collapsed", async () => {
+    renderSidebar({ pinned: false });
+    expect(screen.queryByTestId("context-sidebar")).toBeNull();
+    const nav = screen.getByRole("navigation");
+    fireEvent.mouseEnter(nav);
+    fireEvent.focus(screen.getByRole("button", { name: "New message" }));
+    expect(screen.queryByTestId("context-sidebar")).toBeNull();
+    expect(nav.getAttribute("data-expanded")).toBe("false");
   });
 
   it("is one sidebar: no separate icon rail next to the context list", () => {
@@ -155,32 +154,6 @@ describe("AppSidebar", () => {
     expect(appSidebarReservedWidth(false)).toBe(92);
     renderSidebar({ pinned: false });
     expect(screen.getByTestId("app-sidebar").style.width).toBe("92px");
-  });
-
-  it("collapsed shows icons only and expands on hover or keyboard focus", async () => {
-    renderSidebar({ pinned: false });
-    expect(screen.queryByTestId("context-sidebar")).toBeNull();
-    const nav = screen.getByRole("navigation");
-    fireEvent.mouseEnter(nav);
-    expect(screen.getByTestId("context-sidebar")).toBeTruthy();
-    fireEvent.mouseLeave(nav);
-    await waitFor(() => expect(screen.queryByTestId("context-sidebar")).toBeNull());
-    fireEvent.focus(screen.getByRole("button", { name: "New message" }));
-    expect(screen.getByTestId("context-sidebar")).toBeTruthy();
-  });
-
-  it("closes unpinned Settings navigation after the pointer leaves", async () => {
-    renderSidebar({ active: "settings", pinned: false });
-    const nav = screen.getByRole("navigation");
-    const sidebar = document.querySelector(".nav-rail");
-
-    expect(sidebar?.getAttribute("data-expanded")).toBe("false");
-    fireEvent.mouseEnter(nav);
-    expect(screen.getByTestId("context-sidebar")).toBeTruthy();
-    fireEvent.mouseLeave(nav);
-
-    await waitFor(() => expect(screen.queryByTestId("context-sidebar")).toBeNull());
-    expect(sidebar?.getAttribute("data-expanded")).toBe("false");
   });
 
   it("keeps all destinations and actions as links", () => {
@@ -203,17 +176,15 @@ describe("AppSidebar", () => {
     expect(h.onPinnedChange).toHaveBeenCalledWith(false);
   });
 
-  it("keeps the header pin clickable briefly after the pointer leaves", () => {
+  it("keeps the explicit expand control visible while collapsed", () => {
     const h = renderSidebar({ pinned: false });
     const nav = screen.getByRole("navigation");
-    expect(screen.queryByRole("button", { name: "Pin sidebar open" })).toBeNull();
-    fireEvent.mouseEnter(nav);
     const pin = screen.getByRole("button", { name: "Pin sidebar open" });
     expect(screen.getByTestId("app-rail-brand").contains(pin)).toBe(true);
+    expect(pin.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.mouseEnter(nav);
     fireEvent.mouseLeave(nav);
-
-    expect(nav.getAttribute("data-expanded")).toBe("true");
-    expect(screen.getByRole("button", { name: "Pin sidebar open" })).toBe(pin);
+    expect(nav.getAttribute("data-expanded")).toBe("false");
     fireEvent.click(pin);
     expect(h.onPinnedChange).toHaveBeenCalledWith(true);
   });

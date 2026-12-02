@@ -9,8 +9,8 @@
 
 use dioxus::prelude::*;
 use modus_ui_contracts::{
-    NavRailInput, NavRailLayout, app_sidebar_reserved_width, nav_rail_layout, nav_rail_motion,
-    normalize_primary_destination, shell_text,
+    app_sidebar_reserved_width, nav_rail_layout, nav_rail_motion, normalize_primary_destination,
+    shell_text, NavRailInput, NavRailLayout,
 };
 
 use crate::joined_class;
@@ -40,16 +40,15 @@ const ICON_USER_PLUS: &[&str] = &[
     "M6 21v-2a4 4 0 0 1 4 -4h4",
 ];
 const ICON_CLOCK: &[&str] = &["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M12 7v5l3 3"];
-const ICON_PIN: &[&str] = &[
-    "M15 4.5l-4 4l-4 1.5l-1.5 1.5l7 7l1.5 -1.5l1.5 -4l4 -4",
-    "M9 15l-4.5 4.5",
-    "M14.5 4l5.5 5.5",
+const ICON_LAYOUT_SIDEBAR_LEFT_EXPAND: &[&str] = &[
+    "M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12",
+    "M9 4v16",
+    "M14 10l2 2l-2 2",
 ];
-const ICON_PINNED_OFF: &[&str] = &[
-    "M3 3l18 18",
-    "M15 4.5l-3.249 3.249m-2.57 1.433l-2.181 .818l-1.5 1.5l7 7l1.5 -1.5l.82 -2.186m1.43 -2.563l3.25 -3.251",
-    "M9 15l-4.5 4.5",
-    "M14.5 4l5.5 5.5",
+const ICON_LAYOUT_SIDEBAR_LEFT_COLLAPSE: &[&str] = &[
+    "M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12",
+    "M9 4v16",
+    "M16 10l-2 2l2 2",
 ];
 const ICON_MENU_2: &[&str] = &["M4 6l16 0", "M4 12l16 0", "M4 18l16 0"];
 
@@ -534,21 +533,22 @@ pub fn AppSidebar(
                                 class: "min-w-0 truncate text-sm font-semibold text-fg".to_string(),
                                 reduced_motion: reduced,
                                 visible: true,
-                                "Modus"
+                                "Praxis"
                             }
-                            if !state.compact {
-                                button {
-                                    "aria-label": pin_label.clone(),
-                                    "aria-pressed": if pinned { "true" } else { "false" },
-                                    class: "nav-rail-icon-button sidebar-pin-button shrink-0",
-                                    title: pin_label,
-                                    r#type: "button",
-                                    onclick: move |_| forward(on_pinned_change, !pinned),
-                                    if pinned {
-                                        {tabler_icon("pinned-off", ICON_PINNED_OFF, ICON_SM, ICON_SM_STROKE, true)}
-                                    } else {
-                                        {tabler_icon("pin", ICON_PIN, ICON_SM, ICON_SM_STROKE, true)}
-                                    }
+                        }
+                        if !state.compact {
+                            button {
+                                "aria-expanded": if expanded { "true" } else { "false" },
+                                "aria-label": pin_label.clone(),
+                                "aria-pressed": if pinned { "true" } else { "false" },
+                                class: "nav-rail-icon-button sidebar-pin-button shrink-0",
+                                title: pin_label,
+                                r#type: "button",
+                                onclick: move |_| forward(on_pinned_change, !pinned),
+                                if pinned {
+                                    {tabler_icon("layout-sidebar-left-collapse", ICON_LAYOUT_SIDEBAR_LEFT_COLLAPSE, ICON_SM, ICON_SM_STROKE, true)}
+                                } else {
+                                    {tabler_icon("layout-sidebar-left-expand", ICON_LAYOUT_SIDEBAR_LEFT_EXPAND, ICON_SM, ICON_SM_STROKE, true)}
                                 }
                             }
                         }

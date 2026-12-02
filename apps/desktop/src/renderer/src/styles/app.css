@@ -3574,6 +3574,8 @@ body
     inset 0 0 0 1px color-mix(in srgb, var(--liquid-glass-edge) 42%, transparent),
     inset 0 1px 1px color-mix(in srgb, Canvas 72%, transparent),
     inset 0 -1px 1px color-mix(in srgb, Canvas 24%, transparent),
+    inset 0 7px 10px -7px color-mix(in srgb, Canvas 20%, transparent),
+    inset 0 -7px 10px -7px color-mix(in srgb, CanvasText 8%, transparent),
     0 18px 42px -22px var(--liquid-glass-shadow);
   pointer-events: none;
 }
@@ -3602,32 +3604,26 @@ body
   overflow: visible;
   border-radius: 14px;
 }
-.app-sidebar-slot .nav-rail-item::before {
+.sidebar-selection-face {
   position: absolute;
-  inset: 3px;
+  inset: 2px;
   z-index: 0;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--sidebar-accent) 14%, transparent);
-  box-shadow: inset 0 1px 1px color-mix(in srgb, Canvas 34%, transparent);
-  content: "";
-  opacity: 0;
-  transform: scaleX(0.72);
-  transform-origin: left center;
-  transition:
-    opacity var(--motion-ui) var(--ease-ui),
-    transform var(--motion-ui) var(--ease-ui);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--sidebar-accent) 15%, transparent);
+  box-shadow:
+    inset 0 1px 1px color-mix(in srgb, Canvas 42%, transparent),
+    inset 0 -1px 1px color-mix(in srgb, CanvasText 10%, transparent);
+  pointer-events: none;
 }
 .app-sidebar-slot .nav-rail-item-icon,
 .app-sidebar-slot .nav-rail-item-label {
   position: relative;
   z-index: 1;
 }
-.app-sidebar-slot .nav-rail-item[data-current="true"]::before {
-  opacity: 1;
-  transform: scaleX(1);
-}
-.app-sidebar-slot .nav-rail[data-expanded="false"] .nav-rail-item:hover::after,
-.app-sidebar-slot .nav-rail[data-expanded="false"] .sidebar-account:hover::after {
+.app-sidebar-slot .nav-rail[data-expanded="false"] .nav-rail-item:is(:hover, :focus-visible)::after,
+.app-sidebar-slot
+  .nav-rail[data-expanded="false"]
+  .sidebar-account:is(:hover, :focus-visible)::after {
   position: absolute;
   left: calc(100% + 10px);
   top: 50%;
@@ -3679,6 +3675,24 @@ body
   font-weight: 700;
   box-shadow: inset 0 1px 1px color-mix(in srgb, Canvas 38%, transparent);
 }
+
+.app-sidebar-slot .nav-rail[data-expanded="false"] [data-testid="app-rail-brand"] {
+  flex-direction: column;
+  height: auto;
+  gap: 4px;
+  padding-left: 0;
+}
+.sidebar-empty {
+  margin: 0;
+  padding: 10px 6px;
+  color: var(--color-fg-muted);
+  font-size: 12px;
+}
+.sidebar-session-row > :not(.sidebar-selection-face),
+.nav-rail-item > :not(.sidebar-selection-face) {
+  position: relative;
+  z-index: 1;
+}
 .sidebar-account-label {
   min-width: 0;
   overflow: hidden;
@@ -3704,8 +3718,7 @@ body
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .app-sidebar-slot .nav-rail-item::before {
-    transform: scaleX(1);
+  .app-sidebar-slot .sidebar-selection-face {
     transition-property: opacity;
   }
 }
@@ -3714,7 +3727,7 @@ body
     border: 1px solid CanvasText;
     box-shadow: none;
   }
-  .app-sidebar-slot .nav-rail-item::before {
+  .app-sidebar-slot .sidebar-selection-face {
     forced-color-adjust: none;
     background: Highlight;
   }
