@@ -56,4 +56,25 @@ describe("latestPendingPermissionRequest", () => {
 
     expect(latest).toBeUndefined();
   });
+
+  it("does not resurrect write or kill approvals when persisted resolutions precede requests", () => {
+    const write = {
+      id: "write-request",
+      sessionId: "s",
+      action: "shell.execute",
+      target: "write",
+      reason: "write",
+      severity: "danger",
+      expiresAt: Date.now() + 1000,
+    } as const;
+    const kill = { ...write, id: "kill-request", target: "kill" };
+    const latest = latestPendingPermissionRequest([
+      { event: { type: "permission.resolved", sessionId: "s", requestId: write.id, decision: "allow-once" } },
+      { event: { type: "permission.resolved", sessionId: "s", requestId: kill.id, decision: "allow-once" } },
+      { event: { type: "permission.requested", sessionId: "s", request: write } },
+      { event: { type: "permission.requested", sessionId: "s", request: kill } },
+    ]);
+
+    expect(latest).toBeUndefined();
+  });
 });
