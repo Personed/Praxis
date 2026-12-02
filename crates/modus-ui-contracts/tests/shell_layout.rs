@@ -51,8 +51,8 @@ fn shell_layout_matches_shared_typescript_fixture() {
 #[test]
 fn shell_layout_constants_match_renderer() {
     assert_eq!(APP_RAIL_WIDTH, 68);
-    assert_eq!(NAV_RAIL_COLLAPSED_WIDTH, 60);
-    assert_eq!(NAV_RAIL_EXPANDED_WIDTH, 300);
+    assert_eq!(NAV_RAIL_COLLAPSED_WIDTH, 68);
+    assert_eq!(NAV_RAIL_EXPANDED_WIDTH, 260);
     assert_eq!(SIDEBAR_PINNED_KEY, "modus.sidebar.pinned");
 }
 

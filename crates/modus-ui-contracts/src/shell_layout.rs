@@ -6,20 +6,20 @@ use serde::{Deserialize, Serialize};
 /// Width of the legacy primary icon rail (`APP_RAIL_WIDTH`).
 pub const APP_RAIL_WIDTH: u32 = 68;
 /// Icon-only navigation rail width (`NAV_RAIL_COLLAPSED_WIDTH`).
-pub const NAV_RAIL_COLLAPSED_WIDTH: u32 = 60;
+pub const NAV_RAIL_COLLAPSED_WIDTH: u32 = 68;
 /// Expanded navigation rail width (`NAV_RAIL_EXPANDED_WIDTH`).
-pub const NAV_RAIL_EXPANDED_WIDTH: u32 = 300;
+pub const NAV_RAIL_EXPANDED_WIDTH: u32 = 260;
 /// Viewport query that turns the rail into a menu button plus overlay sheet.
 pub const NAV_RAIL_COMPACT_QUERY: &str = "(max-width: 640px)";
 /// Storage key of the saved sidebar pin choice (`SIDEBAR_PINNED_KEY`).
 pub const SIDEBAR_PINNED_KEY: &str = "modus.sidebar.pinned";
 
-/// Width the layout reserves for the sidebar; an unpinned hover never reflows main.
+/// Width the layout reserves for the floating sidebar plus its 12px gutters; an unpinned hover never reflows main.
 pub fn app_sidebar_reserved_width(pinned: bool) -> u32 {
     if pinned {
-        NAV_RAIL_EXPANDED_WIDTH
+        NAV_RAIL_EXPANDED_WIDTH + 24
     } else {
-        NAV_RAIL_COLLAPSED_WIDTH
+        NAV_RAIL_COLLAPSED_WIDTH + 24
     }
 }
 

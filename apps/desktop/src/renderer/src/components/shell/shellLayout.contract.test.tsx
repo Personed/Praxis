@@ -119,7 +119,7 @@ describe("shell layout shared contract", () => {
 
   it("keeps the shared width constants", () => {
     expect([APP_RAIL_WIDTH, NAV_RAIL_COLLAPSED_WIDTH, NAV_RAIL_EXPANDED_WIDTH]).toEqual([
-      68, 60, 300,
+      68, 68, 260,
     ]);
     expect(SIDEBAR_PINNED_KEY).toBe("modus.sidebar.pinned");
   });

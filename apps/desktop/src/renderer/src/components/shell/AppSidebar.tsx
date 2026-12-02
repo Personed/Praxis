@@ -7,7 +7,7 @@ import {
   IconUserPlus,
 } from "@tabler/icons-react";
 import { m } from "motion/react";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { cn } from "../../lib/cn";
 import { useShellText } from "../../lib/shellText";
 import { ICON, ICON_STROKE } from "../../lib/uiDensity";
@@ -21,11 +21,12 @@ import {
   useNavRail,
 } from "../ui/NavRail";
 import type { PrimaryDestination } from "./navigation-state";
+import { useSidebarRefraction } from "./useSidebarRefraction";
 
 export type AppSidebarProps = {
   active: PrimaryDestination;
   onNavigate(destination: PrimaryDestination): void;
-  /** Pinned = always 300px and in the layout; unpinned = 60px rail that expands on hover. */
+  /** Pinned = always 260px and in the layout; unpinned = 68px rail that expands on hover. */
   pinned: boolean;
   onPinnedChange(pinned: boolean): void;
   onNewMessage(): void;
@@ -63,13 +64,13 @@ export function writeSidebarPinned(pinned: boolean): void {
   }
 }
 
-/** Width the layout reserves for the sidebar (an unpinned hover never reflows main). */
+/** Width the layout reserves for the floating sidebar plus its 12px gutters. */
 export function appSidebarReservedWidth(pinned: boolean): number {
-  return pinned ? NAV_RAIL_EXPANDED_WIDTH : NAV_RAIL_COLLAPSED_WIDTH;
+  return (pinned ? NAV_RAIL_EXPANDED_WIDTH : NAV_RAIL_COLLAPSED_WIDTH) + 24;
 }
 
 /**
- * The single left sidebar: one navigation rail (60px icons, 300px expanded)
+ * The single left sidebar: one navigation rail (68px icons, 260px expanded)
  * holding the primary actions, the contextual list and Settings.
  */
 export function AppSidebar({
@@ -85,8 +86,11 @@ export function AppSidebar({
   children,
 }: AppSidebarProps) {
   const t = useShellText();
+  const slotRef = useRef<HTMLDivElement | null>(null);
+  useSidebarRefraction(slotRef);
   return (
     <div
+      ref={slotRef}
       className="app-sidebar-slot relative h-full shrink-0"
       data-destination={active}
       data-pinned={pinned ? "true" : "false"}
@@ -103,6 +107,7 @@ export function AppSidebar({
         label="Primary navigation"
         pinned={pinned}
       >
+        <span aria-hidden className="sidebar-glass-surface" />
         <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden">
           <Brand
             pinned={pinned}
@@ -140,6 +145,7 @@ export function AppSidebar({
             label={t("shell.settings")}
             onSelect={() => onNavigate("settings")}
           />
+          <SidebarAccount onOpenSettings={() => onNavigate("settings")} />
         </div>
       </NavRail>
     </div>
@@ -188,6 +194,27 @@ function Brand({
         </>
       ) : null}
     </div>
+  );
+}
+
+function SidebarAccount({ onOpenSettings }: { onOpenSettings(): void }) {
+  const t = useShellText();
+  const { expanded, motion } = useNavRail();
+  return (
+    <button
+      aria-label={t("shell.account")}
+      className="sidebar-account"
+      onClick={onOpenSettings}
+      title={expanded ? undefined : t("shell.account")}
+      type="button"
+    >
+      <span aria-hidden className="sidebar-account-avatar">
+        P
+      </span>
+      <NavRailReveal className="sidebar-account-label" motion={motion} visible={expanded}>
+        {t("shell.account")}
+      </NavRailReveal>
+    </button>
   );
 }
 

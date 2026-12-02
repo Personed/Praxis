@@ -15,9 +15,9 @@ import { type NavRailMotion, navRailMotion, reducedTarget } from "../../lib/moti
 import { ICON, ICON_STROKE } from "../../lib/uiDensity";
 
 /** Width of the icon-only rail. */
-export const NAV_RAIL_COLLAPSED_WIDTH = 60;
+export const NAV_RAIL_COLLAPSED_WIDTH = 68;
 /** Width of the rail while it shows labels and the contextual list. */
-export const NAV_RAIL_EXPANDED_WIDTH = 300;
+export const NAV_RAIL_EXPANDED_WIDTH = 260;
 /** Below this viewport width the rail turns into a menu button + overlay sheet. */
 export const NAV_RAIL_COMPACT_QUERY = "(max-width: 640px)";
 const NAV_RAIL_HOVER_CLOSE_DELAY_MS = 400;
@@ -127,7 +127,7 @@ export type NavRailProps = {
 };
 
 /**
- * Modus navigation rail: a 60px icon column that widens to 300px while the
+ * Modus navigation rail: a 68px icon column that widens to 260px while the
  * pointer is over it, keyboard focus is inside it, a row menu is open, or a chat
  * is being dragged. Pinned keeps it wide. Narrow viewports get a menu button that
  * opens the same content in an overlay sheet.

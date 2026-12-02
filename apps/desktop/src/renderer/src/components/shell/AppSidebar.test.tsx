@@ -144,14 +144,17 @@ describe("AppSidebar", () => {
     renderSidebar({ pinned: true });
     expect(screen.getAllByRole("navigation")).toHaveLength(1);
     expect(document.querySelector(".app-rail")).toBeNull();
+    expect(document.querySelector(".sidebar-glass-surface")?.getAttribute("aria-hidden")).toBe(
+      "true",
+    );
     expect(screen.getByTestId("context-sidebar").textContent).toContain("Chat list");
   });
 
-  it("reserves 300px pinned and 60px unpinned, so hover never reflows main", () => {
-    expect(appSidebarReservedWidth(true)).toBe(300);
-    expect(appSidebarReservedWidth(false)).toBe(60);
+  it("reserves 284px pinned and 92px unpinned, so hover never reflows main", () => {
+    expect(appSidebarReservedWidth(true)).toBe(284);
+    expect(appSidebarReservedWidth(false)).toBe(92);
     renderSidebar({ pinned: false });
-    expect(screen.getByTestId("app-sidebar").style.width).toBe("60px");
+    expect(screen.getByTestId("app-sidebar").style.width).toBe("92px");
   });
 
   it("collapsed shows icons only and expands on hover or keyboard focus", async () => {

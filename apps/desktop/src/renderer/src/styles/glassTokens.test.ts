@@ -333,7 +333,7 @@ describe("glass tokens (D1)", () => {
     // same Transparency mode as every other theme.
     expect(css).not.toContain(':root[data-theme="light"] .pdf-page-chrome');
     for (const m of css.matchAll(/(?<![-(])backdrop-filter:\s*([^;]+);/g)) {
-      expect(m[1]).toMatch(/^(none|var\(--glass-(scrim-)?filter\))$/);
+      expect(m[1]).toMatch(/^(none|var\(--glass-(scrim-)?filter\)|var\(--liquid-glass-filter\))$/);
     }
   });
 });
@@ -396,8 +396,11 @@ describe("glass in production (D2)", () => {
     const out = optimize(bodies.join("\n"), { minify: true }).code;
     for (let i = 0; i < bodies.length; i += 1) {
       const rule = out.match(new RegExp(`\\.r${i}\\{([^}]*)\\}`))?.[1] ?? "";
-      expect(rule, `rule ${i}`).toMatch(/(^|;)backdrop-filter:var\(--glass/);
-      expect(rule, `rule ${i}`).toMatch(/-webkit-backdrop-filter:var\(--glass/);
+      const token = bodies[i]?.includes("--liquid-glass-filter")
+        ? "--liquid-glass-filter"
+        : "--glass";
+      expect(rule, `rule ${i}`).toMatch(new RegExp(`(^|;)backdrop-filter:var\\(${token}`));
+      expect(rule, `rule ${i}`).toMatch(new RegExp(`-webkit-backdrop-filter:var\\(${token}`));
     }
   });
 

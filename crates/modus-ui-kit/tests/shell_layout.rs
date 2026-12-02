@@ -183,7 +183,7 @@ fn pinned_sidebar_reserves_the_expanded_width_with_list_and_labels() {
     assert!(html.contains("class=\"app-sidebar-slot relative h-full shrink-0\""));
     assert!(html.contains("data-destination=\"direct-messages\""));
     assert!(html.contains("data-testid=\"app-sidebar\""));
-    assert!(html.contains("style=\"width: 300px;\""));
+    assert!(html.contains("style=\"width: 284px;\""));
     assert!(html.contains(
         "class=\"nav-rail app-context-sidebar flex h-full flex-col app-sidebar-rail justify-between gap-3 px-2 pb-2 pt-3\""
     ));
@@ -205,7 +205,7 @@ fn pinned_sidebar_reserves_the_expanded_width_with_list_and_labels() {
 #[test]
 fn unpinned_idle_sidebar_is_a_floating_icon_rail() {
     let html = sidebar(PrimaryDestination::Settings, false, NavRailInput::default());
-    assert!(html.contains("style=\"width: 60px;\""));
+    assert!(html.contains("style=\"width: 92px;\""));
     assert!(html.contains("absolute inset-y-0 left-0 z-40"));
     assert!(html.contains("data-expanded=\"false\""));
     assert!(!html.contains(">Modus</span>"));
@@ -228,8 +228,8 @@ fn hovered_unpinned_sidebar_overlays_without_reflowing_main() {
         ..NavRailInput::default()
     };
     let html = sidebar(PrimaryDestination::DirectMessages, false, rail);
-    assert!(html.contains("style=\"width: 60px;\""));
-    assert!(html.contains("style=\"width: 300px;\""));
+    assert!(html.contains("style=\"width: 92px;\""));
+    assert!(html.contains("style=\"width: 260px;\""));
     assert!(html.contains("data-expanded=\"true\" data-overlay=\"true\""));
     assert!(html.contains("aria-label=\"Pin sidebar open\" aria-pressed=\"false\""));
     assert!(html.contains("tabler-icon-pin\""));

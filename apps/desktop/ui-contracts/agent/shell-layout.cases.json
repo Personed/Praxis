@@ -2,20 +2,20 @@
   "version": 1,
   "cases": [
     {
-      "name": "pinned sidebar reserves 300px",
+      "name": "pinned sidebar reserves 284px",
       "operation": "reservedWidth",
       "input": {
         "pinned": true
       },
-      "expected": 300
+      "expected": 284
     },
     {
-      "name": "unpinned sidebar reserves 60px",
+      "name": "unpinned sidebar reserves 92px",
       "operation": "reservedWidth",
       "input": {
         "pinned": false
       },
-      "expected": 60
+      "expected": 92
     },
     {
       "name": "exact true restores the pinned sidebar",
@@ -90,7 +90,7 @@
       "expected": "false"
     },
     {
-      "name": "unpinned idle rail is a floating 60px icon column",
+      "name": "unpinned idle rail is a floating 68px icon column",
       "operation": "navRail",
       "input": {
         "pinned": false,
@@ -105,7 +105,7 @@
         "expanded": false,
         "overlay": false,
         "floating": true,
-        "width": 60
+        "width": 68
       }
     },
     {
@@ -124,7 +124,7 @@
         "expanded": true,
         "overlay": false,
         "floating": false,
-        "width": 300
+        "width": 260
       }
     },
     {
@@ -143,7 +143,7 @@
         "expanded": true,
         "overlay": true,
         "floating": true,
-        "width": 300
+        "width": 260
       }
     },
     {
@@ -162,7 +162,7 @@
         "expanded": true,
         "overlay": true,
         "floating": true,
-        "width": 300
+        "width": 260
       }
     },
     {
@@ -181,7 +181,7 @@
         "expanded": true,
         "overlay": true,
         "floating": true,
-        "width": 300
+        "width": 260
       }
     },
     {
@@ -200,7 +200,7 @@
         "expanded": true,
         "overlay": false,
         "floating": false,
-        "width": 300
+        "width": 260
       }
     },
     {
@@ -219,7 +219,7 @@
         "expanded": false,
         "overlay": false,
         "floating": false,
-        "width": 300
+        "width": 260
       }
     },
     {
@@ -238,7 +238,7 @@
         "expanded": true,
         "overlay": true,
         "floating": false,
-        "width": 300
+        "width": 260
       }
     },
     {
@@ -257,7 +257,7 @@
         "expanded": false,
         "overlay": false,
         "floating": false,
-        "width": 300
+        "width": 260
       }
     },
     {
@@ -276,7 +276,7 @@
         "expanded": true,
         "overlay": true,
         "floating": false,
-        "width": 300
+        "width": 260
       }
     }
   ]
