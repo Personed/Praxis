@@ -72,7 +72,7 @@ describe("createSkill", () => {
     expect(browser.scope).toBe("builtin");
     expect(prompt).toContain(`- browser:`);
     expect(prompt).toContain(browser.path);
-    expect(prompt).not.toContain("Use the Modus browser as a real page surface.");
+    expect(prompt).not.toContain("Use the Praxis browser as a real page surface.");
   });
 
   it("presents bundled skills before external skills", () => {
@@ -105,7 +105,7 @@ describe("createSkill", () => {
     const prompt = resolveSkillsPrompt(cwd, [{ name: "browser", path: browser.path }], home);
 
     expect(prompt).toContain(`<skill name="browser" path="${browser.path}">`);
-    expect(prompt).toContain("Use the Modus browser as a real page surface.");
+    expect(prompt).toContain("Use the Praxis browser as a real page surface.");
   });
 
   it("uses a workspace browser skill instead of the bundled default", () => {
@@ -122,7 +122,7 @@ describe("createSkill", () => {
 
     expect(prompt).toContain("Project browser workflow");
     expect(prompt).toContain(skillPath);
-    expect(prompt).not.toContain("Use the Modus browser as a real page surface.");
+    expect(prompt).not.toContain("Use the Praxis browser as a real page surface.");
   });
 
   it("injects only the explicitly selected skill body by path", () => {
@@ -133,7 +133,7 @@ describe("createSkill", () => {
     mkdirSync(firstDir, { recursive: true });
     mkdirSync(secondDir, { recursive: true });
     writeFileSync(firstPath, "---\nname: review\ndescription: Cursor\n---\nCURSOR BODY", "utf8");
-    writeFileSync(secondPath, "---\nname: review\ndescription: Modus\n---\nMODUS BODY", "utf8");
+    writeFileSync(secondPath, "---\nname: review\ndescription: Praxis\n---\nMODUS BODY", "utf8");
 
     const prompt = resolveSkillsPrompt(cwd, [{ name: "review", path: secondPath }], home);
 

@@ -3,7 +3,7 @@ name: define-goal
 description: Help the user define a concrete, measurable goal before starting work, especially when they ask to use the goal tool, create a goal, set an objective, clarify success criteria, or turn a fuzzy intention into a quantitative outcome. Use this skill for goal creation and goal refinement only; it does not manage durable snapshots, decision logs, or long-running execution artifacts.
 ---
 
-<!-- Adapted from openai/skills (skills/.curated/define-goal, commit 49f948fa), Apache-2.0; modified for Modus: adds complete_goal and the one-goal-per-session model -->
+<!-- Adapted from openai/skills (skills/.curated/define-goal, commit 49f948fa), Apache-2.0; modified for Praxis: adds complete_goal and the one-goal-per-session model -->
 
 # Define Goal
 
@@ -11,7 +11,7 @@ description: Help the user define a concrete, measurable goal before starting wo
 
 Shape the user's intent into an objective an agent can pursue honestly. Prefer measurable outcomes, explicit evidence, and bounded scope over activity descriptions.
 
-In Modus a session holds at most one goal. The goal tools are `get_goal`, `create_goal` and `complete_goal`; they become available from the turn after this skill is used and stay for the rest of the session.
+In Praxis a session holds at most one goal. The goal tools are `get_goal`, `create_goal` and `complete_goal`; they become available from the turn after this skill is used and stay for the rest of the session.
 
 This skill covers goal definition, goal-tool creation and honest goal completion only. Do not create intermediate planning artifacts, durable snapshots, ledgers, decision logs, or resume files from this skill.
 
@@ -53,7 +53,7 @@ This skill covers goal definition, goal-tool creation and honest goal completion
    - Use a single concise objective string.
    - Include the verification evidence in the objective itself, and repeat it in `done_when`.
    - Put scope bounds that constrain the work in `out_of_scope`, and the conditions that should stop you and make you ask in `stop_and_ask`.
-   - Modus goals have no token-budget field; mention a budget in the objective only when the user explicitly requested one.
+   - Praxis goals have no token-budget field; mention a budget in the objective only when the user explicitly requested one.
    - Do not call `create_goal` for an ordinary multi-step task unless the user explicitly asked for goal-backed work.
 
 7. Check the goal before claiming it is done.

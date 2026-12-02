@@ -3521,6 +3521,16 @@ body
   backdrop-filter: var(--glass-filter);
   box-shadow: var(--shadow-1);
 }
+@keyframes agent-thought-line {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
 
 /*
  * Glass fallback (D1). Reduced transparency, increased contrast, forced colors
@@ -3561,16 +3571,5 @@ body
   }
   :root[data-native-glass="true"] .app-shell {
     background-color: var(--color-panel);
-  }
-}
-
-@keyframes agent-thought-line {
-  from {
-    opacity: 0;
-    transform: translateY(2px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }

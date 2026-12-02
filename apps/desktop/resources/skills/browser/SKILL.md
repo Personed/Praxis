@@ -1,6 +1,6 @@
 ---
 name: browser
-description: Use when controlling the Modus in-app browser for navigation, page inspection, forms, search, screenshots, or browser-state verification with raw Chrome DevTools Protocol.
+description: Use when controlling the Praxis in-app browser for navigation, page inspection, forms, search, screenshots, or browser-state verification with raw Chrome DevTools Protocol.
 allow-implicit-invocation: true
 allowed-tools:
   - browser_tabs
@@ -12,7 +12,7 @@ allowed-tools:
 
 # Browser
 
-Use the Modus browser as a real page surface. Keep the tool layer low-level: tabs, raw CDP commands, event drain, accessibility snapshots, and screenshots.
+Use the Praxis browser as a real page surface. Keep the tool layer low-level: tabs, raw CDP commands, event drain, accessibility snapshots, and screenshots.
 
 ## Workflow
 
@@ -36,7 +36,7 @@ Use the Modus browser as a real page surface. Keep the tool layer low-level: tab
 
 ## Rules
 
-- Do not look for Modus wrapper tools such as `browser_click`, `browser_fill`, `browser_scroll`, or site-specific helpers.
+- Do not look for Praxis wrapper tools such as `browser_click`, `browser_fill`, `browser_scroll`, or site-specific helpers.
 - Prefer DOM or `Runtime.evaluate` for stable targeting. Use coordinates only after a screenshot or element box confirms them.
 - After coordinate clicks, verify the state changed with at least two fresh signals such as `browser_snapshot`, DOM/page facts, or `browser_events`. A successful CDP send (`{}`) only means the event was dispatched.
 - A single disappearing selector is not enough to declare success. Confirm the user-visible or task-relevant state changed.

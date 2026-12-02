@@ -57,7 +57,7 @@ describe("SkillsSectionProvider", () => {
     expect(content).not.toContain("PRIVATE BODY");
   });
 
-  it("keeps the REA adapter in the bundled skill and directs Modus to its broker", () => {
+  it("keeps the REA adapter in the bundled skill and directs Praxis to its broker", () => {
     const skill = readFileSync(
       new URL(
         "../../../../../../resources/skills/reverse-engineer-anything/SKILL.md",
@@ -65,7 +65,7 @@ describe("SkillsSectionProvider", () => {
       ),
       "utf8",
     );
-    expect(skill).toContain("## Modus adapter");
+    expect(skill).toContain("## Praxis adapter");
     expect(skill).toContain("`rea_tools`");
     expect(skill).toContain("`rea_call`");
     expect(skill).toContain("Do not run setup or modify");

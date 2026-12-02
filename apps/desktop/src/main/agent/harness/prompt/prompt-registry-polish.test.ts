@@ -31,7 +31,7 @@ describe("Fase 2.1: PromptRegistry Polish Sprint", () => {
     expect(staticBlock).toBeDefined();
     expect(staticBlock?.type).toBe("text");
     expect(staticBlock?.cacheControl).toEqual({ type: "ephemeral" });
-    expect(staticBlock?.text).toContain("You are Modus");
+    expect(staticBlock?.text).toContain("You are Praxis");
 
     // Dynamic block (if present) must not have cacheControl
     if (result.systemBlocks.length > 1) {
@@ -77,7 +77,7 @@ describe("Fase 2.1: PromptRegistry Polish Sprint", () => {
     });
 
     expect(result.prompt).toBeDefined();
-    expect(result.prompt).toContain("You are Modus");
+    expect(result.prompt).toContain("You are Praxis");
     expect(result.prompt).not.toContain("faulty_service");
 
     expect(consoleWarnSpy).toHaveBeenCalledWith(

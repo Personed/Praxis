@@ -430,7 +430,8 @@ function ReasoningStep({
             data-slot="thought-content"
             className={cn(
               "flex flex-col gap-1",
-              !scrollable && "transition-transform duration-300 will-change-transform",
+              !scrollable &&
+                "transition-transform duration-(--motion-duration-base) will-change-transform",
             )}
             style={{ transform: `translateY(${translate}px)` }}
           >
@@ -438,7 +439,10 @@ function ReasoningStep({
               <p
                 className="m-0 text-[12.5px] leading-5 text-pretty text-fg-muted"
                 key={`${index}:${text.length}`}
-                style={{ animation: "agent-thought-line 250ms cubic-bezier(0.23,1,0.32,1) both" }}
+                style={{
+                  animation:
+                    "agent-thought-line var(--motion-duration-emphasized) var(--motion-ease-standard) both",
+                }}
               >
                 {thoughtInline(text)}
               </p>
