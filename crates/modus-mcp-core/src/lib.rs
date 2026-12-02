@@ -1,6 +1,7 @@
 pub mod config;
 pub mod ipc_validation;
 pub mod service;
+pub mod snapshot;
 pub mod trust;
 
 pub(crate) fn is_js_whitespace(c: char) -> bool {

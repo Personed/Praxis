@@ -1,0 +1,267 @@
+{
+  "cases": [
+    {
+      "name": "missing snapshots produce empty defaults without state",
+      "cwd": "/workspace",
+      "steps": [
+        {
+          "input": [],
+          "accepted": [
+            { "path": "$HOME/.modus/mcp.json", "seq": 0, "exists": false },
+            { "path": "/workspace/.modus/mcp.json", "seq": 0, "exists": false }
+          ],
+          "servers": []
+        }
+      ]
+    },
+    {
+      "name": "accepts ordered files and applies workspace cwd only to stdio without cwd",
+      "cwd": "/workspace",
+      "steps": [
+        {
+          "input": [
+            {
+              "path": "ignored-user",
+              "seq": 1,
+              "exists": true,
+              "text": "{\"mcpServers\":{\"shared\":{\"command\":\"user-cmd\"},\"userOnly\":{\"command\":\"u\"}}}"
+            },
+            {
+              "path": "ignored-project",
+              "seq": 2,
+              "exists": true,
+              "text": "{\"mcpServers\":{\"shared\":{\"command\":\"project-cmd\",\"cwd\":\"/custom\"},\"remote\":{\"url\":\"https://example.com/mcp\",\"headers\":{\"A\":\"b\"}}}}"
+            }
+          ],
+          "accepted": [
+            {
+              "path": "$HOME/.modus/mcp.json",
+              "seq": 1,
+              "exists": true,
+              "text": "{\"mcpServers\":{\"shared\":{\"command\":\"user-cmd\"},\"userOnly\":{\"command\":\"u\"}}}"
+            },
+            {
+              "path": "/workspace/.modus/mcp.json",
+              "seq": 2,
+              "exists": true,
+              "text": "{\"mcpServers\":{\"shared\":{\"command\":\"project-cmd\",\"cwd\":\"/custom\"},\"remote\":{\"url\":\"https://example.com/mcp\",\"headers\":{\"A\":\"b\"}}}}"
+            }
+          ],
+          "servers": [
+            {
+              "name": "shared",
+              "source": "/workspace/.modus/mcp.json",
+              "enabled": true,
+              "readOnlyToolAllowlist": [],
+              "transport": "stdio",
+              "command": "project-cmd",
+              "args": [],
+              "env": {},
+              "cwd": "/custom"
+            },
+            {
+              "name": "userOnly",
+              "source": "$HOME/.modus/mcp.json",
+              "enabled": true,
+              "readOnlyToolAllowlist": [],
+              "transport": "stdio",
+              "command": "u",
+              "args": [],
+              "env": {},
+              "cwd": "/workspace"
+            },
+            {
+              "name": "remote",
+              "source": "/workspace/.modus/mcp.json",
+              "enabled": true,
+              "readOnlyToolAllowlist": [],
+              "transport": "http",
+              "url": "https://example.com/mcp",
+              "headers": { "A": "b" }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "stale snapshots never replace newer accepted state",
+      "cwd": "/workspace",
+      "steps": [
+        {
+          "input": [
+            { "path": "user", "seq": 0, "exists": false },
+            {
+              "path": "project",
+              "seq": 10,
+              "exists": true,
+              "text": "{\"mcpServers\":{\"fresh\":{\"command\":\"fresh\"}}}"
+            }
+          ],
+          "accepted": [
+            { "path": "$HOME/.modus/mcp.json", "seq": 0, "exists": false },
+            {
+              "path": "/workspace/.modus/mcp.json",
+              "seq": 10,
+              "exists": true,
+              "text": "{\"mcpServers\":{\"fresh\":{\"command\":\"fresh\"}}}"
+            }
+          ],
+          "servers": [
+            {
+              "name": "fresh",
+              "source": "/workspace/.modus/mcp.json",
+              "enabled": true,
+              "readOnlyToolAllowlist": [],
+              "transport": "stdio",
+              "command": "fresh",
+              "args": [],
+              "env": {},
+              "cwd": "/workspace"
+            }
+          ]
+        },
+        {
+          "input": [
+            { "path": "user", "seq": 0, "exists": false },
+            {
+              "path": "project",
+              "seq": 9,
+              "exists": true,
+              "text": "{\"mcpServers\":{\"stale\":{\"command\":\"stale\"}}}"
+            }
+          ],
+          "accepted": [
+            { "path": "$HOME/.modus/mcp.json", "seq": 0, "exists": false },
+            {
+              "path": "/workspace/.modus/mcp.json",
+              "seq": 10,
+              "exists": true,
+              "text": "{\"mcpServers\":{\"fresh\":{\"command\":\"fresh\"}}}"
+            }
+          ],
+          "servers": [
+            {
+              "name": "fresh",
+              "source": "/workspace/.modus/mcp.json",
+              "enabled": true,
+              "readOnlyToolAllowlist": [],
+              "transport": "stdio",
+              "command": "fresh",
+              "args": [],
+              "env": {},
+              "cwd": "/workspace"
+            }
+          ]
+        },
+        {
+          "input": [
+            { "path": "user", "seq": 0, "exists": false },
+            {
+              "path": "project",
+              "seq": 11,
+              "exists": true,
+              "text": "{\"mcpServers\":{\"next\":{\"command\":\"next\"}}}"
+            }
+          ],
+          "accepted": [
+            { "path": "$HOME/.modus/mcp.json", "seq": 0, "exists": false },
+            {
+              "path": "/workspace/.modus/mcp.json",
+              "seq": 11,
+              "exists": true,
+              "text": "{\"mcpServers\":{\"next\":{\"command\":\"next\"}}}"
+            }
+          ],
+          "servers": [
+            {
+              "name": "next",
+              "source": "/workspace/.modus/mcp.json",
+              "enabled": true,
+              "readOnlyToolAllowlist": [],
+              "transport": "stdio",
+              "command": "next",
+              "args": [],
+              "env": {},
+              "cwd": "/workspace"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "missing incoming snapshots reuse state and newer tombstones remove servers",
+      "cwd": "/workspace",
+      "steps": [
+        {
+          "input": [
+            { "path": "user", "seq": 1, "exists": false },
+            {
+              "path": "project",
+              "seq": 4,
+              "exists": true,
+              "text": "{\"mcpServers\":{\"gone\":{\"command\":\"gone\"}}}"
+            }
+          ],
+          "accepted": [
+            { "path": "$HOME/.modus/mcp.json", "seq": 1, "exists": false },
+            {
+              "path": "/workspace/.modus/mcp.json",
+              "seq": 4,
+              "exists": true,
+              "text": "{\"mcpServers\":{\"gone\":{\"command\":\"gone\"}}}"
+            }
+          ],
+          "servers": [
+            {
+              "name": "gone",
+              "source": "/workspace/.modus/mcp.json",
+              "enabled": true,
+              "readOnlyToolAllowlist": [],
+              "transport": "stdio",
+              "command": "gone",
+              "args": [],
+              "env": {},
+              "cwd": "/workspace"
+            }
+          ]
+        },
+        {
+          "input": [],
+          "accepted": [
+            { "path": "$HOME/.modus/mcp.json", "seq": 1, "exists": false },
+            {
+              "path": "/workspace/.modus/mcp.json",
+              "seq": 4,
+              "exists": true,
+              "text": "{\"mcpServers\":{\"gone\":{\"command\":\"gone\"}}}"
+            }
+          ],
+          "servers": [
+            {
+              "name": "gone",
+              "source": "/workspace/.modus/mcp.json",
+              "enabled": true,
+              "readOnlyToolAllowlist": [],
+              "transport": "stdio",
+              "command": "gone",
+              "args": [],
+              "env": {},
+              "cwd": "/workspace"
+            }
+          ]
+        },
+        {
+          "input": [
+            { "path": "user", "seq": 1, "exists": false },
+            { "path": "project", "seq": 5, "exists": false }
+          ],
+          "accepted": [
+            { "path": "$HOME/.modus/mcp.json", "seq": 1, "exists": false },
+            { "path": "/workspace/.modus/mcp.json", "seq": 5, "exists": false }
+          ],
+          "servers": []
+        }
+      ]
+    }
+  ]
+}
