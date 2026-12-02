@@ -1,4 +1,5 @@
 pub mod config;
+pub mod ipc_validation;
 pub mod service;
 pub mod trust;
 
