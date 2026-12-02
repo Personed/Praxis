@@ -48,6 +48,9 @@ describe("MCP Rust parity fixtures", () => {
     for (const c of cases.pathJoin) {
       expect(path[c.platform as "posix" | "win32"].join(...c.parts)).toBe(c.output);
     }
+  });
+
+  it("matches Node path resolve behavior", () => {
     const originalCwd = process.cwd;
     const originalDriveCwds = Object.fromEntries(
       Object.entries(process.env).filter(([key]) => key.startsWith("=")),
@@ -68,6 +71,9 @@ describe("MCP Rust parity fixtures", () => {
       clearDriveCwds();
       Object.assign(process.env, originalDriveCwds);
     }
+  });
+
+  it("matches remaining pure MCP config/trust/service behavior", () => {
     if (process.platform !== "win32") {
       for (const c of cases.paths) {
         expect(userMcpConfigPath(c.home)).toBe(c.user);

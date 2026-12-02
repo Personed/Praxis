@@ -315,5 +315,9 @@ jobs:
       - name: Plugin bootstrap lifecycle ordering regression
         run: npx vitest run --root . --no-file-parallelism --maxWorkers=1 --testTimeout=20000 apps/desktop/src/main/agent/pi-sdk-runtime.test.ts -t "waits for plugin bootstrap to settle before startup lifecycle sync"
 
+      - name: MCP Node path resolve parity
+        if: matrix.os == 'windows-latest'
+        run: npx vitest run --root . --no-file-parallelism --maxWorkers=1 --testTimeout=20000 apps/desktop/src/main/mcp/mcp-rust-parity.test.ts -t "matches Node path resolve behavior"
+
       - name: Plugin directory and capability registry tests
         run: npx vitest run --root . --no-file-parallelism --maxWorkers=1 --testTimeout=20000 apps/desktop/src/main/agent/harness/plugin apps/desktop/src/main/agent/harness/capability/capability-registry.test.ts --testNamePattern='^(?!.*(?:adversarial bypass hardening|enforces timeout for hanging or infinite-looping community plugins|throws WasmFuelExhaustedError and cleanly interrupts infinite/runaway loop|captures fuel exhaustion gracefully in executeWasm without crashing host))'
