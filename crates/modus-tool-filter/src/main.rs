@@ -585,6 +585,74 @@ fn docs_rank(
         .collect()
 }
 
+fn macos_onnx_version_parts(name: &str) -> Option<Vec<u64>> {
+    let version = name.strip_prefix("libonnxruntime.")?.strip_suffix(".dylib")?;
+    if version.is_empty() {
+        return None;
+    }
+    version
+        .split('.')
+        .map(|part| {
+            if part.is_empty() || !part.chars().all(|c| c.is_ascii_digit()) {
+                None
+            } else {
+                part.parse::<u64>().ok()
+            }
+        })
+        .collect()
+}
+
+fn compare_onnx_library_matches(
+    rank_a: &(u8, Vec<u64>),
+    path_a: &Path,
+    rank_b: &(u8, Vec<u64>),
+    path_b: &Path,
+) -> std::cmp::Ordering {
+    rank_a
+        .0
+        .cmp(&rank_b.0)
+        .then_with(|| {
+            if rank_a.0 == 2 && rank_b.0 == 2 {
+                rank_b.1.cmp(&rank_a.1)
+            } else {
+                rank_a.1.cmp(&rank_b.1)
+            }
+        })
+        .then_with(|| path_b.cmp(path_a))
+}
+
+fn select_onnx_library_match(paths: Vec<PathBuf>, lib_name: &str) -> Option<PathBuf> {
+    let mut matching = paths
+        .into_iter()
+        .filter_map(|path| {
+            let name = path.file_name()?.to_str()?;
+            let rank = onnx_library_rank(name, lib_name)?;
+            Some((rank, path))
+        })
+        .collect::<Vec<_>>();
+    matching.sort_by(|(rank_a, path_a), (rank_b, path_b)| {
+        compare_onnx_library_matches(rank_a, path_a, rank_b, path_b)
+    });
+    matching.into_iter().next().map(|(_, path)| path)
+}
+
+fn onnx_library_rank(name: &str, lib_name: &str) -> Option<(u8, Vec<u64>)> {
+    if name == lib_name {
+        return Some((0, Vec::new()));
+    }
+    if lib_name == "libonnxruntime.dylib" {
+        let parts = macos_onnx_version_parts(name)?;
+        if parts.first() != Some(&1) {
+            return None;
+        }
+        return if parts.len() == 1 { Some((1, parts)) } else { Some((2, parts)) };
+    }
+    if lib_name == "libonnxruntime.so" && name.starts_with(lib_name) {
+        return Some((1, Vec::new()));
+    }
+    None
+}
+
 /// libonnxruntime lives next to the binary (bundled) or in the staged
 /// onnxruntime-node package (resources/sidecar/node_modules, dev node_modules).
 fn find_onnx_dylib() -> Option<PathBuf> {
@@ -623,24 +691,12 @@ fn find_onnx_dylib() -> Option<PathBuf> {
             return Some(candidate);
         }
         if candidate.is_dir() {
-            if let Ok(mut entries) = candidate
-                .read_dir()
-                .map(|rd| {
-                    rd.filter_map(|e| e.ok())
-                        .map(|e| e.path())
-                        .filter(|p| {
-                            p.file_name()
-                                .and_then(|n| n.to_str())
-                                .is_some_and(|n| n.starts_with(lib_name))
-                        })
-                        .collect::<Vec<_>>()
-                })
-                .map(|mut v| {
-                    v.sort();
-                    v
-                })
-            {
-                if let Some(found) = entries.pop() {
+            if let Ok(entries) = candidate.read_dir() {
+                let paths = entries
+                    .filter_map(|entry| entry.ok())
+                    .map(|entry| entry.path())
+                    .collect::<Vec<_>>();
+                if let Some(found) = select_onnx_library_match(paths, lib_name) {
                     return Some(found);
                 }
             }
@@ -684,5 +740,79 @@ fn main() {
                 let _ = out.flush();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{onnx_library_rank, select_onnx_library_match};
+    use std::path::PathBuf;
+
+    fn selected_macos_name(names: &[&str]) -> Option<String> {
+        select_onnx_library_match(
+            names.iter().map(PathBuf::from).collect(),
+            "libonnxruntime.dylib",
+        )
+        .and_then(|path| path.file_name()?.to_str().map(str::to_owned))
+    }
+
+    #[test]
+    fn macos_onnx_names_prefer_exact_then_major_then_versioned() {
+        let exact = onnx_library_rank("libonnxruntime.dylib", "libonnxruntime.dylib").unwrap();
+        let major = onnx_library_rank("libonnxruntime.1.dylib", "libonnxruntime.dylib").unwrap();
+        let versioned =
+            onnx_library_rank("libonnxruntime.1.30.0.dylib", "libonnxruntime.dylib").unwrap();
+        assert!(exact < major);
+        assert!(major < versioned);
+    }
+
+    #[test]
+    fn macos_onnx_versions_compare_numerically() {
+        let older = onnx_library_rank("libonnxruntime.1.2.0.dylib", "libonnxruntime.dylib").unwrap();
+        let newer =
+            onnx_library_rank("libonnxruntime.1.10.0.dylib", "libonnxruntime.dylib").unwrap();
+        assert!(older < newer);
+    }
+
+    #[test]
+    fn macos_onnx_selection_prefers_exact_major_then_highest_version() {
+        assert_eq!(
+            selected_macos_name(&[
+                "libonnxruntime.1.30.0.dylib",
+                "libonnxruntime.1.dylib",
+                "libonnxruntime.dylib",
+            ]),
+            Some("libonnxruntime.dylib".to_owned()),
+        );
+        assert_eq!(
+            selected_macos_name(&["libonnxruntime.1.30.0.dylib", "libonnxruntime.1.dylib"]),
+            Some("libonnxruntime.1.dylib".to_owned()),
+        );
+        assert_eq!(
+            selected_macos_name(&["libonnxruntime.1.2.0.dylib", "libonnxruntime.1.10.0.dylib"]),
+            Some("libonnxruntime.1.10.0.dylib".to_owned()),
+        );
+    }
+
+    #[test]
+    fn macos_onnx_names_reject_nonmatching_or_nonnumeric_names() {
+        for name in [
+            "libonnxruntime.dylib.bak",
+            "libonnxruntime..dylib",
+            "libonnxruntime.1.x.dylib",
+            "libonnxruntime.2.0.dylib",
+            "libother.1.dylib",
+            "onnxruntime_binding.node",
+        ] {
+            assert_eq!(onnx_library_rank(name, "libonnxruntime.dylib"), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn linux_and_windows_name_matching_keeps_existing_shape() {
+        assert!(onnx_library_rank("libonnxruntime.so", "libonnxruntime.so").is_some());
+        assert!(onnx_library_rank("libonnxruntime.so.1", "libonnxruntime.so").is_some());
+        assert!(onnx_library_rank("onnxruntime.dll", "onnxruntime.dll").is_some());
+        assert_eq!(onnx_library_rank("onnxruntime.1.dll", "onnxruntime.dll"), None);
     }
 }
