@@ -49,17 +49,24 @@ describe("MCP Rust parity fixtures", () => {
       expect(path[c.platform as "posix" | "win32"].join(...c.parts)).toBe(c.output);
     }
     const originalCwd = process.cwd;
+    const originalDriveCwds = Object.fromEntries(
+      Object.entries(process.env).filter(([key]) => key.startsWith("=")),
+    );
+    const clearDriveCwds = () => {
+      for (const key of Object.keys(process.env)) if (key.startsWith("=")) delete process.env[key];
+    };
     try {
       for (const c of cases.pathResolve) {
         if (process.platform !== "win32" && Object.keys(c.driveCwds).length > 0) continue;
         process.cwd = () => c.cwd;
-        for (const key of Object.keys(process.env))
-          if (key.startsWith("=")) delete process.env[key];
+        clearDriveCwds();
         Object.assign(process.env, c.driveCwds);
         expect(path[c.platform as "posix" | "win32"].resolve(...c.parts), c.name).toBe(c.output);
       }
     } finally {
       process.cwd = originalCwd;
+      clearDriveCwds();
+      Object.assign(process.env, originalDriveCwds);
     }
     if (process.platform !== "win32") {
       for (const c of cases.paths) {
