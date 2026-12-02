@@ -10,6 +10,7 @@ import {
   execFileSync,
   type Serializable,
   spawn,
+  spawnSync,
 } from "node:child_process";
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:crypto";
 import { EventEmitter } from "node:events";
@@ -19,6 +20,7 @@ import { join } from "node:path";
 
 // ---- broadcast hook: rpc.ts registers the socket broadcast via bus.ts ----
 import { broadcastEvent } from "./bus";
+import { darkFromDarwinAppleInterfaceProbe } from "./native-theme-probe";
 
 export { setEventBroadcaster as __setEventBroadcaster } from "./bus";
 
@@ -563,11 +565,16 @@ export const shell = {
 function probeSystemDark(): boolean {
   try {
     if (process.platform === "darwin") {
-      return execFileSync("defaults", ["read", "-g", "AppleInterfaceStyle"], {
+      const probe = spawnSync("defaults", ["read", "-g", "AppleInterfaceStyle"], {
         encoding: "utf8",
-      })
-        .trim()
-        .startsWith("Dark");
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      return darkFromDarwinAppleInterfaceProbe({
+        status: probe.status,
+        stdout: probe.stdout ?? "",
+        stderr: probe.stderr ?? "",
+        failedToLaunch: Boolean(probe.error),
+      });
     }
     if (process.platform === "win32") {
       const out = execFileSync(
