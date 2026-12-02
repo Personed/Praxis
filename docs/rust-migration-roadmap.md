@@ -158,8 +158,8 @@ Já está em main segundo a frente UI:
 | Model helpers [PR #746](https://github.com/Personed/Praxis/pull/746)/[PR #747](https://github.com/Personed/Praxis/pull/747)/[PR #752](https://github.com/Personed/Praxis/pull/752) | **Mergeadas**: `modelToId`/`splitModelId` em `29ec60c4`; `mergeNativeProviderMetadata` em `ab38c442`; projeção pura/unrouted `modelToInfo` em `87928882`, todas com CI real verde. |
 | Sidebar/Thread Summary [PR #748](https://github.com/Personed/Praxis/pull/748) | **Mergeada** no SHA exato `54e2e5a3` após CI real verde e E2E focal PASS: sidebar com busca/grupos, Thread Summary renderer-only, jump-to-message com scroll/highlight, regenerate ausente nesta V1 |
 | Terminal lazy owner [PR #751](https://github.com/Personed/Praxis/pull/751) | **Mergeada** no SHA exato `37ec3f2b` após CI real 16/16 verde e reteste E2E PASS: reverse server/coordenadas continuam eager, PTY host inicia só no primeiro uso vivo e a navegação passiva do `TerminalPanel` não cria shells default |
-| UX Thought/Praxis | **Nova fatia solicitada**: substituir Thought pelo componente anexado pelo usuário, remover Thread Summary, ampliar respostas do agente mantendo limite apenas no prompt e trocar marca visível para Praxis/laranja; implementação em PR separada pendente. |
-| Roadmap unificado | Este documento; atualizado após publicação da release 0.1.22, merge de #752/#753 e estado atual de #751/UX. |
+| UX Thought/Praxis [PR #755](https://github.com/Personed/Praxis/pull/755) | **Mergeada** no SHA exato `2a464a45` após CI real 16/16 verde e gate visual Windows PASS: Thought do anexo com streaming real/duração/collapse/scroll pinado no tail e fades dinâmicos, Thread Summary removido, resposta do agente usando largura disponível, prompt do usuário limitado e branding visível Praxis/laranja. `productName`, identifiers, install/userData paths e asset names ficam para follow-up release/migration dedicado. |
+| Roadmap unificado | Este documento; atualizado após publicação da release 0.1.22, merge lazy terminal #751 e merge UX #755. |
 
 ## 6. O que precisa ser feito — backlog completo por domínio
 
@@ -282,12 +282,12 @@ Pendente:
 Próximas entregas em ordem:
 
 1. Avaliar rollout production default do reverse terminal owner agora que #751 lazy está mergeada.
-2. Implementar a fatia UX Thought/Praxis solicitada, com E2E visual/comportamental antes de merge.
-3. Evoluir automations handoff/recovery além dos envelopes strict pure/unrouted somente depois do gate terminal imediato.
-4. Continuar fundações puras restantes do agent runtime, priorizando qualquer decisão ainda embutida em `pi-sdk-runtime.ts`.
-5. Criar design/implementação do pi agent worker protocol sem mudar comportamento externo.
-6. Em paralelo, transformar os primeiros componentes Dioxus já validados em uma contribuição montada real, começando por leaf/shell/activity surfaces de baixo acoplamento.
-7. Construir o `model-registry` Rust plugin como pré-requisito para provider/model IPC.
+2. Evoluir automations handoff/recovery além dos envelopes strict pure/unrouted somente depois do gate terminal imediato.
+3. Continuar fundações puras restantes do agent runtime, priorizando qualquer decisão ainda embutida em `pi-sdk-runtime.ts`.
+4. Criar design/implementação do pi agent worker protocol sem mudar comportamento externo.
+5. Em paralelo, transformar os primeiros componentes Dioxus já validados em uma contribuição montada real, começando por leaf/shell/activity surfaces de baixo acoplamento.
+6. Construir o `model-registry` Rust plugin como pré-requisito para provider/model IPC.
+7. Planejar o follow-up release/migration de rename completo (`productName`, identifiers, install/userData paths e asset names) separadamente da fatia visual já mergeada.
 8. Avaliar browser/process/permissions live em paralelo somente após os gates terminal/automation imediatos.
 9. Fazer marco de remoção progressiva de canais sidecar acompanhado de QA nativo.
 
