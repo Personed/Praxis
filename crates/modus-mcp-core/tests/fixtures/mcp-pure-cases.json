@@ -3188,6 +3188,51 @@
       "platform": "win32",
       "parts": ["éé", "x/y"],
       "output": "éé\\x\\y"
+    },
+    {
+      "platform": "win32",
+      "parts": ["CONx"],
+      "output": ".\\CONx"
+    },
+    {
+      "platform": "win32",
+      "parts": ["COM1x"],
+      "output": ".\\COM1x"
+    },
+    {
+      "platform": "win32",
+      "parts": ["LPT9x"],
+      "output": ".\\LPT9x"
+    },
+    {
+      "platform": "win32",
+      "parts": ["NULx"],
+      "output": ".\\NULx"
+    },
+    {
+      "platform": "win32",
+      "parts": ["CONé"],
+      "output": ".\\CONé"
+    },
+    {
+      "platform": "win32",
+      "parts": ["COM¹x"],
+      "output": ".\\COM¹x"
+    },
+    {
+      "platform": "win32",
+      "parts": ["CONx", "a"],
+      "output": "CONx\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["CONx\\y", "z"],
+      "output": "CONx\\y\\z"
+    },
+    {
+      "platform": "win32",
+      "parts": ["CON😀"],
+      "output": "CON😀"
     }
   ]
 }

@@ -361,14 +361,28 @@ fn is_device_root(byte: u8) -> bool {
     byte.is_ascii_alphabetic()
 }
 
+const WINDOWS_RESERVED_NAMES: &[&str] = &[
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "COM¹", "COM²",
+    "COM³", "LPT¹", "LPT²", "LPT³",
+];
+
+fn is_windows_reserved_prefix(prefix: &str) -> bool {
+    WINDOWS_RESERVED_NAMES.contains(&prefix.to_uppercase().as_str())
+}
+
 fn is_windows_reserved_name(path: &str, colon_index: usize) -> bool {
-    const NAMES: &[&str] = &[
-        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
-        "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "COM¹",
-        "COM²", "COM³", "LPT¹", "LPT²", "LPT³",
-    ];
-    let device = path[..colon_index].to_uppercase();
-    NAMES.contains(&device.as_str())
+    is_windows_reserved_prefix(&path[..colon_index])
+}
+
+fn is_windows_reserved_name_without_colon(path: &str) -> bool {
+    let units: Vec<u16> = path.encode_utf16().collect();
+    if units.len() <= 1 {
+        return false;
+    }
+    String::from_utf16(&units[..units.len() - 1])
+        .ok()
+        .is_some_and(|prefix| is_windows_reserved_prefix(&prefix))
 }
 
 fn normalize_win32_path(path: &str) -> String {
@@ -475,10 +489,12 @@ fn normalize_win32_path(path: &str) -> String {
             index = path[i + 1..].find(':').map(|next| i + 1 + next);
         }
     }
-    if let Some(colon_index) = path.find(':') {
-        if is_windows_reserved_name(path, colon_index) {
-            return format!(".\\{}{}", device.unwrap_or_default(), tail);
-        }
+    let reserved_end = match path.find(':') {
+        Some(colon_index) => is_windows_reserved_name(path, colon_index),
+        None => is_windows_reserved_name_without_colon(path),
+    };
+    if reserved_end {
+        return format!(".\\{}{}", device.unwrap_or_default(), tail);
     }
     match device {
         None => {
