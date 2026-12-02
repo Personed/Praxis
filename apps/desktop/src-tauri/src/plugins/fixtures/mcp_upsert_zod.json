@@ -636,6 +636,76 @@
       "command": "c",
       "enabled": true,
       "env": {
+        "__proto__": 1,
+        "a": "b"
+      }
+    },
+    "ok": "{\"cwd\":\"/w\",\"name\":\"srv\",\"transport\":\"stdio\",\"command\":\"c\",\"env\":{\"a\":\"b\"},\"enabled\":true}"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "env": {
+        "__proto__": null,
+        "a": "b"
+      }
+    },
+    "ok": "{\"cwd\":\"/w\",\"name\":\"srv\",\"transport\":\"stdio\",\"command\":\"c\",\"env\":{\"a\":\"b\"},\"enabled\":true}"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "env": {
+        "__proto__": {},
+        "a": "b"
+      }
+    },
+    "ok": "{\"cwd\":\"/w\",\"name\":\"srv\",\"transport\":\"stdio\",\"command\":\"c\",\"env\":{\"a\":\"b\"},\"enabled\":true}"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "env": {
+        "__proto__": [],
+        "a": "b"
+      }
+    },
+    "ok": "{\"cwd\":\"/w\",\"name\":\"srv\",\"transport\":\"stdio\",\"command\":\"c\",\"env\":{\"a\":\"b\"},\"enabled\":true}"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "env": {
+        "__proto__": true,
+        "a": "b"
+      }
+    },
+    "ok": "{\"cwd\":\"/w\",\"name\":\"srv\",\"transport\":\"stdio\",\"command\":\"c\",\"env\":{\"a\":\"b\"},\"enabled\":true}"
+  },
+  {
+    "input": {
+      "cwd": "/w",
+      "name": "srv",
+      "transport": "stdio",
+      "command": "c",
+      "enabled": true,
+      "env": {
         "1": [],
         "b": 1,
         "a": "x",

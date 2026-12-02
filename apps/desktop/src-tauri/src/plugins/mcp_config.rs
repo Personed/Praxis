@@ -753,11 +753,13 @@ fn zod_string_record(value: &Value, issues: &mut ZodIssues) -> Option<Map<String
   let mut output = Map::new();
   let mut valid = true;
   for (key, entry) in js_key_order(object) {
+    if key == "__proto__" {
+      continue;
+    }
     match entry {
-      Value::String(_) if key != "__proto__" => {
+      Value::String(_) => {
         output.insert(key.clone(), entry.clone());
       }
-      Value::String(_) => {}
       other => {
         valid = false;
         issues.abort(format!("Invalid input: expected string, received {}", js_type_name(other)));
