@@ -591,11 +591,13 @@ fn optional_string_record(
     let mut valid = true;
     let mut output = Map::new();
     for key in js_property_order(record) {
+        if key == "__proto__" {
+            continue;
+        }
         match &record[key] {
-            Value::String(value) if key != "__proto__" => {
+            Value::String(value) => {
                 output.insert(key.to_string(), Value::String(value.clone()));
             }
-            Value::String(_) => {}
             other => {
                 valid = false;
                 issues.abort(invalid_type("string", Some(other)));

@@ -624,6 +624,126 @@
         "Invalid input: expected string, received number",
         "Invalid input: expected string, received number"
       ]
+    },
+    {
+      "name": "record __proto__ number is omitted before value validation",
+      "input": {
+        "cwd": "c",
+        "name": "n",
+        "transport": "stdio",
+        "command": "x",
+        "env": {
+          "__proto__": 1,
+          "A": "b"
+        },
+        "enabled": true
+      },
+      "output": {
+        "cwd": "c",
+        "name": "n",
+        "transport": "stdio",
+        "command": "x",
+        "env": {
+          "A": "b"
+        },
+        "enabled": true
+      }
+    },
+    {
+      "name": "record __proto__ null is omitted before value validation",
+      "input": {
+        "cwd": "c",
+        "name": "n",
+        "transport": "stdio",
+        "command": "x",
+        "env": {
+          "__proto__": null,
+          "A": "b"
+        },
+        "enabled": true
+      },
+      "output": {
+        "cwd": "c",
+        "name": "n",
+        "transport": "stdio",
+        "command": "x",
+        "env": {
+          "A": "b"
+        },
+        "enabled": true
+      }
+    },
+    {
+      "name": "record __proto__ object is omitted before value validation",
+      "input": {
+        "cwd": "c",
+        "name": "n",
+        "transport": "stdio",
+        "command": "x",
+        "env": {
+          "__proto__": {},
+          "A": "b"
+        },
+        "enabled": true
+      },
+      "output": {
+        "cwd": "c",
+        "name": "n",
+        "transport": "stdio",
+        "command": "x",
+        "env": {
+          "A": "b"
+        },
+        "enabled": true
+      }
+    },
+    {
+      "name": "record __proto__ array is omitted before value validation",
+      "input": {
+        "cwd": "c",
+        "name": "n",
+        "transport": "stdio",
+        "command": "x",
+        "env": {
+          "__proto__": [],
+          "A": "b"
+        },
+        "enabled": true
+      },
+      "output": {
+        "cwd": "c",
+        "name": "n",
+        "transport": "stdio",
+        "command": "x",
+        "env": {
+          "A": "b"
+        },
+        "enabled": true
+      }
+    },
+    {
+      "name": "record __proto__ boolean is omitted before value validation",
+      "input": {
+        "cwd": "c",
+        "name": "n",
+        "transport": "stdio",
+        "command": "x",
+        "env": {
+          "__proto__": true,
+          "A": "b"
+        },
+        "enabled": true
+      },
+      "output": {
+        "cwd": "c",
+        "name": "n",
+        "transport": "stdio",
+        "command": "x",
+        "env": {
+          "A": "b"
+        },
+        "enabled": true
+      }
     }
   ]
 }
