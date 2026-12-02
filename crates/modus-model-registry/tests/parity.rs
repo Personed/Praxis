@@ -1,6 +1,7 @@
 //! Fixtures shared with `apps/desktop/src/main/agent/model-registry-rust-parity.test.ts`,
 //! which asserts the same expectations against the TypeScript implementation.
 
+use modus_model_registry::model_defaults::{default_model_id, is_usable_model_id};
 use modus_model_registry::model_info::model_to_info;
 use modus_model_registry::thinking::{ThinkingStateInput, thinking_state_for_model};
 use modus_model_registry::{
@@ -142,6 +143,39 @@ fn thinking_state_matches_ts() {
             serde_json::to_string(&actual).unwrap(),
             serde_json::to_string(&case["output"]).unwrap(),
             "{}: {actual:?}",
+            case["name"].as_str().unwrap()
+        );
+    }
+}
+
+#[test]
+fn model_defaults_match_ts() {
+    for case in fixture("model-defaults-cases.json")["defaultModelId"]
+        .as_array()
+        .unwrap()
+    {
+        let actual = default_model_id(
+            case.get("configured").and_then(Value::as_str),
+            case["models"].as_array().unwrap(),
+        );
+        assert_eq!(
+            serde_json::to_string(&actual.map_or(Value::Null, Value::String)).unwrap(),
+            serde_json::to_string(&case["output"]).unwrap(),
+            "{}",
+            case["name"].as_str().unwrap()
+        );
+    }
+    for case in fixture("model-defaults-cases.json")["isUsableModelId"]
+        .as_array()
+        .unwrap()
+    {
+        assert_eq!(
+            is_usable_model_id(
+                case["modelId"].as_str().unwrap(),
+                case["models"].as_array().unwrap()
+            ),
+            case["output"].as_bool().unwrap(),
+            "{}",
             case["name"].as_str().unwrap()
         );
     }

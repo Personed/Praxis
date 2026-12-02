@@ -1,0 +1,67 @@
+{
+  "defaultModelId": [
+    {
+      "name": "configured-wins-even-when-unavailable",
+      "configured": "missing/provider-model",
+      "models": [{ "id": "openai/a", "provider": "openai", "enabled": true }],
+      "output": "missing/provider-model"
+    },
+    {
+      "name": "empty-configured-falls-back",
+      "configured": "",
+      "models": [{ "id": "openai/a", "provider": "openai", "enabled": true }],
+      "output": "openai/a"
+    },
+    {
+      "name": "first-enabled-non-removed-provider",
+      "configured": null,
+      "models": [
+        { "id": "openai/disabled", "provider": "openai", "enabled": false },
+        { "id": "modus/legacy", "provider": "modus", "enabled": true },
+        { "id": "anthropic/claude", "provider": "anthropic", "enabled": true }
+      ],
+      "output": "anthropic/claude"
+    },
+    {
+      "name": "no-usable-model",
+      "configured": null,
+      "models": [
+        { "id": "modus/legacy", "provider": "modus", "enabled": true },
+        { "id": "openai/disabled", "provider": "openai", "enabled": false }
+      ],
+      "output": null
+    }
+  ],
+  "isUsableModelId": [
+    {
+      "name": "exact-enabled-id",
+      "modelId": "openai/a",
+      "models": [{ "id": "openai/a", "provider": "openai", "enabled": true }],
+      "output": true
+    },
+    {
+      "name": "disabled-or-absent",
+      "modelId": "openai/a",
+      "models": [{ "id": "openai/a", "provider": "openai", "enabled": false }],
+      "output": false
+    },
+    {
+      "name": "removed-provider-exact-id",
+      "modelId": "modus/legacy",
+      "models": [{ "id": "modus/legacy", "provider": "modus", "enabled": true }],
+      "output": false
+    },
+    {
+      "name": "removed-provider-trim-case",
+      "modelId": " Modus /legacy",
+      "models": [{ "id": " Modus /legacy", "provider": "modus", "enabled": true }],
+      "output": false
+    },
+    {
+      "name": "malformed-id-can-still-match-exact-entry",
+      "modelId": "standalone",
+      "models": [{ "id": "standalone", "provider": "openai", "enabled": true }],
+      "output": true
+    }
+  ]
+}

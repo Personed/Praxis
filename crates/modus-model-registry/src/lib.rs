@@ -9,6 +9,7 @@ pub mod builtin;
 pub mod catalog;
 pub mod config_value;
 pub mod custom_provider;
+pub mod model_defaults;
 pub mod model_id;
 pub mod model_info;
 pub mod models_json;

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import catalogCases from "../../../../../crates/modus-model-registry/tests/fixtures/catalog-cases.json";
+import modelDefaultsCases from "../../../../../crates/modus-model-registry/tests/fixtures/model-defaults-cases.json";
 import modelInfoCases from "../../../../../crates/modus-model-registry/tests/fixtures/model-info-cases.json";
 import helperCases from "../../../../../crates/modus-model-registry/tests/fixtures/pure-helpers.json";
 import thinkingCases from "../../../../../crates/modus-model-registry/tests/fixtures/thinking-state-cases.json";
@@ -89,6 +90,24 @@ describe("model registry Rust parity fixtures", () => {
       );
       expect(actual, c.name).toEqual(c.output);
       expect(JSON.stringify(actual), `${c.name} key order`).toBe(JSON.stringify(c.output));
+    }
+  });
+
+  it("model default usability helpers", async () => {
+    const { getDatabase } = await import("../db/database");
+    for (const c of modelDefaultsCases.defaultModelId) {
+      getDatabase()
+        .prepare(
+          `insert into app_settings (key, value, updated_at)
+           values ('model.default', ?, ?)
+           on conflict(key) do update set value = excluded.value, updated_at = excluded.updated_at`,
+        )
+        .run(c.configured, new Date().toISOString());
+      expect(orNull(service.getDefaultModelId(c.models as never)), c.name).toEqual(c.output);
+    }
+    getDatabase().prepare("update app_settings set value = null where key = 'model.default'").run();
+    for (const c of modelDefaultsCases.isUsableModelId) {
+      expect(service.isUsableModelId(c.modelId, c.models as never), c.name).toBe(c.output);
     }
   });
 
