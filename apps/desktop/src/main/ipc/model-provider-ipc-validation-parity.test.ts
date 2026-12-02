@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import validationCases from "../../../../../crates/modus-model-registry/tests/fixtures/provider-ipc-validation-cases.json";
 import {
+  configureProviderSchema,
   limitsCodexEnabledSchema,
   providerAuthOperationSchema,
   providerAuthResponseSchema,
   providerAuthStartSchema,
+  setProviderModelsEnabledSchema,
 } from "./schemas";
 
 // Shared with crates/modus-model-registry/tests/provider_ipc_validation_parity.rs.
@@ -56,6 +58,8 @@ describe("model/provider IPC validation Rust parity", () => {
     ["providerAuthOperation", providerAuthOperationSchema],
     ["providerAuthResponse", providerAuthResponseSchema],
     ["limitsCodexEnabled", limitsCodexEnabledSchema],
+    ["setProviderModelsEnabled", setProviderModelsEnabledSchema],
+    ["configureProvider", configureProviderSchema],
   ] as const)("%s", (group, schema) => {
     for (const row of validationCases[group] as Row[]) {
       expectParity(row, schema);

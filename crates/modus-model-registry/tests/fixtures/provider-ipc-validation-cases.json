@@ -156,5 +156,71 @@
         "Unrecognized key: \"extra\""
       ]
     }
+  ],
+  "setProviderModelsEnabled": [
+    {
+      "name": "trims provider, keeps boolean, and strips unknown keys",
+      "input": { "provider": " openai ", "enabled": true, "extra": 1 },
+      "output": { "provider": "openai", "enabled": true }
+    },
+    {
+      "name": "collects missing provider and enabled errors in schema order",
+      "input": {},
+      "errors": [
+        "Invalid input: expected string, received undefined",
+        "Invalid input: expected boolean, received undefined"
+      ]
+    },
+    {
+      "name": "string enabled is rejected",
+      "input": { "provider": "openai", "enabled": "true" },
+      "errors": ["Invalid input: expected boolean, received string"]
+    },
+    {
+      "name": "blank provider is rejected",
+      "input": { "provider": "  ", "enabled": false },
+      "errors": ["Too small: expected string to have >=1 characters"]
+    }
+  ],
+  "configureProvider": [
+    {
+      "name": "normalizes optional provider configuration fields",
+      "input": {
+        "provider": " openai ",
+        "apiKey": "  exact key  ",
+        "baseUrl": " https://example.test/v1 ",
+        "enabledModelIds": [" first ", "second"],
+        "extra": true
+      },
+      "output": {
+        "provider": "openai",
+        "apiKey": "  exact key  ",
+        "baseUrl": "https://example.test/v1",
+        "enabledModelIds": ["first", "second"]
+      }
+    },
+    {
+      "name": "empty optional strings and empty model id array are accepted",
+      "input": { "provider": "openai", "apiKey": "", "baseUrl": "  ", "enabledModelIds": [] },
+      "output": { "provider": "openai", "apiKey": "", "baseUrl": "", "enabledModelIds": [] }
+    },
+    {
+      "name": "non-array enabled model ids are rejected",
+      "input": { "provider": "openai", "enabledModelIds": "model" },
+      "errors": ["Invalid input: expected array, received string"]
+    },
+    {
+      "name": "blank enabled model id is rejected",
+      "input": { "provider": "openai", "enabledModelIds": ["ok", "  "] },
+      "errors": ["Too small: expected string to have >=1 characters"]
+    },
+    {
+      "name": "collects provider and api key errors in schema order",
+      "input": { "provider": 1, "apiKey": 2 },
+      "errors": [
+        "Invalid input: expected string, received number",
+        "Invalid input: expected string, received number"
+      ]
+    }
   ]
 }

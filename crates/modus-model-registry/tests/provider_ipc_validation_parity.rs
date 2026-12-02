@@ -1,6 +1,7 @@
 use modus_model_registry::ipc_validation::{
-    parse_limits_codex_enabled_input, parse_provider_auth_operation_input,
-    parse_provider_auth_response_input, parse_provider_auth_start_input,
+    parse_configure_provider_input, parse_limits_codex_enabled_input,
+    parse_provider_auth_operation_input, parse_provider_auth_response_input,
+    parse_provider_auth_start_input, parse_set_provider_models_enabled_input,
 };
 use serde_json::{Map, Value};
 
@@ -65,6 +66,11 @@ fn provider_ipc_validation_matches_ts_fixtures() {
         ("providerAuthOperation", parse_provider_auth_operation_input),
         ("providerAuthResponse", parse_provider_auth_response_input),
         ("limitsCodexEnabled", parse_limits_codex_enabled_input),
+        (
+            "setProviderModelsEnabled",
+            parse_set_provider_models_enabled_input,
+        ),
+        ("configureProvider", parse_configure_provider_input),
     ];
     for (group, parser) in groups {
         for case in fixture[group].as_array().unwrap() {

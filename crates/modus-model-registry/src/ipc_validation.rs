@@ -177,6 +177,113 @@ pub fn parse_provider_auth_start_input(input: &Value) -> Result<Value, Vec<Strin
     Ok(Value::Object(output))
 }
 
+fn optional_string(
+    object: &Map<String, Value>,
+    key: &str,
+    trim: bool,
+    errors: &mut Vec<String>,
+) -> Option<String> {
+    match object.get(key) {
+        None => None,
+        Some(Value::String(value)) => Some(if trim {
+            js_trim(value).to_string()
+        } else {
+            value.clone()
+        }),
+        other => {
+            errors.push(invalid_type("string", other));
+            None
+        }
+    }
+}
+
+fn required_boolean(
+    object: &Map<String, Value>,
+    key: &str,
+    errors: &mut Vec<String>,
+) -> Option<bool> {
+    match object.get(key) {
+        Some(Value::Bool(value)) => Some(*value),
+        other => {
+            errors.push(invalid_type("boolean", other));
+            None
+        }
+    }
+}
+
+fn optional_non_empty_string_array(
+    object: &Map<String, Value>,
+    key: &str,
+    errors: &mut Vec<String>,
+) -> Option<Vec<String>> {
+    let Some(value) = object.get(key) else {
+        return None;
+    };
+    let Some(items) = value.as_array() else {
+        errors.push(invalid_type("array", Some(value)));
+        return None;
+    };
+    let mut output = Vec::with_capacity(items.len());
+    for item in items {
+        match item {
+            Value::String(item) => {
+                let trimmed = js_trim(item);
+                if trimmed.is_empty() {
+                    errors.push("Too small: expected string to have >=1 characters".to_string());
+                } else {
+                    output.push(trimmed.to_string());
+                }
+            }
+            other => errors.push(invalid_type("string", Some(other))),
+        }
+    }
+    Some(output)
+}
+
+/// `setProviderModelsEnabledSchema`: provider plus required boolean, with unknown keys stripped.
+pub fn parse_set_provider_models_enabled_input(input: &Value) -> Result<Value, Vec<String>> {
+    let object = object_input(input)?;
+    let mut errors = Vec::new();
+    let provider = required_non_empty_string(object, "provider", &mut errors);
+    let enabled = required_boolean(object, "enabled", &mut errors);
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    let mut output = Map::new();
+    output.insert("provider".to_string(), Value::String(provider.unwrap()));
+    output.insert("enabled".to_string(), Value::Bool(enabled.unwrap()));
+    Ok(Value::Object(output))
+}
+
+/// `configureProviderSchema`: provider, optional untrimmed API key, optional trimmed base URL,
+/// and optional trimmed non-empty enabled model ids. Unknown keys are stripped.
+pub fn parse_configure_provider_input(input: &Value) -> Result<Value, Vec<String>> {
+    let object = object_input(input)?;
+    let mut errors = Vec::new();
+    let provider = required_non_empty_string(object, "provider", &mut errors);
+    let api_key = optional_string(object, "apiKey", false, &mut errors);
+    let base_url = optional_string(object, "baseUrl", true, &mut errors);
+    let enabled_model_ids = optional_non_empty_string_array(object, "enabledModelIds", &mut errors);
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    let mut output = Map::new();
+    output.insert("provider".to_string(), Value::String(provider.unwrap()));
+    if let Some(api_key) = api_key {
+        output.insert("apiKey".to_string(), Value::String(api_key));
+    }
+    if let Some(base_url) = base_url {
+        output.insert("baseUrl".to_string(), Value::String(base_url));
+    }
+    if let Some(enabled_model_ids) = enabled_model_ids {
+        output.insert(
+            "enabledModelIds".to_string(),
+            Value::Array(enabled_model_ids.into_iter().map(Value::String).collect()),
+        );
+    }
+    Ok(Value::Object(output))
+}
+
 fn js_array_index(key: &str) -> Option<u32> {
     if key.is_empty()
         || (key.len() > 1 && key.starts_with('0'))
