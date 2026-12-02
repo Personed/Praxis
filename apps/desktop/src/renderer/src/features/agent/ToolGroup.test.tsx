@@ -75,6 +75,37 @@ describe("work activity trace", () => {
     expect(group.getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("keeps thoughts as siblings rather than nesting them inside a work group", () => {
+    const run: RunBlockItem = {
+      id: "run",
+      type: "run",
+      runId: "run",
+      status: "completed",
+      startedAt: 0,
+      completedAt: 1000,
+    };
+    const items: WorkFoldItem[] = [
+      {
+        id: "g",
+        type: "work-activity-group",
+        items: [
+          {
+            id: "thought",
+            type: "thought",
+            text: "Checked goal",
+            startedAt: 0,
+            completedAt: 100,
+          },
+          tool("1", "read", { path: "a.ts" }),
+        ],
+      },
+    ];
+    render(<WorkFold items={items} run={run} />);
+    expect(screen.getByRole("button", { name: /Read 1 file/ })).toBeTruthy();
+    expect(screen.getByText("1 step")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Thought process/ })).toBeTruthy();
+  });
+
   it("WorkActivityRow still renders non-search tools through ToolCard", () => {
     render(<WorkActivityRow item={tool("1", "read", { path: "src/a.ts" })} />);
     expect(screen.getByText("src/a.ts")).toBeTruthy();

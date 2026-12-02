@@ -541,12 +541,45 @@
 .app-sidebar-slot[data-destination="settings"] .sidebar-glass-surface {
   display: none;
 }
-.app-sidebar-slot .sidebar-pin-button {
-  width: 32px;
-  height: 32px;
+.sidebar-brand-toggle {
+  color: var(--text-primary);
 }
-.app-sidebar-slot .sidebar-pin-button:hover {
+.sidebar-brand-toggle:hover {
   background-color: var(--color-hover);
+}
+.sidebar-brand-toggle:focus-visible,
+.sidebar-icon-action:focus-visible {
+  outline: 2px solid var(--color-focus-ring-soft);
+  outline-offset: 1px;
+}
+.sidebar-icon-action {
+  display: grid;
+  width: 100%;
+  height: 32px;
+  flex-shrink: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-ui) var(--ease-ui),
+    color var(--motion-ui) var(--ease-ui);
+}
+.sidebar-icon-action:hover:not(:disabled) {
+  background-color: var(--color-hover);
+  color: var(--text-primary);
+}
+.sidebar-icon-action:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.sidebar-icon-action[data-current="true"] {
+  color: var(--sidebar-accent);
+}
+.app-sidebar-rail[data-expanded="true"] .sidebar-icon-action {
+  width: 36px;
 }
 .app-sidebar-slot .nav-rail-item[data-current="true"] {
   color: var(--text-muted);

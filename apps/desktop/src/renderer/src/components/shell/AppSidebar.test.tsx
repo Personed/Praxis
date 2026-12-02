@@ -189,6 +189,27 @@ describe("AppSidebar", () => {
     expect(h.onPinnedChange).toHaveBeenCalledWith(true);
   });
 
+  it("uses compact icon-only rows for creation and footer destinations", () => {
+    renderSidebar({ pinned: true });
+    for (const name of ["New message", "New Agent", "Automations", "Settings"]) {
+      const button = screen.getByRole("button", { name });
+      expect(button.textContent).toBe("");
+    }
+    expect(document.querySelector(".app-sidebar-primary")?.className).toContain("flex-row");
+    expect(document.querySelector(".app-sidebar-footer")?.className).toContain("flex-row");
+    expect(screen.queryByRole("button", { name: "Account" })).toBeNull();
+  });
+
+  it("centers the brand toggle and exposes expansion through the Praxis logo", () => {
+    renderSidebar({ pinned: true });
+    const brand = screen.getByTestId("app-rail-brand");
+    const toggle = screen.getByRole("button", { name: "Unpin sidebar" });
+    expect(brand.contains(toggle)).toBe(true);
+    expect(toggle.className).toContain("justify-center");
+    expect(toggle.textContent).toContain("Praxis");
+    expect(document.querySelector(".sidebar-pin-button")).toBeNull();
+  });
+
   it("disables New message when no model can start a chat", () => {
     renderSidebar({ pinned: true, canCreateSession: false });
     expect(

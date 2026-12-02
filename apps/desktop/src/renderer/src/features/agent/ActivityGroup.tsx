@@ -465,8 +465,10 @@ function traceParts(items: WorkFoldItem[]): TracePart[] {
   for (const item of items.flatMap((item) =>
     item.type === "work-activity-group" ? item.items : [item],
   )) {
+    if (item.type === "thought" && !item.text.trim() && !item.streaming) continue;
     if (
       item.type === "message" ||
+      item.type === "thought" ||
       (item.type === "tool" &&
         (getToolUiMeta(item.name)?.groupInTimeline === false ||
           (!item.isError && toolRenderKind(item.name) === "visual")))
@@ -474,7 +476,6 @@ function traceParts(items: WorkFoldItem[]): TracePart[] {
       parts.push({ kind: "inline", item });
       continue;
     }
-    if (item.type === "thought" && !item.text.trim() && !item.streaming) continue;
     const last = parts.at(-1);
     if (last?.kind === "steps") last.items.push(item);
     else parts.push({ kind: "steps", id: item.id, items: [item] });

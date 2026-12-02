@@ -1,11 +1,4 @@
-import {
-  IconClock,
-  IconEdit,
-  IconLayoutSidebarLeftCollapse,
-  IconLayoutSidebarLeftExpand,
-  IconSettings,
-  IconUserPlus,
-} from "@tabler/icons-react";
+import { IconClock, IconEdit, IconSettings, IconUserPlus } from "@tabler/icons-react";
 import { m } from "motion/react";
 import { type ReactNode, useRef } from "react";
 import { cn } from "../../lib/cn";
@@ -16,7 +9,6 @@ import {
   NAV_RAIL_COLLAPSED_WIDTH,
   NAV_RAIL_EXPANDED_WIDTH,
   NavRail,
-  NavRailItem,
   NavRailReveal,
   useNavRail,
 } from "../ui/NavRail";
@@ -114,39 +106,38 @@ export function AppSidebar({
             onPinnedChange={onPinnedChange}
             pinLabel={pinned ? t("shell.unpinSidebar") : t("shell.pinSidebar")}
           />
-          <div className="app-sidebar-primary mt-4 flex flex-col gap-1">
-            <NavRailItem
+          <SidebarIconRow className="app-sidebar-primary mt-4">
+            <SidebarIconAction
               disabled={!canCreateSession}
               icon={<IconEdit size={ICON.rail} stroke={ICON_STROKE.rail} />}
               label={t("shell.newMessage")}
               onSelect={onNewMessage}
             />
             {onNewProfile && active === "direct-messages" ? (
-              <NavRailItem
+              <SidebarIconAction
                 icon={<IconUserPlus size={ICON.rail} stroke={ICON_STROKE.rail} />}
                 label={t("shell.newProfile")}
                 onSelect={onNewProfile}
               />
             ) : null}
-          </div>
+          </SidebarIconRow>
           <ExpandedOnly>{beforeProjects}</ExpandedOnly>
           <ContextList>{children}</ContextList>
         </div>
-        <div className="app-sidebar-footer flex flex-col gap-1 pt-2">
-          <NavRailItem
+        <SidebarIconRow className="app-sidebar-footer pt-2">
+          <SidebarIconAction
             current={active === "automations"}
             icon={<IconClock size={ICON.rail} stroke={ICON_STROKE.rail} />}
             label={t("shell.automations")}
             onSelect={() => onNavigate("automations")}
           />
-          <NavRailItem
+          <SidebarIconAction
             current={active === "settings"}
             icon={<IconSettings size={ICON.rail} stroke={ICON_STROKE.rail} />}
             label={t("shell.settings")}
             onSelect={() => onNavigate("settings")}
           />
-          <SidebarAccount onOpenSettings={() => onNavigate("settings")} />
-        </div>
+        </SidebarIconRow>
       </NavRail>
     </div>
   );
@@ -161,12 +152,23 @@ function Brand({
   onPinnedChange(pinned: boolean): void;
   pinLabel: string;
 }) {
-  const { expanded, compact, motion } = useNavRail();
+  const { expanded, motion } = useNavRail();
   return (
-    <div className="flex h-8 shrink-0 items-center gap-2 pl-[6px]" data-testid="app-rail-brand">
-      <ModusBot className="size-7 shrink-0" motionScale={0.25} />
-      {expanded ? (
-        <>
+    <div className="flex h-8 shrink-0 items-center" data-testid="app-rail-brand">
+      <button
+        aria-expanded={expanded}
+        aria-label={pinLabel}
+        aria-pressed={pinned}
+        className={cn(
+          "sidebar-brand-toggle flex h-8 min-w-0 items-center gap-2 rounded-md",
+          "w-full justify-center",
+        )}
+        onClick={() => onPinnedChange(!pinned)}
+        title={pinLabel}
+        type="button"
+      >
+        <ModusBot className="size-7 shrink-0" motionScale={0.25} />
+        {expanded ? (
           <NavRailReveal
             appear
             className="min-w-0 truncate text-sm font-semibold text-fg"
@@ -175,46 +177,52 @@ function Brand({
           >
             Praxis
           </NavRailReveal>
-        </>
-      ) : null}
-      {!compact ? (
-        <button
-          aria-expanded={expanded}
-          aria-label={pinLabel}
-          aria-pressed={pinned}
-          className="nav-rail-icon-button sidebar-pin-button shrink-0"
-          onClick={() => onPinnedChange(!pinned)}
-          title={pinLabel}
-          type="button"
-        >
-          {pinned ? (
-            <IconLayoutSidebarLeftCollapse aria-hidden size={ICON.sm} stroke={ICON_STROKE.sm} />
-          ) : (
-            <IconLayoutSidebarLeftExpand aria-hidden size={ICON.sm} stroke={ICON_STROKE.sm} />
-          )}
-        </button>
-      ) : null}
+        ) : null}
+      </button>
     </div>
   );
 }
 
-function SidebarAccount({ onOpenSettings }: { onOpenSettings(): void }) {
-  const t = useShellText();
-  const { expanded, motion } = useNavRail();
+function SidebarIconRow({ className, children }: { className?: string; children: ReactNode }) {
+  const { expanded } = useNavRail();
+  return (
+    <div className={cn("flex gap-1", expanded ? "flex-row justify-center" : "flex-col", className)}>
+      {children}
+    </div>
+  );
+}
+
+function SidebarIconAction({
+  icon,
+  label,
+  onSelect,
+  current = false,
+  disabled = false,
+}: {
+  icon: ReactNode;
+  label: string;
+  onSelect(): void;
+  current?: boolean;
+  disabled?: boolean;
+}) {
+  const { compact, collapse } = useNavRail();
   return (
     <button
-      aria-label={t("shell.account")}
-      className="sidebar-account"
-      onClick={onOpenSettings}
-      title={expanded ? undefined : t("shell.account")}
+      aria-current={current ? "page" : undefined}
+      aria-label={label}
+      className="sidebar-icon-action"
+      data-current={current ? "true" : "false"}
+      disabled={disabled}
+      onClick={() => {
+        onSelect();
+        if (compact) collapse();
+      }}
+      title={label}
       type="button"
     >
-      <span aria-hidden className="sidebar-account-avatar">
-        P
+      <span aria-hidden className="nav-rail-item-icon">
+        {icon}
       </span>
-      <NavRailReveal className="sidebar-account-label" motion={motion} visible={expanded}>
-        {t("shell.account")}
-      </NavRailReveal>
     </button>
   );
 }
