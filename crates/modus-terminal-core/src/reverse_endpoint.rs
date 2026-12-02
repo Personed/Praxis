@@ -3,7 +3,25 @@
 use serde_json::{Value, json};
 
 fn js_whitespace(c: char) -> bool {
-    c.is_whitespace() || c == '\u{feff}'
+    matches!(
+        c,
+        '\u{0009}'
+            | '\u{000a}'
+            | '\u{000b}'
+            | '\u{000c}'
+            | '\u{000d}'
+            | '\u{0020}'
+            | '\u{00a0}'
+            | '\u{1680}'
+            | '\u{2000}'
+            ..='\u{200a}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202f}'
+                | '\u{205f}'
+                | '\u{3000}'
+                | '\u{feff}'
+    )
 }
 
 fn unsigned_radix(rest: &str, radix: u32) -> Option<f64> {
@@ -20,14 +38,6 @@ fn js_number(text: &str) -> Option<f64> {
     if trimmed.is_empty() {
         return Some(0.0);
     }
-    let (sign, body) = if let Some(rest) = trimmed.strip_prefix('-') {
-        (-1.0, rest)
-    } else {
-        (1.0, trimmed.strip_prefix('+').unwrap_or(trimmed))
-    };
-    if body == "Infinity" {
-        return Some(sign * f64::INFINITY);
-    }
     for (prefix, radix) in [
         ("0x", 16),
         ("0X", 16),
@@ -36,18 +46,29 @@ fn js_number(text: &str) -> Option<f64> {
         ("0b", 2),
         ("0B", 2),
     ] {
-        if let Some(rest) = body.strip_prefix(prefix) {
-            return unsigned_radix(rest, radix).map(|value| sign * value);
+        if let Some(rest) = trimmed.strip_prefix(prefix) {
+            return unsigned_radix(rest, radix);
         }
     }
-    if body.is_empty()
-        || !body
-            .bytes()
-            .all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'e' | b'E' | b'+' | b'-'))
-    {
-        return None;
+    let negative = trimmed.starts_with('-');
+    let unsigned = trimmed
+        .strip_prefix('-')
+        .or_else(|| trimmed.strip_prefix('+'))
+        .unwrap_or(trimmed);
+    if unsigned == "Infinity" {
+        return Some(if negative {
+            f64::NEG_INFINITY
+        } else {
+            f64::INFINITY
+        });
     }
-    body.parse::<f64>().ok().map(|value| sign * value)
+    if trimmed
+        .bytes()
+        .all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'e' | b'E' | b'+' | b'-'))
+    {
+        return trimmed.parse::<f64>().ok();
+    }
+    None
 }
 
 /// `terminalReverseEndpointFromEnv`: missing endpoint, normalized endpoint, or invalid-port error.

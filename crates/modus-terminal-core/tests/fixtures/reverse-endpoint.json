@@ -22,6 +22,54 @@
       "expected": { "port": 43211, "token": "token" }
     },
     {
+      "name": "signed plus hex is not radix syntax",
+      "portValue": "+0x10",
+      "token": "token",
+      "expected": { "error": "Invalid MODUS_TERMINAL_REVERSE_PORT: +0x10" }
+    },
+    {
+      "name": "signed minus hex is not radix syntax",
+      "portValue": "-0x10",
+      "token": "token",
+      "expected": { "error": "Invalid MODUS_TERMINAL_REVERSE_PORT: -0x10" }
+    },
+    {
+      "name": "double plus sign invalid",
+      "portValue": "++443",
+      "token": "token",
+      "expected": { "error": "Invalid MODUS_TERMINAL_REVERSE_PORT: ++443" }
+    },
+    {
+      "name": "double minus sign invalid",
+      "portValue": "--443",
+      "token": "token",
+      "expected": { "error": "Invalid MODUS_TERMINAL_REVERSE_PORT: --443" }
+    },
+    {
+      "name": "mixed plus-minus sign invalid",
+      "portValue": "+-443",
+      "token": "token",
+      "expected": { "error": "Invalid MODUS_TERMINAL_REVERSE_PORT: +-443" }
+    },
+    {
+      "name": "mixed minus-plus sign invalid",
+      "portValue": "-+443",
+      "token": "token",
+      "expected": { "error": "Invalid MODUS_TERMINAL_REVERSE_PORT: -+443" }
+    },
+    {
+      "name": "NEL is not JavaScript whitespace",
+      "portValue": "\u0085127",
+      "token": "token",
+      "expected": { "error": "Invalid MODUS_TERMINAL_REVERSE_PORT: \u0085127" }
+    },
+    {
+      "name": "byte order mark whitespace",
+      "portValue": "\ufeff443\ufeff",
+      "token": "token",
+      "expected": { "port": 443, "token": "token" }
+    },
+    {
       "name": "zero invalid",
       "portValue": "0",
       "token": "token",
