@@ -455,7 +455,8 @@ function ReasoningStep({
 }
 
 type FoldItem = Exclude<WorkFoldItem, { type: "work-activity-group" }>;
-type TraceStep = Exclude<FoldItem, { type: "message" }>;
+type TraceStep = Exclude<FoldItem, { type: "message" } | { type: "thought" }>;
+type TraceActivity = Exclude<GroupedWorkActivityItem, { type: "thought" }>;
 type TracePart =
   | { kind: "inline"; item: FoldItem }
   | { kind: "steps"; id: string; items: TraceStep[] };
@@ -466,6 +467,9 @@ function traceParts(items: WorkFoldItem[]): TracePart[] {
     item.type === "work-activity-group" ? item.items : [item],
   )) {
     if (item.type === "thought" && !item.text.trim() && !item.streaming) continue;
+    // A thought is a sibling timeline item. It intentionally splits adjacent
+    // work groups so tool order stays chronological instead of hiding reasoning
+    // inside a nested execution fold.
     if (
       item.type === "message" ||
       item.type === "thought" ||
@@ -497,8 +501,7 @@ function TraceSummary({
   const [open, setOpen] = useState<boolean>();
   const blocked = outcome === "blocked";
   const activities = items.filter(
-    (item): item is GroupedWorkActivityItem =>
-      item.type === "tool" || item.type === "thought" || item.type === "compaction",
+    (item): item is TraceActivity => item.type === "tool" || item.type === "compaction",
   );
   const failed =
     outcome === "failed" ||
