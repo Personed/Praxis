@@ -241,3 +241,15 @@ pub fn runtime_error_event_payload(session_id: &str, message: &str) -> serde_jso
     );
     serde_json::Value::Object(object)
 }
+
+/// Turn-end checkpoint capture starts at most once, only for a live persisted run.
+pub fn should_attempt_turn_end_capture(
+    has_run_checkpoint: bool,
+    turn_end_attempted: bool,
+    run_exists: impl FnOnce() -> bool,
+) -> bool {
+    if !has_run_checkpoint || turn_end_attempted {
+        return false;
+    }
+    run_exists()
+}

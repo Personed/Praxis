@@ -158,3 +158,13 @@ export function runtimeErrorEventPayload(input: {
 }): Extract<AgentEvent, { type: "runtime.error" }> {
   return { type: "runtime.error", sessionId: input.sessionId, message: input.message };
 }
+
+/** Turn-end checkpoint capture starts at most once, only for a live persisted run. */
+export function shouldAttemptTurnEndCapture(input: {
+  hasRunCheckpoint: boolean;
+  turnEndAttempted: boolean;
+  runExists: () => boolean;
+}): boolean {
+  if (!input.hasRunCheckpoint || input.turnEndAttempted) return false;
+  return input.runExists();
+}

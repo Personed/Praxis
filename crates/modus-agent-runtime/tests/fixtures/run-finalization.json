@@ -561,5 +561,39 @@
         "message": "missing output"
       }
     }
+  ],
+  "turnEndCapture": [
+    {
+      "name": "checkpoint live run and no prior attempt captures",
+      "hasRunCheckpoint": true,
+      "turnEndAttempted": false,
+      "runExists": true,
+      "expected": true,
+      "order": ["runExists"]
+    },
+    {
+      "name": "missing checkpoint skips without persisted read",
+      "hasRunCheckpoint": false,
+      "turnEndAttempted": false,
+      "runExists": true,
+      "expected": false,
+      "order": []
+    },
+    {
+      "name": "prior attempt skips without persisted read",
+      "hasRunCheckpoint": true,
+      "turnEndAttempted": true,
+      "runExists": true,
+      "expected": false,
+      "order": []
+    },
+    {
+      "name": "missing persisted run skips capture",
+      "hasRunCheckpoint": true,
+      "turnEndAttempted": false,
+      "runExists": false,
+      "expected": false,
+      "order": ["runExists"]
+    }
   ]
 }

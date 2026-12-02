@@ -82,6 +82,7 @@ import {
   runFailedEventPayload,
   runResponseMetadata,
   runtimeErrorEventPayload,
+  shouldAttemptTurnEndCapture,
   shouldMarkIntentRunCancelled,
   shouldReemitHarnessQaAfterRestore,
 } from "./run-finalization";
@@ -326,6 +327,21 @@ describe("agent runtime Rust parity fixtures", () => {
               metadata: row.metadata,
             });
       expect(actual, row.name).toEqual(row.expected);
+    }
+    for (const row of runFinalizationFixture.turnEndCapture as Row[]) {
+      const order: string[] = [];
+      expect(
+        shouldAttemptTurnEndCapture({
+          hasRunCheckpoint: row.hasRunCheckpoint,
+          turnEndAttempted: row.turnEndAttempted,
+          runExists: () => {
+            order.push("runExists");
+            return row.runExists;
+          },
+        }),
+        row.name,
+      ).toBe(row.expected);
+      expect(order, row.name).toEqual(row.order);
     }
     for (const row of runFinalizationFixture.qaReemitAfterRestore as Row[]) {
       expect(

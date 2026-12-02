@@ -36,7 +36,8 @@ use modus_agent_runtime::run_finalization::{
     classify_turn_terminal_outcome, delivery_assessment_with_uncertainty,
     resolve_exclusive_start_failure, run_cancelled_event_payload, run_completed_event_payload,
     run_failed_event_payload, run_response_metadata, runtime_error_event_payload,
-    should_mark_intent_run_cancelled, should_reemit_harness_qa_after_restore,
+    should_attempt_turn_end_capture, should_mark_intent_run_cancelled,
+    should_reemit_harness_qa_after_restore,
 };
 use modus_agent_runtime::runtime_support::{dedupe_tools_by_name, todo_continuation_message};
 use modus_agent_runtime::shell_command::classify_shell_command;
@@ -1243,6 +1244,24 @@ fn run_finalization_decisions_match_typescript() {
             )
         };
         assert_eq!(actual, row["expected"], "{row}");
+    }
+    for row in fixture["turnEndCapture"].as_array().unwrap() {
+        let order = Rc::new(RefCell::new(Vec::new()));
+        let probe_order = Rc::clone(&order);
+        let run_exists = row["runExists"].as_bool().unwrap();
+        assert_eq!(
+            should_attempt_turn_end_capture(
+                row["hasRunCheckpoint"].as_bool().unwrap(),
+                row["turnEndAttempted"].as_bool().unwrap(),
+                move || {
+                    probe_order.borrow_mut().push("runExists".to_owned());
+                    run_exists
+                },
+            ),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
+        assert_eq!(*order.borrow(), expected_order(row), "{row}");
     }
     for row in fixture["qaReemitAfterRestore"].as_array().unwrap() {
         assert_eq!(

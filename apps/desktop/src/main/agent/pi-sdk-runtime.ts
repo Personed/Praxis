@@ -274,6 +274,7 @@ import {
   runCompletedEventPayload,
   runFailedEventPayload,
   runtimeErrorEventPayload,
+  shouldAttemptTurnEndCapture,
   shouldMarkIntentRunCancelled,
   shouldReemitHarnessQaAfterRestore,
 } from "./run-finalization";
@@ -4424,7 +4425,14 @@ export class PiSdkRuntime implements AgentRuntime {
     let settledChangedPaths: string[] = [];
     let settledChangedScopeKnown = false;
     const captureTurnEnd = async (): Promise<void> => {
-      if (!runCheckpoint || turnEndAttempted || !getAgentRun(run.id)) return;
+      if (
+        !shouldAttemptTurnEndCapture({
+          hasRunCheckpoint: Boolean(runCheckpoint),
+          turnEndAttempted,
+          runExists: () => Boolean(getAgentRun(run.id)),
+        })
+      )
+        return;
       turnEndAttempted = true;
       await createCheckpoint({
         sessionId: input.sessionId,
