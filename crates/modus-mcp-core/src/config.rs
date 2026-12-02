@@ -756,6 +756,13 @@ fn resolve_win32_path(cwd: &str, drive_cwds: &Map<String, Value>, parts: &[&str]
 }
 
 /// JavaScript `path.resolve` with explicit platform, cwd, and drive-specific cwd state.
+///
+/// `cwd` must be a valid canonical `process.cwd()` value for the selected host
+/// platform. Lexically arbitrary cwd values are outside this contract; in
+/// particular, Node has one host-dependent fast path for a separator-rooted cwd.
+/// Drive-specific cwd entries mirror Node's source-level Windows model but are
+/// not observable through `process.env` in native Node, so they are a pure
+/// source-derived model rather than a native differential surface.
 pub fn node_resolve(
     platform: NodePathPlatform,
     cwd: &str,

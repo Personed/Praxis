@@ -3242,6 +3242,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["x/y"],
+      "oracle": "node-native",
       "output": "/repo/work/x/y"
     },
     {
@@ -3250,6 +3251,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["../x"],
+      "oracle": "node-native",
       "output": "/repo/x"
     },
     {
@@ -3258,6 +3260,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["/"],
+      "oracle": "node-native",
       "output": "/"
     },
     {
@@ -3266,6 +3269,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["x:y"],
+      "oracle": "node-native",
       "output": "/repo/work/x:y"
     },
     {
@@ -3274,6 +3278,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["../x", "/a"],
+      "oracle": "node-native",
       "output": "/a"
     },
     {
@@ -3282,6 +3287,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["a", "é"],
+      "oracle": "node-native",
       "output": "/repo/work/a/é"
     },
     {
@@ -3290,6 +3296,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": [],
+      "oracle": "node-native",
       "output": "/repo/work"
     },
     {
@@ -3298,6 +3305,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["a/", "a//b"],
+      "oracle": "node-native",
       "output": "/repo/work/a/a/b"
     },
     {
@@ -3306,6 +3314,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["a/.", "a/"],
+      "oracle": "node-native",
       "output": "/repo/work/a/a"
     },
     {
@@ -3314,6 +3323,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["x/y"],
+      "oracle": "node-native",
       "output": "/repo/work/x/y"
     },
     {
@@ -3322,6 +3332,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": [],
+      "oracle": "node-native",
       "output": "/repo/work"
     },
     {
@@ -3330,6 +3341,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": [],
+      "oracle": "node-native",
       "output": "/repo/work"
     },
     {
@@ -3338,6 +3350,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["é", "x:y"],
+      "oracle": "node-native",
       "output": "/repo/work/é/x:y"
     },
     {
@@ -3346,6 +3359,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["../x"],
+      "oracle": "node-native",
       "output": "/repo/x"
     },
     {
@@ -3354,6 +3368,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": [".."],
+      "oracle": "node-native",
       "output": "/repo"
     },
     {
@@ -3362,6 +3377,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": [],
+      "oracle": "node-native",
       "output": "/repo/work"
     },
     {
@@ -3370,6 +3386,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": [""],
+      "oracle": "node-native",
       "output": "/repo/work"
     },
     {
@@ -3378,6 +3395,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["..", "/"],
+      "oracle": "node-native",
       "output": "/"
     },
     {
@@ -3386,6 +3404,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["a//b", "x/y", ".."],
+      "oracle": "node-native",
       "output": "/repo/work/a/b/x"
     },
     {
@@ -3394,6 +3413,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": [],
+      "oracle": "node-native",
       "output": "/repo/work"
     },
     {
@@ -3402,6 +3422,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["", ".."],
+      "oracle": "node-native",
       "output": "/repo"
     },
     {
@@ -3410,6 +3431,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["/", "é"],
+      "oracle": "node-native",
       "output": "/é"
     },
     {
@@ -3418,6 +3440,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["/", "./a"],
+      "oracle": "node-native",
       "output": "/a"
     },
     {
@@ -3426,6 +3449,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": [".", "a/."],
+      "oracle": "node-native",
       "output": "/repo/work/a"
     },
     {
@@ -3434,6 +3458,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["../x", "../x"],
+      "oracle": "node-native",
       "output": "/repo/x"
     },
     {
@@ -3442,6 +3467,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["x:y", "a/."],
+      "oracle": "node-native",
       "output": "/repo/work/x:y/a"
     },
     {
@@ -3450,6 +3476,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["/a", "a/.", "a"],
+      "oracle": "node-native",
       "output": "/a/a/a"
     },
     {
@@ -3458,6 +3485,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": [],
+      "oracle": "node-native",
       "output": "/repo/work"
     },
     {
@@ -3466,6 +3494,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": [],
+      "oracle": "node-native",
       "output": "/repo/work"
     },
     {
@@ -3474,6 +3503,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": [".", "./a"],
+      "oracle": "node-native",
       "output": "/repo/work/a"
     },
     {
@@ -3482,6 +3512,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["/", "é"],
+      "oracle": "node-native",
       "output": "/é"
     },
     {
@@ -3490,6 +3521,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["x:y", "."],
+      "oracle": "node-native",
       "output": "/repo/work/x:y"
     },
     {
@@ -3498,6 +3530,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["x:y", "/", "/a"],
+      "oracle": "node-native",
       "output": "/a"
     },
     {
@@ -3506,6 +3539,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": [".."],
+      "oracle": "node-native",
       "output": "/repo"
     },
     {
@@ -3514,6 +3548,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": [],
+      "oracle": "node-native",
       "output": "/repo/work"
     },
     {
@@ -3522,6 +3557,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["./a", "a/.."],
+      "oracle": "node-native",
       "output": "/repo/work/a"
     },
     {
@@ -3530,6 +3566,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["a", "."],
+      "oracle": "node-native",
       "output": "/repo/work/a"
     },
     {
@@ -3538,6 +3575,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["/a", "a"],
+      "oracle": "node-native",
       "output": "/a/a"
     },
     {
@@ -3546,6 +3584,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["a", "../x", ".."],
+      "oracle": "node-native",
       "output": "/repo/work"
     },
     {
@@ -3554,6 +3593,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["", "/", "a/."],
+      "oracle": "node-native",
       "output": "/a"
     },
     {
@@ -3562,6 +3602,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["/", "/a"],
+      "oracle": "node-native",
       "output": "/a"
     },
     {
@@ -3570,6 +3611,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["é"],
+      "oracle": "node-native",
       "output": "/repo/work/é"
     },
     {
@@ -3578,6 +3620,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": [".."],
+      "oracle": "node-native",
       "output": "/repo"
     },
     {
@@ -3586,6 +3629,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["a/"],
+      "oracle": "node-native",
       "output": "/repo/work/a"
     },
     {
@@ -3594,6 +3638,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["a"],
+      "oracle": "node-native",
       "output": "/repo/work/a"
     },
     {
@@ -3602,6 +3647,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": [],
+      "oracle": "node-native",
       "output": "/repo/work"
     },
     {
@@ -3610,6 +3656,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["a/."],
+      "oracle": "node-native",
       "output": "/repo/work/a"
     },
     {
@@ -3618,6 +3665,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["a/..", "x:y"],
+      "oracle": "node-native",
       "output": "/repo/work/x:y"
     },
     {
@@ -3626,6 +3674,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["é", "/"],
+      "oracle": "node-native",
       "output": "/"
     },
     {
@@ -3634,6 +3683,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["a/..", "😀"],
+      "oracle": "node-native",
       "output": "/repo/work/😀"
     },
     {
@@ -3642,6 +3692,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["é", "😀"],
+      "oracle": "node-native",
       "output": "/repo/work/é/😀"
     },
     {
@@ -3650,6 +3701,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["a//b", "a"],
+      "oracle": "node-native",
       "output": "/repo/work/a/b/a"
     },
     {
@@ -3658,6 +3710,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": ["x:y", ".."],
+      "oracle": "node-native",
       "output": "/repo/work"
     },
     {
@@ -3666,6 +3719,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": [],
+      "oracle": "node-native",
       "output": "/repo/work"
     },
     {
@@ -3674,6 +3728,7 @@
       "cwd": "/repo/work",
       "driveCwds": {},
       "parts": [],
+      "oracle": "node-native",
       "output": "/repo/work"
     },
     {
@@ -3682,6 +3737,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["/", "a", ".."],
+      "oracle": "node-native",
       "output": "C:\\"
     },
     {
@@ -3690,6 +3746,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["\\", "\\\\.\\C:", "C:a"],
+      "oracle": "node-native",
       "output": "C:\\a"
     },
     {
@@ -3698,6 +3755,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["..", "\\\\server\\share", "C:"],
+      "oracle": "node-native",
       "output": "C:\\work"
     },
     {
@@ -3706,6 +3764,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": [],
+      "oracle": "node-native",
       "output": "C:\\work\\ws"
     },
     {
@@ -3714,6 +3773,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["CONx", "c:a", "\\\\server\\share\\x"],
+      "oracle": "node-native",
       "output": "\\\\server\\share\\x"
     },
     {
@@ -3722,6 +3782,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["x/y", "x:y"],
+      "oracle": "node-native",
       "output": "x:\\x\\y\\y"
     },
     {
@@ -3730,6 +3791,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["C:a", "😀"],
+      "oracle": "node-native",
       "output": "C:\\work\\ws\\a\\😀"
     },
     {
@@ -3738,6 +3800,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["C:\\a", "c:a"],
+      "oracle": "node-native",
       "output": "c:\\a\\a"
     },
     {
@@ -3746,6 +3809,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": [],
+      "oracle": "node-native",
       "output": "C:\\work\\ws"
     },
     {
@@ -3754,6 +3818,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["Z:z", "Z:z"],
+      "oracle": "node-native",
       "output": "Z:\\z\\z"
     },
     {
@@ -3762,6 +3827,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["C:\\a"],
+      "oracle": "node-native",
       "output": "C:\\a"
     },
     {
@@ -3770,6 +3836,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["a:b"],
+      "oracle": "node-native",
       "output": "a:\\b"
     },
     {
@@ -3778,6 +3845,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["\\\\?\\C:", "a:b", "😀"],
+      "oracle": "node-native",
       "output": "a:\\b\\😀"
     },
     {
@@ -3786,6 +3854,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["CONx", "\\\\.\\C:"],
+      "oracle": "node-native",
       "output": "\\\\.\\C:"
     },
     {
@@ -3794,6 +3863,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["CONx", "C:\\a"],
+      "oracle": "node-native",
       "output": "C:\\a"
     },
     {
@@ -3802,6 +3872,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["a:b", "x/y"],
+      "oracle": "node-native",
       "output": "a:\\b\\x\\y"
     },
     {
@@ -3810,6 +3881,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["", "c:a", ".."],
+      "oracle": "node-native",
       "output": "c:\\work\\ws"
     },
     {
@@ -3818,6 +3890,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": [""],
+      "oracle": "node-native",
       "output": "C:\\work\\ws"
     },
     {
@@ -3826,6 +3899,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": [],
+      "oracle": "node-native",
       "output": "C:\\work\\ws"
     },
     {
@@ -3834,6 +3908,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["/"],
+      "oracle": "node-native",
       "output": "C:\\"
     },
     {
@@ -3842,6 +3917,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["x:y"],
+      "oracle": "node-native",
       "output": "x:\\y"
     },
     {
@@ -3850,6 +3926,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": [],
+      "oracle": "node-native",
       "output": "C:\\work\\ws"
     },
     {
@@ -3858,6 +3935,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["a\\..\\b"],
+      "oracle": "node-native",
       "output": "C:\\work\\ws\\b"
     },
     {
@@ -3866,6 +3944,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["x/y", "é"],
+      "oracle": "node-native",
       "output": "C:\\work\\ws\\x\\y\\é"
     },
     {
@@ -3874,6 +3953,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["a\\..\\b", ".", "\\\\.\\C:"],
+      "oracle": "node-native",
       "output": "\\\\.\\C:"
     },
     {
@@ -3882,6 +3962,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": [],
+      "oracle": "node-native",
       "output": "C:\\work\\ws"
     },
     {
@@ -3890,6 +3971,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["a\\..\\b", "\\", "😀"],
+      "oracle": "node-native",
       "output": "C:\\😀"
     },
     {
@@ -3898,6 +3980,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["/", "C:\\a", "C:"],
+      "oracle": "node-native",
       "output": "C:\\a"
     },
     {
@@ -3906,6 +3989,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["Z:z", ".", ""],
+      "oracle": "node-native",
       "output": "Z:\\z"
     },
     {
@@ -3914,6 +3998,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["a:b", "é"],
+      "oracle": "node-native",
       "output": "a:\\b\\é"
     },
     {
@@ -3922,6 +4007,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["CONx", ".."],
+      "oracle": "node-native",
       "output": "C:\\work\\ws"
     },
     {
@@ -3930,6 +4016,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["c:a", "..", "1:x"],
+      "oracle": "node-native",
       "output": "c:\\work\\ws\\1:x"
     },
     {
@@ -3938,6 +4025,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["😀", "é"],
+      "oracle": "node-native",
       "output": "C:\\work\\ws\\😀\\é"
     },
     {
@@ -3946,6 +4034,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["a", ".", "\\\\server\\share\\x"],
+      "oracle": "node-native",
       "output": "\\\\server\\share\\x"
     },
     {
@@ -3954,6 +4043,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["/", "\\\\?\\C:", "CONx"],
+      "oracle": "node-native",
       "output": "\\\\?\\C:\\CONx"
     },
     {
@@ -3962,6 +4052,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["..", "\\\\server\\share"],
+      "oracle": "node-native",
       "output": "\\\\server\\share\\"
     },
     {
@@ -3970,6 +4061,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": [],
+      "oracle": "node-native",
       "output": "C:\\work\\ws"
     },
     {
@@ -3978,6 +4070,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": [],
+      "oracle": "node-native",
       "output": "C:\\work\\ws"
     },
     {
@@ -3986,6 +4079,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": [],
+      "oracle": "node-native",
       "output": "C:\\work\\ws"
     },
     {
@@ -3994,6 +4088,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["/", "."],
+      "oracle": "node-native",
       "output": "C:\\"
     },
     {
@@ -4002,6 +4097,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["C:\\a", "é", "C:\\a"],
+      "oracle": "node-native",
       "output": "C:\\a"
     },
     {
@@ -4010,6 +4106,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["C:", "x/y", ""],
+      "oracle": "node-native",
       "output": "C:\\work\\ws\\x\\y"
     },
     {
@@ -4018,6 +4115,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": [],
+      "oracle": "node-native",
       "output": "C:\\work\\ws"
     },
     {
@@ -4026,6 +4124,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": [],
+      "oracle": "node-native",
       "output": "C:\\work\\ws"
     },
     {
@@ -4034,6 +4133,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": [],
+      "oracle": "node-native",
       "output": "C:\\work\\ws"
     },
     {
@@ -4042,6 +4142,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["a:b", "CONx"],
+      "oracle": "node-native",
       "output": "a:\\b\\CONx"
     },
     {
@@ -4050,6 +4151,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["x:y", ".."],
+      "oracle": "node-native",
       "output": "x:\\"
     },
     {
@@ -4058,6 +4160,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["a:b"],
+      "oracle": "node-native",
       "output": "a:\\b"
     },
     {
@@ -4066,6 +4169,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["C:a", "x/y"],
+      "oracle": "node-native",
       "output": "C:\\work\\ws\\a\\x\\y"
     },
     {
@@ -4074,6 +4178,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["a:b", "Z:z"],
+      "oracle": "node-native",
       "output": "Z:\\z"
     },
     {
@@ -4082,6 +4187,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["\\\\?\\C:"],
+      "oracle": "node-native",
       "output": "\\\\?\\C:"
     },
     {
@@ -4090,6 +4196,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["C:a"],
+      "oracle": "node-native",
       "output": "C:\\work\\ws\\a"
     },
     {
@@ -4098,6 +4205,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["a\\..\\b", "\\\\server\\share"],
+      "oracle": "node-native",
       "output": "\\\\server\\share\\"
     },
     {
@@ -4106,6 +4214,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["CONx", "a:b"],
+      "oracle": "node-native",
       "output": "a:\\CONx\\b"
     },
     {
@@ -4114,6 +4223,7 @@
       "cwd": "C:\\work\\ws",
       "driveCwds": {},
       "parts": ["x/y", "C:a", "CONx"],
+      "oracle": "node-native",
       "output": "C:\\work\\ws\\x\\y\\a\\CONx"
     },
     {
@@ -4124,6 +4234,7 @@
         "=C:": "C:\\drivecwd"
       },
       "parts": ["C:a"],
+      "oracle": "rust-source-derived",
       "output": "C:\\drivecwd\\a"
     },
     {
@@ -4134,6 +4245,7 @@
         "=C:": "D:\\wrong"
       },
       "parts": ["C:a"],
+      "oracle": "rust-source-derived",
       "output": "C:\\a"
     },
     {
@@ -4144,6 +4256,7 @@
         "=C:": "C:\\drivecwd"
       },
       "parts": ["c:a"],
+      "oracle": "rust-source-derived",
       "output": "c:\\drivecwd\\a"
     }
   ]
