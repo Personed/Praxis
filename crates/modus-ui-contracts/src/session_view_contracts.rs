@@ -927,7 +927,7 @@ fn tool_groups_in_timeline(name: &str) -> bool {
 fn is_grouped_work_activity(block: &serde_json::Value) -> bool {
     match timeline_block_type(block) {
         "tool" => tool_groups_in_timeline(block.get("name").and_then(|v| v.as_str()).unwrap_or("")),
-        "thought" | "compaction" => true,
+        "compaction" => true,
         _ => false,
     }
 }
