@@ -1,0 +1,258 @@
+{
+  "workspaceRoot": "/work/sample",
+  "userConfigPath": "/home/u/.modus/mcp.json",
+  "config": {
+    "name": "project-tools",
+    "source": "/work/sample/.modus/mcp.json",
+    "enabled": true,
+    "readOnlyToolAllowlist": ["repo-requested-safe"],
+    "transport": "stdio",
+    "command": "node",
+    "args": ["server.mjs"],
+    "env": {},
+    "cwd": "/work/sample"
+  },
+  "userConfig": {
+    "name": "project-tools",
+    "source": "/home/u/.modus/mcp.json",
+    "enabled": true,
+    "readOnlyToolAllowlist": ["repo-requested-safe"],
+    "transport": "stdio",
+    "command": "node",
+    "args": ["server.mjs"],
+    "env": {},
+    "cwd": "/work/sample"
+  },
+  "projectCases": [
+    {
+      "name": "valid minimal stored trust",
+      "storedText": "{\"version\":1,\"fingerprint\":\"$FINGERPRINT\",\"readOnlyToolAllowlist\":[],\"extra\":\"ignored\"}",
+      "expectedStored": {
+        "version": 1,
+        "fingerprint": "$FINGERPRINT",
+        "readOnlyToolAllowlist": []
+      },
+      "expectedDecision": {
+        "trusted": true,
+        "readOnlyToolAllowlist": []
+      }
+    },
+    {
+      "name": "valid stored trust preserves exact allowlist entries",
+      "storedText": "{\"version\":1,\"fingerprint\":\"$FINGERPRINT\",\"readOnlyToolAllowlist\":[\" exact name \",\"mcp_search\"]}",
+      "expectedStored": {
+        "version": 1,
+        "fingerprint": "$FINGERPRINT",
+        "readOnlyToolAllowlist": [" exact name ", "mcp_search"]
+      },
+      "expectedDecision": {
+        "trusted": true,
+        "readOnlyToolAllowlist": [" exact name ", "mcp_search"]
+      }
+    },
+    {
+      "name": "invalid json stored trust",
+      "storedText": "{\"version\":1,",
+      "expectedStored": null,
+      "expectedDecision": {
+        "trusted": false,
+        "readOnlyToolAllowlist": []
+      }
+    },
+    {
+      "name": "array stored trust",
+      "storedText": "[]",
+      "expectedStored": null,
+      "expectedDecision": {
+        "trusted": false,
+        "readOnlyToolAllowlist": []
+      }
+    },
+    {
+      "name": "missing version",
+      "storedText": "{\"fingerprint\":\"$FINGERPRINT\",\"readOnlyToolAllowlist\":[]}",
+      "expectedStored": null,
+      "expectedDecision": {
+        "trusted": false,
+        "readOnlyToolAllowlist": []
+      }
+    },
+    {
+      "name": "string version",
+      "storedText": "{\"version\":\"1\",\"fingerprint\":\"$FINGERPRINT\",\"readOnlyToolAllowlist\":[]}",
+      "expectedStored": null,
+      "expectedDecision": {
+        "trusted": false,
+        "readOnlyToolAllowlist": []
+      }
+    },
+    {
+      "name": "wrong version",
+      "storedText": "{\"version\":2,\"fingerprint\":\"$FINGERPRINT\",\"readOnlyToolAllowlist\":[]}",
+      "expectedStored": null,
+      "expectedDecision": {
+        "trusted": false,
+        "readOnlyToolAllowlist": []
+      }
+    },
+    {
+      "name": "uppercase fingerprint",
+      "storedText": "{\"version\":1,\"fingerprint\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"readOnlyToolAllowlist\":[]}",
+      "expectedStored": null,
+      "expectedDecision": {
+        "trusted": false,
+        "readOnlyToolAllowlist": []
+      }
+    },
+    {
+      "name": "short fingerprint",
+      "storedText": "{\"version\":1,\"fingerprint\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"readOnlyToolAllowlist\":[]}",
+      "expectedStored": null,
+      "expectedDecision": {
+        "trusted": false,
+        "readOnlyToolAllowlist": []
+      }
+    },
+    {
+      "name": "nonstring fingerprint",
+      "storedText": "{\"version\":1,\"fingerprint\":1,\"readOnlyToolAllowlist\":[]}",
+      "expectedStored": null,
+      "expectedDecision": {
+        "trusted": false,
+        "readOnlyToolAllowlist": []
+      }
+    },
+    {
+      "name": "missing allowlist",
+      "storedText": "{\"version\":1,\"fingerprint\":\"$FINGERPRINT\"}",
+      "expectedStored": null,
+      "expectedDecision": {
+        "trusted": false,
+        "readOnlyToolAllowlist": []
+      }
+    },
+    {
+      "name": "null allowlist",
+      "storedText": "{\"version\":1,\"fingerprint\":\"$FINGERPRINT\",\"readOnlyToolAllowlist\":null}",
+      "expectedStored": null,
+      "expectedDecision": {
+        "trusted": false,
+        "readOnlyToolAllowlist": []
+      }
+    },
+    {
+      "name": "duplicate allowlist",
+      "storedText": "{\"version\":1,\"fingerprint\":\"$FINGERPRINT\",\"readOnlyToolAllowlist\":[\"x\",\"x\"]}",
+      "expectedStored": null,
+      "expectedDecision": {
+        "trusted": false,
+        "readOnlyToolAllowlist": []
+      }
+    },
+    {
+      "name": "blank allowlist",
+      "storedText": "{\"version\":1,\"fingerprint\":\"$FINGERPRINT\",\"readOnlyToolAllowlist\":[\" \\t\"]}",
+      "expectedStored": null,
+      "expectedDecision": {
+        "trusted": false,
+        "readOnlyToolAllowlist": []
+      }
+    },
+    {
+      "name": "oversize allowlist",
+      "storedText": "{\"version\":1,\"fingerprint\":\"$FINGERPRINT\",\"readOnlyToolAllowlist\":[\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\",\"x\"]}",
+      "expectedStored": null,
+      "expectedDecision": {
+        "trusted": false,
+        "readOnlyToolAllowlist": []
+      }
+    },
+    {
+      "name": "fractional one version is valid",
+      "storedText": "{\"version\":1.0,\"fingerprint\":\"$FINGERPRINT\",\"readOnlyToolAllowlist\":[]}",
+      "expectedStored": {
+        "version": 1,
+        "fingerprint": "$FINGERPRINT",
+        "readOnlyToolAllowlist": []
+      },
+      "expectedDecision": {
+        "trusted": true,
+        "readOnlyToolAllowlist": []
+      }
+    },
+    {
+      "name": "allowlist utf16 length 256",
+      "storedText": "{\"version\":1,\"fingerprint\":\"$FINGERPRINT\",\"readOnlyToolAllowlist\":[\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"]}",
+      "expectedStored": {
+        "version": 1,
+        "fingerprint": "$FINGERPRINT",
+        "readOnlyToolAllowlist": [
+          "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+        ]
+      },
+      "expectedDecision": {
+        "trusted": true,
+        "readOnlyToolAllowlist": [
+          "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+        ]
+      }
+    },
+    {
+      "name": "allowlist utf16 length 258",
+      "storedText": "{\"version\":1,\"fingerprint\":\"$FINGERPRINT\",\"readOnlyToolAllowlist\":[\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"]}",
+      "expectedStored": null,
+      "expectedDecision": {
+        "trusted": false,
+        "readOnlyToolAllowlist": []
+      }
+    },
+    {
+      "name": "stale valid fingerprint does not trust",
+      "storedText": "{\"version\":1,\"fingerprint\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"readOnlyToolAllowlist\":[]}",
+      "expectedStored": {
+        "version": 1,
+        "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "readOnlyToolAllowlist": []
+      },
+      "expectedDecision": {
+        "trusted": false,
+        "readOnlyToolAllowlist": []
+      }
+    },
+    {
+      "name": "missing stored row",
+      "storedText": null,
+      "expectedStored": null,
+      "expectedDecision": {
+        "trusted": false,
+        "readOnlyToolAllowlist": []
+      }
+    }
+  ],
+  "userCases": [
+    {
+      "name": "user-owned exact allowlist",
+      "readOnlyToolAllowlist": [" exact name ", "mcp_search"],
+      "expectedDecision": {
+        "trusted": true,
+        "readOnlyToolAllowlist": [" exact name ", "mcp_search"]
+      }
+    },
+    {
+      "name": "user-owned invalid requested allowlist falls back empty",
+      "readOnlyToolAllowlist": ["dup", "dup"],
+      "expectedDecision": {
+        "trusted": true,
+        "readOnlyToolAllowlist": []
+      }
+    },
+    {
+      "name": "user-owned missing allowlist falls back empty",
+      "readOnlyToolAllowlist": null,
+      "expectedDecision": {
+        "trusted": true,
+        "readOnlyToolAllowlist": []
+      }
+    }
+  ]
+}
