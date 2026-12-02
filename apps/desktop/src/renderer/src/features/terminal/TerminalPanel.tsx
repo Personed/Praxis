@@ -13,6 +13,7 @@ import { type ITheme, Terminal } from "@xterm/xterm";
 import { m, useMotionValue, useReducedMotion } from "motion/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TerminalEvent, TerminalInfo } from "../../../../shared/contracts";
+import { TerminalInputCodec } from "../../../../shared/terminal-input-codec";
 import { EmptyState } from "../../components/ui/Panel";
 import { Tooltip } from "../../components/ui/Tooltip";
 import { cn } from "../../lib/cn";
@@ -212,13 +213,17 @@ function TerminalView({
       return true;
     });
 
+    const inputCodec = new TerminalInputCodec();
     const dataSub = term.onData((data) => {
       // Agent terminals are read-only in the viewer: the agent owns the PTY, so
       // user keystrokes are swallowed (matching the read-only banner).
       if (readOnly) {
         return;
       }
-      void window.modus.terminal.write({ terminalId: id, data });
+      const encoded = inputCodec.encode(data);
+      if (encoded.length > 0) {
+        void window.modus.terminal.write({ terminalId: id, data: encoded });
+      }
     });
 
     // Claim the routing slot: drain whatever buffered before we were ready,

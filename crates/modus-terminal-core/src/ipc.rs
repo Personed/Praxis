@@ -328,6 +328,17 @@ mod tests {
             }
         );
         assert_eq!(
+            parse_terminal_write(Some(&json!({
+                "terminalId": "t",
+                "data": "echo RENDER_UNICODE_🚀 é 中\n"
+            })))
+            .unwrap(),
+            TerminalWriteInput {
+                terminal_id: "t".into(),
+                data: "echo RENDER_UNICODE_🚀 é 中\n".into()
+            }
+        );
+        assert_eq!(
             parse_terminal_write(Some(&json!({ "terminalId": "t", "data": 5 }))).unwrap_err(),
             "Invalid IPC payload for terminal:write: Invalid input: expected string, received number"
         );

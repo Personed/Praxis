@@ -4,11 +4,13 @@
  * preserves the operation names and result shapes needed by the compatibility
  * layer.
  */
+
 import {
   recordTerminalReverseOperationResult,
   recordTerminalRoute,
   type TerminalOperation,
 } from "../main/terminal/terminal-rollout-diagnostics";
+import { TerminalInputCodec } from "../shared/terminal-input-codec";
 import type { ReverseRpcClient } from "./reverse-rpc";
 
 export type TerminalReverseRunInput = Record<string, unknown>;
@@ -30,6 +32,8 @@ export type TerminalSummarizeInput = {
 };
 
 export class TerminalReverseOperations {
+  private readonly inputCodecs = new Map<string, TerminalInputCodec>();
+
   constructor(private readonly client: ReverseRpcClient) {}
 
   private async invokeWithDiagnostics<T>(
@@ -99,7 +103,19 @@ export class TerminalReverseOperations {
 
   async writeTerminal(terminalId: string, data: string, signal?: AbortSignal): Promise<void> {
     recordTerminalRoute("rust-reverse", "write");
-    await this.invokeWithDiagnostics("write", "terminal.write", { terminalId, data }, signal);
+    let codec = this.inputCodecs.get(terminalId);
+    if (!codec) {
+      codec = new TerminalInputCodec();
+      this.inputCodecs.set(terminalId, codec);
+    }
+    const encoded = codec.encode(data);
+    if (encoded.length === 0) return;
+    await this.invokeWithDiagnostics(
+      "write",
+      "terminal.write",
+      { terminalId, data: encoded },
+      signal,
+    );
   }
 
   killTerminal(terminalId: string, signal?: AbortSignal): Promise<boolean> {

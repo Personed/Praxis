@@ -11,6 +11,7 @@ pub mod command_policy;
 pub mod contracts;
 pub mod grid;
 pub mod host_protocol;
+pub mod input_codec;
 pub mod ipc;
 pub mod managed_process;
 pub mod output;

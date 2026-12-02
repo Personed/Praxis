@@ -243,6 +243,24 @@ mod tests {
             "{\"type\":\"kill\",\"id\":\"t\"}\n"
         );
         assert_eq!(HostCommand::Shutdown.to_line(), "{\"type\":\"shutdown\"}\n");
+
+        let unicode = HostCommand::Write {
+            id: "t".into(),
+            data: "echo RENDER_UNICODE_🚀 é 中\n".into(),
+        }
+        .to_line();
+        assert!(unicode.contains("RENDER_UNICODE_🚀 é 中"));
+        let parsed: HostEvent = serde_json::from_str(
+            "{\"type\":\"data\",\"id\":\"t\",\"data\":\"echo RENDER_UNICODE_🚀\"}",
+        )
+        .unwrap();
+        assert_eq!(
+            parsed,
+            HostEvent::Data {
+                id: "t".into(),
+                data: "echo RENDER_UNICODE_🚀".into()
+            }
+        );
     }
 
     #[test]

@@ -118,4 +118,25 @@ describe("TerminalReverseOperations", () => {
     await expect(operations.readTerminal({ terminalId: "missing" })).resolves.toBeUndefined();
     client.close();
   });
+  it("batches split emoji writes and sends complete Unicode", async () => {
+    const started = await startEchoServer();
+    server = started.server;
+    const client = new ReverseRpcClient({ port: started.port, token: "secret" });
+    const operations = new TerminalReverseOperations(client);
+
+    await operations.writeTerminal("t", `echo RENDER_UNICODE_${"🚀".charAt(0)}`);
+    expect(started.frames).toHaveLength(1);
+    expect(started.frames[0]?.params).toEqual({
+      terminalId: "t",
+      data: "echo RENDER_UNICODE_",
+    });
+    await operations.writeTerminal("t", "🚀".charAt(1));
+    await operations.writeTerminal("t", " ascii\n");
+    client.close();
+
+    expect(started.frames.slice(1).map((frame) => frame.params)).toEqual([
+      { terminalId: "t", data: "🚀" },
+      { terminalId: "t", data: " ascii\n" },
+    ]);
+  });
 });

@@ -4,6 +4,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { TerminalInfo } from "../../../../shared/contracts";
 import { TerminalPanel } from "./TerminalPanel";
 
+const xtermMocks = vi.hoisted(() => ({
+  dataHandlers: [] as Array<(data: string) => void>,
+}));
+
 vi.mock("@xterm/xterm", () => ({
   Terminal: class {
     cols = 80;
@@ -16,7 +20,8 @@ vi.mock("@xterm/xterm", () => ({
       return "";
     }
     loadAddon() {}
-    onData() {
+    onData(callback: (data: string) => void) {
+      xtermMocks.dataHandlers.push(callback);
       return { dispose() {} };
     }
     open() {}
@@ -112,4 +117,25 @@ it("a hidden terminal panel mount does not even query or create terminals", () =
 
   expect(api.list).not.toHaveBeenCalled();
   expect(api.create).not.toHaveBeenCalled();
+});
+
+it("batches split emoji surrogate pairs before terminal.write", async () => {
+  const api = installTerminalApi([terminal()]);
+  xtermMocks.dataHandlers.length = 0;
+  render(<TerminalPanel active cwd="/repo" workspaceId="workspace-1" />);
+
+  expect(await screen.findByText("bash")).toBeTruthy();
+  const onData = xtermMocks.dataHandlers[0];
+  expect(onData).toBeDefined();
+  onData?.(`echo RENDER_UNICODE_${"🚀".charAt(0)}`);
+  expect(api.write).toHaveBeenCalledWith({
+    terminalId: "terminal-1",
+    data: "echo RENDER_UNICODE_",
+  });
+  onData?.("🚀".charAt(1));
+
+  expect(api.write).toHaveBeenLastCalledWith({
+    terminalId: "terminal-1",
+    data: "🚀",
+  });
 });

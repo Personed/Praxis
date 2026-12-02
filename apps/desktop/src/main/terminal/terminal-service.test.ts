@@ -18,6 +18,7 @@ import {
   terminalRolloutDiagnostics,
 } from "./terminal-rollout-diagnostics";
 import {
+  killTerminal,
   listTerminals,
   runAgentCommand,
   shutdownTerminals,
@@ -25,7 +26,7 @@ import {
 } from "./terminal-service";
 
 describe("terminal-service run cancellation", () => {
-  let commands: Array<{ type: string; id?: string }>;
+  let commands: Array<{ type: string; id?: string; data?: string }>;
   const originalHostPath = process.env.MODUS_PTY_HOST_PATH;
 
   beforeEach(() => {
@@ -36,7 +37,7 @@ describe("terminal-service run cancellation", () => {
     const stderr = new EventEmitter();
     const stdin = {
       write: (line: string): boolean => {
-        const command = JSON.parse(line) as { type: string; id?: string };
+        const command = JSON.parse(line) as { type: string; id?: string; data?: string };
         commands.push(command);
         if (command.type === "spawn" && command.id) {
           stdout.emit(
@@ -128,5 +129,29 @@ describe("terminal-service run cancellation", () => {
       successes: 1,
       errors: 0,
     });
+  });
+  it("batches split emoji surrogate pairs before writing to the PTY host", async () => {
+    const run = runAgentCommand({
+      workspaceId: "workspace-a",
+      cwd: process.cwd(),
+      command: "node -e 'setTimeout(() => {}, 1000)'",
+      background: true,
+      yieldMs: 5_000,
+    });
+    const spawn = commands.find((command) => command.type === "spawn");
+    expect(spawn?.id).toBeDefined();
+
+    writeTerminal(spawn?.id ?? "", `echo RENDER_UNICODE_${"🚀".charAt(0)}`);
+    expect(commands.filter((command) => command.type === "write")).toHaveLength(1);
+    writeTerminal(spawn?.id ?? "", "🚀".charAt(1));
+    writeTerminal(spawn?.id ?? "", " ascii\n");
+
+    const writes = commands.filter((command) => command.type === "write");
+    expect(writes[0]).toMatchObject({ id: spawn?.id, data: "echo RENDER_UNICODE_" });
+    expect(writes[1]).toMatchObject({ id: spawn?.id, data: "🚀" });
+    expect(writes[2]).toMatchObject({ id: spawn?.id, data: " ascii\n" });
+
+    killTerminal(spawn?.id ?? "");
+    await expect(run).resolves.toMatchObject({ status: "exited", terminalId: spawn?.id });
   });
 });

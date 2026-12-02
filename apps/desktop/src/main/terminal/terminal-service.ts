@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import { app, BrowserWindow, type BrowserWindow as BrowserWindowType } from "electron";
 import type { TerminalEvent, TerminalInfo } from "../../shared/contracts";
+import { TerminalInputCodec } from "../../shared/terminal-input-codec";
 import { getDatabase } from "../db/database";
 import { IPC_CHANNELS } from "../ipc/channels";
 import { publishManagedProcessChange } from "../process/managed-process-bus";
@@ -705,10 +706,20 @@ export async function runAgentCommand(input: {
   return resultFor(record, { timedOut: outcome === "timeout" });
 }
 
+const terminalInputCodecs = new Map<string, TerminalInputCodec>();
+
 export function writeTerminal(terminalId: string, data: string): void {
   recordTerminalRoute("legacy-ts", "write");
   if (acceptsTerminalInput(terminals.get(terminalId))) {
-    writeHost({ type: "write", id: terminalId, data });
+    let codec = terminalInputCodecs.get(terminalId);
+    if (!codec) {
+      codec = new TerminalInputCodec();
+      terminalInputCodecs.set(terminalId, codec);
+    }
+    const encoded = codec.encode(data);
+    if (encoded.length > 0) {
+      writeHost({ type: "write", id: terminalId, data: encoded });
+    }
   }
 }
 
@@ -746,6 +757,7 @@ export function removeTerminal(terminalId: string): void {
   for (const waiter of terminal.waiters) waiter("exit");
   flushTerminalPersist(terminal, "removal");
   terminal.grid.dispose();
+  terminalInputCodecs.delete(terminalId);
   removeTerminalRecord(terminals, terminalId);
 }
 
