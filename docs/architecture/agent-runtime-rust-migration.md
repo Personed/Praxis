@@ -68,8 +68,10 @@ TypeScript implementation through shared fixtures):
   (`turn-boundary.ts`).
 - `plan_build_admission`: retry-aware PlanBuild start/busy admission
   (`plan-build-admission.ts`).
-- `run_finalization`: exclusive-start failure resolution and cancellation
-  cleanup ownership (`run-finalization.ts`).
+- `run_finalization`: exclusive-start failure resolution, cancellation cleanup
+  ownership and initial turn-terminal outcome classification (`cancelled`,
+  inactive rows, assistant/model error, completion candidate, missing output)
+  (`run-finalization.ts`).
 - `stream_event_projection`: prompt image mapping, pi/child event projection,
   context usage publication, assistant terminal errors, subagent busy/persist
   gates and XML-ish context escaping (`stream-event-projection.ts`).
@@ -106,7 +108,8 @@ TypeScript implementation through shared fixtures):
 ## Ordered migration plan
 
 1. **Pure runtime state machines (this crate).** Next candidates: promise-bearing lane/serialization mechanics
-   and remaining finalization/event-order lifecycle composition.
+   and the remaining post-classification finalization/event-order composition
+   (QA/checkpoint/change-summary ordering and terminal emission ownership).
 2. **pi agent worker protocol.** Run pi `AgentSession`s in a dedicated Node
    worker behind `plugin-execution-protocol` messages: commands (`prompt`,
    `steer`, `followUp`, `abort`, `compact`, `setModel`, `clearQueue`,

@@ -89,5 +89,76 @@
       "name": "missing row is already absent",
       "expected": false
     }
+  ],
+  "terminalOutcome": [
+    {
+      "name": "persisted cancellation wins without lazy probes",
+      "persistedStatus": "cancelled",
+      "cancellationRequested": false,
+      "turnError": "ignored",
+      "hasVisibleOutput": true,
+      "expected": { "kind": "cancelled" },
+      "order": []
+    },
+    {
+      "name": "missing row is inactive without lazy probes",
+      "cancellationRequested": true,
+      "turnError": "ignored",
+      "hasVisibleOutput": true,
+      "expected": { "kind": "inactive" },
+      "order": []
+    },
+    {
+      "name": "nonrunning row is inactive without lazy probes",
+      "persistedStatus": "failed",
+      "cancellationRequested": true,
+      "turnError": "ignored",
+      "hasVisibleOutput": true,
+      "expected": { "kind": "inactive" },
+      "order": []
+    },
+    {
+      "name": "running cancelled turn is cancelled before assistant probe",
+      "persistedStatus": "running",
+      "cancellationRequested": true,
+      "turnError": "ignored",
+      "hasVisibleOutput": true,
+      "expected": { "kind": "cancelled" },
+      "order": ["cancellationRequested"]
+    },
+    {
+      "name": "assistant error beats visible output",
+      "persistedStatus": "running",
+      "cancellationRequested": false,
+      "turnError": "provider failed",
+      "hasVisibleOutput": true,
+      "expected": { "kind": "model-error", "turnError": "provider failed" },
+      "order": ["cancellationRequested", "turnError"]
+    },
+    {
+      "name": "visible output is completion candidate",
+      "persistedStatus": "running",
+      "cancellationRequested": false,
+      "hasVisibleOutput": true,
+      "expected": { "kind": "completion-candidate" },
+      "order": ["cancellationRequested", "turnError"]
+    },
+    {
+      "name": "no output and no assistant error is missing output",
+      "persistedStatus": "running",
+      "cancellationRequested": false,
+      "hasVisibleOutput": false,
+      "expected": { "kind": "missing-output-error" },
+      "order": ["cancellationRequested", "turnError"]
+    },
+    {
+      "name": "empty assistant error follows JavaScript falsiness",
+      "persistedStatus": "running",
+      "cancellationRequested": false,
+      "turnError": "",
+      "hasVisibleOutput": true,
+      "expected": { "kind": "completion-candidate" },
+      "order": ["cancellationRequested", "turnError"]
+    }
   ]
 }

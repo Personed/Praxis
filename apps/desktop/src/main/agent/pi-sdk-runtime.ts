@@ -265,6 +265,7 @@ import {
 } from "./run-cancellation";
 import {
   activeSessionOwnershipForRun,
+  classifyTurnTerminalOutcome,
   resolveExclusiveStartFailure,
   shouldMarkIntentRunCancelled,
 } from "./run-finalization";
@@ -4828,22 +4829,24 @@ export class PiSdkRuntime implements AgentRuntime {
         break;
       }
       const currentRun = getAgentRun(run.id);
-      if (currentRun?.status === "cancelled") {
+      const terminalOutcome = classifyTurnTerminalOutcome({
+        persistedStatus: currentRun?.status,
+        cancellationRequested,
+        turnError: () => lastAssistantTurnError(runtimeSession.session),
+        hasVisibleOutput: outputTracker.hasVisibleOutput,
+      });
+      if (terminalOutcome.kind === "cancelled") {
         await settleCancelledRun();
         return;
       }
-      if (currentRun?.status === "running") {
-        if (cancellationRequested()) {
-          await settleCancelledRun();
-          return;
-        }
+      if (terminalOutcome.kind !== "inactive") {
         // Authoritative end-of-turn outcome, read from pi's own record: if the
         // last assistant message ended with `stopReason: "error"`, the turn
         // failed after exhausting any auto-retries. This is the SINGLE place a
         // model error becomes a fatal `run.failed` (red), so transient retries
         // never paint red and the final error is never doubled.
-        const turnError = lastAssistantTurnError(runtimeSession.session);
-        if (turnError) {
+        if (terminalOutcome.kind === "model-error") {
+          const turnError = terminalOutcome.turnError;
           await captureTurnEnd();
           await this.emitHarnessQA(
             runtimeSession,
@@ -4869,7 +4872,7 @@ export class PiSdkRuntime implements AgentRuntime {
           if (buildPlan) {
             this.transitionPlanBuild(runtimeSession, buildPlan.id, "not_built");
           }
-        } else if (outputTracker.hasVisibleOutput) {
+        } else if (terminalOutcome.kind === "completion-candidate") {
           // Per-turn change summary (Codex-style "N files changed" card):
           // diff the checkout against the pre-run snapshot. Never blocks or
           // fails the run; sessions without a checkpoint just omit it.

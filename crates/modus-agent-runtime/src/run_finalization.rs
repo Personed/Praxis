@@ -40,3 +40,39 @@ pub fn active_session_ownership_for_run(
 pub fn should_mark_intent_run_cancelled(persisted_status: Option<&str>) -> bool {
     persisted_status == Some("running")
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TurnTerminalOutcome {
+    Cancelled,
+    Inactive,
+    ModelError { turn_error: String },
+    CompletionCandidate,
+    MissingOutputError,
+}
+
+/// Initial terminal classification after pi's turn loop exits. Cancellation and
+/// assistant-error probes stay lazy so inactive rows do not perform extra reads.
+pub fn classify_turn_terminal_outcome(
+    persisted_status: Option<&str>,
+    cancellation_requested: impl FnOnce() -> bool,
+    turn_error: impl FnOnce() -> Option<String>,
+    has_visible_output: bool,
+) -> TurnTerminalOutcome {
+    if persisted_status == Some("cancelled") {
+        return TurnTerminalOutcome::Cancelled;
+    }
+    if persisted_status != Some("running") {
+        return TurnTerminalOutcome::Inactive;
+    }
+    if cancellation_requested() {
+        return TurnTerminalOutcome::Cancelled;
+    }
+    if let Some(turn_error) = turn_error().filter(|message| !message.is_empty()) {
+        return TurnTerminalOutcome::ModelError { turn_error };
+    }
+    if has_visible_output {
+        TurnTerminalOutcome::CompletionCandidate
+    } else {
+        TurnTerminalOutcome::MissingOutputError
+    }
+}

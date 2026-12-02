@@ -30,3 +30,30 @@ export function activeSessionOwnershipForRun(
 export function shouldMarkIntentRunCancelled(persistedStatus: string | undefined): boolean {
   return persistedStatus === "running";
 }
+
+export type TurnTerminalOutcome =
+  | { kind: "cancelled" }
+  | { kind: "inactive" }
+  | { kind: "model-error"; turnError: string }
+  | { kind: "completion-candidate" }
+  | { kind: "missing-output-error" };
+
+/**
+ * Initial terminal classification after pi's turn loop exits. Cancellation and
+ * assistant-error probes stay lazy so inactive rows do not perform extra reads.
+ */
+export function classifyTurnTerminalOutcome(input: {
+  persistedStatus: string | undefined;
+  cancellationRequested: () => boolean;
+  turnError: () => string | undefined;
+  hasVisibleOutput: boolean;
+}): TurnTerminalOutcome {
+  if (input.persistedStatus === "cancelled") return { kind: "cancelled" };
+  if (input.persistedStatus !== "running") return { kind: "inactive" };
+  if (input.cancellationRequested()) return { kind: "cancelled" };
+  const turnError = input.turnError();
+  if (turnError) return { kind: "model-error", turnError };
+  return input.hasVisibleOutput
+    ? { kind: "completion-candidate" }
+    : { kind: "missing-output-error" };
+}

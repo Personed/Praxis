@@ -29,8 +29,9 @@ use modus_agent_runtime::run_cancellation::{
     should_cleanup_run_processes_after_abort, should_mark_session_idle_after_turn,
 };
 use modus_agent_runtime::run_finalization::{
-    ExclusiveStartFailureResolution, active_session_ownership_for_run,
-    resolve_exclusive_start_failure, should_mark_intent_run_cancelled,
+    ExclusiveStartFailureResolution, TurnTerminalOutcome, active_session_ownership_for_run,
+    classify_turn_terminal_outcome, resolve_exclusive_start_failure,
+    should_mark_intent_run_cancelled,
 };
 use modus_agent_runtime::runtime_support::{dedupe_tools_by_name, todo_continuation_message};
 use modus_agent_runtime::shell_command::classify_shell_command;
@@ -1109,6 +1110,48 @@ fn run_finalization_decisions_match_typescript() {
             row["expected"].as_bool().unwrap(),
             "{row}"
         );
+    }
+    for row in fixture["terminalOutcome"].as_array().unwrap() {
+        let order = Rc::new(RefCell::new(Vec::new()));
+        let cancellation_order = Rc::clone(&order);
+        let error_order = Rc::clone(&order);
+        let cancellation_requested = row
+            .get("cancellationRequested")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let turn_error = row
+            .get("turnError")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let actual = classify_turn_terminal_outcome(
+            row.get("persistedStatus").and_then(Value::as_str),
+            move || {
+                cancellation_order
+                    .borrow_mut()
+                    .push("cancellationRequested".to_owned());
+                cancellation_requested
+            },
+            move || {
+                error_order.borrow_mut().push("turnError".to_owned());
+                turn_error.clone()
+            },
+            row.get("hasVisibleOutput")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        );
+        let expected = row["expected"].clone();
+        let matches = match (actual, expected["kind"].as_str().unwrap()) {
+            (TurnTerminalOutcome::Cancelled, "cancelled")
+            | (TurnTerminalOutcome::Inactive, "inactive")
+            | (TurnTerminalOutcome::CompletionCandidate, "completion-candidate")
+            | (TurnTerminalOutcome::MissingOutputError, "missing-output-error") => true,
+            (TurnTerminalOutcome::ModelError { turn_error }, "model-error") => {
+                expected.get("turnError").and_then(Value::as_str) == Some(turn_error.as_str())
+            }
+            _ => false,
+        };
+        assert!(matches, "{row}");
+        assert_eq!(*order.borrow(), expected_order(row), "{row}");
     }
 }
 

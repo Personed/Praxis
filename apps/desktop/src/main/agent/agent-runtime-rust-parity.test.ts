@@ -71,6 +71,7 @@ import {
 } from "./run-cancellation";
 import {
   activeSessionOwnershipForRun,
+  classifyTurnTerminalOutcome,
   resolveExclusiveStartFailure,
   shouldMarkIntentRunCancelled,
 } from "./run-finalization";
@@ -273,6 +274,25 @@ describe("agent runtime Rust parity fixtures", () => {
     }
     for (const row of runFinalizationFixture.intentCancelled as Row[]) {
       expect(shouldMarkIntentRunCancelled(row.persistedStatus), row.name).toBe(row.expected);
+    }
+    for (const row of runFinalizationFixture.terminalOutcome as Row[]) {
+      const order: string[] = [];
+      expect(
+        classifyTurnTerminalOutcome({
+          persistedStatus: row.persistedStatus,
+          cancellationRequested: () => {
+            order.push("cancellationRequested");
+            return row.cancellationRequested ?? false;
+          },
+          turnError: () => {
+            order.push("turnError");
+            return row.turnError;
+          },
+          hasVisibleOutput: row.hasVisibleOutput ?? false,
+        }),
+        row.name,
+      ).toEqual(row.expected);
+      expect(order, row.name).toEqual(row.order);
     }
   });
 

@@ -35,8 +35,9 @@
 //!   ownership, continuation and intent-gate ownership (`turn-boundary.ts`).
 //! - [`plan_build_admission`]: retry-aware PlanBuild busy admission
 //!   (`plan-build-admission.ts`).
-//! - [`run_finalization`]: exclusive-start failure resolution and cancellation
-//!   cleanup ownership (`run-finalization.ts`).
+//! - [`run_finalization`]: exclusive-start failure resolution, cancellation
+//!   cleanup ownership and initial turn-terminal outcome classification
+//!   (`run-finalization.ts`).
 //! - [`stream_event_projection`]: pi/child event projection, context usage,
 //!   assistant terminal errors and XML-ish context escaping
 //!   (`stream-event-projection.ts`).
