@@ -166,8 +166,8 @@ async function fetchCatalogText(source: string): Promise<string> {
       const response = await fetch(source, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
       if (!response.ok) {
         const error = new Error(`Model catalog request failed with ${response.status}`);
-        if (!catalogStatusRetryable(response.status)) throw error;
         lastError = error;
+        if (!catalogStatusRetryable(response.status)) break;
       } else {
         const contentLength = Number(response.headers.get("content-length") ?? 0);
         if (contentLength > MAX_CATALOG_BYTES) throw new Error("Model catalog is too large");

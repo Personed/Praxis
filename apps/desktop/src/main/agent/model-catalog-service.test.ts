@@ -156,15 +156,30 @@ describe("model catalog", () => {
     }
   });
 
-  it("surfaces forced refresh failures without replacing the cache", async () => {
+  it("fails fast without retrying a permanent catalog response status", async () => {
     const directory = await mkdtemp(join(tmpdir(), "modus-model-catalog-"));
     const cachePath = join(directory, "models.json");
     await writeFile(cachePath, JSON.stringify(catalog), "utf8");
-    vi.stubGlobal("fetch", async () => new Response("", { status: 400 }));
+    const fetchMock = vi.fn(async () => new Response("", { status: 400 }));
+    vi.stubGlobal("fetch", fetchMock);
     try {
       const refresh = updateModelCatalog(options(cachePath), true);
       await expect(refresh).rejects.toThrow("400");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(JSON.parse(await readFile(cachePath, "utf8"))).toEqual(catalog);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it.each([408, 429, 500])("preserves retry for transient catalog status %i", async (status) => {
+    const directory = await mkdtemp(join(tmpdir(), "modus-model-catalog-"));
+    const cachePath = join(directory, "models.json");
+    const fetchMock = vi.fn(async () => new Response("", { status }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await expect(updateModelCatalog(options(cachePath), true)).rejects.toThrow(String(status));
+      expect(fetchMock).toHaveBeenCalledTimes(3);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
