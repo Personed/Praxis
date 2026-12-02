@@ -65,6 +65,16 @@ export type AgentEventPageOptions =
  * replaced by the runtime's authoritative echo.
  */
 function foldKey(event: AgentEvent): string | undefined {
+  // Tool starts/ends are lifecycle events for one call, not for the whole run.
+  // Keying them by run alone collapses every same-type tool event in a turn and
+  // can erase the completion of an earlier terminal_write when terminal_read
+  // finishes after it.
+  if (
+    (event.type === "tool.started" || event.type === "tool.ended") &&
+    typeof event.toolCallId === "string"
+  ) {
+    return `${event.type}:${event.toolCallId}`;
+  }
   if ("runId" in event && typeof event.runId === "string") {
     return `${event.type}:${event.runId}`;
   }

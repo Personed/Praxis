@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AgentEvent, PlanRef } from "../../../../shared/contracts";
 import { PLAN_TOOL_NAME, VISUAL_TOOL_NAME } from "../../../../shared/tools";
 import { formatElapsed, workActivityPresentation } from "./ActivityGroup";
-import { optimisticUserPromptEvents } from "./agentEventHub";
+import { appendAgentEvents, optimisticUserPromptEvents } from "./agentEventHub";
 import { subagentColor } from "./subagentUi";
 import {
   attachTurnActions,
@@ -38,6 +38,49 @@ describe("buildBlocks", () => {
     expect(blocks).toEqual([
       expect.objectContaining({ type: "notice", body: "Branch alterada para feat/l2" }),
     ]);
+  });
+
+  it("completes terminal_write when a later terminal_read ends in the same run", () => {
+    const events = appendAgentEvents(
+      [],
+      [
+        item("write-start", {
+          type: "tool.started",
+          sessionId: "s",
+          runId: "r",
+          toolCallId: "write-call",
+          toolName: "terminal_write",
+          args: { terminal_id: "t", input: "echo ok" },
+        }),
+        item("write-end", {
+          type: "tool.ended",
+          sessionId: "s",
+          runId: "r",
+          toolCallId: "write-call",
+          isError: false,
+        }),
+        item("read-start", {
+          type: "tool.started",
+          sessionId: "s",
+          runId: "r",
+          toolCallId: "read-call",
+          toolName: "terminal_read",
+          args: { terminal_id: "t" },
+        }),
+        item("read-end", {
+          type: "tool.ended",
+          sessionId: "s",
+          runId: "r",
+          toolCallId: "read-call",
+          isError: false,
+        }),
+      ],
+    );
+
+    const write = buildVisibleTimelineBlocks(events).find(
+      (block) => block.type === "tool" && block.id === "write-call",
+    );
+    expect(write).toMatchObject({ isComplete: true, isError: false });
   });
 
   it("attaches run sources only to the final assistant message segment", () => {

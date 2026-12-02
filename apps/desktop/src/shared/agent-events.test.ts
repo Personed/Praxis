@@ -30,6 +30,35 @@ describe("agent event folding", () => {
     });
   });
 
+  it("keeps distinct tool lifecycle events in the same run independently folded", () => {
+    const items = [
+      {
+        id: "write-end",
+        event: {
+          type: "tool.ended",
+          sessionId: "session",
+          runId: "run",
+          toolCallId: "write-call",
+          isError: false,
+          eventCursor: 1,
+        } as AgentEvent,
+      },
+      {
+        id: "read-end",
+        event: {
+          type: "tool.ended",
+          sessionId: "session",
+          runId: "run",
+          toolCallId: "read-call",
+          isError: false,
+          eventCursor: 2,
+        } as AgentEvent,
+      },
+    ];
+
+    expect(appendAgentEvents([], items)).toHaveLength(2);
+  });
+
   it("keeps appendAgentEvents immutable while reusing the accumulator fold rules", () => {
     const first = deltaItem("first", 1);
     const next = appendAgentEvents([first], [deltaItem(" second", 2)]);
