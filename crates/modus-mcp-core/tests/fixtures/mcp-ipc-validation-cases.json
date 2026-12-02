@@ -12,31 +12,23 @@
     },
     {
       "name": "missing cwd is undefined",
-      "errors": [
-        "Invalid input: expected string, received undefined"
-      ]
+      "errors": ["Invalid input: expected string, received undefined"]
     },
     {
       "name": "blank cwd is rejected",
       "input": " \t",
-      "errors": [
-        "Too small: expected string to have >=1 characters"
-      ]
+      "errors": ["Too small: expected string to have >=1 characters"]
     },
     {
       "name": "null cwd is rejected",
       "input": null,
-      "errors": [
-        "Invalid input: expected string, received null"
-      ]
+      "errors": ["Invalid input: expected string, received null"]
     }
   ],
   "mcpApprove": [
     {
       "name": "missing approve payload is undefined",
-      "errors": [
-        "Invalid input: expected object, received undefined"
-      ]
+      "errors": ["Invalid input: expected object, received undefined"]
     },
     {
       "name": "normalizes a valid approval payload in schema order",
@@ -46,9 +38,7 @@
         "cwd": " /tmp/project ",
         "extra": true
       },
-      "errors": [
-        "Unrecognized key: \"extra\""
-      ]
+      "errors": ["Unrecognized key: \"extra\""]
     },
     {
       "name": "accepts exact fingerprint and trims required strings",
@@ -84,9 +74,7 @@
         "name": "n",
         "expectedFingerprint": "ABC"
       },
-      "errors": [
-        "Invalid string: must match pattern /^[a-f0-9]{64}$/"
-      ]
+      "errors": ["Invalid string: must match pattern /^[a-f0-9]{64}$/"]
     },
     {
       "name": "collects blank strings and fingerprint errors in schema order",
@@ -109,17 +97,13 @@
         "expectedFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "x\"y": 1
       },
-      "errors": [
-        "Unrecognized key: \"x\"y\""
-      ]
+      "errors": ["Unrecognized key: \"x\"y\""]
     }
   ],
   "mcpConfigFiles": [
     {
       "name": "missing config files payload is undefined",
-      "errors": [
-        "Invalid input: expected array, received undefined"
-      ]
+      "errors": ["Invalid input: expected array, received undefined"]
     },
     {
       "name": "accepts exactly two normalized config files",
@@ -154,9 +138,7 @@
     },
     {
       "name": "validates items before array length",
-      "input": [
-        {}
-      ],
+      "input": [{}],
       "errors": [
         "Invalid input: expected string, received undefined",
         "Invalid input: expected number, received undefined",
@@ -201,9 +183,7 @@
           "exists": false
         }
       ],
-      "errors": [
-        "Unrecognized key: \"unknown\""
-      ]
+      "errors": ["Unrecognized key: \"unknown\""]
     },
     {
       "name": "unsafe positive integer sequence reports safe integer error",
@@ -219,9 +199,7 @@
           "exists": false
         }
       ],
-      "errors": [
-        "Too big: expected int to be <=9007199254740991"
-      ]
+      "errors": ["Too big: expected int to be <=9007199254740991"]
     },
     {
       "name": "unsafe negative integer sequence accumulates safe integer and nonnegative errors",
@@ -256,9 +234,7 @@
           "exists": false
         }
       ],
-      "errors": [
-        "Invalid input: expected int, received number"
-      ]
+      "errors": ["Invalid input: expected int, received number"]
     },
     {
       "name": "negative integer sequence reports nonnegative error",
@@ -274,16 +250,12 @@
           "exists": false
         }
       ],
-      "errors": [
-        "Too small: expected number to be >=0"
-      ]
+      "errors": ["Too small: expected number to be >=0"]
     },
     {
       "name": "rejects non-array root",
       "input": {},
-      "errors": [
-        "Invalid input: expected array, received object"
-      ]
+      "errors": ["Invalid input: expected array, received object"]
     },
     {
       "name": "negative zero sequence is accepted",
@@ -316,18 +288,13 @@
   "mcpUpsert": [
     {
       "name": "missing upsert payload is undefined",
-      "errors": [
-        "Invalid input: expected object, received undefined"
-      ]
+      "errors": ["Invalid input: expected object, received undefined"]
     },
     {
       "name": "normalizes a complete stdio upsert in schema order",
       "input": {
         "enabled": true,
-        "readOnlyToolAllowlist": [
-          "read",
-          "lookup"
-        ],
+        "readOnlyToolAllowlist": ["read", "lookup"],
         "headers": {
           "z": "last",
           "10": "ten",
@@ -338,10 +305,7 @@
         "env": {
           "TOKEN": "x"
         },
-        "args": [
-          "--flag",
-          "value"
-        ],
+        "args": ["--flag", "value"],
         "command": " server-command ",
         "transport": "stdio",
         "scope": "project",
@@ -357,10 +321,7 @@
         "scope": "project",
         "transport": "stdio",
         "command": "server-command",
-        "args": [
-          "--flag",
-          "value"
-        ],
+        "args": ["--flag", "value"],
         "env": {
           "TOKEN": "x"
         },
@@ -371,10 +332,7 @@
           "z": "last",
           "a": "first"
         },
-        "readOnlyToolAllowlist": [
-          "read",
-          "lookup"
-        ],
+        "readOnlyToolAllowlist": ["read", "lookup"],
         "enabled": true
       }
     },
@@ -428,9 +386,7 @@
         "transport": "stdio",
         "enabled": true
       },
-      "errors": [
-        "Local servers need a command."
-      ]
+      "errors": ["Local servers need a command."]
     },
     {
       "name": "stdio whitespace command uses refinement error",
@@ -441,9 +397,7 @@
         "command": " \t",
         "enabled": true
       },
-      "errors": [
-        "Local servers need a command."
-      ]
+      "errors": ["Local servers need a command."]
     },
     {
       "name": "http without URL uses refinement error",
@@ -453,9 +407,7 @@
         "transport": "http",
         "enabled": true
       },
-      "errors": [
-        "Remote servers need an http(s) URL."
-      ]
+      "errors": ["Remote servers need an http(s) URL."]
     },
     {
       "name": "http non-http URL uses refinement error",
@@ -466,9 +418,7 @@
         "url": "ftp://x",
         "enabled": true
       },
-      "errors": [
-        "Remote servers need an http(s) URL."
-      ]
+      "errors": ["Remote servers need an http(s) URL."]
     },
     {
       "name": "blank cwd still allows refinement error",
@@ -492,9 +442,7 @@
         "command": 1,
         "enabled": true
       },
-      "errors": [
-        "Invalid input: expected string, received number"
-      ]
+      "errors": ["Invalid input: expected string, received number"]
     },
     {
       "name": "invalid transport suppresses refinements",
@@ -504,9 +452,7 @@
         "transport": "bad",
         "enabled": true
       },
-      "errors": [
-        "Invalid option: expected one of \"stdio\"|\"http\""
-      ]
+      "errors": ["Invalid option: expected one of \"stdio\"|\"http\""]
     },
     {
       "name": "empty name accumulates min and custom regex errors",
@@ -531,9 +477,7 @@
         "command": "x",
         "enabled": true
       },
-      "errors": [
-        "Server names may use letters, numbers, dot, dash and underscore."
-      ]
+      "errors": ["Server names may use letters, numbers, dot, dash and underscore."]
     },
     {
       "name": "too many args and invalid item are ordered item then array",
@@ -542,16 +486,10 @@
         "name": "n",
         "transport": "stdio",
         "command": "x",
-        "args": [
-          "a",
-          1,
-          "b"
-        ],
+        "args": ["a", 1, "b"],
         "enabled": true
       },
-      "errors": [
-        "Invalid input: expected string, received number"
-      ]
+      "errors": ["Invalid input: expected string, received number"]
     },
     {
       "name": "invalid env value is a record item error",
@@ -565,9 +503,7 @@
         },
         "enabled": true
       },
-      "errors": [
-        "Invalid input: expected string, received number"
-      ]
+      "errors": ["Invalid input: expected string, received number"]
     },
     {
       "name": "duplicate allowlist names are rejected",
@@ -576,15 +512,10 @@
         "name": "n",
         "transport": "stdio",
         "command": "x",
-        "readOnlyToolAllowlist": [
-          "a",
-          "a"
-        ],
+        "readOnlyToolAllowlist": ["a", "a"],
         "enabled": true
       },
-      "errors": [
-        "Tool names must be unique."
-      ]
+      "errors": ["Tool names must be unique."]
     },
     {
       "name": "blank allowlist name is rejected without trimming it",
@@ -593,15 +524,10 @@
         "name": "n",
         "transport": "stdio",
         "command": "x",
-        "readOnlyToolAllowlist": [
-          " a ",
-          " "
-        ],
+        "readOnlyToolAllowlist": [" a ", " "],
         "enabled": true
       },
-      "errors": [
-        "Tool names cannot be empty."
-      ]
+      "errors": ["Tool names cannot be empty."]
     },
     {
       "name": "args are limited to 64 entries",
@@ -616,9 +542,7 @@
         },
         "enabled": true
       },
-      "errors": [
-        "Too big: expected array to have <=64 items"
-      ]
+      "errors": ["Too big: expected array to have <=64 items"]
     },
     {
       "name": "invalid args suppress command refinement",
@@ -626,14 +550,10 @@
         "cwd": "c",
         "name": "n",
         "transport": "stdio",
-        "args": [
-          1
-        ],
+        "args": [1],
         "enabled": true
       },
-      "errors": [
-        "Invalid input: expected string, received number"
-      ]
+      "errors": ["Invalid input: expected string, received number"]
     },
     {
       "name": "invalid scope suppresses refinement",
@@ -644,9 +564,7 @@
         "transport": "stdio",
         "enabled": true
       },
-      "errors": [
-        "Invalid option: expected one of \"user\"|\"project\""
-      ]
+      "errors": ["Invalid option: expected one of \"user\"|\"project\""]
     },
     {
       "name": "blank originalName is rejected after trimming",
@@ -658,9 +576,7 @@
         "command": "x",
         "enabled": true
       },
-      "errors": [
-        "Too small: expected string to have >=1 characters"
-      ]
+      "errors": ["Too small: expected string to have >=1 characters"]
     },
     {
       "name": "allowlist maximum and duplicate checks both run",
@@ -675,10 +591,7 @@
         },
         "enabled": true
       },
-      "errors": [
-        "Too big: expected array to have <=100 items",
-        "Tool names must be unique."
-      ]
+      "errors": ["Too big: expected array to have <=100 items", "Tool names must be unique."]
     },
     {
       "name": "structurally invalid allowlist suppresses uniqueness refinement",
@@ -687,16 +600,10 @@
         "name": "n",
         "transport": "stdio",
         "command": "x",
-        "readOnlyToolAllowlist": [
-          1,
-          "x",
-          "x"
-        ],
+        "readOnlyToolAllowlist": [1, "x", "x"],
         "enabled": true
       },
-      "errors": [
-        "Invalid input: expected string, received number"
-      ]
+      "errors": ["Invalid input: expected string, received number"]
     },
     {
       "name": "record value errors follow JavaScript integer-like key order",
