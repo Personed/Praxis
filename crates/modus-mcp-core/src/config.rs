@@ -243,94 +243,264 @@ pub enum NodePathPlatform {
     Win32,
 }
 
-fn normalize_posix_joined(joined: &str) -> String {
-    let absolute = joined.starts_with('/');
-    let mut parts: Vec<&str> = Vec::new();
-    for part in joined.split('/') {
-        match part {
-            "" | "." => {}
-            ".." if !parts.is_empty() && parts.last() != Some(&"..") => {
-                parts.pop();
-            }
-            ".." if absolute => {}
-            _ => parts.push(part),
-        }
-    }
-    let body = parts.join("/");
-    if absolute {
-        if body.is_empty() {
-            "/".to_string()
+fn is_win_sep(byte: u8) -> bool {
+    byte == b'/' || byte == b'\\'
+}
+
+fn normalize_string(path: &str, allow_above_root: bool, separator: char, windows: bool) -> String {
+    let input: Vec<u16> = path.encode_utf16().collect();
+    let sep_code = separator as u16;
+    let is_sep = |code: u16| {
+        if windows {
+            code == b'/' as u16 || code == b'\\' as u16
         } else {
-            format!("/{body}")
+            code == b'/' as u16
         }
-    } else if body.is_empty() {
-        ".".to_string()
+    };
+    let mut res: Vec<u16> = Vec::new();
+    let mut last_segment_length = 0usize;
+    let mut last_slash: isize = -1;
+    let mut dots = 0i32;
+    let mut i = 0usize;
+    while i <= input.len() {
+        let code = if i < input.len() {
+            input[i]
+        } else if i > 0 && is_sep(input[i - 1]) {
+            break;
+        } else {
+            b'/' as u16
+        };
+        if is_sep(code) {
+            if last_slash == i as isize - 1 || dots == 1 {
+                // NOOP
+            } else if dots == 2 {
+                if res.len() < 2
+                    || last_segment_length != 2
+                    || res.get(res.len() - 1) != Some(&(b'.' as u16))
+                    || res.get(res.len() - 2) != Some(&(b'.' as u16))
+                {
+                    if res.len() > 2 {
+                        let last_slash_index =
+                            res.len() as isize - last_segment_length as isize - 1;
+                        if last_slash_index == -1 {
+                            res.clear();
+                            last_segment_length = 0;
+                        } else {
+                            res.truncate(last_slash_index as usize);
+                            let previous_slash = res
+                                .iter()
+                                .rposition(|unit| *unit == sep_code)
+                                .map(|index| index as isize)
+                                .unwrap_or(-1);
+                            last_segment_length =
+                                (res.len() as isize - 1 - previous_slash) as usize;
+                        }
+                        last_slash = i as isize;
+                        dots = 0;
+                        i += 1;
+                        continue;
+                    } else if !res.is_empty() {
+                        res.clear();
+                        last_segment_length = 0;
+                        last_slash = i as isize;
+                        dots = 0;
+                        i += 1;
+                        continue;
+                    }
+                }
+                if allow_above_root {
+                    if !res.is_empty() {
+                        res.push(sep_code);
+                    }
+                    res.extend([b'.' as u16, b'.' as u16]);
+                    last_segment_length = 2;
+                }
+            } else {
+                if !res.is_empty() {
+                    res.push(sep_code);
+                }
+                res.extend_from_slice(&input[(last_slash + 1) as usize..i]);
+                last_segment_length = i - (last_slash + 1) as usize;
+            }
+            last_slash = i as isize;
+            dots = 0;
+        } else if code == b'.' as u16 && dots != -1 {
+            dots += 1;
+        } else {
+            dots = -1;
+        }
+        i += 1;
+    }
+    String::from_utf16(&res).unwrap_or_default()
+}
+
+fn normalize_posix_path(path: &str) -> String {
+    if path.is_empty() {
+        return ".".to_string();
+    }
+    let is_absolute = path.starts_with('/');
+    let trailing = path.ends_with('/');
+    let mut normalized = normalize_string(path, !is_absolute, '/', false);
+    if normalized.is_empty() {
+        if is_absolute {
+            return "/".to_string();
+        }
+        return if trailing { "./" } else { "." }.to_string();
+    }
+    if trailing {
+        normalized.push('/');
+    }
+    if is_absolute {
+        format!("/{normalized}")
     } else {
-        body
+        normalized
     }
 }
 
-fn normalize_win32_joined(joined: &str) -> String {
-    let joined = joined.replace('/', "\\");
-    let (root, rest) = if joined.len() >= 2
-        && joined.as_bytes()[0].is_ascii_alphabetic()
-        && joined.as_bytes()[1] == b':'
-    {
-        let drive = &joined[..2];
-        if joined.as_bytes().get(2) == Some(&b'\\') {
-            (format!("{drive}\\"), &joined[3..])
+fn is_device_root(byte: u8) -> bool {
+    byte.is_ascii_alphabetic()
+}
+
+fn is_windows_reserved_name(path: &str, colon_index: usize) -> bool {
+    const NAMES: &[&str] = &[
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+        "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "COM¹",
+        "COM²", "COM³", "LPT¹", "LPT²", "LPT³",
+    ];
+    let device = path[..colon_index].to_uppercase();
+    NAMES.contains(&device.as_str())
+}
+
+fn normalize_win32_path(path: &str) -> String {
+    let len = path.len();
+    if len == 0 {
+        return ".".to_string();
+    }
+    let bytes = path.as_bytes();
+    let mut root_end = 0usize;
+    let mut device: Option<String> = None;
+    let mut is_absolute = false;
+    let code = bytes[0];
+    if len == 1 {
+        return if code == b'/' {
+            "\\".into()
         } else {
-            (drive.to_string(), &joined[2..])
-        }
-    } else if joined.starts_with("\\\\") {
-        let mut pieces = joined[2..].splitn(3, '\\');
-        let server = pieces.next().unwrap_or("");
-        let share = pieces.next().unwrap_or("");
-        if !server.is_empty() && !share.is_empty() {
-            let consumed = 2 + server.len() + 1 + share.len();
-            let suffix = joined[consumed..].strip_prefix('\\').unwrap_or("");
-            (format!("\\\\{server}\\{share}\\"), suffix)
-        } else {
-            ("\\".to_string(), joined.trim_start_matches('\\'))
-        }
-    } else if joined.starts_with('\\') {
-        ("\\".to_string(), joined.trim_start_matches('\\'))
-    } else {
-        (String::new(), joined.as_str())
-    };
-    let rooted = root.ends_with('\\');
-    let mut parts: Vec<&str> = Vec::new();
-    for part in rest.split('\\') {
-        match part {
-            "" | "." => {}
-            ".." if !parts.is_empty() && parts.last() != Some(&"..") => {
-                parts.pop();
+            path.into()
+        };
+    }
+    if is_win_sep(code) {
+        is_absolute = true;
+        if bytes.get(1).is_some_and(|b| is_win_sep(*b)) {
+            let mut j = 2usize;
+            let mut last = j;
+            while j < len && !is_win_sep(bytes[j]) {
+                j += 1;
             }
-            ".." if rooted => {}
-            _ => parts.push(part),
+            if j < len && j != last {
+                let first_part = &path[last..j];
+                last = j;
+                while j < len && is_win_sep(bytes[j]) {
+                    j += 1;
+                }
+                if j < len && j != last {
+                    last = j;
+                    while j < len && !is_win_sep(bytes[j]) {
+                        j += 1;
+                    }
+                    if j == len || j != last {
+                        if first_part == "." || first_part == "?" {
+                            device = Some(format!("\\\\{first_part}"));
+                            root_end = 4;
+                            if let Some(colon_index) = path.find(':') {
+                                if colon_index >= 4 {
+                                    let possible = &path[4..=colon_index];
+                                    if is_windows_reserved_name(
+                                        possible,
+                                        possible.len().saturating_sub(1),
+                                    ) {
+                                        device = Some(format!("\\\\?\\{possible}"));
+                                        root_end = 4 + possible.len();
+                                    }
+                                }
+                            }
+                        } else if j == len {
+                            return format!("\\\\{first_part}\\{}\\", &path[last..]);
+                        } else {
+                            device = Some(format!("\\\\{first_part}\\{}", &path[last..j]));
+                            root_end = j;
+                        }
+                    }
+                }
+            }
+        } else {
+            root_end = 1;
+        }
+    } else if let Some(colon_index) = path.find(':') {
+        if colon_index > 0 {
+            if is_device_root(code) && colon_index == 1 {
+                device = Some(path[..2].into());
+                root_end = 2;
+                if len > 2 && is_win_sep(bytes[2]) {
+                    is_absolute = true;
+                    root_end = 3;
+                }
+            } else if is_windows_reserved_name(path, colon_index) {
+                device = Some(path[..=colon_index].into());
+                root_end = colon_index + 1;
+            }
         }
     }
-    let body = parts.join("\\");
-    if !root.is_empty() {
-        if body.is_empty() {
-            root
-        } else {
-            format!("{root}{body}")
-        }
-    } else if body.is_empty() {
-        ".".to_string()
+
+    let mut tail = if root_end < len {
+        normalize_string(&path[root_end..], !is_absolute, '\\', true)
     } else {
-        body
+        String::new()
+    };
+    if tail.is_empty() && !is_absolute {
+        tail = ".".into();
+    }
+    if !tail.is_empty() && bytes.get(len - 1).is_some_and(|b| is_win_sep(*b)) {
+        tail.push('\\');
+    }
+    if !is_absolute && device.is_none() && path.contains(':') {
+        let tail_bytes = tail.as_bytes();
+        if tail.len() >= 2 && is_device_root(tail_bytes[0]) && tail_bytes[1] == b':' {
+            return format!(".\\{tail}");
+        }
+        let mut index = path.find(':');
+        while let Some(i) = index {
+            if i == len - 1 || bytes.get(i + 1).is_some_and(|b| is_win_sep(*b)) {
+                return format!(".\\{tail}");
+            }
+            index = path[i + 1..].find(':').map(|next| i + 1 + next);
+        }
+    }
+    if let Some(colon_index) = path.find(':') {
+        if is_windows_reserved_name(path, colon_index) {
+            return format!(".\\{}{}", device.unwrap_or_default(), tail);
+        }
+    }
+    match device {
+        None => {
+            if is_absolute {
+                format!("\\{tail}")
+            } else {
+                tail
+            }
+        }
+        Some(device) => {
+            if is_absolute {
+                format!("{device}\\{tail}")
+            } else {
+                format!("{device}{tail}")
+            }
+        }
     }
 }
 
 /// JavaScript `path.join` for an explicitly supplied platform. Inputs are
 /// expected to be host path strings; no platform detection heuristic is used.
 pub fn node_join(platform: NodePathPlatform, parts: &[&str]) -> String {
-    let separator = match platform {
-        NodePathPlatform::Posix => "/",
-        NodePathPlatform::Win32 => "\\",
-    };
     let nonempty: Vec<_> = parts
         .iter()
         .filter(|part| !part.is_empty())
@@ -339,11 +509,65 @@ pub fn node_join(platform: NodePathPlatform, parts: &[&str]) -> String {
     if nonempty.is_empty() {
         return ".".to_string();
     }
-    let joined = nonempty.join(separator);
-    match platform {
-        NodePathPlatform::Posix => normalize_posix_joined(&joined),
-        NodePathPlatform::Win32 => normalize_win32_joined(&joined),
+    if platform == NodePathPlatform::Posix {
+        return normalize_posix_path(&nonempty.join("/"));
     }
+
+    let first = nonempty[0];
+    let mut joined = nonempty.join("\\");
+    let bytes = joined.as_bytes();
+    let first_bytes = first.as_bytes();
+    let mut needs_replace = true;
+    let mut slash_count = 0usize;
+    if first_bytes.first().is_some_and(|b| is_win_sep(*b)) {
+        slash_count += 1;
+        if first.len() > 1 && is_win_sep(first_bytes[1]) {
+            slash_count += 1;
+            if first.len() > 2 {
+                if is_win_sep(first_bytes[2]) {
+                    slash_count += 1;
+                } else {
+                    needs_replace = false;
+                }
+            }
+        }
+    }
+    if needs_replace {
+        while slash_count < joined.len() && is_win_sep(bytes[slash_count]) {
+            slash_count += 1;
+        }
+        if slash_count >= 2 {
+            joined = format!("\\{}", &joined[slash_count..]);
+        }
+    }
+
+    // Reserved device names bypass normalization in Node's join implementation.
+    let mut parts_seen: Vec<&str> = Vec::new();
+    let mut start = 0usize;
+    let bytes = joined.as_bytes();
+    let mut i = 0usize;
+    while i < joined.len() {
+        if bytes[i] == b'\\' {
+            if start < i {
+                parts_seen.push(&joined[start..i]);
+            }
+            while i + 1 < joined.len() && bytes[i + 1] == b'\\' {
+                i += 1;
+            }
+            start = i + 1;
+        }
+        i += 1;
+    }
+    if start < joined.len() {
+        parts_seen.push(&joined[start..]);
+    }
+    if parts_seen.iter().any(|part| {
+        part.find(':')
+            .is_some_and(|colon| is_windows_reserved_name(part, colon))
+    }) {
+        return joined.replace('/', "\\");
+    }
+    normalize_win32_path(&joined)
 }
 
 fn host_platform() -> NodePathPlatform {

@@ -914,8 +914,9 @@ const latestConfigFiles = new Map<string, McpConfigFileState>();
 export function acceptMcpConfigFiles(
   cwd: string,
   configFiles: McpConfigFileState[],
+  home?: string,
 ): McpConfigFileState[] {
-  return mcpConfigPaths(cwd).map((path, index) => {
+  return mcpConfigPaths(cwd, home).map((path, index) => {
     const incoming = configFiles[index];
     const latest = latestConfigFiles.get(path);
     if (!incoming || (latest && latest.seq >= incoming.seq)) {

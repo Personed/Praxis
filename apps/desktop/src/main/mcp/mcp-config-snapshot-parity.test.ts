@@ -37,7 +37,7 @@ describe("MCP config snapshot reducer Rust parity", () => {
       const service = await import("./mcp-service");
       const config = await import("./mcp-config");
       for (const step of row.steps as Row[]) {
-        const accepted = service.acceptMcpConfigFiles(row.cwd, step.input);
+        const accepted = service.acceptMcpConfigFiles(row.cwd, step.input, row.home);
         expectJson(accepted, step.accepted, `${row.name} accepted`);
         const servers = config
           .loadMcpConfigFiles(accepted)

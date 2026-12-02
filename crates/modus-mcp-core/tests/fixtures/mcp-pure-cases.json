@@ -663,6 +663,2531 @@
       "platform": "win32",
       "parts": ["_:foo\\..\\bar", "x"],
       "output": "bar\\x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a", "a"],
+      "output": "a/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a", "."],
+      "output": "a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a", ".."],
+      "output": "."
+    },
+    {
+      "platform": "posix",
+      "parts": ["a", "/"],
+      "output": "a/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a", "/a"],
+      "output": "a/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a", "a/"],
+      "output": "a/a/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a", "//server//x"],
+      "output": "a/server/x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a", "../a"],
+      "output": "a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a", "a//b"],
+      "output": "a/a/b"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a", "é/.."],
+      "output": "a"
+    },
+    {
+      "platform": "posix",
+      "parts": [".", "a"],
+      "output": "a"
+    },
+    {
+      "platform": "posix",
+      "parts": [".", "."],
+      "output": "."
+    },
+    {
+      "platform": "posix",
+      "parts": [".", ".."],
+      "output": ".."
+    },
+    {
+      "platform": "posix",
+      "parts": [".", "/"],
+      "output": "./"
+    },
+    {
+      "platform": "posix",
+      "parts": [".", "/a"],
+      "output": "a"
+    },
+    {
+      "platform": "posix",
+      "parts": [".", "a/"],
+      "output": "a/"
+    },
+    {
+      "platform": "posix",
+      "parts": [".", "//server//x"],
+      "output": "server/x"
+    },
+    {
+      "platform": "posix",
+      "parts": [".", "../a"],
+      "output": "../a"
+    },
+    {
+      "platform": "posix",
+      "parts": [".", "a//b"],
+      "output": "a/b"
+    },
+    {
+      "platform": "posix",
+      "parts": [".", "é/.."],
+      "output": "."
+    },
+    {
+      "platform": "posix",
+      "parts": ["..", "a"],
+      "output": "../a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["..", "."],
+      "output": ".."
+    },
+    {
+      "platform": "posix",
+      "parts": ["..", ".."],
+      "output": "../.."
+    },
+    {
+      "platform": "posix",
+      "parts": ["..", "/"],
+      "output": "../"
+    },
+    {
+      "platform": "posix",
+      "parts": ["..", "/a"],
+      "output": "../a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["..", "a/"],
+      "output": "../a/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["..", "//server//x"],
+      "output": "../server/x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["..", "../a"],
+      "output": "../../a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["..", "a//b"],
+      "output": "../a/b"
+    },
+    {
+      "platform": "posix",
+      "parts": ["..", "é/.."],
+      "output": ".."
+    },
+    {
+      "platform": "posix",
+      "parts": ["/", "a"],
+      "output": "/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/", "."],
+      "output": "/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/", ".."],
+      "output": "/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/", "/"],
+      "output": "/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/", "/a"],
+      "output": "/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/", "a/"],
+      "output": "/a/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/", "//server//x"],
+      "output": "/server/x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/", "../a"],
+      "output": "/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/", "a//b"],
+      "output": "/a/b"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/", "é/.."],
+      "output": "/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/a", "a"],
+      "output": "/a/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/a", "."],
+      "output": "/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/a", ".."],
+      "output": "/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/a", "/"],
+      "output": "/a/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/a", "/a"],
+      "output": "/a/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/a", "a/"],
+      "output": "/a/a/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/a", "//server//x"],
+      "output": "/a/server/x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/a", "../a"],
+      "output": "/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/a", "a//b"],
+      "output": "/a/a/b"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/a", "é/.."],
+      "output": "/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/", "a"],
+      "output": "a/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/", "."],
+      "output": "a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/", ".."],
+      "output": "."
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/", "/"],
+      "output": "a/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/", "/a"],
+      "output": "a/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/", "a/"],
+      "output": "a/a/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/", "//server//x"],
+      "output": "a/server/x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/", "../a"],
+      "output": "a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/", "a//b"],
+      "output": "a/a/b"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/", "é/.."],
+      "output": "a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["//server//x", "a"],
+      "output": "/server/x/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["//server//x", "."],
+      "output": "/server/x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["//server//x", ".."],
+      "output": "/server"
+    },
+    {
+      "platform": "posix",
+      "parts": ["//server//x", "/"],
+      "output": "/server/x/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["//server//x", "/a"],
+      "output": "/server/x/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["//server//x", "a/"],
+      "output": "/server/x/a/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["//server//x", "//server//x"],
+      "output": "/server/x/server/x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["//server//x", "../a"],
+      "output": "/server/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["//server//x", "a//b"],
+      "output": "/server/x/a/b"
+    },
+    {
+      "platform": "posix",
+      "parts": ["//server//x", "é/.."],
+      "output": "/server/x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["../a", "a"],
+      "output": "../a/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["../a", "."],
+      "output": "../a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["../a", ".."],
+      "output": ".."
+    },
+    {
+      "platform": "posix",
+      "parts": ["../a", "/"],
+      "output": "../a/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["../a", "/a"],
+      "output": "../a/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a", ".", ".."],
+      "output": "."
+    },
+    {
+      "platform": "posix",
+      "parts": [".", "/a", "é/.."],
+      "output": "a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["..", "../a", "//server//x"],
+      "output": "../../a/server/x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/", "a", "/"],
+      "output": "/a/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/a", "/", "a"],
+      "output": "/a/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/", "//server//x", "../a"],
+      "output": "a/server/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["//server//x", "é/..", "/a"],
+      "output": "/server/x/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["../a", "..", "."],
+      "output": ".."
+    },
+    {
+      "platform": "posix",
+      "parts": ["a//b", "a/", "a//b"],
+      "output": "a/b/a/a/b"
+    },
+    {
+      "platform": "posix",
+      "parts": ["é/..", "a//b", "a/"],
+      "output": "a/b/a/"
+    },
+    {
+      "platform": "win32",
+      "parts": ["a", "a"],
+      "output": "a\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["a", "C:a"],
+      "output": "a\\C:a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["a", "_:foo"],
+      "output": "a\\_:foo"
+    },
+    {
+      "platform": "win32",
+      "parts": ["a", "\\\\server\\share"],
+      "output": "a\\server\\share"
+    },
+    {
+      "platform": "win32",
+      "parts": ["a", "x/y"],
+      "output": "a\\x\\y"
+    },
+    {
+      "platform": "win32",
+      "parts": [".", ".."],
+      "output": ".."
+    },
+    {
+      "platform": "win32",
+      "parts": [".", "C:\\a"],
+      "output": ".\\C:\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": [".", "\\\\"],
+      "output": ".\\"
+    },
+    {
+      "platform": "win32",
+      "parts": [".", "\\\\.\\C:"],
+      "output": ".\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["..", "a"],
+      "output": "..\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["..", "C:a"],
+      "output": "..\\C:a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["..", "_:foo"],
+      "output": "..\\_:foo"
+    },
+    {
+      "platform": "win32",
+      "parts": ["..", "\\\\server\\share"],
+      "output": "..\\server\\share"
+    },
+    {
+      "platform": "win32",
+      "parts": ["..", "x/y"],
+      "output": "..\\x\\y"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:", ".."],
+      "output": "C:\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:", "C:\\a"],
+      "output": "C:\\C:\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:", "\\\\"],
+      "output": "C:\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:", "\\\\.\\C:"],
+      "output": "C:\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:a", "a"],
+      "output": "C:a\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:a", "C:a"],
+      "output": "C:a\\C:a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:a", "_:foo"],
+      "output": "C:a\\_:foo"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:a", "\\\\server\\share"],
+      "output": "C:a\\server\\share"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:a", "x/y"],
+      "output": "C:a\\x\\y"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\", ".."],
+      "output": "C:\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\", "C:\\a"],
+      "output": "C:\\C:\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\", "\\\\"],
+      "output": "C:\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\", "\\\\.\\C:"],
+      "output": "C:\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\a", "a"],
+      "output": "C:\\a\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\a", "C:a"],
+      "output": "C:\\a\\C:a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\a", "_:foo"],
+      "output": "C:\\a\\_:foo"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\a", "\\\\server\\share"],
+      "output": "C:\\a\\server\\share"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\a", "x/y"],
+      "output": "C:\\a\\x\\y"
+    },
+    {
+      "platform": "win32",
+      "parts": ["1:foo", ".."],
+      "output": "."
+    },
+    {
+      "platform": "win32",
+      "parts": ["1:foo", "C:\\a"],
+      "output": ".\\1:foo\\C:\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["1:foo", "\\\\"],
+      "output": "1:foo\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["1:foo", "\\\\.\\C:"],
+      "output": ".\\1:foo\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["_:foo", "a"],
+      "output": "_:foo\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["_:foo", "C:a"],
+      "output": "_:foo\\C:a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["_:foo", "_:foo"],
+      "output": "_:foo\\_:foo"
+    },
+    {
+      "platform": "win32",
+      "parts": ["_:foo", "\\\\server\\share"],
+      "output": "_:foo\\server\\share"
+    },
+    {
+      "platform": "win32",
+      "parts": ["_:foo", "x/y"],
+      "output": "_:foo\\x\\y"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\", ".."],
+      "output": "\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\", "C:\\a"],
+      "output": "\\C:\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\", "\\\\"],
+      "output": "\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\", "\\\\.\\C:"],
+      "output": "\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\", "a"],
+      "output": "\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\", "C:a"],
+      "output": "\\C:a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\", "_:foo"],
+      "output": "\\_:foo"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\", "\\\\server\\share"],
+      "output": "\\server\\share"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\", "x/y"],
+      "output": "\\x\\y"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server", ".."],
+      "output": "\\\\server\\..\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server", "C:\\a"],
+      "output": "\\\\server\\C:\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server", "\\\\"],
+      "output": "\\server\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server", "\\\\.\\C:"],
+      "output": "\\\\server\\.\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server\\share", "a"],
+      "output": "\\\\server\\share\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server\\share", "C:a"],
+      "output": "\\\\server\\share\\C:a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server\\share", "_:foo"],
+      "output": "\\\\server\\share\\_:foo"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server\\share", "\\\\server\\share"],
+      "output": "\\\\server\\share\\server\\share"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server\\share", "x/y"],
+      "output": "\\\\server\\share\\x\\y"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\?\\C:", ".."],
+      "output": "\\\\?\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\?\\C:", "C:\\a"],
+      "output": "\\\\?\\C:\\C:\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\?\\C:", "\\\\"],
+      "output": "\\\\?\\C:\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\?\\C:", "\\\\.\\C:"],
+      "output": "\\\\?\\C:\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\.\\C:", "a"],
+      "output": "\\\\.\\C:\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\.\\C:", "C:a"],
+      "output": "\\\\.\\C:\\C:a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\.\\C:", "_:foo"],
+      "output": "\\\\.\\C:\\_:foo"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\.\\C:", "\\\\server\\share"],
+      "output": "\\\\.\\C:\\server\\share"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\.\\C:", "x/y"],
+      "output": "\\\\.\\C:\\x\\y"
+    },
+    {
+      "platform": "win32",
+      "parts": ["a\\..\\b", ".."],
+      "output": "."
+    },
+    {
+      "platform": "win32",
+      "parts": ["a\\..\\b", "C:\\a"],
+      "output": ".\\b\\C:\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["a\\..\\b", "\\\\"],
+      "output": "b\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["a\\..\\b", "\\\\.\\C:"],
+      "output": ".\\b\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["x/y", "a"],
+      "output": "x\\y\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["x/y", "C:a"],
+      "output": "x\\y\\C:a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["x/y", "_:foo"],
+      "output": "x\\y\\_:foo"
+    },
+    {
+      "platform": "win32",
+      "parts": ["a", ".", ".."],
+      "output": "."
+    },
+    {
+      "platform": "win32",
+      "parts": [".", "C:a", "\\"],
+      "output": ".\\C:a\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["..", "1:foo", "x/y"],
+      "output": "..\\1:foo\\x\\y"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:", "\\\\", "C:\\"],
+      "output": "C:\\C:\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:a", "\\\\?\\C:", "\\\\server\\share"],
+      "output": "C:a\\?\\C:\\server\\share"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\", "x/y", "."],
+      "output": "C:\\x\\y"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\a", ".", "_:foo"],
+      "output": "C:\\a\\_:foo"
+    },
+    {
+      "platform": "win32",
+      "parts": ["1:foo", "C:a", "a\\..\\b"],
+      "output": "1:foo\\C:a\\b"
+    },
+    {
+      "platform": "win32",
+      "parts": ["_:foo", "1:foo", "C:a"],
+      "output": "_:foo\\1:foo\\C:a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\", "\\\\", "\\\\server"],
+      "output": "\\server"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\", "\\\\?\\C:", "a"],
+      "output": "\\?\\C:\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server", "x/y", "1:foo"],
+      "output": "\\\\server\\x\\y\\1:foo"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server\\share", ".", "\\\\.\\C:"],
+      "output": "\\\\server\\share\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\?\\C:", "C:a", "C:"],
+      "output": "\\\\?\\C:\\C:a\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\.\\C:", "1:foo", "\\\\"],
+      "output": "\\\\.\\C:\\1:foo\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["a\\..\\b", "\\\\", "é\\.."],
+      "output": "b"
+    },
+    {
+      "platform": "win32",
+      "parts": ["x/y", "\\\\?\\C:", "C:\\a"],
+      "output": ".\\x\\y\\?\\C:\\C:\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["é\\..", "x/y", "\\\\?\\C:"],
+      "output": ".\\x\\y\\?\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:a", ".."],
+      "output": "C:."
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\a\\"],
+      "output": "C:\\a\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\a\\", "x"],
+      "output": "C:\\a\\x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/a/"],
+      "output": "/a/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/a/", "x"],
+      "output": "/a/x"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\?\\C:\\..\\x", "y"],
+      "output": "\\\\?\\x\\y"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\.\\C:\\..\\x", "y"],
+      "output": "\\\\.\\x\\y"
+    },
+    {
+      "platform": "win32",
+      "parts": ["1:", "x"],
+      "output": ".\\1:\\x"
+    },
+    {
+      "platform": "win32",
+      "parts": ["_:", "x"],
+      "output": ".\\_:\\x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["éé/..", "x"],
+      "output": "x"
+    },
+    {
+      "platform": "win32",
+      "parts": ["éé\\..", "x"],
+      "output": "x"
+    },
+    {
+      "platform": "win32",
+      "parts": ["😀\\..", "x"],
+      "output": "x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["😀/..", "x"],
+      "output": "x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["../x", "a"],
+      "output": "../x/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/", "a/..", "a/", ""],
+      "output": "/a/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a", "../x"],
+      "output": "x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["", "bb", "é"],
+      "output": "bb/é"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/", "/", ".", ""],
+      "output": "/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["é"],
+      "output": "é"
+    },
+    {
+      "platform": "posix",
+      "parts": ["éé", "a/."],
+      "output": "éé/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/", "./a", ""],
+      "output": "a/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["x/y", ".."],
+      "output": "x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["", "/", "😀"],
+      "output": "/😀"
+    },
+    {
+      "platform": "posix",
+      "parts": ["//", "éé", "/a"],
+      "output": "/éé/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/.", "a/."],
+      "output": "a/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["x/y", "é"],
+      "output": "x/y/é"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a//b", "a//b", "x/y", "éé"],
+      "output": "a/b/a/b/x/y/éé"
+    },
+    {
+      "platform": "posix",
+      "parts": ["./a", "a//b", "a//b"],
+      "output": "a/a/b/a/b"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/", "a//b", "./a"],
+      "output": "/a/b/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["😀"],
+      "output": "😀"
+    },
+    {
+      "platform": "posix",
+      "parts": ["./a", "../x"],
+      "output": "x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["😀", ""],
+      "output": "😀"
+    },
+    {
+      "platform": "posix",
+      "parts": ["..", "..", ".", ""],
+      "output": "../.."
+    },
+    {
+      "platform": "posix",
+      "parts": ["//", ""],
+      "output": "/"
+    },
+    {
+      "platform": "posix",
+      "parts": [".", "./a", "a/"],
+      "output": "a/a/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["😀", "é"],
+      "output": "😀/é"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/"],
+      "output": "/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["./a", "//", "a/.."],
+      "output": "a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["x/y", "😀", "a/.."],
+      "output": "x/y/😀"
+    },
+    {
+      "platform": "posix",
+      "parts": [".."],
+      "output": ".."
+    },
+    {
+      "platform": "posix",
+      "parts": ["../x", "a//b", "/"],
+      "output": "../x/a/b/"
+    },
+    {
+      "platform": "posix",
+      "parts": [".", "x/y"],
+      "output": "x/y"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/."],
+      "output": "a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["//", "a", ".."],
+      "output": "/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/.", "é"],
+      "output": "a/é"
+    },
+    {
+      "platform": "posix",
+      "parts": ["//", "x/y", "a//b"],
+      "output": "/x/y/a/b"
+    },
+    {
+      "platform": "posix",
+      "parts": ["😀", "a/.."],
+      "output": "😀"
+    },
+    {
+      "platform": "posix",
+      "parts": ["éé", "bb", "a//b"],
+      "output": "éé/bb/a/b"
+    },
+    {
+      "platform": "posix",
+      "parts": ["../x"],
+      "output": "../x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["😀", "😀", "x/y", "."],
+      "output": "😀/😀/x/y"
+    },
+    {
+      "platform": "posix",
+      "parts": ["😀", "éé", "é", ""],
+      "output": "😀/éé/é"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/", "./a", "a"],
+      "output": "a/a/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["bb", "é"],
+      "output": "bb/é"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/a"],
+      "output": "/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["x/y", ""],
+      "output": "x/y"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/..", "//", "./a"],
+      "output": "a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/a", "../x", "a//b"],
+      "output": "/x/a/b"
+    },
+    {
+      "platform": "posix",
+      "parts": ["."],
+      "output": "."
+    },
+    {
+      "platform": "posix",
+      "parts": ["bb", "/a", ".."],
+      "output": "bb"
+    },
+    {
+      "platform": "posix",
+      "parts": ["..", "éé", "a/"],
+      "output": "../éé/a/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/.", "é", "a", "a/.."],
+      "output": "a/é/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["x/y"],
+      "output": "x/y"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/.", "a/.", "x/y", "../x"],
+      "output": "a/a/x/x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/..", "a/.."],
+      "output": "."
+    },
+    {
+      "platform": "posix",
+      "parts": ["bb", "éé", "/a"],
+      "output": "bb/éé/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["//", "a//b"],
+      "output": "/a/b"
+    },
+    {
+      "platform": "posix",
+      "parts": ["", "/a"],
+      "output": "/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["../x", "a/", "é", "éé"],
+      "output": "../x/a/é/éé"
+    },
+    {
+      "platform": "posix",
+      "parts": ["..", "a/", "/a"],
+      "output": "../a/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["./a", ".."],
+      "output": "."
+    },
+    {
+      "platform": "posix",
+      "parts": ["a", "éé"],
+      "output": "a/éé"
+    },
+    {
+      "platform": "posix",
+      "parts": ["éé"],
+      "output": "éé"
+    },
+    {
+      "platform": "posix",
+      "parts": ["..", "éé"],
+      "output": "../éé"
+    },
+    {
+      "platform": "posix",
+      "parts": ["", "./a", "/a", "bb"],
+      "output": "a/a/bb"
+    },
+    {
+      "platform": "posix",
+      "parts": ["é", "x/y", ".."],
+      "output": "é/x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/", "a//b", "a/"],
+      "output": "a/a/b/a/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/..", "a/."],
+      "output": "a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["bb", "a//b", "/"],
+      "output": "bb/a/b/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/a", "a/..", "a/..", ".."],
+      "output": "/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/..", ".", "../x", ".."],
+      "output": ".."
+    },
+    {
+      "platform": "posix",
+      "parts": ["/", "a/..", "//"],
+      "output": "/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["../x", "."],
+      "output": "../x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["..", "x/y", "x/y", "bb"],
+      "output": "../x/y/x/y/bb"
+    },
+    {
+      "platform": "posix",
+      "parts": ["bb"],
+      "output": "bb"
+    },
+    {
+      "platform": "posix",
+      "parts": ["./a", "a", "bb", "a/.."],
+      "output": "a/a/bb"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a//b", ".", "😀", "/a"],
+      "output": "a/b/😀/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["//", "x/y"],
+      "output": "/x/y"
+    },
+    {
+      "platform": "posix",
+      "parts": [".", "", "a"],
+      "output": "a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["x/y", "a/..", "bb", "é"],
+      "output": "x/y/bb/é"
+    },
+    {
+      "platform": "posix",
+      "parts": [".", "//", "/a", "a/.."],
+      "output": "a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["bb", "./a", "a//b"],
+      "output": "bb/a/a/b"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/"],
+      "output": "a/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/..", "./a", "bb"],
+      "output": "a/bb"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a//b", "a//b", "a/"],
+      "output": "a/b/a/b/a/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["..", "a/..", "a", "bb"],
+      "output": "../a/bb"
+    },
+    {
+      "platform": "posix",
+      "parts": ["x/y", "bb"],
+      "output": "x/y/bb"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a//b", "a//b", "😀"],
+      "output": "a/b/a/b/😀"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/..", "a/", ".", "a//b"],
+      "output": "a/a/b"
+    },
+    {
+      "platform": "posix",
+      "parts": ["é", "éé", "a/."],
+      "output": "é/éé/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["../x", "😀", "a/.."],
+      "output": "../x/😀"
+    },
+    {
+      "platform": "posix",
+      "parts": ["bb", "x/y", "/a"],
+      "output": "bb/x/y/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/a", "../x", ""],
+      "output": "/x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["//"],
+      "output": "/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["é", "😀"],
+      "output": "é/😀"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a", "..", "é"],
+      "output": "é"
+    },
+    {
+      "platform": "posix",
+      "parts": [""],
+      "output": "."
+    },
+    {
+      "platform": "posix",
+      "parts": ["x/y", "a/..", "//", "bb"],
+      "output": "x/y/bb"
+    },
+    {
+      "platform": "posix",
+      "parts": ["./a", "éé", "."],
+      "output": "a/éé"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a", ".", "x/y"],
+      "output": "a/x/y"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/", "bb"],
+      "output": "a/bb"
+    },
+    {
+      "platform": "posix",
+      "parts": ["//", "a/"],
+      "output": "/a/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/a", "a/", "a/."],
+      "output": "/a/a/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["😀", "bb", "a/"],
+      "output": "😀/bb/a/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["😀", "a/", "a/"],
+      "output": "😀/a/a/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/..", "😀"],
+      "output": "😀"
+    },
+    {
+      "platform": "posix",
+      "parts": ["é", "../x"],
+      "output": "x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["", "..", "a/..", "x/y"],
+      "output": "../x/y"
+    },
+    {
+      "platform": "posix",
+      "parts": ["./a", "/a", ""],
+      "output": "a/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/.", ".", "./a"],
+      "output": "a/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a//b", "😀", "bb"],
+      "output": "a/b/😀/bb"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a//b", "a/.", "a//b", "a/"],
+      "output": "a/b/a/a/b/a/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["../x", "/a", "a/", "./a"],
+      "output": "../x/a/a/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["./a", "..", "x/y"],
+      "output": "x/y"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/.", "/a"],
+      "output": "a/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a//b", "éé", "éé"],
+      "output": "a/b/éé/éé"
+    },
+    {
+      "platform": "posix",
+      "parts": ["x/y", "a/.", "a"],
+      "output": "x/y/a/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/a", "😀", "😀"],
+      "output": "/a/😀/😀"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a", "é"],
+      "output": "a/é"
+    },
+    {
+      "platform": "posix",
+      "parts": ["/", "", "a/."],
+      "output": "/a"
+    },
+    {
+      "platform": "posix",
+      "parts": [".", "", "a/", "/a"],
+      "output": "a/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["😀", "./a"],
+      "output": "😀/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["bb", "😀", "/"],
+      "output": "bb/😀/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["..", "./a"],
+      "output": "../a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["", "a/."],
+      "output": "a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a"],
+      "output": "a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["x/y", "./a"],
+      "output": "x/y/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["", "a/", "."],
+      "output": "a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["bb", "../x", "😀"],
+      "output": "x/😀"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/", "//", "é"],
+      "output": "a/é"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a//b", "/a"],
+      "output": "a/b/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/..", "éé", "/a"],
+      "output": "éé/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["../x", "a", "x/y"],
+      "output": "../x/a/x/y"
+    },
+    {
+      "platform": "posix",
+      "parts": [".", "a", "é"],
+      "output": "a/é"
+    },
+    {
+      "platform": "posix",
+      "parts": ["..", "//", "../x"],
+      "output": "../../x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["éé", "."],
+      "output": "éé"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/", "../x"],
+      "output": "x"
+    },
+    {
+      "platform": "posix",
+      "parts": ["bb", "x/y", "//"],
+      "output": "bb/x/y/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["bb", ".", "a/..", "a/.."],
+      "output": "bb"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/.."],
+      "output": "."
+    },
+    {
+      "platform": "posix",
+      "parts": ["", "a//b"],
+      "output": "a/b"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a/..", "/a"],
+      "output": "a"
+    },
+    {
+      "platform": "posix",
+      "parts": [".", "bb"],
+      "output": "bb"
+    },
+    {
+      "platform": "posix",
+      "parts": ["../x", "/a"],
+      "output": "../x/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["", "."],
+      "output": "."
+    },
+    {
+      "platform": "posix",
+      "parts": ["😀", "bb", "éé"],
+      "output": "😀/bb/éé"
+    },
+    {
+      "platform": "posix",
+      "parts": [".", "x/y", "/a", "a//b"],
+      "output": "x/y/a/a/b"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a//b", "éé"],
+      "output": "a/b/éé"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a//b", "./a"],
+      "output": "a/b/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["é", "", ""],
+      "output": "é"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a//b", "../x", "//"],
+      "output": "a/x/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["x/y", "a/.."],
+      "output": "x/y"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a//b", "/", "a"],
+      "output": "a/b/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a//b", "//", "😀"],
+      "output": "a/b/😀"
+    },
+    {
+      "platform": "posix",
+      "parts": ["./a"],
+      "output": "a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["é", "//"],
+      "output": "é/"
+    },
+    {
+      "platform": "posix",
+      "parts": ["a", "é", "a/."],
+      "output": "a/é/a"
+    },
+    {
+      "platform": "posix",
+      "parts": ["./a", "a//b"],
+      "output": "a/a/b"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\", "C:"],
+      "output": "C:\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["_:", "éé", "..", "C:\\a"],
+      "output": ".\\_:\\C:\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server", "a", "\\\\", ""],
+      "output": "\\\\server\\a\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["a\\..\\b"],
+      "output": "b"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:"],
+      "output": "C:."
+    },
+    {
+      "platform": "win32",
+      "parts": ["_:", "\\\\.\\C:", "x/y"],
+      "output": ".\\_:\\C:\\x\\y"
+    },
+    {
+      "platform": "win32",
+      "parts": ["éé", "a"],
+      "output": "éé\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server\\share"],
+      "output": "\\\\server\\share\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\a", "_:"],
+      "output": "C:\\a\\_:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\?\\C:", "C:\\a", "COM1:"],
+      "output": "\\\\?\\C:\\C:\\a\\COM1:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["éé", "\\\\server\\share"],
+      "output": "éé\\server\\share"
+    },
+    {
+      "platform": "win32",
+      "parts": ["éé", "COM1:"],
+      "output": "éé\\COM1:"
+    },
+    {
+      "platform": "win32",
+      "parts": [".", "\\"],
+      "output": ".\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\", "\\\\server\\share", "\\\\?\\C:"],
+      "output": "\\server\\share\\?\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["_:", "1:x", "C:"],
+      "output": ".\\_:\\1:x\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["1:x", "éé", "C:"],
+      "output": ".\\1:x\\éé\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:a", "C:\\", "\\\\server\\share", "\\\\server\\share"],
+      "output": "C:a\\C:\\server\\share\\server\\share"
+    },
+    {
+      "platform": "win32",
+      "parts": ["bb"],
+      "output": "bb"
+    },
+    {
+      "platform": "win32",
+      "parts": [".", "éé", "COM1:"],
+      "output": ".\\éé\\COM1:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["1:"],
+      "output": ".\\1:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["..", "..", "bb", "éé"],
+      "output": "..\\..\\bb\\éé"
+    },
+    {
+      "platform": "win32",
+      "parts": ["x/y", "\\\\server\\share"],
+      "output": "x\\y\\server\\share"
+    },
+    {
+      "platform": "win32",
+      "parts": ["_:"],
+      "output": ".\\_:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\a", "C:"],
+      "output": "C:\\a\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["", "COM1:"],
+      "output": "COM1:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["a", "C:"],
+      "output": ".\\a\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["1:x", "\\\\?\\C:", "COM1:"],
+      "output": "1:x\\\\\\?\\C:\\COM1:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\", "\\"],
+      "output": "\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:", "x/y", "C:\\a"],
+      "output": "C:\\x\\y\\C:\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\", "éé", "_:"],
+      "output": "\\éé\\_:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:a", "x/y", "a\\..\\b"],
+      "output": "C:a\\x\\y\\b"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:a", "\\\\.\\C:", "\\\\"],
+      "output": "C:a\\C:\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:a", "éé", "\\\\?\\C:"],
+      "output": "C:a\\éé\\?\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": [".", "bb", "", "bb"],
+      "output": "bb\\bb"
+    },
+    {
+      "platform": "win32",
+      "parts": ["1:x", "a"],
+      "output": "1:x\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["_:", "", "C:"],
+      "output": ".\\_:\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["é", "1:", "C:a"],
+      "output": ".\\é\\1:\\C:a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["é"],
+      "output": "é"
+    },
+    {
+      "platform": "win32",
+      "parts": ["a"],
+      "output": "a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\", "C:a", "\\\\server\\share"],
+      "output": "C:\\C:a\\server\\share"
+    },
+    {
+      "platform": "win32",
+      "parts": ["1:x", "COM1:", "a\\..\\b", "\\\\.\\C:"],
+      "output": "1:x\\COM1:\\a\\..\\b\\\\\\.\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["x/y", "a", "a"],
+      "output": "x\\y\\a\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\", "\\\\server"],
+      "output": "\\server"
+    },
+    {
+      "platform": "win32",
+      "parts": ["a\\..\\b", "\\", "..", "C:"],
+      "output": ".\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["bb", "C:\\a", "\\\\.\\C:"],
+      "output": ".\\bb\\C:\\a\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server"],
+      "output": "\\server"
+    },
+    {
+      "platform": "win32",
+      "parts": ["", "C:\\a", "1:", "\\\\server\\share"],
+      "output": "C:\\a\\1:\\server\\share"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\", "C:"],
+      "output": "\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": [".", "\\", "\\\\?\\C:"],
+      "output": ".\\?\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\", "..", "\\\\", "\\\\"],
+      "output": "\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["😀", "😀", "C:\\a", "a\\..\\b"],
+      "output": ".\\😀\\😀\\C:\\a\\b"
+    },
+    {
+      "platform": "win32",
+      "parts": ["1:", "_:", "_:"],
+      "output": ".\\1:\\_:\\_:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["..", "\\"],
+      "output": "..\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["COM1:", ""],
+      "output": "COM1:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["..", "😀"],
+      "output": "..\\😀"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\.\\C:"],
+      "output": "\\\\.\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["_:", "bb"],
+      "output": ".\\_:\\bb"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:a", "C:\\a", "\\\\?\\C:", "\\\\?\\C:"],
+      "output": "C:a\\C:\\a\\?\\C:\\?\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["COM1:"],
+      "output": "COM1:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["", "\\", "1:", "bb"],
+      "output": "\\1:\\bb"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\.\\C:", "\\\\", "_:"],
+      "output": "\\\\.\\C:\\_:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\?\\C:", "..", "x/y", "_:"],
+      "output": "\\\\?\\x\\y\\_:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["."],
+      "output": "."
+    },
+    {
+      "platform": "win32",
+      "parts": ["..", "C:\\", "1:x", "x/y"],
+      "output": ".\\..\\C:\\1:x\\x\\y"
+    },
+    {
+      "platform": "win32",
+      "parts": [".", "é"],
+      "output": "é"
+    },
+    {
+      "platform": "win32",
+      "parts": ["_:", "é"],
+      "output": ".\\_:\\é"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:", "", "C:"],
+      "output": "C:\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["😀"],
+      "output": "😀"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\", "x/y"],
+      "output": "C:\\x\\y"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\", "\\\\", "éé"],
+      "output": "C:\\éé"
+    },
+    {
+      "platform": "win32",
+      "parts": ["1:", "x/y", "1:"],
+      "output": ".\\1:\\x\\y\\1:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["COM1:", "x/y"],
+      "output": "COM1:\\x\\y"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\?\\C:", "1:x", ".."],
+      "output": "\\\\?\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["1:x", "\\\\server"],
+      "output": "1:x\\server"
+    },
+    {
+      "platform": "win32",
+      "parts": ["éé"],
+      "output": "éé"
+    },
+    {
+      "platform": "win32",
+      "parts": ["COM1:", "\\\\"],
+      "output": "COM1:\\\\\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["", "bb"],
+      "output": "bb"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\.\\C:", "😀", "éé"],
+      "output": "\\\\.\\C:\\😀\\éé"
+    },
+    {
+      "platform": "win32",
+      "parts": ["a", "", "COM1:"],
+      "output": "a\\COM1:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\", "1:", "\\\\server\\share", "\\\\.\\C:"],
+      "output": "\\1:\\server\\share\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["bb", "\\", "x/y"],
+      "output": "bb\\x\\y"
+    },
+    {
+      "platform": "win32",
+      "parts": ["😀", "\\"],
+      "output": "😀\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["😀", "C:"],
+      "output": ".\\😀\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\", "\\\\?\\C:", "C:\\a"],
+      "output": "C:\\?\\C:\\C:\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["é", "1:", "COM1:"],
+      "output": "é\\1:\\COM1:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["_:", "_:"],
+      "output": ".\\_:\\_:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\?\\C:", "a"],
+      "output": "\\\\?\\C:\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:", "\\\\server\\share"],
+      "output": "C:\\server\\share"
+    },
+    {
+      "platform": "win32",
+      "parts": ["", "\\\\.\\C:", "bb"],
+      "output": "\\\\.\\C:\\bb"
+    },
+    {
+      "platform": "win32",
+      "parts": ["a\\..\\b", "x/y"],
+      "output": "b\\x\\y"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:a", "C:", "C:\\"],
+      "output": "C:a\\C:\\C:\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["é", "bb", ".."],
+      "output": "é"
+    },
+    {
+      "platform": "win32",
+      "parts": ["é", "\\\\"],
+      "output": "é\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\.\\C:", "COM1:", ".", "\\\\server\\share"],
+      "output": "\\\\.\\C:\\COM1:\\.\\\\\\server\\share"
+    },
+    {
+      "platform": "win32",
+      "parts": ["a", "\\\\", "\\\\server\\share"],
+      "output": "a\\server\\share"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server\\share", "\\\\.\\C:", "😀"],
+      "output": "\\\\server\\share\\C:\\😀"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server\\share", "\\\\server"],
+      "output": "\\\\server\\share\\server"
+    },
+    {
+      "platform": "win32",
+      "parts": ["é", "\\", "\\\\?\\C:", "1:x"],
+      "output": ".\\é\\?\\C:\\1:x"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\a", ".."],
+      "output": "C:\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\a"],
+      "output": "C:\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["", "a\\..\\b", "bb", ".."],
+      "output": "b"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\", "1:"],
+      "output": "C:\\1:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["1:x", "C:\\", "C:"],
+      "output": ".\\1:x\\C:\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["", "é"],
+      "output": "é"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\", ".", "\\\\server", "a"],
+      "output": "\\server\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\", "\\\\"],
+      "output": "\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["a\\..\\b", "😀", "éé"],
+      "output": "b\\😀\\éé"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\"],
+      "output": "\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["", "C:\\a", "\\\\?\\C:"],
+      "output": "C:\\a\\?\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["é", "", "a"],
+      "output": "é\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:a", "bb"],
+      "output": "C:a\\bb"
+    },
+    {
+      "platform": "win32",
+      "parts": [".", "_:"],
+      "output": ".\\_:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["..", "\\\\.\\C:", "\\\\.\\C:"],
+      "output": ".\\..\\C:\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["😀", "\\\\server"],
+      "output": "😀\\server"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\.\\C:", "C:a", "\\\\server", "_:"],
+      "output": "\\\\.\\C:\\C:a\\server\\_:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["a\\..\\b", "x/y", "C:a"],
+      "output": "b\\x\\y\\C:a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server", "x/y", "\\\\server\\share"],
+      "output": "\\\\server\\x\\y\\server\\share"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:", "\\\\server", "a"],
+      "output": "C:\\server\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server\\share", ".", "."],
+      "output": "\\\\server\\share\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\", "a\\..\\b"],
+      "output": "C:\\b"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\.\\C:", "a", "1:x"],
+      "output": "\\\\.\\C:\\a\\1:x"
+    },
+    {
+      "platform": "win32",
+      "parts": ["COM1:", "\\\\.\\C:", "..", "\\\\.\\C:"],
+      "output": "COM1:\\\\\\.\\C:\\..\\\\\\.\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["", "\\\\server", "\\\\server\\share"],
+      "output": "\\\\server\\server\\share"
+    },
+    {
+      "platform": "win32",
+      "parts": ["_:", "C:\\", "a", ""],
+      "output": ".\\_:\\C:\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["😀", ".."],
+      "output": "."
+    },
+    {
+      "platform": "win32",
+      "parts": [".."],
+      "output": ".."
+    },
+    {
+      "platform": "win32",
+      "parts": ["é", "C:", "C:a", "\\"],
+      "output": ".\\é\\C:\\C:a\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:a", "😀", "C:"],
+      "output": "C:a\\😀\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["a\\..\\b", "1:", "C:\\", "C:\\"],
+      "output": ".\\b\\1:\\C:\\C:\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["", "1:", "😀", "1:"],
+      "output": ".\\1:\\😀\\1:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\?\\C:", "1:x"],
+      "output": "\\\\?\\C:\\1:x"
+    },
+    {
+      "platform": "win32",
+      "parts": ["é", "1:x"],
+      "output": "é\\1:x"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\?\\C:"],
+      "output": "\\\\?\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["_:", ""],
+      "output": ".\\_:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["..", "\\\\server\\share", "😀"],
+      "output": "..\\server\\share\\😀"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\?\\C:", "\\\\server", "bb"],
+      "output": "\\\\?\\C:\\server\\bb"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:a", "a", "..", ".."],
+      "output": "C:."
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\.\\C:", "😀", "\\"],
+      "output": "\\\\.\\C:\\😀\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\", "", "\\\\server", "\\\\server\\share"],
+      "output": "\\server\\server\\share"
+    },
+    {
+      "platform": "win32",
+      "parts": ["é", ".", "\\", "1:x"],
+      "output": "é\\1:x"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\", "é"],
+      "output": "\\é"
+    },
+    {
+      "platform": "win32",
+      "parts": ["1:x", "C:", ""],
+      "output": ".\\1:x\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:", "\\\\?\\C:", "éé", "\\\\"],
+      "output": "C:\\?\\C:\\éé\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["x/y", "\\\\", "1:"],
+      "output": ".\\x\\y\\1:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server\\share", "bb"],
+      "output": "\\\\server\\share\\bb"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server", "a\\..\\b", "\\\\server"],
+      "output": "\\\\server\\a\\b\\server"
+    },
+    {
+      "platform": "win32",
+      "parts": ["1:", "C:\\", "a"],
+      "output": ".\\1:\\C:\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\.\\C:", "\\\\server\\share", "C:\\"],
+      "output": "\\\\.\\C:\\server\\share\\C:\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["x/y", "bb", "\\\\?\\C:", "\\\\server"],
+      "output": ".\\x\\y\\bb\\?\\C:\\server"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\", "C:", "..", "\\\\server\\share"],
+      "output": "\\server\\share"
+    },
+    {
+      "platform": "win32",
+      "parts": ["C:\\a", "a\\..\\b", "C:\\a"],
+      "output": "C:\\a\\b\\C:\\a"
+    },
+    {
+      "platform": "win32",
+      "parts": ["COM1:", "éé", "\\\\?\\C:", "\\\\.\\C:"],
+      "output": "COM1:\\éé\\\\\\?\\C:\\\\\\.\\C:"
+    },
+    {
+      "platform": "win32",
+      "parts": ["x/y"],
+      "output": "x\\y"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server", "C:"],
+      "output": "\\\\server\\C:\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["", "éé"],
+      "output": "éé"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server", "bb", "C:\\"],
+      "output": "\\\\server\\bb\\C:\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["..", "\\\\server", "1:", "1:x"],
+      "output": ".\\..\\server\\1:\\1:x"
+    },
+    {
+      "platform": "win32",
+      "parts": ["1:", "\\"],
+      "output": ".\\1:\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["\\\\server", "", "éé"],
+      "output": "\\\\server\\éé\\"
+    },
+    {
+      "platform": "win32",
+      "parts": ["éé", "x/y"],
+      "output": "éé\\x\\y"
     }
   ]
 }
