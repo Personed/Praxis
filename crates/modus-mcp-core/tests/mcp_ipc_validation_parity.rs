@@ -84,3 +84,33 @@ fn mcp_ipc_validation_matches_ts_fixtures() {
         assert_case(case, parse_cwd_input(input.as_ref()));
     }
 }
+
+#[test]
+fn mcp_upsert_validation_matches_existing_zod_corpus() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!(
+        "../../../apps/desktop/src-tauri/src/plugins/fixtures/mcp_upsert_zod.json"
+    ))
+    .unwrap();
+    for case in cases {
+        let input = case.get("input");
+        let actual = parse_mcp_upsert_input(input);
+        if let Some(expected) = case.get("ok").and_then(Value::as_str) {
+            let actual =
+                actual.unwrap_or_else(|errors| panic!("{} errors {errors:?}", case["input"]));
+            assert_eq!(
+                serde_json::to_string(&actual).unwrap(),
+                expected,
+                "{}",
+                case["input"]
+            );
+        } else {
+            let errors = actual.unwrap_err();
+            let expected = case["error"]
+                .as_str()
+                .unwrap()
+                .strip_prefix("Invalid IPC payload for mcp:upsert: ")
+                .unwrap();
+            assert_eq!(errors.join(", "), expected, "{}", case["input"]);
+        }
+    }
+}
