@@ -1431,7 +1431,7 @@ pub fn run() {
       let language_page_load = ui_language_runtime.clone();
       let appearance_page_load = appearance_runtime.clone();
       let window_builder = tauri::WebviewWindowBuilder::new(app, "main", webview_url)
-        .title("Modus")
+        .title("Praxis")
         .inner_size(1440.0, 900.0)
         .resizable(true)
         .decorations(false)

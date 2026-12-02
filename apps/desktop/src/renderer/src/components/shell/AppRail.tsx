@@ -29,7 +29,7 @@ export function AppRail({
       data-top-chrome-clearance={topChromeClearance ? "true" : undefined}
       data-shell-layer="app-rail"
     >
-      <div className="app-rail-mark" data-testid="app-rail-brand" title="Modus">
+      <div className="app-rail-mark" data-testid="app-rail-brand" title="Praxis">
         <ModusBot className="size-7" motionScale={0.25} />
       </div>
       <div className="flex flex-col gap-1">

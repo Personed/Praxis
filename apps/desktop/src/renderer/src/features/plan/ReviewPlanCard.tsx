@@ -72,7 +72,7 @@ export function ReviewPlanCard({
         <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-hairline text-fg-faint">
           <IconPencil size={14} stroke={1.65} />
         </span>
-        <span className="truncate text-fg-subtle text-sm">No, tell Modus what to change</span>
+        <span className="truncate text-fg-subtle text-sm">No, tell Praxis what to change</span>
       </button>
     </div>
   );

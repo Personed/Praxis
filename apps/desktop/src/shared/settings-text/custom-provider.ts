@@ -25,7 +25,7 @@ export const CUSTOM_PROVIDER_TEXT_EN = {
   "settings.customProvider.providerId": "Provider id",
   "settings.customProvider.providerIdEditingDescription":
     "Locked while editing an existing provider.",
-  "settings.customProvider.providerIdDescription": "Lowercase id used in Modus configuration.",
+  "settings.customProvider.providerIdDescription": "Lowercase id used in Praxis configuration.",
   "settings.customProvider.providerIdPlaceholder": "my-relay",
   "settings.customProvider.authHeader": "Authorization bearer header",
   "settings.customProvider.authHeaderDescription":
@@ -74,7 +74,7 @@ export const CUSTOM_PROVIDER_TEXT_EN = {
   "settings.customProvider.thinkingHintAnthropic":
     "Claude relays use effort levels; pick the Claude preset (low – max) or map your own.",
   "settings.customProvider.thinkingHintOther":
-    "Map Modus thinking presets to what this endpoint expects.",
+    "Map Praxis thinking presets to what this endpoint expects.",
   "settings.customProvider.thinkingLevels": "Thinking levels",
   "settings.customProvider.requestFormat": "Request format",
   "settings.customProvider.formatOpenaiDefault": "OpenAI default",
@@ -87,7 +87,7 @@ export const CUSTOM_PROVIDER_TEXT_EN = {
   "settings.customProvider.placeholderDefault": "default",
   "settings.customProvider.placeholderHidden": "hidden",
   "settings.customProvider.customLevelsHint":
-    "The value in each box is sent to the provider for that level; leave a box empty to hide the level in Modus. Off stays available either way.",
+    "The value in each box is sent to the provider for that level; leave a box empty to hide the level in Praxis. Off stays available either way.",
   "settings.customProvider.adaptiveThinking": "Adaptive thinking",
   "settings.customProvider.adaptiveThinkingDescription":
     "Send thinking.type: adaptive with output_config.effort — required for Claude Opus 4.7+ class models, recommended for 4.6.",
@@ -146,7 +146,7 @@ export const CUSTOM_PROVIDER_TEXT_PT: Record<keyof typeof CUSTOM_PROVIDER_TEXT_E
   "settings.customProvider.providerIdEditingDescription":
     "Bloqueado ao editar um provedor existente.",
   "settings.customProvider.providerIdDescription":
-    "Id em minúsculas usado na configuração do Modus.",
+    "Id em minúsculas usado na configuração do Praxis.",
   "settings.customProvider.providerIdPlaceholder": "meu-relay",
   "settings.customProvider.authHeader": "Cabeçalho Authorization bearer",
   "settings.customProvider.authHeaderDescription":
@@ -197,7 +197,7 @@ export const CUSTOM_PROVIDER_TEXT_PT: Record<keyof typeof CUSTOM_PROVIDER_TEXT_E
   "settings.customProvider.thinkingHintAnthropic":
     "Relays do Claude usam níveis de esforço; escolha a predefinição do Claude (low – max) ou mapeie a sua.",
   "settings.customProvider.thinkingHintOther":
-    "Mapeie as predefinições de raciocínio do Modus para o que este endpoint espera.",
+    "Mapeie as predefinições de raciocínio do Praxis para o que este endpoint espera.",
   "settings.customProvider.thinkingLevels": "Níveis de raciocínio",
   "settings.customProvider.requestFormat": "Formato da requisição",
   "settings.customProvider.formatOpenaiDefault": "Padrão da OpenAI",
@@ -210,7 +210,7 @@ export const CUSTOM_PROVIDER_TEXT_PT: Record<keyof typeof CUSTOM_PROVIDER_TEXT_E
   "settings.customProvider.placeholderDefault": "padrão",
   "settings.customProvider.placeholderHidden": "oculto",
   "settings.customProvider.customLevelsHint":
-    "O valor em cada campo é enviado ao provedor para esse nível; deixe o campo vazio para ocultar o nível no Modus. A opção Desativado continua disponível de qualquer forma.",
+    "O valor em cada campo é enviado ao provedor para esse nível; deixe o campo vazio para ocultar o nível no Praxis. A opção Desativado continua disponível de qualquer forma.",
   "settings.customProvider.adaptiveThinking": "Raciocínio adaptativo",
   "settings.customProvider.adaptiveThinkingDescription":
     "Envia thinking.type: adaptive com output_config.effort — obrigatório para modelos da classe Claude Opus 4.7+, recomendado para o 4.6.",

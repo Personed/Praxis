@@ -124,7 +124,7 @@ describe("AutomationsPage", () => {
     await screen.findByText("No automations yet.");
     fireEvent.click(screen.getByRole("button", { name: /New automation/ }));
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Daily summary" } });
-    fireEvent.change(screen.getByLabelText("What should Modus do?"), {
+    fireEvent.change(screen.getByLabelText("What should Praxis do?"), {
       target: { value: "Summarize project changes." },
     });
     fireEvent.change(screen.getByLabelText("Project"), { target: { value: project.id } });

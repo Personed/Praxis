@@ -6,7 +6,7 @@ export const TOOL_FILTER_TEXT_EN = {
   "settings.toolFilter.unavailableIntelMac":
     "Not available on Intel Macs: the on-device model runtime has no Intel build.",
   "settings.toolFilter.unavailableVcRuntimeMissing":
-    "Needs the Microsoft Visual C++ Redistributable (2015–2022). Install it, then restart Modus.",
+    "Needs the Microsoft Visual C++ Redistributable (2015–2022). Install it, then restart Praxis.",
   "settings.toolFilter.unavailableRuntimeLoadFailed":
     "The on-device model runtime could not start on this computer.",
   "settings.toolFilter.unavailableUnsupportedPlatform": "Not available on this platform.",
@@ -32,7 +32,7 @@ export const TOOL_FILTER_TEXT_PT: Record<keyof typeof TOOL_FILTER_TEXT_EN, strin
   "settings.toolFilter.unavailableIntelMac":
     "Indisponível em Macs com Intel: o ambiente de execução do modelo local não possui versão para Intel.",
   "settings.toolFilter.unavailableVcRuntimeMissing":
-    "Requer o Microsoft Visual C++ Redistributable (2015–2022). Instale-o e reinicie o Modus.",
+    "Requer o Microsoft Visual C++ Redistributable (2015–2022). Instale-o e reinicie o Praxis.",
   "settings.toolFilter.unavailableRuntimeLoadFailed":
     "O ambiente de execução do modelo local não pôde ser iniciado neste computador.",
   "settings.toolFilter.unavailableUnsupportedPlatform": "Não disponível nesta plataforma.",

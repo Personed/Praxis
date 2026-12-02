@@ -1,3 +1,4 @@
+/** biome-ignore-all lint/suspicious/noArrayIndexKey: Ordered streaming thought fragments have no stable ids. */
 import {
   IconAlertCircle,
   IconBrain,
@@ -5,7 +6,7 @@ import {
   IconHourglass,
   IconInfoCircle,
 } from "@tabler/icons-react";
-import { memo, type ReactNode, useState } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentInfo, ModelInfo, PlanRef } from "../../../../shared/contracts";
 import { getToolUiMeta, type ToolSummaryMeta, toolRenderKind } from "../../../../shared/tools";
 import {
@@ -250,6 +251,43 @@ export function WorkActivityRow({
   );
 }
 
+const THOUGHT_MAX_HEIGHT = 184;
+const THOUGHT_FADE = 18;
+
+function thoughtLines(text: string): string[] {
+  return text
+    .trim()
+    .split(/\n+|(?<=[.!?])\s+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+function thoughtInline(text: string): ReactNode {
+  const parts = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g).filter(Boolean);
+  return parts.map((part, index) => {
+    if (part.startsWith("`") && part.endsWith("`")) {
+      return (
+        <code className="rounded-sm bg-hover px-1 py-0.5 font-mono text-[0.92em]" key={index}>
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return (
+        <strong className="font-medium text-fg" key={index}>
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <span key={index}>{part}</span>;
+  });
+}
+
+/**
+ * Thought treatment adapted from the supplied React trace component to the
+ * existing Praxis Trace rail. Streaming content is authoritative: lines appear
+ * as real reasoning deltas arrive rather than on fabricated demo timers.
+ */
 function ReasoningStep({
   item,
   running,
@@ -257,22 +295,94 @@ function ReasoningStep({
   item: Extract<WorkActivityItem, { type: "thought" }>;
   running: boolean;
 }) {
-  const [open, setOpen] = useState<boolean>();
+  const [openOverride, setOpenOverride] = useState<boolean>();
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [contentHeight, setContentHeight] = useState(0);
+  const [liveSeconds, setLiveSeconds] = useState(0);
+  const lines = useMemo(() => thoughtLines(item.text), [item.text]);
+  const open = openOverride ?? running;
+
+  useEffect(() => {
+    const element = contentRef.current;
+    if (!element) return;
+    const measure = () => setContentHeight(element.offsetHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!running) return;
+    const startedAt = item.startedAt ?? Date.now();
+    const tick = () => setLiveSeconds(Math.max(0, (Date.now() - startedAt) / 1000));
+    tick();
+    const timer = window.setInterval(tick, 100);
+    return () => window.clearInterval(timer);
+  }, [item.startedAt, running]);
+
+  const settledSeconds =
+    item.startedAt !== undefined && item.completedAt !== undefined
+      ? Math.max(0, (item.completedAt - item.startedAt) / 1000)
+      : liveSeconds;
+  const shownSeconds = running ? liveSeconds : settledSeconds;
   const line = (
     <TraceLine status={running ? "running" : undefined}>
       <TraceIcon>
         <IconBrain />
       </TraceIcon>
-      <TraceTitle>{running ? <WorkingText>Thinking</WorkingText> : "Thought"}</TraceTitle>
+      <TraceTitle>{running ? <WorkingText>Thinking</WorkingText> : "Thought process"}</TraceTitle>
+      {item.text.trim() ? <TraceDescription>{shownSeconds.toFixed(1)}s</TraceDescription> : null}
     </TraceLine>
   );
-  if (!item.text.trim()) return running ? line : null;
+  const capped = contentHeight > THOUGHT_MAX_HEIGHT;
+  const scrollable = !running && open;
+  const translate = scrollable ? 0 : capped ? THOUGHT_MAX_HEIGHT - THOUGHT_FADE - contentHeight : 0;
+  const mask = capped
+    ? `linear-gradient(to bottom, transparent 0, #000 ${scrollable ? THOUGHT_FADE : 0}px, #000 calc(100% - ${scrollable ? 0 : THOUGHT_FADE}px), transparent 100%)`
+    : "none";
+
+  useEffect(() => {
+    const element = viewportRef.current;
+    if (!scrollable || !element) return;
+    element.scrollTop = element.scrollHeight;
+  }, [scrollable]);
+
+  if (lines.length === 0) return running ? line : null;
 
   return (
-    <TraceCollapsible open={open ?? running} onOpenChange={setOpen}>
+    <TraceCollapsible open={open} onOpenChange={setOpenOverride}>
       <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
-      <TraceCollapsibleContent keepMounted className="whitespace-pre-wrap">
-        {item.text}
+      <TraceCollapsibleContent keepMounted className="py-1">
+        <div
+          ref={viewportRef}
+          className={cn(
+            "overflow-hidden pr-1",
+            scrollable && "overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+          )}
+          style={{
+            height: capped ? THOUGHT_MAX_HEIGHT : undefined,
+            WebkitMaskImage: mask,
+            maskImage: mask,
+          }}
+        >
+          <div
+            ref={contentRef}
+            className="flex flex-col gap-1 transition-transform duration-300 will-change-transform"
+            style={{ transform: `translateY(${translate}px)` }}
+          >
+            {lines.map((text, index) => (
+              <p
+                className="m-0 text-[12.5px] leading-5 text-pretty text-fg-muted"
+                key={`${index}:${text.length}`}
+                style={{ animation: "agent-thought-line 250ms cubic-bezier(0.23,1,0.32,1) both" }}
+              >
+                {thoughtInline(text)}
+              </p>
+            ))}
+          </div>
+        </div>
       </TraceCollapsibleContent>
     </TraceCollapsible>
   );

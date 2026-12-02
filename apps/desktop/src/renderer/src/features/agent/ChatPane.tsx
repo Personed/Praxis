@@ -85,11 +85,8 @@ import {
   isSubagentSessionWorking,
   subagentActivityLabel,
 } from "./subagentUi";
-import { ThreadSummary } from "./ThreadSummary";
 import { buildVisibleTimelineBlocks, pinnedTodosForRail, Timeline } from "./Timeline";
 import { TodosCard } from "./TodosCard";
-import { threadSummaryForLatestTurn } from "./thread-summary-model";
-import { jumpToMessageInContainer } from "./threadSummaryJump";
 
 import { useAutoScroll } from "./useAutoScroll";
 import { WorkingSubagentBar } from "./WorkingSubagentBar";
@@ -919,16 +916,6 @@ export function ChatPane({
     () => buildVisibleTimelineBlocks(agentEvents, completeRunSources),
     [agentEvents, completeRunSources],
   );
-  const latestThreadSummary = useMemo(
-    () => threadSummaryForLatestTurn(visibleBlocks),
-    [visibleBlocks],
-  );
-  const [dismissedSummaryRunId, setDismissedSummaryRunId] = useState<string | undefined>();
-  const jumpToSummaryMessage = useCallback((messageId: string): void => {
-    const root = scrollContainerRef.current;
-    if (root) jumpToMessageInContainer(root, messageId);
-  }, []);
-
   // The latest plan written/updated in this session. Keep the inspector's data
   // current without opening it; only the timeline card's expand action opens it.
   const latestPlan = useMemo<PlanRef | undefined>(() => {
@@ -1549,22 +1536,6 @@ export function ChatPane({
             }}
             workspaceId={workspace?.id}
           />
-          {!isRunning &&
-          latestThreadSummary &&
-          dismissedSummaryRunId !== latestThreadSummary.runId ? (
-            <div className="px-4 pb-5" key={latestThreadSummary.runId}>
-              <div className="chat-column">
-                <ThreadSummary
-                  decisions={latestThreadSummary.decisions}
-                  files={latestThreadSummary.files}
-                  onDismiss={() => setDismissedSummaryRunId(latestThreadSummary.runId)}
-                  onJump={jumpToSummaryMessage}
-                  questions={latestThreadSummary.questions}
-                  summary={latestThreadSummary.summary}
-                />
-              </div>
-            </div>
-          ) : null}
         </ChatViewport>
         {!hideComposer ? (
           <SubagentPreviewSheet

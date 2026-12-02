@@ -4,7 +4,7 @@ import { cn } from "../../lib/cn";
 import { MOTION_EASE, reducedFade } from "../../lib/motion";
 
 /**
- * Animated Modus mascot — a chunky pixel desk-pet rebuilt as an SVG of <rect>
+ * Animated Praxis mascot — a chunky pixel desk-pet rebuilt as an SVG of <rect>
  * parts (eyes / body / 3 legs) from the brand PNG, then choreographed with
  * Motion à la Claude's mascot.
  *
@@ -23,7 +23,7 @@ import { MOTION_EASE, reducedFade } from "../../lib/motion";
  *   breathes slowly in opacity instead (lib/motion), and settles with a fade.
  */
 
-const PURPLE = "#863ff5";
+const BRAND_ORANGE = "#ff5e12";
 
 type ModusBotProps = {
   className?: string;
@@ -44,7 +44,7 @@ export const ModusBot = memo(function ModusBot({
   active = true,
   motionScale = 1,
   busy = false,
-  color = PURPLE,
+  color = BRAND_ORANGE,
 }: ModusBotProps) {
   const [scope, animate] = useAnimate();
   const prefersReduced = useReducedMotion();
@@ -239,7 +239,7 @@ export const ModusBot = memo(function ModusBot({
 
   return (
     <svg
-      aria-label="Modus"
+      aria-label="Praxis"
       className={cn("overflow-visible", className)}
       ref={scope}
       role="img"

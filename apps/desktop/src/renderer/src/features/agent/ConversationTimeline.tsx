@@ -442,7 +442,7 @@ function TimelinePreviewCard({ entry }: { entry: RailEntry }) {
       {entry.assistantPreview ? (
         <>
           <div className="mt-2 mb-1 flex items-center gap-2">
-            <span className="text-2xs font-medium text-fg-muted">Modus</span>
+            <span className="text-2xs font-medium text-fg-muted">Praxis</span>
             {assistantClock ? (
               <span className="text-2xs text-fg-faint tabular-nums">{assistantClock}</span>
             ) : null}

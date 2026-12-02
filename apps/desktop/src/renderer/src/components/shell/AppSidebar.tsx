@@ -167,7 +167,7 @@ function Brand({
             motion={motion}
             visible
           >
-            Modus
+            Praxis
           </NavRailReveal>
           {!compact ? (
             <button

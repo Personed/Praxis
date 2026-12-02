@@ -1,5 +1,5 @@
 export function ModusLoadingMark() {
-  return <div aria-label="Loading Modus" className="modus-loading-mark" role="img" />;
+  return <div aria-label="Loading Praxis" className="modus-loading-mark" role="img" />;
 }
 
 export function ModusLoadingFallback() {

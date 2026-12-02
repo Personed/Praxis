@@ -3330,6 +3330,9 @@ body
 .message-role-row {
   width: calc(50% - 8px);
 }
+.message-role-row.message-assistant-row {
+  width: 100%;
+}
 /* Structured output stays within the bubble; oversized code and tables scroll inside it. */
 .chat-message-bubble:has(
   pre,
@@ -3358,6 +3361,9 @@ body
   .message-role-row {
     gap: 4px;
     width: calc(50% - 4px);
+  }
+  .message-role-row.message-assistant-row {
+    width: 100%;
   }
   .chat-message-bubble,
   .chat-message-bubble[data-message-role="user"] {
@@ -3525,16 +3531,6 @@ body
  * order decides. Pinned by styles/glassTokens.test.ts.
  */
 
-/* Thread-summary jump target: a quiet coral focus halo around the source bubble. */
-.message-role-row .chat-message-bubble {
-  transition:
-    box-shadow var(--motion-ui) var(--ease-ui),
-    border-color var(--motion-ui) var(--ease-ui);
-}
-.message-role-row[data-summary-jump-target] .chat-message-bubble {
-  box-shadow: 0 0 0 2px var(--color-focus-ring-soft);
-}
-
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   :root {
     --glass-alpha-chrome: 100%;
@@ -3565,5 +3561,16 @@ body
   }
   :root[data-native-glass="true"] .app-shell {
     background-color: var(--color-panel);
+  }
+}
+
+@keyframes agent-thought-line {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }

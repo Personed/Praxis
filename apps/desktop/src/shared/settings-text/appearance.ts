@@ -28,7 +28,7 @@ export const APPEARANCE_TEXT_EN = {
   "settings.appearance.fontDetails": "Font details",
   "settings.appearance.fontFamily": "Font family",
   "settings.appearance.fontFamilyDescription":
-    "Inter Variable for Latin, Noto Sans SC for CJK; bundled with Modus.",
+    "Inter Variable for Latin, Noto Sans SC for CJK; bundled with Praxis.",
   "settings.appearance.fontFamilyValue": "Inter + Noto SC",
   "settings.appearance.personalizationTitle": "Personalization",
   "settings.appearance.openFile": "Open file",
@@ -75,7 +75,7 @@ export const APPEARANCE_TEXT_PT: Record<keyof typeof APPEARANCE_TEXT_EN, string>
   "settings.appearance.fontDetails": "Detalhes da fonte",
   "settings.appearance.fontFamily": "Família de fontes",
   "settings.appearance.fontFamilyDescription":
-    "Inter Variable para latim, Noto Sans SC para CJK; incluídas com o Modus.",
+    "Inter Variable para latim, Noto Sans SC para CJK; incluídas com o Praxis.",
   "settings.appearance.fontFamilyValue": "Inter + Noto SC",
   "settings.appearance.personalizationTitle": "Personalização",
   "settings.appearance.openFile": "Abrir arquivo",

@@ -4,7 +4,7 @@ export const WINDOW_TEXT_EN = {
   "settings.window.back": "Back",
   "settings.window.searchPlaceholder": "Search settings...",
   "settings.window.noSettingsMatch": "No settings match",
-  "settings.window.appTitle": "Modus Desktop",
+  "settings.window.appTitle": "Praxis Desktop",
 
   // Navigation groups
   "settings.window.navGroupWorkspace": "Workspace",
@@ -23,11 +23,11 @@ export const WINDOW_TEXT_EN = {
 
   // Settings panel confirmations & messages
   "settings.window.removeProviderConfirm":
-    'Remove "{name}"? This deletes its local configuration and models from Modus.',
+    'Remove "{name}"? This deletes its local configuration and models from Praxis.',
   "settings.window.disconnectProviderConfirmCustom":
-    'Disconnect "{name}"? This removes saved credentials and enabled models from Modus. Its endpoint and model definition will remain for reconnection.',
+    'Disconnect "{name}"? This removes saved credentials and enabled models from Praxis. Its endpoint and model definition will remain for reconnection.',
   "settings.window.disconnectProviderConfirmStandard":
-    'Disconnect "{name}"? This removes saved credentials and enabled models from Modus. Any Modus base URL override will also be removed.',
+    'Disconnect "{name}"? This removes saved credentials and enabled models from Praxis. Any Praxis base URL override will also be removed.',
   "settings.window.providerSignInFailed": "Provider sign-in failed.",
 
   // Shared form controls & KeyValueEditor
@@ -41,7 +41,7 @@ export const WINDOW_TEXT_PT: Record<keyof typeof WINDOW_TEXT_EN, string> = {
   "settings.window.back": "Voltar",
   "settings.window.searchPlaceholder": "Buscar configurações...",
   "settings.window.noSettingsMatch": "Nenhuma configuração encontrada",
-  "settings.window.appTitle": "Modus Desktop",
+  "settings.window.appTitle": "Praxis Desktop",
 
   // Navigation groups
   "settings.window.navGroupWorkspace": "Workspace",
@@ -60,11 +60,11 @@ export const WINDOW_TEXT_PT: Record<keyof typeof WINDOW_TEXT_EN, string> = {
 
   // Settings panel confirmations & messages
   "settings.window.removeProviderConfirm":
-    'Remover "{name}"? Isso exclui sua configuração local e seus modelos do Modus.',
+    'Remover "{name}"? Isso exclui sua configuração local e seus modelos do Praxis.',
   "settings.window.disconnectProviderConfirmCustom":
-    'Desconectar "{name}"? Isso remove as credenciais salvas e os modelos ativados do Modus. Seu endpoint e definição de modelo permanecerão para reconexão.',
+    'Desconectar "{name}"? Isso remove as credenciais salvas e os modelos ativados do Praxis. Seu endpoint e definição de modelo permanecerão para reconexão.',
   "settings.window.disconnectProviderConfirmStandard":
-    'Desconectar "{name}"? Isso remove as credenciais salvas e os modelos ativados do Modus. Qualquer URL base personalizada do Modus também será removida.',
+    'Desconectar "{name}"? Isso remove as credenciais salvas e os modelos ativados do Praxis. Qualquer URL base personalizada do Praxis também será removida.',
   "settings.window.providerSignInFailed": "Falha ao entrar no provedor.",
 
   // Shared form controls & KeyValueEditor

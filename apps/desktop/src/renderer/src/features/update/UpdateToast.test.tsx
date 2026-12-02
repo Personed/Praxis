@@ -185,7 +185,7 @@ describe("update toast", () => {
     expectOnlyCalled(view.api, "openReleasePage");
   });
 
-  it("says the update is applied when Modus closes after the app did not quit", () => {
+  it("says the update is applied when Praxis closes after the app did not quit", () => {
     const view = renderView({
       status: "failed",
       version: "1.2.0",
@@ -193,7 +193,7 @@ describe("update toast", () => {
       action: "install",
       appliesOnQuit: true,
     });
-    expect(view.markup).toContain("The update will be applied when Modus closes");
+    expect(view.markup).toContain("The update will be applied when Praxis closes");
     expect(view.markup).toContain("Version 1.2.0 is ready.");
     expect(view.markup).not.toContain("Couldn");
     // Only the text and dismiss: no Try again, no Restart now, no Download.

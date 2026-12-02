@@ -69,7 +69,7 @@ describe("App shell", () => {
     expect(within(navigation).queryByRole("button", { name: "Groups" })).toBeNull();
     expect(within(navigation).queryByRole("button", { name: "Connections" })).toBeNull();
     const brand = within(navigation).getByTestId("app-rail-brand");
-    const mascot = within(brand).getByRole("img", { name: "Modus" });
+    const mascot = within(brand).getByRole("img", { name: "Praxis" });
     expect(mascot.tagName.toLowerCase()).toBe("svg");
     expect(mascot.classList.contains("size-7")).toBe(true);
     expect(brand.querySelector("img")).toBeNull();

@@ -626,7 +626,7 @@ function AutomationEditor({
               options={agents
                 .filter((agent) => !agent.archivedAt)
                 .map((agent) => ({ label: agent.name, value: agent.id }))}
-              placeholder="Modus"
+              placeholder="Praxis"
               value={agentId || null}
             />
           </Field>
@@ -768,7 +768,7 @@ function workspaceName(workspaces: WorkspaceInfo[], id: string): string {
 }
 
 function agentName(agents: AgentInfo[], id: string | null): string {
-  return id ? (agents.find((agent) => agent.id === id)?.name ?? "—") : "Modus";
+  return id ? (agents.find((agent) => agent.id === id)?.name ?? "—") : "Praxis";
 }
 
 function describeSchedule(schedule: AutomationSchedule, timeZone: string): string {

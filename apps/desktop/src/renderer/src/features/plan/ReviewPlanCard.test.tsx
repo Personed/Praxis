@@ -42,7 +42,7 @@ describe("Plan review", () => {
     render(<ReviewPlanCard plan={plan} onBuildLocally={() => {}} onContinuePlanning={() => {}} />);
     expect(screen.getByText("All release checks pass")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Yes, implement/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /No, tell Modus/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /No, tell Praxis/ })).toBeTruthy();
     expect(screen.queryByText(/HyperPlan/)).toBeNull();
   });
   it("blocks duplicate approval and shortcut while the build is starting", () => {

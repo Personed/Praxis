@@ -245,7 +245,7 @@ export const MessageBlock = memo(function MessageBlock({
     assistantAgent?.id === (assistantAgentId ?? assistantAgent?.id) ? assistantAgent : undefined;
   return (
     <div
-      className="group/msg message-role-row message-assistant-row flex w-1/2 min-w-0 items-start gap-2"
+      className="group/msg message-role-row message-assistant-row flex w-full min-w-0 items-start gap-2"
       data-message-id={messageId}
       data-message-row="assistant"
     >
@@ -253,7 +253,7 @@ export const MessageBlock = memo(function MessageBlock({
       <ConversationMessage
         data-message-role="assistant"
         className="chat-message-bubble"
-        author={profile?.name || (assistantAgentId ? "Agent" : "Modus")}
+        author={profile?.name || (assistantAgentId ? "Agent" : "Praxis")}
         time={streaming ? undefined : time}
         status={
           streaming ? (

@@ -101,10 +101,10 @@ export const INTEGRATIONS_TEXT_EN = {
   "settings.integrations.opening": "Opening…",
   "settings.integrations.connect": "Connect",
   "settings.integrations.waitingForConnection":
-    "Finish authorization in the browser. Modus is waiting for the account to connect…",
+    "Finish authorization in the browser. Praxis is waiting for the account to connect…",
   "settings.integrations.allowedOperationsHeading": "Allowed operations",
   "settings.integrations.allowedOperationsHint":
-    "{count} selected · agents can call only these operations through Modus approvals.",
+    "{count} selected · agents can call only these operations through Praxis approvals.",
   "settings.integrations.loadingOperations": "Loading operations…",
   "settings.integrations.searchPlatformOperations": "Search {name} operations",
   "settings.integrations.searchOperationsPlaceholder": "Search operations…",
@@ -241,10 +241,10 @@ export const INTEGRATIONS_TEXT_PT: Record<keyof typeof INTEGRATIONS_TEXT_EN, str
   "settings.integrations.opening": "Abrindo…",
   "settings.integrations.connect": "Conectar",
   "settings.integrations.waitingForConnection":
-    "Conclua a autorização no navegador. O Modus está aguardando a conexão da conta…",
+    "Conclua a autorização no navegador. O Praxis está aguardando a conexão da conta…",
   "settings.integrations.allowedOperationsHeading": "Operações permitidas",
   "settings.integrations.allowedOperationsHint":
-    "{count} selecionadas · agentes podem chamar apenas estas operações por meio de aprovações do Modus.",
+    "{count} selecionadas · agentes podem chamar apenas estas operações por meio de aprovações do Praxis.",
   "settings.integrations.loadingOperations": "Carregando operações…",
   "settings.integrations.searchPlatformOperations": "Buscar operações de {name}",
   "settings.integrations.searchOperationsPlaceholder": "Buscar operações…",

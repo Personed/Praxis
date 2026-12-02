@@ -29,7 +29,7 @@ describe("Composer copy follows the app language", () => {
   it("localizes the placeholder, mode pill and dictation tooltip in pt-BR", () => {
     document.documentElement.lang = "pt-BR";
     renderComposer();
-    expect(screen.getByText("O que você vai construir com o Modus?")).toBeTruthy();
+    expect(screen.getByText("O que você vai construir com o Praxis?")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Mudar modo (atual: Construir)" })).toBeTruthy();
     expect(screen.getByTestId("composer-dictation-button").getAttribute("title")).toBe(
       "O ditado está indisponível: este ambiente não tem reconhecimento de fala.",
@@ -38,7 +38,7 @@ describe("Composer copy follows the app language", () => {
 
   it("keeps English as the default", () => {
     renderComposer();
-    expect(screen.getByText("What will you build with Modus?")).toBeTruthy();
+    expect(screen.getByText("What will you build with Praxis?")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Change mode, currently Build" })).toBeTruthy();
   });
 });

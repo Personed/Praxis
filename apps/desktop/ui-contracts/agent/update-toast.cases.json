@@ -127,7 +127,7 @@
         }
       },
       "expected": {
-        "title": "The update will be applied when Modus closes",
+        "title": "The update will be applied when Praxis closes",
         "detail": "Version 1.2.0 is ready.",
         "tone": "info",
         "actions": [],

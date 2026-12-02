@@ -20,13 +20,13 @@ export const PROVIDERS_TEXT_EN = {
   "settings.providers.configureProvider": "Configure provider",
   "settings.providers.closeProviderConfiguration": "Close provider configuration",
   "settings.providers.providerDetailDescription":
-    "Connect provider credentials and choose which models Modus should expose.",
+    "Connect provider credentials and choose which models Praxis should expose.",
   "settings.providers.providerUnavailableHint": "Provider unavailable",
   "settings.providers.providerUnavailableDescription":
     "The selected provider is not available anymore. Close this panel and choose another provider.",
   "settings.providers.closeConnectionMethodSelection": "Close connection method selection",
   "settings.providers.connectionDialogDescription":
-    "Choose how Modus should connect this provider.",
+    "Choose how Praxis should connect this provider.",
   "settings.providers.connectProviderNamed": "Connect {name}",
   "settings.providers.chooseSignInMethod": "Choose a sign-in method.",
   "settings.providers.cancelProviderSignIn": "Cancel provider sign-in",
@@ -41,7 +41,7 @@ export const PROVIDERS_TEXT_EN = {
   "settings.providers.editProviderNamed": "Edit {name}",
   "settings.providers.closeCustomProviderDialog": "Close custom provider dialog",
   "settings.providers.customProviderDescription":
-    "Connect an OpenAI, Anthropic or Gemini compatible endpoint and choose the models Modus should expose.",
+    "Connect an OpenAI, Anthropic or Gemini compatible endpoint and choose the models Praxis should expose.",
   "settings.providers.cancelAntigravitySignIn": "Cancel Antigravity sign-in",
   "settings.providers.acknowledgeRiskDescription":
     "Acknowledge the unofficial-endpoints risk before Antigravity OAuth begins.",
@@ -53,7 +53,7 @@ export const PROVIDERS_TEXT_EN = {
   "settings.providers.unofficialEndpointsNotice":
     "Antigravity reaches Google through unofficial internal Cloud Code Assist endpoints, including undocumented methods that can change without notice.",
   "settings.providers.upstreamWarningNotice":
-    "The upstream README warns that use may violate Google’s terms and that Google may warn, restrict, or suspend the linked account. Modus cannot guarantee an outcome or make this integration supported, legal, or safe to use.",
+    "The upstream README warns that use may violate Google’s terms and that Google may warn, restrict, or suspend the linked account. Praxis cannot guarantee an outcome or make this integration supported, legal, or safe to use.",
   "settings.providers.antigravityRiskAcknowledgement": "Antigravity risk acknowledgement",
   "settings.providers.antigravityRiskReview":
     "Review what Antigravity does and what it does not promise before starting sign-in.",
@@ -62,12 +62,12 @@ export const PROVIDERS_TEXT_EN = {
   "settings.providers.upstreamWarningTerms":
     "The upstream README warns that use may violate Google’s terms of service and that Google may warn, restrict, or suspend the linked account. Endpoint behaviour and quotas can change without notice.",
   "settings.providers.modusGuaranteeDisclaimer":
-    "Modus cannot guarantee an outcome or make this integration supported, legal, or safe to use.",
+    "Praxis cannot guarantee an outcome or make this integration supported, legal, or safe to use.",
   "settings.providers.acknowledgeAntigravityRiskAria": "Acknowledge Antigravity risk",
   "settings.providers.acknowledgeTermsLabel":
     "I understand this is unofficial and may violate Google’s terms.",
   "settings.providers.modusGuaranteeAccountWarning":
-    "Modus cannot guarantee that Google will not warn, restrict, or suspend the linked account.",
+    "Praxis cannot guarantee that Google will not warn, restrict, or suspend the linked account.",
   "settings.providers.cancel": "Cancel",
   "settings.providers.startAntigravityOAuthAria": "Start Antigravity OAuth with acknowledgement",
   "settings.providers.continueToSignIn": "Continue to sign-in",
@@ -99,7 +99,7 @@ export const PROVIDERS_TEXT_EN = {
   "settings.providers.protocolAnthropicHint":
     "Messages protocol — Claude relays and coding-plan endpoints.",
   "settings.providers.protocolAnthropicUrlHint":
-    "Messages-compatible endpoint; Modus appends /v1/messages.",
+    "Messages-compatible endpoint; Praxis appends /v1/messages.",
   "settings.providers.protocolAnthropicKeyHint":
     "Sent as x-api-key. Enable the bearer header below if your relay expects Authorization.",
   "settings.providers.protocolGeminiHint":
@@ -148,13 +148,13 @@ export const PROVIDERS_TEXT_PT: Record<keyof typeof PROVIDERS_TEXT_EN, string> =
   "settings.providers.configureProvider": "Configurar provedor",
   "settings.providers.closeProviderConfiguration": "Fechar configuração do provedor",
   "settings.providers.providerDetailDescription":
-    "Conecte as credenciais do provedor e escolha quais modelos o Modus deve disponibilizar.",
+    "Conecte as credenciais do provedor e escolha quais modelos o Praxis deve disponibilizar.",
   "settings.providers.providerUnavailableHint": "Provedor indisponível",
   "settings.providers.providerUnavailableDescription":
     "O provedor selecionado não está mais disponível. Feche este painel e escolha outro provedor.",
   "settings.providers.closeConnectionMethodSelection": "Fechar seleção de método de conexão",
   "settings.providers.connectionDialogDescription":
-    "Escolha como o Modus deve conectar este provedor.",
+    "Escolha como o Praxis deve conectar este provedor.",
   "settings.providers.connectProviderNamed": "Conectar {name}",
   "settings.providers.chooseSignInMethod": "Escolha um método de login.",
   "settings.providers.cancelProviderSignIn": "Cancelar login do provedor",
@@ -169,7 +169,7 @@ export const PROVIDERS_TEXT_PT: Record<keyof typeof PROVIDERS_TEXT_EN, string> =
   "settings.providers.editProviderNamed": "Editar {name}",
   "settings.providers.closeCustomProviderDialog": "Fechar diálogo de provedor personalizado",
   "settings.providers.customProviderDescription":
-    "Conecte um endpoint compatível com OpenAI, Anthropic ou Gemini e escolha os modelos que o Modus deve disponibilizar.",
+    "Conecte um endpoint compatível com OpenAI, Anthropic ou Gemini e escolha os modelos que o Praxis deve disponibilizar.",
   "settings.providers.cancelAntigravitySignIn": "Cancelar login do Antigravity",
   "settings.providers.acknowledgeRiskDescription":
     "Confirme a ciência dos riscos de endpoints não oficiais antes de iniciar o OAuth do Antigravity.",
@@ -181,7 +181,7 @@ export const PROVIDERS_TEXT_PT: Record<keyof typeof PROVIDERS_TEXT_EN, string> =
   "settings.providers.unofficialEndpointsNotice":
     "O Antigravity acessa o Google por endpoints internos não oficiais do Cloud Code Assist, incluindo métodos não documentados que podem mudar sem aviso prévio.",
   "settings.providers.upstreamWarningNotice":
-    "O README original alerta que o uso pode violar os termos do Google e que o Google pode alertar, restringir ou suspender a conta vinculada. O Modus não pode garantir resultados nem tornar esta integração suportada, legal ou segura para uso.",
+    "O README original alerta que o uso pode violar os termos do Google e que o Google pode alertar, restringir ou suspender a conta vinculada. O Praxis não pode garantir resultados nem tornar esta integração suportada, legal ou segura para uso.",
   "settings.providers.antigravityRiskAcknowledgement": "Reconhecimento de riscos do Antigravity",
   "settings.providers.antigravityRiskReview":
     "Revise o que o Antigravity faz e o que ele não promete antes de iniciar o login.",
@@ -190,13 +190,13 @@ export const PROVIDERS_TEXT_PT: Record<keyof typeof PROVIDERS_TEXT_EN, string> =
   "settings.providers.upstreamWarningTerms":
     "O README original alerta que o uso pode violar os termos de serviço do Google e que o Google pode advertir, restringir ou suspender a conta vinculada. O comportamento dos endpoints e as cotas podem mudar sem aviso prévio.",
   "settings.providers.modusGuaranteeDisclaimer":
-    "O Modus não pode garantir resultados nem tornar esta integração suportada, legal ou segura para uso.",
+    "O Praxis não pode garantir resultados nem tornar esta integração suportada, legal ou segura para uso.",
   "settings.providers.acknowledgeAntigravityRiskAria":
     "Confirmar ciência dos riscos do Antigravity",
   "settings.providers.acknowledgeTermsLabel":
     "Entendo que isto não é oficial e pode violar os termos do Google.",
   "settings.providers.modusGuaranteeAccountWarning":
-    "O Modus não pode garantir que o Google não vai advertir, restringir ou suspender a conta vinculada.",
+    "O Praxis não pode garantir que o Google não vai advertir, restringir ou suspender a conta vinculada.",
   "settings.providers.cancel": "Cancelar",
   "settings.providers.startAntigravityOAuthAria": "Iniciar OAuth do Antigravity com confirmação",
   "settings.providers.continueToSignIn": "Continuar para o login",
@@ -228,7 +228,7 @@ export const PROVIDERS_TEXT_PT: Record<keyof typeof PROVIDERS_TEXT_EN, string> =
   "settings.providers.protocolAnthropicHint":
     "Protocolo Messages — relays do Claude e endpoints de coding-plan.",
   "settings.providers.protocolAnthropicUrlHint":
-    "Endpoint compatível com Messages; o Modus anexa /v1/messages.",
+    "Endpoint compatível com Messages; o Praxis anexa /v1/messages.",
   "settings.providers.protocolAnthropicKeyHint":
     "Enviada como x-api-key. Ative o cabeçalho Bearer abaixo se o seu relay exigir Authorization.",
   "settings.providers.protocolGeminiHint":

@@ -13,7 +13,7 @@ export const MCP_TEXT_EN = {
   "settings.mcp.reaStatusNeedsNode": "Node.js and npm are required.",
   "settings.mcp.reaStatusNetworkError": "Couldn’t download REA.",
   "settings.mcp.reaStatusFailed": "REA couldn’t start.",
-  "settings.mcp.reaDescription": "Reverse-engineering tools for your Modus sessions.",
+  "settings.mcp.reaDescription": "Reverse-engineering tools for your Praxis sessions.",
   "settings.mcp.reaNote":
     "The first REA tool call may use Node.js and npm to download the pinned package. Enabling REA does not start it. REA uses your normal user access; it is not a sandbox.",
   "settings.mcp.reaRetryHint":
@@ -78,7 +78,7 @@ export const MCP_TEXT_EN = {
   "settings.mcp.namePlaceholder": "my-server",
   "settings.mcp.fieldCommand": "Command",
   "settings.mcp.fieldCommandHint":
-    "Paste the full command from the server's README — Modus splits it for you.",
+    "Paste the full command from the server's README — Praxis splits it for you.",
   "settings.mcp.fieldEnvVariables": "Environment variables",
   "settings.mcp.addVariable": "Add variable",
   "settings.mcp.envVariablesHint":
@@ -118,7 +118,7 @@ export const MCP_TEXT_PT: Record<keyof typeof MCP_TEXT_EN, string> = {
   "settings.mcp.reaStatusNeedsNode": "Node.js e npm são necessários.",
   "settings.mcp.reaStatusNetworkError": "Não foi possível baixar o REA.",
   "settings.mcp.reaStatusFailed": "Não foi possível iniciar o REA.",
-  "settings.mcp.reaDescription": "Ferramentas de engenharia reversa para suas sessões do Modus.",
+  "settings.mcp.reaDescription": "Ferramentas de engenharia reversa para suas sessões do Praxis.",
   "settings.mcp.reaNote":
     "A primeira chamada de ferramenta do REA pode usar Node.js e npm para baixar o pacote fixado. Ativar o REA não o inicia. O REA usa seu acesso normal de usuário; não é uma sandbox.",
   "settings.mcp.reaRetryHint":
@@ -185,7 +185,7 @@ export const MCP_TEXT_PT: Record<keyof typeof MCP_TEXT_EN, string> = {
   "settings.mcp.namePlaceholder": "meu-servidor",
   "settings.mcp.fieldCommand": "Comando",
   "settings.mcp.fieldCommandHint":
-    "Cole o comando completo do README do servidor — o Modus separa para você.",
+    "Cole o comando completo do README do servidor — o Praxis separa para você.",
   "settings.mcp.fieldEnvVariables": "Variáveis de ambiente",
   "settings.mcp.addVariable": "Adicionar variável",
   "settings.mcp.envVariablesHint":

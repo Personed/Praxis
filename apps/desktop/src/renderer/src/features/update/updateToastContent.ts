@@ -68,10 +68,10 @@ export function updateToastContent(state: UpdateState): UpdateToastContent | nul
       };
     case "failed": {
       if (state.appliesOnQuit) {
-        // Nothing to do but close Modus: the pending install already runs on quit, so
+        // Nothing to do but close Praxis: the pending install already runs on quit, so
         // no Try again and no Restart now. Only dismiss.
         return {
-          title: "The update will be applied when Modus closes",
+          title: "The update will be applied when Praxis closes",
           detail: `Version ${state.version} is ready.`,
           tone: "info",
           actions: [],

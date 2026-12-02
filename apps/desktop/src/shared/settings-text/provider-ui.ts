@@ -72,7 +72,7 @@ export const PROVIDER_UI_TEXT_EN = {
   "settings.providerUi.notConnected": "Not connected",
   "settings.providerUi.connectedLocally": "Connected locally",
   "settings.providerUi.managedBy": "Managed by {source}",
-  "settings.providerUi.savedInModus": "Saved in Modus",
+  "settings.providerUi.savedInModus": "Saved in Praxis",
   "settings.providerUi.projectFallback": "Project",
 } as const;
 
@@ -152,6 +152,6 @@ export const PROVIDER_UI_TEXT_PT: Record<keyof typeof PROVIDER_UI_TEXT_EN, strin
   "settings.providerUi.notConnected": "Não conectado",
   "settings.providerUi.connectedLocally": "Conectado localmente",
   "settings.providerUi.managedBy": "Gerenciado por {source}",
-  "settings.providerUi.savedInModus": "Salvo no Modus",
+  "settings.providerUi.savedInModus": "Salvo no Praxis",
   "settings.providerUi.projectFallback": "Projeto",
 };

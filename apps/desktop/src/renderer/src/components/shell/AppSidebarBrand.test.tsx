@@ -7,7 +7,7 @@ import { navRailRevealInitial } from "../ui/NavRail";
 import { AppSidebar } from "./AppSidebar";
 
 /*
- * The brand "Modus" text mounts only while the rail is expanded, so it needs
+ * The brand "Praxis" text mounts only while the rail is expanded, so it needs
  * its own entrance (`NavRailReveal appear`). Item labels are always mounted and
  * fade via `animate`; they keep `initial={false}`. Nothing animates in on the
  * rail's first render (a rail pinned open at app start).
@@ -51,7 +51,7 @@ function sidebar(pinned: boolean) {
   );
 }
 
-const brandText = () => screen.queryByText("Modus", { selector: "span" }) as HTMLElement | null;
+const brandText = () => screen.queryByText("Praxis", { selector: "span" }) as HTMLElement | null;
 const itemLabels = () => Array.from(document.querySelectorAll<HTMLElement>(".nav-rail-item-label"));
 const nav = () => screen.getByRole("navigation");
 
