@@ -8,6 +8,10 @@
 import { ReverseRpcClient } from "../../sidecar/reverse-rpc";
 import { TerminalReverseOperations } from "../../sidecar/terminal-reverse";
 import { publishManagedProcessChange } from "../process/managed-process-bus";
+import {
+  recordTerminalLifecycleError,
+  recordTerminalLifecycleResult,
+} from "./terminal-rollout-diagnostics";
 
 const LIFECYCLE_TIMEOUT_MS = 30_000;
 const LIFECYCLE_MIN_BACKOFF_MS = 250;
@@ -47,20 +51,33 @@ function startLifecycleBridge(key: string, operations: TerminalReverseOperations
           });
           if (cachedKey !== key || cachedOperations !== operations) break;
           const previousCursor = state.cursor;
+          const recovered = state.failures > 0;
           state.failures = 0;
           state.cursor = result.generation;
+          let publishKind: "none" | "initial" | "subsequent" = "none";
           if (previousCursor === undefined) {
             // The first response is also a synchronization point: the owner may
             // already have registered renderer-created terminals before this
             // bridge connected. Invalidate once so consumers observe that state.
+            publishKind = "initial";
             publishManagedProcessChange();
           } else if (result.changed || result.generation !== previousCursor) {
+            publishKind = "subsequent";
             publishManagedProcessChange();
           }
-        } catch {
+          recordTerminalLifecycleResult({
+            generation: result.generation,
+            changed: result.changed,
+            publishKind,
+            recovered,
+            initialSync: previousCursor === undefined,
+          });
+        } catch (error) {
           if (cachedKey !== key || cachedOperations !== operations) break;
           state.failures += 1;
-          await delay(lifecycleBackoffMs(state.failures));
+          const backoffMs = lifecycleBackoffMs(state.failures);
+          recordTerminalLifecycleError(error, backoffMs);
+          await delay(backoffMs);
         }
       }
     } finally {

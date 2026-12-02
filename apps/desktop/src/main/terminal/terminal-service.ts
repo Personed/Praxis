@@ -33,6 +33,7 @@ import { pushHostEventLines } from "./terminal-host-lines";
 import { deriveTitle, interactiveShellArgs, matchesReadyLog } from "./terminal-output";
 import { type TerminalRead, terminalReadFor, terminalReadNeedsWait } from "./terminal-read";
 import { findRunningUserTerminalRecord, insertTerminalRecord } from "./terminal-registry-state";
+import { recordTerminalRoute } from "./terminal-rollout-diagnostics";
 import { type RunCommandResult, runCommandResultFor } from "./terminal-run-result";
 import { spawnHostCommand, type TerminalSpawnInput, terminalInfoForSpawn } from "./terminal-spawn";
 import { summarizeTerminalRecords } from "./terminal-summary";
@@ -331,6 +332,7 @@ export function createTerminal(
   window: BrowserWindowType,
   input: { workspaceId: string; cwd?: string; cols?: number; rows?: number; sessionId?: string },
 ): TerminalInfo {
+  recordTerminalRoute("legacy-ts", "create");
   const cwd = input.cwd ?? homedir();
   if (input.cwd === undefined) {
     const existing = findRunningUserTerminalRecord(terminals.values(), input.workspaceId, cwd);
@@ -366,7 +368,7 @@ function waitForExit(
   signal?: AbortSignal,
 ): Promise<"exited" | "timeout"> {
   if (signal?.aborted) {
-    killTerminal(record.info.id);
+    killTerminalImpl(record.info.id);
     return Promise.reject(abortError());
   }
   if (record.exited) return Promise.resolve("exited");
@@ -383,7 +385,7 @@ function waitForExit(
       if (change === "exit") finish("exited");
     };
     const onAbort = (): void => {
-      killTerminal(record.info.id);
+      killTerminalImpl(record.info.id);
       finish(undefined, abortError());
     };
     record.waiters.add(waiter);
@@ -514,10 +516,10 @@ async function waitForReadyOrExit(
   },
 ): Promise<BackgroundOutcome> {
   if (options.signal?.aborted) {
-    killTerminal(record.info.id);
+    killTerminalImpl(record.info.id);
     throw abortError();
   }
-  const onAbort = (): void => killTerminal(record.info.id);
+  const onAbort = (): void => killTerminalImpl(record.info.id);
   options.signal?.addEventListener("abort", onAbort, { once: true });
   const deadline = Date.now() + options.yieldMs;
   try {
@@ -577,6 +579,7 @@ export async function runAgentCommand(input: {
   signal?: AbortSignal;
   window?: BrowserWindowType;
 }): Promise<RunCommandResult> {
+  recordTerminalRoute("legacy-ts", "run");
   if (input.signal?.aborted) throw abortError();
   const outputBytes = input.outputBytes ?? 12 * 1024;
   const startedAt = Date.now();
@@ -650,7 +653,7 @@ export async function runAgentCommand(input: {
     const extra: Partial<RunCommandResult> = portInUse !== undefined ? { portInUse } : {};
     await record.grid.flush();
     if (input.signal?.aborted) {
-      killTerminal(record.info.id);
+      killTerminalImpl(record.info.id);
       throw abortError();
     }
     switch (outcome.kind) {
@@ -674,19 +677,21 @@ export async function runAgentCommand(input: {
   const outcome = await waitForExit(record, yieldMs, input.signal);
   await record.grid.flush();
   if (input.signal?.aborted) {
-    killTerminal(record.info.id);
+    killTerminalImpl(record.info.id);
     throw abortError();
   }
   return resultFor(record, { timedOut: outcome === "timeout" });
 }
 
 export function writeTerminal(terminalId: string, data: string): void {
+  recordTerminalRoute("legacy-ts", "write");
   if (acceptsTerminalInput(terminals.get(terminalId))) {
     writeHost({ type: "write", id: terminalId, data });
   }
 }
 
 export function resizeTerminal(terminalId: string, cols: number, rows: number): void {
+  recordTerminalRoute("legacy-ts", "resize");
   const terminal = terminals.get(terminalId);
   if (resizeTerminalRecord(terminal, cols, rows)) {
     terminal?.grid.resize(cols, rows);
@@ -694,15 +699,21 @@ export function resizeTerminal(terminalId: string, cols: number, rows: number): 
   }
 }
 
-/** Stop the process but keep the record as `exited` (history stays readable). */
-export function killTerminal(terminalId: string): void {
+function killTerminalImpl(terminalId: string): void {
   if (shouldKillTerminal(terminals.get(terminalId))) {
     writeHost({ type: "kill", id: terminalId });
   }
 }
 
+/** Stop the process but keep the record as `exited` (history stays readable). */
+export function killTerminal(terminalId: string): void {
+  recordTerminalRoute("legacy-ts", "kill");
+  killTerminalImpl(terminalId);
+}
+
 /** Stop (if running) and forget the terminal entirely. */
 export function removeTerminal(terminalId: string): void {
+  recordTerminalRoute("legacy-ts", "remove");
   const terminal = terminals.get(terminalId);
   if (!terminal) {
     return;
@@ -717,6 +728,7 @@ export function removeTerminal(terminalId: string): void {
 }
 
 export function listTerminals(): TerminalInfo[] {
+  recordTerminalRoute("legacy-ts", "list");
   return terminalInfos(terminals.values());
 }
 
@@ -761,6 +773,7 @@ export async function readTerminal(input: {
   yieldMs?: number;
   signal?: AbortSignal;
 }): Promise<TerminalRead | undefined> {
+  recordTerminalRoute("legacy-ts", "read");
   const terminal = terminals.get(input.terminalId);
   if (!terminal) return undefined;
 
@@ -787,6 +800,7 @@ export function shutdownTerminals(): void {
 }
 
 export function getTerminalOutput(terminalId: string): string {
+  recordTerminalRoute("legacy-ts", "render");
   const active = terminals.get(terminalId)?.grid.render();
   if (active !== undefined) {
     return active;
@@ -804,6 +818,7 @@ export function getTerminalOutput(terminalId: string): string {
  * status). Returns "" when there is nothing to report.
  */
 export function summarizeTerminals(filter?: { sessionId?: string; workspaceId?: string }): string {
+  recordTerminalRoute("legacy-ts", "summarize");
   return summarizeTerminalRecords(
     [...terminals.values()].map((record) => ({
       info: record.info,

@@ -13,6 +13,10 @@ vi.mock("../db/database", () => ({
 }));
 vi.mock("../process/managed-process-bus", () => ({ publishManagedProcessChange: vi.fn() }));
 
+import {
+  resetTerminalRolloutDiagnosticsForTest,
+  terminalRolloutDiagnostics,
+} from "./terminal-rollout-diagnostics";
 import { listTerminals, runAgentCommand } from "./terminal-service";
 
 describe("terminal-service run cancellation", () => {
@@ -20,6 +24,7 @@ describe("terminal-service run cancellation", () => {
   const originalHostPath = process.env.MODUS_PTY_HOST_PATH;
 
   beforeEach(() => {
+    resetTerminalRolloutDiagnosticsForTest();
     process.env.MODUS_PTY_HOST_PATH = process.execPath;
     commands = [];
     const stdout = new EventEmitter();
@@ -84,5 +89,10 @@ describe("terminal-service run cancellation", () => {
         status: "exited",
       }),
     );
+    expect(terminalRolloutDiagnostics().routes["legacy-ts"]).toMatchObject({
+      run: 1,
+      list: 1,
+      kill: 0,
+    });
   });
 });

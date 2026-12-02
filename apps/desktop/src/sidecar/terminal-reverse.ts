@@ -4,6 +4,7 @@
  * preserves the operation names and result shapes needed by the compatibility
  * layer.
  */
+import { recordTerminalRoute } from "../main/terminal/terminal-rollout-diagnostics";
 import type { ReverseRpcClient } from "./reverse-rpc";
 
 export type TerminalReverseRunInput = Record<string, unknown>;
@@ -28,6 +29,7 @@ export class TerminalReverseOperations {
   constructor(private readonly client: ReverseRpcClient) {}
 
   runAgentCommand<T>(input: TerminalReverseRunInput, signal?: AbortSignal): Promise<T> {
+    recordTerminalRoute("rust-reverse", "run");
     return this.client.invoke<T>("terminal.run", input, signal);
   }
 
@@ -35,15 +37,18 @@ export class TerminalReverseOperations {
     input: TerminalReverseReadInput,
     signal?: AbortSignal,
   ): Promise<T | undefined> {
+    recordTerminalRoute("rust-reverse", "read");
     const value = await this.client.invoke<T | null>("terminal.read", input, signal);
     return value ?? undefined;
   }
 
   listTerminals<T>(signal?: AbortSignal): Promise<T[]> {
+    recordTerminalRoute("rust-reverse", "list");
     return this.client.invoke<T[]>("terminal.list", {}, signal);
   }
 
   summarizeTerminals(input: TerminalSummarizeInput, signal?: AbortSignal): Promise<string> {
+    recordTerminalRoute("rust-reverse", "summarize");
     return this.client.invoke<string>("terminal.summarize", input, signal);
   }
 
@@ -51,6 +56,7 @@ export class TerminalReverseOperations {
     input: TerminalLifecycleEventsInput,
     signal?: AbortSignal,
   ): Promise<TerminalLifecycleEventsResult> {
+    recordTerminalRoute("rust-reverse", "lifecycle");
     return this.client.invoke<TerminalLifecycleEventsResult>(
       "terminal.lifecycle_events",
       input,
@@ -59,6 +65,7 @@ export class TerminalReverseOperations {
   }
 
   async renderTerminal(terminalId: string, signal?: AbortSignal): Promise<string | undefined> {
+    recordTerminalRoute("rust-reverse", "render");
     const value = await this.client.invoke<string | null>(
       "terminal.render",
       { terminalId },
@@ -68,10 +75,12 @@ export class TerminalReverseOperations {
   }
 
   async writeTerminal(terminalId: string, data: string, signal?: AbortSignal): Promise<void> {
+    recordTerminalRoute("rust-reverse", "write");
     await this.client.invoke("terminal.write", { terminalId, data }, signal);
   }
 
   killTerminal(terminalId: string, signal?: AbortSignal): Promise<boolean> {
+    recordTerminalRoute("rust-reverse", "kill");
     return this.client.invoke<boolean>("terminal.kill", { terminalId }, signal);
   }
 

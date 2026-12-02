@@ -26,6 +26,11 @@ async function importOwner() {
   return await import("./terminal-reverse-owner");
 }
 
+async function rolloutDiagnostics() {
+  const diagnostics = await import("./terminal-rollout-diagnostics");
+  return diagnostics.terminalRolloutDiagnostics();
+}
+
 async function flushMicrotasks(turns = 12): Promise<void> {
   for (let index = 0; index < turns; index += 1) {
     await Promise.resolve();
@@ -37,9 +42,11 @@ function pendingLifecycle() {
 }
 
 describe("terminalReverseOperationsFromEnv lifecycle bridge", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.resetModules();
     vi.clearAllMocks();
+    const diagnostics = await import("./terminal-rollout-diagnostics");
+    diagnostics.resetTerminalRolloutDiagnosticsForTest();
     delete process.env.MODUS_TERMINAL_REVERSE_PORT;
     delete process.env.MODUS_TERMINAL_REVERSE_TOKEN;
   });
@@ -75,6 +82,14 @@ describe("terminalReverseOperationsFromEnv lifecycle bridge", () => {
       undefined,
     );
     expect(mocks.publish).toHaveBeenCalledTimes(1);
+    expect((await rolloutDiagnostics()).lifecycle).toMatchObject({
+      initialized: true,
+      generation: 4,
+      cursor: 4,
+      initialPublications: 1,
+      subsequentPublications: 0,
+    });
+    expect((await rolloutDiagnostics()).routes["rust-reverse"].lifecycle).toBe(2);
   });
 
   it("publishes the initial synchronization and later generation changes", async () => {
@@ -91,6 +106,12 @@ describe("terminalReverseOperationsFromEnv lifecycle bridge", () => {
 
     expect(mocks.invoke).toHaveBeenCalledTimes(3);
     expect(mocks.publish).toHaveBeenCalledTimes(2);
+    expect((await rolloutDiagnostics()).lifecycle).toMatchObject({
+      generation: 5,
+      cursor: 5,
+      initialPublications: 1,
+      subsequentPublications: 1,
+    });
   });
 
   it("restarts the bridge when the same reverse key is recreated", async () => {
@@ -138,6 +159,12 @@ describe("terminalReverseOperationsFromEnv lifecycle bridge", () => {
         { sinceGeneration: 4, timeoutMs: 30_000 },
         undefined,
       );
+      expect((await rolloutDiagnostics()).lifecycle).toMatchObject({
+        cursor: 4,
+        errors: 1,
+        lastErrorKind: "Error",
+        lastBackoffMs: 500,
+      });
     } finally {
       vi.useRealTimers();
     }
