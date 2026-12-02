@@ -447,21 +447,9 @@ export function TerminalPanel({
     }
   }, [createTab, cwd]);
 
-  const spawnDefaultTerminals = useCallback(async (): Promise<void> => {
-    if (!workspaceId || !cwd || spawning.current) return;
-    spawning.current = true;
-    try {
-      const project = await createTab(cwd);
-      const home = await createTab(null);
-      setActiveId(project?.id ?? home?.id ?? null);
-    } finally {
-      spawning.current = false;
-    }
-  }, [createTab, cwd, workspaceId]);
-
-  // Reconnect existing sessions when the terminal tab opens; auto-start one if
-  // there are none. Gated on `active` so we never spawn a hidden background
-  // shell the user didn't ask for.
+  // Reconnect existing live sessions when the terminal tab opens. Listing is
+  // passive: opening or restoring the panel never creates shells; terminal
+  // creation stays explicit through the + action.
   useEffect(() => {
     if (!active) return;
     let cancelled = false;
@@ -473,14 +461,11 @@ export function TerminalPanel({
         : all;
       setTabs(mine);
       setActiveId((current) => current ?? mine[0]?.id ?? null);
-      if (!mine.some((item: TerminalInfo) => item.origin === "user") && cwd) {
-        await spawnDefaultTerminals();
-      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [active, workspaceId, cwd, spawnDefaultTerminals]);
+  }, [active, workspaceId]);
 
   const closeTab = useCallback((id: string): void => {
     void window.modus.terminal.remove(id).catch(() => {});
