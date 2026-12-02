@@ -473,5 +473,93 @@
         }
       }
     }
+  ],
+  "qaReemitAfterRestore": [
+    {
+      "name": "no restore rows does not reemit",
+      "expected": false
+    },
+    {
+      "name": "same restore row does not reemit",
+      "latestRestoreRowId": 7,
+      "lastQaRestoreRowId": 7,
+      "expected": false
+    },
+    {
+      "name": "newer restore row reemits",
+      "latestRestoreRowId": 8,
+      "lastQaRestoreRowId": 7,
+      "expected": true
+    },
+    {
+      "name": "cleared latest row after seen restore reemits",
+      "lastQaRestoreRowId": 7,
+      "expected": true
+    },
+    {
+      "name": "first restore after empty qa state reemits",
+      "latestRestoreRowId": 7,
+      "expected": true
+    }
+  ],
+  "terminalOrderPayloads": [
+    {
+      "name": "cancelled omits empty metadata",
+      "kind": "cancelled",
+      "sessionId": "s1",
+      "runId": "r1",
+      "metadata": {},
+      "expected": {
+        "type": "run.cancelled",
+        "sessionId": "s1",
+        "runId": "r1"
+      }
+    },
+    {
+      "name": "cancelled includes nested metadata",
+      "kind": "cancelled",
+      "sessionId": "s1",
+      "runId": "r1",
+      "metadata": {
+        "tokenUsage": {
+          "input": 1,
+          "output": 2,
+          "cacheRead": 3,
+          "cacheWrite": 4,
+          "totalTokens": 10
+        },
+        "responseModel": {
+          "provider": "openai",
+          "model": "gpt-6"
+        }
+      },
+      "expected": {
+        "type": "run.cancelled",
+        "sessionId": "s1",
+        "runId": "r1",
+        "tokenUsage": {
+          "input": 1,
+          "output": 2,
+          "cacheRead": 3,
+          "cacheWrite": 4,
+          "totalTokens": 10
+        },
+        "responseModel": {
+          "provider": "openai",
+          "model": "gpt-6"
+        }
+      }
+    },
+    {
+      "name": "runtime error companion payload",
+      "kind": "runtime-error",
+      "sessionId": "s1",
+      "message": "missing output",
+      "expected": {
+        "type": "runtime.error",
+        "sessionId": "s1",
+        "message": "missing output"
+      }
+    }
   ]
 }

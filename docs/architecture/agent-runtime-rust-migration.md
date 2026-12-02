@@ -78,7 +78,9 @@ TypeScript implementation through shared fixtures):
   ownership, initial turn-terminal outcome classification (`cancelled`, inactive
   rows, assistant/model error, completion candidate, missing output), terminal
   run response metadata composition, delivery-uncertainty adjustment and exact
-  `run.completed`/`run.failed` payload composition (`run-finalization.ts`).
+  `run.completed`/`run.failed`/`run.cancelled` and terminal companion
+  `runtime.error` payload composition, plus post-restore QA re-emission gating
+  (`run-finalization.ts`).
 - `stream_event_projection`: prompt image mapping, pi/child event projection,
   context usage publication, assistant terminal errors, subagent busy/persist
   gates and XML-ish context escaping (`stream-event-projection.ts`).

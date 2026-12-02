@@ -192,3 +192,52 @@ pub fn run_failed_event_payload(
     append_metadata(&mut object, metadata);
     serde_json::Value::Object(object)
 }
+
+/// QA is re-emitted only when the newest restore row differs from the row QA last saw.
+pub fn should_reemit_harness_qa_after_restore(
+    latest_restore_row_id: Option<u64>,
+    last_qa_restore_row_id: Option<u64>,
+) -> bool {
+    latest_restore_row_id != last_qa_restore_row_id
+}
+
+/// Exact terminal `run.cancelled` payload.
+pub fn run_cancelled_event_payload(
+    session_id: &str,
+    run_id: &str,
+    metadata: &serde_json::Value,
+) -> serde_json::Value {
+    let mut object = serde_json::Map::new();
+    object.insert(
+        "type".to_owned(),
+        serde_json::Value::String("run.cancelled".to_owned()),
+    );
+    object.insert(
+        "sessionId".to_owned(),
+        serde_json::Value::String(session_id.to_owned()),
+    );
+    object.insert(
+        "runId".to_owned(),
+        serde_json::Value::String(run_id.to_owned()),
+    );
+    append_metadata(&mut object, metadata);
+    serde_json::Value::Object(object)
+}
+
+/// Exact terminal companion `runtime.error` payload.
+pub fn runtime_error_event_payload(session_id: &str, message: &str) -> serde_json::Value {
+    let mut object = serde_json::Map::new();
+    object.insert(
+        "type".to_owned(),
+        serde_json::Value::String("runtime.error".to_owned()),
+    );
+    object.insert(
+        "sessionId".to_owned(),
+        serde_json::Value::String(session_id.to_owned()),
+    );
+    object.insert(
+        "message".to_owned(),
+        serde_json::Value::String(message.to_owned()),
+    );
+    serde_json::Value::Object(object)
+}

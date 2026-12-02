@@ -77,10 +77,13 @@ import {
   classifyTurnTerminalOutcome,
   deliveryAssessmentWithUncertainty,
   resolveExclusiveStartFailure,
+  runCancelledEventPayload,
   runCompletedEventPayload,
   runFailedEventPayload,
   runResponseMetadata,
+  runtimeErrorEventPayload,
   shouldMarkIntentRunCancelled,
+  shouldReemitHarnessQaAfterRestore,
 } from "./run-finalization";
 import { removeRunOutputTrackerIfOwned } from "./runtime-lifecycle-support";
 import {
@@ -322,6 +325,26 @@ describe("agent runtime Rust parity fixtures", () => {
               message: row.message,
               metadata: row.metadata,
             });
+      expect(actual, row.name).toEqual(row.expected);
+    }
+    for (const row of runFinalizationFixture.qaReemitAfterRestore as Row[]) {
+      expect(
+        shouldReemitHarnessQaAfterRestore({
+          latestRestoreRowId: row.latestRestoreRowId,
+          lastQaRestoreRowId: row.lastQaRestoreRowId,
+        }),
+        row.name,
+      ).toBe(row.expected);
+    }
+    for (const row of runFinalizationFixture.terminalOrderPayloads as Row[]) {
+      const actual =
+        row.kind === "cancelled"
+          ? runCancelledEventPayload({
+              sessionId: row.sessionId,
+              runId: row.runId,
+              metadata: row.metadata,
+            })
+          : runtimeErrorEventPayload({ sessionId: row.sessionId, message: row.message });
       expect(actual, row.name).toEqual(row.expected);
     }
     for (const row of runFinalizationFixture.terminalOutcome as Row[]) {

@@ -128,3 +128,33 @@ export function runFailedEventPayload(input: {
     ...input.metadata,
   };
 }
+
+/** QA is re-emitted only when the newest restore row differs from the row QA last saw. */
+export function shouldReemitHarnessQaAfterRestore(input: {
+  latestRestoreRowId?: number | undefined;
+  lastQaRestoreRowId?: number | undefined;
+}): boolean {
+  return input.latestRestoreRowId !== input.lastQaRestoreRowId;
+}
+
+/** Exact terminal `run.cancelled` payload. */
+export function runCancelledEventPayload(input: {
+  sessionId: string;
+  runId: string;
+  metadata?: RunResponseMetadataPayload | undefined;
+}): Extract<AgentEvent, { type: "run.cancelled" }> {
+  return {
+    type: "run.cancelled",
+    sessionId: input.sessionId,
+    runId: input.runId,
+    ...input.metadata,
+  };
+}
+
+/** Exact terminal companion `runtime.error` payload. */
+export function runtimeErrorEventPayload(input: {
+  sessionId: string;
+  message: string;
+}): Extract<AgentEvent, { type: "runtime.error" }> {
+  return { type: "runtime.error", sessionId: input.sessionId, message: input.message };
+}

@@ -34,8 +34,9 @@ use modus_agent_runtime::run_cancellation::{
 use modus_agent_runtime::run_finalization::{
     ExclusiveStartFailureResolution, TurnTerminalOutcome, active_session_ownership_for_run,
     classify_turn_terminal_outcome, delivery_assessment_with_uncertainty,
-    resolve_exclusive_start_failure, run_completed_event_payload, run_failed_event_payload,
-    run_response_metadata, should_mark_intent_run_cancelled,
+    resolve_exclusive_start_failure, run_cancelled_event_payload, run_completed_event_payload,
+    run_failed_event_payload, run_response_metadata, runtime_error_event_payload,
+    should_mark_intent_run_cancelled, should_reemit_harness_qa_after_restore,
 };
 use modus_agent_runtime::runtime_support::{dedupe_tools_by_name, todo_continuation_message};
 use modus_agent_runtime::shell_command::classify_shell_command;
@@ -1239,6 +1240,31 @@ fn run_finalization_decisions_match_typescript() {
                 row["runId"].as_str().unwrap(),
                 row["message"].as_str().unwrap(),
                 &row["metadata"],
+            )
+        };
+        assert_eq!(actual, row["expected"], "{row}");
+    }
+    for row in fixture["qaReemitAfterRestore"].as_array().unwrap() {
+        assert_eq!(
+            should_reemit_harness_qa_after_restore(
+                row.get("latestRestoreRowId").and_then(Value::as_u64),
+                row.get("lastQaRestoreRowId").and_then(Value::as_u64),
+            ),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
+    }
+    for row in fixture["terminalOrderPayloads"].as_array().unwrap() {
+        let actual = if row["kind"].as_str().unwrap() == "cancelled" {
+            run_cancelled_event_payload(
+                row["sessionId"].as_str().unwrap(),
+                row["runId"].as_str().unwrap(),
+                &row["metadata"],
+            )
+        } else {
+            runtime_error_event_payload(
+                row["sessionId"].as_str().unwrap(),
+                row["message"].as_str().unwrap(),
             )
         };
         assert_eq!(actual, row["expected"], "{row}");

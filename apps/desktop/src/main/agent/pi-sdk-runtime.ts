@@ -270,9 +270,12 @@ import {
   classifyTurnTerminalOutcome,
   deliveryAssessmentWithUncertainty,
   resolveExclusiveStartFailure,
+  runCancelledEventPayload,
   runCompletedEventPayload,
   runFailedEventPayload,
+  runtimeErrorEventPayload,
   shouldMarkIntentRunCancelled,
+  shouldReemitHarnessQaAfterRestore,
 } from "./run-finalization";
 import type {
   AgentRuntime,
@@ -4466,12 +4469,13 @@ export class PiSdkRuntime implements AgentRuntime {
           runId: run.id,
           outcome: "cancelled",
         });
-        emitForStart({
-          type: "run.cancelled",
-          sessionId: input.sessionId,
-          runId: run.id,
-          ...this.runResponseMetadata(outputTracker),
-        });
+        emitForStart(
+          runCancelledEventPayload({
+            sessionId: input.sessionId,
+            runId: run.id,
+            metadata: this.runResponseMetadata(outputTracker),
+          }),
+        );
       }
     };
     try {
@@ -4911,7 +4915,12 @@ export class PiSdkRuntime implements AgentRuntime {
             outputTracker.runStartedRowId !== undefined
               ? getLatestCheckpointRestoreRowId(input.sessionId, outputTracker.runStartedRowId)
               : undefined;
-          if (latestRestoreRowId !== outputTracker.lastQaRestoreRowId) {
+          if (
+            shouldReemitHarnessQaAfterRestore({
+              latestRestoreRowId,
+              lastQaRestoreRowId: outputTracker.lastQaRestoreRowId,
+            })
+          ) {
             await this.emitHarnessQA(
               runtimeSession,
               input,
@@ -4982,7 +4991,7 @@ export class PiSdkRuntime implements AgentRuntime {
               metadata: this.runResponseMetadata(outputTracker),
             }),
           );
-          emitForStart({ type: "runtime.error", sessionId: input.sessionId, message });
+          emitForStart(runtimeErrorEventPayload({ sessionId: input.sessionId, message }));
           if (buildPlan) {
             this.transitionPlanBuild(runtimeSession, buildPlan.id, "not_built");
           }
@@ -5051,11 +5060,12 @@ export class PiSdkRuntime implements AgentRuntime {
           metadata: this.runResponseMetadata(outputTracker),
         }),
       );
-      emitForStart({
-        type: "runtime.error",
-        sessionId: input.sessionId,
-        message: error instanceof Error ? error.message : String(error),
-      });
+      emitForStart(
+        runtimeErrorEventPayload({
+          sessionId: input.sessionId,
+          message: error instanceof Error ? error.message : String(error),
+        }),
+      );
       throw error;
     } finally {
       clearMcpCitationRun(input.sessionId, run.id);
