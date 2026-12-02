@@ -69,8 +69,22 @@ describe("latestPendingPermissionRequest", () => {
     } as const;
     const kill = { ...write, id: "kill-request", target: "kill" };
     const latest = latestPendingPermissionRequest([
-      { event: { type: "permission.resolved", sessionId: "s", requestId: write.id, decision: "allow-once" } },
-      { event: { type: "permission.resolved", sessionId: "s", requestId: kill.id, decision: "allow-once" } },
+      {
+        event: {
+          type: "permission.resolved",
+          sessionId: "s",
+          requestId: write.id,
+          decision: "allow-once",
+        },
+      },
+      {
+        event: {
+          type: "permission.resolved",
+          sessionId: "s",
+          requestId: kill.id,
+          decision: "allow-once",
+        },
+      },
       { event: { type: "permission.requested", sessionId: "s", request: write } },
       { event: { type: "permission.requested", sessionId: "s", request: kill } },
     ]);
