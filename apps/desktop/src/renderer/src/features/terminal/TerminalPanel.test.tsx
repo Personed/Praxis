@@ -125,8 +125,8 @@ it("batches split emoji surrogate pairs before terminal.write", async () => {
   render(<TerminalPanel active cwd="/repo" workspaceId="workspace-1" />);
 
   expect(await screen.findByText("bash")).toBeTruthy();
+  await waitFor(() => expect(xtermMocks.dataHandlers.length).toBeGreaterThan(0));
   const onData = xtermMocks.dataHandlers[0];
-  expect(onData).toBeDefined();
   onData?.(`echo RENDER_UNICODE_${"🚀".charAt(0)}`);
   expect(api.write).toHaveBeenCalledWith({
     terminalId: "terminal-1",
