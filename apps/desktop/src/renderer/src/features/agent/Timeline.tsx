@@ -1095,7 +1095,7 @@ function isWorkActivity(block: TimelineBlock): block is WorkActivityItem {
 
 function isGroupedWorkActivity(item: TimelineBlock): item is GroupedWorkActivityItem {
   if (item.type === "tool") return getToolUiMeta(item.name)?.groupInTimeline !== false;
-  return item.type === "thought" || item.type === "compaction";
+  return item.type === "compaction";
 }
 
 /** Messages, notices, and standalone activities bound local activity folds. */

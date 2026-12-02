@@ -83,6 +83,135 @@ describe("buildBlocks", () => {
     expect(write).toMatchObject({ isComplete: true, isError: false });
   });
 
+  it("preserves hydrated chronological tool and thought siblings without message.started", () => {
+    const events = [
+      item("run", { type: "run.started", sessionId: "s", runId: "r", delivery: "normal" }),
+      item("message-zero-start", {
+        type: "message.started",
+        sessionId: "s",
+        messageId: "thought-zero-message",
+        role: "assistant",
+      }),
+      item("think-zero", {
+        type: "thinking.delta",
+        sessionId: "s",
+        messageId: "thought-zero-message",
+        delta: "THOUGHT_ZERO",
+      }),
+      item("think-zero-done", {
+        type: "thinking.completed",
+        sessionId: "s",
+        messageId: "thought-zero-message",
+      }),
+      item("message-zero-done", {
+        type: "message.completed",
+        sessionId: "s",
+        messageId: "thought-zero-message",
+      }),
+      item("tool-one-start", {
+        type: "tool.started",
+        sessionId: "s",
+        runId: "r",
+        toolCallId: "tool-one",
+        toolName: "terminal_run",
+        args: { command: "echo TOOL_ONE_OK" },
+      }),
+      item("tool-one-end", {
+        type: "tool.ended",
+        sessionId: "s",
+        runId: "r",
+        toolCallId: "tool-one",
+        isError: false,
+      }),
+      item("message-middle-start", {
+        type: "message.started",
+        sessionId: "s",
+        messageId: "thought-middle-message",
+        role: "assistant",
+      }),
+      item("think-middle", {
+        type: "thinking.delta",
+        sessionId: "s",
+        messageId: "thought-middle-message",
+        delta: "THOUGHT_MIDDLE",
+      }),
+      item("think-middle-done", {
+        type: "thinking.completed",
+        sessionId: "s",
+        messageId: "thought-middle-message",
+      }),
+      item("message-middle-done", {
+        type: "message.completed",
+        sessionId: "s",
+        messageId: "thought-middle-message",
+      }),
+      item("tool-two-start", {
+        type: "tool.started",
+        sessionId: "s",
+        runId: "r",
+        toolCallId: "tool-two",
+        toolName: "terminal_run",
+        args: { command: "echo TOOL_TWO_OK" },
+      }),
+      item("tool-two-end", {
+        type: "tool.ended",
+        sessionId: "s",
+        runId: "r",
+        toolCallId: "tool-two",
+        isError: false,
+      }),
+      item("message-final-start", {
+        type: "message.started",
+        sessionId: "s",
+        messageId: "thought-final-message",
+        role: "assistant",
+      }),
+      item("think-final", {
+        type: "thinking.delta",
+        sessionId: "s",
+        messageId: "thought-final-message",
+        delta: "THOUGHT_FINAL",
+      }),
+      item("reply", {
+        type: "message.delta",
+        sessionId: "s",
+        messageId: "thought-final-message",
+        delta: "THOUGHT_SPLIT_FINAL_OK",
+      }),
+      item("think-final-done", {
+        type: "thinking.completed",
+        sessionId: "s",
+        messageId: "thought-final-message",
+      }),
+      item("message-final-done", {
+        type: "message.completed",
+        sessionId: "s",
+        messageId: "thought-final-message",
+      }),
+      item("run-done", { type: "run.completed", sessionId: "s", runId: "r" }),
+    ];
+
+    const fold = buildVisibleTimelineBlocks(events).find((block) => block.type === "work-fold");
+    expect(fold?.type).toBe("work-fold");
+    if (fold?.type !== "work-fold") return;
+    const kinds = fold.items.map((entry) =>
+      entry.type === "work-activity-group"
+        ? entry.items
+            .map((inner) => (inner.type === "tool" ? `tool:${inner.id}` : inner.type))
+            .join("+")
+        : entry.type === "thought"
+          ? `thought:${entry.text}`
+          : entry.type,
+    );
+    expect(kinds).toEqual([
+      "thought:THOUGHT_ZERO",
+      "tool:tool-one",
+      "thought:THOUGHT_MIDDLE",
+      "tool:tool-two",
+      "thought:THOUGHT_FINAL",
+    ]);
+  });
+
   it("attaches run sources only to the final assistant message segment", () => {
     const blocks = buildBlocks([
       item("run", { type: "run.started", sessionId: "s", runId: "r", delivery: "normal" }),
@@ -1101,7 +1230,7 @@ describe("groupTurnWork", () => {
       }),
     );
     if (fold?.type === "work-fold") {
-      expect(fold.items.map((item) => item.type)).toEqual(["work-activity-group"]);
+      expect(fold.items.map((item) => item.type)).toEqual(["thought", "work-activity-group"]);
       expect(fold.run.runId).toBe("r");
     }
     expect(result[2]).toEqual(
@@ -1270,7 +1399,7 @@ describe("local work activity groups", () => {
       tool("c", "bash"),
     ]);
     expect(result.map((entry) => entry.type).join(",")).toBe(
-      "work-activity-group,message,work-activity-group,todos,tool,tool,work-activity-group",
+      "work-activity-group,message,thought,todos,tool,tool,work-activity-group",
     );
   });
 
