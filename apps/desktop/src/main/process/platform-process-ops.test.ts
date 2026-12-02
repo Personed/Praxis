@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import platformProcessFixture from "../../../../../crates/modus-processes-core/tests/fixtures/platform-process-cases.json";
 
 const mocks = vi.hoisted(() => ({ execFile: vi.fn() }));
 
@@ -190,5 +191,15 @@ describe("Unix process-tree termination confirmation", () => {
       message: expect.stringMatching(/termination.*confirmed/i),
     });
     expect(kill).toHaveBeenCalledWith(-pid, "SIGKILL");
+  });
+});
+
+describe("platform process parser Rust parity", () => {
+  it.each(platformProcessFixture.windows)("parseWindowsProcess: $name", (row) => {
+    expect(parseWindowsProcess(row.stdout, row.pid)).toEqual(row.expected);
+  });
+
+  it.each(platformProcessFixture.unix)("parseUnixProcess: $name", (row) => {
+    expect(parseUnixProcess(row.stdout, row.pid)).toEqual(row.expected);
   });
 });

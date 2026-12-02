@@ -1,0 +1,128 @@
+{
+  "windows": [
+    {
+      "name": "name and unicode window title",
+      "stdout": "solers\r\nSolers Engine \u2014 \u9879\u76ee\u7ba1\u7406\u5668\r\n",
+      "pid": 22600,
+      "expected": {
+        "pid": 22600,
+        "name": "solers",
+        "windowTitle": "Solers Engine \u2014 \u9879\u76ee\u7ba1\u7406\u5668"
+      }
+    },
+    {
+      "name": "empty window title omitted",
+      "stdout": "node\r\n\r\n",
+      "pid": 100,
+      "expected": {
+        "pid": 100,
+        "name": "node"
+      }
+    },
+    {
+      "name": "empty output pid fallback",
+      "stdout": "",
+      "pid": 100,
+      "expected": {
+        "pid": 100,
+        "name": "pid 100"
+      }
+    },
+    {
+      "name": "extra lines ignored",
+      "stdout": "node\r\nTitle\r\nignored\r\n",
+      "pid": 7,
+      "expected": {
+        "pid": 7,
+        "name": "node",
+        "windowTitle": "Title"
+      }
+    },
+    {
+      "name": "lines trimmed",
+      "stdout": "  node  \r\n  Title  \r\n",
+      "pid": 8,
+      "expected": {
+        "pid": 8,
+        "name": "node",
+        "windowTitle": "Title"
+      }
+    },
+    {
+      "name": "FEFF is JavaScript whitespace",
+      "stdout": "\ufeffnode\ufeff\r\n\ufeffTitle\ufeff\r\n",
+      "pid": 9,
+      "expected": {
+        "pid": 9,
+        "name": "node",
+        "windowTitle": "Title"
+      }
+    },
+    {
+      "name": "NEL is not JavaScript whitespace",
+      "stdout": "\u0085node\r\n\u0085Title\r\n",
+      "pid": 10,
+      "expected": {
+        "pid": 10,
+        "name": "\u0085node",
+        "windowTitle": "\u0085Title"
+      }
+    }
+  ],
+  "unix": [
+    {
+      "name": "full command path basename",
+      "stdout": "/Applications/Solers.app/Contents/MacOS/solers\n",
+      "pid": 42,
+      "expected": {
+        "pid": 42,
+        "name": "solers"
+      }
+    },
+    {
+      "name": "bare name",
+      "stdout": "node\n",
+      "pid": 42,
+      "expected": {
+        "pid": 42,
+        "name": "node"
+      }
+    },
+    {
+      "name": "empty output pid fallback",
+      "stdout": "   \n",
+      "pid": 42,
+      "expected": {
+        "pid": 42,
+        "name": "pid 42"
+      }
+    },
+    {
+      "name": "trailing slash empty basename fallback",
+      "stdout": "/usr/bin/\n",
+      "pid": 43,
+      "expected": {
+        "pid": 43,
+        "name": "pid 43"
+      }
+    },
+    {
+      "name": "FEFF is JavaScript whitespace",
+      "stdout": "\ufeff/usr/bin/node\ufeff",
+      "pid": 44,
+      "expected": {
+        "pid": 44,
+        "name": "node"
+      }
+    },
+    {
+      "name": "NEL is not JavaScript whitespace",
+      "stdout": "\u0085/usr/bin/node\u0085",
+      "pid": 45,
+      "expected": {
+        "pid": 45,
+        "name": "node\u0085"
+      }
+    }
+  ]
+}

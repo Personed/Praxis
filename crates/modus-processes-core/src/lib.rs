@@ -193,3 +193,57 @@ pub fn select_managed_process_sources(
         .collect::<Vec<_>>();
     select_managed_processes(&all, query)
 }
+
+/// ECMAScript WhiteSpace + LineTerminator (`String.prototype.trim`).
+fn is_js_whitespace(c: char) -> bool {
+    matches!(
+        c,
+        '\u{0009}'
+            | '\u{000A}'
+            | '\u{000B}'
+            | '\u{000C}'
+            | '\u{000D}'
+            | '\u{0020}'
+            | '\u{00A0}'
+            | '\u{1680}'
+            | '\u{2000}'
+            ..='\u{200A}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202F}'
+                | '\u{205F}'
+                | '\u{3000}'
+                | '\u{FEFF}'
+    )
+}
+
+fn js_trim(text: &str) -> &str {
+    text.trim_matches(is_js_whitespace)
+}
+
+/// `parseWindowsProcess` from `platform-process-ops.ts`: parse PowerShell
+/// `Get-Process` output as trimmed name/window-title lines.
+pub fn parse_windows_process(stdout: &str, pid: i64) -> Value {
+    let lines = stdout.split('\n').map(js_trim).collect::<Vec<_>>();
+    let name = lines.first().copied().unwrap_or("");
+    let window_title = lines.get(1).copied().unwrap_or("");
+    let mut output = serde_json::json!({
+        "pid": pid,
+        "name": if name.is_empty() { format!("pid {pid}") } else { name.to_string() },
+    });
+    if !window_title.is_empty() {
+        output["windowTitle"] = Value::String(window_title.to_string());
+    }
+    output
+}
+
+/// `parseUnixProcess` from `platform-process-ops.ts`: reduce trimmed `ps`
+/// output to the final slash-separated command component.
+pub fn parse_unix_process(stdout: &str, pid: i64) -> Value {
+    let command = js_trim(stdout);
+    let basename = command.rsplit('/').next().unwrap_or(command);
+    serde_json::json!({
+        "pid": pid,
+        "name": if basename.is_empty() { format!("pid {pid}") } else { basename.to_string() },
+    })
+}

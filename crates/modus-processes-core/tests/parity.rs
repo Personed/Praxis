@@ -84,3 +84,29 @@ fn managed_processes_match_ts_fixtures() {
         assert_eq!(ids, expected, "{}", case["name"]);
     }
 }
+
+#[test]
+fn platform_process_parsers_match_ts_fixtures() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("fixtures/platform-process-cases.json")).unwrap();
+    for case in fixture["windows"].as_array().unwrap() {
+        same(
+            modus_processes_core::parse_windows_process(
+                case["stdout"].as_str().unwrap(),
+                case["pid"].as_i64().unwrap(),
+            ),
+            &case["expected"],
+            case["name"].as_str().unwrap(),
+        );
+    }
+    for case in fixture["unix"].as_array().unwrap() {
+        same(
+            modus_processes_core::parse_unix_process(
+                case["stdout"].as_str().unwrap(),
+                case["pid"].as_i64().unwrap(),
+            ),
+            &case["expected"],
+            case["name"].as_str().unwrap(),
+        );
+    }
+}
