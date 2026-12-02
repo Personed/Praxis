@@ -1,6 +1,7 @@
 mod plugins;
 
 use modus_plugin_core::PluginHost;
+use modus_terminal_core::rollout_policy::{TerminalOwnerMode, terminal_owner_rollout_decision};
 use plugins::checkpoints::{CAPABILITY_LIST as CHECKPOINTS_CAPABILITY_LIST, CAPABILITY_RESTORE as CHECKPOINTS_CAPABILITY_RESTORE, CHECKPOINTS_PLUGIN_ID, CheckpointsPlugin};
 use plugins::reviews::{CAPABILITY_LIST as REVIEWS_CAPABILITY_LIST, REVIEWS_PLUGIN_ID, ReviewsPlugin};
 use plugins::agent_event_page::{AGENT_EVENT_PAGE_PLUGIN_ID, AgentEventPagePlugin, CAPABILITY_LIST_PAGE as AGENT_EVENT_PAGE_CAPABILITY};
@@ -1290,7 +1291,29 @@ pub fn run() {
       let appearance_runtime = appearance_plugin.runtime();
       let window_controls_plugin = Arc::new(WindowControlsPlugin::new(app.handle().clone()));
       let window_controls_runtime = window_controls_plugin.runtime();
-      let terminal_owner = if std::env::var("MODUS_TERMINAL_OWNER").ok().as_deref() == Some("rust") {
+      let terminal_rollout = terminal_owner_rollout_decision(
+        std::env::var("MODUS_TERMINAL_OWNER").ok().as_deref(),
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+      );
+      if terminal_rollout.invalid_override {
+        log::warn!(
+          "[terminal-rollout] owner decision mode={} default={} platform={} override={} result=invalid-override",
+          terminal_rollout.mode.as_str(),
+          terminal_rollout.platform_default.as_str(),
+          terminal_rollout.platform.as_str(),
+          terminal_rollout.override_kind.as_str()
+        );
+      } else {
+        log::info!(
+          "[terminal-rollout] owner decision mode={} default={} platform={} override={}",
+          terminal_rollout.mode.as_str(),
+          terminal_rollout.platform_default.as_str(),
+          terminal_rollout.platform.as_str(),
+          terminal_rollout.override_kind.as_str()
+        );
+      }
+      let terminal_owner = if terminal_rollout.mode == TerminalOwnerMode::Rust {
         let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let repo_root = manifest.join("../../..").canonicalize()?;
         let resources_path = resource_root(app);

@@ -84,7 +84,7 @@ Já está em main em fatias verticais com contrato preservado:
 - Fundação pura de MCP portada para `crates/modus-mcp-core`: parsing/interpolação de config, paths/precedência, canonicalização/fingerprint/trust key, nomes de tools, truncamento UTF-8, schemas e projeções de content/tool com fixtures TS/Rust; clients/processos/transports/writers/IPC continuam TypeScript.
 - Fundação pura de writers/config de model providers portada para `crates/modus-model-registry`: sanitização/validação de provider/model inputs, header fingerprint stripping, compat serialization, mutations/migration de `models.json`, read-back config e valores de escrita provider/model com fixtures TS/Rust; registry vivo, OAuth, probes, IPC e writers reais de disco continuam TypeScript.
 - Fundação pura de OAuth/credenciais de model providers portada para `crates/modus-model-registry`: token response parsing/expiry com `now` explícito, projections/compare/refresh-race decisions, remoção condicional de credenciais rejeitadas e redaction/filtering de secrets com fixtures TS/Rust; sign-in/refresh/probes/networking/writers/IPC continuam TypeScript.
-- Terminal: facade IPC no plugin Rust, grid/runtime/registry/shadow em `crates/modus-terminal-core`, shadow de eventos com filtro server-side, adapter `modus-terminal-runtime` para `pty-host`, fundação reverse-RPC loopback, serviço vivo/concorrente Rust com `run/read/list/write/kill/remove/resize`, projeção ordenada de efeitos, scheduler de persistência, output store, dispatcher serializado, composition/bind do effect owner, adaptador Tauri, costura reverse-tools, ativação opt-in `MODUS_TERMINAL_OWNER=rust`, lazy startup, correção da sincronização inicial do lifecycle, retry após falha inicial de reverse-RPC e observabilidade bounded de rotas/lifecycle/persistência/reconnect/PTY host já mergeados; o caminho default ainda preserva o sidecar/TypeScript como owner até o gate E2E restante de rollout production.
+- Terminal: facade IPC no plugin Rust, grid/runtime/registry/shadow em `crates/modus-terminal-core`, shadow de eventos com filtro server-side, adapter `modus-terminal-runtime` para `pty-host`, fundação reverse-RPC loopback, serviço vivo/concorrente Rust com `run/read/list/write/kill/remove/resize`, projeção ordenada de efeitos, scheduler de persistência, output store, dispatcher serializado, composition/bind do effect owner, adaptador Tauri, costura reverse-tools, ativação Windows-first do Rust owner, override explícito `MODUS_TERMINAL_OWNER=rust`, opt-out `MODUS_TERMINAL_OWNER=legacy`, fallback por plataforma com diagnóstico bounded para valores inválidos, lazy startup, correção da sincronização inicial do lifecycle, retry após falha inicial de reverse-RPC e observabilidade bounded de rotas/lifecycle/persistência/reconnect/PTY host já mergeados; macOS/Linux ainda preservam o sidecar/TypeScript como owner até smoke packaged.
 - Automações: active lease/admission ledger puro, fixtures compartilhadas, capability shadow, boundary harness, execution conductor shadow, stop-plan/cancel shadow, reverse runtime contract, conductor orchestrator, publication bridge e scheduler tick owner strict pure/unrouted mergeados; scheduler/run-now/stop, handoff/recovery e caller production continuam TypeScript.
 - Managed processes: mapeamento puro terminal/app para processos gerenciados e projeção cross-source preservando terminals-antes-de-apps antes do sort estável mergeados em `modus-processes-core`; facade/IPC/eventos production continuam TypeScript.
 - Fundação pura de REA portada para `crates/modus-rea-core`: owner keys, safe environment explícita, normalização/paginação/admissão de catálogo e chamadas, result truncation/json byte length, versões Node, settings e supervisor path com fixtures TS/Rust; workers/processes/locks/sessões/IPC continuam TypeScript.
@@ -229,14 +229,26 @@ Pendente:
 
 ### 6.5 Terminal, processos, browser e permissions live
 
+Rollout default do terminal owner:
+
+| Plataforma | Default sem `MODUS_TERMINAL_OWNER` | Estado |
+| --- | --- | --- |
+| Windows x64 | Rust owner | Primeiro rollout production; `legacy` é opt-out explícito. |
+| macOS x64/arm64 | TypeScript legacy | Aguardando smoke packaged antes de ampliar. |
+| Linux x64 | TypeScript legacy | Limitado por PTY host glibc/non-musl e ausência de smoke packaged. |
+| arm64 fora de macOS / demais plataformas | TypeScript legacy | Fora de escopo do rollout atual. |
+
+`MODUS_TERMINAL_OWNER=rust` continua override explícito em qualquer plataforma. Valores inválidos caem no default da plataforma e emitem diagnóstico bounded/metadata-only; o valor bruto nunca entra em logs.
+
 Já migrado ou em fundação mergeada: facade IPC Rust, grid/runtime/registry/shadow, event filtering server-side, adapter `pty-host`, reverse-RPC foundation, serviço vivo/concorrente com operações principais, adaptador Tauri, costura reverse-tools, ativação opt-in validada por E2E, lazy startup/passive navigation, correção da sincronização inicial de lifecycle, recovery após falha inicial reverse e observabilidade bounded de rotas/lifecycle/persistência/reconnect/PTY host. E2E de rotas/lifecycle passou em `6f60ec19`.
 
-Pendente antes de qualquer default-on:
+Pendente antes de ampliar o default além de Windows x64:
 
-- Gate E2E de persistência `terminal_outputs`, shutdown/flush e reconnect/recovery reverse usando os sinais bounded já mergeados.
-- Decisão explícita para macOS/Linux ou limitação documentada do rollout, conforme a matriz E2E.
+- Smoke/regressão de persistência `terminal_outputs`, shutdown/flush e reconnect/recovery reverse no rollout Windows-first usando os sinais bounded já mergeados.
+- Smoke packaged em macOS x64/arm64 antes de ampliar o default além de Windows x64.
+- Linux x64 permanece limitado por PTY host glibc/non-musl e ausência de smoke packaged; arm64 permanece fora de escopo.
 - Stress/restart e packaged confidence conforme a matriz E2E, incluindo resolução/spawn do PTY host sem vazar paths.
-- Manter a invariante de que navegação/listagem passiva nunca cria shells default; não há autorização para flipar `MODUS_TERMINAL_OWNER` antes desses gates.
+- Manter a invariante de que navegação/listagem passiva nunca cria shells default; qualquer ampliação de plataforma além de Windows x64 exige novo gate/sequenciamento.
 - Process registry/managed apps, cancellation e ownership de commands fora do path já coberto pelo terminal service.
 - Browser tabs/remote views, writers/upserts vivos de recents, CDP/session lifecycle e permission coupling.
 - Live permission/question decision brokers, writers SQLite de workspace grants e enforcement.
