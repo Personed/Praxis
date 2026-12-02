@@ -9,6 +9,6 @@ describe("Modus provider logo", () => {
     );
     const resolve = createProviderLogoResolver(new Set(["modus", "synthetic"]));
     expect(resolve("modus", "Modus")).toBe("modus");
-    expect(providerLogoColor("modus", "modus").toLowerCase()).toContain("863ff5");
+    expect(providerLogoColor("modus", "modus").toLowerCase()).toContain("ff5e12");
   });
 });

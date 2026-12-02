@@ -81,7 +81,7 @@ export function createMainWindow({
       height,
       minWidth: Math.min(1120, width),
       minHeight: Math.min(720, height),
-      title: "Modus",
+      title: "Praxis",
       ...(host.chrome === "macos" ? {} : { icon: appIconPath }),
       show: true,
       ...windowChromeOptionsFor({ ...host, glass }, appearance.getState()),
