@@ -7,8 +7,8 @@ import deliveryCompletionFixture from "../../../../../crates/modus-agent-runtime
 import intentTurnFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/intent-turn.json";
 import orphanFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/orphan-reconciliation.json";
 import normalizerFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/pi-event-normalizer.json";
-import planBuildFinalizationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/plan-build-finalization.json";
 import planBuildAdmissionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/plan-build-admission.json";
+import planBuildFinalizationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/plan-build-finalization.json";
 import planEvidenceFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/plan-evidence.json";
 import projectMemoryHintsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/project-memory-hints.json";
 import promptQueueFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/prompt-queue.json";
