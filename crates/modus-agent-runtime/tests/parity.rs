@@ -59,7 +59,8 @@ use modus_agent_runtime::turn_boundary::{
     should_stop_harness_continuation, streaming_turn_admission,
 };
 use modus_agent_runtime::turn_lane::{
-    TurnLaneAdmission, TurnLaneAdmissionFacts, turn_lane_admission,
+    TurnLaneAdmission, TurnLaneAdmissionFacts, TurnLaneBeginAction, TurnLaneCounters,
+    turn_lane_admission, turn_lane_begin, turn_lane_finish, turn_lane_waiting_finished,
 };
 use modus_agent_runtime::turn_model::{
     TurnModelChoice, TurnModelDeps, TurnModelError, resolve_agent_turn_model,
@@ -740,6 +741,83 @@ fn turn_lane_admission_matches_typescript() {
                 preflight_reserved: facts["preflightReserved"].as_bool().unwrap(),
             }),
             expected,
+            "{}",
+            row["name"].as_str().unwrap()
+        );
+    }
+
+    for row in fixture["turnLaneBegin"].as_array().unwrap() {
+        let lane = row.get("lane").map(|lane| TurnLaneCounters {
+            holders: lane["holders"].as_u64().unwrap() as usize,
+            waiting: lane["waiting"].as_u64().unwrap() as usize,
+        });
+        let admission = match row["admission"].as_str().unwrap() {
+            "immediate" => TurnLaneAdmission::Immediate,
+            "wait" => TurnLaneAdmission::Wait,
+            "start" => TurnLaneAdmission::Start,
+            value => panic!("unknown admission {value}"),
+        };
+        let expected_action = match row["expected"]["action"].as_str().unwrap() {
+            "join-immediate" => TurnLaneBeginAction::JoinImmediate,
+            "start-now" => TurnLaneBeginAction::StartNow,
+            "wait-for-previous" => TurnLaneBeginAction::WaitForPrevious,
+            value => panic!("unknown begin action {value}"),
+        };
+        let expected_lane = row["expected"].get("lane").map(|lane| TurnLaneCounters {
+            holders: lane["holders"].as_u64().unwrap() as usize,
+            waiting: lane["waiting"].as_u64().unwrap() as usize,
+        });
+        let actual = turn_lane_begin(lane, admission);
+        assert_eq!(
+            actual.action,
+            expected_action,
+            "{}",
+            row["name"].as_str().unwrap()
+        );
+        assert_eq!(
+            actual.lane,
+            expected_lane,
+            "{}",
+            row["name"].as_str().unwrap()
+        );
+    }
+
+    for row in fixture["turnLaneWaitingFinished"].as_array().unwrap() {
+        let lane = TurnLaneCounters {
+            holders: row["lane"]["holders"].as_u64().unwrap() as usize,
+            waiting: row["lane"]["waiting"].as_u64().unwrap() as usize,
+        };
+        let expected = TurnLaneCounters {
+            holders: row["expected"]["holders"].as_u64().unwrap() as usize,
+            waiting: row["expected"]["waiting"].as_u64().unwrap() as usize,
+        };
+        assert_eq!(
+            turn_lane_waiting_finished(lane),
+            expected,
+            "{}",
+            row["name"].as_str().unwrap()
+        );
+    }
+
+    for row in fixture["turnLaneFinish"].as_array().unwrap() {
+        let lane = TurnLaneCounters {
+            holders: row["lane"]["holders"].as_u64().unwrap() as usize,
+            waiting: row["lane"]["waiting"].as_u64().unwrap() as usize,
+        };
+        let expected_lane = TurnLaneCounters {
+            holders: row["expected"]["lane"]["holders"].as_u64().unwrap() as usize,
+            waiting: row["expected"]["lane"]["waiting"].as_u64().unwrap() as usize,
+        };
+        let actual = turn_lane_finish(lane, row["sameEntry"].as_bool().unwrap());
+        assert_eq!(
+            actual.lane,
+            expected_lane,
+            "{}",
+            row["name"].as_str().unwrap()
+        );
+        assert_eq!(
+            actual.remove,
+            row["expected"]["remove"].as_bool().unwrap(),
             "{}",
             row["name"].as_str().unwrap()
         );

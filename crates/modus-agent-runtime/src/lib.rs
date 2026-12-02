@@ -25,8 +25,8 @@
 //!   state transitions (`prompt-queue-ledger.ts`).
 //! - [`orphan_reconciliation`]: pure gates for closing interrupted durable runs
 //!   and settling crashed sessions idle (`orphan-reconciliation.ts`).
-//! - [`turn_lane`]: immediate/start/wait admission decisions for the per-session
-//!   prompt lane (`turn-lane.ts`).
+//! - [`turn_lane`]: immediate/start/wait admission and lane counter lifecycle
+//!   transitions for the per-session prompt lane (`turn-lane.ts`).
 //! - [`run_cancellation`]: cancellation state interpretation, abort cleanup and
 //!   terminal idle/failure decisions (`run-cancellation.ts`).
 //! - [`turn_activity`]: lazy active-turn scans and ordered compaction admission

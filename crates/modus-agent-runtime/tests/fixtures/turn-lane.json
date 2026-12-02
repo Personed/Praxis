@@ -130,5 +130,152 @@
       },
       "expected": "start"
     }
+  ],
+  "turnLaneBegin": [
+    {
+      "name": "immediate join leaves existing lane unmodified",
+      "lane": {
+        "holders": 1,
+        "waiting": 0
+      },
+      "admission": "immediate",
+      "expected": {
+        "action": "join-immediate",
+        "lane": {
+          "holders": 1,
+          "waiting": 0
+        }
+      }
+    },
+    {
+      "name": "immediate join without lane stays laneless",
+      "admission": "immediate",
+      "expected": {
+        "action": "join-immediate"
+      }
+    },
+    {
+      "name": "start creates lane holder without waiting",
+      "admission": "start",
+      "expected": {
+        "action": "start-now",
+        "lane": {
+          "holders": 1,
+          "waiting": 0
+        }
+      }
+    },
+    {
+      "name": "wait creates lane holder and waiting count",
+      "admission": "wait",
+      "expected": {
+        "action": "wait-for-previous",
+        "lane": {
+          "holders": 1,
+          "waiting": 1
+        }
+      }
+    },
+    {
+      "name": "wait increments existing holders and waiting counts",
+      "lane": {
+        "holders": 2,
+        "waiting": 1
+      },
+      "admission": "wait",
+      "expected": {
+        "action": "wait-for-previous",
+        "lane": {
+          "holders": 3,
+          "waiting": 2
+        }
+      }
+    },
+    {
+      "name": "exclusive-style start still registers holder without wait",
+      "lane": {
+        "holders": 2,
+        "waiting": 0
+      },
+      "admission": "start",
+      "expected": {
+        "action": "start-now",
+        "lane": {
+          "holders": 3,
+          "waiting": 0
+        }
+      }
+    }
+  ],
+  "turnLaneWaitingFinished": [
+    {
+      "name": "previous tail settlement releases one waiter",
+      "lane": {
+        "holders": 2,
+        "waiting": 1
+      },
+      "expected": {
+        "holders": 2,
+        "waiting": 0
+      }
+    },
+    {
+      "name": "multiple waiters decrement independently",
+      "lane": {
+        "holders": 3,
+        "waiting": 2
+      },
+      "expected": {
+        "holders": 3,
+        "waiting": 1
+      }
+    }
+  ],
+  "turnLaneFinish": [
+    {
+      "name": "last holder in same entry removes lane",
+      "lane": {
+        "holders": 1,
+        "waiting": 0
+      },
+      "sameEntry": true,
+      "expected": {
+        "lane": {
+          "holders": 0,
+          "waiting": 0
+        },
+        "remove": true
+      }
+    },
+    {
+      "name": "remaining holders keep lane",
+      "lane": {
+        "holders": 2,
+        "waiting": 0
+      },
+      "sameEntry": true,
+      "expected": {
+        "lane": {
+          "holders": 1,
+          "waiting": 0
+        },
+        "remove": false
+      }
+    },
+    {
+      "name": "stale last holder does not remove replacement entry",
+      "lane": {
+        "holders": 1,
+        "waiting": 0
+      },
+      "sameEntry": false,
+      "expected": {
+        "lane": {
+          "holders": 0,
+          "waiting": 0
+        },
+        "remove": false
+      }
+    }
   ]
 }

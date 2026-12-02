@@ -113,7 +113,12 @@ import {
   shouldStopHarnessContinuation,
   streamingTurnAdmission,
 } from "./turn-boundary";
-import { turnLaneAdmission } from "./turn-lane";
+import {
+  turnLaneAdmission,
+  turnLaneBegin,
+  turnLaneFinish,
+  turnLaneWaitingFinished,
+} from "./turn-lane";
 import {
   disallowedToolReason,
   filteredTurnToolNames,
@@ -476,6 +481,15 @@ describe("agent runtime Rust parity fixtures", () => {
   it("admits prompts to the turn lane exactly like the fixtures", () => {
     for (const row of turnLaneFixture.turnLaneAdmission as Row[]) {
       expect(turnLaneAdmission(row.facts), row.name).toBe(row.expected);
+    }
+    for (const row of turnLaneFixture.turnLaneBegin as Row[]) {
+      expect(turnLaneBegin(row.lane, row.admission), row.name).toEqual(row.expected);
+    }
+    for (const row of turnLaneFixture.turnLaneWaitingFinished as Row[]) {
+      expect(turnLaneWaitingFinished(row.lane), row.name).toEqual(row.expected);
+    }
+    for (const row of turnLaneFixture.turnLaneFinish as Row[]) {
+      expect(turnLaneFinish(row.lane, row.sameEntry), row.name).toEqual(row.expected);
     }
   });
 

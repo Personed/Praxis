@@ -54,10 +54,10 @@ TypeScript implementation through shared fixtures):
 - `orphan_reconciliation`: PlanBuild/preflight/streaming gates for closing
   interrupted durable runs and the final no-open-boundary check before settling
   a crashed session idle (`orphan-reconciliation.ts`).
-- `turn_lane`: immediate/start/wait admission decisions for the per-session
-  prompt lane, including streaming steer/follow-up joins, output trackers,
-  waiting lanes, holders, exclusive starts and preflight reservations
-  (`turn-lane.ts`).
+- `turn_lane`: immediate/start/wait admission decisions and lane counter
+  lifecycle transitions for the per-session prompt lane, including streaming
+  steer/follow-up joins, output trackers, waiting lanes, holders, exclusive
+  starts and preflight reservations (`turn-lane.ts`).
 - `run_cancellation`: cancellation state interpretation (including lazy
   persisted reads), abort cleanup, missing/cancelled/failed turn failure
   resolution, and terminal idle preservation (`run-cancellation.ts`).
