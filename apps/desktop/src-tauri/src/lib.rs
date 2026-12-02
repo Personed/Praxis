@@ -1107,6 +1107,18 @@ fn resource_root(app: &tauri::App) -> Option<std::path::PathBuf> {
     .filter(|dir| dir.join("sidecar").join("index.js").exists())
 }
 
+fn terminal_owner_host_paths(
+  resources: Option<std::path::PathBuf>,
+  dev_repo_root: impl FnOnce() -> std::io::Result<std::path::PathBuf>,
+) -> std::io::Result<(std::path::PathBuf, String)> {
+  let root = match resources {
+    Some(path) => path,
+    None => dev_repo_root()?,
+  };
+  let fallback = root.to_string_lossy().into_owned();
+  Ok((root, fallback))
+}
+
 fn sidecar_command(
   manifest: &std::path::Path,
   resources: Option<&std::path::Path>,
@@ -1314,19 +1326,17 @@ pub fn run() {
         );
       }
       let terminal_owner = if terminal_rollout.mode == TerminalOwnerMode::Rust {
-        let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let repo_root = manifest.join("../../..").canonicalize()?;
         let resources_path = resource_root(app);
-        let host_search_cwd = resources_path.clone().unwrap_or_else(|| repo_root.clone());
-        let fallback_cwd = resources_path
-          .clone()
-          .unwrap_or(repo_root)
-          .to_string_lossy()
-          .into_owned();
+        let packaged = resources_path.is_some();
+        let (host_search_cwd, fallback_cwd) = terminal_owner_host_paths(resources_path.clone(), || {
+          std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../..")
+            .canonicalize()
+        })?;
         Some(plugins::terminal_owner::start_terminal_owner(
           app.handle().clone(),
           resources_path,
-          resource_root(app).is_some(),
+          packaged,
           host_search_cwd,
           fallback_cwd,
           || {},
@@ -1664,13 +1674,43 @@ pub fn run() {
 
 #[cfg(test)]
 mod sidecar_command_tests {
-  use super::sidecar_command;
+  use super::{sidecar_command, terminal_owner_host_paths};
   use std::fs;
 
   fn test_root(name: &str) -> std::path::PathBuf {
     let root = std::env::temp_dir().join(format!("modus-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     root
+  }
+
+
+  #[test]
+  fn packaged_terminal_owner_resources_do_not_resolve_dev_repo_root() {
+    let root = test_root("packaged-terminal-owner");
+    fs::create_dir_all(&root).unwrap();
+
+    let (host_search_cwd, fallback_cwd) = terminal_owner_host_paths(Some(root.clone()), || {
+      panic!("packaged terminal owner must not resolve compile-time dev paths")
+    })
+    .unwrap();
+
+    assert_eq!(host_search_cwd, root);
+    assert_eq!(fallback_cwd, root.to_string_lossy().into_owned());
+    let _ = fs::remove_dir_all(root);
+  }
+
+  #[test]
+  fn dev_terminal_owner_resolves_repo_root_lazily() {
+    let root = test_root("dev-terminal-owner");
+    fs::create_dir_all(&root).unwrap();
+    let canonical = root.canonicalize().unwrap();
+
+    let (host_search_cwd, fallback_cwd) = terminal_owner_host_paths(None, || Ok(canonical.clone()))
+      .unwrap();
+
+    assert_eq!(host_search_cwd, canonical);
+    assert_eq!(fallback_cwd, canonical.to_string_lossy().into_owned());
+    let _ = fs::remove_dir_all(root);
   }
 
   #[test]
