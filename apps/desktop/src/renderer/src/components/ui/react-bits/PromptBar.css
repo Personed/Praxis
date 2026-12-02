@@ -23,7 +23,7 @@
   right: 0;
   bottom: calc(100% + 8px);
   left: 0;
-  z-index: 2;
+  z-index: 20;
   padding: 4px;
   border-radius: 12px;
   background: var(--pb-menu);

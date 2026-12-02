@@ -22,6 +22,7 @@ it("lays the backdrop behind both rows and keeps the composer row on top", () =>
   expect(app).toContain(
     "home-stage-layout pointer-events-none flex min-h-0 flex-1 flex-col justify-end overflow-visible",
   );
+  expect(app).toContain('? "pointer-events-none overflow-visible"');
 });
 
 it("follows the theme tokens instead of fixed dark chrome", () => {
@@ -29,4 +30,18 @@ it("follows the theme tokens instead of fixed dark chrome", () => {
   expect(navigation).toContain("var(--color-fg)");
   expect(navigation).toContain("var(--color-surface)");
   expect(css).toContain('[data-theme-tone="light"]');
+});
+
+it("uses overlay opacity for the Home composer over the animated field", () => {
+  expect(css).toMatch(
+    /:root\[data-native-glass="true"\]\[data-transparency="full"\] \.home-stage-app-layout\s*\{[^}]*--surface-chat:[^;]*var\(--glass-alpha-overlay\)/s,
+  );
+});
+
+it("keeps prompt popups above the composer surface", () => {
+  const promptCss = readFileSync(
+    new URL("../../components/ui/react-bits/PromptBar.css", import.meta.url),
+    "utf8",
+  );
+  expect(promptCss).toMatch(/\.prompt-bar__menu\s*\{[^}]*z-index: 20/s);
 });

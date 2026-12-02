@@ -1392,10 +1392,10 @@ export function App() {
                       <MainSurface
                         data-shell-layer="main-surface"
                         className={cn(
-                          "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
+                          "relative flex min-h-0 min-w-0 flex-1 flex-col",
                           isHomeStage
-                            ? "pointer-events-none"
-                            : "surface-main rounded-b-lg border border-hairline-strong border-t-0",
+                            ? "pointer-events-none overflow-visible"
+                            : "surface-main overflow-hidden rounded-b-lg border border-hairline-strong border-t-0",
                         )}
                         layout={!reduceMotion}
                         layoutDependency={responsiveSidebarOpen}
