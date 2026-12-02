@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import fixture from "../../../../../crates/modus-terminal-core/tests/fixtures/reverse-endpoint.json";
+
+import { terminalReverseEndpointFromEnv } from "./terminal-reverse-owner";
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -40,6 +43,15 @@ async function flushMicrotasks(turns = 12): Promise<void> {
 function pendingLifecycle() {
   return new Promise(() => {});
 }
+
+describe("terminalReverseEndpointFromEnv parity fixture", () => {
+  it.each(fixture.cases)("$name", (row) => {
+    const call = () =>
+      terminalReverseEndpointFromEnv(row.portValue ?? undefined, row.token ?? undefined);
+    if (row.expected?.error) expect(call).toThrow(row.expected.error);
+    else expect(call()).toEqual(row.expected ?? undefined);
+  });
+});
 
 describe("terminalReverseOperationsFromEnv lifecycle bridge", () => {
   beforeEach(async () => {

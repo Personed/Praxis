@@ -1,0 +1,49 @@
+{
+  "cases": [
+    { "name": "missing port", "portValue": null, "token": "token", "expected": null },
+    { "name": "missing token", "portValue": "43123", "token": null, "expected": null },
+    { "name": "empty values are missing", "portValue": "", "token": "token", "expected": null },
+    {
+      "name": "decimal port",
+      "portValue": "43123",
+      "token": "token",
+      "expected": { "port": 43123, "token": "token" }
+    },
+    {
+      "name": "numeric whitespace",
+      "portValue": " 443 ",
+      "token": "tok en",
+      "expected": { "port": 443, "token": "tok en" }
+    },
+    {
+      "name": "hex number syntax",
+      "portValue": "0xa8cb",
+      "token": "token",
+      "expected": { "port": 43211, "token": "token" }
+    },
+    {
+      "name": "zero invalid",
+      "portValue": "0",
+      "token": "token",
+      "expected": { "error": "Invalid MODUS_TERMINAL_REVERSE_PORT: 0" }
+    },
+    {
+      "name": "too large invalid",
+      "portValue": "65536",
+      "token": "token",
+      "expected": { "error": "Invalid MODUS_TERMINAL_REVERSE_PORT: 65536" }
+    },
+    {
+      "name": "fraction invalid",
+      "portValue": "443.5",
+      "token": "token",
+      "expected": { "error": "Invalid MODUS_TERMINAL_REVERSE_PORT: 443.5" }
+    },
+    {
+      "name": "garbage invalid",
+      "portValue": "abc",
+      "token": "token",
+      "expected": { "error": "Invalid MODUS_TERMINAL_REVERSE_PORT: abc" }
+    }
+  ]
+}

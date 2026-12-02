@@ -16,6 +16,7 @@ pub mod ipc;
 pub mod managed_process;
 pub mod output;
 pub mod registry;
+pub mod reverse_endpoint;
 pub mod rollout_policy;
 pub mod runtime;
 pub mod shadow;

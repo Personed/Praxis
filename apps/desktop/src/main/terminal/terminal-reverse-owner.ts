@@ -86,10 +86,24 @@ function startLifecycleBridge(key: string, operations: TerminalReverseOperations
   })();
 }
 
+export function terminalReverseEndpointFromEnv(
+  portValue: string | undefined,
+  token: string | undefined,
+): { port: number; token: string } | undefined {
+  if (!portValue || !token) return undefined;
+  const port = Number(portValue);
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
+    throw new Error(`Invalid MODUS_TERMINAL_REVERSE_PORT: ${portValue}`);
+  }
+  return { port, token };
+}
+
 export function terminalReverseOperationsFromEnv(): TerminalReverseOperations | undefined {
-  const portValue = process.env.MODUS_TERMINAL_REVERSE_PORT;
-  const token = process.env.MODUS_TERMINAL_REVERSE_TOKEN;
-  if (!portValue || !token) {
+  const endpoint = terminalReverseEndpointFromEnv(
+    process.env.MODUS_TERMINAL_REVERSE_PORT,
+    process.env.MODUS_TERMINAL_REVERSE_TOKEN,
+  );
+  if (!endpoint) {
     if (cachedOperations) {
       cachedOperations.close();
       cachedKey = undefined;
@@ -97,10 +111,7 @@ export function terminalReverseOperationsFromEnv(): TerminalReverseOperations | 
     }
     return undefined;
   }
-  const port = Number(portValue);
-  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
-    throw new Error(`Invalid MODUS_TERMINAL_REVERSE_PORT: ${portValue}`);
-  }
+  const { port, token } = endpoint;
   const key = `${port}:${token}`;
   if (!cachedOperations || cachedKey !== key) {
     const previousOperations = cachedOperations;
