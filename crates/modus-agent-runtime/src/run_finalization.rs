@@ -92,3 +92,103 @@ pub fn run_response_metadata(
     }
     serde_json::Value::Object(metadata)
 }
+
+/// Delivery uncertainty downgrades only accepted delivery; tracked failures stay authoritative.
+pub fn delivery_assessment_with_uncertainty(
+    assessment: &serde_json::Value,
+    delivery_uncertain: bool,
+) -> serde_json::Value {
+    if !delivery_uncertain {
+        return assessment.clone();
+    }
+    let mut adjusted = assessment.clone();
+    if let Some(object) = adjusted.as_object_mut() {
+        if object.get("status").and_then(serde_json::Value::as_str) == Some("accepted") {
+            object.insert(
+                "status".to_owned(),
+                serde_json::Value::String("unverified".to_owned()),
+            );
+        }
+        if let Some(serde_json::Value::Array(reason_codes)) = object.get_mut("reasonCodes") {
+            reason_codes.push(serde_json::Value::String(
+                "instruction_delivery_unobserved".to_owned(),
+            ));
+        }
+    }
+    adjusted
+}
+
+fn append_metadata(
+    object: &mut serde_json::Map<String, serde_json::Value>,
+    metadata: &serde_json::Value,
+) {
+    if let Some(metadata) = metadata.as_object() {
+        for (key, value) in metadata {
+            object.insert(key.clone(), value.clone());
+        }
+    }
+}
+
+/// Exact terminal `run.completed` payload; a diff is attached only when nonempty.
+pub fn run_completed_event_payload(
+    session_id: &str,
+    run_id: &str,
+    delivery: &serde_json::Value,
+    changes: Option<&serde_json::Value>,
+    metadata: &serde_json::Value,
+) -> serde_json::Value {
+    let mut object = serde_json::Map::new();
+    object.insert(
+        "type".to_owned(),
+        serde_json::Value::String("run.completed".to_owned()),
+    );
+    object.insert(
+        "sessionId".to_owned(),
+        serde_json::Value::String(session_id.to_owned()),
+    );
+    object.insert(
+        "runId".to_owned(),
+        serde_json::Value::String(run_id.to_owned()),
+    );
+    object.insert("delivery".to_owned(), delivery.clone());
+    if changes
+        .and_then(|value| value.get("fileCount"))
+        .and_then(serde_json::Value::as_f64)
+        .is_some_and(|file_count| file_count > 0.0)
+    {
+        object.insert(
+            "changes".to_owned(),
+            changes.expect("checked above").clone(),
+        );
+    }
+    append_metadata(&mut object, metadata);
+    serde_json::Value::Object(object)
+}
+
+/// Exact terminal `run.failed` payload.
+pub fn run_failed_event_payload(
+    session_id: &str,
+    run_id: &str,
+    message: &str,
+    metadata: &serde_json::Value,
+) -> serde_json::Value {
+    let mut object = serde_json::Map::new();
+    object.insert(
+        "type".to_owned(),
+        serde_json::Value::String("run.failed".to_owned()),
+    );
+    object.insert(
+        "sessionId".to_owned(),
+        serde_json::Value::String(session_id.to_owned()),
+    );
+    object.insert(
+        "runId".to_owned(),
+        serde_json::Value::String(run_id.to_owned()),
+    );
+    object.insert(
+        "message".to_owned(),
+        serde_json::Value::String(message.to_owned()),
+    );
+    append_metadata(&mut object, metadata);
+    serde_json::Value::Object(object)
+}

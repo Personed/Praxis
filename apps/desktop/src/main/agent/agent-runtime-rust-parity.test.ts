@@ -75,7 +75,10 @@ import {
 import {
   activeSessionOwnershipForRun,
   classifyTurnTerminalOutcome,
+  deliveryAssessmentWithUncertainty,
   resolveExclusiveStartFailure,
+  runCompletedEventPayload,
+  runFailedEventPayload,
   runResponseMetadata,
   shouldMarkIntentRunCancelled,
 } from "./run-finalization";
@@ -293,6 +296,33 @@ describe("agent runtime Rust parity fixtures", () => {
         }),
         row.name,
       ).toEqual(row.expected);
+    }
+    for (const row of runFinalizationFixture.deliveryUncertainty as Row[]) {
+      expect(
+        deliveryAssessmentWithUncertainty({
+          assessment: row.assessment,
+          deliveryUncertain: row.deliveryUncertain,
+        }),
+        row.name,
+      ).toEqual(row.expected);
+    }
+    for (const row of runFinalizationFixture.terminalPayloads as Row[]) {
+      const actual =
+        row.kind === "completed"
+          ? runCompletedEventPayload({
+              sessionId: row.sessionId,
+              runId: row.runId,
+              delivery: row.delivery,
+              changes: row.changes,
+              metadata: row.metadata,
+            })
+          : runFailedEventPayload({
+              sessionId: row.sessionId,
+              runId: row.runId,
+              message: row.message,
+              metadata: row.metadata,
+            });
+      expect(actual, row.name).toEqual(row.expected);
     }
     for (const row of runFinalizationFixture.terminalOutcome as Row[]) {
       const order: string[] = [];

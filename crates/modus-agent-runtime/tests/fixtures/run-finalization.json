@@ -97,7 +97,9 @@
       "cancellationRequested": false,
       "turnError": "ignored",
       "hasVisibleOutput": true,
-      "expected": { "kind": "cancelled" },
+      "expected": {
+        "kind": "cancelled"
+      },
       "order": []
     },
     {
@@ -105,7 +107,9 @@
       "cancellationRequested": true,
       "turnError": "ignored",
       "hasVisibleOutput": true,
-      "expected": { "kind": "inactive" },
+      "expected": {
+        "kind": "inactive"
+      },
       "order": []
     },
     {
@@ -114,7 +118,9 @@
       "cancellationRequested": true,
       "turnError": "ignored",
       "hasVisibleOutput": true,
-      "expected": { "kind": "inactive" },
+      "expected": {
+        "kind": "inactive"
+      },
       "order": []
     },
     {
@@ -123,7 +129,9 @@
       "cancellationRequested": true,
       "turnError": "ignored",
       "hasVisibleOutput": true,
-      "expected": { "kind": "cancelled" },
+      "expected": {
+        "kind": "cancelled"
+      },
       "order": ["cancellationRequested"]
     },
     {
@@ -132,7 +140,10 @@
       "cancellationRequested": false,
       "turnError": "provider failed",
       "hasVisibleOutput": true,
-      "expected": { "kind": "model-error", "turnError": "provider failed" },
+      "expected": {
+        "kind": "model-error",
+        "turnError": "provider failed"
+      },
       "order": ["cancellationRequested", "turnError"]
     },
     {
@@ -140,7 +151,9 @@
       "persistedStatus": "running",
       "cancellationRequested": false,
       "hasVisibleOutput": true,
-      "expected": { "kind": "completion-candidate" },
+      "expected": {
+        "kind": "completion-candidate"
+      },
       "order": ["cancellationRequested", "turnError"]
     },
     {
@@ -148,7 +161,9 @@
       "persistedStatus": "running",
       "cancellationRequested": false,
       "hasVisibleOutput": false,
-      "expected": { "kind": "missing-output-error" },
+      "expected": {
+        "kind": "missing-output-error"
+      },
       "order": ["cancellationRequested", "turnError"]
     },
     {
@@ -157,7 +172,9 @@
       "cancellationRequested": false,
       "turnError": "",
       "hasVisibleOutput": true,
-      "expected": { "kind": "completion-candidate" },
+      "expected": {
+        "kind": "completion-candidate"
+      },
       "order": ["cancellationRequested", "turnError"]
     }
   ],
@@ -165,24 +182,54 @@
     {
       "name": "unreported usage and absent model are omitted",
       "hasReportedUsage": false,
-      "tokenUsage": { "input": 1, "output": 2, "cacheRead": 3, "cacheWrite": 4, "totalTokens": 10 },
+      "tokenUsage": {
+        "input": 1,
+        "output": 2,
+        "cacheRead": 3,
+        "cacheWrite": 4,
+        "totalTokens": 10
+      },
       "expected": {}
     },
     {
       "name": "reported zero usage is included",
       "hasReportedUsage": true,
-      "tokenUsage": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0 },
+      "tokenUsage": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 0
+      },
       "expected": {
-        "tokenUsage": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0 }
+        "tokenUsage": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 0
+        }
       }
     },
     {
       "name": "response model is included without usage",
       "hasReportedUsage": false,
-      "tokenUsage": { "input": 1, "output": 2, "cacheRead": 3, "cacheWrite": 4, "totalTokens": 10 },
-      "responseModel": { "provider": "openai", "model": "gpt-6" },
+      "tokenUsage": {
+        "input": 1,
+        "output": 2,
+        "cacheRead": 3,
+        "cacheWrite": 4,
+        "totalTokens": 10
+      },
+      "responseModel": {
+        "provider": "openai",
+        "model": "gpt-6"
+      },
       "expected": {
-        "responseModel": { "provider": "openai", "model": "gpt-6" }
+        "responseModel": {
+          "provider": "openai",
+          "model": "gpt-6"
+        }
       }
     },
     {
@@ -195,7 +242,11 @@
         "cacheWrite": 3,
         "totalTokens": 26
       },
-      "responseModel": { "provider": "custom", "model": "base", "responseModel": "wire-name" },
+      "responseModel": {
+        "provider": "custom",
+        "model": "base",
+        "responseModel": "wire-name"
+      },
       "expected": {
         "tokenUsage": {
           "input": 11,
@@ -204,7 +255,222 @@
           "cacheWrite": 3,
           "totalTokens": 26
         },
-        "responseModel": { "provider": "custom", "model": "base", "responseModel": "wire-name" }
+        "responseModel": {
+          "provider": "custom",
+          "model": "base",
+          "responseModel": "wire-name"
+        }
+      }
+    }
+  ],
+  "deliveryUncertainty": [
+    {
+      "name": "uncertain accepted delivery is downgraded",
+      "assessment": {
+        "status": "accepted",
+        "reasonCodes": ["tracked_requirements_satisfied"]
+      },
+      "deliveryUncertain": true,
+      "expected": {
+        "status": "unverified",
+        "reasonCodes": ["tracked_requirements_satisfied", "instruction_delivery_unobserved"]
+      }
+    },
+    {
+      "name": "uncertain incomplete delivery keeps tracked status",
+      "assessment": {
+        "status": "incomplete",
+        "reasonCodes": ["todo_incomplete"]
+      },
+      "deliveryUncertain": true,
+      "expected": {
+        "status": "incomplete",
+        "reasonCodes": ["todo_incomplete", "instruction_delivery_unobserved"]
+      }
+    },
+    {
+      "name": "certain delivery is unchanged",
+      "assessment": {
+        "status": "accepted",
+        "reasonCodes": ["tracked_requirements_satisfied"]
+      },
+      "deliveryUncertain": false,
+      "expected": {
+        "status": "accepted",
+        "reasonCodes": ["tracked_requirements_satisfied"]
+      }
+    }
+  ],
+  "terminalPayloads": [
+    {
+      "name": "completed without changes or metadata",
+      "kind": "completed",
+      "sessionId": "s1",
+      "runId": "r1",
+      "delivery": {
+        "status": "accepted",
+        "reasonCodes": ["tracked_requirements_satisfied"]
+      },
+      "metadata": {},
+      "expected": {
+        "type": "run.completed",
+        "sessionId": "s1",
+        "runId": "r1",
+        "delivery": {
+          "status": "accepted",
+          "reasonCodes": ["tracked_requirements_satisfied"]
+        }
+      }
+    },
+    {
+      "name": "completed omits empty diff",
+      "kind": "completed",
+      "sessionId": "s1",
+      "runId": "r1",
+      "delivery": {
+        "status": "unverified",
+        "reasonCodes": ["qa_unverified"]
+      },
+      "changes": {
+        "fileCount": 0,
+        "files": [],
+        "truncated": false,
+        "added": 0,
+        "removed": 0
+      },
+      "metadata": {},
+      "expected": {
+        "type": "run.completed",
+        "sessionId": "s1",
+        "runId": "r1",
+        "delivery": {
+          "status": "unverified",
+          "reasonCodes": ["qa_unverified"]
+        }
+      }
+    },
+    {
+      "name": "completed includes nonempty diff and metadata",
+      "kind": "completed",
+      "sessionId": "s1",
+      "runId": "r1",
+      "delivery": {
+        "status": "accepted",
+        "reasonCodes": ["tracked_requirements_satisfied"]
+      },
+      "changes": {
+        "fileCount": 2,
+        "files": [
+          {
+            "path": "src/a.ts",
+            "added": 9,
+            "removed": 1,
+            "untracked": false,
+            "binary": false
+          }
+        ],
+        "truncated": false,
+        "added": 9,
+        "removed": 1
+      },
+      "metadata": {
+        "tokenUsage": {
+          "input": 1,
+          "output": 2,
+          "cacheRead": 3,
+          "cacheWrite": 4,
+          "totalTokens": 10
+        },
+        "responseModel": {
+          "provider": "openai",
+          "model": "gpt-6"
+        }
+      },
+      "expected": {
+        "type": "run.completed",
+        "sessionId": "s1",
+        "runId": "r1",
+        "delivery": {
+          "status": "accepted",
+          "reasonCodes": ["tracked_requirements_satisfied"]
+        },
+        "changes": {
+          "fileCount": 2,
+          "files": [
+            {
+              "path": "src/a.ts",
+              "added": 9,
+              "removed": 1,
+              "untracked": false,
+              "binary": false
+            }
+          ],
+          "truncated": false,
+          "added": 9,
+          "removed": 1
+        },
+        "tokenUsage": {
+          "input": 1,
+          "output": 2,
+          "cacheRead": 3,
+          "cacheWrite": 4,
+          "totalTokens": 10
+        },
+        "responseModel": {
+          "provider": "openai",
+          "model": "gpt-6"
+        }
+      }
+    },
+    {
+      "name": "failed omits empty metadata",
+      "kind": "failed",
+      "sessionId": "s1",
+      "runId": "r1",
+      "message": "provider failed",
+      "metadata": {},
+      "expected": {
+        "type": "run.failed",
+        "sessionId": "s1",
+        "runId": "r1",
+        "message": "provider failed"
+      }
+    },
+    {
+      "name": "failed includes nested metadata",
+      "kind": "failed",
+      "sessionId": "s1",
+      "runId": "r1",
+      "message": "missing output",
+      "metadata": {
+        "tokenUsage": {
+          "input": 1,
+          "output": 2,
+          "cacheRead": 3,
+          "cacheWrite": 4,
+          "totalTokens": 10
+        },
+        "responseModel": {
+          "provider": "openai",
+          "model": "gpt-6"
+        }
+      },
+      "expected": {
+        "type": "run.failed",
+        "sessionId": "s1",
+        "runId": "r1",
+        "message": "missing output",
+        "tokenUsage": {
+          "input": 1,
+          "output": 2,
+          "cacheRead": 3,
+          "cacheWrite": 4,
+          "totalTokens": 10
+        },
+        "responseModel": {
+          "provider": "openai",
+          "model": "gpt-6"
+        }
       }
     }
   ]

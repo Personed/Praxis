@@ -1,4 +1,10 @@
-import type { AgentResponseModel, AgentRunTokenUsage } from "../../shared/contracts";
+import type {
+  AgentEvent,
+  AgentResponseModel,
+  AgentRunTokenUsage,
+  HarnessDeliveryAssessment,
+  WorkingChangeStats,
+} from "../../shared/contracts";
 
 /** Pure run-finalization decisions shared with the Rust runtime foundation. */
 
@@ -69,5 +75,56 @@ export function runResponseMetadata(input: {
   return {
     ...(input.hasReportedUsage ? { tokenUsage: input.tokenUsage } : {}),
     ...(input.responseModel ? { responseModel: input.responseModel } : {}),
+  };
+}
+
+/** Delivery uncertainty downgrades only accepted delivery; tracked failures stay authoritative. */
+export function deliveryAssessmentWithUncertainty(input: {
+  assessment: HarnessDeliveryAssessment;
+  deliveryUncertain?: boolean | undefined;
+}): HarnessDeliveryAssessment {
+  if (!input.deliveryUncertain) return input.assessment;
+  return {
+    status: input.assessment.status === "accepted" ? "unverified" : input.assessment.status,
+    reasonCodes: [...input.assessment.reasonCodes, "instruction_delivery_unobserved"],
+  };
+}
+
+type RunResponseMetadataPayload = {
+  tokenUsage?: AgentRunTokenUsage;
+  responseModel?: AgentResponseModel;
+};
+
+/** Exact terminal `run.completed` payload; a diff is attached only when nonempty. */
+export function runCompletedEventPayload(input: {
+  sessionId: string;
+  runId: string;
+  delivery: HarnessDeliveryAssessment;
+  changes?: WorkingChangeStats | undefined;
+  metadata: RunResponseMetadataPayload;
+}): Extract<AgentEvent, { type: "run.completed" }> {
+  return {
+    type: "run.completed",
+    sessionId: input.sessionId,
+    runId: input.runId,
+    delivery: input.delivery,
+    ...(input.changes && input.changes.fileCount > 0 ? { changes: input.changes } : {}),
+    ...input.metadata,
+  };
+}
+
+/** Exact terminal `run.failed` payload. */
+export function runFailedEventPayload(input: {
+  sessionId: string;
+  runId: string;
+  message: string;
+  metadata?: RunResponseMetadataPayload | undefined;
+}): Extract<AgentEvent, { type: "run.failed" }> {
+  return {
+    type: "run.failed",
+    sessionId: input.sessionId,
+    runId: input.runId,
+    message: input.message,
+    ...input.metadata,
   };
 }

@@ -33,8 +33,9 @@ use modus_agent_runtime::run_cancellation::{
 };
 use modus_agent_runtime::run_finalization::{
     ExclusiveStartFailureResolution, TurnTerminalOutcome, active_session_ownership_for_run,
-    classify_turn_terminal_outcome, resolve_exclusive_start_failure, run_response_metadata,
-    should_mark_intent_run_cancelled,
+    classify_turn_terminal_outcome, delivery_assessment_with_uncertainty,
+    resolve_exclusive_start_failure, run_completed_event_payload, run_failed_event_payload,
+    run_response_metadata, should_mark_intent_run_cancelled,
 };
 use modus_agent_runtime::runtime_support::{dedupe_tools_by_name, todo_continuation_message};
 use modus_agent_runtime::shell_command::classify_shell_command;
@@ -1212,6 +1213,35 @@ fn run_finalization_decisions_match_typescript() {
             row["expected"],
             "{row}"
         );
+    }
+    for row in fixture["deliveryUncertainty"].as_array().unwrap() {
+        assert_eq!(
+            delivery_assessment_with_uncertainty(
+                &row["assessment"],
+                row["deliveryUncertain"].as_bool().unwrap(),
+            ),
+            row["expected"],
+            "{row}"
+        );
+    }
+    for row in fixture["terminalPayloads"].as_array().unwrap() {
+        let actual = if row["kind"].as_str().unwrap() == "completed" {
+            run_completed_event_payload(
+                row["sessionId"].as_str().unwrap(),
+                row["runId"].as_str().unwrap(),
+                &row["delivery"],
+                row.get("changes"),
+                &row["metadata"],
+            )
+        } else {
+            run_failed_event_payload(
+                row["sessionId"].as_str().unwrap(),
+                row["runId"].as_str().unwrap(),
+                row["message"].as_str().unwrap(),
+                &row["metadata"],
+            )
+        };
+        assert_eq!(actual, row["expected"], "{row}");
     }
     for row in fixture["terminalOutcome"].as_array().unwrap() {
         let order = Rc::new(RefCell::new(Vec::new()));

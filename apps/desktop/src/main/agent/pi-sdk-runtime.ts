@@ -268,7 +268,10 @@ import {
   activeSessionOwnershipForRun,
   runResponseMetadata as buildRunResponseMetadata,
   classifyTurnTerminalOutcome,
+  deliveryAssessmentWithUncertainty,
   resolveExclusiveStartFailure,
+  runCompletedEventPayload,
+  runFailedEventPayload,
   shouldMarkIntentRunCancelled,
 } from "./run-finalization";
 import type {
@@ -4861,13 +4864,14 @@ export class PiSdkRuntime implements AgentRuntime {
             outcome: "failed",
           });
           updateAgentSessionStatus(input.sessionId, "error");
-          emitForStart({
-            type: "run.failed",
-            sessionId: input.sessionId,
-            runId: run.id,
-            message: turnError,
-            ...this.runResponseMetadata(outputTracker),
-          });
+          emitForStart(
+            runFailedEventPayload({
+              sessionId: input.sessionId,
+              runId: run.id,
+              message: turnError,
+              metadata: this.runResponseMetadata(outputTracker),
+            }),
+          );
           if (buildPlan) {
             this.transitionPlanBuild(runtimeSession, buildPlan.id, "not_built");
           }
@@ -4926,14 +4930,15 @@ export class PiSdkRuntime implements AgentRuntime {
             runId: run.id,
             outcome: "completed",
           });
-          emitForStart({
-            type: "run.completed",
-            sessionId: input.sessionId,
-            runId: run.id,
-            delivery: this.deliveryAssessment(outputTracker, input.sessionId),
-            ...(changes && changes.fileCount > 0 ? { changes } : {}),
-            ...this.runResponseMetadata(outputTracker),
-          });
+          emitForStart(
+            runCompletedEventPayload({
+              sessionId: input.sessionId,
+              runId: run.id,
+              delivery: this.deliveryAssessment(outputTracker, input.sessionId),
+              changes,
+              metadata: this.runResponseMetadata(outputTracker),
+            }),
+          );
           // Mark the plan built only when this run produced a current workspace diff.
           if (buildPlan) {
             this.transitionPlanBuild(
@@ -4969,13 +4974,14 @@ export class PiSdkRuntime implements AgentRuntime {
             outcome: "failed",
           });
           updateAgentSessionStatus(input.sessionId, "error");
-          emitForStart({
-            type: "run.failed",
-            sessionId: input.sessionId,
-            runId: run.id,
-            message,
-            ...this.runResponseMetadata(outputTracker),
-          });
+          emitForStart(
+            runFailedEventPayload({
+              sessionId: input.sessionId,
+              runId: run.id,
+              message,
+              metadata: this.runResponseMetadata(outputTracker),
+            }),
+          );
           emitForStart({ type: "runtime.error", sessionId: input.sessionId, message });
           if (buildPlan) {
             this.transitionPlanBuild(runtimeSession, buildPlan.id, "not_built");
@@ -5037,13 +5043,14 @@ export class PiSdkRuntime implements AgentRuntime {
         outcome: "failed",
       });
       updateAgentSessionStatus(input.sessionId, "error");
-      emitForStart({
-        type: "run.failed",
-        sessionId: input.sessionId,
-        runId: run.id,
-        message: error instanceof Error ? error.message : String(error),
-        ...this.runResponseMetadata(outputTracker),
-      });
+      emitForStart(
+        runFailedEventPayload({
+          sessionId: input.sessionId,
+          runId: run.id,
+          message: error instanceof Error ? error.message : String(error),
+          metadata: this.runResponseMetadata(outputTracker),
+        }),
+      );
       emitForStart({
         type: "runtime.error",
         sessionId: input.sessionId,
@@ -5935,12 +5942,10 @@ export class PiSdkRuntime implements AgentRuntime {
           : [],
       criteria: tracker.taskState?.criteria ?? [],
     });
-    return tracker.deliveryUncertain
-      ? {
-          status: assessment.status === "accepted" ? ("unverified" as const) : assessment.status,
-          reasonCodes: [...assessment.reasonCodes, "instruction_delivery_unobserved"],
-        }
-      : assessment;
+    return deliveryAssessmentWithUncertainty({
+      assessment,
+      deliveryUncertain: tracker.deliveryUncertain,
+    });
   }
 
   private backgroundChildEvidence(
