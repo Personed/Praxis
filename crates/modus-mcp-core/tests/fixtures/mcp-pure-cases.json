@@ -3234,5 +3234,917 @@
       "parts": ["CON😀"],
       "output": "CON😀"
     }
+  ],
+  "pathResolve": [
+    {
+      "name": "posix differential 0",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["x/y"],
+      "output": "/repo/work/x/y"
+    },
+    {
+      "name": "posix differential 1",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["../x"],
+      "output": "/repo/x"
+    },
+    {
+      "name": "posix differential 2",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["/"],
+      "output": "/"
+    },
+    {
+      "name": "posix differential 3",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["x:y"],
+      "output": "/repo/work/x:y"
+    },
+    {
+      "name": "posix differential 4",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["../x", "/a"],
+      "output": "/a"
+    },
+    {
+      "name": "posix differential 5",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["a", "é"],
+      "output": "/repo/work/a/é"
+    },
+    {
+      "name": "posix differential 6",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": [],
+      "output": "/repo/work"
+    },
+    {
+      "name": "posix differential 7",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["a/", "a//b"],
+      "output": "/repo/work/a/a/b"
+    },
+    {
+      "name": "posix differential 8",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["a/.", "a/"],
+      "output": "/repo/work/a/a"
+    },
+    {
+      "name": "posix differential 9",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["x/y"],
+      "output": "/repo/work/x/y"
+    },
+    {
+      "name": "posix differential 10",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": [],
+      "output": "/repo/work"
+    },
+    {
+      "name": "posix differential 11",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": [],
+      "output": "/repo/work"
+    },
+    {
+      "name": "posix differential 12",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["é", "x:y"],
+      "output": "/repo/work/é/x:y"
+    },
+    {
+      "name": "posix differential 13",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["../x"],
+      "output": "/repo/x"
+    },
+    {
+      "name": "posix differential 14",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": [".."],
+      "output": "/repo"
+    },
+    {
+      "name": "posix differential 15",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": [],
+      "output": "/repo/work"
+    },
+    {
+      "name": "posix differential 16",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": [""],
+      "output": "/repo/work"
+    },
+    {
+      "name": "posix differential 17",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["..", "/"],
+      "output": "/"
+    },
+    {
+      "name": "posix differential 18",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["a//b", "x/y", ".."],
+      "output": "/repo/work/a/b/x"
+    },
+    {
+      "name": "posix differential 19",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": [],
+      "output": "/repo/work"
+    },
+    {
+      "name": "posix differential 20",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["", ".."],
+      "output": "/repo"
+    },
+    {
+      "name": "posix differential 21",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["/", "é"],
+      "output": "/é"
+    },
+    {
+      "name": "posix differential 22",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["/", "./a"],
+      "output": "/a"
+    },
+    {
+      "name": "posix differential 23",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": [".", "a/."],
+      "output": "/repo/work/a"
+    },
+    {
+      "name": "posix differential 24",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["../x", "../x"],
+      "output": "/repo/x"
+    },
+    {
+      "name": "posix differential 25",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["x:y", "a/."],
+      "output": "/repo/work/x:y/a"
+    },
+    {
+      "name": "posix differential 26",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["/a", "a/.", "a"],
+      "output": "/a/a/a"
+    },
+    {
+      "name": "posix differential 27",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": [],
+      "output": "/repo/work"
+    },
+    {
+      "name": "posix differential 28",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": [],
+      "output": "/repo/work"
+    },
+    {
+      "name": "posix differential 29",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": [".", "./a"],
+      "output": "/repo/work/a"
+    },
+    {
+      "name": "posix differential 30",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["/", "é"],
+      "output": "/é"
+    },
+    {
+      "name": "posix differential 31",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["x:y", "."],
+      "output": "/repo/work/x:y"
+    },
+    {
+      "name": "posix differential 32",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["x:y", "/", "/a"],
+      "output": "/a"
+    },
+    {
+      "name": "posix differential 33",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": [".."],
+      "output": "/repo"
+    },
+    {
+      "name": "posix differential 34",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": [],
+      "output": "/repo/work"
+    },
+    {
+      "name": "posix differential 35",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["./a", "a/.."],
+      "output": "/repo/work/a"
+    },
+    {
+      "name": "posix differential 36",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["a", "."],
+      "output": "/repo/work/a"
+    },
+    {
+      "name": "posix differential 37",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["/a", "a"],
+      "output": "/a/a"
+    },
+    {
+      "name": "posix differential 38",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["a", "../x", ".."],
+      "output": "/repo/work"
+    },
+    {
+      "name": "posix differential 39",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["", "/", "a/."],
+      "output": "/a"
+    },
+    {
+      "name": "posix differential 40",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["/", "/a"],
+      "output": "/a"
+    },
+    {
+      "name": "posix differential 41",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["é"],
+      "output": "/repo/work/é"
+    },
+    {
+      "name": "posix differential 42",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": [".."],
+      "output": "/repo"
+    },
+    {
+      "name": "posix differential 43",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["a/"],
+      "output": "/repo/work/a"
+    },
+    {
+      "name": "posix differential 44",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["a"],
+      "output": "/repo/work/a"
+    },
+    {
+      "name": "posix differential 45",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": [],
+      "output": "/repo/work"
+    },
+    {
+      "name": "posix differential 46",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["a/."],
+      "output": "/repo/work/a"
+    },
+    {
+      "name": "posix differential 47",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["a/..", "x:y"],
+      "output": "/repo/work/x:y"
+    },
+    {
+      "name": "posix differential 48",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["é", "/"],
+      "output": "/"
+    },
+    {
+      "name": "posix differential 49",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["a/..", "😀"],
+      "output": "/repo/work/😀"
+    },
+    {
+      "name": "posix differential 50",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["é", "😀"],
+      "output": "/repo/work/é/😀"
+    },
+    {
+      "name": "posix differential 51",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["a//b", "a"],
+      "output": "/repo/work/a/b/a"
+    },
+    {
+      "name": "posix differential 52",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": ["x:y", ".."],
+      "output": "/repo/work"
+    },
+    {
+      "name": "posix differential 53",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": [],
+      "output": "/repo/work"
+    },
+    {
+      "name": "posix differential 54",
+      "platform": "posix",
+      "cwd": "/repo/work",
+      "driveCwds": {},
+      "parts": [],
+      "output": "/repo/work"
+    },
+    {
+      "name": "win32 differential 0",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["/", "a", ".."],
+      "output": "C:\\"
+    },
+    {
+      "name": "win32 differential 1",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["\\", "\\\\.\\C:", "C:a"],
+      "output": "C:\\a"
+    },
+    {
+      "name": "win32 differential 2",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["..", "\\\\server\\share", "C:"],
+      "output": "C:\\work"
+    },
+    {
+      "name": "win32 differential 3",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": [],
+      "output": "C:\\work\\ws"
+    },
+    {
+      "name": "win32 differential 4",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["CONx", "c:a", "\\\\server\\share\\x"],
+      "output": "\\\\server\\share\\x"
+    },
+    {
+      "name": "win32 differential 5",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["x/y", "x:y"],
+      "output": "x:\\x\\y\\y"
+    },
+    {
+      "name": "win32 differential 6",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["C:a", "😀"],
+      "output": "C:\\work\\ws\\a\\😀"
+    },
+    {
+      "name": "win32 differential 7",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["C:\\a", "c:a"],
+      "output": "c:\\a\\a"
+    },
+    {
+      "name": "win32 differential 8",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": [],
+      "output": "C:\\work\\ws"
+    },
+    {
+      "name": "win32 differential 9",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["Z:z", "Z:z"],
+      "output": "Z:\\z\\z"
+    },
+    {
+      "name": "win32 differential 10",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["C:\\a"],
+      "output": "C:\\a"
+    },
+    {
+      "name": "win32 differential 11",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["a:b"],
+      "output": "a:\\b"
+    },
+    {
+      "name": "win32 differential 12",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["\\\\?\\C:", "a:b", "😀"],
+      "output": "a:\\b\\😀"
+    },
+    {
+      "name": "win32 differential 13",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["CONx", "\\\\.\\C:"],
+      "output": "\\\\.\\C:"
+    },
+    {
+      "name": "win32 differential 14",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["CONx", "C:\\a"],
+      "output": "C:\\a"
+    },
+    {
+      "name": "win32 differential 15",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["a:b", "x/y"],
+      "output": "a:\\b\\x\\y"
+    },
+    {
+      "name": "win32 differential 16",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["", "c:a", ".."],
+      "output": "c:\\work\\ws"
+    },
+    {
+      "name": "win32 differential 17",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": [""],
+      "output": "C:\\work\\ws"
+    },
+    {
+      "name": "win32 differential 18",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": [],
+      "output": "C:\\work\\ws"
+    },
+    {
+      "name": "win32 differential 19",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["/"],
+      "output": "C:\\"
+    },
+    {
+      "name": "win32 differential 20",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["x:y"],
+      "output": "x:\\y"
+    },
+    {
+      "name": "win32 differential 21",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": [],
+      "output": "C:\\work\\ws"
+    },
+    {
+      "name": "win32 differential 22",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["a\\..\\b"],
+      "output": "C:\\work\\ws\\b"
+    },
+    {
+      "name": "win32 differential 23",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["x/y", "é"],
+      "output": "C:\\work\\ws\\x\\y\\é"
+    },
+    {
+      "name": "win32 differential 24",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["a\\..\\b", ".", "\\\\.\\C:"],
+      "output": "\\\\.\\C:"
+    },
+    {
+      "name": "win32 differential 25",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": [],
+      "output": "C:\\work\\ws"
+    },
+    {
+      "name": "win32 differential 26",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["a\\..\\b", "\\", "😀"],
+      "output": "C:\\😀"
+    },
+    {
+      "name": "win32 differential 27",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["/", "C:\\a", "C:"],
+      "output": "C:\\a"
+    },
+    {
+      "name": "win32 differential 28",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["Z:z", ".", ""],
+      "output": "Z:\\z"
+    },
+    {
+      "name": "win32 differential 29",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["a:b", "é"],
+      "output": "a:\\b\\é"
+    },
+    {
+      "name": "win32 differential 30",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["CONx", ".."],
+      "output": "C:\\work\\ws"
+    },
+    {
+      "name": "win32 differential 31",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["c:a", "..", "1:x"],
+      "output": "c:\\work\\ws\\1:x"
+    },
+    {
+      "name": "win32 differential 32",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["😀", "é"],
+      "output": "C:\\work\\ws\\😀\\é"
+    },
+    {
+      "name": "win32 differential 33",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["a", ".", "\\\\server\\share\\x"],
+      "output": "\\\\server\\share\\x"
+    },
+    {
+      "name": "win32 differential 34",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["/", "\\\\?\\C:", "CONx"],
+      "output": "\\\\?\\C:\\CONx"
+    },
+    {
+      "name": "win32 differential 35",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["..", "\\\\server\\share"],
+      "output": "\\\\server\\share\\"
+    },
+    {
+      "name": "win32 differential 36",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": [],
+      "output": "C:\\work\\ws"
+    },
+    {
+      "name": "win32 differential 37",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": [],
+      "output": "C:\\work\\ws"
+    },
+    {
+      "name": "win32 differential 38",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": [],
+      "output": "C:\\work\\ws"
+    },
+    {
+      "name": "win32 differential 39",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["/", "."],
+      "output": "C:\\"
+    },
+    {
+      "name": "win32 differential 40",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["C:\\a", "é", "C:\\a"],
+      "output": "C:\\a"
+    },
+    {
+      "name": "win32 differential 41",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["C:", "x/y", ""],
+      "output": "C:\\work\\ws\\x\\y"
+    },
+    {
+      "name": "win32 differential 42",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": [],
+      "output": "C:\\work\\ws"
+    },
+    {
+      "name": "win32 differential 43",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": [],
+      "output": "C:\\work\\ws"
+    },
+    {
+      "name": "win32 differential 44",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": [],
+      "output": "C:\\work\\ws"
+    },
+    {
+      "name": "win32 differential 45",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["a:b", "CONx"],
+      "output": "a:\\b\\CONx"
+    },
+    {
+      "name": "win32 differential 46",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["x:y", ".."],
+      "output": "x:\\"
+    },
+    {
+      "name": "win32 differential 47",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["a:b"],
+      "output": "a:\\b"
+    },
+    {
+      "name": "win32 differential 48",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["C:a", "x/y"],
+      "output": "C:\\work\\ws\\a\\x\\y"
+    },
+    {
+      "name": "win32 differential 49",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["a:b", "Z:z"],
+      "output": "Z:\\z"
+    },
+    {
+      "name": "win32 differential 50",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["\\\\?\\C:"],
+      "output": "\\\\?\\C:"
+    },
+    {
+      "name": "win32 differential 51",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["C:a"],
+      "output": "C:\\work\\ws\\a"
+    },
+    {
+      "name": "win32 differential 52",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["a\\..\\b", "\\\\server\\share"],
+      "output": "\\\\server\\share\\"
+    },
+    {
+      "name": "win32 differential 53",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["CONx", "a:b"],
+      "output": "a:\\CONx\\b"
+    },
+    {
+      "name": "win32 differential 54",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {},
+      "parts": ["x/y", "C:a", "CONx"],
+      "output": "C:\\work\\ws\\x\\y\\a\\CONx"
+    },
+    {
+      "name": "win32 drive cwd applies",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {
+        "=C:": "C:\\drivecwd"
+      },
+      "parts": ["C:a"],
+      "output": "C:\\drivecwd\\a"
+    },
+    {
+      "name": "win32 mismatched drive cwd falls back root",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {
+        "=C:": "D:\\wrong"
+      },
+      "parts": ["C:a"],
+      "output": "C:\\a"
+    },
+    {
+      "name": "win32 uppercase drive cwd applies lowercase input",
+      "platform": "win32",
+      "cwd": "C:\\work\\ws",
+      "driveCwds": {
+        "=C:": "C:\\drivecwd"
+      },
+      "parts": ["c:a"],
+      "output": "c:\\drivecwd\\a"
+    }
   ]
 }

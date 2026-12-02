@@ -63,6 +63,26 @@ fn mcp_pure_helpers_match_ts() {
             .collect();
         assert_eq!(config::node_join(platform, &parts), c["output"]);
     }
+    for c in f["pathResolve"].as_array().unwrap() {
+        let platform = match c["platform"].as_str().unwrap() {
+            "win32" => config::NodePathPlatform::Win32,
+            _ => config::NodePathPlatform::Posix,
+        };
+        let parts: Vec<_> = c["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|part| part.as_str().unwrap())
+            .collect();
+        let empty = Map::new();
+        let drive_cwds = c["driveCwds"].as_object().unwrap_or(&empty);
+        assert_eq!(
+            config::node_resolve(platform, c["cwd"].as_str().unwrap(), drive_cwds, &parts),
+            c["output"],
+            "{}",
+            c["name"]
+        );
+    }
     for c in f["paths"].as_array().unwrap() {
         let home = c["home"].as_str().unwrap();
         let cwd = c["cwd"].as_str().unwrap();

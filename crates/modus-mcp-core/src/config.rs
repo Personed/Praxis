@@ -586,6 +586,189 @@ pub fn node_join(platform: NodePathPlatform, parts: &[&str]) -> String {
     normalize_win32_path(&joined)
 }
 
+fn win32_root(path: &str) -> (usize, String, bool) {
+    let bytes = path.as_bytes();
+    let len = bytes.len();
+    let mut root_end = 0usize;
+    let mut device = String::new();
+    let mut is_absolute = false;
+    if len == 1 {
+        if is_win_sep(bytes[0]) {
+            return (1, device, true);
+        }
+        return (0, device, false);
+    }
+    if len > 1 && is_win_sep(bytes[0]) {
+        is_absolute = true;
+        if is_win_sep(bytes[1]) {
+            let mut j = 2usize;
+            let mut last = j;
+            while j < len && !is_win_sep(bytes[j]) {
+                j += 1;
+            }
+            if j < len && j != last {
+                let first_part = &path[last..j];
+                last = j;
+                while j < len && is_win_sep(bytes[j]) {
+                    j += 1;
+                }
+                if j < len && j != last {
+                    last = j;
+                    while j < len && !is_win_sep(bytes[j]) {
+                        j += 1;
+                    }
+                    if j == len || j != last {
+                        if first_part != "." && first_part != "?" {
+                            device = format!("\\\\{first_part}\\{}", &path[last..j]);
+                            root_end = j;
+                        } else {
+                            device = format!("\\\\{first_part}");
+                            root_end = 4;
+                        }
+                    }
+                }
+            }
+        } else {
+            root_end = 1;
+        }
+    } else if len > 1 && is_device_root(bytes[0]) && bytes[1] == b':' {
+        device = path[..2].into();
+        root_end = 2;
+        if len > 2 && is_win_sep(bytes[2]) {
+            is_absolute = true;
+            root_end = 3;
+        }
+    }
+    (root_end, device, is_absolute)
+}
+
+fn resolve_posix_path(cwd: &str, parts: &[&str]) -> String {
+    if (parts.is_empty() || (parts.len() == 1 && (parts[0].is_empty() || parts[0] == ".")))
+        && cwd.starts_with('/')
+    {
+        return cwd.to_string();
+    }
+    let mut resolved = String::new();
+    let mut absolute = false;
+    for path in parts.iter().rev() {
+        if path.is_empty() {
+            continue;
+        }
+        resolved = format!("{path}/{resolved}");
+        absolute = path.starts_with('/');
+        if absolute {
+            break;
+        }
+    }
+    if !absolute {
+        resolved = format!("{cwd}/{resolved}");
+        absolute = cwd.starts_with('/');
+    }
+    let normalized = normalize_string(&resolved, !absolute, '/', false);
+    if absolute {
+        format!("/{normalized}")
+    } else if normalized.is_empty() {
+        ".".into()
+    } else {
+        normalized
+    }
+}
+
+fn resolve_win32_path(cwd: &str, drive_cwds: &Map<String, Value>, parts: &[&str]) -> String {
+    let mut resolved_device = String::new();
+    let mut resolved_tail = String::new();
+    let mut resolved_absolute = false;
+    let mut index = parts.len() as isize - 1;
+    while index >= -1 {
+        let path_owned;
+        let path = if index >= 0 {
+            let path = parts[index as usize];
+            if path.is_empty() {
+                index -= 1;
+                continue;
+            }
+            path
+        } else if resolved_device.is_empty() {
+            if (parts.is_empty() || (parts.len() == 1 && (parts[0].is_empty() || parts[0] == ".")))
+                && cwd.as_bytes().first().is_some_and(|b| is_win_sep(*b))
+            {
+                return cwd.replace('/', "\\");
+            }
+            cwd
+        } else {
+            let key = format!("={resolved_device}");
+            let drive_cwd = drive_cwds
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case(&key))
+                .and_then(|(_, value)| value.as_str());
+            let candidate = drive_cwd.unwrap_or(cwd);
+            let bytes = candidate.as_bytes();
+            path_owned = if bytes.len() >= 3
+                && candidate[..2].to_lowercase() != resolved_device.to_lowercase()
+                && bytes[2] == b'\\'
+            {
+                format!("{resolved_device}\\")
+            } else {
+                candidate.to_string()
+            };
+            path_owned.as_str()
+        };
+        let bytes = path.as_bytes();
+        if bytes.is_empty() {
+            index -= 1;
+            continue;
+        }
+        let (root_end, device, is_absolute) = win32_root(path);
+        if !device.is_empty() {
+            if !resolved_device.is_empty() {
+                if device.to_lowercase() != resolved_device.to_lowercase() {
+                    index -= 1;
+                    continue;
+                }
+            } else {
+                resolved_device = device;
+            }
+        }
+        if resolved_absolute {
+            if !resolved_device.is_empty() {
+                break;
+            }
+        } else {
+            resolved_tail = format!("{}\\{resolved_tail}", &path[root_end..]);
+            resolved_absolute = is_absolute;
+            if is_absolute && !resolved_device.is_empty() {
+                break;
+            }
+        }
+        index -= 1;
+    }
+    let normalized_tail = normalize_string(&resolved_tail, !resolved_absolute, '\\', true);
+    let output = if resolved_absolute {
+        format!("{resolved_device}\\{normalized_tail}")
+    } else {
+        format!("{resolved_device}{normalized_tail}")
+    };
+    if output.is_empty() {
+        ".".into()
+    } else {
+        output
+    }
+}
+
+/// JavaScript `path.resolve` with explicit platform, cwd, and drive-specific cwd state.
+pub fn node_resolve(
+    platform: NodePathPlatform,
+    cwd: &str,
+    drive_cwds: &Map<String, Value>,
+    parts: &[&str],
+) -> String {
+    if platform == NodePathPlatform::Posix {
+        resolve_posix_path(cwd, parts)
+    } else {
+        resolve_win32_path(cwd, drive_cwds, parts)
+    }
+}
+
 fn host_platform() -> NodePathPlatform {
     if cfg!(windows) {
         NodePathPlatform::Win32
