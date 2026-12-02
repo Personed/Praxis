@@ -97,28 +97,34 @@ export class ReverseRpcClient {
 
   private connect(): Promise<Socket> {
     if (this.socket && !this.socket.destroyed) return Promise.resolve(this.socket);
-    this.connectPromise ??= new Promise((resolve, reject) => {
-      const socket = createConnection({
-        port: this.options.port,
-        host: this.options.host ?? "127.0.0.1",
+    if (!this.connectPromise) {
+      const connectPromise = new Promise<Socket>((resolve, reject) => {
+        const socket = createConnection({
+          port: this.options.port,
+          host: this.options.host ?? "127.0.0.1",
+        });
+        socket.setNoDelay(true);
+        const onConnectError = (error: Error): void => {
+          socket.removeListener("connect", onConnect);
+          if (this.connectPromise === connectPromise) {
+            this.connectPromise = undefined;
+          }
+          recordTerminalReverseConnectError(error);
+          reject(error);
+        };
+        const onConnect = (): void => {
+          socket.removeListener("error", onConnectError);
+          const reconnected = this.disconnected;
+          this.disconnected = false;
+          recordTerminalReverseConnect(reconnected);
+          this.attach(socket);
+          resolve(socket);
+        };
+        socket.once("error", onConnectError);
+        socket.once("connect", onConnect);
       });
-      socket.setNoDelay(true);
-      const onConnectError = (error: Error): void => {
-        socket.removeListener("connect", onConnect);
-        recordTerminalReverseConnectError(error);
-        reject(error);
-      };
-      const onConnect = (): void => {
-        socket.removeListener("error", onConnectError);
-        const reconnected = this.disconnected;
-        this.disconnected = false;
-        recordTerminalReverseConnect(reconnected);
-        this.attach(socket);
-        resolve(socket);
-      };
-      socket.once("error", onConnectError);
-      socket.once("connect", onConnect);
-    });
+      this.connectPromise = connectPromise;
+    }
     return this.connectPromise;
   }
 

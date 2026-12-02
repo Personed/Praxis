@@ -9,6 +9,7 @@ import { ReverseRpcClient } from "./reverse-rpc";
 
 type ServerOptions = {
   token?: string;
+  port?: number;
   respond?(
     frame: { id: string; operation?: string; params?: unknown; type: string },
     socket: Socket,
@@ -43,7 +44,7 @@ async function startServer(options: ServerOptions = {}): Promise<{
       }
     });
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => server.listen(options.port ?? 0, "127.0.0.1", resolve));
   return { server, port: (server.address() as AddressInfo).port, frames };
 }
 
@@ -86,6 +87,27 @@ describe("ReverseRpcClient", () => {
       name: "Unauthorized",
       message: "bad token",
     });
+  });
+
+  it("retries with a fresh connection after an initial connect failure", async () => {
+    const probe = createServer();
+    await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
+    const port = (probe.address() as AddressInfo).port;
+    await new Promise((resolve) => probe.close(resolve));
+
+    client = new ReverseRpcClient({ port, token: "secret" });
+    await expect(client.invoke("echo", { value: 1 })).rejects.toBeInstanceOf(Error);
+
+    const started = await startServer({
+      port,
+      respond(frame, socket) {
+        socket.write(`${JSON.stringify({ type: "result", id: frame.id, value: frame.params })}\n`);
+      },
+    });
+    server = started.server;
+
+    await expect(client.invoke("echo", { value: 2 })).resolves.toEqual({ value: 2 });
+    expect(terminalRolloutDiagnostics().reverse.connectErrors).toBeGreaterThan(0);
   });
 
   it("records connection close and reconnect as bounded metadata", async () => {
