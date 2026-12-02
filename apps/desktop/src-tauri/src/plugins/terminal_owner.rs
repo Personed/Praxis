@@ -12,11 +12,12 @@ use modus_terminal_core::command_policy::{Platform, agent_command_env};
 use modus_terminal_core::host_protocol::OrderedEnv;
 use modus_terminal_core::runtime::TerminalSnapshot;
 use modus_terminal_runtime::{
-  PtyHost, TerminalEffectCallbacks, TerminalEffectOwner, resolve_pty_host_path,
-  start_terminal_reverse_rpc,
+  PtyHost, TerminalEffectCallbacks, TerminalEffectOwner, TerminalPersistenceReason,
+  resolve_pty_host_path, start_terminal_reverse_rpc,
 };
 use rusqlite::Connection;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tauri::{AppHandle, Emitter};
 
@@ -43,6 +44,58 @@ pub(crate) fn persist_terminal_snapshot(
     &snapshot.rendered,
     &now_iso(),
   )
+}
+
+
+const PERSISTENCE_LOG_EVERY: u64 = 25;
+static THROTTLE_SUCCESSES: AtomicU64 = AtomicU64::new(0);
+static EXIT_SUCCESSES: AtomicU64 = AtomicU64::new(0);
+static REMOVAL_SUCCESSES: AtomicU64 = AtomicU64::new(0);
+static SHUTDOWN_SUCCESSES: AtomicU64 = AtomicU64::new(0);
+
+fn persistence_success_counter(reason: TerminalPersistenceReason) -> &'static AtomicU64 {
+  match reason {
+    TerminalPersistenceReason::Throttle => &THROTTLE_SUCCESSES,
+    TerminalPersistenceReason::Exit => &EXIT_SUCCESSES,
+    TerminalPersistenceReason::Removal => &REMOVAL_SUCCESSES,
+    TerminalPersistenceReason::Shutdown => &SHUTDOWN_SUCCESSES,
+  }
+}
+
+fn persistence_error_kind(error: &rusqlite::Error) -> String {
+  error
+    .sqlite_error_code()
+    .map(|code| format!("{code:?}"))
+    .unwrap_or_else(|| "sqlite".to_string())
+}
+
+/// Persists first, then reports the actual outcome. The log deliberately carries
+/// only bounded reason/result/count/error-kind metadata.
+fn persist_terminal_snapshot_with_rollout_log(
+  connection: &Connection,
+  snapshot: &TerminalSnapshot,
+  reason: TerminalPersistenceReason,
+) -> rusqlite::Result<usize> {
+  match persist_terminal_snapshot(connection, snapshot) {
+    Ok(rows) => {
+      let count = persistence_success_counter(reason).fetch_add(1, Ordering::Relaxed) + 1;
+      if count == 1 || count % PERSISTENCE_LOG_EVERY == 0 {
+        log::info!(
+          "[terminal-rollout] persistence flush reason={} result=success count={count}",
+          reason.as_str()
+        );
+      }
+      Ok(rows)
+    }
+    Err(error) => {
+      let kind = persistence_error_kind(&error);
+      log::error!(
+        "[terminal-rollout] persistence flush reason={} result=error kind={kind}",
+        reason.as_str()
+      );
+      Err(error)
+    }
+  }
 }
 
 /// Started owner plus the reverse endpoint Node will use after cutover.
@@ -121,14 +174,8 @@ pub(crate) fn start_terminal_owner(
   let callbacks = TerminalEffectCallbacks::new(
     {
       let connection = Arc::clone(&connection);
-      move |snapshot| {
-        if let Err(error) = persist_terminal_snapshot(&lock(&connection), snapshot) {
-          let kind = error
-            .sqlite_error_code()
-            .map(|code| format!("{code:?}"))
-            .unwrap_or_else(|| "sqlite".to_string());
-          log::error!("[terminal-rollout] persistence flush result=error kind={kind}");
-        }
+      move |snapshot, reason| {
+        let _ = persist_terminal_snapshot_with_rollout_log(&lock(&connection), snapshot, reason);
       }
     },
     move |event| {
@@ -227,5 +274,40 @@ mod tests {
     assert_eq!(row.2, "output");
     assert_eq!(row.3.len(), 24);
     assert!(row.3.ends_with('Z'));
+  }
+
+  #[test]
+  fn persistence_success_is_counted_only_after_sqlite_ok() {
+    let connection = Connection::open_in_memory().unwrap();
+    crate::plugins::terminal::ensure_terminal_output_schema(&connection).unwrap();
+    let before = EXIT_SUCCESSES.load(Ordering::Relaxed);
+    persist_terminal_snapshot_with_rollout_log(
+      &connection,
+      &TerminalSnapshot {
+        id: "t".into(),
+        info: info(),
+        rendered: "output".into(),
+      },
+      TerminalPersistenceReason::Exit,
+    )
+    .unwrap();
+    assert_eq!(EXIT_SUCCESSES.load(Ordering::Relaxed), before + 1);
+  }
+
+  #[test]
+  fn persistence_sqlite_error_is_not_counted_as_success() {
+    let connection = Connection::open_in_memory().unwrap();
+    let before = THROTTLE_SUCCESSES.load(Ordering::Relaxed);
+    let result = persist_terminal_snapshot_with_rollout_log(
+      &connection,
+      &TerminalSnapshot {
+        id: "t".into(),
+        info: info(),
+        rendered: "output".into(),
+      },
+      TerminalPersistenceReason::Throttle,
+    );
+    assert!(result.is_err());
+    assert_eq!(THROTTLE_SUCCESSES.load(Ordering::Relaxed), before);
   }
 }

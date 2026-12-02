@@ -23,10 +23,12 @@ mod effects;
 mod owner;
 mod persistence;
 mod reverse;
-mod rollout;
 mod service;
 
-pub use effects::{TerminalEffectAction, TerminalEffectDispatcher, terminal_effect_actions};
+pub use effects::{
+    TerminalEffectAction, TerminalEffectDispatcher, TerminalPersistenceReason,
+    terminal_effect_actions,
+};
 pub use owner::{TerminalEffectCallbacks, TerminalEffectOwner};
 pub use persistence::{
     TERMINAL_PERSIST_THROTTLE, TerminalPersistencePlanner, TerminalPersistenceScheduler,

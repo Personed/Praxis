@@ -10,6 +10,26 @@ use modus_terminal_core::contracts::TerminalEvent;
 use modus_terminal_core::runtime::{RuntimeEffects, TerminalSnapshot};
 use std::sync::Arc;
 
+/// Bounded cause for one terminal-output persistence flush.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalPersistenceReason {
+    Throttle,
+    Exit,
+    Removal,
+    Shutdown,
+}
+
+impl TerminalPersistenceReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Throttle => "throttle",
+            Self::Exit => "exit",
+            Self::Removal => "removal",
+            Self::Shutdown => "shutdown",
+        }
+    }
+}
+
 /// One externally visible effect, in the exact order TypeScript performs it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TerminalEffectAction {
@@ -55,7 +75,7 @@ pub fn terminal_effect_actions(effects: &RuntimeEffects) -> Vec<TerminalEffectAc
 }
 
 type EmitCallback = Arc<dyn Fn(TerminalEvent) + Send + Sync>;
-type FlushCallback = Arc<dyn Fn(&TerminalSnapshot) + Send + Sync>;
+type FlushCallback = Arc<dyn Fn(&TerminalSnapshot, TerminalPersistenceReason) + Send + Sync>;
 type DisposeCallback = Arc<dyn Fn(&str) + Send + Sync>;
 type PublishCallback = Arc<dyn Fn() + Send + Sync>;
 
@@ -76,7 +96,7 @@ impl TerminalEffectDispatcher {
     pub fn new(
         scheduler: crate::TerminalPersistenceScheduler,
         emit: impl Fn(TerminalEvent) + Send + Sync + 'static,
-        flush: impl Fn(&TerminalSnapshot) + Send + Sync + 'static,
+        flush: impl Fn(&TerminalSnapshot, TerminalPersistenceReason) + Send + Sync + 'static,
         dispose: impl Fn(&str) + Send + Sync + 'static,
         publish: impl Fn() + Send + Sync + 'static,
     ) -> Self {
@@ -115,8 +135,7 @@ impl TerminalEffectDispatcher {
                 TerminalEffectAction::Emit(event) => (self.emit)(event),
                 TerminalEffectAction::FlushPersist(snapshot) => {
                     self.scheduler.cancel_pending(&snapshot.id);
-                    crate::rollout::persistence_flush("exit");
-                    (self.flush)(&snapshot);
+                    (self.flush)(&snapshot, TerminalPersistenceReason::Exit);
                 }
                 TerminalEffectAction::DisposePruned { terminal_id } => {
                     (self.dispose)(&terminal_id);
@@ -177,7 +196,7 @@ mod tests {
                         .push(format!("emit:{}", event_name(&event)));
                 }
             },
-            |_| {},
+            |_, _| {},
             |_| {},
             {
                 let log = Arc::clone(&log);
@@ -214,8 +233,10 @@ mod tests {
             },
             {
                 let log = Arc::clone(&log);
-                move |snapshot| {
-                    log.lock().unwrap().push(format!("flush:{}", snapshot.id));
+                move |snapshot, reason| {
+                    log.lock()
+                        .unwrap()
+                        .push(format!("flush:{}:{}", snapshot.id, reason.as_str()));
                 }
             },
             {
@@ -263,7 +284,7 @@ mod tests {
             [
                 "emit:terminal.data",
                 "emit:terminal.exit",
-                "flush:t",
+                "flush:t:exit",
                 "dispose:old",
                 "publish"
             ]

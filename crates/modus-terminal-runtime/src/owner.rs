@@ -20,7 +20,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-type PersistCallback = Arc<dyn Fn(&TerminalSnapshot) + Send + Sync>;
+type PersistCallback =
+    Arc<dyn Fn(&TerminalSnapshot, crate::TerminalPersistenceReason) + Send + Sync>;
 type EmitCallback = Arc<dyn Fn(TerminalEvent) + Send + Sync>;
 type DisposeCallback = Arc<dyn Fn(&str) + Send + Sync>;
 type PublishCallback = Arc<dyn Fn() + Send + Sync>;
@@ -35,7 +36,7 @@ pub struct TerminalEffectCallbacks {
 
 impl TerminalEffectCallbacks {
     pub fn new(
-        persist: impl Fn(&TerminalSnapshot) + Send + Sync + 'static,
+        persist: impl Fn(&TerminalSnapshot, crate::TerminalPersistenceReason) + Send + Sync + 'static,
         emit: impl Fn(TerminalEvent) + Send + Sync + 'static,
         dispose: impl Fn(&str) + Send + Sync + 'static,
         publish: impl Fn() + Send + Sync + 'static,
@@ -145,7 +146,7 @@ impl TerminalEffectOwner {
                     if let Some(service) = service
                         && let Some(snapshot) = service.snapshot(terminal_id)
                     {
-                        persist(&snapshot);
+                        persist(&snapshot, crate::TerminalPersistenceReason::Throttle);
                     }
                 }
             },
@@ -159,7 +160,7 @@ impl TerminalEffectOwner {
             },
             {
                 let persist = persist.clone();
-                move |snapshot| persist(snapshot)
+                move |snapshot, reason| persist(snapshot, reason)
             },
             {
                 let dispose = callbacks.dispose.clone();
@@ -225,12 +226,14 @@ impl TerminalEffectOwner {
         self.dispatcher.scheduler().cancel_pending(terminal_id);
         let removal = self.service.remove(terminal_id)?;
         if let Some(removal) = &removal {
-            crate::rollout::persistence_flush("removal");
-            (self.persist)(&TerminalSnapshot {
-                id: removal.info.id.clone(),
-                info: removal.info.clone(),
-                rendered: removal.rendered.clone(),
-            });
+            (self.persist)(
+                &TerminalSnapshot {
+                    id: removal.info.id.clone(),
+                    info: removal.info.clone(),
+                    rendered: removal.rendered.clone(),
+                },
+                crate::TerminalPersistenceReason::Removal,
+            );
         }
         Ok(removal)
     }
@@ -241,8 +244,7 @@ impl TerminalEffectOwner {
         self.dispatcher.scheduler().clear();
         for info in self.service.list() {
             if let Some(snapshot) = self.service.snapshot(&info.id) {
-                crate::rollout::persistence_flush("shutdown");
-                (self.persist)(&snapshot);
+                (self.persist)(&snapshot, crate::TerminalPersistenceReason::Shutdown);
             }
         }
         self.service.shutdown();
@@ -300,7 +302,7 @@ mod tests {
         throttle: Duration,
     ) -> (
         TerminalEffectOwner,
-        Receiver<TerminalSnapshot>,
+        Receiver<(TerminalSnapshot, crate::TerminalPersistenceReason)>,
         Receiver<String>,
     ) {
         let (persist_sender, persisted) = std::sync::mpsc::channel();
@@ -310,7 +312,7 @@ mod tests {
             "/",
             OrderedEnv::default(),
             TerminalEffectCallbacks::new(
-                move |snapshot| persist_sender.send(snapshot.clone()).unwrap(),
+                move |snapshot, reason| persist_sender.send((snapshot.clone(), reason)).unwrap(),
                 move |event| {
                     let kind = match event {
                         TerminalEvent::Created { .. } => "created",
@@ -352,7 +354,7 @@ mod tests {
             },
             "/",
             OrderedEnv::default(),
-            TerminalEffectCallbacks::new(|_| {}, |_| {}, |_| {}, || {}),
+            TerminalEffectCallbacks::new(|_, _| {}, |_| {}, |_| {}, || {}),
         );
 
         assert!(owner.service().list().is_empty());
@@ -370,12 +372,28 @@ mod tests {
             "created"
         );
         owner.service().write("t", "x").unwrap();
-        let snapshot = persisted
+        let (snapshot, reason) = persisted
             .recv_timeout(Duration::from_secs(1))
             .expect("expected throttled persistence");
+        assert_eq!(reason, crate::TerminalPersistenceReason::Throttle);
         assert_eq!(snapshot.id, "t");
         assert_eq!(snapshot.info.workspace_id, "w");
         assert!(snapshot.rendered.contains("ok"));
+        owner.shutdown();
+    }
+
+    #[test]
+    fn throttled_timer_with_missing_snapshot_does_not_report_persistence() {
+        let (owner, persisted, _events) = owner(Duration::from_millis(20));
+        owner.service().spawn_terminal("t", &input()).unwrap();
+        owner.service().write("t", "x").unwrap();
+        wait_until(|| owner.dispatcher().scheduler().is_pending("t"));
+        owner.service().remove("t").unwrap();
+
+        assert!(
+            persisted.recv_timeout(Duration::from_millis(150)).is_err(),
+            "missing snapshot must not reach the persistence callback"
+        );
         owner.shutdown();
     }
 
@@ -388,9 +406,10 @@ mod tests {
         wait_until(|| owner.dispatcher().scheduler().is_pending("t"));
         let removal = owner.remove_terminal("t").unwrap().unwrap();
         assert!(removal.was_running);
-        let snapshot = persisted
+        let (snapshot, reason) = persisted
             .recv_timeout(Duration::from_millis(500))
             .expect("expected removal flush");
+        assert_eq!(reason, crate::TerminalPersistenceReason::Removal);
         assert_eq!(snapshot.id, "t");
         assert!(snapshot.rendered.contains("ok"));
         assert!(!owner.dispatcher().scheduler().is_pending("t"));
