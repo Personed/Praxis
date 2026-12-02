@@ -82,6 +82,7 @@ import {
   runFailedEventPayload,
   runResponseMetadata,
   runtimeErrorEventPayload,
+  settledRunChangeScope,
   shouldAttemptTurnEndCapture,
   shouldMarkIntentRunCancelled,
   shouldReemitHarnessQaAfterRestore,
@@ -342,6 +343,9 @@ describe("agent runtime Rust parity fixtures", () => {
         row.name,
       ).toBe(row.expected);
       expect(order, row.name).toEqual(row.order);
+    }
+    for (const row of runFinalizationFixture.settledChangeScope as Row[]) {
+      expect(settledRunChangeScope(row.changes), row.name).toEqual(row.expected);
     }
     for (const row of runFinalizationFixture.qaReemitAfterRestore as Row[]) {
       expect(

@@ -562,6 +562,30 @@
       }
     }
   ],
+  "settledChangeScope": [
+    {
+      "name": "missing diff keeps scope unknown and empty",
+      "expected": { "changedScopeKnown": false, "changedPaths": [] }
+    },
+    {
+      "name": "untruncated diff exposes exact file paths",
+      "changes": {
+        "truncated": false,
+        "files": [{ "path": "src/a.ts" }, { "path": "crates/b.rs" }]
+      },
+      "expected": { "changedScopeKnown": true, "changedPaths": ["src/a.ts", "crates/b.rs"] }
+    },
+    {
+      "name": "truncated diff keeps paths but marks scope unknown",
+      "changes": { "truncated": true, "files": [{ "path": "src/a.ts" }] },
+      "expected": { "changedScopeKnown": false, "changedPaths": ["src/a.ts"] }
+    },
+    {
+      "name": "empty diff is known with no paths",
+      "changes": { "truncated": false, "files": [] },
+      "expected": { "changedScopeKnown": true, "changedPaths": [] }
+    }
+  ],
   "turnEndCapture": [
     {
       "name": "checkpoint live run and no prior attempt captures",

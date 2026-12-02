@@ -129,6 +129,17 @@ export function runFailedEventPayload(input: {
   };
 }
 
+/** Settled QA scope from the best-effort workspace diff. */
+export function settledRunChangeScope(changes: WorkingChangeStats | undefined): {
+  changedPaths: string[];
+  changedScopeKnown: boolean;
+} {
+  return {
+    changedScopeKnown: changes !== undefined && !changes.truncated,
+    changedPaths: changes?.files.map((file) => file.path) ?? [],
+  };
+}
+
 /** QA is re-emitted only when the newest restore row differs from the row QA last saw. */
 export function shouldReemitHarnessQaAfterRestore(input: {
   latestRestoreRowId?: number | undefined;

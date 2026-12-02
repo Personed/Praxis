@@ -274,6 +274,7 @@ import {
   runCompletedEventPayload,
   runFailedEventPayload,
   runtimeErrorEventPayload,
+  settledRunChangeScope,
   shouldAttemptTurnEndCapture,
   shouldMarkIntentRunCancelled,
   shouldReemitHarnessQaAfterRestore,
@@ -4451,8 +4452,9 @@ export class PiSdkRuntime implements AgentRuntime {
         runtimeSession.info.cwd,
         runCheckpoint.commitHash,
       ).catch(() => undefined);
-      settledChangedScopeKnown = changes !== undefined && !changes.truncated;
-      settledChangedPaths = changes?.files.map((file) => file.path) ?? [];
+      const scope = settledRunChangeScope(changes);
+      settledChangedScopeKnown = scope.changedScopeKnown;
+      settledChangedPaths = scope.changedPaths;
     };
     const cancellationRequested = (): boolean =>
       isRunCancellationRequested(
@@ -4718,8 +4720,9 @@ export class PiSdkRuntime implements AgentRuntime {
               runtimeSession.info.cwd,
               runCheckpoint.commitHash,
             ).catch(() => undefined);
-            settledChangedScopeKnown = scopedChanges !== undefined && !scopedChanges.truncated;
-            settledChangedPaths = scopedChanges?.files.map((file) => file.path) ?? [];
+            const scope = settledRunChangeScope(scopedChanges);
+            settledChangedScopeKnown = scope.changedScopeKnown;
+            settledChangedPaths = scope.changedPaths;
           }
           const qaSummary = summarizeHarnessQA({
             sessionId: input.sessionId,
@@ -4898,8 +4901,9 @@ export class PiSdkRuntime implements AgentRuntime {
               runCheckpoint.commitHash,
             ).catch(() => undefined);
           }
-          settledChangedScopeKnown = changes !== undefined && !changes.truncated;
-          settledChangedPaths = changes?.files.map((file) => file.path) ?? [];
+          const scope = settledRunChangeScope(changes);
+          settledChangedScopeKnown = scope.changedScopeKnown;
+          settledChangedPaths = scope.changedPaths;
           if (cancellationRequested()) {
             await settleCancelledRun();
             return;

@@ -36,7 +36,7 @@ use modus_agent_runtime::run_finalization::{
     classify_turn_terminal_outcome, delivery_assessment_with_uncertainty,
     resolve_exclusive_start_failure, run_cancelled_event_payload, run_completed_event_payload,
     run_failed_event_payload, run_response_metadata, runtime_error_event_payload,
-    should_attempt_turn_end_capture, should_mark_intent_run_cancelled,
+    settled_run_change_scope, should_attempt_turn_end_capture, should_mark_intent_run_cancelled,
     should_reemit_harness_qa_after_restore,
 };
 use modus_agent_runtime::runtime_support::{dedupe_tools_by_name, todo_continuation_message};
@@ -1262,6 +1262,13 @@ fn run_finalization_decisions_match_typescript() {
             "{row}"
         );
         assert_eq!(*order.borrow(), expected_order(row), "{row}");
+    }
+    for row in fixture["settledChangeScope"].as_array().unwrap() {
+        assert_eq!(
+            settled_run_change_scope(row.get("changes")),
+            row["expected"],
+            "{row}"
+        );
     }
     for row in fixture["qaReemitAfterRestore"].as_array().unwrap() {
         assert_eq!(

@@ -193,6 +193,31 @@ pub fn run_failed_event_payload(
     serde_json::Value::Object(object)
 }
 
+/// Settled QA scope from the best-effort workspace diff.
+pub fn settled_run_change_scope(changes: Option<&serde_json::Value>) -> serde_json::Value {
+    let changed_scope_known = changes.is_some_and(|changes| {
+        !changes
+            .get("truncated")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
+    });
+    let changed_paths = changes
+        .and_then(|changes| changes.get("files"))
+        .and_then(serde_json::Value::as_array)
+        .map(|files| {
+            files
+                .iter()
+                .filter_map(|file| file.get("path").and_then(serde_json::Value::as_str))
+                .map(|path| serde_json::Value::String(path.to_owned()))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    serde_json::json!({
+        "changedScopeKnown": changed_scope_known,
+        "changedPaths": changed_paths,
+    })
+}
+
 /// QA is re-emitted only when the newest restore row differs from the row QA last saw.
 pub fn should_reemit_harness_qa_after_restore(
     latest_restore_row_id: Option<u64>,
