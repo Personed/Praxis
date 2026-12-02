@@ -39,6 +39,9 @@
 //!   (`plan-build-admission.ts`).
 //! - [`plan_build_finalization`]: completed-run diff attribution for the
 //!   PlanBuild `built`/`not_built` transition (`plan-build-finalization.ts`).
+//! - [`conversation_suggestions`]: visible transcript reconstruction,
+//!   suggestion prompt composition and model-output validation
+//!   (`conversation-suggestions.ts`).
 //! - [`run_finalization`]: exclusive-start failure resolution, cancellation
 //!   cleanup ownership, initial turn-terminal outcome classification and
 //!   terminal run response metadata composition (`run-finalization.ts`).
@@ -81,6 +84,7 @@
 
 pub mod active_tool_resolution;
 pub mod assistant_output;
+pub mod conversation_suggestions;
 pub mod delivery_completion;
 pub mod event_normalizer;
 pub mod intent_turn;

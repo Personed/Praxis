@@ -1,0 +1,375 @@
+{
+  "transcript": [
+    {
+      "name": "folded streams trim content and late completed ids ignore deltas",
+      "events": [
+        {
+          "event": {
+            "type": "message.started",
+            "messageId": "u1",
+            "role": "user"
+          }
+        },
+        {
+          "event": {
+            "type": "message.delta",
+            "messageId": "u1",
+            "delta": "  hello  "
+          }
+        },
+        {
+          "event": {
+            "type": "message.completed",
+            "messageId": "u1"
+          }
+        },
+        {
+          "event": {
+            "type": "message.delta",
+            "messageId": "u1",
+            "delta": "late"
+          }
+        },
+        {
+          "event": {
+            "type": "message.started",
+            "messageId": "a1",
+            "role": "assistant"
+          }
+        },
+        {
+          "event": {
+            "type": "message.delta",
+            "messageId": "a1",
+            "delta": " first "
+          }
+        },
+        {
+          "event": {
+            "type": "message.delta",
+            "messageId": "a1",
+            "delta": "answer "
+          }
+        },
+        {
+          "event": {
+            "type": "message.completed",
+            "messageId": "a1"
+          }
+        },
+        {
+          "event": {
+            "type": "message.started",
+            "messageId": "u2",
+            "role": "user"
+          }
+        },
+        {
+          "event": {
+            "type": "message.delta",
+            "messageId": "u2",
+            "delta": " second question "
+          }
+        }
+      ],
+      "expected": [
+        {
+          "messageId": "u1",
+          "role": "user",
+          "text": "hello"
+        },
+        {
+          "messageId": "a1",
+          "role": "assistant",
+          "text": "first answer"
+        },
+        {
+          "messageId": "u2",
+          "role": "user",
+          "text": "second question"
+        }
+      ]
+    },
+    {
+      "name": "only the newest eight nonempty messages remain",
+      "events": [
+        {
+          "event": {
+            "type": "message.started",
+            "messageId": "m0",
+            "role": "assistant"
+          }
+        },
+        {
+          "event": {
+            "type": "message.delta",
+            "messageId": "m0",
+            "delta": "text-0"
+          }
+        },
+        {
+          "event": {
+            "type": "message.started",
+            "messageId": "m1",
+            "role": "user"
+          }
+        },
+        {
+          "event": {
+            "type": "message.delta",
+            "messageId": "m1",
+            "delta": "text-1"
+          }
+        },
+        {
+          "event": {
+            "type": "message.started",
+            "messageId": "m2",
+            "role": "assistant"
+          }
+        },
+        {
+          "event": {
+            "type": "message.delta",
+            "messageId": "m2",
+            "delta": "text-2"
+          }
+        },
+        {
+          "event": {
+            "type": "message.started",
+            "messageId": "m3",
+            "role": "user"
+          }
+        },
+        {
+          "event": {
+            "type": "message.delta",
+            "messageId": "m3",
+            "delta": "text-3"
+          }
+        },
+        {
+          "event": {
+            "type": "message.started",
+            "messageId": "m4",
+            "role": "assistant"
+          }
+        },
+        {
+          "event": {
+            "type": "message.delta",
+            "messageId": "m4",
+            "delta": "text-4"
+          }
+        },
+        {
+          "event": {
+            "type": "message.started",
+            "messageId": "m5",
+            "role": "user"
+          }
+        },
+        {
+          "event": {
+            "type": "message.delta",
+            "messageId": "m5",
+            "delta": "text-5"
+          }
+        },
+        {
+          "event": {
+            "type": "message.started",
+            "messageId": "m6",
+            "role": "assistant"
+          }
+        },
+        {
+          "event": {
+            "type": "message.delta",
+            "messageId": "m6",
+            "delta": "text-6"
+          }
+        },
+        {
+          "event": {
+            "type": "message.started",
+            "messageId": "m7",
+            "role": "user"
+          }
+        },
+        {
+          "event": {
+            "type": "message.delta",
+            "messageId": "m7",
+            "delta": "text-7"
+          }
+        },
+        {
+          "event": {
+            "type": "message.started",
+            "messageId": "m8",
+            "role": "assistant"
+          }
+        },
+        {
+          "event": {
+            "type": "message.delta",
+            "messageId": "m8",
+            "delta": "text-8"
+          }
+        },
+        {
+          "event": {
+            "type": "message.started",
+            "messageId": "m9",
+            "role": "user"
+          }
+        },
+        {
+          "event": {
+            "type": "message.delta",
+            "messageId": "m9",
+            "delta": "text-9"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "messageId": "m2",
+          "role": "assistant",
+          "text": "text-2"
+        },
+        {
+          "messageId": "m3",
+          "role": "user",
+          "text": "text-3"
+        },
+        {
+          "messageId": "m4",
+          "role": "assistant",
+          "text": "text-4"
+        },
+        {
+          "messageId": "m5",
+          "role": "user",
+          "text": "text-5"
+        },
+        {
+          "messageId": "m6",
+          "role": "assistant",
+          "text": "text-6"
+        },
+        {
+          "messageId": "m7",
+          "role": "user",
+          "text": "text-7"
+        },
+        {
+          "messageId": "m8",
+          "role": "assistant",
+          "text": "text-8"
+        },
+        {
+          "messageId": "m9",
+          "role": "user",
+          "text": "text-9"
+        }
+      ]
+    }
+  ],
+  "prompt": [
+    {
+      "name": "composes readable user assistant transcript",
+      "messages": [
+        {
+          "messageId": "u1",
+          "role": "user",
+          "text": "hello"
+        },
+        {
+          "messageId": "a1",
+          "role": "assistant",
+          "text": "answer"
+        }
+      ],
+      "expected": "Conversation transcript:\nUser: hello\n\nAssistant: answer\n\nSuggest the next user prompts now."
+    },
+    {
+      "name": "clips long messages to the final 1200 UTF16 units",
+      "messages": [
+        {
+          "messageId": "a1",
+          "role": "assistant",
+          "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀"
+        }
+      ],
+      "expected": "Conversation transcript:\nAssistant: …xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀\n\nSuggest the next user prompts now."
+    }
+  ],
+  "parse": [
+    {
+      "name": "valid plain array normalizes whitespace and assigns ids",
+      "input": "[{\"label\":\"  Review\\n changes  \",\"prompt\":\"  Review the diff carefully.  \"},{\"label\":\"Run tests\",\"prompt\":\"Run the focused tests\"}]",
+      "expected": [
+        {
+          "id": "suggestion-1",
+          "label": "Review changes",
+          "prompt": "Review the diff carefully."
+        },
+        {
+          "id": "suggestion-2",
+          "label": "Run tests",
+          "prompt": "Run the focused tests"
+        }
+      ]
+    },
+    {
+      "name": "accepts fenced json surrounded by prose",
+      "input": "Here you go:\n```json\n [ {\"label\":\"Inspect\",\"prompt\":\"Inspect the failure\"} ] \n```\nDone",
+      "expected": [
+        {
+          "id": "suggestion-1",
+          "label": "Inspect",
+          "prompt": "Inspect the failure"
+        }
+      ]
+    },
+    {
+      "name": "malformed json yields no suggestions",
+      "input": "not json",
+      "expected": null
+    },
+    {
+      "name": "duplicate normalized prompts invalidate the response",
+      "input": "[{\"label\":\"A\",\"prompt\":\"same\"},{\"label\":\"B\",\"prompt\":\"same\"}]",
+      "expected": null
+    },
+    {
+      "name": "missing prompt invalidates the response",
+      "input": "[{\"label\":\"A\"}]",
+      "expected": null
+    },
+    {
+      "name": "empty array invalidates the response",
+      "input": "[]",
+      "expected": null
+    },
+    {
+      "name": "more than four suggestions invalidates the response",
+      "input": "[{\"label\": \"L0\", \"prompt\": \"P0\"}, {\"label\": \"L1\", \"prompt\": \"P1\"}, {\"label\": \"L2\", \"prompt\": \"P2\"}, {\"label\": \"L3\", \"prompt\": \"P3\"}, {\"label\": \"L4\", \"prompt\": \"P4\"}]",
+      "expected": null
+    },
+    {
+      "name": "labels and prompts are hard capped in UTF16 units",
+      "input": "[{\"label\": \"llllllllllllllllllllllllllllllllllllllllllllllllllllllllllll\", \"prompt\": \"ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\"}]",
+      "expected": [
+        {
+          "id": "suggestion-1",
+          "label": "llllllllllllllllllllllllllllllllllllllllllllllllllllllll",
+          "prompt": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+        }
+      ]
+    }
+  ]
+}

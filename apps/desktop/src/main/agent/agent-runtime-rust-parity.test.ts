@@ -3,6 +3,7 @@ import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import activeToolFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/active-tool-resolution.json";
 import assistantOutputFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/assistant-output.json";
+import conversationSuggestionsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/conversation-suggestions.json";
 import deliveryCompletionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/delivery-completion.json";
 import intentTurnFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/intent-turn.json";
 import orphanFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/orphan-reconciliation.json";
@@ -36,6 +37,11 @@ import turnLaneFixture from "../../../../../crates/modus-agent-runtime/tests/fix
 import turnModelFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/turn-model.json";
 import { resolveActiveToolNames } from "./active-tool-resolution";
 import { assistantOutputFromEventPages } from "./assistant-output";
+import {
+  buildConversationSuggestionsPrompt,
+  conversationTranscriptFromEvents,
+  parseConversationSuggestions,
+} from "./conversation-suggestions";
 import { assessDeliveryAcceptance } from "./harness/delivery-acceptance";
 import {
   capOracleDigest,
@@ -882,6 +888,18 @@ describe("agent runtime Rust parity fixtures", () => {
       const session = structuredClone(row.session);
       setSessionThinkingBudget(session, row.budget ?? undefined);
       expect(session, row.name).toEqual(row.expected);
+    }
+  });
+
+  it("projects conversation suggestions exactly like the fixtures", () => {
+    for (const row of conversationSuggestionsFixture.transcript as Row[]) {
+      expect(conversationTranscriptFromEvents(row.events), row.name).toEqual(row.expected);
+    }
+    for (const row of conversationSuggestionsFixture.prompt as Row[]) {
+      expect(buildConversationSuggestionsPrompt(row.messages), row.name).toBe(row.expected);
+    }
+    for (const row of conversationSuggestionsFixture.parse as Row[]) {
+      expect(parseConversationSuggestions(row.input) ?? null, row.name).toEqual(row.expected);
     }
   });
 

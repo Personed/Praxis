@@ -156,6 +156,14 @@ pub fn utf16_prefix(text: &str, end: usize) -> String {
     String::from_utf16_lossy(&units)
 }
 
+/// `string.slice(-count)` in UTF-16 units, with the same lone-surrogate
+/// replacement caveat as [`utf16_prefix`].
+pub fn utf16_suffix(text: &str, count: usize) -> String {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let start = units.len().saturating_sub(count);
+    String::from_utf16_lossy(&units[start..])
+}
+
 /// ECMAScript "array index" property key: canonical integer in `0..2^32-1`.
 pub fn array_index(key: &str) -> Option<u32> {
     if key.is_empty() || (key.len() > 1 && key.starts_with('0')) {

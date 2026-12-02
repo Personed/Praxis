@@ -1633,6 +1633,42 @@ fn trusted_package_script_parsing_matches_typescript() {
 }
 
 #[test]
+fn conversation_suggestions_match_typescript() {
+    let fixture = fixture("conversation-suggestions.json");
+    for row in fixture["transcript"].as_array().unwrap() {
+        assert_eq!(
+            modus_agent_runtime::conversation_suggestions::conversation_transcript_from_events(
+                row["events"].as_array().unwrap(),
+            ),
+            row["expected"].as_array().unwrap().clone(),
+            "{row}"
+        );
+    }
+    for row in fixture["prompt"].as_array().unwrap() {
+        assert_eq!(
+            modus_agent_runtime::conversation_suggestions::build_conversation_suggestions_prompt(
+                row["messages"].as_array().unwrap(),
+            ),
+            row["expected"].as_str().unwrap(),
+            "{row}"
+        );
+    }
+    for row in fixture["parse"].as_array().unwrap() {
+        assert_eq!(
+            modus_agent_runtime::conversation_suggestions::parse_conversation_suggestions(
+                row["input"].as_str().unwrap(),
+            ),
+            if row["expected"].is_null() {
+                None
+            } else {
+                Some(row["expected"].as_array().unwrap().clone())
+            },
+            "{row}"
+        );
+    }
+}
+
+#[test]
 fn assistant_output_projection_matches_typescript() {
     let fixture = fixture("assistant-output.json");
     for row in fixture["assistantOutputFromEventPages"].as_array().unwrap() {
