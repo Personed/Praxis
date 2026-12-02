@@ -9,8 +9,8 @@
 
 use dioxus::prelude::*;
 use modus_ui_contracts::{
-    app_sidebar_reserved_width, nav_rail_layout, nav_rail_motion, normalize_primary_destination,
-    shell_text, NavRailInput, NavRailLayout,
+    NavRailInput, NavRailLayout, app_sidebar_reserved_width, nav_rail_layout, nav_rail_motion,
+    normalize_primary_destination, shell_text,
 };
 
 use crate::joined_class;

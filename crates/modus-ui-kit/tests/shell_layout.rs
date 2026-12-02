@@ -91,7 +91,9 @@ fn app_rail_labels_destinations_and_marks_the_active_one() {
         "aria-label=\"Projects\" aria-current=\"page\" class=\"app-rail-item app-rail-item-selected\" title=\"Projects\""
     ));
     assert!(html.contains("aria-label=\"Settings\" class=\"app-rail-item\" title=\"Settings\""));
-    assert!(html.contains("class=\"app-rail-mark\" data-testid=\"app-rail-brand\" title=\"Modus\""));
+    assert!(
+        html.contains("class=\"app-rail-mark\" data-testid=\"app-rail-brand\" title=\"Modus\"")
+    );
     assert!(html.contains("aria-label=\"Modus\" class=\"overflow-visible size-7\" role=\"img\""));
     assert_eq!(count(&html, "width=\"20\""), 2);
     assert_eq!(count(&html, "stroke-width=\"1.65\""), 2);
