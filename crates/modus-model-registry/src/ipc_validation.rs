@@ -1,0 +1,244 @@
+//! Pure validation/normalization for model/provider IPC payloads.
+//!
+//! Mirrors the small Zod schemas in `apps/desktop/src/main/ipc/schemas-part-03.ts`.
+//! These functions are not routed to production IPC: they return the same normalized
+//! object shape and the same user-facing Zod issue messages for JSON-representable input.
+
+use serde_json::{Map, Value};
+
+/// ECMAScript WhiteSpace + LineTerminator (`String.prototype.trim`).
+fn is_js_whitespace(c: char) -> bool {
+    matches!(
+        c,
+        '\u{0009}'
+            | '\u{000A}'
+            | '\u{000B}'
+            | '\u{000C}'
+            | '\u{000D}'
+            | '\u{0020}'
+            | '\u{00A0}'
+            | '\u{1680}'
+            | '\u{2000}'
+            ..='\u{200A}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202F}'
+                | '\u{205F}'
+                | '\u{3000}'
+                | '\u{FEFF}'
+    )
+}
+
+fn js_trim(text: &str) -> &str {
+    text.trim_matches(is_js_whitespace)
+}
+
+fn type_name(value: Option<&Value>) -> &'static str {
+    match value {
+        None => "undefined",
+        Some(Value::Null) => "null",
+        Some(Value::Bool(_)) => "boolean",
+        Some(Value::Number(_)) => "number",
+        Some(Value::String(_)) => "string",
+        Some(Value::Array(_)) => "array",
+        Some(Value::Object(_)) => "object",
+    }
+}
+
+fn invalid_type(expected: &str, value: Option<&Value>) -> String {
+    format!(
+        "Invalid input: expected {expected}, received {}",
+        type_name(value)
+    )
+}
+
+fn object_input(input: &Value) -> Result<&Map<String, Value>, Vec<String>> {
+    input
+        .as_object()
+        .ok_or_else(|| vec![invalid_type("object", Some(input))])
+}
+
+fn required_non_empty_string(
+    object: &Map<String, Value>,
+    key: &str,
+    errors: &mut Vec<String>,
+) -> Option<String> {
+    match object.get(key) {
+        Some(Value::String(value)) => {
+            let trimmed = js_trim(value);
+            if trimmed.is_empty() {
+                errors.push("Too small: expected string to have >=1 characters".to_string());
+                None
+            } else {
+                Some(trimmed.to_string())
+            }
+        }
+        other => {
+            errors.push(invalid_type("string", other));
+            None
+        }
+    }
+}
+
+fn optional_true(object: &Map<String, Value>, key: &str, errors: &mut Vec<String>) -> Option<bool> {
+    match object.get(key) {
+        None => None,
+        Some(Value::Bool(true)) => Some(true),
+        Some(_) => {
+            errors.push("Invalid input: expected true".to_string());
+            None
+        }
+    }
+}
+
+fn optional_string_max(
+    object: &Map<String, Value>,
+    key: &str,
+    max_code_points: usize,
+    errors: &mut Vec<String>,
+) -> Option<String> {
+    match object.get(key) {
+        None => None,
+        Some(Value::String(value)) => {
+            if value.chars().count() > max_code_points {
+                errors.push(format!(
+                    "Too big: expected string to have <={max_code_points} characters"
+                ));
+                None
+            } else {
+                Some(value.clone())
+            }
+        }
+        other => {
+            errors.push(invalid_type("string", other));
+            None
+        }
+    }
+}
+
+/// `providerAuthOperationSchema`: `{ operationId: nonEmptyString }`, with unknown keys stripped.
+pub fn parse_provider_auth_operation_input(input: &Value) -> Result<Value, Vec<String>> {
+    let object = object_input(input)?;
+    let mut errors = Vec::new();
+    let operation_id = required_non_empty_string(object, "operationId", &mut errors);
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    let mut output = Map::new();
+    output.insert(
+        "operationId".to_string(),
+        Value::String(operation_id.unwrap()),
+    );
+    Ok(Value::Object(output))
+}
+
+/// `providerAuthResponseSchema`: operation id plus optional untrimmed `value` capped at 20,000
+/// Zod characters (Unicode code points in Zod 4), with unknown keys stripped.
+pub fn parse_provider_auth_response_input(input: &Value) -> Result<Value, Vec<String>> {
+    let object = object_input(input)?;
+    let mut errors = Vec::new();
+    let operation_id = required_non_empty_string(object, "operationId", &mut errors);
+    let value = optional_string_max(object, "value", 20_000, &mut errors);
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    let mut output = Map::new();
+    output.insert(
+        "operationId".to_string(),
+        Value::String(operation_id.unwrap()),
+    );
+    if let Some(value) = value {
+        output.insert("value".to_string(), Value::String(value));
+    }
+    Ok(Value::Object(output))
+}
+
+/// `providerAuthStartSchema`: provider plus optional literal `riskAcknowledged: true`, followed
+/// by the Antigravity acknowledgement refinement. Unknown keys are stripped.
+pub fn parse_provider_auth_start_input(input: &Value) -> Result<Value, Vec<String>> {
+    let object = object_input(input)?;
+    let mut errors = Vec::new();
+    let provider = required_non_empty_string(object, "provider", &mut errors);
+    let risk_acknowledged = optional_true(object, "riskAcknowledged", &mut errors);
+    if errors.is_empty()
+        && provider.as_deref() == Some("antigravity")
+        && risk_acknowledged != Some(true)
+    {
+        errors.push("Antigravity sign-in requires risk acknowledgement.".to_string());
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    let mut output = Map::new();
+    output.insert("provider".to_string(), Value::String(provider.unwrap()));
+    if risk_acknowledged == Some(true) {
+        output.insert("riskAcknowledged".to_string(), Value::Bool(true));
+    }
+    Ok(Value::Object(output))
+}
+
+fn js_array_index(key: &str) -> Option<u32> {
+    if key.is_empty()
+        || (key.len() > 1 && key.starts_with('0'))
+        || !key.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let value = key.parse::<u32>().ok()?;
+    (value < u32::MAX).then_some(value)
+}
+
+fn js_property_order(object: &Map<String, Value>) -> Vec<&str> {
+    let mut indexed: Vec<(u32, &str)> = object
+        .keys()
+        .filter_map(|key| js_array_index(key).map(|index| (index, key.as_str())))
+        .collect();
+    indexed.sort_by_key(|(index, _)| *index);
+    indexed
+        .into_iter()
+        .map(|(_, key)| key)
+        .chain(
+            object
+                .keys()
+                .filter(|key| js_array_index(key).is_none())
+                .map(String::as_str),
+        )
+        .collect()
+}
+
+fn quoted_key(key: &str) -> String {
+    serde_json::to_string(key).unwrap_or_else(|_| format!("\"{key}\""))
+}
+
+/// `limitsCodexEnabledSchema`: strict `{ enabled: boolean }` validation.
+pub fn parse_limits_codex_enabled_input(input: &Value) -> Result<Value, Vec<String>> {
+    let object = object_input(input)?;
+    let mut errors = Vec::new();
+    let enabled = match object.get("enabled") {
+        Some(Value::Bool(value)) => Some(*value),
+        other => {
+            errors.push(invalid_type("boolean", other));
+            None
+        }
+    };
+    let unknown: Vec<&str> = js_property_order(object)
+        .into_iter()
+        .filter(|key| *key != "enabled")
+        .collect();
+    if unknown.len() == 1 {
+        errors.push(format!("Unrecognized key: {}", quoted_key(unknown[0])));
+    } else if !unknown.is_empty() {
+        let keys = unknown
+            .iter()
+            .map(|key| quoted_key(key))
+            .collect::<Vec<_>>()
+            .join(", ");
+        errors.push(format!("Unrecognized keys: {keys}"));
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    let mut output = Map::new();
+    output.insert("enabled".to_string(), Value::Bool(enabled.unwrap()));
+    Ok(Value::Object(output))
+}

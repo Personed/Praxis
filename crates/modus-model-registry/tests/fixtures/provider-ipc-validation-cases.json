@@ -1,0 +1,160 @@
+{
+  "providerAuthStart": [
+    {
+      "name": "trims provider with exact JavaScript whitespace and strips unknown keys",
+      "input": { "provider": " \t\ufeffopenai\n", "extra": true },
+      "output": { "provider": "openai" }
+    },
+    {
+      "name": "accepts acknowledged Antigravity sign-in",
+      "input": { "provider": "antigravity", "riskAcknowledged": true },
+      "output": { "provider": "antigravity", "riskAcknowledged": true }
+    },
+    {
+      "name": "requires acknowledgement for Antigravity",
+      "input": { "provider": "antigravity" },
+      "errors": ["Antigravity sign-in requires risk acknowledgement."]
+    },
+    {
+      "name": "literal true rejects false acknowledgement before refinement",
+      "input": { "provider": "antigravity", "riskAcknowledged": false },
+      "errors": ["Invalid input: expected true"]
+    },
+    {
+      "name": "literal true rejects false acknowledgement for other providers",
+      "input": { "provider": "openai", "riskAcknowledged": false },
+      "errors": ["Invalid input: expected true"]
+    },
+    {
+      "name": "missing provider is required",
+      "input": {},
+      "errors": ["Invalid input: expected string, received undefined"]
+    },
+    {
+      "name": "whitespace-only provider is empty after trim",
+      "input": { "provider": " \t\n\ufeff" },
+      "errors": ["Too small: expected string to have >=1 characters"]
+    },
+    {
+      "name": "collects provider and acknowledgement errors in schema order",
+      "input": { "provider": 1, "riskAcknowledged": false },
+      "errors": ["Invalid input: expected string, received number", "Invalid input: expected true"]
+    },
+    {
+      "name": "array is not an object payload",
+      "input": [],
+      "errors": ["Invalid input: expected object, received array"]
+    },
+    {
+      "name": "NEL is not JavaScript whitespace",
+      "input": { "provider": "\u0085openai" },
+      "output": { "provider": "\u0085openai" }
+    }
+  ],
+  "providerAuthOperation": [
+    {
+      "name": "trims operation id and strips unknown keys",
+      "input": { "operationId": "  operation-1\n", "extra": 1 },
+      "output": { "operationId": "operation-1" }
+    },
+    {
+      "name": "NEL is preserved because it is not JavaScript whitespace",
+      "input": { "operationId": "\u0085operation-1" },
+      "output": { "operationId": "\u0085operation-1" }
+    },
+    {
+      "name": "missing operation id is required",
+      "input": {},
+      "errors": ["Invalid input: expected string, received undefined"]
+    },
+    {
+      "name": "blank operation id is rejected",
+      "input": { "operationId": "  " },
+      "errors": ["Too small: expected string to have >=1 characters"]
+    },
+    {
+      "name": "null is not an object payload",
+      "input": null,
+      "errors": ["Invalid input: expected object, received null"]
+    }
+  ],
+  "providerAuthResponse": [
+    {
+      "name": "trims operation id but preserves response value exactly",
+      "input": { "operationId": " operation-1 ", "value": "  answer\n", "extra": true },
+      "output": { "operationId": "operation-1", "value": "  answer\n" }
+    },
+    {
+      "name": "omits absent response value",
+      "input": { "operationId": "operation-1" },
+      "output": { "operationId": "operation-1" }
+    },
+    {
+      "name": "collects operation and value errors in schema order",
+      "input": { "operationId": 1, "value": null },
+      "errors": [
+        "Invalid input: expected string, received number",
+        "Invalid input: expected string, received null"
+      ]
+    },
+    {
+      "name": "ASCII response at the 20000 character cap is accepted",
+      "input": {
+        "operationId": "operation-1",
+        "value": { "$repeat": "a", "count": 20000 }
+      },
+      "ok": true
+    },
+    {
+      "name": "20000 emoji code points are accepted despite 40000 UTF-16 units",
+      "input": {
+        "operationId": "operation-1",
+        "value": { "$repeat": "😀", "count": 20000 }
+      },
+      "ok": true
+    },
+    {
+      "name": "20001 emoji code points are rejected",
+      "input": {
+        "operationId": "operation-1",
+        "value": { "$repeat": "😀", "count": 20001 }
+      },
+      "errors": ["Too big: expected string to have <=20000 characters"]
+    }
+  ],
+  "limitsCodexEnabled": [
+    {
+      "name": "true boolean is accepted",
+      "input": { "enabled": true },
+      "output": { "enabled": true }
+    },
+    {
+      "name": "false boolean is accepted",
+      "input": { "enabled": false },
+      "output": { "enabled": false }
+    },
+    {
+      "name": "string boolean is rejected",
+      "input": { "enabled": "true" },
+      "errors": ["Invalid input: expected boolean, received string"]
+    },
+    {
+      "name": "strict schema rejects one unknown key",
+      "input": { "enabled": true, "provider": "x" },
+      "errors": ["Unrecognized key: \"provider\""]
+    },
+    {
+      "name": "strict schema reports integer-like keys in JavaScript property order",
+      "input": { "2": "two", "1": "one", "a": true, "enabled": true },
+      "errors": ["Unrecognized keys: \"1\", \"2\", \"a\""]
+    },
+    {
+      "name": "field errors precede unknown-key errors",
+      "input": { "extra": true },
+      "errors": [
+        "Invalid input: expected boolean, received undefined",
+        "Unrecognized key: \"extra\""
+      ]
+    }
+  ]
+}
