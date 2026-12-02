@@ -47,7 +47,7 @@ import type { SessionActivity } from "../features/agent/agentEventHub";
 import { SessionStatusDot } from "../features/agent/SessionStatusDot";
 import { AgentAvatar } from "../features/agents/AgentAvatar";
 import { cn } from "../lib/cn";
-import { motionOffset, motionTransition, tween } from "../lib/motion";
+import { layoutSnap, motionOffset, motionTransition, tween } from "../lib/motion";
 import { beginResizeGesture, endResizeGesture } from "../lib/resizeGesture";
 import { useShellText } from "../lib/shellText";
 import { ICON, ICON_STROKE } from "../lib/uiDensity";
@@ -1181,7 +1181,7 @@ function SessionRow({
           aria-hidden
           className="sidebar-selection-face"
           layoutId="sidebar-selection-face"
-          transition={reducedMotion ? { duration: 0 } : LIST_MOTION}
+          transition={reducedMotion ? layoutSnap : LIST_MOTION}
         />
       ) : null}
       <span className={cn(SB_RAIL, "relative")}>

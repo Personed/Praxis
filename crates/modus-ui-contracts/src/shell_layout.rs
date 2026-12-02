@@ -30,11 +30,7 @@ pub fn parse_sidebar_pinned(stored: Option<&str>) -> bool {
 
 /// Stored representation of a pin choice.
 pub fn serialize_sidebar_pinned(pinned: bool) -> &'static str {
-    if pinned {
-        "true"
-    } else {
-        "false"
-    }
+    if pinned { "true" } else { "false" }
 }
 
 /// Expansion reasons tracked by the host rail runtime.

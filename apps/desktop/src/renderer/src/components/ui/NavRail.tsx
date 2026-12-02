@@ -11,7 +11,7 @@ import {
   useState,
 } from "react";
 import { cn } from "../../lib/cn";
-import { type NavRailMotion, navRailMotion, reducedTarget } from "../../lib/motion";
+import { layoutSnap, type NavRailMotion, navRailMotion, reducedTarget } from "../../lib/motion";
 import { ICON, ICON_STROKE } from "../../lib/uiDensity";
 
 /** Width of the icon-only rail. */
@@ -405,7 +405,7 @@ export function NavRailItem({
           aria-hidden
           className="sidebar-selection-face"
           layoutId="sidebar-selection-face"
-          transition={reducedMotion ? { duration: 0 } : motion.content}
+          transition={reducedMotion ? layoutSnap : motion.content}
         />
       ) : null}
       <span aria-hidden className="nav-rail-item-icon">
