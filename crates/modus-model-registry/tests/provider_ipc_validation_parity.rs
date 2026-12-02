@@ -1,8 +1,9 @@
 use modus_model_registry::ipc_validation::{
     parse_configure_provider_input, parse_limits_codex_enabled_input,
-    parse_provider_auth_operation_input, parse_provider_auth_response_input,
-    parse_provider_auth_start_input, parse_set_provider_models_enabled_input,
-    parse_update_model_config_input,
+    parse_model_provider_id_input, parse_no_input, parse_provider_auth_operation_input,
+    parse_provider_auth_response_input, parse_provider_auth_start_input,
+    parse_set_provider_models_enabled_input, parse_test_custom_provider_input,
+    parse_update_model_config_input, parse_upsert_custom_provider_input,
 };
 use serde_json::{Map, Value};
 
@@ -73,11 +74,24 @@ fn provider_ipc_validation_matches_ts_fixtures() {
         ),
         ("configureProvider", parse_configure_provider_input),
         ("updateModelConfig", parse_update_model_config_input),
+        ("upsertCustomProvider", parse_upsert_custom_provider_input),
+        ("testCustomProvider", parse_test_custom_provider_input),
     ];
     for (group, parser) in groups {
         for case in fixture[group].as_array().unwrap() {
             let input = expand_repeat(&case["input"]);
             assert_case(case, parser(&input));
         }
+    }
+    for case in fixture["modelProviderId"].as_array().unwrap() {
+        let input = expand_repeat(&case["input"]);
+        assert_case(
+            case,
+            parse_model_provider_id_input(case.get("input").map(|_| &input)),
+        );
+    }
+    for case in fixture["limitsNoInput"].as_array().unwrap() {
+        let input = case.get("input").map(expand_repeat);
+        assert_case(case, parse_no_input(input.as_ref()));
     }
 }

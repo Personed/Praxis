@@ -3,11 +3,15 @@ import validationCases from "../../../../../crates/modus-model-registry/tests/fi
 import {
   configureProviderSchema,
   limitsCodexEnabledSchema,
+  limitsNoInputSchema,
   providerAuthOperationSchema,
   providerAuthResponseSchema,
   providerAuthStartSchema,
+  sessionIdSchema,
   setProviderModelsEnabledSchema,
+  testCustomProviderSchema,
   updateModelConfigSchema,
+  upsertCustomProviderSchema,
 } from "./schemas";
 
 // Shared with crates/modus-model-registry/tests/provider_ipc_validation_parity.rs.
@@ -62,6 +66,10 @@ describe("model/provider IPC validation Rust parity", () => {
     ["setProviderModelsEnabled", setProviderModelsEnabledSchema],
     ["configureProvider", configureProviderSchema],
     ["updateModelConfig", updateModelConfigSchema],
+    ["upsertCustomProvider", upsertCustomProviderSchema],
+    ["testCustomProvider", testCustomProviderSchema],
+    ["modelProviderId", sessionIdSchema],
+    ["limitsNoInput", limitsNoInputSchema],
   ] as const)("%s", (group, schema) => {
     for (const row of validationCases[group] as Row[]) {
       expectParity(row, schema);
