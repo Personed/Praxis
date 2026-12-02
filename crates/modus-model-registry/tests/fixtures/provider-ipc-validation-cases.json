@@ -222,5 +222,77 @@
         "Invalid input: expected string, received number"
       ]
     }
+  ],
+  "updateModelConfig": [
+    {
+      "name": "normalizes a complete model config patch in schema order",
+      "input": {
+        "thinkingVariant": " max ",
+        "maxTokens": 1000000,
+        "contextWindow": 1000,
+        "thinkingLevel": "high",
+        "enabled": true,
+        "model": " openai/gpt-5 ",
+        "extra": true
+      },
+      "output": {
+        "model": "openai/gpt-5",
+        "enabled": true,
+        "thinkingLevel": "high",
+        "thinkingVariant": "max",
+        "contextWindow": 1000,
+        "maxTokens": 1000000
+      }
+    },
+    {
+      "name": "accepts a minimal model-only patch",
+      "input": { "model": " openai/gpt-5 " },
+      "output": { "model": "openai/gpt-5" }
+    },
+    {
+      "name": "missing model is required",
+      "input": {},
+      "errors": ["Invalid input: expected string, received undefined"]
+    },
+    {
+      "name": "blank model is rejected after exact JavaScript trim",
+      "input": { "model": " \t\ufeff" },
+      "errors": ["Too small: expected string to have >=1 characters"]
+    },
+    {
+      "name": "blank thinking variant is rejected after trim",
+      "input": { "model": "openai/gpt-5", "thinkingVariant": "  " },
+      "errors": ["Too small: expected string to have >=1 characters"]
+    },
+    {
+      "name": "invalid thinking level uses the exact enum message",
+      "input": { "model": "openai/gpt-5", "thinkingLevel": "bad" },
+      "errors": [
+        "Invalid option: expected one of \"off\"|\"minimal\"|\"low\"|\"medium\"|\"high\"|\"xhigh\"|\"max\""
+      ]
+    },
+    {
+      "name": "non-integer context window aborts range checks",
+      "input": { "model": "openai/gpt-5", "contextWindow": 999.5 },
+      "errors": ["Invalid input: expected int, received number"]
+    },
+    {
+      "name": "numeric range errors are collected in schema order",
+      "input": { "model": "openai/gpt-5", "contextWindow": 999, "maxTokens": 0 },
+      "errors": ["Too small: expected number to be >=1000", "Too small: expected number to be >=1"]
+    },
+    {
+      "name": "unsafe integer reports int range and schema range errors",
+      "input": { "model": "openai/gpt-5", "contextWindow": 9007199254740992 },
+      "errors": [
+        "Too big: expected int to be <=9007199254740991",
+        "Too big: expected number to be <=10000000"
+      ]
+    },
+    {
+      "name": "invalid enabled boolean is rejected",
+      "input": { "model": "openai/gpt-5", "enabled": "true" },
+      "errors": ["Invalid input: expected boolean, received string"]
+    }
   ]
 }

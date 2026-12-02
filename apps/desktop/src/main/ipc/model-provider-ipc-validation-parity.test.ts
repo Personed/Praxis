@@ -7,6 +7,7 @@ import {
   providerAuthResponseSchema,
   providerAuthStartSchema,
   setProviderModelsEnabledSchema,
+  updateModelConfigSchema,
 } from "./schemas";
 
 // Shared with crates/modus-model-registry/tests/provider_ipc_validation_parity.rs.
@@ -60,6 +61,7 @@ describe("model/provider IPC validation Rust parity", () => {
     ["limitsCodexEnabled", limitsCodexEnabledSchema],
     ["setProviderModelsEnabled", setProviderModelsEnabledSchema],
     ["configureProvider", configureProviderSchema],
+    ["updateModelConfig", updateModelConfigSchema],
   ] as const)("%s", (group, schema) => {
     for (const row of validationCases[group] as Row[]) {
       expectParity(row, schema);
