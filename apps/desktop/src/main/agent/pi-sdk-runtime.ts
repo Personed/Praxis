@@ -254,6 +254,7 @@ import { createPiEventNormalizer } from "./pi-event-normalizer";
 import { createModusPermissionExtension } from "./pi-permission-extension";
 import { createModusToolSpillHandler } from "./pi-tool-spill-extension";
 import { planBuildStartBusyBlocked } from "./plan-build-admission";
+import { planBuildCompletionStatus } from "./plan-build-finalization";
 import { planModePreamble, profileForMode } from "./plan-prompt";
 import { PromptQueue } from "./prompt-queue";
 import { PI_ROOT_LEAF } from "./rollback-service";
@@ -293,7 +294,7 @@ import {
   requiredChecksForRun,
   todoContinuationMessage,
 } from "./runtime-qa-helper";
-import { normalizeWorkspacePath, setSessionThinkingBudget } from "./runtime-session-support";
+import { setSessionThinkingBudget } from "./runtime-session-support";
 import { lastAssistantOutput, runAssistantOutput } from "./runtime-subagent-helper";
 import {
   branchContextLine,
@@ -4937,23 +4938,19 @@ export class PiSdkRuntime implements AgentRuntime {
           });
           // Mark the plan built only when this run produced a current workspace diff.
           if (buildPlan) {
-            const sourceWritePaths = new Set(
-              getRunSourceWritePaths(input.sessionId, run.id).map(normalizeWorkspacePath),
-            );
-            const changedPaths = new Set(
-              (changes && !changes.truncated ? changes.files : []).map(({ path }) =>
-                normalizeWorkspacePath(path),
-              ),
-            );
-            const attributedSourceChange = [...sourceWritePaths].some((path) =>
-              changedPaths.has(path),
-            );
             this.transitionPlanBuild(
               runtimeSession,
               buildPlan.id,
-              changes && !changes.truncated && changes.fileCount > 0 && attributedSourceChange
-                ? "built"
-                : "not_built",
+              planBuildCompletionStatus({
+                hasChanges: Boolean(changes),
+                truncated: changes?.truncated,
+                fileCount: changes?.fileCount,
+                sourceWritePaths: getRunSourceWritePaths(input.sessionId, run.id),
+                changedPaths: (changes && !changes.truncated ? changes.files : []).map(
+                  ({ path }) => path,
+                ),
+                platform: process.platform,
+              }),
             );
           }
         } else {

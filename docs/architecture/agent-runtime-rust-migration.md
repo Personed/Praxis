@@ -68,6 +68,9 @@ TypeScript implementation through shared fixtures):
   (`turn-boundary.ts`).
 - `plan_build_admission`: retry-aware PlanBuild start/busy admission
   (`plan-build-admission.ts`).
+- `plan_build_finalization`: completed-run diff attribution for the PlanBuild
+  `built`/`not_built` transition, including platform-aware normalized path
+  intersection (`plan-build-finalization.ts`).
 - `run_finalization`: exclusive-start failure resolution, cancellation cleanup
   ownership and initial turn-terminal outcome classification (`cancelled`,
   inactive rows, assistant/model error, completion candidate, missing output)

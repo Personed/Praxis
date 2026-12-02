@@ -35,6 +35,8 @@
 //!   ownership, continuation and intent-gate ownership (`turn-boundary.ts`).
 //! - [`plan_build_admission`]: retry-aware PlanBuild busy admission
 //!   (`plan-build-admission.ts`).
+//! - [`plan_build_finalization`]: completed-run diff attribution for the
+//!   PlanBuild `built`/`not_built` transition (`plan-build-finalization.ts`).
 //! - [`run_finalization`]: exclusive-start failure resolution, cancellation
 //!   cleanup ownership and initial turn-terminal outcome classification
 //!   (`run-finalization.ts`).
@@ -84,6 +86,7 @@ pub mod js;
 pub mod oracle_findings;
 pub mod orphan_reconciliation;
 pub mod plan_build_admission;
+pub mod plan_build_finalization;
 pub mod plan_evidence;
 pub mod project_memory_hints;
 pub mod prompt_queue;

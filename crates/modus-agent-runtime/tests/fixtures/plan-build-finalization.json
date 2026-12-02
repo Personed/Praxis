@@ -1,0 +1,93 @@
+{
+  "completionStatus": [
+    {
+      "name": "untruncated attributed source diff is built",
+      "hasChanges": true,
+      "truncated": false,
+      "fileCount": 1,
+      "sourceWritePaths": ["src/foo.ts"],
+      "changedPaths": ["src/foo.ts"],
+      "platform": "linux",
+      "expected": "built"
+    },
+    {
+      "name": "missing diff is not built even with matching paths",
+      "hasChanges": false,
+      "truncated": false,
+      "fileCount": 1,
+      "sourceWritePaths": ["src/foo.ts"],
+      "changedPaths": ["src/foo.ts"],
+      "platform": "linux",
+      "expected": "not_built"
+    },
+    {
+      "name": "truncated diff is not built",
+      "hasChanges": true,
+      "truncated": true,
+      "fileCount": 1,
+      "sourceWritePaths": ["src/foo.ts"],
+      "changedPaths": ["src/foo.ts"],
+      "platform": "linux",
+      "expected": "not_built"
+    },
+    {
+      "name": "zero file count is not built",
+      "hasChanges": true,
+      "truncated": false,
+      "fileCount": 0,
+      "sourceWritePaths": ["src/foo.ts"],
+      "changedPaths": ["src/foo.ts"],
+      "platform": "linux",
+      "expected": "not_built"
+    },
+    {
+      "name": "missing file count is not built",
+      "hasChanges": true,
+      "truncated": false,
+      "sourceWritePaths": ["src/foo.ts"],
+      "changedPaths": ["src/foo.ts"],
+      "platform": "linux",
+      "expected": "not_built"
+    },
+    {
+      "name": "external changed file without source write is not built",
+      "hasChanges": true,
+      "truncated": false,
+      "fileCount": 1,
+      "sourceWritePaths": ["src/foo.ts"],
+      "changedPaths": ["src/external.ts"],
+      "platform": "linux",
+      "expected": "not_built"
+    },
+    {
+      "name": "windows comparison normalizes separators current directory and case",
+      "hasChanges": true,
+      "truncated": false,
+      "fileCount": 1,
+      "sourceWritePaths": ["Src\\Foo.ts"],
+      "changedPaths": ["./src/foo.ts"],
+      "platform": "win32",
+      "expected": "built"
+    },
+    {
+      "name": "posix comparison remains case sensitive",
+      "hasChanges": true,
+      "truncated": false,
+      "fileCount": 1,
+      "sourceWritePaths": ["Src/Foo.ts"],
+      "changedPaths": ["src/foo.ts"],
+      "platform": "linux",
+      "expected": "not_built"
+    },
+    {
+      "name": "duplicate normalized paths still count one intersection",
+      "hasChanges": true,
+      "truncated": false,
+      "fileCount": 2,
+      "sourceWritePaths": ["./src/foo.ts", "src/foo.ts"],
+      "changedPaths": ["src/foo.ts", "./src/foo.ts"],
+      "platform": "linux",
+      "expected": "built"
+    }
+  ]
+}

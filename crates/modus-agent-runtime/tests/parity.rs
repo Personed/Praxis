@@ -17,6 +17,9 @@ use modus_agent_runtime::orphan_reconciliation::{
 use modus_agent_runtime::plan_build_admission::{
     PlanBuildStartBusyReads, plan_build_start_busy_blocked,
 };
+use modus_agent_runtime::plan_build_finalization::{
+    PlanBuildCompletionStatus, plan_build_completion_status,
+};
 use modus_agent_runtime::plan_evidence::plan_evidence_from_qa;
 use modus_agent_runtime::prompt_queue::{PromptQueueLedger, QueuedPromptItem};
 use modus_agent_runtime::required_checks::{requested_check_kinds, required_checks_for_run};
@@ -1048,6 +1051,29 @@ fn plan_build_admission_matches_typescript() {
             "{row}"
         );
         assert_eq!(*order.borrow(), expected_order(row), "{row}");
+    }
+}
+
+#[test]
+fn plan_build_finalization_decisions_match_typescript() {
+    let fixture = fixture("plan-build-finalization.json");
+    for row in fixture["completionStatus"].as_array().unwrap() {
+        let actual = plan_build_completion_status(
+            row["hasChanges"].as_bool().unwrap(),
+            row.get("truncated")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            row.get("fileCount").and_then(Value::as_f64).unwrap_or(0.0),
+            &string_list(&row["sourceWritePaths"]),
+            &string_list(&row["changedPaths"]),
+            row["platform"].as_str().unwrap(),
+        );
+        let expected = match row["expected"].as_str().unwrap() {
+            "built" => PlanBuildCompletionStatus::Built,
+            "not_built" => PlanBuildCompletionStatus::NotBuilt,
+            value => panic!("unknown completion status {value}"),
+        };
+        assert_eq!(actual, expected, "{row}");
     }
 }
 

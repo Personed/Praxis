@@ -7,6 +7,7 @@ import deliveryCompletionFixture from "../../../../../crates/modus-agent-runtime
 import intentTurnFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/intent-turn.json";
 import orphanFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/orphan-reconciliation.json";
 import normalizerFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/pi-event-normalizer.json";
+import planBuildFinalizationFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/plan-build-finalization.json";
 import planBuildAdmissionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/plan-build-admission.json";
 import planEvidenceFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/plan-evidence.json";
 import projectMemoryHintsFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/project-memory-hints.json";
@@ -51,6 +52,7 @@ import {
 } from "./orphan-reconciliation";
 import { normalizePiEvent } from "./pi-event-normalizer";
 import { planBuildStartBusyBlocked } from "./plan-build-admission";
+import { planBuildCompletionStatus } from "./plan-build-finalization";
 import { projectMemoryHintsForPlatform } from "./project-memory-hints";
 import { PromptQueueLedger } from "./prompt-queue-ledger";
 import {
@@ -321,6 +323,22 @@ describe("agent runtime Rust parity fixtures", () => {
         row.name,
       ).toBe(row.expected);
       expect(order, row.name).toEqual(row.order);
+    }
+  });
+
+  it("applies PlanBuild completion decisions exactly like the fixtures", () => {
+    for (const row of planBuildFinalizationFixture.completionStatus as Row[]) {
+      expect(
+        planBuildCompletionStatus({
+          hasChanges: row.hasChanges,
+          truncated: row.truncated,
+          fileCount: row.fileCount,
+          sourceWritePaths: row.sourceWritePaths,
+          changedPaths: row.changedPaths,
+          platform: row.platform,
+        }),
+        row.name,
+      ).toBe(row.expected);
     }
   });
 
