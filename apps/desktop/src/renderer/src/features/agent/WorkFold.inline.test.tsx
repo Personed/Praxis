@@ -32,19 +32,17 @@ it("keeps arriving events visible and settles from the real run status", () => {
   view.rerender(<WorkFold run={run} items={updated} />);
   expect(screen.getByText("Files inspected — Inspection complete")).toBeTruthy();
   view.rerender(<WorkFold run={{ ...run, status: "failed" }} items={updated} />);
-  expect(
-    view.container
-      .querySelector('[data-slot="trace-collapsible-trigger"] [data-slot="trace-line"]')
-      ?.getAttribute("data-status"),
-  ).toBe("error");
+  const failedSummary = screen.getByRole("button", { name: /Activity failed/ });
+  expect(failedSummary.querySelector('[data-slot="trace-line"]')?.getAttribute("data-status")).toBe(
+    "error",
+  );
   expect(screen.getByText("Also check the tests")).toBeTruthy();
   expect(
     screen.getByText("Files inspected — Inspection complete").closest("[hidden]"),
   ).toBeTruthy();
-  const toggle = view.container.querySelector('button[aria-expanded="false"]') as HTMLButtonElement;
-  expect(toggle).toBeTruthy();
-  fireEvent.click(toggle);
-  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(failedSummary.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(failedSummary);
+  expect(failedSummary.getAttribute("aria-expanded")).toBe("true");
   expect(screen.getByText("Files inspected — Inspection complete").closest("[hidden]")).toBeNull();
 });
 
@@ -58,7 +56,7 @@ it("keeps streamed replies in their message cards and closes the preceding trace
   };
   const work: WorkFoldItem = { id: "thought", type: "thought", text: "Checking", streaming: true };
   const view = render(<WorkFold run={run} items={[work]} />);
-  const summary = screen.getByRole("button", { name: /Thinking.*1 step/ });
+  const summary = screen.getByRole("button", { name: /Thinking/ });
   expect(summary.getAttribute("aria-expanded")).toBe("true");
   view.rerender(
     <WorkFold

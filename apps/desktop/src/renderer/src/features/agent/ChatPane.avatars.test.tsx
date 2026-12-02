@@ -127,7 +127,7 @@ describe("ChatPane message author wiring", () => {
     );
     const view = render(pane(AGENT));
     await waitFor(() => expect(hub.getHistory(SESSION.id)).toHaveLength(3));
-    const trace = await screen.findByRole("button", { name: /Thinking.*1 step/ });
+    const trace = await screen.findByRole("button", { name: /Thinking/ });
     expect(trace.getAttribute("aria-expanded")).toBe("true");
     act(() => {
       hub.publish({

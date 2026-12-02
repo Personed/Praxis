@@ -580,6 +580,9 @@ export const WorkFold = memo(function WorkFold({
   const hasStreamingReply = items.some(
     (item) => item.type === "message" && item.role === "assistant" && item.streaming,
   );
+  const hasActivitySurface = parts.some(
+    (part) => part.kind === "steps" || (part.kind === "inline" && part.item.type !== "message"),
+  );
 
   function renderItem(item: FoldItem) {
     if (item.type === "thought") {
@@ -633,7 +636,7 @@ export const WorkFold = memo(function WorkFold({
   return (
     <section className="min-w-0 text-sm" aria-label="Execution activity">
       <Trace>
-        {!lastTrace && active && !hasStreamingReply ? (
+        {!hasActivitySurface && active && !hasStreamingReply ? (
           <TraceLine status={run.status === "blocked" ? "pending" : "running"}>
             <TraceIcon>
               <IconHourglass />
