@@ -122,6 +122,11 @@
   grid-row: 2;
   grid-column: 1;
 }
+/* The animated ASCII field is much higher frequency than a chat transcript;
+   the Home composer uses the overlay opacity tier instead of the chat tint. */
+:root[data-native-glass="true"][data-transparency="full"] .home-stage-app-layout {
+  --surface-chat: color-mix(in srgb, var(--color-elevated) var(--glass-alpha-overlay), transparent);
+}
 .home-stage-layout {
   position: relative;
 }
