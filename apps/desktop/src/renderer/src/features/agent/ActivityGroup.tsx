@@ -6,7 +6,7 @@ import {
   IconHourglass,
   IconInfoCircle,
 } from "@tabler/icons-react";
-import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentInfo, ModelInfo, PlanRef } from "../../../../shared/contracts";
 import { getToolUiMeta, type ToolSummaryMeta, toolRenderKind } from "../../../../shared/tools";
 import {
@@ -283,6 +283,29 @@ function thoughtInline(text: string): ReactNode {
   });
 }
 
+function thoughtMask({
+  capped,
+  scrollable,
+  showTopFade,
+  showBottomFade,
+}: {
+  capped: boolean;
+  scrollable: boolean;
+  showTopFade: boolean;
+  showBottomFade: boolean;
+}): string {
+  if (!capped) return "none";
+  if (!scrollable) {
+    return `linear-gradient(to bottom, transparent 0, #000 0, #000 calc(100% - ${THOUGHT_FADE}px), transparent 100%)`;
+  }
+  if (!showTopFade && !showBottomFade) return "none";
+  return `linear-gradient(to bottom, ${showTopFade ? "transparent" : "#000"} 0, #000 ${
+    showTopFade ? `${THOUGHT_FADE}px` : "0"
+  }, #000 ${showBottomFade ? `calc(100% - ${THOUGHT_FADE}px)` : "100%"}, ${
+    showBottomFade ? "transparent" : "#000"
+  } 100%)`;
+}
+
 /**
  * Thought treatment adapted from the supplied React trace component to the
  * existing Praxis Trace rail. Streaming content is authoritative: lines appear
@@ -300,8 +323,20 @@ function ReasoningStep({
   const contentRef = useRef<HTMLDivElement>(null);
   const [contentHeight, setContentHeight] = useState(0);
   const [liveSeconds, setLiveSeconds] = useState(0);
+  const [scrollEdges, setScrollEdges] = useState({ top: false, bottom: false });
   const lines = useMemo(() => thoughtLines(item.text), [item.text]);
   const open = openOverride ?? running;
+
+  const updateScrollEdges = useCallback(() => {
+    const element = viewportRef.current;
+    if (!element) return;
+    const remaining = element.scrollHeight - element.clientHeight - element.scrollTop;
+    const top = element.scrollTop > 1;
+    const bottom = remaining > 1;
+    setScrollEdges((current) =>
+      current.top === top && current.bottom === bottom ? current : { top, bottom },
+    );
+  }, []);
 
   useEffect(() => {
     const element = contentRef.current;
@@ -339,15 +374,36 @@ function ReasoningStep({
   const capped = contentHeight > THOUGHT_MAX_HEIGHT;
   const scrollable = !running && open;
   const translate = scrollable ? 0 : capped ? THOUGHT_MAX_HEIGHT - THOUGHT_FADE - contentHeight : 0;
-  const mask = capped
-    ? `linear-gradient(to bottom, transparent 0, #000 ${scrollable ? THOUGHT_FADE : 0}px, #000 calc(100% - ${scrollable ? 0 : THOUGHT_FADE}px), transparent 100%)`
-    : "none";
+  const mask = thoughtMask({
+    capped,
+    scrollable,
+    showTopFade: scrollEdges.top,
+    showBottomFade: scrollEdges.bottom,
+  });
 
   useEffect(() => {
-    const element = viewportRef.current;
-    if (!scrollable || !element) return;
-    element.scrollTop = element.scrollHeight;
-  }, [scrollable]);
+    if (!scrollable) return;
+    let frame = 0;
+    let nestedFrame = 0;
+    let timer = 0;
+    const pinToTail = () => {
+      const element = viewportRef.current;
+      if (!element) return;
+      element.scrollTop = element.scrollHeight;
+      updateScrollEdges();
+    };
+    pinToTail();
+    frame = requestAnimationFrame(() => {
+      pinToTail();
+      nestedFrame = requestAnimationFrame(pinToTail);
+      timer = window.setTimeout(pinToTail, 350);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      cancelAnimationFrame(nestedFrame);
+      window.clearTimeout(timer);
+    };
+  }, [scrollable, updateScrollEdges]);
 
   if (lines.length === 0) return running ? line : null;
 
@@ -357,6 +413,8 @@ function ReasoningStep({
       <TraceCollapsibleContent keepMounted className="py-1">
         <div
           ref={viewportRef}
+          data-slot="thought-viewport"
+          onScroll={updateScrollEdges}
           className={cn(
             "overflow-hidden pr-1",
             scrollable && "overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
@@ -369,7 +427,11 @@ function ReasoningStep({
         >
           <div
             ref={contentRef}
-            className="flex flex-col gap-1 transition-transform duration-300 will-change-transform"
+            data-slot="thought-content"
+            className={cn(
+              "flex flex-col gap-1",
+              !scrollable && "transition-transform duration-300 will-change-transform",
+            )}
             style={{ transform: `translateY(${translate}px)` }}
           >
             {lines.map((text, index) => (
