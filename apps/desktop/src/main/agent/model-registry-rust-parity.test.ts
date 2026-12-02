@@ -7,7 +7,12 @@ import modelDefaultsCases from "../../../../../crates/modus-model-registry/tests
 import modelInfoCases from "../../../../../crates/modus-model-registry/tests/fixtures/model-info-cases.json";
 import helperCases from "../../../../../crates/modus-model-registry/tests/fixtures/pure-helpers.json";
 import thinkingCases from "../../../../../crates/modus-model-registry/tests/fixtures/thinking-state-cases.json";
-import { parseModelCatalog } from "./model-catalog-service";
+import {
+  catalogIsFreshAt,
+  catalogRetryDelayMs,
+  catalogStatusRetryable,
+  parseModelCatalog,
+} from "./model-catalog-service";
 import { parseCodexRateLimits, parseDeepSeek, parseOpenRouter } from "./provider-limits-service";
 import { mergeNativeProviderMetadata } from "./providers/native-provider-manifest";
 
@@ -160,6 +165,15 @@ describe("model registry Rust parity fixtures", () => {
     }
     for (const [value, ms] of catalogCases.generatedAtMs as Array<[string, number]>) {
       expect(Date.parse(value)).toBe(ms);
+    }
+    for (const c of catalogCases.refreshDecisions.fresh as Case[]) {
+      expect(catalogIsFreshAt(c.mtimeMs, c.nowMs)).toBe(c.expected);
+    }
+    for (const c of catalogCases.refreshDecisions.retryable as Case[]) {
+      expect(catalogStatusRetryable(c.status)).toBe(c.expected);
+    }
+    for (const c of catalogCases.refreshDecisions.retryDelayMs as Case[]) {
+      expect(catalogRetryDelayMs(c.attempt)).toBe(c.expected);
     }
   });
 });

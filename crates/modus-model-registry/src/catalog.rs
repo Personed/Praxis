@@ -3,6 +3,26 @@
 
 use serde_json::{Map, Value};
 
+pub const CATALOG_TTL_MS: i64 = 5 * 60_000;
+pub const REFRESH_INTERVAL_MS: i64 = 60 * 60_000;
+pub const FETCH_TIMEOUT_MS: i64 = 10_000;
+pub const MAX_CATALOG_BYTES: u64 = 10 * 1024 * 1024;
+
+/// Pure cache freshness decision; filesystem access stays in the host adapter.
+pub fn catalog_is_fresh_at(mtime_ms: f64, now_ms: f64) -> bool {
+    now_ms - mtime_ms < CATALOG_TTL_MS as f64
+}
+
+/// Pure retry decision for non-OK catalog responses.
+pub fn catalog_status_retryable(status: u16) -> bool {
+    !(status < 500 && status != 408 && status != 429)
+}
+
+/// Pure retry backoff for the bounded three-attempt refresh loop.
+pub fn catalog_retry_delay_ms(attempt: u32) -> u64 {
+    200 * 2_u64.pow(attempt)
+}
+
 pub const CATALOG_SCHEMA_VERSION: i64 = 2;
 const TOP_LEVEL_KEYS: [&str; 4] = ["schemaVersion", "generatedAt", "piVersion", "providers"];
 const COST_KEYS: [&str; 5] = ["input", "output", "cacheRead", "cacheWrite", "tiers"];

@@ -11,10 +11,25 @@ import { RELEASE_REPO } from "../../shared/release-repo";
  */
 export const DEFAULT_CATALOG_URL = `https://raw.githubusercontent.com/${RELEASE_REPO.owner}/${RELEASE_REPO.repo}/automation/model-catalog/catalog/models.json`;
 
-const CATALOG_TTL_MS = 5 * 60_000;
-const REFRESH_INTERVAL_MS = 60 * 60_000;
-const FETCH_TIMEOUT_MS = 10_000;
-const MAX_CATALOG_BYTES = 10 * 1024 * 1024;
+export const CATALOG_TTL_MS = 5 * 60_000;
+export const REFRESH_INTERVAL_MS = 60 * 60_000;
+export const FETCH_TIMEOUT_MS = 10_000;
+export const MAX_CATALOG_BYTES = 10 * 1024 * 1024;
+
+/** Pure cache freshness decision; filesystem access stays in the host adapter. */
+export function catalogIsFreshAt(mtimeMs: number, nowMs: number): boolean {
+  return nowMs - mtimeMs < CATALOG_TTL_MS;
+}
+
+/** Pure retry decision for non-OK catalog responses. */
+export function catalogStatusRetryable(status: number): boolean {
+  return !(status < 500 && status !== 408 && status !== 429);
+}
+
+/** Pure retry backoff for the bounded three-attempt refresh loop. */
+export function catalogRetryDelayMs(attempt: number): number {
+  return 200 * 2 ** attempt;
+}
 
 const costSchema = z
   .object({
@@ -138,7 +153,7 @@ export function readModelCatalog(path: string): ModelCatalog | undefined {
 
 function catalogIsFresh(path: string): boolean {
   try {
-    return Date.now() - statSync(path).mtimeMs < CATALOG_TTL_MS;
+    return catalogIsFreshAt(statSync(path).mtimeMs, Date.now());
   } catch {
     return false;
   }
@@ -151,8 +166,7 @@ async function fetchCatalogText(source: string): Promise<string> {
       const response = await fetch(source, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
       if (!response.ok) {
         const error = new Error(`Model catalog request failed with ${response.status}`);
-        if (response.status < 500 && response.status !== 408 && response.status !== 429)
-          throw error;
+        if (!catalogStatusRetryable(response.status)) throw error;
         lastError = error;
       } else {
         const contentLength = Number(response.headers.get("content-length") ?? 0);
@@ -165,7 +179,7 @@ async function fetchCatalogText(source: string): Promise<string> {
     } catch (error) {
       lastError = error;
     }
-    if (attempt < 2) await delay(200 * 2 ** attempt);
+    if (attempt < 2) await delay(catalogRetryDelayMs(attempt));
   }
   throw lastError;
 }

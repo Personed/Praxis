@@ -1008,5 +1008,22 @@
         }
       }
     }
-  ]
+  ],
+  "refreshDecisions": {
+    "fresh": [
+      { "mtimeMs": 1000, "nowMs": 1000, "expected": true },
+      { "mtimeMs": 1000, "nowMs": 300999, "expected": true },
+      { "mtimeMs": 1000, "nowMs": 301000, "expected": false },
+      { "mtimeMs": 1000, "nowMs": 900, "expected": true }
+    ],
+    "retryable": [
+      { "status": 400, "expected": false },
+      { "status": 404, "expected": false },
+      { "status": 408, "expected": true },
+      { "status": 429, "expected": true },
+      { "status": 500, "expected": true },
+      { "status": 503, "expected": true }
+    ],
+    "retryDelayMs": [{ "attempt": 0, "expected": 200 }, { "attempt": 1, "expected": 400 }]
+  }
 }

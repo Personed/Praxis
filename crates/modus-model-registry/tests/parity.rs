@@ -267,6 +267,33 @@ fn catalog_cases_match_ts() {
             "{pair}"
         );
     }
+    for case in fixture["refreshDecisions"]["fresh"].as_array().unwrap() {
+        assert_eq!(
+            catalog::catalog_is_fresh_at(
+                case["mtimeMs"].as_f64().unwrap(),
+                case["nowMs"].as_f64().unwrap()
+            ),
+            case["expected"].as_bool().unwrap(),
+            "{case}"
+        );
+    }
+    for case in fixture["refreshDecisions"]["retryable"].as_array().unwrap() {
+        assert_eq!(
+            catalog::catalog_status_retryable(case["status"].as_u64().unwrap() as u16),
+            case["expected"].as_bool().unwrap(),
+            "{case}"
+        );
+    }
+    for case in fixture["refreshDecisions"]["retryDelayMs"]
+        .as_array()
+        .unwrap()
+    {
+        assert_eq!(
+            catalog::catalog_retry_delay_ms(case["attempt"].as_u64().unwrap() as u32),
+            case["expected"].as_u64().unwrap(),
+            "{case}"
+        );
+    }
 }
 
 #[test]
