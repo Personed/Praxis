@@ -1,7 +1,8 @@
 /**
  * Bounded rollout diagnostics for terminal ownership. Metadata only: operation
- * names, route names, counters, lifecycle generations/cursors and error kinds.
- * Never include commands, cwd, terminal output, ids, tokens or paths here.
+ * names, route names, counters, lifecycle generations/cursors, persistence
+ * causes, connection state transitions and error kinds. Never include commands,
+ * cwd, terminal output, ids, tokens or paths here.
  */
 
 const LIFECYCLE_RING_LIMIT = 20;
@@ -24,8 +25,24 @@ export const TERMINAL_OPERATIONS = [
 export type TerminalOperation = (typeof TERMINAL_OPERATIONS)[number];
 export type TerminalRoute = "rust-reverse" | "legacy-ts";
 export type LifecyclePublishKind = "none" | "initial" | "subsequent";
+export type TerminalPersistenceFlushReason = "throttle" | "exit" | "removal" | "shutdown";
 
 type RouteCounters = Record<TerminalRoute, Record<TerminalOperation, number>>;
+type ReverseOperationCounters = Record<
+  TerminalOperation,
+  {
+    successes: number;
+    failures: number;
+    aborts: number;
+    recoveries: number;
+    awaitingRecovery: boolean;
+    lastErrorKind?: string;
+  }
+>;
+type PersistenceCounters = Record<
+  TerminalPersistenceFlushReason,
+  { attempts: number; successes: number; errors: number }
+>;
 
 type LifecycleRingEntry = {
   at: string;
@@ -52,6 +69,20 @@ export type TerminalRolloutDiagnostics = {
     lastBackoffMs?: number | undefined;
   };
   recentLifecycleEvents: LifecycleRingEntry[];
+  reverse: {
+    connections: number;
+    disconnects: number;
+    reconnects: number;
+    connectErrors: number;
+    lastConnectErrorKind?: string | undefined;
+    operations: ReverseOperationCounters;
+  };
+  persistence: {
+    scheduled: number;
+    coalesced: number;
+    flushes: PersistenceCounters;
+    lastErrorKind?: string | undefined;
+  };
 };
 
 function zeroOperationCounters(): Record<TerminalOperation, number> {
@@ -59,6 +90,24 @@ function zeroOperationCounters(): Record<TerminalOperation, number> {
     TerminalOperation,
     number
   >;
+}
+
+function zeroReverseOperationCounters(): ReverseOperationCounters {
+  return Object.fromEntries(
+    TERMINAL_OPERATIONS.map((operation) => [
+      operation,
+      { successes: 0, failures: 0, aborts: 0, recoveries: 0, awaitingRecovery: false },
+    ]),
+  ) as ReverseOperationCounters;
+}
+
+function zeroPersistenceFlushCounters(): PersistenceCounters {
+  return {
+    throttle: { attempts: 0, successes: 0, errors: 0 },
+    exit: { attempts: 0, successes: 0, errors: 0 },
+    removal: { attempts: 0, successes: 0, errors: 0 },
+    shutdown: { attempts: 0, successes: 0, errors: 0 },
+  };
 }
 
 function initialDiagnostics(): TerminalRolloutDiagnostics {
@@ -76,10 +125,30 @@ function initialDiagnostics(): TerminalRolloutDiagnostics {
       recoveries: 0,
     },
     recentLifecycleEvents: [],
+    reverse: {
+      connections: 0,
+      disconnects: 0,
+      reconnects: 0,
+      connectErrors: 0,
+      operations: zeroReverseOperationCounters(),
+    },
+    persistence: {
+      scheduled: 0,
+      coalesced: 0,
+      flushes: zeroPersistenceFlushCounters(),
+    },
   };
 }
 
 let diagnostics = initialDiagnostics();
+
+function errorKind(error: unknown): string {
+  return error instanceof Error ? error.name : "Error";
+}
+
+function milestone(count: number): boolean {
+  return count === 1 || count % LOG_EVERY === 0;
+}
 
 function pushLifecycleEvent(entry: Omit<LifecycleRingEntry, "at">): void {
   diagnostics.recentLifecycleEvents.push({ at: new Date().toISOString(), ...entry });
@@ -94,7 +163,7 @@ function pushLifecycleEvent(entry: Omit<LifecycleRingEntry, "at">): void {
 /** Count one terminal operation implementation route. */
 export function recordTerminalRoute(route: TerminalRoute, operation: TerminalOperation): void {
   const count = ++diagnostics.routes[route][operation];
-  if (count === 1 || count % LOG_EVERY === 0) {
+  if (milestone(count)) {
     console.info(`[terminal-rollout] route=${route} operation=${operation} count=${count}`);
   }
 }
@@ -158,6 +227,101 @@ export function recordTerminalLifecycleError(error: unknown, backoffMs: number):
   diagnostics.lifecycle.lastBackoffMs = backoffMs;
   pushLifecycleEvent({ type: "error", errorKind, backoffMs });
   console.warn(`[terminal-rollout] lifecycle error kind=${errorKind} backoffMs=${backoffMs}`);
+}
+
+/** Record a reverse socket connection, including reconnects after a close. */
+export function recordTerminalReverseConnect(reconnected = false): void {
+  const reverse = diagnostics.reverse;
+  if (reconnected) {
+    reverse.reconnects += 1;
+    console.info(`[terminal-rollout] reverse reconnect count=${reverse.reconnects}`);
+  } else {
+    reverse.connections += 1;
+    console.info(`[terminal-rollout] reverse connected count=${reverse.connections}`);
+  }
+}
+
+/** Record a reverse socket close without endpoint or credential metadata. */
+export function recordTerminalReverseDisconnect(): void {
+  diagnostics.reverse.disconnects += 1;
+  console.info(`[terminal-rollout] reverse disconnected count=${diagnostics.reverse.disconnects}`);
+}
+
+/** Record one reverse connect failure by bounded error kind only. */
+export function recordTerminalReverseConnectError(error: unknown): void {
+  const kind = errorKind(error);
+  diagnostics.reverse.connectErrors += 1;
+  diagnostics.reverse.lastConnectErrorKind = kind;
+  console.warn(`[terminal-rollout] reverse connect error kind=${kind}`);
+}
+
+/** Record the bounded outcome of one reverse terminal operation. */
+export function recordTerminalReverseOperationResult(
+  operation: TerminalOperation,
+  outcome: "success" | "failure" | "abort",
+  error?: unknown,
+): void {
+  const counters = diagnostics.reverse.operations[operation];
+  if (outcome === "abort") {
+    counters.aborts += 1;
+    return;
+  }
+  if (outcome === "failure") {
+    counters.failures += 1;
+    counters.awaitingRecovery = true;
+    counters.lastErrorKind = errorKind(error);
+    console.warn(
+      `[terminal-rollout] reverse operation failure operation=${operation} kind=${counters.lastErrorKind}`,
+    );
+    return;
+  }
+  if (counters.awaitingRecovery) {
+    counters.awaitingRecovery = false;
+    counters.recoveries += 1;
+    console.info(`[terminal-rollout] reverse operation recovered operation=${operation}`);
+  }
+  counters.successes += 1;
+}
+
+/** Count throttled persistence scheduling and timer coalescing. */
+export function recordTerminalPersistenceScheduled(coalesced: boolean): void {
+  if (coalesced) {
+    diagnostics.persistence.coalesced += 1;
+    return;
+  }
+  diagnostics.persistence.scheduled += 1;
+  if (milestone(diagnostics.persistence.scheduled)) {
+    console.info(
+      `[terminal-rollout] persistence scheduled count=${diagnostics.persistence.scheduled}`,
+    );
+  }
+}
+
+/** Count one successful terminal-output persistence flush by bounded cause. */
+export function recordTerminalPersistenceFlushSuccess(
+  reason: TerminalPersistenceFlushReason,
+): void {
+  const counters = diagnostics.persistence.flushes[reason];
+  counters.attempts += 1;
+  counters.successes += 1;
+  if (milestone(counters.successes)) {
+    console.info(
+      `[terminal-rollout] persistence flush reason=${reason} result=success count=${counters.successes}`,
+    );
+  }
+}
+
+/** Count one failed terminal-output persistence flush by bounded cause/error kind. */
+export function recordTerminalPersistenceFlushError(
+  reason: TerminalPersistenceFlushReason,
+  error: unknown,
+): void {
+  const counters = diagnostics.persistence.flushes[reason];
+  counters.attempts += 1;
+  counters.errors += 1;
+  const kind = errorKind(error);
+  diagnostics.persistence.lastErrorKind = kind;
+  console.warn(`[terminal-rollout] persistence flush reason=${reason} result=error kind=${kind}`);
 }
 
 /** Structured snapshot for focused tests and future diagnostics endpoints. */

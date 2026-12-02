@@ -1,6 +1,10 @@
 import type { AddressInfo } from "node:net";
 import { createServer, type Server, type Socket } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
+import {
+  resetTerminalRolloutDiagnosticsForTest,
+  terminalRolloutDiagnostics,
+} from "../main/terminal/terminal-rollout-diagnostics";
 import { ReverseRpcClient } from "./reverse-rpc";
 
 type ServerOptions = {
@@ -48,6 +52,7 @@ describe("ReverseRpcClient", () => {
   let client: ReverseRpcClient | undefined;
 
   afterEach(async () => {
+    resetTerminalRolloutDiagnosticsForTest();
     client?.close();
     if (server) await new Promise((resolve) => server?.close(resolve));
     server = undefined;
@@ -81,6 +86,29 @@ describe("ReverseRpcClient", () => {
       name: "Unauthorized",
       message: "bad token",
     });
+  });
+
+  it("records connection close and reconnect as bounded metadata", async () => {
+    const started = await startServer({
+      respond(frame, socket) {
+        socket.write(`${JSON.stringify({ type: "result", id: frame.id, value: frame.params })}\n`);
+      },
+    });
+    server = started.server;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const before = terminalRolloutDiagnostics().reverse;
+    client = new ReverseRpcClient({ port: started.port, token: "secret" });
+
+    await expect(client.invoke("echo", { value: 1 })).resolves.toEqual({ value: 1 });
+    client.close();
+    await expect.poll(() => terminalRolloutDiagnostics().reverse.disconnects).toBe(1);
+    await expect(client.invoke("echo", { value: 2 })).resolves.toEqual({ value: 2 });
+
+    const after = terminalRolloutDiagnostics().reverse;
+    expect(after.connections).toBe(before.connections + 1);
+    expect(after.disconnects).toBe(before.disconnects + 1);
+    expect(after.reconnects).toBe(before.reconnects + 1);
+    expect(after.connectErrors).toBe(before.connectErrors);
   });
 
   it("sends cancel and rejects locally when the caller aborts", async () => {

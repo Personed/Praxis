@@ -225,6 +225,7 @@ impl TerminalEffectOwner {
         self.dispatcher.scheduler().cancel_pending(terminal_id);
         let removal = self.service.remove(terminal_id)?;
         if let Some(removal) = &removal {
+            crate::rollout::persistence_flush("removal");
             (self.persist)(&TerminalSnapshot {
                 id: removal.info.id.clone(),
                 info: removal.info.clone(),
@@ -240,6 +241,7 @@ impl TerminalEffectOwner {
         self.dispatcher.scheduler().clear();
         for info in self.service.list() {
             if let Some(snapshot) = self.service.snapshot(&info.id) {
+                crate::rollout::persistence_flush("shutdown");
                 (self.persist)(&snapshot);
             }
         }

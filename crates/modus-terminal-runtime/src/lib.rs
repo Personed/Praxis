@@ -23,6 +23,7 @@ mod effects;
 mod owner;
 mod persistence;
 mod reverse;
+mod rollout;
 mod service;
 
 pub use effects::{TerminalEffectAction, TerminalEffectDispatcher, terminal_effect_actions};

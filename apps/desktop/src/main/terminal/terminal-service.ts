@@ -33,7 +33,13 @@ import { pushHostEventLines } from "./terminal-host-lines";
 import { deriveTitle, interactiveShellArgs, matchesReadyLog } from "./terminal-output";
 import { type TerminalRead, terminalReadFor, terminalReadNeedsWait } from "./terminal-read";
 import { findRunningUserTerminalRecord, insertTerminalRecord } from "./terminal-registry-state";
-import { recordTerminalRoute } from "./terminal-rollout-diagnostics";
+import {
+  recordTerminalPersistenceFlushError,
+  recordTerminalPersistenceFlushSuccess,
+  recordTerminalPersistenceScheduled,
+  recordTerminalRoute,
+  type TerminalPersistenceFlushReason,
+} from "./terminal-rollout-diagnostics";
 import { type RunCommandResult, runCommandResultFor } from "./terminal-run-result";
 import { spawnHostCommand, type TerminalSpawnInput, terminalInfoForSpawn } from "./terminal-spawn";
 import { summarizeTerminalRecords } from "./terminal-summary";
@@ -172,44 +178,60 @@ function persistTerminalOutput(terminal: TerminalRecord): void {
     );
 }
 
-function persistOutput(terminalId: string): void {
+function persistOutput(terminalId: string, reason: TerminalPersistenceFlushReason): void {
   const terminal = terminals.get(terminalId);
-  if (terminal) {
+  if (!terminal) return;
+  try {
     persistTerminalOutput(terminal);
+    recordTerminalPersistenceFlushSuccess(reason);
+  } catch (error) {
+    recordTerminalPersistenceFlushError(reason, error);
+    throw error;
   }
 }
 
 /** Throttle SQLite writes: at most one upsert per terminal per window. */
 function schedulePersist(terminalId: string): void {
   if (persistTimers.has(terminalId)) {
+    recordTerminalPersistenceScheduled(true);
     return;
   }
+  recordTerminalPersistenceScheduled(false);
   const timer = setTimeout(() => {
     persistTimers.delete(terminalId);
-    persistOutput(terminalId);
+    persistOutput(terminalId, "throttle");
   }, PERSIST_THROTTLE_MS);
   // Don't let a pending snapshot keep the process alive on shutdown.
   timer.unref?.();
   persistTimers.set(terminalId, timer);
 }
 
-/** Persist immediately and cancel any pending throttle (used on exit/kill). */
+/** Persist immediately and cancel any pending throttle during shutdown. */
 function flushPersist(terminalId: string): void {
   const timer = persistTimers.get(terminalId);
   if (timer) {
     clearTimeout(timer);
     persistTimers.delete(terminalId);
   }
-  persistOutput(terminalId);
+  persistOutput(terminalId, "shutdown");
 }
 
-function flushTerminalPersist(terminal: TerminalRecord): void {
+function flushTerminalPersist(
+  terminal: TerminalRecord,
+  reason: TerminalPersistenceFlushReason,
+): void {
   const timer = persistTimers.get(terminal.info.id);
   if (timer) {
     clearTimeout(timer);
     persistTimers.delete(terminal.info.id);
   }
-  persistTerminalOutput(terminal);
+  try {
+    persistTerminalOutput(terminal);
+    recordTerminalPersistenceFlushSuccess(reason);
+  } catch (error) {
+    recordTerminalPersistenceFlushError(reason, error);
+    throw error;
+  }
 }
 
 function writeHost(command: unknown): void {
@@ -242,7 +264,7 @@ function applyHostEventEffects(event: HostEvent): void {
   }
 
   for (const terminal of effects.exitedRecords) {
-    flushTerminalPersist(terminal);
+    flushTerminalPersist(terminal, "exit");
     for (const waiter of terminal.waiters) waiter("exit");
   }
 
@@ -722,7 +744,7 @@ export function removeTerminal(terminalId: string): void {
     writeHost({ type: "kill", id: terminalId });
   }
   for (const waiter of terminal.waiters) waiter("exit");
-  flushTerminalPersist(terminal);
+  flushTerminalPersist(terminal, "removal");
   terminal.grid.dispose();
   removeTerminalRecord(terminals, terminalId);
 }

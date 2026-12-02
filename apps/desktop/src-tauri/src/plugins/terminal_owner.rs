@@ -123,7 +123,11 @@ pub(crate) fn start_terminal_owner(
       let connection = Arc::clone(&connection);
       move |snapshot| {
         if let Err(error) = persist_terminal_snapshot(&lock(&connection), snapshot) {
-          log::error!("could not persist terminal output for {}: {error}", snapshot.id);
+          let kind = error
+            .sqlite_error_code()
+            .map(|code| format!("{code:?}"))
+            .unwrap_or_else(|| "sqlite".to_string());
+          log::error!("[terminal-rollout] persistence flush result=error kind={kind}");
         }
       }
     },

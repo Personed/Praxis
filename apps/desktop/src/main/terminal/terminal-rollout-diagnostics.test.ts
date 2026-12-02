@@ -2,6 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   recordTerminalLifecycleError,
   recordTerminalLifecycleResult,
+  recordTerminalPersistenceFlushError,
+  recordTerminalPersistenceFlushSuccess,
+  recordTerminalPersistenceScheduled,
+  recordTerminalReverseConnect,
+  recordTerminalReverseConnectError,
+  recordTerminalReverseDisconnect,
+  recordTerminalReverseOperationResult,
   recordTerminalRoute,
   resetTerminalRolloutDiagnosticsForTest,
   terminalRolloutDiagnostics,
@@ -94,5 +101,65 @@ describe("terminal rollout diagnostics", () => {
       publishKind: "subsequent",
     });
     expect(snapshot.lifecycle.polls).toBe(30);
+  });
+  it("keeps bounded reverse connection, failure and recovery metadata", () => {
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    recordTerminalReverseConnect();
+    recordTerminalReverseDisconnect();
+    recordTerminalReverseConnect(true);
+    recordTerminalReverseConnectError(new TypeError("connect details intentionally not recorded"));
+    recordTerminalReverseOperationResult("read", "failure", new TypeError("operation details"));
+    recordTerminalReverseOperationResult("read", "abort", new Error("Operation aborted."));
+    recordTerminalReverseOperationResult("read", "success");
+
+    const snapshot = terminalRolloutDiagnostics();
+    expect(snapshot.reverse).toMatchObject({
+      connections: 1,
+      disconnects: 1,
+      reconnects: 1,
+      connectErrors: 1,
+      lastConnectErrorKind: "TypeError",
+    });
+    expect(snapshot.reverse.operations.read).toMatchObject({
+      successes: 1,
+      failures: 1,
+      aborts: 1,
+      recoveries: 1,
+      lastErrorKind: "TypeError",
+    });
+    expect(warn).toHaveBeenCalledWith("[terminal-rollout] reverse connect error kind=TypeError");
+    expect(JSON.stringify(snapshot)).not.toContain("operation details");
+    expect(JSON.stringify(snapshot)).not.toContain("connect details intentionally not recorded");
+  });
+
+  it("keeps bounded persistence scheduling and flush cause metadata", () => {
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    recordTerminalPersistenceScheduled(false);
+    recordTerminalPersistenceScheduled(true);
+    recordTerminalPersistenceFlushSuccess("throttle");
+    recordTerminalPersistenceFlushSuccess("exit");
+    recordTerminalPersistenceFlushSuccess("shutdown");
+    recordTerminalPersistenceFlushError(
+      "exit",
+      new TypeError("database detail intentionally hidden"),
+    );
+
+    const snapshot = terminalRolloutDiagnostics();
+    expect(snapshot.persistence).toMatchObject({
+      scheduled: 1,
+      coalesced: 1,
+      lastErrorKind: "TypeError",
+    });
+    expect(snapshot.persistence.flushes.throttle).toEqual({ attempts: 1, successes: 1, errors: 0 });
+    expect(snapshot.persistence.flushes.exit).toEqual({ attempts: 2, successes: 1, errors: 1 });
+    expect(snapshot.persistence.flushes.shutdown).toEqual({ attempts: 1, successes: 1, errors: 0 });
+    expect(warn).toHaveBeenCalledWith(
+      "[terminal-rollout] persistence flush reason=exit result=error kind=TypeError",
+    );
+    expect(JSON.stringify(snapshot)).not.toContain("database detail intentionally hidden");
   });
 });

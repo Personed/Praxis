@@ -5,6 +5,11 @@
  * remaining server-side work.
  */
 import { createConnection, type Socket } from "node:net";
+import {
+  recordTerminalReverseConnect,
+  recordTerminalReverseConnectError,
+  recordTerminalReverseDisconnect,
+} from "../main/terminal/terminal-rollout-diagnostics";
 
 export type ReverseRpcErrorBody = {
   message: string;
@@ -38,6 +43,7 @@ export class ReverseRpcClient {
   private connectPromise: Promise<Socket> | undefined;
   private buffer = "";
   private nextId = 0;
+  private disconnected = false;
   private readonly pending = new Map<string, PendingInvocation>();
 
   constructor(
@@ -99,10 +105,14 @@ export class ReverseRpcClient {
       socket.setNoDelay(true);
       const onConnectError = (error: Error): void => {
         socket.removeListener("connect", onConnect);
+        recordTerminalReverseConnectError(error);
         reject(error);
       };
       const onConnect = (): void => {
         socket.removeListener("error", onConnectError);
+        const reconnected = this.disconnected;
+        this.disconnected = false;
+        recordTerminalReverseConnect(reconnected);
         this.attach(socket);
         resolve(socket);
       };
@@ -122,6 +132,8 @@ export class ReverseRpcClient {
     socket.on("close", () => {
       if (this.socket === socket) this.socket = undefined;
       this.connectPromise = undefined;
+      this.disconnected = true;
+      recordTerminalReverseDisconnect();
       this.rejectAll(new Error("Reverse RPC connection closed."));
     });
   }

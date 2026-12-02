@@ -115,6 +115,7 @@ impl TerminalEffectDispatcher {
                 TerminalEffectAction::Emit(event) => (self.emit)(event),
                 TerminalEffectAction::FlushPersist(snapshot) => {
                     self.scheduler.cancel_pending(&snapshot.id);
+                    crate::rollout::persistence_flush("exit");
                     (self.flush)(&snapshot);
                 }
                 TerminalEffectAction::DisposePruned { terminal_id } => {

@@ -91,8 +91,10 @@ impl TerminalPersistenceScheduler {
     /// changes while that timer is pending only feed the latest snapshot.
     pub fn schedule_data(&self, terminal_id: &str) {
         if !lock(&self.planner).schedule_data(terminal_id) {
+            crate::rollout::persistence_scheduled(true);
             return;
         }
+        crate::rollout::persistence_scheduled(false);
         let terminal_id = terminal_id.to_string();
         let planner = self.planner.clone();
         let persist = self.persist.clone();
@@ -100,6 +102,7 @@ impl TerminalPersistenceScheduler {
         thread::spawn(move || {
             thread::sleep(throttle);
             if lock(&planner).complete_timer(&terminal_id) {
+                crate::rollout::persistence_flush("throttle");
                 persist(&terminal_id);
             }
         });

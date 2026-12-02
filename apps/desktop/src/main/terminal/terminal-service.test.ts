@@ -17,7 +17,12 @@ import {
   resetTerminalRolloutDiagnosticsForTest,
   terminalRolloutDiagnostics,
 } from "./terminal-rollout-diagnostics";
-import { listTerminals, runAgentCommand } from "./terminal-service";
+import {
+  listTerminals,
+  runAgentCommand,
+  shutdownTerminals,
+  writeTerminal,
+} from "./terminal-service";
 
 describe("terminal-service run cancellation", () => {
   let commands: Array<{ type: string; id?: string }>;
@@ -37,6 +42,12 @@ describe("terminal-service run cancellation", () => {
           stdout.emit(
             "data",
             Buffer.from(`${JSON.stringify({ type: "spawned", id: command.id, pid: 42 })}\n`),
+          );
+        }
+        if (command.type === "write" && command.id) {
+          stdout.emit(
+            "data",
+            Buffer.from(`${JSON.stringify({ type: "data", id: command.id, data: "x" })}\n`),
           );
         }
         if (command.type === "kill" && command.id) {
@@ -76,6 +87,8 @@ describe("terminal-service run cancellation", () => {
     });
     const spawn = commands.find((command) => command.type === "spawn");
     expect(spawn?.id).toBeDefined();
+    writeTerminal(spawn?.id ?? "", "x");
+    writeTerminal(spawn?.id ?? "", "x");
 
     controller.abort();
 
@@ -93,6 +106,27 @@ describe("terminal-service run cancellation", () => {
       run: 1,
       list: 1,
       kill: 0,
+    });
+    expect(terminalRolloutDiagnostics().persistence).toMatchObject({
+      scheduled: 1,
+      coalesced: 1,
+    });
+    expect(terminalRolloutDiagnostics().persistence.flushes.throttle).toEqual({
+      attempts: 0,
+      successes: 0,
+      errors: 0,
+    });
+    expect(terminalRolloutDiagnostics().persistence.flushes.exit).toEqual({
+      attempts: 1,
+      successes: 1,
+      errors: 0,
+    });
+
+    shutdownTerminals();
+    expect(terminalRolloutDiagnostics().persistence.flushes.shutdown).toEqual({
+      attempts: 1,
+      successes: 1,
+      errors: 0,
     });
   });
 });
