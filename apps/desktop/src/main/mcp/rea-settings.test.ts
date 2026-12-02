@@ -45,7 +45,7 @@ describe("REA user settings", () => {
     expect(settings.get()).toEqual({
       enabled: false,
       settingsError: true,
-      error: "REA settings could not be read. Check the user-level Modus settings file.",
+      error: "REA settings could not be read. Check the user-level Praxis settings file.",
     });
     writeFileSync(settings.filePath, "{broken", "utf8");
     expect(settings.get().enabled).toBe(false);

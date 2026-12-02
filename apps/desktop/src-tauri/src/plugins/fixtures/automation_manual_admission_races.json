@@ -60,7 +60,7 @@
         "external": {
           "kind": "error",
           "errorCode": "window-closed",
-          "errorMessage": "Open Modus to run an automation."
+          "errorMessage": "Open Praxis to run an automation."
         }
       }
     },

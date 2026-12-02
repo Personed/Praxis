@@ -47,7 +47,7 @@ export function resolveReaSupervisorPathFrom(
   const found = candidates.find((candidate) => exists(candidate));
   if (!found) {
     throw new Error(
-      `Modus REA process supervisor was not found. Build it with cargo build --release -p modus-rea-process-supervisor. Checked: ${candidates.join(", ")}`,
+      `Praxis REA process supervisor was not found. Build it with cargo build --release -p modus-rea-process-supervisor. Checked: ${candidates.join(", ")}`,
     );
   }
   return found;
@@ -75,7 +75,7 @@ export function resolveReaSupervisorPath(options: ResolveOptions = {}): string {
   const found = candidates.find((candidate) => existsSync(candidate));
   if (!found) {
     throw new Error(
-      `Modus REA process supervisor was not found. Build it with cargo build --release -p modus-rea-process-supervisor. Checked: ${candidates.join(", ")}`,
+      `Praxis REA process supervisor was not found. Build it with cargo build --release -p modus-rea-process-supervisor. Checked: ${candidates.join(", ")}`,
     );
   }
   return found;

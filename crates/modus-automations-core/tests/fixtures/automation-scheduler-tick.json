@@ -412,7 +412,7 @@
           {
             "type": "cancelActive",
             "executionId": "e-active",
-            "reason": "Modus window closed; automation cancelled.",
+            "reason": "Praxis window closed; automation cancelled.",
             "persistsStatus": "cancelling",
             "publishesExecution": true,
             "clearsDeadline": true
@@ -440,7 +440,7 @@
         "leasePlan": {
           "action": "cancelActive",
           "executionId": "e-active",
-          "reason": "Modus window closed; automation cancelled.",
+          "reason": "Praxis window closed; automation cancelled.",
           "persistsCancelling": true,
           "publishExecution": true,
           "runtimeAbort": "s-active"
@@ -558,7 +558,7 @@
           {
             "type": "cancelActive",
             "executionId": "e-active",
-            "reason": "Modus is shutting down; automation cancelled.",
+            "reason": "Praxis is shutting down; automation cancelled.",
             "persistsStatus": "cancelling",
             "publishesExecution": true,
             "clearsDeadline": true
@@ -582,7 +582,7 @@
         "leasePlan": {
           "action": "cancelActive",
           "executionId": "e-active",
-          "reason": "Modus is shutting down; automation cancelled.",
+          "reason": "Praxis is shutting down; automation cancelled.",
           "persistsCancelling": true,
           "publishExecution": true,
           "runtimeAbort": null

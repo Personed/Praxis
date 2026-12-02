@@ -9,7 +9,7 @@ export const REA_SUPPORTED_NODE_RANGE = "^22.19.0 || ^24.11.0 || >=26.0.0";
 const PREREQUISITE_TIMEOUT_MS = 10_000;
 
 /** Shown in REA status and returned to the agent when Node.js is present but npm is not. */
-export const REA_NPM_NOT_FOUND_NOTE = `REA could not find npm on the PATH Modus uses (Node.js was found). REA installs its pinned package with npm, so install npm (it ships with Node.js ${REA_SUPPORTED_NODE_RANGE}) and restart Modus. On macOS, apps opened from the Dock may not see Homebrew or nvm paths.`;
+export const REA_NPM_NOT_FOUND_NOTE = `REA could not find npm on the PATH Praxis uses (Node.js was found). REA installs its pinned package with npm, so install npm (it ships with Node.js ${REA_SUPPORTED_NODE_RANGE}) and restart Praxis. On macOS, apps opened from the Dock may not see Homebrew or nvm paths.`;
 
 export type ReaPrerequisiteResult =
   | { ok: true }
@@ -72,7 +72,7 @@ export async function checkReaPrerequisites(
     return {
       ok: false,
       status: "needs_node",
-      note: `REA needs Node.js ${REA_SUPPORTED_NODE_RANGE} and npm on PATH. Install Node.js and retry; Modus does not install a runtime.`,
+      note: `REA needs Node.js ${REA_SUPPORTED_NODE_RANGE} and npm on PATH. Install Node.js and retry; Praxis does not install a runtime.`,
     };
   }
   if (!isSupportedNodeVersion(nodeOutput)) {

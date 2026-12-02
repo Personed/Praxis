@@ -224,7 +224,7 @@ describe("Composio API adapter", () => {
     });
     const controller = new AbortController();
     const waiting = request.waitForConnection(60_000, controller.signal);
-    controller.abort(new Error("Modus is shutting down."));
+    controller.abort(new Error("Praxis is shutting down."));
 
     await expect(waiting).rejects.toThrow(/shutting down/i);
     expect(client.connectedAccounts.get).toHaveBeenCalledWith(

@@ -300,12 +300,12 @@ export function createAutomationService(input: {
     const currentWindow = window;
     if (!currentWindow || currentWindow.isDestroyed() || stopped) {
       const failed = input.store.setExecutionStatus(execution.id, "cancelled", {
-        error: "Modus is not open.",
+        error: "Praxis is not open.",
         at: clock.now(),
       });
       publishExecution(failed);
       return Promise.reject(
-        new AutomationServiceError("window-closed", "Open Modus to run an automation."),
+        new AutomationServiceError("window-closed", "Open Praxis to run an automation."),
       );
     }
     const run: ActiveExecution = {
@@ -332,7 +332,7 @@ export function createAutomationService(input: {
         if (run.cancellationRequested || !window || currentWindow.isDestroyed() || stopped) {
           throw new AutomationServiceError(
             "window-closed",
-            run.cancellationReason ?? "Modus window closed before the run could start.",
+            run.cancellationReason ?? "Praxis window closed before the run could start.",
           );
         }
         const session = await input.runtime.create(currentWindow, {
@@ -357,7 +357,7 @@ export function createAutomationService(input: {
         await input.validateResources?.(beforePrompt);
         if (run.cancellationRequested || !window || currentWindow.isDestroyed() || stopped) {
           if (!run.cancellationRequested)
-            requestCancellation(run, "Modus window closed before the run started.");
+            requestCancellation(run, "Praxis window closed before the run started.");
           try {
             await input.runtime.dispose(session.id);
             const cancelled = input.store.setExecutionStatus(run.executionId, "cancelled", {
@@ -507,7 +507,7 @@ export function createAutomationService(input: {
           for (const execution of input.store.listUnresolvedExecutions()) {
             try {
               const interrupted = input.store.setExecutionStatus(execution.id, "interrupted", {
-                error: "Modus closed before this automation was confirmed complete.",
+                error: "Praxis closed before this automation was confirmed complete.",
                 at: clock.now(),
               });
               publishExecution(interrupted);
@@ -538,7 +538,7 @@ export function createAutomationService(input: {
     windowClosed(): void {
       window = null;
       clearTimer();
-      if (active) requestCancellation(active, "Modus window closed; automation cancelled.");
+      if (active) requestCancellation(active, "Praxis window closed; automation cancelled.");
     },
 
     wake(): void {
@@ -558,7 +558,7 @@ export function createAutomationService(input: {
       if (active)
         throw new AutomationServiceError("busy", "Another automation is already running.");
       if (!window || window.isDestroyed() || stopped) {
-        throw new AutomationServiceError("window-closed", "Open Modus to run an automation.");
+        throw new AutomationServiceError("window-closed", "Open Praxis to run an automation.");
       }
       const definition = input.store.getDefinition(id);
       if (!definition) throw new AutomationServiceError("not-found", "Automation not found.");
@@ -609,7 +609,7 @@ export function createAutomationService(input: {
       stopped = true;
       window = null;
       clearTimer();
-      if (active) requestCancellation(active, "Modus is shutting down; automation cancelled.");
+      if (active) requestCancellation(active, "Praxis is shutting down; automation cancelled.");
       else removeRuntimeListeners();
     },
 

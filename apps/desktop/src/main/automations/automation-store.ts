@@ -433,7 +433,7 @@ export function createAutomationStore(
       const result = db
         .prepare(
           `update automation_executions set status = 'interrupted', completed_at = ?,
-             error = coalesce(error, 'Execution interrupted when Modus closed.')
+             error = coalesce(error, 'Execution interrupted when Praxis closed.')
            where status in (${ACTIVE_STATUSES.map(() => "?").join(",")})`,
         )
         .run(timestamp, ...ACTIVE_STATUSES);

@@ -121,8 +121,8 @@ function translateTick(context: JsonObject, input: JsonObject, now: string): Jso
 function translateCloseOrStop(context: JsonObject, stop: boolean): JsonObject {
   const operation = stop ? "stop" : "windowClosed";
   const reason = stop
-    ? "Modus is shutting down; automation cancelled."
-    : "Modus window closed; automation cancelled.";
+    ? "Praxis is shutting down; automation cancelled."
+    : "Praxis window closed; automation cancelled.";
   const lease = context.activeLease as JsonObject;
   const effects: JsonObject[] = [{ type: "clearTimer" }];
   const publications: JsonObject[] = [];

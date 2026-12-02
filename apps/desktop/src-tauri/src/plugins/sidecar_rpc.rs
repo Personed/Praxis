@@ -26,7 +26,7 @@ pub fn configure(port: u16, token: String) {
 }
 
 fn unavailable() -> PluginError {
-  PluginError::execution("The Modus background service is unavailable.")
+  PluginError::execution("The Praxis background service is unavailable.")
 }
 
 /// Invokes a sidecar IPC channel over a fresh connection and returns its result
@@ -121,7 +121,7 @@ pub async fn run_blocking<T: Send + 'static>(
 ) -> PluginResult<T> {
   tauri::async_runtime::spawn_blocking(operation)
     .await
-    .map_err(|_| PluginError::execution("The Modus background task failed."))?
+    .map_err(|_| PluginError::execution("The Praxis background task failed."))?
 }
 
 fn invoke_at(port: u16, token: &str, channel: &str, args: Vec<Value>) -> PluginResult<Value> {
@@ -234,7 +234,7 @@ mod tests {
     assert_eq!(result.unwrap(), 7);
     if ENDPOINT.get().is_none() {
       let error = tauri::async_runtime::block_on(invoke_async("x".to_string(), Vec::new())).unwrap_err();
-      assert_eq!(error.to_string(), "The Modus background service is unavailable.");
+      assert_eq!(error.to_string(), "The Praxis background service is unavailable.");
     }
   }
 

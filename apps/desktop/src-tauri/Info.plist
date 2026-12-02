@@ -3,8 +3,8 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Modus uses the microphone for voice dictation in the composer.</string>
+  <string>Praxis uses the microphone for voice dictation in the composer.</string>
   <key>NSSpeechRecognitionUsageDescription</key>
-  <string>Modus uses speech recognition to transcribe voice dictation in the composer.</string>
+  <string>Praxis uses speech recognition to transcribe voice dictation in the composer.</string>
 </dict>
 </plist>

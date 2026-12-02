@@ -45,7 +45,7 @@ fn connect() -> PluginResult<Connection> {
        )",
       [],
     )
-    .map_err(|error| PluginError::execution(format!("could not initialize Modus settings: {error}")))?;
+    .map_err(|error| PluginError::execution(format!("could not initialize Praxis settings: {error}")))?;
   Ok(connection)
 }
 
@@ -54,7 +54,7 @@ fn read_setting(connection: &Connection, key: &str) -> PluginResult<Option<Strin
     .query_row("select value from app_settings where key = ?1", [key], |row| row.get::<_, Option<String>>(0))
     .or_else(|error| match error {
       rusqlite::Error::QueryReturnedNoRows => Ok(None),
-      other => Err(PluginError::execution(format!("could not read Modus settings: {other}"))),
+      other => Err(PluginError::execution(format!("could not read Praxis settings: {other}"))),
     })
 }
 
@@ -67,7 +67,7 @@ fn write_setting(connection: &Connection, key: &str, value: &str) -> PluginResul
          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
       rusqlite::params![key, value],
     )
-    .map_err(|error| PluginError::execution(format!("could not save Modus settings: {error}")))?;
+    .map_err(|error| PluginError::execution(format!("could not save Praxis settings: {error}")))?;
   Ok(())
 }
 
@@ -193,7 +193,7 @@ fn clear_project_mode(input: &Value) -> PluginResult<Value> {
   let connection = connect()?;
   connection
     .execute("delete from app_settings where key = ?1", [project_key(cwd)])
-    .map_err(|error| PluginError::execution(format!("could not save Modus settings: {error}")))?;
+    .map_err(|error| PluginError::execution(format!("could not save Praxis settings: {error}")))?;
   mode_state(&connection, Some(cwd))
 }
 

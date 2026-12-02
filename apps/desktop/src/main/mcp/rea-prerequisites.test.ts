@@ -55,7 +55,7 @@ describe("REA prerequisite checks", () => {
       },
     });
     expect(result).toEqual({ ok: false, status: "needs_node", note: REA_NPM_NOT_FOUND_NOTE });
-    expect(REA_NPM_NOT_FOUND_NOTE).toContain("could not find npm on the PATH Modus uses");
+    expect(REA_NPM_NOT_FOUND_NOTE).toContain("could not find npm on the PATH Praxis uses");
     expect(REA_NPM_NOT_FOUND_NOTE).toContain(REA_SUPPORTED_NODE_RANGE);
   });
 

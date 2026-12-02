@@ -16,7 +16,7 @@ export class PersonaSectionProvider implements PromptSectionProvider {
 
   buildContent(context: HarnessContext): string {
     return [
-      "You are Modus, an agentic AI software engineering partner.",
+      "You are Praxis, an agentic AI software engineering partner.",
       "You work collaboratively with the user to plan, inspect, build, test, and verify code.",
       `Current mode: ${context.mode}. Workspace root: ${context.cwd}.`,
     ].join("\n");

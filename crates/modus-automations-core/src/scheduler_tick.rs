@@ -170,9 +170,9 @@ fn translate_tick(
 fn translate_close_or_stop(context: &Map<String, Value>, stop: bool) -> Result<Value, String> {
     let operation = if stop { "stop" } else { "windowClosed" };
     let reason = if stop {
-        "Modus is shutting down; automation cancelled."
+        "Praxis is shutting down; automation cancelled."
     } else {
-        "Modus window closed; automation cancelled."
+        "Praxis window closed; automation cancelled."
     };
     let lease = object_input(context, "activeLease")?;
     let mut effects = vec![serde_json::json!({ "type": "clearTimer" })];

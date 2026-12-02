@@ -672,8 +672,8 @@ export const reaIntegrationStatusSchema = z
     ]),
     note: z
       .enum([
-        "REA is disabled in Modus settings.",
-        "REA settings could not be read. Check the user-level Modus settings file.",
+        "REA is disabled in Praxis settings.",
+        "REA settings could not be read. Check the user-level Praxis settings file.",
         "REA worker cleanup could not be confirmed.",
         "REA connection was interrupted. Retry before the next approved call.",
         "REA needs a supported Node.js and npm installation.",

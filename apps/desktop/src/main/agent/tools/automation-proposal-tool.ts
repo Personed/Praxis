@@ -63,7 +63,7 @@ export const proposeAutomationParams = Type.Object(
     instruction: Type.String({
       minLength: 1,
       maxLength: 65_536,
-      description: "The exact prompt Modus will run.",
+      description: "The exact prompt Praxis will run.",
     }),
     schedule: scheduleParams,
     time_zone: Type.Optional(
@@ -189,7 +189,7 @@ const proposeAutomationTool: ToolDefinition = defineTool({
           header: `Create automation “${input.name}”?`,
           detail: [
             `Project: ${workspace.displayName}`,
-            `Agent: ${agent?.name ?? "Modus"}`,
+            `Agent: ${agent?.name ?? "Praxis"}`,
             `Model: ${modelId}`,
             `Schedule: ${scheduleDescription}`,
             `Instruction: ${input.instruction}`,

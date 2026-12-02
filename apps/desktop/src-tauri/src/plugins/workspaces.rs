@@ -346,9 +346,9 @@ fn reveal_project(input: &Value) -> PluginResult<Value> {
 
 fn open_workspace_title() -> &'static str {
   if crate::plugins::ui_language::current_language() == "pt-BR" {
-    "Abrir workspace do Modus"
+    "Abrir workspace do Praxis"
   } else {
-    "Open Modus Workspace"
+    "Open Praxis Workspace"
   }
 }
 

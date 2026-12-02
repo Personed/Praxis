@@ -491,7 +491,7 @@
       "output": {
         "enabled": false,
         "settingsError": true,
-        "error": "REA settings could not be read. Check the user-level Modus settings file."
+        "error": "REA settings could not be read. Check the user-level Praxis settings file."
       }
     },
     {
@@ -499,7 +499,7 @@
       "output": {
         "enabled": false,
         "settingsError": true,
-        "error": "REA settings could not be read. Check the user-level Modus settings file."
+        "error": "REA settings could not be read. Check the user-level Praxis settings file."
       }
     },
     {
@@ -507,7 +507,7 @@
       "output": {
         "enabled": false,
         "settingsError": true,
-        "error": "REA settings could not be read. Check the user-level Modus settings file."
+        "error": "REA settings could not be read. Check the user-level Praxis settings file."
       }
     }
   ],
@@ -549,7 +549,7 @@
       },
       "candidates": ["/res/bin/modus-rea-process-supervisor"],
       "existing": [],
-      "error": "Modus REA process supervisor was not found. Build it with cargo build --release -p modus-rea-process-supervisor. Checked: /res/bin/modus-rea-process-supervisor"
+      "error": "Praxis REA process supervisor was not found. Build it with cargo build --release -p modus-rea-process-supervisor. Checked: /res/bin/modus-rea-process-supervisor"
     }
   ],
   "boundedSmall": [

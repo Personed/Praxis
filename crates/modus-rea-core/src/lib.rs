@@ -381,14 +381,14 @@ pub fn parse_rea_settings_content(content: &str) -> Value {
         return error(
             false,
             true,
-            Some("REA settings could not be read. Check the user-level Modus settings file."),
+            Some("REA settings could not be read. Check the user-level Praxis settings file."),
         );
     };
     if !value.is_object() {
         return error(
             false,
             true,
-            Some("REA settings could not be read. Check the user-level Modus settings file."),
+            Some("REA settings could not be read. Check the user-level Praxis settings file."),
         );
     }
     match value.get("enabled") {
@@ -397,7 +397,7 @@ pub fn parse_rea_settings_content(content: &str) -> Value {
         _ => error(
             false,
             true,
-            Some("REA settings could not be read. Check the user-level Modus settings file."),
+            Some("REA settings could not be read. Check the user-level Praxis settings file."),
         ),
     }
 }
@@ -474,7 +474,7 @@ pub fn resolve_rea_supervisor_path(input: &Value, existing: &[String]) -> Result
         return Ok(found.clone());
     };
     Err(format!(
-        "Modus REA process supervisor was not found. Build it with cargo build --release -p modus-rea-process-supervisor. Checked: {}",
+        "Praxis REA process supervisor was not found. Build it with cargo build --release -p modus-rea-process-supervisor. Checked: {}",
         candidates.join(", ")
     ))
 }

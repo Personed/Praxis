@@ -234,7 +234,7 @@ export function createReaToolDefinitions(
     const settings = settingsSource();
     if (settings.settingsError)
       throw new Error("REA settings are invalid; REA is unavailable until they are repaired.");
-    if (!settings.enabled) throw new Error("REA is disabled in Modus settings.");
+    if (!settings.enabled) throw new Error("REA is disabled in Praxis settings.");
   };
   const reaTools = defineTool({
     name: REA_TOOLS_NAME,

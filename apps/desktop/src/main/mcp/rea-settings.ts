@@ -9,7 +9,7 @@ export type ReaSettings = {
   error?: string;
 };
 
-const SETTINGS_ERROR = "REA settings could not be read. Check the user-level Modus settings file.";
+const SETTINGS_ERROR = "REA settings could not be read. Check the user-level Praxis settings file.";
 
 export function parseReaSettingsContent(content: string): ReaSettings {
   try {

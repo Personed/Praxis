@@ -2276,7 +2276,7 @@ export async function disconnectProvider(provider: string): Promise<void> {
     if (id === "antigravity") {
       const authStatus = modelRegistry.getProviderAuthStatus(id);
       if (authStatus.source !== "stored") {
-        throw new Error("This provider is managed outside Modus and cannot be disconnected here.");
+        throw new Error("This provider is managed outside Praxis and cannot be disconnected here.");
       }
       await antigravityOAuth?.disconnect();
       authBackend ??= new FileAuthStorageBackend(authPath());
@@ -2298,7 +2298,7 @@ export async function disconnectProvider(provider: string): Promise<void> {
     } else {
       const authStatus = modelRegistry.getProviderAuthStatus(id);
       if (authStatus.source !== "stored")
-        throw new Error("This provider is managed outside Modus and cannot be disconnected here.");
+        throw new Error("This provider is managed outside Praxis and cannot be disconnected here.");
       clearProviderConnectionState(id, modelRegistry);
     }
     if (config?.source !== "custom") {
@@ -2586,7 +2586,7 @@ export function setDefaultModel(modelId: string | undefined): void {
 export function cycleDefaultModel(direction: "forward" | "backward" = "forward"): ModelInfo {
   const models = listModels();
   if (models.length === 0) {
-    throw new Error("No Modus models are configured. Open Settings to connect a provider.");
+    throw new Error("No Praxis models are configured. Open Settings to connect a provider.");
   }
 
   const currentId = getDefaultModelId();
@@ -2597,7 +2597,7 @@ export function cycleDefaultModel(direction: "forward" | "backward" = "forward")
   const offset = direction === "backward" ? -1 : 1;
   const next = models[(currentIndex + offset + models.length) % models.length];
   if (!next) {
-    throw new Error("No Modus models are configured. Open Settings to connect a provider.");
+    throw new Error("No Praxis models are configured. Open Settings to connect a provider.");
   }
 
   setDefaultModel(next.id);

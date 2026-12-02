@@ -255,7 +255,7 @@ export function describeAgentShellForPrompt(shell: ResolvedAgentShell): string {
 
   const lines = [
     "<runtime_environment>",
-    `You are running inside the Modus desktop app on ${osName}.`,
+    `You are running inside the Praxis desktop app on ${osName}.`,
     `The \`bash\` tool executes commands through a POSIX shell: ${shell.label}.`,
     "Always write POSIX-compatible shell commands (ls, cat, grep, rg, find, test, head, etc.).",
   ];

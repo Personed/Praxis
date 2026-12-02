@@ -1533,7 +1533,7 @@ export class DatabaseTooNewError extends Error {
     readonly dbPath: string,
   ) {
     super(
-      `This data was upgraded by a newer Modus (schema ${version}). Reinstall the newer version or restore a backup of ${dbPath}.`,
+      `This data was upgraded by a newer Praxis (schema ${version}). Reinstall the newer version or restore a backup of ${dbPath}.`,
     );
     this.name = "DatabaseTooNewError";
   }

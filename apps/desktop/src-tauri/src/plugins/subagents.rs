@@ -618,7 +618,7 @@ fn delete_subagent_with_home(input: &Value, home: &Path) -> PluginResult<Value> 
   let existing = get_subagent_with_home(Path::new(cwd), path, home)
     .ok_or_else(|| execution("Subagent file is not in a known agents directory."))?;
   if !existing.deletable {
-    return Err(execution("Only Modus-managed subagents can be deleted from Settings."));
+    return Err(execution("Only Praxis-managed subagents can be deleted from Settings."));
   }
   fs::remove_file(&existing.path).map_err(|error| execution(format!("could not delete subagent: {error}")))?;
   Ok(list_subagents_with_home(Path::new(cwd), home))

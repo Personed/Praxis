@@ -406,7 +406,7 @@ export class ReaSessionManager {
       return {
         enabled: false,
         status: "failed",
-        note: "REA settings could not be read. Check the user-level Modus settings file.",
+        note: "REA settings could not be read. Check the user-level Praxis settings file.",
         providerNotes,
         settingsError: true,
       };
@@ -426,7 +426,7 @@ export class ReaSessionManager {
       return {
         enabled: false,
         status: "disabled",
-        note: "REA is disabled in Modus settings.",
+        note: "REA is disabled in Praxis settings.",
         providerNotes,
       };
     }
@@ -481,7 +481,7 @@ export class ReaSessionManager {
     this.settingsStore.setEnabled(enabled);
     if (!enabled) {
       this.lifecycleStatus = "disabled";
-      this.lifecycleNote = "REA is disabled in Modus settings.";
+      this.lifecycleNote = "REA is disabled in Praxis settings.";
       const workers = [...this.workers.values()];
       const results = await Promise.allSettled(
         workers.map((worker) => this.retireWorker(worker, true)),
@@ -615,7 +615,7 @@ export class ReaSessionManager {
     const settings = this.settingsStore.get();
     if (settings.settingsError)
       throw new Error("REA settings are invalid; REA is unavailable until they are repaired.");
-    if (!settings.enabled) throw new Error("REA is disabled in Modus settings.");
+    if (!settings.enabled) throw new Error("REA is disabled in Praxis settings.");
   }
 
   private markReady(): void {

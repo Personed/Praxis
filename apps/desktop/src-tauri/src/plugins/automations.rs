@@ -1001,7 +1001,7 @@ fn reconcile_unresolved_in(connection: &rusqlite::Connection, at: &str) -> Plugi
   let statuses = active_status_placeholders();
   let sql = format!(
     "update automation_executions set status = 'interrupted', completed_at = ?1,
-       error = coalesce(error, 'Execution interrupted when Modus closed.')
+       error = coalesce(error, 'Execution interrupted when Praxis closed.')
      where status in ({statuses})"
   );
   let mut params: Vec<&dyn rusqlite::ToSql> = vec![&timestamp];
@@ -1282,7 +1282,7 @@ fn admit_manual_in(
     return Ok(serde_json::json!({
       "kind": "window-closed",
       "runtimeStart": Value::Null,
-      "external": manual_external_error("window-closed", "Open Modus to run an automation."),
+      "external": manual_external_error("window-closed", "Open Praxis to run an automation."),
     }));
   }
   let definition = get_definition_in(connection, id)?;
@@ -3005,7 +3005,7 @@ mod tests {
     let interrupted = require_execution_in(&connection, &first_id).unwrap();
     assert_eq!(interrupted["status"], "interrupted");
     assert_eq!(interrupted["completedAt"], "2026-01-01T12:10:00.000Z");
-    assert_eq!(interrupted["error"], "Execution interrupted when Modus closed.");
+    assert_eq!(interrupted["error"], "Execution interrupted when Praxis closed.");
     assert_eq!(list_unresolved_executions_in(&connection).unwrap(), serde_json::json!([]));
     assert_eq!(require_execution_in(&connection, "terminal").unwrap()["status"], "completed");
   }

@@ -183,7 +183,7 @@ impl AutomationActiveLedger {
                 LedgerDecision::PublishExecution,
                 LedgerDecision::RejectAdmission {
                     code: Some("window-closed".to_string()),
-                    message: "Open Modus to run an automation.".to_string(),
+                    message: "Open Praxis to run an automation.".to_string(),
                 },
             ];
         }

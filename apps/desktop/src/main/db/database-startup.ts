@@ -14,7 +14,7 @@ export type DatabaseStartupDeps = {
   quit(): void;
 };
 
-export const DATABASE_TOO_NEW_TITLE = "Modus can't open your data";
+export const DATABASE_TOO_NEW_TITLE = "Praxis can't open your data";
 
 /** The pre-migration backup (plan §2.5): <userData>/backups/modus-*-pre-groups.db. */
 export function backupPattern(dbPath: string): string {
@@ -24,9 +24,9 @@ export function backupPattern(dbPath: string): string {
 
 export function databaseTooNewMessage(error: DatabaseTooNewError): string {
   return [
-    `Your Modus data (${error.dbPath || "modus.sqlite"}) was upgraded by a newer version of Modus (schema ${error.version}).`,
+    `Your Praxis data (${error.dbPath || "modus.sqlite"}) was upgraded by a newer version of Praxis (schema ${error.version}).`,
     "This version can't read it, and it has not changed the file.",
-    `To continue, reinstall the newer Modus. Or quit Modus and restore the backup made before the upgrade: ${backupPattern(error.dbPath)} (copy it over the file above).`,
+    `To continue, reinstall the newer Praxis. Or quit Praxis and restore the backup made before the upgrade: ${backupPattern(error.dbPath)} (copy it over the file above).`,
   ].join("\n\n");
 }
 
@@ -35,7 +35,7 @@ export function databaseTooNewMessage(error: DatabaseTooNewError): string {
  * call can open it). A too-new file shows a clear error box and quits; any
  * other error propagates to the boot catch. Returns whether boot may go on.
  */
-export const GROUPS_MIGRATION_ERROR_TITLE = "Modus couldn't move your groups to Projects";
+export const GROUPS_MIGRATION_ERROR_TITLE = "Praxis couldn't move your groups to Projects";
 
 export function groupsMigrationErrorMessage(error: GroupsMigrationError): string {
   return [

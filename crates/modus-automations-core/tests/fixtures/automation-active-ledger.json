@@ -712,7 +712,7 @@
         },
         {
           "type": "windowClosed",
-          "reason": "Modus window closed; automation cancelled."
+          "reason": "Praxis window closed; automation cancelled."
         },
         {
           "type": "turnSettled",
@@ -755,7 +755,7 @@
             {
               "kind": "persistStatus",
               "status": "cancelling",
-              "error": "Modus window closed; automation cancelled."
+              "error": "Praxis window closed; automation cancelled."
             },
             {
               "kind": "publishExecution"
@@ -769,7 +769,7 @@
             {
               "kind": "persistStatus",
               "status": "cancelled",
-              "error": "Modus window closed; automation cancelled."
+              "error": "Praxis window closed; automation cancelled."
             }
           ],
           [
@@ -881,7 +881,7 @@
             {
               "kind": "rejectAdmission",
               "code": "window-closed",
-              "message": "Open Modus to run an automation."
+              "message": "Open Praxis to run an automation."
             }
           ]
         ],
@@ -911,7 +911,7 @@
         },
         {
           "type": "serviceStopped",
-          "reason": "Modus is shutting down; automation cancelled."
+          "reason": "Praxis is shutting down; automation cancelled."
         },
         {
           "type": "turnSettled",
@@ -954,7 +954,7 @@
             {
               "kind": "persistStatus",
               "status": "cancelling",
-              "error": "Modus is shutting down; automation cancelled."
+              "error": "Praxis is shutting down; automation cancelled."
             },
             {
               "kind": "publishExecution"
@@ -968,7 +968,7 @@
             {
               "kind": "persistStatus",
               "status": "cancelled",
-              "error": "Modus is shutting down; automation cancelled."
+              "error": "Praxis is shutting down; automation cancelled."
             }
           ],
           [

@@ -341,7 +341,7 @@ export function safeError(error: unknown, context: ErrorContext): ComposioUserEr
     return {
       code: "local_storage_failed",
       message:
-        "Modus could not access local secure storage. Check access to the system's secure storage and try again.",
+        "Praxis could not access local secure storage. Check access to the system's secure storage and try again.",
       retryable: true,
     };
   }
@@ -715,7 +715,7 @@ export function createComposioService(dependencies: ComposioServiceDependencies)
         throw new ComposioServiceError({
           code: "foreign_toolkit_account",
           message:
-            "Composio returned an account for another platform. It was not activated in Modus.",
+            "Composio returned an account for another platform. It was not activated in Praxis.",
           retryable: false,
         });
       }
@@ -1300,7 +1300,7 @@ export function createComposioService(dependencies: ComposioServiceDependencies)
                 toolkitSlug,
                 alias,
                 "service_closed",
-                "Modus is shutting down. Start the connection again after reopening the app.",
+                "Praxis is shutting down. Start the connection again after reopening the app.",
               );
             }
             currentApi = requireApi();
@@ -1365,7 +1365,7 @@ export function createComposioService(dependencies: ComposioServiceDependencies)
                 status: "canceled",
                 error: {
                   code: "connection_canceled",
-                  message: "The connection was interrupted when Modus shut down.",
+                  message: "The connection was interrupted when Praxis shut down.",
                   retryable: true,
                 },
               });
@@ -1531,13 +1531,13 @@ export function createComposioService(dependencies: ComposioServiceDependencies)
           status: "canceled",
           error: {
             code: "connection_canceled",
-            message: "The connection was interrupted when Modus shut down.",
+            message: "The connection was interrupted when Praxis shut down.",
             retryable: true,
           },
         });
       }
       for (const controller of connectionAbortControllers.values()) {
-        controller.abort(new Error("Modus is shutting down."));
+        controller.abort(new Error("Praxis is shutting down."));
       }
       shutdownPromise = (async () => {
         await Promise.allSettled([...connectionTasks.values()]);
