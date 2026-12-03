@@ -87,12 +87,20 @@ describe("assessDeliveryAcceptance", () => {
   it.each([
     "pending",
     "in_progress",
-    "cancelled",
   ] as const)("keeps %s todo work incomplete despite passing checks", (status) => {
     expect(assess({ qa: { ...notRequired, status: "passed" }, todos: [{ status }] })).toEqual({
       status: "incomplete",
       reasonCodes: ["todo_incomplete"],
     });
+  });
+
+  it("does not treat an intentionally cancelled todo as incomplete work", () => {
+    expect(
+      assess({
+        qa: { ...notRequired, status: "passed" },
+        todos: [{ status: "completed" }, { status: "cancelled" }],
+      }),
+    ).toEqual({ status: "accepted", reasonCodes: ["tracked_requirements_satisfied"] });
   });
 
   it("keeps unresolved task criteria incomplete", () => {

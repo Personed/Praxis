@@ -41,7 +41,7 @@ export function assessDeliveryAcceptance(
   if (input.todos.some((todo) => todo.status === "blocked")) {
     reasons.push({ status: "blocked", code: "todo_blocked" });
   }
-  if (input.todos.some((todo) => ["pending", "in_progress", "cancelled"].includes(todo.status))) {
+  if (input.todos.some((todo) => ["pending", "in_progress"].includes(todo.status))) {
     reasons.push({ status: "incomplete", code: "todo_incomplete" });
   }
   if (input.criteria.some((criterion) => criterion.status === "failed")) {
