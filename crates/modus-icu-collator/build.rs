@@ -49,6 +49,7 @@ fn main() {
             }
             println!("cargo:rustc-link-lib={library}");
         }
+        println!("cargo:rustc-link-lib=advapi32");
     } else {
         for library in ["icui18n", "icuuc"] {
             let archive = lib.join(format!("lib{library}.a"));
