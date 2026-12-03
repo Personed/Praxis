@@ -3581,7 +3581,18 @@ fs.renameSync("original-manifest-link", "package.json");
         "explain query plan select rowid from agent_events where session_id = ? and rowid > ? order by rowid asc limit ?",
       )
       .all(sessionId, 0, 2) as Array<{ detail: string }>;
-    expect(plan.map(({ detail }) => detail).join(" ")).toContain("idx_agent_events_session_id");
+    expect(plan.map(({ detail }) => detail).join(" ")).toContain("idx_agent_events_session_cursor");
+
+    const indexes = getDatabase()
+      .prepare("select name from sqlite_master where type = 'index'")
+      .all() as Array<{ name: string }>;
+    expect(indexes.map(({ name }) => name)).toEqual(
+      expect.arrayContaining([
+        "idx_agent_events_session_cursor",
+        "idx_agent_events_session_type_cursor",
+        "idx_agent_runs_session_status_started",
+      ]),
+    );
   });
 
   it("bounds individual page reads and rejects malformed payloads without echoing them", () => {

@@ -271,7 +271,16 @@ export function migrateDatabase(db: DatabaseSync): void {
   `);
 
   migrateAgentEventCursor(db);
-  db.exec("create index if not exists idx_agent_events_session_id on agent_events(session_id)");
+  db.exec(
+    "create index if not exists idx_agent_events_session_cursor on agent_events(session_id, event_cursor)",
+  );
+  db.exec("drop index if exists idx_agent_events_session_id");
+  db.exec(
+    "create index if not exists idx_agent_events_session_type_cursor on agent_events(session_id, type, event_cursor)",
+  );
+  db.exec(
+    "create index if not exists idx_agent_runs_session_status_started on agent_runs(session_id, status, started_at)",
+  );
 
   // Workspace approvals are matched against durable workspace and tool identity.
   // Legacy rows stay NULL scoped because their original workspace cannot be proven.
