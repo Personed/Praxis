@@ -259,7 +259,6 @@ const SIMPLE_READ_ONLY_EXECUTABLES = new Set([
   "pwd",
   "readlink",
   "realpath",
-  "rg",
   "stat",
   "tail",
   "test",
@@ -271,7 +270,7 @@ const SIMPLE_READ_ONLY_EXECUTABLES = new Set([
   "whoami",
 ]);
 
-const GIT_READ_ONLY_SUBCOMMANDS = new Set(["blame", "diff", "log", "rev-parse", "show", "status"]);
+const GIT_READ_ONLY_SUBCOMMANDS = new Set(["blame", "log", "rev-parse", "show", "status"]);
 
 function isSimpleReadOnlyCommand(tokens: string[]): boolean {
   if (tokens.length === 0) return true;

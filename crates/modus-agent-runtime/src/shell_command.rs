@@ -328,7 +328,6 @@ fn is_simple_read_only_executable(executable: &str) -> bool {
             | "pwd"
             | "readlink"
             | "realpath"
-            | "rg"
             | "stat"
             | "tail"
             | "test"
@@ -344,7 +343,7 @@ fn is_simple_read_only_executable(executable: &str) -> bool {
 fn is_git_read_only_subcommand(subcommand: &str) -> bool {
     matches!(
         subcommand,
-        "blame" | "diff" | "log" | "rev-parse" | "show" | "status"
+        "blame" | "log" | "rev-parse" | "show" | "status"
     )
 }
 

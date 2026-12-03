@@ -601,11 +601,11 @@
       }
     },
     {
-      "name": "allowlisted rg remains safe",
+      "name": "rg fails closed because preprocessor flags can execute code",
       "command": "rg pattern src",
       "expected": {
         "action": "shell.execute",
-        "dangerous": false
+        "dangerous": true
       }
     },
     {
@@ -625,11 +625,11 @@
       }
     },
     {
-      "name": "git diff is read-only safe",
+      "name": "git diff fails closed because output flags can write files",
       "command": "git diff -- src/file.ts",
       "expected": {
         "action": "shell.execute",
-        "dangerous": false
+        "dangerous": true
       }
     },
     {
@@ -659,6 +659,38 @@
     {
       "name": "double-quoted command substitution prompts",
       "command": "echo \"$(pwd)\"",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "rg pre option prompts",
+      "command": "rg --pre evil foo",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "rg pre equals option prompts",
+      "command": "rg --pre=evil foo",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "git diff output prompts",
+      "command": "git diff --output=target",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "git config pager override prompts",
+      "command": "git -c core.pager=x log",
       "expected": {
         "action": "shell.execute",
         "dangerous": true
