@@ -22,6 +22,7 @@ const PR_SET_NO_NEW_PRIVS: libc::c_int = 38;
 const PR_GET_NO_NEW_PRIVS: libc::c_int = 39;
 const PR_CAP_AMBIENT: libc::c_int = 47;
 const PR_CAP_AMBIENT_CLEAR_ALL: libc::c_ulong = 4;
+const WORKER_FILE_DESCRIPTOR_LIMIT: u64 = 64;
 const LINUX_CAPABILITY_VERSION_3: u32 = 0x2008_0522;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -354,6 +355,12 @@ impl WorkerCgroupLease {
         self.cgroup_fd.as_raw_fd()
     }
 
+    fn kill_process_tree(&self) -> Result<(), CgroupV2Error> {
+        self.fs
+            .write_text(&self.path.join("cgroup.kill"), "1")
+            .map_err(|_| CgroupV2Error::CleanupFailed)
+    }
+
     pub(super) fn cleanup(&mut self) -> Result<(), CgroupV2Error> {
         if self.removed {
             return Ok(());
@@ -553,6 +560,10 @@ enum PreExecSecurityFailure {
 
 trait PreExecSecurityOperations {
     fn close_all_non_stdio_descriptors(&mut self) -> bool;
+    fn clear_supplementary_groups(&mut self) -> bool;
+    fn supplementary_groups_are_empty(&mut self) -> bool;
+    fn set_file_descriptor_limit(&mut self) -> bool;
+    fn file_descriptor_limit_is_exact(&mut self) -> bool;
     fn set_no_new_privileges(&mut self) -> bool;
     fn no_new_privileges_is_set(&mut self) -> bool;
     fn set_gid(&mut self, gid: libc::gid_t) -> bool;
@@ -572,6 +583,12 @@ fn apply_pre_exec_security(
         return Err(PreExecSecurityFailure::IdentityRestriction);
     }
     if !operations.close_all_non_stdio_descriptors() {
+        return Err(PreExecSecurityFailure::DescriptorRestriction);
+    }
+    if !operations.clear_supplementary_groups() || !operations.supplementary_groups_are_empty() {
+        return Err(PreExecSecurityFailure::IdentityRestriction);
+    }
+    if !operations.set_file_descriptor_limit() || !operations.file_descriptor_limit_is_exact() {
         return Err(PreExecSecurityFailure::DescriptorRestriction);
     }
     if !operations.set_no_new_privileges() || !operations.no_new_privileges_is_set() {
@@ -618,6 +635,58 @@ impl PreExecSecurityOperations for SystemPreExecSecurityOperations {
         // descriptor enumeration fallback that could race with host threads.
         // SAFETY: this closes the child's private descriptor table from fd 3 onward.
         unsafe { libc::syscall(libc::SYS_close_range, 3u32, u32::MAX, 0u32) == 0 }
+    }
+
+    fn clear_supplementary_groups(&mut self) -> bool {
+        // SAFETY: setgroups with length zero ignores the list pointer and drops all supplementary groups.
+        unsafe { libc::syscall(libc::SYS_setgroups, 0usize, std::ptr::null::<libc::gid_t>()) == 0 }
+    }
+
+    fn supplementary_groups_are_empty(&mut self) -> bool {
+        // SAFETY: a zero-sized query only reports the number of supplementary groups.
+        unsafe {
+            libc::syscall(
+                libc::SYS_getgroups,
+                0i32,
+                std::ptr::null_mut::<libc::gid_t>(),
+            ) == 0
+        }
+    }
+
+    fn set_file_descriptor_limit(&mut self) -> bool {
+        let limit = libc::rlimit64 {
+            rlim_cur: WORKER_FILE_DESCRIPTOR_LIMIT,
+            rlim_max: WORKER_FILE_DESCRIPTOR_LIMIT,
+        };
+        // SAFETY: limit points to a valid rlimit64 for the duration of the syscall.
+        unsafe {
+            libc::syscall(
+                libc::SYS_prlimit64,
+                0 as libc::pid_t,
+                libc::RLIMIT_NOFILE as libc::c_int,
+                &limit as *const libc::rlimit64,
+                std::ptr::null_mut::<libc::rlimit64>(),
+            ) == 0
+        }
+    }
+
+    fn file_descriptor_limit_is_exact(&mut self) -> bool {
+        let mut actual = libc::rlimit64 {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: actual points to writable rlimit64 storage for the duration of the syscall.
+        unsafe {
+            libc::syscall(
+                libc::SYS_prlimit64,
+                0 as libc::pid_t,
+                libc::RLIMIT_NOFILE as libc::c_int,
+                std::ptr::null::<libc::rlimit64>(),
+                &mut actual as *mut libc::rlimit64,
+            ) == 0
+        }
+        &&actual.rlim_cur == WORKER_FILE_DESCRIPTOR_LIMIT
+            && actual.rlim_max == WORKER_FILE_DESCRIPTOR_LIMIT
     }
 
     fn set_no_new_privileges(&mut self) -> bool {
@@ -897,6 +966,7 @@ pub(super) fn terminate_worker_and_cleanup<T: WorkerTerminator>(
     {
         return Err(CgroupV2Error::IdentityMismatch);
     }
+    group.kill_process_tree()?;
     process
         .terminate_and_reap(deadline)
         .map_err(|_| CgroupV2Error::CleanupFailed)?;
@@ -1229,6 +1299,22 @@ mod tests {
             self.call("close_fds")
         }
 
+        fn clear_supplementary_groups(&mut self) -> bool {
+            self.call("clear_groups")
+        }
+
+        fn supplementary_groups_are_empty(&mut self) -> bool {
+            self.call("read_groups")
+        }
+
+        fn set_file_descriptor_limit(&mut self) -> bool {
+            self.call("set_fd_limit")
+        }
+
+        fn file_descriptor_limit_is_exact(&mut self) -> bool {
+            self.call("read_fd_limit")
+        }
+
         fn set_no_new_privileges(&mut self) -> bool {
             self.call("set_no_new_privileges")
         }
@@ -1285,6 +1371,10 @@ mod tests {
             operations.calls,
             [
                 "close_fds",
+                "clear_groups",
+                "read_groups",
+                "set_fd_limit",
+                "read_fd_limit",
                 "set_no_new_privileges",
                 "read_no_new_privileges",
                 "set_gid",
@@ -1304,6 +1394,26 @@ mod tests {
         for (operation, occurrence, expected_failure) in [
             (
                 "close_fds",
+                1,
+                PreExecSecurityFailure::DescriptorRestriction,
+            ),
+            (
+                "clear_groups",
+                1,
+                PreExecSecurityFailure::IdentityRestriction,
+            ),
+            (
+                "read_groups",
+                1,
+                PreExecSecurityFailure::IdentityRestriction,
+            ),
+            (
+                "set_fd_limit",
+                1,
+                PreExecSecurityFailure::DescriptorRestriction,
+            ),
+            (
+                "read_fd_limit",
                 1,
                 PreExecSecurityFailure::DescriptorRestriction,
             ),
@@ -1522,6 +1632,7 @@ mod tests {
             self.insert(&path.join("cpu.max"), "max 100000");
             self.insert(&path.join("pids.max"), "max");
             self.insert(&path.join("pids.current"), "0\n");
+            self.insert(&path.join("cgroup.kill"), "");
             self.insert(&path.join("cgroup.procs"), "");
             self.insert(&path.join("cgroup.events"), "populated 0\n");
             Ok(())
@@ -1965,6 +2076,31 @@ mod tests {
         ));
         assert_eq!(supervisor.session_count(), 1);
         assert_eq!(fs.directories.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn termination_fails_closed_when_cgroup_kill_is_unavailable_or_not_applied() {
+        let fs = FakeCgroupFs::delegated();
+        let mut group = adapter(&fs)
+            .prepare_worker(identity(18), REQUIRED_POLICY)
+            .unwrap();
+        fs.kernel_places_worker(group.path(), 6262);
+        group.verify_atomic_placement(&identity(18), 6262).unwrap();
+        fs.deny_write(&group.path().join("cgroup.kill"));
+        let mut process = FixtureProcess {
+            pid: 6262,
+            reaped: false,
+            fail_reap: false,
+            fs: Arc::clone(&fs),
+            group: group.path().to_path_buf(),
+        };
+
+        assert_eq!(
+            terminate_worker_and_cleanup(&mut process, &mut group, Instant::now()),
+            Err(CgroupV2Error::CleanupFailed)
+        );
+        assert!(!process.reaped);
+        assert!(fs.directories.lock().unwrap().contains(group.path()));
     }
 
     struct FixtureProcess {

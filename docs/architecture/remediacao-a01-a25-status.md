@@ -3494,6 +3494,14 @@ still accounts cgroup-charged memory rather than strict RSS. Neither setting
 proves the remaining required isolation controls. External plugin admission
 remains disabled and denied.
 
+### A01–A04 Marco 3.4 — Linux containment substrate L1
+
+**Status: PARTIAL; admission remains deny-only and no external plugin ingress is opened.** The Linux worker substrate now applies additional pre-exec containment controls before the inert worker executes: after inherited descriptors are closed, the child must clear and read back an empty supplementary-group set, then set and read back a hard `RLIMIT_NOFILE` of exactly 64 descriptors. Failure of either control exits before `execve`; there is no fallback. Termination now writes `cgroup.kill` before reaping the direct child and verifying the empty cgroup, so missing or unwritable tree-kill enforcement fails closed instead of claiming cleanup.
+
+**Memory-requirement decision:** Linux uses cgroup v2 `memory.max` as the memory-enforcement model, matching container practice. Strict per-process RSS is not a robust enforceable Linux interface. `memory.max` is therefore the approved Linux enforcement semantic, while aggregate-helper memory, namespaces, seccomp, Landlock, filesystem/network/credential denial, and full `PlatformAssessment` remain absent and mandatory before any admission.
+
+Control evidence distinguishes enforced controls from absent controls: cgroup CPU/memory/pids readback, descriptor close/limit readback, empty supplementary groups, `no_new_privs`, and capability clearing are applied controls; namespaces, seccomp, Landlock, ambient filesystem/network/credential isolation, Wasmtime artifact execution, and complete production assessment remain absent/no-op. A real Linux smoke is valid only on a host with delegated cgroup v2 controllers and kernel support for `clone3(CLONE_INTO_CGROUP)`, `close_range`, and `cgroup.kill`; absence of any prerequisite is an explicit **NO-GO**, never a silent skip or pass. The current development host is macOS, so no real Linux cgroup write, worker process, kernel enforcement probe, plugin artifact, or external execution was performed locally.
+
 ### A01–A04 Marco 3.3 — Linux pre-exec security boundary
 
 The launcher keeps `clone3(CLONE_INTO_CGROUP)` and performs the following
