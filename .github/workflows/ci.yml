@@ -324,6 +324,9 @@ jobs:
           sudo mkdir -p /sys/fs/cgroup/modus-plugin-execution
           sudo chown "$USER:$USER" /sys/fs/cgroup/modus-plugin-execution
           echo +cpu +memory +pids | sudo tee /sys/fs/cgroup/modus-plugin-execution/cgroup.subtree_control >/dev/null
+          echo "root controllers: $(cat /sys/fs/cgroup/modus-plugin-execution/cgroup.controllers)"
+          echo "root subtree_control: $(cat /sys/fs/cgroup/modus-plugin-execution/cgroup.subtree_control)"
+          ls -ld /sys/fs/cgroup/modus-plugin-execution
 
       - name: Run real Linux namespace Landlock seccomp smoke
         run: |

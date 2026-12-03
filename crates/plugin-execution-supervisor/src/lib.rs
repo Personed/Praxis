@@ -57,7 +57,13 @@ enum WorkerBootstrapFailure {
     UnsupportedPlatform,
     BinaryUnavailable,
     BinaryIdentityInvalid,
-    CgroupUnavailable,
+    CgroupUnifiedHierarchyUnavailable,
+    CgroupDelegationUnavailable,
+    CgroupControllerUnavailable,
+    CgroupInvalidPolicy,
+    CgroupLimitApplyFailed,
+    CgroupPlacementVerificationFailed,
+    CgroupIdentityMismatch,
     IsolationVerificationFailed,
     PreExecLaunchFailed,
     StartFailed,
@@ -73,7 +79,15 @@ impl WorkerBootstrapFailure {
             Self::UnsupportedPlatform => "platform is not enabled",
             Self::BinaryUnavailable => "bundled worker binary is unavailable",
             Self::BinaryIdentityInvalid => "bundled worker identity is invalid",
-            Self::CgroupUnavailable => "required delegated cgroup v2 controls are unavailable",
+            Self::CgroupUnifiedHierarchyUnavailable => "unified cgroup v2 hierarchy is unavailable",
+            Self::CgroupDelegationUnavailable => "delegated cgroup v2 subtree is unavailable",
+            Self::CgroupControllerUnavailable => "required cgroup v2 controllers are unavailable",
+            Self::CgroupInvalidPolicy => "worker cgroup resource policy is invalid",
+            Self::CgroupLimitApplyFailed => "worker cgroup limit write or readback failed",
+            Self::CgroupPlacementVerificationFailed => {
+                "atomic worker cgroup placement verification failed"
+            }
+            Self::CgroupIdentityMismatch => "worker cgroup identity verification failed",
             Self::IsolationVerificationFailed => {
                 "worker namespace identity or capability verification failed"
             }
@@ -89,8 +103,21 @@ impl WorkerBootstrapFailure {
 #[cfg(target_os = "linux")]
 fn map_cgroup_failure(error: CgroupV2Error) -> WorkerBootstrapFailure {
     match error {
+        CgroupV2Error::UnifiedHierarchyUnavailable => {
+            WorkerBootstrapFailure::CgroupUnifiedHierarchyUnavailable
+        }
+        CgroupV2Error::DelegationUnavailable => WorkerBootstrapFailure::CgroupDelegationUnavailable,
+        CgroupV2Error::ControllerUnavailable => WorkerBootstrapFailure::CgroupControllerUnavailable,
+        CgroupV2Error::InvalidPolicy => WorkerBootstrapFailure::CgroupInvalidPolicy,
+        CgroupV2Error::LimitApplyFailed => WorkerBootstrapFailure::CgroupLimitApplyFailed,
+        CgroupV2Error::ProcessPlacementVerificationFailed => {
+            WorkerBootstrapFailure::CgroupPlacementVerificationFailed
+        }
+        CgroupV2Error::IsolationVerificationFailed => {
+            WorkerBootstrapFailure::IsolationVerificationFailed
+        }
+        CgroupV2Error::IdentityMismatch => WorkerBootstrapFailure::CgroupIdentityMismatch,
         CgroupV2Error::CleanupFailed => WorkerBootstrapFailure::CleanupFailed,
-        _ => WorkerBootstrapFailure::CgroupUnavailable,
     }
 }
 
@@ -384,14 +411,11 @@ fn bootstrap_linux_worker(provenance: &HostProvenance) -> Result<(), WorkerBoots
         }
     };
 
-    if cgroup
-        .verify_atomic_placement(&identity, child.id())
-        .is_err()
-    {
+    if let Err(error) = cgroup.verify_atomic_placement(&identity, child.id()) {
         return Err(cleanup_worker_after_error(
             &mut child,
             &mut cgroup,
-            WorkerBootstrapFailure::CgroupUnavailable,
+            map_cgroup_failure(error),
         ));
     }
     if verify_worker_isolation(child.id()).is_err() {
