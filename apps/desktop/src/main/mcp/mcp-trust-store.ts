@@ -22,11 +22,15 @@ export function sortedRecord(record: Record<string, string>): Record<string, str
   return Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b)));
 }
 
-export function canonicalConfig(config: McpServerConfig, workspaceRoot: string): unknown {
+export function canonicalConfig(
+  config: McpServerConfig,
+  workspaceRoot: string,
+  resolvePath: (...parts: string[]) => string = resolve,
+): unknown {
   const common = {
     version: 1,
-    workspaceRoot: resolve(workspaceRoot),
-    source: resolve(config.source),
+    workspaceRoot: resolvePath(workspaceRoot),
+    source: resolvePath(config.source),
     name: config.name,
     enabled: config.enabled,
     transport: config.transport,
@@ -39,7 +43,7 @@ export function canonicalConfig(config: McpServerConfig, workspaceRoot: string):
       command: config.command,
       args: config.args,
       env: sortedRecord(config.env),
-      cwd: config.cwd === undefined ? undefined : resolve(config.cwd),
+      cwd: config.cwd === undefined ? undefined : resolvePath(config.cwd),
     };
   }
 
@@ -51,14 +55,22 @@ export function canonicalConfig(config: McpServerConfig, workspaceRoot: string):
 }
 
 /** Fingerprint the effective host-resolved config without exposing its secrets. */
-export function getMcpConfigFingerprint(config: McpServerConfig, workspaceRoot: string): string {
+export function getMcpConfigFingerprint(
+  config: McpServerConfig,
+  workspaceRoot: string,
+  resolvePath: (...parts: string[]) => string = resolve,
+): string {
   return createHash("sha256")
-    .update(JSON.stringify(canonicalConfig(config, workspaceRoot)))
+    .update(JSON.stringify(canonicalConfig(config, workspaceRoot, resolvePath)))
     .digest("hex");
 }
 
-export function trustKey(config: McpServerConfig, workspaceRoot: string): string {
-  const identity = [resolve(workspaceRoot), resolve(config.source), config.name].join("\0");
+export function trustKey(
+  config: McpServerConfig,
+  workspaceRoot: string,
+  resolvePath: (...parts: string[]) => string = resolve,
+): string {
+  const identity = [resolvePath(workspaceRoot), resolvePath(config.source), config.name].join("\0");
   return `${MCP_TRUST_KEY_PREFIX}${createHash("sha256").update(identity).digest("hex")}`;
 }
 

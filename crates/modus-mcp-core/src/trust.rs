@@ -11,6 +11,14 @@ pub trait Utf16Collator {
     fn compare_utf16_units(&self, left: &[u16], right: &[u16]) -> Ordering;
 }
 
+/// Explicit host inputs required by Node path/collation behavior.
+///
+/// `cwd` must be a valid canonical `process.cwd()` value for `platform`.
+/// `drive_cwds` is Node's source-level Windows drive-cwd model; it is not
+/// observable through native `process.env`. `collator` must represent the
+/// distributed runtime's default `localeCompare` behavior. Constructing that
+/// production comparator is intentionally impossible in this crate until the
+/// collation implementation is zero-diff against Node/ICU.
 pub struct CanonicalHost<'a> {
     pub platform: NodePathPlatform,
     pub cwd: &'a str,
@@ -83,6 +91,13 @@ fn resolve_path(host: &CanonicalHost<'_>, path: &str) -> String {
     node_resolve(host.platform, host.cwd, host.drive_cwds, &[path])
 }
 
+/// Canonical MCP trust shape for valid `McpServerConfig` inputs.
+///
+/// `undefined` is not representable in `serde_json::Value`; an absent `cwd`
+/// represents the only valid optional undefined field. Missing required fields,
+/// malformed field types, non-finite numbers, and lone UTF-16 surrogates are
+/// outside the contract. Valid inputs contain no variable numeric fields, so
+/// JavaScript floating-point serialization differences do not apply.
 pub fn canonical_config(config: &Value, workspace_root: &str, host: &CanonicalHost<'_>) -> Value {
     let mut common = Map::new();
     common.insert("version".into(), 1.into());
@@ -164,6 +179,55 @@ pub fn canonical_config(config: &Value, workspace_root: &str, host: &CanonicalHo
     Value::Object(common)
 }
 
+fn write_js_json_string(value: &str, output: &mut String) {
+    output.push_str(&serde_json::to_string(value).unwrap());
+}
+
+fn write_js_json(value: &Value, output: &mut String) {
+    match value {
+        Value::Null => output.push_str("null"),
+        Value::Bool(value) => output.push_str(if *value { "true" } else { "false" }),
+        Value::Number(value) => output.push_str(&value.to_string()),
+        Value::String(value) => write_js_json_string(value, output),
+        Value::Array(items) => {
+            output.push('[');
+            for (index, item) in items.iter().enumerate() {
+                if index != 0 {
+                    output.push(',');
+                }
+                write_js_json(item, output);
+            }
+            output.push(']');
+        }
+        Value::Object(record) => {
+            output.push('{');
+            for (index, (key, item)) in js_property_order(record).into_iter().enumerate() {
+                if index != 0 {
+                    output.push(',');
+                }
+                write_js_json_string(key, output);
+                output.push(':');
+                write_js_json(item, output);
+            }
+            output.push('}');
+        }
+    }
+}
+
+/// Serialize the canonical shape with JavaScript property enumeration modeled
+/// explicitly. This never delegates object member order to `serde_json::Map` as
+/// a black box: integer-like keys are numerically first and remaining string
+/// keys retain the input/insertion order captured in the pure input value.
+pub fn canonical_config_json(
+    config: &Value,
+    workspace_root: &str,
+    host: &CanonicalHost<'_>,
+) -> String {
+    let mut output = String::new();
+    write_js_json(&canonical_config(config, workspace_root, host), &mut output);
+    output
+}
+
 fn sha256_hex(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
@@ -173,7 +237,7 @@ pub fn get_mcp_config_fingerprint(
     workspace_root: &str,
     host: &CanonicalHost<'_>,
 ) -> String {
-    sha256_hex(&serde_json::to_string(&canonical_config(config, workspace_root, host)).unwrap())
+    sha256_hex(&canonical_config_json(config, workspace_root, host))
 }
 
 pub fn trust_key(config: &Value, workspace_root: &str, host: &CanonicalHost<'_>) -> String {

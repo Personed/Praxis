@@ -33,11 +33,17 @@ impl modus_mcp_core::trust::Utf16Collator for FormatjsCollator {
 
 fn canonical_host<'a>(
     collator: &'a FormatjsCollator,
+    case: &'a Value,
     drive_cwds: &'a serde_json::Map<String, serde_json::Value>,
 ) -> modus_mcp_core::trust::CanonicalHost<'a> {
+    let host = &case["host"];
     modus_mcp_core::trust::CanonicalHost {
-        platform: modus_mcp_core::config::NodePathPlatform::Posix,
-        cwd: "/",
+        platform: if host["platform"].as_str() == Some("win32") {
+            modus_mcp_core::config::NodePathPlatform::Win32
+        } else {
+            modus_mcp_core::config::NodePathPlatform::Posix
+        },
+        cwd: host["cwd"].as_str().unwrap(),
         drive_cwds,
         collator,
     }
@@ -150,12 +156,23 @@ fn mcp_pure_helpers_match_ts() {
     }
     let collator = test_collator();
     let empty_drive_cwds = Map::new();
-    let host = canonical_host(&collator, &empty_drive_cwds);
     for c in f["trust"].as_array().unwrap() {
+        let fixture_drive_cwds = c["host"]["driveCwds"]
+            .as_object()
+            .unwrap_or(&empty_drive_cwds);
+        let host = canonical_host(&collator, c, fixture_drive_cwds);
         let root = c["workspaceRoot"].as_str().unwrap();
         assert_eq!(
-            serde_json::to_string(&trust::canonical_config(&c["config"], root, &host)).unwrap(),
-            serde_json::to_string(&c["canonical"]).unwrap()
+            trust::canonical_config(&c["config"], root, &host),
+            c["canonical"],
+            "{} shape",
+            c["name"]
+        );
+        assert_eq!(
+            trust::canonical_config_json(&c["config"], root, &host),
+            c["canonicalJson"],
+            "{} bytes",
+            c["name"]
         );
         assert_eq!(
             trust::get_mcp_config_fingerprint(&c["config"], root, &host),
@@ -168,6 +185,12 @@ fn mcp_pure_helpers_match_ts() {
         assert_eq!(actual.map_or(Value::Null, |v| v.into()), c["output"]);
     }
     for c in f["userOwned"].as_array().unwrap() {
+        let host = modus_mcp_core::trust::CanonicalHost {
+            platform: modus_mcp_core::config::NodePathPlatform::Posix,
+            cwd: "/",
+            drive_cwds: &empty_drive_cwds,
+            collator: &collator,
+        };
         assert_eq!(
             trust::is_user_owned_global_config(
                 c["source"].as_str().unwrap(),

@@ -78,10 +78,24 @@ describe("MCP Rust parity fixtures", () => {
         "load files",
       );
     }
-    for (const c of cases.trust) {
-      expectJson(canonicalConfig(c.config as never, c.workspaceRoot), c.canonical, "canonical");
-      expect(getMcpConfigFingerprint(c.config as never, c.workspaceRoot)).toBe(c.fingerprint);
-      expect(trustKey(c.config as never, c.workspaceRoot)).toBe(c.trustKey);
+    const originalCwd = process.cwd;
+    try {
+      for (const c of cases.trust) {
+        if (new Intl.Collator().resolvedOptions().locale !== c.host.locale) continue;
+        process.cwd = () => c.host.cwd;
+        const resolvePath = (input: string) =>
+          path[c.host.platform as "posix" | "win32"].resolve(input);
+        const canonical = canonicalConfig(c.config as never, c.workspaceRoot, resolvePath);
+        expectJson(canonical, c.canonical, `${c.name} canonical`);
+        expect(JSON.stringify(canonical), `${c.name} canonical bytes`).toBe(c.canonicalJson);
+        expect(
+          getMcpConfigFingerprint(c.config as never, c.workspaceRoot, resolvePath),
+          c.name,
+        ).toBe(c.fingerprint);
+        expect(trustKey(c.config as never, c.workspaceRoot, resolvePath), c.name).toBe(c.trustKey);
+      }
+    } finally {
+      process.cwd = originalCwd;
     }
     for (const c of cases.validateStoredAllowlist) {
       expect(validateAllowlist(c.input) ?? null).toEqual(c.output);

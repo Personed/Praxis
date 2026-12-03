@@ -330,6 +330,14 @@
   ],
   "trust": [
     {
+      "name": "posix baseline",
+      "host": {
+        "platform": "posix",
+        "cwd": "/",
+        "driveCwds": {},
+        "locale": "en-US"
+      },
+      "workspaceRoot": "/work/sample",
       "config": {
         "name": "project-tools",
         "source": "/work/sample/.modus/mcp.json",
@@ -344,7 +352,6 @@
         },
         "cwd": "/work/sample"
       },
-      "workspaceRoot": "/work/sample",
       "canonical": {
         "version": 1,
         "workspaceRoot": "/work/sample",
@@ -361,8 +368,255 @@
         },
         "cwd": "/work/sample"
       },
+      "canonicalJson": "{\"version\":1,\"workspaceRoot\":\"/work/sample\",\"source\":\"/work/sample/.modus/mcp.json\",\"name\":\"project-tools\",\"enabled\":true,\"transport\":\"stdio\",\"requestedReadOnlyToolAllowlist\":[\"a\",\"z\"],\"command\":\"node\",\"args\":[\"server.mjs\"],\"env\":{\"A\":\"1\",\"B\":\"2\"},\"cwd\":\"/work/sample\"}",
       "fingerprint": "08bbd00bc8a74cdfdae81f03fc6b5ce5e14b9f9bf4b8d5b62d1804e0ced85f82",
       "trustKey": "mcp.trust:v1:a19311c44ec6a060e0e804bf1e0d6295e1bb69fc40ea354bc9d0f21327885d31"
+    },
+    {
+      "name": "posix explicit cwd resolves relative inputs",
+      "host": {
+        "platform": "posix",
+        "cwd": "/hostcwd",
+        "driveCwds": {},
+        "locale": "en-US"
+      },
+      "workspaceRoot": "/work/../ws/./proj",
+      "config": {
+        "name": "relative",
+        "source": "cfg/../mcp.json",
+        "enabled": true,
+        "readOnlyToolAllowlist": ["", "😀", "z"],
+        "transport": "stdio",
+        "command": "node",
+        "args": [],
+        "env": {},
+        "cwd": "../runtime"
+      },
+      "canonical": {
+        "version": 1,
+        "workspaceRoot": "/ws/proj",
+        "source": "/hostcwd/mcp.json",
+        "name": "relative",
+        "enabled": true,
+        "transport": "stdio",
+        "requestedReadOnlyToolAllowlist": ["z", "😀", ""],
+        "command": "node",
+        "args": [],
+        "env": {},
+        "cwd": "/runtime"
+      },
+      "canonicalJson": "{\"version\":1,\"workspaceRoot\":\"/ws/proj\",\"source\":\"/hostcwd/mcp.json\",\"name\":\"relative\",\"enabled\":true,\"transport\":\"stdio\",\"requestedReadOnlyToolAllowlist\":[\"z\",\"😀\",\"\"],\"command\":\"node\",\"args\":[],\"env\":{},\"cwd\":\"/runtime\"}",
+      "fingerprint": "ea60937743ea3538cb71ebe7897d7155475fa0eb73bef0f97baedd7399f3164c",
+      "trustKey": "mcp.trust:v1:8a2c5489675cafc51fcffdad3ef99243d102b5e4cfca8b2f80872dbe4e661547"
+    },
+    {
+      "name": "posix missing stdio cwd is omitted",
+      "host": {
+        "platform": "posix",
+        "cwd": "/",
+        "driveCwds": {},
+        "locale": "en-US"
+      },
+      "workspaceRoot": "/work/sample",
+      "config": {
+        "name": "no-cwd",
+        "source": "/work/sample/.modus/mcp.json",
+        "enabled": false,
+        "readOnlyToolAllowlist": [],
+        "transport": "stdio",
+        "command": "node",
+        "args": [],
+        "env": {}
+      },
+      "canonical": {
+        "version": 1,
+        "workspaceRoot": "/work/sample",
+        "source": "/work/sample/.modus/mcp.json",
+        "name": "no-cwd",
+        "enabled": false,
+        "transport": "stdio",
+        "requestedReadOnlyToolAllowlist": [],
+        "command": "node",
+        "args": [],
+        "env": {}
+      },
+      "canonicalJson": "{\"version\":1,\"workspaceRoot\":\"/work/sample\",\"source\":\"/work/sample/.modus/mcp.json\",\"name\":\"no-cwd\",\"enabled\":false,\"transport\":\"stdio\",\"requestedReadOnlyToolAllowlist\":[],\"command\":\"node\",\"args\":[],\"env\":{}}",
+      "fingerprint": "6291e0d5aa66fcae241c57a4675569446a97a3b65f144c00f40f6f5d5f7d0904",
+      "trustKey": "mcp.trust:v1:2c606bbb2030e6866a3198078aff8c7749d4fbdd7777bcadc1f9781e151b1e56"
+    },
+    {
+      "name": "http integer keys collation and unicode escaping",
+      "host": {
+        "platform": "posix",
+        "cwd": "/",
+        "driveCwds": {},
+        "locale": "en-US"
+      },
+      "workspaceRoot": "/work/sample",
+      "config": {
+        "name": "remote",
+        "source": "/work/sample/.modus/mcp.json",
+        "enabled": true,
+        "readOnlyToolAllowlist": [],
+        "transport": "http",
+        "url": "https://example.com/mcp",
+        "headers": {
+          "10": "ten",
+          "2": "two",
+          "a": "alpha",
+          "1": "one",
+          "é": "e-acute",
+          "😀": "emoji",
+          "k\u0001": "control",
+          "line\n": "newline"
+        }
+      },
+      "canonical": {
+        "version": 1,
+        "workspaceRoot": "/work/sample",
+        "source": "/work/sample/.modus/mcp.json",
+        "name": "remote",
+        "enabled": true,
+        "transport": "http",
+        "requestedReadOnlyToolAllowlist": [],
+        "url": "https://example.com/mcp",
+        "headers": {
+          "1": "one",
+          "2": "two",
+          "10": "ten",
+          "😀": "emoji",
+          "a": "alpha",
+          "é": "e-acute",
+          "k\u0001": "control",
+          "line\n": "newline"
+        }
+      },
+      "canonicalJson": "{\"version\":1,\"workspaceRoot\":\"/work/sample\",\"source\":\"/work/sample/.modus/mcp.json\",\"name\":\"remote\",\"enabled\":true,\"transport\":\"http\",\"requestedReadOnlyToolAllowlist\":[],\"url\":\"https://example.com/mcp\",\"headers\":{\"1\":\"one\",\"2\":\"two\",\"10\":\"ten\",\"😀\":\"emoji\",\"a\":\"alpha\",\"é\":\"e-acute\",\"k\\u0001\":\"control\",\"line\\n\":\"newline\"}}",
+      "fingerprint": "e0adfdcc224a4fdeb6914109de088c88c6bd2e0ea3279ec53bbc5ecc96fe5ac6",
+      "trustKey": "mcp.trust:v1:cac5b0dffd7fef5cfcf60fd46492828f7b10259fd1a65e1cc39060099a407238"
+    },
+    {
+      "name": "win32 stdio drive paths and key ordering",
+      "host": {
+        "platform": "win32",
+        "cwd": "C:\\work\\ws",
+        "driveCwds": {},
+        "locale": "en-US"
+      },
+      "workspaceRoot": "C:\\work\\ws",
+      "config": {
+        "name": "win-tools",
+        "source": "C:\\work\\ws\\.modus\\mcp.json",
+        "enabled": true,
+        "readOnlyToolAllowlist": ["z", "a"],
+        "transport": "stdio",
+        "command": "node",
+        "args": ["server.mjs"],
+        "env": {
+          "10": "ten",
+          "z": "last",
+          "2": "two",
+          "a": "alpha",
+          "B": "cap"
+        },
+        "cwd": "C:\\work\\ws"
+      },
+      "canonical": {
+        "version": 1,
+        "workspaceRoot": "C:\\work\\ws",
+        "source": "C:\\work\\ws\\.modus\\mcp.json",
+        "name": "win-tools",
+        "enabled": true,
+        "transport": "stdio",
+        "requestedReadOnlyToolAllowlist": ["a", "z"],
+        "command": "node",
+        "args": ["server.mjs"],
+        "env": {
+          "2": "two",
+          "10": "ten",
+          "a": "alpha",
+          "B": "cap",
+          "z": "last"
+        },
+        "cwd": "C:\\work\\ws"
+      },
+      "canonicalJson": "{\"version\":1,\"workspaceRoot\":\"C:\\\\work\\\\ws\",\"source\":\"C:\\\\work\\\\ws\\\\.modus\\\\mcp.json\",\"name\":\"win-tools\",\"enabled\":true,\"transport\":\"stdio\",\"requestedReadOnlyToolAllowlist\":[\"a\",\"z\"],\"command\":\"node\",\"args\":[\"server.mjs\"],\"env\":{\"2\":\"two\",\"10\":\"ten\",\"a\":\"alpha\",\"B\":\"cap\",\"z\":\"last\"},\"cwd\":\"C:\\\\work\\\\ws\"}",
+      "fingerprint": "8ef21ee62110c2269f7da8f32ef41659d0f54b2f7df8f1388629ee1a929628ce",
+      "trustKey": "mcp.trust:v1:51487b26f53c160418935f9303642ef6b898d2d424481031d83f473984dc38a9"
+    },
+    {
+      "name": "win32 relative inputs use explicit cwd",
+      "host": {
+        "platform": "win32",
+        "cwd": "C:\\work\\ws",
+        "driveCwds": {},
+        "locale": "en-US"
+      },
+      "workspaceRoot": ".",
+      "config": {
+        "name": "win-relative",
+        "source": ".modus\\mcp.json",
+        "enabled": true,
+        "readOnlyToolAllowlist": [],
+        "transport": "stdio",
+        "command": "node",
+        "args": [],
+        "env": {},
+        "cwd": "subdir\\..\\runtime"
+      },
+      "canonical": {
+        "version": 1,
+        "workspaceRoot": "C:\\work\\ws",
+        "source": "C:\\work\\ws\\.modus\\mcp.json",
+        "name": "win-relative",
+        "enabled": true,
+        "transport": "stdio",
+        "requestedReadOnlyToolAllowlist": [],
+        "command": "node",
+        "args": [],
+        "env": {},
+        "cwd": "C:\\work\\ws\\runtime"
+      },
+      "canonicalJson": "{\"version\":1,\"workspaceRoot\":\"C:\\\\work\\\\ws\",\"source\":\"C:\\\\work\\\\ws\\\\.modus\\\\mcp.json\",\"name\":\"win-relative\",\"enabled\":true,\"transport\":\"stdio\",\"requestedReadOnlyToolAllowlist\":[],\"command\":\"node\",\"args\":[],\"env\":{},\"cwd\":\"C:\\\\work\\\\ws\\\\runtime\"}",
+      "fingerprint": "b600d7cadd8c1eac480e8ad94beccb92d3b630c1fa7fdb33ac1056aa98645e09",
+      "trustKey": "mcp.trust:v1:8788eeffb8022e295417adb382ebe5766958f15950ef454e61cf5169657b8e54"
+    },
+    {
+      "name": "win32 unc paths",
+      "host": {
+        "platform": "win32",
+        "cwd": "C:\\work\\ws",
+        "driveCwds": {},
+        "locale": "en-US"
+      },
+      "workspaceRoot": "\\\\server\\share\\proj",
+      "config": {
+        "name": "unc-tools",
+        "source": "\\\\server\\share\\.modus\\mcp.json",
+        "enabled": true,
+        "readOnlyToolAllowlist": [],
+        "transport": "stdio",
+        "command": "node",
+        "args": [],
+        "env": {},
+        "cwd": "\\\\server\\share\\proj"
+      },
+      "canonical": {
+        "version": 1,
+        "workspaceRoot": "\\\\server\\share\\proj",
+        "source": "\\\\server\\share\\.modus\\mcp.json",
+        "name": "unc-tools",
+        "enabled": true,
+        "transport": "stdio",
+        "requestedReadOnlyToolAllowlist": [],
+        "command": "node",
+        "args": [],
+        "env": {},
+        "cwd": "\\\\server\\share\\proj"
+      },
+      "canonicalJson": "{\"version\":1,\"workspaceRoot\":\"\\\\\\\\server\\\\share\\\\proj\",\"source\":\"\\\\\\\\server\\\\share\\\\.modus\\\\mcp.json\",\"name\":\"unc-tools\",\"enabled\":true,\"transport\":\"stdio\",\"requestedReadOnlyToolAllowlist\":[],\"command\":\"node\",\"args\":[],\"env\":{},\"cwd\":\"\\\\\\\\server\\\\share\\\\proj\"}",
+      "fingerprint": "ffb8749c1a2cdc50a9d71a770e497853e982165b7d1e69ce8749ff2b1c9c2f61",
+      "trustKey": "mcp.trust:v1:8a69c879fca50d048e3982ee6f7fd40c46978a4d3a36c3f434c045a4ada50e20"
     }
   ],
   "validateStoredAllowlist": [
