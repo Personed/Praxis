@@ -2352,12 +2352,12 @@ mod tests {
                 .prepare_worker(identity.clone(), REQUIRED_POLICY)
                 .map_err(|error| match error {
                     CgroupV2Error::CleanupFailed => crate::WorkerBootstrapFailure::CleanupFailed,
-                    _ => crate::WorkerBootstrapFailure::CgroupUnavailable,
+                    _ => crate::WorkerBootstrapFailure::CgroupDelegationUnavailable,
                 })?;
             fs.kernel_places_worker(group.path(), 4242);
             group
                 .verify_atomic_placement(&identity, 4242)
-                .map_err(|_| crate::WorkerBootstrapFailure::CgroupUnavailable)?;
+                .map_err(|_| crate::WorkerBootstrapFailure::CgroupPlacementVerificationFailed)?;
             fs.set_worker_empty(group.path());
             group
                 .cleanup()
