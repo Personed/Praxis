@@ -3834,6 +3834,136 @@ fs.renameSync("original-manifest-link", "package.json");
     });
   });
 
+  it.for([
+    "forward",
+    "backward",
+  ] as const)("expands only exact string tool call matches in %s pages", (direction) => {
+    const sessionId = `paged-tool-index-${direction}-${crypto.randomUUID()}`;
+    insertSession(sessionId);
+    const toolCallId = `indexed-tool-${crypto.randomUUID()}`;
+    recordAgentEvent({
+      type: "tool.started",
+      sessionId,
+      toolCallId,
+      toolName: "read_file",
+      args: { path: "output.txt" },
+    });
+    const noiseOutputs = [
+      { toolCallId: 123, output: "noise numeric" },
+      { output: "noise missing" },
+      { toolCallId: null, output: "noise null" },
+      { toolCallId: `other-${toolCallId}`, output: "noise other" },
+    ];
+    for (const noise of noiseOutputs) {
+      recordAgentEvent({ type: "tool.output", sessionId, ...noise } as never);
+    }
+    getDatabase()
+      .prepare(
+        "insert into agent_events (id, session_id, type, payload_json, created_at) values (?, ?, ?, ?, ?)",
+      )
+      .run(
+        `malformed-tool-output-${crypto.randomUUID()}`,
+        sessionId,
+        "tool.output",
+        '{"type":"tool.output",',
+        new Date().toISOString(),
+      );
+    recordAgentEvent({
+      type: "tool.output",
+      sessionId,
+      toolCallId,
+      output: "target output",
+    });
+    recordAgentEvent({
+      type: "tool.ended",
+      sessionId,
+      toolCallId,
+      toolName: "read_file",
+      isError: false,
+    });
+
+    const page =
+      direction === "forward"
+        ? listAgentEventPage(sessionId, { limit: 1 })
+        : listAgentEventPage(sessionId, { direction: "backward", limit: 1 });
+
+    const outputs = page.events.flatMap(({ event }) =>
+      event.type === "tool.output" && typeof event.output === "string" ? [event.output] : [],
+    );
+    expect(outputs).toEqual(["target output"]);
+    expect(JSON.stringify(page.events)).not.toContain("noise ");
+  });
+
+  it("uses the generated tool call index for stream expansion lookups", () => {
+    const sessionId = `tool-stream-plan-${crypto.randomUUID()}`;
+    insertSession(sessionId);
+    const toolCallId = `indexed-plan-${crypto.randomUUID()}`;
+    const snapshotCursor = Number(
+      (
+        getDatabase()
+          .prepare(
+            "select coalesce(max(rowid), 0) as cursor from agent_events where session_id = ?",
+          )
+          .get(sessionId) as { cursor: number }
+      ).cursor,
+    );
+    const firstCursor = 1;
+    const lastCursor = 2;
+    const queries: Array<{ sql: string; params: Array<string | number> }> = [
+      {
+        sql: `explain query plan select payload_json from agent_events
+          where session_id = ? and rowid <= ? and type in (?)
+            and (rowid < ? or rowid > ?) and json_valid(payload_json)
+            and tool_call_id in (?)`,
+        params: [sessionId, snapshotCursor, "tool.output", firstCursor, lastCursor, toolCallId],
+      },
+      {
+        sql: `explain query plan select coalesce(sum(length(cast(payload_json as blob))), 0) as payload_bytes
+          from agent_events
+          where session_id = ? and rowid <= ? and (rowid < ? or rowid > ?)
+            and type in (?, ?, ?, ?) and json_valid(payload_json)
+            and tool_call_id in (?)`,
+        params: [
+          sessionId,
+          snapshotCursor,
+          firstCursor,
+          lastCursor,
+          "tool.started",
+          "tool.output",
+          "tool.delta",
+          "tool.ended",
+          toolCallId,
+        ],
+      },
+      {
+        sql: `explain query plan select id, payload_json, created_at, rowid as event_cursor
+          from agent_events
+          where session_id = ? and rowid <= ? and type in (?, ?, ?, ?)
+            and json_valid(payload_json)
+            and tool_call_id in (?)
+          order by rowid asc`,
+        params: [
+          sessionId,
+          snapshotCursor,
+          "tool.started",
+          "tool.output",
+          "tool.delta",
+          "tool.ended",
+          toolCallId,
+        ],
+      },
+    ];
+
+    for (const { sql, params } of queries) {
+      const plan = getDatabase()
+        .prepare(sql)
+        .all(...params) as Array<{ detail: string }>;
+      expect(plan.map(({ detail }) => detail).join(" ")).toContain(
+        "idx_agent_events_session_tool_call_cursor",
+      );
+    }
+  });
+
   it("restores streamed thinking when the newest page starts at thinking completion", () => {
     const sessionId = `paged-completed-thinking-${crypto.randomUUID()}`;
     insertSession(sessionId);

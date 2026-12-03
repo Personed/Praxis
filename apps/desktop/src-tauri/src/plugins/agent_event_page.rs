@@ -431,6 +431,27 @@ fn fold_events(items: Vec<EventItem>) -> Vec<EventItem> {
 
 /* ── SQLite helpers ──────────────────────────────────────────────────── */
 
+fn column_exists(connection: &rusqlite::Connection, table: &str, column: &str) -> PluginResult<bool> {
+  let mut statement = connection
+    .prepare(&format!("pragma table_xinfo({table})"))
+    .map_err(|error| execution(format!("could not inspect agent events: {error}")))?;
+  let names = statement
+    .query_map([], |row| row.get::<_, String>(1))
+    .map_err(|error| execution(format!("could not inspect agent events: {error}")))?
+    .collect::<Result<Vec<_>, _>>()
+    .map_err(|error| execution(format!("could not inspect agent events: {error}")))?;
+  Ok(names.iter().any(|name| name == column))
+}
+
+fn add_column_if_missing(connection: &rusqlite::Connection, column: &str, definition: &str) -> PluginResult<()> {
+  if !column_exists(connection, "agent_events", column)? {
+    connection
+      .execute_batch(&format!("alter table agent_events add column {column} {definition}"))
+      .map_err(|error| execution(format!("could not migrate agent events: {error}")))?;
+  }
+  Ok(())
+}
+
 pub(crate) fn ensure_schema(connection: &rusqlite::Connection) -> PluginResult<()> {
   crate::plugins::agent_runs::ensure_schema(connection)?;
   connection
@@ -441,9 +462,26 @@ pub(crate) fn ensure_schema(connection: &rusqlite::Connection) -> PluginResult<(
          session_id text not null references agent_sessions(id) on delete cascade,
          type text not null,
          payload_json text not null,
-         created_at text not null
+         created_at text not null,
+         run_id generated always as (case when json_valid(payload_json) then json_extract(payload_json, '$.runId') end) virtual,
+         tool_call_id generated always as (case when json_valid(payload_json) then json_extract(payload_json, '$.toolCallId') end) virtual
        );
        create index if not exists idx_agent_events_session_id on agent_events(session_id)",
+    )
+    .map_err(|error| execution(format!("could not initialize agent events: {error}")))?;
+  add_column_if_missing(
+    connection,
+    "run_id",
+    "generated always as (case when json_valid(payload_json) then json_extract(payload_json, '$.runId') end) virtual",
+  )?;
+  add_column_if_missing(
+    connection,
+    "tool_call_id",
+    "generated always as (case when json_valid(payload_json) then json_extract(payload_json, '$.toolCallId') end) virtual",
+  )?;
+  connection
+    .execute_batch(
+      "create index if not exists idx_agent_events_session_tool_call_cursor on agent_events(session_id, tool_call_id, event_cursor)",
     )
     .map_err(|error| execution(format!("could not initialize agent events: {error}")))
 }
@@ -462,6 +500,14 @@ fn texts<'a>(values: impl IntoIterator<Item = &'a String>) -> Vec<SqlValue> {
 
 fn type_values(types: &[&str]) -> Vec<SqlValue> {
   types.iter().map(|value| text(value)).collect()
+}
+
+fn identity_lookup_sql(field: &str) -> String {
+  if field == "toolCallId" {
+    "tool_call_id".to_string()
+  } else {
+    format!("json_extract(payload_json, '$.{field}')")
+  }
 }
 
 fn read_text(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<String> {
@@ -736,8 +782,9 @@ fn expand_streams(
       "select payload_json from agent_events
        where session_id = ? and rowid <= ? and type in ({})
          and (rowid < ? or rowid > ?) and json_valid(payload_json)
-         and json_extract(payload_json, '$.{field}') in ({})",
+         and {} in ({})",
       placeholders(types.len()),
+      identity_lookup_sql(field),
       placeholders(ids.order.len())
     );
     let mut statement = connection.prepare(&sql).map_err(db_error)?;
@@ -780,8 +827,9 @@ fn expand_streams(
        from agent_events
        where session_id = ? and rowid <= ? and (rowid < ? or rowid > ?)
          and type in ({}) and json_valid(payload_json)
-         and json_extract(payload_json, '$.{field}') in ({})",
+         and {} in ({})",
       placeholders(types.len()),
+      identity_lookup_sql(field),
       placeholders(ids.order.len())
     );
     Ok(query_optional_i64(connection, &sql, params)?.flatten())
@@ -912,9 +960,10 @@ fn expand_streams(
          from agent_events
          where session_id = ? and rowid <= ? and type in ({})
            and json_valid(payload_json)
-           and json_extract(payload_json, '$.{field}') in ({})
+           and {} in ({})
          order by rowid asc",
         placeholders(types.len()),
+        identity_lookup_sql(field),
         placeholders(ids.order.len())
       ),
       params,

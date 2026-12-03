@@ -2124,6 +2124,12 @@ export function listAgentRunMessagePage(
   };
 }
 
+function streamIdentityLookupSql(identityField: "messageId" | "toolCallId"): string {
+  return identityField === "toolCallId"
+    ? "tool_call_id"
+    : `json_extract(payload_json, '$.${identityField}')`;
+}
+
 /**
  * A page can cut through one streamed message or tool result. Expand only those
  * streams that have matching deltas outside the page's cursor range, so callers
@@ -2181,7 +2187,7 @@ function expandAgentEventPageStreams(
         `select payload_json from agent_events
          where session_id = ? and rowid <= ? and type in (${typePlaceholders})
            and (rowid < ? or rowid > ?) and json_valid(payload_json)
-           and json_extract(payload_json, '$.${identityField}') in (${idPlaceholders})`,
+           and ${streamIdentityLookupSql(identityField)} in (${idPlaceholders})`,
       )
       .all(sessionId, snapshotCursor, ...types, firstCursor, lastCursor, ...ids) as Array<{
       payload_json: string;
@@ -2238,7 +2244,7 @@ function expandAgentEventPageStreams(
          from agent_events
          where session_id = ? and rowid <= ? and (rowid < ? or rowid > ?)
            and type in (${typePlaceholders}) and json_valid(payload_json)
-           and json_extract(payload_json, '$.${identityField}') in (${idPlaceholders})`,
+           and ${streamIdentityLookupSql(identityField)} in (${idPlaceholders})`,
       )
       .get(sessionId, snapshotCursor, firstCursor, lastCursor, ...types, ...ids) as {
       payload_bytes: number;
@@ -2390,7 +2396,7 @@ function expandAgentEventPageStreams(
          from agent_events
          where session_id = ? and rowid <= ? and type in (${typePlaceholders})
            and json_valid(payload_json)
-           and json_extract(payload_json, '$.${identityField}') in (${idPlaceholders})
+           and ${streamIdentityLookupSql(identityField)} in (${idPlaceholders})
          order by rowid asc`,
       )
       .all(sessionId, snapshotCursor, ...types, ...ids) as AgentEventRow[];
