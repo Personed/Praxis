@@ -3,7 +3,16 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import process from "node:process";
 
-const forbidden = ["modus-icu-collator", "rust_icu", "icu_collator", "libicu", "icu4c"];
+const forbidden = [
+  "modus-icu-collator",
+  "rust_icu",
+  "icu_collator",
+  "libicu",
+  "icu4c",
+  "icuin",
+  "icuuc",
+  "icudt",
+];
 const tree = execFileSync("cargo", ["tree", "-p", "app", "--edges", "normal"], {
   encoding: "utf8",
 });

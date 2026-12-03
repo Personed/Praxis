@@ -395,5 +395,10 @@ jobs:
           Write-Output "icu harness bytes=$bytes"
           if ($bytes -gt 12000000) { throw "ICU validation harness exceeded 12 MiB uncompressed" }
 
+      - name: Prove Windows harness static ICU linkage
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: scripts/check-windows-icu-static.ps1 -Artifact target/release/icu_zero_diff.exe
+
       - name: Verify production dependency graph isolation
         run: node scripts/check-icu-collator-isolation.mjs
