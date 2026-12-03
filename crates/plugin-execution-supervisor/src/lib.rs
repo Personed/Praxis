@@ -13,7 +13,8 @@ use std::time::Instant;
 #[cfg(target_os = "linux")]
 use linux_cgroup::{
     CgroupV2Error, LinuxCgroupV2, LinuxWorkerProcess, WorkerCgroupIdentity, WorkerCgroupLease,
-    launch_worker_in_cgroup, terminate_worker_and_cleanup, verify_worker_isolation,
+    launch_worker_in_cgroup, terminate_worker_and_cleanup, verify_worker_identity_after_handshake,
+    verify_worker_isolation_at_birth,
 };
 #[cfg(target_os = "linux")]
 use std::fs::{self, File};
@@ -464,7 +465,7 @@ fn bootstrap_linux_worker(provenance: &HostProvenance) -> Result<(), WorkerBoots
         let failure = failure_with_worker_exit_state(&mut child, map_cgroup_failure(error));
         return Err(cleanup_worker_after_error(&mut child, &mut cgroup, failure));
     }
-    if verify_worker_isolation(child.id()).is_err() {
+    if verify_worker_isolation_at_birth(child.id()).is_err() {
         let failure = failure_with_worker_exit_state(
             &mut child,
             WorkerBootstrapFailure::IsolationVerificationFailed,
@@ -578,7 +579,10 @@ fn bootstrap_linux_worker(provenance: &HostProvenance) -> Result<(), WorkerBoots
         ));
     }
     let mut input = input;
-    if acknowledge_worker_bootstrap(&frame, &challenge, &mut input).is_err() {
+    if validate_worker_bootstrap_hello(&frame, &challenge).is_err()
+        || verify_worker_identity_after_handshake(child.id()).is_err()
+        || acknowledge_worker_bootstrap(&frame, &challenge, &mut input).is_err()
+    {
         drop(input);
         return Err(cleanup_worker_after_error(
             &mut child,

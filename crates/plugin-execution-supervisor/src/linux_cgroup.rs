@@ -490,9 +490,7 @@ fn isolation_failure(reason: String) -> CgroupV2Error {
     CgroupV2Error::IsolationVerificationFailed
 }
 
-pub(super) fn verify_worker_isolation(process_id: u32) -> Result<(), CgroupV2Error> {
-    let identity = current_host_worker_identity()
-        .map_err(|error| isolation_failure(format!("host identity unavailable: {error}")))?;
+pub(super) fn verify_worker_isolation_at_birth(process_id: u32) -> Result<(), CgroupV2Error> {
     for namespace in ["user", "mnt", "pid", "net"] {
         let host = namespace_link(None, namespace)
             .map_err(|_| isolation_failure(format!("host namespace read failed: {namespace}")))?;
@@ -507,6 +505,34 @@ pub(super) fn verify_worker_isolation(process_id: u32) -> Result<(), CgroupV2Err
             )));
         }
     }
+    let route_path = format!("/proc/{process_id}/net/route");
+    let routes = fs::read_to_string(&route_path)
+        .map_err(|error| isolation_failure(format!("net route read failed: {error}")))?;
+    if routes.lines().nth(1).is_some() {
+        return Err(isolation_failure(format!(
+            "network routes present: expected=none actual={routes:?}"
+        )));
+    }
+    let dev_path = format!("/proc/{process_id}/net/dev");
+    let interfaces = fs::read_to_string(&dev_path)
+        .map_err(|error| isolation_failure(format!("net dev read failed: {error}")))?;
+    let non_loopback = interfaces
+        .lines()
+        .skip(2)
+        .filter_map(|line| line.split(':').next().map(str::trim))
+        .filter(|name| *name != "lo")
+        .collect::<Vec<_>>();
+    if !non_loopback.is_empty() {
+        return Err(isolation_failure(format!(
+            "non-loopback interfaces present: expected=[] actual={non_loopback:?} net_dev={interfaces:?}"
+        )));
+    }
+    Ok(())
+}
+
+pub(super) fn verify_worker_identity_after_handshake(process_id: u32) -> Result<(), CgroupV2Error> {
+    let identity = current_host_worker_identity()
+        .map_err(|error| isolation_failure(format!("host identity unavailable: {error}")))?;
     let uid_path = format!("/proc/{process_id}/uid_map");
     let uid_map = fs::read_to_string(&uid_path)
         .map_err(|error| isolation_failure(format!("uid_map read failed: {error}")))?;
@@ -538,31 +564,9 @@ pub(super) fn verify_worker_isolation(process_id: u32) -> Result<(), CgroupV2Err
             "CapEff mismatch: expected=0x0 actual=0x{effective_caps:x}"
         )));
     }
-    let route_path = format!("/proc/{process_id}/net/route");
-    let routes = fs::read_to_string(&route_path)
-        .map_err(|error| isolation_failure(format!("net route read failed: {error}")))?;
-    if routes.lines().nth(1).is_some() {
-        return Err(isolation_failure(format!(
-            "network routes present: expected=none actual={routes:?}"
-        )));
-    }
-    let dev_path = format!("/proc/{process_id}/net/dev");
-    let interfaces = fs::read_to_string(&dev_path)
-        .map_err(|error| isolation_failure(format!("net dev read failed: {error}")))?;
-    let non_loopback = interfaces
-        .lines()
-        .skip(2)
-        .filter_map(|line| line.split(':').next().map(str::trim))
-        .filter(|name| *name != "lo")
-        .collect::<Vec<_>>();
-    if !non_loopback.is_empty() {
-        return Err(isolation_failure(format!(
-            "non-loopback interfaces present: expected=[] actual={non_loopback:?} net_dev={interfaces:?}"
-        )));
-    }
     if isolation_probe_enabled() {
         eprintln!(
-            "isolation verification evidence: pid={process_id} uid_map={uid_map:?} gid_map={gid_map:?} CapEff=0x{effective_caps:x} routes=[] interfaces=[lo]"
+            "isolation verification evidence: pid={process_id} uid_map={uid_map:?} gid_map={gid_map:?} CapEff=0x{effective_caps:x}"
         );
     }
     Ok(())
