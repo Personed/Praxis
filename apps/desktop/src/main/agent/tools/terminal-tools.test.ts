@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunCommandResult } from "../../terminal/terminal-service";
 import { toolRegistry } from "./registry";
 import { formatRun, registerTerminalTools } from "./terminal-tools";
@@ -18,10 +18,12 @@ vi.mock("../../terminal/terminal-service", () => ({
   writeTerminal: vi.fn(),
 }));
 
+const listAppsMock = vi.hoisted(() => vi.fn(() => [] as unknown[]));
+
 vi.mock("../../process/app-process-service", () => ({
   isAppId: terminalMocks.isAppId,
   killApp: terminalMocks.killApp,
-  listApps: vi.fn(() => []),
+  listApps: listAppsMock,
 }));
 
 /**
@@ -167,11 +169,206 @@ describe("terminal_kill confirmation", () => {
     const tool = toolRegistry
       .getCustomToolDefinitions("chat")
       .find((entry) => entry.name === "terminal_kill") as unknown as {
-      execute: (toolCallId: string, params: { terminal_id: string }) => Promise<unknown>;
+      execute: (
+        toolCallId: string,
+        params: { terminal_id: string },
+        signal?: unknown,
+        onUpdate?: unknown,
+        ctx?: unknown,
+      ) => Promise<unknown>;
     };
 
-    await expect(tool.execute("tool-call", { terminal_id: "app-exited-1" })).rejects.toThrow(
-      "descendant termination was not confirmed",
-    );
+    listAppsMock.mockReturnValue([{ id: "app-exited-1", sessionId: "session-owner" }]);
+    await expect(
+      runWithAgentToolContext(
+        { workspaceId: "workspace-example", cwd: "/tmp", sessionId: "session-owner" },
+        () =>
+          tool.execute("tool-call", { terminal_id: "app-exited-1" }, undefined, undefined, {
+            cwd: "/tmp",
+          }),
+      ),
+    ).rejects.toThrow("descendant termination was not confirmed");
+  });
+});
+
+describe("terminal ownership enforcement", () => {
+  const ownerContext = {
+    workspaceId: "workspace-a",
+    cwd: "/tmp",
+    sessionId: "session-owner",
+  };
+  const foreignSessionTerminal = {
+    id: "term-foreign",
+    sessionId: "session-other",
+    workspaceId: "workspace-a",
+    origin: "agent",
+    status: "running",
+    shell: "bash",
+    cwd: "/tmp",
+    startedAt: new Date().toISOString(),
+  };
+  const foreignWorkspaceTerminal = {
+    id: "term-foreign-ws",
+    workspaceId: "workspace-b",
+    origin: "user",
+    status: "running",
+    shell: "bash",
+    cwd: "/tmp",
+    startedAt: new Date().toISOString(),
+  };
+  const ownTerminal = {
+    id: "term-own",
+    sessionId: "session-owner",
+    workspaceId: "workspace-a",
+    origin: "agent",
+    status: "running",
+    shell: "bash",
+    cwd: "/tmp",
+    startedAt: new Date().toISOString(),
+  };
+  const userTerminalSameWorkspace = {
+    id: "term-user",
+    workspaceId: "workspace-a",
+    origin: "user",
+    status: "running",
+    shell: "bash",
+    cwd: "/tmp",
+    startedAt: new Date().toISOString(),
+  };
+
+  beforeEach(() => {
+    terminalMocks.isAppId.mockReturnValue(false);
+  });
+
+  function toolOf(name: string) {
+    registerTerminalTools();
+    return toolRegistry
+      .getCustomToolDefinitions("chat")
+      .find((entry) => entry.name === name) as unknown as {
+      execute: (
+        toolCallId: string,
+        params: Record<string, unknown>,
+        signal?: unknown,
+        onUpdate?: unknown,
+        ctx?: unknown,
+      ) => Promise<unknown>;
+    };
+  }
+
+  async function listTerminalsMockValue() {
+    const mod = await import("../../terminal/terminal-service");
+    return vi.mocked(mod.listTerminals);
+  }
+
+  it.each([
+    ["terminal_read", { terminal_id: "term-foreign" }],
+    ["terminal_write", { terminal_id: "term-foreign", input: "ls" }],
+    ["terminal_kill", { terminal_id: "term-foreign" }],
+  ])("rejects cross-session %s with an explicit error", async (name, params) => {
+    const listTerminals = await listTerminalsMockValue();
+    listTerminals.mockReturnValue([foreignSessionTerminal] as never);
+    const tool = toolOf(name);
+    await expect(
+      runWithAgentToolContext(ownerContext, () =>
+        tool.execute("tool-call", params, undefined, undefined, { cwd: "/tmp" }),
+      ),
+    ).rejects.toThrow("belongs to another session or workspace");
+  });
+
+  it.each([
+    ["terminal_read", { terminal_id: "term-foreign-ws" }],
+    ["terminal_write", { terminal_id: "term-foreign-ws", input: "ls" }],
+    ["terminal_kill", { terminal_id: "term-foreign-ws" }],
+  ])("rejects cross-workspace user terminal for %s", async (name, params) => {
+    const listTerminals = await listTerminalsMockValue();
+    listTerminals.mockReturnValue([foreignWorkspaceTerminal] as never);
+    const tool = toolOf(name);
+    await expect(
+      runWithAgentToolContext(ownerContext, () =>
+        tool.execute("tool-call", params, undefined, undefined, { cwd: "/tmp" }),
+      ),
+    ).rejects.toThrow("belongs to another session or workspace");
+  });
+
+  it.each([
+    ["terminal_read", { terminal_id: "term-own" }],
+    ["terminal_write", { terminal_id: "term-own", input: "ls" }],
+    ["terminal_kill", { terminal_id: "term-own" }],
+  ])("allows own-session terminal for %s", async (name, params) => {
+    const listTerminals = await listTerminalsMockValue();
+    listTerminals.mockReturnValue([ownTerminal] as never);
+    const service = await import("../../terminal/terminal-service");
+    vi.mocked(service.readTerminal).mockResolvedValue({
+      terminalId: "term-own",
+      status: "running",
+      origin: "agent",
+      cwd: "/tmp",
+      shell: "bash",
+      startedAt: new Date().toISOString(),
+      output: "",
+      cursor: 0,
+      truncated: false,
+    } as never);
+    const tool = toolOf(name);
+    await expect(
+      runWithAgentToolContext(ownerContext, () =>
+        tool.execute("tool-call", params, undefined, undefined, { cwd: "/tmp" }),
+      ),
+    ).resolves.toBeDefined();
+  });
+
+  it.each([
+    ["terminal_read", { terminal_id: "term-user" }],
+    ["terminal_write", { terminal_id: "term-user", input: "ls" }],
+    ["terminal_kill", { terminal_id: "term-user" }],
+  ])("allows user terminal in the same workspace for %s", async (name, params) => {
+    const listTerminals = await listTerminalsMockValue();
+    listTerminals.mockReturnValue([userTerminalSameWorkspace] as never);
+    const service = await import("../../terminal/terminal-service");
+    vi.mocked(service.readTerminal).mockResolvedValue({
+      terminalId: "term-user",
+      status: "running",
+      origin: "user",
+      cwd: "/tmp",
+      shell: "bash",
+      startedAt: new Date().toISOString(),
+      output: "",
+      cursor: 0,
+      truncated: false,
+    } as never);
+    const tool = toolOf(name);
+    await expect(
+      runWithAgentToolContext(ownerContext, () =>
+        tool.execute("tool-call", params, undefined, undefined, { cwd: "/tmp" }),
+      ),
+    ).resolves.toBeDefined();
+  });
+
+  it("rejects cross-session app kill with an explicit error", async () => {
+    terminalMocks.isAppId.mockReturnValue(true);
+    listAppsMock.mockReturnValue([]);
+    const tool = toolOf("terminal_kill");
+    await expect(
+      runWithAgentToolContext(ownerContext, () =>
+        tool.execute("tool-call", { terminal_id: "app-foreign" }, undefined, undefined, {
+          cwd: "/tmp",
+        }),
+      ),
+    ).rejects.toThrow("belongs to another session");
+    terminalMocks.isAppId.mockReturnValue(false);
+  });
+
+  it("rejects app kill when the caller has no session identity", async () => {
+    terminalMocks.isAppId.mockReturnValue(true);
+    listAppsMock.mockReturnValue([{ id: "app-1", sessionId: "session-other" }]);
+    const tool = toolOf("terminal_kill");
+    await expect(
+      runWithAgentToolContext({ workspaceId: "workspace-a", cwd: "/tmp" } as never, () =>
+        tool.execute("tool-call", { terminal_id: "app-1" }, undefined, undefined, {
+          cwd: "/tmp",
+        }),
+      ),
+    ).rejects.toThrow("belongs to another session");
+    terminalMocks.isAppId.mockReturnValue(false);
   });
 });

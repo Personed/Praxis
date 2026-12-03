@@ -29,6 +29,35 @@ import { resolveAgentToolContext } from "./tool-context";
  */
 const resolveContext = resolveAgentToolContext;
 
+/**
+ * Fail-closed ownership check for terminal operations. Custom tools are shared
+ * across every session, so a terminal id alone proves nothing: read/write/kill
+ * may only target a terminal owned by this session, or a user-origin terminal
+ * in this workspace — the same visibility contract terminal_list exposes.
+ * Unknown or foreign ids throw explicitly instead of operating.
+ */
+async function resolveOwnedTerminal(
+  terminalId: string,
+  context: { sessionId?: string; workspaceId: string },
+  operation: string,
+): Promise<TerminalInfo> {
+  const reverse = terminalReverseOperationsFromEnv();
+  const all = reverse ? await reverse.listTerminals<TerminalInfo>() : listTerminals();
+  const terminal = all.find((candidate) => candidate.id === terminalId);
+  if (!terminal) {
+    throw new Error(`No terminal with id ${terminalId}.`);
+  }
+  const owned =
+    (context.sessionId !== undefined && terminal.sessionId === context.sessionId) ||
+    (terminal.origin === "user" && terminal.workspaceId === context.workspaceId);
+  if (!owned) {
+    throw new Error(
+      `Terminal ${terminalId} belongs to another session or workspace; ${operation} is not allowed.`,
+    );
+  }
+  return terminal;
+}
+
 function toResult<T>(text: string, details: T): AgentToolResult<T> {
   return { content: [{ type: "text", text }], details };
 }
@@ -254,7 +283,9 @@ const readTool: ToolDefinition = defineTool({
   promptSnippet:
     "terminal_read(terminal_id, since_cursor?, yield_time_ms?) — read new output, waiting briefly when caught up.",
   parameters: readToolParams,
-  execute: async (_toolCallId, params: Static<typeof readToolParams>, signal) => {
+  execute: async (_toolCallId, params: Static<typeof readToolParams>, signal, _onUpdate, ctx) => {
+    const context = resolveContext(ctx.cwd);
+    await resolveOwnedTerminal(params.terminal_id, context, "reading it");
     const input = {
       terminalId: params.terminal_id,
       ...(params.since_cursor !== undefined ? { sinceCursor: params.since_cursor } : {}),
@@ -334,7 +365,9 @@ const writeTool: ToolDefinition = defineTool({
     "as \\u0003). By default Enter is appended so the input is submitted.",
   promptSnippet: "terminal_write(terminal_id, input, submit?) — send input to a running terminal.",
   parameters: writeToolParams,
-  execute: async (_toolCallId, params: Static<typeof writeToolParams>) => {
+  execute: async (_toolCallId, params: Static<typeof writeToolParams>, _signal, _onUpdate, ctx) => {
+    const context = resolveContext(ctx.cwd);
+    await resolveOwnedTerminal(params.terminal_id, context, "writing to it");
     const reverse = terminalReverseOperationsFromEnv();
     const read = reverse
       ? await reverse.readTerminal<TerminalRead>({ terminalId: params.terminal_id })
@@ -368,11 +401,20 @@ const killTool: ToolDefinition = defineTool({
     "remains readable with terminal_read.",
   promptSnippet: "terminal_kill(terminal_id) — stop a running terminal process.",
   parameters: killToolParams,
-  execute: async (_toolCallId, params: Static<typeof killToolParams>) => {
+  execute: async (_toolCallId, params: Static<typeof killToolParams>, _signal, _onUpdate, ctx) => {
     // Unified stop for any managed process: a launched GUI app (terminate its
     // OS process tree) or a PTY terminal (signal the shell). One tool, both
     // kinds — the agent never needs to know which registry owns the id.
     if (isAppId(params.terminal_id)) {
+      const context = resolveContext(ctx.cwd);
+      const ownedApp =
+        context.sessionId !== undefined &&
+        listApps({ sessionId: context.sessionId }).some((app) => app.id === params.terminal_id);
+      if (!ownedApp) {
+        throw new Error(
+          `App process ${params.terminal_id} belongs to another session; stopping it is not allowed.`,
+        );
+      }
       const stopped = await killApp(params.terminal_id);
       if (!stopped) {
         throw new Error(
@@ -383,6 +425,8 @@ const killTool: ToolDefinition = defineTool({
         terminalId: params.terminal_id,
       });
     }
+    const context = resolveContext(ctx.cwd);
+    await resolveOwnedTerminal(params.terminal_id, context, "stopping it");
     const reverse = terminalReverseOperationsFromEnv();
     if (reverse) await reverse.killTerminal(params.terminal_id);
     else killTerminal(params.terminal_id);
