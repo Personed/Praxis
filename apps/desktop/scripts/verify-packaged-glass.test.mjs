@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { compile, optimize } from "@tailwindcss/node";
@@ -141,6 +141,10 @@ describe("packaged glass verifier", () => {
         "utf8",
       ).replace("</head>", '<link rel="stylesheet" href="./app.css"></head>');
       writeFileSync(join(dir, "index.html"), html);
+      copyFileSync(
+        new URL("../src/renderer/public/startup.js", import.meta.url),
+        join(dir, "startup.js"),
+      );
       return dir;
     }
 

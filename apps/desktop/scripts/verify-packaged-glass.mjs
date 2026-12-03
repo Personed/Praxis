@@ -199,11 +199,16 @@ window.modus = { app: { platform: "darwin", windowChrome: "macos", nativeGlass: 
   isNativeGlassAvailable: () => ${glass}, onNativeGlassChange: () => () => {},
   appearance: { initial: ${JSON.stringify(initial)} } } };
 </script>`;
-  return indexHtml
-    .replace(/<script type="module"[^>]*><\/script>/g, "") // the app itself needs the real preload
-    .replace(/ crossorigin/g, "") // file:// has no CORS; Electron loads it privileged
-    .replace(/<head>/, `<head>${stub}`)
-    .replace(/<div id="root">[\s\S]*?<\/div>\s*<\/body>/, `<div id="root">${SCENE}</div></body>`);
+  return (
+    indexHtml
+      // These visual probes run from file://, where a self-hosted CSP would block
+      // external scripts; CSP correctness is covered separately in csp-config.test.ts.
+      .replace(/<meta\s+http-equiv="Content-Security-Policy"[\s\S]*?\/>\s*/, "")
+      .replace(/<script type="module"[^>]*><\/script>/g, "") // the app itself needs the real preload
+      .replace(/ crossorigin/g, "") // file:// has no CORS; Electron loads it privileged
+      .replace(/<head>/, `<head>${stub}`)
+      .replace(/<div id="root">[\s\S]*?<\/div>\s*<\/body>/, `<div id="root">${SCENE}</div></body>`)
+  );
 }
 
 /** Loads each scenario page in headless Chrome over CDP and returns the measurements. */

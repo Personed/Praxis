@@ -35,6 +35,11 @@ describe("Tauri renderer CSP", () => {
     }
   });
 
+  it("loads the first-frame bootstrap through a relative self-hosted script", () => {
+    expect(indexHtml).toContain('<script src="./startup.js"></script>');
+    expect(indexHtml).not.toMatch(/<script>\s*try \{/);
+  });
+
   it("limits network connections to the app shell and loopback sidecar", () => {
     const csp = String(config.app.security.csp);
     expect(csp).toContain(
