@@ -149,7 +149,7 @@ pub fn assess_delivery_acceptance(input: &Value) -> Value {
     }
     if todos
         .iter()
-        .any(|todo| status_is(todo, &["pending", "in_progress", "cancelled"]))
+        .any(|todo| status_is(todo, &["pending", "in_progress"]))
     {
         push_reason(&mut reasons, "incomplete", "todo_incomplete");
     }

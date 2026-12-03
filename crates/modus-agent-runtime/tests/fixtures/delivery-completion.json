@@ -302,6 +302,40 @@
       }
     },
     {
+      "name": "completed and cancelled todos are accepted terminal work",
+      "input": {
+        "qa": {
+          "required": false,
+          "status": "passed",
+          "reasonCode": "observed_check_passed",
+          "evidence": []
+        },
+        "todos": [{ "status": "completed" }, { "status": "cancelled" }],
+        "criteria": []
+      },
+      "expected": {
+        "status": "accepted",
+        "reasonCodes": ["tracked_requirements_satisfied"]
+      }
+    },
+    {
+      "name": "only cancelled todos are accepted terminal work",
+      "input": {
+        "qa": {
+          "required": false,
+          "status": "passed",
+          "reasonCode": "observed_check_passed",
+          "evidence": []
+        },
+        "todos": [{ "status": "cancelled" }],
+        "criteria": []
+      },
+      "expected": {
+        "status": "accepted",
+        "reasonCodes": ["tracked_requirements_satisfied"]
+      }
+    },
+    {
       "name": "failed criterion is verification failure",
       "input": {
         "qa": {
