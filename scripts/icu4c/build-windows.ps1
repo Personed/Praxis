@@ -79,7 +79,10 @@ if ($LASTEXITCODE -ne 0) { throw "MSBuild static common build failed" }
 & $msbuild "$WorkDir/icu/source/i18n/i18n.vcxproj" /p:Configuration=Release /p:Platform=x64 /m /v:m $sdkProperty $solutionProperty
 if ($LASTEXITCODE -ne 0) { throw "MSBuild static i18n build failed" }
 
-# Re-run the data makefile in static-library mode using the already-built tools.
+# Package the already-generated filtered data as a real static library. Running
+# the makedata target again is not sufficient: its target is the dynamic DLL and
+# it still contains DLL copy commands even when ICU_PACKAGE_MODE is static. This
+# invokes pkgdata directly in static mode, mirroring the command makedata uses.
 # nmake/link/lib require the complete MSVC environment; MSBuild alone does not
 # export it to the surrounding PowerShell process.
 $vsInstall = & $vswhere -latest -property installationPath
@@ -89,11 +92,20 @@ if (-not (Test-Path $devShell)) { throw "Visual Studio DevShell module missing: 
 Import-Module $devShell
 Enter-VsDevShell -VsInstallPath $vsInstall -DevCmdArguments "-arch=x64 -host_arch=x64"
 
-Push-Location "$WorkDir/icu/source/data"
+$pkgdata = "$WorkDir/icu/bin64/pkgdata.exe"
+$dataTmp = "$WorkDir/icu/source/data/out/tmp"
+$dataBuild = "$WorkDir/icu/source/data/out/build/icudt78l"
+$dataList = "$dataTmp/icudata.lst"
+if (-not (Test-Path $pkgdata)) { throw "pkgdata missing: $pkgdata" }
+if (-not (Test-Path $dataList)) { throw "filtered ICU data list missing: $dataList" }
+Push-Location $dataBuild
 try {
-  & nmake /f makedata.mak "ICUMAKE=$PWD\" "CFG=x64\Release" "DEBUG=" 'ICU_PACKAGE_MODE=-m static'
-  if ($LASTEXITCODE -ne 0) { throw "nmake static data build failed" }
+  & $pkgdata -f -e icudt78 -v -m static -c -p icudt78l -T $dataTmp -L icudt78 -d $dataBuild -s . -a X64 $dataList
+  if ($LASTEXITCODE -ne 0) { throw "pkgdata static data build failed" }
 } finally { Pop-Location }
+$staticData = "$dataBuild/sicudt.lib"
+if (-not (Test-Path $staticData)) { throw "pkgdata did not produce static data library: $staticData" }
+if ((Get-Item $staticData).Length -lt 1000000) { throw "static data library is unexpectedly small/import-like: $staticData" }
 
 $includeOut = "$Prefix/include/unicode"
 $libOut = "$Prefix/lib"
@@ -110,7 +122,7 @@ function Copy-LargeStaticLib($Pattern, $Destination, $MinimumBytes) {
 }
 Copy-LargeStaticLib "common.lib" "$libOut/icuuc.lib" 1000000
 Copy-LargeStaticLib "i18n.lib" "$libOut/icuin.lib" 1000000
-Copy-LargeStaticLib "icudt*.lib" "$libOut/icudt.lib" 1000000
+Copy-Item -Force $staticData "$libOut/icudt.lib"
 Copy-Item -Force "$WorkDir/icu/LICENSE*" "$Prefix/licenses/" -ErrorAction SilentlyContinue
 New-Item -ItemType File -Force "$Prefix/.complete" | Out-Null
 Write-Output $Prefix
