@@ -81,7 +81,7 @@ Já está em main em fatias verticais com contrato preservado:
 - Rules, skills, subagent settings, docs sources, groups migration notices/transcripts, browser recents, context search, personalization e config openers em plugins Rust.
 - Fundação pura de browser portada para `crates/modus-browser-core`: locale/Accept-Language/search URL, URL/navigation security helpers e normalização de upsert/recents com fixtures TS/Rust; ainda sem rotear IPC ou mover estado vivo.
 - Fundação pura de permissions portada para `crates/modus-permission-core`: normalização de cwd/target, chaves/mode resolution, validação/downgrade de workspace grants, suffix de negação e envelopes/lookup inputs com fixtures TS/Rust; brokers, timers, SQLite e IPC continuam TypeScript.
-- Fundação pura de MCP portada para `crates/modus-mcp-core`: parsing/interpolação de config, paths/precedência, canonicalização/fingerprint/trust key, nomes de tools, truncamento UTF-8, schemas/projeções de content/tool, validação IPC de cwd/config/approve/upsert, reducer de snapshots de configuração e port estrutural de `path.posix.join`/`path.win32.join` com fixtures/diferenciais TS/Rust; clients/processos/transports/conexões vivas/IPC roteado continuam TypeScript.
+- Fundação pura de MCP portada para `crates/modus-mcp-core`: parsing/interpolação de config, paths/precedência, canonicalização/fingerprint/trust key byte-exact com host explícito, decisão de trust shadow, nomes de tools, truncamento UTF-8, schemas/projeções de content/tool, validação IPC de cwd/config/approve/upsert, reducer de snapshots de configuração e ports estruturais de `path.join`/`path.resolve` posix/win32 com fixtures/diferenciais TS/Rust; clients/processos/transports/conexões vivas/IPC roteado/activation de trust continuam TypeScript ou bloqueados por collation.
 - Fundação pura de writers/config de model providers portada para `crates/modus-model-registry`: sanitização/validação de provider/model inputs, header fingerprint stripping, compat serialization, mutations/migration de `models.json`, read-back config e valores de escrita provider/model com fixtures TS/Rust; registry vivo, OAuth, probes, IPC e writers reais de disco continuam TypeScript.
 - Fundação pura de OAuth/credenciais de model providers portada para `crates/modus-model-registry`: token response parsing/expiry com `now` explícito, projections/compare/refresh-race decisions, remoção condicional de credenciais rejeitadas e redaction/filtering de secrets com fixtures TS/Rust; sign-in/refresh/probes/networking/writers/IPC continuam TypeScript.
 - Terminal: facade IPC no plugin Rust, grid/runtime/registry/shadow em `crates/modus-terminal-core`, shadow de eventos com filtro server-side, adapter `modus-terminal-runtime` para `pty-host`, fundação reverse-RPC loopback, serviço vivo/concorrente Rust com `run/read/list/write/kill/remove/resize`, projeção ordenada de efeitos, scheduler de persistência, output store, dispatcher serializado, composition/bind do effect owner, adaptador Tauri, costura reverse-tools, ativação Windows-first do Rust owner, override explícito `MODUS_TERMINAL_OWNER=rust`, opt-out `MODUS_TERMINAL_OWNER=legacy`, fallback por plataforma com diagnóstico bounded para valores inválidos, lazy startup, correção da sincronização inicial do lifecycle, retry após falha inicial de reverse-RPC e observabilidade bounded de rotas/lifecycle/persistência/reconnect/PTY host já mergeados; macOS/Linux ainda preservam o sidecar/TypeScript como owner até rollout validation específica de Rust-owner. Smoke macOS local packaged já confirmou launch/frameless UI, ONNX, navegação passiva lazy, first-terminal legacy e primeiro terminal Rust-owner opt-in (`MODUS_TERMINAL_OWNER=rust`) com `route=rust-reverse operation=run`, dois comandos bem-sucedidos, um único `pty-host`, lifecycle publication e cleanup completo; essa evidência ainda é de build local anterior a #790/#784 e não substitui validação packaged independente nem autoriza rollout macOS por default.
@@ -196,7 +196,11 @@ Já está em main segundo a frente UI:
 | MCP IPC validation [PR #799](https://github.com/Personed/Praxis/pull/799) | **Mergeada** no SHA exato `fcbf769e`: validação/normalização pure/unrouted de cwd/config files/approve/upsert MCP em `modus-mcp-core`, incluindo strict/strip objects, regex/fingerprint, trim JS, key ordering, refinements command/url e omissão Zod-equivalente de `__proto__` em records. |
 | MCP record prototype key validation [PR #800](https://github.com/Personed/Praxis/pull/800) | **Mergeada** no SHA exato `6626eafe`: bugfix production isolado em `zod_string_record` para omitir own `__proto__` antes de validar qualquer tipo, alinhando `env`/`headers` ao comportamento Zod/JSON.parse sem persistir a chave. |
 | MCP config snapshot reducer [PR #801](https://github.com/Personed/Praxis/pull/801) | **Mergeada** no SHA exato `9b5360ec`: reducer/composição pure/unrouted de snapshots MCP com estado explícito, stale ordering/tombstones/default `cwd` e port estrutural de `path.posix.join`/`path.win32.join`; diferencial incluiu corpus fixtureado e fuzz determinístico Rust-vs-Node sem diffs. |
-| Roadmap unificado | Este documento; atualizado após #787/#792/#793/#794/#795/#796/#797/#798/#799/#800/#801 e validação macOS Rust-owner opt-in. |
+| MCP trust decision shadow [PR #803](https://github.com/Personed/Praxis/pull/803) | **Mergeada** no SHA exato `385e4621`: parsing/validação de trust rows e decisão `readMcpTrust` pure/unrouted com estado explícito, cobrindo user-owned global config, fingerprint stale, allowlist armazenada e ausência de mutation/DB/routing. |
+| Node path reserved-device edge cases [PR #804](https://github.com/Personed/Praxis/pull/804) | **Mergeada** no SHA exato `28ab51a7`: correção isolada de nomes reservados com sufixos/prefixos Unicode no port `path.win32.join`, com diferencial Windows focal sem divergências. |
+| Node path resolve semantics [PR #805](https://github.com/Personed/Praxis/pull/805) | **Mergeada** no SHA exato `db61c327`: `node_resolve(platform,cwd,drive_cwds,parts)` strict pure/unrouted, com cwd host-válido explícito, drive-cwds documentados como modelo source-derived e diferencial nativo Node em POSIX/Windows. |
+| MCP canonical fingerprint structure [PR #806](https://github.com/Personed/Praxis/pull/806) | **Mergeada** no SHA exato `d0f76dbf`: canonical JSON/fingerprint/trust key byte-exact strict pure/unrouted com enumeração JS explícita, integer-like keys, UTF-16 allowlist sort, omissão de `cwd` undefined e paths `node_resolve`; collation permanece hard boundary sem implementation production. |
+| Roadmap unificado | Este documento; atualizado após #803/#804/#805/#806 e o spike local concluído de collation ICU4C. |
 
 ## 6. O que precisa ser feito — backlog completo por domínio
 
@@ -240,6 +244,7 @@ Pré-requisito recomendado: um `model-registry` Rust plugin com locking compatí
 
 Pendente:
 
+- Implementation production de `Utf16Collator`/collation com ICU4C 78.3 static e data collation-only reproduzível; o spike macOS local indicou data custom de ~3,94 MiB e binário de prova stripped ~1,71 MiB gzip com zero-diff em corpus random/tailored, mas ainda faltam crate/harness strict unrouted, prova de build Windows MSVC e matriz zero-diff Windows/macOS/Linux antes de qualquer routing/activation de trust/fingerprint.
 - Runtime de conexões MCP vivas, processos, handshake, trust, sync e tool bridging.
 - Diagnóstico de JSON inválido/truncado no contrato; hoje entradas inválidas podem virar lista vazia sem erro visível.
 - Migração coordenada de `mcp:sync`, trusts e errors com UI/backend para não descartar falhas silenciosamente.
@@ -331,15 +336,16 @@ Pendente:
 
 Próximas entregas em ordem:
 
-1. Executar o gate E2E restante do reverse terminal owner (persistência/shutdown/reconnect, decisão macOS/Linux, stress/restart/packaged confidence) antes de qualquer proposta default-on.
-2. Evoluir automations handoff/recovery além dos envelopes strict pure/unrouted somente depois do gate terminal imediato.
-3. Continuar fundações puras restantes do agent runtime, priorizando qualquer decisão ainda embutida em `pi-sdk-runtime.ts`.
-4. Criar design/implementação do pi agent worker protocol sem mudar comportamento externo.
-5. Em paralelo, transformar os primeiros componentes Dioxus já validados em uma contribuição montada real, começando por leaf/shell/activity surfaces de baixo acoplamento.
-6. Construir o `model-registry` Rust plugin como pré-requisito para provider/model IPC.
-7. Planejar o follow-up release/migration de rename completo (`productName`, identifiers, install/userData paths e asset names) separadamente da fatia visual já mergeada.
-8. Avaliar browser/process/permissions live em paralelo somente após os gates terminal/automation imediatos.
-9. Fazer marco de remoção progressiva de canais sidecar acompanhado de QA nativo.
+1. Implementar crate/harness `modus-icu-collator` strict unrouted com build reproduzível de ICU4C 78.3 static/custom data, sem linkar no app; considerar activation de trust MCP somente depois de zero-diff real em Windows/macOS/Linux e revisão independente.
+2. Executar o gate E2E restante do reverse terminal owner (persistência/shutdown/reconnect, decisão macOS/Linux, stress/restart/packaged confidence) antes de qualquer proposta default-on.
+3. Evoluir automations handoff/recovery além dos envelopes strict pure/unrouted somente depois do gate terminal imediato.
+4. Continuar fundações puras restantes do agent runtime, priorizando qualquer decisão ainda embutida em `pi-sdk-runtime.ts`.
+5. Criar design/implementação do pi agent worker protocol sem mudar comportamento externo.
+6. Em paralelo, transformar os primeiros componentes Dioxus já validados em uma contribuição montada real, começando por leaf/shell/activity surfaces de baixo acoplamento.
+7. Construir o `model-registry` Rust plugin como pré-requisito para provider/model IPC.
+8. Planejar o follow-up release/migration de rename completo (`productName`, identifiers, install/userData paths e asset names) separadamente da fatia visual já mergeada.
+9. Avaliar browser/process/permissions live em paralelo somente após os gates terminal/automation imediatos.
+10. Fazer marco de remoção progressiva de canais sidecar acompanhado de QA nativo.
 
 ## 8. Marcos com critérios de aceite
 
