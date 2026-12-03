@@ -344,6 +344,27 @@ fn restores_the_owning_run_start_for_assistant_messages_only_when_boundaries_are
 }
 
 #[test]
+fn lifecycle_run_matching_stays_exact_for_numeric_and_malformed_payloads() {
+  let mismatch = database();
+  record(&mismatch, json!({ "type": "run.started", "runId": 123 }));
+  record(&mismatch, json!({ "type": "run.completed", "runId": "123" }));
+  record_raw(&mismatch, "run.completed", "{\"type\":\"run.");
+  record(&mismatch, json!({ "type": "message.started", "messageId": "m", "role": "assistant" }));
+  record(&mismatch, json!({ "type": "message.delta", "messageId": "m", "delta": "answer" }));
+  record(&mismatch, json!({ "type": "message.completed", "messageId": "m" }));
+  let mismatch_page = page(&mismatch, json!({ "direction": "backward", "limit": 1 }));
+  assert!(types(&mismatch_page["events"]).iter().any(|kind| kind == "run.started"));
+
+  let closed = database();
+  record(&closed, json!({ "type": "run.started", "runId": 123 }));
+  record(&closed, json!({ "type": "run.completed", "runId": 123 }));
+  record(&closed, json!({ "type": "message.started", "messageId": "m", "role": "assistant" }));
+  record(&closed, json!({ "type": "message.completed", "messageId": "m" }));
+  let closed_page = page(&closed, json!({ "direction": "backward", "limit": 1 }));
+  assert!(!types(&closed_page["events"]).iter().any(|kind| kind == "run.started"));
+}
+
+#[test]
 fn backfills_legacy_user_prompts_from_agent_runs() {
   let connection = database();
   connection

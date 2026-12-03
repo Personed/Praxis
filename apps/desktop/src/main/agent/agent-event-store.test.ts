@@ -4067,6 +4067,99 @@ fs.renameSync("original-manifest-link", "package.json");
     expect(page.events.map(({ event }) => event.type)).not.toContain("run.started");
   });
 
+  it("keeps lifecycle run matching exact for numeric ids and malformed terminals", () => {
+    const sessionId = `paged-dynamic-lifecycle-${crypto.randomUUID()}`;
+    insertSession(sessionId);
+    recordAgentEvent({ type: "run.started", sessionId, runId: 123, delivery: "normal" } as never);
+    recordAgentEvent({ type: "run.completed", sessionId, runId: "123" } as never);
+    getDatabase()
+      .prepare(
+        "insert into agent_events (id, session_id, type, payload_json, created_at) values (?, ?, ?, ?, ?)",
+      )
+      .run(
+        `malformed-terminal-${crypto.randomUUID()}`,
+        sessionId,
+        "run.completed",
+        '{"type":"run.',
+        new Date().toISOString(),
+      );
+    recordAgentEvent({
+      type: "message.started",
+      sessionId,
+      messageId: "dynamic-assistant",
+      role: "assistant",
+    });
+    recordAgentEvent({
+      type: "message.delta",
+      sessionId,
+      messageId: "dynamic-assistant",
+      delta: "answer",
+    });
+    recordAgentEvent({ type: "message.completed", sessionId, messageId: "dynamic-assistant" });
+
+    const mismatchPage = listAgentEventPage(sessionId, { direction: "backward", limit: 1 });
+    expect(mismatchPage.events.map(({ event }) => event.type)).toContain("run.started");
+
+    const closedSessionId = `paged-numeric-lifecycle-${crypto.randomUUID()}`;
+    insertSession(closedSessionId);
+    recordAgentEvent({
+      type: "run.started",
+      sessionId: closedSessionId,
+      runId: 123,
+      delivery: "normal",
+    } as never);
+    recordAgentEvent({ type: "run.completed", sessionId: closedSessionId, runId: 123 } as never);
+    recordAgentEvent({
+      type: "message.started",
+      sessionId: closedSessionId,
+      messageId: "numeric-assistant",
+      role: "assistant",
+    });
+    recordAgentEvent({
+      type: "message.completed",
+      sessionId: closedSessionId,
+      messageId: "numeric-assistant",
+    });
+
+    const closedPage = listAgentEventPage(closedSessionId, { direction: "backward", limit: 1 });
+    expect(closedPage.events.map(({ event }) => event.type)).not.toContain("run.started");
+  });
+
+  it("keeps generated lifecycle comparisons exact for null and missing run ids", () => {
+    const db = getDatabase();
+    const probe = (left: unknown, right: unknown) => {
+      const sessionId = `probe-session-${crypto.randomUUID()}`;
+      insertSession(sessionId);
+      const insert = db.prepare(
+        "insert into agent_events (id, session_id, type, payload_json, created_at) values (?, ?, ?, ?, ?)",
+      );
+      for (const [id, type, value] of [
+        ["start", "run.started", left],
+        ["end", "run.completed", right],
+      ] as const) {
+        insert.run(
+          `${id}-${crypto.randomUUID()}`,
+          sessionId,
+          type,
+          JSON.stringify({ type, runId: value }),
+          new Date().toISOString(),
+        );
+      }
+      return (
+        db
+          .prepare(
+            "select started.run_id = terminal.run_id as matched from agent_events started join agent_events terminal on terminal.type = 'run.completed' and terminal.session_id = started.session_id where started.type = 'run.started' and started.session_id = ?",
+          )
+          .get(sessionId) as { matched: number | null }
+      ).matched;
+    };
+
+    expect(probe(null, null)).toBeNull();
+    expect(probe(undefined, undefined)).toBeNull();
+    expect(probe(123, "123")).toBe(0);
+    expect(probe(123, 123)).toBe(1);
+  });
+
   it("restores a tool result when the newest page starts at tool completion", () => {
     const sessionId = `paged-ended-tool-${crypto.randomUUID()}`;
     insertSession(sessionId);

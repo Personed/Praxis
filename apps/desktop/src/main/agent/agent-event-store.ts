@@ -2302,8 +2302,7 @@ function expandAgentEventPageStreams(
          and terminal.rowid < message.rowid
          and terminal.type in ('run.completed', 'run.failed', 'run.blocked', 'run.cancelled')
          and json_valid(terminal.payload_json)
-         and json_extract(terminal.payload_json, '$.runId') =
-           json_extract(r.payload_json, '$.runId')
+         and terminal.run_id = r.run_id
      )
      and not exists (
        select 1
@@ -2322,8 +2321,7 @@ function expandAgentEventPageStreams(
                'run.completed', 'run.failed', 'run.blocked', 'run.cancelled'
              )
              and json_valid(earlier_terminal.payload_json)
-             and json_extract(earlier_terminal.payload_json, '$.runId') =
-               json_extract(earlier_run.payload_json, '$.runId')
+             and earlier_terminal.run_id = earlier_run.run_id
          )
      )
     where message.session_id = ? and message.rowid <= ?
