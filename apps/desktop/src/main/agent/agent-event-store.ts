@@ -2572,6 +2572,33 @@ export function listAgentSessionActivitySnapshots(
 }
 
 /**
+ * Persisted `agent_runs` rows still marked running even though no `run.started`
+ * boundary was ever written. This is the crash window between row creation and
+ * the first lifecycle event; blocked rows are intentionally excluded because a
+ * blocked row without a start can represent legitimate pre-start admission.
+ */
+export function listRunningAgentRunIdsMissingStart(sessionId: string, limit = 64): string[] {
+  const rows = getDatabase()
+    .prepare(
+      `select r.id as run_id
+       from agent_runs r
+       where r.session_id = ? and r.status = 'running'
+         and not exists (
+           select 1
+           from agent_events as started
+           where started.session_id = r.session_id
+             and started.type = 'run.started'
+             and json_valid(started.payload_json)
+             and json_extract(started.payload_json, '$.runId') = r.id
+         )
+       order by r.started_at asc, r.rowid asc
+       limit ?`,
+    )
+    .all(sessionId, limit) as Array<{ run_id: string }>;
+  return rows.map((row) => row.run_id);
+}
+
+/**
  * Runs in this session whose `run.started` has no later terminal event. Used to
  * close runs that are no longer live (app quit/crash mid-run) before a new run
  * starts, so a stale open run never makes later run-scoped reads fail closed.

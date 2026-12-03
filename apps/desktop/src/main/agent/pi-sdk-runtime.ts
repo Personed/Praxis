@@ -104,6 +104,7 @@ import {
   getSessionCodeGraphDiscoveries,
   getSessionTodosForRun,
   listAgentEvents,
+  listRunningAgentRunIdsMissingStart,
   listUnterminatedAgentRunIds,
   recordAgentEvent,
 } from "./agent-event-store";
@@ -3797,14 +3798,17 @@ export class PiSdkRuntime implements AgentRuntime {
   private closeOrphanedRuns(sessionId: string, emit: EmitAgentEvent, keepRunId?: string): boolean {
     const liveRunId = this.runOutputTrackers.get(sessionId)?.runId;
     let orphanRunIds: string[];
+    let missingStartRunIds: string[];
     try {
       orphanRunIds = listUnterminatedAgentRunIds(sessionId);
+      missingStartRunIds = listRunningAgentRunIdsMissingStart(sessionId);
     } catch (error) {
       console.warn("[modus] open run lookup failed:", error);
       return false;
     }
+    const missingStart = new Set(missingStartRunIds);
     let closedAny = false;
-    for (const runId of orphanRunIds) {
+    for (const runId of [...new Set([...missingStartRunIds, ...orphanRunIds])]) {
       if (runId === liveRunId || runId === keepRunId) continue;
       try {
         const run = getAgentRun(runId);
@@ -3812,7 +3816,9 @@ export class PiSdkRuntime implements AgentRuntime {
           updateAgentRunStatus(runId, "cancelled", "The run ended without a recorded outcome.");
           finalizeProjectMemoryRunBestEffort({ sessionId, runId, outcome: "cancelled" });
         }
-        emit({ type: "run.cancelled", sessionId, runId });
+        // A row that never emitted run.started has no open event boundary to
+        // close; emitting a terminal lifecycle event would invent one.
+        if (!missingStart.has(runId)) emit({ type: "run.cancelled", sessionId, runId });
         closedAny = true;
       } catch (error) {
         console.warn("[modus] open run could not be closed:", error);
@@ -3850,7 +3856,9 @@ export class PiSdkRuntime implements AgentRuntime {
       // A crash can occur after run.cancelled is durable but before the
       // session-status write. Verify no open boundary remains before retrying
       // that second half of the reconciliation.
-      openRunCount = listUnterminatedAgentRunIds(sessionId).length;
+      openRunCount =
+        listUnterminatedAgentRunIds(sessionId).length +
+        listRunningAgentRunIdsMissingStart(sessionId).length;
     } catch (error) {
       console.warn("[modus] open run verification failed:", error);
       return;
