@@ -1,0 +1,94 @@
+{
+  "toolStartedInvalidatesEvidence": [
+    {
+      "name": "read-only capability does not invalidate evidence",
+      "capabilities": ["read"],
+      "expected": false
+    },
+    {
+      "name": "read and network capabilities do not invalidate evidence",
+      "capabilities": ["read", "network"],
+      "expected": false
+    },
+    {
+      "name": "empty capabilities do not invalidate evidence",
+      "capabilities": [],
+      "expected": false
+    },
+    {
+      "name": "write capability invalidates evidence",
+      "capabilities": ["write"],
+      "expected": true
+    },
+    {
+      "name": "shell and process capabilities invalidate evidence",
+      "capabilities": ["shell", "process"],
+      "expected": true
+    },
+    {
+      "name": "process capability alone invalidates evidence",
+      "capabilities": ["process"],
+      "expected": true
+    },
+    {
+      "name": "mixed read and write capabilities invalidate evidence",
+      "capabilities": ["read", "write"],
+      "expected": true
+    },
+    {
+      "name": "browser tab list action does not invalidate evidence",
+      "capabilities": ["read", "network"],
+      "toolName": "browser_tabs",
+      "args": { "action": "list" },
+      "expected": false
+    },
+    {
+      "name": "browser tab new action invalidates evidence",
+      "capabilities": ["read", "network"],
+      "toolName": "browser_tabs",
+      "args": { "action": "new" },
+      "expected": true
+    },
+    {
+      "name": "browser tab close action invalidates evidence",
+      "capabilities": ["read", "network"],
+      "toolName": "browser_tabs",
+      "args": { "action": "close" },
+      "expected": true
+    },
+    {
+      "name": "browser tab select action invalidates evidence",
+      "capabilities": ["read", "network"],
+      "toolName": "browser_tabs",
+      "args": { "action": "select" },
+      "expected": true
+    },
+    {
+      "name": "browser tab missing action conservatively invalidates evidence",
+      "capabilities": ["read", "network"],
+      "toolName": "browser_tabs",
+      "expected": true
+    },
+    {
+      "name": "mutating capability stays invalidating for browser tab list",
+      "capabilities": ["write", "network"],
+      "toolName": "browser_tabs",
+      "args": { "action": "list" },
+      "expected": true
+    },
+    {
+      "name": "web search remains read-only",
+      "capabilities": ["read", "network"],
+      "toolName": "web_search",
+      "args": { "query": "Rust" },
+      "expected": false
+    },
+    {
+      "name": "web fetch remains read-only",
+      "capabilities": ["read", "network"],
+      "toolName": "web_fetch",
+      "args": { "url": "https://example.com" },
+      "expected": false
+    }
+  ]
+}

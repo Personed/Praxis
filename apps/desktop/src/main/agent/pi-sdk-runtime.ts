@@ -2091,7 +2091,20 @@ export class PiSdkRuntime implements AgentRuntime {
       }
     }
 
-    const next = transitionHarnessTaskState(state, event);
+    const next = transitionHarnessTaskState(
+      state,
+      event,
+      undefined,
+      event.type === "tool.started"
+        ? {
+            toolStarted: {
+              capabilities: toolRegistry.capabilitiesFor(event.toolName),
+              toolName: event.toolName,
+              args: event.args,
+            },
+          }
+        : undefined,
+    );
     if (next !== state) this.emitTaskState(runtimeSession, tracker, next);
   }
 

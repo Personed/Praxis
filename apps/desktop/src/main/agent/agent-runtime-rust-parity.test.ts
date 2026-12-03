@@ -26,6 +26,7 @@ import runtimeSupportFixture from "../../../../../crates/modus-agent-runtime/tes
 import shellCommandFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/shell-command.json";
 import streamProjectionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/stream-event-projection.json";
 import subagentPromptFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/subagent-prompt.json";
+import taskStateFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/task-state.json";
 import textProjectionFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/text-projection.json";
 import toolFilterFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-filter.json";
 import toolRegistryFixture from "../../../../../crates/modus-agent-runtime/tests/fixtures/tool-registry.json";
@@ -51,6 +52,7 @@ import {
 import { bindRunQAtoWorkspaceRevision } from "./harness/qa-evidence";
 import { coversChangedPaths, evidencePaths } from "./harness/qa-scope";
 import { requestedCheckKinds } from "./harness/required-checks";
+import { harnessToolStartedInvalidatesEvidence } from "./harness/task-state";
 import { evaluateTodoContinuation } from "./harness/todo-continuation";
 import { previousIntentTurn } from "./intent-turn";
 import {
@@ -242,6 +244,18 @@ describe("agent runtime Rust parity fixtures", () => {
       expect(resolveActiveToolNames(row.profile, row.facts, registry), row.name).toEqual(
         row.expected,
       );
+    }
+  });
+
+  it("applies TaskState tool invalidation decisions exactly like the fixtures", () => {
+    for (const row of taskStateFixture.toolStartedInvalidatesEvidence as Row[]) {
+      expect(
+        harnessToolStartedInvalidatesEvidence(row.capabilities, {
+          ...(row.toolName !== undefined ? { toolName: row.toolName } : {}),
+          ...(row.args !== undefined ? { args: row.args } : {}),
+        }),
+        row.name,
+      ).toBe(row.expected);
     }
   });
 

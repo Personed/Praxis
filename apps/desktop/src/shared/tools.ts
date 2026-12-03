@@ -401,6 +401,14 @@ export const BROWSER_TOOL_NAMES = [
 
 export type BrowserToolName = (typeof BROWSER_TOOL_NAMES)[number];
 
+/**
+ * Whether a browser_tabs action mutates browser/UI state. Missing or unknown
+ * actions fail closed as mutating; only list is read-only.
+ */
+export function browserTabsActionMutates(action: unknown): boolean {
+  return action !== "list";
+}
+
 export const BROWSER_TOOL_UI: Record<BrowserToolName, ToolUiMeta> = {
   browser_tabs: {
     verb: "Browser tabs",

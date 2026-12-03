@@ -48,6 +48,7 @@ use modus_agent_runtime::stream_event_projection::{
     subagent_update_from_child_event,
 };
 use modus_agent_runtime::subagent_prompt::compose_subagent_prompt;
+use modus_agent_runtime::task_state::harness_tool_started_invalidates_evidence;
 use modus_agent_runtime::tool_filter::{
     TurnToolDecision, disallowed_tool_reason, filtered_turn_tool_names, grow_only_tool_names,
 };
@@ -411,6 +412,25 @@ fn registry_entries(fixture: &Value) -> Vec<ToolDescriptor> {
             permission_danger: entry["permission"]["danger"].as_str().unwrap().to_owned(),
         })
         .collect()
+}
+
+#[test]
+fn task_state_decisions_match_typescript() {
+    let fixture = fixture("task-state.json");
+    for row in fixture["toolStartedInvalidatesEvidence"]
+        .as_array()
+        .unwrap()
+    {
+        assert_eq!(
+            harness_tool_started_invalidates_evidence(
+                &string_list(&row["capabilities"]),
+                row.get("toolName").and_then(|tool_name| tool_name.as_str()),
+                row.get("args"),
+            ),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
+    }
 }
 
 #[test]

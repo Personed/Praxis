@@ -11,6 +11,7 @@ import type {
   PlanRef,
 } from "../../../shared/contracts";
 import { CHATS_WORKSPACE_ID } from "../../../shared/contracts";
+import { browserTabsActionMutates } from "../../../shared/tools";
 
 export const SAFE_TASK_STATE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 export const MAX_TASK_STATE_CRITERIA = 128;
@@ -19,6 +20,38 @@ export const MAX_TASK_STATE_EVIDENCE = 256;
 export const MAX_TASK_STATE_EVIDENCE_PER_CRITERION = 16;
 export const MAX_TASK_STATE_SCAN = 256;
 export const MAX_TASK_STATE_EVENT_BYTES = 262144;
+
+const MUTATING_TOOL_CAPABILITIES = new Set(["write", "shell", "process"]);
+
+export type HarnessToolStartedDecisionInput = {
+  toolName?: string;
+  args?: unknown;
+};
+
+/**
+ * Whether starting a tool with these capabilities must invalidate previously
+ * verified task evidence. Capability classification is deliberately fail-closed
+ * at the caller: unknown tools are given write capability by the registry.
+ * Dynamic tool input can only make the decision stricter, never override a
+ * mutating capability back to read-only.
+ */
+export function harnessToolStartedInvalidatesEvidence(
+  capabilities: readonly string[],
+  toolStarted?: HarnessToolStartedDecisionInput,
+): boolean {
+  if (capabilities.some((capability) => MUTATING_TOOL_CAPABILITIES.has(capability))) {
+    return true;
+  }
+  if (toolStarted?.toolName === "browser_tabs") {
+    const args = toolStarted.args;
+    const action =
+      typeof args === "object" && args !== null
+        ? (args as Record<string, unknown>).action
+        : undefined;
+    return browserTabsActionMutates(action);
+  }
+  return false;
+}
 
 const CHECK_KINDS: readonly HarnessTaskCheckKind[] = ["tests", "typecheck", "lint", "build"];
 const CHECK_LABELS: Record<HarnessTaskCheckKind, string> = {
@@ -195,10 +228,15 @@ function evidenceForCheck(
   );
 }
 
+type HarnessTaskStateTransitionOptions = {
+  toolStarted?: HarnessToolStartedDecisionInput & { capabilities: readonly string[] };
+};
+
 function reduceHarnessTaskEvent(
   state: HarnessTaskState,
   event: AgentEvent,
   now: string,
+  options?: HarnessTaskStateTransitionOptions,
 ): HarnessTaskState {
   switch (event.type) {
     case "run.completed": {
@@ -214,6 +252,16 @@ function reduceHarnessTaskEvent(
     case "tool.started":
     case "checkpoint.restored": {
       if (!state.criteria.length) return update(state, now, {});
+      if (
+        event.type === "tool.started" &&
+        options?.toolStarted &&
+        !harnessToolStartedInvalidatesEvidence(
+          options.toolStarted.capabilities,
+          options.toolStarted,
+        )
+      ) {
+        return state;
+      }
       const criteria = state.criteria.map((criterion) => ({
         ...criterion,
         status: "unknown" as const,
@@ -388,9 +436,10 @@ export function transitionHarnessTaskState(
   state: HarnessTaskState,
   event: AgentEvent,
   now = new Date().toISOString(),
+  options?: HarnessTaskStateTransitionOptions,
 ): HarnessTaskState {
   if (event.sessionId !== state.sessionId) return state;
   if ("runId" in event && typeof event.runId === "string" && event.runId !== state.runId)
     return state;
-  return reduceHarnessTaskEvent(state, event, now);
+  return reduceHarnessTaskEvent(state, event, now, options);
 }

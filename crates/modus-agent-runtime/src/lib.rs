@@ -62,6 +62,8 @@
 //!   `runtime-qa-helper.ts`).
 //! - [`runtime_session_support`]: workspace path normalization and thinking-
 //!   budget object mutation (`runtime-session-support.ts`).
+//! - [`task_state`]: tool-capability and browser-tab-action evidence-invalidation
+//!   decisions (`harness/task-state.ts`).
 //! - [`runtime_lifecycle_support`]: ownership-checked removal of run output
 //!   trackers (`runtime-lifecycle-support.ts`).
 //! - [`plan_evidence`]: linked acceptance-criterion projection from harness QA
@@ -110,6 +112,7 @@ pub mod session_title;
 pub mod shell_command;
 pub mod stream_event_projection;
 pub mod subagent_prompt;
+pub mod task_state;
 pub mod tool_filter;
 pub mod tool_registry;
 pub mod trusted_package_scripts;

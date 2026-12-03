@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type {
   HarnessTaskClassification,
+  HarnessTaskCriterionState,
+  HarnessTaskState,
   HarnessTaskStateSeed,
   PlanRef,
 } from "../../../shared/contracts";
 import { CHATS_WORKSPACE_ID } from "../../../shared/contracts";
-import { createHarnessTaskState, transitionHarnessTaskState } from "./task-state";
+import {
+  createHarnessTaskState,
+  harnessToolStartedInvalidatesEvidence,
+  transitionHarnessTaskState,
+} from "./task-state";
 
 const now = "2026-09-27T00:00:00.000Z";
 const simpleLowRisk: HarnessTaskClassification = {
@@ -32,6 +38,23 @@ const seed: HarnessTaskStateSeed = {
 
 const taskStateWithTests = () =>
   createHarnessTaskState({ ...seed, requiredChecks: ["tests"] }, now);
+
+function taskStateWithCriterionStatus(
+  status: HarnessTaskCriterionState["status"],
+): HarnessTaskState {
+  const base = taskStateWithTests();
+  return {
+    ...base,
+    verificationStatus: status,
+    revision: "revision-1",
+    criteria: base.criteria.map((criterion) => ({
+      ...criterion,
+      status,
+      evidenceEventIds: ["event-1"],
+    })),
+    evidenceRefs: [{ eventId: "event-1", kind: "check", status: "passed", revision: "revision-1" }],
+  };
+}
 const alreadyPassingPlan: PlanRef = {
   id: "plan-1",
   sessionId: "session-1",
@@ -366,6 +389,140 @@ describe("transitionHarnessTaskState", () => {
     expect(result.openQuestionRefs).toEqual([]);
   });
 
+  it("does not invalidate any criterion state for a read-only tool start", () => {
+    for (const status of ["verified", "user_confirmed", "pending", "unknown", "failed"] as const) {
+      const state = taskStateWithCriterionStatus(status);
+      const afterRead = transitionHarnessTaskState(
+        state,
+        {
+          type: "tool.started",
+          sessionId: "session-1",
+          runId: "run-1",
+          toolCallId: `read-${status}`,
+          toolName: "read",
+        },
+        "2026-09-27T00:01:00.000Z",
+        { toolStarted: { capabilities: ["read"] } },
+      );
+      expect(afterRead, status).toBe(state);
+    }
+  });
+
+  it("uses the browser_tabs action to decide evidence invalidation", () => {
+    const verified = taskStateWithCriterionStatus("verified");
+    const started = {
+      type: "tool.started" as const,
+      sessionId: "session-1",
+      runId: "run-1",
+      toolName: "browser_tabs",
+    };
+    const afterList = transitionHarnessTaskState(
+      verified,
+      { ...started, toolCallId: "browser-list", args: { action: "list" } },
+      "2026-09-27T00:01:00.000Z",
+      {
+        toolStarted: {
+          capabilities: ["read", "network"],
+          toolName: "browser_tabs",
+          args: { action: "list" },
+        },
+      },
+    );
+    expect(afterList).toBe(verified);
+
+    const afterNew = transitionHarnessTaskState(
+      verified,
+      { ...started, toolCallId: "browser-new", args: { action: "new" } },
+      "2026-09-27T00:02:00.000Z",
+      {
+        toolStarted: {
+          capabilities: ["read", "network"],
+          toolName: "browser_tabs",
+          args: { action: "new" },
+        },
+      },
+    );
+    expect(afterNew.verificationStatus).toBe("unknown");
+    expect(afterNew.criteria[0]?.status).toBe("unknown");
+    expect(afterNew).not.toHaveProperty("revision");
+  });
+
+  it("invalidates verified and user-confirmed criteria for mutating tool starts", () => {
+    for (const [toolName, capabilities] of [
+      ["edit", ["write"]],
+      ["bash", ["shell", "process"]],
+      ["terminal_run", ["shell", "process"]],
+    ] as const) {
+      for (const status of [
+        "verified",
+        "user_confirmed",
+        "pending",
+        "unknown",
+        "failed",
+      ] as const) {
+        const state = taskStateWithCriterionStatus(status);
+        expect(
+          harnessToolStartedInvalidatesEvidence(capabilities),
+          `${toolName} capabilities`,
+        ).toBe(true);
+        const afterTool = transitionHarnessTaskState(
+          state,
+          {
+            type: "tool.started",
+            sessionId: "session-1",
+            runId: "run-1",
+            toolCallId: `${toolName}-${status}`,
+            toolName,
+          },
+          "2026-09-27T00:01:00.000Z",
+          { toolStarted: { capabilities } },
+        );
+        expect(afterTool.verificationStatus, `${toolName}:${status}`).toBe("unknown");
+        expect(afterTool.criteria[0]?.status, `${toolName}:${status}`).toBe("unknown");
+        expect(afterTool.criteria[0]?.evidenceEventIds, `${toolName}:${status}`).toEqual([]);
+        expect(afterTool, `${toolName}:${status}`).not.toHaveProperty("revision");
+      }
+    }
+  });
+
+  it("classifies read and network-only capabilities as non-invalidating", () => {
+    expect(harnessToolStartedInvalidatesEvidence(["read"])).toBe(false);
+    expect(harnessToolStartedInvalidatesEvidence(["read", "network"])).toBe(false);
+    expect(harnessToolStartedInvalidatesEvidence([])).toBe(false);
+    expect(harnessToolStartedInvalidatesEvidence(["write"])).toBe(true);
+    expect(harnessToolStartedInvalidatesEvidence(["shell"])).toBe(true);
+    expect(harnessToolStartedInvalidatesEvidence(["process"])).toBe(true);
+  });
+
+  it("classifies dynamic browser_tabs actions without weakening mutating capabilities", () => {
+    const browserTabs = (args?: unknown) => ({ toolName: "browser_tabs", args });
+    expect(
+      harnessToolStartedInvalidatesEvidence(["read", "network"], browserTabs({ action: "list" })),
+    ).toBe(false);
+    for (const action of ["new", "close", "select"]) {
+      expect(
+        harnessToolStartedInvalidatesEvidence(["read", "network"], browserTabs({ action })),
+        action,
+      ).toBe(true);
+    }
+    expect(harnessToolStartedInvalidatesEvidence(["read", "network"], browserTabs())).toBe(true);
+    expect(
+      harnessToolStartedInvalidatesEvidence(["write", "network"], browserTabs({ action: "list" })),
+    ).toBe(true);
+    expect(
+      harnessToolStartedInvalidatesEvidence(["read", "network"], {
+        toolName: "web_search",
+        args: { query: "Rust" },
+      }),
+    ).toBe(false);
+    expect(
+      harnessToolStartedInvalidatesEvidence(["read", "network"], {
+        toolName: "web_fetch",
+        args: { url: "https://example.com" },
+      }),
+    ).toBe(false);
+  });
+
   it("uses only matching current-run QA evidence and invalidates it after a later action", () => {
     const withQA = transitionHarnessTaskState(
       taskStateWithTests(),
@@ -394,8 +551,21 @@ describe("transitionHarnessTaskState", () => {
     );
     expect(withQA.verificationStatus).toBe("verified");
     expect(withQA.revision).toBe("revision-1");
-    const afterTool = transitionHarnessTaskState(
+    const afterRead = transitionHarnessTaskState(
       withQA,
+      {
+        type: "tool.started",
+        sessionId: "session-1",
+        runId: "run-1",
+        toolCallId: "tool-read",
+        toolName: "read",
+      },
+      "2026-09-27T00:00:30.000Z",
+      { toolStarted: { capabilities: ["read"] } },
+    );
+    expect(afterRead).toBe(withQA);
+    const afterTool = transitionHarnessTaskState(
+      afterRead,
       {
         type: "tool.started",
         sessionId: "session-1",
@@ -404,6 +574,7 @@ describe("transitionHarnessTaskState", () => {
         toolName: "edit",
       },
       "2026-09-27T00:01:00.000Z",
+      { toolStarted: { capabilities: ["write"] } },
     );
     expect(afterTool.verificationStatus).toBe("unknown");
     expect(afterTool.criteria[0]?.status).not.toBe("verified");

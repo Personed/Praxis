@@ -4,7 +4,12 @@ import {
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
-import { BROWSER_TOOL_NAMES, BROWSER_TOOL_UI, type BrowserToolName } from "../../../shared/tools";
+import {
+  BROWSER_TOOL_NAMES,
+  BROWSER_TOOL_UI,
+  type BrowserToolName,
+  browserTabsActionMutates,
+} from "../../../shared/tools";
 import {
   type BrowserOpTarget,
   closeBrowserTab,
@@ -42,7 +47,7 @@ function browserControl(dangerous: boolean): ToolClassification {
 
 const classifyBrowserTool: ToolClassifier = (event) => {
   if (event.toolName === "browser_tabs") {
-    return browserControl(event.input.action !== "list");
+    return browserControl(browserTabsActionMutates(event.input.action));
   }
   return browserControl(event.toolName === "browser_cdp");
 };
