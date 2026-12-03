@@ -167,6 +167,20 @@ export function migrateDatabase(db: DatabaseSync): void {
     create index if not exists idx_tool_result_spills_expiry_lru
       on tool_result_spills(expires_at, last_accessed_at);
 
+    create table if not exists tool_result_spill_tombstones (
+      id text primary key,
+      session_id text not null references agent_sessions(id) on delete cascade,
+      run_id text not null references agent_runs(id) on delete cascade,
+      workspace_id text not null references workspaces(id) on delete cascade,
+      tool_name text not null check(length(tool_name) between 1 and 128),
+      reason text not null check(reason in ('expired', 'evicted')),
+      created_at integer not null,
+      expires_at integer not null,
+      tombstoned_at integer not null
+    );
+    create index if not exists idx_tool_result_spill_tombstones_scope
+      on tool_result_spill_tombstones(session_id, workspace_id, tombstoned_at);
+
     create table if not exists terminal_outputs (
       terminal_id text primary key,
       workspace_id text not null,

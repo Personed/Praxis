@@ -60,6 +60,18 @@ export interface SpillRetrievalResult {
   maxBytes: number;
 }
 
+export type SpillUnavailableReason = "expired" | "evicted";
+
+export interface SpillTombstone {
+  id: string;
+  sessionId: string;
+  runId: string;
+  workspaceId: string;
+  toolName: string;
+  reason: SpillUnavailableReason;
+  tombstonedAt: string;
+}
+
 export interface ToolResultStorageOptions {
   maxEntries?: number;
   maxTotalBytes?: number;
@@ -99,7 +111,16 @@ type SpillRow = {
   last_accessed_at: number;
 };
 
-type SpillScopeRow = { session_id: string; run_id: string; workspace_id: string };
+type SpillTombstoneRow = {
+  id: string;
+  session_id: string;
+  run_id: string;
+  workspace_id: string;
+  tool_name: string;
+  reason: SpillUnavailableReason;
+  tombstoned_at: number;
+};
+
 type SpillStatsRow = { total_entries: number; total_bytes: number; session_count: number };
 
 function isSafeIdentity(value: string): boolean {
@@ -267,7 +288,50 @@ export class ToolResultStorage {
     return row?.valid === 1;
   }
 
+  private insertTombstone(row: SpillRow, reason: SpillUnavailableReason, now: number): void {
+    this.database
+      .prepare(
+        `insert or ignore into tool_result_spill_tombstones (
+          id, session_id, run_id, workspace_id, tool_name, reason,
+          created_at, expires_at, tombstoned_at
+        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        row.id,
+        row.session_id,
+        row.run_id,
+        row.workspace_id,
+        row.tool_name,
+        reason,
+        row.created_at,
+        row.expires_at,
+        now,
+      );
+
+    const count = (
+      this.database.prepare("select count(*) as total from tool_result_spill_tombstones").get() as {
+        total: number;
+      }
+    ).total;
+    const excess = count - this.maxEntries;
+    if (excess > 0) {
+      this.database
+        .prepare(
+          `delete from tool_result_spill_tombstones
+           where id in (
+             select id from tool_result_spill_tombstones
+             order by tombstoned_at asc, id asc limit ?
+           )`,
+        )
+        .run(excess);
+    }
+  }
+
   private deleteExpired(now: number): void {
+    const expired = this.database
+      .prepare("select * from tool_result_spills where expires_at <= ?")
+      .all(now) as SpillRow[];
+    for (const row of expired) this.insertTombstone(row, "expired", now);
     this.database.prepare("delete from tool_result_spills where expires_at <= ?").run(now);
   }
 
@@ -330,13 +394,24 @@ export class ToolResultStorage {
         stats.total_entries + 1 > this.maxEntries ||
         stats.total_bytes + sizeBytes > this.maxTotalBytes
       ) {
+        // Quota pressure may reclaim inactive rows or rows from the current
+        // session (which get tombstones), but must not silently evict another
+        // session while any of its runs can still retrieve them.
         const oldest = this.database
           .prepare(
-            `select id from tool_result_spills
+            `select spill.*
+             from tool_result_spills spill
+             where spill.session_id = ?
+                or not exists (
+               select 1 from agent_runs active_run
+               where active_run.session_id = spill.session_id
+                 and active_run.status in ('running', 'blocked')
+             )
              order by last_accessed_at asc, created_at asc, id asc limit 1`,
           )
-          .get() as { id: string } | undefined;
+          .get(input.sessionId) as SpillRow | undefined;
         if (!oldest) throw new ToolResultStorageError("storage_unavailable");
+        this.insertTombstone(oldest, "evicted", now);
         this.database.prepare("delete from tool_result_spills where id = ?").run(oldest.id);
         stats = this.queryStats();
       }
@@ -423,6 +498,7 @@ export class ToolResultStorage {
     }
 
     const now = Date.now();
+    this.deleteExpired(now);
     const row = this.database
       .prepare(
         `select spill.*
@@ -441,12 +517,7 @@ export class ToolResultStorage {
       .get(scope.runId, scope.sessionId, spillId, scope.sessionId, scope.workspaceId, now) as
       | SpillRow
       | undefined;
-    if (!row) {
-      this.database
-        .prepare("delete from tool_result_spills where id = ? and expires_at <= ?")
-        .run(spillId, now);
-      return undefined;
-    }
+    if (!row) return undefined;
 
     const fullContent = row.full_content;
     const contentBytes = Buffer.from(fullContent, "utf8");
@@ -490,6 +561,47 @@ export class ToolResultStorage {
     };
   }
 
+  /** Returns an explicit expiry/eviction marker visible to the same authorized session. */
+  getTombstone(spillId: string, scope: SpillAuthorizationContext): SpillTombstone | undefined {
+    if (
+      typeof spillId !== "string" ||
+      spillId.length === 0 ||
+      spillId.length > 64 ||
+      !isSafeIdentity(scope.sessionId) ||
+      !isSafeIdentity(scope.runId) ||
+      !isSafeIdentity(scope.workspaceId)
+    ) {
+      return undefined;
+    }
+    const row = this.database
+      .prepare(
+        `select tombstone.*
+         from tool_result_spill_tombstones tombstone
+         join agent_sessions owner
+           on owner.id = tombstone.session_id and owner.workspace_id = tombstone.workspace_id
+         join agent_runs source_run
+           on source_run.id = tombstone.run_id and source_run.session_id = tombstone.session_id
+         join agent_runs active_run
+           on active_run.id = ? and active_run.session_id = ?
+             and active_run.status in ('running', 'blocked')
+         where tombstone.id = ? and tombstone.session_id = ? and tombstone.workspace_id = ?
+         limit 1`,
+      )
+      .get(scope.runId, scope.sessionId, spillId, scope.sessionId, scope.workspaceId) as
+      | SpillTombstoneRow
+      | undefined;
+    if (!row) return undefined;
+    return {
+      id: row.id,
+      sessionId: row.session_id,
+      runId: row.run_id,
+      workspaceId: row.workspace_id,
+      toolName: row.tool_name,
+      reason: row.reason,
+      tombstonedAt: new Date(row.tombstoned_at).toISOString(),
+    };
+  }
+
   /** Lists metadata/content only for a host-authorized session and active run. */
   listSpills(scope: SpillAuthorizationContext): SpilledToolResult[] {
     if (!this.hasCurrentRun(scope)) return [];
@@ -523,16 +635,22 @@ export class ToolResultStorage {
   /** Explicit cleanup helpers; runtime release does not call these. */
   clearRun(sessionId: string, runId: string): void {
     this.database
+      .prepare("delete from tool_result_spill_tombstones where session_id = ? and run_id = ?")
+      .run(sessionId, runId);
+    this.database
       .prepare("delete from tool_result_spills where session_id = ? and run_id = ?")
       .run(sessionId, runId);
   }
 
   clearSession(sessionId: string): void {
+    this.database
+      .prepare("delete from tool_result_spill_tombstones where session_id = ?")
+      .run(sessionId);
     this.database.prepare("delete from tool_result_spills where session_id = ?").run(sessionId);
   }
 
   clearAll(): void {
-    this.database.exec("delete from tool_result_spills");
+    this.database.exec("delete from tool_result_spill_tombstones; delete from tool_result_spills");
   }
 
   getStats(): { totalEntries: number; totalBytes: number; sessionCount: number } {

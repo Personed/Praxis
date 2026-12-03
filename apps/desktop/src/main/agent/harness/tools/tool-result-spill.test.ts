@@ -94,7 +94,7 @@ describe("Fase 3: ToolResultPolicy & Spill Storage", () => {
   beforeEach(() => {
     ToolResultStorage.resetInstance();
     database.exec(
-      "delete from tool_result_spills; delete from agent_runs; delete from agent_sessions; delete from workspaces",
+      "delete from tool_result_spill_tombstones; delete from tool_result_spills; delete from agent_runs; delete from agent_sessions; delete from workspaces",
     );
     seedScope("session-1", "run-1", "workspace-1");
     resetFeatureFlagOverrides();
@@ -481,6 +481,114 @@ describe("Fase 3: ToolResultPolicy & Spill Storage", () => {
       expect(storage.retrieveResult(reviewerSpill.id, reviewerScope)?.content).toBe(
         "reviewer-only content",
       );
+    });
+
+    it("does not evict another active session's spill to satisfy global quota", () => {
+      const storage = new ToolResultStorage({ database, maxEntries: 1 });
+      const ownerScope = {
+        sessionId: "session-owner-active",
+        runId: "run-owner-active",
+        workspaceId: "workspace-owner-active",
+      };
+      const ownerSpill = storeSpill(storage, {
+        ...ownerScope,
+        toolName: "bash",
+        content: "active owner content",
+      });
+      const otherScope = {
+        sessionId: "session-other-active",
+        runId: "run-other-active",
+        workspaceId: "workspace-other-active",
+      };
+
+      let failure: unknown;
+      try {
+        storeSpill(storage, {
+          ...otherScope,
+          toolName: "bash",
+          content: "other session content",
+        });
+      } catch (error) {
+        failure = error;
+      }
+
+      expect(failure).toBeInstanceOf(ToolResultStorageError);
+      expect((failure as ToolResultStorageError).code).toBe("storage_unavailable");
+      expect(storage.retrieveResult(ownerSpill.id, ownerScope)?.content).toBe(
+        "active owner content",
+      );
+      expect(storage.getTombstone(ownerSpill.id, ownerScope)).toBeUndefined();
+    });
+
+    it("evicts an inactive cross-session spill with an explicit tombstone", () => {
+      const storage = new ToolResultStorage({ database, maxEntries: 1 });
+      const ownerScope = {
+        sessionId: "session-owner-inactive",
+        runId: "run-owner-inactive",
+        workspaceId: "workspace-owner-inactive",
+      };
+      const ownerSpill = storeSpill(storage, {
+        ...ownerScope,
+        toolName: "bash",
+        content: "inactive owner content",
+      });
+      database
+        .prepare("update agent_runs set status = 'completed' where id = ?")
+        .run(ownerScope.runId);
+
+      const otherScope = {
+        sessionId: "session-evicting-active",
+        runId: "run-evicting-active",
+        workspaceId: "workspace-evicting-active",
+      };
+      storeSpill(storage, {
+        ...otherScope,
+        toolName: "bash",
+        content: "evicting session content",
+      });
+
+      const resumedOwnerScope = {
+        ...ownerScope,
+        runId: "run-owner-resumed",
+      };
+      seedScope(
+        resumedOwnerScope.sessionId,
+        resumedOwnerScope.runId,
+        resumedOwnerScope.workspaceId,
+      );
+      const result = handleRetrieveSpilledToolResult(
+        { spillId: ownerSpill.id },
+        resumedOwnerScope,
+        storage,
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.unavailableReason).toBe("evicted");
+      expect(result.error).toContain("was evicted");
+      expect(storage.getTombstone(ownerSpill.id, otherScope)).toBeUndefined();
+    });
+
+    it("returns an explicit expired tombstone after absolute TTL expiry", () => {
+      const storage = new ToolResultStorage({ database, ttlMs: 1000 });
+      const spill = storeSpill(storage, {
+        ...authorizedScope,
+        toolName: "bash",
+        content: "expiring content",
+      });
+      database
+        .prepare("update tool_result_spills set expires_at = ? where id = ?")
+        .run(Date.now() - 1, spill.id);
+
+      const result = handleRetrieveSpilledToolResult(
+        { spillId: spill.id },
+        authorizedScope,
+        storage,
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.unavailableReason).toBe("expired");
+      expect(result.error).toContain("expired");
+      expect(storage.getSpillCount()).toBe(0);
     });
 
     it("survives a SQLite close/reopen and expires after the absolute TTL", () => {

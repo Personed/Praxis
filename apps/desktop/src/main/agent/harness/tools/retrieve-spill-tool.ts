@@ -1,6 +1,7 @@
 import {
   type SpillAuthorizationContext,
   type SpillRetrievalOptions,
+  type SpillUnavailableReason,
   TOOL_RESULT_SPILL_LIMITS,
   ToolResultStorage,
   ToolResultStorageError,
@@ -28,6 +29,7 @@ export interface RetrieveSpillResponse {
   nextOffsetLine?: number | undefined;
   nextOffsetByte?: number | undefined;
   maxBytes?: number | undefined;
+  unavailableReason?: SpillUnavailableReason | undefined;
 }
 
 /**
@@ -69,6 +71,14 @@ export function handleRetrieveSpilledToolResult(
   try {
     const retrieved = storage.retrieveResult(args.spillId, authorization, retrievalOptions);
     if (!retrieved) {
+      const tombstone = storage.getTombstone(args.spillId, authorization);
+      if (tombstone) {
+        return {
+          success: false,
+          error: `Spilled result ${tombstone.reason === "expired" ? "expired" : "was evicted"}; the original output is no longer in durable storage.`,
+          unavailableReason: tombstone.reason,
+        };
+      }
       return {
         success: false,
         error: "Spilled result is unavailable to this session or workspace, or it has expired.",
