@@ -320,6 +320,9 @@ jobs:
         run: |
           set -euo pipefail
           test -f /sys/fs/cgroup/cgroup.controllers
+          echo "apparmor userns: $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo unavailable)"
+          echo "apparmor unconfined: $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_unconfined 2>/dev/null || echo unavailable)"
+          sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
           echo +cpu +memory +pids | sudo tee /sys/fs/cgroup/cgroup.subtree_control >/dev/null
           sudo mkdir -p /sys/fs/cgroup/modus-plugin-execution
           sudo chown "$USER:$USER" /sys/fs/cgroup/modus-plugin-execution

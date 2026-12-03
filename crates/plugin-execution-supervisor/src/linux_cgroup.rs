@@ -727,6 +727,43 @@ fn last_errno() -> i32 {
     unsafe { *libc::__errno_location() }
 }
 
+fn diagnose_effective_capabilities(enabled: bool) {
+    if !enabled {
+        return;
+    }
+    let path = c"/proc/self/status";
+    // SAFETY: static NUL-terminated proc path.
+    let fd = unsafe { libc::open(path.as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC) };
+    if fd < 0 {
+        write_stderr_diagnostic(enabled, b"preexec diagnostic: CapEff unavailable\n");
+        return;
+    }
+    let mut buffer = [0u8; 4096];
+    // SAFETY: buffer is writable stack storage bounded to its length.
+    let read = unsafe { libc::read(fd, buffer.as_mut_ptr() as *mut libc::c_void, buffer.len()) };
+    unsafe { libc::close(fd) };
+    if read <= 0 {
+        write_stderr_diagnostic(enabled, b"preexec diagnostic: CapEff unavailable\n");
+        return;
+    }
+    let needle = b"CapEff:\t";
+    let len = read as usize;
+    if let Some(pos) = buffer[..len]
+        .windows(needle.len())
+        .position(|w| w == needle)
+    {
+        let start = pos + needle.len();
+        let end = buffer[start..len]
+            .iter()
+            .position(|b| *b == b'\n')
+            .map(|n| start + n)
+            .unwrap_or(len);
+        write_stderr_diagnostic(enabled, b"preexec diagnostic: CapEff=");
+        write_stderr_diagnostic(enabled, &buffer[start..end]);
+        write_stderr_diagnostic(enabled, b"\n");
+    }
+}
+
 fn apply_pre_exec_security(
     operations: &mut impl PreExecSecurityOperations,
     identity: HostWorkerIdentity,
@@ -741,13 +778,25 @@ fn apply_pre_exec_security(
     if !operations.close_all_non_stdio_descriptors() {
         return Err(PreExecSecurityFailure::DescriptorRestriction);
     }
-    preexec_step(diagnostics, "write_id_mappings");
-    if !operations.deny_setgroups()
-        || !operations.write_uid_map(uid_map)
-        || !operations.uid_map_is_exact(uid_map)
-        || !operations.write_gid_map(gid_map)
-        || !operations.gid_map_is_exact(gid_map)
-    {
+    diagnose_effective_capabilities(diagnostics);
+    preexec_step(diagnostics, "deny_setgroups");
+    if !operations.deny_setgroups() {
+        return Err(PreExecSecurityFailure::IdentityRestriction);
+    }
+    preexec_step(diagnostics, "write_uid_map");
+    if !operations.write_uid_map(uid_map) {
+        return Err(PreExecSecurityFailure::IdentityRestriction);
+    }
+    preexec_step(diagnostics, "read_uid_map");
+    if !operations.uid_map_is_exact(uid_map) {
+        return Err(PreExecSecurityFailure::IdentityRestriction);
+    }
+    preexec_step(diagnostics, "write_gid_map");
+    if !operations.write_gid_map(gid_map) {
+        return Err(PreExecSecurityFailure::IdentityRestriction);
+    }
+    preexec_step(diagnostics, "read_gid_map");
+    if !operations.gid_map_is_exact(gid_map) {
         return Err(PreExecSecurityFailure::IdentityRestriction);
     }
     preexec_step(diagnostics, "mounts_private");
