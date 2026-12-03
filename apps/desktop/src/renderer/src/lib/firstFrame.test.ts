@@ -2,9 +2,8 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-/** The inline <script> in index.html that paints the first frame before React. */
-const html = readFileSync(`${import.meta.dirname}/../../index.html`, "utf8");
-const inline = html.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? "";
+/** The external first-frame bootstrap paints before React and keeps script-src free of unsafe-inline. */
+const inline = readFileSync(`${import.meta.dirname}/../../public/startup.js`, "utf8");
 
 function runFirstFrame(modus: unknown, storedTheme: string | null = "dark") {
   const root = document.documentElement;
@@ -12,7 +11,7 @@ function runFirstFrame(modus: unknown, storedTheme: string | null = "dark") {
   window.localStorage.clear();
   if (storedTheme) window.localStorage.setItem("modus.theme", storedTheme);
   vi.stubGlobal("modus", modus);
-  // Runs the shipped inline bootstrap verbatim, in global scope like the page does.
+  // Runs the shipped bootstrap verbatim, in global scope like the page does.
   new Function(inline)();
   return { ...root.dataset };
 }

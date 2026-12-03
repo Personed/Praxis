@@ -1,0 +1,46 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const config = JSON.parse(
+  readFileSync(`${import.meta.dirname}/../../../../src-tauri/tauri.conf.json`, "utf8"),
+) as {
+  app: { security: { csp?: unknown } };
+};
+const indexHtml = readFileSync(`${import.meta.dirname}/../../index.html`, "utf8");
+
+describe("Tauri renderer CSP", () => {
+  it("is explicit in the production Tauri config and matches the renderer policy", () => {
+    const csp = config.app.security.csp;
+    expect(typeof csp).toBe("string");
+    expect(indexHtml).toContain(`content="${csp}"`);
+  });
+
+  it("keeps scripts self-hosted while preserving the Doom WASM eval exception", () => {
+    const csp = String(config.app.security.csp);
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toContain("script-src 'self' 'unsafe-eval'");
+    expect(csp).not.toContain("script-src 'self' 'unsafe-inline'");
+    expect(csp).not.toMatch(/script-src[^;]*https?:/);
+  });
+
+  it("fails closed for embeddable, form, object, and base-url escape paths", () => {
+    const csp = String(config.app.security.csp);
+    for (const directive of [
+      "object-src 'none'",
+      "base-uri 'none'",
+      "form-action 'none'",
+      "frame-ancestors 'none'",
+    ]) {
+      expect(csp).toContain(directive);
+    }
+  });
+
+  it("limits network connections to the app shell and loopback sidecar", () => {
+    const csp = String(config.app.security.csp);
+    expect(csp).toContain(
+      "connect-src 'self' ipc: http://ipc.localhost http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*",
+    );
+    expect(csp).not.toMatch(/connect-src[^;]*https:/);
+    expect(csp).not.toMatch(/connect-src[^;]*http:\/\/(?!ipc\.localhost|localhost|127\.0\.0\.1)/);
+  });
+});
