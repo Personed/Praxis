@@ -725,8 +725,8 @@ export function recognizeReadOnlyInspectionCommand(
 ): boolean {
   if (toolName !== "bash" && toolName !== "terminal_run") return false;
   const tokens = simpleShellTokens(command);
-  if (tokens?.[0]?.toLowerCase() !== "git") return false;
-  const subcommand = tokens[1]?.toLowerCase();
+  if (tokens?.[0] !== "git") return false;
+  const subcommand = tokens[1];
   const arguments_ = tokens.slice(2);
   if (subcommand === "status")
     return parseGitReadOnlyArguments(arguments_, GIT_STATUS_READ_ONLY_FLAGS);

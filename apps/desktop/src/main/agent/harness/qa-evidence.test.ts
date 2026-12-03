@@ -987,6 +987,8 @@ describe("summarizeRunQA", () => {
     "git diff | cat",
     "git status && git diff",
     "git status --bogus",
+    "git STATUS",
+    "GIT status",
     "git diff --ext-diff",
     "git config core.pager cat",
     "git apply patch.diff",
