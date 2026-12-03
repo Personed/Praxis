@@ -31,6 +31,7 @@ fn main() {
     cc::Build::new()
         .cpp(true)
         .std("c++17")
+        .define("U_STATIC_IMPLEMENTATION", None)
         .include(&include)
         .file("native/icu_collator_shim.cpp")
         .compile("modus_icu_collator_shim");

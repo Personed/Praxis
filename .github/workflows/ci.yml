@@ -347,7 +347,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .icu4c-install
-          key: icu4c-78.3-collation-${{ matrix.os }}-v1
+          key: icu4c-78.3-collation-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('scripts/icu4c/**', 'crates/modus-icu-collator/build.rs') }}
 
       - name: Build pinned ICU4C 78.3 static collation data
         if: matrix.os != 'windows-latest'
