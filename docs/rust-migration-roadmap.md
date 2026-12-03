@@ -1,6 +1,6 @@
 # ROADMAP — Migração completa do Modus para Rust
 
-Data da fotografia: 2026-12-02. Este documento consolida o plano backend/sidecar/Tauri e o plano renderer/UI/Dioxus. Os documentos detalhados de arquitetura continuam em `docs/tauri-migration.md`, `docs/architecture/agent-runtime-rust-migration.md` e `docs/rust-ui-migration.md`; este ROADMAP é a visão executiva e operacional unificada.
+Data da fotografia: 2026-12-03. Este documento consolida o plano backend/sidecar/Tauri e o plano renderer/UI/Dioxus. Os documentos detalhados de arquitetura continuam em `docs/tauri-migration.md`, `docs/architecture/agent-runtime-rust-migration.md` e `docs/rust-ui-migration.md`; este ROADMAP é a visão executiva e operacional unificada.
 
 ## 1. Objetivo e invariantes
 
@@ -200,7 +200,13 @@ Já está em main segundo a frente UI:
 | Node path reserved-device edge cases [PR #804](https://github.com/Personed/Praxis/pull/804) | **Mergeada** no SHA exato `28ab51a7`: correção isolada de nomes reservados com sufixos/prefixos Unicode no port `path.win32.join`, com diferencial Windows focal sem divergências. |
 | Node path resolve semantics [PR #805](https://github.com/Personed/Praxis/pull/805) | **Mergeada** no SHA exato `db61c327`: `node_resolve(platform,cwd,drive_cwds,parts)` strict pure/unrouted, com cwd host-válido explícito, drive-cwds documentados como modelo source-derived e diferencial nativo Node em POSIX/Windows. |
 | MCP canonical fingerprint structure [PR #806](https://github.com/Personed/Praxis/pull/806) | **Mergeada** no SHA exato `d0f76dbf`: canonical JSON/fingerprint/trust key byte-exact strict pure/unrouted com enumeração JS explícita, integer-like keys, UTF-16 allowlist sort, omissão de `cwd` undefined e paths `node_resolve`; collation permanece hard boundary sem implementation production. |
-| Roadmap unificado | Este documento; atualizado após #803/#804/#805/#806 e o spike local concluído de collation ICU4C. |
+| ICU collation validation harness [PR #808](https://github.com/Personed/Praxis/pull/808) | **Mergeada** no SHA exato `c0559e4c`: crate/harness `modus-icu-collator` strict validation-only/unrouted com ICU4C 78.3 estático, zero-diff collation/canonical shadow em Linux/macOS/Windows e prova Windows sem DLL ICU externa. Activation/routing/trust production permanecem bloqueados para PR separada. |
+| Run Card flutuante de to-dos [PR #809](https://github.com/Personed/Praxis/pull/809) | **Mergeada** no SHA exato `46b0a7a0`: painel expandido de to-dos substituído por Run Card compacto fora do composer, incluindo estado blocked explícito. |
+| RERANK cold-path [PR #810](https://github.com/Personed/Praxis/pull/810) | **Mergeada** no SHA exato `33e6c1b3`: worker Rust de tool-filter passa a emitir/flushar `not-ready` antes de embedding cold, alinhando o protocolo ao worker JS. |
+| SQLite agent indexes [PR #811](https://github.com/Personed/Praxis/pull/811) | **Mergeada** no SHA exato `e4055078`: índices iniciais de `agent_events`/`agent_runs` para cursores/session/type/status, com cobertura de query plan; benchmark/EXPLAIN matrix completa segue pendente. |
+| Rust workspace compile coverage [PR #812](https://github.com/Personed/Praxis/pull/812) | **Mergeada** no SHA exato `2f83314b`: CI passa a executar `cargo check --locked --workspace --exclude modus-icu-collator` em Ubuntu, cobrindo `apps/desktop/src-tauri` e crates production-linked; ICU segue na matrix dedicada e testes/all-targets/cross-platform são follow-ups. |
+| Delivery cancelled terminal [PR #813](https://github.com/Personed/Praxis/pull/813) | **Mergeada** no SHA exato `4b8b6894`: `cancelled` deixa de ser `todo_incomplete` em delivery acceptance, com paridade TypeScript/Rust e fixtures explícitas; `pending`/`in_progress` continuam incompletos e `blocked` continua bloqueado. |
+| Roadmap unificado | Este documento; atualizado após #808-#813 e a reorganização da fila da revisão geral. |
 
 ## 6. O que precisa ser feito — backlog completo por domínio
 
@@ -244,7 +250,7 @@ Pré-requisito recomendado: um `model-registry` Rust plugin com locking compatí
 
 Pendente:
 
-- Implementation production de `Utf16Collator`/collation com ICU4C 78.3 static e data collation-only reproduzível; o spike macOS local indicou data custom de ~3,94 MiB e binário de prova stripped ~1,71 MiB gzip com zero-diff em corpus random/tailored, mas ainda faltam crate/harness strict unrouted, prova de build Windows MSVC e matriz zero-diff Windows/macOS/Linux antes de qualquer routing/activation de trust/fingerprint.
+- Activation production de `Utf16Collator`/collation/trust fingerprint. A crate/harness `modus-icu-collator` já existe strict validation-only/unrouted com ICU4C 78.3 estático e zero-diff multiplataforma, mas **não está linkada/routada**; antes de activation ainda são obrigatórios revisão de wiring, scan de artefato production completo, pin/alinhamento da runtime Node efetivamente distribuída, hardening operacional das provas Windows e decisão explícita sobre lone surrogates/canonical JSON.
 - Runtime de conexões MCP vivas, processos, handshake, trust, sync e tool bridging.
 - Diagnóstico de JSON inválido/truncado no contrato; hoje entradas inválidas podem virar lista vazia sem erro visível.
 - Migração coordenada de `mcp:sync`, trusts e errors com UI/backend para não descartar falhas silenciosamente.
@@ -328,24 +334,45 @@ Pendente:
 - QA final em macOS/Windows/Linux das rotas migradas, incluindo smoke nativo após cada lote maior.
 - Validar microfone/dictation real em hardware ou VM com audio input; a VM macOS atual não tinha dispositivo de entrada.
 - Completar QA E2E de insights/blacklist/project memory quando sessões QA voltarem de quota.
-- Manter o processo de release por marco agora que 0.1.22 está publicada; validar artefatos e runtime equivalente antes de cada próxima release.
+- Manter o processo de release por marco agora que 0.1.22 e 0.1.23 estão publicadas; validar artefatos e runtime equivalente antes de cada próxima release. A versão `0.5` permanece reservada para a migração completa.
 - Resolver diagnóstico MCP inválido e decisões de erro visíveis.
 - Medir e otimizar startup, memória, IPC e uso de disco depois da remoção do sidecar.
+
+### 6.10 Correções da revisão geral fora das frentes do usuário
+
+O usuário está atacando diretamente Context Engine, memória persistente, Project Model, segurança de execução, subagentes e compactação. A fila deste roadmap evita duplicar essas frentes e cobre o restante da revisão geral em ondas pequenas/mergeáveis:
+
+| Onda | Escopo | Estado |
+| --- | --- | --- |
+| 0 — risco/qualidade imediatos | RERANK cold path; PlanBuild/QA ordering; delivery acceptance; runtime/harness residual restante; cobertura compile CI Rust | RERANK/CI compile/delivery mergeados; PlanBuild/QA em validação; residual pendente |
+| 1 — fundação mensurável | SQLite/AgentEventStore além dos primeiros índices; spill/repeat/observability; parser/invalidação QA | Primeiros índices mergeados; restante pendente |
+| 2 — generalização | QA verifier-first agnóstico por linguagem/OS e desacoplado deste monorepo | Pendente |
+| 3 — arquitetura | Poda de tombstones/TS plugins/groups; decomposição de `PiSdkRuntime` via adapter; decisão de ownership vertical Rust vs novos shadows | Pendente |
+
+Itens operacionais imediatos fora das frentes do usuário:
+
+- FailureBlacklist com escopo/expiração correto e superfície de limpeza.
+- IntentGate/TaskClassifier: falsos positivos em inglês, lacunas PT-BR e auto-oracle.
+- Orphan runs que permanecem `running`, TaskState invalidando critérios por tools read-only e demais arestas de Delivery.
+- Spill quotas/tombstones/exclusão de retrieve e limite >2 MiB; repeat guard com nomes/ciclos reais; conectar ou podar observer/validation gates.
+- EXPLAIN matrix/benchmark SQLite, eliminação de scans/O(N²), redução de polling e hashing async/cache.
+- QA parser flags, invalidação por comandos read-only, zero-test blindness, `terminal_run` vs `bash`, suporte Rust/Python/Go/Windows.
+- `cargo check/test --workspace --all-targets` ou equivalente, cobertura cfgs Windows/macOS e prova link/packaging além do compile check Ubuntu já mergeado.
 
 ## 7. Sequência operacional recomendada
 
 Próximas entregas em ordem:
 
-1. Implementar crate/harness `modus-icu-collator` strict unrouted com build reproduzível de ICU4C 78.3 static/custom data, sem linkar no app; considerar activation de trust MCP somente depois de zero-diff real em Windows/macOS/Linux e revisão independente.
-2. Executar o gate E2E restante do reverse terminal owner (persistência/shutdown/reconnect, decisão macOS/Linux, stress/restart/packaged confidence) antes de qualquer proposta default-on.
-3. Evoluir automations handoff/recovery além dos envelopes strict pure/unrouted somente depois do gate terminal imediato.
-4. Continuar fundações puras restantes do agent runtime, priorizando qualquer decisão ainda embutida em `pi-sdk-runtime.ts`.
-5. Criar design/implementação do pi agent worker protocol sem mudar comportamento externo.
-6. Em paralelo, transformar os primeiros componentes Dioxus já validados em uma contribuição montada real, começando por leaf/shell/activity surfaces de baixo acoplamento.
-7. Construir o `model-registry` Rust plugin como pré-requisito para provider/model IPC.
-8. Planejar o follow-up release/migration de rename completo (`productName`, identifiers, install/userData paths e asset names) separadamente da fatia visual já mergeada.
-9. Avaliar browser/process/permissions live em paralelo somente após os gates terminal/automation imediatos.
-10. Fazer marco de remoção progressiva de canais sidecar acompanhado de QA nativo.
+1. Concluir a fila Onda 0 da revisão geral: mergear PlanBuild/QA ordering após CI/revisão exata, corrigir TaskState/Delivery residual, orphan runs, FailureBlacklist e IntentGate/TaskClassifier sem invadir as frentes do usuário.
+2. Expandir a fundação mensurável: benchmark/EXPLAIN SQLite, spill/repeat/observability e parser/invalidação QA.
+3. Completar CI Rust além do compile check: all-targets/tests, cfgs Windows/macOS e prova link/packaging sem reintroduzir `modus-icu-collator` no production graph.
+4. Executar o gate E2E restante do reverse terminal owner (persistência/shutdown/reconnect, decisão macOS/Linux, stress/restart/packaged confidence) antes de qualquer proposta default-on adicional.
+5. Evoluir automations handoff/recovery além dos envelopes strict pure/unrouted somente depois do gate terminal imediato.
+6. Continuar fundações puras restantes do agent runtime, priorizando qualquer decisão ainda embutida em `pi-sdk-runtime.ts`, e criar design/implementação do pi agent worker protocol sem mudar comportamento externo.
+7. Em paralelo, transformar os primeiros componentes Dioxus já validados em contribuições montadas reais, começando por leaf/shell/activity surfaces de baixo acoplamento.
+8. Construir o `model-registry` Rust plugin como pré-requisito para provider/model IPC e preparar activation MCP/trust somente depois dos gates de collation/canonical JSON/runtime pin.
+9. Planejar o follow-up release/migration de rename completo (`productName`, identifiers, install/userData paths e asset names) separadamente da fatia visual já mergeada.
+10. Executar a poda arquitetural de tombstones/TS plugins/groups e decisão de ownership vertical Rust antes da remoção progressiva de canais sidecar.
 
 ## 8. Marcos com critérios de aceite
 
