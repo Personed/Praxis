@@ -6934,11 +6934,12 @@ describe("PiSdkRuntime", () => {
   it("aborting a session stops only its own managed agent processes", async () => {
     const sessionId = `session-${crypto.randomUUID()}`;
     insertSession(sessionId, `workspace-${crypto.randomUUID()}`, join(userData, "missing.jsonl"));
-    const run = createAgentRun({ sessionId, prompt: "Start managed work" });
     const session = createMockPiSession();
     mocks.createAgentSession.mockImplementationOnce(async () => ({ session }));
     const runtime = new PiSdkRuntime();
     await runtime.ensure(createWindowStub(), sessionId);
+    const run = createAgentRun({ sessionId, prompt: "Start managed work" });
+    recordAgentEvent({ type: "run.started", sessionId, runId: run.id, delivery: "normal" });
     mocks.setManagedProcesses([
       {
         id: "owned-agent-terminal",
