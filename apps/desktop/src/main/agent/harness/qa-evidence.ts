@@ -374,8 +374,36 @@ export function resolvePackageCheckScript(
   return { body, configDigest, ...(workspaceRoot ? { workspaceRoot } : {}) };
 }
 
+const VALUE_TAKING_CHECK_FLAGS = new Set([
+  "-p",
+  "--project",
+  "--root",
+  "--config",
+  "--reporter",
+  "--max-warnings",
+  "--parser",
+  "--rulesdir",
+]);
+
+function positionalArguments(arguments_: string[]): string[] {
+  const positional: string[] = [];
+  for (let index = 0; index < arguments_.length; index += 1) {
+    const argument = arguments_[index];
+    if (!argument) continue;
+    if (argument === "--") continue;
+    const flag = argument.split("=", 1)[0]?.toLowerCase();
+    if (flag && VALUE_TAKING_CHECK_FLAGS.has(flag)) {
+      if (!argument.includes("=") && arguments_[index + 1]) index += 1;
+      continue;
+    }
+    if (argument.startsWith("-")) continue;
+    positional.push(argument);
+  }
+  return positional;
+}
+
 function scopedPaths(arguments_: string[]): string[] | undefined {
-  const paths = arguments_.flatMap((argument) => {
+  const paths = positionalArguments(arguments_).flatMap((argument) => {
     const value = argument.includes("=") ? (argument.split("=").at(-1) ?? argument) : argument;
     if (value.startsWith("-")) return [];
     if (!/[/.]/.test(value)) return [];
@@ -391,17 +419,151 @@ function hasScopedArguments(arguments_: string[]): boolean {
   for (let index = 0; index < arguments_.length; index += 1) {
     const argument = arguments_[index];
     if (!argument) continue;
-    if (argument === ".") continue;
-    if (argument === "--root") {
-      const root = arguments_[index + 1];
+    if (argument === "--root" || argument.startsWith("--root=")) {
+      const root = argument.includes("=")
+        ? argument.slice(argument.indexOf("=") + 1)
+        : arguments_[index + 1];
       if (root && root !== ".") return true;
-      index += root ? 1 : 0;
+    }
+  }
+  return positionalArguments(arguments_).some((argument) => argument !== ".");
+}
+
+const CARGO_CHECK_KINDS: Record<string, RecognizedCheckName> = {
+  test: "tests",
+  check: "typecheck",
+  clippy: "lint",
+  build: "build",
+};
+const CARGO_NARROWING_VALUE_FLAGS = new Set([
+  "--package",
+  "-p",
+  "--exclude",
+  "--bin",
+  "--example",
+  "--test",
+  "--bench",
+]);
+const CARGO_NEUTRAL_VALUE_FLAGS = new Set([
+  "--target",
+  "--target-dir",
+  "--jobs",
+  "-j",
+  "--profile",
+  "--color",
+  "--message-format",
+]);
+const CARGO_NARROWING_BOOLEAN_FLAGS = new Set([
+  "--lib",
+  "--bins",
+  "--examples",
+  "--tests",
+  "--benches",
+  "--doc",
+  "--no-default-features",
+]);
+const CARGO_NEUTRAL_BOOLEAN_FLAGS = new Set([
+  "--all-targets",
+  "--all-features",
+  "--release",
+  "-r",
+  "--offline",
+  "--locked",
+  "--frozen",
+  "--quiet",
+  "-q",
+  "--verbose",
+  "-v",
+  "--keep-going",
+  "--ignore-rust-version",
+  "--future-incompat-report",
+  "--no-fail-fast",
+  "--no-deps",
+]);
+
+type RecognizedCargoInvocation = {
+  checkName: RecognizedCheckName;
+  fullProject: boolean;
+  mutatesSource?: boolean;
+};
+
+function splitCargoFlag(argument: string): [string, string | undefined] {
+  const equals = argument.indexOf("=");
+  return equals === -1
+    ? [argument, undefined]
+    : [argument.slice(0, equals), argument.slice(equals + 1)];
+}
+
+/**
+ * Conservatively classify cargo check commands. Only an explicit workspace-wide
+ * invocation is treated as full-project: bare cargo commands depend on
+ * default-members/package discovery that this parser does not inspect.
+ */
+function recognizeCargoCheckInvocation(tokens: string[]): RecognizedCargoInvocation | undefined {
+  const subcommand = tokens[1]?.toLowerCase();
+  const checkName = subcommand ? CARGO_CHECK_KINDS[subcommand] : undefined;
+  if (!checkName) return undefined;
+
+  let workspace = false;
+  let packageScoped = false;
+  let narrowed = false;
+  let mutatesSource = false;
+  const arguments_ = tokens.slice(2);
+  for (let index = 0; index < arguments_.length; index += 1) {
+    const argument = arguments_[index];
+    if (!argument || argument === "--") return undefined;
+    const [flag, inlineValue] = splitCargoFlag(argument);
+    if (flag === "--workspace" || flag === "--all") {
+      if (inlineValue !== undefined) return undefined;
+      workspace = true;
       continue;
     }
-    if (argument === "--" || argument.startsWith("-")) continue;
-    return true;
+    if (CARGO_NARROWING_VALUE_FLAGS.has(flag)) {
+      const value = inlineValue ?? arguments_[index + 1];
+      if (!value || value.startsWith("-")) return undefined;
+      if (inlineValue === undefined) index += 1;
+      narrowed = true;
+      if (flag === "--package" || flag === "-p") packageScoped = true;
+      continue;
+    }
+    if (flag === "--features") {
+      const value = inlineValue ?? arguments_[index + 1];
+      if (!value || value.startsWith("-")) return undefined;
+      if (inlineValue === undefined) index += 1;
+      narrowed = true;
+      continue;
+    }
+    if (CARGO_NEUTRAL_VALUE_FLAGS.has(flag)) {
+      const value = inlineValue ?? arguments_[index + 1];
+      if (!value || value.startsWith("-")) return undefined;
+      if (inlineValue === undefined) index += 1;
+      continue;
+    }
+    if (CARGO_NARROWING_BOOLEAN_FLAGS.has(flag)) {
+      if (inlineValue !== undefined) return undefined;
+      narrowed = true;
+      continue;
+    }
+    if (CARGO_NEUTRAL_BOOLEAN_FLAGS.has(flag)) {
+      if (inlineValue !== undefined) return undefined;
+      continue;
+    }
+    if (subcommand === "clippy" && flag === "--fix") {
+      if (inlineValue !== undefined) return undefined;
+      mutatesSource = true;
+      continue;
+    }
+    if (flag === "--manifest-path" || flag === "--config" || flag === "-Z") return undefined;
+    if (subcommand === "test" && flag === "--no-run") return undefined;
+    if (argument.startsWith("-")) return undefined;
+    narrowed = true;
   }
-  return false;
+  if (workspace && packageScoped) return undefined;
+  return {
+    checkName,
+    fullProject: workspace && !narrowed,
+    ...(mutatesSource ? { mutatesSource: true } : {}),
+  };
 }
 
 /** Recognize only direct, supported check invocations by bash/terminal_run. */
@@ -548,6 +710,8 @@ export function recognizeCheckInvocation(
   } else if (executable === "vite" && tokens[1]?.toLowerCase() === "build") {
     kind = "build";
     argumentStart = 2;
+  } else if (executable === "cargo") {
+    return recognizeCargoCheckInvocation(tokens);
   }
 
   if (!kind) return undefined;

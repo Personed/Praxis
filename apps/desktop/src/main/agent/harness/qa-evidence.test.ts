@@ -770,6 +770,91 @@ describe("summarizeRunQA", () => {
   });
 
   it.each([
+    ["cargo test --workspace", "tests"],
+    ["cargo check --workspace", "typecheck"],
+    ["cargo clippy --workspace --all-targets", "lint"],
+    ["cargo build --workspace --release", "build"],
+  ] as const)("treats workspace cargo command %s as full-project QA", (command, check) => {
+    expect(recognizeCheckInvocation("terminal_run", command)).toMatchObject({
+      checkName: check,
+      fullProject: true,
+    });
+    expect(
+      summarize(commandPair(command), ["crates/modus-agent-runtime/src/lib.rs"], [check]),
+    ).toMatchObject({ status: "passed" });
+  });
+
+  it("does not mistake cargo flag values for positional paths", () => {
+    for (const command of [
+      "cargo check --workspace --target-dir target/debug-check --message-format json",
+      "cargo test --workspace --target x86_64-unknown-linux-gnu --jobs 4",
+      "cargo build --workspace --profile release --color never",
+    ]) {
+      expect(recognizeCheckInvocation("terminal_run", command)).toMatchObject({
+        fullProject: true,
+      });
+      expect(recognizeCheckInvocation("terminal_run", command)?.paths).toBeUndefined();
+    }
+  });
+
+  it.each([
+    "cargo test",
+    "cargo test --package modus-agent-runtime",
+    "cargo test -p modus-agent-runtime",
+    "cargo test --workspace --features sqlite",
+    "cargo test --workspace --lib",
+    "cargo test --workspace integration_test",
+    "cargo check --workspace --exclude modus-agent-runtime",
+  ])("keeps scoped or uncertain cargo invocation %s out of full-project coverage", (command) => {
+    const recognized = recognizeCheckInvocation("terminal_run", command);
+    expect(recognized).toMatchObject({ fullProject: false });
+    expect(recognized?.paths).toBeUndefined();
+    const check = command.startsWith("cargo test") ? "tests" : "typecheck";
+    expect(
+      summarize(commandPair(command), ["crates/modus-agent-runtime/src/lib.rs"], [check]),
+    ).not.toMatchObject({ status: "passed" });
+  });
+
+  it.each([
+    "cargo clean",
+    "cargo test --workspace -p modus-agent-runtime",
+    "cargo test --workspace --bogus",
+    "cargo test --workspace -- --nocapture",
+    "cargo test --workspace --no-run",
+    "cargo check --workspace --manifest-path crates/modus-agent-runtime/Cargo.toml",
+    "cargo check --workspace --config build.rustflags=x",
+    "cargo check --workspace -Z unstable-options",
+  ])("fails closed for unsupported cargo invocation %s", (command) => {
+    expect(recognizeCheckInvocation("terminal_run", command)).toBeUndefined();
+    expect(summarize(commandPair(command), ["src/a.ts"], ["tests"])).toMatchObject({
+      status: "missing",
+    });
+  });
+
+  it("treats cargo clippy --fix as source-mutating evidence invalidation only", () => {
+    expect(
+      recognizeCheckInvocation("terminal_run", "cargo clippy --workspace --fix"),
+    ).toMatchObject({ checkName: "lint", mutatesSource: true });
+    expect(
+      summarize([
+        ...commandPair("cargo test --workspace"),
+        ...commandPair("cargo clippy --workspace --fix"),
+      ]),
+    ).toMatchObject({ required: true, status: "missing" });
+  });
+
+  it.each([
+    "tsc -p tsconfig.json --noEmit",
+    "tsc --project tsconfig.json --noEmit",
+  ])("does not treat the tsc project config value as positional scope in %s", (command) => {
+    expect(recognizeCheckInvocation("terminal_run", command)).toMatchObject({
+      checkName: "typecheck",
+      fullProject: true,
+    });
+    expect(recognizeCheckInvocation("terminal_run", command)?.paths).toBeUndefined();
+  });
+
+  it.each([
     "npm test",
     "npm run test",
     "npm run lint",
