@@ -81,7 +81,8 @@ export function migrateDatabase(db: DatabaseSync): void {
       payload_json text not null,
       created_at text not null,
       run_id generated always as (case when json_valid(payload_json) then json_extract(payload_json, '$.runId') end) virtual,
-      tool_call_id generated always as (case when json_valid(payload_json) then json_extract(payload_json, '$.toolCallId') end) virtual
+      tool_call_id generated always as (case when json_valid(payload_json) then json_extract(payload_json, '$.toolCallId') end) virtual,
+      message_id generated always as (case when json_valid(payload_json) then json_extract(payload_json, '$.messageId') end) virtual
     );
 
     create table if not exists agent_runs (
@@ -307,11 +308,20 @@ export function migrateDatabase(db: DatabaseSync): void {
     "tool_call_id",
     "generated always as (case when json_valid(payload_json) then json_extract(payload_json, '$.toolCallId') end) virtual",
   );
+  addColumn(
+    db,
+    "agent_events",
+    "message_id",
+    "generated always as (case when json_valid(payload_json) then json_extract(payload_json, '$.messageId') end) virtual",
+  );
   db.exec(
     "create index if not exists idx_agent_events_session_run_cursor on agent_events(session_id, run_id, event_cursor)",
   );
   db.exec(
     "create index if not exists idx_agent_events_session_tool_call_cursor on agent_events(session_id, tool_call_id, event_cursor)",
+  );
+  db.exec(
+    "create index if not exists idx_agent_events_session_message_cursor on agent_events(session_id, message_id, event_cursor)",
   );
   db.exec(
     "create index if not exists idx_agent_runs_session_status_started on agent_runs(session_id, status, started_at)",

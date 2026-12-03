@@ -4255,6 +4255,130 @@ fs.renameSync("original-manifest-link", "package.json");
     expect(JSON.stringify(page.events)).not.toContain("noise ");
   });
 
+  it.for([
+    "forward",
+    "backward",
+  ] as const)("expands only exact string message matches in %s pages", (direction) => {
+    const sessionId = `paged-message-index-${direction}-${crypto.randomUUID()}`;
+    insertSession(sessionId);
+    const messageId = `indexed-message-${crypto.randomUUID()}`;
+    recordAgentEvent({
+      type: "message.started",
+      sessionId,
+      messageId,
+      role: "assistant",
+    });
+    const noiseDeltas = [
+      { messageId: 123, delta: "noise numeric" },
+      { delta: "noise missing" },
+      { messageId: null, delta: "noise null" },
+      { messageId: `other-${messageId}`, delta: "noise other" },
+    ];
+    for (const noise of noiseDeltas) {
+      recordAgentEvent({ type: "message.delta", sessionId, ...noise } as never);
+    }
+    getDatabase()
+      .prepare(
+        "insert into agent_events (id, session_id, type, payload_json, created_at) values (?, ?, ?, ?, ?)",
+      )
+      .run(
+        `malformed-message-delta-${crypto.randomUUID()}`,
+        sessionId,
+        "message.delta",
+        '{"type":"message.delta",',
+        new Date().toISOString(),
+      );
+    recordAgentEvent({
+      type: "message.delta",
+      sessionId,
+      messageId,
+      delta: "target output",
+    });
+    recordAgentEvent({
+      type: "message.completed",
+      sessionId,
+      messageId,
+    });
+
+    const page =
+      direction === "forward"
+        ? listAgentEventPage(sessionId, { limit: 1 })
+        : listAgentEventPage(sessionId, { direction: "backward", limit: 1 });
+
+    const outputs = page.events.flatMap(({ event }) =>
+      event.type === "message.delta" && typeof event.delta === "string" ? [event.delta] : [],
+    );
+    expect(outputs).toEqual(["target output"]);
+    expect(JSON.stringify(page.events)).not.toContain("noise ");
+  });
+
+  it("uses the generated message index for stream expansion lookups", () => {
+    const sessionId = `message-stream-plan-${crypto.randomUUID()}`;
+    insertSession(sessionId);
+    const messageId = `indexed-message-plan-${crypto.randomUUID()}`;
+    const snapshotCursor = Number(
+      (
+        getDatabase()
+          .prepare(
+            "select coalesce(max(rowid), 0) as cursor from agent_events where session_id = ?",
+          )
+          .get(sessionId) as { cursor: number }
+      ).cursor,
+    );
+    const firstCursor = 1;
+    const lastCursor = 2;
+    const streamTypes = [
+      "message.started",
+      "message.delta",
+      "message.completed",
+      "thinking.delta",
+      "thinking.completed",
+    ];
+    const queries: Array<{ sql: string; params: Array<string | number> }> = [
+      {
+        sql: `explain query plan select payload_json from agent_events
+          where session_id = ? and rowid <= ? and type in (?, ?)
+            and (rowid < ? or rowid > ?) and json_valid(payload_json)
+            and message_id in (?)`,
+        params: [
+          sessionId,
+          snapshotCursor,
+          "message.delta",
+          "thinking.delta",
+          firstCursor,
+          lastCursor,
+          messageId,
+        ],
+      },
+      {
+        sql: `explain query plan select coalesce(sum(length(cast(payload_json as blob))), 0) as payload_bytes
+          from agent_events
+          where session_id = ? and rowid <= ? and (rowid < ? or rowid > ?)
+            and type in (?, ?, ?, ?, ?) and json_valid(payload_json)
+            and message_id in (?)`,
+        params: [sessionId, snapshotCursor, firstCursor, lastCursor, ...streamTypes, messageId],
+      },
+      {
+        sql: `explain query plan select id, payload_json, created_at, rowid as event_cursor
+          from agent_events
+          where session_id = ? and rowid <= ? and type in (?, ?, ?, ?, ?)
+            and json_valid(payload_json)
+            and message_id in (?)
+          order by rowid asc`,
+        params: [sessionId, snapshotCursor, ...streamTypes, messageId],
+      },
+    ];
+
+    for (const { sql, params } of queries) {
+      const plan = getDatabase()
+        .prepare(sql)
+        .all(...params) as Array<{ detail: string }>;
+      expect(plan.map(({ detail }) => detail).join(" ")).toContain(
+        "idx_agent_events_session_message_cursor",
+      );
+    }
+  });
+
   it("uses the generated tool call index for stream expansion lookups", () => {
     const sessionId = `tool-stream-plan-${crypto.randomUUID()}`;
     insertSession(sessionId);

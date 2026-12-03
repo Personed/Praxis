@@ -464,7 +464,8 @@ pub(crate) fn ensure_schema(connection: &rusqlite::Connection) -> PluginResult<(
          payload_json text not null,
          created_at text not null,
          run_id generated always as (case when json_valid(payload_json) then json_extract(payload_json, '$.runId') end) virtual,
-         tool_call_id generated always as (case when json_valid(payload_json) then json_extract(payload_json, '$.toolCallId') end) virtual
+         tool_call_id generated always as (case when json_valid(payload_json) then json_extract(payload_json, '$.toolCallId') end) virtual,
+         message_id generated always as (case when json_valid(payload_json) then json_extract(payload_json, '$.messageId') end) virtual
        );
        create index if not exists idx_agent_events_session_id on agent_events(session_id)",
     )
@@ -479,9 +480,15 @@ pub(crate) fn ensure_schema(connection: &rusqlite::Connection) -> PluginResult<(
     "tool_call_id",
     "generated always as (case when json_valid(payload_json) then json_extract(payload_json, '$.toolCallId') end) virtual",
   )?;
+  add_column_if_missing(
+    connection,
+    "message_id",
+    "generated always as (case when json_valid(payload_json) then json_extract(payload_json, '$.messageId') end) virtual",
+  )?;
   connection
     .execute_batch(
-      "create index if not exists idx_agent_events_session_tool_call_cursor on agent_events(session_id, tool_call_id, event_cursor)",
+      "create index if not exists idx_agent_events_session_tool_call_cursor on agent_events(session_id, tool_call_id, event_cursor);
+       create index if not exists idx_agent_events_session_message_cursor on agent_events(session_id, message_id, event_cursor)",
     )
     .map_err(|error| execution(format!("could not initialize agent events: {error}")))
 }
@@ -506,7 +513,7 @@ fn identity_lookup_sql(field: &str) -> String {
   if field == "toolCallId" {
     "tool_call_id".to_string()
   } else {
-    format!("json_extract(payload_json, '$.{field}')")
+    "message_id".to_string()
   }
 }
 

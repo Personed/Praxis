@@ -271,18 +271,88 @@ fn tool_stream_lookup_plan_uses_the_generated_tool_call_index() {
 }
 
 #[test]
+fn message_stream_expansion_matches_only_exact_string_message_ids() {
+  let connection = database();
+  record(&connection, json!({ "type": "message.started", "messageId": "m", "role": "assistant" }));
+  record(&connection, json!({ "type": "message.delta", "messageId": 123, "delta": "noise numeric" }));
+  record(&connection, json!({ "type": "message.delta", "delta": "noise missing" }));
+  record(&connection, json!({ "type": "message.delta", "messageId": null, "delta": "noise null" }));
+  record(&connection, json!({ "type": "message.delta", "messageId": "other", "delta": "noise other" }));
+  record_raw(&connection, "message.delta", "{\"type\":\"message.delta\",");
+  record(&connection, json!({ "type": "message.delta", "messageId": "m", "delta": "target output" }));
+  record(&connection, json!({ "type": "message.completed", "messageId": "m" }));
+
+  for options in [json!({ "limit": 1 }), json!({ "direction": "backward", "limit": 1 })] {
+    let page = page(&connection, options);
+    let outputs = page["events"].as_array().unwrap().iter().filter_map(|item| {
+      (item["event"]["type"] == "message.delta").then(|| item["event"]["delta"].as_str().unwrap().to_string())
+    }).collect::<Vec<_>>();
+    assert_eq!(outputs, vec!["target output"]);
+    assert!(!page.to_string().contains("noise "));
+  }
+}
+
+#[test]
+fn generated_message_column_preserves_json_dynamic_types() {
+  let connection = database();
+  let numeric_cursor = record(&connection, json!({ "type": "message.delta", "messageId": 123 }));
+  record(&connection, json!({ "type": "message.delta", "messageId": "123" }));
+
+  let storage_type: String = connection
+    .query_row("select typeof(message_id) from agent_events where event_cursor = ?", [numeric_cursor], |row| row.get(0))
+    .unwrap();
+  assert_eq!(storage_type, "integer");
+  for (sql, expected) in [
+    ("select count(*) from agent_events where message_id = 123", 1),
+    ("select count(*) from agent_events where message_id = '123'", 1),
+  ] {
+    let count: i64 = connection.query_row(sql, [], |row| row.get(0)).unwrap();
+    assert_eq!(count, expected, "{sql}");
+  }
+}
+
+#[test]
+fn message_stream_lookup_plan_uses_the_generated_message_index() {
+  let connection = database();
+  for index in 0..100 {
+    record(&connection, json!({ "type": "message.delta", "messageId": format!("noise-{index}"), "delta": "noise" }));
+  }
+  record(&connection, json!({ "type": "message.delta", "messageId": "m", "delta": "target" }));
+  connection.execute_batch("analyze").unwrap();
+  let mut statement = connection
+    .prepare(
+      "explain query plan select id, payload_json, created_at, rowid as event_cursor
+       from agent_events
+       where session_id = ? and rowid <= ? and type in (?, ?, ?, ?, ?)
+         and json_valid(payload_json)
+         and message_id in (?)
+       order by rowid asc",
+    )
+    .unwrap();
+  let details = statement
+    .query_map(
+      rusqlite::params!["s", 1, "message.started", "message.delta", "message.completed", "thinking.delta", "thinking.completed", "m"],
+      |row| row.get::<_, String>(3),
+    )
+    .unwrap()
+    .collect::<Result<Vec<_>, _>>()
+    .unwrap();
+  assert!(details.iter().any(|detail| detail.contains("idx_agent_events_session_message_cursor")), "plan: {details:?}");
+}
+
+#[test]
 fn schema_helper_adds_generated_columns_to_an_existing_agent_events_table() {
   let connection = rusqlite::Connection::open_in_memory().unwrap();
   crate::plugins::agent_sessions::ensure_schema(&connection).unwrap();
   ensure_schema(&connection).unwrap();
   let generated_count: i64 = connection
     .query_row(
-      "select count(*) from pragma_table_xinfo('agent_events') where name in ('run_id', 'tool_call_id')",
+      "select count(*) from pragma_table_xinfo('agent_events') where name in ('run_id', 'tool_call_id', 'message_id')",
       [],
       |row| row.get(0),
     )
     .unwrap();
-  assert_eq!(generated_count, 2);
+  assert_eq!(generated_count, 3);
 }
 
 #[test]

@@ -2125,9 +2125,7 @@ export function listAgentRunMessagePage(
 }
 
 function streamIdentityLookupSql(identityField: "messageId" | "toolCallId"): string {
-  return identityField === "toolCallId"
-    ? "tool_call_id"
-    : `json_extract(payload_json, '$.${identityField}')`;
+  return identityField === "toolCallId" ? "tool_call_id" : "message_id";
 }
 
 /**
