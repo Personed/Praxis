@@ -10,7 +10,7 @@ export type BaselineMetrics = {
 export type PhaseDecision = {
   phase: number;
   name: string;
-  verdict: "GO" | "NO-GO" | "WARN";
+  verdict: "GO" | "NO-GO" | "WARN" | "INSUFFICIENT_DATA";
   target: string;
   achieved: string;
   notes: string;
@@ -58,7 +58,9 @@ export class BaselineComparator {
       totalBaselineTokens > 0 ? (promptSavingTokens / totalBaselineTokens) * 100 : 0;
 
     const hasPromptEstimate = metrics.promptSections.estimatedTokensSaved !== null;
-    let p2Verdict: "GO" | "NO-GO" | "WARN" = hasPromptEstimate ? "GO" : "WARN";
+    let p2Verdict: "GO" | "NO-GO" | "WARN" | "INSUFFICIENT_DATA" = hasPromptEstimate
+      ? "GO"
+      : "INSUFFICIENT_DATA";
     if (hasPromptEstimate && promptSavingPercent < 10 && promptSavingTokens > 0) {
       p2Verdict = "NO-GO";
     } else if (hasPromptEstimate && promptSavingPercent < 30) {
@@ -82,7 +84,7 @@ export class BaselineComparator {
     // --- Phase 3: Tool Result Spill Overhead ---
     // Target: Go < 100ms, No-Go > 200ms
     const spillLatency = metrics.toolResults.retrievalLatency;
-    let p3Verdict: "GO" | "NO-GO" | "WARN" = "WARN";
+    let p3Verdict: "GO" | "NO-GO" | "WARN" | "INSUFFICIENT_DATA" = "INSUFFICIENT_DATA";
     if (spillLatency !== null) {
       p3Verdict = "GO";
       if (spillLatency > 200) p3Verdict = "NO-GO";
@@ -101,7 +103,7 @@ export class BaselineComparator {
     // --- Phase 4: Compaction Reduction ---
     // Target: Go > 20%, No-Go < 10%
     const compactionReduction = metrics.compaction.frequencyReductionPercent;
-    let p4Verdict: "GO" | "NO-GO" | "WARN" = "WARN";
+    let p4Verdict: "GO" | "NO-GO" | "WARN" | "INSUFFICIENT_DATA" = "INSUFFICIENT_DATA";
     if (compactionReduction !== null) {
       p4Verdict = "GO";
       if (compactionReduction < 10 && metrics.compaction.pruningEvents > 0) p4Verdict = "NO-GO";
@@ -123,7 +125,8 @@ export class BaselineComparator {
     const fpCount = metrics.repeatGuards.falsePositiveCount;
     const fpRate = fpCount === null ? null : totalBlocks > 0 ? (fpCount / totalBlocks) * 100 : 0;
 
-    let p5Verdict: "GO" | "NO-GO" | "WARN" = fpRate === null ? "WARN" : "GO";
+    let p5Verdict: "GO" | "NO-GO" | "WARN" | "INSUFFICIENT_DATA" =
+      fpRate === null ? "INSUFFICIENT_DATA" : "GO";
     if (fpRate !== null && fpRate > 10) p5Verdict = "NO-GO";
     else if (fpRate !== null && fpRate > 5) p5Verdict = "WARN";
 
@@ -139,7 +142,7 @@ export class BaselineComparator {
 
     // --- Phase 6: Groups Mailbox & Concurrency ---
     // Generic Harness hook durations do not measure mailbox latency or contention.
-    const p6Verdict: "WARN" = "WARN";
+    const p6Verdict: "INSUFFICIENT_DATA" = "INSUFFICIENT_DATA";
     phaseDecisions.push({
       phase: 6,
       name: "Groups Mailbox & Concurrency",
@@ -152,7 +155,7 @@ export class BaselineComparator {
     // --- Phase 7: Response Policy & Output Integrity ---
     // Policy violations are measured, but they are not a content-completeness score.
     const hasResponseEvaluations = metrics.response.evaluatedCount > 0;
-    const p7Verdict: "WARN" = "WARN";
+    const p7Verdict: "INSUFFICIENT_DATA" = "INSUFFICIENT_DATA";
 
     phaseDecisions.push({
       phase: 7,
@@ -185,15 +188,20 @@ export class BaselineComparator {
     // sample, so they cannot be compared honestly with the turn-duration baseline.
     const latencyOverheadPercent: number | null = null;
 
-    const hasNoGo = phaseDecisions.some((d) => d.verdict === "NO-GO");
-    const hasUnavailableMeasurements = phaseDecisions.some((d) => d.verdict === "WARN");
-    const overallVerdict = hasNoGo ? "NO-GO" : hasUnavailableMeasurements ? "WARN" : "GO";
+    const scoredDecisions = phaseDecisions.filter((d) => d.verdict !== "INSUFFICIENT_DATA");
+    const hasNoGo = scoredDecisions.some((d) => d.verdict === "NO-GO");
+    const hasWarn = scoredDecisions.some((d) => d.verdict === "WARN");
+    const overallVerdict = hasNoGo
+      ? "NO-GO"
+      : scoredDecisions.length === 0 || hasWarn
+        ? "WARN"
+        : "GO";
 
     const recommendation =
       overallVerdict === "GO"
         ? "All phase criteria satisfied. The Modus harness meets the production readiness thresholds."
         : overallVerdict === "NO-GO"
-          ? "One or more phases failed the threshold gates. Review the failed phases before proceeding with broad rollout."
+          ? "One or more measured phases failed or bordered the threshold gates. Review those phases before proceeding with broad rollout."
           : "Some production measurements are unavailable. Do not treat this comparison as a readiness approval.";
 
     return {

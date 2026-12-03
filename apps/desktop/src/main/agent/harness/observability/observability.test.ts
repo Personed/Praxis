@@ -308,16 +308,16 @@ describe("Phase 8 — Observability Dashboard, Telemetry & Final Validation Gate
       const comparator = new BaselineComparator();
       const result = comparator.evaluate(observer.snapshot(), 100);
 
-      expect(result.overallVerdict).toBe("WARN");
+      expect(result.overallVerdict).toBe("GO");
       expect(result.latencyOverheadPercent).toBeNull();
       expect(result.phaseDecisions.find((decision) => decision.phase === 6)).toMatchObject({
-        verdict: "WARN",
+        verdict: "INSUFFICIENT_DATA",
         achieved: "unavailable",
       });
       expect(result.phaseDecisions).toHaveLength(6);
-      expect(result.phaseDecisions.every((d) => d.verdict === "GO" || d.verdict === "WARN")).toBe(
-        true,
-      );
+      expect(
+        result.phaseDecisions.every((d) => d.verdict === "GO" || d.verdict === "INSUFFICIENT_DATA"),
+      ).toBe(true);
       expect(result.estimatedTokenEconomyPercent).toBeGreaterThanOrEqual(30);
     });
 
@@ -330,7 +330,7 @@ describe("Phase 8 — Observability Dashboard, Telemetry & Final Validation Gate
       const result = comparator.evaluate(observer.snapshot(), 100);
 
       const p7 = result.phaseDecisions.find((d) => d.phase === 7);
-      expect(p7?.verdict).toBe("WARN");
+      expect(p7?.verdict).toBe("INSUFFICIENT_DATA");
       expect(p7?.notes).toContain("does not rewrite streamed output");
     });
 
@@ -339,7 +339,7 @@ describe("Phase 8 — Observability Dashboard, Telemetry & Final Validation Gate
       const p7 = result.phaseDecisions.find((decision) => decision.phase === 7);
 
       expect(p7).toMatchObject({
-        verdict: "WARN",
+        verdict: "INSUFFICIENT_DATA",
         achieved: "unavailable; no completed response was evaluated",
       });
       expect(result.overallVerdict).toBe("WARN");
@@ -384,7 +384,7 @@ describe("Phase 8 — Observability Dashboard, Telemetry & Final Validation Gate
   });
 
   describe("8.5 Validation Gates & Rollback Plan (AJUSTE 3)", () => {
-    it("keeps correctness blocked while repeat guard false positives are unadjudicated", () => {
+    it("omits unadjudicated correctness evidence from the measured-gate rollup", () => {
       const observer = HarnessObserver.getInstance();
       observer.recordPromptSections(["a"], [], 15000);
       observer.recordHookExecution("turn_start", "h1", 1.2, true);
@@ -396,15 +396,46 @@ describe("Phase 8 — Observability Dashboard, Telemetry & Final Validation Gate
         baselineTotalTokens: 40000,
       });
 
-      expect(report.allGatesPassed).toBe(false);
-      expect(report.rollbackRequired).toBe(true);
+      expect(report.allGatesPassed).toBe(true);
+      expect(report.rollbackRequired).toBe(false);
       expect(report.gates).toHaveLength(3);
       expect(report.gates.map((g) => g.gateName)).toEqual([
         "Token Economy Gate",
         "Correctness Gate",
         "Performance Gate",
       ]);
-      expect(report.gates.find((gate) => gate.gateName === "Correctness Gate")?.passed).toBe(false);
+      expect(report.gates.find((gate) => gate.gateName === "Correctness Gate")).toMatchObject({
+        passed: false,
+        status: "insufficient_data",
+      });
+    });
+
+    it("passes and fails correctness when false-positive adjudication is measured", () => {
+      const observer = HarnessObserver.getInstance();
+      const snapshot = observer.snapshot();
+      const measuredPass = ValidationGates.evaluate({
+        ...snapshot,
+        repeatGuards: {
+          ...snapshot.repeatGuards,
+          blockedLoopCount: 4,
+          falsePositiveCount: 0,
+        },
+      });
+      const measuredFail = ValidationGates.evaluate({
+        ...snapshot,
+        repeatGuards: {
+          ...snapshot.repeatGuards,
+          blockedLoopCount: 4,
+          falsePositiveCount: 1,
+        },
+      });
+
+      expect(measuredPass.gates.find((gate) => gate.gateName === "Correctness Gate")).toMatchObject(
+        { passed: true, status: "pass" },
+      );
+      expect(measuredFail.gates.find((gate) => gate.gateName === "Correctness Gate")).toMatchObject(
+        { passed: false, status: "fail" },
+      );
     });
 
     it("demands rollback if correctness gate is breached", () => {

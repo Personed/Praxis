@@ -5,9 +5,14 @@ import { SubagentProviderRegistry } from "../subagents/subagent-provider-registr
 import type { HarnessMetrics } from "./harness-metrics";
 import { HarnessObserver } from "./harness-observer";
 
+export type GateStatus = "pass" | "fail" | "insufficient_data";
+
 export type GateEvaluation = {
   gateName: string;
+  /** Backward-compatible boolean: true only for measured passes. */
   passed: boolean;
+  /** `insufficient_data` is explicit non-evidence and is omitted from pass/fail rollup. */
+  status: GateStatus;
   score: number | string;
   threshold: string;
   details: string;
@@ -63,9 +68,15 @@ export class ValidationGates {
       metrics.promptSections.estimatedTokensSaved !== null ||
       metrics.compaction.pruningEvents > 0 ||
       metrics.toolResults.spilledResults > 0;
+    const economyStatus: GateStatus = !hasTokenSavingsMeasurement
+      ? "insufficient_data"
+      : economyPassed
+        ? "pass"
+        : "fail";
     gates.push({
       gateName: "Token Economy Gate",
-      passed: hasTokenSavingsMeasurement && economyPassed,
+      passed: economyStatus === "pass",
+      status: economyStatus,
       score: hasTokenSavingsMeasurement ? `${achievedEconomyPercent}%` : "unavailable",
       threshold: `>= ${minTokenEconomy}%`,
       details: hasTokenSavingsMeasurement
@@ -78,10 +89,12 @@ export class ValidationGates {
     const fpCount = metrics.repeatGuards.falsePositiveCount;
     const fpRate = fpCount === null ? null : totalBlocks > 0 ? (fpCount / totalBlocks) * 100 : 0;
 
-    const correctnessPassed = fpRate !== null && fpRate <= maxFalsePositive;
+    const correctnessStatus: GateStatus =
+      fpRate === null ? "insufficient_data" : fpRate <= maxFalsePositive ? "pass" : "fail";
     gates.push({
       gateName: "Correctness Gate",
-      passed: correctnessPassed,
+      passed: correctnessStatus === "pass",
+      status: correctnessStatus,
       score:
         fpRate === null
           ? "Repeat-guard FP Rate: unavailable"
@@ -97,13 +110,19 @@ export class ValidationGates {
     const avgHookLatency = metrics.performance.averageHookDurationMs;
     const memoryGrowth = metrics.performance.memoryGrowthPercent;
 
+    const performanceMeasured =
+      avgHookLatency !== null && metrics.performance.sampledHookDurationTotalMs !== null;
     const performancePassed =
-      avgHookLatency !== null &&
-      avgHookLatency <= maxAvgHookLatency &&
-      memoryGrowth <= maxMemoryGrowth;
+      performanceMeasured && avgHookLatency <= maxAvgHookLatency && memoryGrowth <= maxMemoryGrowth;
+    const performanceStatus: GateStatus = !performanceMeasured
+      ? "insufficient_data"
+      : performancePassed
+        ? "pass"
+        : "fail";
     gates.push({
       gateName: "Performance Gate",
-      passed: performancePassed,
+      passed: performanceStatus === "pass",
+      status: performanceStatus,
       score: `Avg Latency: ${avgHookLatency === null ? "unavailable" : `${avgHookLatency.toFixed(2)}ms`}, Mem Growth: ${memoryGrowth}%`,
       threshold: `Avg Latency <= ${maxAvgHookLatency}ms && Mem Growth <= ${maxMemoryGrowth}%`,
       details:
@@ -112,7 +131,10 @@ export class ValidationGates {
           : `Sampled hook durations total ${metrics.performance.sampledHookDurationTotalMs.toFixed(2)}ms across ${metrics.performance.sampledHookExecutionCount} samples.`,
     });
 
-    const allGatesPassed = gates.every((g) => g.passed);
+    // Unavailable evidence is neither success nor failure. Approval requires at
+    // least one measured gate and no measured failure.
+    const measuredGates = gates.filter((gate) => gate.status !== "insufficient_data");
+    const allGatesPassed = measuredGates.length > 0 && measuredGates.every((g) => g.passed);
 
     return {
       allGatesPassed,

@@ -30,7 +30,7 @@ export type CompactionMetrics = {
 
 export type RepeatGuardsMetrics = {
   /** False positives require external adjudication and are not inferred from blocks. */
-  falsePositiveCount: null;
+  falsePositiveCount: number | null;
   blockedLoopCount: number;
   evaluatedToolCalls: number;
   circuitBreakerTrips: null;
