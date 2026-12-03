@@ -6,6 +6,9 @@
 
 use std::io::{self, Read, Write};
 
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod linux_lockdown;
+
 use modus_plugin_execution_protocol::{
     MAX_IPC_FRAME_BYTES, PROTOCOL_VERSION, ProtocolError, WorkerFrame,
     decode_worker_bootstrap_ready, encode_worker_frame,
@@ -14,6 +17,20 @@ use modus_plugin_execution_protocol::{
 pub const BOOTSTRAP_CHALLENGE_ENV: &str = "MODUS_WORKER_BOOTSTRAP_CHALLENGE";
 
 /// Perform the inert worker-side handshake over bounded IPC streams.
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub fn enforce_platform_lockdown() -> io::Result<()> {
+    linux_lockdown::enforce_system_lockdown()
+}
+
+#[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+pub fn enforce_platform_lockdown() -> io::Result<()> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "post-exec Linux lockdown is unavailable on this platform",
+    ))
+}
+
 pub fn run_bootstrap<R: Read, W: Write>(
     mut input: R,
     mut output: W,

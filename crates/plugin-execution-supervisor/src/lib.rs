@@ -13,7 +13,7 @@ use std::time::Instant;
 #[cfg(target_os = "linux")]
 use linux_cgroup::{
     CgroupV2Error, LinuxCgroupV2, LinuxWorkerProcess, WorkerCgroupIdentity, WorkerCgroupLease,
-    launch_worker_in_cgroup, terminate_worker_and_cleanup,
+    launch_worker_in_cgroup, terminate_worker_and_cleanup, verify_worker_isolation,
 };
 #[cfg(target_os = "linux")]
 use std::fs::{self, File};
@@ -383,6 +383,7 @@ fn bootstrap_linux_worker(provenance: &HostProvenance) -> Result<(), WorkerBoots
     if cgroup
         .verify_atomic_placement(&identity, child.id())
         .is_err()
+        || verify_worker_isolation(child.id()).is_err()
     {
         return Err(cleanup_worker_after_error(
             &mut child,
@@ -1430,5 +1431,25 @@ mod tests {
         );
 
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_l2_real_smoke_enforces_namespaces_landlock_seccomp_and_handshake() {
+        if std::env::var("MODUS_PLUGIN_LINUX_SMOKE").ok().as_deref() != Some("1") {
+            return;
+        }
+        if std::env::var("MODUS_WORKER_ENFORCEMENT_PROBE")
+            .ok()
+            .as_deref()
+            != Some("1")
+        {
+            panic!("NO-GO: smoke requires MODUS_WORKER_ENFORCEMENT_PROBE=1");
+        }
+        let result = bootstrap_linux_worker(&provenance());
+        assert!(
+            result.is_ok(),
+            "NO-GO: Linux smoke environment or enforcement failed closed: {result:?}"
+        );
     }
 }

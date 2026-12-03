@@ -1,0 +1,408 @@
+#![cfg(all(target_os = "linux", target_arch = "x86_64"))]
+
+use std::io;
+
+const LANDLOCK_CREATE_RULESET_VERSION: u32 = 1;
+const LANDLOCK_ACCESS_FS_ALL: u64 = (1 << 15) - 1;
+const MINIMUM_LANDLOCK_ABI: u32 = 3;
+const ENFORCEMENT_PROBE_ENV: &str = "MODUS_WORKER_ENFORCEMENT_PROBE";
+
+const SECCOMP_SET_MODE_FILTER: u32 = 1;
+const SECCOMP_RET_ALLOW: u32 = 0x7fff_0000;
+const SECCOMP_RET_ERRNO: u32 = 0x0005_0000;
+const SECCOMP_RET_KILL_PROCESS: u32 = 0x8000_0000;
+const EPERM: u32 = 1;
+const AUDIT_ARCH_X86_64: u32 = 0xc000_003e;
+
+const BPF_LD: u16 = 0x00;
+const BPF_W: u16 = 0x00;
+const BPF_ABS: u16 = 0x20;
+const BPF_JMP: u16 = 0x05;
+const BPF_JEQ: u16 = 0x10;
+const BPF_K: u16 = 0x00;
+const BPF_RET: u16 = 0x06;
+
+const PR_GET_NO_NEW_PRIVS: libc::c_int = 39;
+
+#[repr(C)]
+struct LandlockRulesetAttr {
+    handled_access_fs: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum LockdownError {
+    NoNewPrivilegesAbsent,
+    LandlockUnavailable,
+    LandlockInstallFailed,
+    SeccompInstallFailed,
+}
+
+pub(crate) trait LockdownOperations {
+    fn no_new_privileges_is_set(&mut self) -> bool;
+    fn landlock_abi_version(&mut self) -> Result<u32, ()>;
+    fn create_landlock_ruleset(&mut self) -> Result<i32, ()>;
+    fn restrict_landlock(&mut self, fd: i32) -> Result<(), ()>;
+    fn close_fd(&mut self, fd: i32) -> Result<(), ()>;
+    fn install_seccomp_filter(&mut self, program: &[libc::sock_filter]) -> Result<(), ()>;
+}
+
+pub(crate) fn enforce_post_exec_lockdown(
+    operations: &mut impl LockdownOperations,
+) -> Result<(), LockdownError> {
+    if !operations.no_new_privileges_is_set() {
+        return Err(LockdownError::NoNewPrivilegesAbsent);
+    }
+    let abi = operations
+        .landlock_abi_version()
+        .map_err(|_| LockdownError::LandlockUnavailable)?;
+    if abi < MINIMUM_LANDLOCK_ABI {
+        return Err(LockdownError::LandlockUnavailable);
+    }
+    let ruleset = operations
+        .create_landlock_ruleset()
+        .map_err(|_| LockdownError::LandlockInstallFailed)?;
+    let restrict_result = operations.restrict_landlock(ruleset);
+    let close_result = operations.close_fd(ruleset);
+    if restrict_result.is_err() || close_result.is_err() {
+        return Err(LockdownError::LandlockInstallFailed);
+    }
+    if std::env::var_os(ENFORCEMENT_PROBE_ENV).is_some() {
+        // The smoke probe runs after Landlock and before seccomp so the syscall
+        // reaches the filesystem layer; this is the enforcement evidence.
+        if !probe_filesystem_denial() {
+            return Err(LockdownError::LandlockInstallFailed);
+        }
+    }
+    let program = seccomp_program();
+    operations
+        .install_seccomp_filter(&program)
+        .map_err(|_| LockdownError::SeccompInstallFailed)?;
+    if std::env::var_os(ENFORCEMENT_PROBE_ENV).is_some() {
+        std::process::exit(42);
+    }
+    Ok(())
+}
+
+fn probe_filesystem_denial() -> bool {
+    let path = c"/etc/passwd";
+    // SAFETY: path is a static NUL-terminated string.
+    let fd = unsafe { libc::open(path.as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC) };
+    if fd >= 0 {
+        // SAFETY: fd was opened by this probe.
+        unsafe { libc::close(fd) };
+        return false;
+    }
+    let error = std::io::Error::last_os_error().raw_os_error();
+    error == Some(libc::EACCES) || error == Some(libc::EPERM)
+}
+
+fn stmt(code: u16, k: u32) -> libc::sock_filter {
+    libc::sock_filter {
+        code,
+        jt: 0,
+        jf: 0,
+        k,
+    }
+}
+
+fn jump_eq(k: u32) -> libc::sock_filter {
+    libc::sock_filter {
+        code: BPF_JMP | BPF_JEQ | BPF_K,
+        jt: 0,
+        jf: 1,
+        k,
+    }
+}
+
+pub(crate) fn seccomp_program() -> Vec<libc::sock_filter> {
+    let mut program = vec![
+        stmt(BPF_LD | BPF_W | BPF_ABS, 4),
+        libc::sock_filter {
+            code: BPF_JMP | BPF_JEQ | BPF_K,
+            jt: 1,
+            jf: 0,
+            k: AUDIT_ARCH_X86_64,
+        },
+        stmt(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
+        stmt(BPF_LD | BPF_W | BPF_ABS, 0),
+    ];
+    for syscall in allowed_syscalls() {
+        program.push(jump_eq(syscall));
+        program.push(stmt(BPF_RET | BPF_K, SECCOMP_RET_ALLOW));
+    }
+    program.push(stmt(
+        BPF_RET | BPF_K,
+        SECCOMP_RET_ERRNO | (EPERM & 0x0000_ffff),
+    ));
+    program
+}
+
+fn allowed_syscalls() -> Vec<u32> {
+    let mut syscalls = [
+        libc::SYS_read,
+        libc::SYS_readv,
+        libc::SYS_write,
+        libc::SYS_writev,
+        libc::SYS_close,
+        libc::SYS_brk,
+        libc::SYS_mmap,
+        libc::SYS_munmap,
+        libc::SYS_mremap,
+        libc::SYS_mprotect,
+        libc::SYS_futex,
+        libc::SYS_exit,
+        libc::SYS_exit_group,
+        libc::SYS_rt_sigreturn,
+        libc::SYS_restart_syscall,
+    ]
+    .into_iter()
+    .map(|syscall| syscall as u32)
+    .collect::<Vec<_>>();
+    syscalls.sort_unstable();
+    syscalls.dedup();
+    syscalls
+}
+
+pub(crate) struct SystemLockdownOperations;
+
+impl LockdownOperations for SystemLockdownOperations {
+    fn no_new_privileges_is_set(&mut self) -> bool {
+        // SAFETY: PR_GET_NO_NEW_PRIVS has no pointer arguments.
+        unsafe { libc::prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) == 1 }
+    }
+
+    fn landlock_abi_version(&mut self) -> Result<u32, ()> {
+        // SAFETY: a null ruleset attribute with VERSION queries the kernel ABI.
+        let result = unsafe {
+            libc::syscall(
+                libc::SYS_landlock_create_ruleset,
+                std::ptr::null::<LandlockRulesetAttr>(),
+                0usize,
+                LANDLOCK_CREATE_RULESET_VERSION,
+            )
+        };
+        if result < 0 {
+            Err(())
+        } else {
+            Ok(result as u32)
+        }
+    }
+
+    fn create_landlock_ruleset(&mut self) -> Result<i32, ()> {
+        let attr = LandlockRulesetAttr {
+            handled_access_fs: LANDLOCK_ACCESS_FS_ALL,
+        };
+        // SAFETY: attr points to a valid landlock_ruleset_attr for this call.
+        let result = unsafe {
+            libc::syscall(
+                libc::SYS_landlock_create_ruleset,
+                &attr,
+                std::mem::size_of::<LandlockRulesetAttr>(),
+                0u32,
+            )
+        };
+        if result < 0 {
+            Err(())
+        } else {
+            Ok(result as i32)
+        }
+    }
+
+    fn restrict_landlock(&mut self, fd: i32) -> Result<(), ()> {
+        // SAFETY: fd is an owned Landlock ruleset descriptor created above.
+        if unsafe { libc::syscall(libc::SYS_landlock_restrict_self, fd, 0u32) } == 0 {
+            Ok(())
+        } else {
+            Err(())
+        }
+    }
+
+    fn close_fd(&mut self, fd: i32) -> Result<(), ()> {
+        // SAFETY: fd is owned by this call path and closed exactly once.
+        if unsafe { libc::close(fd) } == 0 {
+            Ok(())
+        } else {
+            Err(())
+        }
+    }
+
+    fn install_seccomp_filter(&mut self, program: &[libc::sock_filter]) -> Result<(), ()> {
+        let filter = libc::sock_fprog {
+            len: program.len() as libc::c_ushort,
+            filter: program.as_ptr() as *mut libc::sock_filter,
+        };
+        // SAFETY: filter points to the complete immutable sock_filter slice.
+        if unsafe { libc::syscall(libc::SYS_seccomp, SECCOMP_SET_MODE_FILTER, 0u32, &filter) } == 0
+        {
+            Ok(())
+        } else {
+            Err(())
+        }
+    }
+}
+
+pub(crate) fn enforce_system_lockdown() -> io::Result<()> {
+    enforce_post_exec_lockdown(&mut SystemLockdownOperations).map_err(|error| {
+        io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("linux worker lockdown failed: {error:?}"),
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct FakeOperations {
+        calls: Vec<&'static str>,
+        abi: Result<u32, ()>,
+        fail_at: Option<&'static str>,
+    }
+
+    impl Default for FakeOperations {
+        fn default() -> Self {
+            Self {
+                calls: Vec::new(),
+                abi: Ok(1),
+                fail_at: None,
+            }
+        }
+    }
+
+    impl FakeOperations {
+        fn fail(&mut self, call: &'static str) -> Result<(), ()> {
+            self.calls.push(call);
+            if self.fail_at == Some(call) {
+                Err(())
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    impl LockdownOperations for FakeOperations {
+        fn no_new_privileges_is_set(&mut self) -> bool {
+            self.calls.push("no_new_privs_readback");
+            self.fail_at != Some("no_new_privs_readback")
+        }
+
+        fn landlock_abi_version(&mut self) -> Result<u32, ()> {
+            self.calls.push("landlock_abi");
+            if self.fail_at == Some("landlock_abi") {
+                Err(())
+            } else {
+                self.abi
+            }
+        }
+
+        fn create_landlock_ruleset(&mut self) -> Result<i32, ()> {
+            self.fail("landlock_create").map(|_| 9)
+        }
+
+        fn restrict_landlock(&mut self, _fd: i32) -> Result<(), ()> {
+            self.fail("landlock_restrict")
+        }
+
+        fn close_fd(&mut self, _fd: i32) -> Result<(), ()> {
+            self.fail("landlock_close")
+        }
+
+        fn install_seccomp_filter(&mut self, _program: &[libc::sock_filter]) -> Result<(), ()> {
+            self.fail("seccomp_install")
+        }
+    }
+
+    fn operations() -> FakeOperations {
+        FakeOperations {
+            abi: Ok(MINIMUM_LANDLOCK_ABI),
+            ..FakeOperations::default()
+        }
+    }
+
+    #[test]
+    fn lockdown_order_is_landlock_before_seccomp_before_handshake() {
+        let mut operations = operations();
+        assert_eq!(enforce_post_exec_lockdown(&mut operations), Ok(()));
+        assert_eq!(
+            operations.calls,
+            [
+                "no_new_privs_readback",
+                "landlock_abi",
+                "landlock_create",
+                "landlock_restrict",
+                "landlock_close",
+                "seccomp_install",
+            ]
+        );
+    }
+
+    #[test]
+    fn missing_no_new_privileges_or_insufficient_abi_fails_closed() {
+        let mut missing = operations();
+        missing.fail_at = Some("no_new_privs_readback");
+        assert_eq!(
+            enforce_post_exec_lockdown(&mut missing),
+            Err(LockdownError::NoNewPrivilegesAbsent)
+        );
+        assert_eq!(missing.calls, ["no_new_privs_readback"]);
+
+        let mut insufficient = operations();
+        insufficient.abi = Ok(0);
+        assert_eq!(
+            enforce_post_exec_lockdown(&mut insufficient),
+            Err(LockdownError::LandlockUnavailable)
+        );
+        assert_eq!(
+            insufficient.calls,
+            ["no_new_privs_readback", "landlock_abi"]
+        );
+    }
+
+    #[test]
+    fn landlock_and_seccomp_failures_are_terminal() {
+        for (failure, expected) in [
+            ("landlock_abi", LockdownError::LandlockUnavailable),
+            ("landlock_create", LockdownError::LandlockInstallFailed),
+            ("landlock_restrict", LockdownError::LandlockInstallFailed),
+            ("landlock_close", LockdownError::LandlockInstallFailed),
+            ("seccomp_install", LockdownError::SeccompInstallFailed),
+        ] {
+            let mut operations = operations();
+            operations.fail_at = Some(failure);
+            assert_eq!(enforce_post_exec_lockdown(&mut operations), Err(expected));
+        }
+    }
+
+    #[test]
+    fn seccomp_profile_validates_architecture_and_denies_escape_syscalls() {
+        let program = seccomp_program();
+        assert!(
+            program
+                .iter()
+                .any(|instruction| instruction.k == AUDIT_ARCH_X86_64)
+        );
+        assert!(program.iter().any(|instruction| {
+            instruction.code == (BPF_RET | BPF_K) && instruction.k == SECCOMP_RET_KILL_PROCESS
+        }));
+        for syscall in [
+            libc::SYS_open,
+            libc::SYS_openat,
+            libc::SYS_socket,
+            libc::SYS_connect,
+            libc::SYS_clone,
+            libc::SYS_clone3,
+            libc::SYS_execve,
+            libc::SYS_ptrace,
+            libc::SYS_mount,
+        ] {
+            assert!(
+                !program.iter().any(|instruction| {
+                    instruction.code == (BPF_JMP | BPF_JEQ | BPF_K)
+                        && instruction.k == syscall as u32
+                }),
+                "escape syscall {syscall} must not be allowlisted"
+            );
+        }
+    }
+}

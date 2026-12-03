@@ -1,10 +1,13 @@
 use std::io;
 
 use modus_plugin_execution_worker::{
-    BOOTSTRAP_CHALLENGE_ENV, bootstrap_error_to_io, run_bootstrap,
+    BOOTSTRAP_CHALLENGE_ENV, bootstrap_error_to_io, enforce_platform_lockdown, run_bootstrap,
 };
 
 fn main() {
+    if enforce_platform_lockdown().is_err() {
+        std::process::exit(2);
+    }
     let result = std::env::var(BOOTSTRAP_CHALLENGE_ENV)
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "missing bootstrap challenge"))
         .and_then(|challenge| {

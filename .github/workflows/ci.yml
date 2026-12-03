@@ -316,6 +316,29 @@ jobs:
       - name: Build deny-only Linux supervisor and worker for packaging
         run: cargo build --locked --release -p modus-plugin-execution-supervisor -p modus-plugin-execution-worker
 
+      - name: Prepare delegated cgroup v2 smoke root
+        run: |
+          set -euo pipefail
+          test -f /sys/fs/cgroup/cgroup.controllers
+          echo +cpu +memory +pids | sudo tee /sys/fs/cgroup/cgroup.subtree_control >/dev/null
+          sudo mkdir -p /sys/fs/cgroup/modus-plugin-execution
+          sudo chown "$USER:$USER" /sys/fs/cgroup/modus-plugin-execution
+          echo +cpu +memory +pids | sudo tee /sys/fs/cgroup/modus-plugin-execution/cgroup.subtree_control >/dev/null
+
+      - name: Run real Linux namespace Landlock seccomp smoke
+        run: |
+          set -euo pipefail
+          cp target/release/modus-plugin-worker target/release/deps/modus-plugin-worker
+          export MODUS_PLUGIN_LINUX_SMOKE=1 MODUS_WORKER_ENFORCEMENT_PROBE=1
+          cargo test --locked --release -p modus-plugin-execution-supervisor             linux_l2_real_smoke_enforces_namespaces_landlock_seccomp_and_handshake -- --nocapture
+
+      - name: Clean up cgroup v2 smoke root
+        if: always()
+        run: |
+          sudo find /sys/fs/cgroup/modus-plugin-execution -mindepth 1 -maxdepth 1 -type d -exec sh -c 'echo 1 > "$1/cgroup.kill" 2>/dev/null || true' _ {} \; || true
+          sudo find /sys/fs/cgroup/modus-plugin-execution -depth -mindepth 1 -type d -delete 2>/dev/null || true
+          sudo rmdir /sys/fs/cgroup/modus-plugin-execution 2>/dev/null || true
+
   plugin-containment:
     name: plugin-containment · ${{ matrix.os }}
     runs-on: ${{ matrix.os }}

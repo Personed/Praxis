@@ -74,6 +74,7 @@ pub(super) enum CgroupV2Error {
     InvalidPolicy,
     LimitApplyFailed,
     ProcessPlacementVerificationFailed,
+    IsolationVerificationFailed,
     IdentityMismatch,
     CleanupFailed,
 }
@@ -446,6 +447,86 @@ impl LinuxWorkerProcess {
     }
 }
 
+fn parse_single_id_mapping(contents: &str, expected_id: u32) -> bool {
+    let fields = contents
+        .split_whitespace()
+        .filter_map(|field| field.parse::<u32>().ok())
+        .collect::<Vec<_>>();
+    fields.len() == 3
+        && fields[0] == expected_id
+        && fields[1] == expected_id
+        && fields[2] == 1
+        && contents.split_whitespace().count() == 3
+}
+
+fn namespace_link(process_id: Option<u32>, namespace: &str) -> Result<String, CgroupV2Error> {
+    let path = match process_id {
+        Some(pid) => format!("/proc/{pid}/ns/{namespace}"),
+        None => format!("/proc/self/ns/{namespace}"),
+    };
+    let link = fs::read_link(path).map_err(|_| CgroupV2Error::IsolationVerificationFailed)?;
+    let link = link.to_string_lossy();
+    let expected_prefix = match namespace {
+        "user" => "user:[",
+        "mnt" => "mnt:[",
+        "pid" => "pid:[",
+        "net" => "net:[",
+        _ => return Err(CgroupV2Error::IsolationVerificationFailed),
+    };
+    if link.starts_with(expected_prefix) && link.ends_with(']') {
+        Ok(link.into_owned())
+    } else {
+        Err(CgroupV2Error::IsolationVerificationFailed)
+    }
+}
+
+pub(super) fn verify_worker_isolation(process_id: u32) -> Result<(), CgroupV2Error> {
+    let identity =
+        current_host_worker_identity().map_err(|_| CgroupV2Error::IsolationVerificationFailed)?;
+    for namespace in ["user", "mnt", "pid", "net"] {
+        let host = namespace_link(None, namespace)?;
+        let worker = namespace_link(Some(process_id), namespace)?;
+        if host == worker {
+            return Err(CgroupV2Error::IsolationVerificationFailed);
+        }
+    }
+    let uid_map = fs::read_to_string(format!("/proc/{process_id}/uid_map"))
+        .map_err(|_| CgroupV2Error::IsolationVerificationFailed)?;
+    let gid_map = fs::read_to_string(format!("/proc/{process_id}/gid_map"))
+        .map_err(|_| CgroupV2Error::IsolationVerificationFailed)?;
+    if !parse_single_id_mapping(&uid_map, identity.uid)
+        || !parse_single_id_mapping(&gid_map, identity.gid)
+    {
+        return Err(CgroupV2Error::IsolationVerificationFailed);
+    }
+    let status = fs::read_to_string(format!("/proc/{process_id}/status"))
+        .map_err(|_| CgroupV2Error::IsolationVerificationFailed)?;
+    let effective_caps = status
+        .lines()
+        .find_map(|line| line.strip_prefix("CapEff:\t"))
+        .and_then(|value| u64::from_str_radix(value.trim(), 16).ok())
+        .ok_or(CgroupV2Error::IsolationVerificationFailed)?;
+    if effective_caps != 0 {
+        return Err(CgroupV2Error::IsolationVerificationFailed);
+    }
+    let routes = fs::read_to_string(format!("/proc/{process_id}/net/route"))
+        .map_err(|_| CgroupV2Error::IsolationVerificationFailed)?;
+    if routes.lines().nth(1).is_some() {
+        return Err(CgroupV2Error::IsolationVerificationFailed);
+    }
+    let interfaces = fs::read_to_string(format!("/proc/{process_id}/net/dev"))
+        .map_err(|_| CgroupV2Error::IsolationVerificationFailed)?;
+    if interfaces.lines().skip(2).any(|line| {
+        line.split(':')
+            .next()
+            .map(str::trim)
+            .is_some_and(|name| name != "lo")
+    }) {
+        return Err(CgroupV2Error::IsolationVerificationFailed);
+    }
+    Ok(())
+}
+
 pub(super) trait Clone3Invoker {
     fn clone3(&mut self, args: &libc::clone_args) -> io::Result<libc::pid_t>;
 }
@@ -474,7 +555,11 @@ impl Clone3Invoker for SystemClone3Invoker {
 
 fn build_clone_args(cgroup_fd: RawFd) -> libc::clone_args {
     libc::clone_args {
-        flags: libc::CLONE_INTO_CGROUP as u64,
+        flags: (libc::CLONE_INTO_CGROUP
+            | libc::CLONE_NEWUSER
+            | libc::CLONE_NEWNS
+            | libc::CLONE_NEWPID
+            | libc::CLONE_NEWNET) as u64,
         pidfd: 0,
         child_tid: 0,
         parent_tid: 0,
@@ -562,6 +647,12 @@ trait PreExecSecurityOperations {
     fn close_all_non_stdio_descriptors(&mut self) -> bool;
     fn clear_supplementary_groups(&mut self) -> bool;
     fn supplementary_groups_are_empty(&mut self) -> bool;
+    fn deny_setgroups(&mut self) -> bool;
+    fn write_uid_map(&mut self, contents: &[u8]) -> bool;
+    fn uid_map_is_exact(&mut self, expected: &[u8]) -> bool;
+    fn write_gid_map(&mut self, contents: &[u8]) -> bool;
+    fn gid_map_is_exact(&mut self, expected: &[u8]) -> bool;
+    fn make_mounts_private(&mut self) -> bool;
     fn set_file_descriptor_limit(&mut self) -> bool;
     fn file_descriptor_limit_is_exact(&mut self) -> bool;
     fn set_no_new_privileges(&mut self) -> bool;
@@ -578,6 +669,8 @@ trait PreExecSecurityOperations {
 fn apply_pre_exec_security(
     operations: &mut impl PreExecSecurityOperations,
     identity: HostWorkerIdentity,
+    uid_map: &[u8],
+    gid_map: &[u8],
 ) -> Result<(), PreExecSecurityFailure> {
     if identity.uid == 0 || identity.gid == 0 {
         return Err(PreExecSecurityFailure::IdentityRestriction);
@@ -586,6 +679,17 @@ fn apply_pre_exec_security(
         return Err(PreExecSecurityFailure::DescriptorRestriction);
     }
     if !operations.clear_supplementary_groups() || !operations.supplementary_groups_are_empty() {
+        return Err(PreExecSecurityFailure::IdentityRestriction);
+    }
+    if !operations.deny_setgroups()
+        || !operations.write_uid_map(uid_map)
+        || !operations.uid_map_is_exact(uid_map)
+        || !operations.write_gid_map(gid_map)
+        || !operations.gid_map_is_exact(gid_map)
+    {
+        return Err(PreExecSecurityFailure::IdentityRestriction);
+    }
+    if !operations.make_mounts_private() {
         return Err(PreExecSecurityFailure::IdentityRestriction);
     }
     if !operations.set_file_descriptor_limit() || !operations.file_descriptor_limit_is_exact() {
@@ -610,6 +714,47 @@ fn apply_pre_exec_security(
         return Err(PreExecSecurityFailure::NoNewPrivileges);
     }
     Ok(())
+}
+
+fn write_proc_file(path: &std::ffi::CStr, contents: &[u8]) -> bool {
+    // SAFETY: path is a static NUL-terminated string and flags are scalar.
+    let fd = unsafe { libc::open(path.as_ptr(), libc::O_WRONLY | libc::O_CLOEXEC) };
+    if fd < 0 {
+        return false;
+    }
+    let mut offset = 0;
+    while offset < contents.len() {
+        // SAFETY: contents remains alive for the duration of the syscall.
+        let written = unsafe {
+            libc::write(
+                fd,
+                contents[offset..].as_ptr() as *const libc::c_void,
+                contents.len() - offset,
+            )
+        };
+        if written <= 0 {
+            // SAFETY: fd is owned by this function.
+            unsafe { libc::close(fd) };
+            return false;
+        }
+        offset += written as usize;
+    }
+    // SAFETY: fd is owned by this function.
+    unsafe { libc::close(fd) == 0 }
+}
+
+fn proc_file_is_exact(path: &std::ffi::CStr, expected: &[u8]) -> bool {
+    // SAFETY: path is a static NUL-terminated string and flags are scalar.
+    let fd = unsafe { libc::open(path.as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC) };
+    if fd < 0 {
+        return false;
+    }
+    let mut actual = [0u8; 128];
+    // SAFETY: actual is writable stack storage bounded to its length.
+    let read = unsafe { libc::read(fd, actual.as_mut_ptr() as *mut libc::c_void, actual.len()) };
+    // SAFETY: fd is owned by this function.
+    let closed = unsafe { libc::close(fd) == 0 };
+    closed && read >= 0 && actual[..read as usize] == *expected
 }
 
 struct SystemPreExecSecurityOperations;
@@ -649,6 +794,40 @@ impl PreExecSecurityOperations for SystemPreExecSecurityOperations {
                 libc::SYS_getgroups,
                 0i32,
                 std::ptr::null_mut::<libc::gid_t>(),
+            ) == 0
+        }
+    }
+
+    fn deny_setgroups(&mut self) -> bool {
+        write_proc_file(c"/proc/self/setgroups", b"deny")
+    }
+
+    fn write_uid_map(&mut self, contents: &[u8]) -> bool {
+        write_proc_file(c"/proc/self/uid_map", contents)
+    }
+
+    fn uid_map_is_exact(&mut self, expected: &[u8]) -> bool {
+        proc_file_is_exact(c"/proc/self/uid_map", expected)
+    }
+
+    fn write_gid_map(&mut self, contents: &[u8]) -> bool {
+        write_proc_file(c"/proc/self/gid_map", contents)
+    }
+
+    fn gid_map_is_exact(&mut self, expected: &[u8]) -> bool {
+        proc_file_is_exact(c"/proc/self/gid_map", expected)
+    }
+
+    fn make_mounts_private(&mut self) -> bool {
+        // SAFETY: all pointer arguments are null for a propagation-only mount change.
+        unsafe {
+            libc::syscall(
+                libc::SYS_mount,
+                std::ptr::null::<libc::c_char>(),
+                c"/".as_ptr(),
+                std::ptr::null::<libc::c_char>(),
+                (libc::MS_PRIVATE | libc::MS_REC) as libc::c_ulong,
+                std::ptr::null::<libc::c_char>(),
             ) == 0
         }
     }
@@ -842,8 +1021,18 @@ fn launch_worker_in_cgroup_with(
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid worker path"))?;
     let challenge = std::ffi::CString::new(format!("{WORKER_BOOTSTRAP_CHALLENGE_ENV}={challenge}"))
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid worker challenge"))?;
+    let probe = if std::env::var_os("MODUS_WORKER_ENFORCEMENT_PROBE").is_some() {
+        Some(std::ffi::CString::new("MODUS_WORKER_ENFORCEMENT_PROBE=1").unwrap())
+    } else {
+        None
+    };
     let argv = [executable.as_ptr(), std::ptr::null()];
-    let envp = [challenge.as_ptr(), std::ptr::null()];
+    let mut envp_storage = vec![challenge.as_ptr()];
+    if let Some(probe) = &probe {
+        envp_storage.push(probe.as_ptr());
+    }
+    envp_storage.push(std::ptr::null());
+    let envp = envp_storage.as_ptr();
     let stdin_pipe = create_pipe()?;
     let stdout_pipe = create_pipe()?;
     let null_stderr = open_null_stderr()?;
@@ -867,6 +1056,8 @@ fn launch_worker_in_cgroup_with(
             "standard descriptors must be open before worker launch",
         ));
     }
+    let uid_map = format!("{0} {0} 1\n", identity.uid).into_bytes();
+    let gid_map = format!("{0} {0} 1\n", identity.gid).into_bytes();
     let clone_args = build_clone_args(cgroup_fd);
     let pid = invoker.clone3(&clone_args)?;
     if pid == 0 {
@@ -879,9 +1070,11 @@ fn launch_worker_in_cgroup_with(
                 stdout_write,
                 stderr_fd,
                 identity,
+                &uid_map,
+                &gid_map,
                 executable.as_ptr(),
                 argv.as_ptr(),
-                envp.as_ptr(),
+                envp,
             )
         }
     }
@@ -929,6 +1122,8 @@ unsafe fn exec_worker_child(
     stdout_write: RawFd,
     stderr_fd: RawFd,
     identity: HostWorkerIdentity,
+    uid_map: &[u8],
+    gid_map: &[u8],
     executable: *const libc::c_char,
     argv: *const *const libc::c_char,
     envp: *const *const libc::c_char,
@@ -946,7 +1141,7 @@ unsafe fn exec_worker_child(
         unsafe { libc::_exit(PRE_EXEC_FAILURE_EXIT_CODE) };
     }
     let mut security = SystemPreExecSecurityOperations;
-    if apply_pre_exec_security(&mut security, identity).is_err() {
+    if apply_pre_exec_security(&mut security, identity, uid_map, gid_map).is_err() {
         // SAFETY: child setup failed; no Rust destructors may run after clone3.
         unsafe { libc::_exit(PRE_EXEC_FAILURE_EXIT_CODE) };
     }
@@ -1308,6 +1503,30 @@ mod tests {
             self.call("read_groups")
         }
 
+        fn deny_setgroups(&mut self) -> bool {
+            self.call("deny_setgroups")
+        }
+
+        fn write_uid_map(&mut self, _contents: &[u8]) -> bool {
+            self.call("write_uid_map")
+        }
+
+        fn uid_map_is_exact(&mut self, _expected: &[u8]) -> bool {
+            self.call("read_uid_map")
+        }
+
+        fn write_gid_map(&mut self, _contents: &[u8]) -> bool {
+            self.call("write_gid_map")
+        }
+
+        fn gid_map_is_exact(&mut self, _expected: &[u8]) -> bool {
+            self.call("read_gid_map")
+        }
+
+        fn make_mounts_private(&mut self) -> bool {
+            self.call("make_mounts_private")
+        }
+
         fn set_file_descriptor_limit(&mut self) -> bool {
             self.call("set_fd_limit")
         }
@@ -1360,12 +1579,25 @@ mod tests {
         }
     }
 
+    fn test_uid_map() -> &'static [u8] {
+        b"1000 1000 1\n"
+    }
+
+    fn test_gid_map() -> &'static [u8] {
+        b"1000 1000 1\n"
+    }
+
     #[test]
     fn pre_exec_security_applies_host_identity_and_confirms_no_privileges() {
         let mut operations = FakePreExecSecurityOperations::default();
 
         assert_eq!(
-            apply_pre_exec_security(&mut operations, host_identity()),
+            apply_pre_exec_security(
+                &mut operations,
+                host_identity(),
+                test_uid_map(),
+                test_gid_map()
+            ),
             Ok(())
         );
         assert_eq!(
@@ -1374,6 +1606,12 @@ mod tests {
                 "close_fds",
                 "clear_groups",
                 "read_groups",
+                "deny_setgroups",
+                "write_uid_map",
+                "read_uid_map",
+                "write_gid_map",
+                "read_gid_map",
+                "make_mounts_private",
                 "set_fd_limit",
                 "read_fd_limit",
                 "set_no_new_privileges",
@@ -1405,6 +1643,36 @@ mod tests {
             ),
             (
                 "read_groups",
+                1,
+                PreExecSecurityFailure::IdentityRestriction,
+            ),
+            (
+                "deny_setgroups",
+                1,
+                PreExecSecurityFailure::IdentityRestriction,
+            ),
+            (
+                "write_uid_map",
+                1,
+                PreExecSecurityFailure::IdentityRestriction,
+            ),
+            (
+                "read_uid_map",
+                1,
+                PreExecSecurityFailure::IdentityRestriction,
+            ),
+            (
+                "write_gid_map",
+                1,
+                PreExecSecurityFailure::IdentityRestriction,
+            ),
+            (
+                "read_gid_map",
+                1,
+                PreExecSecurityFailure::IdentityRestriction,
+            ),
+            (
+                "make_mounts_private",
                 1,
                 PreExecSecurityFailure::IdentityRestriction,
             ),
@@ -1458,7 +1726,12 @@ mod tests {
                 fail_at: Some((operation, occurrence)),
             };
             assert_eq!(
-                apply_pre_exec_security(&mut operations, host_identity()),
+                apply_pre_exec_security(
+                    &mut operations,
+                    host_identity(),
+                    test_uid_map(),
+                    test_gid_map()
+                ),
                 Err(expected_failure),
                 "must fail closed when {operation} occurrence {occurrence} fails"
             );
@@ -1479,7 +1752,12 @@ mod tests {
         let mut operations = FakePreExecSecurityOperations::default();
 
         assert_eq!(
-            apply_pre_exec_security(&mut operations, HostWorkerIdentity { uid: 0, gid: 1_000 },),
+            apply_pre_exec_security(
+                &mut operations,
+                HostWorkerIdentity { uid: 0, gid: 1_000 },
+                test_uid_map(),
+                test_gid_map(),
+            ),
             Err(PreExecSecurityFailure::IdentityRestriction)
         );
         assert!(operations.calls.is_empty());
@@ -1748,7 +2026,11 @@ mod tests {
         assert_eq!(
             invoker.observed,
             Some((
-                libc::CLONE_INTO_CGROUP as u64,
+                (libc::CLONE_INTO_CGROUP
+                    | libc::CLONE_NEWUSER
+                    | libc::CLONE_NEWNS
+                    | libc::CLONE_NEWPID
+                    | libc::CLONE_NEWNET) as u64,
                 group.cgroup_fd() as u64,
                 libc::SIGCHLD as u64
             ))
