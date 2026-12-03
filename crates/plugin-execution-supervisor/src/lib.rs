@@ -58,6 +58,7 @@ enum WorkerBootstrapFailure {
     BinaryUnavailable,
     BinaryIdentityInvalid,
     CgroupUnavailable,
+    IsolationVerificationFailed,
     PreExecLaunchFailed,
     StartFailed,
     HandshakeFailed,
@@ -73,6 +74,9 @@ impl WorkerBootstrapFailure {
             Self::BinaryUnavailable => "bundled worker binary is unavailable",
             Self::BinaryIdentityInvalid => "bundled worker identity is invalid",
             Self::CgroupUnavailable => "required delegated cgroup v2 controls are unavailable",
+            Self::IsolationVerificationFailed => {
+                "worker namespace identity or capability verification failed"
+            }
             Self::PreExecLaunchFailed => "atomic worker launch inside the prepared cgroup failed",
             Self::StartFailed => "bundled worker failed to start",
             Self::HandshakeFailed => "bundled worker handshake failed",
@@ -383,12 +387,18 @@ fn bootstrap_linux_worker(provenance: &HostProvenance) -> Result<(), WorkerBoots
     if cgroup
         .verify_atomic_placement(&identity, child.id())
         .is_err()
-        || verify_worker_isolation(child.id()).is_err()
     {
         return Err(cleanup_worker_after_error(
             &mut child,
             &mut cgroup,
             WorkerBootstrapFailure::CgroupUnavailable,
+        ));
+    }
+    if verify_worker_isolation(child.id()).is_err() {
+        return Err(cleanup_worker_after_error(
+            &mut child,
+            &mut cgroup,
+            WorkerBootstrapFailure::IsolationVerificationFailed,
         ));
     }
 
