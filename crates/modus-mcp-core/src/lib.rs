@@ -21,24 +21,3 @@ pub(crate) fn is_js_whitespace(c: char) -> bool {
 pub(crate) fn js_trim(value: &str) -> &str {
     value.trim_matches(is_js_whitespace)
 }
-
-pub(crate) fn posix_resolve(base: &str, input: &str) -> String {
-    let combined = if input.starts_with('/') {
-        input.to_owned()
-    } else if base == "/" {
-        format!("/{input}")
-    } else {
-        format!("{base}/{input}")
-    };
-    let mut parts: Vec<&str> = Vec::new();
-    for part in combined.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                parts.pop();
-            }
-            _ => parts.push(part),
-        }
-    }
-    format!("/{}", parts.join("/"))
-}
