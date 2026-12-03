@@ -421,6 +421,24 @@ fn bootstrap_bundled_worker(provenance: &HostProvenance) -> Result<(), WorkerBoo
 }
 
 #[cfg(target_os = "linux")]
+fn emit_placement_diagnostic(cgroup: &WorkerCgroupLease, process_id: u32) {
+    if std::env::var_os("MODUS_WORKER_ENFORCEMENT_PROBE").is_none() {
+        return;
+    }
+    let read_or_error = |path: PathBuf| match fs::read_to_string(&path) {
+        Ok(contents) => contents,
+        Err(error) => format!("<read failed: {error}>"),
+    };
+    let proc_cgroup = read_or_error(PathBuf::from(format!("/proc/{process_id}/cgroup")));
+    let procs = read_or_error(cgroup.path().join("cgroup.procs"));
+    let events = read_or_error(cgroup.path().join("cgroup.events"));
+    let pids_current = read_or_error(cgroup.path().join("pids.current"));
+    eprintln!(
+        "placement diagnostic: proc_cgroup={proc_cgroup:?} cgroup_procs={procs:?} cgroup_events={events:?} pids_current={pids_current:?}"
+    );
+}
+
+#[cfg(target_os = "linux")]
 fn bootstrap_linux_worker(provenance: &HostProvenance) -> Result<(), WorkerBootstrapFailure> {
     let supervisor_path =
         std::env::current_exe().map_err(|_| WorkerBootstrapFailure::BinaryUnavailable)?;
@@ -442,6 +460,7 @@ fn bootstrap_linux_worker(provenance: &HostProvenance) -> Result<(), WorkerBoots
     };
 
     if let Err(error) = cgroup.verify_atomic_placement(&identity, child.id()) {
+        emit_placement_diagnostic(&cgroup, child.id());
         let failure = failure_with_worker_exit_state(&mut child, map_cgroup_failure(error));
         return Err(cleanup_worker_after_error(&mut child, &mut cgroup, failure));
     }

@@ -308,7 +308,6 @@ pub(super) struct WorkerCgroupLease {
 }
 
 impl WorkerCgroupLease {
-    #[cfg(test)]
     pub(super) fn path(&self) -> &Path {
         &self.path
     }
