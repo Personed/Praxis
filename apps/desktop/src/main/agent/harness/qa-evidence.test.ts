@@ -965,6 +965,40 @@ describe("summarizeRunQA", () => {
     ).toMatchObject({ status: "passed" });
   });
 
+  it.each([
+    "git status",
+    "git status --short --branch",
+    "git diff",
+    "git diff --cached --stat",
+    "git log --oneline -5",
+    "git show --stat HEAD",
+  ])("keeps completed QA evidence after read-only inspection %s", (inspection) => {
+    expect(recognizeCheckInvocation("terminal_run", inspection)).toBeUndefined();
+    expect(summarize(commandPair(inspection))).toMatchObject({ status: "missing" });
+    expect(summarize([...commandPair("vitest run"), ...commandPair(inspection)])).toMatchObject({
+      status: "passed",
+    });
+  });
+
+  it.each([
+    "git diff --output patch.diff",
+    "git diff --output=patch.diff",
+    "git status > status.txt",
+    "git diff | cat",
+    "git status && git diff",
+    "git status --bogus",
+    "git diff --ext-diff",
+    "git config core.pager cat",
+    "git apply patch.diff",
+    "git -c core.pager=cat status",
+    "FOO=bar git status",
+  ])("invalidates completed QA evidence after non-read-only or ambiguous shell %s", (inspection) => {
+    expect(summarize([...commandPair("vitest run"), ...commandPair(inspection)])).toMatchObject({
+      required: true,
+      status: "missing",
+    });
+  });
+
   it("invalidates a completed check when a later source write or unclassified shell action occurs", () => {
     const check = pair();
     const edit: RunQAEvent = {
