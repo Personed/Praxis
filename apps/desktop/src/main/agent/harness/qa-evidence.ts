@@ -380,11 +380,14 @@ const NEUTRAL_VALUE_TAKING_CHECK_FLAGS = new Set([
   "--parser",
   "--rulesdir",
 ]);
+const ESLINT_NEUTRAL_VALUE_FLAGS = new Set([...NEUTRAL_VALUE_TAKING_CHECK_FLAGS, "--ext"]);
 const TSC_PROJECT_VALUE_FLAGS = new Set(["-p", "--project"]);
+const TSC_OPTIONAL_BOOLEAN_VALUE_FLAGS = new Set(["--pretty"]);
 
 function positionalArguments(
   arguments_: string[],
   neutralValueFlags: ReadonlySet<string> = NEUTRAL_VALUE_TAKING_CHECK_FLAGS,
+  optionalBooleanValueFlags: ReadonlySet<string> = new Set(),
 ): string[] {
   const positional: string[] = [];
   for (let index = 0; index < arguments_.length; index += 1) {
@@ -392,6 +395,11 @@ function positionalArguments(
     if (!argument) continue;
     if (argument === "--") continue;
     const flag = argument.split("=", 1)[0]?.toLowerCase();
+    if (flag && optionalBooleanValueFlags.has(flag)) {
+      const next = arguments_[index + 1]?.toLowerCase();
+      if (!argument.includes("=") && (next === "true" || next === "false")) index += 1;
+      continue;
+    }
     if (flag && neutralValueFlags.has(flag)) {
       if (!argument.includes("=") && arguments_[index + 1]) index += 1;
       continue;
@@ -405,12 +413,20 @@ function positionalArguments(
 function scopedPaths(
   arguments_: string[],
   neutralValueFlags?: ReadonlySet<string>,
+  optionalBooleanValueFlags?: ReadonlySet<string>,
 ): string[] | undefined {
-  const paths = positionalArguments(arguments_, neutralValueFlags).flatMap((argument) => {
+  const paths = positionalArguments(
+    arguments_,
+    neutralValueFlags,
+    optionalBooleanValueFlags,
+  ).flatMap((argument) => {
     const value = argument.includes("=") ? (argument.split("=").at(-1) ?? argument) : argument;
     if (value.startsWith("-")) return [];
-    if (!/[/.]/.test(value)) return [];
-    if (!/\.(?:[cm]?[jt]sx?|json|md)$/i.test(value) && !/^(?:src|apps|packages)\//i.test(value)) {
+    if (!/[/.]/.test(value) && !/^(?:src|apps|packages)$/i.test(value)) return [];
+    if (
+      !/\.(?:[cm]?[jt]sx?|json|md)$/i.test(value) &&
+      !/^(?:src|apps|packages)(?:\/|$)/i.test(value)
+    ) {
       return [];
     }
     return [safePath(value)].filter((path): path is string => path !== undefined);
@@ -421,6 +437,7 @@ function scopedPaths(
 function hasScopedArguments(
   arguments_: string[],
   neutralValueFlags?: ReadonlySet<string>,
+  optionalBooleanValueFlags?: ReadonlySet<string>,
 ): boolean {
   for (let index = 0; index < arguments_.length; index += 1) {
     const argument = arguments_[index];
@@ -432,7 +449,9 @@ function hasScopedArguments(
       if (root && root !== ".") return true;
     }
   }
-  return positionalArguments(arguments_, neutralValueFlags).some((argument) => argument !== ".");
+  return positionalArguments(arguments_, neutralValueFlags, optionalBooleanValueFlags).some(
+    (argument) => argument !== ".",
+  );
 }
 
 const CARGO_CHECK_KINDS: Record<string, RecognizedCheckName> = {
@@ -740,6 +759,45 @@ export function recognizeReadOnlyInspectionCommand(
   return false;
 }
 
+function isPackageExecutionWrapperLike(tokens: string[]): boolean {
+  const executable = tokens[0]?.toLowerCase();
+  const subcommand = tokens[1]?.toLowerCase();
+  return (
+    executable === "bunx" ||
+    (executable === "bun" && subcommand === "x") ||
+    ((executable === "npm" || executable === "pnpm" || executable === "yarn") &&
+      (subcommand === "exec" || subcommand === "x" || subcommand === "dlx"))
+  );
+}
+
+/**
+ * Unwrap only package-manager forms whose local resolution contract is explicit
+ * enough to prove which check executable ran. Download-capable executors and
+ * ambiguous executor flags fail closed.
+ */
+function packageExecutionWrapperTokens(tokens: string[]): string[] | undefined {
+  if (tokens.some((token) => token.includes("\\") || token.includes("%"))) return undefined;
+  const executable = tokens[0]?.toLowerCase();
+  const subcommand = tokens[1]?.toLowerCase();
+  const directLocalExec = (start: number): string[] | undefined => {
+    const nested = tokens.slice(start);
+    const program = nested[0]?.toLowerCase();
+    if (
+      !program ||
+      program.startsWith("-") ||
+      !["vitest", "jest", "mocha", "tsc", "eslint", "biome", "vite"].includes(program)
+    ) {
+      return undefined;
+    }
+    return nested;
+  };
+
+  if (executable === "pnpm" && subcommand === "exec") {
+    return directLocalExec(2);
+  }
+  return undefined;
+}
+
 /** Recognize only direct, supported check invocations by bash/terminal_run. */
 export function recognizeCheckInvocation(
   toolName: string,
@@ -771,10 +829,19 @@ export function recognizeCheckInvocation(
   );
   const executable = tokens[0]?.toLowerCase();
   if (!executable) return undefined;
+  const wrapperLike = isPackageExecutionWrapperLike(tokens);
+  let effectiveTokens = tokens;
+  let effectiveExecutable = executable;
+  if (wrapperLike) {
+    const nested = packageExecutionWrapperTokens(tokens);
+    if (!nested?.[0]) return undefined;
+    effectiveTokens = nested;
+    effectiveExecutable = nested[0].toLowerCase();
+  }
 
   let kind: RecognizedCheckName | undefined;
   let argumentStart = 1;
-  if (executable === "npm" || executable === "pnpm" || executable === "yarn") {
+  if (!wrapperLike && (executable === "npm" || executable === "pnpm" || executable === "yarn")) {
     let cursor = 1;
     let workspace: string | undefined;
     if (executable === "npm") {
@@ -844,9 +911,9 @@ export function recognizeCheckInvocation(
         ...(mutatesSource ? { mutatesSource: true } : {}),
       };
     }
-  } else if (executable === "npx") {
-    const program = tokens[1]?.toLowerCase();
-    if (program === "vitest" && tokens[2]?.toLowerCase() === "run") {
+  } else if (effectiveExecutable === "npx") {
+    const program = effectiveTokens[1]?.toLowerCase();
+    if (program === "vitest" && effectiveTokens[2]?.toLowerCase() === "run") {
       kind = "tests";
       argumentStart = 3;
     } else if (program === "jest" || program === "mocha") {
@@ -858,43 +925,50 @@ export function recognizeCheckInvocation(
     } else if (program === "eslint") {
       kind = "lint";
       argumentStart = 2;
-    } else if (program === "biome" && tokens[2]?.toLowerCase() === "check") {
+    } else if (program === "biome" && effectiveTokens[2]?.toLowerCase() === "check") {
       kind = "lint";
       argumentStart = 3;
-    } else if (program === "vite" && tokens[2]?.toLowerCase() === "build") {
+    } else if (program === "vite" && effectiveTokens[2]?.toLowerCase() === "build") {
       kind = "build";
       argumentStart = 3;
     }
     // npx routes through npm exec and its configurable script-shell. Neither
     // executor applies a pinned policy for it; only mutation invalidation is safe.
     if (!mutatesSource) return undefined;
-  } else if (executable === "vitest" && tokens[1]?.toLowerCase() === "run") {
+  } else if (effectiveExecutable === "vitest" && effectiveTokens[1]?.toLowerCase() === "run") {
     kind = "tests";
     argumentStart = 2;
-  } else if (executable === "jest" || executable === "mocha") {
+  } else if (effectiveExecutable === "jest" || effectiveExecutable === "mocha") {
     kind = "tests";
     argumentStart = 1;
-  } else if (executable === "tsc") {
+  } else if (effectiveExecutable === "tsc") {
     kind = "typecheck";
-  } else if (executable === "eslint") {
+  } else if (effectiveExecutable === "eslint") {
     kind = "lint";
-  } else if (executable === "biome" && tokens[1]?.toLowerCase() === "check") {
+  } else if (effectiveExecutable === "biome" && effectiveTokens[1]?.toLowerCase() === "check") {
     kind = "lint";
     argumentStart = 2;
-  } else if (executable === "vite" && tokens[1]?.toLowerCase() === "build") {
+  } else if (effectiveExecutable === "vite" && effectiveTokens[1]?.toLowerCase() === "build") {
     kind = "build";
     argumentStart = 2;
-  } else if (executable === "cargo") {
-    return recognizeCargoCheckInvocation(tokens);
+  } else if (!wrapperLike && effectiveExecutable === "cargo") {
+    return recognizeCargoCheckInvocation(effectiveTokens);
   }
 
   if (!kind) return undefined;
-  const arguments_ = tokens.slice(argumentStart);
-  const neutralValueFlags = executable === "tsc" ? TSC_PROJECT_VALUE_FLAGS : undefined;
-  const paths = scopedPaths(arguments_, neutralValueFlags);
+  const arguments_ = effectiveTokens.slice(argumentStart);
+  const neutralValueFlags =
+    effectiveExecutable === "tsc"
+      ? TSC_PROJECT_VALUE_FLAGS
+      : effectiveExecutable === "eslint"
+        ? ESLINT_NEUTRAL_VALUE_FLAGS
+        : undefined;
+  const optionalBooleanValueFlags =
+    effectiveExecutable === "tsc" ? TSC_OPTIONAL_BOOLEAN_VALUE_FLAGS : undefined;
+  const paths = scopedPaths(arguments_, neutralValueFlags, optionalBooleanValueFlags);
   return {
     checkName: kind,
-    fullProject: !hasScopedArguments(arguments_, neutralValueFlags),
+    fullProject: !hasScopedArguments(arguments_, neutralValueFlags, optionalBooleanValueFlags),
     ...(paths ? { paths } : {}),
     ...(mutatesSource ? { mutatesSource: true } : {}),
   };

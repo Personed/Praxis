@@ -1,7 +1,17 @@
-import { chmodSync, mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  accessSync,
+  chmodSync,
+  constants,
+  mkdirSync,
+  readdirSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, isAbsolute, join, relative } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   controlledAgentCommand,
@@ -73,8 +83,67 @@ function stabilizeSharedTempDirectoryMetadata(): void {
   };
 }
 
+const packageProbePath = [dirname(process.execPath), "/usr/local/bin", "/usr/bin", "/bin"].join(
+  delimiter,
+);
+
+function resolveExecutableOnPath(name: string): string | undefined {
+  for (const directory of (process.env.PATH ?? "").split(delimiter)) {
+    if (!directory || !isAbsolute(directory)) continue;
+    const candidate = join(directory, name);
+    try {
+      accessSync(candidate, constants.X_OK);
+      return candidate;
+    } catch {
+      // Continue through PATH.
+    }
+  }
+  return undefined;
+}
+
+const pnpmProbeCommand = resolveExecutableOnPath("pnpm") ?? "pnpm";
+const pnpmBehavioralProbeAvailable =
+  process.platform !== "win32" &&
+  pnpmProbeCommand !== "pnpm" &&
+  spawnSync(pnpmProbeCommand, ["--version"], {
+    env: { PATH: packageProbePath },
+    stdio: "ignore",
+  }).status === 0;
+
+function packageProbeEnv(home: string): NodeJS.ProcessEnv {
+  return {
+    CI: "1",
+    COREPACK_ENABLE_DOWNLOAD_PROMPT: "0",
+    COREPACK_HOME: join(home, ".corepack"),
+    HOME: home,
+    NO_COLOR: "1",
+    PATH: packageProbePath,
+    PNPM_HOME: join(home, ".pnpm-home"),
+    XDG_CACHE_HOME: join(home, ".cache"),
+    XDG_DATA_HOME: join(home, ".local", "share"),
+    npm_config_cache: join(home, ".npm"),
+  };
+}
+
+function listPaths(root: string, current = root): string[] {
+  const paths: string[] = [];
+  for (const entry of readdirSync(current, { withFileTypes: true })) {
+    const fullPath = join(current, entry.name);
+    paths.push(relative(root, fullPath));
+    if (entry.isDirectory()) paths.push(...listPaths(root, fullPath));
+  }
+  return paths.sort();
+}
+
+function newPaths(path: string, before: Set<string>): string[] {
+  return listPaths(path).filter((entry) => !before.has(entry));
+}
+
 describe("controlled package execution", () => {
-  it.each(["bash", "terminal_run"])("does not certify npx/npm exec through %s", (tool) => {
+  it.each([
+    "bash",
+    "terminal_run",
+  ])("does not certify uncontrolled npx/npm exec through %s", (tool) => {
     for (const command of [
       "npx vitest run",
       "npx tsc --noEmit",
@@ -143,6 +212,123 @@ describe("controlled package execution", () => {
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
+  });
+
+  it.each([
+    ["pnpm exec vitest run", "tests"],
+    ["pnpm exec tsc --noEmit", "typecheck"],
+    ["pnpm exec eslint .", "lint"],
+  ] as const)("recognizes local package wrapper check %s", (command, checkName) => {
+    for (const tool of ["bash", "terminal_run"]) {
+      expect(recognizeCheckInvocation(tool, command)).toMatchObject({
+        checkName,
+        fullProject: true,
+      });
+      expect(summarize(commandPair(command, tool), [], [checkName])).toMatchObject({
+        status: "passed",
+      });
+    }
+  });
+
+  it.runIf(pnpmBehavioralProbeAvailable)(
+    "pnpm exec exits non-zero without downloading a missing check executable",
+    async () => {
+      const cwd = await mkdtemp(join(tmpdir(), "modus-pnpm-missing-exec-"));
+      const home = await mkdtemp(join(tmpdir(), "modus-pnpm-probe-home-"));
+      try {
+        writeFileSync(
+          join(cwd, "package.json"),
+          JSON.stringify({ scripts: { vitest: "echo script-executed; exit 0" } }),
+        );
+        const warmup = spawnSync(pnpmProbeCommand, ["--version"], {
+          cwd,
+          env: packageProbeEnv(home),
+          encoding: "utf8",
+          timeout: 30_000,
+        });
+        expect(warmup.error).toBeUndefined();
+        expect(warmup.status).toBe(0);
+        const homeBefore = new Set(listPaths(home));
+        const cwdBefore = new Set(listPaths(cwd));
+        const result = spawnSync(pnpmProbeCommand, ["exec", "vitest", "--version"], {
+          cwd,
+          env: packageProbeEnv(home),
+          encoding: "utf8",
+          timeout: 10_000,
+        });
+        expect(result.error).toBeUndefined();
+        expect(result.status).not.toBe(0);
+        expect(`${result.stdout}\n${result.stderr}`).not.toMatch(/vitest\/\d/i);
+        expect(`${result.stdout}\n${result.stderr}`).not.toContain("script-executed");
+        expect(newPaths(home, homeBefore)).toEqual([]);
+        expect(newPaths(cwd, cwdBefore)).toEqual([]);
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+        await rm(home, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
+
+  it.runIf(pnpmBehavioralProbeAvailable)(
+    "pnpm exec forwards check arguments and exit status without shell stripping",
+    async () => {
+      const cwd = await mkdtemp(join(tmpdir(), "modus-pnpm-local-exec-"));
+      const home = await mkdtemp(join(tmpdir(), "modus-pnpm-probe-home-"));
+      try {
+        mkdirSync(join(cwd, "node_modules", ".bin"), { recursive: true });
+        writeFileSync(
+          join(cwd, "node_modules", ".bin", "vitest"),
+          '#!/bin/sh\necho "fake-vitest:$*"\nexit 7\n',
+        );
+        chmodSync(join(cwd, "node_modules", ".bin", "vitest"), 0o755);
+        const result = spawnSync(pnpmProbeCommand, ["exec", "vitest", "run", "--watch"], {
+          cwd,
+          env: packageProbeEnv(home),
+          encoding: "utf8",
+          timeout: 10_000,
+        });
+        expect(result.error).toBeUndefined();
+        expect(result.status).toBe(7);
+        expect(result.stdout).toContain("fake-vitest:run --watch");
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+        await rm(home, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.each([
+    "pnpm vitest run",
+    "yarn vitest run",
+    "pnpm dlx vitest run",
+    "yarn dlx vitest run",
+    "yarn exec vitest run",
+    "yarn exec -- vitest run",
+    "pnpm exec -r vitest run",
+    "pnpm exec vitest run src\\one.test.ts",
+    "yarn exec tsc --pretty %FLAG%",
+    "pnpm --filter @modus/desktop exec vitest run",
+    "yarn exec --cwd apps/desktop vitest run",
+    "bun x vitest run",
+    "bunx vitest run",
+    "bunx --no-install vitest run",
+    "bun x --no-install vitest run",
+    "bunx --no-install vitest@latest run",
+    "npm exec -- vitest run",
+    "npm exec --no -- vitest run",
+    "npm exec --no-install -- vitest run",
+    "npm exec --yes -- vitest run",
+    "npm exec --package vitest -- vitest run",
+    "pnpm install",
+    "yarn add vitest",
+    "bun install",
+  ])("fails closed for ambiguous or mutating package invocation %s", (command) => {
+    expect(recognizeCheckInvocation("terminal_run", command)).toBeUndefined();
+    expect(summarize([...commandPair("vitest run"), ...commandPair(command)])).toMatchObject({
+      required: true,
+      status: "missing",
+    });
   });
 });
 
@@ -865,6 +1051,43 @@ describe("summarizeRunQA", () => {
   });
 
   it.each([
+    "tsc --pretty false --noEmit",
+    "pnpm exec tsc --pretty false --noEmit",
+  ])("does not treat the tsc pretty value as positional scope in %s", (command) => {
+    expect(recognizeCheckInvocation("terminal_run", command)).toMatchObject({
+      checkName: "typecheck",
+      fullProject: true,
+    });
+    expect(recognizeCheckInvocation("terminal_run", command)?.paths).toBeUndefined();
+  });
+
+  it.each([
+    "eslint --ext .ts src",
+    "pnpm exec eslint --ext .ts src",
+  ])("keeps eslint extension values out of path scope in %s", (command) => {
+    expect(recognizeCheckInvocation("terminal_run", command)).toMatchObject({
+      checkName: "lint",
+      fullProject: false,
+      paths: ["src"],
+    });
+    expect(summarize(commandPair(command), ["src/a.ts"], ["lint"])).toMatchObject({
+      status: "passed",
+    });
+  });
+
+  it("keeps wrapper file scope out of full-project coverage", () => {
+    const command = "pnpm exec vitest run src/one.test.ts";
+    expect(recognizeCheckInvocation("terminal_run", command)).toMatchObject({
+      checkName: "tests",
+      fullProject: false,
+      paths: ["src/one.test.ts"],
+    });
+    expect(summarize(commandPair(command), ["src/a.ts"])).not.toMatchObject({
+      status: "passed",
+    });
+  });
+
+  it.each([
     "npm test",
     "npm run test",
     "npm run lint",
@@ -1050,6 +1273,7 @@ describe("summarizeRunQA", () => {
     "jest -u",
     "jest --updateSnapshot",
     "npx vitest run -u",
+    "pnpm exec vitest run -u",
   ])("does not certify a test invocation that updates snapshots: %s", (command) => {
     expect(recognizeCheckInvocation("terminal_run", command)).toMatchObject({
       checkName: "tests",
