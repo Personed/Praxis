@@ -249,3 +249,135 @@ describe("browser agent tools", () => {
     expect(mocks.selectBrowserTab).not.toHaveBeenCalled();
   });
 });
+
+describe("browser_cdp fail-closed policy", () => {
+  beforeEach(() => {
+    for (const mock of Object.values(mocks)) {
+      mock.mockReset();
+    }
+  });
+
+  function cdpTool() {
+    return loadTool("browser_cdp");
+  }
+
+  async function executeCdp(method: string, params: Record<string, unknown> = {}) {
+    const tool = cdpTool();
+    return tool.execute?.("call-1", { method, params }, undefined, undefined, toolCtx());
+  }
+
+  it.each([
+    "Network.getAllCookies",
+    "Network.getCookies",
+    "Network.setCookie",
+    "Network.setCookies",
+    "Network.clearBrowserCookies",
+    "Target.createTarget",
+    "Target.attachToTarget",
+    "Target.activateTarget",
+    "Browser.close",
+    "Browser.getVersion",
+    "Storage.getCookies",
+    "Debugger.enable",
+    "Debugger.evaluateOnCallFrame",
+    "Fetch.enable",
+    "WebAuthn.enable",
+    "IO.read",
+    "Security.setIgnoreCertificateErrors",
+    "Foo.unknown",
+    "unknown",
+  ])("rejects sensitive or unknown method %s before any CDP send", async (method) => {
+    await expect(executeCdp(method)).rejects.toThrow("not allowed");
+    expect(mocks.sendBrowserCdp).not.toHaveBeenCalled();
+    expect(mocks.engageAgentBrowser).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "file:///etc/passwd",
+    "file:///C:/Windows/System32/config/sam",
+    "javascript:alert(document.cookie)",
+    "data:text/html,<script>alert(1)</script>",
+    "chrome://settings",
+    "devtools://anything",
+    "view-source:https://example.com",
+    "vbscript:msgbox(1)",
+  ])("rejects Page.navigate to %s", async (url) => {
+    await expect(executeCdp("Page.navigate", { url })).rejects.toThrow("not allowed");
+    expect(mocks.sendBrowserCdp).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "https://example.com",
+    "http://localhost:3000/app",
+    "about:blank",
+  ])("allows Page.navigate to %s", async (url) => {
+    mocks.sendBrowserCdp.mockResolvedValueOnce({ frameId: "f" });
+    await executeCdp("Page.navigate", { url });
+    expect(mocks.sendBrowserCdp).toHaveBeenCalledWith(
+      expect.anything(),
+      "Page.navigate",
+      { url },
+      undefined,
+      undefined,
+    );
+  });
+
+  it.each([
+    "Runtime.evaluate",
+    "Input.dispatchMouseEvent",
+    "Input.insertText",
+    "DOM.getDocument",
+    "DOM.querySelector",
+    "DOMSnapshot.captureSnapshot",
+    "Accessibility.getFullAXTree",
+    "Network.enable",
+    "Page.captureScreenshot",
+    "Emulation.setDeviceMetricsOverride",
+  ])("allows automation method %s", async (method) => {
+    mocks.sendBrowserCdp.mockResolvedValueOnce({});
+    await executeCdp(method);
+    expect(mocks.sendBrowserCdp).toHaveBeenCalledWith(
+      expect.anything(),
+      method,
+      {},
+      undefined,
+      undefined,
+    );
+  });
+});
+
+describe("browser tool read/write classification boundary", () => {
+  function classify(toolName: string, input: Record<string, unknown>) {
+    registerBrowserTools();
+    return toolRegistry.classify({ toolName, input } as never);
+  }
+
+  it.each([
+    "DOM.getDocument",
+    "DOM.querySelector",
+    "DOMSnapshot.captureSnapshot",
+    "Accessibility.getFullAXTree",
+    "Page.captureScreenshot",
+    "Network.getResponseBody",
+  ])("classifies read-only %s as non-dangerous", (method) => {
+    expect(classify("browser_cdp", { method }).dangerous).toBe(false);
+  });
+
+  it.each([
+    "Runtime.evaluate",
+    "Page.navigate",
+    "Input.dispatchMouseEvent",
+    "Input.insertText",
+    "Emulation.setDeviceMetricsOverride",
+    "DOM.setAttributeValue",
+    "Network.setExtraHTTPHeaders",
+  ])("classifies mutating %s as dangerous", (method) => {
+    expect(classify("browser_cdp", { method }).dangerous).toBe(true);
+  });
+
+  it("classifies screenshots/snapshots/events as non-mutating reads", () => {
+    expect(classify("browser_screenshot", {}).dangerous).toBe(false);
+    expect(classify("browser_snapshot", {}).dangerous).toBe(false);
+    expect(classify("browser_events", {}).dangerous).toBe(false);
+  });
+});

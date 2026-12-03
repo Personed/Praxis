@@ -22,6 +22,7 @@ import {
   takeBrowserScreenshot,
   takeBrowserSnapshot,
 } from "../../browser/browser-service";
+import { assertCdpCommandAllowed, cdpMethodIsReadOnly } from "../../browser/cdp/cdp-policy";
 import { type ToolClassification, type ToolClassifier, toolRegistry } from "./registry";
 import { resolveAgentToolContext } from "./tool-context";
 
@@ -49,7 +50,12 @@ const classifyBrowserTool: ToolClassifier = (event) => {
   if (event.toolName === "browser_tabs") {
     return browserControl(browserTabsActionMutates(event.input.action));
   }
-  return browserControl(event.toolName === "browser_cdp");
+  if (event.toolName === "browser_cdp") {
+    return browserControl(!cdpMethodIsReadOnly(String(event.input.method ?? "")));
+  }
+  // browser_events/snapshot/screenshot read page content — potentially from
+  // authenticated tabs — but never mutate it: reads stay non-dangerous.
+  return browserControl(false);
 };
 
 const tabsParams = Type.Object({
@@ -118,7 +124,7 @@ const cdpTool = defineTool({
   name: "browser_cdp",
   label: "Browser CDP",
   description:
-    "Send a raw Chrome DevTools Protocol command to the Modus browser. Prefer official CDP methods directly: Page.navigate, Runtime.evaluate, DOM.querySelector, Input.dispatchMouseEvent, Network.*, Profiler.*, etc.",
+    "Send a raw Chrome DevTools Protocol command to the Modus browser, scoped to per-page automation domains (Page, Runtime, DOM, Input, Network, Emulation, etc.). Browser-wide or cross-target domains (Target, Browser, Storage, Debugger, Fetch) and credential methods (Network.getCookies/setCookie) are rejected, and navigation only allows http(s)/about URLs.",
   promptSnippet: "browser_cdp(method, params?, viewId?, sessionId?) — send raw CDP.",
   promptGuidelines: [
     "Use raw CDP strings and params; do not look for Modus-specific click/fill/scroll wrappers.",
@@ -133,6 +139,7 @@ const cdpTool = defineTool({
   execute: async (_toolCallId, params: Static<typeof cdpParams>, signal, _onUpdate, ctx) => {
     const context = resolveAgentToolContext(ctx.cwd);
     const target = targetFor(ctx.cwd, params.viewId);
+    assertCdpCommandAllowed(params.method, params.params ?? {});
     engageAgentBrowser(target, context.sessionId);
     const result = await sendBrowserCdp(
       target,
