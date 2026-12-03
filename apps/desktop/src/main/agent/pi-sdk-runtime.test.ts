@@ -81,6 +81,7 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock("electron", () => ({
+  capturedTerminalReverseEnv: () => ({ port: undefined, token: undefined }),
   app: {
     getPath: () => userData,
   },
