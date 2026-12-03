@@ -697,13 +697,17 @@ const KEYCHAIN_REVERSE_PORT = process.env.MODUS_KEYCHAIN_REVERSE_PORT;
 const KEYCHAIN_REVERSE_TOKEN = process.env.MODUS_KEYCHAIN_REVERSE_TOKEN;
 delete process.env.MODUS_KEYCHAIN_REVERSE_PORT;
 delete process.env.MODUS_KEYCHAIN_REVERSE_TOKEN;
+delete process.env.MODUS_TERMINAL_REVERSE_PORT;
+delete process.env.MODUS_TERMINAL_REVERSE_TOKEN;
 
-/** Env for child processes with keychain credentials stripped, even if some
+/** Env for child processes with reverse credentials stripped, even if some
  * code re-sets them later — belt and braces on top of the import-time scrub. */
 export function scrubbedChildEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const env = { ...base };
   delete env.MODUS_KEYCHAIN_REVERSE_PORT;
   delete env.MODUS_KEYCHAIN_REVERSE_TOKEN;
+  delete env.MODUS_TERMINAL_REVERSE_PORT;
+  delete env.MODUS_TERMINAL_REVERSE_TOKEN;
   return env;
 }
 
@@ -1002,7 +1006,7 @@ export const utilityProcess = {
         options?.stdio === "inherit"
           ? ["inherit", "inherit", "inherit", "ipc"]
           : ["pipe", "pipe", "pipe", "ipc"],
-      env: { ...scrubbedChildEnv(), ...options?.env },
+      env: scrubbedChildEnv({ ...process.env, ...options?.env }),
       windowsHide: true,
     }) as ChildProcess & { postMessage: (m: unknown) => void };
     child.postMessage = (m: unknown) => child.send?.(m as Serializable);

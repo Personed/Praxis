@@ -23,6 +23,11 @@ type LifecycleLoopState = {
   failures: number;
 };
 
+// Captured before electron-shim scrubs the process environment: the reverse-RPC
+// token is a bearer credential and must not be inherited by terminal children.
+const STARTUP_REVERSE_PORT = process.env.MODUS_TERMINAL_REVERSE_PORT;
+const STARTUP_REVERSE_TOKEN = process.env.MODUS_TERMINAL_REVERSE_TOKEN;
+
 let cachedKey: string | undefined;
 let cachedOperations: TerminalReverseOperations | undefined;
 const lifecycleLoops = new Map<string, LifecycleLoopState>();
@@ -99,10 +104,7 @@ export function terminalReverseEndpointFromEnv(
 }
 
 export function terminalReverseOperationsFromEnv(): TerminalReverseOperations | undefined {
-  const endpoint = terminalReverseEndpointFromEnv(
-    process.env.MODUS_TERMINAL_REVERSE_PORT,
-    process.env.MODUS_TERMINAL_REVERSE_TOKEN,
-  );
+  const endpoint = terminalReverseEndpointFromEnv(STARTUP_REVERSE_PORT, STARTUP_REVERSE_TOKEN);
   if (!endpoint) {
     if (cachedOperations) {
       cachedOperations.close();

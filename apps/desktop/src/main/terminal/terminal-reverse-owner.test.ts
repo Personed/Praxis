@@ -126,24 +126,22 @@ describe("terminalReverseOperationsFromEnv lifecycle bridge", () => {
     });
   });
 
-  it("restarts the bridge when the same reverse key is recreated", async () => {
+  it("keeps the startup endpoint captured when process env is scrubbed", async () => {
     mocks.invoke.mockImplementation(pendingLifecycle);
     setReverseEnv();
     const { terminalReverseOperationsFromEnv } = await importOwner();
 
-    terminalReverseOperationsFromEnv();
+    const operations = terminalReverseOperationsFromEnv();
     await flushMicrotasks(4);
     expect(mocks.invoke).toHaveBeenCalledTimes(1);
 
     delete process.env.MODUS_TERMINAL_REVERSE_PORT;
     delete process.env.MODUS_TERMINAL_REVERSE_TOKEN;
-    expect(terminalReverseOperationsFromEnv()).toBeUndefined();
-    setReverseEnv();
-    terminalReverseOperationsFromEnv();
+    expect(terminalReverseOperationsFromEnv()).toBe(operations);
     await flushMicrotasks(4);
 
-    expect(mocks.close).toHaveBeenCalledTimes(1);
-    expect(mocks.invoke).toHaveBeenCalledTimes(2);
+    expect(mocks.close).not.toHaveBeenCalled();
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
   });
 
   it("retries after errors with backoff without resetting the cursor", async () => {
