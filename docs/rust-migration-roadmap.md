@@ -206,7 +206,8 @@ Já está em main segundo a frente UI:
 | SQLite agent indexes [PR #811](https://github.com/Personed/Praxis/pull/811) | **Mergeada** no SHA exato `e4055078`: índices iniciais de `agent_events`/`agent_runs` para cursores/session/type/status, com cobertura de query plan; benchmark/EXPLAIN matrix completa segue pendente. |
 | Rust workspace compile coverage [PR #812](https://github.com/Personed/Praxis/pull/812) | **Mergeada** no SHA exato `2f83314b`: CI passa a executar `cargo check --locked --workspace --exclude modus-icu-collator` em Ubuntu, cobrindo `apps/desktop/src-tauri` e crates production-linked; ICU segue na matrix dedicada e testes/all-targets/cross-platform são follow-ups. |
 | Delivery cancelled terminal [PR #813](https://github.com/Personed/Praxis/pull/813) | **Mergeada** no SHA exato `4b8b6894`: `cancelled` deixa de ser `todo_incomplete` em delivery acceptance, com paridade TypeScript/Rust e fixtures explícitas; `pending`/`in_progress` continuam incompletos e `blocked` continua bloqueado. |
-| Roadmap unificado | Este documento; atualizado após #808-#813 e a reorganização da fila da revisão geral. |
+| PlanBuild QA ordering [PR #814](https://github.com/Personed/Praxis/pull/814) | **Mergeada** no SHA exato `20b62e51`: failure paths aguardam `emitHarnessQA` antes do terminal e PlanBuild só vira `built` quando há diff atribuído mais prova QA aceitável (`required` somente `passed`; optional `passed`/`not_required`), com paridade TypeScript/Rust. |
+| Roadmap unificado | Este documento; atualizado após #808-#814 e a reorganização da fila da revisão geral. |
 
 ## 6. O que precisa ser feito — backlog completo por domínio
 
@@ -344,7 +345,7 @@ O usuário está atacando diretamente Context Engine, memória persistente, Proj
 
 | Onda | Escopo | Estado |
 | --- | --- | --- |
-| 0 — risco/qualidade imediatos | RERANK cold path; PlanBuild/QA ordering; delivery acceptance; runtime/harness residual restante; cobertura compile CI Rust | RERANK/CI compile/delivery mergeados; PlanBuild/QA em validação; residual pendente |
+| 0 — risco/qualidade imediatos | RERANK cold path; PlanBuild/QA ordering; delivery acceptance; runtime/harness residual restante; cobertura compile CI Rust | RERANK/CI compile/delivery/PlanBuild-QA mergeados; residual pendente |
 | 1 — fundação mensurável | SQLite/AgentEventStore além dos primeiros índices; spill/repeat/observability; parser/invalidação QA | Primeiros índices mergeados; restante pendente |
 | 2 — generalização | QA verifier-first agnóstico por linguagem/OS e desacoplado deste monorepo | Pendente |
 | 3 — arquitetura | Poda de tombstones/TS plugins/groups; decomposição de `PiSdkRuntime` via adapter; decisão de ownership vertical Rust vs novos shadows | Pendente |
@@ -363,7 +364,7 @@ Itens operacionais imediatos fora das frentes do usuário:
 
 Próximas entregas em ordem:
 
-1. Concluir a fila Onda 0 da revisão geral: mergear PlanBuild/QA ordering após CI/revisão exata, corrigir TaskState/Delivery residual, orphan runs, FailureBlacklist e IntentGate/TaskClassifier sem invadir as frentes do usuário.
+1. Concluir a fila Onda 0 da revisão geral: corrigir TaskState/Delivery residual, orphan runs, FailureBlacklist e IntentGate/TaskClassifier sem invadir as frentes do usuário.
 2. Expandir a fundação mensurável: benchmark/EXPLAIN SQLite, spill/repeat/observability e parser/invalidação QA.
 3. Completar CI Rust além do compile check: all-targets/tests, cfgs Windows/macOS e prova link/packaging sem reintroduzir `modus-icu-collator` no production graph.
 4. Executar o gate E2E restante do reverse terminal owner (persistência/shutdown/reconnect, decisão macOS/Linux, stress/restart/packaged confidence) antes de qualquer proposta default-on adicional.
