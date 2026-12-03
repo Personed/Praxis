@@ -676,7 +676,7 @@ impl PreExecSecurityOperations for SystemPreExecSecurityOperations {
             rlim_max: 0,
         };
         // SAFETY: actual points to writable rlimit64 storage for the duration of the syscall.
-        unsafe {
+        let applied = unsafe {
             libc::syscall(
                 libc::SYS_prlimit64,
                 0 as libc::pid_t,
@@ -684,8 +684,9 @@ impl PreExecSecurityOperations for SystemPreExecSecurityOperations {
                 std::ptr::null::<libc::rlimit64>(),
                 &mut actual as *mut libc::rlimit64,
             ) == 0
-        }
-        &&actual.rlim_cur == WORKER_FILE_DESCRIPTOR_LIMIT
+        };
+        applied
+            && actual.rlim_cur == WORKER_FILE_DESCRIPTOR_LIMIT
             && actual.rlim_max == WORKER_FILE_DESCRIPTOR_LIMIT
     }
 
