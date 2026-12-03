@@ -58,19 +58,17 @@ describe("Phase 5: Repeat Guards & Circuit Breakers", () => {
       expect(config.toolRepeatThreshold).toBe(3);
       expect(config.hypothesisRepeatRatio).toBe(0.5);
       expect(config.maxFailureAttempts).toBe(5);
-      // Whitelist must match FASE-5-AVALIACAO.md (8 read-only tools).
-      expect(config.whitelistedTools).toEqual(
-        expect.arrayContaining([
-          "view_file",
-          "client_view_file",
-          "retrieve_spilled_tool_result",
-          "search_files",
-          "grep_search",
-          "list_dir",
-          "find_by_name",
-          "read_url_content",
-        ]),
-      );
+      // Whitelist uses the live Pi/Praxis tool names, not legacy IDE aliases.
+      expect(config.whitelistedTools).toEqual([
+        "read",
+        "grep",
+        "find",
+        "ls",
+        "retrieve_spilled_tool_result",
+        "web_fetch",
+        "terminal_read",
+        "fast_codebase",
+      ]);
       expect(config.whitelistedTools).toHaveLength(8);
     });
 
@@ -165,21 +163,21 @@ describe("Phase 5: Repeat Guards & Circuit Breakers", () => {
       const now = 1000_000;
       const fp = fingerprintToolArgs({ path: "/src/index.ts" });
       const invocations: ToolInvocation[] = [
-        { toolName: "view_file", argsFingerprint: fp, timestamp: now - 10_000 },
-        { toolName: "view_file", argsFingerprint: fp, timestamp: now - 5_000 },
-        { toolName: "view_file", argsFingerprint: fp, timestamp: now },
+        { toolName: "read", argsFingerprint: fp, timestamp: now - 10_000 },
+        { toolName: "read", argsFingerprint: fp, timestamp: now - 5_000 },
+        { toolName: "read", argsFingerprint: fp, timestamp: now },
       ];
 
-      // Whitelisted tool (view_file) called 3 times should NOT trigger a loop alarm
+      // Whitelisted tool (read) called 3 times should NOT trigger a loop alarm
       const patterns = detectRepeatTools(invocations, undefined, now);
       expect(patterns).toHaveLength(0);
 
       // But if called excessively (>= 2x threshold = 6), it should trigger
       const excessive: ToolInvocation[] = [
         ...invocations,
-        { toolName: "view_file", argsFingerprint: fp, timestamp: now },
-        { toolName: "view_file", argsFingerprint: fp, timestamp: now },
-        { toolName: "view_file", argsFingerprint: fp, timestamp: now },
+        { toolName: "read", argsFingerprint: fp, timestamp: now },
+        { toolName: "read", argsFingerprint: fp, timestamp: now },
+        { toolName: "read", argsFingerprint: fp, timestamp: now },
       ];
       const excessivePatterns = detectRepeatTools(excessive, undefined, now);
       expect(excessivePatterns).toHaveLength(1);
@@ -201,6 +199,141 @@ describe("Phase 5: Repeat Guards & Circuit Breakers", () => {
       const pattern = patterns[0]!;
       expect(pattern.identical).toBe(false);
       expect(pattern.reasons[0]).toContain("high_frequency_tool_churn");
+    });
+
+    it("detects an alternating A-B-A-B cycle when the next call continues it without progress", () => {
+      const now = 1_000_000;
+      const editArgs = { path: "src/example.ts", content: "same" };
+      const terminalArgs = { command: "npm test" };
+      const editFingerprint = fingerprintToolArgs(editArgs);
+      const terminalFingerprint = fingerprintToolArgs(terminalArgs);
+      const invocations: ToolInvocation[] = [
+        {
+          toolName: "edit",
+          argsFingerprint: editFingerprint,
+          timestamp: now - 4_000,
+          outcome: "success",
+          resultFingerprint: "edit-result",
+          progressFingerprint: "same-progress",
+        },
+        {
+          toolName: "terminal_run",
+          argsFingerprint: terminalFingerprint,
+          timestamp: now - 3_000,
+          outcome: "success",
+          resultFingerprint: "test-result",
+          progressFingerprint: "same-progress",
+        },
+        {
+          toolName: "edit",
+          argsFingerprint: editFingerprint,
+          timestamp: now - 2_000,
+          outcome: "success",
+          resultFingerprint: "edit-result",
+          progressFingerprint: "same-progress",
+        },
+        {
+          toolName: "terminal_run",
+          argsFingerprint: terminalFingerprint,
+          timestamp: now - 1_000,
+          outcome: "success",
+          resultFingerprint: "test-result",
+          progressFingerprint: "same-progress",
+        },
+      ];
+
+      const pattern = detectUnproductiveToolRepeat(invocations, "edit", editArgs, undefined, now);
+
+      expect(pattern).toMatchObject({
+        patternKind: "alternating",
+        identical: false,
+        count: 4,
+      });
+      expect(pattern?.reasons[0]).toContain("alternating_tool_call_cycle");
+    });
+
+    it("uses the strict threshold for an alternating cycle with a mutating side", () => {
+      const now = 1_000_000;
+      const readArgs = { path: "src/example.ts" };
+      const editArgs = { path: "src/example.ts", content: "same" };
+      const invocations: ToolInvocation[] = [
+        ["read", readArgs, "read-result"],
+        ["edit", editArgs, "edit-result"],
+        ["read", readArgs, "read-result"],
+        ["edit", editArgs, "edit-result"],
+      ].map(([toolName, args, resultFingerprint], index) => ({
+        toolName: toolName as string,
+        argsFingerprint: fingerprintToolArgs(args),
+        timestamp: now - (4 - index) * 1000,
+        outcome: "success" as const,
+        resultFingerprint: resultFingerprint as string,
+        progressFingerprint: "same-progress",
+      }));
+
+      expect(
+        detectUnproductiveToolRepeat(invocations, "read", readArgs, undefined, now),
+      ).toMatchObject({ patternKind: "alternating", count: 4 });
+    });
+
+    it("does not flag alternating calls when task progress changes", () => {
+      const now = 1_000_000;
+      const editArgs = { path: "src/example.ts", content: "same" };
+      const terminalArgs = { command: "npm test" };
+      const editFingerprint = fingerprintToolArgs(editArgs);
+      const terminalFingerprint = fingerprintToolArgs(terminalArgs);
+      const invocation = (
+        toolName: string,
+        argsFingerprint: string,
+        progressFingerprint: string,
+        timestamp: number,
+      ): ToolInvocation => ({
+        toolName,
+        argsFingerprint,
+        timestamp,
+        outcome: "success",
+        resultFingerprint: `${toolName}-result`,
+        progressFingerprint,
+      });
+      const invocations: ToolInvocation[] = [
+        invocation("edit", editFingerprint, "progress-1", now - 4_000),
+        invocation("terminal_run", terminalFingerprint, "progress-2", now - 3_000),
+        invocation("edit", editFingerprint, "progress-3", now - 2_000),
+        invocation("terminal_run", terminalFingerprint, "progress-4", now - 1_000),
+      ];
+
+      expect(
+        detectUnproductiveToolRepeat(invocations, "edit", editArgs, undefined, now),
+      ).toBeUndefined();
+    });
+
+    it("does not treat three different alternating keys as an A-B cycle", () => {
+      const now = 1_000_000;
+      const args = { path: "a" };
+      const keys = ["a", "b", "c", "b"];
+      const invocations: ToolInvocation[] = keys.map((argsFingerprint, index) => ({
+        toolName: "edit",
+        argsFingerprint,
+        timestamp: now - (4 - index) * 1000,
+        outcome: "success",
+        resultFingerprint: `result-${argsFingerprint}`,
+        progressFingerprint: "same-progress",
+      }));
+
+      expect(
+        detectUnproductiveToolRepeat(invocations, "edit", args, undefined, now),
+      ).toBeUndefined();
+    });
+
+    it("keeps legacy alias names outside the whitelist fail-closed at the normal threshold", () => {
+      const now = 1_000_000;
+      const fp = fingerprintToolArgs({ path: "/src/index.ts" });
+      const invocations: ToolInvocation[] = Array.from({ length: 3 }, (_, index) => ({
+        toolName: "view_file",
+        argsFingerprint: fp,
+        timestamp: now - (2 - index) * 1000,
+      }));
+
+      expect(detectRepeatTools(invocations, undefined, now)).toHaveLength(1);
     });
 
     it("manages bounded in-memory tool invocations per session", () => {

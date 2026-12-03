@@ -25,15 +25,17 @@ export const DEFAULT_REPEAT_GUARD_CONFIG: RepeatGuardConfig = {
   maxFailureAttempts: 5,
   maxTrackedInvocations: 200,
   whitelistedTools: [
-    // Read-only tools that often require multiple re-reads or pagination
-    "view_file",
-    "client_view_file",
+    // Read-only tools that often require multiple re-reads or pagination.
+    // These are the tool names actually exposed by the Pi runtime and Praxis
+    // registry; legacy IDE-style aliases do not occur in live invocations.
+    "read",
+    "grep",
+    "find",
+    "ls",
     "retrieve_spilled_tool_result",
-    "search_files",
-    "grep_search",
-    "list_dir",
-    "find_by_name",
-    "read_url_content",
+    "web_fetch",
+    "terminal_read",
+    "fast_codebase",
   ],
 };
 

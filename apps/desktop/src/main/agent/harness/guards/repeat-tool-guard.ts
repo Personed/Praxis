@@ -33,6 +33,7 @@ export type RepeatPattern = {
   identical: boolean;
   argsFingerprint?: string | undefined;
   reasons: string[];
+  patternKind?: "identical" | "alternating" | undefined;
 };
 
 /**
@@ -192,37 +193,131 @@ export function detectUnproductiveToolRepeat(
     }
     streak.push(invocation);
   }
-  if (streak.length < config.toolRepeatThreshold) return undefined;
 
   const whitelist = new Set(config.whitelistedTools);
   const threshold = config.toolRepeatThreshold * (whitelist.has(toolName) ? 2 : 1);
-  if (streak.length < threshold) return undefined;
+  if (streak.length >= config.toolRepeatThreshold && streak.length >= threshold) {
+    const evidence = streak.slice(0, config.toolRepeatThreshold);
+    const repeatedFailures = evidence.every((invocation) => invocation.outcome === "failed");
+    const resultFingerprints = new Set(evidence.map((invocation) => invocation.resultFingerprint));
+    const progressFingerprints = new Set(
+      evidence.map((invocation) => invocation.progressFingerprint),
+    );
+    const sameObservableResult =
+      evidence.every((invocation) => invocation.resultFingerprint !== undefined) &&
+      resultFingerprints.size === 1;
+    const sameTaskProgress =
+      evidence.every((invocation) => invocation.progressFingerprint !== undefined) &&
+      progressFingerprints.size === 1;
+    if (sameTaskProgress && (repeatedFailures || sameObservableResult)) {
+      return {
+        toolName,
+        count: streak.length,
+        windowMs: config.toolRepeatWindowMs,
+        identical: true,
+        argsFingerprint,
+        reasons: [
+          `identical_tool_call_loop:${toolName}`,
+          repeatedFailures ? "repeated_tool_failures" : "no_result_or_task_progress",
+          `called_${streak.length}_times_in_${Math.round(config.toolRepeatWindowMs / 1000)}s`,
+        ],
+        patternKind: "identical",
+      };
+    }
+  }
 
-  const evidence = streak.slice(0, config.toolRepeatThreshold);
-  const repeatedFailures = evidence.every((invocation) => invocation.outcome === "failed");
-  const resultFingerprints = new Set(evidence.map((invocation) => invocation.resultFingerprint));
+  return detectAlternatingUnproductiveCycle(recent, toolName, argsFingerprint, config);
+}
+
+function invocationKey(invocation: ToolInvocation): string {
+  return `${invocation.toolName}\0${invocation.argsFingerprint}`;
+}
+
+/**
+ * Detects an alternating A-B-A-B suffix whose next candidate would continue the
+ * cycle. Evidence requirements intentionally mirror identical-repeat detection:
+ * task progress must be unchanged and either every observed call failed or each
+ * side of the cycle repeatedly produced the same observable result.
+ */
+function detectAlternatingUnproductiveCycle(
+  recent: readonly ToolInvocation[],
+  toolName: string,
+  argsFingerprint: string,
+  config: RepeatGuardConfig,
+): RepeatPattern | undefined {
+  if (recent.length < 2) return undefined;
+
+  const strictRequiredHistory = (config.toolRepeatThreshold - 1) * 2;
+  if (strictRequiredHistory < 4 || recent.length < strictRequiredHistory) return undefined;
+  let evidence = recent.slice(-strictRequiredHistory);
+  const validateCycle = (entries: readonly ToolInvocation[]): boolean => {
+    const [firstInvocation, secondInvocation] = entries;
+    if (!firstInvocation || !secondInvocation) return false;
+    const firstKey = invocationKey(firstInvocation);
+    const secondKey = invocationKey(secondInvocation);
+    if (firstKey === secondKey) return false;
+    if (
+      !entries.every(
+        (invocation, index) =>
+          invocationKey(invocation) === (index % 2 === 0 ? firstKey : secondKey),
+      )
+    ) {
+      return false;
+    }
+    return `${toolName}\0${argsFingerprint}` === firstKey;
+  };
+  if (!validateCycle(evidence)) return undefined;
+
+  const whitelist = new Set(config.whitelistedTools);
+  const hasUnwhitelistedSide = [...new Set(evidence.map((invocation) => invocation.toolName))].some(
+    (cycleToolName) => !whitelist.has(cycleToolName),
+  );
+  const effectiveThreshold = hasUnwhitelistedSide
+    ? config.toolRepeatThreshold
+    : config.toolRepeatThreshold * 2;
+  const requiredHistory = (effectiveThreshold - 1) * 2;
+  if (recent.length < requiredHistory) return undefined;
+  evidence = recent.slice(-requiredHistory);
+  if (!validateCycle(evidence)) return undefined;
+
   const progressFingerprints = new Set(
     evidence.map((invocation) => invocation.progressFingerprint),
   );
-  const sameObservableResult =
-    evidence.every((invocation) => invocation.resultFingerprint !== undefined) &&
-    resultFingerprints.size === 1;
   const sameTaskProgress =
     evidence.every((invocation) => invocation.progressFingerprint !== undefined) &&
     progressFingerprints.size === 1;
-  if (!sameTaskProgress || (!repeatedFailures && !sameObservableResult)) return undefined;
+  if (!sameTaskProgress) return undefined;
 
+  const repeatedFailures = evidence.every((invocation) => invocation.outcome === "failed");
+  const resultsByKey = new Map<string, Set<string>>();
+  let missingResult = false;
+  for (const invocation of evidence) {
+    if (invocation.resultFingerprint === undefined) {
+      missingResult = true;
+      break;
+    }
+    const key = invocationKey(invocation);
+    const results = resultsByKey.get(key) ?? new Set<string>();
+    results.add(invocation.resultFingerprint);
+    resultsByKey.set(key, results);
+  }
+  const sameObservableResultBySide =
+    !missingResult && [...resultsByKey.values()].every((results) => results.size === 1);
+  if (!repeatedFailures && !sameObservableResultBySide) return undefined;
+
+  const sides = [...new Set(evidence.map((invocation) => invocation.toolName))];
   return {
     toolName,
-    count: streak.length,
+    count: evidence.length,
     windowMs: config.toolRepeatWindowMs,
-    identical: true,
+    identical: false,
     argsFingerprint,
     reasons: [
-      `identical_tool_call_loop:${toolName}`,
+      `alternating_tool_call_cycle:${sides.join("/")}`,
       repeatedFailures ? "repeated_tool_failures" : "no_result_or_task_progress",
-      `called_${streak.length}_times_in_${Math.round(config.toolRepeatWindowMs / 1000)}s`,
+      `called_${evidence.length}_times_in_${Math.round(config.toolRepeatWindowMs / 1000)}s`,
     ],
+    patternKind: "alternating",
   };
 }
 
