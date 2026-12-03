@@ -40,6 +40,48 @@ describe("classifyHarnessTask", () => {
   });
 
   it.each([
+    ["Revise este diff procurando regressões", "reviewer", "reviewer"],
+    ["Depure por que a requisição falha", "debugger", "debugger"],
+    ["Avalie o espaçamento visual do painel", "ui-ux", "ui-ux"],
+    ["Avalie a arquitetura do runtime", "oracle", "oracle"],
+    ["Pesquise a documentação mais recente", "librarian", "librarian"],
+    ["Encontre onde o fluxo de autenticação está implementado", "explore", "explore"],
+  ] as const)("classifies PT-BR request %s as %s", (text, taskType, suggestedRole) => {
+    expect(classifyHarnessTask(input({ text }))).toMatchObject({
+      taskType,
+      confidence: "high",
+      suggestedRole,
+    });
+  });
+
+  it("classifies clear PT-BR implementation without inventing specialist intent", () => {
+    expect(classifyHarnessTask(input({ text: "Corrija o erro no parser" }))).toMatchObject({
+      taskType: "implementation",
+      confidence: "high",
+      reasons: expect.arrayContaining(["clear_implementation_request"]),
+    });
+  });
+
+  it.each([
+    "Revise e corrija o comportamento de retry",
+    "Corrija o layout visual da tela",
+  ])("keeps mixed PT-BR specialist and implementation intent unrouted: %s", (text) => {
+    expect(classifyHarnessTask(input({ text }))).toMatchObject({
+      taskType: "unknown",
+      confidence: "low",
+    });
+    expect(classifyHarnessTask(input({ text }))).not.toHaveProperty("suggestedRole");
+  });
+
+  it.each([
+    "Migre o schema do banco de produção",
+    "Corrija a vulnerabilidade de autenticação",
+    "Remova todos os dados gerados",
+  ])("classifies PT-BR risky signal %s as high risk", (text) => {
+    expect(classifyHarnessTask(input({ text }))).toMatchObject({ risk: "high" });
+  });
+
+  it.each([
     "Review and fix the retry behavior",
     "Fix the UI layout regression",
   ])("does not route mixed specialist and implementation intent: %s", (text) => {

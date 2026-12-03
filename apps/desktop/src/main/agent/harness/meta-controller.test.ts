@@ -253,6 +253,49 @@ describe("meta-controller", () => {
     expect(formatAdaptiveDecisionHint(decision)).toMatch(/read-only oracle/i);
   });
 
+  it("keeps an Oracle keyword advisory instead of auto-spawning in active mode", () => {
+    const decision = decideNext(
+      snapshot({
+        decisionMode: "active",
+        classification: {
+          taskType: "oracle",
+          complexity: "moderate",
+          risk: "low",
+          confidence: "high",
+          reasons: ["architecture_request"],
+          suggestedRole: "oracle",
+        },
+      }),
+    );
+    expect(decision.action).toBe("suggest_oracle");
+    expect(decision.action).not.toBe("spawn_readonly_specialist");
+    expect(decision.reasonCodes).toContain("oracle_keyword_advisory");
+  });
+
+  it("still spawns read-only Oracle for low-confidence complex scope in active mode", () => {
+    const decision = decideNext(
+      snapshot({
+        decisionMode: "active",
+        classification: {
+          taskType: "unknown",
+          complexity: "complex",
+          risk: "low",
+          confidence: "low",
+          reasons: ["insufficient_task_signal"],
+        },
+        taskState: {
+          phase: "planning",
+          verificationStatus: "unknown",
+          criteria: [],
+          openQuestionRefs: [],
+          hypothesisRefs: [],
+        },
+      }),
+    );
+    expect(decision.action).toBe("spawn_readonly_specialist");
+    expect(decision.specialistRole).toBe("oracle");
+  });
+
   it("keeps suggest_oracle as a hint in advisory mode", () => {
     const decision = decideNext(
       snapshot({

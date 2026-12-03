@@ -468,11 +468,13 @@ export function decideNext(snapshot: AdaptiveDecisionSnapshot): AdaptiveDecision
     };
   }
 
-  if (
-    snapshot.classification.suggestedRole === "oracle" ||
-    (complex && snapshot.classification.confidence === "low")
-  ) {
-    if (mode === "active") {
+  const oracleSuggested = snapshot.classification.suggestedRole === "oracle";
+  const lowConfidenceComplex = complex && snapshot.classification.confidence === "low";
+  if (oracleSuggested || lowConfidenceComplex) {
+    // Oracle keyword classification alone is advisory: a read-only child costs a
+    // session and must require either low-confidence complex scope or the
+    // failure/high-risk paths above. Advisory mode already treats it as a hint.
+    if (mode === "active" && lowConfidenceComplex) {
       return {
         ...base,
         action: "spawn_readonly_specialist",
@@ -485,7 +487,9 @@ export function decideNext(snapshot: AdaptiveDecisionSnapshot): AdaptiveDecision
     return {
       ...base,
       action: "suggest_oracle",
-      reasonCodes: ["architecture_or_low_confidence"],
+      reasonCodes: oracleSuggested
+        ? ["oracle_keyword_advisory", "architecture_or_low_confidence"]
+        : ["architecture_or_low_confidence"],
       confidence: "medium",
       expectedUncertaintyReduction: 10,
     };

@@ -22,52 +22,66 @@ const CATEGORY_SIGNALS: Array<{
     taskType: "reviewer",
     role: "reviewer",
     reason: "review_request",
-    pattern: /\b(review|reviewing|audit)\b/i,
+    pattern: /\b(?:review|reviewing|audit|revis(?:ar|e|a|ão|ao)|auditar|auditoria)\b/i,
   },
   {
     taskType: "debugger",
     role: "debugger",
     reason: "debug_request",
-    pattern: /\b(debug|debugging|troubleshoot|root cause)\b/i,
+    pattern:
+      /\b(?:debug|debugging|troubleshoot|root cause|depur(?:ar|e|a)|depuração|depuracao|diagnostic(?:ar|a|ue)|investig(?:ar|a|ue)|causa\s+raiz)\b/i,
   },
   {
     taskType: "ui-ux",
     role: "ui-ux",
     reason: "ui_request",
-    pattern: /\b(visual|layout|spacing|styling|responsive|user interface|ui|ux)\b/i,
+    pattern:
+      /\b(?:visual|layout|spacing|styling|responsive|user interface|ui|ux|espaçamento|espacamento|estilo|estilização|estilizacao|interface\s+do\s+usuário|interface\s+do\s+usuario)\b/i,
   },
   {
     taskType: "oracle",
     role: "oracle",
     reason: "architecture_request",
-    pattern: /\b(architecture|architectural|design decision|trade-?off)\b/i,
+    pattern:
+      /\b(?:architecture|architectural|design decision|trade-?off|arquitetura|arquitetural|decisão\s+de\s+design|decisao\s+de\s+design|compensação|compensacao)\b/i,
   },
   {
     taskType: "librarian",
     role: "librarian",
     reason: "research_request",
-    pattern: /\b(research|documentation|docs|latest api|look up)\b/i,
+    pattern:
+      /\b(?:research|documentation|docs|latest api|look up|pesquis(?:ar|e|a)|documentação|documentacao|api\s+mais\s+recente)\b/i,
   },
   {
     taskType: "explore",
     role: "explore",
     reason: "exploration_request",
-    pattern: /\b(find|locate|explore|map|where .* (handled|defined|lives))\b/i,
+    pattern:
+      /\b(?:find|locate|explore|map|where .* (?:handled|defined|lives)|encontr(?:ar|e|a)|localiz(?:ar|e|a)|explor(?:ar|e|a)|mape(?:ar|ie|ia)|onde .* (?:tratado|definido|implementado|fica))\b/i,
   },
   {
     taskType: "implementation",
     reason: "clear_implementation_request",
-    pattern: /\b(fix|change|update|implement|add|remove|build|create|refactor)\b/i,
+    pattern:
+      /\b(?:fix|change|update|implement|add|remove|build|create|refactor|corrigir|corrija|corrige|consertar|conserte|conserta|arrumar|arrume|arruma|alterar|altere|altera|atualizar|atualize|atualiza|implementar|implemente|implementa|adicionar|adicione|adiciona|remover|remova|remove|criar|crie|cria|refatorar|refatore|refatora|construir|construa|mudar|mude|muda|ajustar|ajuste|ajusta)\b/i,
   },
 ];
 
 const RISK_SIGNALS = [
   {
-    pattern: /\b(security|secure|vulnerability|authentication|authorization)\b/i,
+    pattern:
+      /\b(?:security|secure|vulnerability|authentication|authorization|segurança|seguranca|vulnerabilidade|autenticação|autenticacao|autorização|autorizacao)\b/i,
     reason: "security_signal",
   },
-  { pattern: /\b(migration|migrate|schema migration)\b/i, reason: "migration_signal" },
-  { pattern: /\b(destructive|delete|remove|wipe|drop)\b/i, reason: "destructive_signal" },
+  {
+    pattern: /\b(?:migration|migrate|schema migration|migração|migracao|migr(?:ar|e|a))\b/i,
+    reason: "migration_signal",
+  },
+  {
+    pattern:
+      /\b(?:destructive|delete|remove|wipe|drop|destrutivo|deletar|delete|remover|remova|apagar|apague|excluir|exclua)\b/i,
+    reason: "destructive_signal",
+  },
 ];
 
 function normalizedPaths(paths: string[]): string[] {
