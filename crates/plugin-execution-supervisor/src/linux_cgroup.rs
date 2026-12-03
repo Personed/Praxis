@@ -1559,8 +1559,8 @@ fn unescape_mount_path(value: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        CgroupV2Error, CgroupV2Fs, Clone3Invoker, HostWorkerIdentity, LinuxCgroupV2,
-        PreExecSecurityFailure, PreExecSecurityOperations, WorkerCgroupIdentity,
+        CLONE_INTO_CGROUP, CgroupV2Error, CgroupV2Fs, Clone3Invoker, HostWorkerIdentity,
+        LinuxCgroupV2, PreExecSecurityFailure, PreExecSecurityOperations, WorkerCgroupIdentity,
         apply_pre_exec_security, build_clone_args, launch_worker_in_cgroup_with,
         map_current_cgroup_to_mount, terminate_worker_and_cleanup,
     };
@@ -2179,11 +2179,11 @@ mod tests {
         assert_eq!(
             invoker.observed,
             Some((
-                (libc::CLONE_INTO_CGROUP
-                    | libc::CLONE_NEWUSER
-                    | libc::CLONE_NEWNS
-                    | libc::CLONE_NEWPID
-                    | libc::CLONE_NEWNET) as u64,
+                CLONE_INTO_CGROUP
+                    | (libc::CLONE_NEWUSER as u64)
+                    | (libc::CLONE_NEWNS as u64)
+                    | (libc::CLONE_NEWPID as u64)
+                    | (libc::CLONE_NEWNET as u64),
                 group.cgroup_fd() as u64,
                 libc::SIGCHLD as u64
             ))
