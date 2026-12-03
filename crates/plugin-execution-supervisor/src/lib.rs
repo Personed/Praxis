@@ -63,6 +63,9 @@ enum WorkerBootstrapFailure {
     CgroupInvalidPolicy,
     CgroupLimitApplyFailed,
     CgroupPlacementVerificationFailed,
+    PlacementChildExited(i32),
+    PlacementChildSignaled(i32),
+    PlacementChildStateUnknown,
     CgroupIdentityMismatch,
     IsolationVerificationFailed,
     PreExecLaunchFailed,
@@ -87,6 +90,11 @@ impl WorkerBootstrapFailure {
             Self::CgroupPlacementVerificationFailed => {
                 "atomic worker cgroup placement verification failed"
             }
+            Self::PlacementChildExited(_) => "worker exited before placement verification",
+            Self::PlacementChildSignaled(_) => "worker was signaled before placement verification",
+            Self::PlacementChildStateUnknown => {
+                "worker exit state was unavailable during placement verification"
+            }
             Self::CgroupIdentityMismatch => "worker cgroup identity verification failed",
             Self::IsolationVerificationFailed => {
                 "worker namespace identity or capability verification failed"
@@ -97,6 +105,28 @@ impl WorkerBootstrapFailure {
             Self::TimedOut => "bundled worker bootstrap timed out",
             Self::CleanupFailed => "bundled worker cleanup failed",
         }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn failure_with_worker_exit_state(
+    child: &mut LinuxWorkerProcess,
+    fallback: WorkerBootstrapFailure,
+) -> WorkerBootstrapFailure {
+    use std::os::unix::process::ExitStatusExt;
+
+    match child.try_wait() {
+        Ok(Some(status)) => {
+            if let Some(code) = status.code() {
+                WorkerBootstrapFailure::PlacementChildExited(code)
+            } else if let Some(signal) = status.signal() {
+                WorkerBootstrapFailure::PlacementChildSignaled(signal)
+            } else {
+                WorkerBootstrapFailure::PlacementChildStateUnknown
+            }
+        }
+        Ok(None) => fallback,
+        Err(_) => WorkerBootstrapFailure::PlacementChildStateUnknown,
     }
 }
 
@@ -412,18 +442,15 @@ fn bootstrap_linux_worker(provenance: &HostProvenance) -> Result<(), WorkerBoots
     };
 
     if let Err(error) = cgroup.verify_atomic_placement(&identity, child.id()) {
-        return Err(cleanup_worker_after_error(
-            &mut child,
-            &mut cgroup,
-            map_cgroup_failure(error),
-        ));
+        let failure = failure_with_worker_exit_state(&mut child, map_cgroup_failure(error));
+        return Err(cleanup_worker_after_error(&mut child, &mut cgroup, failure));
     }
     if verify_worker_isolation(child.id()).is_err() {
-        return Err(cleanup_worker_after_error(
+        let failure = failure_with_worker_exit_state(
             &mut child,
-            &mut cgroup,
             WorkerBootstrapFailure::IsolationVerificationFailed,
-        ));
+        );
+        return Err(cleanup_worker_after_error(&mut child, &mut cgroup, failure));
     }
 
     let input = match child.stdin() {

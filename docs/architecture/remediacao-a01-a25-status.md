@@ -3510,11 +3510,15 @@ The contractual control order is `close_range → identity → exec → Landlock
 
 `MS_PRIVATE|MS_REC` only limits mount propagation; it does not hide host filesystem content. Real filesystem denial comes from Landlock. PID 1 in a PID namespace has special signal semantics, so host termination remains enforced through `cgroup.kill` plus direct child reaping. The real Linux smoke runs only when explicitly enabled in the prepared delegated-cgroup CI environment. Its worker probe attempts to open `/etc/passwd` after Landlock and before seccomp; failure to deny that open prevents handshake and fails the smoke. Successful handshake under `MODUS_WORKER_ENFORCEMENT_PROBE=1` is therefore enforcement evidence, not merely successful filter installation. Absence of cgroup delegation, user namespaces, Landlock ABI 3, seccomp, or kernel namespace support is an explicit **NO-GO**. Wasmtime artifact execution, pivot/rootfs, hostcall brokers, aggregate memory, complete `PlatformAssessment`, and plugin admission remain absent.
 
+The worker intentionally retains inherited stderr rather than `/dev/null` so fail-closed pre-exec diagnostics remain observable in the real smoke. Routine post-exec lockdown progress logs are emitted only when `MODUS_WORKER_ENFORCEMENT_PROBE=1`; production bootstrap emits only terminal worker bootstrap failures. This stderr posture is explicit smoke/debug observability, not a plugin output channel, and must be re-evaluated before any external artifact execution in L3.
+
+Placement verification has an inherent time-of-check/time-of-use limitation: a process absent from `cgroup.procs` can mean either that atomic placement never happened or that placement happened and the process exited before the host read the cgroup. Because zombies do not remain in `cgroup.procs`, this check cannot distinguish those cases. The bootstrap therefore records the child exit status or signal on the failure path, and the enforcement claim does not rely on placement readback alone: the central evidence is the successful post-Landlock denial probe plus the challenged handshake.
+
 ### A01–A04 Marco 3.3 — Linux pre-exec security boundary
 
 The launcher keeps `clone3(CLONE_INTO_CGROUP)` and performs the following
-operations in the child before `execve`: redirect only the prepared stdin,
-stdout, and stderr; close every descriptor from 3 upward with
+operations in the child before `execve`: redirect the prepared stdin and
+stdout while retaining stderr for fail-closed diagnostics; close every descriptor from 3 upward with
 `close_range(3, UINT_MAX, 0)`; set and read back `PR_SET_NO_NEW_PRIVS`; set and
 read back the exact non-root host UID/GID already held by the desktop process;
 clear ambient capabilities; clear effective, permitted, and inheritable

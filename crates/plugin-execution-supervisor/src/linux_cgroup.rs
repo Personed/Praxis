@@ -666,21 +666,86 @@ trait PreExecSecurityOperations {
     fn capabilities_are_empty(&mut self) -> bool;
 }
 
+fn write_stderr_diagnostic(enabled: bool, message: &[u8]) {
+    if !enabled {
+        return;
+    }
+    // SAFETY: STDERR_FILENO is inherited and survives close_range; partial
+    // writes are acceptable for best-effort smoke diagnostics.
+    unsafe {
+        libc::write(
+            libc::STDERR_FILENO,
+            message.as_ptr() as *const libc::c_void,
+            message.len(),
+        )
+    };
+}
+
+fn preexec_step(enabled: bool, step: &str) {
+    write_stderr_diagnostic(enabled, b"preexec step: ");
+    write_stderr_diagnostic(enabled, step.as_bytes());
+    write_stderr_diagnostic(enabled, b"\n");
+}
+
+fn preexec_failure(enabled: bool, failure: PreExecSecurityFailure) {
+    let failure = match failure {
+        PreExecSecurityFailure::DescriptorRestriction => "descriptor-restriction",
+        PreExecSecurityFailure::NoNewPrivileges => "no-new-privileges",
+        PreExecSecurityFailure::IdentityRestriction => "identity-restriction",
+        PreExecSecurityFailure::CapabilityDrop => "capability-drop",
+    };
+    write_stderr_diagnostic(enabled, b"preexec failure: ");
+    write_stderr_diagnostic(enabled, failure.as_bytes());
+    write_stderr_diagnostic(enabled, b"\n");
+}
+
+fn write_errno_diagnostic(enabled: bool, errno: i32) {
+    if !enabled {
+        return;
+    }
+    write_stderr_diagnostic(enabled, b"errno=");
+    let mut digits = [0u8; 16];
+    let mut value = errno as u32;
+    let mut len = 0usize;
+    if value == 0 {
+        digits[0] = b'0';
+        len = 1;
+    } else {
+        while value > 0 && len < digits.len() {
+            digits[len] = b'0' + (value % 10) as u8;
+            value /= 10;
+            len += 1;
+        }
+        digits[..len].reverse();
+    }
+    write_stderr_diagnostic(enabled, &digits[..len]);
+    write_stderr_diagnostic(enabled, b"\n");
+}
+
+fn last_errno() -> i32 {
+    // SAFETY: Linux thread-local errno pointer is valid for the current thread.
+    unsafe { *libc::__errno_location() }
+}
+
 fn apply_pre_exec_security(
     operations: &mut impl PreExecSecurityOperations,
     identity: HostWorkerIdentity,
     uid_map: &[u8],
     gid_map: &[u8],
+    diagnostics: bool,
 ) -> Result<(), PreExecSecurityFailure> {
     if identity.uid == 0 || identity.gid == 0 {
         return Err(PreExecSecurityFailure::IdentityRestriction);
     }
+    preexec_step(diagnostics, "close_range");
     if !operations.close_all_non_stdio_descriptors() {
         return Err(PreExecSecurityFailure::DescriptorRestriction);
     }
+    preexec_step(diagnostics, "clear_supplementary_groups");
     if !operations.clear_supplementary_groups() || !operations.supplementary_groups_are_empty() {
         return Err(PreExecSecurityFailure::IdentityRestriction);
     }
+    preexec_step(diagnostics, "write_id_mappings");
     if !operations.deny_setgroups()
         || !operations.write_uid_map(uid_map)
         || !operations.uid_map_is_exact(uid_map)
@@ -689,21 +754,27 @@ fn apply_pre_exec_security(
     {
         return Err(PreExecSecurityFailure::IdentityRestriction);
     }
+    preexec_step(diagnostics, "mounts_private");
     if !operations.make_mounts_private() {
         return Err(PreExecSecurityFailure::IdentityRestriction);
     }
+    preexec_step(diagnostics, "rlimit_nofile");
     if !operations.set_file_descriptor_limit() || !operations.file_descriptor_limit_is_exact() {
         return Err(PreExecSecurityFailure::DescriptorRestriction);
     }
+    preexec_step(diagnostics, "no_new_privileges");
     if !operations.set_no_new_privileges() || !operations.no_new_privileges_is_set() {
         return Err(PreExecSecurityFailure::NoNewPrivileges);
     }
+    preexec_step(diagnostics, "setresgid");
     if !operations.set_gid(identity.gid) || !operations.gid_is_exact(identity.gid) {
         return Err(PreExecSecurityFailure::IdentityRestriction);
     }
+    preexec_step(diagnostics, "setresuid");
     if !operations.set_uid(identity.uid) || !operations.uid_is_exact(identity.uid) {
         return Err(PreExecSecurityFailure::IdentityRestriction);
     }
+    preexec_step(diagnostics, "drop_capabilities");
     if !operations.clear_ambient_capabilities()
         || !operations.drop_all_capabilities()
         || !operations.capabilities_are_empty()
@@ -1055,19 +1126,16 @@ fn launch_worker_in_cgroup_with(
     let envp = envp_storage.as_ptr();
     let stdin_pipe = create_pipe()?;
     let stdout_pipe = create_pipe()?;
-    let null_stderr = open_null_stderr()?;
     let stdin_read = stdin_pipe[0].as_raw_fd();
     let stdin_write = stdin_pipe[1].as_raw_fd();
     let stdout_read = stdout_pipe[0].as_raw_fd();
     let stdout_write = stdout_pipe[1].as_raw_fd();
-    let stderr_fd = null_stderr.as_raw_fd();
     let cgroup_fd = group.cgroup_fd();
     let descriptors = [
         stdin_read,
         stdin_write,
         stdout_read,
         stdout_write,
-        stderr_fd,
         cgroup_fd,
     ];
     if descriptors.iter().any(|fd| *fd <= libc::STDERR_FILENO) {
@@ -1088,13 +1156,13 @@ fn launch_worker_in_cgroup_with(
             exec_worker_child(
                 stdin_read,
                 stdout_write,
-                stderr_fd,
                 identity,
                 &uid_map,
                 &gid_map,
                 executable.as_ptr(),
                 argv.as_ptr(),
                 envp,
+                probe.is_some(),
             )
         }
     }
@@ -1102,7 +1170,6 @@ fn launch_worker_in_cgroup_with(
     let [stdout_read, stdout_write] = stdout_pipe;
     drop(stdin_read);
     drop(stdout_write);
-    drop(null_stderr);
     Ok(LinuxWorkerProcess {
         pid,
         stdin: Some(File::from(stdin_write)),
@@ -1126,47 +1193,42 @@ fn create_pipe() -> io::Result<[OwnedFd; 2]> {
     })
 }
 
-fn open_null_stderr() -> io::Result<OwnedFd> {
-    let path = c"/dev/null";
-    // SAFETY: the path is a static, NUL-terminated C string.
-    let fd = unsafe { libc::open(path.as_ptr(), libc::O_WRONLY | libc::O_CLOEXEC) };
-    if fd < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: open returned a new descriptor owned by the caller.
-    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
-}
-
 unsafe fn exec_worker_child(
     stdin_read: RawFd,
     stdout_write: RawFd,
-    stderr_fd: RawFd,
     identity: HostWorkerIdentity,
     uid_map: &[u8],
     gid_map: &[u8],
     executable: *const libc::c_char,
     argv: *const *const libc::c_char,
     envp: *const *const libc::c_char,
+    diagnostics: bool,
 ) -> ! {
     // SAFETY: these descriptors are open and their source values are above 2.
     if unsafe { libc::dup2(stdin_read, libc::STDIN_FILENO) } < 0 {
+        write_stderr_diagnostic(diagnostics, b"preexec failure: dup2 stdin\n");
         unsafe { libc::_exit(PRE_EXEC_FAILURE_EXIT_CODE) };
     }
     // SAFETY: these descriptors are open and their source values are above 2.
     if unsafe { libc::dup2(stdout_write, libc::STDOUT_FILENO) } < 0 {
-        unsafe { libc::_exit(PRE_EXEC_FAILURE_EXIT_CODE) };
-    }
-    // SAFETY: these descriptors are open and their source values are above 2.
-    if unsafe { libc::dup2(stderr_fd, libc::STDERR_FILENO) } < 0 {
+        write_stderr_diagnostic(diagnostics, b"preexec failure: dup2 stdout\n");
         unsafe { libc::_exit(PRE_EXEC_FAILURE_EXIT_CODE) };
     }
     let mut security = SystemPreExecSecurityOperations;
-    if apply_pre_exec_security(&mut security, identity, uid_map, gid_map).is_err() {
+    if let Err(failure) =
+        apply_pre_exec_security(&mut security, identity, uid_map, gid_map, diagnostics)
+    {
+        let errno = last_errno();
+        preexec_failure(diagnostics, failure);
+        write_errno_diagnostic(diagnostics, errno);
         // SAFETY: child setup failed; no Rust destructors may run after clone3.
         unsafe { libc::_exit(PRE_EXEC_FAILURE_EXIT_CODE) };
     }
     // SAFETY: argv/envp and C strings were fully built before clone3.
     unsafe { libc::execve(executable, argv, envp) };
+    let errno = last_errno();
+    write_stderr_diagnostic(diagnostics, b"execve failed\n");
+    write_errno_diagnostic(diagnostics, errno);
     // SAFETY: execve only returns on failure; _exit avoids running inherited Rust state.
     unsafe { libc::_exit(EXEC_FAILURE_EXIT_CODE) }
 }
@@ -1631,7 +1693,8 @@ mod tests {
                 &mut operations,
                 host_identity(),
                 test_uid_map(),
-                test_gid_map()
+                test_gid_map(),
+                false
             ),
             Ok(())
         );
@@ -1765,7 +1828,8 @@ mod tests {
                     &mut operations,
                     host_identity(),
                     test_uid_map(),
-                    test_gid_map()
+                    test_gid_map(),
+                    false
                 ),
                 Err(expected_failure),
                 "must fail closed when {operation} occurrence {occurrence} fails"
@@ -1792,6 +1856,7 @@ mod tests {
                 HostWorkerIdentity { uid: 0, gid: 1_000 },
                 test_uid_map(),
                 test_gid_map(),
+                false,
             ),
             Err(PreExecSecurityFailure::IdentityRestriction)
         );

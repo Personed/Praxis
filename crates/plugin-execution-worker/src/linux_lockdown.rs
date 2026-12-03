@@ -22,6 +22,14 @@ const BPF_RET: u16 = 0x06;
 
 const PR_GET_NO_NEW_PRIVS: libc::c_int = 39;
 
+macro_rules! lockdown_log {
+    ($($arg:tt)*) => {
+        if std::env::var_os(ENFORCEMENT_PROBE_ENV).is_some() {
+            eprintln!($($arg)*);
+        }
+    };
+}
+
 #[repr(C)]
 struct LandlockRulesetAttr {
     handled_access_fs: u64,
@@ -48,36 +56,42 @@ pub(crate) fn enforce_post_exec_lockdown(
     operations: &mut impl LockdownOperations,
 ) -> Result<(), LockdownError> {
     if !operations.no_new_privileges_is_set() {
+        lockdown_log!("lockdown failure: no_new_privileges absent before Landlock");
         return Err(LockdownError::NoNewPrivilegesAbsent);
     }
     let abi = operations
         .landlock_abi_version()
         .map_err(|_| LockdownError::LandlockUnavailable)?;
     if abi < MINIMUM_LANDLOCK_ABI {
+        lockdown_log!("lockdown failure: Landlock ABI {abi} below required {MINIMUM_LANDLOCK_ABI}");
         return Err(LockdownError::LandlockUnavailable);
     }
+    lockdown_log!("lockdown step: Landlock ABI {abi}");
     let ruleset = operations
         .create_landlock_ruleset()
         .map_err(|_| LockdownError::LandlockInstallFailed)?;
     let restrict_result = operations.restrict_landlock(ruleset);
     let close_result = operations.close_fd(ruleset);
     if restrict_result.is_err() || close_result.is_err() {
+        lockdown_log!("lockdown failure: Landlock restrict_self or ruleset close failed");
         return Err(LockdownError::LandlockInstallFailed);
     }
+    lockdown_log!("lockdown step: Landlock enforced");
     if std::env::var_os(ENFORCEMENT_PROBE_ENV).is_some() {
         // The smoke probe runs after Landlock and before seccomp so the syscall
         // reaches the filesystem layer; this is the enforcement evidence.
         if !probe_filesystem_denial() {
+            lockdown_log!("lockdown failure: probe opened /etc/passwd after Landlock");
             return Err(LockdownError::LandlockInstallFailed);
         }
+        lockdown_log!("lockdown evidence: probe open /etc/passwd denied");
     }
     let program = seccomp_program();
-    operations
-        .install_seccomp_filter(&program)
-        .map_err(|_| LockdownError::SeccompInstallFailed)?;
-    if std::env::var_os(ENFORCEMENT_PROBE_ENV).is_some() {
-        std::process::exit(42);
+    if operations.install_seccomp_filter(&program).is_err() {
+        lockdown_log!("lockdown failure: seccomp install failed");
+        return Err(LockdownError::SeccompInstallFailed);
     }
+    lockdown_log!("lockdown step: seccomp enforced");
     Ok(())
 }
 

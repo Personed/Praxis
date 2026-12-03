@@ -5,7 +5,8 @@ use modus_plugin_execution_worker::{
 };
 
 fn main() {
-    if enforce_platform_lockdown().is_err() {
+    if let Err(error) = enforce_platform_lockdown() {
+        eprintln!("worker bootstrap failure: lockdown: {error}");
         std::process::exit(2);
     }
     let result = std::env::var(BOOTSTRAP_CHALLENGE_ENV)
@@ -14,7 +15,8 @@ fn main() {
             run_bootstrap(io::stdin().lock(), io::stdout().lock(), &challenge)
                 .map_err(bootstrap_error_to_io)
         });
-    if result.is_err() {
+    if let Err(error) = result {
+        eprintln!("worker bootstrap failure: handshake: {error}");
         std::process::exit(2);
     }
 }
