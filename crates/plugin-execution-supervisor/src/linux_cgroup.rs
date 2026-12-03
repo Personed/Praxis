@@ -1131,6 +1131,21 @@ impl PreExecSecurityOperations for SystemPreExecSecurityOperations {
     }
 }
 
+fn warm_proc_file_syscalls_before_clone() {
+    let path = c"/proc/self/status";
+    // SAFETY: static NUL-terminated path; this parent-side warm-up resolves
+    // libc open/read/close before clone3 so the child does not enter lazy
+    // dynamic-linker resolution in its async-signal-sensitive pre-exec path.
+    let fd = unsafe { libc::open(path.as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC) };
+    if fd >= 0 {
+        let mut byte = 0u8;
+        // SAFETY: byte is writable and the length is bounded.
+        unsafe { libc::read(fd, &mut byte as *mut u8 as *mut libc::c_void, 1) };
+        // SAFETY: fd is owned by this warm-up.
+        unsafe { libc::close(fd) };
+    }
+}
+
 pub(super) fn launch_worker_in_cgroup(
     group: &WorkerCgroupLease,
     executable: &Path,
@@ -1192,6 +1207,7 @@ fn launch_worker_in_cgroup_with(
     let uid_map = format!("{0} {0} 1\n", identity.uid).into_bytes();
     let gid_map = format!("{0} {0} 1\n", identity.gid).into_bytes();
     let clone_args = build_clone_args(cgroup_fd);
+    warm_proc_file_syscalls_before_clone();
     let pid = invoker.clone3(&clone_args)?;
     if pid == 0 {
         // This branch runs in the child after clone3. Avoid allocation, locks,
