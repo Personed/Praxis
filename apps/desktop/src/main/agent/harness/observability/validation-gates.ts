@@ -23,6 +23,8 @@ export type ValidationGatesReport = {
   timestamp: number;
   gates: GateEvaluation[];
   rollbackRequired: boolean;
+  /** Whether measured gates have no failure; not a full readiness approval. */
+  measuredGatesPassed: boolean;
 };
 
 /**
@@ -131,16 +133,19 @@ export class ValidationGates {
           : `Sampled hook durations total ${metrics.performance.sampledHookDurationTotalMs.toFixed(2)}ms across ${metrics.performance.sampledHookExecutionCount} samples.`,
     });
 
-    // Unavailable evidence is neither success nor failure. Approval requires at
-    // least one measured gate and no measured failure.
+    // Unavailable evidence is neither success nor failure. Full approval requires
+    // every gate to be measured and passing; measuredGatesPassed is only the
+    // narrower absence-of-measured-failures signal.
     const measuredGates = gates.filter((gate) => gate.status !== "insufficient_data");
-    const allGatesPassed = measuredGates.length > 0 && measuredGates.every((g) => g.passed);
+    const measuredGatesPassed = measuredGates.length > 0 && measuredGates.every((g) => g.passed);
+    const allGatesPassed = gates.every((g) => g.status === "pass");
 
     return {
       allGatesPassed,
       timestamp: Date.now(),
       gates,
       rollbackRequired: !allGatesPassed,
+      measuredGatesPassed,
     };
   }
 }

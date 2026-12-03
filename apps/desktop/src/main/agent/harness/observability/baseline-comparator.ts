@@ -191,9 +191,10 @@ export class BaselineComparator {
     const scoredDecisions = phaseDecisions.filter((d) => d.verdict !== "INSUFFICIENT_DATA");
     const hasNoGo = scoredDecisions.some((d) => d.verdict === "NO-GO");
     const hasWarn = scoredDecisions.some((d) => d.verdict === "WARN");
+    const hasInsufficient = phaseDecisions.some((d) => d.verdict === "INSUFFICIENT_DATA");
     const overallVerdict = hasNoGo
       ? "NO-GO"
-      : scoredDecisions.length === 0 || hasWarn
+      : hasInsufficient || scoredDecisions.length === 0 || hasWarn
         ? "WARN"
         : "GO";
 

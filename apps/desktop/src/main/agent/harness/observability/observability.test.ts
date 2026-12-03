@@ -308,7 +308,7 @@ describe("Phase 8 — Observability Dashboard, Telemetry & Final Validation Gate
       const comparator = new BaselineComparator();
       const result = comparator.evaluate(observer.snapshot(), 100);
 
-      expect(result.overallVerdict).toBe("GO");
+      expect(result.overallVerdict).toBe("WARN");
       expect(result.latencyOverheadPercent).toBeNull();
       expect(result.phaseDecisions.find((decision) => decision.phase === 6)).toMatchObject({
         verdict: "INSUFFICIENT_DATA",
@@ -396,8 +396,9 @@ describe("Phase 8 — Observability Dashboard, Telemetry & Final Validation Gate
         baselineTotalTokens: 40000,
       });
 
-      expect(report.allGatesPassed).toBe(true);
-      expect(report.rollbackRequired).toBe(false);
+      expect(report.allGatesPassed).toBe(false);
+      expect(report.measuredGatesPassed).toBe(true);
+      expect(report.rollbackRequired).toBe(true);
       expect(report.gates).toHaveLength(3);
       expect(report.gates.map((g) => g.gateName)).toEqual([
         "Token Economy Gate",
