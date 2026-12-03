@@ -1424,7 +1424,14 @@ mod tests {
         let args = build_clone_args(73);
 
         assert_eq!(std::mem::size_of::<libc::clone_args>(), 88);
-        assert_eq!(args.flags, libc::CLONE_INTO_CGROUP as u64);
+        assert_eq!(
+            args.flags,
+            (libc::CLONE_INTO_CGROUP
+                | libc::CLONE_NEWUSER
+                | libc::CLONE_NEWNS
+                | libc::CLONE_NEWPID
+                | libc::CLONE_NEWNET) as u64
+        );
         assert_eq!(args.cgroup, 73);
         assert_eq!(args.exit_signal, libc::SIGCHLD as u64);
         assert_eq!(args.pidfd, 0);
