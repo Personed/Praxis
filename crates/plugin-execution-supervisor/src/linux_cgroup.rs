@@ -743,7 +743,27 @@ fn write_proc_file(path: &std::ffi::CStr, contents: &[u8]) -> bool {
     unsafe { libc::close(fd) == 0 }
 }
 
+fn parse_id_mapping_triplet(contents: &[u8]) -> Option<[u32; 3]> {
+    let contents = std::str::from_utf8(contents).ok()?;
+    let fields = contents.split_whitespace().collect::<Vec<_>>();
+    if fields.len() != 3 {
+        return None;
+    }
+    let mut parsed = [0u32; 3];
+    for (index, field) in fields.iter().enumerate() {
+        parsed[index] = field.parse().ok()?;
+    }
+    Some(parsed)
+}
+
 fn proc_file_is_exact(path: &std::ffi::CStr, expected: &[u8]) -> bool {
+    // The kernel formats id mapping readbacks with aligned whitespace rather
+    // than preserving the exact bytes accepted on write; compare the exact
+    // numeric triplet and reject any additional or missing field.
+    let expected = parse_id_mapping_triplet(expected);
+    if expected.is_none() {
+        return false;
+    }
     // SAFETY: path is a static NUL-terminated string and flags are scalar.
     let fd = unsafe { libc::open(path.as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC) };
     if fd < 0 {
@@ -754,7 +774,7 @@ fn proc_file_is_exact(path: &std::ffi::CStr, expected: &[u8]) -> bool {
     let read = unsafe { libc::read(fd, actual.as_mut_ptr() as *mut libc::c_void, actual.len()) };
     // SAFETY: fd is owned by this function.
     let closed = unsafe { libc::close(fd) == 0 };
-    closed && read >= 0 && actual[..read as usize] == *expected
+    closed && read >= 0 && parse_id_mapping_triplet(&actual[..read as usize]) == expected
 }
 
 struct SystemPreExecSecurityOperations;
