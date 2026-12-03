@@ -160,8 +160,8 @@ jobs:
 
       # modus-icu-collator is validation-only and requires a pinned ICU4C prefix;
       # the dedicated ICU matrix compiles/tests it on Ubuntu, macOS and Windows.
-      - name: Check every production-linked Rust workspace crate
-        run: cargo check --locked --workspace --exclude modus-icu-collator
+      - name: Check every production-linked Rust workspace target
+        run: cargo check --locked --workspace --exclude modus-icu-collator --all-targets
 
   pty-host-tests:
     name: PTY host cancellation regression
