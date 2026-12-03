@@ -524,6 +524,42 @@ function hasScopedArguments(
   );
 }
 
+/**
+ * Python checks are intentionally narrower than JS/Rust recognition: only an
+ * explicit `.` proves project-wide intent, scoped evidence requires concrete
+ * Python files, and every flag is initially outside the certified contract.
+ */
+function recognizePythonCheckInvocation(tokens: string[]): RecognizedCheckInvocation | undefined {
+  const executable = tokens[0]?.toLowerCase();
+  let checkName: RecognizedCheckName | undefined;
+  let arguments_: string[] = [];
+  if (executable === "mypy") {
+    checkName = "typecheck";
+    arguments_ = tokens.slice(1);
+  } else if (executable === "ruff" && tokens[1]?.toLowerCase() === "check") {
+    checkName = "lint";
+    arguments_ = tokens.slice(2);
+  } else {
+    return undefined;
+  }
+  if (
+    arguments_.length === 0 ||
+    arguments_.some((argument) => !argument || argument.startsWith("-"))
+  ) {
+    return undefined;
+  }
+  if (arguments_.length === 1 && arguments_[0] === ".") {
+    return { checkName, fullProject: true };
+  }
+  const paths: string[] = [];
+  for (const argument of arguments_) {
+    const path = safePath(argument);
+    if (!path?.toLowerCase().endsWith(".py")) return undefined;
+    paths.push(path);
+  }
+  return { checkName, fullProject: false, paths: [...new Set(paths)].slice(0, 20) };
+}
+
 const CARGO_CHECK_KINDS: Record<string, RecognizedCheckName> = {
   test: "tests",
   check: "typecheck",
@@ -1021,6 +1057,8 @@ export function recognizeCheckInvocation(
   } else if (effectiveExecutable === "vite" && effectiveTokens[1]?.toLowerCase() === "build") {
     kind = "build";
     argumentStart = 2;
+  } else if (!wrapperLike && (effectiveExecutable === "mypy" || effectiveExecutable === "ruff")) {
+    return recognizePythonCheckInvocation(effectiveTokens);
   } else if (!wrapperLike && effectiveExecutable === "cargo") {
     return recognizeCargoCheckInvocation(effectiveTokens);
   }

@@ -1106,6 +1106,97 @@ describe("summarizeRunQA", () => {
   });
 
   it.each([
+    ["mypy .", "typecheck"],
+    ["ruff check .", "lint"],
+  ] as const)("treats explicit Python project check %s as full-project QA", (command, check) => {
+    for (const tool of ["bash", "terminal_run"]) {
+      expect(recognizeCheckInvocation(tool, command)).toMatchObject({
+        checkName: check,
+        fullProject: true,
+      });
+      expect(summarize(commandPair(command, tool), ["src/a.py"], [check])).toMatchObject({
+        status: "passed",
+      });
+    }
+  });
+
+  it.each([
+    ["mypy src/foo.py", "typecheck"],
+    ["ruff check src/foo.py", "lint"],
+  ] as const)("keeps Python file check %s scoped", (command, check) => {
+    expect(recognizeCheckInvocation("terminal_run", command)).toMatchObject({
+      checkName: check,
+      fullProject: false,
+      paths: ["src/foo.py"],
+    });
+    expect(summarize(commandPair(command), ["src/foo.py"], [check])).toMatchObject({
+      status: "passed",
+    });
+    expect(summarize(commandPair(command), ["src/other.py"], [check])).not.toMatchObject({
+      status: "passed",
+    });
+  });
+
+  it("normalizes and deduplicates explicit Python file scope", () => {
+    expect(
+      recognizeCheckInvocation("terminal_run", "mypy ./src/foo.py src/foo.py src/bar.py"),
+    ).toMatchObject({
+      checkName: "typecheck",
+      fullProject: false,
+      paths: ["src/foo.py", "src/bar.py"],
+    });
+  });
+
+  it.each([
+    "mypy",
+    "ruff check",
+    "ruff .",
+    "python -m mypy .",
+    "uv run mypy .",
+    "mypy src",
+    "mypy src/foo.pyi",
+    "mypy . src/foo.py",
+    "mypy --strict .",
+    "mypy src/foo.py --strict",
+    "mypy --package pkg .",
+    "ruff check --select E .",
+    "ruff check --config ruff.toml .",
+    "ruff check --fix .",
+    "mypy .; echo done",
+    "ruff check . | cat",
+  ])("fails closed for unsupported Python invocation %s", (command) => {
+    expect(recognizeCheckInvocation("terminal_run", command)).toBeUndefined();
+    expect(summarize(commandPair(command), ["src/a.py"], ["typecheck", "lint"])).toMatchObject({
+      status: "missing",
+    });
+  });
+
+  it("does not globalize Python file extensions to JS checks", () => {
+    expect(recognizeCheckInvocation("terminal_run", "eslint scripts/foo.py")).toMatchObject({
+      checkName: "lint",
+      fullProject: false,
+    });
+    expect(
+      recognizeCheckInvocation("terminal_run", "eslint scripts/foo.py")?.paths,
+    ).toBeUndefined();
+  });
+
+  it.each([
+    ["mypy .", "typecheck"],
+    ["ruff check .", "lint"],
+  ] as const)("does not apply zero-test output parsing to %s", (command, check) => {
+    expect(
+      summarize(commandPair(command, "terminal_run", undefined, "0 tests ran"), [], [check]),
+    ).toMatchObject({ status: "passed" });
+  });
+
+  it("invalidates earlier evidence when ruff fixer form is unsupported", () => {
+    expect(
+      summarize([...commandPair("vitest run"), ...commandPair("ruff check --fix .")]),
+    ).toMatchObject({ required: true, status: "missing" });
+  });
+
+  it.each([
     "tsc -p tsconfig.json --noEmit",
     "tsc --project tsconfig.json --noEmit",
   ])("does not treat the tsc project config value as positional scope in %s", (command) => {

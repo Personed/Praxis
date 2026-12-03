@@ -980,6 +980,55 @@ describe("agent-event-store", () => {
     ).toMatchObject({ status: "unavailable", reasonCode: "required_check_unavailable" });
   });
 
+  it("preserves Python check scope through persisted QA evidence", () => {
+    const sessionId = `session-${crypto.randomUUID()}`;
+    insertSession(sessionId);
+    const run = createAgentRun({ sessionId, prompt: "private prompt" });
+    recordAgentEvent({
+      type: "tool.started",
+      sessionId,
+      runId: run.id,
+      toolCallId: "persisted-python-check-call",
+      toolName: "terminal_run",
+      args: { command: "mypy ." },
+    } as never);
+    const startRow = getDatabase()
+      .prepare(
+        `select payload_json from agent_events
+         where session_id = ? and json_extract(payload_json, '$.toolCallId') = ?`,
+      )
+      .get(sessionId, "persisted-python-check-call") as { payload_json: string } | undefined;
+    expect(JSON.parse(startRow?.payload_json ?? "{}").__qaCheckSnapshot).toMatchObject({
+      checkName: "typecheck",
+      fullProject: true,
+    });
+
+    recordAgentEvent({
+      type: "tool.ended",
+      sessionId,
+      runId: run.id,
+      toolCallId: "persisted-python-check-call",
+      toolName: "terminal_run",
+      isError: false,
+      exitCode: 0,
+    } as never);
+
+    const events = getRunToolEvidence(sessionId, run.id);
+    expect(events.find((event) => event.type === "tool.started")).toMatchObject({
+      checkName: "typecheck",
+      fullProject: true,
+    });
+    expect(
+      summarizeRunQA({
+        sessionId,
+        runId: run.id,
+        changedPaths: ["src/a.py"],
+        requiredChecks: ["typecheck"],
+        events,
+      }),
+    ).toMatchObject({ status: "passed", reasonCode: "required_checks_passed" });
+  });
+
   it("resolves a package test script body for QA classification", () => {
     expect(recognizeCheckInvocation("terminal_run", "npm test", userData)).toMatchObject({
       checkName: "tests",
