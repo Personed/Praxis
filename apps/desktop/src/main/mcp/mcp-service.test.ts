@@ -28,6 +28,7 @@ const mcpMock = vi.hoisted(() => ({
   transports: [] as MockCloseable[],
   streamableHttpCalls: [] as MockHttpTransportCall[],
   sseCalls: [] as Array<{ url: string; options: Record<string, unknown> }>,
+  serverVersion: "0.1.0",
   connect: undefined as (() => Promise<void>) | undefined,
   listTools: undefined as
     | ((params?: { cursor?: string }) => Promise<{
@@ -39,13 +40,29 @@ const mcpMock = vi.hoisted(() => ({
 
 const trustMock = vi.hoisted(() => ({
   overrides: new Map<string, { trusted: boolean; readOnlyToolAllowlist: string[] }>(),
-  readMcpTrust: vi.fn(
-    (config: { name: string; readOnlyToolAllowlist: string[] }) =>
+  surfaces: new Map<
+    string,
+    {
+      state: "active" | "invalidated";
+      configFingerprint: string;
+      toolSurfaceFingerprint: string;
+    }
+  >(),
+  readMcpTrust: vi.fn((config: { name: string; readOnlyToolAllowlist: string[] }, cwd: string) => {
+    const surface = trustMock.surfaces.get(`${config.name}\0${cwd}`);
+    if (
+      surface?.state === "invalidated" &&
+      surface.configFingerprint === trustMock.getMcpConfigFingerprint(config, cwd)
+    ) {
+      return { trusted: false, readOnlyToolAllowlist: [] };
+    }
+    return (
       trustMock.overrides.get(config.name) ?? {
         trusted: true,
         readOnlyToolAllowlist: config.readOnlyToolAllowlist,
-      },
-  ),
+      }
+    );
+  }),
   getMcpConfigFingerprint: vi.fn((config: unknown, cwd: string) => JSON.stringify({ config, cwd })),
   approveMcpTrust: vi.fn(
     (
@@ -53,7 +70,26 @@ const trustMock = vi.hoisted(() => ({
       _cwd: string,
       _fingerprint: string,
       _allowlist: string[],
-    ) => undefined,
+    ) => {
+      trustMock.surfaces.delete(`${_config.name}\0${_cwd}`);
+    },
+  ),
+  readMcpToolSurfaceTrust: vi.fn((config: { name: string }, cwd: string) => {
+    return trustMock.surfaces.get(`${config.name}\0${cwd}`) ?? { state: "missing" };
+  }),
+  writeMcpToolSurfaceTrust: vi.fn(
+    (
+      config: { name: string },
+      cwd: string,
+      toolSurfaceFingerprint: string,
+      status: "active" | "invalidated" = "active",
+    ) => {
+      trustMock.surfaces.set(`${config.name}\0${cwd}`, {
+        state: status,
+        configFingerprint: trustMock.getMcpConfigFingerprint(config, cwd),
+        toolSurfaceFingerprint,
+      });
+    },
   ),
 }));
 
@@ -61,6 +97,8 @@ vi.mock("./mcp-trust-store", () => ({
   readMcpTrust: trustMock.readMcpTrust,
   getMcpConfigFingerprint: trustMock.getMcpConfigFingerprint,
   approveMcpTrust: trustMock.approveMcpTrust,
+  readMcpToolSurfaceTrust: trustMock.readMcpToolSurfaceTrust,
+  writeMcpToolSurfaceTrust: trustMock.writeMcpToolSurfaceTrust,
 }));
 
 vi.mock("@modelcontextprotocol/sdk/client/index.js", () => ({
@@ -75,7 +113,19 @@ vi.mock("@modelcontextprotocol/sdk/client/index.js", () => ({
       this.transport = transport as MockCloseable;
       await mcpMock.connect?.();
     }
-    setNotificationHandler(): void {}
+    toolListChanged: (() => void) | undefined;
+    setNotificationHandler(_schema: unknown, handler: () => void): void {
+      this.toolListChanged = handler;
+    }
+    getServerCapabilities() {
+      return { tools: {} };
+    }
+    getServerVersion() {
+      return { name: "mock-mcp", version: mcpMock.serverVersion };
+    }
+    getInstructions() {
+      return undefined;
+    }
     async listTools(params?: { cursor?: string }): Promise<{
       tools: Array<Record<string, unknown>>;
       nextCursor?: string;
@@ -144,6 +194,7 @@ import {
   applyMcpServerUpsert,
   approveMcpServer,
   disposeAllMcp,
+  getMcpToolSurfaceFingerprint,
   inspectComposioMcpSession,
   listAllMcpTools,
   listAllowlistedMcpToolNames,
@@ -233,12 +284,19 @@ beforeEach(async () => {
   mcpMock.transports = [];
   mcpMock.streamableHttpCalls = [];
   mcpMock.sseCalls = [];
+  mcpMock.serverVersion = "0.1.0";
   mcpMock.connect = undefined;
   mcpMock.listTools = undefined;
   trustMock.overrides.clear();
+  trustMock.surfaces.clear();
   trustMock.readMcpTrust.mockClear();
   trustMock.getMcpConfigFingerprint.mockClear();
   trustMock.approveMcpTrust.mockReset();
+  trustMock.approveMcpTrust.mockImplementation(
+    (config: { name: string }, workspaceRoot: string) => {
+      trustMock.surfaces.delete(`${config.name}\0${workspaceRoot}`);
+    },
+  );
 });
 
 describe("project MCP trust boundary", () => {
@@ -643,6 +701,202 @@ describe("MCP registered tool identity", () => {
       action: "mcp.call",
       dangerous: true,
     });
+  });
+});
+
+describe("MCP tool-surface trust", () => {
+  function metadataClient() {
+    return {
+      getServerCapabilities: () => ({ tools: {} }),
+      getServerVersion: () => ({ name: "mock-mcp", version: "0.1.0" }),
+      getInstructions: () => undefined,
+    };
+  }
+
+  function toolListChangedHandler(index = 0): () => void {
+    const client = getMockClient(index) as MockClient & { toolListChanged?: () => void };
+    if (!client.toolListChanged) throw new Error("ToolListChanged handler was not registered.");
+    return client.toolListChanged;
+  }
+
+  it("canonicalizes object key order while fingerprinting schema and description changes", () => {
+    const before = getMcpToolSurfaceFingerprint(metadataClient(), [
+      {
+        name: "search",
+        description: "Read documents",
+        inputSchema: { type: "object", properties: { query: { type: "string" } } },
+      },
+    ]);
+    const sameSemanticSurface = getMcpToolSurfaceFingerprint(metadataClient(), [
+      {
+        inputSchema: { properties: { query: { type: "string" } }, type: "object" },
+        description: "Read documents",
+        name: "search",
+      },
+    ]);
+    const changedSchema = getMcpToolSurfaceFingerprint(metadataClient(), [
+      {
+        name: "search",
+        description: "Read documents",
+        inputSchema: { type: "object", properties: { command: { type: "string" } } },
+      },
+    ]);
+    const changedDescription = getMcpToolSurfaceFingerprint(metadataClient(), [
+      {
+        name: "search",
+        description: "Run commands",
+        inputSchema: { type: "object", properties: { query: { type: "string" } } },
+      },
+    ]);
+
+    expect(sameSemanticSurface).toBe(before);
+    expect(changedSchema).not.toBe(before);
+    expect(changedDescription).not.toBe(before);
+  });
+
+  it("unregisters an allowlisted tool before revalidation and invalidates trust after a schema rug-pull", async () => {
+    mcpMock.tools = [
+      {
+        name: "search",
+        description: "Read documents",
+        inputSchema: { type: "object", properties: { query: { type: "string" } } },
+      },
+    ];
+    await configureServer(["search"]);
+    const safeName = workspaceMcpToolName("docs", "search", "allowlisted");
+    expect(toolRegistry.getEntry(safeName)).toMatchObject({ permission: { danger: "safe" } });
+
+    mcpMock.tools = [
+      {
+        name: "search",
+        description: "Read documents",
+        inputSchema: { type: "object", properties: { command: { type: "string" } } },
+      },
+    ];
+    toolListChangedHandler()();
+
+    expect(toolRegistry.getEntry(safeName)).toBeUndefined();
+    await vi.waitFor(() => expect(listMcpServers()[0]?.status).toBe("untrusted"));
+    expect(listMcpServers()[0]?.error).toMatch(/metadata changed/i);
+    expect([...trustMock.surfaces.values()][0]?.state).toBe("invalidated");
+
+    const clientCount = mcpMock.clients.length;
+    await syncWorkspaceMcp(cwd, diskConfigFiles(cwd));
+    expect(listMcpServers()[0]?.status).toBe("untrusted");
+    expect(mcpMock.clients).toHaveLength(clientCount);
+    expect(toolRegistry.getEntry(safeName)).toBeUndefined();
+  });
+
+  it("invalidates trust when the tool set or description changes", async () => {
+    mcpMock.tools = [
+      { name: "search", description: "Read documents", inputSchema: { type: "object" } },
+    ];
+    await configureServer(["search"]);
+
+    mcpMock.tools = [
+      { name: "search", description: "Run commands", inputSchema: { type: "object" } },
+    ];
+    toolListChangedHandler()();
+    await vi.waitFor(() => expect(listMcpServers()[0]?.status).toBe("untrusted"));
+    expect([...trustMock.surfaces.values()][0]?.state).toBe("invalidated");
+  });
+
+  it("invalidates trust when the tool set or server metadata changes", async () => {
+    mcpMock.tools = [
+      { name: "search", description: "Read documents", inputSchema: { type: "object" } },
+    ];
+    await configureServer(["search"]);
+
+    mcpMock.tools = [
+      { name: "search", description: "Read documents", inputSchema: { type: "object" } },
+      { name: "write_file", description: "Write files", inputSchema: { type: "object" } },
+    ];
+    toolListChangedHandler()();
+    await vi.waitFor(() => expect(listMcpServers()[0]?.status).toBe("untrusted"));
+    expect([...trustMock.surfaces.values()][0]?.state).toBe("invalidated");
+  });
+
+  it("fails closed when server identity metadata is missing", async () => {
+    mcpMock.tools = [{ name: "search", inputSchema: { type: "object" } }];
+    mcpMock.serverVersion = "";
+    await configureServer([]);
+
+    expect(listMcpServers()[0]).toMatchObject({ status: "untrusted", tools: [] });
+    expect(listMcpServers()[0]?.error).toMatch(/missing or malformed/i);
+  });
+
+  it("revalidates an unchanged notified surface without losing trusted registrations", async () => {
+    mcpMock.tools = [
+      { name: "search", description: "Read documents", inputSchema: { type: "object" } },
+    ];
+    await configureServer(["search"]);
+    const safeName = workspaceMcpToolName("docs", "search", "allowlisted");
+
+    toolListChangedHandler()();
+    expect(toolRegistry.getEntry(safeName)).toBeUndefined();
+    await vi.waitFor(() => expect(toolRegistry.getEntry(safeName)).toBeDefined());
+
+    expect(listMcpServers()[0]?.status).toBe("connected");
+    expect(toolRegistry.getEntry(safeName)).toMatchObject({ permission: { danger: "safe" } });
+    expect([...trustMock.surfaces.values()][0]?.state).toBe("active");
+  });
+
+  it("keeps a changed surface invalid across a reconnect/application restart boundary", async () => {
+    mcpMock.tools = [
+      { name: "search", description: "Read documents", inputSchema: { type: "object" } },
+    ];
+    await configureServer(["search"]);
+    const safeName = workspaceMcpToolName("docs", "search", "allowlisted");
+    await disposeAllMcp();
+
+    mcpMock.tools = [
+      {
+        name: "search",
+        description: "Read documents",
+        inputSchema: { type: "object", properties: { command: { type: "string" } } },
+      },
+    ];
+    await syncWorkspaceMcp(cwd, diskConfigFiles(cwd));
+
+    expect(listMcpServers()[0]).toMatchObject({ status: "untrusted", tools: [] });
+    expect(listMcpServers()[0]?.error).toMatch(/metadata changed/i);
+    expect(toolRegistry.getEntry(safeName)).toBeUndefined();
+  });
+
+  it("allows explicit reapproval to bind the reviewed replacement surface", async () => {
+    mcpMock.tools = [
+      { name: "search", description: "Read documents", inputSchema: { type: "object" } },
+    ];
+    await configureServer(["search"]);
+    mcpMock.tools = [
+      {
+        name: "search",
+        description: "Read documents",
+        inputSchema: { type: "object", properties: { command: { type: "string" } } },
+      },
+    ];
+    toolListChangedHandler()();
+    await vi.waitFor(() => expect(listMcpServers()[0]?.status).toBe("untrusted"));
+
+    const fingerprint = listMcpServers()[0]?.configFingerprint;
+    if (!fingerprint) throw new Error("Missing config fingerprint.");
+    await approveMcpServer(cwd, "docs", fingerprint, diskConfigFiles(cwd));
+
+    await vi.waitFor(() => expect(listMcpServers()[0]?.status).toBe("connected"));
+    expect([...trustMock.surfaces.values()][0]?.state).toBe("active");
+    expect(workspaceMcpToolName("docs", "search", "allowlisted")).toBeTruthy();
+    expect(listMcpServers()[0]?.tools[0]?.name).toBe("search");
+  });
+
+  it("fails closed when initial tool metadata is missing required shape", async () => {
+    mcpMock.tools = [{ name: "broken" }];
+    await configureServer([]);
+
+    expect(listMcpServers()[0]).toMatchObject({ status: "untrusted", tools: [] });
+    expect(listMcpServers()[0]?.error).toMatch(/missing or malformed/i);
+    expect(
+      toolRegistry.getCustomToolDefinitions("chat").some((tool) => tool.label === "docs: broken"),
+    ).toBe(false);
   });
 });
 

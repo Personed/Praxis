@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { McpServerConfig } from "./mcp-config";
+import { type McpServerConfig, userMcpConfigPath } from "./mcp-config";
 
 const db = vi.hoisted(() => ({ current: undefined as DatabaseSync | undefined }));
 
@@ -11,7 +11,13 @@ vi.mock("../db/database", () => ({
   },
 }));
 
-import { approveMcpTrust, getMcpConfigFingerprint, readMcpTrust } from "./mcp-trust-store";
+import {
+  approveMcpTrust,
+  getMcpConfigFingerprint,
+  readMcpToolSurfaceTrust,
+  readMcpTrust,
+  writeMcpToolSurfaceTrust,
+} from "./mcp-trust-store";
 
 function projectConfig(overrides: Partial<McpServerConfig> = {}): McpServerConfig {
   return {
@@ -79,6 +85,66 @@ describe("MCP project trust store", () => {
     expect(readMcpTrust(config, "/work/sample")).toEqual({
       trusted: true,
       readOnlyToolAllowlist: ["user-approved-search"],
+    });
+  });
+
+  it("keeps legacy approved configs trusted until a tool surface is bound", () => {
+    const config = projectConfig();
+    const fingerprint = getMcpConfigFingerprint(config, "/work/sample");
+    approveMcpTrust(config, "/work/sample", fingerprint, []);
+
+    expect(readMcpToolSurfaceTrust(config, "/work/sample")).toEqual({ state: "missing" });
+    expect(readMcpTrust(config, "/work/sample")).toEqual({
+      trusted: true,
+      readOnlyToolAllowlist: [],
+    });
+  });
+
+  it("fails closed after persisted tool-surface invalidation until explicit reapproval", () => {
+    const config = projectConfig();
+    const fingerprint = getMcpConfigFingerprint(config, "/work/sample");
+    approveMcpTrust(config, "/work/sample", fingerprint, []);
+    const surface = "a".repeat(64);
+    writeMcpToolSurfaceTrust(config, "/work/sample", surface);
+    expect(readMcpTrust(config, "/work/sample").trusted).toBe(true);
+
+    writeMcpToolSurfaceTrust(config, "/work/sample", surface, "invalidated");
+    expect(readMcpTrust(config, "/work/sample")).toEqual({
+      trusted: false,
+      readOnlyToolAllowlist: [],
+    });
+
+    approveMcpTrust(config, "/work/sample", fingerprint, []);
+    expect(readMcpToolSurfaceTrust(config, "/work/sample")).toEqual({ state: "missing" });
+    expect(readMcpTrust(config, "/work/sample").trusted).toBe(true);
+  });
+
+  it("fails closed for malformed persisted tool-surface state", () => {
+    const config = projectConfig();
+    const fingerprint = getMcpConfigFingerprint(config, "/work/sample");
+    approveMcpTrust(config, "/work/sample", fingerprint, []);
+    writeMcpToolSurfaceTrust(config, "/work/sample", "b".repeat(64));
+    db.current
+      ?.prepare("update app_settings set value = ? where value like '%toolSurfaceFingerprint%'")
+      .run("{broken");
+
+    expect(readMcpToolSurfaceTrust(config, "/work/sample")).toEqual({ state: "malformed" });
+    expect(readMcpTrust(config, "/work/sample")).toEqual({
+      trusted: false,
+      readOnlyToolAllowlist: [],
+    });
+  });
+
+  it("applies tool-surface invalidation to user-owned global configs", () => {
+    const config = projectConfig({
+      source: userMcpConfigPath(),
+      readOnlyToolAllowlist: ["search"],
+    });
+    writeMcpToolSurfaceTrust(config, "/work/sample", "c".repeat(64), "invalidated");
+
+    expect(readMcpTrust(config, "/work/sample")).toEqual({
+      trusted: false,
+      readOnlyToolAllowlist: [],
     });
   });
 

@@ -24,8 +24,15 @@ import {
   type McpServerConfig,
   mcpConfigPaths,
   resolveMcpServerUpsertConfig,
+  userMcpConfigPath,
 } from "./mcp-config";
-import { approveMcpTrust, getMcpConfigFingerprint, readMcpTrust } from "./mcp-trust-store";
+import {
+  approveMcpTrust,
+  getMcpConfigFingerprint,
+  readMcpToolSurfaceTrust,
+  readMcpTrust,
+  writeMcpToolSurfaceTrust,
+} from "./mcp-trust-store";
 
 /**
  * MCP runtime — connects the servers declared in mcp.json, bridges their tools
@@ -57,6 +64,7 @@ type ManagedServer = {
   error?: string | undefined;
   client?: Client | undefined;
   tools: McpToolInfo[];
+  workspaceRoot: string;
 };
 
 /** name → managed connection. MCP servers are app-wide, like Cursor's. */
@@ -425,6 +433,150 @@ function buildToolDefinition(
   });
 }
 
+class McpToolSurfaceTrustError extends Error {}
+
+function canonicalJson(value: unknown, seen = new Set<object>()): string {
+  if (value === null || typeof value === "string" || typeof value === "boolean") {
+    return JSON.stringify(value);
+  }
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new Error("MCP metadata contains a non-finite number.");
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    if (seen.has(value)) throw new Error("MCP metadata contains a circular array.");
+    seen.add(value);
+    const output = `[${value.map((item) => canonicalJson(item, seen)).join(",")}]`;
+    seen.delete(value);
+    return output;
+  }
+  if (typeof value === "object" && value !== null) {
+    if (seen.has(value)) throw new Error("MCP metadata contains a circular object.");
+    seen.add(value);
+    const record = value as Record<string, unknown>;
+    const output = `{${Object.keys(record)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key], seen)}`)
+      .join(",")}}`;
+    seen.delete(value);
+    return output;
+  }
+  throw new Error("MCP metadata contains a non-JSON value.");
+}
+
+function compareToolNames(left: unknown, right: unknown): number {
+  const a =
+    typeof (left as { name?: unknown }).name === "string" ? (left as { name: string }).name : "";
+  const b =
+    typeof (right as { name?: unknown }).name === "string" ? (right as { name: string }).name : "";
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** Canonical server+tool metadata bound to MCP trust after the first trusted listing. */
+export function getMcpToolSurfaceFingerprint(
+  client: Pick<Client, "getServerCapabilities" | "getServerVersion" | "getInstructions">,
+  tools: readonly unknown[],
+): string {
+  const serverVersion = client.getServerVersion();
+  const capabilities = client.getServerCapabilities();
+  if (
+    typeof serverVersion?.name !== "string" ||
+    serverVersion.name.length === 0 ||
+    typeof serverVersion.version !== "string" ||
+    serverVersion.version.length === 0 ||
+    capabilities === undefined
+  ) {
+    throw new McpToolSurfaceTrustError("MCP server metadata is missing or malformed.");
+  }
+  for (const tool of tools) {
+    if (
+      typeof tool !== "object" ||
+      tool === null ||
+      Array.isArray(tool) ||
+      typeof (tool as { name?: unknown }).name !== "string" ||
+      (tool as { inputSchema?: unknown }).inputSchema === undefined
+    ) {
+      throw new McpToolSurfaceTrustError("MCP tool metadata is missing or malformed.");
+    }
+  }
+  const canonical = canonicalJson({
+    version: 1,
+    server: {
+      capabilities,
+      instructions: client.getInstructions() ?? null,
+      version: serverVersion,
+    },
+    tools: [...tools].sort(compareToolNames),
+  });
+  return createHash("sha256").update(canonical).digest("hex");
+}
+
+function rejectServerToolSurface(
+  managed: ManagedServer,
+  client: Client,
+  message: string,
+  fingerprint?: string,
+): never {
+  if (fingerprint !== undefined) {
+    writeMcpToolSurfaceTrust(managed.config, managed.workspaceRoot, fingerprint, "invalidated");
+  }
+  unregisterServerTools(managed.config.name);
+  managed.tools = [];
+  managed.trusted = false;
+  managed.configKey = configKey(managed.config, managed.configFingerprint, false);
+  managed.status = "untrusted";
+  managed.error = message;
+  if (managed.client === client) managed.client = undefined;
+  void client.close().catch(() => {});
+  throw new McpToolSurfaceTrustError(message);
+}
+
+/** Persist or enforce the exact server/tool metadata surface approved for this config. */
+async function enforceTrustedToolSurface(
+  managed: ManagedServer,
+  client: Client,
+  tools: readonly unknown[],
+): Promise<void> {
+  let surfaceFingerprint: string;
+  try {
+    surfaceFingerprint = getMcpToolSurfaceFingerprint(client, tools);
+  } catch (error) {
+    rejectServerToolSurface(
+      managed,
+      client,
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+
+  const stored = readMcpToolSurfaceTrust(managed.config, managed.workspaceRoot);
+  if (stored.state === "malformed") {
+    rejectServerToolSurface(
+      managed,
+      client,
+      "Stored MCP tool-surface trust is malformed; review the server again.",
+    );
+  }
+  if (stored.state === "invalidated" && stored.configFingerprint === managed.configFingerprint) {
+    rejectServerToolSurface(
+      managed,
+      client,
+      "MCP server tool metadata changed after trust; review the server again.",
+    );
+  }
+  if (stored.state === "missing" || stored.configFingerprint !== managed.configFingerprint) {
+    writeMcpToolSurfaceTrust(managed.config, managed.workspaceRoot, surfaceFingerprint);
+    return;
+  }
+  if (stored.toolSurfaceFingerprint !== surfaceFingerprint) {
+    rejectServerToolSurface(
+      managed,
+      client,
+      "MCP server tool metadata changed after trust; review the server again.",
+      stored.toolSurfaceFingerprint,
+    );
+  }
+}
+
 function unregisterServerTools(serverName: string): void {
   for (const name of registeredTools.get(serverName) ?? []) {
     if (registeredToolOwners.get(name) === serverName) {
@@ -471,6 +623,8 @@ async function refreshServerTools(managed: ManagedServer): Promise<void> {
   ) {
     return;
   }
+
+  await enforceTrustedToolSurface(managed, client, listedTools);
 
   unregisterServerTools(managed.config.name);
   managed.tools = [];
@@ -593,6 +747,11 @@ async function connectServer(managed: ManagedServer): Promise<void> {
 
     // Servers may add/remove tools at runtime; keep the registry in sync.
     client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
+      if (servers.get(managed.config.name) !== managed || managed.client !== client) return;
+      // Do not let a stale registration execute while the replacement surface is
+      // being fetched and compared with the trusted metadata fingerprint.
+      unregisterServerTools(managed.config.name);
+      managed.tools = [];
       void refreshServerTools(managed).catch(() => {});
     });
     client.onclose = () => {
@@ -614,7 +773,7 @@ async function connectServer(managed: ManagedServer): Promise<void> {
     if (servers.get(managed.config.name) !== managed || !managed.config.enabled) {
       return;
     }
-    managed.status = "failed";
+    managed.status = error instanceof McpToolSurfaceTrustError ? "untrusted" : "failed";
     managed.error = error instanceof Error ? error.message : String(error);
     managed.tools = [];
     await managed.client?.close().catch(() => {});
@@ -891,6 +1050,7 @@ export async function syncWorkspaceMcp(
       configKey: configKey(config, configFingerprint, trusted),
       status: !config.enabled ? "disabled" : trusted ? "connecting" : "untrusted",
       tools: [],
+      workspaceRoot: cwd,
     };
     servers.set(config.name, managed);
     if (config.enabled && trusted) {
@@ -944,11 +1104,14 @@ export async function approveMcpServer(
   expectedFingerprint: string,
   configFiles: McpConfigFileState[],
 ): Promise<McpServerInfo[]> {
-  const config = resolvedWorkspaceMcpConfigs(cwd, configFiles).find(
-    (server) =>
-      server.name === name && resolve(server.source) === resolve(defaultMcpConfigPath(cwd)),
-  );
-  if (!config) throw new Error("The project MCP server is no longer available for review.");
+  const config = resolvedWorkspaceMcpConfigs(cwd, configFiles).find((server) => {
+    const source = resolve(server.source);
+    return (
+      server.name === name &&
+      (source === resolve(defaultMcpConfigPath(cwd)) || source === resolve(userMcpConfigPath()))
+    );
+  });
+  if (!config) throw new Error("The MCP server is no longer available for review.");
 
   approveMcpTrust(config, cwd, expectedFingerprint, []);
   return await syncWorkspaceMcp(cwd, configFiles, {
