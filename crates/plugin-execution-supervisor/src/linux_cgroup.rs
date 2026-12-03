@@ -1292,6 +1292,14 @@ fn process_is_alive(pid: u32) -> Result<bool, CgroupV2Error> {
 }
 
 fn discover_current_cgroup() -> Result<PathBuf, CgroupV2Error> {
+    #[cfg(test)]
+    if let Some(root) = std::env::var_os("MODUS_PLUGIN_TEST_CGROUP_ROOT") {
+        let root = fs::canonicalize(root).map_err(|_| CgroupV2Error::DelegationUnavailable)?;
+        if is_safe_absolute_path(&root) {
+            return Ok(root);
+        }
+        return Err(CgroupV2Error::DelegationUnavailable);
+    }
     let cgroup_contents = fs::read_to_string("/proc/self/cgroup")
         .map_err(|_| CgroupV2Error::UnifiedHierarchyUnavailable)?;
     let cgroup_path = cgroup_contents

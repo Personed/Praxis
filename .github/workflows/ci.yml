@@ -330,7 +330,7 @@ jobs:
           set -euo pipefail
           mkdir -p target/release/deps
           cp target/release/modus-plugin-worker target/release/deps/modus-plugin-worker
-          export MODUS_PLUGIN_LINUX_SMOKE=1 MODUS_WORKER_ENFORCEMENT_PROBE=1 MODUS_PLUGIN_WORKER_SOURCE="$PWD/target/release/modus-plugin-worker"
+          export MODUS_PLUGIN_LINUX_SMOKE=1 MODUS_WORKER_ENFORCEMENT_PROBE=1 MODUS_PLUGIN_WORKER_SOURCE="$PWD/target/release/modus-plugin-worker" MODUS_PLUGIN_TEST_CGROUP_ROOT=/sys/fs/cgroup/modus-plugin-execution
           cargo test --locked --release -p modus-plugin-execution-supervisor             linux_l2_real_smoke_enforces_namespaces_landlock_seccomp_and_handshake -- --nocapture
 
       - name: Clean up cgroup v2 smoke root
