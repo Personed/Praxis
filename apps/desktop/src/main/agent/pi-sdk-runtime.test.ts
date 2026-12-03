@@ -6504,23 +6504,10 @@ describe("PiSdkRuntime", () => {
     expect(waited.content[0]?.text).toContain("audit complete");
   });
 
-  it("falls back unknown subagent names to generic task type and still spawns async", async () => {
+  it("fails closed unknown subagent names without spawning or persisting a child", async () => {
     const parentSessionId = `session-${crypto.randomUUID()}`;
     const workspaceId = `workspace-${crypto.randomUUID()}`;
     insertSession(parentSessionId, workspaceId, join(userData, "missing.jsonl"), "Parent chat");
-    mocks.createAgentSession.mockImplementationOnce(async () => ({
-      session: createMockPiSession({
-        prompt: vi.fn(async () => {
-          mocks.emitPiEvent({ type: "message_start", message: { role: "assistant" } });
-          mocks.emitPiEvent({
-            type: "message_update",
-            message: { role: "assistant" },
-            assistantMessageEvent: { type: "text_delta", delta: "generic task complete" },
-          });
-          mocks.emitPiEvent({ type: "message_end", message: { role: "assistant" } });
-        }),
-      }),
-    }));
     new PiSdkRuntime();
     const window = createWindowStub();
     setTaskToolContext(workspaceId, parentSessionId, window);
@@ -6536,20 +6523,22 @@ describe("PiSdkRuntime", () => {
       ): Promise<{ content: Array<{ type: "text"; text: string }> }>;
     };
 
-    const result = await taskTool.execute(
-      "task-call",
-      { description: "Check files", prompt: "Check the files.", subagent: "general-purpose" },
-      new AbortController().signal,
-      undefined,
-      { cwd },
-    );
+    await expect(
+      taskTool.execute(
+        "task-call",
+        { description: "Check files", prompt: "Check the files.", subagent: "general-purpose" },
+        new AbortController().signal,
+        undefined,
+        { cwd },
+      ),
+    ).rejects.toThrow(/Unknown subagent: general-purpose/);
 
-    expect(result.content[0]?.text).toContain("Background task started");
+    expect(mocks.createAgentSession).not.toHaveBeenCalled();
     expect(
       getDatabase()
         .prepare("select subagent_type from agent_sessions where parent_session_id = ?")
         .get(parentSessionId),
-    ).toEqual({ subagent_type: "task" });
+    ).toBeUndefined();
   });
 
   it("creates a session in the workspace checkout with the selected effort", async () => {

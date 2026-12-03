@@ -101,6 +101,7 @@ describe("task routing event and explicit roles", () => {
       expect.anything(),
       expect.objectContaining({
         subagentType: "reviewer",
+        subagent: expect.objectContaining({ readOnly: true }),
       }),
     );
     const event = events.find((item) => (item as { type?: string }).type === "harness.route");
@@ -115,7 +116,7 @@ describe("task routing event and explicit roles", () => {
     expect(JSON.stringify(event)).not.toContain("PRIVATE TASK PROMPT");
   });
 
-  it("falls back to generic task for unknown explicit names without claiming a built-in role", async () => {
+  it("fails closed for unknown explicit names without dispatching or emitting a route", async () => {
     const dispatch = vi.fn(async () => ({ session: { id: "child-session" } }));
     registerSubagentTools({ runSubagent: dispatch } as never);
     const events: unknown[] = [];
@@ -132,13 +133,43 @@ describe("task routing event and explicit roles", () => {
       .find((item) => item.name === "task");
     const call = taskTool?.execute as (...args: unknown[]) => Promise<unknown>;
 
+    await expect(
+      call(
+        "task-2",
+        {
+          description: "Do work",
+          prompt: "Task details",
+          subagent: "not-a-known-profile",
+        },
+        new AbortController().signal,
+        undefined,
+        { cwd: process.cwd() },
+      ),
+    ).rejects.toThrow(/Unknown subagent: not-a-known-profile/);
+
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(events).toEqual([]);
+  });
+
+  it("preserves the contractual generic fallback only when subagent is omitted", async () => {
+    const dispatch = vi.fn(async () => ({ session: { id: "child-session" } }));
+    registerSubagentTools({ runSubagent: dispatch } as never);
+    setAgentToolContext({
+      workspaceId: "workspace",
+      cwd: process.cwd(),
+      sessionId: "parent-session",
+      profile: "chat",
+      window: {} as never,
+      emit: () => {},
+    });
+    const taskTool = toolRegistry
+      .getCustomToolDefinitions("chat")
+      .find((item) => item.name === "task");
+    const call = taskTool?.execute as (...args: unknown[]) => Promise<unknown>;
+
     await call(
-      "task-2",
-      {
-        description: "Do work",
-        prompt: "Task details",
-        subagent: "not-a-known-profile",
-      },
+      "task-generic",
+      { description: "Handle this", prompt: "Low confidence generic work." },
       new AbortController().signal,
       undefined,
       { cwd: process.cwd() },
@@ -146,12 +177,41 @@ describe("task routing event and explicit roles", () => {
 
     expect(dispatch).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({
-        subagentType: "task",
-      }),
+      expect.objectContaining({ subagentType: "task" }),
     );
-    const event = events.find((item) => (item as { type?: string }).type === "harness.route");
-    expect(event).not.toHaveProperty("selectedRole");
+    expect((dispatch.mock.calls[0] as unknown[] | undefined)?.[1]).not.toHaveProperty("subagent");
+  });
+
+  it.each([
+    "explor",
+    "reviewerr",
+    "oraclee",
+  ])("fails closed for near-miss explicit subagent typo %s", async (subagent) => {
+    const dispatch = vi.fn(async () => ({ session: { id: "child-session" } }));
+    registerSubagentTools({ runSubagent: dispatch } as never);
+    setAgentToolContext({
+      workspaceId: "workspace",
+      cwd: process.cwd(),
+      sessionId: "parent-session",
+      profile: "chat",
+      window: {} as never,
+      emit: () => {},
+    });
+    const taskTool = toolRegistry
+      .getCustomToolDefinitions("chat")
+      .find((item) => item.name === "task");
+    const call = taskTool?.execute as (...args: unknown[]) => Promise<unknown>;
+
+    await expect(
+      call(
+        `task-${subagent}`,
+        { description: "Do work", prompt: "Task details", subagent },
+        new AbortController().signal,
+        undefined,
+        { cwd: process.cwd() },
+      ),
+    ).rejects.toThrow(/Unknown subagent/);
+    expect(dispatch).not.toHaveBeenCalled();
   });
 
   it("uses an inferred built-in only when task is explicitly invoked and emits no task text", async () => {

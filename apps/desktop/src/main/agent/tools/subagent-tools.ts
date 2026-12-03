@@ -145,6 +145,11 @@ const taskTool: ToolDefinition = defineTool({
     });
     const roleName = explicitRole ?? route.role;
     const configured = roleName ? resolveAvailableSubagent(ctx.cwd, roleName) : undefined;
+    if (explicitRole && !configured) {
+      throw new Error(
+        `Unknown subagent: ${explicitRole}. Use an exact available subagent name or omit subagent for generic delegation.`,
+      );
+    }
     const modelId = resolveTaskModelId(params.model);
     const model = modelId ?? configured?.model ?? "inherit";
     const ownerId = ownerSessionId(context);
