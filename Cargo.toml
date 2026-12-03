@@ -16,6 +16,7 @@ members = [
     "crates/modus-browser-core",
     "crates/modus-permission-core",
     "crates/modus-mcp-core",
+    "crates/modus-icu-collator",
     "crates/modus-rea-core",
     "crates/modus-automations-core",
     "crates/modus-agent-runtime",

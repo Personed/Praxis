@@ -1,0 +1,93 @@
+param(
+  [string]$WorkDir = ".icu4c-build-windows",
+  [string]$Prefix = ".icu4c-build-windows/install"
+)
+$ErrorActionPreference = "Stop"
+$icuVersion = "78.3"
+$sourceSha256 = "3a2e7a47604ba702f345878308e6fefeca612ee895cf4a5f222e7955fabfe0c0"
+$dataSha256 = "9d8b3899096aeb83e4e21ef8a40fec9e03b28db18c48452efac882ce25a91e27"
+$repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
+$WorkDir = [IO.Path]::GetFullPath((Join-Path (Get-Location) $WorkDir))
+$Prefix = [IO.Path]::GetFullPath((Join-Path (Get-Location) $Prefix))
+New-Item -ItemType Directory -Force "$WorkDir/downloads", $Prefix | Out-Null
+if (Test-Path "$Prefix/.complete") { Write-Output $Prefix; exit 0 }
+
+function Fetch-Pinned($Url, $Output, $Expected) {
+  if (-not (Test-Path $Output)) { Invoke-WebRequest -Uri $Url -OutFile $Output }
+  $actual = (Get-FileHash -Algorithm SHA256 $Output).Hash.ToLowerInvariant()
+  if ($actual -ne $Expected) { throw "SHA256 mismatch for ${Output}: expected $Expected got $actual" }
+}
+
+$srcTgz = "$WorkDir/downloads/icu4c-$icuVersion-sources.tgz"
+$dataZip = "$WorkDir/downloads/icu4c-$icuVersion-data.zip"
+Fetch-Pinned "https://github.com/unicode-org/icu/releases/download/release-$icuVersion/icu4c-$icuVersion-sources.tgz" $srcTgz $sourceSha256
+Fetch-Pinned "https://github.com/unicode-org/icu/releases/download/release-$icuVersion/icu4c-$icuVersion-data.zip" $dataZip $dataSha256
+
+if (-not (Test-Path "$WorkDir/icu/source")) { tar -xzf $srcTgz -C $WorkDir }
+if (-not (Test-Path "$WorkDir/.data-replaced")) {
+  Remove-Item -Recurse -Force "$WorkDir/icu/source/data" -ErrorAction SilentlyContinue
+  $extract = "$WorkDir/data-extract"
+  Remove-Item -Recurse -Force $extract -ErrorAction SilentlyContinue
+  Expand-Archive $dataZip $extract
+  Copy-Item -Recurse "$extract/data" "$WorkDir/icu/source/data"
+  New-Item -ItemType File -Force "$WorkDir/.data-replaced" | Out-Null
+}
+
+$env:ICU_DATA_FILTER_FILE = "$repoRoot/scripts/icu4c/filter-collation.json"
+$msbuild = "msbuild"
+$vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
+if (Test-Path $vswhere) {
+  $path = & $vswhere -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe | Select-Object -First 1
+  if ($path) { $msbuild = $path }
+}
+
+# First build the normal solution. This builds the data-generation tools and the
+# filtered ICU data with ICU's supported MSVC build graph.
+if (-not (Test-Path "$WorkDir/.msbuild-dynamic-complete")) {
+  & $msbuild "$WorkDir/icu/source/allinone/allinone.sln" /p:Configuration=Release /p:Platform=x64 /m /v:m
+  if ($LASTEXITCODE -ne 0) { throw "MSBuild dynamic/tool build failed" }
+  New-Item -ItemType File -Force "$WorkDir/.msbuild-dynamic-complete" | Out-Null
+}
+
+function Patch-StaticProject($Path, $ImplementationDefine) {
+  $text = Get-Content -Raw $Path
+  if ($text -notmatch "U_STATIC_IMPLEMENTATION") {
+    $text = $text -replace "<ConfigurationType>DynamicLibrary</ConfigurationType>", "<ConfigurationType>StaticLibrary</ConfigurationType>"
+    $text = $text -replace [regex]::Escape("$ImplementationDefine;"), "$ImplementationDefine;U_STATIC_IMPLEMENTATION;"
+    Set-Content -NoNewline -Path $Path -Value $text
+  }
+}
+
+Patch-StaticProject "$WorkDir/icu/source/common/common.vcxproj" "U_COMMON_IMPLEMENTATION"
+Patch-StaticProject "$Workdir/icu/source/i18n/i18n.vcxproj" "U_I18N_IMPLEMENTATION"
+& $msbuild "$WorkDir/icu/source/common/common.vcxproj" /p:Configuration=Release /p:Platform=x64 /m /v:m
+if ($LASTEXITCODE -ne 0) { throw "MSBuild static common build failed" }
+& $msbuild "$WorkDir/icu/source/i18n/i18n.vcxproj" /p:Configuration=Release /p:Platform=x64 /m /v:m
+if ($LASTEXITCODE -ne 0) { throw "MSBuild static i18n build failed" }
+
+# Re-run the data makefile in static-library mode using the already-built tools.
+Push-Location "$WorkDir/icu/source/data"
+try {
+  & nmake /f makedata.mak "ICUMAKE=$PWD\" "CFG=x64\Release" "DEBUG=" 'ICU_PACKAGE_MODE=-m static'
+  if ($LASTEXITCODE -ne 0) { throw "nmake static data build failed" }
+} finally { Pop-Location }
+
+$includeOut = "$Prefix/include/unicode"
+$libOut = "$Prefix/lib"
+New-Item -ItemType Directory -Force $includeOut, $libOut, "$Prefix/licenses" | Out-Null
+Copy-Item -Force "$WorkDir/icu/source/common/unicode/*" $includeOut
+Copy-Item -Force "$WorkDir/icu/source/i18n/unicode/*" $includeOut
+
+function Copy-LargeStaticLib($Pattern, $Destination, $MinimumBytes) {
+  $candidate = Get-ChildItem -Recurse "$WorkDir/icu/source" -Filter $Pattern |
+    Where-Object { $_.Length -gt $MinimumBytes } |
+    Sort-Object Length -Descending | Select-Object -First 1
+  if (-not $candidate) { throw "could not locate static library $Pattern larger than $MinimumBytes bytes" }
+  Copy-Item -Force $candidate.FullName $Destination
+}
+Copy-LargeStaticLib "common.lib" "$libOut/icuuc.lib" 1000000
+Copy-LargeStaticLib "i18n.lib" "$libOut/icuin.lib" 1000000
+Copy-LargeStaticLib "icudt*.lib" "$libOut/icudt.lib" 1000000
+Copy-Item -Force "$WorkDir/icu/LICENSE*" "$Prefix/licenses/" -ErrorAction SilentlyContinue
+New-Item -ItemType File -Force "$Prefix/.complete" | Out-Null
+Write-Output $Prefix

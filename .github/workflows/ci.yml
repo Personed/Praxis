@@ -321,3 +321,79 @@ jobs:
 
       - name: Plugin directory and capability registry tests
         run: npx vitest run --root . --no-file-parallelism --maxWorkers=1 --testTimeout=20000 apps/desktop/src/main/agent/harness/plugin apps/desktop/src/main/agent/harness/capability/capability-registry.test.ts --testNamePattern='^(?!.*(?:adversarial bypass hardening|enforces timeout for hanging or infinite-looping community plugins|throws WasmFuelExhaustedError and cleanly interrupts infinite/runaway loop|captures fuel exhaustion gracefully in executeWasm without crashing host))'
+
+
+  icu-collator-validation:
+    name: ICU collator zero-diff validation · ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      MODUS_ICU4C_PREFIX: ${{ github.workspace }}/.icu4c-install
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache pinned ICU4C 78.3 collation build
+        uses: actions/cache@v4
+        with:
+          path: .icu4c-install
+          key: icu4c-78.3-collation-${{ matrix.os }}-v1
+
+      - name: Build pinned ICU4C 78.3 static collation data
+        if: matrix.os != 'windows-latest'
+        shell: bash
+        run: scripts/icu4c/build-unix.sh "$PWD/.icu4c-work" "$PWD/.icu4c-install"
+
+      - name: Build pinned ICU4C 78.3 static collation data (Windows MSVC)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: scripts/icu4c/build-windows.ps1 -WorkDir "$PWD/.icu4c-work" -Prefix "$PWD/.icu4c-install"
+
+      - name: Install dependencies for Node oracle generation
+        run: npm ci
+
+      - name: Generate pinned Node/ICU oracle corpus
+        run: node apps/desktop/scripts/generate-icu-collator-corpus.mjs target/icu-collator-corpus
+
+      - name: Validate threading and compile validation harness
+        run: cargo test --locked -p modus-icu-collator
+
+      - name: Build release validation harness
+        run: cargo build --locked --release -p modus-icu-collator --bin icu_zero_diff
+
+      - name: Run zero-diff and canonical shadow harness
+        shell: bash
+        run: |
+          exe=./target/release/icu_zero_diff
+          if [ -f "$exe.exe" ]; then exe="$exe.exe"; fi
+          "$exe" target/icu-collator-corpus/collation-corpus.jsonl target/icu-collator-corpus/canonical-shadow-cases.json
+
+      - name: Measure validation harness artifact
+        if: matrix.os != 'windows-latest'
+        shell: bash
+        run: |
+          bytes=$(stat -c%s target/release/icu_zero_diff 2>/dev/null || stat -f%z target/release/icu_zero_diff)
+          gzip_bytes=$(gzip -c target/release/icu_zero_diff | wc -c | tr -d ' ')
+          echo "icu harness bytes=$bytes gzip_bytes=$gzip_bytes"
+          test "$gzip_bytes" -lt 3000000
+
+      - name: Measure validation harness artifact (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $bytes = (Get-Item target/release/icu_zero_diff.exe).Length
+          Write-Output "icu harness bytes=$bytes"
+          if ($bytes -gt 12000000) { throw "ICU validation harness exceeded 12 MiB uncompressed" }
+
+      - name: Verify production dependency graph isolation
+        run: node scripts/check-icu-collator-isolation.mjs

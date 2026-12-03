@@ -3485,6 +3485,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "modus-icu-collator"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "modus-mcp-core",
+ "serde_json",
+]
+
+[[package]]
 name = "modus-mcp-core"
 version = "0.1.0"
 dependencies = [

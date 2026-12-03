@@ -1,0 +1,9 @@
+{
+  "strategy": "additive",
+  "featureFilters": {
+    "coll_ucadata": "include",
+    "coll_tree": "include",
+    "misc": "include",
+    "cnvalias": "include"
+  }
+}
