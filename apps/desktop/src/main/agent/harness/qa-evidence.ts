@@ -983,13 +983,80 @@ function simpleShellTokens(command: string | undefined): string[] | undefined {
  * Conservatively recognizes a small set of read-only inspection commands for
  * QA invalidation only. This is not an execution permission decision.
  */
+/**
+ * Quote-aware tokenizer for read-only inspection only: quotes group arguments,
+ * unquoted shell operators/redirections/expansions reject the command. Quoted
+ * operator characters lose their meaning in every shell, so they are safe to
+ * keep inside an argument.
+ */
+function readOnlyShellTokens(command: string | undefined): string[] | undefined {
+  const text = command?.trim();
+  if (!text) return undefined;
+  const tokens: string[] = [];
+  let current = "";
+  let quote: string | undefined;
+  let hasToken = false;
+  for (const character of text) {
+    if (quote) {
+      if (character === quote) {
+        quote = undefined;
+      } else {
+        // Command substitution still expands inside double quotes.
+        if (quote === '"' && (character === "$" || character === "`")) return undefined;
+        current += character;
+      }
+      continue;
+    }
+    if (character === "'" || character === '"') {
+      quote = character;
+      hasToken = true;
+      continue;
+    }
+    if (/\s/.test(character)) {
+      if (hasToken || current) tokens.push(current);
+      current = "";
+      hasToken = false;
+      continue;
+    }
+    if (/["';&|<>\n\r]/.test(character)) return undefined;
+    if (SHELL_EXPANSION_CHARACTERS.some((expansion) => character === expansion)) return undefined;
+    current += character;
+  }
+  if (quote) return undefined;
+  if (hasToken || current) tokens.push(current);
+  return tokens.length > 0 ? tokens : undefined;
+}
+
 export function recognizeReadOnlyInspectionCommand(
   toolName: string,
   command: string | undefined,
 ): boolean {
   if (toolName !== "bash" && toolName !== "terminal_run") return false;
-  const tokens = simpleShellTokens(command);
-  if (tokens?.[0] !== "git") return false;
+  const tokens = readOnlyShellTokens(command);
+  if (!tokens) return false;
+  // Intrinsically read-only binaries: mutation is impossible without shell
+  // redirection or operators, which simpleShellTokens already rejects.
+  const READ_ONLY_BINARIES = new Set([
+    "cat",
+    "echo",
+    "file",
+    "grep",
+    "head",
+    "ls",
+    "pwd",
+    "tail",
+    "wc",
+    "which",
+  ]);
+  if (READ_ONLY_BINARIES.has(tokens[0] ?? "")) return true;
+  if (tokens[0] === "find") {
+    return !tokens.some((token) =>
+      ["-delete", "-exec", "-execdir", "-ok", "-okdir", "-fls", "-fprint", "-fprintf"].includes(
+        token,
+      ),
+    );
+  }
+  if (tokens[0] !== "git") return false;
   const subcommand = tokens[1];
   const arguments_ = tokens.slice(2);
   if (subcommand === "status")
