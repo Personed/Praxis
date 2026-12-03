@@ -754,6 +754,28 @@ describe("MCP tool-surface trust", () => {
     expect(changedDescription).not.toBe(before);
   });
 
+  it("rejects malformed server and tool metadata required for the trust fingerprint", () => {
+    const validTool = { name: "search", inputSchema: { type: "object" } };
+    const validClient = metadataClient();
+    expect(() =>
+      getMcpToolSurfaceFingerprint(
+        { ...validClient, getServerCapabilities: () => undefined } as never,
+        [validTool],
+      ),
+    ).toThrow(/missing or malformed/i);
+    expect(() =>
+      getMcpToolSurfaceFingerprint({ ...validClient, getInstructions: () => 7 } as never, [
+        validTool,
+      ]),
+    ).toThrow(/missing or malformed/i);
+    expect(() =>
+      getMcpToolSurfaceFingerprint(validClient, [{ name: "", inputSchema: { type: "object" } }]),
+    ).toThrow(/missing or malformed/i);
+    expect(() =>
+      getMcpToolSurfaceFingerprint(validClient, [{ name: "search", inputSchema: false }]),
+    ).toThrow(/missing or malformed/i);
+  });
+
   it("unregisters an allowlisted tool before revalidation and invalidates trust after a schema rug-pull", async () => {
     mcpMock.tools = [
       {
