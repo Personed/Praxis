@@ -52,12 +52,13 @@ if (Test-Path $sdkInclude) {
 }
 if (-not $sdkVersion) { throw "could not detect an installed Windows 10/11 SDK under $sdkInclude" }
 $sdkProperty = "/p:WindowsTargetPlatformVersion=$sdkVersion"
+$solutionProperty = "/p:SolutionDir=$WorkDir/icu/source/allinone/"
 Write-Output "using WindowsTargetPlatformVersion=$sdkVersion"
 
 # First build the normal solution. This builds the data-generation tools and the
 # filtered ICU data with ICU's supported MSVC build graph.
 if (-not (Test-Path "$WorkDir/.msbuild-dynamic-complete")) {
-  & $msbuild "$WorkDir/icu/source/allinone/allinone.sln" /p:Configuration=Release /p:Platform=x64 /m /v:m $sdkProperty
+  & $msbuild "$WorkDir/icu/source/allinone/allinone.sln" /p:Configuration=Release /p:Platform=x64 /m /v:m $sdkProperty $solutionProperty
   if ($LASTEXITCODE -ne 0) { throw "MSBuild dynamic/tool build failed" }
   New-Item -ItemType File -Force "$WorkDir/.msbuild-dynamic-complete" | Out-Null
 }
@@ -73,9 +74,9 @@ function Patch-StaticProject($Path, $ImplementationDefine) {
 
 Patch-StaticProject "$WorkDir/icu/source/common/common.vcxproj" "U_COMMON_IMPLEMENTATION"
 Patch-StaticProject "$Workdir/icu/source/i18n/i18n.vcxproj" "U_I18N_IMPLEMENTATION"
-& $msbuild "$WorkDir/icu/source/common/common.vcxproj" /p:Configuration=Release /p:Platform=x64 /m /v:m $sdkProperty
+& $msbuild "$WorkDir/icu/source/common/common.vcxproj" /p:Configuration=Release /p:Platform=x64 /m /v:m $sdkProperty $solutionProperty
 if ($LASTEXITCODE -ne 0) { throw "MSBuild static common build failed" }
-& $msbuild "$WorkDir/icu/source/i18n/i18n.vcxproj" /p:Configuration=Release /p:Platform=x64 /m /v:m $sdkProperty
+& $msbuild "$WorkDir/icu/source/i18n/i18n.vcxproj" /p:Configuration=Release /p:Platform=x64 /m /v:m $sdkProperty $solutionProperty
 if ($LASTEXITCODE -ne 0) { throw "MSBuild static i18n build failed" }
 
 # Re-run the data makefile in static-library mode using the already-built tools.
