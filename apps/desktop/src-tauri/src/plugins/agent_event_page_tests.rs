@@ -341,6 +341,79 @@ fn message_stream_lookup_plan_uses_the_generated_message_index() {
 }
 
 #[test]
+fn residual_message_lookup_plans_use_the_generated_message_index() {
+  let connection = database();
+  for index in 0..100 {
+    record(&connection, json!({ "type": "message.started", "messageId": format!("noise-{index}"), "role": "user" }));
+    record(&connection, json!({ "type": "message.delta", "messageId": format!("noise-{index}"), "delta": "noise" }));
+  }
+  connection.execute_batch("analyze").unwrap();
+
+  let backfill_sql = "explain query plan select distinct delta.message_id as message_id
+    from agent_events delta
+    where delta.session_id = ?
+      and delta.rowid <= ?
+      and delta.type = 'message.delta'
+      and json_valid(delta.payload_json)
+      and json_type(delta.payload_json, '$.messageId') = 'text'
+      and trim(coalesce(json_extract(delta.payload_json, '$.delta'), '')) <> ''
+      and delta.message_id in (?)
+      and exists (
+        select 1 from agent_events started
+        where started.session_id = delta.session_id
+          and started.rowid <= ?
+          and started.type = 'message.started'
+          and json_valid(started.payload_json)
+          and json_extract(started.payload_json, '$.role') = 'user'
+          and started.message_id = delta.message_id
+      )";
+  let mut statement = connection.prepare(backfill_sql).unwrap();
+  let details = statement
+    .query_map(rusqlite::params!["s", 1, "user-target", 1], |row| row.get::<_, String>(3))
+    .unwrap()
+    .collect::<Result<Vec<_>, _>>()
+    .unwrap();
+  assert!(details.iter().any(|detail| detail.contains("idx_agent_events_session_message_cursor")), "backfill plan: {details:?}");
+
+  let run_boundary_sql = "explain query plan select r.rowid as event_cursor
+    from agent_events as message
+    join agent_events as r
+      on r.session_id = message.session_id
+     and r.type = 'run.started'
+     and r.rowid = (
+       select max(previous.rowid)
+       from agent_events as previous
+       where previous.session_id = message.session_id
+         and previous.type = 'run.started'
+         and previous.rowid < message.rowid
+     )
+    where message.session_id = ? and message.rowid <= ?
+      and message.type = 'message.started' and json_valid(message.payload_json)
+      and json_extract(message.payload_json, '$.role') = 'assistant'
+      and message.message_id in (?)
+      and (
+        message.rowid between ? and ?
+        or message.rowid = (
+          select max(previous.rowid)
+          from agent_events as previous
+          where previous.session_id = message.session_id
+            and previous.type = 'message.started'
+            and json_valid(previous.payload_json)
+            and json_extract(previous.payload_json, '$.role') = 'assistant'
+            and previous.message_id = message.message_id
+            and previous.rowid < ?
+        )
+      )";
+  let mut statement = connection.prepare(run_boundary_sql).unwrap();
+  let details = statement
+    .query_map(rusqlite::params!["s", 1, "assistant-target", 1, 2, 1], |row| row.get::<_, String>(3))
+    .unwrap()
+    .collect::<Result<Vec<_>, _>>()
+    .unwrap();
+  assert!(details.iter().any(|detail| detail.contains("idx_agent_events_session_message_cursor")), "run boundary plan: {details:?}");
+}
+
+#[test]
 fn schema_helper_adds_generated_columns_to_an_existing_agent_events_table() {
   let connection = rusqlite::Connection::open_in_memory().unwrap();
   crate::plugins::agent_sessions::ensure_schema(&connection).unwrap();

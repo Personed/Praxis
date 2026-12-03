@@ -2325,7 +2325,7 @@ function expandAgentEventPageStreams(
     where message.session_id = ? and message.rowid <= ?
       and message.type = 'message.started' and json_valid(message.payload_json)
       and json_extract(message.payload_json, '$.role') = 'assistant'
-      and json_extract(message.payload_json, '$.messageId') in (${[...pageMessageIds].map(() => "?").join(", ")})
+      and message.message_id in (${[...pageMessageIds].map(() => "?").join(", ")})
       and (
         message.rowid between ? and ?
         or message.rowid = (
@@ -2335,8 +2335,7 @@ function expandAgentEventPageStreams(
             and previous.type = 'message.started'
             and json_valid(previous.payload_json)
             and json_extract(previous.payload_json, '$.role') = 'assistant'
-            and json_extract(previous.payload_json, '$.messageId') =
-              json_extract(message.payload_json, '$.messageId')
+            and previous.message_id = message.message_id
             and previous.rowid < ?
         )
       )`;
@@ -2891,7 +2890,7 @@ function backfillUserPromptEventsForPage(
   const messagePlaceholders = messageIds.map(() => "?").join(", ");
   const persistedPromptRows = getDatabase()
     .prepare(
-      `select distinct json_extract(delta.payload_json, '$.messageId') as message_id
+      `select distinct delta.message_id as message_id
        from agent_events delta
        where delta.session_id = ?
          and delta.rowid <= ?
@@ -2899,7 +2898,7 @@ function backfillUserPromptEventsForPage(
          and json_valid(delta.payload_json)
          and json_type(delta.payload_json, '$.messageId') = 'text'
          and trim(coalesce(json_extract(delta.payload_json, '$.delta'), '')) <> ''
-         and json_extract(delta.payload_json, '$.messageId') in (${messagePlaceholders})
+         and delta.message_id in (${messagePlaceholders})
          and exists (
            select 1 from agent_events started
            where started.session_id = delta.session_id
@@ -2907,8 +2906,7 @@ function backfillUserPromptEventsForPage(
              and started.type = 'message.started'
              and json_valid(started.payload_json)
              and json_extract(started.payload_json, '$.role') = 'user'
-             and json_extract(started.payload_json, '$.messageId') =
-               json_extract(delta.payload_json, '$.messageId')
+             and started.message_id = delta.message_id
          )`,
     )
     .all(sessionId, snapshotCursor, ...messageIds, snapshotCursor) as Array<{ message_id: string }>;

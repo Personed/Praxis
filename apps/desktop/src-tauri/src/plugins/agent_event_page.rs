@@ -906,7 +906,7 @@ fn expand_streams(
     where message.session_id = ? and message.rowid <= ?
       and message.type = 'message.started' and json_valid(message.payload_json)
       and json_extract(message.payload_json, '$.role') = 'assistant'
-      and json_extract(message.payload_json, '$.messageId') in ({})
+      and message.message_id in ({})
       and (
         message.rowid between ? and ?
         or message.rowid = (
@@ -916,8 +916,7 @@ fn expand_streams(
             and previous.type = 'message.started'
             and json_valid(previous.payload_json)
             and json_extract(previous.payload_json, '$.role') = 'assistant'
-            and json_extract(previous.payload_json, '$.messageId') =
-              json_extract(message.payload_json, '$.messageId')
+            and previous.message_id = message.message_id
             and previous.rowid < ?
         )
       )",
@@ -1283,7 +1282,7 @@ fn backfill_user_prompts(
   params.push(SqlValue::Integer(snapshot_cursor));
   let mut statement = connection
     .prepare(&format!(
-      "select distinct json_extract(delta.payload_json, '$.messageId') as message_id
+      "select distinct delta.message_id as message_id
        from agent_events delta
        where delta.session_id = ?
          and delta.rowid <= ?
@@ -1291,7 +1290,7 @@ fn backfill_user_prompts(
          and json_valid(delta.payload_json)
          and json_type(delta.payload_json, '$.messageId') = 'text'
          and trim(coalesce(json_extract(delta.payload_json, '$.delta'), '')) <> ''
-         and json_extract(delta.payload_json, '$.messageId') in ({})
+         and delta.message_id in ({})
          and exists (
            select 1 from agent_events started
            where started.session_id = delta.session_id
@@ -1299,8 +1298,7 @@ fn backfill_user_prompts(
              and started.type = 'message.started'
              and json_valid(started.payload_json)
              and json_extract(started.payload_json, '$.role') = 'user'
-             and json_extract(started.payload_json, '$.messageId') =
-               json_extract(delta.payload_json, '$.messageId')
+             and started.message_id = delta.message_id
          )",
       placeholders(message_ids.order.len())
     ))

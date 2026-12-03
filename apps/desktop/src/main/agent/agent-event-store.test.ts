@@ -4379,6 +4379,161 @@ fs.renameSync("original-manifest-link", "package.json");
     }
   });
 
+  it("keeps residual message lookups exact for noise and uses the generated message index", () => {
+    const sessionId = `residual-message-index-${crypto.randomUUID()}`;
+    insertSession(sessionId);
+    const userMessageId = `user-target-${crypto.randomUUID()}`;
+    const assistantMessageId = `assistant-target-${crypto.randomUUID()}`;
+    const run = createAgentRun({ sessionId, prompt: "persisted prompt", userMessageId });
+    recordAgentEvent({ type: "run.started", sessionId, runId: run.id, delivery: "normal" });
+    for (const noise of [
+      { messageId: 123, role: "user" },
+      { messageId: null, role: "user" },
+      { role: "user" },
+      { messageId: `other-${userMessageId}`, role: "user" },
+    ]) {
+      recordAgentEvent({ type: "message.started", sessionId, ...noise } as never);
+    }
+    const malformedId = `malformed-message-start-${crypto.randomUUID()}`;
+    getDatabase()
+      .prepare(
+        "insert into agent_events (id, session_id, type, payload_json, created_at) values (?, ?, ?, ?, ?)",
+      )
+      .run(
+        malformedId,
+        sessionId,
+        "message.started",
+        '{"type":"message.started",',
+        new Date().toISOString(),
+      );
+    recordAgentEvent({
+      type: "message.started",
+      sessionId,
+      messageId: userMessageId,
+      role: "user",
+    });
+    recordAgentEvent({
+      type: "message.delta",
+      sessionId,
+      messageId: userMessageId,
+      delta: "persisted prompt",
+    });
+    recordAgentEvent({
+      type: "message.started",
+      sessionId,
+      messageId: assistantMessageId,
+      role: "assistant",
+    });
+    recordAgentEvent({
+      type: "message.delta",
+      sessionId,
+      messageId: assistantMessageId,
+      delta: "assistant answer",
+    });
+    recordAgentEvent({ type: "message.completed", sessionId, messageId: assistantMessageId });
+
+    const page = listAgentEventPage(sessionId, { direction: "backward", limit: 1 });
+    expect(page.events.find(({ event }) => event.type === "run.started")?.event).toMatchObject({
+      type: "run.started",
+      runId: run.id,
+    });
+    expect(JSON.stringify(page.events)).not.toContain("backfill:");
+    getDatabase().prepare("delete from agent_events where id = ?").run(malformedId);
+    const fullPage = listAgentEventPage(sessionId, { limit: 30 });
+    const serializedFullPage = JSON.stringify(fullPage.events);
+    expect(serializedFullPage).toContain("persisted prompt");
+    expect(serializedFullPage.match(/persisted prompt/g)).toHaveLength(1);
+    expect(JSON.stringify(page.events)).not.toContain("other-");
+
+    for (let index = 0; index < 100; index += 1) {
+      recordAgentEvent({
+        type: "message.started",
+        sessionId,
+        messageId: `planner-noise-${index}`,
+        role: "user",
+      });
+      recordAgentEvent({
+        type: "message.delta",
+        sessionId,
+        messageId: `planner-noise-${index}`,
+        delta: "noise",
+      });
+    }
+    getDatabase().exec("analyze");
+
+    const snapshotCursor = Number(
+      (
+        getDatabase()
+          .prepare(
+            "select coalesce(max(rowid), 0) as cursor from agent_events where session_id = ?",
+          )
+          .get(sessionId) as { cursor: number }
+      ).cursor,
+    );
+    const backfillPlan = getDatabase()
+      .prepare(
+        `explain query plan select distinct delta.message_id as message_id
+         from agent_events delta
+         where delta.session_id = ?
+           and delta.rowid <= ?
+           and delta.type = 'message.delta'
+           and json_valid(delta.payload_json)
+           and json_type(delta.payload_json, '$.messageId') = 'text'
+           and trim(coalesce(json_extract(delta.payload_json, '$.delta'), '')) <> ''
+           and delta.message_id in (?)
+           and exists (
+             select 1 from agent_events started
+             where started.session_id = delta.session_id
+               and started.rowid <= ?
+               and started.type = 'message.started'
+               and json_valid(started.payload_json)
+               and json_extract(started.payload_json, '$.role') = 'user'
+               and started.message_id = delta.message_id
+           )`,
+      )
+      .all(sessionId, snapshotCursor, userMessageId, snapshotCursor) as Array<{ detail: string }>;
+    expect(backfillPlan.map(({ detail }) => detail).join(" ")).toContain(
+      "idx_agent_events_session_message_cursor",
+    );
+
+    const runBoundaryPlan = getDatabase()
+      .prepare(
+        `explain query plan select r.rowid as event_cursor
+         from agent_events as message
+         join agent_events as r
+           on r.session_id = message.session_id
+          and r.type = 'run.started'
+          and r.rowid = (
+            select max(previous.rowid)
+            from agent_events as previous
+            where previous.session_id = message.session_id
+              and previous.type = 'run.started'
+              and previous.rowid < message.rowid
+          )
+         where message.session_id = ? and message.rowid <= ?
+           and message.type = 'message.started' and json_valid(message.payload_json)
+           and json_extract(message.payload_json, '$.role') = 'assistant'
+           and message.message_id in (?)
+           and (
+             message.rowid between ? and ?
+             or message.rowid = (
+               select max(previous.rowid)
+               from agent_events as previous
+               where previous.session_id = message.session_id
+                 and previous.type = 'message.started'
+                 and json_valid(previous.payload_json)
+                 and json_extract(previous.payload_json, '$.role') = 'assistant'
+                 and previous.message_id = message.message_id
+                 and previous.rowid < ?
+             )
+           )`,
+      )
+      .all(sessionId, snapshotCursor, assistantMessageId, 1, 2, 1) as Array<{ detail: string }>;
+    expect(runBoundaryPlan.map(({ detail }) => detail).join(" ")).toContain(
+      "idx_agent_events_session_message_cursor",
+    );
+  });
+
   it("uses the generated tool call index for stream expansion lookups", () => {
     const sessionId = `tool-stream-plan-${crypto.randomUUID()}`;
     insertSession(sessionId);
