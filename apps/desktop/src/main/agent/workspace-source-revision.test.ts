@@ -40,4 +40,29 @@ describe("workspace source revision", () => {
       await rm(cwd, { recursive: true, force: true });
     }
   });
+
+  it("keeps checkout tree scope stable across first and later commits of identical content", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "modus-checkout-tree-scope-"));
+    try {
+      git(cwd, ["init", "-q"]);
+      git(cwd, ["config", "user.email", "test@example.com"]);
+      git(cwd, ["config", "user.name", "Modus Test"]);
+      await writeFile(join(cwd, "tracked.txt"), "base\n");
+      const { captureCheckoutTree } = await import("../git/git-service");
+
+      const beforeFirstCommit = await captureCheckoutTree(cwd);
+      git(cwd, ["add", "tracked.txt"]);
+      git(cwd, ["commit", "-qm", "initial"]);
+      expect(await captureCheckoutTree(cwd)).toBe(beforeFirstCommit);
+
+      await writeFile(join(cwd, "tracked.txt"), "changed\n");
+      const dirty = await captureCheckoutTree(cwd);
+      expect(dirty).not.toBe(beforeFirstCommit);
+      git(cwd, ["add", "tracked.txt"]);
+      git(cwd, ["commit", "-qm", "change"]);
+      expect(await captureCheckoutTree(cwd)).toBe(dirty);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
 });

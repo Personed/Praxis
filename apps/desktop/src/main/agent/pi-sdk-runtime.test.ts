@@ -9618,6 +9618,278 @@ describe("PiSdkRuntime", () => {
     ]);
   });
 
+  it("keeps blacklist unscoped and legacy null rows dormant", async () => {
+    const sessionId = `session-${crypto.randomUUID()}`;
+    const workspaceId = `workspace-${crypto.randomUUID()}`;
+    const runId = `run-${crypto.randomUUID()}`;
+    insertSession(sessionId, workspaceId, join(userData, "missing.jsonl"), "Unscoped blacklist");
+    const { upsertFailureBlacklistEntry } = await import("./harness/failure-blacklist");
+    upsertFailureBlacklistEntry({
+      workspaceId,
+      strategyCode: "blind_retry",
+      revisionScope: { kind: "workspace_unscoped" },
+      now: new Date().toISOString(),
+    });
+    const { failureAttemptSignature } = await import("./harness/failure-intelligence");
+    const now = new Date().toISOString();
+    getDatabase()
+      .prepare(
+        `insert into harness_failure_blacklist
+          (id, workspace_id, signature, strategy_code, hypothesis_code, hit_count,
+           first_seen_at, last_seen_at, expires_at, status, source_run_id)
+         values (?, ?, ?, 'legacy_retry', null, 1, ?, ?, ?, 'active', null)`,
+      )
+      .run(
+        `legacy-${crypto.randomUUID()}`,
+        workspaceId,
+        failureAttemptSignature({ strategyCode: "legacy_retry" }),
+        now,
+        now,
+        new Date(Date.now() + 86_400_000).toISOString(),
+      );
+
+    type AdaptiveController = (
+      this: InstanceType<typeof PiSdkRuntime>,
+      runtimeSession: unknown,
+      tracker: unknown,
+      input: Record<string, unknown>,
+    ) => Promise<unknown>;
+    const prototypeAccess = PiSdkRuntime.prototype as unknown as {
+      consultAdaptiveController: AdaptiveController;
+    };
+    const decision = (await Reflect.apply(
+      prototypeAccess.consultAdaptiveController,
+      new PiSdkRuntime(),
+      [
+        { info: { id: sessionId, workspaceId, cwd }, emit: vi.fn() },
+        { runId, mode: "build", failureAttempts: [], requiredChecks: [] },
+        {
+          sessionId,
+          runId,
+          workspaceId,
+          mode: "build",
+          classification: {
+            taskType: "implementation",
+            complexity: "simple",
+            risk: "low",
+            confidence: "high",
+            reasons: [],
+          },
+          boundary: "pre_prompt",
+          qaStatus: "failed",
+          remainingContinuationBudget: 1,
+        },
+      ],
+    )) as { avoidStrategyCodes?: string[] } | undefined;
+
+    expect(decision?.avoidStrategyCodes ?? []).not.toContain("blind_retry");
+    expect(decision?.avoidStrategyCodes ?? []).not.toContain("legacy_retry");
+  });
+
+  it.each([
+    "pre_prompt",
+    "tool_guard",
+    "post_qa",
+    "post_failure",
+  ] as const)("enforces blacklist only in the same derived revision context at %s", async (boundary) => {
+    const sessionId = `session-${crypto.randomUUID()}`;
+    const workspaceId = `workspace-${crypto.randomUUID()}`;
+    const runId = `run-${crypto.randomUUID()}`;
+    insertSession(sessionId, workspaceId, join(userData, "missing.jsonl"), "Blacklist context");
+    await initGitRepo();
+    const head = await gitMemoryContext.getHeadCommit(cwd);
+    if (!head) throw new Error("test repository missing HEAD");
+    const revision = await gitMemoryContext.captureCheckoutTree(cwd);
+    expect(revision).not.toBe(head);
+    const { upsertFailureBlacklistEntry } = await import("./harness/failure-blacklist");
+    upsertFailureBlacklistEntry({
+      workspaceId,
+      strategyCode: "same_edit_retry",
+      revisionScope: { kind: "revision", revision },
+      now: new Date().toISOString(),
+    });
+    const { upsertProjectModelChangedPaths, getLatestImpactSnapshot } = await import(
+      "./harness/project-model-store"
+    );
+    upsertProjectModelChangedPaths({
+      workspaceId,
+      revision: head,
+      paths: ["tracked.txt"],
+    });
+
+    type AdaptiveController = (
+      this: InstanceType<typeof PiSdkRuntime>,
+      runtimeSession: unknown,
+      tracker: unknown,
+      input: Record<string, unknown>,
+    ) => Promise<unknown>;
+    const prototypeAccess = PiSdkRuntime.prototype as unknown as {
+      consultAdaptiveController: AdaptiveController;
+    };
+    const runtime = new PiSdkRuntime();
+    const runtimeSession = {
+      info: { id: sessionId, workspaceId, cwd },
+      emit: vi.fn(),
+    };
+    const classification = {
+      taskType: "implementation",
+      complexity: "simple",
+      risk: "low",
+      confidence: "high",
+      reasons: [],
+    };
+    const tracker = {
+      runId,
+      mode: "build",
+      failureAttempts: [],
+      requiredChecks: [],
+    };
+    const consult = () =>
+      Reflect.apply(prototypeAccess.consultAdaptiveController, runtime, [
+        runtimeSession,
+        tracker,
+        {
+          sessionId,
+          runId,
+          workspaceId,
+          mode: "build",
+          classification,
+          boundary,
+          qaStatus: "failed",
+          remainingContinuationBudget: 1,
+        },
+      ]) as Promise<{ action?: string; avoidStrategyCodes?: string[] } | undefined>;
+
+    const sameContext = await consult();
+    expect(sameContext?.action).toBe("avoid_retry");
+    expect(sameContext?.avoidStrategyCodes).toContain("same_edit_retry");
+    const impactSnapshot = getLatestImpactSnapshot(workspaceId, head);
+    expect(impactSnapshot?.revision).toBe(head);
+    expect(impactSnapshot?.reasonCodes).toContain("stored_edges_used");
+
+    await writeFile(join(cwd, "tracked.txt"), "changed\n");
+    delete (tracker as { failureBlacklistContext?: unknown }).failureBlacklistContext;
+    const otherContext = await consult();
+    expect(otherContext?.action).not.toBe("avoid_retry");
+    expect(otherContext?.avoidStrategyCodes ?? []).not.toContain("same_edit_retry");
+  });
+
+  it("retries a transient unknown blacklist context instead of caching it for the run", async () => {
+    const sessionId = `session-${crypto.randomUUID()}`;
+    const workspaceId = `workspace-${crypto.randomUUID()}`;
+    const runId = `run-${crypto.randomUUID()}`;
+    insertSession(sessionId, workspaceId, join(userData, "missing.jsonl"), "Blacklist retry");
+    await initGitRepo();
+    const revision = await gitMemoryContext.captureCheckoutTree(cwd);
+    const { upsertFailureBlacklistEntry } = await import("./harness/failure-blacklist");
+    upsertFailureBlacklistEntry({
+      workspaceId,
+      strategyCode: "same_edit_retry",
+      revisionScope: { kind: "revision", revision },
+      now: new Date().toISOString(),
+    });
+
+    type AdaptiveController = (
+      this: InstanceType<typeof PiSdkRuntime>,
+      runtimeSession: unknown,
+      tracker: unknown,
+      input: Record<string, unknown>,
+    ) => Promise<unknown>;
+    const prototypeAccess = PiSdkRuntime.prototype as unknown as {
+      consultAdaptiveController: AdaptiveController;
+    };
+    const runtime = new PiSdkRuntime();
+    const runtimeSession = { info: { id: sessionId, workspaceId, cwd }, emit: vi.fn() };
+    const tracker = { runId, mode: "build", failureAttempts: [], requiredChecks: [] };
+    const consult = () =>
+      Reflect.apply(prototypeAccess.consultAdaptiveController, runtime, [
+        runtimeSession,
+        tracker,
+        {
+          sessionId,
+          runId,
+          workspaceId,
+          mode: "build",
+          classification: {
+            taskType: "implementation",
+            complexity: "simple",
+            risk: "low",
+            confidence: "high",
+            reasons: [],
+          },
+          boundary: "pre_prompt",
+          qaStatus: "failed",
+          remainingContinuationBudget: 1,
+        },
+      ]) as Promise<{ avoidStrategyCodes?: string[] } | undefined>;
+
+    vi.spyOn(gitMemoryContext, "captureCheckoutTree").mockRejectedValueOnce(
+      new Error("transient git failure"),
+    );
+    const transient = await consult();
+    expect(transient?.avoidStrategyCodes ?? []).not.toContain("same_edit_retry");
+    const retried = await consult();
+    expect(retried?.avoidStrategyCodes).toContain("same_edit_retry");
+  });
+
+  it("stores failure ledger revision separately from blacklist content scope", async () => {
+    const sessionId = `session-${crypto.randomUUID()}`;
+    const workspaceId = `workspace-${crypto.randomUUID()}`;
+    const runId = `run-${crypto.randomUUID()}`;
+    insertSession(sessionId, workspaceId, join(userData, "missing.jsonl"), "Revision split");
+    await initGitRepo();
+    const head = await gitMemoryContext.getHeadCommit(cwd);
+    if (!head) throw new Error("test repository missing HEAD");
+    const tree = await gitMemoryContext.captureCheckoutTree(cwd);
+    const runtime = new PiSdkRuntime();
+    const runtimeSession = { info: { id: sessionId, workspaceId, cwd }, emit: vi.fn() };
+    const tracker = {
+      runId,
+      mode: "build",
+      failureAttempts: [] as Array<{ revision?: string }>,
+      requiredChecks: [],
+    };
+
+    type FailureRecorder = (
+      this: InstanceType<typeof PiSdkRuntime>,
+      runtimeSession: unknown,
+      tracker: unknown,
+      input: Record<string, unknown>,
+    ) => void;
+    const prototypeAccess = PiSdkRuntime.prototype as unknown as {
+      recordAdaptiveFailure: FailureRecorder;
+    };
+    Reflect.apply(prototypeAccess.recordAdaptiveFailure, runtime, [
+      runtimeSession,
+      tracker,
+      {
+        sessionId,
+        runId,
+        strategyCode: "same_edit_retry",
+        reasonCode: "qa_failed",
+        revision: head,
+        revisionScope: { kind: "revision", revision: tree },
+      },
+    ]);
+
+    expect(tracker.failureAttempts[0]?.revision).toBe(head);
+    const { listActiveFailureBlacklist } = await import("./harness/failure-blacklist");
+    const rows = listActiveFailureBlacklist(workspaceId, new Date().toISOString());
+    expect(rows).toHaveLength(1);
+    const attempt = tracker.failureAttempts[0] as {
+      strategyCode: string;
+      hypothesisCode?: string;
+    };
+    const { failureAttemptSignature } = await import("./harness/failure-intelligence");
+    expect(rows[0]?.signature).toBe(
+      failureAttemptSignature({
+        strategyCode: attempt.strategyCode,
+        ...(attempt.hypothesisCode ? { hypothesisCode: attempt.hypothesisCode } : {}),
+        revision: `tree-v1:${tree}`,
+      }),
+    );
+  });
+
   it.each([
     ["missing model output", "no-output"],
     ["prompt exception", "throw"],

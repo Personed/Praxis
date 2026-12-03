@@ -126,6 +126,25 @@ describe("meta-controller", () => {
     expect(formatAdaptiveDecisionHint(decision)).toMatch(/Do not repeat/i);
   });
 
+  it("uses prefiltered cross-session blacklist codes independently of impact revision", () => {
+    const decision = decideNext(
+      snapshot({
+        qaStatus: "failed",
+        crossSessionAvoidedStrategyCodes: ["same_edit_retry"],
+        impact: {
+          revision: "project-model-head",
+          blastRadius: "local",
+          impactedPathCount: 1,
+          confidence: "medium",
+          unknownReasons: [],
+          reasonCodes: [],
+        },
+      }),
+    );
+    expect(decision.action).toBe("avoid_retry");
+    expect(decision.avoidStrategyCodes).toContain("same_edit_retry");
+  });
+
   it("requests verification before finish when evidence is missing", () => {
     const decision = decideNext(
       snapshot({

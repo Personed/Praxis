@@ -572,6 +572,174 @@ function recognizeCargoCheckInvocation(tokens: string[]): RecognizedCargoInvocat
   };
 }
 
+type GitReadOnlyFlagRule =
+  | { kind: "boolean" }
+  | { kind: "optional-inline-value"; validValue: RegExp }
+  | { kind: "value"; validValue: RegExp };
+
+function parseGitReadOnlyArguments(
+  arguments_: string[],
+  rules: Record<string, GitReadOnlyFlagRule>,
+  options: { allowNumericShort?: boolean } = {},
+): boolean {
+  for (let index = 0; index < arguments_.length; index += 1) {
+    const argument = arguments_[index];
+    if (!argument) return false;
+    if (argument === "--") continue;
+    if (!argument.startsWith("-")) continue;
+    if (options.allowNumericShort && /^-\d{1,4}$/.test(argument)) continue;
+    const equals = argument.indexOf("=");
+    const flag = equals === -1 ? argument : argument.slice(0, equals);
+    const inlineValue = equals === -1 ? undefined : argument.slice(equals + 1);
+    const rule = rules[flag];
+    if (!rule) return false;
+    if (rule.kind === "boolean") {
+      if (inlineValue !== undefined) return false;
+      continue;
+    }
+    if (rule.kind === "optional-inline-value") {
+      if (inlineValue !== undefined && !rule.validValue.test(inlineValue)) return false;
+      continue;
+    }
+    const value = inlineValue ?? arguments_[index + 1];
+    if (!value || value.startsWith("-") || !rule.validValue.test(value)) return false;
+    if (inlineValue === undefined) index += 1;
+  }
+  return true;
+}
+
+const GIT_DIFF_READ_ONLY_FLAGS: Record<string, GitReadOnlyFlagRule> = {
+  "--stat": { kind: "boolean" },
+  "--name-only": { kind: "boolean" },
+  "--name-status": { kind: "boolean" },
+  "--numstat": { kind: "boolean" },
+  "--shortstat": { kind: "boolean" },
+  "--summary": { kind: "boolean" },
+  "--compact-summary": { kind: "boolean" },
+  "--raw": { kind: "boolean" },
+  "--patch": { kind: "boolean" },
+  "-p": { kind: "boolean" },
+  "--no-patch": { kind: "boolean" },
+  "--cached": { kind: "boolean" },
+  "--staged": { kind: "boolean" },
+  "--merge-base": { kind: "boolean" },
+  "--no-color": { kind: "boolean" },
+  "--binary": { kind: "boolean" },
+  "--text": { kind: "boolean" },
+  "--ignore-space-change": { kind: "boolean" },
+  "--ignore-all-space": { kind: "boolean" },
+  "--ignore-blank-lines": { kind: "boolean" },
+  "--find-renames": { kind: "boolean" },
+  "--no-renames": { kind: "boolean" },
+  "--check": { kind: "boolean" },
+  "--exit-code": { kind: "boolean" },
+  "--quiet": { kind: "boolean" },
+  "--relative": { kind: "boolean" },
+  "--no-prefix": { kind: "boolean" },
+  "--color": { kind: "value", validValue: /^(?:always|auto|never)$/ },
+  "--unified": { kind: "value", validValue: /^\d{1,4}$/ },
+  "-U": { kind: "value", validValue: /^\d{1,4}$/ },
+};
+
+const GIT_STATUS_READ_ONLY_FLAGS: Record<string, GitReadOnlyFlagRule> = {
+  "--short": { kind: "boolean" },
+  "-s": { kind: "boolean" },
+  "--branch": { kind: "boolean" },
+  "-b": { kind: "boolean" },
+  "--long": { kind: "boolean" },
+  "--porcelain": { kind: "optional-inline-value", validValue: /^(?:v1|v2)$/ },
+  "--show-stash": { kind: "boolean" },
+  "--ahead-behind": { kind: "boolean" },
+  "--no-ahead-behind": { kind: "boolean" },
+  "--renames": { kind: "boolean" },
+  "--no-renames": { kind: "boolean" },
+  "--ignored": { kind: "boolean" },
+  "-z": { kind: "boolean" },
+  "--verbose": { kind: "boolean" },
+  "-v": { kind: "boolean" },
+  "--column": { kind: "boolean" },
+  "--no-column": { kind: "boolean" },
+  "--untracked-files": { kind: "value", validValue: /^(?:no|normal|all)$/ },
+  "-u": { kind: "value", validValue: /^(?:no|normal|all)$/ },
+};
+
+const GIT_LOG_READ_ONLY_FLAGS: Record<string, GitReadOnlyFlagRule> = {
+  "--oneline": { kind: "boolean" },
+  "--decorate": { kind: "boolean" },
+  "--no-decorate": { kind: "boolean" },
+  "--graph": { kind: "boolean" },
+  "--all": { kind: "boolean" },
+  "--stat": { kind: "boolean" },
+  "--name-only": { kind: "boolean" },
+  "--name-status": { kind: "boolean" },
+  "--numstat": { kind: "boolean" },
+  "--shortstat": { kind: "boolean" },
+  "--summary": { kind: "boolean" },
+  "--patch": { kind: "boolean" },
+  "-p": { kind: "boolean" },
+  "--no-patch": { kind: "boolean" },
+  "--follow": { kind: "boolean" },
+  "--first-parent": { kind: "boolean" },
+  "--reverse": { kind: "boolean" },
+  "--no-color": { kind: "boolean" },
+  "--date": { kind: "value", validValue: /^[a-z0-9:+-]+$/i },
+  "--format": { kind: "value", validValue: /^\S+$/ },
+  "--pretty": { kind: "value", validValue: /^\S+$/ },
+  "--max-count": { kind: "value", validValue: /^\d{1,4}$/ },
+  "-n": { kind: "value", validValue: /^\d{1,4}$/ },
+  "--since": { kind: "value", validValue: /^\S+$/ },
+  "--until": { kind: "value", validValue: /^\S+$/ },
+  "--author": { kind: "value", validValue: /^\S+$/ },
+  "--grep": { kind: "value", validValue: /^\S+$/ },
+};
+
+const GIT_SHOW_READ_ONLY_FLAGS: Record<string, GitReadOnlyFlagRule> = {
+  ...GIT_DIFF_READ_ONLY_FLAGS,
+  "--oneline": { kind: "boolean" },
+  "--decorate": { kind: "boolean" },
+  "--no-decorate": { kind: "boolean" },
+  "--date": { kind: "value", validValue: /^[a-z0-9:+-]+$/i },
+  "--format": { kind: "value", validValue: /^\S+$/ },
+  "--pretty": { kind: "value", validValue: /^\S+$/ },
+};
+
+function simpleShellTokens(command: string | undefined): string[] | undefined {
+  const text = command?.trim();
+  if (
+    !text ||
+    SHELL_EXPANSION_CHARACTERS.some((character) => text.includes(character)) ||
+    /['";&|<>\n\r]/.test(text)
+  ) {
+    return undefined;
+  }
+  return text.split(/\s+/);
+}
+
+/**
+ * Conservatively recognizes a small set of read-only inspection commands for
+ * QA invalidation only. This is not an execution permission decision.
+ */
+export function recognizeReadOnlyInspectionCommand(
+  toolName: string,
+  command: string | undefined,
+): boolean {
+  if (toolName !== "bash" && toolName !== "terminal_run") return false;
+  const tokens = simpleShellTokens(command);
+  if (tokens?.[0] !== "git") return false;
+  const subcommand = tokens[1];
+  const arguments_ = tokens.slice(2);
+  if (subcommand === "status")
+    return parseGitReadOnlyArguments(arguments_, GIT_STATUS_READ_ONLY_FLAGS);
+  if (subcommand === "diff") return parseGitReadOnlyArguments(arguments_, GIT_DIFF_READ_ONLY_FLAGS);
+  if (subcommand === "log") {
+    return parseGitReadOnlyArguments(arguments_, GIT_LOG_READ_ONLY_FLAGS, {
+      allowNumericShort: true,
+    });
+  }
+  if (subcommand === "show") return parseGitReadOnlyArguments(arguments_, GIT_SHOW_READ_ONLY_FLAGS);
+  return false;
+}
+
 /** Recognize only direct, supported check invocations by bash/terminal_run. */
 export function recognizeCheckInvocation(
   toolName: string,
@@ -803,7 +971,11 @@ export function summarizeRunQA(input: SummarizeRunQAInput): HarnessQAResult {
         mutatesSource === true ||
         ["write", "edit", "terminal_write"].includes(event.toolName) ||
         (event.toolName.startsWith("mcp_") && !event.toolName.startsWith("mcp_v1_allowlisted_"));
-      const unclassifiedShellAction = shellTool && !invocation && !checkName;
+      const unclassifiedShellAction =
+        shellTool &&
+        !invocation &&
+        !checkName &&
+        !recognizeReadOnlyInspectionCommand(event.toolName, event.command);
       if (checkName && !sourceMutation) observedChecks.add(checkName);
       if (sourceMutation || unclassifiedShellAction) {
         generation += 1;

@@ -3,6 +3,7 @@ import { evaluateToolSpill, type ToolResultPolicy } from "./tool-result-policy";
 import { generateSpillPreview } from "./tool-result-preview";
 import {
   type SpilledToolResult,
+  TOOL_RESULT_SPILL_LIMITS,
   ToolResultStorage,
   ToolResultStorageError,
   type ToolResultStorageErrorCode,
@@ -48,6 +49,16 @@ export function interceptToolResult(input: ToolSpillInterceptInput): ToolSpillIn
     };
   }
 
+  if (input.toolName === "retrieve_spilled_tool_result") {
+    return {
+      spilled: false,
+      effectiveContent: input.output,
+      originalBytes,
+      effectiveBytes: originalBytes,
+      bytesSaved: 0,
+    };
+  }
+
   const evaluation = evaluateToolSpill(input.toolName, input.output, input.customPolicy);
 
   if (!evaluation.shouldSpill) {
@@ -73,13 +84,19 @@ export function interceptToolResult(input: ToolSpillInterceptInput): ToolSpillIn
       ...(input.isError === undefined ? {} : { isError: input.isError }),
     });
   } catch (error) {
+    const failureCode =
+      error instanceof ToolResultStorageError ? error.code : "storage_unavailable";
+    const effectiveContent =
+      failureCode === "result_too_large"
+        ? `[Tool output too large to spill safely: ${originalBytes.toLocaleString()} bytes exceeds the ${TOOL_RESULT_SPILL_LIMITS.maxSingleResultBytes.toLocaleString()} byte single-result limit. The output was discarded instead of sending it inline to the model. Re-run the tool with a narrower command or explicit output window.]`
+        : input.output;
     return {
       spilled: false,
-      effectiveContent: input.output,
+      effectiveContent,
       originalBytes,
-      effectiveBytes: originalBytes,
+      effectiveBytes: Buffer.byteLength(effectiveContent, "utf8"),
       bytesSaved: 0,
-      failureCode: error instanceof ToolResultStorageError ? error.code : "storage_unavailable",
+      failureCode,
     };
   }
 

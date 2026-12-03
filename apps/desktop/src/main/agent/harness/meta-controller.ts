@@ -77,7 +77,13 @@ export function decideNext(snapshot: AdaptiveDecisionSnapshot): AdaptiveDecision
       }
     }
   }
-  const avoided = [...new Set([...failureAvoided, ...promoted.avoidStrategyCodes])].slice(0, 24);
+  const avoided = [
+    ...new Set([
+      ...failureAvoided,
+      ...(snapshot.crossSessionAvoidedStrategyCodes ?? []),
+      ...promoted.avoidStrategyCodes,
+    ]),
+  ].slice(0, 24);
   const policy = selectExecutionPolicy({
     classification: snapshot.classification,
     ...(snapshot.impact ? { impact: snapshot.impact } : {}),

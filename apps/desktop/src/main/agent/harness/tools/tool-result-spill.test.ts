@@ -305,6 +305,29 @@ describe("Fase 3: ToolResultPolicy & Spill Storage", () => {
       expect(intercept.bytesSaved).toBe(0);
     });
 
+    it("never spills retrieve_spilled_tool_result output back into spill storage", () => {
+      setFeatureFlagOverrides({ MODUS_USE_KERNEL: true, MODUS_TOOL_RESULT_SPILL: true });
+      const output = "x".repeat(25 * 1024);
+      const storage = new ToolResultStorage({ database });
+
+      const result = interceptToolResult({
+        ...authorizedScope,
+        toolName: "retrieve_spilled_tool_result",
+        output,
+        storage,
+      });
+
+      expect(result).toMatchObject({
+        spilled: false,
+        effectiveContent: output,
+        originalBytes: 25 * 1024,
+        effectiveBytes: 25 * 1024,
+        bytesSaved: 0,
+      });
+      expect(result.failureCode).toBeUndefined();
+      expect(storage.getSpillCount()).toBe(0);
+    });
+
     it("spills output when MODUS_TOOL_RESULT_SPILL is enabled, saving > 90% bytes", () => {
       setFeatureFlagOverrides({
         MODUS_USE_KERNEL: true,
@@ -534,7 +557,7 @@ describe("Fase 3: ToolResultPolicy & Spill Storage", () => {
       expect(storage.getSpillCount()).toBeLessThanOrEqual(1);
     });
 
-    it("keeps a result above the single-item cap inline without creating a spill reference", () => {
+    it("discards a result above the single-item cap instead of sending it inline", () => {
       setFeatureFlagOverrides({ MODUS_USE_KERNEL: true, MODUS_TOOL_RESULT_SPILL: true });
       const storage = new ToolResultStorage({ database });
       const output = "x".repeat(TOOL_RESULT_SPILL_LIMITS.maxSingleResultBytes + 1);
@@ -547,7 +570,10 @@ describe("Fase 3: ToolResultPolicy & Spill Storage", () => {
 
       expect(result.spilled).toBe(false);
       expect(result.spillId).toBeUndefined();
-      expect(result.effectiveContent).toBe(output);
+      expect(result.effectiveContent).toContain("Tool output too large to spill safely");
+      expect(result.effectiveContent).toContain("discarded instead of sending it inline");
+      expect(result.effectiveContent).not.toBe(output);
+      expect(result.effectiveBytes).toBeLessThan(1024);
       expect(result.failureCode).toBe("result_too_large");
       expect(storage.getStats().totalBytes).toBe(0);
     });
@@ -626,6 +652,38 @@ describe("Fase 3: ToolResultPolicy & Spill Storage", () => {
       expect(result.spillId).toBeUndefined();
       expect(result.effectiveContent).toBe(output);
       expect(result.failureCode).toBe("invalid_content");
+    });
+
+    it("replaces oversized tool output with a bounded diagnostic in the middleware", async () => {
+      setFeatureFlagOverrides({ MODUS_USE_KERNEL: true, MODUS_TOOL_RESULT_SPILL: true });
+      const storage = new ToolResultStorage({ database });
+      const onStorageFailure = vi.fn();
+      const handler = createModusToolSpillHandler(
+        authorizedScope.sessionId,
+        () => authorizedScope,
+        onStorageFailure,
+        storage,
+      );
+      const output = "x".repeat(TOOL_RESULT_SPILL_LIMITS.maxSingleResultBytes + 1);
+      const event = {
+        type: "tool_result",
+        toolCallId: "oversized-call",
+        toolName: "bash",
+        input: { command: "offline" },
+        content: [{ type: "text", text: output }],
+        details: {},
+        isError: false,
+      } as ToolResultEvent;
+
+      const patch = await handler(event, new AbortController().signal);
+      const text = patch?.content?.[0];
+      expect(text).toMatchObject({ type: "text" });
+      expect(text?.type === "text" ? text.text : "").toContain(
+        "discarded instead of sending it inline",
+      );
+      expect(text?.type === "text" ? text.text : "").not.toBe(output);
+      expect(onStorageFailure).toHaveBeenCalledWith("result_too_large");
+      expect(storage.getSpillCount()).toBe(0);
     });
 
     it("keeps cancellation and multimodal results untouched and retains tool error metadata", async () => {
