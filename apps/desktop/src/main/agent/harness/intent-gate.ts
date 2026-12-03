@@ -71,7 +71,7 @@ const NAMED_TARGET = [
  * the noun phrase ends the request ("Update the version", not "Atualiza a versão da biblioteca").
  */
 const PROJECT_TARGET =
-  /(?:^|\s)(?:lint(?:\s+(?:errors?|warnings?|issues?))?|warnings?|avisos|(?:unit\s+|e2e\s+)?tests?|testes|build|ci|typecheck|type[\s-]?check(?:ing)?|type\s+errors?|erros?\s+de\s+(?:lint|tipo|tipagem|build)|merge\s+conflicts?|conflitos?(?:\s+de\s+merge)?|version|vers[aã]o|dependencies|depend[eê]ncias|deps|package\.json|unused\s+imports?|imports?\s+n[aã]o\s+usados?)\s*[.!]*\s*$/iu;
+  /(?:^|\s)(?:lint(?:\s+(?:errors?|warnings?|issues?))?|warnings?|avisos|(?:unit\s+|e2e\s+)?tests?|testes|build|ci|typecheck|type[\s-]?check(?:ing)?|type\s+errors?|erros?\s+de\s+(?:lint|tipo|tipagem|build)|merge\s+conflicts?|conflitos?(?:\s+de\s+merge)?|version|vers[aã]o|dependencies|depend[eê]ncias|deps|package\.json|unused\s+imports?|imports?\s+n[aã]o\s+usados?)(?:\s+(?:pass(?:ing|ar|arem)?|green|verde|failing|broken|falh[oa]s?|quebrad[oa]s?))?\s*[.!]*\s*$/iu;
 // Brand names that look like PascalCase/camelCase but name no code target.
 const NON_TARGET_WORDS =
   /\b(?:JavaScript|TypeScript|GitHub|GitLab|macOS|iOS|iPhone|iPad|PowerShell|WebSocket|PostgreSQL|MySQL|MongoDB|YouTube|WhatsApp|LinkedIn|OpenAI|ChatGPT)\b/g;
