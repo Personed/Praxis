@@ -695,10 +695,17 @@ let cachedBackend: import("./storage-key").StorageKeychainBackend | null | undef
 // time covers every spawn path, including ones that inherit env implicitly.
 const KEYCHAIN_REVERSE_PORT = process.env.MODUS_KEYCHAIN_REVERSE_PORT;
 const KEYCHAIN_REVERSE_TOKEN = process.env.MODUS_KEYCHAIN_REVERSE_TOKEN;
+const CAPTURED_TERMINAL_REVERSE_PORT = process.env.MODUS_TERMINAL_REVERSE_PORT;
+const CAPTURED_TERMINAL_REVERSE_TOKEN = process.env.MODUS_TERMINAL_REVERSE_TOKEN;
 delete process.env.MODUS_KEYCHAIN_REVERSE_PORT;
 delete process.env.MODUS_KEYCHAIN_REVERSE_TOKEN;
 delete process.env.MODUS_TERMINAL_REVERSE_PORT;
 delete process.env.MODUS_TERMINAL_REVERSE_TOKEN;
+
+/** Terminal reverse coordinates captured before the module-level scrub. */
+export function capturedTerminalReverseEnv(): { port: string | undefined; token: string | undefined } {
+  return { port: CAPTURED_TERMINAL_REVERSE_PORT, token: CAPTURED_TERMINAL_REVERSE_TOKEN };
+}
 
 /** Env for child processes with reverse credentials stripped, even if some
  * code re-sets them later — belt and braces on top of the import-time scrub. */

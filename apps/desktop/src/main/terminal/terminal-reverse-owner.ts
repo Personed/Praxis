@@ -5,6 +5,7 @@
  * implementation, so this module is inert until production activation.
  */
 
+import { capturedTerminalReverseEnv } from "../../sidecar/electron-shim";
 import { ReverseRpcClient } from "../../sidecar/reverse-rpc";
 import { TerminalReverseOperations } from "../../sidecar/terminal-reverse";
 import { publishManagedProcessChange } from "../process/managed-process-bus";
@@ -22,11 +23,6 @@ type LifecycleLoopState = {
   cursor?: number;
   failures: number;
 };
-
-// Captured before electron-shim scrubs the process environment: the reverse-RPC
-// token is a bearer credential and must not be inherited by terminal children.
-const STARTUP_REVERSE_PORT = process.env.MODUS_TERMINAL_REVERSE_PORT;
-const STARTUP_REVERSE_TOKEN = process.env.MODUS_TERMINAL_REVERSE_TOKEN;
 
 let cachedKey: string | undefined;
 let cachedOperations: TerminalReverseOperations | undefined;
@@ -104,7 +100,8 @@ export function terminalReverseEndpointFromEnv(
 }
 
 export function terminalReverseOperationsFromEnv(): TerminalReverseOperations | undefined {
-  const endpoint = terminalReverseEndpointFromEnv(STARTUP_REVERSE_PORT, STARTUP_REVERSE_TOKEN);
+  const captured = capturedTerminalReverseEnv();
+  const endpoint = terminalReverseEndpointFromEnv(captured.port, captured.token);
   if (!endpoint) {
     if (cachedOperations) {
       cachedOperations.close();

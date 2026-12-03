@@ -144,6 +144,20 @@ describe("terminalReverseOperationsFromEnv lifecycle bridge", () => {
     expect(mocks.invoke).toHaveBeenCalledTimes(1);
   });
 
+  it("survives the production import order where electron-shim scrubs first", async () => {
+    mocks.invoke.mockImplementation(pendingLifecycle);
+    setReverseEnv();
+
+    await import("../../sidecar/electron-shim");
+    expect(process.env.MODUS_TERMINAL_REVERSE_PORT).toBeUndefined();
+    expect(process.env.MODUS_TERMINAL_REVERSE_TOKEN).toBeUndefined();
+
+    const { terminalReverseOperationsFromEnv } = await importOwner();
+    expect(terminalReverseOperationsFromEnv()).toBeDefined();
+    await flushMicrotasks(4);
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+  });
+
   it("retries after errors with backoff without resetting the cursor", async () => {
     vi.useFakeTimers();
     try {
