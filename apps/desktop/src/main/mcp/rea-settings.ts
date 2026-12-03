@@ -16,7 +16,7 @@ export function parseReaSettingsContent(content: string): ReaSettings {
     const value: unknown = JSON.parse(content);
     if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error();
     const enabled = (value as { enabled?: unknown }).enabled;
-    if (enabled === undefined) return { enabled: true, settingsError: false };
+    if (enabled === undefined) return { enabled: false, settingsError: false };
     if (typeof enabled !== "boolean") throw new Error();
     return { enabled, settingsError: false };
   } catch {
@@ -41,7 +41,7 @@ export class ReaSettingsStore {
       content = readFileSync(this.filePath, "utf8");
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-        return { enabled: true, settingsError: false };
+        return { enabled: false, settingsError: false };
       }
       return { enabled: false, settingsError: true, error: SETTINGS_ERROR };
     }

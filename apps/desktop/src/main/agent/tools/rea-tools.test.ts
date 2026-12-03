@@ -11,6 +11,7 @@ import {
   ReaSessionManager,
   type ReaSessionOwner,
 } from "../../mcp/rea-session-manager";
+import { ReaSettingsStore } from "../../mcp/rea-settings";
 import { createReaToolDefinitions, disposeAllReaSessions, registerReaTools } from "./rea-tools";
 import { getToolTarget, ToolRegistry } from "./registry";
 import { type AgentToolContext, runWithAgentToolContext } from "./tool-context";
@@ -114,7 +115,7 @@ async function executeTool(
 afterEach(() => vi.restoreAllMocks());
 
 describe("REA broker tools", () => {
-  it("registers stable chat-only mcp.call wrappers that need no approval card, without dynamic registry churn", async () => {
+  it("registers stable chat-only dangerous mcp.call wrappers without dynamic registry churn", async () => {
     const { registry, manager, tools } = createHarness();
     const revision = registry.revision;
     const callTool = tools.rea_call;
@@ -135,12 +136,12 @@ describe("REA broker tools", () => {
     for (const name of ["rea_tools", "rea_call"]) {
       expect(registry.getEntry(name)).toMatchObject({
         profiles: ["chat"],
-        permission: { danger: "safe", action: "mcp.call" },
+        permission: { danger: "dangerous", action: "mcp.call" },
         capabilities: ["write"],
       });
       expect(registry.classify({ toolName: name, input: {} } as never)).toEqual({
         action: "mcp.call",
-        dangerous: false,
+        dangerous: true,
       });
       // Still a write capability: Plan Mode and read-only allowlists keep excluding it.
       expect(registry.isReadOnlySafe(name)).toBe(false);
@@ -410,6 +411,11 @@ describe("REA broker tools", () => {
       // This test simulates a Windows supervisor, so the real probe would shell out to `cmd.exe`
       // and fail on non-Windows runners. Stub it: prerequisite behavior is covered elsewhere.
       checkPrerequisites: async () => ({ ok: true }),
+      settingsStore: (() => {
+        const store = new ReaSettingsStore(tempDirectory);
+        store.setEnabled(true);
+        return store;
+      })(),
       clientFactory: () =>
         ({
           connect: async () => {},

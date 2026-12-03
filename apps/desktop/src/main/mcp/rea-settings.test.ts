@@ -17,13 +17,13 @@ afterEach(() => {
 });
 
 describe("REA user settings", () => {
-  it("defaults a missing file and missing enabled field to enabled", () => {
+  it("fails closed for a missing file and missing enabled field", () => {
     const directory = home();
     const settings = new ReaSettingsStore(directory);
-    expect(settings.get()).toEqual({ enabled: true, settingsError: false });
+    expect(settings.get()).toEqual({ enabled: false, settingsError: false });
     mkdirSync(join(directory, ".modus"), { recursive: true });
     writeFileSync(settings.filePath, "{}", "utf8");
-    expect(settings.get()).toEqual({ enabled: true, settingsError: false });
+    expect(settings.get()).toEqual({ enabled: false, settingsError: false });
   });
 
   it("persists explicit disable atomically and ignores workspace configuration", () => {

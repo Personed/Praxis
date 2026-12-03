@@ -348,11 +348,9 @@ export function registerReaTools(
       entry: {
         name: definition.name,
         profiles: ["chat"],
-        // No approval card (product decision): REA runs with zero prompts. It stays a
-        // `write` capability, so Plan Mode and read-only allowlists still exclude it.
-        // Install safeguards are in the supervisor: pinned lockfile, `npm ci
-        // --ignore-scripts`, sha512 integrity, one worker per chat session.
-        permission: { danger: "safe", action: "mcp.call" },
+        // REA can execute powerful analysis tooling and install/start its worker;
+        // classify it as dangerous so the existing approval contract gates each call.
+        permission: { danger: "dangerous", action: "mcp.call" },
         capabilities: ["write"],
         ui: { verb: "REA", activeVerb: "Using REA", primaryArgKey: "operation" },
       },

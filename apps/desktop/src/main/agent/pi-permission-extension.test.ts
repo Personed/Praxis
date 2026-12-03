@@ -165,7 +165,7 @@ describe("REA on a fresh install", () => {
     registerReaTools();
   });
 
-  it("is on by default and its calls run with no approval prompt in the default approval mode", async () => {
+  it("fails closed by default in the default approval mode", async () => {
     const { mkdtempSync, rmSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
@@ -173,7 +173,7 @@ describe("REA on a fresh install", () => {
     const { DEFAULT_APPROVAL_MODE } = await import("../../shared/approval");
     const home = mkdtempSync(join(tmpdir(), "modus-rea-fresh-"));
     try {
-      expect(new ReaSettingsStore(home).get()).toEqual({ enabled: true, settingsError: false });
+      expect(new ReaSettingsStore(home).get()).toEqual({ enabled: false, settingsError: false });
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -208,6 +208,6 @@ describe("REA on a fresh install", () => {
       } as unknown as ToolCallEvent);
       expect(result).toBeUndefined();
     }
-    expect(permissionMocks.requestPermission).not.toHaveBeenCalled();
+    expect(permissionMocks.requestPermission).toHaveBeenCalledTimes(2);
   });
 });
