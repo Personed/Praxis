@@ -394,6 +394,31 @@ fn probe(env: &ort::environment::Environment) -> Result<(), LocalModelError> {
 
 // ---- handler ----
 
+enum DispatchOutcome {
+    Reply(serde_json::Value),
+    ColdSelect { reply: serde_json::Value, missing: Vec<WorkerDoc> },
+}
+
+fn cold_select_reply(id: i64, in_process_ms: f64) -> serde_json::Value {
+    json!({
+        "type": "select",
+        "id": id,
+        "status": "not-ready",
+        "inProcessMs": in_process_ms,
+        "rssBytes": rss_bytes(),
+    })
+}
+
+fn write_then_flush_and_defer(
+    out: &mut impl Write,
+    reply: &serde_json::Value,
+    deferred: impl FnOnce(),
+) {
+    let _ = writeln!(out, "{reply}");
+    let _ = out.flush();
+    deferred();
+}
+
 struct State<'a> {
     env: &'a ort::environment::Environment,
     embedder: Option<Embedder>,
@@ -446,8 +471,17 @@ impl State<'_> {
 
     fn handle(&mut self, req: Req, out: &mut impl Write) {
         match self.dispatch(req) {
-            Ok(reply) => {
-                let _ = writeln!(out, "{}", reply);
+            Ok(DispatchOutcome::Reply(reply)) => {
+                let _ = writeln!(out, "{reply}");
+            }
+            Ok(DispatchOutcome::ColdSelect { reply, missing }) => {
+                write_then_flush_and_defer(out, &reply, || {
+                    // Embed after the caller receives not-ready; model inference must
+                    // not sit between the selection deadline and its response. Errors
+                    // are intentionally ignored here, as in the JS worker.
+                    let _ = self.embed_docs(&missing);
+                });
+                return;
             }
             Err((id, error)) => {
                 let _ = writeln!(
@@ -460,13 +494,13 @@ impl State<'_> {
         let _ = out.flush();
     }
 
-    fn dispatch(&mut self, req: Req) -> Result<serde_json::Value, (i64, LocalModelError)> {
+    fn dispatch(&mut self, req: Req) -> Result<DispatchOutcome, (i64, LocalModelError)> {
         match req {
-            Req::Ping { id } => Ok(json!({ "type": "pong", "id": id })),
-            Req::Stats { id } => Ok(json!({ "type": "ok", "id": id, "rssBytes": rss_bytes() })),
+            Req::Ping { id } => Ok(DispatchOutcome::Reply(json!({ "type": "pong", "id": id }))),
+            Req::Stats { id } => Ok(DispatchOutcome::Reply(json!({ "type": "ok", "id": id, "rssBytes": rss_bytes() }))),
             Req::Probe { id } => probe(self.env)
                 .map_err(|e| (id, e))
-                .map(|_| json!({ "type": "ok", "id": id, "rssBytes": rss_bytes() })),
+                .map(|_| DispatchOutcome::Reply(json!({ "type": "ok", "id": id, "rssBytes": rss_bytes() }))),
             Req::Load {
                 id,
                 dir,
@@ -493,23 +527,23 @@ impl State<'_> {
                         self.cache = Some(cache);
                     }
                 }
-                Ok(json!({
+                Ok(DispatchOutcome::Reply(json!({
                     "type": "ok",
                     "id": id,
                     "rssBytes": rss_bytes(),
                     "loadMs": started.elapsed().as_millis() as u64,
                     "cachedDocs": cached_on_load,
-                }))
+                })))
             }
             Req::Warm { id, docs } => {
                 let embedded = self.embed_docs(&docs).map_err(|e| (id, e))?;
-                Ok(json!({
+                Ok(DispatchOutcome::Reply(json!({
                     "type": "ok",
                     "id": id,
                     "rssBytes": rss_bytes(),
                     "embeddedDocs": embedded,
                     "cachedDocs": docs.len() - embedded,
-                }))
+                })))
             }
             Req::Select { id, query, docs, k, budget_ms } => {
                 let started = Instant::now();
@@ -529,16 +563,8 @@ impl State<'_> {
                     }
                 }
                 if !missing.is_empty() {
-                    let reply = json!({
-                        "type": "select",
-                        "id": id,
-                        "status": "not-ready",
-                        "inProcessMs": started.elapsed().as_secs_f64() * 1000.0,
-                        "rssBytes": rss_bytes(),
-                    });
-                    // Embed them now so the next request is filtered.
-                    let _ = self.embed_docs(&missing);
-                    return Ok(reply);
+                    let reply = cold_select_reply(id, started.elapsed().as_secs_f64() * 1000.0);
+                    return Ok(DispatchOutcome::ColdSelect { reply, missing });
                 }
                 let embedder = self.embedder.as_mut().unwrap();
                 let query_vec = embedder
@@ -549,22 +575,22 @@ impl State<'_> {
                 let names: Vec<&String> = ranked.iter().take(k).map(|(n, _, _)| n).collect();
                 let in_process_ms = started.elapsed().as_secs_f64() * 1000.0;
                 if in_process_ms > budget_ms {
-                    Ok(json!({
+                    Ok(DispatchOutcome::Reply(json!({
                         "type": "select",
                         "id": id,
                         "status": "timeout",
                         "inProcessMs": in_process_ms,
                         "rssBytes": rss_bytes(),
-                    }))
+                    })))
                 } else {
-                    Ok(json!({
+                    Ok(DispatchOutcome::Reply(json!({
                         "type": "select",
                         "id": id,
                         "status": "ok",
                         "names": names,
                         "inProcessMs": in_process_ms,
                         "rssBytes": rss_bytes(),
-                    }))
+                    })))
                 }
             }
         }
@@ -745,8 +771,54 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{onnx_library_rank, select_onnx_library_match};
+    use super::{
+        cold_select_reply, onnx_library_rank, select_onnx_library_match, write_then_flush_and_defer,
+    };
+    use std::cell::{Cell, RefCell};
+    use std::io::Write;
     use std::path::PathBuf;
+    use std::rc::Rc;
+
+    struct SharedWriter {
+        bytes: Rc<RefCell<Vec<u8>>>,
+        flushed_len: Rc<Cell<usize>>,
+    }
+
+    impl Write for SharedWriter {
+        fn write(&mut self, input: &[u8]) -> std::io::Result<usize> {
+            self.bytes.borrow_mut().extend_from_slice(input);
+            Ok(input.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            self.flushed_len.set(self.bytes.borrow().len());
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn cold_select_reply_is_flushed_before_deferred_embedding() {
+        let bytes = Rc::new(RefCell::new(Vec::new()));
+        let flushed_len = Rc::new(Cell::new(0));
+        let observed = Rc::new(Cell::new(false));
+        let mut writer = SharedWriter { bytes: bytes.clone(), flushed_len: flushed_len.clone() };
+        let reply = cold_select_reply(7, 0.0);
+        let observed_in_deferred = observed.clone();
+        let bytes_in_deferred = bytes.clone();
+        let flushed_len_in_deferred = flushed_len.clone();
+
+        write_then_flush_and_defer(&mut writer, &reply, || {
+            let output = bytes_in_deferred.borrow();
+            let flushed = flushed_len_in_deferred.get();
+            let needle = br#""status":"not-ready""#;
+            observed_in_deferred.set(
+                flushed == output.len()
+                    && output.windows(needle.len()).any(|window| window == needle),
+            );
+        });
+
+        assert!(observed.get(), "deferred work started before the flushed not-ready reply");
+    }
 
     fn selected_macos_name(names: &[&str]) -> Option<String> {
         select_onnx_library_match(
