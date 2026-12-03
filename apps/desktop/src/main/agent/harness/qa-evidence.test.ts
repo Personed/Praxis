@@ -855,6 +855,16 @@ describe("summarizeRunQA", () => {
   });
 
   it.each([
+    "vitest run --project ui",
+    "vitest run --config vitest.config.ts",
+  ])("keeps project/config selection scoped in %s", (command) => {
+    expect(recognizeCheckInvocation("terminal_run", command)).toMatchObject({
+      checkName: "tests",
+      fullProject: false,
+    });
+  });
+
+  it.each([
     "npm test",
     "npm run test",
     "npm run lint",

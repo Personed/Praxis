@@ -374,25 +374,25 @@ export function resolvePackageCheckScript(
   return { body, configDigest, ...(workspaceRoot ? { workspaceRoot } : {}) };
 }
 
-const VALUE_TAKING_CHECK_FLAGS = new Set([
-  "-p",
-  "--project",
-  "--root",
-  "--config",
+const NEUTRAL_VALUE_TAKING_CHECK_FLAGS = new Set([
   "--reporter",
   "--max-warnings",
   "--parser",
   "--rulesdir",
 ]);
+const TSC_PROJECT_VALUE_FLAGS = new Set(["-p", "--project"]);
 
-function positionalArguments(arguments_: string[]): string[] {
+function positionalArguments(
+  arguments_: string[],
+  neutralValueFlags: ReadonlySet<string> = NEUTRAL_VALUE_TAKING_CHECK_FLAGS,
+): string[] {
   const positional: string[] = [];
   for (let index = 0; index < arguments_.length; index += 1) {
     const argument = arguments_[index];
     if (!argument) continue;
     if (argument === "--") continue;
     const flag = argument.split("=", 1)[0]?.toLowerCase();
-    if (flag && VALUE_TAKING_CHECK_FLAGS.has(flag)) {
+    if (flag && neutralValueFlags.has(flag)) {
       if (!argument.includes("=") && arguments_[index + 1]) index += 1;
       continue;
     }
@@ -402,8 +402,11 @@ function positionalArguments(arguments_: string[]): string[] {
   return positional;
 }
 
-function scopedPaths(arguments_: string[]): string[] | undefined {
-  const paths = positionalArguments(arguments_).flatMap((argument) => {
+function scopedPaths(
+  arguments_: string[],
+  neutralValueFlags?: ReadonlySet<string>,
+): string[] | undefined {
+  const paths = positionalArguments(arguments_, neutralValueFlags).flatMap((argument) => {
     const value = argument.includes("=") ? (argument.split("=").at(-1) ?? argument) : argument;
     if (value.startsWith("-")) return [];
     if (!/[/.]/.test(value)) return [];
@@ -415,7 +418,10 @@ function scopedPaths(arguments_: string[]): string[] | undefined {
   return paths.length > 0 ? [...new Set(paths)].slice(0, 20) : undefined;
 }
 
-function hasScopedArguments(arguments_: string[]): boolean {
+function hasScopedArguments(
+  arguments_: string[],
+  neutralValueFlags?: ReadonlySet<string>,
+): boolean {
   for (let index = 0; index < arguments_.length; index += 1) {
     const argument = arguments_[index];
     if (!argument) continue;
@@ -426,7 +432,7 @@ function hasScopedArguments(arguments_: string[]): boolean {
       if (root && root !== ".") return true;
     }
   }
-  return positionalArguments(arguments_).some((argument) => argument !== ".");
+  return positionalArguments(arguments_, neutralValueFlags).some((argument) => argument !== ".");
 }
 
 const CARGO_CHECK_KINDS: Record<string, RecognizedCheckName> = {
@@ -716,10 +722,11 @@ export function recognizeCheckInvocation(
 
   if (!kind) return undefined;
   const arguments_ = tokens.slice(argumentStart);
-  const paths = scopedPaths(arguments_);
+  const neutralValueFlags = executable === "tsc" ? TSC_PROJECT_VALUE_FLAGS : undefined;
+  const paths = scopedPaths(arguments_, neutralValueFlags);
   return {
     checkName: kind,
-    fullProject: !hasScopedArguments(arguments_),
+    fullProject: !hasScopedArguments(arguments_, neutralValueFlags),
     ...(paths ? { paths } : {}),
     ...(mutatesSource ? { mutatesSource: true } : {}),
   };
