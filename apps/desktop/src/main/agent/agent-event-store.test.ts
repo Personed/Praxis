@@ -932,6 +932,54 @@ describe("agent-event-store", () => {
     expect(discoveries.every((hit) => hit.runId && hit.path.startsWith("src/"))).toBe(true);
   });
 
+  it("preserves passWithNoTests through persisted QA evidence", () => {
+    const sessionId = `session-${crypto.randomUUID()}`;
+    insertSession(sessionId);
+    const run = createAgentRun({ sessionId, prompt: "private prompt" });
+    recordAgentEvent({
+      type: "tool.started",
+      sessionId,
+      runId: run.id,
+      toolCallId: "persisted-no-tests-call",
+      toolName: "terminal_run",
+      args: { command: "vitest run --passWithNoTests" },
+    } as never);
+    const startRow = getDatabase()
+      .prepare(
+        `select payload_json from agent_events
+         where session_id = ? and json_extract(payload_json, '$.toolCallId') = ?`,
+      )
+      .get(sessionId, "persisted-no-tests-call") as { payload_json: string } | undefined;
+    expect(JSON.parse(startRow?.payload_json ?? "{}").__qaCheckSnapshot).toMatchObject({
+      checkName: "tests",
+      allowsNoTests: true,
+    });
+
+    recordAgentEvent({
+      type: "tool.ended",
+      sessionId,
+      runId: run.id,
+      toolCallId: "persisted-no-tests-call",
+      toolName: "terminal_run",
+      isError: false,
+      exitCode: 0,
+    } as never);
+
+    const events = getRunToolEvidence(sessionId, run.id);
+    expect(events.find((event) => event.type === "tool.started")).toMatchObject({
+      allowsNoTests: true,
+    });
+    expect(
+      summarizeRunQA({
+        sessionId,
+        runId: run.id,
+        changedPaths: [],
+        requiredChecks: ["tests"],
+        events,
+      }),
+    ).toMatchObject({ status: "unavailable", reasonCode: "required_check_unavailable" });
+  });
+
   it("resolves a package test script body for QA classification", () => {
     expect(recognizeCheckInvocation("terminal_run", "npm test", userData)).toMatchObject({
       checkName: "tests",

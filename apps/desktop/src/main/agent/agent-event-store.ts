@@ -68,6 +68,7 @@ type PersistedQACheckSnapshot = {
   paths?: string[];
   fullProject?: true;
   mutatesSource?: true;
+  allowsNoTests?: true;
   packageConfigDigest?: string;
   workspaceRevision?: string;
 };
@@ -366,6 +367,7 @@ function createQACheckSnapshot(
   const paths = invocation?.paths ?? (checkName ? safeToolPaths(args) : undefined);
   const fullProject = checkName && !paths ? invocation?.fullProject : false;
   const mutatesSource = invocation?.mutatesSource;
+  const allowsNoTests = invocation?.allowsNoTests;
   const workspaceRevision =
     checkName && !mutatesSource && event.runId
       ? workspaceRevisionForRun(db, event.sessionId, event.runId)
@@ -376,6 +378,7 @@ function createQACheckSnapshot(
     ...(paths ? { paths } : {}),
     ...(fullProject ? { fullProject: true as const } : {}),
     ...(mutatesSource ? { mutatesSource: true as const } : {}),
+    ...(allowsNoTests ? { allowsNoTests: true as const } : {}),
     ...(invocation?.packageConfigDigest
       ? { packageConfigDigest: invocation.packageConfigDigest }
       : {}),
@@ -500,6 +503,7 @@ function validQACheckSnapshot(value: unknown): PersistedQACheckSnapshot | undefi
       "paths",
       "fullProject",
       "mutatesSource",
+      "allowsNoTests",
       "packageConfigDigest",
       "workspaceRevision",
     ]) ||
@@ -520,6 +524,7 @@ function validQACheckSnapshot(value: unknown): PersistedQACheckSnapshot | undefi
         ))) ||
     (value.fullProject !== undefined && value.fullProject !== true) ||
     (value.mutatesSource !== undefined && value.mutatesSource !== true) ||
+    (value.allowsNoTests !== undefined && value.allowsNoTests !== true) ||
     (value.packageConfigDigest !== undefined &&
       (typeof value.packageConfigDigest !== "string" ||
         !/^[a-f0-9]{64}$/.test(value.packageConfigDigest))) ||
@@ -530,6 +535,7 @@ function validQACheckSnapshot(value: unknown): PersistedQACheckSnapshot | undefi
       (value.paths !== undefined ||
         value.fullProject !== undefined ||
         value.mutatesSource !== undefined ||
+        value.allowsNoTests !== undefined ||
         value.packageConfigDigest !== undefined ||
         value.workspaceRevision !== undefined))
   ) {
@@ -541,6 +547,7 @@ function validQACheckSnapshot(value: unknown): PersistedQACheckSnapshot | undefi
     ...(value.paths ? { paths: value.paths as string[] } : {}),
     ...(value.fullProject ? { fullProject: true as const } : {}),
     ...(value.mutatesSource ? { mutatesSource: true as const } : {}),
+    ...(value.allowsNoTests ? { allowsNoTests: true as const } : {}),
     ...(value.packageConfigDigest
       ? { packageConfigDigest: value.packageConfigDigest as string }
       : {}),
@@ -1339,6 +1346,7 @@ export function getRunToolEvidence(
       paths?: string[];
       fullProject?: boolean;
       mutatesSource?: boolean;
+      allowsNoTests?: boolean;
       packageConfigDigest?: string;
       workspaceRevision?: string;
     }
@@ -1388,12 +1396,19 @@ export function getRunToolEvidence(
           : snapshot.state === "missing"
             ? legacyInvocation?.mutatesSource
             : undefined;
+      const allowsNoTests =
+        snapshot.state === "valid"
+          ? snapshot.snapshot.allowsNoTests
+          : snapshot.state === "missing"
+            ? legacyInvocation?.allowsNoTests
+            : undefined;
       starts.set(event.toolCallId, {
         toolName: event.toolName,
         ...(checkName ? { checkName } : {}),
         ...(paths ? { paths } : {}),
         ...(fullProject ? { fullProject: true } : {}),
         ...(mutatesSource ? { mutatesSource: true } : {}),
+        ...(allowsNoTests ? { allowsNoTests: true } : {}),
         ...(snapshot.state === "valid" && snapshot.snapshot.packageConfigDigest
           ? { packageConfigDigest: snapshot.snapshot.packageConfigDigest }
           : {}),
@@ -1412,6 +1427,7 @@ export function getRunToolEvidence(
         ...(paths ? { paths } : {}),
         ...(fullProject ? { fullProject: true } : {}),
         ...(mutatesSource ? { mutatesSource: true } : {}),
+        ...(allowsNoTests ? { allowsNoTests: true } : {}),
         ...(snapshot.state === "valid" && snapshot.snapshot.workspaceRevision
           ? { workspaceRevision: snapshot.snapshot.workspaceRevision }
           : {}),

@@ -54,6 +54,7 @@ type ToolEventBase = {
   paths?: string[];
   fullProject?: boolean;
   mutatesSource?: boolean;
+  allowsNoTests?: boolean;
   revision?: string;
   workspaceRevision?: string;
 };
@@ -65,6 +66,7 @@ export type RecognizedCheckInvocation = {
   paths?: string[];
   workspace?: string;
   mutatesSource?: boolean;
+  allowsNoTests?: boolean;
   packageConfigDigest?: string;
 };
 
@@ -137,6 +139,74 @@ const CHECK_SCRIPTS: Record<string, RecognizedCheckName> = {
   build: "build",
 };
 const SHELL_EXPANSION_CHARACTERS = [..."$`*?[]{}()~"];
+
+function permitsNoTests(token: string): boolean {
+  const match = /^--(?:passwithnotests|pass-with-no-tests)(?:=(true|false))?$/i.exec(token);
+  return match !== null && match[1]?.toLowerCase() !== "false";
+}
+
+const ANSI_CSI_PATTERN = new RegExp(`${String.fromCharCode(27)}\\[[0-?]*[ -/]*[@-~]`, "g");
+
+function stripAnsi(output: string | undefined): string | undefined {
+  return output?.replace(ANSI_CSI_PATTERN, "");
+}
+
+function indicatesZeroTests(output: string | undefined): boolean {
+  output = stripAnsi(output);
+  if (!output) return false;
+  const jestSummary = /(?:^|\n)\s*tests:\s*([^\n]*)/i.exec(output)?.[1];
+  const jestExecuted = jestSummary
+    ? [...jestSummary.matchAll(/(\d+)\s+(?:passed|failed)\b/gi)].reduce(
+        (total, match) => total + Number(match[1]),
+        0,
+      )
+    : 0;
+  if (jestSummary && jestExecuted === 0 && /\d+\s+(?:skipped|todo)\b/i.test(jestSummary)) {
+    return true;
+  }
+  if (
+    /\btests\s+\d+\s+(?:skipped|todo)\b/i.test(output) &&
+    !/\btests\s+[1-9]\d*\s+(?:passed|failed)\b/i.test(output)
+  ) {
+    return true;
+  }
+  if (
+    /^\s*[1-9]\d*\s+(?:pending|skipped)\b/im.test(output) &&
+    !/^\s*[1-9]\d*\s+(?:passing|failing)\b/im.test(output)
+  ) {
+    return true;
+  }
+  return (
+    /\bno test(?:s| files)?\s+(?:found|ran|executed)\b/i.test(output) ||
+    /\b0\s+tests?\s+(?:run|ran|executed|passed)\b/i.test(output) ||
+    /\btests\s+0\s+(?:passed|failed|skipped|todo)\b/i.test(output) ||
+    /(?:^|\n)\s*tests:\s*[^\n]*\b0\s+total\b/i.test(output) ||
+    /^\s*0\s+passing\b/im.test(output)
+  );
+}
+
+function hasPositiveTestExecution(output: string | undefined): boolean {
+  output = stripAnsi(output);
+  if (!output) return false;
+  const jestSummary = /(?:^|\n)\s*tests:\s*([^\n]*)/i.exec(output)?.[1];
+  if (jestSummary) {
+    const executed = [...jestSummary.matchAll(/(\d+)\s+(?:passed|failed)\b/gi)].reduce(
+      (total, match) => total + Number(match[1]),
+      0,
+    );
+    if (executed > 0) return true;
+  }
+  const countPatterns = [
+    /\btests\s+(\d+)\s+(?:passed|failed)\b/i,
+    /^\s*(\d+)\s+(?:passing|failing)\b/im,
+    /\b(\d+)\s+tests?\s+(?:ran|executed|passed|failed)\b/i,
+  ];
+  return countPatterns.some((pattern) => {
+    const count = Number(pattern.exec(output)?.[1] ?? 0);
+    return count > 0;
+  });
+}
+
 const RECOGNIZED_WORKSPACE_ROOTS: Record<string, string> = {
   "@modus/desktop": "apps/desktop",
 };
@@ -971,6 +1041,7 @@ export function recognizeCheckInvocation(
     fullProject: !hasScopedArguments(arguments_, neutralValueFlags, optionalBooleanValueFlags),
     ...(paths ? { paths } : {}),
     ...(mutatesSource ? { mutatesSource: true } : {}),
+    ...(kind === "tests" && arguments_.some(permitsNoTests) ? { allowsNoTests: true } : {}),
   };
 }
 
@@ -1021,6 +1092,7 @@ export function summarizeRunQA(input: SummarizeRunQAInput): HarnessQAResult {
       paths?: string[];
       fullProject?: boolean;
       mutatesSource?: boolean;
+      allowsNoTests?: boolean;
       generation: number;
       sequence: number;
     }
@@ -1041,6 +1113,7 @@ export function summarizeRunQA(input: SummarizeRunQAInput): HarnessQAResult {
       const paths = event.paths ?? invocation?.paths;
       const fullProject = event.fullProject ?? invocation?.fullProject;
       const mutatesSource = event.mutatesSource ?? invocation?.mutatesSource;
+      const allowsNoTests = event.allowsNoTests ?? invocation?.allowsNoTests;
       const sourceMutation =
         mutatesSource === true ||
         ["write", "edit", "terminal_write"].includes(event.toolName) ||
@@ -1063,6 +1136,7 @@ export function summarizeRunQA(input: SummarizeRunQAInput): HarnessQAResult {
         ...(paths ? { paths } : {}),
         ...(fullProject ? { fullProject: true } : {}),
         ...(mutatesSource ? { mutatesSource: true } : {}),
+        ...(allowsNoTests ? { allowsNoTests: true } : {}),
         generation,
         sequence,
       });
@@ -1130,6 +1204,12 @@ export function summarizeRunQA(input: SummarizeRunQAInput): HarnessQAResult {
     else if (event.error || (event.exitCode !== undefined && event.exitCode !== 0)) {
       status = "failed";
     } else if (!eligibleShell || event.exitCode === undefined) {
+      status = "unavailable";
+    } else if (
+      check === "tests" &&
+      (indicatesZeroTests(event.output) ||
+        (started.allowsNoTests === true && !hasPositiveTestExecution(event.output)))
+    ) {
       status = "unavailable";
     } else status = "passed";
     latest.set(

@@ -644,7 +644,12 @@ describe("workspace-bound QA", () => {
   });
 });
 
-function commandPair(command: string, toolName = "terminal_run", paths?: string[]): RunQAEvent[] {
+function commandPair(
+  command: string,
+  toolName = "terminal_run",
+  paths?: string[],
+  output?: string,
+): RunQAEvent[] {
   const base = {
     sessionId,
     runId,
@@ -652,6 +657,7 @@ function commandPair(command: string, toolName = "terminal_run", paths?: string[
     toolName,
     command,
     ...(paths ? { paths } : {}),
+    ...(output === undefined ? {} : { output }),
   };
   return [
     { type: "tool.started", ...base, eventId: "start-command" },
@@ -660,6 +666,76 @@ function commandPair(command: string, toolName = "terminal_run", paths?: string[
 }
 
 describe("summarizeRunQA", () => {
+  it.each([
+    ["vitest run", " Test Files  0 passed (0)\n      Tests  0 passed (0)"],
+    ["vitest run --passWithNoTests", "No test files found, exiting with code 0"],
+    ["jest", "Tests:       0 passed, 0 total"],
+    ["jest --passWithNoTests", "No tests found, exiting with code 0"],
+    ["mocha", "  0 passing (2ms)"],
+    ["vitest run", "\u001b[32m      Tests  0 passed (0)\u001b[39m"],
+  ] as const)("does not pass zero-test output for %s", (command, output) => {
+    expect(summarize(commandPair(command, "terminal_run", undefined, output))).toMatchObject({
+      status: "unavailable",
+      reasonCode: "required_check_unavailable",
+      evidence: [expect.objectContaining({ checkName: "tests", status: "unavailable" })],
+    });
+  });
+
+  it.each([
+    "vitest run --passWithNoTests",
+    "jest --passWithNoTests",
+    "mocha --pass-with-no-tests",
+    "pnpm exec vitest run --passWithNoTests",
+  ])("does not pass an explicit no-tests allowance without positive evidence: %s", (command) => {
+    expect(summarize(commandPair(command, "terminal_run", undefined, ""))).toMatchObject({
+      status: "unavailable",
+      reasonCode: "required_check_unavailable",
+      evidence: [expect.objectContaining({ checkName: "tests", status: "unavailable" })],
+    });
+  });
+
+  it.each([
+    ["jest", "Tests:       1 skipped, 1 total"],
+    ["vitest run", "      Tests  1 skipped (1)"],
+    ["mocha", "  1 pending"],
+  ] as const)("does not pass skipped-only test output for %s", (command, output) => {
+    expect(summarize(commandPair(command, "terminal_run", undefined, output))).toMatchObject({
+      status: "unavailable",
+      reasonCode: "required_check_unavailable",
+    });
+  });
+
+  it.each([
+    ["vitest run --passWithNoTests", " Test Files  1 passed (1)\n      Tests  1 passed (1)"],
+    ["jest --passWithNoTests", "Tests:       1 passed, 1 total"],
+    ["mocha --pass-with-no-tests", "  1 passing (3ms)"],
+    [
+      "pnpm exec vitest run --passWithNoTests",
+      " Test Files  1 passed (1)\n      Tests  1 passed (1)",
+    ],
+  ] as const)("passes positive test execution evidence for %s", (command, output) => {
+    expect(summarize(commandPair(command, "terminal_run", undefined, output))).toMatchObject({
+      status: "passed",
+      evidence: [expect.objectContaining({ checkName: "tests", status: "passed" })],
+    });
+  });
+
+  it.each([
+    ["tsc --noEmit", "typecheck"],
+    ["eslint .", "lint"],
+  ] as const)("does not apply zero-test output parsing to %s", (command, checkName) => {
+    expect(
+      summarize(
+        commandPair(command, "terminal_run", undefined, "Tests  0 passed (0)"),
+        ["src/a.ts"],
+        [checkName],
+      ),
+    ).toMatchObject({
+      status: "passed",
+      evidence: [expect.objectContaining({ checkName, status: "passed" })],
+    });
+  });
+
   it.each([
     0, 1,
   ])("keeps invalidated observed checks missing after a write (exit %i)", (exitCode) => {
