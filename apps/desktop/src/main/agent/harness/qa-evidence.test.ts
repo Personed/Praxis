@@ -1107,7 +1107,6 @@ describe("summarizeRunQA", () => {
 
   it.each([
     ["mypy .", "typecheck"],
-    ["ruff check .", "lint"],
   ] as const)("treats explicit Python project check %s as full-project QA", (command, check) => {
     for (const tool of ["bash", "terminal_run"]) {
       expect(recognizeCheckInvocation(tool, command)).toMatchObject({
@@ -1122,7 +1121,6 @@ describe("summarizeRunQA", () => {
 
   it.each([
     ["mypy src/foo.py", "typecheck"],
-    ["ruff check src/foo.py", "lint"],
   ] as const)("keeps Python file check %s scoped", (command, check) => {
     expect(recognizeCheckInvocation("terminal_run", command)).toMatchObject({
       checkName: check,
@@ -1150,6 +1148,8 @@ describe("summarizeRunQA", () => {
   it.each([
     "mypy",
     "ruff check",
+    "ruff check .",
+    "ruff check src/foo.py",
     "ruff .",
     "python -m mypy .",
     "uv run mypy .",
@@ -1183,7 +1183,6 @@ describe("summarizeRunQA", () => {
 
   it.each([
     ["mypy .", "typecheck"],
-    ["ruff check .", "lint"],
   ] as const)("does not apply zero-test output parsing to %s", (command, check) => {
     expect(
       summarize(commandPair(command, "terminal_run", undefined, "0 tests ran"), [], [check]),

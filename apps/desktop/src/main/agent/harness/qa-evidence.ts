@@ -533,15 +533,9 @@ function recognizePythonCheckInvocation(tokens: string[]): RecognizedCheckInvoca
   const executable = tokens[0]?.toLowerCase();
   let checkName: RecognizedCheckName | undefined;
   let arguments_: string[] = [];
-  if (executable === "mypy") {
-    checkName = "typecheck";
-    arguments_ = tokens.slice(1);
-  } else if (executable === "ruff" && tokens[1]?.toLowerCase() === "check") {
-    checkName = "lint";
-    arguments_ = tokens.slice(2);
-  } else {
-    return undefined;
-  }
+  if (executable !== "mypy") return undefined;
+  checkName = "typecheck";
+  arguments_ = tokens.slice(1);
   if (
     arguments_.length === 0 ||
     arguments_.some((argument) => !argument || argument.startsWith("-"))
@@ -1057,7 +1051,7 @@ export function recognizeCheckInvocation(
   } else if (effectiveExecutable === "vite" && effectiveTokens[1]?.toLowerCase() === "build") {
     kind = "build";
     argumentStart = 2;
-  } else if (!wrapperLike && (effectiveExecutable === "mypy" || effectiveExecutable === "ruff")) {
+  } else if (!wrapperLike && effectiveExecutable === "mypy") {
     return recognizePythonCheckInvocation(effectiveTokens);
   } else if (!wrapperLike && effectiveExecutable === "cargo") {
     return recognizeCargoCheckInvocation(effectiveTokens);
