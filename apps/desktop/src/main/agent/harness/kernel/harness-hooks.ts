@@ -245,11 +245,3 @@ export type CompactPruneOutput = {
   remainingTokens: number;
   enhancedSummary?: string | undefined;
 };
-
-export type HookExecutionRecord = {
-  hookName: string;
-  phase: HarnessPhase;
-  durationMs: number;
-  success: boolean;
-  error?: string | undefined;
-};

@@ -1,10 +1,5 @@
 import { getFeatureFlags } from "../feature-flags";
-import type {
-  HarnessContext,
-  HarnessHook,
-  HarnessPhase,
-  HookExecutionRecord,
-} from "./harness-hooks";
+import type { HarnessContext, HarnessHook, HarnessPhase } from "./harness-hooks";
 
 /**
  * Core HarnessKernel:
@@ -13,7 +8,6 @@ import type {
  */
 export class HarnessKernel {
   private hooks: Map<HarnessPhase, HarnessHook<any, any>[]> = new Map();
-  private executionHistory: HookExecutionRecord[] = [];
 
   constructor() {
     // Initialize phase buckets
@@ -84,9 +78,6 @@ export class HarnessKernel {
 
     for (const hook of hooks) {
       if (context.isCurrent && !context.isCurrent()) break;
-      const startTime = performance.now();
-      let success = true;
-      let errorMsg: string | undefined;
 
       try {
         const output = await hook.execute(currentData, context);
@@ -94,8 +85,7 @@ export class HarnessKernel {
         currentData = output;
       } catch (err: any) {
         if (context.isCurrent && !context.isCurrent()) break;
-        success = false;
-        errorMsg = err?.message || String(err);
+        const errorMsg = err?.message || String(err);
 
         if (hook.isCritical) {
           throw new Error(`Critical harness hook ${hook.name} failed: ${errorMsg}`);
@@ -104,10 +94,6 @@ export class HarnessKernel {
           console.warn(
             `Non-critical hook ${hook.name} failed in phase ${phase}: ${errorMsg}. Continuing.`,
           );
-        }
-      } finally {
-        if (!context.isCurrent || context.isCurrent()) {
-          this.recordExecution(hook.name, phase, startTime, success, errorMsg);
         }
       }
     }
@@ -185,48 +171,6 @@ export class HarnessKernel {
     }
 
     return sorted;
-  }
-
-  /**
-   * Returns a copy of the execution records for telemetry and observability.
-   */
-  getExecutionHistory(): readonly HookExecutionRecord[] {
-    return [...this.executionHistory];
-  }
-
-  /**
-   * Alias for getExecutionHistory for metrics collection.
-   */
-  getExecutionMetrics(): HookExecutionRecord[] {
-    return [...this.executionHistory];
-  }
-
-  /**
-   * Clears the execution records.
-   */
-  clearExecutionHistory(): void {
-    this.executionHistory = [];
-  }
-
-  private recordExecution(
-    hookName: string,
-    phase: HarnessPhase,
-    startTime: number,
-    success: boolean,
-    error?: string,
-  ): void {
-    const durationMs = performance.now() - startTime;
-    this.executionHistory.push({
-      hookName,
-      phase,
-      durationMs,
-      success,
-      ...(error ? { error } : {}),
-    });
-    // Bound the history: long-lived sessions would otherwise grow it without limit.
-    if (this.executionHistory.length > 2000) {
-      this.executionHistory.shift();
-    }
   }
 }
 

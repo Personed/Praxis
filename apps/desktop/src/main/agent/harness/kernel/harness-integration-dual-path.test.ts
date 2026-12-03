@@ -25,6 +25,7 @@ describe("Fase 1.1: Runtime Integration & Dual-Path Validation", () => {
 
     try {
       const kernel = new HarnessKernel();
+      const executeSpy = vi.spyOn(turnStartIntentHook, "execute");
       kernel.registerHook(turnStartIntentHook);
 
       const ctx: HarnessContext = {
@@ -53,8 +54,9 @@ describe("Fase 1.1: Runtime Integration & Dual-Path Validation", () => {
       // Pass-through behavior: input is returned directly as output
       expect(output).toEqual(input);
       expect(elapsed).toBeLessThan(5);
-      // No execution history recorded
-      expect(kernel.getExecutionHistory()).toHaveLength(0);
+      // The registered hook must not execute in bypass mode
+      expect(executeSpy).not.toHaveBeenCalled();
+      executeSpy.mockRestore();
     } finally {
       resetFeatureFlagOverrides();
     }
@@ -67,6 +69,7 @@ describe("Fase 1.1: Runtime Integration & Dual-Path Validation", () => {
       const consoleInfoSpy = vi.spyOn(console, "info").mockImplementation(() => {});
 
       const kernel = new HarnessKernel();
+      const executeSpy = vi.spyOn(turnStartIntentHook, "execute");
       kernel.registerHook(turnStartIntentHook);
 
       const ctx: HarnessContext = {
@@ -94,12 +97,8 @@ describe("Fase 1.1: Runtime Integration & Dual-Path Validation", () => {
       expect(output.classification).toBeDefined();
       expect(output.classification?.taskType).toBe("explore");
 
-      // Execution history must be populated
-      const history = kernel.getExecutionHistory();
-      expect(history).toHaveLength(1);
-      expect(history[0]?.hookName).toBe("turn_start_intent_classifier");
-      expect(history[0]?.phase).toBe("turn_start");
-      expect(history[0]?.success).toBe(true);
+      // The registered hook must execute exactly once in pipeline mode
+      expect(executeSpy).toHaveBeenCalledTimes(1);
 
       // Verify structured logging [modus-harness]
       expect(consoleInfoSpy).toHaveBeenCalledWith(
@@ -107,6 +106,7 @@ describe("Fase 1.1: Runtime Integration & Dual-Path Validation", () => {
       );
 
       consoleInfoSpy.mockRestore();
+      executeSpy.mockRestore();
     } finally {
       resetFeatureFlagOverrides();
     }

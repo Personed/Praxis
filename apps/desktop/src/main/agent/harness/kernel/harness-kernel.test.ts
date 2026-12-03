@@ -391,10 +391,5 @@ describe("Fase 1: HarnessKernel and Hook System", () => {
     );
     expect(settleResult.settled).toBe(true);
     expect(settleResult.taskComplete).toBe(true);
-
-    // Check execution metrics collected by kernel
-    const metrics = kernel.getExecutionMetrics();
-    expect(metrics.length).toBe(7);
-    expect(metrics.every((m) => m.success)).toBe(true);
   });
 });
