@@ -31,7 +31,8 @@ function sqlList(values: readonly string[]): string {
 }
 
 function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
-  const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+  // table_xinfo includes virtual generated columns; table_info omits them.
+  const rows = db.prepare(`PRAGMA table_xinfo(${table})`).all() as Array<{ name: string }>;
   return rows.some((row) => row.name === column);
 }
 
@@ -78,7 +79,9 @@ export function migrateDatabase(db: DatabaseSync): void {
       session_id text not null references agent_sessions(id) on delete cascade,
       type text not null,
       payload_json text not null,
-      created_at text not null
+      created_at text not null,
+      run_id generated always as (case when json_valid(payload_json) then json_extract(payload_json, '$.runId') end) virtual,
+      tool_call_id generated always as (case when json_valid(payload_json) then json_extract(payload_json, '$.toolCallId') end) virtual
     );
 
     create table if not exists agent_runs (
@@ -291,6 +294,24 @@ export function migrateDatabase(db: DatabaseSync): void {
   db.exec("drop index if exists idx_agent_events_session_id");
   db.exec(
     "create index if not exists idx_agent_events_session_type_cursor on agent_events(session_id, type, event_cursor)",
+  );
+  addColumn(
+    db,
+    "agent_events",
+    "run_id",
+    "generated always as (case when json_valid(payload_json) then json_extract(payload_json, '$.runId') end) virtual",
+  );
+  addColumn(
+    db,
+    "agent_events",
+    "tool_call_id",
+    "generated always as (case when json_valid(payload_json) then json_extract(payload_json, '$.toolCallId') end) virtual",
+  );
+  db.exec(
+    "create index if not exists idx_agent_events_session_run_cursor on agent_events(session_id, run_id, event_cursor)",
+  );
+  db.exec(
+    "create index if not exists idx_agent_events_session_tool_call_cursor on agent_events(session_id, tool_call_id, event_cursor)",
   );
   db.exec(
     "create index if not exists idx_agent_runs_session_status_started on agent_runs(session_id, status, started_at)",

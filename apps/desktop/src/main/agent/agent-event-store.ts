@@ -281,7 +281,7 @@ export function getRunSourceWritePaths(sessionId: string, runId: string): string
       .prepare(
         `select type, payload_json from agent_events
          where session_id = ? and type in ('tool.started', 'tool.ended')
-           and json_extract(payload_json, '$.runId') = ?
+           and run_id = ?
          order by rowid asc limit ?`,
       )
       .all(sessionId, runId, MAX_RUN_TOOL_EVENTS + 1) as Array<{
@@ -396,8 +396,8 @@ function qaCheckWorkspaceSourceAtEnd(
     .prepare(
       `select payload_json from agent_events
        where session_id = ? and type = 'tool.started'
-         and json_extract(payload_json, '$.runId') = ?
-         and json_extract(payload_json, '$.toolCallId') = ?
+         and run_id = ?
+         and tool_call_id = ?
        order by rowid asc limit 1`,
     )
     .get(event.sessionId, event.runId, event.toolCallId) as { payload_json: string } | undefined;
@@ -440,8 +440,8 @@ function packageCheckConfigIsStableAtEnd(
     .prepare(
       `select payload_json from agent_events
        where session_id = ? and type = 'tool.started'
-         and json_extract(payload_json, '$.runId') = ?
-         and json_extract(payload_json, '$.toolCallId') = ?
+         and run_id = ?
+         and tool_call_id = ?
        order by rowid asc limit 1`,
     )
     .get(event.sessionId, event.runId, event.toolCallId) as { payload_json: string } | undefined;
@@ -578,8 +578,8 @@ function existingToolLifecycleEvent(
     .prepare(
       `select rowid as rowid, payload_json from agent_events
      where session_id = ? and type = ?
-       and json_extract(payload_json, '$.runId') = ?
-       and json_extract(payload_json, '$.toolCallId') = ?
+       and run_id = ?
+       and tool_call_id = ?
      order by rowid asc limit 1`,
     )
     .get(event.sessionId, event.type, event.runId, event.toolCallId) as
@@ -944,7 +944,7 @@ function hasCurrentVerifiedTaskEvidence(
     .prepare(
       `select rowid as event_rowid, payload_json from agent_events
        where session_id = ? and type = 'harness.qa'
-         and json_extract(payload_json, '$.runId') = ?
+         and run_id = ?
        order by rowid desc limit 1`,
     )
     .get(state.sessionId, state.runId) as { event_rowid: number; payload_json: string } | undefined;
@@ -1142,7 +1142,7 @@ export function getSessionQuestionHistory(
     const start = db
       .prepare(
         `select rowid as rowid from agent_events where session_id = ? and type = 'run.started'
-       and json_valid(payload_json) and json_extract(payload_json, '$.runId') = ?
+       and json_valid(payload_json) and run_id = ?
        order by rowid desc limit 1`,
       )
       .get(sessionId, runId) as { rowid: number } | undefined;
@@ -1269,7 +1269,7 @@ export function getSessionTodosForRun(
     .prepare(
       `select 1 from agent_events
        where session_id = ? and type = 'run.started'
-         and json_extract(payload_json, '$.runId') = ? and rowid = ?
+         and run_id = ? and rowid = ?
        limit 1`,
     )
     .get(sessionId, runId, runStartedRowId);
@@ -1298,7 +1298,7 @@ export function getLatestTodoContinuationAttempt(sessionId: string, runId: strin
     .prepare(
       `select json_extract(payload_json, '$.attempt') as attempt from agent_events
        where session_id = ? and type = 'harness.continuation'
-         and json_extract(payload_json, '$.runId') = ?
+         and run_id = ?
        order by rowid desc
        limit 1`,
     )
@@ -1788,7 +1788,7 @@ export function isAgentRunSnapshotCurrent(
     .prepare(
       `select 1 as found from agent_events
        where session_id = ? and rowid <= ? and type = 'run.completed'
-         and json_valid(payload_json) and json_extract(payload_json, '$.runId') = ?
+         and json_valid(payload_json) and run_id = ?
        limit 1`,
     )
     .get(sessionId, snapshotCursor, runId) as { found: number } | undefined;
@@ -2655,7 +2655,7 @@ function getAgentRunEventRange(
       `select rowid as event_cursor
        from agent_events
        where session_id = ? and rowid <= ? and type = 'run.started'
-         and json_valid(payload_json) and json_extract(payload_json, '$.runId') = ?
+         and json_valid(payload_json) and run_id = ?
        order by rowid desc limit 1`,
     )
     .get(sessionId, snapshotCursor, runId) as { event_cursor: number } | undefined;
@@ -2695,7 +2695,7 @@ function getAgentRunEventRange(
        from agent_events
        where session_id = ? and rowid > ? and rowid <= ?
          and type in ('run.completed', 'run.failed', 'run.blocked', 'run.cancelled')
-         and json_valid(payload_json) and json_extract(payload_json, '$.runId') = ?
+         and json_valid(payload_json) and run_id = ?
        order by rowid asc limit 1`,
     )
     .get(sessionId, start.event_cursor, snapshotCursor, runId) as
