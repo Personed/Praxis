@@ -479,22 +479,30 @@ export function getMcpToolSurfaceFingerprint(
 ): string {
   const serverVersion = client.getServerVersion();
   const capabilities = client.getServerCapabilities();
+  const instructions = client.getInstructions();
   if (
     typeof serverVersion?.name !== "string" ||
     serverVersion.name.length === 0 ||
     typeof serverVersion.version !== "string" ||
     serverVersion.version.length === 0 ||
-    capabilities === undefined
+    typeof capabilities !== "object" ||
+    capabilities === null ||
+    Array.isArray(capabilities) ||
+    (instructions !== undefined && typeof instructions !== "string")
   ) {
     throw new McpToolSurfaceTrustError("MCP server metadata is missing or malformed.");
   }
   for (const tool of tools) {
+    const inputSchema = (tool as { inputSchema?: unknown } | null)?.inputSchema;
     if (
       typeof tool !== "object" ||
       tool === null ||
       Array.isArray(tool) ||
       typeof (tool as { name?: unknown }).name !== "string" ||
-      (tool as { inputSchema?: unknown }).inputSchema === undefined
+      (tool as { name: string }).name.length === 0 ||
+      typeof inputSchema !== "object" ||
+      inputSchema === null ||
+      Array.isArray(inputSchema)
     ) {
       throw new McpToolSurfaceTrustError("MCP tool metadata is missing or malformed.");
     }
@@ -503,7 +511,7 @@ export function getMcpToolSurfaceFingerprint(
     version: 1,
     server: {
       capabilities,
-      instructions: client.getInstructions() ?? null,
+      instructions: instructions ?? null,
       version: serverVersion,
     },
     tools: [...tools].sort(compareToolNames),
@@ -517,9 +525,6 @@ function rejectServerToolSurface(
   message: string,
   fingerprint?: string,
 ): never {
-  if (fingerprint !== undefined) {
-    writeMcpToolSurfaceTrust(managed.config, managed.workspaceRoot, fingerprint, "invalidated");
-  }
   unregisterServerTools(managed.config.name);
   managed.tools = [];
   managed.trusted = false;
@@ -528,6 +533,9 @@ function rejectServerToolSurface(
   managed.error = message;
   if (managed.client === client) managed.client = undefined;
   void client.close().catch(() => {});
+  if (fingerprint !== undefined) {
+    writeMcpToolSurfaceTrust(managed.config, managed.workspaceRoot, fingerprint, "invalidated");
+  }
   throw new McpToolSurfaceTrustError(message);
 }
 
