@@ -14,13 +14,18 @@ import {
 } from "node:child_process";
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir, hostname, release as osRelease, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 
 // ---- broadcast hook: rpc.ts registers the socket broadcast via bus.ts ----
 import { broadcastEvent } from "./bus";
 import { darkFromDarwinAppleInterfaceProbe } from "./native-theme-probe";
+import {
+  createInMemoryKeychainBackend,
+  createReverseKeychainBackend,
+  resolveStorageKeyHex,
+} from "./storage-key";
 
 export { setEventBroadcaster as __setEventBroadcaster } from "./bus";
 
@@ -668,33 +673,122 @@ class PowerMonitorShim extends EventEmitter {
 }
 export const powerMonitor = new PowerMonitorShim();
 
-// ---- safeStorage (AES-GCM keyed by machine-derived key in userData) ----
-function storageKey(): Buffer {
-  const keyFile = join(dataRoot, ".storage-key");
-  if (!existsSync(keyFile)) {
-    writeFileSync(keyFile, randomBytes(32).toString("hex"), { mode: 0o600 });
-  }
-  return scryptSync(readFileSync(keyFile, "utf8") + hostname() + userInfo().username, "modus", 32);
+// ---- safeStorage (AES-GCM; key custody in the OS keychain via reverse RPC) ----
+//
+// Legacy installs kept the key in plaintext `userData/.storage-key` next to the
+// ciphertexts. The key bytes now live in the OS keychain — migrated, never
+// rotated, so existing ciphertexts stay decryptable. No new plaintext key file
+// is ever written. Linux without a secret-service daemon has no OS-backed
+// store: resolution fails closed with an explicit error instead of degrading
+// to plaintext.
+function deriveStorageKey(hex: string): Buffer {
+  return scryptSync(hex + hostname() + userInfo().username, "modus", 32);
 }
-function enc(text: string): Buffer {
+
+let cachedKeyHex: string | undefined;
+let keyResolutionPromise: Promise<string> | undefined;
+let cachedBackend: import("./storage-key").StorageKeychainBackend | null | undefined;
+
+// Captured once and scrubbed from the process environment immediately: the
+// reverse-RPC token is a bearer credential for the OS keychain, and any child
+// process inheriting it could exfiltrate the storage key. Scrubbing at import
+// time covers every spawn path, including ones that inherit env implicitly.
+const KEYCHAIN_REVERSE_PORT = process.env.MODUS_KEYCHAIN_REVERSE_PORT;
+const KEYCHAIN_REVERSE_TOKEN = process.env.MODUS_KEYCHAIN_REVERSE_TOKEN;
+delete process.env.MODUS_KEYCHAIN_REVERSE_PORT;
+delete process.env.MODUS_KEYCHAIN_REVERSE_TOKEN;
+
+/** Env for child processes with keychain credentials stripped, even if some
+ * code re-sets them later — belt and braces on top of the import-time scrub. */
+export function scrubbedChildEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const env = { ...base };
+  delete env.MODUS_KEYCHAIN_REVERSE_PORT;
+  delete env.MODUS_KEYCHAIN_REVERSE_TOKEN;
+  return env;
+}
+
+function keychainBackend(): import("./storage-key").StorageKeychainBackend | undefined {
+  if (cachedBackend !== undefined) {
+    return cachedBackend ?? undefined;
+  }
+  const port = Number(KEYCHAIN_REVERSE_PORT ?? "");
+  const token = KEYCHAIN_REVERSE_TOKEN;
+  if (Number.isInteger(port) && port > 0 && token) {
+    cachedBackend = createReverseKeychainBackend({ port, token });
+  } else if (process.env.MODUS_KEYCHAIN_INMEMORY === "1") {
+    // Explicit headless/development seam — never set in production.
+    cachedBackend = createInMemoryKeychainBackend();
+  } else {
+    cachedBackend = null;
+  }
+  return cachedBackend ?? undefined;
+}
+
+function resolveKeyHexAsync(): Promise<string> {
+  if (cachedKeyHex !== undefined) {
+    return Promise.resolve(cachedKeyHex);
+  }
+  // Concurrent callers share one migration — re-entry cannot double-write.
+  keyResolutionPromise ??= (async () => {
+    const backend = keychainBackend();
+    if (!backend) {
+      throw new Error(
+        "OS-backed secret storage is unavailable: the keychain bridge is not configured, so secrets cannot be encrypted or decrypted safely.",
+      );
+    }
+    const hex = await resolveStorageKeyHex({
+      userDataPath: dataRoot,
+      backend,
+      derive: deriveStorageKey,
+    });
+    cachedKeyHex = hex;
+    return hex;
+  })().catch((error) => {
+    keyResolutionPromise = undefined;
+    throw error;
+  });
+  return keyResolutionPromise;
+}
+
+function storageKeySync(): Buffer {
+  if (cachedKeyHex !== undefined) {
+    return deriveStorageKey(cachedKeyHex);
+  }
+  // Legacy compatibility for synchronous callers before the async migration
+  // has run: an existing plaintext key may still be read, but no new plaintext
+  // key is ever created.
+  const keyFile = join(dataRoot, ".storage-key");
+  if (existsSync(keyFile)) {
+    return deriveStorageKey(readFileSync(keyFile, "utf8").trim());
+  }
+  throw new Error(
+    "Synchronous encryption is unavailable before the OS keychain key resolution; use the async safeStorage API.",
+  );
+}
+function encWithKey(key: Buffer, text: string): Buffer {
   const iv = randomBytes(12);
-  const c = createCipheriv("aes-256-gcm", storageKey(), iv);
+  const c = createCipheriv("aes-256-gcm", key, iv);
   return Buffer.concat([iv, c.update(text, "utf8"), c.final(), c.getAuthTag()]);
 }
-function dec(buf: Buffer): string {
+function decWithKey(key: Buffer, buf: Buffer): string {
   const iv = buf.subarray(0, 12);
   const tag = buf.subarray(buf.length - 16);
-  const d = createDecipheriv("aes-256-gcm", storageKey(), iv);
+  const d = createDecipheriv("aes-256-gcm", key, iv);
   d.setAuthTag(tag);
   return Buffer.concat([d.update(buf.subarray(12, buf.length - 16)), d.final()]).toString("utf8");
 }
 export const safeStorage = {
-  isEncryptionAvailable: () => true,
-  isAsyncEncryptionAvailable: async () => true,
-  encryptString: (t: string) => enc(t),
-  decryptString: (b: Buffer) => dec(b),
-  encryptStringAsync: async (t: string) => enc(t),
-  decryptStringAsync: async (b: Buffer) => ({ result: dec(b), shouldReEncrypt: false }),
+  isEncryptionAvailable: () =>
+    cachedKeyHex !== undefined || existsSync(join(dataRoot, ".storage-key")),
+  isAsyncEncryptionAvailable: async () => keychainBackend() !== undefined,
+  encryptString: (t: string) => encWithKey(storageKeySync(), t),
+  decryptString: (b: Buffer) => decWithKey(storageKeySync(), b),
+  encryptStringAsync: async (t: string) =>
+    encWithKey(deriveStorageKey(await resolveKeyHexAsync()), t),
+  decryptStringAsync: async (b: Buffer) => ({
+    result: decWithKey(deriveStorageKey(await resolveKeyHexAsync()), b),
+    shouldReEncrypt: false,
+  }),
 };
 
 // ---- net ----
@@ -908,7 +1002,7 @@ export const utilityProcess = {
         options?.stdio === "inherit"
           ? ["inherit", "inherit", "inherit", "ipc"]
           : ["pipe", "pipe", "pipe", "ipc"],
-      env: { ...process.env, ...options?.env },
+      env: { ...scrubbedChildEnv(), ...options?.env },
       windowsHide: true,
     }) as ChildProcess & { postMessage: (m: unknown) => void };
     child.postMessage = (m: unknown) => child.send?.(m as Serializable);

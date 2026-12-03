@@ -197,6 +197,11 @@ struct TerminalOwnerState {
   runtime: Mutex<Option<plugins::terminal_owner::TerminalOwnerRuntime>>,
 }
 
+struct KeychainState {
+  #[allow(dead_code)]
+  server: modus_reverse_rpc::ReverseRpcServer,
+}
+
 async fn execute_plugin_capability(
   host: &PluginHost,
   capability: &'static str,
@@ -1144,7 +1149,7 @@ fn sidecar_command(
 }
 
 /// Spawn `node out/sidecar/index.js` and read the `MODUS_RPC_READY <port>` line.
-fn spawn_sidecar(app: &tauri::App, terminal_reverse: Option<(u16, String)>) -> Result<(Child, u16, String), Box<dyn std::error::Error>> {
+fn spawn_sidecar(app: &tauri::App, terminal_reverse: Option<(u16, String)>, keychain_reverse: Option<(u16, String)>) -> Result<(Child, u16, String), Box<dyn std::error::Error>> {
   let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
   let token = random_token();
   let resources = resource_root(app);
@@ -1154,6 +1159,12 @@ fn spawn_sidecar(app: &tauri::App, terminal_reverse: Option<(u16, String)>) -> R
     command
       .env("MODUS_TERMINAL_REVERSE_PORT", reverse_port.to_string())
       .env("MODUS_TERMINAL_REVERSE_TOKEN", reverse_token);
+  }
+
+  if let Some((keychain_port, keychain_token)) = keychain_reverse {
+    command
+      .env("MODUS_KEYCHAIN_REVERSE_PORT", keychain_port.to_string())
+      .env("MODUS_KEYCHAIN_REVERSE_TOKEN", keychain_token);
   }
 
   let mut child = command
@@ -1347,6 +1358,11 @@ pub fn run() {
       let terminal_reverse = terminal_owner.as_ref().map(|runtime| {
         (runtime.reverse_port(), runtime.reverse_token().to_string())
       });
+      let keychain_token = random_token();
+      let keychain_server = plugins::keychain::start_keychain_reverse_rpc(keychain_token.clone())
+        .map_err(|e| -> Box<dyn std::error::Error> { format!("keychain reverse rpc: {e}").into() })?;
+      let keychain_reverse = Some((keychain_server.addr().port(), keychain_token));
+      app.manage(KeychainState { server: keychain_server });
       let terminal_effect_owner = terminal_owner.as_ref().map(|runtime| runtime.owner_arc());
       tauri::async_runtime::block_on(async {
         plugin_host.load_plugin(updater_plugin).await?;
@@ -1437,7 +1453,7 @@ pub fn run() {
         });
       }
 
-      let (child, port, token) = spawn_sidecar(app, terminal_reverse)
+      let (child, port, token) = spawn_sidecar(app, terminal_reverse, keychain_reverse)
         .map_err(|e| std::io::Error::other(e.to_string()))?;
       plugins::sidecar_rpc::configure(port, token.clone());
       plugins::terminal::start_shadow(port, token.clone());
