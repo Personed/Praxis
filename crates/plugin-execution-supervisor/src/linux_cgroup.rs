@@ -552,13 +552,18 @@ impl Clone3Invoker for SystemClone3Invoker {
     }
 }
 
+// libc 0.2.186 types CLONE_INTO_CGROUP as c_int even though the kernel UAPI
+// value exceeds 32 bits; using that constant truncates the flag to zero. Keep
+// the kernel u64 value locally so clone3 receives the actual migration bit.
+const CLONE_INTO_CGROUP: u64 = 0x2_0000_0000;
+
 fn build_clone_args(cgroup_fd: RawFd) -> libc::clone_args {
     libc::clone_args {
-        flags: (libc::CLONE_INTO_CGROUP
-            | libc::CLONE_NEWUSER
-            | libc::CLONE_NEWNS
-            | libc::CLONE_NEWPID
-            | libc::CLONE_NEWNET) as u64,
+        flags: CLONE_INTO_CGROUP
+            | (libc::CLONE_NEWUSER as u64)
+            | (libc::CLONE_NEWNS as u64)
+            | (libc::CLONE_NEWPID as u64)
+            | (libc::CLONE_NEWNET as u64),
         pidfd: 0,
         child_tid: 0,
         parent_tid: 0,
@@ -1576,11 +1581,11 @@ mod tests {
         assert_eq!(std::mem::size_of::<libc::clone_args>(), 88);
         assert_eq!(
             args.flags,
-            (libc::CLONE_INTO_CGROUP
-                | libc::CLONE_NEWUSER
-                | libc::CLONE_NEWNS
-                | libc::CLONE_NEWPID
-                | libc::CLONE_NEWNET) as u64
+            CLONE_INTO_CGROUP
+                | (libc::CLONE_NEWUSER as u64)
+                | (libc::CLONE_NEWNS as u64)
+                | (libc::CLONE_NEWPID as u64)
+                | (libc::CLONE_NEWNET as u64)
         );
         assert_eq!(args.cgroup, 73);
         assert_eq!(args.exit_signal, libc::SIGCHLD as u64);
