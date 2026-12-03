@@ -163,6 +163,14 @@ jobs:
       - name: Check every production-linked Rust workspace target
         run: cargo check --locked --workspace --exclude modus-icu-collator --all-targets
 
+      - name: Test production Tauri app Rust plugins
+        run: cargo test --locked -p app
+        env:
+          GIT_AUTHOR_NAME: Praxis CI
+          GIT_AUTHOR_EMAIL: praxis-ci@example.com
+          GIT_COMMITTER_NAME: Praxis CI
+          GIT_COMMITTER_EMAIL: praxis-ci@example.com
+
   pty-host-tests:
     name: PTY host cancellation regression
     runs-on: ubuntu-latest
