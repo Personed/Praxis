@@ -479,49 +479,91 @@ fn namespace_link(process_id: Option<u32>, namespace: &str) -> Result<String, Cg
     }
 }
 
+fn isolation_probe_enabled() -> bool {
+    std::env::var_os("MODUS_WORKER_ENFORCEMENT_PROBE").is_some()
+}
+
+fn isolation_failure(reason: String) -> CgroupV2Error {
+    if isolation_probe_enabled() {
+        eprintln!("isolation verification failure: {reason}");
+    }
+    CgroupV2Error::IsolationVerificationFailed
+}
+
 pub(super) fn verify_worker_isolation(process_id: u32) -> Result<(), CgroupV2Error> {
-    let identity =
-        current_host_worker_identity().map_err(|_| CgroupV2Error::IsolationVerificationFailed)?;
+    let identity = current_host_worker_identity()
+        .map_err(|error| isolation_failure(format!("host identity unavailable: {error}")))?;
     for namespace in ["user", "mnt", "pid", "net"] {
-        let host = namespace_link(None, namespace)?;
-        let worker = namespace_link(Some(process_id), namespace)?;
+        let host = namespace_link(None, namespace)
+            .map_err(|_| isolation_failure(format!("host namespace read failed: {namespace}")))?;
+        let worker = namespace_link(Some(process_id), namespace).map_err(|_| {
+            isolation_failure(format!(
+                "worker namespace read failed: {namespace} pid={process_id}"
+            ))
+        })?;
         if host == worker {
-            return Err(CgroupV2Error::IsolationVerificationFailed);
+            return Err(isolation_failure(format!(
+                "namespace unchanged: {namespace} expected!=host actual={worker}"
+            )));
         }
     }
-    let uid_map = fs::read_to_string(format!("/proc/{process_id}/uid_map"))
-        .map_err(|_| CgroupV2Error::IsolationVerificationFailed)?;
-    let gid_map = fs::read_to_string(format!("/proc/{process_id}/gid_map"))
-        .map_err(|_| CgroupV2Error::IsolationVerificationFailed)?;
-    if !parse_single_id_mapping(&uid_map, identity.uid)
-        || !parse_single_id_mapping(&gid_map, identity.gid)
-    {
-        return Err(CgroupV2Error::IsolationVerificationFailed);
+    let uid_path = format!("/proc/{process_id}/uid_map");
+    let uid_map = fs::read_to_string(&uid_path)
+        .map_err(|error| isolation_failure(format!("uid_map read failed: {error}")))?;
+    let gid_path = format!("/proc/{process_id}/gid_map");
+    let gid_map = fs::read_to_string(&gid_path)
+        .map_err(|error| isolation_failure(format!("gid_map read failed: {error}")))?;
+    if !parse_single_id_mapping(&uid_map, identity.uid) {
+        return Err(isolation_failure(format!(
+            "uid_map mismatch: expected single identity {} count 1 actual={uid_map:?}",
+            identity.uid
+        )));
     }
-    let status = fs::read_to_string(format!("/proc/{process_id}/status"))
-        .map_err(|_| CgroupV2Error::IsolationVerificationFailed)?;
-    let effective_caps = status
-        .lines()
-        .find_map(|line| line.strip_prefix("CapEff:\t"))
+    if !parse_single_id_mapping(&gid_map, identity.gid) {
+        return Err(isolation_failure(format!(
+            "gid_map mismatch: expected single identity {} count 1 actual={gid_map:?}",
+            identity.gid
+        )));
+    }
+    let status_path = format!("/proc/{process_id}/status");
+    let status = fs::read_to_string(&status_path)
+        .map_err(|error| isolation_failure(format!("status read failed: {error}")))?;
+    let cap_line = status.lines().find(|line| line.starts_with("CapEff:\t"));
+    let effective_caps = cap_line
+        .and_then(|line| line.strip_prefix("CapEff:\t"))
         .and_then(|value| u64::from_str_radix(value.trim(), 16).ok())
-        .ok_or(CgroupV2Error::IsolationVerificationFailed)?;
+        .ok_or_else(|| isolation_failure(format!("CapEff parse failed: line={cap_line:?}")))?;
     if effective_caps != 0 {
-        return Err(CgroupV2Error::IsolationVerificationFailed);
+        return Err(isolation_failure(format!(
+            "CapEff mismatch: expected=0x0 actual=0x{effective_caps:x}"
+        )));
     }
-    let routes = fs::read_to_string(format!("/proc/{process_id}/net/route"))
-        .map_err(|_| CgroupV2Error::IsolationVerificationFailed)?;
+    let route_path = format!("/proc/{process_id}/net/route");
+    let routes = fs::read_to_string(&route_path)
+        .map_err(|error| isolation_failure(format!("net route read failed: {error}")))?;
     if routes.lines().nth(1).is_some() {
-        return Err(CgroupV2Error::IsolationVerificationFailed);
+        return Err(isolation_failure(format!(
+            "network routes present: expected=none actual={routes:?}"
+        )));
     }
-    let interfaces = fs::read_to_string(format!("/proc/{process_id}/net/dev"))
-        .map_err(|_| CgroupV2Error::IsolationVerificationFailed)?;
-    if interfaces.lines().skip(2).any(|line| {
-        line.split(':')
-            .next()
-            .map(str::trim)
-            .is_some_and(|name| name != "lo")
-    }) {
-        return Err(CgroupV2Error::IsolationVerificationFailed);
+    let dev_path = format!("/proc/{process_id}/net/dev");
+    let interfaces = fs::read_to_string(&dev_path)
+        .map_err(|error| isolation_failure(format!("net dev read failed: {error}")))?;
+    let non_loopback = interfaces
+        .lines()
+        .skip(2)
+        .filter_map(|line| line.split(':').next().map(str::trim))
+        .filter(|name| *name != "lo")
+        .collect::<Vec<_>>();
+    if !non_loopback.is_empty() {
+        return Err(isolation_failure(format!(
+            "non-loopback interfaces present: expected=[] actual={non_loopback:?} net_dev={interfaces:?}"
+        )));
+    }
+    if isolation_probe_enabled() {
+        eprintln!(
+            "isolation verification evidence: pid={process_id} uid_map={uid_map:?} gid_map={gid_map:?} CapEff=0x{effective_caps:x} routes=[] interfaces=[lo]"
+        );
     }
     Ok(())
 }
