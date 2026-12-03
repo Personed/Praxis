@@ -222,7 +222,7 @@ export function ActivityTimeline({
     };
   }, [historyPage, loadOlderPage]);
 
-  // To-dos are pinned above the Composer, so Activity never repeats them.
+  // To-dos are projected into the floating RunCard, so Activity never repeats them.
   const activityBlocks = useMemo(
     () => splitTimelinePresentation(buildVisibleTimelineBlocks(events)).activityBlocks,
     [events],

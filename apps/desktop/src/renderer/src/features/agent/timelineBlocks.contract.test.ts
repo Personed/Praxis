@@ -8,7 +8,7 @@ import {
   buildBlocks,
   buildVisibleTimelineBlocks,
   latestTodosBlock,
-  pinnedTodosForRail,
+  pinnedTodosForRunCard,
   type TimelineBlock,
 } from "./Timeline";
 
@@ -48,7 +48,7 @@ function runTimelineBlocksCase(operation: string, input: CaseInput): unknown {
   }
   if (operation === "attach-turn-actions") return attachTurnActions(input.blocks ?? []);
   if (operation === "latest-todos") return latestTodosBlock(events) ?? null;
-  if (operation === "pinned-todos") return pinnedTodosForRail(events) ?? null;
+  if (operation === "pinned-todos") return pinnedTodosForRunCard(events) ?? null;
   throw new Error(`unknown operation ${operation}`);
 }
 

@@ -34,6 +34,7 @@ import type {
 } from "../../../../shared/contracts";
 import { CHATS_WORKSPACE_ID } from "../../../../shared/contracts";
 import AISuggestions, { type AISuggestion } from "../../components/ui/ai-suggestions";
+import { RunCard } from "../../components/ui/run-card";
 import { VortexMark } from "../../components/ui/VortexMark";
 import { lookupModel } from "../../lib/modelIdentity";
 import { useShellText } from "../../lib/shellText";
@@ -76,6 +77,7 @@ import { ModusUnavailableNotice } from "./ModusUnavailableNotice";
 import { latestPendingPermissionRequest } from "./permissionRequests";
 import { latestPendingQuestionRequest } from "./questionRequests";
 import { RetryStatusBar } from "./RetryStatusBar";
+import { projectTodosRunCard } from "./runCardProjection";
 import { currentRunStage } from "./runStage";
 import { isChatRunning, latestSessionStatus } from "./runState";
 import { SubagentPreviewSheet } from "./SubagentPreviewSheet";
@@ -85,8 +87,7 @@ import {
   isSubagentSessionWorking,
   subagentActivityLabel,
 } from "./subagentUi";
-import { buildVisibleTimelineBlocks, pinnedTodosForRail, Timeline } from "./Timeline";
-import { TodosCard } from "./TodosCard";
+import { buildVisibleTimelineBlocks, pinnedTodosForRunCard, Timeline } from "./Timeline";
 
 import { useAutoScroll } from "./useAutoScroll";
 import { WorkingSubagentBar } from "./WorkingSubagentBar";
@@ -681,10 +682,13 @@ export function ChatPane({
   const previewSession = subagentSessions?.find((child) => child.id === previewSubagentId);
   const canPreviewSubagents = Boolean(subagentSessions && onOpenSubagent);
   const showChangesRail = Boolean(workingStats && workingStats.fileCount > 0);
-  const pinnedTodos = useMemo(() => pinnedTodosForRail(stateAgentEvents), [stateAgentEvents]);
-  const showTodosRail = Boolean(pinnedTodos);
+  const pinnedTodos = useMemo(() => pinnedTodosForRunCard(stateAgentEvents), [stateAgentEvents]);
+  const todosRunCard = useMemo(
+    () => (pinnedTodos ? projectTodosRunCard(pinnedTodos.todos, pinnedTodos.updating) : null),
+    [pinnedTodos],
+  );
   const hasComposerRails =
-    showTodosRail || runningProcesses.length > 0 || workingSubagents.length > 0 || showChangesRail;
+    runningProcesses.length > 0 || workingSubagents.length > 0 || showChangesRail;
   const activeComposerDraft = composerDraft ?? localComposerDraft;
   const contextItems = activeComposerDraft.contextItems;
   const composerEmpty =
@@ -1576,7 +1580,45 @@ export function ChatPane({
       </div>
 
       {hideComposer ? null : (
-        <div className="min-w-0 max-w-full shrink-0 px-4 pb-4">
+        <div className="relative min-w-0 max-w-full shrink-0 px-4 pb-4">
+          {pinnedTodos && todosRunCard ? (
+            <div
+              className="pointer-events-none absolute right-4 bottom-full z-20 mb-3 w-[240px]"
+              data-testid="todos-run-card"
+            >
+              <div className="pointer-events-auto">
+                <RunCard
+                  accent="var(--color-accent)"
+                  accentText="var(--color-on-accent)"
+                  askColor="var(--color-dialog-warning)"
+                  askSurface="var(--color-chip)"
+                  background="var(--color-card)"
+                  border="var(--color-hairline)"
+                  color="var(--color-fg)"
+                  controls={false}
+                  current={todosRunCard.current}
+                  danger="var(--color-danger)"
+                  dangerSurface="var(--color-chip)"
+                  font="var(--font-sans)"
+                  iconColor="var(--color-icon-muted)"
+                  idleSurface="var(--color-chip)"
+                  labels={{ finished: "To-dos done", idle: "To-dos" }}
+                  maxRows={2}
+                  muted="var(--color-fg-muted)"
+                  reserveHeight={false}
+                  result={todosRunCard.result}
+                  secondary="var(--color-chip)"
+                  size={0.92}
+                  status={todosRunCard.status}
+                  steps={todosRunCard.steps}
+                  success="var(--color-success)"
+                  successText="var(--color-on-accent)"
+                  surface="var(--color-chip)"
+                  title="To-dos"
+                />
+              </div>
+            </div>
+          ) : null}
           {/* Same .chat-column token as Timeline's content wrapper — one width authority. */}
           <div className="chat-column relative">
             {isRunning ? (
@@ -1646,15 +1688,6 @@ export function ChatPane({
                       rails={
                         hasComposerRails ? (
                           <>
-                            {showTodosRail && pinnedTodos ? (
-                              <div data-testid="composer-pinned-todos">
-                                <TodosCard
-                                  bare
-                                  todos={pinnedTodos.todos}
-                                  updating={pinnedTodos.updating}
-                                />
-                              </div>
-                            ) : null}
                             {runningProcesses.length > 0 ? (
                               <RunningProcessBar
                                 nowMs={managedProcesses.nowMs}

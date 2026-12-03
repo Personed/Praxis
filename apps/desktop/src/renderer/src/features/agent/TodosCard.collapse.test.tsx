@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AgentEvent, TodoItem } from "../../../../shared/contracts";
-import { pinnedTodosForRail } from "./Timeline";
+import { pinnedTodosForRunCard } from "./Timeline";
 import { TodosCard } from "./TodosCard";
 
 afterEach(cleanup);
@@ -35,16 +35,16 @@ function ev(id: string, event: AgentEvent) {
   return { id, event };
 }
 
-describe("pinned To-dos rail selection", () => {
+describe("pinned To-dos RunCard selection", () => {
   it("no todo_write means no pinned card (never an empty one)", () => {
-    expect(pinnedTodosForRail([])).toBeUndefined();
+    expect(pinnedTodosForRunCard([])).toBeUndefined();
     expect(
-      pinnedTodosForRail([ev("1", { type: "todos.updated", sessionId: "s", todos: [] })]),
+      pinnedTodosForRunCard([ev("1", { type: "todos.updated", sessionId: "s", todos: [] })]),
     ).toBeUndefined();
   });
 
   it("a todo_write with pending items pins the card, rendered expanded", () => {
-    const block = pinnedTodosForRail([
+    const block = pinnedTodosForRunCard([
       ev("1", { type: "tool.started", sessionId: "s", toolCallId: "t1", toolName: "todo_write" }),
       ev("2", { type: "todos.updated", sessionId: "s", todos: TODOS }),
       ev("3", { type: "tool.ended", sessionId: "s", toolCallId: "t1", isError: false }),
@@ -59,7 +59,7 @@ describe("pinned To-dos rail selection", () => {
   it("an all-completed checklist is not pinned", () => {
     const done = TODOS.map((todo) => ({ ...todo, status: "completed" as const }));
     expect(
-      pinnedTodosForRail([ev("1", { type: "todos.updated", sessionId: "s", todos: done })]),
+      pinnedTodosForRunCard([ev("1", { type: "todos.updated", sessionId: "s", todos: done })]),
     ).toBeUndefined();
   });
 });

@@ -15,7 +15,7 @@ import { resolveAgentToolContext } from "./tool-context";
  *
  * The agent calls `todo_write` to create and maintain a session-level task
  * list while it works. Every update is persisted as a `todos.updated` agent
- * event, which the timeline renders as a single live TodosCard — so the list
+ * event, which the chat projects as a compact floating RunCard — so the list
  * survives restarts and replays exactly like the rest of the conversation.
  */
 

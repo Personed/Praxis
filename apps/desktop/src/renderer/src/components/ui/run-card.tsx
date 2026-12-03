@@ -95,6 +95,8 @@ export interface RunCardProps {
   elapsed?: number | undefined;
   /** Show run action buttons. Set false for read-only activity projections. Defaults to true. */
   controls?: boolean;
+  /** At a numeric size, reserve the maximum expanded height so surrounding content does not shift. Defaults to true. */
+  reserveHeight?: boolean;
   /** Short result shown after the finished label, for example "build ready". */
   result?: string;
   /** Uncontrolled only: starts the sample run by itself and plays it again after it finishes. The first touch hands it to you: questions then wait for your answer. Defaults to true. */
@@ -784,6 +786,7 @@ export function RunCard({
   ask,
   elapsed,
   controls = true,
+  reserveHeight = true,
   result = "build ready",
   autoPlay = true,
   loop = true,
@@ -1516,7 +1519,7 @@ export function RunCard({
       style={{
         position: "relative",
         width: "100%",
-        height: fit ? "100%" : maxH * s,
+        height: fit ? "100%" : (reserveHeight ? maxH : H) * s,
         minHeight: fit ? 360 : undefined,
         fontFamily: font,
         ...style,

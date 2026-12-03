@@ -1232,7 +1232,7 @@ export function buildVisibleTimelineBlocks(
   agentEvents: AgentEventItem[],
   completeRunSources?: RunSourcesSnapshot,
 ): TimelineBlock[] {
-  // To-dos live in the pinned panel above the Composer, never in the transcript
+  // To-dos live in the floating RunCard, never in the transcript
   // or Activity — see latestTodosBlock().
   const blocks = buildBlocks(agentEvents, completeRunSources).filter(
     (block) => block.type !== "todos",
@@ -1240,7 +1240,7 @@ export function buildVisibleTimelineBlocks(
   return visibleTimelineBlocks(groupTurnWork(attachTurnActions(blocks)));
 }
 
-/** Latest to-do snapshot for the panel pinned above the Composer. */
+/** Latest to-do snapshot for the floating RunCard. */
 export function latestTodosBlock(agentEvents: AgentEventItem[]): TodosBlockItem | undefined {
   const blocks = buildBlocks(agentEvents);
   for (let index = blocks.length - 1; index >= 0; index -= 1) {
@@ -1251,11 +1251,10 @@ export function latestTodosBlock(agentEvents: AgentEventItem[]): TodosBlockItem 
 }
 
 /**
- * The To-dos pinned above the Composer: only when the agent created a checklist
- * (todo_write) that has items and is still updating or has unfinished work. It
- * is always shown then (no global toggle); the card minimizes from its header.
+ * The floating to-do RunCard: only when the agent created a checklist
+ * (todo_write) that has items and is still updating or has unfinished work.
  */
-export function pinnedTodosForRail(agentEvents: AgentEventItem[]): TodosBlockItem | undefined {
+export function pinnedTodosForRunCard(agentEvents: AgentEventItem[]): TodosBlockItem | undefined {
   const block = latestTodosBlock(agentEvents);
   if (!block || block.todos.length === 0) return undefined;
   if (!block.updating && block.todos.every((todo) => todo.status === "completed")) return undefined;

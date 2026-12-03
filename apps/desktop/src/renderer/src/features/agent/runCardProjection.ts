@@ -1,5 +1,10 @@
 import { getToolUiMeta } from "../../../../shared/tools";
-import type { RunCardIconName, RunCardStep, RunCardStepState } from "../../components/ui/run-card";
+import type {
+  RunCardIconName,
+  RunCardStatus,
+  RunCardStep,
+  RunCardStepState,
+} from "../../components/ui/run-card";
 import type {
   CompactionBlockItem,
   SubagentBlockItem,
@@ -166,6 +171,49 @@ export function projectActivityRunCard(
     ...(current ? { current } : {}),
     elapsed: Math.max(0, (now - fold.run.startedAt) / 1000),
     startedAt: fold.run.startedAt,
+    steps,
+  };
+}
+
+function todoStepState(status: TodosBlockItem["todos"][number]["status"]): RunCardStepState {
+  if (status === "in_progress") return "running";
+  if (status === "completed") return "done";
+  if (status === "cancelled") return "skipped";
+  if (status === "blocked") return "failed";
+  return "pending";
+}
+
+export type TodosRunCardProjection = {
+  current?: string;
+  result: string;
+  status: RunCardStatus;
+  steps: RunCardStep[];
+};
+
+/**
+ * Compact projection of the pinned checklist for the floating RunCard, keeping
+ * only progress state so the checklist does not consume composer layout.
+ */
+export function projectTodosRunCard(
+  todos: TodosBlockItem["todos"],
+  updating: boolean,
+): TodosRunCardProjection {
+  const steps = todos.map((todo) => ({
+    id: todo.id,
+    title: todo.content,
+    icon: "file" as const,
+    state: todoStepState(todo.status),
+  }));
+  const active = todos.find((todo) => todo.status === "in_progress");
+  const next = todos.find((todo) => todo.status === "pending" || todo.status === "blocked");
+  const current = active?.id ?? next?.id;
+  const done = todos.filter((todo) => todo.status === "completed").length;
+  const finished = todos.length > 0 && todos.every((todo) => todo.status === "completed");
+  const status: RunCardStatus = finished ? "finished" : updating || active ? "running" : "paused";
+  return {
+    ...(current && !finished ? { current } : {}),
+    result: `${done} of ${todos.length} done`,
+    status,
     steps,
   };
 }

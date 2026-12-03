@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { projectActivityRunCard } from "./runCardProjection";
+import { projectActivityRunCard, projectTodosRunCard } from "./runCardProjection";
 import type { TimelineBlock, WorkFoldBlockItem } from "./Timeline";
 
 function fold(
@@ -86,5 +86,48 @@ describe("projectActivityRunCard", () => {
       ),
     ).toBeNull();
     expect(projectActivityRunCard([fold([], "running")], 2_000)).toBeNull();
+  });
+});
+
+describe("projectTodosRunCard", () => {
+  const todo = (
+    id: string,
+    status: "pending" | "in_progress" | "completed" | "cancelled" | "blocked",
+  ) => ({
+    id,
+    content: `Task ${id}`,
+    status,
+  });
+
+  it("projects checklist items as compact run steps with the active item current", () => {
+    const projection = projectTodosRunCard(
+      [todo("a", "completed"), todo("b", "in_progress"), todo("c", "pending")],
+      false,
+    );
+
+    expect(projection).toMatchObject({
+      current: "b",
+      result: "1 of 3 done",
+      status: "running",
+    });
+    expect(projection.steps.map((step) => [step.id, step.state, step.title])).toEqual([
+      ["a", "done", "Task a"],
+      ["b", "running", "Task b"],
+      ["c", "pending", "Task c"],
+    ]);
+  });
+
+  it("keeps an unfinished checklist visible as paused when no item is active", () => {
+    const projection = projectTodosRunCard([todo("a", "completed"), todo("b", "pending")], false);
+
+    expect(projection.status).toBe("paused");
+    expect(projection.current).toBe("b");
+  });
+
+  it("maps cancelled and blocked items to terminal attention states", () => {
+    const projection = projectTodosRunCard([todo("a", "cancelled"), todo("b", "blocked")], true);
+
+    expect(projection.status).toBe("running");
+    expect(projection.steps.map((step) => step.state)).toEqual(["skipped", "failed"]);
   });
 });
