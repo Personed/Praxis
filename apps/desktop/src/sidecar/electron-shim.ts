@@ -703,7 +703,10 @@ delete process.env.MODUS_TERMINAL_REVERSE_PORT;
 delete process.env.MODUS_TERMINAL_REVERSE_TOKEN;
 
 /** Terminal reverse coordinates captured before the module-level scrub. */
-export function capturedTerminalReverseEnv(): { port: string | undefined; token: string | undefined } {
+export function capturedTerminalReverseEnv(): {
+  port: string | undefined;
+  token: string | undefined;
+} {
   return { port: CAPTURED_TERMINAL_REVERSE_PORT, token: CAPTURED_TERMINAL_REVERSE_TOKEN };
 }
 
