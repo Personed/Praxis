@@ -207,7 +207,9 @@ Já está em main segundo a frente UI:
 | Rust workspace compile coverage [PR #812](https://github.com/Personed/Praxis/pull/812) | **Mergeada** no SHA exato `2f83314b`: CI passa a executar `cargo check --locked --workspace --exclude modus-icu-collator` em Ubuntu, cobrindo `apps/desktop/src-tauri` e crates production-linked; ICU segue na matrix dedicada e testes/all-targets/cross-platform são follow-ups. |
 | Delivery cancelled terminal [PR #813](https://github.com/Personed/Praxis/pull/813) | **Mergeada** no SHA exato `4b8b6894`: `cancelled` deixa de ser `todo_incomplete` em delivery acceptance, com paridade TypeScript/Rust e fixtures explícitas; `pending`/`in_progress` continuam incompletos e `blocked` continua bloqueado. |
 | PlanBuild QA ordering [PR #814](https://github.com/Personed/Praxis/pull/814) | **Mergeada** no SHA exato `20b62e51`: failure paths aguardam `emitHarnessQA` antes do terminal e PlanBuild só vira `built` quando há diff atribuído mais prova QA aceitável (`required` somente `passed`; optional `passed`/`not_required`), com paridade TypeScript/Rust. |
-| Roadmap unificado | Este documento; atualizado após #808-#814 e a reorganização da fila da revisão geral. |
+| TaskState read-only invalidation [PR #816](https://github.com/Personed/Praxis/pull/816) | **Mergeada** no SHA exato `69659f09`: tools com capacidades read/network/vazias não invalidam critérios/evidência; write/shell/process e desconhecidas continuam fail-closed, com ação dinâmica de `browser_tabs` e paridade TypeScript/Rust. Comandos shell read-only continuam residual conservador. |
+| Orphan unstarted runs [PR #817](https://github.com/Personed/Praxis/pull/817) | **Mergeada** no SHA exato `0176356d`: rows `running` persistidas sem `run.started` são fechadas na reconciliação sem inventar lifecycle terminal, desbloqueando sessões após crash entre criação da row e primeira boundary. |
+| Roadmap unificado | Este documento; atualizado após #808-#817 e a reorganização da fila da revisão geral. |
 
 ## 6. O que precisa ser feito — backlog completo por domínio
 
@@ -345,7 +347,7 @@ O usuário está atacando diretamente Context Engine, memória persistente, Proj
 
 | Onda | Escopo | Estado |
 | --- | --- | --- |
-| 0 — risco/qualidade imediatos | RERANK cold path; PlanBuild/QA ordering; delivery acceptance; runtime/harness residual restante; cobertura compile CI Rust | RERANK/CI compile/delivery/PlanBuild-QA mergeados; residual pendente |
+| 0 — risco/qualidade imediatos | RERANK cold path; PlanBuild/QA ordering; delivery acceptance; runtime/harness residual restante; cobertura compile CI Rust | RERANK/CI compile/delivery/PlanBuild-QA/TaskState/orphan mergeados; residual pendente |
 | 1 — fundação mensurável | SQLite/AgentEventStore além dos primeiros índices; spill/repeat/observability; parser/invalidação QA | Primeiros índices mergeados; restante pendente |
 | 2 — generalização | QA verifier-first agnóstico por linguagem/OS e desacoplado deste monorepo | Pendente |
 | 3 — arquitetura | Poda de tombstones/TS plugins/groups; decomposição de `PiSdkRuntime` via adapter; decisão de ownership vertical Rust vs novos shadows | Pendente |
@@ -354,7 +356,7 @@ Itens operacionais imediatos fora das frentes do usuário:
 
 - FailureBlacklist com escopo/expiração correto e superfície de limpeza.
 - IntentGate/TaskClassifier: falsos positivos em inglês, lacunas PT-BR e auto-oracle.
-- Orphan runs que permanecem `running`, TaskState invalidando critérios por tools read-only e demais arestas de Delivery.
+- Demais arestas de Delivery após os merges de TaskState read-only e orphan unstarted runs.
 - Spill quotas/tombstones/exclusão de retrieve e limite >2 MiB; repeat guard com nomes/ciclos reais; conectar ou podar observer/validation gates.
 - EXPLAIN matrix/benchmark SQLite, eliminação de scans/O(N²), redução de polling e hashing async/cache.
 - QA parser flags, invalidação por comandos read-only, zero-test blindness, `terminal_run` vs `bash`, suporte Rust/Python/Go/Windows.
