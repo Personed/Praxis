@@ -9348,22 +9348,20 @@ describe("PiSdkRuntime", () => {
         ) {
           checks = ["npm test"];
         }
-        if (evidenceCase === "failed") {
-          mocks.emitPiEvent({
-            type: "tool_execution_start",
-            toolCallId: "implementation-write",
-            toolName: "write",
-            args: { path: "implementation.ts", content: "export const implemented = true;\n" },
-          });
-          await writeFile(join(cwd, "implementation.ts"), "export const implemented = true;\n");
-          mocks.emitPiEvent({
-            type: "tool_execution_end",
-            toolCallId: "implementation-write",
-            toolName: "write",
-            isError: false,
-            result: { details: {} },
-          });
-        }
+        mocks.emitPiEvent({
+          type: "tool_execution_start",
+          toolCallId: "implementation-write",
+          toolName: "write",
+          args: { path: "implementation.ts", content: "export const implemented = true;\n" },
+        });
+        await writeFile(join(cwd, "implementation.ts"), "export const implemented = true;\n");
+        mocks.emitPiEvent({
+          type: "tool_execution_end",
+          toolCallId: "implementation-write",
+          toolName: "write",
+          isError: false,
+          result: { details: {} },
+        });
         checks.forEach((command, index) => {
           const isError = evidenceCase === "failed" && index === 1;
           const toolName = "terminal_run";
@@ -9406,11 +9404,12 @@ describe("PiSdkRuntime", () => {
     const persistedState = getLatestHarnessTaskState(sessionId, runId);
     expect(persistedState?.phase).toBe("terminal");
     expect(persistedState?.verificationStatus).toBe(expectedVerification);
-    if (evidenceCase === "failed") {
-      // Implementation and QA are separate claims: real same-run source writes
-      // establish `built`, while the failed required check remains unverified.
-      expect(readPlanById(join(userData, "plans"), plan.id)?.buildStatus).toBe("built");
-    }
+    // Only passing required QA is acceptable proof for `built`; failed, missing,
+    // unavailable, timed-out or otherwise incomplete QA leaves the plan buildable
+    // even when the run produced attributed source writes.
+    expect(readPlanById(join(userData, "plans"), plan.id)?.buildStatus).toBe(
+      evidenceCase === "all" ? "built" : "not_built",
+    );
     expect(persistedState?.criteria).toContainEqual(
       expect.objectContaining({
         source: "plan",
@@ -9600,6 +9599,86 @@ describe("PiSdkRuntime", () => {
       "ac-fail",
       "ac-skip",
     ]);
+  });
+
+  it.each([
+    ["missing model output", "no-output"],
+    ["prompt exception", "throw"],
+  ] as const)("waits for failure-path QA completion before emitting terminal failure with %s", async (_scenario, failureMode) => {
+    const sessionId = `session-${crypto.randomUUID()}`;
+    const workspaceId = `workspace-${crypto.randomUUID()}`;
+    insertSession(sessionId, workspaceId, join(userData, "missing.jsonl"), "Failure ordering");
+    await initGitRepoWithKnownEmptyScope();
+
+    type AdaptiveController = (
+      this: InstanceType<typeof PiSdkRuntime>,
+      runtimeSession: unknown,
+      tracker: unknown,
+      input: { boundary?: string },
+    ) => Promise<unknown>;
+    const prototypeAccess = PiSdkRuntime.prototype as unknown as {
+      consultAdaptiveController: AdaptiveController;
+    };
+    const original = prototypeAccess.consultAdaptiveController;
+    let releaseQa!: () => void;
+    const qaGate = new Promise<void>((resolve) => {
+      releaseQa = resolve;
+    });
+    const controllerSpy = vi
+      .spyOn(prototypeAccess, "consultAdaptiveController")
+      .mockImplementation(function (
+        this: InstanceType<typeof PiSdkRuntime>,
+        runtimeSession,
+        tracker,
+        input,
+      ) {
+        if (input.boundary === "post_qa") return qaGate;
+        return Reflect.apply(original, this, [runtimeSession, tracker, input]) as Promise<unknown>;
+      });
+    mocks.createAgentSession.mockImplementationOnce(async () => ({
+      session: createMockPiSession({
+        prompt: vi.fn(async () => {
+          if (failureMode === "throw") throw new Error("provider exploded");
+        }),
+      }),
+    }));
+
+    const runtime = new PiSdkRuntime();
+    const pendingPrompt = runtime
+      .prompt(createWindowStub(), {
+        context: [],
+        delivery: "normal",
+        message: "trigger failure",
+        sessionId,
+      })
+      .then(
+        () => undefined as unknown,
+        (error: unknown) => error,
+      );
+
+    await vi.waitFor(() => {
+      expect(controllerSpy.mock.calls.some(([, , input]) => input.boundary === "post_qa")).toBe(
+        true,
+      );
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const failedBeforeQa = getDatabase()
+      .prepare(
+        "select count(*) as count from agent_events where session_id = ? and type = 'run.failed'",
+      )
+      .get(sessionId) as { count: number };
+    expect(failedBeforeQa.count).toBe(0);
+
+    releaseQa();
+    const promptResult = await pendingPrompt;
+    if (failureMode === "throw") expect(promptResult).toBeInstanceOf(Error);
+    else expect(promptResult).not.toBeInstanceOf(Error);
+    const failedAfterQa = getDatabase()
+      .prepare(
+        "select count(*) as count from agent_events where session_id = ? and type = 'run.failed'",
+      )
+      .get(sessionId) as { count: number };
+    expect(failedAfterQa.count).toBe(1);
   });
 
   it("reverts a plan to not_built when the build turn fails", async () => {

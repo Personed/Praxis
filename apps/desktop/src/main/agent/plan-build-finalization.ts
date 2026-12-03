@@ -1,5 +1,6 @@
 /** Pure PlanBuild finalization decisions shared with the Rust runtime foundation. */
 
+import type { AutoQAStatus } from "./harness/qa-evidence";
 import { normalizeWorkspacePathForPlatform } from "./runtime-session-support";
 
 export type PlanBuildCompletionStatus = "built" | "not_built";
@@ -30,4 +31,18 @@ export function planBuildCompletionStatus(input: {
     input.changedPaths.map((path) => normalizeWorkspacePathForPlatform(path, input.platform)),
   );
   return [...sourceWritePaths].some((path) => changedPaths.has(path)) ? "built" : "not_built";
+}
+
+/**
+ * Whether the latest QA result is acceptable proof for marking a plan built.
+ * `user_confirmed` is deliberately insufficient: it means automated evidence
+ * was not verified. Optional QA may be absent only as an explicit not_required result.
+ */
+export function planBuildQaAcceptsBuilt(
+  qa: { required: boolean; status: AutoQAStatus } | undefined,
+): boolean {
+  if (!qa) return false;
+  return qa.required
+    ? qa.status === "passed"
+    : qa.status === "passed" || qa.status === "not_required";
 }

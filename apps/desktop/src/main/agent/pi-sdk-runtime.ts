@@ -254,7 +254,7 @@ import { createPiEventNormalizer } from "./pi-event-normalizer";
 import { createModusPermissionExtension } from "./pi-permission-extension";
 import { createModusToolSpillHandler } from "./pi-tool-spill-extension";
 import { planBuildStartBusyBlocked } from "./plan-build-admission";
-import { planBuildCompletionStatus } from "./plan-build-finalization";
+import { planBuildCompletionStatus, planBuildQaAcceptsBuilt } from "./plan-build-finalization";
 import { planModePreamble, profileForMode } from "./plan-prompt";
 import { PromptQueue } from "./prompt-queue";
 import { PI_ROOT_LEAF } from "./rollback-service";
@@ -4962,26 +4962,29 @@ export class PiSdkRuntime implements AgentRuntime {
           );
           // Mark the plan built only when this run produced a current workspace diff.
           if (buildPlan) {
+            const completionStatus = planBuildCompletionStatus({
+              hasChanges: Boolean(changes),
+              truncated: changes?.truncated,
+              fileCount: changes?.fileCount,
+              sourceWritePaths: getRunSourceWritePaths(input.sessionId, run.id),
+              changedPaths: (changes && !changes.truncated ? changes.files : []).map(
+                ({ path }) => path,
+              ),
+              platform: process.platform,
+            });
             this.transitionPlanBuild(
               runtimeSession,
               buildPlan.id,
-              planBuildCompletionStatus({
-                hasChanges: Boolean(changes),
-                truncated: changes?.truncated,
-                fileCount: changes?.fileCount,
-                sourceWritePaths: getRunSourceWritePaths(input.sessionId, run.id),
-                changedPaths: (changes && !changes.truncated ? changes.files : []).map(
-                  ({ path }) => path,
-                ),
-                platform: process.platform,
-              }),
+              completionStatus === "built" && planBuildQaAcceptsBuilt(outputTracker.lastQaResult)
+                ? "built"
+                : "not_built",
             );
           }
         } else {
           const message =
             "The selected model finished without returning any assistant output. Check the custom provider URL, model id, API type, and reasoning compatibility settings.";
           await captureTurnEnd();
-          this.emitHarnessQA(
+          await this.emitHarnessQA(
             runtimeSession,
             input,
             outputTracker,
@@ -5046,7 +5049,7 @@ export class PiSdkRuntime implements AgentRuntime {
         return;
       }
       await captureTurnEnd();
-      this.emitHarnessQA(
+      await this.emitHarnessQA(
         runtimeSession,
         input,
         outputTracker,
