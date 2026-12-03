@@ -103,7 +103,7 @@ try {
   & $pkgdata -f -e icudt78 -v -m static -c -p icudt78l -T $dataTmp -L icudt78 -d $dataBuild -s . -a X64 $dataList
   if ($LASTEXITCODE -ne 0) { throw "pkgdata static data build failed" }
 } finally { Pop-Location }
-$staticData = "$dataBuild/sicudt.lib"
+$staticData = "$dataBuild/sicudt78.lib"
 if (-not (Test-Path $staticData)) { throw "pkgdata did not produce static data library: $staticData" }
 if ((Get-Item $staticData).Length -lt 1000000) { throw "static data library is unexpectedly small/import-like: $staticData" }
 
