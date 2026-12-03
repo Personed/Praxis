@@ -80,6 +80,15 @@ if ($LASTEXITCODE -ne 0) { throw "MSBuild static common build failed" }
 if ($LASTEXITCODE -ne 0) { throw "MSBuild static i18n build failed" }
 
 # Re-run the data makefile in static-library mode using the already-built tools.
+# nmake/link/lib require the complete MSVC environment; MSBuild alone does not
+# export it to the surrounding PowerShell process.
+$vsInstall = & $vswhere -latest -property installationPath
+if (-not $vsInstall) { throw "could not detect Visual Studio installation path" }
+$devShell = Join-Path $vsInstall "Common7/Tools/Microsoft.VisualStudio.DevShell.dll"
+if (-not (Test-Path $devShell)) { throw "Visual Studio DevShell module missing: $devShell" }
+Import-Module $devShell
+Enter-VsDevShell -VsInstallPath $vsInstall -DevCmdArguments "-arch=x64 -host_arch=x64"
+
 Push-Location "$WorkDir/icu/source/data"
 try {
   & nmake /f makedata.mak "ICUMAKE=$PWD\" "CFG=x64\Release" "DEBUG=" 'ICU_PACKAGE_MODE=-m static'
