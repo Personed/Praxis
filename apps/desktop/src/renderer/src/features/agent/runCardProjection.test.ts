@@ -124,10 +124,22 @@ describe("projectTodosRunCard", () => {
     expect(projection.current).toBe("b");
   });
 
-  it("maps cancelled and blocked items to terminal attention states", () => {
-    const projection = projectTodosRunCard([todo("a", "cancelled"), todo("b", "blocked")], true);
+  it("keeps blocked items non-terminal and preserves their reason", () => {
+    const blockedTodo = { ...todo("b", "blocked"), blockedReason: "Need user input" };
+    const projection = projectTodosRunCard([todo("a", "cancelled"), blockedTodo], true);
 
     expect(projection.status).toBe("running");
-    expect(projection.steps.map((step) => step.state)).toEqual(["skipped", "failed"]);
+    expect(projection.current).toBe("b");
+    expect(projection.steps.map((step) => [step.state, step.title])).toEqual([
+      ["skipped", "Task a"],
+      ["blocked", "Task b — blocked: Need user input"],
+    ]);
+  });
+
+  it("prioritizes a blocked item over pending work when nothing is active", () => {
+    const projection = projectTodosRunCard([todo("a", "pending"), todo("b", "blocked")], false);
+
+    expect(projection.status).toBe("paused");
+    expect(projection.current).toBe("b");
   });
 });

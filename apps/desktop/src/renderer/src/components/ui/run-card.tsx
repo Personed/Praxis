@@ -35,7 +35,7 @@ export type RunCardIconName =
   | "none";
 
 /** Where one step stands. */
-export type RunCardStepState = "pending" | "running" | "done" | "skipped" | "failed";
+export type RunCardStepState = "pending" | "running" | "done" | "skipped" | "failed" | "blocked";
 
 /** One step of the run. */
 export interface RunCardStep {

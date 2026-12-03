@@ -179,7 +179,7 @@ function todoStepState(status: TodosBlockItem["todos"][number]["status"]): RunCa
   if (status === "in_progress") return "running";
   if (status === "completed") return "done";
   if (status === "cancelled") return "skipped";
-  if (status === "blocked") return "failed";
+  if (status === "blocked") return "blocked";
   return "pending";
 }
 
@@ -200,13 +200,17 @@ export function projectTodosRunCard(
 ): TodosRunCardProjection {
   const steps = todos.map((todo) => ({
     id: todo.id,
-    title: todo.content,
+    title:
+      todo.status === "blocked"
+        ? `${todo.content} — blocked${todo.blockedReason ? `: ${todo.blockedReason}` : ""}`
+        : todo.content,
     icon: "file" as const,
     state: todoStepState(todo.status),
   }));
   const active = todos.find((todo) => todo.status === "in_progress");
-  const next = todos.find((todo) => todo.status === "pending" || todo.status === "blocked");
-  const current = active?.id ?? next?.id;
+  const blocked = todos.find((todo) => todo.status === "blocked");
+  const next = todos.find((todo) => todo.status === "pending");
+  const current = active?.id ?? blocked?.id ?? next?.id;
   const done = todos.filter((todo) => todo.status === "completed").length;
   const finished = todos.length > 0 && todos.every((todo) => todo.status === "completed");
   const status: RunCardStatus = finished ? "finished" : updating || active ? "running" : "paused";
