@@ -1163,6 +1163,104 @@ describe("agent-event-store", () => {
       );
     }
   });
+  it("fails closed in both end-of-tool QA signals when the persisted start cannot be parsed", () => {
+    const sessionId = `session-${crypto.randomUUID()}`;
+    insertSession(sessionId);
+    const run = createAgentRun({ sessionId, prompt: "private prompt" });
+    const toolCallId = `unparseable-start-${crypto.randomUUID()}`;
+    const startRowId = recordAgentEvent({
+      type: "tool.started",
+      sessionId,
+      runId: run.id,
+      toolCallId,
+      toolName: "terminal_run",
+      args: { command: "npm test" },
+    } as never);
+    const startRow = getDatabase()
+      .prepare("select payload_json from agent_events where rowid = ?")
+      .get(startRowId) as { payload_json: string };
+    // Generated columns exclude syntactically malformed JSON from the lookup; inject
+    // the parse failure here so the defensive malformed branch remains fail-closed.
+    const originalParse = JSON.parse;
+    const parseSpy = vi.spyOn(JSON, "parse").mockImplementation((text: string) => {
+      if (text === startRow.payload_json) throw new SyntaxError("injected malformed start");
+      return originalParse(text);
+    });
+    let endRowId: number;
+    try {
+      endRowId = recordAgentEvent({
+        type: "tool.ended",
+        sessionId,
+        runId: run.id,
+        toolCallId,
+        toolName: "terminal_run",
+        isError: false,
+        exitCode: 0,
+      } as never);
+    } finally {
+      parseSpy.mockRestore();
+    }
+    const rawEnd = (
+      getDatabase()
+        .prepare("select payload_json from agent_events where rowid = ?")
+        .get(endRowId) as { payload_json: string } | undefined
+    )?.payload_json;
+    const persistedEnd = JSON.parse(rawEnd ?? "{}") as Record<string, unknown>;
+    expect(persistedEnd.__qaCheckConfigStable).toBe(false);
+    expect(persistedEnd.__qaCheckSourceStable).toBe(false);
+    const configIndex = rawEnd?.indexOf('"__qaCheckConfigStable"') ?? -1;
+    const sourceIndex = rawEnd?.indexOf('"__qaCheckSourceStable"') ?? -1;
+    expect(configIndex).toBeGreaterThanOrEqual(0);
+    expect(configIndex).toBeLessThan(sourceIndex);
+  });
+
+  it.for([
+    "type",
+    "session",
+    "toolName",
+  ] as const)("omits end-of-tool QA signals when the persisted start %s mismatches", (mismatch) => {
+    const sessionId = `session-${crypto.randomUUID()}`;
+    insertSession(sessionId);
+    const run = createAgentRun({ sessionId, prompt: "private prompt" });
+    const toolCallId = `mismatched-start-${crypto.randomUUID()}`;
+    const startRowId = recordAgentEvent({
+      type: "tool.started",
+      sessionId,
+      runId: run.id,
+      toolCallId,
+      toolName: "terminal_run",
+      args: { command: "npm test" },
+    } as never);
+    const startRow = getDatabase()
+      .prepare("select payload_json from agent_events where rowid = ?")
+      .get(startRowId) as { payload_json: string };
+    const persistedStart = JSON.parse(startRow.payload_json) as Record<string, unknown>;
+    if (mismatch === "type") persistedStart.type = "tool.output";
+    if (mismatch === "session") persistedStart.sessionId = `other-${sessionId}`;
+    if (mismatch === "toolName") persistedStart.toolName = "bash";
+    getDatabase()
+      .prepare("update agent_events set payload_json = ? where rowid = ?")
+      .run(JSON.stringify(persistedStart), startRowId);
+    const endRowId = recordAgentEvent({
+      type: "tool.ended",
+      sessionId,
+      runId: run.id,
+      toolCallId,
+      toolName: "terminal_run",
+      isError: false,
+      exitCode: 0,
+    } as never);
+    const persistedEnd = JSON.parse(
+      (
+        getDatabase()
+          .prepare("select payload_json from agent_events where rowid = ?")
+          .get(endRowId) as { payload_json: string }
+      ).payload_json,
+    ) as Record<string, unknown>;
+    expect(persistedEnd).not.toHaveProperty("__qaCheckConfigStable");
+    expect(persistedEnd).not.toHaveProperty("__qaCheckSourceStable");
+    expect(persistedEnd).not.toHaveProperty("__qaCheckSourceRevision");
+  });
   it("rejects package QA when a recognized script definition changes before tool end", async () => {
     await writeFile(
       join(userData, "package.json"),

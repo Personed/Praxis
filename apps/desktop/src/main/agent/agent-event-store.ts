@@ -386,12 +386,21 @@ function createQACheckSnapshot(
   };
 }
 
-/** Recheck the source content synchronously at the durable tool completion boundary. */
-function qaCheckWorkspaceSourceAtEnd(
+type ToolStartedAtEndLookup =
+  | { state: "missing_or_mismatch" }
+  | { state: "malformed" }
+  | {
+      state: "valid";
+      payload: Record<string, unknown>;
+      started: Extract<AgentEvent, { type: "tool.started" }>;
+    };
+
+/** Load and validate the authoritative start exactly once for one tool completion serialization. */
+function readToolStartedAtEnd(
   event: Extract<AgentEvent, { type: "tool.ended" }>,
   db: ReturnType<typeof getDatabase>,
-): { stable: boolean; revision?: string } | undefined {
-  if (!event.runId) return undefined;
+): ToolStartedAtEndLookup {
+  if (!event.runId) return { state: "missing_or_mismatch" };
   const row = db
     .prepare(
       `select payload_json from agent_events
@@ -401,7 +410,7 @@ function qaCheckWorkspaceSourceAtEnd(
        order by rowid asc limit 1`,
     )
     .get(event.sessionId, event.runId, event.toolCallId) as { payload_json: string } | undefined;
-  if (!row) return undefined;
+  if (!row) return { state: "missing_or_mismatch" };
   try {
     const payload = JSON.parse(row.payload_json) as Record<string, unknown>;
     const started = payload as unknown as Extract<AgentEvent, { type: "tool.started" }>;
@@ -412,8 +421,24 @@ function qaCheckWorkspaceSourceAtEnd(
       started.toolCallId !== event.toolCallId ||
       (event.toolName !== undefined && started.toolName !== event.toolName)
     ) {
-      return undefined;
+      return { state: "missing_or_mismatch" };
     }
+    return { state: "valid", payload, started };
+  } catch {
+    return { state: "malformed" };
+  }
+}
+
+/** Recheck the source content synchronously at the durable tool completion boundary. */
+function qaCheckWorkspaceSourceAtEnd(
+  event: Extract<AgentEvent, { type: "tool.ended" }>,
+  db: ReturnType<typeof getDatabase>,
+  startedLookup: ToolStartedAtEndLookup,
+): { stable: boolean; revision?: string } | undefined {
+  if (startedLookup.state === "malformed") return { stable: false };
+  if (startedLookup.state !== "valid" || !event.runId) return undefined;
+  try {
+    const { payload } = startedLookup;
     const snapshot = readQACheckSnapshot(payload);
     if (snapshot.state !== "valid" || !snapshot.snapshot.checkName) return undefined;
     const revision = workspaceRevisionForRun(db, event.sessionId, event.runId);
@@ -434,30 +459,12 @@ function qaCheckWorkspaceSourceAtEnd(
 function packageCheckConfigIsStableAtEnd(
   event: Extract<AgentEvent, { type: "tool.ended" }>,
   db: ReturnType<typeof getDatabase>,
+  startedLookup: ToolStartedAtEndLookup,
 ): boolean | undefined {
-  if (!event.runId) return undefined;
-  const row = db
-    .prepare(
-      `select payload_json from agent_events
-       where session_id = ? and type = 'tool.started'
-         and run_id = ?
-         and tool_call_id = ?
-       order by rowid asc limit 1`,
-    )
-    .get(event.sessionId, event.runId, event.toolCallId) as { payload_json: string } | undefined;
-  if (!row) return undefined;
+  if (startedLookup.state === "malformed") return false;
+  if (startedLookup.state !== "valid") return undefined;
   try {
-    const payload = JSON.parse(row.payload_json) as Record<string, unknown>;
-    const started = payload as unknown as Extract<AgentEvent, { type: "tool.started" }>;
-    if (
-      started.type !== "tool.started" ||
-      started.sessionId !== event.sessionId ||
-      started.runId !== event.runId ||
-      started.toolCallId !== event.toolCallId ||
-      (event.toolName !== undefined && started.toolName !== event.toolName)
-    ) {
-      return undefined;
-    }
+    const { payload, started } = startedLookup;
     const snapshot = readQACheckSnapshot(payload);
     if (snapshot.state !== "valid" || !snapshot.snapshot.packageConfigDigest) return undefined;
     const args = toolArgs(started);
@@ -483,9 +490,10 @@ function serializeAgentEvent(event: AgentEvent, db: ReturnType<typeof getDatabas
   if (event.type === "tool.started") {
     payload[QA_CHECK_SNAPSHOT_FIELD] = createQACheckSnapshot(event, db);
   } else if (event.type === "tool.ended") {
-    const stable = packageCheckConfigIsStableAtEnd(event, db);
+    const startedLookup = readToolStartedAtEnd(event, db);
+    const stable = packageCheckConfigIsStableAtEnd(event, db, startedLookup);
     if (stable !== undefined) payload[QA_CHECK_CONFIG_STABLE_FIELD] = stable;
-    const source = qaCheckWorkspaceSourceAtEnd(event, db);
+    const source = qaCheckWorkspaceSourceAtEnd(event, db, startedLookup);
     if (source) {
       payload[QA_CHECK_SOURCE_STABLE_FIELD] = source.stable;
       if (source.revision) payload[QA_CHECK_SOURCE_REVISION_FIELD] = source.revision;
