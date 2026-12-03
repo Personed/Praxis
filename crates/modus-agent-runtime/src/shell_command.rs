@@ -188,10 +188,211 @@ fn is_check_execution_command(command: &str) -> bool {
     regex("check").is_match(trim_js_start(command))
 }
 
-/// Risk verdict for a raw shell command string. The order is significant: git
-/// writes have their own permission action even when they contain shell syntax,
-/// recognized check commands always prompt, and all other commands prompt only
-/// when they look mutating.
+#[derive(Debug)]
+struct ShellLexemes {
+    tokens: Vec<String>,
+    control_syntax: bool,
+    malformed: bool,
+}
+
+/// Conservative lexer for permission classification only. It is not a shell
+/// interpreter: quote/escape normalization exposes concatenated executables,
+/// while real control, redirection, expansion, or malformed syntax fails closed.
+fn lex_shell_command(command: &str) -> ShellLexemes {
+    let chars: Vec<char> = command.chars().collect();
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut has_current = false;
+    let mut quote: Option<char> = None;
+    let mut control_syntax = false;
+    let mut malformed = false;
+    let mut index = 0usize;
+
+    fn push_token(tokens: &mut Vec<String>, current: &mut String, has_current: &mut bool) {
+        if *has_current {
+            tokens.push(std::mem::take(current));
+        }
+        *has_current = false;
+    }
+
+    while index < chars.len() {
+        let c = chars[index];
+        if quote == Some('\'') {
+            if c == '\'' {
+                quote = None;
+            } else {
+                current.push(c);
+            }
+            index += 1;
+            continue;
+        }
+        if c == '\\' && quote != Some('\'') {
+            let Some(next) = chars.get(index + 1) else {
+                malformed = true;
+                break;
+            };
+            current.push(*next);
+            has_current = true;
+            index += 2;
+            continue;
+        }
+        if quote == Some('"') {
+            if c == '"' {
+                quote = None;
+            } else if c == '$' || c == '`' {
+                control_syntax = true;
+            } else {
+                current.push(c);
+            }
+            index += 1;
+            continue;
+        }
+        if c == '\'' || c == '"' {
+            quote = Some(c);
+            has_current = true;
+            index += 1;
+            continue;
+        }
+        if c == '\n' || c == '\r' {
+            control_syntax = true;
+            push_token(&mut tokens, &mut current, &mut has_current);
+            index += 1;
+            continue;
+        }
+        if is_js_whitespace(c) {
+            push_token(&mut tokens, &mut current, &mut has_current);
+            index += 1;
+            continue;
+        }
+        if matches!(c, ';' | '&' | '|' | '<' | '>' | '(' | ')' | '$' | '`') {
+            control_syntax = true;
+            index += 1;
+            continue;
+        }
+        current.push(c);
+        has_current = true;
+        index += 1;
+    }
+    if quote.is_some() {
+        malformed = true;
+    }
+    push_token(&mut tokens, &mut current, &mut has_current);
+    ShellLexemes {
+        tokens,
+        control_syntax,
+        malformed,
+    }
+}
+
+fn executable_name(token: &str) -> String {
+    let base = token
+        .rsplit(['\\', '/'])
+        .next()
+        .unwrap_or(token)
+        .to_lowercase();
+    for suffix in [".exe", ".cmd", ".bat", ".ps1"] {
+        if let Some(stripped) = base.strip_suffix(suffix) {
+            return stripped.to_string();
+        }
+    }
+    base
+}
+
+fn has_arbitrary_executable_path(token: &str) -> bool {
+    if !token.contains('\\') && !token.contains('/') {
+        return false;
+    }
+    let normalized = token.replace('\\', "/").to_lowercase();
+    !(normalized.starts_with("/bin/")
+        || normalized.starts_with("/usr/bin/")
+        || normalized.starts_with("c:/windows/system32/"))
+}
+
+fn is_simple_read_only_executable(executable: &str) -> bool {
+    matches!(
+        executable,
+        "basename"
+            | "cat"
+            | "cd"
+            | "df"
+            | "dirname"
+            | "du"
+            | "echo"
+            | "false"
+            | "file"
+            | "grep"
+            | "head"
+            | "ls"
+            | "printf"
+            | "ps"
+            | "pwd"
+            | "readlink"
+            | "realpath"
+            | "rg"
+            | "stat"
+            | "tail"
+            | "test"
+            | "true"
+            | "type"
+            | "uname"
+            | "wc"
+            | "which"
+            | "whoami"
+    )
+}
+
+fn is_git_read_only_subcommand(subcommand: &str) -> bool {
+    matches!(
+        subcommand,
+        "blame" | "diff" | "log" | "rev-parse" | "show" | "status"
+    )
+}
+
+fn is_assignment_token(token: &str) -> bool {
+    let mut chars = token.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !(first.is_ascii_alphabetic() || first == '_') {
+        return false;
+    }
+    let mut saw_equals = false;
+    for c in chars {
+        if c == '=' {
+            saw_equals = true;
+            break;
+        }
+        if !(c.is_ascii_alphanumeric() || c == '_') {
+            return false;
+        }
+    }
+    saw_equals
+}
+
+fn is_simple_read_only_command(tokens: &[String]) -> bool {
+    if tokens.is_empty() {
+        return true;
+    }
+    let executable_token = &tokens[0];
+    if executable_token.is_empty()
+        || is_assignment_token(executable_token)
+        || has_arbitrary_executable_path(executable_token)
+    {
+        return false;
+    }
+    let executable = executable_name(executable_token);
+    if executable == "git" {
+        return tokens
+            .get(1)
+            .is_some_and(|subcommand| is_git_read_only_subcommand(&subcommand.to_lowercase()));
+    }
+    is_simple_read_only_executable(&executable)
+}
+
+/// Risk verdict for a raw shell command string. This is approval
+/// classification, not sandboxing or proof of authorization: anything compound,
+/// malformed, expanded, unknown, or capable of arbitrary execution fails closed;
+/// only a small read-only allowlist can run without an approval prompt.
 pub fn classify_shell_command(command: &str) -> ShellCommandClassification {
     if is_git_write_command(command) {
         return ShellCommandClassification {
@@ -208,8 +409,12 @@ pub fn classify_shell_command(command: &str) -> ShellCommandClassification {
             dangerous: true,
         };
     }
+    let lexed = lex_shell_command(command);
     ShellCommandClassification {
         action: "shell.execute",
-        dangerous: is_mutating_shell_command(command),
+        dangerous: lexed.malformed
+            || lexed.control_syntax
+            || is_mutating_shell_command(&lexed.tokens.join(" "))
+            || !is_simple_read_only_command(&lexed.tokens),
     }
 }

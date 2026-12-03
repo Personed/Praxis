@@ -131,10 +131,167 @@ function isCheckExecutionCommand(command: string): boolean {
   );
 }
 
+type ShellLexemes = {
+  tokens: string[];
+  controlSyntax: boolean;
+  malformed: boolean;
+};
+
+const CONTROL_OR_REDIRECTION_CHARS = new Set([
+  ";",
+  "&",
+  "|",
+  "<",
+  ">",
+  "(",
+  ")",
+  "$",
+  "`",
+  "\n",
+  "\r",
+]);
+
+function isShellWhitespace(char: string): boolean {
+  return /\s/.test(char);
+}
+
 /**
- * Risk verdict for a raw shell command string. Shared by the built-in `bash`
- * tool and the custom `terminal_run` tool so both gate dangerous commands the
- * same way: git-write, check execution and mutating commands prompt.
+ * Conservative shell lexer used only for permission risk classification. It is
+ * intentionally not a shell interpreter: quoted text is normalized enough to
+ * expose concatenated/obfuscated executables, while real control, redirection,
+ * or expansion syntax fails closed. Malformed input also fails closed.
+ */
+function lexShellCommand(command: string): ShellLexemes {
+  const tokens: string[] = [];
+  let current = "";
+  let hasCurrent = false;
+  let quote: "'" | '"' | undefined;
+  let controlSyntax = false;
+  let malformed = false;
+
+  const pushToken = () => {
+    if (!hasCurrent) return;
+    tokens.push(current);
+    current = "";
+    hasCurrent = false;
+  };
+
+  for (let index = 0; index < command.length; index += 1) {
+    const char = command[index] ?? "";
+    if (quote === "'") {
+      if (char === "'") quote = undefined;
+      else current += char;
+      continue;
+    }
+    if (char === "\\") {
+      const next = command[index + 1];
+      if (next === undefined) {
+        malformed = true;
+        break;
+      }
+      current += next;
+      hasCurrent = true;
+      index += 1;
+      continue;
+    }
+    if (quote === '"') {
+      if (char === '"') quote = undefined;
+      else if (char === "$" || char === "`") controlSyntax = true;
+      else current += char;
+      continue;
+    }
+    if (char === "'" || char === '"') {
+      quote = char;
+      hasCurrent = true;
+      continue;
+    }
+    if (char === "\n" || char === "\r") {
+      controlSyntax = true;
+      pushToken();
+      continue;
+    }
+    if (isShellWhitespace(char)) {
+      pushToken();
+      continue;
+    }
+    if (CONTROL_OR_REDIRECTION_CHARS.has(char)) {
+      controlSyntax = true;
+      continue;
+    }
+    current += char;
+    hasCurrent = true;
+  }
+  if (quote) malformed = true;
+  pushToken();
+  return { tokens, controlSyntax, malformed };
+}
+
+function executableName(token: string): string {
+  const base = token.split(/[\\/]/).pop()?.toLowerCase() ?? "";
+  return base.replace(/\.(?:exe|cmd|bat|ps1)$/i, "");
+}
+
+function hasArbitraryExecutablePath(token: string): boolean {
+  if (!/[\\/]/.test(token)) return false;
+  const normalized = token.replaceAll("\\", "/").toLowerCase();
+  return !(
+    normalized.startsWith("/bin/") ||
+    normalized.startsWith("/usr/bin/") ||
+    normalized.startsWith("c:/windows/system32/")
+  );
+}
+
+const SIMPLE_READ_ONLY_EXECUTABLES = new Set([
+  "basename",
+  "cat",
+  "cd",
+  "df",
+  "dirname",
+  "du",
+  "echo",
+  "false",
+  "file",
+  "grep",
+  "head",
+  "ls",
+  "printf",
+  "ps",
+  "pwd",
+  "readlink",
+  "realpath",
+  "rg",
+  "stat",
+  "tail",
+  "test",
+  "true",
+  "type",
+  "uname",
+  "wc",
+  "which",
+  "whoami",
+]);
+
+const GIT_READ_ONLY_SUBCOMMANDS = new Set(["blame", "diff", "log", "rev-parse", "show", "status"]);
+
+function isSimpleReadOnlyCommand(tokens: string[]): boolean {
+  if (tokens.length === 0) return true;
+  const executableToken = tokens[0];
+  if (!executableToken || /^[A-Za-z_][A-Za-z0-9_]*=/.test(executableToken)) return false;
+  if (hasArbitraryExecutablePath(executableToken)) return false;
+  const executable = executableName(executableToken);
+  if (executable === "git") {
+    const subcommand = tokens[1]?.toLowerCase();
+    return subcommand !== undefined && GIT_READ_ONLY_SUBCOMMANDS.has(subcommand);
+  }
+  return SIMPLE_READ_ONLY_EXECUTABLES.has(executable);
+}
+
+/**
+ * Risk verdict for a raw shell command string, shared by `bash` and
+ * `terminal_run`. This is approval classification, not sandboxing or proof of
+ * authorization: anything compound, malformed, expanded, unknown, or capable
+ * of arbitrary execution fails closed; only a small read-only allowlist can
+ * run without an approval prompt.
  */
 export function classifyShellCommand(command: string): ToolClassification {
   if (isGitWriteCommand(command)) {
@@ -147,7 +304,16 @@ export function classifyShellCommand(command: string): ToolClassification {
   ) {
     return { action: "shell.execute", dangerous: true };
   }
-  return { action: "shell.execute", dangerous: isMutatingShellCommand(command) };
+  const lexed = lexShellCommand(command);
+  if (
+    lexed.malformed ||
+    lexed.controlSyntax ||
+    isMutatingShellCommand(lexed.tokens.join(" ")) ||
+    !isSimpleReadOnlyCommand(lexed.tokens)
+  ) {
+    return { action: "shell.execute", dangerous: true };
+  }
+  return { action: "shell.execute", dangerous: false };
 }
 
 /** Built-in bash shares terminal_run's raw-command risk policy. */

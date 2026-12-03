@@ -224,12 +224,18 @@ describe("ToolRegistry classify", () => {
   it.each([
     "echo npm test",
     "printf 'vitest'",
-    '"npm test"',
   ])("leaves a harmless mention command safe: %s", (command) => {
     registerTerminalTools();
     expect(classifyShellCommand(command)).toEqual({ action: "shell.execute", dangerous: false });
     expect(new ToolRegistry().classify(toolEvent("bash", { command })).dangerous).toBe(false);
     expect(toolRegistry.classify(toolEvent("terminal_run", { command })).dangerous).toBe(false);
+  });
+
+  it("fails closed for a quoted composite executable instead of treating it as a mention", () => {
+    expect(classifyShellCommand('"npm test"')).toEqual({
+      action: "shell.execute",
+      dangerous: true,
+    });
   });
 
   it("treats bash git-write commands as dangerous git.write", () => {

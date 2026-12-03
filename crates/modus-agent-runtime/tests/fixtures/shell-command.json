@@ -3,252 +3,666 @@
     {
       "name": "plain read-only shell command",
       "command": "ls -la",
-      "expected": { "action": "shell.execute", "dangerous": false }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": false
+      }
     },
     {
       "name": "echo without redirection",
       "command": "echo hello",
-      "expected": { "action": "shell.execute", "dangerous": false }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": false
+      }
     },
     {
       "name": "empty command",
       "command": "",
-      "expected": { "action": "shell.execute", "dangerous": false }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": false
+      }
     },
     {
       "name": "git commit prompts as git write",
       "command": "git commit -m test",
-      "expected": { "action": "git.write", "dangerous": true }
+      "expected": {
+        "action": "git.write",
+        "dangerous": true
+      }
     },
     {
       "name": "git write is case insensitive",
       "command": "GIT PUSH origin main",
-      "expected": { "action": "git.write", "dangerous": true }
+      "expected": {
+        "action": "git.write",
+        "dangerous": true
+      }
     },
     {
-      "name": "git checkout path keeps exact legacy boundary behavior",
+      "name": "git checkout path is write-capable and prompts",
       "command": "git checkout -- src/file.ts",
-      "expected": { "action": "shell.execute", "dangerous": false }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "git restore prompts",
       "command": "git restore src/file.ts",
-      "expected": { "action": "git.write", "dangerous": true }
+      "expected": {
+        "action": "git.write",
+        "dangerous": true
+      }
     },
     {
       "name": "git branch delete prompts",
       "command": "git branch -D feature",
-      "expected": { "action": "git.write", "dangerous": true }
+      "expected": {
+        "action": "git.write",
+        "dangerous": true
+      }
     },
     {
       "name": "git worktree remove prompts",
       "command": "git worktree remove ../tmp",
-      "expected": { "action": "git.write", "dangerous": true }
+      "expected": {
+        "action": "git.write",
+        "dangerous": true
+      }
     },
     {
       "name": "git stash drop prompts",
       "command": "git stash drop stash@{0}",
-      "expected": { "action": "git.write", "dangerous": true }
+      "expected": {
+        "action": "git.write",
+        "dangerous": true
+      }
     },
     {
       "name": "git stash clear prompts",
       "command": "git stash clear",
-      "expected": { "action": "git.write", "dangerous": true }
+      "expected": {
+        "action": "git.write",
+        "dangerous": true
+      }
     },
     {
-      "name": "git clone stays shell execute",
+      "name": "git clone prompts as write-capable shell execution",
       "command": "git clone https://example.test/repo.git",
-      "expected": { "action": "shell.execute", "dangerous": false }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
-      "name": "git substring does not count",
+      "name": "unknown executable containing git substring fails closed",
       "command": "github commit status",
-      "expected": { "action": "shell.execute", "dangerous": false }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "rm prompts",
       "command": "rm -rf dist",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "mv prompts",
       "command": "mv a b",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "touch prompts",
       "command": "touch file",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "chmod prompts",
       "command": "chmod +x script.sh",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "chown prompts",
       "command": "sudo chown user file",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "output redirection prompts",
       "command": "echo hello > file.txt",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "append redirection prompts",
       "command": "echo hello >> file.txt",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "input redirection prompts",
       "command": "cat << EOF",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "package install prompts",
       "command": "npm install react",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "pnpm add prompts",
       "command": "pnpm add react",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "vitest run prompts",
       "command": "vitest run src/foo.test.ts",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "npx vitest run prompts",
       "command": "npx vitest run src/foo.test.ts",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "biome check prompts",
       "command": "biome check src",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "vite build prompts",
       "command": "vite build",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "jest prompts",
       "command": "jest src/foo.test.ts",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "mocha prompts",
       "command": "mocha test",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "tsc prompts",
       "command": "tsc -p tsconfig.json --noEmit",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "eslint prompts",
       "command": "eslint src",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
-      "name": "help listing does not prompt",
+      "name": "help output from non-allowlisted executable still prompts",
       "command": "vitest run --help",
-      "expected": { "action": "shell.execute", "dangerous": false }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
-      "name": "version listing does not prompt",
+      "name": "version output from non-allowlisted executable still prompts",
       "command": "tsc --version",
-      "expected": { "action": "shell.execute", "dangerous": false }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
-      "name": "list tests does not prompt",
+      "name": "list-tests output from non-allowlisted executable still prompts",
       "command": "jest --listTests",
-      "expected": { "action": "shell.execute", "dangerous": false }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
-      "name": "equals help token does not prompt",
+      "name": "equals help token from non-allowlisted executable still prompts",
       "command": "vitest run --reporter=json --help=true",
-      "expected": { "action": "shell.execute", "dangerous": false }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "helpful is not a help token",
       "command": "vitest run --helpful",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "npm test prompts",
       "command": "npm test",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "npm run typecheck prompts",
       "command": "npm run typecheck",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "npm workspace build prompts",
       "command": "npm --workspace apps/desktop run build",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "npm workspace equals lint prompts",
       "command": "npm --workspace=apps/desktop run lint",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "pnpm filter test prompts",
       "command": "pnpm --filter @modus/desktop test",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "pnpm short filter build prompts",
       "command": "pnpm -f @modus/desktop run build",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "yarn workspace typecheck prompts",
       "command": "yarn workspace desktop typecheck",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
-      "name": "unknown script does not prompt",
+      "name": "unknown npm script fails closed",
       "command": "npm run dev",
-      "expected": { "action": "shell.execute", "dangerous": false }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "script punctuation is stripped",
       "command": "npm run test;",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "expanded vitest prompts",
       "command": "vitest run $(echo foo)",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "expanded npx vitest prompts",
       "command": "npx vitest ${TEST_FILE}",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
-      "name": "expansion in unrelated command does not prompt",
+      "name": "expansion in unrelated command prompts",
       "command": "echo $(pwd)",
-      "expected": { "action": "shell.execute", "dangerous": false }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "leading whitespace still recognizes checks",
       "command": "   npx tsc --noEmit",
-      "expected": { "action": "shell.execute", "dangerous": true }
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     },
     {
       "name": "git write wins over check precedence",
       "command": "git commit -m $(echo test)",
-      "expected": { "action": "git.write", "dangerous": true }
+      "expected": {
+        "action": "git.write",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "adjacent output redirection prompts",
+      "command": "echo pwn>file.txt",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "adjacent append redirection prompts",
+      "command": "echo pwn>>file.txt",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "semicolon compound prompts",
+      "command": "ls -la; python -c \"open(\\\"x\\\",\\\"w\\\").write(\\\"x\\\")\"",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "and compound prompts",
+      "command": "ls -la && node script.js",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "pipe to shell prompts",
+      "command": "cat payload | sh",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "newline compound prompts",
+      "command": "ls -la\nnode script.js",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "quoted semicolon text remains safe",
+      "command": "echo \"a;b\"",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": false
+      }
+    },
+    {
+      "name": "unclosed quote is malformed and prompts",
+      "command": "echo \"unterminated",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "trailing escape is malformed and prompts",
+      "command": "echo trailing\\",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "backslash-obfuscated rm prompts",
+      "command": "r\\m -rf build",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "quote-concatenated rm prompts",
+      "command": "r\"m\" -rf build",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "variable executable prompts",
+      "command": "$CMD -rf build",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "backtick substitution prompts",
+      "command": "echo `pwd`",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "nested sh prompts",
+      "command": "sh -c \"echo safe\"",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "nested bash prompts",
+      "command": "bash -c \"echo safe\"",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "node eval prompts",
+      "command": "node -e \"console.log(1)\"",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "python script prompts",
+      "command": "python script.py",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "sudo wrapper prompts",
+      "command": "sudo echo safe",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "env wrapper prompts",
+      "command": "env echo safe",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "xargs wrapper prompts",
+      "command": "echo x | xargs echo",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "find execution capability prompts",
+      "command": "find . -name x",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "unknown executable prompts",
+      "command": "./custom-tool --read-only",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "absolute unknown executable prompts",
+      "command": "/tmp/read-only-tool",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "allowlisted ls remains safe",
+      "command": "ls -la src",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": false
+      }
+    },
+    {
+      "name": "allowlisted cat remains safe",
+      "command": "cat README.md",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": false
+      }
+    },
+    {
+      "name": "allowlisted rg remains safe",
+      "command": "rg pattern src",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": false
+      }
+    },
+    {
+      "name": "allowlisted system binary path remains safe",
+      "command": "/bin/ls -la",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": false
+      }
+    },
+    {
+      "name": "git status is read-only safe",
+      "command": "git status --short",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": false
+      }
+    },
+    {
+      "name": "git diff is read-only safe",
+      "command": "git diff -- src/file.ts",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": false
+      }
+    },
+    {
+      "name": "git checkout without pathspec is dangerous",
+      "command": "git checkout main",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "git branch listing is ambiguous and dangerous",
+      "command": "git branch",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "assignment-prefixed command prompts",
+      "command": "FOO=bar ls",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "double-quoted command substitution prompts",
+      "command": "echo \"$(pwd)\"",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
     }
   ]
 }
