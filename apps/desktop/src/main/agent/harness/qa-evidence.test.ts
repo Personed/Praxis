@@ -20,6 +20,7 @@ import {
 } from "../../terminal/agent-command-policy";
 import {
   bindRunQAtoWorkspaceRevision,
+  captureCargoTestOutputMetadata,
   captureJsTestOutputMetadata,
   extractShellToolOutputForQA,
   type RunQAEvent,
@@ -1883,6 +1884,128 @@ describe("summarizeRunQA", () => {
       status: "not_required",
       reasonCode: "qa_not_required",
       evidence: [],
+    });
+  });
+});
+
+describe("cargo test output metadata", () => {
+  const capture = (output: string) =>
+    captureCargoTestOutputMetadata({
+      toolName: "bash",
+      content: [{ type: "text", text: output }],
+      details: {},
+    });
+
+  it("aggregates a single passing test binary", () => {
+    expect(
+      capture(
+        "running 3 tests\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n",
+      ),
+    ).toMatchObject({
+      parser: "cargo-test-summary-v1",
+      capture: "complete",
+      facts: { positiveExecution: true },
+    });
+  });
+
+  it("aggregates workspace multi-binary and doc-tests result lines", () => {
+    const output = [
+      "running 2 tests",
+      "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out",
+      "running 1 test",
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out",
+      "Doc-tests my-crate",
+      "running 1 test",
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out",
+    ].join("\n");
+    expect(capture(output).facts).toEqual({ positiveExecution: true });
+  });
+
+  it("flags zero tests when every binary runs nothing", () => {
+    const output = [
+      "running 0 tests",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out",
+    ].join("\n");
+    expect(capture(output).facts).toEqual({ zeroTestsIndicator: true });
+  });
+
+  it("flags skipped-only when tests exist but all are ignored", () => {
+    const output = [
+      "running 2 tests",
+      "test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out",
+    ].join("\n");
+    expect(capture(output).facts).toEqual({ skippedOnlyIndicator: true });
+  });
+
+  it("counts failed tests as executed evidence", () => {
+    const output =
+      "running 2 tests\ntest result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n";
+    expect(capture(output).facts).toEqual({ positiveExecution: true });
+  });
+
+  it("strips ANSI sequences before parsing", () => {
+    const output =
+      "\u001b[32mtest result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\u001b[39m\n";
+    expect(capture(output).facts).toEqual({ positiveExecution: true });
+  });
+
+  it("produces no facts when output has no cargo summary lines", () => {
+    expect(capture("some unrelated output\n").facts).toBeUndefined();
+  });
+
+  it.each([
+    "truncated",
+    "spilled-preview",
+    "absent",
+    "unknown",
+  ] as const)("fails closed for %s capture even with parseable preview text", (state) => {
+    const metadata =
+      state === "truncated"
+        ? captureCargoTestOutputMetadata({
+            toolName: "terminal_run",
+            content: [],
+            details: { output: "test result: ok. 1 passed; 0 failed; 0 ignored;", truncated: true },
+          })
+        : state === "spilled-preview"
+          ? captureCargoTestOutputMetadata({
+              toolName: "bash",
+              content: [
+                { type: "text", text: "[Large output spilled: test result: ok. 1 passed;" },
+              ],
+              details: {},
+            })
+          : {
+              version: 1 as const,
+              parser: "cargo-test-summary-v1" as const,
+              capture: state,
+            };
+    expect(metadata.capture).not.toBe("complete");
+    expect(metadata.facts).toBeUndefined();
+  });
+
+  it("certifies a passing workspace cargo test through summarizeRunQA", () => {
+    const events = commandPair("cargo test --workspace", "bash");
+    const ended = events[1];
+    if (!ended || ended.type !== "tool.ended") throw new Error("expected ended event");
+    ended.outputMetadata = capture(
+      "running 2 tests\ntest result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n",
+    );
+    expect(summarize(events)).toMatchObject({
+      status: "passed",
+      evidence: [expect.objectContaining({ checkName: "tests", status: "passed" })],
+    });
+  });
+
+  it("does not pass a zero-test cargo run through summarizeRunQA", () => {
+    const events = commandPair("cargo test --workspace", "bash");
+    const ended = events[1];
+    if (!ended || ended.type !== "tool.ended") throw new Error("expected ended event");
+    ended.outputMetadata = capture(
+      "running 0 tests\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n",
+    );
+    expect(summarize(events)).toMatchObject({
+      status: "unavailable",
+      reasonCode: "required_check_unavailable",
     });
   });
 });

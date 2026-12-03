@@ -73,7 +73,7 @@ export type QACheckOutputCapture =
   | "unknown";
 export type QACheckOutputMetadata = {
   version: 1;
-  parser: "js-test-summary-v1";
+  parser: "js-test-summary-v1" | "cargo-test-summary-v1";
   capture: QACheckOutputCapture;
   facts?: {
     zeroTestsIndicator?: true;
@@ -303,6 +303,53 @@ export function captureJsTestOutputMetadata(input: {
 }): QACheckOutputMetadata {
   const extracted = extractShellToolOutputForQA(input);
   return createJsTestOutputMetadata(extracted.capture, extracted.output);
+}
+
+/** Aggregate cargo's per-binary `test result:` summary lines without retaining raw output. */
+export function createCargoTestOutputMetadata(
+  capture: QACheckOutputCapture,
+  output: string | undefined,
+): QACheckOutputMetadata {
+  const metadata: QACheckOutputMetadata = {
+    version: 1,
+    parser: "cargo-test-summary-v1",
+    capture,
+  };
+  if (capture !== "complete" || output === undefined) return metadata;
+  const stripped = stripAnsi(output) ?? "";
+  let resultLines = 0;
+  let passed = 0;
+  let failed = 0;
+  let ignored = 0;
+  for (const match of stripped.matchAll(
+    /^test result: (?:ok|FAILED)\.\s+(\d+) passed;\s+(\d+) failed;\s+(\d+) ignored;/gim,
+  )) {
+    resultLines += 1;
+    passed += Number(match[1]);
+    failed += Number(match[2]);
+    ignored += Number(match[3]);
+  }
+  if (resultLines === 0) return metadata;
+  const facts: NonNullable<QACheckOutputMetadata["facts"]> = {};
+  const executed = passed + failed;
+  if (executed > 0) {
+    facts.positiveExecution = true;
+  } else if (ignored > 0) {
+    facts.skippedOnlyIndicator = true;
+  } else {
+    facts.zeroTestsIndicator = true;
+  }
+  metadata.facts = facts;
+  return metadata;
+}
+
+export function captureCargoTestOutputMetadata(input: {
+  toolName: string;
+  content?: readonly unknown[];
+  details?: unknown;
+}): QACheckOutputMetadata {
+  const extracted = extractShellToolOutputForQA(input);
+  return createCargoTestOutputMetadata(extracted.capture, extracted.output);
 }
 
 const RECOGNIZED_WORKSPACE_ROOTS: Record<string, string> = {
