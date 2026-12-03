@@ -18,7 +18,8 @@ use modus_agent_runtime::plan_build_admission::{
     PlanBuildStartBusyReads, plan_build_start_busy_blocked,
 };
 use modus_agent_runtime::plan_build_finalization::{
-    PlanBuildCompletionStatus, plan_build_completion_status,
+    PlanBuildCompletionStatus, PlanBuildQaProof, plan_build_completion_status,
+    plan_build_qa_accepts_built,
 };
 use modus_agent_runtime::plan_evidence::plan_evidence_from_qa;
 use modus_agent_runtime::prompt_queue::{PromptQueueLedger, QueuedPromptItem};
@@ -1142,6 +1143,20 @@ fn plan_build_finalization_decisions_match_typescript() {
             value => panic!("unknown completion status {value}"),
         };
         assert_eq!(actual, expected, "{row}");
+    }
+    for row in fixture["qaAcceptsBuilt"].as_array().unwrap() {
+        let qa = row
+            .get("qa")
+            .filter(|qa| !qa.is_null())
+            .map(|qa| PlanBuildQaProof {
+                required: qa["required"].as_bool().unwrap(),
+                status: qa["status"].as_str().unwrap(),
+            });
+        assert_eq!(
+            plan_build_qa_accepts_built(qa),
+            row["expected"].as_bool().unwrap(),
+            "{row}"
+        );
     }
 }
 

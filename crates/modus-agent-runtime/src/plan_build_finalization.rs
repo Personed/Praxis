@@ -41,3 +41,26 @@ pub fn plan_build_completion_status(
         PlanBuildCompletionStatus::NotBuilt
     }
 }
+
+/// QA proof supplied by the latest harness QA emission. Unknown or incomplete
+/// statuses are intentionally not accepted as build proof.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlanBuildQaProof<'a> {
+    pub required: bool,
+    pub status: &'a str,
+}
+
+/// Whether the latest QA result is acceptable proof for marking a plan built.
+/// `user_confirmed` is deliberately insufficient because it means automated
+/// evidence was not verified. Optional QA may be absent only as an explicit
+/// `not_required` result.
+pub fn plan_build_qa_accepts_built(qa: Option<PlanBuildQaProof<'_>>) -> bool {
+    let Some(qa) = qa else {
+        return false;
+    };
+    if qa.required {
+        qa.status == "passed"
+    } else {
+        qa.status == "passed" || qa.status == "not_required"
+    }
+}

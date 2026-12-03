@@ -59,7 +59,7 @@ import {
 } from "./orphan-reconciliation";
 import { normalizePiEvent } from "./pi-event-normalizer";
 import { planBuildStartBusyBlocked } from "./plan-build-admission";
-import { planBuildCompletionStatus } from "./plan-build-finalization";
+import { planBuildCompletionStatus, planBuildQaAcceptsBuilt } from "./plan-build-finalization";
 import { projectMemoryHintsForPlatform } from "./project-memory-hints";
 import { PromptQueueLedger } from "./prompt-queue-ledger";
 import {
@@ -435,6 +435,9 @@ describe("agent runtime Rust parity fixtures", () => {
         }),
         row.name,
       ).toBe(row.expected);
+    }
+    for (const row of planBuildFinalizationFixture.qaAcceptsBuilt as Row[]) {
+      expect(planBuildQaAcceptsBuilt(row.qa ?? undefined), row.name).toBe(row.expected);
     }
   });
 

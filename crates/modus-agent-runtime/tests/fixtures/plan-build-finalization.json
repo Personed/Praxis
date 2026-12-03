@@ -89,5 +89,156 @@
       "platform": "linux",
       "expected": "built"
     }
+  ],
+  "qaAcceptsBuilt": [
+    {
+      "name": "required QA passed is accepted",
+      "qa": {
+        "required": true,
+        "status": "passed"
+      },
+      "expected": true
+    },
+    {
+      "name": "required QA not_required is rejected",
+      "qa": {
+        "required": true,
+        "status": "not_required"
+      },
+      "expected": false
+    },
+    {
+      "name": "required QA user_confirmed is rejected",
+      "qa": {
+        "required": true,
+        "status": "user_confirmed"
+      },
+      "expected": false
+    },
+    {
+      "name": "required QA failed is rejected",
+      "qa": {
+        "required": true,
+        "status": "failed"
+      },
+      "expected": false
+    },
+    {
+      "name": "required QA timed_out is rejected",
+      "qa": {
+        "required": true,
+        "status": "timed_out"
+      },
+      "expected": false
+    },
+    {
+      "name": "required QA cancelled is rejected",
+      "qa": {
+        "required": true,
+        "status": "cancelled"
+      },
+      "expected": false
+    },
+    {
+      "name": "required QA missing is rejected",
+      "qa": {
+        "required": true,
+        "status": "missing"
+      },
+      "expected": false
+    },
+    {
+      "name": "required QA unavailable is rejected",
+      "qa": {
+        "required": true,
+        "status": "unavailable"
+      },
+      "expected": false
+    },
+    {
+      "name": "required QA skipped is rejected",
+      "qa": {
+        "required": true,
+        "status": "skipped"
+      },
+      "expected": false
+    },
+    {
+      "name": "optional QA passed is accepted",
+      "qa": {
+        "required": false,
+        "status": "passed"
+      },
+      "expected": true
+    },
+    {
+      "name": "optional QA not_required is accepted",
+      "qa": {
+        "required": false,
+        "status": "not_required"
+      },
+      "expected": true
+    },
+    {
+      "name": "optional QA user_confirmed is rejected",
+      "qa": {
+        "required": false,
+        "status": "user_confirmed"
+      },
+      "expected": false
+    },
+    {
+      "name": "optional QA failed is rejected",
+      "qa": {
+        "required": false,
+        "status": "failed"
+      },
+      "expected": false
+    },
+    {
+      "name": "optional QA timed_out is rejected",
+      "qa": {
+        "required": false,
+        "status": "timed_out"
+      },
+      "expected": false
+    },
+    {
+      "name": "optional QA cancelled is rejected",
+      "qa": {
+        "required": false,
+        "status": "cancelled"
+      },
+      "expected": false
+    },
+    {
+      "name": "optional QA missing is rejected",
+      "qa": {
+        "required": false,
+        "status": "missing"
+      },
+      "expected": false
+    },
+    {
+      "name": "optional QA unavailable is rejected",
+      "qa": {
+        "required": false,
+        "status": "unavailable"
+      },
+      "expected": false
+    },
+    {
+      "name": "optional QA skipped is rejected",
+      "qa": {
+        "required": false,
+        "status": "skipped"
+      },
+      "expected": false
+    },
+    {
+      "name": "missing QA result is rejected",
+      "qa": null,
+      "expected": false
+    }
   ]
 }
