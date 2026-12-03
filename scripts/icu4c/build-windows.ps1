@@ -7,8 +7,10 @@ $icuVersion = "78.3"
 $sourceSha256 = "3a2e7a47604ba702f345878308e6fefeca612ee895cf4a5f222e7955fabfe0c0"
 $dataSha256 = "9d8b3899096aeb83e4e21ef8a40fec9e03b28db18c48452efac882ce25a91e27"
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
-$WorkDir = [IO.Path]::GetFullPath((Join-Path (Get-Location) $WorkDir))
-$Prefix = [IO.Path]::GetFullPath((Join-Path (Get-Location) $Prefix))
+if (-not [IO.Path]::IsPathRooted($WorkDir)) { $WorkDir = Join-Path (Get-Location) $WorkDir }
+if (-not [IO.Path]::IsPathRooted($Prefix)) { $Prefix = Join-Path (Get-Location) $Prefix }
+$WorkDir = [IO.Path]::GetFullPath($WorkDir)
+$Prefix = [IO.Path]::GetFullPath($Prefix)
 New-Item -ItemType Directory -Force "$WorkDir/downloads", $Prefix | Out-Null
 if (Test-Path "$Prefix/.complete") { Write-Output $Prefix; exit 0 }
 
