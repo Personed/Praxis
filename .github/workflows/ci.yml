@@ -324,18 +324,23 @@ jobs:
           echo "apparmor unconfined: $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_unconfined 2>/dev/null || echo unavailable)"
           sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
           echo +cpu +memory +pids | sudo tee /sys/fs/cgroup/cgroup.subtree_control >/dev/null
-          sudo mkdir -p /sys/fs/cgroup/modus-plugin-execution
-          sudo chown "$USER:$USER" /sys/fs/cgroup/modus-plugin-execution
+          sudo mkdir -p /sys/fs/cgroup/modus-plugin-execution/seed
+          # Directory ownership allows worker creation; cgroup.procs ownership is the kernel-required delegation boundary.
+          sudo chown "$USER:$USER" /sys/fs/cgroup/modus-plugin-execution /sys/fs/cgroup/modus-plugin-execution/cgroup.procs
           echo +cpu +memory +pids | sudo tee /sys/fs/cgroup/modus-plugin-execution/cgroup.subtree_control >/dev/null
           echo "root controllers: $(cat /sys/fs/cgroup/modus-plugin-execution/cgroup.controllers)"
           echo "root subtree_control: $(cat /sys/fs/cgroup/modus-plugin-execution/cgroup.subtree_control)"
-          ls -ld /sys/fs/cgroup/modus-plugin-execution
+          echo "shell cgroup after seed placement: $(cat /proc/self/cgroup)"
+          ls -ld /sys/fs/cgroup/modus-plugin-execution /sys/fs/cgroup/modus-plugin-execution/cgroup.procs
 
       - name: Run real Linux namespace Landlock seccomp smoke
         run: |
           set -euo pipefail
           mkdir -p target/release/deps
           cp target/release/modus-plugin-worker target/release/deps/modus-plugin-worker
+          # The delegater performs first placement for this shell; cargo test inherits the seed cgroup.
+          echo $$ | sudo tee /sys/fs/cgroup/modus-plugin-execution/seed/cgroup.procs >/dev/null
+          echo "smoke shell cgroup after seed placement: $(cat /proc/self/cgroup)"
           export MODUS_PLUGIN_LINUX_SMOKE=1 MODUS_WORKER_ENFORCEMENT_PROBE=1 MODUS_PLUGIN_WORKER_SOURCE="$PWD/target/release/modus-plugin-worker" MODUS_PLUGIN_TEST_CGROUP_ROOT=/sys/fs/cgroup/modus-plugin-execution
           cargo test --locked --release -p modus-plugin-execution-supervisor             linux_l2_real_smoke_enforces_namespaces_landlock_seccomp_and_handshake -- --nocapture
 

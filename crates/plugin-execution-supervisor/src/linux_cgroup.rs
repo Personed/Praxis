@@ -1476,7 +1476,29 @@ fn discover_current_cgroup() -> Result<PathBuf, CgroupV2Error> {
     if !delegated.starts_with(&mount) {
         return Err(CgroupV2Error::UnifiedHierarchyUnavailable);
     }
-    Ok(delegated)
+    find_writable_delegated_root(&delegated, &mount).ok_or(CgroupV2Error::DelegationUnavailable)
+}
+
+fn path_is_writable(path: &Path) -> bool {
+    let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    // SAFETY: path is a valid NUL-terminated string for the duration of the call.
+    unsafe { libc::access(path.as_ptr(), libc::W_OK) == 0 }
+}
+
+fn find_writable_delegated_root(current: &Path, mount: &Path) -> Option<PathBuf> {
+    let mut candidate = current.parent()?;
+    loop {
+        let procs = candidate.join("cgroup.procs");
+        if path_is_writable(candidate) && path_is_writable(&procs) {
+            return Some(candidate.to_path_buf());
+        }
+        if candidate == mount {
+            return None;
+        }
+        candidate = candidate.parent()?;
+    }
 }
 
 fn map_current_cgroup_to_mount(
@@ -1595,6 +1617,8 @@ mod tests {
                 | (libc::CLONE_NEWPID as u64)
                 | (libc::CLONE_NEWNET as u64)
         );
+        assert_eq!(CLONE_INTO_CGROUP, 0x2_0000_0000);
+        assert_eq!(args.flags & CLONE_INTO_CGROUP, CLONE_INTO_CGROUP);
         assert_eq!(args.cgroup, 73);
         assert_eq!(args.exit_signal, libc::SIGCHLD as u64);
         assert_eq!(args.pidfd, 0);
