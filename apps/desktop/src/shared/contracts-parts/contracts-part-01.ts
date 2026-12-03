@@ -386,6 +386,8 @@ export type AdaptiveDecisionSnapshot = {
   >;
   qaStatus?: AutoQAStatus;
   failureAttempts: AdaptiveFailureAttempt[];
+  /** Revision-scoped cross-session blacklist matches, prefiltered by the runtime. */
+  crossSessionAvoidedStrategyCodes?: string[];
   impact?: ProjectImpactEstimate;
   remainingContinuationBudget: number;
   enabledModelIds: string[];

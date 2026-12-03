@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import {
   type AgentSession,
   type BeforeAgentStartEvent,
@@ -43,11 +43,14 @@ import { planTurnContext } from "../context/context-planner";
 import { formatResolvedContext, resolveContext } from "../context/context-service";
 import { createProjectModelContextSource } from "../context/project-model-context-source";
 import {
+  captureCheckoutTree,
   cleanupSubagentWorktree,
   createSubagentWorktree,
   finishSubagentWorktree,
   getChangeStatsSinceStrict,
+  getCommitTree,
   getGitMemoryContext,
+  getHeadCommit,
 } from "../git/git-service";
 import { resolveGlobalGuidancePrompt } from "../guidance/guidance-service";
 import {
@@ -146,6 +149,8 @@ import { hypothesisCodeForQaFailure, strategyCodeForQaFailure } from "./harness/
 import { SAFE_DUPLICATE_PRUNE_TOOL_NAMES } from "./harness/compaction/compaction-pruner";
 import { assessDeliveryAcceptance } from "./harness/delivery-acceptance";
 import {
+  type FailureBlacklistRevisionContext,
+  type FailureBlacklistRevisionScope,
   listAvoidedStrategyCodesFromBlacklist,
   upsertFailureBlacklistEntry,
 } from "./harness/failure-blacklist";
@@ -517,6 +522,9 @@ type RunOutputTracker = AdaptiveOracleTrackerFields & {
   deliveryUncertain?: boolean;
   responseModel?: AgentResponseModel;
   failureAttempts: AdaptiveFailureAttempt[];
+  failureBlacklistContext?: FailureBlacklistRevisionContext;
+  projectModelHead?: string;
+  projectModelHeadResolved?: boolean;
   lastAdaptiveDecision?: AdaptiveDecision;
   lastQaStatus?: AutoQAStatus;
   lastQaResult?: ReturnType<typeof summarizeRunQA>;
@@ -533,6 +541,27 @@ type RunOutputTracker = AdaptiveOracleTrackerFields & {
 
 /** Active mode: allowlisted safe actions may auto-dispatch; others stay hints. */
 const ADAPTIVE_DECISION_MODE: AdaptiveDecisionMode = "active";
+
+function hasGitWorktreeMarker(cwd: string): boolean {
+  let current = resolve(cwd);
+  for (;;) {
+    if (existsSync(join(current, ".git"))) return true;
+    const parent = dirname(current);
+    if (parent === current) return false;
+    current = parent;
+  }
+}
+
+function failureBlacklistScopeInput(tracker: RunOutputTracker): {
+  revisionScope?: FailureBlacklistRevisionScope;
+} {
+  const context = tracker.failureBlacklistContext;
+  return context && context.kind !== "unknown" ? { revisionScope: context } : {};
+}
+
+function projectModelRevisionInput(tracker: RunOutputTracker): { revision?: string } {
+  return tracker.projectModelHead ? { revision: tracker.projectModelHead } : {};
+}
 
 type ExclusiveStartHooks = {
   input: PlanBuildStartInput;
@@ -1429,6 +1458,42 @@ export class PiSdkRuntime implements AgentRuntime {
     });
   }
 
+  private async failureBlacklistContext(
+    runtimeSession: SdkRuntimeSession,
+    tracker: RunOutputTracker,
+  ): Promise<FailureBlacklistRevisionContext> {
+    if (tracker.failureBlacklistContext) return tracker.failureBlacklistContext;
+    let context: FailureBlacklistRevisionContext;
+    try {
+      if (!hasGitWorktreeMarker(runtimeSession.info.cwd)) {
+        context = { kind: "workspace_unscoped" };
+      } else {
+        const revision = await captureCheckoutTree(runtimeSession.info.cwd);
+        context = revision ? { kind: "revision", revision } : { kind: "unknown" };
+      }
+    } catch {
+      context = { kind: "unknown" };
+    }
+    if (context.kind !== "unknown") tracker.failureBlacklistContext = context;
+    return context;
+  }
+
+  private async projectModelHead(
+    runtimeSession: SdkRuntimeSession,
+    tracker: RunOutputTracker,
+  ): Promise<string | undefined> {
+    if (tracker.projectModelHeadResolved) return tracker.projectModelHead;
+    tracker.projectModelHeadResolved = true;
+    if (!hasGitWorktreeMarker(runtimeSession.info.cwd)) return undefined;
+    try {
+      const head = await getHeadCommit(runtimeSession.info.cwd);
+      if (head) tracker.projectModelHead = head;
+      return head;
+    } catch {
+      return undefined;
+    }
+  }
+
   private async consultAdaptiveController(
     runtimeSession: SdkRuntimeSession,
     tracker: RunOutputTracker,
@@ -1440,7 +1505,6 @@ export class PiSdkRuntime implements AgentRuntime {
       classification: HarnessTaskState["classification"];
       boundary: "pre_prompt" | "post_qa" | "post_failure" | "tool_guard";
       changedPaths?: string[];
-      revision?: string;
       qaStatus?: AutoQAStatus;
       failureLoopAction?: AdaptiveFailureLoopAction;
       remainingContinuationBudget?: number;
@@ -1454,23 +1518,18 @@ export class PiSdkRuntime implements AgentRuntime {
           criterion.status === "failed" ||
           criterion.status === "blocked",
       ).length;
+      const blacklistContext = await this.failureBlacklistContext(runtimeSession, tracker);
+      const impactRevision = await this.projectModelHead(runtimeSession, tracker);
       const impact = estimateProjectImpactWithStore(input.workspaceId, {
-        ...(input.revision ? { revision: input.revision } : {}),
+        ...(impactRevision ? { revision: impactRevision } : {}),
         changedPaths: input.changedPaths ?? [],
         planCriterionCount: tracker.taskPlan?.spec?.acceptanceCriteria.length ?? 0,
       });
-      const blacklistAvoided = listAvoidedStrategyCodesFromBlacklist(input.workspaceId);
-      const blacklistAttempts: AdaptiveFailureAttempt[] = blacklistAvoided.map((strategyCode) => ({
-        id: `blacklist:${strategyCode}`,
-        sessionId: input.sessionId,
-        runId: input.runId,
-        strategyCode,
-        status: "failed" as const,
-        reasonCode: "cross_session_blacklist",
-        ...(input.revision ? { revision: input.revision } : {}),
-        evidenceEventIds: [],
-        createdAt: new Date().toISOString(),
-      }));
+      const blacklistAvoided = listAvoidedStrategyCodesFromBlacklist(
+        input.workspaceId,
+        undefined,
+        blacklistContext,
+      );
       const decision = decideNext({
         sessionId: input.sessionId,
         runId: input.runId,
@@ -1493,7 +1552,10 @@ export class PiSdkRuntime implements AgentRuntime {
           : tracker.lastQaStatus !== undefined
             ? { qaStatus: tracker.lastQaStatus }
             : {}),
-        failureAttempts: [...tracker.failureAttempts, ...blacklistAttempts],
+        failureAttempts: tracker.failureAttempts,
+        ...(blacklistAvoided.length > 0
+          ? { crossSessionAvoidedStrategyCodes: blacklistAvoided }
+          : {}),
         ...(input.failureLoopAction ? { failureLoopAction: input.failureLoopAction } : {}),
         impact,
         remainingContinuationBudget: input.remainingContinuationBudget ?? 1,
@@ -1521,7 +1583,7 @@ export class PiSdkRuntime implements AgentRuntime {
               contextPaths: [],
               contextSymbols: [],
               git: {
-                ...(input.revision ? { head: input.revision } : {}),
+                ...(impactRevision ? { head: impactRevision } : {}),
                 changedPaths: input.changedPaths ?? [],
               },
               sessionId: input.sessionId,
@@ -1728,7 +1790,8 @@ export class PiSdkRuntime implements AgentRuntime {
           toolName: input.toolName,
           input: input.input,
         })}`,
-        ...(tracker.taskState?.revision ? { revision: tracker.taskState.revision } : {}),
+        ...projectModelRevisionInput(tracker),
+        ...failureBlacklistScopeInput(tracker),
         persistToWorkspace: false,
       });
       const classification =
@@ -1938,7 +2001,8 @@ export class PiSdkRuntime implements AgentRuntime {
           toolName: event.toolName,
           toolCallId: event.toolCallId,
         })}`,
-        ...(tracker.taskState?.revision ? { revision: tracker.taskState.revision } : {}),
+        ...projectModelRevisionInput(tracker),
+        ...failureBlacklistScopeInput(tracker),
         persistToWorkspace: false,
       });
     }
@@ -1977,6 +2041,7 @@ export class PiSdkRuntime implements AgentRuntime {
       strategyCode: string;
       reasonCode: string;
       revision?: string;
+      revisionScope?: FailureBlacklistRevisionScope;
       evidenceEventIds?: string[];
       hypothesisCode?: string;
       persistToWorkspace?: boolean;
@@ -2001,10 +2066,11 @@ export class PiSdkRuntime implements AgentRuntime {
           ...(hypothesisCode ? { hypothesisCode } : {}),
         };
       }
+      const revision = input.revision;
       const candidate = {
         strategyCode: input.strategyCode,
         ...(input.hypothesisCode ? { hypothesisCode: input.hypothesisCode } : {}),
-        ...(input.revision ? { revision: input.revision } : {}),
+        ...(revision ? { revision } : {}),
       };
       if (isDuplicateFailedAttempt(tracker.failureAttempts, candidate)) {
         return;
@@ -2016,7 +2082,7 @@ export class PiSdkRuntime implements AgentRuntime {
         status: "failed",
         reasonCode: input.reasonCode,
         ...(input.hypothesisCode ? { hypothesisCode: input.hypothesisCode } : {}),
-        ...(input.revision ? { revision: input.revision } : {}),
+        ...(revision ? { revision } : {}),
         ...(input.evidenceEventIds ? { evidenceEventIds: input.evidenceEventIds } : {}),
       });
       const ledger = appendFailureAttempt(createFailureLedger(tracker.failureAttempts), attempt);
@@ -2028,12 +2094,12 @@ export class PiSdkRuntime implements AgentRuntime {
         attempt,
       });
       const workspaceId = runtimeSession.info.workspaceId;
-      if (workspaceId && input.persistToWorkspace !== false) {
+      if (workspaceId && input.persistToWorkspace !== false && input.revisionScope) {
         upsertFailureBlacklistEntry({
           workspaceId,
           strategyCode: attempt.strategyCode,
           ...(attempt.hypothesisCode ? { hypothesisCode: attempt.hypothesisCode } : {}),
-          ...(attempt.revision ? { revision: attempt.revision } : {}),
+          revisionScope: input.revisionScope,
           sourceRunId: input.runId,
         });
       }
@@ -2206,6 +2272,8 @@ export class PiSdkRuntime implements AgentRuntime {
         runId,
         strategyCode: "same_edit_retry",
         reasonCode: "qa_failed",
+        ...projectModelRevisionInput(tracker),
+        ...failureBlacklistScopeInput(tracker),
         evidenceEventIds: result.evidence
           .map((item) => item.eventId)
           .filter((id): id is string => typeof id === "string"),
@@ -4433,15 +4501,6 @@ export class PiSdkRuntime implements AgentRuntime {
         contextPaths: projectMemoryHints(input.context, runtimeSession.info.cwd).paths,
         changedPaths: [],
       });
-    const prePromptDecision = await this.consultAdaptiveController(runtimeSession, outputTracker, {
-      sessionId: input.sessionId,
-      runId: run.id,
-      workspaceId: runtimeSession.info.workspaceId,
-      mode: input.mode ?? "build",
-      classification: adaptiveClassification,
-      boundary: "pre_prompt",
-      remainingContinuationBudget: 1,
-    });
     let runCheckpoint: Awaited<ReturnType<typeof createCheckpoint>> | undefined;
     let turnEndAttempted = false;
     let settledChangedPaths: string[] = [];
@@ -4628,8 +4687,6 @@ export class PiSdkRuntime implements AgentRuntime {
         this.transitionPlanBuild(runtimeSession, buildPlan.id, "building");
       }
       this.setTaskStatePhase(runtimeSession, outputTracker, "executing");
-      // Gap 1: Intent Gate has cleared — flush deferred read-only specialist / MCP preflight.
-      await this.flushPendingAdaptiveSpawn(window, runtimeSession, outputTracker, input.message);
       // Snapshot the working tree before the agent touches anything, so this
       // message gets a one-click restore point in the timeline. Never blocks
       // the run: failures (non-git cwd, git missing) degrade to "no checkpoint".
@@ -4651,6 +4708,30 @@ export class PiSdkRuntime implements AgentRuntime {
       } catch (error) {
         console.warn("[modus] checkpoint failed:", error);
       }
+      if (runCheckpoint) {
+        const checkpointTree = await getCommitTree(
+          runtimeSession.info.cwd,
+          runCheckpoint.commitHash,
+        );
+        if (checkpointTree) {
+          outputTracker.failureBlacklistContext = { kind: "revision", revision: checkpointTree };
+        }
+      }
+      const prePromptDecision = await this.consultAdaptiveController(
+        runtimeSession,
+        outputTracker,
+        {
+          sessionId: input.sessionId,
+          runId: run.id,
+          workspaceId: runtimeSession.info.workspaceId,
+          mode: input.mode ?? "build",
+          classification: adaptiveClassification,
+          boundary: "pre_prompt",
+          remainingContinuationBudget: 1,
+        },
+      );
+      // Gap 1: Intent Gate has cleared — flush deferred read-only specialist / MCP preflight.
+      await this.flushPendingAdaptiveSpawn(window, runtimeSession, outputTracker, input.message);
       const message = await this.composeTurnMessage(runtimeSession, input, { runId: run.id });
       console.info(
         `[modus-timing] composeTurnMessage done +${Date.now() - outputTracker.startedAt}ms`,
@@ -4765,7 +4846,8 @@ export class PiSdkRuntime implements AgentRuntime {
               runId: run.id,
               strategyCode: "same_edit_retry",
               reasonCode: "qa_failed",
-              ...(runCheckpoint?.commitHash ? { revision: runCheckpoint.commitHash } : {}),
+              ...projectModelRevisionInput(outputTracker),
+              ...failureBlacklistScopeInput(outputTracker),
               evidenceEventIds: qa.evidence
                 .map((item) => item.eventId)
                 .filter((id): id is string => typeof id === "string"),
@@ -4779,7 +4861,6 @@ export class PiSdkRuntime implements AgentRuntime {
             classification: adaptiveClassification,
             boundary: qa.status === "failed" ? "post_failure" : "post_qa",
             changedPaths: settledChangedPaths,
-            ...(runCheckpoint?.commitHash ? { revision: runCheckpoint.commitHash } : {}),
             qaStatus: qa.status,
             remainingContinuationBudget: continuationAttempt < 1 ? 1 : 0,
           });

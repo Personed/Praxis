@@ -59,6 +59,7 @@ describe("adaptive slice 2 persistence", () => {
       upsertFailureBlacklistEntry,
       listActiveFailureBlacklist,
       clearFailureBlacklist,
+      failureBlacklistEntryMatchesRevisionScope,
       listAvoidedStrategyCodesFromBlacklist,
       expireStaleFailureBlacklist,
     } = await import("./failure-blacklist");
@@ -66,19 +67,45 @@ describe("adaptive slice 2 persistence", () => {
     const entry = upsertFailureBlacklistEntry({
       workspaceId: "ws1",
       strategyCode: "same_edit_retry",
-      revision: "rev1",
+      revisionScope: { kind: "revision", revision: "rev1" },
       sourceRunId: "run1",
       now: "2026-01-01T00:00:00.000Z",
       ttlMs: 60_000,
     });
     expect(entry?.hitCount).toBe(1);
-    expect(listAvoidedStrategyCodesFromBlacklist("ws1", "2026-01-01T00:00:30.000Z")).toEqual([
-      "same_edit_retry",
-    ]);
+    expect(
+      entry &&
+        failureBlacklistEntryMatchesRevisionScope(entry, { kind: "revision", revision: "rev1" }),
+    ).toBe(true);
+    expect(
+      entry &&
+        failureBlacklistEntryMatchesRevisionScope(entry, { kind: "revision", revision: "rev2" }),
+    ).toBe(false);
+    expect(entry && failureBlacklistEntryMatchesRevisionScope(entry, { kind: "unknown" })).toBe(
+      false,
+    );
+    expect(
+      listAvoidedStrategyCodesFromBlacklist("ws1", "2026-01-01T00:00:30.000Z", {
+        kind: "revision",
+        revision: "rev1",
+      }),
+    ).toEqual(["same_edit_retry"]);
+    expect(
+      listAvoidedStrategyCodesFromBlacklist("ws1", "2026-01-01T00:00:30.000Z", {
+        kind: "revision",
+        revision: "rev2",
+      }),
+    ).toEqual([]);
+    expect(
+      listAvoidedStrategyCodesFromBlacklist("ws1", "2026-01-01T00:00:30.000Z", {
+        kind: "workspace_unscoped",
+      }),
+    ).toEqual([]);
+    expect(listActiveFailureBlacklist("ws1", "2026-01-01T00:00:30.000Z")[0]?.hitCount).toBe(1);
     upsertFailureBlacklistEntry({
       workspaceId: "ws1",
       strategyCode: "same_edit_retry",
-      revision: "rev1",
+      revisionScope: { kind: "revision", revision: "rev1" },
       now: "2026-01-01T00:00:10.000Z",
       ttlMs: 60_000,
     });
@@ -87,14 +114,68 @@ describe("adaptive slice 2 persistence", () => {
     expect(expireStaleFailureBlacklist("ws1", "2026-01-01T00:02:00.000Z")).toBe(1);
     expect(listActiveFailureBlacklist("ws1", "2026-01-01T00:02:00.000Z")).toEqual([]);
 
+    const { failureAttemptSignature } = await import("./failure-intelligence");
+    db.prepare(
+      `insert into harness_failure_blacklist
+        (id, workspace_id, signature, strategy_code, hypothesis_code, hit_count,
+         first_seen_at, last_seen_at, expires_at, status, source_run_id)
+       values ('legacy-null', 'ws1', ?, 'legacy_retry', null, 1, ?, ?, ?, 'active', null)`,
+    ).run(
+      failureAttemptSignature({ strategyCode: "legacy_retry" }),
+      "2026-01-02T00:00:00.000Z",
+      "2026-01-02T00:00:00.000Z",
+      "2026-01-03T00:00:00.000Z",
+    );
+
+    db.prepare(
+      `insert into harness_failure_blacklist
+        (id, workspace_id, signature, strategy_code, hypothesis_code, hit_count,
+         first_seen_at, last_seen_at, expires_at, status, source_run_id)
+       values ('legacy-raw-revision', 'ws1', ?, 'legacy_raw_retry', null, 1, ?, ?, ?, 'active', null)`,
+    ).run(
+      failureAttemptSignature({ strategyCode: "legacy_raw_retry", revision: "abc123" }),
+      "2026-01-02T00:00:00.000Z",
+      "2026-01-02T00:00:00.000Z",
+      "2026-01-03T00:00:00.000Z",
+    );
+    expect(
+      listAvoidedStrategyCodesFromBlacklist("ws1", "2026-01-02T00:00:01.000Z", {
+        kind: "revision",
+        revision: "abc123",
+      }),
+    ).toEqual([]);
+
     upsertFailureBlacklistEntry({
       workspaceId: "ws1",
       strategyCode: "blind_retry",
+      revisionScope: { kind: "workspace_unscoped" },
       now: "2026-01-02T00:00:00.000Z",
       ttlMs: 86_400_000,
     });
+    expect(
+      listAvoidedStrategyCodesFromBlacklist("ws1", "2026-01-02T00:00:01.000Z", {
+        kind: "workspace_unscoped",
+      }),
+    ).toEqual([]);
+    expect(
+      listAvoidedStrategyCodesFromBlacklist("ws1", "2026-01-02T00:00:01.000Z", {
+        kind: "revision",
+        revision: "rev2",
+      }),
+    ).toEqual([]);
+    expect(
+      listAvoidedStrategyCodesFromBlacklist("ws1", "2026-01-02T00:00:01.000Z", {
+        kind: "unknown",
+      }),
+    ).toEqual([]);
     expect(clearFailureBlacklist("ws1", { strategyCode: "blind_retry" })).toBe(1);
-    expect(listActiveFailureBlacklist("ws1", "2026-01-02T00:00:01.000Z")).toEqual([]);
+    expect(
+      new Set(
+        listActiveFailureBlacklist("ws1", "2026-01-02T00:00:01.000Z").map(
+          (blacklistEntry) => blacklistEntry.strategyCode,
+        ),
+      ),
+    ).toEqual(new Set(["legacy_retry", "legacy_raw_retry"]));
   });
 
   it("requires user confirmation for promotion and never writes skills", async () => {

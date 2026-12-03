@@ -585,6 +585,19 @@ async function readTrackedReview(
   return parseReviewDiff(await runGit(cwd, args, { signal }), staged, unstaged);
 }
 
+/** Resolved HEAD commit hash, or undefined on an unborn branch/non-repository. */
+export async function getHeadCommit(cwd: string): Promise<string | undefined> {
+  const head = (await gitSafe(cwd, ["rev-parse", "--verify", "HEAD^{commit}"])).trim();
+  return /^[a-f0-9]{40,64}$/i.test(head) ? head : undefined;
+}
+
+/** Tree hash of a commit, or undefined when the commit cannot be resolved. */
+export async function getCommitTree(cwd: string, commit: string): Promise<string | undefined> {
+  if (!/^[a-f0-9]{40,64}$/i.test(commit)) return undefined;
+  const tree = (await gitSafe(cwd, ["rev-parse", "--verify", `${commit}^{tree}`])).trim();
+  return /^[a-f0-9]{40,64}$/i.test(tree) ? tree : undefined;
+}
+
 /** True when the repo has at least one commit (HEAD resolves); false on an unborn branch. */
 async function hasHead(cwd: string): Promise<boolean> {
   return Boolean(await gitSafe(cwd, ["rev-parse", "--verify", "--quiet", "HEAD"]));
@@ -1456,10 +1469,13 @@ export type CheckoutSnapshot = {
   tree: string;
 };
 
-export async function captureCheckoutSnapshot(
-  cwd: string,
-  options: { refName: string; message: string; parent?: string | undefined },
-): Promise<CheckoutSnapshot> {
+/**
+ * Content tree of the entire checkout through a temporary index. Unlike the
+ * checkpoint commit hash, this tree is stable for identical workspace content.
+ * Side effect is contained to Git object storage: hashing may write dangling
+ * blob/tree objects, but never refs, the user index, or worktree files.
+ */
+export async function captureCheckoutTree(cwd: string): Promise<string> {
   const { mkdtemp, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const indexDir = await mkdtemp(join(tmpdir(), "modus-snapshot-"));
@@ -1468,26 +1484,32 @@ export async function captureCheckoutSnapshot(
 
   try {
     await git(cwd, ["-c", "core.autocrlf=false", "add", "-A", "--", "."], env);
-    const tree = (await git(cwd, ["write-tree"], env)).trim();
-    const commitArgs = ["commit-tree", tree, "-m", options.message];
-    if (options.parent) {
-      commitArgs.push("-p", options.parent);
-    }
-    const commit = (
-      await git(cwd, commitArgs, {
-        ...env,
-        // commit-tree requires an identity even when the user never set one.
-        GIT_AUTHOR_NAME: "Modus",
-        GIT_AUTHOR_EMAIL: "checkpoint@modus.local",
-        GIT_COMMITTER_NAME: "Modus",
-        GIT_COMMITTER_EMAIL: "checkpoint@modus.local",
-      })
-    ).trim();
-    await git(cwd, ["update-ref", options.refName, commit]);
-    return { commit, tree };
+    return (await git(cwd, ["write-tree"], env)).trim();
   } finally {
     await rm(indexDir, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+export async function captureCheckoutSnapshot(
+  cwd: string,
+  options: { refName: string; message: string; parent?: string | undefined },
+): Promise<CheckoutSnapshot> {
+  const tree = await captureCheckoutTree(cwd);
+  const commitArgs = ["commit-tree", tree, "-m", options.message];
+  if (options.parent) {
+    commitArgs.push("-p", options.parent);
+  }
+  const commit = (
+    await git(cwd, commitArgs, {
+      // commit-tree requires an identity even when the user never set one.
+      GIT_AUTHOR_NAME: "Modus",
+      GIT_AUTHOR_EMAIL: "checkpoint@modus.local",
+      GIT_COMMITTER_NAME: "Modus",
+      GIT_COMMITTER_EMAIL: "checkpoint@modus.local",
+    })
+  ).trim();
+  await git(cwd, ["update-ref", options.refName, commit]);
+  return { commit, tree };
 }
 
 /**

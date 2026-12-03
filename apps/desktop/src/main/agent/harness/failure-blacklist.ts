@@ -11,15 +11,35 @@ const SAFE_CODE = /^[a-z][a-z0-9_]{0,95}$/;
 
 export type { FailureBlacklistEntry };
 
+const UNSCOPED_WORKSPACE_SIGNATURE_REVISION = "unscoped-v1:workspace";
+const TREE_REVISION_NAMESPACE = "tree-v1:";
+
+/**
+ * Explicit blacklist write scope. Revision scopes use a stable workspace-content
+ * fingerprint supplied by the runtime; non-git workspaces use an explicit
+ * unscoped marker instead of a legacy null signature.
+ */
+export type FailureBlacklistRevisionScope =
+  | { kind: "revision"; revision: string }
+  | { kind: "workspace_unscoped" };
+
+/** Consultation context. Unknown means enforcement is impossible, never legacy fallback. */
+export type FailureBlacklistRevisionContext = FailureBlacklistRevisionScope | { kind: "unknown" };
+
 export type UpsertFailureBlacklistInput = {
   workspaceId: string;
   strategyCode: string;
   hypothesisCode?: string;
-  revision?: string;
+  revisionScope: FailureBlacklistRevisionScope;
   sourceRunId?: string;
   ttlMs?: number;
   now?: string;
 };
+
+function signatureRevisionForScope(scope: FailureBlacklistRevisionScope): string | undefined {
+  if (scope.kind === "workspace_unscoped") return UNSCOPED_WORKSPACE_SIGNATURE_REVISION;
+  return SAFE_ID.test(scope.revision) ? `${TREE_REVISION_NAMESPACE}${scope.revision}` : undefined;
+}
 
 function normalizeCode(value: string): string | undefined {
   const trimmed = value
@@ -41,10 +61,12 @@ export function upsertFailureBlacklistEntry(
   const strategyCode = normalizeCode(input.strategyCode);
   if (!strategyCode) return undefined;
   const hypothesisCode = input.hypothesisCode ? normalizeCode(input.hypothesisCode) : undefined;
+  const signatureRevision = signatureRevisionForScope(input.revisionScope);
+  if (!signatureRevision) return undefined;
   const signature = failureAttemptSignature({
     strategyCode,
     ...(hypothesisCode ? { hypothesisCode } : {}),
-    ...(input.revision && SAFE_ID.test(input.revision) ? { revision: input.revision } : {}),
+    revision: signatureRevision,
   });
   const now = input.now ?? new Date().toISOString();
   const ttl = Math.min(Math.max(input.ttlMs ?? DEFAULT_BLACKLIST_TTL_MS, 60_000), 90 * 86400_000);
@@ -169,12 +191,42 @@ export function listActiveFailureBlacklist(
   }));
 }
 
+/** Whether a persisted blacklist signature belongs to this explicit context. */
+export function failureBlacklistEntryMatchesRevisionScope(
+  entry: Pick<FailureBlacklistEntry, "signature" | "strategyCode" | "hypothesisCode">,
+  context: FailureBlacklistRevisionContext,
+): boolean {
+  if (context.kind !== "revision") return false;
+  const scopedRevision = signatureRevisionForScope(context);
+  if (!scopedRevision) return false;
+  return (
+    entry.signature ===
+    failureAttemptSignature({
+      strategyCode: entry.strategyCode,
+      ...(entry.hypothesisCode ? { hypothesisCode: entry.hypothesisCode } : {}),
+      revision: scopedRevision,
+    })
+  );
+}
+
+/**
+ * Avoided strategies for one explicit revision context. Entries written before
+ * revision scoping have a null or old-namespace revision signature: they are
+ * dormant legacy evidence, remain visible for review/expiry, and never enforce
+ * by fallback. Non-git workspace entries are explicit but also dormant because
+ * no content revision can bound their blast radius safely.
+ */
 export function listAvoidedStrategyCodesFromBlacklist(
   workspaceId: string,
   now = new Date().toISOString(),
+  context: FailureBlacklistRevisionContext,
 ): string[] {
   return [
-    ...new Set(listActiveFailureBlacklist(workspaceId, now).map((entry) => entry.strategyCode)),
+    ...new Set(
+      listActiveFailureBlacklist(workspaceId, now)
+        .filter((entry) => failureBlacklistEntryMatchesRevisionScope(entry, context))
+        .map((entry) => entry.strategyCode),
+    ),
   ];
 }
 
