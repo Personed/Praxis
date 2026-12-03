@@ -3442,6 +3442,64 @@ fs.renameSync("original-manifest-link", "package.json");
     expect(listUnterminatedAgentRunIds(sessionId)).toEqual([]);
   });
 
+  it("keeps unterminated run lookup exact for numeric, absent, null, and malformed ids", () => {
+    const sessionId = `unterminated-dynamic-${crypto.randomUUID()}`;
+    insertSession(sessionId);
+    recordAgentEvent({ type: "run.started", sessionId, runId: "123", delivery: "normal" });
+    recordAgentEvent({ type: "run.started", sessionId, runId: 123 } as never);
+    recordAgentEvent({ type: "run.started", sessionId } as never);
+    recordAgentEvent({ type: "run.started", sessionId, runId: null } as never);
+    for (const [id, type] of [
+      [`malformed-started-${crypto.randomUUID()}`, "run.started"],
+      [`malformed-terminal-${crypto.randomUUID()}`, "run.completed"],
+    ] as const) {
+      getDatabase()
+        .prepare(
+          "insert into agent_events (id, session_id, type, payload_json, created_at) values (?, ?, ?, ?, ?)",
+        )
+        .run(id, sessionId, type, '{"type":"run.",', new Date().toISOString());
+    }
+    recordAgentEvent({ type: "run.completed", sessionId, runId: 123 } as never);
+    recordAgentEvent({ type: "run.completed", sessionId } as never);
+    recordAgentEvent({ type: "run.completed", sessionId, runId: null } as never);
+    recordAgentEvent({ type: "run.completed", sessionId, runId: "other" });
+
+    expect(listUnterminatedAgentRunIds(sessionId)).toEqual(["123"]);
+
+    recordAgentEvent({ type: "run.completed", sessionId, runId: "123" });
+    expect(listUnterminatedAgentRunIds(sessionId)).toEqual([]);
+  });
+
+  it("uses the generated run id index for unterminated run reconciliation", () => {
+    const sessionId = `unterminated-plan-${crypto.randomUUID()}`;
+    insertSession(sessionId);
+    recordAgentEvent({ type: "run.started", sessionId, runId: "indexed-run", delivery: "normal" });
+    const plan = getDatabase()
+      .prepare(
+        `explain query plan select started.run_id as run_id
+         from agent_events as started
+         where started.session_id = ? and started.type = 'run.started'
+           and json_valid(started.payload_json)
+           and json_type(started.payload_json, '$.runId') = 'text'
+           and not exists (
+             select 1
+             from agent_events as terminal
+             where terminal.session_id = started.session_id
+               and terminal.rowid > started.rowid
+               and terminal.type in ('run.completed', 'run.failed', 'run.blocked', 'run.cancelled')
+               and json_valid(terminal.payload_json)
+               and terminal.run_id = started.run_id
+           )
+         order by started.rowid asc
+         limit ?`,
+      )
+      .all(sessionId, 1) as Array<{ detail: string }>;
+
+    expect(plan.map(({ detail }) => detail).join(" ")).toContain(
+      "idx_agent_events_session_run_cursor",
+    );
+  });
+
   it("snapshots every pending permission and question for sidebar activity", () => {
     const sessionId = `activity-snapshot-${crypto.randomUUID()}`;
     const otherSessionId = `activity-snapshot-other-${crypto.randomUUID()}`;

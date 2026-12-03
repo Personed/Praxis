@@ -2684,7 +2684,7 @@ export function listRunningAgentRunIdsMissingStart(sessionId: string, limit = 64
 export function listUnterminatedAgentRunIds(sessionId: string, limit = 64): string[] {
   const rows = getDatabase()
     .prepare(
-      `select json_extract(started.payload_json, '$.runId') as run_id
+      `select started.run_id as run_id
        from agent_events as started
        where started.session_id = ? and started.type = 'run.started'
          and json_valid(started.payload_json)
@@ -2696,8 +2696,7 @@ export function listUnterminatedAgentRunIds(sessionId: string, limit = 64): stri
              and terminal.rowid > started.rowid
              and terminal.type in ('run.completed', 'run.failed', 'run.blocked', 'run.cancelled')
              and json_valid(terminal.payload_json)
-             and json_extract(terminal.payload_json, '$.runId') =
-               json_extract(started.payload_json, '$.runId')
+             and terminal.run_id = started.run_id
          )
        order by started.rowid asc
        limit ?`,
