@@ -1212,7 +1212,15 @@ fn launch_worker_in_cgroup_with(
     let gid_map = format!("{0} {0} 1\n", identity.gid).into_bytes();
     let clone_args = build_clone_args(cgroup_fd);
     warm_proc_file_syscalls_before_clone();
-    let pid = invoker.clone3(&clone_args)?;
+    let pid = match invoker.clone3(&clone_args) {
+        Ok(pid) => pid,
+        Err(error) => {
+            if probe.is_some() {
+                eprintln!("clone3 failed: errno={:?}", error.raw_os_error());
+            }
+            return Err(error);
+        }
+    };
     if pid == 0 {
         // This branch runs in the child after clone3. Avoid allocation, locks,
         // and destructors; the pre-exec path uses only descriptor operations
