@@ -26,6 +26,13 @@ describe("REA user settings", () => {
     expect(settings.get()).toEqual({ enabled: false, settingsError: false });
   });
 
+  it("persists explicit opt-in atomically", () => {
+    const directory = home();
+    const settings = new ReaSettingsStore(directory);
+    settings.setEnabled(true);
+    expect(settings.get()).toEqual({ enabled: true, settingsError: false });
+  });
+
   it("persists explicit disable atomically and ignores workspace configuration", () => {
     const directory = home();
     const settings = new ReaSettingsStore(directory);

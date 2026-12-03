@@ -2,6 +2,7 @@
 
 > **For agentic workers:** Use the OMO scheduler for bounded specialist lanes and `executing-plans` checkpoints. Do not use `subagent-driven-development`. Apply RED-GREEN-REFACTOR to each behavior change and obtain the required Oracle gate before advancing each phase. Steps use `- [ ]` checkboxes.
 
+> Security update (P0/S7a): default-enabled REA was superseded. Current behavior is explicit opt-in plus dangerous `mcp.call` approval classification; historical checklist items saying missing settings default to enabled describe the superseded design.
 **Goal:** Provide REA by default in Modus with one isolated pinned REA MCP worker per agent session, two stable broker tools, normal per-call approval, and user-visible readiness/disable controls.
 
 **Architecture:** A packaged Modus-owned process supervisor launches the pinned `npx` server and owns its descendant tree. A main-process per-session manager owns an MCP client/catalog/serialized call queue; stable `rea_tools`/`rea_call` host tools route through trusted `AsyncLocalStorage` context and never register dynamic REA operations in the process-wide MCP/tool maps.

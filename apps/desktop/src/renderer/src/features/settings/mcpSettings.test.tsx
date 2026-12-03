@@ -37,14 +37,14 @@ function renderRea(status: ReaIntegrationStatus, onToggle = vi.fn(), onRetry = v
 }
 
 describe("built-in REA settings row", () => {
-  it("shows the default-enabled state and first-use notice without starting REA", () => {
+  it("shows the enabled state and first-approved-use notice without starting REA", () => {
     const { container } = renderRea(reaStatus());
 
     expect(screen.getByRole("switch", { name: "Enable REA" }).getAttribute("aria-checked")).toBe(
       "true",
     );
     expect(container.textContent).toContain("Ready when needed");
-    expect(container.textContent).toContain("first REA tool call");
+    expect(container.textContent).toContain("first approved REA tool call");
     expect(container.textContent).toContain("not a sandbox");
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });

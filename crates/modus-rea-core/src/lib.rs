@@ -392,7 +392,7 @@ pub fn parse_rea_settings_content(content: &str) -> Value {
         );
     }
     match value.get("enabled") {
-        None => error(true, false, None),
+        None => error(false, false, None),
         Some(Value::Bool(enabled)) => error(*enabled, false, None),
         _ => error(
             false,

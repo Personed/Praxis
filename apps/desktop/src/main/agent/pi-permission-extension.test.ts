@@ -165,6 +165,38 @@ describe("REA on a fresh install", () => {
     registerReaTools();
   });
 
+  it("blocks a dangerous REA call when approval is denied", async () => {
+    const { DEFAULT_APPROVAL_MODE } = await import("../../shared/approval");
+    permissionMocks.getApprovalMode.mockReturnValue(DEFAULT_APPROVAL_MODE);
+    permissionMocks.findWorkspaceAllowDecision.mockReset().mockReturnValue(undefined);
+    permissionMocks.requestPermission.mockClear();
+    permissionMocks.requestPermission.mockResolvedValueOnce({ decision: "deny" });
+    let toolCallHandler: ((event: ToolCallEvent) => Promise<unknown>) | undefined;
+    createModusPermissionExtension(
+      "rea-denied-session",
+      () => {},
+      "/worktree/path",
+      undefined,
+      undefined,
+      undefined,
+      "workspace-a",
+    )({
+      on(event: string, handler: unknown) {
+        if (event === "tool_call") toolCallHandler = handler as typeof toolCallHandler;
+      },
+    } as never);
+
+    const result = await toolCallHandler?.({
+      type: "tool_call",
+      toolCallId: "rea-denied-call",
+      toolName: "rea_call",
+      input: { operation: "inspect_native_load_image", arguments: { path: "a.bin" } },
+    } as unknown as ToolCallEvent);
+
+    expect(result).toMatchObject({ block: true });
+    expect(permissionMocks.requestPermission).toHaveBeenCalledOnce();
+  });
+
   it("fails closed by default in the default approval mode", async () => {
     const { mkdtempSync, rmSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");

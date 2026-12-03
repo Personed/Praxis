@@ -75,9 +75,9 @@ Local tool filtering is unavailable on Intel Macs. Windows requires the Microsof
 
 ### REA
 
-REA is enabled by default and starts on the first REA tool call. It requires Node.js and npm on the app's `PATH`; the pinned runtime supports Node **22.19+ in the 22.x series**, **24.11+ in the 24.x series**, or **26+**. Analysis engines such as Ghidra, IDA, and JADX have their own setup requirements.
+REA is disabled by default and requires explicit opt-in in **Settings → MCP & Integrations**. After opt-in, it starts only on an approved REA tool call. It requires Node.js and npm on the app's `PATH`; the pinned runtime supports Node **22.19+ in the 22.x series**, **24.11+ in the 24.x series**, or **26+**. Analysis engines such as Ghidra, IDA, and JADX have their own setup requirements.
 
-On first use, Modus installs REA's pinned npm dependency tree with install scripts disabled. REA runs with your normal user permissions, without a separate approval prompt for each call; its session process is not a sandbox. You can disable it in **Settings → MCP & Integrations**.
+On first approved use, Modus installs REA's pinned npm dependency tree with install scripts disabled. REA runs with your normal user permissions and each call uses the normal `mcp.call` approval policy; its session process is not a sandbox.
 
 ### MCP, connected apps, and skills
 

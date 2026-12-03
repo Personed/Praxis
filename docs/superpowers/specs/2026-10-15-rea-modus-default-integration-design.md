@@ -3,6 +3,8 @@
 **Status:** Approved design; phased implementation in progress
 **Date:** 2026-10-15
 
+**Security update (P0/S7a):** the default-enabled behavior in this approved design was superseded. Current behavior is fail-closed: REA is disabled unless the user explicitly opts in, and `rea_tools`/`rea_call` are dangerous `mcp.call` operations subject to approval.
+
 ## Problem
 
 Modus now bundles REA's `reverse-engineer-anything` skill, but a skill only supplies instructions. It does not register or launch the REA MCP server. Modus's generic MCP service is process-wide and captures one client per configured server; REA maintains mutable active-target and navigation state. Registering one shared REA process in that service could let concurrent conversations affect each other's analysis.

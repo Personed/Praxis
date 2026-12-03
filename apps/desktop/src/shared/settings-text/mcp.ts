@@ -15,7 +15,7 @@ export const MCP_TEXT_EN = {
   "settings.mcp.reaStatusFailed": "REA couldn’t start.",
   "settings.mcp.reaDescription": "Reverse-engineering tools for your Praxis sessions.",
   "settings.mcp.reaNote":
-    "The first REA tool call may use Node.js and npm to download the pinned package. Enabling REA does not start it. REA uses your normal user access; it is not a sandbox.",
+    "After you enable REA, the first approved REA tool call may use Node.js and npm to download the pinned package. Enabling REA does not start it. REA uses your normal user access; it is not a sandbox.",
   "settings.mcp.reaRetryHint":
     "Retry clears this error. REA starts only on the next REA tool call.",
   "settings.mcp.reaReadSettingError":
@@ -120,7 +120,7 @@ export const MCP_TEXT_PT: Record<keyof typeof MCP_TEXT_EN, string> = {
   "settings.mcp.reaStatusFailed": "Não foi possível iniciar o REA.",
   "settings.mcp.reaDescription": "Ferramentas de engenharia reversa para suas sessões do Praxis.",
   "settings.mcp.reaNote":
-    "A primeira chamada de ferramenta do REA pode usar Node.js e npm para baixar o pacote fixado. Ativar o REA não o inicia. O REA usa seu acesso normal de usuário; não é uma sandbox.",
+    "Depois que você ativa o REA, a primeira chamada aprovada de ferramenta do REA pode usar Node.js e npm para baixar o pacote fixado. Ativar o REA não o inicia. O REA usa seu acesso normal de usuário; não é uma sandbox.",
   "settings.mcp.reaRetryHint":
     "Tentar de novo limpa este erro. O REA só inicia na próxima chamada de ferramenta do REA.",
   "settings.mcp.reaReadSettingError":
