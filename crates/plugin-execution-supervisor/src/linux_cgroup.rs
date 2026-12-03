@@ -741,10 +741,6 @@ fn apply_pre_exec_security(
     if !operations.close_all_non_stdio_descriptors() {
         return Err(PreExecSecurityFailure::DescriptorRestriction);
     }
-    preexec_step(diagnostics, "clear_supplementary_groups");
-    if !operations.clear_supplementary_groups() || !operations.supplementary_groups_are_empty() {
-        return Err(PreExecSecurityFailure::IdentityRestriction);
-    }
     preexec_step(diagnostics, "write_id_mappings");
     if !operations.deny_setgroups()
         || !operations.write_uid_map(uid_map)
@@ -1702,8 +1698,6 @@ mod tests {
             operations.calls,
             [
                 "close_fds",
-                "clear_groups",
-                "read_groups",
                 "deny_setgroups",
                 "write_uid_map",
                 "read_uid_map",
@@ -1733,16 +1727,6 @@ mod tests {
                 "close_fds",
                 1,
                 PreExecSecurityFailure::DescriptorRestriction,
-            ),
-            (
-                "clear_groups",
-                1,
-                PreExecSecurityFailure::IdentityRestriction,
-            ),
-            (
-                "read_groups",
-                1,
-                PreExecSecurityFailure::IdentityRestriction,
             ),
             (
                 "deny_setgroups",

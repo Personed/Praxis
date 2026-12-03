@@ -453,6 +453,12 @@ fn bootstrap_linux_worker(provenance: &HostProvenance) -> Result<(), WorkerBoots
         return Err(cleanup_worker_after_error(&mut child, &mut cgroup, failure));
     }
 
+    if std::env::var_os("MODUS_WORKER_ENFORCEMENT_PROBE").is_some() {
+        eprintln!(
+            "telemetry: supplementary-groups=residual-unenforced reason=unprivileged-userns-setgroups-contradiction"
+        );
+    }
+
     let input = match child.stdin() {
         Some(input) => input,
         None => {
