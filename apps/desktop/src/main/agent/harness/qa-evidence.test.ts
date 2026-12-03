@@ -11,7 +11,8 @@ import {
 } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, isAbsolute, join, relative } from "node:path";
+import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import {
   controlledAgentCommand,
@@ -141,6 +142,105 @@ function newPaths(path: string, before: Set<string>): string[] {
   return listPaths(path).filter((entry) => !before.has(entry));
 }
 
+function snapshotPaths(root: string): Record<string, string> {
+  return Object.fromEntries(
+    listPaths(root).map((path) => {
+      const stats = statSync(join(root, path), { bigint: true });
+      return [path, `${stats.size}:${stats.mtimeNs}:${stats.ctimeNs}`];
+    }),
+  );
+}
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../../..");
+const yarnProbeVersions = [
+  {
+    name: "yarn1",
+    cli: join(repoRoot, "node_modules", "yarn1", "bin", "yarn.js"),
+    versionPattern: /^1\.22\.22\s/,
+  },
+  {
+    name: "yarn3",
+    cli: join(repoRoot, "node_modules", "yarn3", "bin", "yarn.js"),
+    versionPattern: /^3\.8\.7\s/,
+  },
+  {
+    name: "yarn4",
+    cli: join(repoRoot, "node_modules", "yarn4", "bin", "yarn.js"),
+    versionPattern: /^4\.9\.1(?:-git\.[^\s]+)?\s/,
+  },
+] as const;
+
+function runYarnProbe(
+  cli: string,
+  args: string[],
+  cwd: string,
+  home: string,
+  extraEnv: NodeJS.ProcessEnv = {},
+  omitCi = false,
+): ReturnType<typeof spawnSync> {
+  const env = { ...packageProbeEnv(home), ...extraEnv };
+  if (omitCi) delete env.CI;
+  return spawnSync(process.execPath, [cli, ...args], {
+    cwd,
+    env,
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+}
+
+function installYarnFixture(cli: string, cwd: string, home: string): void {
+  const install = runYarnProbe(cli, ["install"], cwd, home, {}, true);
+  expect(install.error).toBeUndefined();
+  expect(`${install.stdout}\n${install.stderr}`).not.toContain("ERR_SOCKET_TIMEOUT");
+  expect(install.status).toBe(0);
+}
+
+function writeYarnScriptOnlyFixture(cwd: string): void {
+  writeFileSync(
+    join(cwd, "package.json"),
+    JSON.stringify({
+      name: "yarn-exec-missing-probe",
+      private: true,
+      scripts: { vitest: "node script.js" },
+    }),
+  );
+  writeFileSync(join(cwd, "script.js"), 'console.log("SCRIPT-EXECUTED")\n');
+  writeFileSync(
+    join(cwd, "pass.test.js"),
+    'import { it } from "vitest";\nit("passes if a remote vitest executes", () => {});\n',
+  );
+}
+
+function writeYarnLocalBinFixture(cwd: string): void {
+  writeFileSync(
+    join(cwd, "package.json"),
+    JSON.stringify({
+      name: "yarn-exec-local-probe",
+      private: true,
+      dependencies: { checkpkg: "file:./checkpkg" },
+    }),
+  );
+  mkdirSync(join(cwd, "checkpkg", "bin"), { recursive: true });
+  writeFileSync(
+    join(cwd, "checkpkg", "package.json"),
+    JSON.stringify({ name: "checkpkg", version: "1.0.0", bin: { vitest: "./bin/vitest.js" } }),
+  );
+  writeFileSync(
+    join(cwd, "checkpkg", "bin", "vitest.js"),
+    '#!/usr/bin/env node\nconsole.log("ARGS:" + process.argv.slice(2).map((value) => `<${value}>`).join(""))\nprocess.exit(Number(process.env.EXIT_CODE || 0))\n',
+  );
+  chmodSync(join(cwd, "checkpkg", "bin", "vitest.js"), 0o755);
+}
+
+function expectUnchangedTrees(
+  cwd: string,
+  home: string,
+  before: { cwd: unknown; home: unknown },
+): void {
+  expect(snapshotPaths(cwd)).toEqual(before.cwd);
+  expect(snapshotPaths(home)).toEqual(before.home);
+}
+
 describe("controlled package execution", () => {
   it.each([
     "bash",
@@ -220,6 +320,13 @@ describe("controlled package execution", () => {
     ["pnpm exec vitest run", "tests"],
     ["pnpm exec tsc --noEmit", "typecheck"],
     ["pnpm exec eslint .", "lint"],
+    ["yarn exec -- vitest run", "tests"],
+    ["yarn exec -- jest", "tests"],
+    ["yarn exec -- mocha", "tests"],
+    ["yarn exec -- tsc --noEmit", "typecheck"],
+    ["yarn exec -- eslint .", "lint"],
+    ["yarn exec -- biome check", "lint"],
+    ["yarn exec -- vite build", "build"],
   ] as const)("recognizes local package wrapper check %s", (command, checkName) => {
     for (const tool of ["bash", "terminal_run"]) {
       expect(recognizeCheckInvocation(tool, command)).toMatchObject({
@@ -300,18 +407,79 @@ describe("controlled package execution", () => {
     },
   );
 
+  for (const yarn of yarnProbeVersions) {
+    it(`${yarn.name} exec -- exits non-zero without downloading a missing check or running a same-name script`, async () => {
+      const cwd = await mkdtemp(join(tmpdir(), `modus-${yarn.name}-missing-exec-`));
+      const home = await mkdtemp(join(tmpdir(), `modus-${yarn.name}-probe-home-`));
+      try {
+        writeYarnScriptOnlyFixture(cwd);
+        const version = runYarnProbe(yarn.cli, ["--version"], cwd, home);
+        expect(version.error).toBeUndefined();
+        expect(version.status).toBe(0);
+        expect(version.stdout).toMatch(yarn.versionPattern);
+        installYarnFixture(yarn.cli, cwd, home);
+        const bootstrap = runYarnProbe(yarn.cli, ["exec", "--", "node", "--version"], cwd, home);
+        expect(bootstrap.error).toBeUndefined();
+        expect(bootstrap.status).toBe(0);
+        const before = { cwd: snapshotPaths(cwd), home: snapshotPaths(home) };
+        const result = runYarnProbe(yarn.cli, ["exec", "--", "vitest", "run"], cwd, home);
+        const output = `${result.stdout}\n${result.stderr}`;
+        expect(result.error).toBeUndefined();
+        expect(result.status).not.toBe(0);
+        expect(output).not.toContain("SCRIPT-EXECUTED");
+        expect(output).not.toMatch(/1\s+passed\b/);
+        expectUnchangedTrees(cwd, home, before);
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+        await rm(home, { recursive: true, force: true });
+      }
+    }, 60_000);
+
+    it(`${yarn.name} exec -- forwards check arguments and exit status without mutation`, async () => {
+      const cwd = await mkdtemp(join(tmpdir(), `modus-${yarn.name}-local-exec-`));
+      const home = await mkdtemp(join(tmpdir(), `modus-${yarn.name}-probe-home-`));
+      try {
+        writeYarnLocalBinFixture(cwd);
+        installYarnFixture(yarn.cli, cwd, home);
+        const bootstrap = runYarnProbe(yarn.cli, ["exec", "--", "node", "--version"], cwd, home);
+        expect(bootstrap.error).toBeUndefined();
+        expect(bootstrap.status).toBe(0);
+        const before = { cwd: snapshotPaths(cwd), home: snapshotPaths(home) };
+        const result = runYarnProbe(
+          yarn.cli,
+          ["exec", "--", "vitest", "run", "a b", "--flag=x"],
+          cwd,
+          home,
+          { EXIT_CODE: "7" },
+        );
+        const output = `${result.stdout}\n${result.stderr}`;
+        expect(result.error).toBeUndefined();
+        expect(result.status).toBe(7);
+        expect(output).toContain("ARGS:<run><a b><--flag=x>");
+        expectUnchangedTrees(cwd, home, before);
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+        await rm(home, { recursive: true, force: true });
+      }
+    }, 60_000);
+  }
+
   it.each([
     "pnpm vitest run",
     "yarn vitest run",
     "pnpm dlx vitest run",
     "yarn dlx vitest run",
+    "yarn x vitest run",
     "yarn exec vitest run",
-    "yarn exec -- vitest run",
+    "yarn exec vitest -- run",
+    "yarn exec -- --version",
     "pnpm exec -r vitest run",
     "pnpm exec vitest run src\\one.test.ts",
     "yarn exec tsc --pretty %FLAG%",
     "pnpm --filter @modus/desktop exec vitest run",
     "yarn exec --cwd apps/desktop vitest run",
+    "yarn exec -- pnpm exec vitest run",
+    "yarn exec -- pytest",
     "bun x vitest run",
     "bunx vitest run",
     "bunx --no-install vitest run",
@@ -688,6 +856,7 @@ describe("summarizeRunQA", () => {
     "jest --passWithNoTests",
     "mocha --pass-with-no-tests",
     "pnpm exec vitest run --passWithNoTests",
+    "yarn exec -- vitest run --passWithNoTests",
   ])("does not pass an explicit no-tests allowance without positive evidence: %s", (command) => {
     expect(summarize(commandPair(command, "terminal_run", undefined, ""))).toMatchObject({
       status: "unavailable",
@@ -713,6 +882,10 @@ describe("summarizeRunQA", () => {
     ["mocha --pass-with-no-tests", "  1 passing (3ms)"],
     [
       "pnpm exec vitest run --passWithNoTests",
+      " Test Files  1 passed (1)\n      Tests  1 passed (1)",
+    ],
+    [
+      "yarn exec -- vitest run --passWithNoTests",
       " Test Files  1 passed (1)\n      Tests  1 passed (1)",
     ],
   ] as const)("passes positive test execution evidence for %s", (command, output) => {

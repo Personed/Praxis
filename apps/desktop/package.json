@@ -47,7 +47,10 @@
     "happy-dom": "^20.14.5",
     "js-yaml": "^5.4.2",
     "typescript": "^6.0.3",
-    "vitest": "^5.0.3"
+    "vitest": "^5.0.3",
+    "yarn1": "npm:yarn@1.22.22",
+    "yarn3": "npm:@yarnpkg/cli-dist@3.8.7",
+    "yarn4": "npm:@yarnpkg/cli-dist@4.9.1"
   },
   "dependencies": {
     "@aiden0z/pptx-renderer": "^1.2.4",

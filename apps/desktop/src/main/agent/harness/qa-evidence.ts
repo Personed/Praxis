@@ -994,6 +994,10 @@ function packageExecutionWrapperTokens(tokens: string[]): string[] | undefined {
   if (executable === "pnpm" && subcommand === "exec") {
     return directLocalExec(2);
   }
+  // PATH fallback is inherited from direct check executables and unchanged by this wrapper contract.
+  if (executable === "yarn" && subcommand === "exec" && tokens[2] === "--") {
+    return directLocalExec(3);
+  }
   return undefined;
 }
 
