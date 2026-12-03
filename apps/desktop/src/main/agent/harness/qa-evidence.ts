@@ -103,7 +103,6 @@ export type RunQAEvent =
       aborted?: boolean;
       timedOut?: boolean;
       skipped?: boolean;
-      output?: string;
       outputMetadata?: QACheckOutputMetadata;
     })
   | {
@@ -1342,13 +1341,11 @@ export function summarizeRunQA(input: SummarizeRunQAInput): HarnessQAResult {
       status = "unavailable";
     } else if (
       check === "tests" &&
-      (event.outputMetadata
-        ? event.outputMetadata.capture !== "complete" ||
-          event.outputMetadata.facts?.zeroTestsIndicator === true ||
-          event.outputMetadata.facts?.skippedOnlyIndicator === true ||
-          (started.allowsNoTests === true && event.outputMetadata.facts?.positiveExecution !== true)
-        : indicatesZeroTests(event.output) ||
-          (started.allowsNoTests === true && !hasPositiveTestExecution(event.output)))
+      (!event.outputMetadata ||
+        event.outputMetadata.capture !== "complete" ||
+        event.outputMetadata.facts?.zeroTestsIndicator === true ||
+        event.outputMetadata.facts?.skippedOnlyIndicator === true ||
+        (started.allowsNoTests === true && event.outputMetadata.facts?.positiveExecution !== true))
     ) {
       status = "unavailable";
     } else status = "passed";

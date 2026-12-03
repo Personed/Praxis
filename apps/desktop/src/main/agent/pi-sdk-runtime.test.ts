@@ -249,6 +249,28 @@ async function createRuntimeWithHarnessKernel(): Promise<{
   return { runtime, kernel };
 }
 
+function capturePositiveTestOutputMetadata(
+  runtime: unknown,
+  sessionId: string,
+  toolCallId: string,
+  command: string,
+): void {
+  const internal = runtime as {
+    sessions: Map<string, { promptLifecycleToken?: symbol }>;
+    captureQACheckOutputMetadata: (sessionId: string, token: symbol, event: unknown) => void;
+  };
+  const token = internal.sessions.get(sessionId)?.promptLifecycleToken;
+  if (!token) throw new Error("missing prompt lifecycle token for QA output capture");
+  internal.captureQACheckOutputMetadata(sessionId, token, {
+    toolCallId,
+    toolName: "terminal_run",
+    input: { command },
+    content: [],
+    isError: false,
+    details: { output: " Test Files  1 passed (1)\n      Tests  1 passed (1)" },
+  });
+}
+
 function createMockPiSession(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   const { prompt: promptOverride, deferPreflight, ...sessionOverrides } = overrides;
   const prompt = vi.fn(
@@ -2939,6 +2961,9 @@ describe("PiSdkRuntime", () => {
           toolName: "terminal_run",
           args: { command: "npm test" },
         });
+        if (!isError) {
+          capturePositiveTestOutputMetadata(runtime, sessionId, "qa-terminal-call", "npm test");
+        }
         mocks.emitPiEvent({
           type: "tool_execution_end",
           toolCallId: "qa-terminal-call",
@@ -2955,7 +2980,8 @@ describe("PiSdkRuntime", () => {
     });
     mocks.createAgentSession.mockImplementationOnce(async () => ({ session }));
 
-    await new PiSdkRuntime().prompt(createWindowStub(), {
+    const runtime = new PiSdkRuntime();
+    await runtime.prompt(createWindowStub(), {
       context: [],
       delivery: "normal",
       message: "Run tests",
@@ -3092,7 +3118,13 @@ describe("PiSdkRuntime", () => {
           toolCallId: "qa-scoped-call",
           toolName: "terminal_run",
           isError: false,
-          result: { details: { exitCode: 0 } },
+          result: {
+            details: {
+              exitCode: 0,
+              output: " Test Files  1 passed (1)\n      Tests  1 passed (1)",
+            },
+          },
+          details: { exitCode: 0, output: " Test Files  1 passed (1)\n      Tests  1 passed (1)" },
         });
         mocks.emitPiEvent({
           type: "message_update",
@@ -3203,7 +3235,10 @@ describe("PiSdkRuntime", () => {
         toolCallId: "listed-tests-call",
         toolName: "terminal_run",
         isError: false,
-        result: { details: { exitCode: 0 } },
+        result: {
+          details: { exitCode: 0, output: " Test Files  1 passed (1)\n      Tests  1 passed (1)" },
+        },
+        details: { exitCode: 0, output: " Test Files  1 passed (1)\n      Tests  1 passed (1)" },
       });
       mocks.emitPiEvent({
         type: "message_update",
@@ -3675,7 +3710,13 @@ describe("PiSdkRuntime", () => {
           toolCallId: "completed-tests-call",
           toolName: "terminal_run",
           isError: false,
-          result: { details: { exitCode: 0 } },
+          result: {
+            details: {
+              exitCode: 0,
+              output: " Test Files  1 passed (1)\n      Tests  1 passed (1)",
+            },
+          },
+          details: { exitCode: 0, output: " Test Files  1 passed (1)\n      Tests  1 passed (1)" },
         });
         mocks.emitPiEvent({
           type: "tool_execution_start",
@@ -3763,12 +3804,22 @@ describe("PiSdkRuntime", () => {
             toolName: "terminal_run",
             args: { command },
           });
+          capturePositiveTestOutputMetadata(runtime, sessionId, toolCallId, command);
           mocks.emitPiEvent({
             type: "tool_execution_end",
             toolCallId,
             toolName: "terminal_run",
             isError: false,
-            result: { details: { exitCode: 0 } },
+            result: {
+              details: {
+                exitCode: 0,
+                output: " Test Files  1 passed (1)\n      Tests  1 passed (1)",
+              },
+            },
+            details: {
+              exitCode: 0,
+              output: " Test Files  1 passed (1)\n      Tests  1 passed (1)",
+            },
           });
         }
         notifyChecksCompleted?.();
@@ -3882,12 +3933,19 @@ describe("PiSdkRuntime", () => {
           toolName: "terminal_run",
           args: { command: "npm test" },
         });
+        capturePositiveTestOutputMetadata(runtime, sessionId, "partial-cancel-tests", "npm test");
         mocks.emitPiEvent({
           type: "tool_execution_end",
           toolCallId: "partial-cancel-tests",
           toolName: "terminal_run",
           isError: false,
-          result: { details: { exitCode: 0 } },
+          result: {
+            details: {
+              exitCode: 0,
+              output: " Test Files  1 passed (1)\n      Tests  1 passed (1)",
+            },
+          },
+          details: { exitCode: 0, output: " Test Files  1 passed (1)\n      Tests  1 passed (1)" },
         });
         mocks.emitPiEvent({
           type: "tool_execution_start",
@@ -3981,12 +4039,19 @@ describe("PiSdkRuntime", () => {
           toolName: "terminal_run",
           args: { command: "npm test" },
         });
+        capturePositiveTestOutputMetadata(runtime, sessionId, "mcp-stale-qa-tests", "npm test");
         mocks.emitPiEvent({
           type: "tool_execution_end",
           toolCallId: "mcp-stale-qa-tests",
           toolName: "terminal_run",
           isError: false,
-          result: { details: { exitCode: 0 } },
+          result: {
+            details: {
+              exitCode: 0,
+              output: " Test Files  1 passed (1)\n      Tests  1 passed (1)",
+            },
+          },
+          details: { exitCode: 0, output: " Test Files  1 passed (1)\n      Tests  1 passed (1)" },
         });
         const runId = getActiveAgentRun(sessionId)?.id ?? "";
         const scopeBeforeMcp = await gitMemoryContext.getChangeStatsSinceStrict(cwd, baseline);
@@ -4074,7 +4139,13 @@ describe("PiSdkRuntime", () => {
           toolCallId: "external-edit-tests",
           toolName: "terminal_run",
           isError: false,
-          result: { details: { exitCode: 0 } },
+          result: {
+            details: {
+              exitCode: 0,
+              output: " Test Files  1 passed (1)\n      Tests  1 passed (1)",
+            },
+          },
+          details: { exitCode: 0, output: " Test Files  1 passed (1)\n      Tests  1 passed (1)" },
         });
         await writeFile(join(cwd, "edited-after-check.ts"), "export const changed = true;\n");
         mocks.emitPiEvent({
@@ -7350,7 +7421,13 @@ describe("PiSdkRuntime", () => {
           toolName: "bash",
           isError: false,
           exitCode: 0,
-        });
+          __qaCheckOutputMetadata: {
+            version: 1,
+            parser: "js-test-summary-v1",
+            capture: "complete",
+            facts: { positiveExecution: true },
+          },
+        } as never);
         mocks.emitPiEvent({
           type: "message_update",
           message: { id: "assistant-message", role: "assistant" },
@@ -9094,7 +9171,13 @@ describe("PiSdkRuntime", () => {
           toolCallId: "reciprocal-typecheck",
           toolName: "terminal_run",
           isError: false,
-          result: { details: { exitCode: 0 } },
+          result: {
+            details: {
+              exitCode: 0,
+              output: " Test Files  1 passed (1)\n      Tests  1 passed (1)",
+            },
+          },
+          details: { exitCode: 0, output: " Test Files  1 passed (1)\n      Tests  1 passed (1)" },
         });
         mocks.emitPiEvent({
           type: "message_update",
@@ -9460,6 +9543,7 @@ describe("PiSdkRuntime", () => {
             toolName,
             args: { command },
           });
+          capturePositiveTestOutputMetadata(runtime, sessionId, `current-check-${index}`, command);
           mocks.emitPiEvent({
             type: "tool_execution_end",
             toolCallId: `current-check-${index}`,
@@ -9482,7 +9566,8 @@ describe("PiSdkRuntime", () => {
     });
     mocks.createAgentSession.mockImplementationOnce(async () => ({ session }));
 
-    await new PiSdkRuntime().prompt(createWindowStub(), {
+    const runtime = new PiSdkRuntime();
+    await runtime.prompt(createWindowStub(), {
       context: [],
       delivery: "normal",
       message: "Build this plan",
@@ -9649,6 +9734,7 @@ describe("PiSdkRuntime", () => {
             toolName: "terminal_run",
             args: { command },
           });
+          capturePositiveTestOutputMetadata(runtime, sessionId, `spec-check-${index}`, command);
           mocks.emitPiEvent({
             type: "tool_execution_end",
             toolCallId: `spec-check-${index}`,
@@ -9666,7 +9752,8 @@ describe("PiSdkRuntime", () => {
     });
     mocks.createAgentSession.mockImplementationOnce(async () => ({ session }));
 
-    await new PiSdkRuntime().prompt(createWindowStub(), {
+    const runtime = new PiSdkRuntime();
+    await runtime.prompt(createWindowStub(), {
       context: [],
       delivery: "normal",
       message: "Build the approved plan.",

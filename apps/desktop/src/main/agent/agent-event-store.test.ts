@@ -504,7 +504,13 @@ describe("post-restore QA evidence", () => {
         toolName: "bash",
         isError: false,
         exitCode: 0,
-      });
+        __qaCheckOutputMetadata: {
+          version: 1,
+          parser: "js-test-summary-v1",
+          capture: "complete",
+          facts: { positiveExecution: true },
+        },
+      } as never);
     };
 
     recordPassingTests("before-restore");
@@ -1288,6 +1294,12 @@ describe("agent-event-store", () => {
         toolName: "terminal_run",
         isError: false,
         exitCode: 0,
+        __qaCheckOutputMetadata: {
+          version: 1,
+          parser: "js-test-summary-v1",
+          capture: "complete",
+          facts: { positiveExecution: true },
+        },
       } as never);
 
       const events = getRunToolEvidence(sessionId, run.id);
@@ -1546,6 +1558,12 @@ describe("agent-event-store", () => {
       toolName: start.toolName,
       isError: false,
       exitCode: 0,
+      __qaCheckOutputMetadata: {
+        version: 1,
+        parser: "js-test-summary-v1",
+        capture: "complete",
+        facts: { positiveExecution: true },
+      },
     };
     const qa = () =>
       summarizeRunQA({
@@ -2081,6 +2099,12 @@ console.log("unsafe-direct-cwd-script-ran");
           toolName: "terminal_run",
           isError: false,
           exitCode: 0,
+          __qaCheckOutputMetadata: {
+            version: 1,
+            parser: "js-test-summary-v1",
+            capture: "complete",
+            facts: { positiveExecution: true },
+          },
         } as never);
 
       // An unchanged symlink remains a valid package check.

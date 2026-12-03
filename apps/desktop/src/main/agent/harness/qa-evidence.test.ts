@@ -746,6 +746,12 @@ function pair(overrides: Partial<Extract<RunQAEvent, { type: "tool.ended" }>> = 
     checkName: "tests",
     fullProject: true,
     exitCode: 0,
+    outputMetadata: {
+      version: 1,
+      parser: "js-test-summary-v1",
+      capture: "complete",
+      facts: { positiveExecution: true },
+    },
     ...overrides,
   };
   return [started, ended];
@@ -827,12 +833,27 @@ function commandPair(
     toolName,
     command,
     ...(paths ? { paths } : {}),
-    ...(output === undefined ? {} : { output }),
   };
-  return [
+  const events: RunQAEvent[] = [
     { type: "tool.started", ...base, eventId: "start-command" },
     { type: "tool.ended", ...base, eventId: "end-command", exitCode: 0 },
   ];
+  const ended = events[1];
+  if (!ended || ended.type !== "tool.ended") throw new Error("expected ended event");
+  ended.outputMetadata =
+    output === undefined
+      ? {
+          version: 1,
+          parser: "js-test-summary-v1",
+          capture: "complete",
+          facts: { positiveExecution: true },
+        }
+      : captureJsTestOutputMetadata(
+          toolName === "terminal_run"
+            ? { toolName, content: [], details: { output } }
+            : { toolName, content: [{ type: "text", text: output }], details: {} },
+        );
+  return events;
 }
 
 describe("summarizeRunQA", () => {
@@ -895,17 +916,20 @@ describe("summarizeRunQA", () => {
     });
   });
 
-  it("uses typed positive metadata instead of missing legacy output", () => {
-    const events = commandPair("vitest run --passWithNoTests", "terminal_run");
+  it("fails closed when typed test output metadata is absent", () => {
+    const events = commandPair("vitest run", "terminal_run");
     const ended = events[1];
     if (!ended || ended.type !== "tool.ended") throw new Error("expected ended event");
-    ended.outputMetadata = {
-      version: 1,
-      parser: "js-test-summary-v1",
-      capture: "complete",
-      facts: { positiveExecution: true },
-    };
+    delete ended.outputMetadata;
     expect(summarize(events)).toMatchObject({
+      status: "unavailable",
+      reasonCode: "required_check_unavailable",
+      evidence: [expect.objectContaining({ checkName: "tests", status: "unavailable" })],
+    });
+  });
+
+  it("uses typed positive metadata instead of missing legacy output", () => {
+    expect(summarize(commandPair("vitest run --passWithNoTests", "terminal_run"))).toMatchObject({
       status: "passed",
       evidence: [expect.objectContaining({ status: "passed" })],
     });
@@ -1796,7 +1820,6 @@ describe("summarizeRunQA", () => {
 
   it("returns only safe references and labels, never command output or secrets", () => {
     const events = pair({
-      output: "TOKEN=super-secret raw output",
       command: "npm test --token=super-secret",
     });
     const serialized = JSON.stringify(summarize(events));
