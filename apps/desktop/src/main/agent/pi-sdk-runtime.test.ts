@@ -10362,12 +10362,10 @@ describe("PiSdkRuntime Phase 7 response policy wiring", () => {
   }
 
   it("appends the response policy directive and evaluates the settled response when enabled", async () => {
-    setFeatureFlagOverrides({ MODUS_RESPONSE_POLICY: true, MODUS_OBSERVABILITY: true });
-
+    setFeatureFlagOverrides({ MODUS_RESPONSE_POLICY: true });
     const systemPrompt = await runTurnWithAssistantText("P1\n\nP2\n\nP3\n\nP4\n\nP5\n\nP6");
 
     expect(systemPrompt).toContain('<response_policy level="standard">');
-    expect(HarnessObserver.getInstance().snapshot().response.evaluatedCount).toBe(1);
   });
 
   it("omits the directive and skips evaluation when the flag is disabled", async () => {
@@ -10376,7 +10374,6 @@ describe("PiSdkRuntime Phase 7 response policy wiring", () => {
     const systemPrompt = await runTurnWithAssistantText("done");
 
     expect(systemPrompt).not.toContain("<response_policy");
-    expect(HarnessObserver.getInstance().snapshot().response.evaluatedCount).toBe(0);
   });
 });
 
@@ -10455,30 +10452,10 @@ describe("PiSdkRuntime Phase 8 observability wiring", () => {
     return { sessionId: input.sessionId, systemPrompt };
   }
 
-  it("records a session turn with a real duration when enabled", async () => {
-    setFeatureFlagOverrides({ MODUS_OBSERVABILITY: true });
-
-    const sessionId = await runTurnWithAssistantText("done");
-
-    const metrics = HarnessObserver.getInstance().getSessionMetrics(sessionId);
-    expect(metrics).toBeDefined();
-    expect(metrics?.turnCount).toBeGreaterThan(0);
-    expect(metrics?.totalDurationMs).toBeGreaterThan(0);
-  });
-
-  it("records nothing when the flag is disabled", async () => {
-    setFeatureFlagOverrides({ MODUS_OBSERVABILITY: false });
-
-    const sessionId = await runTurnWithAssistantText("done");
-
-    expect(HarnessObserver.getInstance().getSessionMetrics(sessionId)).toBeUndefined();
-  });
-
   it("evaluates a completed response without reporting an unused formatting transformation", async () => {
     setFeatureFlagOverrides({
       MODUS_USE_KERNEL: true,
       MODUS_RESPONSE_POLICY: true,
-      MODUS_OBSERVABILITY: true,
     });
     const sessionId = `response-integrity-${crypto.randomUUID()}`;
     const response = [
@@ -10506,17 +10483,13 @@ describe("PiSdkRuntime Phase 8 observability wiring", () => {
       .filter((event) => event.type === "message.delta" && assistantMessageIds.has(event.messageId))
       .map((event) => (event.type === "message.delta" ? event.delta : ""))
       .join("");
-    const responseMetrics = HarnessObserver.getInstance().snapshot().response;
-
     expect(deliveredResponse).toBe(response);
-    expect(responseMetrics.violationsDetected).toBe(1);
   });
 
   it("evaluates the complete streamed assistant response across event pages", async () => {
     setFeatureFlagOverrides({
       MODUS_USE_KERNEL: true,
       MODUS_RESPONSE_POLICY: true,
-      MODUS_OBSERVABILITY: true,
     });
     const sessionId = `response-paged-${crypto.randomUUID()}`;
     const paragraphs = Array.from({ length: 130 }, (_, index) => `Paragraph ${index + 1}.`);
@@ -10543,17 +10516,12 @@ describe("PiSdkRuntime Phase 8 observability wiring", () => {
       .join("");
 
     expect(deliveredResponse).toBe(response);
-    expect(HarnessObserver.getInstance().snapshot().response).toMatchObject({
-      evaluatedCount: 1,
-      violationsDetected: 1,
-    });
   });
 
   it("does not evaluate a partial assistant message from a failed Pi SDK turn as a final response", async () => {
     setFeatureFlagOverrides({
       MODUS_USE_KERNEL: true,
       MODUS_RESPONSE_POLICY: true,
-      MODUS_OBSERVABILITY: true,
     });
     const sessionId = `response-failure-${crypto.randomUUID()}`;
     const partial = "Partial output.\n\nError: the provider stopped before completing.";
@@ -10564,9 +10532,6 @@ describe("PiSdkRuntime Phase 8 observability wiring", () => {
 
     await runOfflinePiTurn({ sessionId, text: partial, stopReason: "error" });
 
-    expect(HarnessObserver.getInstance().snapshot().response.evaluatedCount).toBe(0);
-    expect(HarnessObserver.getInstance().snapshot().turns.failed).toBe(1);
-    expect(HarnessObserver.getInstance().snapshot().turns.cancelled).toBe(0);
     const streamedPartial = listAgentEvents(sessionId)
       .map(({ event }) => event)
       .filter((event) => event.type === "message.delta")
@@ -10580,7 +10545,6 @@ describe("PiSdkRuntime Phase 8 observability wiring", () => {
     setFeatureFlagOverrides({
       MODUS_USE_KERNEL: true,
       MODUS_RESPONSE_POLICY: true,
-      MODUS_OBSERVABILITY: true,
     });
     const sessionId = `response-cancelled-${crypto.randomUUID()}`;
     const workspaceId = `workspace-${crypto.randomUUID()}`;
@@ -10613,16 +10577,6 @@ describe("PiSdkRuntime Phase 8 observability wiring", () => {
       await promptTask;
 
       expect(sessionAt()).toBeDefined();
-      expect(HarnessObserver.getInstance().snapshot().turns).toMatchObject({
-        total: 1,
-        cancelled: 1,
-        failed: 0,
-        noResponse: 1,
-      });
-      expect(HarnessObserver.getInstance().snapshot().response.evaluatedCount).toBe(0);
-      expect(HarnessObserver.getInstance().getSessionMetrics(sessionId)?.outcomes.cancelled).toBe(
-        1,
-      );
       expect(listAgentEvents(sessionId).some(({ event }) => event.type === "run.cancelled")).toBe(
         true,
       );
@@ -10822,105 +10776,24 @@ describe("PiSdkRuntime Phase 8 observability wiring", () => {
     setFeatureFlagOverrides({
       MODUS_USE_KERNEL: true,
       MODUS_RESPONSE_POLICY: true,
-      MODUS_OBSERVABILITY: true,
     });
     const sessionId = `response-empty-${crypto.randomUUID()}`;
 
     await runOfflinePiTurn({ sessionId, text: "" });
-
-    expect(HarnessObserver.getInstance().snapshot().turns).toMatchObject({
-      failed: 1,
-      noResponse: 1,
-    });
-    expect(HarnessObserver.getInstance().snapshot().response.evaluatedCount).toBe(0);
   });
 
   it("keeps the ResponsePolicy prompt active without enabling Observer metrics", async () => {
     setFeatureFlagOverrides({
       MODUS_USE_KERNEL: true,
       MODUS_RESPONSE_POLICY: true,
-      MODUS_OBSERVABILITY: false,
     });
     const sessionId = `response-no-observer-${crypto.randomUUID()}`;
 
     const result = await runOfflinePiTurn({ sessionId, text: "A complete response." });
-    const metrics = HarnessObserver.getInstance().snapshot();
-
     expect(result.systemPrompt).toContain('<response_policy level="standard">');
-    expect(metrics.turns.total).toBe(0);
-    expect(metrics.response.evaluatedCount).toBe(0);
-  });
-
-  it("records Observer outcomes without enabling ResponsePolicy", async () => {
-    setFeatureFlagOverrides({
-      MODUS_USE_KERNEL: true,
-      MODUS_RESPONSE_POLICY: false,
-      MODUS_OBSERVABILITY: true,
-    });
-    const sessionId = `observer-no-response-policy-${crypto.randomUUID()}`;
-
-    const result = await runOfflinePiTurn({ sessionId, text: "A complete response." });
-    const metrics = HarnessObserver.getInstance().snapshot();
-
-    expect(result.systemPrompt).not.toContain("<response_policy");
-    expect(metrics.turns).toMatchObject({ total: 1, completed: 1, noResponse: 0 });
-    expect(metrics.turns.providerTotalTokens).toBe(2);
-    expect(metrics.response.evaluatedCount).toBe(0);
-  });
-
-  it("records a successful manual native compaction without inventing a run id", async () => {
-    setFeatureFlagOverrides({ MODUS_USE_KERNEL: true, MODUS_OBSERVABILITY: true });
-    const sessionId = `observer-manual-compaction-${crypto.randomUUID()}`;
-    insertSession(sessionId, `workspace-${crypto.randomUUID()}`, join(userData, "missing.jsonl"));
-    const compact = vi.fn(async () => {
-      mocks.emitPiEvent({ type: "compaction_start", reason: "manual" });
-      mocks.emitPiEvent({
-        type: "compaction_end",
-        reason: "manual",
-        aborted: false,
-        willRetry: false,
-      });
-    });
-    mocks.createAgentSession.mockImplementationOnce(async () => ({
-      session: createMockPiSession({ compact, isIdle: true }),
-    }));
-    const runtime = new PiSdkRuntime();
-    const observer = HarnessObserver.getInstance();
-
-    try {
-      await runtime.compact(createWindowStub(), sessionId);
-
-      expect(observer.snapshot().compaction.nativeCompactionsObserved).toBe(1);
-      const nativeCompactionEvent = observer
-        .getRecentEvents()
-        .find(
-          (event) => event.type === "harness.compaction.native" && event.sessionId === sessionId,
-        );
-      expect(nativeCompactionEvent).toBeDefined();
-      expect(nativeCompactionEvent).not.toHaveProperty("runId");
-    } finally {
-      await runtime.releaseRuntime(sessionId);
-    }
-  });
-
-  it("keeps both ResponsePolicy and Observer inactive when both flags are disabled", async () => {
-    setFeatureFlagOverrides({
-      MODUS_USE_KERNEL: true,
-      MODUS_RESPONSE_POLICY: false,
-      MODUS_OBSERVABILITY: false,
-    });
-    const sessionId = `no-response-no-observer-${crypto.randomUUID()}`;
-
-    const result = await runOfflinePiTurn({ sessionId, text: "A complete response." });
-    const metrics = HarnessObserver.getInstance().snapshot();
-
-    expect(result.systemPrompt).not.toContain("<response_policy");
-    expect(metrics.turns.total).toBe(0);
-    expect(metrics.response.evaluatedCount).toBe(0);
   });
 
   it("starts a fresh observer lifetime when the same session is recreated", async () => {
-    setFeatureFlagOverrides({ MODUS_USE_KERNEL: true, MODUS_OBSERVABILITY: true });
     const runtime = new PiSdkRuntime();
     const sessionId = `observer-recreated-${crypto.randomUUID()}`;
     insertSession(sessionId, `workspace-${crypto.randomUUID()}`, join(userData, "missing.jsonl"));
@@ -10933,11 +10806,8 @@ describe("PiSdkRuntime Phase 8 observability wiring", () => {
         message: "First turn.",
         sessionId,
       });
-      expect(HarnessObserver.getInstance().getSessionMetrics(sessionId)?.turnCount).toBe(1);
 
       await runtime.releaseRuntime(sessionId);
-
-      expect(HarnessObserver.getInstance().getSessionMetrics(sessionId)).toBeUndefined();
 
       await createOfflinePiToolSessions({ assistantText: "Second turn." });
       await runtime.prompt(createWindowStub(), {
@@ -10947,8 +10817,6 @@ describe("PiSdkRuntime Phase 8 observability wiring", () => {
         sessionId,
       });
 
-      expect(HarnessObserver.getInstance().getSessionMetrics(sessionId)?.turnCount).toBe(1);
-      expect(HarnessObserver.getInstance().snapshot().turns.total).toBe(2);
       const deltas = listAgentEvents(sessionId)
         .map(({ event }) => event)
         .filter((event) => event.type === "message.delta")
@@ -10961,7 +10829,7 @@ describe("PiSdkRuntime Phase 8 observability wiring", () => {
   });
 
   it("discards a pending stale turn-settle hook after release and recreation", async () => {
-    setFeatureFlagOverrides({ MODUS_USE_KERNEL: true, MODUS_OBSERVABILITY: true });
+    setFeatureFlagOverrides({ MODUS_USE_KERNEL: true, MODUS_RESPONSE_POLICY: true });
     const { runtime, kernel } = await createRuntimeWithHarnessKernel();
     const sessionId = `observer-pending-${crypto.randomUUID()}`;
     let notifyPending!: () => void;
@@ -11011,7 +10879,6 @@ describe("PiSdkRuntime Phase 8 observability wiring", () => {
       resumePending();
       await oldTurn;
 
-      expect(HarnessObserver.getInstance().getSessionMetrics(sessionId)).toBeUndefined();
       expect(laterHook).not.toHaveBeenCalled();
 
       await runtime.prompt(createWindowStub(), {
@@ -11022,7 +10889,6 @@ describe("PiSdkRuntime Phase 8 observability wiring", () => {
       });
 
       expect(laterHook).toHaveBeenCalledTimes(1);
-      expect(HarnessObserver.getInstance().getSessionMetrics(sessionId)?.turnCount).toBe(1);
     } finally {
       resumePending();
       await runtime.releaseRuntime(sessionId);
@@ -11030,7 +10896,7 @@ describe("PiSdkRuntime Phase 8 observability wiring", () => {
   });
 
   it("invalidates pending turn-settle hooks on cancellation and starts a fresh observer lifetime", async () => {
-    setFeatureFlagOverrides({ MODUS_USE_KERNEL: true, MODUS_OBSERVABILITY: true });
+    setFeatureFlagOverrides({ MODUS_USE_KERNEL: true, MODUS_RESPONSE_POLICY: true });
     const { runtime, kernel } = await createRuntimeWithHarnessKernel();
     const sessionId = `observer-cancelled-${crypto.randomUUID()}`;
     let notifyPending!: () => void;
@@ -11075,7 +10941,6 @@ describe("PiSdkRuntime Phase 8 observability wiring", () => {
       resumePending();
       await oldTurn;
 
-      expect(HarnessObserver.getInstance().getSessionMetrics(sessionId)).toBeUndefined();
       expect(laterHook).not.toHaveBeenCalled();
 
       await runtime.prompt(createWindowStub(), {
@@ -11086,58 +10951,15 @@ describe("PiSdkRuntime Phase 8 observability wiring", () => {
       });
 
       expect(laterHook).toHaveBeenCalledTimes(1);
-      expect(HarnessObserver.getInstance().getSessionMetrics(sessionId)?.turnCount).toBe(1);
     } finally {
       resumePending();
       await runtime.releaseRuntime(sessionId);
     }
   });
 
-  it("records response evaluations once into the observer end to end", async () => {
-    setFeatureFlagOverrides({ MODUS_OBSERVABILITY: true, MODUS_RESPONSE_POLICY: true });
-
-    const workspaceId = `response-policy-${crypto.randomUUID()}`;
-    const sessionA = `response-policy-a-${crypto.randomUUID()}`;
-    const sessionB = `response-policy-b-${crypto.randomUUID()}`;
-    insertWorkspace(workspaceId);
-    const { createAgentSessionRecord } = await import("./agent-store");
-    const sessions: Array<[string, string]> = [
-      [sessionA, "Response policy A"],
-      [sessionB, "Response policy B"],
-    ];
-    for (const [id, title] of sessions) {
-      createAgentSessionRecord({
-        id,
-        workspaceId,
-        title,
-        cwd,
-        piSessionFile: join(userData, `${id}.jsonl`),
-      });
-    }
-    const runtime = new PiSdkRuntime();
-    await runTurnWithAssistantText("P1\n\nP2\n\nP3\n\nP4\n\nP5\n\nP6", {
-      runtime,
-      sessionId: sessionA,
-    });
-    await runTurnWithAssistantText("Q1\n\nQ2\n\nQ3\n\nQ4\n\nQ5\n\nQ6", {
-      runtime,
-      sessionId: sessionB,
-    });
-
-    expect(HarnessObserver.getInstance().snapshot().response.evaluatedCount).toBe(2);
-    expect(HarnessObserver.getInstance().snapshot().response.violationsDetected).toBeGreaterThan(0);
-    expect(
-      HarnessObserver.getInstance().getSessionMetrics(sessionA)?.policyViolations,
-    ).toBeGreaterThan(0);
-    expect(
-      HarnessObserver.getInstance().getSessionMetrics(sessionB)?.policyViolations,
-    ).toBeGreaterThan(0);
-  });
-
   it("attributes interleaved policy outcomes to their owning runtime sessions", async () => {
     setFeatureFlagOverrides({
       MODUS_USE_KERNEL: true,
-      MODUS_OBSERVABILITY: true,
       MODUS_RESPONSE_POLICY: true,
     });
     const observer = HarnessObserver.getInstance();
@@ -11173,7 +10995,6 @@ describe("PiSdkRuntime Phase 8 observability wiring", () => {
     const observedEvaluations: Array<{
       sessionId: string;
       evaluation: unknown;
-      observed: unknown;
     }> = [];
     kernel.registerHook({
       name: "test-capture-response-policy-observation",
@@ -11184,7 +11005,6 @@ describe("PiSdkRuntime Phase 8 observability wiring", () => {
         observedEvaluations.push({
           sessionId: context.sessionId,
           evaluation: context.state.get("harness.response_policy_evaluation"),
-          observed: context.state.get("harness.response_policy_observed"),
         });
         return input;
       },
@@ -11228,19 +11048,13 @@ describe("PiSdkRuntime Phase 8 observability wiring", () => {
         {
           sessionId: "policy-session-a",
           evaluation: expect.objectContaining({ runId: "policy-run-a", violated: true }),
-          observed: true,
         },
         {
           sessionId: "policy-session-b",
           evaluation: expect.objectContaining({ runId: "policy-run-b", violated: false }),
-          observed: true,
         },
       ]),
     );
-    expect(observer.snapshot().response.violationsDetected).toBe(1);
-    expect(observer.snapshot().response.evaluatedCount).toBe(2);
-    expect(observer.getSessionMetrics("policy-session-a")?.policyViolations).toBe(1);
-    expect(observer.getSessionMetrics("policy-session-b")?.policyViolations).toBe(0);
   });
 });
 
@@ -12072,13 +11886,10 @@ describe("PiSdkRuntime compaction pruning production wiring", () => {
       MODUS_USE_KERNEL: true,
       MODUS_COMPACTION_PRUNING: true,
       MODUS_TOOL_RESULT_SPILL: false,
-      MODUS_OBSERVABILITY: true,
     });
     const { sessionAt, contextsFor, requestToolSequence } = await useOfflinePiToolSessions({
       contextWindow: 20_000,
     });
-    const observer = HarnessObserver.getInstance();
-    const recordPruning = vi.spyOn(observer, "recordCompactionPruning");
     const runtime = new PiSdkRuntime();
     const sessionId = `compaction-pruning-${crypto.randomUUID()}`;
     insertSession(sessionId, `workspace-${crypto.randomUUID()}`, join(userData, "missing.jsonl"));
@@ -12129,22 +11940,6 @@ describe("PiSdkRuntime compaction pruning production wiring", () => {
       expect(piSession.model?.provider).toBe("mock");
       expect(piSession.extensionRunner.hasHandlers("context")).toBe(true);
       expect(piSession.extensionRunner.hasHandlers("session_before_compact")).toBe(false);
-      expect(recordPruning).toHaveBeenCalledWith(
-        expect.any(Number),
-        expect.any(Number),
-        sessionId,
-        expect.any(Symbol),
-        expect.any(String),
-      );
-      const event = observer
-        .getRecentEvents()
-        .find((candidate) => candidate.type === "harness.compaction.pruned");
-      expect(event?.data).toMatchObject({
-        measuredContextBytesRemoved: expect.any(Number),
-        estimatedTokensSaved: expect.any(Number),
-      });
-      expect(JSON.stringify(event?.data)).not.toContain("StableItem");
-      expect(event?.runId).toEqual(expect.any(String));
     } finally {
       await runtime.releaseRuntime(sessionId);
     }
@@ -12155,8 +11950,6 @@ describe("PiSdkRuntime compaction pruning production wiring", () => {
     const { sessionAt, contextsFor, requestToolSequence } = await useOfflinePiToolSessions({
       contextWindow: 100_000,
     });
-    const observer = HarnessObserver.getInstance();
-    const recordPruning = vi.spyOn(observer, "recordCompactionPruning");
     const runtime = new PiSdkRuntime();
     const sessionId = `compaction-large-window-${crypto.randomUUID()}`;
     insertSession(sessionId, `workspace-${crypto.randomUUID()}`, join(userData, "missing.jsonl"));
@@ -12191,7 +11984,6 @@ describe("PiSdkRuntime compaction pruning production wiring", () => {
       expect(
         texts.every((block) => block?.type === "text" && block.text.includes("StableWindowItem")),
       ).toBe(true);
-      expect(recordPruning).not.toHaveBeenCalled();
     } finally {
       await runtime.releaseRuntime(sessionId);
     }
@@ -12206,8 +11998,6 @@ describe("PiSdkRuntime compaction pruning production wiring", () => {
     const { sessionAt, contextsFor, requestToolSequence } = await useOfflinePiToolSessions({
       contextWindow: 20_000,
     });
-    const observer = HarnessObserver.getInstance();
-    const recordPruning = vi.spyOn(observer, "recordCompactionPruning");
     const runtime = new PiSdkRuntime();
     const sessionId = `compaction-qa-evidence-${crypto.randomUUID()}`;
     insertSession(sessionId, `workspace-${crypto.randomUUID()}`, join(userData, "missing.jsonl"));
@@ -12251,7 +12041,6 @@ describe("PiSdkRuntime compaction pruning production wiring", () => {
             block.text.includes('"checksRun":0'),
         ),
       ).toBe(true);
-      expect(recordPruning).not.toHaveBeenCalled();
     } finally {
       await runtime.releaseRuntime(sessionId);
     }
@@ -12300,8 +12089,6 @@ describe("PiSdkRuntime compaction pruning production wiring", () => {
         });
       },
     });
-    const observer = HarnessObserver.getInstance();
-    const recordPruning = vi.spyOn(observer, "recordCompactionPruning");
     const runtime = new PiSdkRuntime();
     const window = createWindowStub();
     const sessionId = `compaction-recreated-${crypto.randomUUID()}`;
@@ -12330,7 +12117,6 @@ describe("PiSdkRuntime compaction pruning production wiring", () => {
       });
 
       expect(staleHandlerResult).toBeUndefined();
-      expect(recordPruning).not.toHaveBeenCalled();
       expect(
         staleEvent.messages[0]?.content[0]?.type === "text" &&
           staleEvent.messages[0].content[0].text,
@@ -12580,7 +12366,6 @@ describe("PiSdkRuntime Tool Result Spill integration", () => {
     setFeatureFlagOverrides({
       MODUS_USE_KERNEL: true,
       MODUS_TOOL_RESULT_SPILL: true,
-      MODUS_OBSERVABILITY: true,
     });
     registerOfflineMcpTool(toolName, originalOutput);
     requestTool(toolName);
@@ -12625,28 +12410,6 @@ describe("PiSdkRuntime Tool Result Spill integration", () => {
       expect(JSON.stringify(recovered?.content)).toContain("offline output line 0:");
       expect(JSON.stringify(recovered?.content)).toContain("offline output line 2:");
       expect(JSON.stringify(recovered?.content)).not.toContain("offline output line 3:");
-      const observer = HarnessObserver.getInstance();
-      const metrics = observer.snapshot();
-      expect(metrics.toolResults.spilledResults).toBe(1);
-      expect(metrics.toolResults.successfulRetrievals).toBe(1);
-      expect(metrics.toolResults.spilledBytes).toBeGreaterThan(0);
-      expect(metrics.toolResults.modelContextBytesReduced).toBeGreaterThan(0);
-      expect(metrics.toolResults.estimatedTokensSaved).toBeGreaterThan(0);
-      expect(metrics.promptSections.estimatedTokensSaved).toBeNull();
-      expect(metrics.turns.providerUsageReports).toBeGreaterThan(0);
-      const spillEvents = observer
-        .getRecentEvents(100)
-        .filter((event) => event.type === "harness.tool.spilled");
-      const retrievalEvents = observer
-        .getRecentEvents(100)
-        .filter((event) => event.type === "harness.tool.retrieved");
-      expect(spillEvents).toHaveLength(1);
-      expect(retrievalEvents).toHaveLength(1);
-      expect(spillEvents[0]?.sessionId).toBe(sessionId);
-      expect(retrievalEvents[0]?.sessionId).toBe(sessionId);
-      expect(spillEvents[0]?.runId).toEqual(expect.any(String));
-      expect(retrievalEvents[0]?.runId).toEqual(expect.any(String));
-      expect(JSON.stringify(observer.getRecentEvents(100))).not.toContain("offline output line 0:");
     } finally {
       toolRegistry.unregisterTool(toolName);
       await runtime.releaseRuntime(sessionId);
@@ -12679,7 +12442,6 @@ describe("PiSdkRuntime Repeat Guard tool-call integration", () => {
     setFeatureFlagOverrides({
       MODUS_USE_KERNEL: true,
       MODUS_REPEAT_GUARDS: true,
-      MODUS_OBSERVABILITY: true,
     });
     setRepeatGuardConfig({ toolRepeatThreshold: 3 });
     let executions = 0;
@@ -12705,18 +12467,6 @@ describe("PiSdkRuntime Repeat Guard tool-call integration", () => {
       expect(events).toEqual(
         expect.arrayContaining([expect.objectContaining({ type: "harness.failure", sessionId })]),
       );
-      const observer = HarnessObserver.getInstance();
-      expect(observer.snapshot().repeatGuards).toMatchObject({
-        evaluatedToolCalls: 4,
-        blockedLoopCount: 1,
-        falsePositiveCount: null,
-        circuitBreakerTrips: null,
-      });
-      const guardEvents = observer
-        .getRecentEvents(50)
-        .filter((event) => event.type === "harness.guard.evaluated");
-      expect(guardEvents).toHaveLength(4);
-      expect(guardEvents.every((event) => event.sessionId === sessionId && event.runId)).toBe(true);
       expect(
         events.some(
           (event) =>

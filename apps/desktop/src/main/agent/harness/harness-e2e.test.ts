@@ -7,8 +7,6 @@ import type { PreservedEvidence } from "./compaction/evidence-preservation";
 import { resetFeatureFlagOverrides, setFeatureFlagOverrides } from "./feature-flags";
 import type { HarnessContext, HarnessHook } from "./kernel/harness-hooks";
 import { HarnessKernel } from "./kernel/harness-kernel";
-import { HarnessObserver } from "./observability/harness-observer";
-import { defaultObservabilityTurnSettleHook } from "./observability/observability-hooks";
 import { PromptRegistry } from "./prompt/prompt-registry";
 import { ContextSectionProvider } from "./prompt/sections/context-section";
 import { MemorySectionProvider } from "./prompt/sections/memory-section";
@@ -61,7 +59,6 @@ describe("Phase 10 — DeepSeek-Inspired Harness End-to-End Integration Suite", 
   let subagentRegistry: SubagentProviderRegistry;
   let responseRegistry: ResponsePolicyRegistry;
   let responseFormatter: ResponseFormatter;
-  let observer: HarnessObserver;
 
   beforeEach(() => {
     resetFeatureFlagOverrides();
@@ -73,13 +70,11 @@ describe("Phase 10 — DeepSeek-Inspired Harness End-to-End Integration Suite", 
       MODUS_REPEAT_GUARDS: true,
       MODUS_GROUPS_MAILBOX: true,
       MODUS_RESPONSE_POLICY: true,
-      MODUS_OBSERVABILITY: true,
     });
 
     ToolResultStorage.resetInstance();
     SubagentProviderRegistry.resetInstance();
     ResponsePolicyRegistry.resetInstance();
-    HarnessObserver.resetInstance();
 
     kernel = new HarnessKernel();
     promptRegistry = new PromptRegistry();
@@ -87,8 +82,6 @@ describe("Phase 10 — DeepSeek-Inspired Harness End-to-End Integration Suite", 
     subagentRegistry = SubagentProviderRegistry.getInstance();
     responseRegistry = ResponsePolicyRegistry.getInstance();
     responseFormatter = new ResponseFormatter();
-    observer = HarnessObserver.getInstance();
-
     // Register built-in prompt section providers
     promptRegistry.registerProvider(new PersonaSectionProvider());
     promptRegistry.registerProvider(new RulesSectionProvider());
@@ -96,9 +89,6 @@ describe("Phase 10 — DeepSeek-Inspired Harness End-to-End Integration Suite", 
     promptRegistry.registerProvider(new ContextSectionProvider());
     promptRegistry.registerProvider(new MemorySectionProvider());
     promptRegistry.registerProvider(new PolicySectionProvider());
-
-    // Register observability turn settle hook in kernel
-    kernel.registerHook(defaultObservabilityTurnSettleHook);
   });
 
   afterEach(() => {
@@ -106,7 +96,6 @@ describe("Phase 10 — DeepSeek-Inspired Harness End-to-End Integration Suite", 
     ToolResultStorage.resetInstance();
     SubagentProviderRegistry.resetInstance();
     ResponsePolicyRegistry.resetInstance();
-    HarnessObserver.resetInstance();
   });
 
   it("10.1 E2E Full Turn Lifecycle: executes all 7 pipeline phases and records telemetry", async () => {
@@ -123,7 +112,6 @@ describe("Phase 10 — DeepSeek-Inspired Harness End-to-End Integration Suite", 
       isCritical: false,
       execute: async (payload: any) => {
         executedPhases.push(phase);
-        observer.recordHookExecution(phase, name, 0.4, true);
         return payload;
       },
     });
@@ -172,10 +160,6 @@ describe("Phase 10 — DeepSeek-Inspired Harness End-to-End Integration Suite", 
       "tools_register",
       "verification_check",
     ]);
-
-    const snapshot = observer.snapshot();
-    expect(snapshot.performance.sampledHookExecutionCount).toBeGreaterThanOrEqual(6);
-    expect(snapshot.performance.averageHookDurationMs).toBeGreaterThan(0);
   });
 
   it("10.2 E2E Prompt Diffing & Cache Control: preserves static sections and isolates dynamic diffs", async () => {

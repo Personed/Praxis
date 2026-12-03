@@ -6,7 +6,6 @@ export type HarnessFeatureFlags = {
   MODUS_REPEAT_GUARDS: boolean;
   MODUS_GROUPS_MAILBOX: boolean;
   MODUS_RESPONSE_POLICY: boolean;
-  MODUS_OBSERVABILITY: boolean;
   MODUS_CAPABILITY_REGISTRY: boolean;
   MODUS_PLUGINS: boolean;
   MODUS_PLUGIN_LIFECYCLE: boolean;
@@ -29,7 +28,6 @@ const FEATURE_FLAG_ENVIRONMENT_KEYS: readonly (keyof HarnessFeatureFlags)[] = [
   "MODUS_REPEAT_GUARDS",
   "MODUS_GROUPS_MAILBOX",
   "MODUS_RESPONSE_POLICY",
-  "MODUS_OBSERVABILITY",
   "MODUS_CAPABILITY_REGISTRY",
   "MODUS_PLUGINS",
   "MODUS_PLUGIN_LIFECYCLE",
@@ -50,7 +48,6 @@ const FEATURE_FLAG_DEPENDENCIES: Partial<
   MODUS_REPEAT_GUARDS: ["MODUS_USE_KERNEL"],
   MODUS_GROUPS_MAILBOX: ["MODUS_USE_KERNEL"],
   MODUS_RESPONSE_POLICY: ["MODUS_USE_KERNEL"],
-  MODUS_OBSERVABILITY: ["MODUS_USE_KERNEL"],
   MODUS_CAPABILITY_REGISTRY: ["MODUS_USE_KERNEL"],
   // Plugin activation always depends on durable startup reconciliation. The
   // legacy direct-bootstrap path could revive a persisted disabled/tombstoned
@@ -91,8 +88,6 @@ function getConfiguredFeatureFlags(): HarnessFeatureFlags {
       overrides.MODUS_GROUPS_MAILBOX ?? parseEnvBool(process.env.MODUS_GROUPS_MAILBOX, false),
     MODUS_RESPONSE_POLICY:
       overrides.MODUS_RESPONSE_POLICY ?? parseEnvBool(process.env.MODUS_RESPONSE_POLICY, false),
-    MODUS_OBSERVABILITY:
-      overrides.MODUS_OBSERVABILITY ?? parseEnvBool(process.env.MODUS_OBSERVABILITY, false),
     MODUS_CAPABILITY_REGISTRY:
       overrides.MODUS_CAPABILITY_REGISTRY ??
       parseEnvBool(process.env.MODUS_CAPABILITY_REGISTRY, false),

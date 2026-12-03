@@ -507,7 +507,6 @@ describe("Phase 4: Compaction com Pruning Inteligente", () => {
       setFeatureFlagOverrides({
         MODUS_USE_KERNEL: true,
         MODUS_COMPACTION_PRUNING: true,
-        MODUS_OBSERVABILITY: true,
       });
 
       const sessionId = "sess-ctx";
@@ -552,10 +551,6 @@ describe("Phase 4: Compaction com Pruning Inteligente", () => {
       expect(resultMessages[0]?.content[0]?.text).toMatch(/identical later result/i);
       expect(resultMessages[1]?.content[0]?.text).toBe(originalText);
       expect(messages[0]?.content[0]?.text).toBe(originalText);
-      expect(observer.getRecentEvents().at(-1)?.data).toMatchObject({
-        measuredContextBytesRemoved: expect.any(Number),
-        estimatedTokensSaved: expect.any(Number),
-      });
     });
   });
 });

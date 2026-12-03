@@ -58,7 +58,6 @@ describe("Phase 10 — DeepSeek Harness Performance Benchmarks & Token Reduction
       MODUS_REPEAT_GUARDS: true,
       MODUS_GROUPS_MAILBOX: true,
       MODUS_RESPONSE_POLICY: true,
-      MODUS_OBSERVABILITY: true,
     });
     ToolResultStorage.resetInstance();
     ResponsePolicyRegistry.resetInstance();

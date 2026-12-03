@@ -61,18 +61,6 @@ export function createModusCompactionExtension(
           return undefined;
         }
 
-        // Scope and lifetime are checked again by the observer before metrics
-        // are accepted, so a released/recreated session cannot publish stale data.
-        if (isFeatureFlagEnabled("MODUS_OBSERVABILITY")) {
-          HarnessObserver.getInstance().recordCompactionPruning(
-            pruned.measuredContextBytesRemoved,
-            pruned.estimatedTokensSaved,
-            scope.sessionId,
-            scope.observerSessionToken,
-            scope.runId,
-          );
-        }
-
         return { messages: pruned.messages };
       } catch {
         // A pruning failure must never block or alter the model request.

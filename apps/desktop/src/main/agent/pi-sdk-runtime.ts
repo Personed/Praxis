@@ -183,7 +183,6 @@ import { promptBuildHook } from "./harness/kernel/prompt-hook";
 import { clearRun as clearMcpCitationRun } from "./harness/mcp-citation-registry";
 import { decideNext, formatAdaptiveDecisionHint } from "./harness/meta-controller";
 import { HarnessObserver } from "./harness/observability/harness-observer";
-import { defaultObservabilityTurnSettleHook } from "./harness/observability/observability-hooks";
 import { formatOracleFindingsEnvelope } from "./harness/oracle-findings";
 import {
   isPlanBuildSessionReserved,
@@ -783,7 +782,6 @@ export class PiSdkRuntime implements AgentRuntime {
     this.#harnessKernel.registerHook(promptBuildHook);
     this.#harnessKernel.registerHook(defaultPromptBuildResponsePolicyHook);
     this.#harnessKernel.registerHook(defaultTurnSettleResponsePolicyHook);
-    this.#harnessKernel.registerHook(defaultObservabilityTurnSettleHook);
 
     // Make the agent terminal tools (run/read/list/write/kill), the built-in
     // web tools (search/fetch), and the live to-do tool available to the chat
@@ -1788,15 +1786,6 @@ export class PiSdkRuntime implements AgentRuntime {
       return { block: true, reason: "The session run is no longer active." };
     }
     const decision = output.repeatGuardDecision;
-    if (isFeatureFlagEnabled("MODUS_OBSERVABILITY")) {
-      HarnessObserver.getInstance().recordRepeatGuardEvaluation(
-        input.toolName,
-        decision?.action === "block",
-        sessionId,
-        runtimeSession.observerSessionToken,
-        activeRun.id,
-      );
-    }
     if (decision?.action === "block") {
       this.cancelPendingSpillToolCall(sessionId, input.toolCallId);
       this.recordAdaptiveFailure(runtimeSession, tracker, {
@@ -2987,31 +2976,7 @@ export class PiSdkRuntime implements AgentRuntime {
               }
             },
             undefined,
-            ({ authorization, toolName, modelContextBytesReduced, storedBytes, spillId }) => {
-              if (!isFeatureFlagEnabled("MODUS_OBSERVABILITY")) return;
-              const currentSession = this.sessions.get(sessionId);
-              const tracker = this.runOutputTrackers.get(sessionId);
-              const observer = HarnessObserver.getInstance();
-              if (
-                !currentSession ||
-                currentSession.promptLifecycleToken !== promptLifecycleToken ||
-                tracker?.runId !== authorization.runId ||
-                this.cancellingRuns.has(authorization.runId) ||
-                getAgentRun(authorization.runId)?.status !== "running" ||
-                !observer.isSessionCurrent(sessionId, currentSession.observerSessionToken)
-              ) {
-                return;
-              }
-              observer.recordToolResultSpill(
-                toolName,
-                modelContextBytesReduced,
-                storedBytes,
-                spillId,
-                sessionId,
-                currentSession.observerSessionToken,
-                authorization.runId,
-              );
-            },
+            undefined,
             (event) => this.captureQACheckOutputMetadata(sessionId, promptLifecycleToken, event),
           ),
           getAgentSession(sessionId)?.workspaceId,
@@ -3167,16 +3132,6 @@ export class PiSdkRuntime implements AgentRuntime {
 
       // Fingerprints record change detection only. Pi still receives the complete
       // assembly on every turn; no provider-specific cache metadata is forwarded.
-      if (isFeatureFlagEnabled("MODUS_OBSERVABILITY") && runId) {
-        HarnessObserver.getInstance().recordPromptSections(
-          assembled.activePromptSections.map((section) => section.id),
-          [],
-          undefined,
-          sessionId,
-          runtimeSession.observerSessionToken,
-          runId,
-        );
-      }
       registry.markAsSent(sessionId);
       return { systemPrompt: assembled.finalSystemPrompt };
     } catch (error) {
@@ -3268,17 +3223,6 @@ export class PiSdkRuntime implements AgentRuntime {
 
     const activeTodos = getLatestSessionTodos(input.sessionId) ?? [];
     const sessionToken = runtimeSession.observerSessionToken;
-    if (isFeatureFlagEnabled("MODUS_OBSERVABILITY")) {
-      HarnessObserver.getInstance().recordSessionTurn({
-        sessionId: input.sessionId,
-        durationMs: Date.now() - tracker.startedAt,
-        sessionToken,
-        runId: tracker.runId,
-        outcome,
-        hasAssistantResponse,
-        ...(tracker.hasReportedUsage ? { providerTokenUsage: tracker.tokenUsage } : {}),
-      });
-    }
     const context: HarnessContext = {
       sessionId: input.sessionId,
       runId: tracker.runId,
@@ -3478,37 +3422,6 @@ export class PiSdkRuntime implements AgentRuntime {
             aborted: normalized.aborted,
             failed: normalized.failed ?? false,
           };
-          if (
-            isFeatureFlagEnabled("MODUS_OBSERVABILITY") &&
-            !normalized.aborted &&
-            !normalized.failed
-          ) {
-            const tracker = this.runOutputTrackers.get(params.info.id);
-            const activeRunId =
-              tracker?.runId &&
-              !this.cancellingRuns.has(tracker.runId) &&
-              getAgentRun(tracker.runId)?.status === "running"
-                ? tracker.runId
-                : undefined;
-            const manualCompactionInProgress =
-              runtimeSession.manualCompactionInProgress === true &&
-              !tracker?.runId &&
-              !getActiveAgentRun(params.info.id);
-            const observer = HarnessObserver.getInstance();
-            if (
-              runtimeSession &&
-              this.sessions.get(params.info.id) === runtimeSession &&
-              runtimeSession.promptLifecycleToken === params.promptLifecycleToken &&
-              observer.isSessionCurrent(params.info.id, runtimeSession.observerSessionToken) &&
-              (activeRunId !== undefined || manualCompactionInProgress)
-            ) {
-              observer.recordNativeCompaction(
-                params.info.id,
-                runtimeSession.observerSessionToken,
-                activeRunId,
-              );
-            }
-          }
           this.finalizeProjectMemoryCompactionBestEffort({
             sessionId: normalized.sessionId,
             reason: normalized.reason,
@@ -5297,8 +5210,7 @@ export class PiSdkRuntime implements AgentRuntime {
         runtimeSession &&
         outputTracker &&
         isFeatureFlagEnabled("MODUS_USE_KERNEL") &&
-        (isFeatureFlagEnabled("MODUS_RESPONSE_POLICY") ||
-          isFeatureFlagEnabled("MODUS_OBSERVABILITY"))
+        isFeatureFlagEnabled("MODUS_RESPONSE_POLICY")
       ) {
         try {
           await this.settleHarnessTurn(runtimeSession, input, outputTracker);

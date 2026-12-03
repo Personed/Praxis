@@ -4,15 +4,12 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { isFeatureFlagEnabled } from "../feature-flags";
-import { HarnessObserver } from "../observability/harness-observer";
 import type { PluginTrace, PluginTraceMetadata } from "./plugin-tracing-types";
 
 export interface PluginTraceOptions {
   version?: string | undefined;
   metadata?: PluginTraceMetadata | undefined;
   timeoutMs?: number | undefined;
-  sessionId?: string | undefined;
   signal?: AbortSignal | undefined;
 }
 
@@ -44,7 +41,7 @@ export class PluginInstrumentation {
 
   /**
    * Traces execution of a capability provider or plugin function.
-   * Seamlessly measures latency, captures errors, enforces timeouts, and dispatches to HarnessObserver.
+   * Seamlessly measures latency, captures errors, and enforces timeouts.
    */
   public async trace<T>(
     pluginId: string,
@@ -117,7 +114,7 @@ export class PluginInstrumentation {
       trace.durationMs = trace.endTime - trace.startTime;
       trace.status = "success";
 
-      this.recordTrace(trace, options?.sessionId);
+      this.recordTrace(trace);
       return result;
     } catch (error) {
       if (timeoutTimer) clearTimeout(timeoutTimer);
@@ -131,7 +128,7 @@ export class PluginInstrumentation {
       trace.status = isTimeout ? "timeout" : isCancelled ? "cancelled" : "error";
       trace.error = err?.message ?? String(error);
 
-      this.recordTrace(trace, options?.sessionId);
+      this.recordTrace(trace);
       throw error;
     } finally {
       if (timeoutTimer) clearTimeout(timeoutTimer);
@@ -146,7 +143,7 @@ export class PluginInstrumentation {
     return error;
   }
 
-  private recordTrace(trace: PluginTrace, sessionId?: string): void {
+  private recordTrace(trace: PluginTrace): void {
     this.recentTraces.push(trace);
     if (this.recentTraces.length > this.maxTraces) {
       this.recentTraces.shift();
@@ -158,26 +155,6 @@ export class PluginInstrumentation {
         this.collector(trace);
       } catch {
         // Suppress collector errors to maintain fail-safe harness
-      }
-    }
-
-    // Mirror to unified HarnessObserver singleton
-    if (isFeatureFlagEnabled("MODUS_OBSERVABILITY")) {
-      try {
-        HarnessObserver.getInstance().recordPluginTrace(
-          {
-            pluginId: trace.pluginId,
-            capability: trace.capability,
-            version: trace.version,
-            durationMs: trace.durationMs,
-            status: trace.status,
-            error: trace.error,
-            metadata: trace.metadata,
-          },
-          sessionId,
-        );
-      } catch {
-        // Fail-open
       }
     }
   }

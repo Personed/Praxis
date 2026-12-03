@@ -291,7 +291,6 @@ describe("Phase 7 — Response Policy DSL & Formatting Unification", () => {
       setFeatureFlagOverrides({
         MODUS_USE_KERNEL: true,
         MODUS_RESPONSE_POLICY: true,
-        MODUS_OBSERVABILITY: true,
       });
 
       const out = await defaultPromptBuildResponsePolicyHook.execute(
@@ -381,7 +380,6 @@ describe("Phase 7 — Response Policy DSL & Formatting Unification", () => {
       setFeatureFlagOverrides({
         MODUS_USE_KERNEL: true,
         MODUS_RESPONSE_POLICY: true,
-        MODUS_OBSERVABILITY: true,
       });
 
       const corruptedContext: HarnessContext = {

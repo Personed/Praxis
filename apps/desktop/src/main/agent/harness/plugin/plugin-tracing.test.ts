@@ -9,7 +9,6 @@ import {
   setFeatureFlagOverrides,
   validateFeatureFlags,
 } from "../feature-flags";
-import { HarnessObserver } from "../observability/harness-observer";
 import { PluginFailureCorrelation } from "./plugin-failure-correlation";
 import { PluginHealthMonitor } from "./plugin-health-monitor";
 import { PluginInstrumentation } from "./plugin-instrumentation";
@@ -20,12 +19,10 @@ import type { PluginManifest } from "./plugin-types";
 describe("Fase 12 — Plugin Tracing & Observability", () => {
   beforeEach(() => {
     resetFeatureFlagOverrides();
-    HarnessObserver.getInstance().clear();
   });
 
   afterEach(() => {
     resetFeatureFlagOverrides();
-    HarnessObserver.getInstance().clear();
   });
 
   describe("12.1 — Plugin Instrumentation & Execution Traces", () => {
@@ -131,8 +128,6 @@ describe("Fase 12 — Plugin Tracing & Observability", () => {
     });
 
     it("records user cancellation separately from plugin failure", async () => {
-      setFeatureFlagOverrides({ MODUS_USE_KERNEL: true, MODUS_OBSERVABILITY: true });
-      const observer = HarnessObserver.getInstance();
       const instrumentation = new PluginInstrumentation();
       const controller = new AbortController();
       let markStarted!: () => void;
@@ -150,7 +145,7 @@ describe("Fase 12 — Plugin Tracing & Observability", () => {
           });
           return "unreachable";
         },
-        { sessionId: "cancelled-plugin-session", signal: controller.signal },
+        { signal: controller.signal },
       );
 
       await started;
@@ -162,55 +157,6 @@ describe("Fase 12 — Plugin Tracing & Observability", () => {
         status: "cancelled",
         error: "cancelled by user",
       });
-      expect(observer.getRecentEvents(10)).toContainEqual(
-        expect.objectContaining({
-          type: "harness.plugin.cancelled",
-          sessionId: "cancelled-plugin-session",
-          data: expect.objectContaining({ status: "cancelled" }),
-        }),
-      );
-      expect(observer.snapshot().plugins).toMatchObject({ failureCount: 0, cancellationCount: 1 });
-    });
-
-    it("dispatches trace events to unified HarnessObserver", async () => {
-      setFeatureFlagOverrides({ MODUS_USE_KERNEL: true, MODUS_OBSERVABILITY: true });
-      const observer = HarnessObserver.getInstance();
-      const instrumentation = new PluginInstrumentation();
-
-      await instrumentation.trace(
-        "@modus/observer-plugin",
-        "prompt.enrich",
-        async () => "enriched",
-        { version: "2.0.0", sessionId: "sess-obs-1" },
-      );
-
-      const events = observer.getRecentEvents(10);
-      const pluginEvent = events.find((e) => e.type === "harness.plugin.executed");
-      expect(pluginEvent).toBeDefined();
-      expect(pluginEvent?.data.pluginId).toBe("@modus/observer-plugin");
-      expect(pluginEvent?.sessionId).toBe("sess-obs-1");
-
-      const snap = observer.snapshot();
-      expect(snap.plugins).toBeDefined();
-      expect(snap.plugins?.totalExecutions).toBe(1);
-      expect(snap.plugins?.failureCount).toBe(0);
-      expect(snap.plugins?.activePluginCount).toBe(1);
-    });
-
-    it("keeps Observer plugin metrics disabled without disabling plugin tracing", async () => {
-      setFeatureFlagOverrides({ MODUS_USE_KERNEL: true, MODUS_OBSERVABILITY: false });
-      const observer = HarnessObserver.getInstance();
-      const instrumentation = new PluginInstrumentation();
-
-      await instrumentation.trace(
-        "@modus/observer-disabled-plugin",
-        "prompt.enrich",
-        async () => "enriched",
-      );
-
-      expect(instrumentation.getRecentTraces()).toHaveLength(1);
-      expect(observer.snapshot().plugins?.totalExecutions).toBe(0);
-      expect(observer.getRecentEvents(10)).toHaveLength(0);
     });
 
     it("supports custom collector callback and respects max trace buffer", async () => {

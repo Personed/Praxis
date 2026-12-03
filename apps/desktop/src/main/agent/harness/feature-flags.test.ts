@@ -15,7 +15,6 @@ const FLAG_ENVIRONMENT_KEYS = [
   "MODUS_REPEAT_GUARDS",
   "MODUS_GROUPS_MAILBOX",
   "MODUS_RESPONSE_POLICY",
-  "MODUS_OBSERVABILITY",
   "MODUS_CAPABILITY_REGISTRY",
   "MODUS_PLUGINS",
   "MODUS_PLUGIN_LIFECYCLE",
@@ -42,7 +41,6 @@ describe("Harness feature flag validation", () => {
     expect(getFeatureFlags()).toMatchObject({
       MODUS_USE_KERNEL: true,
       MODUS_REPEAT_GUARDS: false,
-      MODUS_OBSERVABILITY: false,
       MODUS_PLUGINS: false,
       MODUS_LOCAL_TOOL_FILTER: false,
     });
@@ -61,18 +59,13 @@ describe("Harness feature flag validation", () => {
     setFeatureFlagOverrides({
       MODUS_USE_KERNEL: false,
       MODUS_REPEAT_GUARDS: true,
-      MODUS_OBSERVABILITY: true,
     });
 
     expect(validateFeatureFlags()).toEqual(
-      expect.arrayContaining([
-        "MODUS_REPEAT_GUARDS requires MODUS_USE_KERNEL to be enabled",
-        "MODUS_OBSERVABILITY requires MODUS_USE_KERNEL to be enabled",
-      ]),
+      expect.arrayContaining(["MODUS_REPEAT_GUARDS requires MODUS_USE_KERNEL to be enabled"]),
     );
     expect(isFeatureFlagEnabled("MODUS_USE_KERNEL")).toBe(false);
     expect(isFeatureFlagEnabled("MODUS_REPEAT_GUARDS")).toBe(false);
-    expect(isFeatureFlagEnabled("MODUS_OBSERVABILITY")).toBe(false);
   });
 
   it("does not enable dependencies or plugins when their prerequisites are absent", () => {
