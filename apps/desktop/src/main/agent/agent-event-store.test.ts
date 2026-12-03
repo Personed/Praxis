@@ -2617,6 +2617,216 @@ fs.renameSync("original-manifest-link", "package.json");
     expect(getRunToolEvidence(sessionId, run.id)).toHaveLength(1);
   });
 
+  it("deduplicates exact tool rows while preserving evidence order", () => {
+    const sessionId = `session-${crypto.randomUUID()}`;
+    insertSession(sessionId);
+    const run = createAgentRun({ sessionId, prompt: "dedupe tool evidence" });
+    const start = (toolCallId: string) =>
+      recordAgentEvent({
+        type: "tool.started",
+        sessionId,
+        runId: run.id,
+        toolCallId,
+        toolName: "read_file",
+        args: { path: `${toolCallId}.txt` },
+      } as never);
+    const end = (toolCallId: string) =>
+      recordAgentEvent({
+        type: "tool.ended",
+        sessionId,
+        runId: run.id,
+        toolCallId,
+        toolName: "read_file",
+        isError: false,
+      } as never);
+
+    start("alpha");
+    start("alpha");
+    end("alpha");
+    end("alpha");
+    start("beta");
+    end("beta");
+
+    expect(
+      getRunToolEvidence(sessionId, run.id).map(
+        (event) =>
+          `${event.type}:${event.type === "tool.started" || event.type === "tool.ended" ? event.toolCallId : "other"}`,
+      ),
+    ).toEqual(["tool.started:alpha", "tool.ended:alpha", "tool.started:beta", "tool.ended:beta"]);
+  });
+
+  it("keeps run tool evidence exact for numeric, null, missing, and cross-scope rows", () => {
+    const sessionId = `session-${crypto.randomUUID()}`;
+    const otherSessionId = `other-session-${crypto.randomUUID()}`;
+    insertSession(sessionId);
+    insertSession(otherSessionId);
+    const run = createAgentRun({ sessionId, prompt: "dynamic tool evidence values" });
+    const record = (
+      type: "tool.started" | "tool.ended",
+      value: unknown,
+      scopeRunId = run.id,
+      scopeSessionId = sessionId,
+    ) => {
+      const event = {
+        type,
+        sessionId: scopeSessionId,
+        runId: scopeRunId,
+        ...(value === undefined ? {} : { toolCallId: value }),
+        toolName: "read_file",
+        ...(type === "tool.started" ? { args: { path: "input.txt" } } : { isError: false }),
+      };
+      if (value === undefined) {
+        getDatabase()
+          .prepare(
+            "insert into agent_events (id, session_id, type, payload_json, created_at) values (?, ?, ?, ?, ?)",
+          )
+          .run(
+            `missing-tool-call-${crypto.randomUUID()}`,
+            scopeSessionId,
+            type,
+            JSON.stringify(event),
+            new Date().toISOString(),
+          );
+        return;
+      }
+      recordAgentEvent(event as never);
+    };
+
+    record("tool.started", 123);
+    record("tool.started", "123");
+    record("tool.ended", null);
+    record("tool.ended", null);
+    record("tool.started", undefined);
+    record("tool.started", undefined);
+    record("tool.started", "same-tool-call", "other-run");
+    record("tool.started", "same-tool-call", run.id, otherSessionId);
+
+    const rows = getDatabase()
+      .prepare(
+        `select e.payload_json from agent_events e
+         where e.session_id = ? and e.type in ('tool.started', 'tool.ended')
+           and e.run_id = ?
+           and not exists (
+             select 1 from agent_events original
+             where original.session_id = e.session_id and original.type = e.type
+               and original.rowid < e.rowid
+               and original.run_id = e.run_id
+               and original.tool_call_id = e.tool_call_id
+           )
+         order by e.rowid asc`,
+      )
+      .all(sessionId, run.id) as Array<{ payload_json: string }>;
+    const ids = rows.map(({ payload_json }) => {
+      const payload = JSON.parse(payload_json) as Record<string, unknown>;
+      return Object.hasOwn(payload, "toolCallId") ? payload.toolCallId : "<missing>";
+    });
+
+    expect(ids).toEqual([123, "123", null, null, "<missing>", "<missing>"]);
+    expect(
+      getRunToolEvidence(sessionId, run.id)
+        .slice(0, 2)
+        .map((event) =>
+          event.type === "tool.started" || event.type === "tool.ended"
+            ? event.toolCallId
+            : undefined,
+        ),
+    ).toEqual([123, "123"]);
+  });
+
+  it("ignores syntactically malformed tool rows without breaking valid run evidence", () => {
+    const sessionId = `session-${crypto.randomUUID()}`;
+    insertSession(sessionId);
+    const run = createAgentRun({ sessionId, prompt: "malformed tool evidence rows" });
+    const insertMalformed = (type: "tool.started" | "tool.ended") =>
+      getDatabase()
+        .prepare(
+          "insert into agent_events (id, session_id, type, payload_json, created_at) values (?, ?, ?, ?, ?)",
+        )
+        .run(
+          `malformed-${type}-${crypto.randomUUID()}`,
+          sessionId,
+          type,
+          '{"type":"tool.',
+          new Date().toISOString(),
+        );
+
+    insertMalformed("tool.started");
+    recordAgentEvent({
+      type: "tool.started",
+      sessionId,
+      runId: run.id,
+      toolCallId: "valid-tool",
+      toolName: "read_file",
+      args: { path: "input.txt" },
+    } as never);
+    insertMalformed("tool.ended");
+    recordAgentEvent({
+      type: "tool.ended",
+      sessionId,
+      runId: run.id,
+      toolCallId: "valid-tool",
+      toolName: "read_file",
+      isError: false,
+    } as never);
+
+    const evidence = getRunToolEvidence(sessionId, run.id);
+
+    expect(
+      evidence.map(
+        (event) =>
+          `${event.type}:${event.type === "tool.started" || event.type === "tool.ended" ? event.toolCallId : "other"}`,
+      ),
+    ).toEqual(["tool.started:valid-tool", "tool.ended:valid-tool"]);
+    expect(JSON.stringify(evidence)).not.toContain("malformed");
+  });
+
+  it("uses generated run and tool call indexes for run tool evidence", () => {
+    const sessionId = `session-${crypto.randomUUID()}`;
+    insertSession(sessionId);
+    const run = createAgentRun({ sessionId, prompt: "indexed tool evidence" });
+    for (let index = 0; index < 100; index += 1) {
+      recordAgentEvent({
+        type: "tool.started",
+        sessionId,
+        runId: `noise-run-${index}`,
+        toolCallId: `noise-tool-${index}`,
+        toolName: "read_file",
+        args: { path: `${index}.txt` },
+      } as never);
+    }
+    recordAgentEvent({
+      type: "tool.started",
+      sessionId,
+      runId: run.id,
+      toolCallId: "target-tool",
+      toolName: "read_file",
+      args: { path: "target.txt" },
+    } as never);
+    getDatabase().exec("analyze agent_events");
+
+    const plan = getDatabase()
+      .prepare(
+        `explain query plan select e.id, e.payload_json from agent_events e
+         where e.session_id = ? and e.type in ('tool.started', 'tool.ended')
+           and e.run_id = ?
+           and (? is null or e.rowid > ?)
+           and not exists (
+             select 1 from agent_events original
+             where original.session_id = e.session_id and original.type = e.type
+               and original.rowid < e.rowid
+               and original.run_id = e.run_id
+               and original.tool_call_id = e.tool_call_id
+           )
+         order by e.rowid desc
+         limit ?`,
+      )
+      .all(sessionId, run.id, null, null, 500) as Array<{ detail: string }>;
+    const details = plan.map(({ detail }) => detail).join(" ");
+
+    expect(details).toContain("idx_agent_events_session_run_cursor");
+    expect(details).toContain("idx_agent_events_session_tool_call_cursor");
+  });
+
   it("backfills persisted user prompts for older sessions without user message events", () => {
     const sessionId = `session-${crypto.randomUUID()}`;
     insertSession(sessionId);

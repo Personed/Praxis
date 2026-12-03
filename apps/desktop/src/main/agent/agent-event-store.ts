@@ -1377,14 +1377,14 @@ export function getRunToolEvidence(
     .prepare(
       `select e.id, e.payload_json from agent_events e
        where e.session_id = ? and e.type in ('tool.started', 'tool.ended')
-         and json_extract(e.payload_json, '$.runId') = ?
+         and e.run_id = ?
          and (? is null or e.rowid > ?)
          and not exists (
            select 1 from agent_events original
            where original.session_id = e.session_id and original.type = e.type
              and original.rowid < e.rowid
-             and json_extract(original.payload_json, '$.runId') = json_extract(e.payload_json, '$.runId')
-             and json_extract(original.payload_json, '$.toolCallId') = json_extract(e.payload_json, '$.toolCallId')
+             and original.run_id = e.run_id
+             and original.tool_call_id = e.tool_call_id
          )
        order by e.rowid desc
        limit ?`,
