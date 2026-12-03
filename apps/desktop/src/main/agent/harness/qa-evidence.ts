@@ -60,6 +60,27 @@ type ToolEventBase = {
 };
 
 export type RecognizedCheckName = "tests" | "typecheck" | "lint" | "build";
+
+/** Internal-only completion-boundary test facts; never raw command output. */
+export const QA_CHECK_OUTPUT_METADATA_FIELD = "__qaCheckOutputMetadata";
+export type QACheckOutputCapture =
+  | "complete"
+  | "truncated"
+  | "spilled-preview"
+  | "incremental"
+  | "absent"
+  | "unsupported"
+  | "unknown";
+export type QACheckOutputMetadata = {
+  version: 1;
+  parser: "js-test-summary-v1";
+  capture: QACheckOutputCapture;
+  facts?: {
+    zeroTestsIndicator?: true;
+    skippedOnlyIndicator?: true;
+    positiveExecution?: true;
+  };
+};
 export type RecognizedCheckInvocation = {
   checkName: RecognizedCheckName;
   fullProject: boolean;
@@ -83,6 +104,7 @@ export type RunQAEvent =
       timedOut?: boolean;
       skipped?: boolean;
       output?: string;
+      outputMetadata?: QACheckOutputMetadata;
     })
   | {
       type: "check.confirmed";
@@ -151,7 +173,7 @@ function stripAnsi(output: string | undefined): string | undefined {
   return output?.replace(ANSI_CSI_PATTERN, "");
 }
 
-function indicatesZeroTests(output: string | undefined): boolean {
+function indicatesSkippedOnlyTests(output: string | undefined): boolean {
   output = stripAnsi(output);
   if (!output) return false;
   const jestSummary = /(?:^|\n)\s*tests:\s*([^\n]*)/i.exec(output)?.[1];
@@ -170,12 +192,16 @@ function indicatesZeroTests(output: string | undefined): boolean {
   ) {
     return true;
   }
-  if (
+  return (
     /^\s*[1-9]\d*\s+(?:pending|skipped)\b/im.test(output) &&
     !/^\s*[1-9]\d*\s+(?:passing|failing)\b/im.test(output)
-  ) {
-    return true;
-  }
+  );
+}
+
+function indicatesZeroTests(output: string | undefined): boolean {
+  output = stripAnsi(output);
+  if (!output) return false;
+  if (indicatesSkippedOnlyTests(output)) return true;
   return (
     /\bno test(?:s| files)?\s+(?:found|ran|executed)\b/i.test(output) ||
     /\b0\s+tests?\s+(?:run|ran|executed|passed)\b/i.test(output) ||
@@ -205,6 +231,79 @@ function hasPositiveTestExecution(output: string | undefined): boolean {
     const count = Number(pattern.exec(output)?.[1] ?? 0);
     return count > 0;
   });
+}
+
+export function extractShellToolOutputForQA(input: {
+  toolName: string;
+  content?: readonly unknown[];
+  details?: unknown;
+}): { capture: QACheckOutputCapture; output?: string } {
+  const textBlocks = Array.isArray(input.content)
+    ? input.content.filter(
+        (block): block is { type: string; text: string } =>
+          !!block &&
+          typeof block === "object" &&
+          (block as { type?: unknown }).type === "text" &&
+          typeof (block as { text?: unknown }).text === "string",
+      )
+    : [];
+  const text = textBlocks.length === 1 ? textBlocks[0]?.text : undefined;
+
+  if (input.toolName === "terminal_run") {
+    const details =
+      input.details && typeof input.details === "object" && !Array.isArray(input.details)
+        ? (input.details as Record<string, unknown>)
+        : undefined;
+    if (typeof details?.output !== "string") return { capture: "absent" };
+    if (details.truncated === true) return { capture: "truncated" };
+    return { capture: "complete", output: details.output };
+  }
+
+  if (input.toolName !== "bash") return { capture: "unsupported" };
+  if (textBlocks.length !== 1 || text === undefined) return { capture: "absent" };
+  if (text.startsWith("[Large output spilled:")) return { capture: "spilled-preview" };
+  const details =
+    input.details && typeof input.details === "object" && !Array.isArray(input.details)
+      ? (input.details as Record<string, unknown>)
+      : undefined;
+  const truncation =
+    details?.truncation &&
+    typeof details.truncation === "object" &&
+    !Array.isArray(details.truncation)
+      ? (details.truncation as Record<string, unknown>)
+      : undefined;
+  if (truncation?.truncated === true) return { capture: "truncated" };
+  return { capture: "complete", output: text };
+}
+
+export function createJsTestOutputMetadata(
+  capture: QACheckOutputCapture,
+  output: string | undefined,
+): QACheckOutputMetadata {
+  const metadata: QACheckOutputMetadata = {
+    version: 1,
+    parser: "js-test-summary-v1",
+    capture,
+  };
+  if (capture !== "complete" || output === undefined) return metadata;
+  const zeroTests = indicatesZeroTests(output);
+  const positiveExecution = hasPositiveTestExecution(output);
+  const facts: NonNullable<QACheckOutputMetadata["facts"]> = {};
+  const skippedOnly = indicatesSkippedOnlyTests(output);
+  if (zeroTests && !skippedOnly) facts.zeroTestsIndicator = true;
+  if (skippedOnly) facts.skippedOnlyIndicator = true;
+  if (positiveExecution) facts.positiveExecution = true;
+  if (zeroTests || positiveExecution) metadata.facts = facts;
+  return metadata;
+}
+
+export function captureJsTestOutputMetadata(input: {
+  toolName: string;
+  content?: readonly unknown[];
+  details?: unknown;
+}): QACheckOutputMetadata {
+  const extracted = extractShellToolOutputForQA(input);
+  return createJsTestOutputMetadata(extracted.capture, extracted.output);
 }
 
 const RECOGNIZED_WORKSPACE_ROOTS: Record<string, string> = {
@@ -1239,8 +1338,13 @@ export function summarizeRunQA(input: SummarizeRunQAInput): HarnessQAResult {
       status = "unavailable";
     } else if (
       check === "tests" &&
-      (indicatesZeroTests(event.output) ||
-        (started.allowsNoTests === true && !hasPositiveTestExecution(event.output)))
+      (event.outputMetadata
+        ? event.outputMetadata.capture !== "complete" ||
+          event.outputMetadata.facts?.zeroTestsIndicator === true ||
+          event.outputMetadata.facts?.skippedOnlyIndicator === true ||
+          (started.allowsNoTests === true && event.outputMetadata.facts?.positiveExecution !== true)
+        : indicatesZeroTests(event.output) ||
+          (started.allowsNoTests === true && !hasPositiveTestExecution(event.output)))
     ) {
       status = "unavailable";
     } else status = "passed";

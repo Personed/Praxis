@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { promisify } from "node:util";
 import {
   type AssistantMessage,
@@ -3579,6 +3579,78 @@ describe("PiSdkRuntime", () => {
     expect(prompts[1]).toContain(`Eligible existing project check scripts: ${allowed}`);
     expect(prompts[1]).not.toContain(prohibited);
   });
+
+  it.skipIf(process.platform === "win32")(
+    "captures typed QA output metadata through the real tool-result pipeline",
+    async () => {
+      setFeatureFlagOverrides({ MODUS_USE_KERNEL: true, MODUS_TOOL_RESULT_SPILL: true });
+      const { requestTool } = await useOfflinePiToolSessions();
+      const sessionId = `session-${crypto.randomUUID()}`;
+      insertSession(sessionId, `workspace-${crypto.randomUUID()}`, join(userData, "missing.jsonl"));
+      mkdirSync(join(cwd, "node_modules", ".bin"), { recursive: true });
+      const fakeVitest = join(cwd, "node_modules", ".bin", "vitest");
+      writeFileSync(
+        fakeVitest,
+        '#!/bin/sh\nprintf "%s\\n" " Test Files  1 passed (1)" "      Tests  1 passed (1)"\ni=0\nwhile [ "$i" -lt 700 ]; do\n  printf "%s\\n" "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"\n  i=$((i + 1))\ndone\n',
+      );
+      chmodSync(fakeVitest, 0o755);
+      permissionStore.setProjectApprovalMode(cwd, "auto");
+      const originalPath = process.env.PATH;
+      process.env.PATH = `${join(cwd, "node_modules", ".bin")}${delimiter}${originalPath ?? ""}`;
+      requestTool("bash", { command: "vitest run --passWithNoTests" });
+      const runtime = new PiSdkRuntime();
+      const delivered: unknown[] = [];
+      runtime.onEvent((event) => delivered.push(event));
+
+      try {
+        await runtime.prompt(createWindowStub(), {
+          context: [],
+          delivery: "normal",
+          message: "Run tests",
+          sessionId,
+        });
+
+        const persistedEnd = getDatabase()
+          .prepare(
+            `select payload_json from agent_events
+           where session_id = ? and type = 'tool.ended'
+           order by rowid desc limit 1`,
+          )
+          .get(sessionId) as { payload_json: string } | undefined;
+        const payload = JSON.parse(persistedEnd?.payload_json ?? "{}") as Record<string, unknown>;
+        expect(payload.__qaCheckOutputMetadata).toEqual({
+          version: 1,
+          parser: "js-test-summary-v1",
+          capture: "complete",
+          facts: { positiveExecution: true },
+        });
+        expect(JSON.stringify(payload.__qaCheckOutputMetadata)).not.toContain("Test Files");
+        const spillCount = getDatabase()
+          .prepare("select count(*) as total from tool_result_spills where session_id = ?")
+          .get(sessionId) as { total: number };
+        expect(spillCount.total).toBeGreaterThan(0);
+
+        const runId = String(payload.runId);
+        const evidence = getRunToolEvidence(sessionId, runId);
+        expect(evidence.find((event) => event.type === "tool.ended")).toMatchObject({
+          outputMetadata: {
+            version: 1,
+            parser: "js-test-summary-v1",
+            capture: "complete",
+            facts: { positiveExecution: true },
+          },
+        });
+        for (const item of listAgentEvents(sessionId)) {
+          expect(JSON.stringify(item.event)).not.toContain("__qaCheckOutputMetadata");
+        }
+        expect(JSON.stringify(delivered)).not.toContain("__qaCheckOutputMetadata");
+      } finally {
+        process.env.PATH = originalPath;
+        permissionStore.clearProjectApprovalMode(cwd);
+        await runtime.releaseRuntime(sessionId);
+      }
+    },
+  );
 
   it("marks a started check cancelled when its run is aborted before the tool ends", async () => {
     const sessionId = `session-${crypto.randomUUID()}`;

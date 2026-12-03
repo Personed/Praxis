@@ -23,7 +23,12 @@ import type {
 } from "../../shared/contracts";
 import { CHATS_WORKSPACE_ID } from "../../shared/contracts";
 import { getDatabase } from "../db/database";
-import { type RunQAEvent, recognizeCheckInvocation } from "./harness/qa-evidence";
+import {
+  QA_CHECK_OUTPUT_METADATA_FIELD,
+  type QACheckOutputMetadata,
+  type RunQAEvent,
+  recognizeCheckInvocation,
+} from "./harness/qa-evidence";
 import {
   MAX_TASK_STATE_CRITERIA,
   MAX_TASK_STATE_EVENT_BYTES,
@@ -502,6 +507,12 @@ function serializeAgentEvent(event: AgentEvent, db: ReturnType<typeof getDatabas
   return JSON.stringify(payload);
 }
 
+function eventWithoutInternalQAFields(event: AgentEvent): Record<string, unknown> {
+  const payload = eventWithoutQACheckSnapshot(event);
+  delete payload[QA_CHECK_OUTPUT_METADATA_FIELD];
+  return payload;
+}
+
 function validQACheckSnapshot(value: unknown): PersistedQACheckSnapshot | undefined {
   if (
     !isRecord(value) ||
@@ -595,8 +606,8 @@ function existingToolLifecycleEvent(
     | undefined;
   if (
     row &&
-    JSON.stringify(eventWithoutQACheckSnapshot(JSON.parse(row.payload_json))) !==
-      JSON.stringify(eventWithoutQACheckSnapshot(event))
+    JSON.stringify(eventWithoutInternalQAFields(JSON.parse(row.payload_json))) !==
+      JSON.stringify(eventWithoutInternalQAFields(event))
   ) {
     throw new Error("Tool event identity was reused for a different event.");
   }
@@ -610,7 +621,7 @@ export function recordAgentEvent(event: AgentEvent, options?: { idempotencyKey?:
     }
     const id = `event:${createHash("sha256").update(options.idempotencyKey).digest("hex")}`;
     const db = getDatabase();
-    const eventIdentity = JSON.stringify(eventWithoutQACheckSnapshot(event));
+    const eventIdentity = JSON.stringify(eventWithoutInternalQAFields(event));
     const existingBeforeInsert = db
       .prepare(
         "select rowid as rowid, session_id, type, payload_json from agent_events where id = ?",
@@ -627,6 +638,7 @@ export function recordAgentEvent(event: AgentEvent, options?: { idempotencyKey?:
       delete existingEvent[QA_CHECK_CONFIG_STABLE_FIELD];
       delete existingEvent[QA_CHECK_SOURCE_STABLE_FIELD];
       delete existingEvent[QA_CHECK_SOURCE_REVISION_FIELD];
+      delete existingEvent[QA_CHECK_OUTPUT_METADATA_FIELD];
       if (
         existingBeforeInsert.session_id !== event.sessionId ||
         existingBeforeInsert.type !== event.type ||
@@ -657,6 +669,7 @@ export function recordAgentEvent(event: AgentEvent, options?: { idempotencyKey?:
     delete existingEvent[QA_CHECK_CONFIG_STABLE_FIELD];
     delete existingEvent[QA_CHECK_SOURCE_STABLE_FIELD];
     delete existingEvent[QA_CHECK_SOURCE_REVISION_FIELD];
+    delete existingEvent[QA_CHECK_OUTPUT_METADATA_FIELD];
     if (
       existing.session_id !== event.sessionId ||
       existing.type !== event.type ||
@@ -1315,6 +1328,39 @@ export function getLatestTodoContinuationAttempt(sessionId: string, runId: strin
   return typeof attempt === "number" && Number.isInteger(attempt) && attempt > 0 ? attempt : 0;
 }
 
+function validQACheckOutputMetadata(value: unknown): QACheckOutputMetadata | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const metadata = value as Record<string, unknown>;
+  if (
+    !hasOnlyKeys(metadata, ["version", "parser", "capture", "facts"]) ||
+    metadata.version !== 1 ||
+    metadata.parser !== "js-test-summary-v1" ||
+    ![
+      "complete",
+      "truncated",
+      "spilled-preview",
+      "incremental",
+      "absent",
+      "unsupported",
+      "unknown",
+    ].includes(String(metadata.capture))
+  ) {
+    return undefined;
+  }
+  if (metadata.facts === undefined) return metadata as unknown as QACheckOutputMetadata;
+  if (!metadata.facts || typeof metadata.facts !== "object" || Array.isArray(metadata.facts)) {
+    return undefined;
+  }
+  const facts = metadata.facts as Record<string, unknown>;
+  if (!hasOnlyKeys(facts, ["zeroTestsIndicator", "skippedOnlyIndicator", "positiveExecution"])) {
+    return undefined;
+  }
+  for (const key of ["zeroTestsIndicator", "skippedOnlyIndicator", "positiveExecution"]) {
+    if (facts[key] !== undefined && facts[key] !== true) return undefined;
+  }
+  return metadata as unknown as QACheckOutputMetadata;
+}
+
 /**
  * Return a bounded, redacted tool-call projection for one exact run. Persisted
  * starts supply their frozen classification; legacy starts only use direct
@@ -1451,6 +1497,7 @@ export function getRunToolEvidence(
         : undefined;
     const sourceStable = payload[QA_CHECK_SOURCE_STABLE_FIELD];
     const sourceRevision = payload[QA_CHECK_SOURCE_REVISION_FIELD];
+    const outputMetadata = validQACheckOutputMetadata(payload[QA_CHECK_OUTPUT_METADATA_FIELD]);
     evidence.push({
       type: "tool.ended",
       sessionId,
@@ -1471,6 +1518,7 @@ export function getRunToolEvidence(
       ...(event.aborted ? { aborted: true } : {}),
       ...(event.timedOut ? { timedOut: true } : {}),
       ...(event.skipped ? { skipped: true } : {}),
+      ...(outputMetadata ? { outputMetadata } : {}),
     });
   }
   return evidence;
@@ -2968,6 +3016,7 @@ function parseAgentEventRow(row: AgentEventRow): AgentEventItem {
   delete payload[QA_CHECK_CONFIG_STABLE_FIELD];
   delete payload[QA_CHECK_SOURCE_STABLE_FIELD];
   delete payload[QA_CHECK_SOURCE_REVISION_FIELD];
+  delete payload[QA_CHECK_OUTPUT_METADATA_FIELD];
   return {
     id: row.id,
     event: { ...payload, eventCursor: row.event_cursor } as AgentEvent,

@@ -36,8 +36,14 @@ export function createModusToolSpillHandler(
   onStorageFailure: (failureCode?: string) => void,
   storage?: ToolResultStorage,
   onSpilled?: (observation: ToolResultSpillObservation) => void,
+  observeResult?: (event: ToolResultEvent) => void,
 ): ToolResultSpillHandler {
   return async (event, signal) => {
+    try {
+      observeResult?.(event);
+    } catch {
+      // QA evidence capture is diagnostic-only and must never alter tool results.
+    }
     const reportStorageFailure = (failureCode?: string): void => {
       try {
         onStorageFailure(failureCode);
@@ -69,7 +75,7 @@ export function createModusToolSpillHandler(
     }
 
     const textBlock = event.content[0];
-    if (!textBlock || textBlock.type !== "text") return undefined;
+    if (textBlock?.type !== "text") return undefined;
     let result: ReturnType<typeof interceptToolResult>;
     try {
       result = interceptToolResult({

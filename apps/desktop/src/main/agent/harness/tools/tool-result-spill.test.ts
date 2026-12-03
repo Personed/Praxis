@@ -794,6 +794,40 @@ describe("Fase 3: ToolResultPolicy & Spill Storage", () => {
       expect(storage.getSpillCount()).toBe(0);
     });
 
+    it("observes the original tool result before spill replacement", async () => {
+      setFeatureFlagOverrides({ MODUS_USE_KERNEL: true, MODUS_TOOL_RESULT_SPILL: true });
+      const storage = new ToolResultStorage({ database });
+      const observed: string[] = [];
+      const handler = createModusToolSpillHandler(
+        authorizedScope.sessionId,
+        () => authorizedScope,
+        vi.fn(),
+        storage,
+        undefined,
+        (event) => {
+          const block = event.content[0];
+          if (block?.type === "text") observed.push(block.text);
+        },
+      );
+      const output = "x".repeat(21 * 1024);
+      const event = {
+        type: "tool_result",
+        toolCallId: "observed-before-spill-call",
+        toolName: "bash",
+        input: { command: "offline" },
+        content: [{ type: "text", text: output }],
+        details: {},
+        isError: false,
+      } as ToolResultEvent;
+
+      const patch = await handler(event, new AbortController().signal);
+      const replacement = patch?.content?.[0];
+
+      expect(observed).toEqual([output]);
+      expect(replacement?.type === "text" ? replacement.text : "").not.toBe(output);
+      expect(storage.getSpillCount()).toBe(1);
+    });
+
     it("keeps cancellation and multimodal results untouched and retains tool error metadata", async () => {
       setFeatureFlagOverrides({ MODUS_USE_KERNEL: true, MODUS_TOOL_RESULT_SPILL: true });
       const storage = new ToolResultStorage({ database });

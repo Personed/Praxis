@@ -980,6 +980,160 @@ describe("agent-event-store", () => {
     ).toMatchObject({ status: "unavailable", reasonCode: "required_check_unavailable" });
   });
 
+  it("persists typed QA output metadata without exposing it in event projections", () => {
+    const sessionId = `session-${crypto.randomUUID()}`;
+    insertSession(sessionId);
+    const run = createAgentRun({ sessionId, prompt: "private prompt" });
+    recordAgentEvent({
+      type: "tool.started",
+      sessionId,
+      runId: run.id,
+      toolCallId: "persisted-output-metadata-call",
+      toolName: "terminal_run",
+      args: { command: "vitest run --passWithNoTests" },
+    } as never);
+    recordAgentEvent({
+      type: "tool.ended",
+      sessionId,
+      runId: run.id,
+      toolCallId: "persisted-output-metadata-call",
+      toolName: "terminal_run",
+      isError: false,
+      exitCode: 0,
+      __qaCheckOutputMetadata: {
+        version: 1,
+        parser: "js-test-summary-v1",
+        capture: "complete",
+        facts: { positiveExecution: true },
+      },
+    } as never);
+
+    const persistedEnd = getDatabase()
+      .prepare(
+        `select payload_json from agent_events
+         where session_id = ? and type = 'tool.ended'
+           and json_extract(payload_json, '$.toolCallId') = ?`,
+      )
+      .get(sessionId, "persisted-output-metadata-call") as { payload_json: string } | undefined;
+    expect(JSON.parse(persistedEnd?.payload_json ?? "{}").__qaCheckOutputMetadata).toEqual({
+      version: 1,
+      parser: "js-test-summary-v1",
+      capture: "complete",
+      facts: { positiveExecution: true },
+    });
+
+    const events = getRunToolEvidence(sessionId, run.id);
+    expect(events.find((event) => event.type === "tool.ended")).toMatchObject({
+      outputMetadata: {
+        version: 1,
+        parser: "js-test-summary-v1",
+        capture: "complete",
+        facts: { positiveExecution: true },
+      },
+    });
+    expect(
+      summarizeRunQA({
+        sessionId,
+        runId: run.id,
+        changedPaths: [],
+        requiredChecks: ["tests"],
+        events,
+      }),
+    ).toMatchObject({ status: "passed", reasonCode: "required_checks_passed" });
+
+    for (const item of listAgentEvents(sessionId)) {
+      expect(JSON.stringify(item.event)).not.toContain("__qaCheckOutputMetadata");
+    }
+  });
+
+  it("replays a tool end without QA metadata against the original preserved payload", () => {
+    const sessionId = `session-${crypto.randomUUID()}`;
+    insertSession(sessionId);
+    const run = createAgentRun({ sessionId, prompt: "private prompt" });
+    recordAgentEvent({
+      type: "tool.started",
+      sessionId,
+      runId: run.id,
+      toolCallId: "replay-output-metadata-call",
+      toolName: "terminal_run",
+      args: { command: "vitest run --passWithNoTests" },
+    } as never);
+    const endEvent = {
+      type: "tool.ended",
+      sessionId,
+      runId: run.id,
+      toolCallId: "replay-output-metadata-call",
+      toolName: "terminal_run",
+      isError: false,
+      exitCode: 0,
+    };
+    const originalRow = recordAgentEvent(
+      {
+        ...endEvent,
+        __qaCheckOutputMetadata: {
+          version: 1,
+          parser: "js-test-summary-v1",
+          capture: "complete",
+          facts: { positiveExecution: true },
+        },
+      } as never,
+      { idempotencyKey: "replay-output-metadata-end" },
+    );
+    const replayRow = recordAgentEvent(endEvent as never, {
+      idempotencyKey: "replay-output-metadata-end",
+    });
+
+    expect(replayRow).toBe(originalRow);
+    expect(
+      getRunToolEvidence(sessionId, run.id).find((event) => event.type === "tool.ended"),
+    ).toMatchObject({
+      outputMetadata: { capture: "complete", facts: { positiveExecution: true } },
+    });
+  });
+
+  it("rejects malformed persisted QA output metadata fail-closed", () => {
+    const sessionId = `session-${crypto.randomUUID()}`;
+    insertSession(sessionId);
+    const run = createAgentRun({ sessionId, prompt: "private prompt" });
+    recordAgentEvent({
+      type: "tool.started",
+      sessionId,
+      runId: run.id,
+      toolCallId: "malformed-output-metadata-call",
+      toolName: "terminal_run",
+      args: { command: "vitest run --passWithNoTests" },
+    } as never);
+    recordAgentEvent({
+      type: "tool.ended",
+      sessionId,
+      runId: run.id,
+      toolCallId: "malformed-output-metadata-call",
+      toolName: "terminal_run",
+      isError: false,
+      exitCode: 0,
+      __qaCheckOutputMetadata: {
+        version: 1,
+        parser: "js-test-summary-v1",
+        capture: "complete",
+        facts: { positiveExecution: true, rawOutput: "secret" },
+      },
+    } as never);
+
+    const events = getRunToolEvidence(sessionId, run.id);
+    expect(events.find((event) => event.type === "tool.ended")).not.toHaveProperty(
+      "outputMetadata",
+    );
+    expect(
+      summarizeRunQA({
+        sessionId,
+        runId: run.id,
+        changedPaths: [],
+        requiredChecks: ["tests"],
+        events,
+      }),
+    ).toMatchObject({ status: "unavailable", reasonCode: "required_check_unavailable" });
+  });
+
   it("preserves Python check scope through persisted QA evidence", () => {
     const sessionId = `session-${crypto.randomUUID()}`;
     insertSession(sessionId);

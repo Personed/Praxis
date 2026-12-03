@@ -211,7 +211,14 @@ import {
 } from "./harness/project-model-store";
 import { PromptRegistry } from "./harness/prompt/prompt-registry";
 import { SkillsSectionProvider } from "./harness/prompt/sections/skills-section";
-import { bindRunQAtoWorkspaceRevision, summarizeRunQA } from "./harness/qa-evidence";
+import {
+  bindRunQAtoWorkspaceRevision,
+  captureJsTestOutputMetadata,
+  QA_CHECK_OUTPUT_METADATA_FIELD,
+  type QACheckOutputMetadata,
+  recognizeCheckInvocation,
+  summarizeRunQA,
+} from "./harness/qa-evidence";
 import { requestedCheckKinds } from "./harness/required-checks";
 import {
   defaultPromptBuildResponsePolicyHook,
@@ -720,6 +727,17 @@ export class PiSdkRuntime implements AgentRuntime {
   private repeatGuardPendingToolCalls = new Map<
     string,
     Map<string, { runId: string; toolName: string; input: unknown }>
+  >();
+  private qaOutputMetadataByToolCall = new Map<
+    string,
+    Map<
+      string,
+      {
+        runId: string;
+        promptLifecycleToken: symbol;
+        metadata: QACheckOutputMetadata;
+      }
+    >
   >();
   private spillPendingToolCalls = new Map<
     string,
@@ -1870,6 +1888,63 @@ export class PiSdkRuntime implements AgentRuntime {
     this.spillPendingToolCalls.set(sessionId, pending);
   }
 
+  private captureQACheckOutputMetadata(
+    sessionId: string,
+    promptLifecycleToken: symbol,
+    event: ToolResultEvent,
+  ): void {
+    const runtimeSession = this.sessions.get(sessionId);
+    const activeRun = getActiveAgentRun(sessionId);
+    const tracker = this.runOutputTrackers.get(sessionId);
+    if (
+      !runtimeSession ||
+      runtimeSession.promptLifecycleToken !== promptLifecycleToken ||
+      !activeRun ||
+      !tracker ||
+      tracker.runId !== activeRun.id ||
+      isRunCancellationRequested(
+        this.cancellingRuns.has(activeRun.id),
+        () => getAgentRun(activeRun.id)?.status,
+      )
+    ) {
+      return;
+    }
+
+    const input =
+      event.input && typeof event.input === "object" && !Array.isArray(event.input)
+        ? (event.input as Record<string, unknown>)
+        : undefined;
+    const command = typeof input?.command === "string" ? input.command : undefined;
+    const invocation = recognizeCheckInvocation(event.toolName, command, runtimeSession.info.cwd);
+    if (invocation?.checkName !== "tests" || /^\s*cargo\b/i.test(command ?? "")) return;
+
+    const metadata = captureJsTestOutputMetadata({
+      toolName: event.toolName,
+      content: event.content,
+      details: event.details,
+    });
+    const byToolCall = this.qaOutputMetadataByToolCall.get(sessionId) ?? new Map();
+    byToolCall.set(event.toolCallId, {
+      runId: activeRun.id,
+      promptLifecycleToken,
+      metadata,
+    });
+    this.qaOutputMetadataByToolCall.set(sessionId, byToolCall);
+  }
+
+  private takeQACheckOutputMetadata(
+    sessionId: string,
+    promptLifecycleToken: symbol,
+    toolCallId: string,
+  ): QACheckOutputMetadata | undefined {
+    const pending = this.qaOutputMetadataByToolCall.get(sessionId);
+    const captured = pending?.get(toolCallId);
+    pending?.delete(toolCallId);
+    if (pending?.size === 0) this.qaOutputMetadataByToolCall.delete(sessionId);
+    if (!captured || captured.promptLifecycleToken !== promptLifecycleToken) return undefined;
+    return captured.metadata;
+  }
+
   private takeSpillAuthorization(
     sessionId: string,
     promptLifecycleToken: symbol,
@@ -2023,12 +2098,20 @@ export class PiSdkRuntime implements AgentRuntime {
       }
       if (spillPending.size === 0) this.spillPendingToolCalls.delete(sessionId);
     }
+    const qaMetadata = this.qaOutputMetadataByToolCall.get(sessionId);
+    if (qaMetadata) {
+      for (const [toolCallId, invocation] of qaMetadata) {
+        if (invocation.runId === runId) qaMetadata.delete(toolCallId);
+      }
+      if (qaMetadata.size === 0) this.qaOutputMetadataByToolCall.delete(sessionId);
+    }
     ToolInvocationTracker.getInstance().clearRun(sessionId, runId);
   }
 
   private clearRepeatGuardSession(sessionId: string): void {
     this.repeatGuardPendingToolCalls.delete(sessionId);
     this.spillPendingToolCalls.delete(sessionId);
+    this.qaOutputMetadataByToolCall.delete(sessionId);
     ToolInvocationTracker.getInstance().clearSession(sessionId);
   }
 
@@ -2307,6 +2390,7 @@ export class PiSdkRuntime implements AgentRuntime {
     return (event, options) => {
       const rowId = recordAgentEvent(event, options);
       const observable = { ...event, eventCursor: rowId };
+      delete (observable as Record<string, unknown>)[QA_CHECK_OUTPUT_METADATA_FIELD];
       for (const listener of this.eventListeners) {
         try {
           listener(observable);
@@ -2928,6 +3012,7 @@ export class PiSdkRuntime implements AgentRuntime {
                 authorization.runId,
               );
             },
+            (event) => this.captureQACheckOutputMetadata(sessionId, promptLifecycleToken, event),
           ),
           getAgentSession(sessionId)?.workspaceId,
         ),
@@ -3364,8 +3449,26 @@ export class PiSdkRuntime implements AgentRuntime {
           (normalized.type === "tool.output" || normalized.type === "tool.ended") &&
           hiddenToolCallIds.has(normalized.toolCallId)
         ) {
-          if (normalized.type === "tool.ended") hiddenToolCallIds.delete(normalized.toolCallId);
+          if (normalized.type === "tool.ended") {
+            hiddenToolCallIds.delete(normalized.toolCallId);
+            this.takeQACheckOutputMetadata(
+              params.info.id,
+              params.promptLifecycleToken,
+              normalized.toolCallId,
+            );
+          }
           continue;
+        }
+        if (normalized.type === "tool.ended") {
+          const outputMetadata = this.takeQACheckOutputMetadata(
+            params.info.id,
+            params.promptLifecycleToken,
+            normalized.toolCallId,
+          );
+          if (outputMetadata) {
+            (normalized as Record<string, unknown>)[QA_CHECK_OUTPUT_METADATA_FIELD] =
+              outputMetadata;
+          }
         }
         this.noteAssistantOutput(normalized);
         if (normalized.type === "compaction.ended" && runtimeSession) {

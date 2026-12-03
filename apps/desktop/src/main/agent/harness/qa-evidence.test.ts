@@ -19,6 +19,8 @@ import {
 } from "../../terminal/agent-command-policy";
 import {
   bindRunQAtoWorkspaceRevision,
+  captureJsTestOutputMetadata,
+  extractShellToolOutputForQA,
   type RunQAEvent,
   recognizeCheckInvocation,
   summarizeRunQA,
@@ -718,6 +720,151 @@ describe("summarizeRunQA", () => {
       status: "passed",
       evidence: [expect.objectContaining({ checkName: "tests", status: "passed" })],
     });
+  });
+
+  it("uses typed positive metadata instead of missing legacy output", () => {
+    const events = commandPair("vitest run --passWithNoTests", "terminal_run");
+    const ended = events[1];
+    if (!ended || ended.type !== "tool.ended") throw new Error("expected ended event");
+    ended.outputMetadata = {
+      version: 1,
+      parser: "js-test-summary-v1",
+      capture: "complete",
+      facts: { positiveExecution: true },
+    };
+    expect(summarize(events)).toMatchObject({
+      status: "passed",
+      evidence: [expect.objectContaining({ status: "passed" })],
+    });
+  });
+
+  it("uses typed zero-test metadata as unavailable evidence", () => {
+    const events = commandPair("vitest run", "terminal_run");
+    const ended = events[1];
+    if (!ended || ended.type !== "tool.ended") throw new Error("expected ended event");
+    ended.outputMetadata = {
+      version: 1,
+      parser: "js-test-summary-v1",
+      capture: "complete",
+      facts: { zeroTestsIndicator: true },
+    };
+    expect(summarize(events)).toMatchObject({
+      status: "unavailable",
+      reasonCode: "required_check_unavailable",
+    });
+  });
+
+  it("does not use incomplete typed output to satisfy an explicit no-tests allowance", () => {
+    const events = commandPair("vitest run --passWithNoTests", "terminal_run");
+    const ended = events[1];
+    if (!ended || ended.type !== "tool.ended") throw new Error("expected ended event");
+    ended.outputMetadata = {
+      version: 1,
+      parser: "js-test-summary-v1",
+      capture: "truncated",
+    };
+    expect(summarize(events)).toMatchObject({
+      status: "unavailable",
+      reasonCode: "required_check_unavailable",
+    });
+  });
+
+  it.each([
+    "truncated",
+    "spilled-preview",
+    "absent",
+    "unknown",
+  ] as const)("fails closed for %s typed output even without a no-tests allowance", (capture) => {
+    const events = commandPair("vitest run", "terminal_run");
+    const ended = events[1];
+    if (!ended || ended.type !== "tool.ended") throw new Error("expected ended event");
+    ended.outputMetadata = {
+      version: 1,
+      parser: "js-test-summary-v1",
+      capture,
+    };
+    expect(summarize(events)).toMatchObject({
+      status: "unavailable",
+      reasonCode: "required_check_unavailable",
+    });
+  });
+
+  it("distinguishes skipped-only facts from explicit zero-test facts", () => {
+    expect(
+      captureJsTestOutputMetadata({
+        toolName: "bash",
+        content: [{ type: "text", text: "Tests:       1 skipped, 1 total" }],
+        details: {},
+      }).facts,
+    ).toEqual({ skippedOnlyIndicator: true });
+    expect(
+      captureJsTestOutputMetadata({
+        toolName: "bash",
+        content: [{ type: "text", text: "Tests:       0 passed, 0 total" }],
+        details: {},
+      }).facts,
+    ).toEqual({ zeroTestsIndicator: true });
+  });
+
+  it("extracts terminal output from structured details instead of the display envelope", () => {
+    expect(
+      extractShellToolOutputForQA({
+        toolName: "terminal_run",
+        content: [{ type: "text", text: "$ vitest run\n[terminal t1 — exited]" }],
+        details: {
+          output: "Tests  1 passed (1)",
+          truncated: false,
+        },
+      }),
+    ).toEqual({ capture: "complete", output: "Tests  1 passed (1)" });
+  });
+
+  it("marks bounded terminal and bash output as incomplete without exposing it", () => {
+    expect(
+      extractShellToolOutputForQA({
+        toolName: "terminal_run",
+        content: [{ type: "text", text: "preview" }],
+        details: { output: "Tests  1 passed (1)", truncated: true },
+      }),
+    ).toEqual({ capture: "truncated" });
+    expect(
+      extractShellToolOutputForQA({
+        toolName: "bash",
+        content: [{ type: "text", text: "Tests  1 passed (1)" }],
+        details: { truncation: { truncated: true } },
+      }),
+    ).toEqual({ capture: "truncated" });
+    expect(
+      extractShellToolOutputForQA({
+        toolName: "bash",
+        content: [{ type: "text", text: "[Large output spilled: spill-1]\npreview" }],
+        details: {},
+      }),
+    ).toEqual({ capture: "spilled-preview" });
+  });
+
+  it("parses only bounded facts into typed metadata", () => {
+    expect(
+      captureJsTestOutputMetadata({
+        toolName: "bash",
+        content: [{ type: "text", text: "Tests:       secret-token 1 passed, 1 total" }],
+        details: {},
+      }),
+    ).toEqual({
+      version: 1,
+      parser: "js-test-summary-v1",
+      capture: "complete",
+      facts: { positiveExecution: true },
+    });
+    expect(
+      JSON.stringify(
+        captureJsTestOutputMetadata({
+          toolName: "bash",
+          content: [{ type: "text", text: "Tests:       secret-token 1 passed, 1 total" }],
+          details: {},
+        }),
+      ),
+    ).not.toContain("secret-token");
   });
 
   it.each([
