@@ -58,6 +58,10 @@ function setup(
   const stderrListeners: Array<Array<(chunk: unknown) => void>> = [];
   const userDataDirectory = mkdtempSync(join(tmpdir(), "rea-manager-userdata-"));
   testDataDirectories.push(userDataDirectory);
+  const settingsStore = options.settingsStore ?? new ReaSettingsStore(userDataDirectory);
+  if (!existsSync(settingsStore.filePath)) {
+    settingsStore.setEnabled(true);
+  }
   const manager = new ReaSessionManager({
     supervisorPath: "fake-rea-supervisor",
     userDataDirectory,
@@ -71,7 +75,7 @@ function setup(
       ? { operationTimeoutMs: options.operationTimeoutMs }
       : {}),
     platform: options.platform ?? "win32",
-    ...(options.settingsStore ? { settingsStore: options.settingsStore } : {}),
+    settingsStore,
     ...(options.platformProcessOps ? { platformProcessOps: options.platformProcessOps } : {}),
     checkPrerequisites: options.checkPrerequisites ?? (async () => ({ ok: true })),
     ...(options.removeWorkerDirectory
