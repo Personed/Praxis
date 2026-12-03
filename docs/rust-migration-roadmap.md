@@ -212,7 +212,16 @@ Já está em main segundo a frente UI:
 | Repeat guard live tools/cycles [PR #820](https://github.com/Personed/Praxis/pull/820) | **Mergeada** no SHA exato `147133f3`: whitelist passa a usar os nomes reais das tools read-only Pi/Praxis e ciclos alternados A-B-A-B são detectados apenas com progresso inalterado e evidência repetida; flags permanecem desligadas e ciclos mistos read/write usam threshold estrito. |
 | QA Cargo verifier [PR #821](https://github.com/Personed/Praxis/pull/821) | **Mergeada** no SHA exato `01c75e0`: QA verifier-first reconhece `cargo test/check/clippy/build` de forma fail-closed, sem overclaim de bare/scoped cargo, e corrige `tsc -p/--project` sem afetar `vitest --project/--config`. |
 | Batch runtime hardening [PR #825](https://github.com/Personed/Praxis/pull/825) | **Mergeada** no SHA exato `99b4fc10`, substituindo #818/#823/#824: FailureBlacklist usa fingerprint estável `tree-v1` separado do HEAD do Project Model; inspeção Git read-only simples não invalida QA; spill evita auto-recursão e bounded failure para resultados acima do cap. |
-| Roadmap unificado | Este documento; atualizado após #808-#825 e a reorganização da fila da revisão geral. |
+| IntentGate verifiable outcomes [PR #827](https://github.com/Personed/Praxis/pull/827) | **Mergeada** no SHA exato `3b962c1f`: alvos únicos seguidos de outcomes curtos/verificáveis em inglês e PT-BR deixam de exigir esclarecimento; alvos ausentes e verbos abertos continuam clarify e destructive confirmation mantém precedência. |
+| TaskClassifier PT-BR/Oracle advisory [PR #829](https://github.com/Personed/Praxis/pull/829) | **Mergeada** no SHA exato `3d6b8dfd`: sinais PT-BR de categorias/risco melhoram classificação; keyword isolada de Oracle vira advisory `suggest_oracle`, sem spawn automático, preservando low-confidence complex e failure/high-risk. |
+| Spill cross-session quota/tombstones [PR #830](https://github.com/Personed/Praxis/pull/830) | **Mergeada** no SHA exato `314e71eb`: quota global não evicta silenciosamente spill de outra sessão com run ativo; eviction/expiry gravam tombstone explícito e retrieval devolve diagnóstico `expired`/`evicted`, com flags/UX desligadas. |
+| QA pnpm exec wrapper [PR #828](https://github.com/Personed/Praxis/pull/828) | **Mergeada** no SHA exato `66c554a1`: somente `pnpm exec` para checks já reconhecidos é certificado; npm/yarn/bun falham fechado por contrato de download/execução inseguro. Probes comportamentais Corepack com warmup/snapshot provam missing executable sem download e forwarding de args/exit. |
+| Observability insufficient data [PR #831](https://github.com/Personed/Praxis/pull/831) | **Mergeada** no SHA exato `611d86e7`: `ValidationGates`/`BaselineComparator` distinguem dados insuficientes de sucesso; ausência de métrica não vira zero nem readiness/GO, `falsePositiveCount` permanece `null` sem adjudicação e flags continuam desligadas. |
+| QA zero-test/skipped-only evidence [PR #832](https://github.com/Personed/Praxis/pull/832) | **Mergeada** no SHA exato `c68243dd`: output zero-test ou skipped/todo/pending-only vira `unavailable`; `--passWithNoTests` exige evidência persistida de ao menos um teste executado, com `allowsNoTests` reidratado do snapshot real e ANSI CSI normalizado. |
+| SQLite generated run/tool indexes [PR #833](https://github.com/Personed/Praxis/pull/833) | **Mergeada** no SHA exato `23814846`: `agent_events` ganha colunas virtuais geradas `run_id`/`tool_call_id` sem afinidade `TEXT` e índices compatíveis; benchmarks controlados mostraram lookups ~34-45× mais rápidos preservando equivalência numeric-vs-string e paginação rowid. |
+| QA mypy verifier [PR #834](https://github.com/Personed/Praxis/pull/834) | **Mergeada** no SHA exato `85654bda`: `mypy .` vira typecheck full-project e `mypy <paths .py>` vira typecheck scoped, com flags/wrappers fail-closed e snapshot persistido; `ruff` não foi certificado porque `fix = true`/`fix-only = true` em config persistente pode mutar source. |
+| SQLite tool-start lookup consolidation [PR #835](https://github.com/Personed/Praxis/pull/835) | **Mergeada** no SHA exato `5183ddd2`: `tool.ended` passa a compartilhar lookup/parse/validação do `tool.started` por serialização, com estado malformed fail-closed, avaliações config/source independentes e sem cache; `existingToolLifecycleEvent`/`getRunToolEvidence` não foram alterados. |
+| Roadmap unificado | Este documento; atualizado após #827-#835 e a reorganização da fila da revisão geral. |
 
 ## 6. O que precisa ser feito — backlog completo por domínio
 
@@ -350,34 +359,34 @@ O usuário está atacando diretamente Context Engine, memória persistente, Proj
 
 | Onda | Escopo | Estado |
 | --- | --- | --- |
-| 0 — risco/qualidade imediatos | RERANK cold path; PlanBuild/QA ordering; delivery acceptance; runtime/harness residual restante; cobertura compile CI Rust | RERANK/CI compile/delivery/PlanBuild-QA/TaskState/orphan/FailureBlacklist mergeados; IntentGate/TaskClassifier e demais arestas pendentes |
-| 1 — fundação mensurável | SQLite/AgentEventStore além dos primeiros índices; spill/repeat/observability; parser/invalidação QA | Primeiros índices, repeat guard, parser Cargo, shell read-only e spill hardening inicial mergeados; SQLite profundo/observability/resto parser pendente |
-| 2 — generalização | QA verifier-first agnóstico por linguagem/OS e desacoplado deste monorepo | Primeira expansão Rust mergeada; Python/Go/Windows/agnóstico pendente |
+| 0 — risco/qualidade imediatos | RERANK cold path; PlanBuild/QA ordering; delivery acceptance; runtime/harness residual restante; cobertura compile CI Rust | RERANK/CI compile/delivery/PlanBuild-QA/TaskState/orphan/FailureBlacklist/IntentGate/TaskClassifier mergeados; demais arestas de delivery/runtime pendentes |
+| 1 — fundação mensurável | SQLite/AgentEventStore além dos primeiros índices; spill/repeat/observability; parser/invalidação QA | Primeiros índices, repeat guard, parser Cargo/pnpm/zero-test, shell read-only, spill inicial+cross-session, observability insufficient-data e generated run/tool indexes e tool-start lookup consolidation mergeados; EXPLAIN matrix completa, async/hash e resto parser pendente |
+| 2 — generalização | QA verifier-first agnóstico por linguagem/OS e desacoplado deste monorepo | Expansões Rust, pnpm/zero-test e `mypy` explícito mergeadas; `ruff` permanece não certificado por mutação via config; Go bloqueado até existir evidência de output privacy-safe; pytest/Windows/agnóstico pendente |
 | 3 — arquitetura | Poda de tombstones/TS plugins/groups; decomposição de `PiSdkRuntime` via adapter; decisão de ownership vertical Rust vs novos shadows | Pendente |
 
 Itens operacionais imediatos fora das frentes do usuário:
 
-- IntentGate/TaskClassifier: falsos positivos em inglês, lacunas PT-BR e auto-oracle.
 - Demais arestas de Delivery após os merges de TaskState read-only e orphan unstarted runs.
-- Spill quotas/tombstones cross-session restantes; conectar ou podar observer/validation gates.
-- EXPLAIN matrix/benchmark SQLite, eliminação de scans/O(N²), redução de polling e hashing async/cache.
-- QA parser flags/wrappers restantes, zero-test blindness, `terminal_run` vs `bash`, suporte Python/Go/Windows e generalização agnóstica além das expansões Rust/Git read-only.
+- Conectar o `HarnessObserver` a exportação/consumo real ou podá-lo; gates/baseline já distinguem dados insuficientes, mas continuam sem consumo produtivo.
+- Completar EXPLAIN matrix/benchmark SQLite, eliminar scans/O(N²), reduzir polling e mover hashing para async/cache.
+- QA parser flags/wrappers restantes, contrato dinâmico `terminal_run` vs `bash`, recorte `mypy` mergeado e `ruff` bloqueado por config mutante; antes de Go/pytest é preciso projetar evidência de output tipada/persistida/privacy-safe, depois Windows e generalização agnóstica além deste monorepo.
 - `cargo check/test --workspace --all-targets` ou equivalente, cobertura cfgs Windows/macOS e prova link/packaging além do compile check Ubuntu já mergeado.
 
 ## 7. Sequência operacional recomendada
 
 Próximas entregas em ordem:
 
-1. Concluir a fila Onda 0 da revisão geral: corrigir TaskState/Delivery residual, orphan runs, FailureBlacklist e IntentGate/TaskClassifier sem invadir as frentes do usuário.
-2. Expandir a fundação mensurável: benchmark/EXPLAIN SQLite, spill/repeat/observability e parser/invalidação QA.
-3. Completar CI Rust além do compile check: all-targets/tests, cfgs Windows/macOS e prova link/packaging sem reintroduzir `modus-icu-collator` no production graph.
-4. Executar o gate E2E restante do reverse terminal owner (persistência/shutdown/reconnect, decisão macOS/Linux, stress/restart/packaged confidence) antes de qualquer proposta default-on adicional.
-5. Evoluir automations handoff/recovery além dos envelopes strict pure/unrouted somente depois do gate terminal imediato.
-6. Continuar fundações puras restantes do agent runtime, priorizando qualquer decisão ainda embutida em `pi-sdk-runtime.ts`, e criar design/implementação do pi agent worker protocol sem mudar comportamento externo.
-7. Em paralelo, transformar os primeiros componentes Dioxus já validados em contribuições montadas reais, começando por leaf/shell/activity surfaces de baixo acoplamento.
-8. Construir o `model-registry` Rust plugin como pré-requisito para provider/model IPC e preparar activation MCP/trust somente depois dos gates de collation/canonical JSON/runtime pin.
-9. Planejar o follow-up release/migration de rename completo (`productName`, identifiers, install/userData paths e asset names) separadamente da fatia visual já mergeada.
-10. Executar a poda arquitetural de tombstones/TS plugins/groups e decisão de ownership vertical Rust antes da remoção progressiva de canais sidecar.
+1. Concluir as arestas restantes de Delivery/runtime imediato sem invadir as frentes do usuário.
+2. Expandir a fundação mensurável: benchmark/EXPLAIN SQLite, consumo/poda do observer e parser/invalidação QA.
+3. Projetar evidência de output QA tipada/privacy-safe antes de Go/pytest; continuar Windows/contrato dinâmico bash-terminal e desenho seguro para Ruff mutável por config.
+4. Completar CI Rust além do compile check: all-targets/tests, cfgs Windows/macOS e prova link/packaging sem reintroduzir `modus-icu-collator` no production graph.
+5. Executar o gate E2E restante do reverse terminal owner (persistência/shutdown/reconnect, decisão macOS/Linux, stress/restart/packaged confidence) antes de qualquer proposta default-on adicional.
+6. Evoluir automations handoff/recovery além dos envelopes strict pure/unrouted somente depois do gate terminal imediato.
+7. Continuar fundações puras restantes do agent runtime, priorizando qualquer decisão ainda embutida em `pi-sdk-runtime.ts`, e criar design/implementação do pi agent worker protocol sem mudar comportamento externo.
+8. Em paralelo, transformar os primeiros componentes Dioxus já validados em contribuições montadas reais, começando por leaf/shell/activity surfaces de baixo acoplamento.
+9. Construir o `model-registry` Rust plugin como pré-requisito para provider/model IPC e preparar activation MCP/trust somente depois dos gates de collation/canonical JSON/runtime pin.
+10. Planejar o follow-up release/migration de rename completo (`productName`, identifiers, install/userData paths e asset names) separadamente da fatia visual já mergeada.
+11. Executar a poda arquitetural de tombstones/TS plugins/groups e decisão de ownership vertical Rust antes da remoção progressiva de canais sidecar.
 
 ## 8. Marcos com critérios de aceite
 
