@@ -129,7 +129,6 @@ export type TelemetryEventType =
   | "harness.guard.evaluated"
   | "harness.response.evaluated"
   | "harness.turn.settled"
-  | "harness.gate.evaluated"
   | "harness.plugin.executed"
   | "harness.plugin.failed"
   | "harness.plugin.cancelled";
@@ -140,22 +139,4 @@ export type TelemetryEvent = {
   sessionId?: string;
   runId?: string;
   data: Record<string, any>;
-};
-
-export type AlertSeverity = "info" | "warning" | "critical";
-
-export type AlertRegression = {
-  metric: string;
-  severity: AlertSeverity;
-  expected: string | number;
-  actual: string | number;
-  message: string;
-  timestamp: number;
-};
-
-export type SystemHealthStatus = {
-  status: "healthy" | "degraded" | "critical";
-  alerts: AlertRegression[];
-  uptimeSeconds: number;
-  timestamp: number;
 };

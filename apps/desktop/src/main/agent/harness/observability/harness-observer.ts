@@ -1,5 +1,4 @@
 import type {
-  AlertRegression,
   CompactionMetrics,
   HarnessMetrics,
   PerformanceMetrics,
@@ -8,7 +7,6 @@ import type {
   RepeatGuardsMetrics,
   ResponsePolicyMetrics,
   SessionHarnessMetrics,
-  SystemHealthStatus,
   TelemetryEvent,
   TelemetryEventType,
   ToolResultsMetrics,
@@ -48,7 +46,6 @@ function emptyTurnMetrics(): TurnMetrics {
 export class HarnessObserver {
   private static instance: HarnessObserver | null = null;
 
-  private startTime: number = Date.now();
   private telemetryOptIn: boolean = true;
   private maxStoredEvents: number = 1000;
 
@@ -656,51 +653,6 @@ export class HarnessObserver {
       response,
       performance,
       plugins,
-    };
-  }
-
-  /**
-   * Evaluates system health and detects any threshold regressions.
-   */
-  getHealthStatus(): SystemHealthStatus {
-    const snap = this.snapshot();
-    const alerts: AlertRegression[] = [];
-
-    // Warning: High hook latency (SLO < 100ms)
-    if (snap.performance.p95HookDurationMs !== null && snap.performance.p95HookDurationMs > 100) {
-      alerts.push({
-        metric: "performance.p95HookDurationMs",
-        severity: "warning",
-        expected: "< 100ms",
-        actual: `${snap.performance.p95HookDurationMs}ms`,
-        message: "Hook execution P95 latency exceeded the 100ms SLO threshold.",
-        timestamp: Date.now(),
-      });
-    }
-
-    // Warning: Memory growth > 50%
-    if (snap.performance.memoryGrowthPercent > 50) {
-      alerts.push({
-        metric: "performance.memoryGrowthPercent",
-        severity: "warning",
-        expected: "< 50%",
-        actual: `${snap.performance.memoryGrowthPercent}%`,
-        message: "Harness heap memory growth exceeded 50% threshold.",
-        timestamp: Date.now(),
-      });
-    }
-
-    const hasCritical = alerts.some((a) => a.severity === "critical");
-    const hasWarning = alerts.some((a) => a.severity === "warning");
-
-    const status = hasCritical ? "critical" : hasWarning ? "degraded" : "healthy";
-    const uptimeSeconds = Math.floor((Date.now() - this.startTime) / 1000);
-
-    return {
-      status,
-      alerts,
-      uptimeSeconds,
-      timestamp: Date.now(),
     };
   }
 }
