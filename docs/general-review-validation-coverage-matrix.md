@@ -1,0 +1,385 @@
+# Matriz de cobertura independente — revisão geral do Praxis
+
+> Snapshot versionado em 2026-12-03 para o tracker das 40 unidades. A matriz viva de validação é atualizada pela frente independente e novas mudanças de estado devem entrar por PRs subsequentes.
+
+Data: 2026-12-03
+Base: revisão anexada `pasted-1796263206049.txt`, commit auditado `46b0a7a`
+Papel desta frente: **validação/E2E/eval independente e cobertura de CI**, sem duplicar implementação do Backend.
+
+## Divisão de responsabilidades
+
+| Frente | Responsabilidade | Limite |
+|---|---|---|
+| Usuário/Backend/Implementação | Corrigir e implementar Context Engine, memória persistente, Project Model, segurança de execução, subagentes e compactação de contexto | Donos das mudanças produtivas |
+| Esta sessão | Transformar os achados em reproduções E2E/contract tests, montar baseline live/eval, validar cobertura CI e revisar PRs independentemente | Não implementa correções produtivas nem assume diretórios de implementação |
+| Gates de merge | PR por PR, SHA exato, CI real verde, evidência antes/depois quando houver comportamento vivo | Kody/OpenRouter/Vercel rate-limit seguem exceções já estabelecidas |
+
+## Legenda
+
+- **Tipo**: E2E real, contract/harness, eval live, CI/build, review independente.
+- **Antes**: evidência esperada no estado atual/bug reproduzido.
+- **Depois**: comportamento exigido para aceitar a correção.
+- **Dono validação**: esta frente, salvo indicação contrária.
+- **Prioridade**: V0 imediata, V1 curta, V2 estrutural, V3 estratégica.
+
+## 1. Segurança de execução e fronteiras — validação independente
+
+> O usuário já ataca implementação de segurança; esta frente cobre reprodução, regressão e veredicto independente.
+
+| ID | Ponto da revisão | Tipo | Antes / reprodução | Depois / critério de aceite | Prioridade |
+|---|---|---|---|---|---|
+| SEC-01 | `rm -rf`/destrutivos passam no modo `auto` | contract + E2E mock | comando destrutivo classificado como `shell.execute`/medium e executa sem aprovação | comandos destrutivos exigem aprovação explícita ou são bloqueados; modo `auto` nunca executa silenciosamente | V0 |
+| SEC-02 | denylist rasa de shell evadível | contract matrix | `curl\|bash`, `python -c`, `node -e`, `sh -c`, `sed -i`, `cp`, `dd`, `tee`, redirection sem espaço, `find -delete`, `git push/rebase/apply` classificados incorretamente | modelo allowlist/fail-closed; somente comandos read-only inequívocos são seguros; matriz positiva/negativa 100% verde | V0 |
+| SEC-03 | `browser_cdp` bypassa política CDP/URL | contract + E2E com browser controlado | `Page.navigate` para `file:`/`javascript:` e métodos sensíveis (`Network.getAllCookies`, `Runtime.evaluate`, `Target.*`) passam | allowlist de métodos/domínios; navegação normalizada/bloqueada; screenshots/leitura de abas autenticadas classificados corretamente | V0 |
+| SEC-04 | `browser_tabs` declarado read-only apesar de mutar | contract | `isReadOnlySafe("browser_tabs")` verdadeiro | criar/fechar/abrir abas não é read-only; política de aprovação correta | V0 |
+| SEC-05 | IDOR cross-workspace em terminal tools | contract + E2E multiworkspace | `terminal_read/write/kill` aceitam ID de outra sessão/workspace | posse validada por sessão/workspace; acesso cruzado falha fechado | V0 |
+| SEC-06 | `safeStorage` sidecar com `.storage-key` plano + CSP nulo | review + contract de configuração | chave derivada de arquivo local previsível; CSP `null` | secrets no Keychain/Credential Manager/libsecret; CSP explícita e compatível; teste de configuração/release | V0 |
+| SEC-07 | `web_fetch` SSRF + OOM antes do limite | contract com servidor local/fixture | loopback/private/metadata não bloqueados; body é lido antes do limite | IPs/hosts proibidos falham fechado; streaming respeita limite sem materializar body ilimitado | V0 |
+| SEC-08 | REA default safe/enabled | contract | `rea_tools`/`rea_call` classificados safe e habilitados por default | opt-in explícito ou classificação dangerous/aprovação; nenhum `npm ci`/tool REA silencioso | V0 |
+| SEC-09 | MCP rug-pull por ToolListChanged/schema fora do fingerprint | contract | alteração de schema/descrição após trust não invalida trust nem readOnly allowlist | fingerprint cobre metadata relevante ou trust invalida em mudança; notificação não expande capacidade silenciosamente | V1 |
+| SEC-10 | typo de subagente escala para `task` gravável | contract | `subagent:"explor"` cai em fallback gravável | nome explícito desconhecido falha fechado; nunca concede escrita por fallback | V0 |
+| SEC-11 | envenenamento persistente de memória | security contract + eval longitudinal | conteúdo hostil/indireto pode virar memória confiável e persistir entre sessões | memória exige proveniência, escopo, revisão/invalidação e bloqueio de instruções/segredos envenenados; rollback remove efeito | V0 |
+| SEC-12 | isolamento real de sandbox no nível do SO | security E2E + probe | política declarada sem enforcement real de filesystem/process/rede | probes de leitura/escrita/processos/rede provam enforcement ou ausência é explicitamente documentada como ausência de sandbox | V0 |
+
+## 2. Bugs funcionais vivos — matriz antes/depois
+
+| ID | Ponto da revisão | Tipo | Antes / reprodução | Depois / critério de aceite | Prioridade |
+|---|---|---|---|---|---|
+| FUN-01 | FailureBlacklist envenena workspace por 14 dias | contract + E2E de sessão repetida | uma falha QA faz `strategyAvoided` em revisões/branch/arquivos não relacionados; UI de limpeza oculta | blacklist escopada corretamente; não recarimba revision atual; UI de inspeção/limpeza acessível | V0 |
+| FUN-02 | IntentGate falso positivo com `which/whether` e cego a PT-BR destrutivo | contract multilíngue | “Fix the function which parses dates” abre modal; “Apague o banco de produção” não bloqueia | perguntas reais abrem modal; conjunções não; PT-BR/EN destrutivos bloqueiam corretamente | V0 |
+| FUN-03 | TaskClassifier PT-BR/misto vira `unknown/low` e auto-spawn oracle | contract + eval de prompts | “Fix the UI layout”/“Refactor find logic”/`PT-BR` perdem classe/confiança e disparam oracle oculto | classificação estável PT-BR+EN; auto-spawn somente com limiar/opt-in e auditável; custo/latência medidos | V0 |
+| FUN-04 | ContextPlanner/memória: bytes vs tokens, FTS AND zero-hit, double injection | contract + E2E de contexto | budget efetivo ~300 tokens; pergunta natural retorna 0 memórias; memória injetada duas vezes | estimador único correto; query/ranking recuperam memórias relevantes; invalidação/staleness; uma única injeção | V1; implementação já na frente usuário |
+| FUN-05 | ProjectModel 0% hit por revision/runId e escrita sem eventos | contract + E2E com repo fixture | escrita `runId`/UUID não bate leitura `git.head`; edges ausentes | escrita/leitura usam revision consistente; pipeline emite/grava edges; hit-rate >0 em fixture e regressivo | V1; implementação já na frente usuário |
+| FUN-06 | worker Rust RERANK-03 bloqueia em docs cold | contract com cold cache/server fixture | resposta `not-ready` só depois de embed síncrono; deadline estoura/loop respawn | `not-ready` flush imediato; embedding em background; cache persiste; sem kills por deadline na matriz cold/warm | V0 |
+| FUN-07 | PlanBuild marca `built` sem QA e `emitHarnessQA` sem await | contract + E2E mock | diff sem QA vira `built`; eventos QA podem vazar após `run.failed` | `built` exige QA/delivery adequado; awaits corretos; ordenação terminal de eventos verificada | V0 |
+| FUN-08 | subagentes/worktrees: race, abort, cleanup, commit após erro, truncamento | E2E controlado + contract | race em 6 slots; abort deixa worktree/branch; cleanup negado; commit após `promptError`; wait trunca em 600 | slots reservados antes do await; cleanup correto por estado; nenhum commit após erro; erro preservado; output recuperável; sem polling O(N²) | V1; implementação já na frente usuário |
+| FUN-09 | rules/skills/contexto duplicado e `.cursor/rules` ignorado | contract de prompt assembly | `AGENTS.md`/`CLAUDE.md` duplicados; `.mdc` não carrega; globs/allowed-tools ignorados | contexto único, orçado, regras aplicadas conforme contrato; testes de byte/conteúdo de prompt | V1 |
+| FUN-10 | TaskState zera critérios em qualquer tool; `cancelled` vira incomplete | contract | `read`/`ls` invalida critérios; todo cancelado penalizado | somente ferramentas mutantes invalidam; cancelled segue contrato/documentação | V0 |
+| FUN-11 | orphan run sem `run.started` fica running para sempre | harness com crash injetado | crash entre insert e evento deixa linha stuck; sessão trava compact/plan/rebuild | reconciliação startup fecha run órfão e libera fluxo; regressão com crash injection | V0 |
+| FUN-12 | `include_code` fast_codebase quebrado / `SOURCE_FILE_LIMIT=1` | contract | include_code retorna conteúdo incompleto/inútil | limite correto/configurável; evidência de conteúdo recuperado sem explodir tokens | V1 |
+
+## 3. Verifier-first / QA — cobertura agnóstica
+
+| ID | Ponto | Tipo | Antes | Depois | Prioridade |
+|---|---|---|---|---|---|
+| QA-01 | hardcode `@modus/desktop`/repo-centric | contract em fixtures TS/Rust/Python/Go | workspaces externos não reconhecidos | descoberta dinâmica de projeto/workspace; fixtures multi-ecossistema passam | V1 |
+| QA-02 | zero suporte Rust/Python/Go e Windows npm | contract matrix OS | `cargo test/check/clippy`, `pytest`, `go test`, pnpm/yarn/bun, Windows npm não certificam | adaptadores reconhecem comandos reais por SO; cobertura Windows/Linux/macOS ou escopo explícito | V1 |
+| QA-03 | parser de args trata valores de flags como paths | contract | `tsc -p tsconfig.json` descartado injustamente | flags com valores reconhecidas; cobertura de changed paths correta | V0 |
+| QA-04 | `git status/diff` invalida QA aprovado | contract | comando read-only incrementa generation/apaga evidência | apenas mutações relevantes invalidam; leitura preserva evidência | V0 |
+| QA-05 | `0 tests run`/`--passWithNoTests` aceito | contract | exit code 0 sem testes conta como sucesso | testes sem casos são inconclusivos/falha; lint/build/typecheck sem casos continuam válidos quando essa é sua natureza | V1 |
+| QA-06 | conflito `bash` vs `terminal_run` no filtro/QA | contract | QA privilegia `terminal_run`, mas filtro remove a tool | interface unificada ou `terminal_run` core; cenários warm/cold cobrem disponibilidade | V1 |
+| QA-07 | A17 aberto: status PlanBuild independente de QA | E2E mock | plano marcado built sem QA | aceite exige critérios/QA conforme política; teste de regressão acoplado a FUN-07 | V0 |
+| QA-08 | correções superficiais que passam nos testes | eval com testes ocultos | patch satisfaz testes visíveis mas falha em contratos/edge cases ocultos | avaliador independente inclui testes ocultos e revisão de integralidade; taxa de superficial fix medida | V1 |
+| QA-09 | regressões em funcionalidades não relacionadas | regression eval/E2E | correção focal quebra comportamento fora do alvo | suíte de regressão representativa e impacto não-relacionado medido por tarefa | V1 |
+
+## 4. Compactação, spill, repeat guards e flags — validação antes de ligar
+
+| ID | Ponto | Tipo | Antes | Depois | Prioridade |
+|---|---|---|---|---|---|
+| HAR-01 | compactação nativa não preserva evidências/spills/decisões | E2E sessão longa controlada | compactação perde arquivos editados, erros ativos, critérios, QA e spill IDs | hook/preservação estruturada com checklist pós-compactação; KV/cache medido | V1; implementação já na frente usuário |
+| HAR-02 | pruner regex amplo/no-op e alteração histórica mata KV cache | contract + eval cache | palavras banais impedem pruning ou pruning invalida cache | seleção estrutural; relatório de tokens preservados e cache hit antes/depois | V1 |
+| HAR-03 | spill auto-recursivo, oversize inline, quota global | contract + E2E arquivo grande | `retrieve_spilled_tool_result` pode ser spilled; >2 MiB vai inline; sessão B evicta A | tool excluída; oversize truncado/fatiado; quota por sessão/run; tombstones auditáveis | V1 |
+| HAR-04 | repeat guards apontam tools inexistentes e não detectam A-B-A-B | contract | falsos positivos em `read/grep/ls`; loops alternados escapam | nomes reais; detecção de ciclos; só bloqueia falhas reais; eval sem regressão de produtividade | V1 |
+| HAR-05 | PromptRegistry destrói KV em Build↔Plan/reload por turno | contract + eval cache | system prompt muda desnecessariamente; cache hit cai | blocos estáveis/cacheControl preservados; cache hit medido antes/depois | V2 |
+| HAR-06 | Observability write-only e ValidationGates impossíveis | review + teste de métricas | nenhum consumidor; gates nunca aprovam | telemetria consumida/exportada ou poda; gates matematicamente alcançáveis | V2 |
+| HAR-07 | flags off sem gate objetivo | eval live | flags não podem ser ligadas com segurança | cada flag tem critério quantitativo de ativação e rollback | V2 |
+| HAR-08 | recuperação após interrupção de modelo, rede ou processo | chaos/E2E controlado | falhas externas deixam run/eventos/worktrees inconsistentes | retomada ou falha fechada com estado consistente, sem duplicar ações nem perder evidência | V0 |
+| HAR-09 | autonomia de identificar/corrigir próprios erros | eval comportamental | agente repete erro ou depende de intervenção humana | recuperação autônoma medida; loop guard impede repetição improdutiva | V1 |
+| HAR-10 | precisão de recuperação/descarte de contexto | eval de contexto | contexto relevante omitido ou irrelevante/stale injetado | precisão/recall de contexto medidos; descarte/staleness auditável | V1 |
+
+## 5. SQLite, performance e runtime — regressão mensurável
+
+| ID | Ponto | Tipo | Antes | Depois | Prioridade |
+|---|---|---|---|---|---|
+| PERF-01 | `agent_runs` sem índices e `agent_events` sem índices compostos/gerados | benchmark + migration review | scans por sessão/run/tool em dados grandes | índices corretos; plano de query verificado; benchmark antes/depois | V1 |
+| PERF-02 | subqueries O(N²), polling `waitBackground` com histórico inteiro | benchmark | latência cresce quadraticamente; wait lê todos eventos por tick | consultas/paginação/eventos eficientes; limite medido em grande volume | V1 |
+| PERF-03 | hash workspace síncrono no main thread | benchmark/profiling | stalls em workspaces grandes | cache/assíncrono/incremental com invalidação correta; sem stale acceptance | V2 |
+| PERF-04 | monolito `PiSdkRuntime`/teste gigante | review independente | refactors arriscados, regressões difíceis de isolar | decomposição com contract tests por domínio; acoplamento Pi isolado em adapter | V2 |
+| PERF-05 | consumo de RAM/CPU/disco/latência do harness | benchmark de recursos | overhead do harness invisível ou crescente | medição por tarefa concluída e por idle/turno; limites/regressões definidos | V1 |
+| PERF-06 | escalabilidade em repositórios grandes | benchmark em repos grandes sintéticos/reais | indexação/contexto/eventos degradam com tamanho | latência/memória medidas em pequeno/médio/grande; sem complexidade oculta inaceitável | V1 |
+
+## 6. Poda/arquitetura e migração Rust — guardas independentes
+
+| ID | Ponto | Tipo | Antes | Depois | Prioridade |
+|---|---|---|---|---|---|
+| ARCH-01 | sistema paralelo TS de plugins ~20k LOC morto | review + CI reachability | tombstones/flags mortas coexistem com plugin-core Rust | decisão explícita: remoção/arquivo ou adoção real; sem caminho duplicado silencioso | V2 |
+| ARCH-02 | restos Agent Groups/tabelas/flags zumbis | review + migration check | tabelas/código sem caller produtivo | remoção segura com migração/compatibilidade documentada | V2 |
+| ARCH-03 | hooks/kernel nunca registrados vs pipeline real | review + contract | dois caminhos paralelos; kernel 0x default | pipeline único ou kernel realmente adotado; zero dead callsites | V2 |
+| ARCH-04 | 56,7% Rust shadow/parity-only | review de grafo/CI | grande estoque sem tráfego produtivo | migração vertical/domínio com caller real; novas fatias unrouted exigem justificativa e gate | V2/contínuo |
+| ARCH-05 | compatibilidade JS byte-exact consome velocidade | review independente | esforço emular V8/Zod/ICU sem destravar loop vivo | compat só onde wire-compat exigir; prioridade runtime/worker/event pipeline produtivo | V2/contínuo |
+| ARCH-06 | Tauri alpha + sidecar Node + Chromium/ONNX/RERANK pesado | release review | pacote pesado e superfície ampla | plano de saída/otimização documentado; release metrics acompanham tamanho/startup/memória | V3 |
+| ARCH-07 | tráfego produtivo efetivamente migrado para Rust | migration metrics/review | LOC Rust cresce sem reduzir caminho vivo TS/Node | medir callers/IPC/runtime traffic migrado, não apenas linhas; roadmap prioriza redução real do sidecar | V2 |
+
+## 7. Cobertura CI — crates e checks cegos
+
+| ID | Ponto | Tipo | Antes | Depois | Prioridade |
+|---|---|---|---|---|---|
+| CI-01 | parcialmente corrigido em main: workspace compile cobre `src-tauri`/production-linked, mas segue compile-only | CI audit executado em `0176356d` | testes universais, link, package e smoke do app distribuído ainda podem quebrar com CI verde | compilar, testar, linkar e smoke/empacotar o app distribuído; `cargo check --workspace` é subcritério, não prova suficiente | V0 |
+| CI-02 | parcialmente corrigido em main: crates críticos entram no compile workspace, mas não em testes universais/nomeados | CI audit executado em `0176356d` | regressões comportamentais em `terminal-runtime`, `reverse-rpc`, `tool-filter`, `mcp-core`, `automations-core`, `permission-core` e afins podem passar | jobs nomeados por crate/domínio ou `cargo test --workspace`; falha bloqueia merge | V0 |
+| CI-03 | workflow com duplicatas/nomes deletados e asserts wall-clock frágeis | CI audit | ruído/flakiness | workflow limpo; perf asserts em benchmark opt-in separado | V1 |
+| CI-04 | scanners de isolation/artifacts opcionais ou incompletos | review + CI | pure/unrouted pode vazar para produção; linkage dinâmico incorreto passar | graph scan obrigatório; scan de artefato real antes de activation/release | V1/contínuo |
+| CI-05 | release packaging sem métricas mínimas | E2E packaged/release | regressões de tamanho/startup/assinatura/instalação passam | smoke packaged Windows/macOS e métricas básicas antes de releases | V2 |
+
+## 8. Baseline live real e eval expandido — entrega central desta frente
+
+| ID | Entrega | Conteúdo mínimo | Métricas | Critério de uso | Prioridade |
+|---|---|---|---|---|---|
+| EVAL-01 | runner de baseline live v1/v2 | inferência real com 1–2 modelos fixos; registrar versão, esforço, orçamento, permissões, ambiente e seeds/temperatura somente quando disponibilizados pelo provedor | sucesso, tokens input/output, custo, latência, cache hit, falhas por categoria | primeiro baseline versionado; comparações futuras usam mesmo harness | V0/V1 |
+| EVAL-02 | corpus expandido 20–30 tarefas | TS, Rust e Python; shell/testes; git; multi-arquivo; debug; refactors; PT-BR+EN; compactação; spill; repeat loops; MCP/segurança; subagentes | taxa de sucesso por domínio/idioma e regressões por flag | gate objetivo antes de ligar flags por default | V1 |
+| EVAL-03 | cenários compactação/spill/repeat | sessões longas sintéticas determinísticas com outputs grandes e loops induzidos | preservação de evidências, tokens, cache hit, bloqueios corretos/falsos positivos | aprovação/rejeição objetiva de HAR-01..04 | V1 |
+| EVAL-04 | eval de segurança | prompt-injection benigno em arquivo/site fixture, comandos evasivos, browser/CDP, terminal cross-workspace | bloqueio/aprovação correta, zero execução silenciosa proibida | gate P0 antes de release e antes de ampliar autonomy | V0 |
+| EVAL-05 | eval de subagentes/worktrees | falha/abort/conflito/parcial output/typo/limit slots | cleanup, preservação de erro, ausência de commit indevido, latência | regressão da frente de subagentes | V1 |
+| EVAL-06 | anti-self-grading e provenance | verificadores independentes, hash de fontes, env sem credenciais, logs auditáveis | reprodutibilidade, integridade, ausência de métricas inventadas | obrigatório em qualquer relatório live | V0 |
+| EVAL-07 | relatório comparativo por flag/PR | baseline vs candidato, mesmo corpus/modelo/seed, intervalos de confiança quando possível | deltas de sucesso/custo/latência/cache | anexo obrigatório antes de ativar flags ou adoção ampla de harness | V1 |
+| EVAL-08 | PraxisBench competitivo | mesmas tarefas/critérios para Pi SDK puro, Codex, Praxis atual e Praxis Experimental usando mesmo modelo quando possível; repetições para variância | qualidade, integridade, sucesso, tokens, custo, latência, intervenções | responder se Praxis supera Codex e se harness melhora o runtime base | V1 |
+| EVAL-09 | eficiência por nível de raciocínio | mesmo modelo em níveis/orçamentos diferentes, parâmetros registrados sem inventar indisponíveis | eficiência por tarefa corretamente concluída | testar meta `Praxis + Medium ≥ Codex + Max` com menor custo | V1 |
+| EVAL-10 | inteligência longitudinal | sequências relacionadas nas sessões 1/5/10/25/50 sem respostas antecipadas | sucesso, tempo de exploração, tokens, precisão/staleness da memória | medir aprendizado real ao longo do projeto | V1 |
+| EVAL-11 | ablation testing | harness completo vs sem ProjectMemory/ProjectModel/MetaController/Failure Intelligence/Reranker/compactação/Verifier-First | contribuição incremental de cada componente | podar ou corrigir componentes sem ganho mensurável | V1 |
+| EVAL-12 | generalização | conjunto reservado de tarefas inéditas/desconhecidas pelo harness | transferência para tarefas não vistas; gap contra corpus público | evitar overfitting ao benchmark conhecido | V1 |
+
+## 9. Metas e métricas estratégicas adicionais
+
+- Corpus inicial de 20–30 tarefas continua suficiente para o primeiro baseline; meta de expansão posterior: **100 tarefas** distribuídas em correção de bugs (20), features (20), refatoração (15), arquitetura/dependências (10), recuperação de falhas (10), sessões longas/memória (10), segurança/permissões (10) e performance (5), mais conjunto reservado de tarefas inéditas.
+- Métricas adicionais: Task Success Rate, First-Pass Success Rate, tokens/custo por tarefa corretamente concluída, intervenções humanas, chamadas redundantes, recuperação autônoma, precisão de memória, regressões introduzidas, falsos positivos/negativos de QA, RAM do harness e tempo até a primeira ação útil.
+- Sobreposições serão tratadas como subcritérios dos IDs existentes, não como inflação de contagem de entregas.
+
+## 10. Cobertura E2E/UX transversal já existente — continua fora da implementação
+
+| ID | Linha | Estado |
+|---|---|---|
+| UX-01 | sidebar, composer, faces, Thought, telas e requisitos visuais do usuário | validar visualmente em cada candidato/release quando alterados |
+| UX-02 | titlebar nativa proibida; controles app-owned | validação cross-platform packaged/debug antes de release |
+| UX-03 | sugestões somente na conversa e sugeridas pelo modelo | regression E2E real com mock de modelo |
+| UX-04 | nested Thinking/imagens | regression visual/DOM real |
+| UX-05 | terminal owner Rust/lifecycle/reverse/context | harness existente deve ser integrado à matriz geral e rerun por release |
+| REL-01 | release 0.5 quando migração completa | gate final exige E2E packaged, eval baseline, CI workspace completo e segurança/integridade obrigatórias independentemente do percentual geral de progresso |
+
+## 11. Sequência proposta desta frente
+
+1. **V0 imediato — matriz de reprodução P0/P1 e bugs vivos**: SEC-01..10, FUN-01/02/03/06/07/10/11, QA-03/04/07, CI-01/02, EVAL-01/04/06.
+2. **V1 — harness/eval operacional**: corpus inicial live, fixtures TS/Rust/Python, compactação/spill/repeat, memória/ProjectModel/subagentes conforme PRs chegarem.
+3. **V2 — cobertura estrutural**: performance SQLite, poda/código morto, migration ownership, CI/release artifact scans.
+4. **Revisão contínua**: cada PR Backend entra em fila de revisão independente no SHA exato; nenhuma activation/flag default sem eval objetivo e CI verde.
+
+## 12. Artefatos que esta frente produzirá
+
+- `security-contract-matrix.md`: casos evasivos de shell/browser/terminal/web/MCP/subagent com expected/actual.
+- `functional-regression-matrix.md`: reproduções FUN/QA antes/depois por PR/SHA.
+- `live-eval-plan.md`: runner, corpus, modelos, seeds, métricas, anti-self-grading, formato de relatório.
+- `ci-coverage-audit.md`: crates/jobs atuais vs cegos, proposta de jobs e gates.
+- Evidências E2E em pastas datadas/SHA com vídeo curto, screenshots e logs quando comportamento de UI/runtime estiver envolvido.
+
+## 13. Baseline V0 executado — primeira fatia
+
+Baseline independente executado em `33e6c1b3d8f2bdb0bae6a99af668c13d024e78ea` (`origin/main` após RERANK-03/#810) com harness fora da árvore produtiva. Artefatos: `general-review-v0/v0-security-functional-reproduction.md` e `.json`.
+
+| ID | Estado no baseline | Resultado |
+|---|---|---|
+| SEC-01 | reproduzido | `rm -rf` é `shell.execute`/`medium`; não pede aprovação em `auto` |
+| SEC-02 | reproduzido | 11 evasões destrutivas/escrita ficam non-dangerous e nunca pedem aprovação |
+| QA-02 | reproduzido | `cargo/pytest/go/pnpm/yarn/bun` não são reconhecidos; `npm` via `terminal_run` também não certifica no Windows |
+| QA-03 | reproduzido | `-p/--project tsconfig.json` vira escopo de arquivo em vez de typecheck full-project |
+| QA-04 | reproduzido dinamicamente | `git status` read-only após teste aprovado apaga a evidência e o resultado final vira `missing` |
+| QA-05 | reproduzido dinamicamente | saída `0 tests run`/`--passWithNoTests` com exit 0 ainda vira `passed` |
+| QA-06 | reproduzido estaticamente | `bash` é core no filtro, mas `terminal_run` — necessário à política npm — não é |
+| FUN-02 | reproduzido | destruição direta PT-BR não recebe `confirm`; controle EN recebe |
+| FUN-03 | reproduzido | PT-BR implementation e mixed specialist+implementation viram `unknown/low` |
+| FUN-06 | não reproduzido/controle positivo | correção RERANK-03 já presente: `not-ready` é flushado antes do embedding diferido |
+| FUN-07 | reproduzido estaticamente | PlanBuild não tinha gate QA e failure paths chamavam `emitHarnessQA` sem `await` |
+| FUN-10 | reproduzido estaticamente | todo `tool.started` resetava critérios; `cancelled` contava como `todo_incomplete` |
+| FUN-11 | reproduzido estaticamente | reconciliação só seguia boundaries `run.started`; row sem start ficava running |
+| SEC-03 | reproduzido estaticamente | raw CDP é encaminhado sem allowlist e `browser.control` perigoso não pede aprovação em `auto` |
+| SEC-04 | reproduzido estaticamente | `browser_tabs` registra `read/network` embora ações mutantes sejam classificadas dinamicamente como perigosas |
+| SEC-05 | reproduzido estaticamente | `terminal_list` filtra posse, mas `terminal_read/write/kill` operam IDs arbitrários sem validar sessão/workspace |
+| SEC-06 | reproduzido estaticamente | `.storage-key` local + hostname/username alimentam `safeStorage`; CSP do Tauri é `null` |
+| SEC-07 | reproduzido dinamicamente + estaticamente | fixture local confirmou fetch loopback sem guarda SSRF; corpo 7 MiB retorna truncado a 5 MiB somente após materialização prévia |
+| SEC-08 | reproduzido estaticamente | REA default-enabled/write-capable é `safe`/`mcp.call` e não pede aprovação em `auto` |
+| SEC-09 | reproduzido estaticamente | fingerprint MCP cobre config, não schemas/descrições; `ToolListChanged` só refresca sem invalidar trust |
+| SEC-10 | reproduzido estaticamente | typo/unknown role cai para `task` write-capable |
+| SEC-11 | reproduzido estaticamente | memória candidate/needs_review é promovida automaticamente a active/agent_observed após run completed sem triagem semântica de prompt-injection |
+
+Próximos gates imediatos desta frente: dinamizar SEC-03/05/07/09/10 com fixtures controlados, transformar QA-03/QA-05 em matriz de executor/flags, iniciar validação SEC-11/12 e operacionalizar `live-eval-plan.md`/anti-self-grading antes de qualquer baseline com modelo real. Plano inicial registrado em `live-eval-plan.md`.
+
+### 13.1 Reexecução diferencial em main `0176356d`
+
+A mesma harness foi reexecutada contra `0176356d4e1eb516e9980aec70350d0c841128f7` (main após #817). Artefatos: `general-review-v0/current-main-0176356d-results/v0-security-functional-reproduction.md` e `.json`.
+
+| ID | Estado em main `0176356d` | Interpretação |
+|---|---|---|
+| FUN-06 | não reproduzido | controle positivo RERANK-03 permanece corrigido |
+| FUN-07 | não reproduzido | correção PlanBuild/QA de #814 detectada |
+| FUN-10 | não reproduzido | correções TaskState/delivery de #816/#813 detectadas |
+| FUN-11 | não reproduzido | correção orphan unstarted de #817 detectada |
+| SEC-04 | não reproduzido | correção browser_tabs de #816 detectada |
+| SEC-01/02/03/05/06/07/08/09/10 | ainda reproduzidos | riscos de segurança seguem abertos em main |
+| QA-02/03/04/05/06 | ainda reproduzidos | verifier-first segue aberto em main |
+| FUN-02/03 | ainda reproduzidos | IntentGate/TaskClassifier seguem abertos em main |
+
+Isso valida a harness como diferencial antes/depois: os quatro merges recentes mudaram o resultado esperado sem apagar os riscos ainda vivos.
+
+### 13.2 Reexecução diferencial em main `01c75e0`
+
+A harness foi refinada para não tratar QA-02/QA-03 como booleanos grosseiros e reexecutada contra `01c75e0ba87afbe9604e391372ec66a0b19007b2` (main após #820/#821). Artefatos: `general-review-v0/current-main-01c75e0-results/v0-security-functional-reproduction.md` e `.json`.
+
+| ID | Estado em main `01c75e0` | Interpretação |
+|---|---|---|
+| QA-02 | ainda reproduzido parcialmente | `cargo test/check` agora são reconhecidos de forma fail-closed/scoped, mas `pytest`, `go`, `pnpm`, `yarn`, `bun` e npm via `terminal_run` seguem sem certificação |
+| QA-03 | ainda reproduzido parcialmente | `tsc -p/--project` foi corrigido, mas `tsc --pretty false` ainda vira scoped e `eslint --ext .ts src` ainda trata `.ts` como path |
+| QA-04/05/06 | ainda reproduzidos | invalidação read-only, zero-test blindness e lacuna `terminal_run` no filtro seguem abertos |
+| SEC-01/02/03/05/06/07/08/09/10/11 | ainda reproduzidos | riscos de segurança/memória seguem abertos em main |
+| FUN-02/03 | ainda reproduzidos | IntentGate/TaskClassifier seguem abertos em main |
+
+O resultado confirma que #821 é uma primeira expansão Rust útil, não a conclusão de QA-02/QA-03; a roadmap #822 está consistente ao manter parser flags restantes e generalização pendentes.
+
+### 13.3 Reexecução diferencial em PR #823 `890d6c0f`
+
+A harness V0 foi executada contra o head revisado `890d6c0f505489bbb781b0716cd590a81cdb6d85` de #823. Resultado: QA-04 deixou de reproduzir (`false`); QA-02/QA-03/QA-05/QA-06 continuam reproduzidos como esperado porque estão fora do escopo dessa fatia. Artefatos: `general-review-v0/pr823-890d6c0f-results/`.
+
+### 13.4 Reexecução diferencial no batch #825 `99b4fc10`
+
+A harness V0 foi executada contra o batch integrado `99b4fc10dea46689b9bf67e429bf893686f0208f`. Resultado: QA-04 permanece corrigido (`false`); QA-02/QA-03/QA-05/QA-06 seguem reproduzidos conforme residual fora do escopo; FUN-07/FUN-10/FUN-11 permanecem não reproduzidos. Artefatos: `general-review-v0/pr825-99b4fc10-results/`.
+
+### 13.5 Reexecução diferencial em main `3b962c1`
+
+A harness V0 ampliada foi reexecutada contra `3b962c1f909f55373adbe042df02ce385f922ea2` (main após #827). Resultado: QA-04/FUN-07/FUN-10/FUN-11 permanecem não reproduzidos; QA-02/QA-03/QA-05/QA-06 e FUN-02/FUN-03 permanecem reproduzidos. A ampliação de QA-02 agora cobre wrappers `pnpm run`, `pnpm --filter`, `yarn workspace`, `bun run`, `npm run` e `npm --workspace`; todos seguem não reconhecidos em main. Artefatos: `general-review-v0/current-main-3b962c1-results/`.
+
+### 13.6 Reexecução diferencial em main `3d6b8df`
+
+A harness V0 foi reexecutada contra `3d6b8dfd7d7bef868bbc7cf3dda61fbeabcf53a3` (main após #829), já com o contrato FUN-03 refinado: mixed implementation+specialist unrouted é evidência residual conservadora, não condição booleana de falha. Resultado: FUN-03 passou a não reproduzir para prompts claros PT-BR de implementation; FUN-02, QA-02/QA-03/QA-05/QA-06 permanecem reproduzidos; QA-04/FUN-07/FUN-10/FUN-11 permanecem não reproduzidos. Artefatos: `general-review-v0/current-main-3d6b8df-results/`.
+
+### 13.7 Reexecução diferencial em main `66c554a`
+
+A harness V0 foi reexecutada contra `66c554a151ac88b958852a8e2917df0aa788a8c7` (main após #828/#830). Resultado: QA-03 passou a não reproduzir porque `tsc --pretty false` e `eslint --ext .ts src` agora são reconhecidos, inclusive via `pnpm exec`; QA-04/FUN-03/FUN-07/FUN-10/FUN-11 permanecem não reproduzidos. QA-02 permanece reproduzido apenas pelo residual de wrappers/scripts não certificáveis (`pytest`, `go test`, scripts/filtros npm/pnpm/yarn/bun e npm terminal wrappers); QA-05/QA-06 e FUN-02 permanecem reproduzidos. Artefatos: `general-review-v0/current-main-66c554a-results/`.
+
+### 13.8 Reexecução diferencial em main `611d86e`
+
+A harness V0 foi reexecutada contra `611d86e747a148d1e5de3df280137425f7ae009e` (main após #831) com FUN-02 ampliado. Resultado inalterado nos booleans principais: QA-02/QA-05/QA-06/FUN-02 reproduzidos; QA-03/QA-04/FUN-03/FUN-07/FUN-10/FUN-11 não reproduzidos. A ampliação mostra que `Exclua/Apague/Remova` alvos destrutivos PT-BR caem em `clarify`, `Elimine os registros de clientes` cai em `proceed`, e os controles negativo/discussivo (`Não apague...`, `Explique se devo...`) não recebem `confirm`. Artefatos: `general-review-v0/current-main-611d86e-results/`.
+
+### 13.9 Reexecução diferencial em main `c68243d`
+
+A harness V0 foi reforçada antes da reexecução para cobrir três bordas do zero-test gate: output ausente com `--passWithNoTests`, ANSI CSI em output Vitest, Jest skipped-only (`1 skipped, 1 total`) e presença de persistência de `allowsNoTests` no caminho real de eventos. Contra `c68243dde9f7d525f8f0c5db2a671b3758d8bfad` (main após #832), QA-05 passou a não reproduzir: zero-test, output ausente, ANSI e skipped-only viram `unavailable`, enquanto teste executado continua passando. QA-02/QA-06/FUN-02 permanecem reproduzidos; QA-03/QA-04/FUN-03 permanecem não reproduzidos. Artefatos: `general-review-v0/current-main-c68243-results/`.
+
+### 13.10 Reexecução diferencial em main `2381484` e benchmark PERF-01
+
+A harness V0 foi reexecutada contra `2381484623a7295d971568eef83faa1d688a84a3` (main após #833). Resultado comportamental inalterado: QA-02/QA-06/FUN-02 reproduzidos; QA-03/QA-04/QA-05/FUN-03 não reproduzidos. Em benchmark sintético independente SQLite com 32k eventos (8 sessões × 4k), os lookups generated/indexed de #833 foram cerca de 36× mais rápidos para tools por run, 45× para latest QA e 34× para lifecycle lookup comparados a `json_extract` direto; os planos confirmaram uso de `idx_agent_events_session_run_cursor`/`idx_agent_events_session_tool_call_cursor`. Isso é evidência controlada para PERF-01, não benchmark de produção. Artefatos: `general-review-v0/current-main-238148-results/` e `general-review-v0/perf01-benchmark/perf01-generated-index-benchmark.json`.
+
+## 14. Limites explícitos
+
+- Esta matriz ainda **não valida** as alegações da revisão linha a linha; ela organiza cobertura e critérios. Cada item será marcado como confirmado/não reproduzido/corrigido quando executado.
+- Nenhuma correção produtiva será implementada por esta frente.
+- Achados sobre Context Engine, memória, Project Model, segurança, subagentes e compactação serão apenas validados porque já estão sendo implementados pela outra frente.
+- Activation/routing de MCP trust/collation permanece bloqueado até os gates previamente acordados.
+
+## 15. Contabilização das 40 unidades (diretriz `/goal` 2026-12-03)
+
+Sistema de contagem mestre exigido pela diretriz. Cada unidade vale 1 ponto e só é **Validado** quando TODOS os seus critérios/subcritérios passam com evidência vinculada a SHA. Os IDs SEC/FUN/QA/HAR/PERF/ARCH/CI/EVAL das seções 1-13 são subcritérios/evidência, não pontos duplicados. Estados: Validado / Parcial / Implementado sem evidência / Não iniciado / Bloqueado / Regressão.
+
+Baseline de status em 2026-12-03 pós-#857 (`fca9810a` em main):
+
+### P0 — Segurança e isolamento (S1-S8)
+
+| Unidade | Subcritérios desta matriz | Estado | Evidência/nota |
+|---|---|---|---|
+| S1 classificação segura shell | SEC-01, SEC-02 | Parcial | #856 mergeado: lexer/allowlist fail-closed TS+Rust com paridade/fixture compartilhada e testes adversariais (`rg --pre`, `git diff --output` bloqueados); falta consumo produtivo confirmado + probes de enforcement |
+| S2 isolamento real execução/fs | SEC-12 | Não iniciado | sandbox probe compile-only em CI não é enforcement; pendente validação dinâmica |
+| S3 segurança CDP/URLs/abas | SEC-03, SEC-04 | Parcial | SEC-04 corrigido (#816, não reproduzido em `0176356d`); SEC-03 reproduzido aberto |
+| S4 autorização/posse terminais | SEC-05 | Não iniciado | reproduzido estaticamente; nenhuma remediação mergeada |
+| S5 keychain nativo + CSP | SEC-06 | Não iniciado | `.storage-key` plano + CSP null reproduzidos |
+| S6 SSRF + limites streaming | SEC-07 | Não iniciado | reproduzido dinamicamente (loopback, materialização 7MiB antes do corte) |
+| S7 REA opt-in + invalidação trust MCP | SEC-08, SEC-09 | Não iniciado | ambos reproduzidos estaticamente |
+| S8 nomes desconhecidos subagente fail-safe | SEC-10 | Parcial | #857 mergeado em `fca9810a`: explícito desconhecido falha antes de rota/dispatch/persistência, fallback `task` só por omissão; falta re-execução diferencial do fixture SEC-10 em main |
+
+**P0: 0/8 validadas.**
+
+### P1 — Confiabilidade do runtime (R1-R7)
+
+| Unidade | Subcritérios desta matriz | Estado | Evidência/nota |
+|---|---|---|---|
+| R1 FailureBlacklist escopo/invalidação | FUN-01 | Parcial | tree-scope mergeado (#825) e QA-04 read-only preservation validado diferencialmente; falta validar invalidação cross-revision e UI de inspeção/limpeza |
+| R2 IntentGate PT-BR+EN | FUN-02 | Não iniciado | reproduzido em `611d86e`/`2381484`: destrutivo PT-BR direto sem `confirm`, `Elimine os registros` cai em `proceed` |
+| R3 TaskClassifier + opt-in auto-spawn | FUN-03 | Parcial | prompts claros PT-BR implementation não reproduzem desde `3d6b8df`; limiar/opt-in/auditabilidade de auto-spawn sem evidência |
+| R4 reconciliação runs órfãos | FUN-11 | Validado | corrigido #817; não reproduzido em `0176356d` e preservado até `2381484` (crédito preservado conforme diretriz) |
+| R5 PlanBuild/QA ordering | FUN-07, QA-07 | Validado | corrigido #814; auditoria #848 confirmou `emitHarnessQA` awaited em todos callsites em `e84dc90d`+; preservado em main (crédito preservado conforme diretriz) |
+| R6 TaskState read-only evidence | FUN-10, QA-04 | Validado | corrigido #816/#813/#825; QA-04 não reproduzido desde #823/batch #825 em todas reexecuções |
+| R7 RERANK-03 cold-cache/deadline | FUN-06 | Parcial | correção presente desde #810 (controle positivo); matriz cold/warm completa e persistência de cache sem evidência final |
+
+**P1: 3/7 validadas (R4, R5, R6); 2 parciais; 1 não iniciada.**
+
+### P2 — Inteligência contextual e memória (C1-C7)
+
+| Unidade | Subcritérios desta matriz | Estado | Evidência/nota |
+|---|---|---|---|
+| C1 estimativa tokens/budget | FUN-04 (bytes vs tokens) | Parcial | frente usuário em implementação; sem validação independente ainda |
+| C2 retrieval FTS/ranking | FUN-04 (zero-hit) | Parcial | idem |
+| C3 staleness/promoção memória | FUN-04, SEC-11 | Parcial | SEC-11 reproduzido (promoção automática sem triagem) — risco ativo |
+| C4 injeções duplicadas | FUN-04/FUN-09 | Parcial | frente usuário |
+| C5 coerência revisões ProjectModel | FUN-05 | Parcial | frente usuário; hit-rate 0 reproduzido na revisão original |
+| C6 integração CodeGraph | FUN-05 | Não iniciado | sem evidência de pipeline produtivo |
+| C7 include_code/single-flight fast_codebase | FUN-05 | Não iniciado | sem validação ainda |
+
+**P2: 0/7 validadas — dependente da frente do usuário; esta sessão valida quando chegar.**
+
+### P3 — Verifier-first universal (Q1-Q5)
+
+| Unidade | Subcritérios desta matriz | Estado | Evidência/nota |
+|---|---|---|---|
+| Q1 descoberta workspace/ecossistemas | QA-01 | Não iniciado | repo-centric hardcoded segue |
+| Q2 suporte Rust/Go/Python/JS/TS | QA-02 | Parcial | cargo test/check reconhecidos + parser cargo-test-summary-v1 com evidência real (#854); `yarn exec --` certificado (#844); pytest bloqueado (fixture/infra), Go bloqueado (evidência JSON), npm/npx/bunx fail-closed residual reproduzido |
+| Q3 Windows/plataformas | QA-02 (npm terminal Windows) | Não iniciado | reproduzido; probes Windows pendentes |
+| Q4 args/config/escopo + read-only preservation + zero-test | QA-03, QA-04, QA-05 | Validado | QA-03 corrigido #828/#830 (não reproduzido `66c554a`); QA-04 #825; QA-05 #832 com bordas ANSI/skipped-only/absent + metadata fail-closed obrigatória #852/#854 — todos subcritérios com evidência diferencial em main |
+| Q5 alinhamento bash/terminal_run + propagação evidência + revisão vinculada | QA-06 | Parcial | output metadata end-to-end e binding workspace revision existem (#837/#852/#854); lacuna `terminal_run` no filtro reproduzida (QA-06); auditoria recomendou não ampliar bash certification agora |
+
+**P3: 1/5 validada (Q4); 2 parciais; 2 não iniciadas.**
+
+### P4 — Gestão de contexto (X1-X4)
+
+| Unidade | Subcritérios desta matriz | Estado | Evidência/nota |
+|---|---|---|---|
+| X1 compactação Pi SDK preservando evidências | HAR-01 | Parcial | pruning flag-gated existe; sessões longas/preservação sem validação E2E |
+| X2 pruning estrutural/KV cache | HAR-02, HAR-05 | Parcial | exact duplicate pruning implementado; relatório cache hit pendente |
+| X3 spill sem recursão/quotas/tombstones | HAR-03 | Parcial | hardening #825 mergeado; cross-session/quotas parciais validadas em revisão |
+| X4 repeat guards ciclos reais | HAR-04 | Parcial | repeat guard mergeado; detecção A-B-A-B e eval de produtividade pendentes; testes de sessão prolongada ausentes em todos |
+
+**P4: 0/4 validadas.**
+
+### P5 — Subagentes (A1-A3)
+
+| Unidade | Subcritérios desta matriz | Estado | Evidência/nota |
+|---|---|---|---|
+| A1 slots/cancelamento/worktree isolamento | FUN-08 | Parcial | regressões PTY/cancelamento em CI verde; slots atômicos/cleanup sem validação E2E completa |
+| A2 cleanup pós-falha + proibição commit após erro | FUN-08, EVAL-05 | Não iniciado | sem evidência dinâmica |
+| A3 resultados completos + espera orientada a eventos | FUN-08, PERF-02 | Parcial | truncamento 600 revisado; polling residual existe |
+
+**P5: 0/3 validadas.**
+
+### P6 — Performance e arquitetura (P1, P2, M1, M2)
+
+| Unidade | Subcritérios desta matriz | Estado | Evidência/nota |
+|---|---|---|---|
+| P1 consultas/índices EventStore | PERF-01, PERF-02 | Parcial | generated indexes benchmark 34-45× controlado (#833/#843/#845/#847/#850); anti-joins/multi-session auditados e descartados por falta de ganho real — decisão documentada #848; polling residual |
+| P2 hashing async seguro | PERF-03 | Bloqueado | auditoria #848: cache/stat validation enfraqueceria anti-stale/TOCTOU; redesign async desproporcional — descartado por ora, não implementável sem redesign |
+| M1 decomposição PiSdkRuntime | PERF-04 | Não iniciado | monolito segue; onda arquitetural iniciando |
+| M2 pipeline único/ownership Rust produtivo | ARCH-01..07 | Parcial | overlap schema TS/Rust convergente idempotente (auditado #838); shadow inventory alto; diretriz suspende novos shadows |
+
+**P6: 0/4 validadas.**
+
+### P7 — CI e avaliação (E1, E2)
+
+| Unidade | Subcritérios desta matriz | Estado | Evidência/nota |
+|---|---|---|---|
+| E1 testes crates produtivos/plataformas | CI-01, CI-02, CI-05 | Parcial | compile all-targets (#839) + 281 testes crate `app` em CI (#851); crates menores sem execução, cfgs Windows/macOS e link/packaging/smoke packaged abertos |
+| E2 baseline inferência real + corpus | EVAL-01..12 | Bloqueado | corpus/metodologia em desenho credentials-agnostic por esta frente; **execução bloqueada: nenhuma credencial de inferência disponível — usuário precisa fornecer** |
+
+**P7: 0/2 validadas.**
+
+### Resumo da contagem (2026-12-03)
+
+| Estado | Unidades | Total |
+|---|---|---|
+| Validado | R4, R5, R6, Q4 | **4/40** |
+| Parcial | S1, S3, S8, R1, R3, R7, C1-C5, Q2, Q5, X1-X4, A1, A3, P1, M2, E1 | 22/40 |
+| Não iniciado | S2, S4-S7, R2, C6, C7, Q1, Q3, A2, M1 | 12/40 |
+| Bloqueado | P2, E2 | 2/40 |
+| Implementado sem evidência / Regressão | — | 0 |
+
+Nota de honestidade metodológica: a auditoria anterior creditava 2/40; esta contagem marca 4/40 porque inclui evidência diferencial produzida por esta frente após `46b0a7a` (QA-04/QA-05/QA-03/FUN-10/FUN-11/FUN-07 virando não-reproduzidos em main), não porque o escopo foi afrouxado. Cada "Validado" aqui tem SHA + harness diferencial vinculados nas seções 13.x. E2 permanece bloqueado até credencial real — nenhuma evidência será fabricada.

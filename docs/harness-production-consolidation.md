@@ -1,0 +1,108 @@
+# Praxis Harness 2.0 — Production Consolidation
+
+Data da fotografia: 2026-12-03. Base operacional: `fca9810a` após os merges de #855, #856 e #857. Este documento é a fila executiva principal do harness; a migração Rust passa a ser avaliada por propriedade produtiva real, não por volume de código migrado.
+
+A matriz independente de critérios, reproduções e evidências vive em [`general-review-validation-coverage-matrix.md`](./general-review-validation-coverage-matrix.md). Ela é a fonte fina de subcritérios SEC/FUN/QA/HAR/PERF/ARCH/CI/EVAL. A contagem mestre abaixo é de 40 unidades; não há pontuação duplicada entre as duas matrizes.
+
+## Diretriz vigente
+
+1. Prioridade absoluta: qualidade funcional, segurança e capacidade comprovada do harness de transformar inteligência do modelo em entregas corretas.
+2. Otimizações secundárias de SQLite/EventStore, migrações shadow e remoções não relacionadas ficam suspensas, salvo quando indispensáveis a uma remediação.
+3. Nenhuma funcionalidade é concluída apenas porque compila ou tem teste unitário. Cada unidade exige evidência antes/depois vinculada a SHA e, quando aplicável, validação adversarial/E2E/inferência real.
+4. Não alterar automaticamente modelo, provedor ou nível de raciocínio escolhido pelo usuário.
+5. Novas flags, crates, abstrações ou ativação produtiva exigem necessidade comprovada e avaliação controlada.
+6. Pull requests só entram com CI real verde no SHA exato; Kody e rate-limit externo da Vercel permanecem exceções já aprovadas.
+
+## Contabilização mestre das 40 unidades
+
+Baseline em 2026-12-03, pós-#855/#856/#857:
+
+| Estado | Unidades | Total |
+|---|---|---|
+| Validado | R4, R5, R6, Q4 | 4/40 |
+| Parcial | S1, S3, S8, R1, R3, R7, C1-C5, Q2, Q5, X1-X4, A1, A3, P1, M2, E1 | 22/40 |
+| Não iniciado | S2, S4-S7, R2, C6, C7, Q1, Q3, A2, M1 | 12/40 |
+| Bloqueado | P2, E2 | 2/40 |
+| Implementado sem evidência / Regressão | — | 0/40 |
+
+Estados permitidos: **Validado**, **Parcial**, **Implementado sem evidência**, **Não iniciado**, **Bloqueado**, **Regressão**. Uma unidade só é validada quando todos os seus subcritérios passam.
+
+## Ordem obrigatória de execução
+
+### P0 — Segurança e isolamento
+
+| Unidade | Estado em `fca9810a` | Próximo marco |
+|---|---|---|
+| S1 classificação segura de shell | Parcial | #856 mergeado com lexer/allowlist fail-closed TS+Rust; falta consumo produtivo confirmado e probes de enforcement |
+| S2 isolamento real de execução/filesystem | Não iniciado | probes de enforcement e decisão de sandbox real; não aceitar checagem superficial de paths como sandbox |
+| S3 CDP, URLs e abas autenticadas | Parcial | fechar bypass raw CDP após correção já validada de `browser_tabs` |
+| S4 autorização/posse de terminais | Não iniciado | #858 em correção; validar sessão/workspace em read/write/kill e registrar que terminais `origin=user` são recurso compartilhado mutável dentro do mesmo workspace |
+| S5 keychain nativo e CSP | Não iniciado | remover `.storage-key` plano; restaurar CSP compatível |
+| S6 SSRF e limites de streaming | Não iniciado | recorte em implementação; bloquear destinos proibidos e limitar stream antes de materializar corpo |
+| S7 REA opt-in e trust MCP | Não iniciado | REA opt-in/perigoso; invalidar trust quando schemas/descrições mudarem |
+| S8 subagente desconhecido fail-safe | Parcial | #857 mergeado; falta reexecução diferencial do fixture SEC-10 em main |
+
+### P1 — Confiabilidade do runtime
+
+| Unidade | Estado inicial | Próximo marco |
+|---|---|---|
+| R1 FailureBlacklist | Parcial | validar escopo/invalidação cross-revision e UI de inspeção/limpeza |
+| R2 IntentGate PT-BR+EN | Não iniciado | matriz multilíngue destrutiva/negativa/discussiva |
+| R3 TaskClassifier/auto-spawn | Parcial | exigir opt-in/limiar auditável para especialistas automáticos |
+| R4 runs órfãos | Validado | preservar regressão em cada mudança de lifecycle |
+| R5 PlanBuild/QA | Validado | preservar ordenação/await/aceite em mudanças de runtime |
+| R6 evidência read-only | Validado | correção adversarial de #855 mergeada em `f0c639d3`; preservar regressões de invalidação read-only |
+| R7 RERANK-03 | Parcial | matriz cold/warm completa, persistência de cache e deadline |
+
+### P2 — Inteligência contextual e memória
+
+C1-C7 permanecem prioritárias após P0/P1: estimação de tokens/budget, retrieval FTS/ranking, staleness/promoção de memória, injeção duplicada, coerência ProjectModel, integração CodeGraph e `include_code`/single-flight. Nenhuma está validada; evidências independentes devem confirmar a implementação da frente responsável.
+
+### P3 — Verifier-first universal
+
+| Unidade | Estado inicial | Próximo marco |
+|---|---|---|
+| Q1 descoberta de workspaces/ecossistemas | Não iniciado | fixtures TS/Rust/Python/Go fora do monorepo |
+| Q2 suporte Rust/Go/Python/JS/TS | Parcial | pytest/Go permanecem bloqueados até fixtures/evidência adequados; não alargar wrappers inseguros |
+| Q3 Windows/plataformas | Não iniciado | probes e certificação Windows/macOS/Linux |
+| Q4 args/escopo/read-only/zero-test | Validado | preservar regressões #828/#830/#832/#852/#854 |
+| Q5 bash/terminal/evidência/revisão | Parcial | resolver lacuna `terminal_run`/filtro e completar propagação vinculada à revisão testada |
+
+### P4 — Gestão de contexto
+
+X1-X4: compactação integrada ao Pi SDK, pruning estrutural preservando KV, spill sem recursão com quotas/tombstones e repeat guards reais/ciclos. Todas parciais; ativação produtiva somente depois de avaliação controlada com sessões longas.
+
+### P5 — Subagentes
+
+A1-A3: reserva atômica/cancelamento/worktree isolation, cleanup/proibição de commit após falha e resultados completos com espera orientada a eventos. Nenhuma validada; não alterar modelo configurado pelo usuário.
+
+### P6 — Performance e arquitetura
+
+| Unidade | Estado inicial | Próximo marco |
+|---|---|---|
+| P1 EventStore consultas/índices | Parcial | somente retomar se indispensável; polling/consultas críticas ainda têm residuals medidos |
+| P2 hashing assíncrono seguro | Bloqueado | exige redesign async sem enfraquecer anti-stale/TOCTOU |
+| M1 decomposição PiSdkRuntime | Não iniciado | decompor por domínios com contratos e adapter Pi SDK |
+| M2 pipeline único/ownership Rust produtivo | Parcial | novas fatias shadow suspensas; medir tráfego/responsabilidades produtivas migradas |
+
+### P7 — CI e avaliação de inteligência aplicada
+
+| Unidade | Estado inicial | Próximo marco |
+|---|---|---|
+| E1 CI de crates/plataformas/packaging | Parcial | ampliar testes executados, cfgs Windows/macOS, link e smoke packaged |
+| E2 PraxisBench/baseline real | Bloqueado | corpus/metodologia credentials-agnostic em desenho; execução bloqueada até credencial/provedor de inferência real |
+
+## PraxisBench
+
+O benchmark deve comparar Pi SDK sem harness, Praxis baseline, Praxis candidato e Codex em ambiente comparável, usando o mesmo modelo/esforço sempre que possível. Métricas mínimas: conclusão correta, qualidade, regressões, tokens, custo, latência, intervenções humanas, recuperação autônoma, chamadas redundantes, precisão de memória, RAM/CPU e falsos positivos/negativos do Verifier-First.
+
+A execução com inferência real está bloqueada até existir credencial/provedor configurado. Nenhuma superioridade sobre Codex pode ser declarada sem comparação controlada.
+
+## Sequência operacional imediata
+
+1. Concluir a correção adversarial de S4/#858 e validar S6/#web_fetch em recortes pequenos, cada um com testes negativos/adversariais.
+2. Reexecutar os fixtures diferenciais que faltam para elevar S1/S8 de Parcial para Validado somente com evidência em main.
+3. Atacar S3/S5/S7 sem misturar com S2/sandbox ou redesign de IPC.
+4. Preservar R4/R5/R6/Q4 com regressões diferenciais.
+5. Manter PraxisBench credentials-agnostic avançando em paralelo, sem fabricar evidência.
+6. Atualizar a contagem das 40 unidades somente quando houver evidência vinculada a SHA; registrar bloqueios externos sem declarar conclusão.
