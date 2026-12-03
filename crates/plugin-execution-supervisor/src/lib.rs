@@ -1446,6 +1446,14 @@ mod tests {
         {
             panic!("NO-GO: smoke requires MODUS_WORKER_ENFORCEMENT_PROBE=1");
         }
+        let worker_source = std::env::var("MODUS_PLUGIN_WORKER_SOURCE")
+            .expect("NO-GO: smoke requires MODUS_PLUGIN_WORKER_SOURCE");
+        let current = std::env::current_exe().expect("NO-GO: test executable path unavailable");
+        let bundled = current
+            .parent()
+            .expect("NO-GO: test executable directory unavailable")
+            .join(TRUSTED_WORKER_EXECUTABLE);
+        fs::copy(&worker_source, &bundled).expect("NO-GO: unable to stage bundled worker");
         let result = bootstrap_linux_worker(&provenance());
         assert!(
             result.is_ok(),
