@@ -2817,7 +2817,7 @@ export class PiSdkRuntime implements AgentRuntime {
           createModusToolSpillHandler(
             sessionId,
             (event) => this.takeSpillAuthorization(sessionId, promptLifecycleToken, event),
-            () => {
+            (failureCode) => {
               const runtimeSession = this.sessions.get(sessionId);
               if (runtimeSession?.promptLifecycleToken === promptLifecycleToken) {
                 try {
@@ -2825,7 +2825,9 @@ export class PiSdkRuntime implements AgentRuntime {
                     type: "runtime.error",
                     sessionId,
                     message:
-                      "Tool result spill could not be stored; the complete tool output was kept inline.",
+                      failureCode === "result_too_large"
+                        ? "Tool output exceeded the safe spill limit; the oversized output was discarded instead of kept inline."
+                        : "Tool result spill could not be stored; the complete tool output was kept inline.",
                   });
                 } catch {
                   // A diagnostic failure must not change the original tool result.

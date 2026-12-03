@@ -33,14 +33,14 @@ export type ToolResultSpillObservation = {
 export function createModusToolSpillHandler(
   expectedSessionId: string,
   resolveAuthorization: (event: ToolResultEvent) => SpillAuthorizationContext | undefined,
-  onStorageFailure: () => void,
+  onStorageFailure: (failureCode?: string) => void,
   storage?: ToolResultStorage,
   onSpilled?: (observation: ToolResultSpillObservation) => void,
 ): ToolResultSpillHandler {
   return async (event, signal) => {
-    const reportStorageFailure = (): void => {
+    const reportStorageFailure = (failureCode?: string): void => {
       try {
-        onStorageFailure();
+        onStorageFailure(failureCode);
       } catch {
         // Diagnostics are best-effort; they must not alter the original result.
       }
@@ -84,7 +84,12 @@ export function createModusToolSpillHandler(
       return undefined;
     }
     if (result.failureCode) {
-      reportStorageFailure();
+      reportStorageFailure(result.failureCode);
+      if (result.failureCode === "result_too_large") {
+        return {
+          content: [{ ...textBlock, text: result.effectiveContent }],
+        };
+      }
       return undefined;
     }
     if (!result.spilled) return undefined;
