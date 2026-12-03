@@ -9,9 +9,7 @@ const ENFORCEMENT_PROBE_ENV: &str = "MODUS_WORKER_ENFORCEMENT_PROBE";
 
 const SECCOMP_SET_MODE_FILTER: u32 = 1;
 const SECCOMP_RET_ALLOW: u32 = 0x7fff_0000;
-const SECCOMP_RET_ERRNO: u32 = 0x0005_0000;
 const SECCOMP_RET_KILL_PROCESS: u32 = 0x8000_0000;
-const EPERM: u32 = 1;
 const AUDIT_ARCH_X86_64: u32 = 0xc000_003e;
 
 const BPF_LD: u16 = 0x00;
@@ -130,10 +128,7 @@ pub(crate) fn seccomp_program() -> Vec<libc::sock_filter> {
         program.push(jump_eq(syscall));
         program.push(stmt(BPF_RET | BPF_K, SECCOMP_RET_ALLOW));
     }
-    program.push(stmt(
-        BPF_RET | BPF_K,
-        SECCOMP_RET_ERRNO | (EPERM & 0x0000_ffff),
-    ));
+    program.push(stmt(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS));
     program
 }
 
