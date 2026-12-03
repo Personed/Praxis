@@ -211,7 +211,8 @@ Já está em main segundo a frente UI:
 | Orphan unstarted runs [PR #817](https://github.com/Personed/Praxis/pull/817) | **Mergeada** no SHA exato `0176356d`: rows `running` persistidas sem `run.started` são fechadas na reconciliação sem inventar lifecycle terminal, desbloqueando sessões após crash entre criação da row e primeira boundary. |
 | Repeat guard live tools/cycles [PR #820](https://github.com/Personed/Praxis/pull/820) | **Mergeada** no SHA exato `147133f3`: whitelist passa a usar os nomes reais das tools read-only Pi/Praxis e ciclos alternados A-B-A-B são detectados apenas com progresso inalterado e evidência repetida; flags permanecem desligadas e ciclos mistos read/write usam threshold estrito. |
 | QA Cargo verifier [PR #821](https://github.com/Personed/Praxis/pull/821) | **Mergeada** no SHA exato `01c75e0`: QA verifier-first reconhece `cargo test/check/clippy/build` de forma fail-closed, sem overclaim de bare/scoped cargo, e corrige `tsc -p/--project` sem afetar `vitest --project/--config`. |
-| Roadmap unificado | Este documento; atualizado após #808-#821 e a reorganização da fila da revisão geral. |
+| Batch runtime hardening [PR #825](https://github.com/Personed/Praxis/pull/825) | **Mergeada** no SHA exato `99b4fc10`, substituindo #818/#823/#824: FailureBlacklist usa fingerprint estável `tree-v1` separado do HEAD do Project Model; inspeção Git read-only simples não invalida QA; spill evita auto-recursão e bounded failure para resultados acima do cap. |
+| Roadmap unificado | Este documento; atualizado após #808-#825 e a reorganização da fila da revisão geral. |
 
 ## 6. O que precisa ser feito — backlog completo por domínio
 
@@ -349,19 +350,18 @@ O usuário está atacando diretamente Context Engine, memória persistente, Proj
 
 | Onda | Escopo | Estado |
 | --- | --- | --- |
-| 0 — risco/qualidade imediatos | RERANK cold path; PlanBuild/QA ordering; delivery acceptance; runtime/harness residual restante; cobertura compile CI Rust | RERANK/CI compile/delivery/PlanBuild-QA/TaskState/orphan mergeados; residual pendente |
-| 1 — fundação mensurável | SQLite/AgentEventStore além dos primeiros índices; spill/repeat/observability; parser/invalidação QA | Primeiros índices, repeat guard e parser Cargo básico mergeados; restante pendente |
+| 0 — risco/qualidade imediatos | RERANK cold path; PlanBuild/QA ordering; delivery acceptance; runtime/harness residual restante; cobertura compile CI Rust | RERANK/CI compile/delivery/PlanBuild-QA/TaskState/orphan/FailureBlacklist mergeados; IntentGate/TaskClassifier e demais arestas pendentes |
+| 1 — fundação mensurável | SQLite/AgentEventStore além dos primeiros índices; spill/repeat/observability; parser/invalidação QA | Primeiros índices, repeat guard, parser Cargo, shell read-only e spill hardening inicial mergeados; SQLite profundo/observability/resto parser pendente |
 | 2 — generalização | QA verifier-first agnóstico por linguagem/OS e desacoplado deste monorepo | Primeira expansão Rust mergeada; Python/Go/Windows/agnóstico pendente |
 | 3 — arquitetura | Poda de tombstones/TS plugins/groups; decomposição de `PiSdkRuntime` via adapter; decisão de ownership vertical Rust vs novos shadows | Pendente |
 
 Itens operacionais imediatos fora das frentes do usuário:
 
-- FailureBlacklist com escopo/expiração correto e superfície de limpeza.
 - IntentGate/TaskClassifier: falsos positivos em inglês, lacunas PT-BR e auto-oracle.
 - Demais arestas de Delivery após os merges de TaskState read-only e orphan unstarted runs.
-- Spill quotas/tombstones/exclusão de retrieve e limite >2 MiB; conectar ou podar observer/validation gates.
+- Spill quotas/tombstones cross-session restantes; conectar ou podar observer/validation gates.
 - EXPLAIN matrix/benchmark SQLite, eliminação de scans/O(N²), redução de polling e hashing async/cache.
-- QA parser flags restantes, invalidação por comandos read-only, zero-test blindness, `terminal_run` vs `bash`, suporte Python/Go/Windows e generalização agnóstica além da primeira expansão Rust.
+- QA parser flags/wrappers restantes, zero-test blindness, `terminal_run` vs `bash`, suporte Python/Go/Windows e generalização agnóstica além das expansões Rust/Git read-only.
 - `cargo check/test --workspace --all-targets` ou equivalente, cobertura cfgs Windows/macOS e prova link/packaging além do compile check Ubuntu já mergeado.
 
 ## 7. Sequência operacional recomendada
