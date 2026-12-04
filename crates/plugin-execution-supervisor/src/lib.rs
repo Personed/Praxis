@@ -2121,6 +2121,7 @@ mod l4_tests {
 
     #[test]
     fn test_admission_rejects_hash_mismatch_before_load() {
+        fs::create_dir_all("/tmp/modus-l4-scope").unwrap();
         let json = l4_signed_manifest_json(b"artifact");
         let admission = TestAdmission::validate_test_manifest(&json, 1_700_000_000).unwrap();
         assert_eq!(
