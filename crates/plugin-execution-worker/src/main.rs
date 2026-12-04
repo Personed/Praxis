@@ -14,8 +14,8 @@ fn main() {
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "missing bootstrap challenge"))
         .and_then(|challenge| {
             run_bootstrap(
-                SharedIo::new(io::stdin().lock()),
-                SharedIo::new(io::stdout().lock()),
+                SharedIo::new(io::stdin()),
+                SharedIo::new(io::stdout()),
                 &challenge,
             )
             .map_err(bootstrap_error_to_io)
