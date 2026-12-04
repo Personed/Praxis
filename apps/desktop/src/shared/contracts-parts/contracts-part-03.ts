@@ -234,6 +234,8 @@ type AgentEventPayload =
       type: "codegraph.discoveries";
       sessionId: string;
       runId: string;
+      /** Git commit whose indexed workspace state produced these discoveries. */
+      revision?: string;
       hits: CodeGraphDiscoveryHit[];
     }
   | {

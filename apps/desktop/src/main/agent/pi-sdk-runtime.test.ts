@@ -9835,6 +9835,60 @@ describe("PiSdkRuntime", () => {
     expect(decision?.avoidStrategyCodes ?? []).not.toContain("legacy_retry");
   });
 
+  it("persists changed project model paths under the checkout HEAD revision", async () => {
+    const sessionId = `session-${crypto.randomUUID()}`;
+    const workspaceId = `workspace-${crypto.randomUUID()}`;
+    const runId = `run-${crypto.randomUUID()}`;
+    insertSession(
+      sessionId,
+      workspaceId,
+      join(userData, "missing.jsonl"),
+      "Project model revision",
+    );
+    await initGitRepo();
+    const head = await gitMemoryContext.getHeadCommit(cwd);
+    if (!head) throw new Error("test repository missing HEAD");
+
+    const runtime = new PiSdkRuntime();
+    const runtimeSession = {
+      info: { id: sessionId, workspaceId, cwd },
+      emit: vi.fn(),
+    };
+    const tracker = {
+      runId,
+      mode: "build",
+      failureAttempts: [],
+      requiredChecks: [],
+    };
+    type HarnessQAEmitter = (
+      this: InstanceType<typeof PiSdkRuntime>,
+      runtimeSession: unknown,
+      input: Record<string, unknown>,
+      tracker: unknown,
+      changedPaths: string[],
+      changedScopeKnown: boolean,
+    ) => Promise<void>;
+    const prototypeAccess = PiSdkRuntime.prototype as unknown as {
+      emitHarnessQA: HarnessQAEmitter;
+    };
+
+    await Reflect.apply(prototypeAccess.emitHarnessQA, runtime, [
+      runtimeSession,
+      { sessionId, mode: "build", message: "change tracked file" },
+      tracker,
+      ["tracked.txt"],
+      true,
+    ]);
+
+    const { listProjectModelEdges } = await import("./harness/project-model-store");
+    expect(
+      listProjectModelEdges(workspaceId, head).some(
+        (edge) => edge.kind === "changed" && edge.fromPath === "tracked.txt",
+      ),
+    ).toBe(true);
+    expect(listProjectModelEdges(workspaceId, runId)).toEqual([]);
+  });
+
   it.each([
     "pre_prompt",
     "tool_guard",

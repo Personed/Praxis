@@ -7,6 +7,8 @@ const testMocks = vi.hoisted(() => ({
   runFastCodebase: vi.fn(),
   activeRun: { id: "run-current" } as { id: string } | undefined,
   recordEvent: vi.fn(),
+  getHeadCommit: vi.fn(async () => undefined as string | undefined),
+  upsertDiscoveries: vi.fn(() => 1),
 }));
 const { runFastCodebase, recordEvent } = testMocks;
 
@@ -22,12 +24,22 @@ vi.mock("../agent-event-store", () => ({
   recordAgentEvent: testMocks.recordEvent,
 }));
 
+vi.mock("../../git/git-service", () => ({
+  getHeadCommit: testMocks.getHeadCommit,
+}));
+
+vi.mock("../harness/project-model-store", () => ({
+  upsertProjectModelDiscoveries: testMocks.upsertDiscoveries,
+}));
+
 describe("fast_codebase tool", () => {
   beforeEach(() => {
     setAgentToolContext({ workspaceId: "workspace", sessionId: "session", cwd: "F:\\repo" });
     runFastCodebase.mockReset();
     testMocks.activeRun = { id: "run-current" };
     recordEvent.mockReset();
+    testMocks.getHeadCommit.mockReset().mockResolvedValue(undefined);
+    testMocks.upsertDiscoveries.mockClear();
   });
 
   it("streams the final result to the tool card and returns it to the agent", async () => {
@@ -77,6 +89,50 @@ describe("fast_codebase tool", () => {
     const event = recordEvent.mock.calls[0]?.[0];
     expect(JSON.stringify(event)).not.toContain("overview");
     expect(JSON.stringify(event)).not.toContain("# Fast Codebase");
+  });
+
+  it("keys persisted discoveries by the workspace HEAD revision", async () => {
+    registerFastCodebaseTools();
+    const head = "a".repeat(40);
+    testMocks.getHeadCommit.mockResolvedValue(head);
+    const tool = toolRegistry
+      .getCustomToolDefinitions("chat", { enable: ["fast_codebase"] })
+      .find((definition) => definition.name === "fast_codebase");
+    const hits = [{ path: "src/run.ts", symbol: "Agent.run" }];
+    runFastCodebase.mockResolvedValue({
+      details: {
+        indexDir: "",
+        indexed: true,
+        kernel: "",
+        project: "",
+        query: "overview",
+        workspace: "F:\\repo",
+      },
+      hits,
+      text: "# Fast Codebase\nok",
+    });
+    const execute = tool?.execute as NonNullable<typeof tool>["execute"];
+
+    await runWithAgentToolContext(
+      { workspaceId: "workspace", sessionId: "session", cwd: "F:\\repo" },
+      () =>
+        execute("call-1", { query: "overview" }, new AbortController().signal, undefined, {
+          cwd: "F:\\repo",
+        } as Parameters<typeof execute>[4]),
+    );
+
+    expect(recordEvent).toHaveBeenCalledWith({
+      type: "codegraph.discoveries",
+      sessionId: "session",
+      runId: "run-current",
+      revision: head,
+      hits,
+    });
+    expect(testMocks.upsertDiscoveries).toHaveBeenCalledWith({
+      workspaceId: "workspace",
+      revision: head,
+      hits,
+    });
   });
 
   it("lets failed tool calls use the agent error path", async () => {

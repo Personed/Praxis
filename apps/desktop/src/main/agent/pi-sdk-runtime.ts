@@ -2333,11 +2333,14 @@ export class PiSdkRuntime implements AgentRuntime {
     tracker.lastQaResult = result;
     if (changedPaths.length > 0) {
       try {
-        upsertProjectModelChangedPaths({
-          workspaceId: runtimeSession.info.workspaceId,
-          revision: runId,
-          paths: changedPaths,
-        });
+        const revision = await this.projectModelHead(runtimeSession, tracker);
+        if (revision) {
+          upsertProjectModelChangedPaths({
+            workspaceId: runtimeSession.info.workspaceId,
+            revision,
+            paths: changedPaths,
+          });
+        }
       } catch {
         // best-effort
       }
@@ -2405,7 +2408,7 @@ export class PiSdkRuntime implements AgentRuntime {
       if (event.type === "codegraph.discoveries") {
         const session = getAgentSession(event.sessionId);
         const workspaceId = session?.workspaceId;
-        const revision = event.runId;
+        const revision = event.revision;
         if (workspaceId && revision) {
           try {
             upsertProjectModelDiscoveries({
