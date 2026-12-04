@@ -291,6 +291,16 @@ impl LinuxCgroupV2 {
             if actual.trim() != expected {
                 return Err(CgroupV2Error::LimitApplyFailed);
             }
+            self.fs
+                .write_text(&path.join("memory.swap.max"), "0")
+                .map_err(|_| CgroupV2Error::LimitApplyFailed)?;
+            let swap = self
+                .fs
+                .read_text(&path.join("memory.swap.max"))
+                .map_err(|_| CgroupV2Error::LimitApplyFailed)?;
+            if swap.trim() != "0" {
+                return Err(CgroupV2Error::LimitApplyFailed);
+            }
             Ok(())
         })();
         if let Err(error) = result {
