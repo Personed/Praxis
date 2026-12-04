@@ -1188,6 +1188,105 @@ fn bootstrap_linux_worker(provenance: &HostProvenance) -> Result<(), WorkerBoots
 }
 
 #[cfg(target_os = "linux")]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinuxBootProbeReport {
+    schema_version: u32,
+    outcome: String,
+    boot_under_csp: bool,
+    landlock_negative: bool,
+    seccomp_negative: bool,
+    handshake: bool,
+    teardown: bool,
+    platform: production_admission::LinuxHostPlatformAssessment,
+    cgroup_self: String,
+    failure: Option<String>,
+    diagnosis: Vec<String>,
+}
+
+#[cfg(target_os = "linux")]
+pub fn run_linux_boot_probe() -> LinuxBootProbeReport {
+    let platform = production_admission::LinuxHostPlatformAssessment::assess_uncached();
+    let cgroup_self = fs::read_to_string("/proc/self/cgroup")
+        .unwrap_or_else(|error| format!("<read failed: {error}>"))
+        .trim()
+        .to_owned();
+    let missing = platform.missing_controls();
+    if !missing.is_empty() {
+        return LinuxBootProbeReport {
+            schema_version: 1,
+            outcome: "no-go".into(),
+            boot_under_csp: false,
+            landlock_negative: false,
+            seccomp_negative: false,
+            handshake: false,
+            teardown: false,
+            platform,
+            cgroup_self,
+            failure: Some("platform-incomplete".into()),
+            diagnosis: missing
+                .iter()
+                .map(|control| format!("missing-{control}"))
+                .collect(),
+        };
+    }
+    let provenance = HostProvenance::from_host_catalog(
+        "boot/probe",
+        "1.0.0",
+        "b".repeat(64),
+        "boot-catalog",
+        HostTrustLevel::Verified,
+        "boot-session",
+        "boot-workspace",
+        "boot-probe",
+        1,
+    );
+    let Ok(provenance) = provenance else {
+        return LinuxBootProbeReport {
+            schema_version: 1,
+            outcome: "failed".into(),
+            boot_under_csp: false,
+            landlock_negative: false,
+            seccomp_negative: false,
+            handshake: false,
+            teardown: false,
+            platform,
+            cgroup_self,
+            failure: Some("invalid-boot-provenance".into()),
+            diagnosis: Vec::new(),
+        };
+    };
+    match bootstrap_linux_worker(&provenance) {
+        Ok(()) => LinuxBootProbeReport {
+            schema_version: 1,
+            outcome: "pass".into(),
+            boot_under_csp: false,
+            landlock_negative: true,
+            seccomp_negative: true,
+            handshake: true,
+            teardown: true,
+            platform,
+            cgroup_self,
+            failure: None,
+            diagnosis: Vec::new(),
+        },
+        Err(failure) => LinuxBootProbeReport {
+            schema_version: 1,
+            outcome: "failed".into(),
+            boot_under_csp: false,
+            landlock_negative: false,
+            seccomp_negative: false,
+            handshake: false,
+            teardown: false,
+            platform,
+            cgroup_self,
+            failure: Some(failure.description().into()),
+            diagnosis: Vec::new(),
+        },
+    }
+}
+
+#[cfg(target_os = "linux")]
 struct LinuxWorkerHarness {
     child: LinuxWorkerProcess,
     cgroup: WorkerCgroupLease,

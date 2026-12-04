@@ -30,12 +30,22 @@ impl CapabilityImplementation for ShellInfoCapability {
         ShellInfoCapabilityKind::AppVersion => Ok(Value::String(
           self.app.package_info().version.to_string(),
         )),
-        ShellInfoCapabilityKind::SecurityState => Ok(serde_json::json!({
-          "contextIsolation": true,
-          "nodeIntegration": false,
-          "sandbox": true,
-          "senderValidation": true,
-        })),
+        ShellInfoCapabilityKind::SecurityState => {
+          let mut state = serde_json::json!({
+            "contextIsolation": true,
+            "nodeIntegration": false,
+            "sandbox": true,
+            "senderValidation": true,
+          });
+          #[cfg(target_os = "linux")]
+          if let Some(object) = state.as_object_mut() {
+            object.insert(
+              "linuxPluginBootProbe".into(),
+              crate::plugins::plugin_boot_probe::security_summary(),
+            );
+          }
+          Ok(state)
+        }
       }
     })
   }

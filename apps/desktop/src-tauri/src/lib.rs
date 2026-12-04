@@ -1305,6 +1305,13 @@ pub fn run() {
         );
       }
 
+      if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        let probe_resources = resource_root(app);
+        if probe_resources.is_some() {
+          plugins::plugin_boot_probe::run_packaged_boot_probe(probe_resources.as_deref());
+        }
+      }
+
       let plugin_host = PluginHost::default();
       let updater_plugin = Arc::new(UpdaterPlugin::new(app.handle().clone()));
       let updater_runtime = updater_plugin.runtime();

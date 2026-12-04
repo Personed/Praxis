@@ -10,7 +10,10 @@ const spawnMock = vi.hoisted(() => vi.fn());
 vi.mock("node:child_process", () => ({ spawn: spawnMock }));
 vi.mock("electron", () => ({ app: { isPackaged: false } }));
 
-import { LinuxPluginWorkerSupervisor } from "./linux-plugin-worker-supervisor";
+import {
+  LinuxPluginWorkerSupervisor,
+  linuxPackagedBootProbeDenial,
+} from "./linux-plugin-worker-supervisor";
 
 const request = {
   requestId: "fixture-request",
@@ -295,4 +298,71 @@ describe("LinuxPluginWorkerSupervisor", () => {
       expect(spawnMock).not.toHaveBeenCalled();
     },
   );
+
+  it("accepts a passing packaged boot probe report", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "modus-boot-probe-report-"));
+    await writeFile(
+      join(directory, "plugin-boot-probe.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        outcome: "pass",
+        seccompNegative: true,
+        bootUnderCsp: true,
+        packaged: true,
+      }),
+    );
+    expect(linuxPackagedBootProbeDenial(directory, true, "linux")).toBeNull();
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  it("denies external execution when the packaged boot probe failed", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "modus-boot-probe-report-"));
+    await writeFile(
+      join(directory, "plugin-boot-probe.json"),
+      JSON.stringify({
+        outcome: "failed",
+        failure: "probe-timed-out",
+        seccompNegative: false,
+        bootUnderCsp: true,
+        packaged: true,
+      }),
+    );
+    expect(linuxPackagedBootProbeDenial(directory, true, "linux")).toContain("probe-timed-out");
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  it("keeps a failed packaged boot probe latched for the session path", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "modus-boot-probe-report-"));
+    const reportPath = join(directory, "plugin-boot-probe.json");
+    await writeFile(
+      reportPath,
+      JSON.stringify({
+        schemaVersion: 1,
+        outcome: "failed",
+        failure: "probe-timed-out",
+        seccompNegative: false,
+        bootUnderCsp: true,
+        packaged: true,
+      }),
+    );
+    expect(linuxPackagedBootProbeDenial(directory, true, "linux")).toContain("probe-timed-out");
+    await writeFile(
+      reportPath,
+      JSON.stringify({
+        schemaVersion: 1,
+        outcome: "pass",
+        seccompNegative: true,
+        bootUnderCsp: true,
+        packaged: true,
+      }),
+    );
+    expect(linuxPackagedBootProbeDenial(directory, true, "linux")).toContain("probe-timed-out");
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  it("denies external execution when the packaged boot probe report is absent", () => {
+    expect(linuxPackagedBootProbeDenial("/definitely/missing", true, "linux")).toContain(
+      "missing or invalid",
+    );
+  });
 });

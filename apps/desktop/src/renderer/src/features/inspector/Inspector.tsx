@@ -514,27 +514,34 @@ function SecurityPanel({ securityState }: { securityState: SecurityState | null 
       <PanelHeader title="Security" />
       <div className="space-y-0.5 px-2 py-1">
         {securityState ? (
-          Object.entries(securityState).map(([key, value]) => (
-            <div
-              className="flex items-center justify-between rounded-lg px-2.5 py-2 transition-colors hover:bg-hover"
-              key={key}
-            >
-              <span className="font-mono text-xs text-fg-muted">{key}</span>
-              <span
-                className={cn(
-                  "flex items-center gap-1.5 text-2xs",
-                  value ? "text-fg-subtle" : "text-danger",
-                )}
+          Object.entries(securityState).map(([key, value]) => {
+            const probe =
+              key === "linuxPluginBootProbe" && typeof value === "object" && value !== null
+                ? value
+                : null;
+            const enforced = probe ? probe.state === "pass" : Boolean(value);
+            return (
+              <div
+                className="flex items-center justify-between rounded-lg px-2.5 py-2 transition-colors hover:bg-hover"
+                key={key}
               >
-                {value ? (
-                  <IconShieldCheck size={14} stroke={1.6} />
-                ) : (
-                  <IconShieldX size={14} stroke={1.6} />
-                )}
-                {value ? "enforced" : "off"}
-              </span>
-            </div>
-          ))
+                <span className="font-mono text-xs text-fg-muted">{key}</span>
+                <span
+                  className={cn(
+                    "flex items-center gap-1.5 text-2xs",
+                    enforced ? "text-fg-subtle" : "text-danger",
+                  )}
+                >
+                  {enforced ? (
+                    <IconShieldCheck size={14} stroke={1.6} />
+                  ) : (
+                    <IconShieldX size={14} stroke={1.6} />
+                  )}
+                  {probe ? probe.state : enforced ? "enforced" : "off"}
+                </span>
+              </div>
+            );
+          })
         ) : (
           <div className="px-2.5 py-2 text-sm text-fg-subtle">Loading preload IPC state…</div>
         )}

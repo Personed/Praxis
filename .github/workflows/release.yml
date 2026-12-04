@@ -50,7 +50,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev xvfb xauth dbus-user-session
 
       - name: Install dependencies
         run: npm ci
@@ -67,6 +67,10 @@ jobs:
         run: npm --workspace @modus/desktop exec -- tauri build
         env:
           MODUS_REA_RUST_TARGET: ${{ matrix.rust_target }}
+
+      - name: Validate packaged Linux plugin boot probe
+        if: runner.os == 'Linux'
+        run: apps/desktop/scripts/verify-linux-packaged-plugin-probe.sh
 
       - name: Verify macOS ad-hoc signature
         if: runner.os == 'macOS'

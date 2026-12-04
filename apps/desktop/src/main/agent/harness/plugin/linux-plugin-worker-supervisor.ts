@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import { type ChildProcessByStdio, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { app } from "electron";
@@ -28,6 +28,48 @@ type PendingRequest = {
   signal?: AbortSignal;
   onAbort?: () => void;
 };
+
+const BOOT_PROBE_REPORT_FILE = "plugin-boot-probe.json";
+const bootProbeFailureLatch = new Map<string, string>();
+
+export function linuxPackagedBootProbeDenial(
+  userDataPath: string,
+  isPackaged: boolean,
+  platform: NodeJS.Platform = process.platform,
+): string | null {
+  if (platform !== "linux" || !isPackaged) return null;
+  const latchKey = `${platform}:${userDataPath}`;
+  const latched = bootProbeFailureLatch.get(latchKey);
+  if (latched) return latched;
+  const denial = readLinuxPackagedBootProbeDenial(userDataPath);
+  if (denial) bootProbeFailureLatch.set(latchKey, denial);
+  return denial;
+}
+
+function readLinuxPackagedBootProbeDenial(userDataPath: string): string | null {
+  const reportPath = join(userDataPath, BOOT_PROBE_REPORT_FILE);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(reportPath, "utf8"));
+  } catch {
+    return "Linux plugin boot probe report is missing or invalid; external execution is denied.";
+  }
+  if (!parsed || typeof parsed !== "object") {
+    return "Linux plugin boot probe report is invalid; external execution is denied.";
+  }
+  const report = parsed as Record<string, unknown>;
+  if (
+    report.schemaVersion !== 1 ||
+    report.outcome !== "pass" ||
+    report.seccompNegative !== true ||
+    report.bootUnderCsp !== true ||
+    report.packaged !== true
+  ) {
+    const failure = typeof report.failure === "string" ? report.failure : "probe did not pass";
+    return `Linux plugin boot probe failed closed (${failure}); external execution is denied.`;
+  }
+  return null;
+}
 
 function resolveSupervisorPath(): string {
   const candidates = [
@@ -123,6 +165,8 @@ export class LinuxPluginWorkerSupervisor {
     if (process.platform !== "linux") {
       throw new Error(`External plugin execution is blocked on ${process.platform}.`);
     }
+    const bootProbeDenial = linuxPackagedBootProbeDenial(app.getPath("userData"), app.isPackaged);
+    if (bootProbeDenial) throw new Error(bootProbeDenial);
     if (this.#closed) throw new Error("Linux plugin worker supervisor is shutting down.");
     if (signal?.aborted) {
       throw signal.reason instanceof Error

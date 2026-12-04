@@ -23,4 +23,22 @@ describe("Linux worker packaging contract", () => {
     expect(releaseWorkflow).toContain("@modus/desktop run build");
     expect(releaseWorkflow).toContain("stage-bundle-bin.mjs");
   });
+
+  it("gates Linux releases on delegated and non-delegated packaged boot probes", () => {
+    const releaseWorkflow = source("../../../.github/workflows/release.yml");
+    const probeScript = source("./verify-linux-packaged-plugin-probe.sh");
+
+    expect(releaseWorkflow).toContain("verify-linux-packaged-plugin-probe.sh");
+    expect(releaseWorkflow).toContain("xvfb");
+    expect(releaseWorkflow).toContain("dbus-user-session");
+    expect(probeScript).toContain("systemd-run --user --scope");
+    expect(probeScript).toContain("-p Delegate=yes");
+    expect(probeScript).toContain('"$root/seed/cgroup.procs"');
+    expect(probeScript).toContain('"bootUnderCsp": True');
+    expect(probeScript).toContain('"landlockNegative": True');
+    expect(probeScript).toContain('"seccompNegative": True');
+    expect(probeScript).toContain('"handshake": True');
+    expect(probeScript).toContain('"teardown": True');
+    expect(probeScript).toContain("non-delegated boot probe unexpectedly passed");
+  });
 });

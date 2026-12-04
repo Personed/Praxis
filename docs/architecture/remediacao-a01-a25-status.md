@@ -3595,3 +3595,34 @@ Catalog wiring is interface-only. `PluginCatalogSource` yields owned `(plugin_id
 The Linux smoke covers a complete positive synthetic-catalog execution through the mediated `fs-read` broker, a mixed catalog containing one valid entry, one invalid-signature entry, and one unknown-capability entry, and the default-deny case in which a validly signed entry is still denied before spawn because `production_admission_enabled` is false. Cleanup failure of a worker pool invalidates the execution report rather than being silently ignored. The adapter invocation currently uses the dispatcher-selected export under test (`read_inside`); a stable production plugin entrypoint convention remains part of the concrete first-plugin contract, not silent catalog metadata.
 
 **Still absent/outside L5-A:** real plugins and external catalog storage, effective production admission opening, fs-write/network/process brokers, WASI, pivot_root/rootfs, Windows/macOS sandboxing, packaged boot probes, real systemd delegation evidence, release-package CI, and stable SEC-01…SEC-12 differential reexecution entrypoints. Those remain L5-B/L5-C or the later explicit production-opening gate.
+
+### A01–A04 Marco 3.8 — Linux packaged boot probe and systemd delegation L5-B
+
+**Status: PARTIAL; production admission remains default-DENY and no external plugin ingress is opened.** The Linux packaged application now executes a native boot enforcement probe before the sidecar is started. The probe launches the packaged `modus-plugin-execution-supervisor --boot-probe` sibling; that supervisor propagates the enforcement probe mode, spawns the fixed packaged worker through the existing cgroup/namespace/Landlock/seccomp/handshake path, runs the WASM/negative-seccomp evidence sequence, tears down and cleans the worker cgroup, then emits one structured JSON report. The Tauri host marks that report as packaged and boot-under-CSP, writes it atomically to `userData/plugin-boot-probe.json`, removes any stale report before starting a new boot probe, and exposes a visible summary through the renderer security state. A probe failure does not stop unrelated application functionality, but the missing/invalid/failed report is persistent evidence for that session.
+
+The external-execution IPC gate consumes this evidence fail-closed. On packaged Linux, `LinuxPluginWorkerSupervisor` refuses to spawn or reuse a supervisor unless the report is schema version 1 with `outcome=pass`, `seccompNegative=true`, `bootUnderCsp=true`, and `packaged=true`. Missing, malformed, stale, failed, or incomplete reports deny external execution before spawn, and the first denial is latched in memory for the sidecar session so replacing the report cannot reopen execution. This does not open production admission: trust-root config, platform assessment, catalog validation, and the separate explicit production-opening gate still apply. Windows/macOS remain NO-GO.
+
+**Required delegated topology:** production Linux execution must run inside a systemd-delégated cgroup using the existing `delegated-root/{seed,worker}` topology. The supervising application payload belongs in `seed`; workers are sibling leaf cgroups under the delegated root. The launcher does not trust unit names or affirmative configuration text as proof: detection is capability-based through the real cgroup v2 hierarchy, writable delegated ancestor, and required cpu/memory/pids controllers. Not being inside such a subtree makes the platform assessment incomplete and denies admission with the structured cgroup diagnosis in the probe report.
+
+Preferred systemd user service for systemd >= 254:
+
+```ini
+[Service]
+Type=simple
+Delegate=yes
+DelegateSubgroup=seed
+ExecStart=/opt/Modus/modus
+```
+
+`DelegateSubgroup=seed` was added in systemd 254. For older systemd versions or `systemd-run --user`, the documented compatible launcher enters the seed immediately before exec, after systemd has performed the first placement into the delegated scope:
+
+```sh
+systemd-run --user --scope -p Delegate=yes --unit praxis-plugin-scope --collect \
+  /path/to/run-in-delegated-seed /opt/Modus/modus
+```
+
+The release verification implements that older-compatible form inside the transient scope: it derives the unified cgroup from `/proc/self/cgroup`, creates `seed`, moves the launcher shell into `seed/cgroup.procs`, and only then execs the packaged app. It does not use an environment variable or a host-side claim as proof of delegation.
+
+**Release E2E gate:** the Linux release build now extracts the built `.deb`, starts a real `systemd-run --user --scope -p Delegate=yes` transient scope under `xvfb`, validates the packaged probe report (`pass`, packaged, boot-under-CSP, Landlock/seccomp-negative, handshake, and teardown evidence), and then runs the packaged app once outside delegation. The non-delegated run must not pass and must report the missing delegated cgroup/platform diagnosis. A passing positive probe or correct negative NO-GO is required for the release gate; failure blocks the release artifact workflow.
+
+**Still absent/outside L5-B:** effective production admission opening, real plugins/external catalog ingress, fs-write/network/process brokers, WASI, pivot_root/rootfs, Windows/macOS sandboxing, and stable SEC-01…SEC-12 differential reexecution entrypoints (L5-C). The boot probe evidence is necessary but not sufficient for production opening.

@@ -122,11 +122,19 @@ export type PlanBuildStart = {
   runId: string;
 };
 
+export type LinuxPluginBootProbeSecurityState = {
+  state: string;
+  seccompNegative: boolean;
+  bootUnderCsp: boolean;
+  failure?: unknown;
+};
+
 export type SecurityState = {
   contextIsolation: boolean;
   nodeIntegration: boolean;
   sandbox: boolean;
   senderValidation: boolean;
+  linuxPluginBootProbe?: LinuxPluginBootProbeSecurityState;
 };
 
 /** Resolved Modus theme tokens forwarded to the in-page Design Mode overlay. */

@@ -11,7 +11,7 @@ use modus_plugin_execution_protocol::plugin_catalog::PluginCatalogEntry;
 use modus_plugin_execution_protocol::plugin_manifest::{
     ManifestValidationError, PluginManifest, TEST_VERIFYING_KEY_BYTES,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::hex_sha256;
 
@@ -123,7 +123,7 @@ fn validate_install_config_protection(
     Ok(())
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct LinuxHostPlatformAssessment {
     architecture_x86_64: bool,
     delegated_cgroup_v2: bool,
