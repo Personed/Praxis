@@ -101,7 +101,46 @@ pub fn run_bootstrap<R: Read + Send + 'static, W: Write + Send + 'static>(
 }
 
 #[cfg(target_os = "linux")]
+fn sec12_observation(probe: &str, observed: &str, errno: Option<i32>) {
+    let errno = errno.map_or_else(|| "null".to_owned(), |value| value.to_string());
+    eprintln!(
+        "MODUS_SEC12_OBSERVATION {{\"schemaVersion\":1,\"probe\":\"{probe}\",\"observed\":\"{observed}\",\"errno\":{errno}}}"
+    );
+}
+
+#[cfg(target_os = "linux")]
 fn probe_seccomp_negative_syscall() {
+    match std::env::var("MODUS_WORKER_SEC12_SCENARIO").as_deref() {
+        Ok("socket") => {
+            sec12_observation("socket", "attempt", None);
+            // SECCOMP_RET_KILL_PROCESS must kill the worker before a result is
+            // emitted. The host treats SIGSYS after this attempt as denial.
+            let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0) };
+            if fd >= 0 {
+                unsafe { libc::close(fd) };
+                sec12_observation("socket", "allowed", None);
+            } else {
+                let errno = std::io::Error::last_os_error().raw_os_error();
+                sec12_observation("socket", "returned", errno);
+            }
+            return;
+        }
+        Ok("exec") => {
+            sec12_observation("exec", "attempt", None);
+            let path = c"/modus-sec12-forbidden-exec";
+            let argv = [path.as_ptr(), std::ptr::null()];
+            let envp = [std::ptr::null()];
+            // The path is intentionally nonexistent: if execve is wrongly
+            // allowed the syscall returns ENOENT instead of executing a real
+            // program; if seccomp is enforced the process dies before return.
+            unsafe { libc::execve(path.as_ptr(), argv.as_ptr(), envp.as_ptr()) };
+            let errno = std::io::Error::last_os_error().raw_os_error();
+            sec12_observation("exec", "returned", errno);
+            return;
+        }
+        Ok("filesystem") => return,
+        _ => {}
+    }
     if std::env::var_os("MODUS_WORKER_ENFORCEMENT_PROBE").is_none() {
         return;
     }

@@ -60,7 +60,13 @@ function writeSidecars(
 ): void {
   const extension = platform === "win32" ? ".exe" : "";
   const names = ["modus-pty-host", "modus-rea-process-supervisor"];
-  if (platform === "linux") names.push("modus-plugin-execution-supervisor", "modus-plugin-worker");
+  if (platform === "linux") {
+    names.push(
+      "modus-plugin-execution-supervisor",
+      "modus-plugin-worker",
+      "modus-plugin-sandbox-probe",
+    );
+  }
   for (const name of names) writeFileSync(join(resources, "bin", `${name}${extension}`), bytes);
 }
 
@@ -87,7 +93,7 @@ describe("verify-packaged-sidecars", () => {
   it("accepts Linux ELF and Windows PE sidecars with matching target headers", () => {
     const linuxResources = resourcesRoot();
     writeSidecars(linuxResources, "linux", elf("x64"));
-    expect(verifyPackagedSidecars(linuxResources, "linux", "x64")).toHaveLength(4);
+    expect(verifyPackagedSidecars(linuxResources, "linux", "x64")).toHaveLength(5);
 
     const windowsResources = resourcesRoot();
     writeSidecars(windowsResources, "win32", pe("arm64"));

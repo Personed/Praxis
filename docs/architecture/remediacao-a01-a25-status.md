@@ -3626,3 +3626,19 @@ The release verification implements that older-compatible form inside the transi
 **Release E2E gate:** the Linux release build now extracts the built `.deb`, starts a real `systemd-run --user --scope -p Delegate=yes` transient scope under `xvfb`, validates the packaged probe report (`pass`, packaged, boot-under-CSP, Landlock/seccomp-negative, handshake, and teardown evidence), and then runs the packaged app once outside delegation. The non-delegated run must not pass and must report the missing delegated cgroup/platform diagnosis. A passing positive probe or correct negative NO-GO is required for the release gate; failure blocks the release artifact workflow.
 
 **Still absent/outside L5-B:** effective production admission opening, real plugins/external catalog ingress, fs-write/network/process brokers, WASI, pivot_root/rootfs, Windows/macOS sandboxing, and stable SEC-01…SEC-12 differential reexecution entrypoints (L5-C). The boot probe evidence is necessary but not sufficient for production opening.
+
+### A01–A04 Marco 3.9 — SEC-12 differential sandbox probe L5-C1
+
+**Status: PARTIAL; production admission remains default-DENY.** L5-C is sliced: this section covers the SEC-12 packaged differential probe; SEC-01…SEC-10 stable production-intent contract APIs remain the next L5-C slice.
+
+`modus-plugin-sandbox-probe` is now a Linux packaged sibling binary. Its stable CLI is:
+
+```text
+modus-plugin-sandbox-probe [--supervisor PATH] [--output PATH]
+```
+
+With no `--supervisor`, it resolves `modus-plugin-execution-supervisor` as a sibling of its own executable. The probe is a host-side differential driver: it launches the supervisor's internal `--sec12-probe` mode with stdout/stderr captured, while the four security probes execute inside the real locked-down worker. Filesystem probes run after Landlock and before seccomp so the result isolates filesystem enforcement: reading `/etc/passwd` and creating a file outside any declared scope must both be denied. Socket and exec probes run in separate worker instances because the correct seccomp result is `SIGSYS` process death; the worker emits an attempt observation immediately before the forbidden syscall and the host accepts only the expected SIGSYS bootstrap as denial. The exec probe intentionally uses a nonexistent path so an accidental seccomp regression returns `ENOENT` instead of executing a real program.
+
+The final CLI report is schema-versioned JSON with per-probe `expected`, `observed`, `errno`, `enforced`, worker observation facts, per-scenario bootstrap results, platform assessment, cgroup membership, and stderr evidence tail. Operational failure to produce a report exits nonzero; a structured `failed`/`no-go` report is still machine-readable evidence and must be interpreted fail-closed by callers. The packaged release verification extracts the `.deb`, requires `modus-plugin-sandbox-probe` to exist under `resources/bin`, executes it inside the same real `systemd-run --user --scope -p Delegate=yes` plus `seed` topology used for the boot probe, and requires all four SEC-12 probes to report enforced before artifacts are published.
+
+This probe does not open production admission and does not add fs-write/network/process brokers. It is the independent SEC-12 reexecution tool; SEC-01…SEC-10 Rust production-intent APIs and their TS/Rust divergence fixtures are explicitly still pending in the next L5-C slice.

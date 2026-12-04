@@ -19,6 +19,8 @@ const result = spawnSync(
     "modus-plugin-execution-supervisor",
     "-p",
     "modus-plugin-execution-worker",
+    "-p",
+    "plugin-sandbox-probe",
   ],
   { cwd: repositoryRoot, shell: false, stdio: "inherit" },
 );
@@ -28,7 +30,11 @@ if (result.status !== 0) {
   process.exit(result.status ?? 1);
 }
 
-for (const executable of ["modus-plugin-execution-supervisor", "modus-plugin-worker"]) {
+for (const executable of [
+  "modus-plugin-execution-supervisor",
+  "modus-plugin-worker",
+  "modus-plugin-sandbox-probe",
+]) {
   const binaryPath = resolve(repositoryRoot, "target", "release", executable);
   if (!existsSync(binaryPath)) {
     throw new Error(`Linux plugin execution binary was not produced: ${executable}`);

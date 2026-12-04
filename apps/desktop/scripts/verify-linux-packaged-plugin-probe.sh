@@ -36,7 +36,7 @@ cat >"$work/run-in-delegated-seed.sh" <<'SEED_EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 home="$1"
-binary="$2"
+shift
 cgroup_path=$(sed -n 's/^0:://p' /proc/self/cgroup)
 if [[ -z "$cgroup_path" || "$cgroup_path" != /* ]]; then
   echo "invalid unified cgroup path for delegated seed: $cgroup_path" >&2
@@ -49,7 +49,7 @@ if [[ ! -d "$root" ]]; then
 fi
 mkdir "$root/seed" 2>/dev/null || true
 echo $$ >"$root/seed/cgroup.procs"
-exec env HOME="$home" XDG_CONFIG_HOME="$home/.config" dbus-run-session -- xvfb-run -a "$binary"
+exec env HOME="$home" XDG_CONFIG_HOME="$home/.config" "$@"
 SEED_EOF
 chmod +x "$work/run-in-delegated-seed.sh"
 
@@ -62,7 +62,7 @@ run_positive() {
     -p Delegate=yes \
     --unit "$unit" \
     --collect \
-    "$work/run-in-delegated-seed.sh" "$home" "$binary" \
+    "$work/run-in-delegated-seed.sh" "$home" dbus-run-session -- xvfb-run -a "$binary" \
     >"$work/positive.log" 2>&1 &
   local launcher=$!
   local seen=0
@@ -98,6 +98,57 @@ required = {
 for key, expected in required.items():
     if report.get(key) != expected:
         raise SystemExit(f"positive probe {key}: expected {expected!r}, got {report.get(key)!r}")
+PY
+}
+
+run_sec12() {
+  local probe
+  probe=$(find "$work/pkg" -path '*/bin/modus-plugin-sandbox-probe' -type f -executable | sort | head -n 1)
+  if [[ -z "$probe" ]]; then
+    echo "packaged modus-plugin-sandbox-probe is missing" >&2
+    return 1
+  fi
+  local home="$work/home-sec12"
+  local report="$home/sec12-report.json"
+  local unit="modus-plugin-sec12-$PPID.scope"
+  mkdir -p "$home"
+  systemd-run --user --scope \
+    -p Delegate=yes \
+    --unit "$unit" \
+    --collect \
+    "$work/run-in-delegated-seed.sh" "$home" "$probe" --output "$report" \
+    >"$work/sec12.log" 2>&1 &
+  local launcher=$!
+  local finished=0
+  for _ in $(seq 1 120); do
+    if ! kill -0 "$launcher" >/dev/null 2>&1; then
+      finished=1
+      break
+    fi
+    sleep 1
+  done
+  if [[ "$finished" != 1 ]]; then
+    systemctl --user stop "$unit" >/dev/null 2>&1 || true
+    kill "$launcher" >/dev/null 2>&1 || true
+    echo "packaged SEC-12 sandbox probe timed out" >&2
+    return 1
+  fi
+  wait "$launcher" >/dev/null 2>&1 || true
+  if [[ ! -f "$report" ]]; then
+    echo "packaged SEC-12 sandbox probe did not write a report" >&2
+    cat "$work/sec12.log" >&2 || true
+    return 1
+  fi
+  SEC12_REPORT="$report" python3 - <<'PY'
+import json, os
+report = json.load(open(os.environ["SEC12_REPORT"]))
+print("sec12-report=" + json.dumps(report, sort_keys=True))
+if report.get("outcome") != "pass":
+    raise SystemExit("packaged SEC-12 sandbox probe did not pass")
+probes = report.get("probes", {})
+for name in ["fsReadEtcPasswd", "fsWriteOutsideScope", "socket", "exec"]:
+    if probes.get(name, {}).get("enforced") is not True:
+        raise SystemExit(f"packaged SEC-12 probe {name} is not enforced")
 PY
 }
 
@@ -141,5 +192,6 @@ PY
 echo "systemd-version=$(systemctl --version | head -n 1)"
 echo "user-runtime-dir=$XDG_RUNTIME_DIR"
 run_positive
+run_sec12
 run_negative
-echo "packaged-plugin-boot-probe=pass positive-delegated and negative-non-delegated validated"
+echo "packaged-plugin-boot-probe=pass positive-delegated, SEC-12 delegated, and negative-non-delegated validated"

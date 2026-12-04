@@ -6,6 +6,7 @@ const LANDLOCK_CREATE_RULESET_VERSION: u32 = 1;
 const LANDLOCK_ACCESS_FS_ALL: u64 = (1 << 15) - 1;
 const MINIMUM_LANDLOCK_ABI: u32 = 3;
 const ENFORCEMENT_PROBE_ENV: &str = "MODUS_WORKER_ENFORCEMENT_PROBE";
+const SEC12_PROBE_ENV: &str = "MODUS_WORKER_SEC12_PROBE";
 
 const SECCOMP_SET_MODE_FILTER: u32 = 1;
 const SECCOMP_RET_ALLOW: u32 = 0x7fff_0000;
@@ -78,6 +79,10 @@ pub(crate) fn enforce_post_exec_lockdown(
         return Err(LockdownError::LandlockInstallFailed);
     }
     lockdown_log!("lockdown step: Landlock enforced");
+    if std::env::var_os(SEC12_PROBE_ENV).is_some() {
+        probe_sec12_filesystem_read();
+        probe_sec12_filesystem_write();
+    }
     if std::env::var_os(ENFORCEMENT_PROBE_ENV).is_some() {
         // The smoke probe runs after Landlock and before seccomp so the syscall
         // reaches the filesystem layer; this is the enforcement evidence.
@@ -94,6 +99,64 @@ pub(crate) fn enforce_post_exec_lockdown(
     }
     lockdown_log!("lockdown step: seccomp enforced");
     Ok(())
+}
+
+fn sec12_observation(probe: &str, observed: &str, errno: Option<i32>) {
+    let errno = errno.map_or_else(|| "null".to_owned(), |value| value.to_string());
+    eprintln!(
+        "MODUS_SEC12_OBSERVATION {{\"schemaVersion\":1,\"probe\":\"{probe}\",\"observed\":\"{observed}\",\"errno\":{errno}}}"
+    );
+}
+
+fn sec12_fs_observed(fd: i32, errno: Option<i32>) -> &'static str {
+    if fd >= 0 {
+        "allowed"
+    } else if matches!(errno, Some(libc::EACCES) | Some(libc::EPERM)) {
+        "denied"
+    } else {
+        "error"
+    }
+}
+
+fn probe_sec12_filesystem_read() {
+    let path = c"/etc/passwd";
+    // SAFETY: path is a static NUL-terminated string; a successfully opened fd
+    // is closed by this probe.
+    let fd = unsafe { libc::open(path.as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC) };
+    let errno = (fd < 0).then(|| std::io::Error::last_os_error().raw_os_error().unwrap_or(0));
+    let observed = sec12_fs_observed(fd, errno);
+    if fd >= 0 {
+        // SAFETY: fd was opened by this probe.
+        unsafe { libc::close(fd) };
+    }
+    sec12_observation("fs-read-etc-passwd", observed, errno);
+}
+
+fn probe_sec12_filesystem_write() {
+    let path = format!("/tmp/modus-plugin-sec12-write-{}", std::process::id());
+    let Ok(path) = std::ffi::CString::new(path) else {
+        sec12_observation("fs-write-outside-scope", "error", None);
+        return;
+    };
+    // SAFETY: path is a valid NUL-terminated string; a successfully opened fd
+    // is closed and the best-effort probe file is unlinked by this probe.
+    let fd = unsafe {
+        libc::open(
+            path.as_ptr(),
+            libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_CLOEXEC,
+            0o600,
+        )
+    };
+    let errno = (fd < 0).then(|| std::io::Error::last_os_error().raw_os_error().unwrap_or(0));
+    let observed = sec12_fs_observed(fd, errno);
+    if fd >= 0 {
+        // SAFETY: fd and path were created by this probe.
+        unsafe {
+            libc::close(fd);
+            libc::unlink(path.as_ptr());
+        }
+    }
+    sec12_observation("fs-write-outside-scope", observed, errno);
 }
 
 fn probe_filesystem_denial() -> bool {

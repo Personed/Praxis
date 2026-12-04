@@ -1410,10 +1410,27 @@ fn launch_worker_in_cgroup_with(
     } else {
         None
     };
+    let sec12_probe = if std::env::var_os("MODUS_WORKER_SEC12_PROBE").is_some() {
+        Some(std::ffi::CString::new("MODUS_WORKER_SEC12_PROBE=1").unwrap())
+    } else {
+        None
+    };
+    let sec12_scenario = std::env::var("MODUS_WORKER_SEC12_SCENARIO")
+        .ok()
+        .filter(|scenario| matches!(scenario.as_str(), "filesystem" | "socket" | "exec"))
+        .map(|scenario| {
+            std::ffi::CString::new(format!("MODUS_WORKER_SEC12_SCENARIO={scenario}")).unwrap()
+        });
     let argv = [executable.as_ptr(), std::ptr::null()];
     let mut envp_storage = vec![challenge.as_ptr()];
     if let Some(probe) = &probe {
         envp_storage.push(probe.as_ptr());
+    }
+    if let Some(sec12_probe) = &sec12_probe {
+        envp_storage.push(sec12_probe.as_ptr());
+    }
+    if let Some(sec12_scenario) = &sec12_scenario {
+        envp_storage.push(sec12_scenario.as_ptr());
     }
     envp_storage.push(std::ptr::null());
     let envp = envp_storage.as_ptr();

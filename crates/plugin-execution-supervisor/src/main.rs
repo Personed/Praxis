@@ -17,6 +17,16 @@ fn main() {
         return;
     }
 
+    #[cfg(target_os = "linux")]
+    if std::env::args().any(|arg| arg == "--sec12-probe") {
+        let report = modus_plugin_execution_supervisor::run_linux_sec12_probe();
+        match serde_json::to_string(&report) {
+            Ok(json) => println!("{json}"),
+            Err(_) => std::process::exit(2),
+        }
+        return;
+    }
+
     let stdin = io::stdin();
     let stdout = io::stdout();
     if serve_supervisor(BufReader::new(stdin.lock()), BufWriter::new(stdout.lock())).is_err() {

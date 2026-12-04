@@ -81,7 +81,11 @@ function sidecarNames(platform) {
   const extension = platform === "win32" ? ".exe" : "";
   const names = ["modus-pty-host", "modus-rea-process-supervisor"];
   if (platform === "linux") {
-    names.push("modus-plugin-execution-supervisor", "modus-plugin-worker");
+    names.push(
+      "modus-plugin-execution-supervisor",
+      "modus-plugin-worker",
+      "modus-plugin-sandbox-probe",
+    );
   }
   return names.map((name) => `${name}${extension}`);
 }

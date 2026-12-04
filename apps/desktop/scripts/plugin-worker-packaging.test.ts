@@ -14,8 +14,11 @@ describe("Linux worker packaging contract", () => {
     expect(workspace).toContain('"crates/plugin-execution-worker"');
     expect(buildScript).toContain('"modus-plugin-execution-worker"');
     expect(buildScript).toContain('"modus-plugin-worker"');
+    expect(buildScript).toContain('"plugin-sandbox-probe"');
+    expect(buildScript).toContain('"modus-plugin-sandbox-probe"');
     expect(stageScript).toContain("modus-plugin-execution-supervisor");
     expect(stageScript).toContain("modus-plugin-worker");
+    expect(stageScript).toContain("modus-plugin-sandbox-probe");
     expect(ciWorkflow).toContain("cargo test --locked -p modus-plugin-execution-worker");
     expect(ciWorkflow).toContain(
       "-p modus-plugin-execution-supervisor -p modus-plugin-execution-worker",
@@ -40,5 +43,10 @@ describe("Linux worker packaging contract", () => {
     expect(probeScript).toContain('"handshake": True');
     expect(probeScript).toContain('"teardown": True');
     expect(probeScript).toContain("non-delegated boot probe unexpectedly passed");
+    expect(probeScript).toContain("modus-plugin-sandbox-probe");
+    expect(probeScript).toContain("fsReadEtcPasswd");
+    expect(probeScript).toContain("fsWriteOutsideScope");
+    expect(probeScript).toContain('"socket"');
+    expect(probeScript).toContain('"exec"');
   });
 });

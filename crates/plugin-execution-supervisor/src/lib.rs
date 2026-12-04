@@ -1287,6 +1287,110 @@ pub fn run_linux_boot_probe() -> LinuxBootProbeReport {
 }
 
 #[cfg(target_os = "linux")]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinuxSec12ScenarioReport {
+    scenario: String,
+    bootstrap: String,
+    failure: Option<String>,
+}
+
+#[cfg(target_os = "linux")]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinuxSec12ProbeReport {
+    schema_version: u32,
+    outcome: String,
+    platform: production_admission::LinuxHostPlatformAssessment,
+    cgroup_self: String,
+    scenarios: Vec<LinuxSec12ScenarioReport>,
+    failure: Option<String>,
+    diagnosis: Vec<String>,
+}
+
+#[cfg(target_os = "linux")]
+pub fn run_linux_sec12_probe() -> LinuxSec12ProbeReport {
+    let platform = production_admission::LinuxHostPlatformAssessment::assess_uncached();
+    let cgroup_self = fs::read_to_string("/proc/self/cgroup")
+        .unwrap_or_else(|error| format!("<read failed: {error}>"))
+        .trim()
+        .to_owned();
+    let missing = platform.missing_controls();
+    if !missing.is_empty() {
+        return LinuxSec12ProbeReport {
+            schema_version: 1,
+            outcome: "no-go".into(),
+            platform,
+            cgroup_self,
+            scenarios: Vec::new(),
+            failure: Some("platform-incomplete".into()),
+            diagnosis: missing
+                .iter()
+                .map(|control| format!("missing-{control}"))
+                .collect(),
+        };
+    }
+
+    let mut scenarios = Vec::new();
+    for (generation, scenario) in [(1_u64, "filesystem"), (2, "socket"), (3, "exec")] {
+        // SAFETY: this single-purpose probe process sets scenario state before
+        // spawning each worker and restores it only after that worker and its
+        // protocol threads have finished. No concurrent Rust code reads it.
+        unsafe {
+            std::env::set_var("MODUS_WORKER_SEC12_PROBE", "1");
+            std::env::set_var("MODUS_WORKER_SEC12_SCENARIO", scenario);
+        }
+        let provenance = HostProvenance::from_host_catalog(
+            format!("sec12/{scenario}"),
+            "1.0.0",
+            "c".repeat(64),
+            "sandbox-probe-catalog",
+            HostTrustLevel::Verified,
+            "sec12-session",
+            "sec12-workspace",
+            format!("sec12-{scenario}"),
+            generation,
+        );
+        let result = match provenance {
+            Ok(provenance) => bootstrap_linux_worker(&provenance)
+                .map_err(|failure| failure.description().to_owned()),
+            Err(_) => Err("invalid-provenance".to_owned()),
+        };
+        // SAFETY: the worker scenario is complete; removing the variables
+        // restores the single-purpose probe process before the next scenario.
+        unsafe {
+            std::env::remove_var("MODUS_WORKER_SEC12_PROBE");
+            std::env::remove_var("MODUS_WORKER_SEC12_SCENARIO");
+        }
+        scenarios.push(match result {
+            Ok(()) => LinuxSec12ScenarioReport {
+                scenario: scenario.into(),
+                bootstrap: "pass".into(),
+                failure: None,
+            },
+            Err(failure) => LinuxSec12ScenarioReport {
+                scenario: scenario.into(),
+                bootstrap: "failed".into(),
+                failure: Some(failure),
+            },
+        });
+    }
+    let failed = scenarios
+        .iter()
+        .filter(|scenario| scenario.bootstrap != "pass")
+        .count();
+    LinuxSec12ProbeReport {
+        schema_version: 1,
+        outcome: if failed == 0 { "pass" } else { "failed" }.into(),
+        platform,
+        cgroup_self,
+        scenarios,
+        failure: (failed != 0).then(|| format!("{failed}-scenario-bootstraps-failed")),
+        diagnosis: Vec::new(),
+    }
+}
+
+#[cfg(target_os = "linux")]
 struct LinuxWorkerHarness {
     child: LinuxWorkerProcess,
     cgroup: WorkerCgroupLease,
@@ -1837,6 +1941,12 @@ fn linux_l5_catalog_smoke() -> Result<(), WorkerBootstrapFailure> {
 
 #[cfg(target_os = "linux")]
 fn expected_worker_exit_status(status: &std::process::ExitStatus) -> bool {
+    if matches!(
+        std::env::var("MODUS_WORKER_SEC12_SCENARIO").as_deref(),
+        Ok("socket") | Ok("exec")
+    ) {
+        return status.signal() == Some(libc::SIGSYS);
+    }
     if std::env::var_os("MODUS_WORKER_ENFORCEMENT_PROBE").is_some() {
         status.signal() == Some(libc::SIGSYS)
     } else {

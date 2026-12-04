@@ -47,12 +47,16 @@ const copies = [
     "modus-rea-process-supervisor",
     "modus-plugin-execution-supervisor",
     "modus-plugin-worker",
+    "modus-plugin-sandbox-probe",
     "modus-tool-filter",
   ].map((name) => ({
     from: join(TARGET_RELEASE, exe(name)),
     to: exe(name),
     // plugin supervisor/worker only build on Linux
-    required: name !== "modus-plugin-execution-supervisor" && name !== "modus-plugin-worker",
+    required:
+      name !== "modus-plugin-execution-supervisor" &&
+      name !== "modus-plugin-worker" &&
+      name !== "modus-plugin-sandbox-probe",
   })),
 ];
 
