@@ -1,14 +1,68 @@
 {
   "cases": [
-    {"name":"read-dom","method":"DOM.getDocument","url":null,"allowed":true,"readOnly":true},
-    {"name":"mutate-runtime","method":"Runtime.evaluate","url":null,"allowed":true,"readOnly":false},
-    {"name":"unknown-domain","method":"Browser.getVersion","url":null,"allowed":false,"readOnly":true},
-    {"name":"cookie-read","method":"Network.getCookies","url":null,"allowed":false,"readOnly":true},
-    {"name":"cookie-write","method":"Network.setCookie","url":null,"allowed":false,"readOnly":false},
-    {"name":"navigate-public","method":"Page.navigate","url":"https://example.com/","allowed":true,"readOnly":false},
-    {"name":"navigate-file","method":"Page.navigate","url":"file:///etc/passwd","allowed":false,"readOnly":false},
-    {"name":"navigate-javascript","method":"Page.navigate","url":"javascript:alert(1)","allowed":false,"readOnly":false},
-    {"name":"navigate-missing","method":"Page.navigate","url":null,"allowed":false,"readOnly":false},
-    {"name":"empty-method","method":"","url":null,"allowed":false,"readOnly":false}
+    {
+      "name": "read-dom",
+      "method": "DOM.getDocument",
+      "url": null,
+      "allowed": true,
+      "readOnly": true
+    },
+    {
+      "name": "mutate-runtime",
+      "method": "Runtime.evaluate",
+      "url": null,
+      "allowed": true,
+      "readOnly": false
+    },
+    {
+      "name": "unknown-domain",
+      "method": "Browser.getVersion",
+      "url": null,
+      "allowed": false,
+      "readOnly": true
+    },
+    {
+      "name": "cookie-read",
+      "method": "Network.getCookies",
+      "url": null,
+      "allowed": false,
+      "readOnly": true
+    },
+    {
+      "name": "cookie-write",
+      "method": "Network.setCookie",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "navigate-public",
+      "method": "Page.navigate",
+      "url": "https://example.com/",
+      "allowed": true,
+      "readOnly": false
+    },
+    {
+      "name": "navigate-file",
+      "method": "Page.navigate",
+      "url": "file:///etc/passwd",
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "navigate-javascript",
+      "method": "Page.navigate",
+      "url": "javascript:alert(1)",
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "navigate-missing",
+      "method": "Page.navigate",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    { "name": "empty-method", "method": "", "url": null, "allowed": false, "readOnly": false }
   ]
 }

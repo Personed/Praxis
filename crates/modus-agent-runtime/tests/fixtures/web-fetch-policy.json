@@ -1,32 +1,103 @@
 {
   "urls": [
-    {"name":"public-https","input":"https://example.com/docs","base":null,"allowed":true},
-    {"name":"public-http","input":"http://example.com/","base":null,"allowed":true},
-    {"name":"ftp","input":"ftp://example.com/file","base":null,"allowed":false},
-    {"name":"credentials","input":"https://user:pass@example.com/","base":null,"allowed":false},
-    {"name":"localhost","input":"http://localhost:3000/","base":null,"allowed":false},
-    {"name":"dot-local","input":"http://printer.local/","base":null,"allowed":false},
-    {"name":"loopback-ip","input":"http://127.0.0.1/","base":null,"allowed":false},
-    {"name":"private-ip","input":"http://10.0.0.4/","base":null,"allowed":false},
-    {"name":"public-ip","input":"http://8.8.8.8/","base":null,"allowed":true},
-    {"name":"ipv6-loopback","input":"http://[::1]/","base":null,"allowed":false},
-    {"name":"relative-public","input":"/docs","base":"https://example.com/root/index.html","allowed":true}
+    { "name": "public-https", "input": "https://example.com/docs", "base": null, "allowed": true },
+    { "name": "public-http", "input": "http://example.com/", "base": null, "allowed": true },
+    { "name": "ftp", "input": "ftp://example.com/file", "base": null, "allowed": false },
+    {
+      "name": "credentials",
+      "input": "https://user:pass@example.com/",
+      "base": null,
+      "allowed": false
+    },
+    { "name": "localhost", "input": "http://localhost:3000/", "base": null, "allowed": false },
+    { "name": "dot-local", "input": "http://printer.local/", "base": null, "allowed": false },
+    { "name": "loopback-ip", "input": "http://127.0.0.1/", "base": null, "allowed": false },
+    { "name": "private-ip", "input": "http://10.0.0.4/", "base": null, "allowed": false },
+    { "name": "public-ip", "input": "http://8.8.8.8/", "base": null, "allowed": true },
+    { "name": "ipv6-loopback", "input": "http://[::1]/", "base": null, "allowed": false },
+    {
+      "name": "relative-public",
+      "input": "/docs",
+      "base": "https://example.com/root/index.html",
+      "allowed": true
+    }
   ],
   "addresses": [
-    {"name":"public","addresses":["8.8.8.8","1.1.1.1"],"action":"useAll","blocked":null},
-    {"name":"private","addresses":["8.8.8.8","10.0.0.4"],"action":"blocked","blocked":"10.0.0.4"},
-    {"name":"ipv6-local","addresses":["fc00::1"],"action":"blocked","blocked":"fc00::1"},
-    {"name":"empty","addresses":[],"action":"empty","blocked":null}
+    { "name": "public", "addresses": ["8.8.8.8", "1.1.1.1"], "action": "useAll", "blocked": null },
+    {
+      "name": "private",
+      "addresses": ["8.8.8.8", "10.0.0.4"],
+      "action": "blocked",
+      "blocked": "10.0.0.4"
+    },
+    { "name": "ipv6-local", "addresses": ["fc00::1"], "action": "blocked", "blocked": "fc00::1" },
+    { "name": "empty", "addresses": [], "action": "empty", "blocked": null }
   ],
   "redirects": [
-    {"name":"relative-follow","status":301,"location":"/next","current":"https://example.com/start","count":0,"action":"follow","url":"https://example.com/next"},
-    {"name":"scheme-deny","status":302,"location":"file:///etc/passwd","current":"https://example.com/start","count":0,"action":"deny","url":null},
-    {"name":"limit","status":302,"location":"/next","current":"https://example.com/start","count":5,"action":"deny","url":null},
-    {"name":"not-redirect","status":200,"location":"/next","current":"https://example.com/start","count":0,"action":"notRedirect","url":null}
+    {
+      "name": "relative-follow",
+      "status": 301,
+      "location": "/next",
+      "current": "https://example.com/start",
+      "count": 0,
+      "action": "follow",
+      "url": "https://example.com/next"
+    },
+    {
+      "name": "scheme-deny",
+      "status": 302,
+      "location": "file:///etc/passwd",
+      "current": "https://example.com/start",
+      "count": 0,
+      "action": "deny",
+      "url": null
+    },
+    {
+      "name": "limit",
+      "status": 302,
+      "location": "/next",
+      "current": "https://example.com/start",
+      "count": 5,
+      "action": "deny",
+      "url": null
+    },
+    {
+      "name": "not-redirect",
+      "status": 200,
+      "location": "/next",
+      "current": "https://example.com/start",
+      "count": 0,
+      "action": "notRedirect",
+      "url": null
+    }
   ],
   "reads": [
-    {"name":"accept","consumed":10,"chunk":20,"limit":100,"action":"accept","accepted":20,"truncated":false},
-    {"name":"truncate","consumed":90,"chunk":20,"limit":100,"action":"truncate-and-stop","accepted":10,"truncated":true},
-    {"name":"already-full","consumed":100,"chunk":20,"limit":100,"action":"stop","accepted":0,"truncated":true}
+    {
+      "name": "accept",
+      "consumed": 10,
+      "chunk": 20,
+      "limit": 100,
+      "action": "accept",
+      "accepted": 20,
+      "truncated": false
+    },
+    {
+      "name": "truncate",
+      "consumed": 90,
+      "chunk": 20,
+      "limit": 100,
+      "action": "truncate-and-stop",
+      "accepted": 10,
+      "truncated": true
+    },
+    {
+      "name": "already-full",
+      "consumed": 100,
+      "chunk": 20,
+      "limit": 100,
+      "action": "stop",
+      "accepted": 0,
+      "truncated": true
+    }
   ]
 }
