@@ -124,10 +124,10 @@ struct StdioHostcallChannel<R, W> {
 
 impl<R: Read, W: Write> StdioHostcallChannel<R, W> {
     fn write_frame(&mut self, frame: Vec<u8>) -> Result<(), String> {
-        self.output
-            .lock()
+        let mut output = self.output.lock();
+        output
             .write_all(&frame)
-            .and_then(|()| self.output.lock().flush())
+            .and_then(|()| output.flush())
             .map_err(|error| format!("hostcall request write failed: {error}"))
     }
 }
