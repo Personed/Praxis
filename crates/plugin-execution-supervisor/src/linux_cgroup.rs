@@ -210,7 +210,7 @@ impl LinuxCgroupV2 {
         })
     }
 
-    fn require_delegated_controllers(&self) -> Result<(), CgroupV2Error> {
+    pub(super) fn require_delegated_controllers(&self) -> Result<(), CgroupV2Error> {
         let available = self
             .fs
             .read_text(&self.delegated_root.join("cgroup.controllers"))

@@ -151,6 +151,21 @@ impl PluginManifest {
     }
 }
 
+pub fn verifying_key_bytes_for_signing_key(signing_key_bytes: &[u8; 32]) -> [u8; 32] {
+    SigningKey::from_bytes(signing_key_bytes)
+        .verifying_key()
+        .to_bytes()
+}
+
+pub fn sign_payload_with_key(
+    payload: &PluginManifestPayload,
+    signing_key_bytes: &[u8; 32],
+) -> String {
+    let key = SigningKey::from_bytes(signing_key_bytes);
+    let bytes = serde_json::to_vec(payload).expect("manifest payload serialization is total");
+    hex::encode(key.sign(&bytes).to_bytes())
+}
+
 pub fn sign_test_payload(payload: &PluginManifestPayload) -> String {
     let key = SigningKey::from_bytes(&TEST_SIGNING_KEY_BYTES);
     let bytes = serde_json::to_vec(payload).expect("manifest payload serialization is total");

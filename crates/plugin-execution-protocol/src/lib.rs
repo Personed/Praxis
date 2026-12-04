@@ -24,6 +24,7 @@ use crate::worker_admission::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub mod plugin_catalog;
 pub mod plugin_manifest;
 pub mod resource_policy;
 pub mod worker_admission;

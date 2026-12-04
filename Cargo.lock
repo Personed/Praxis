@@ -3892,6 +3892,7 @@ dependencies = [
 name = "modus-plugin-execution-supervisor"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "libc",
  "modus-plugin-execution-protocol",
  "serde",

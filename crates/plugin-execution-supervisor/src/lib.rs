@@ -53,6 +53,7 @@ use sha2::{Digest, Sha256};
 
 #[cfg(target_os = "linux")]
 mod linux_cgroup;
+pub mod production_admission;
 
 pub const MAX_SUPERVISOR_REQUEST_BYTES: usize = MAX_IPC_FRAME_BYTES - 4;
 pub const MAX_SUPERVISOR_RESPONSE_BYTES: usize = MAX_IPC_FRAME_BYTES - 4;
@@ -489,14 +490,14 @@ fn hex_sha256(bytes: &[u8]) -> String {
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-struct TestAdmissionToken {
+struct SingleUseAdmissionToken {
     artifact_sha256: String,
     worker_instance: Option<u32>,
     consumed: bool,
     worker_dead: bool,
 }
 
-impl TestAdmissionToken {
+impl SingleUseAdmissionToken {
     fn new(artifact_sha256: String) -> Self {
         Self {
             artifact_sha256,
@@ -564,7 +565,7 @@ impl FsReadDenial {
 struct FsReadBroker {
     scope: Option<PathBuf>,
     remaining_budget: u32,
-    token: Option<TestAdmissionToken>,
+    token: Option<SingleUseAdmissionToken>,
     worker_instance: u32,
     artifact_sha256: String,
 }
@@ -574,7 +575,7 @@ impl FsReadBroker {
 
     fn new(
         scope: Option<PathBuf>,
-        token: Option<TestAdmissionToken>,
+        token: Option<SingleUseAdmissionToken>,
         worker_instance: u32,
         artifact_sha256: String,
     ) -> Self {
@@ -918,7 +919,7 @@ fn run_wasm_probe_sequence(
         return Err(WorkerBootstrapFailure::HandshakeFailed);
     }
     let artifact_sha256 = hex_sha256(&fs_read);
-    let mut token = TestAdmissionToken::new(artifact_sha256.clone());
+    let mut token = SingleUseAdmissionToken::new(artifact_sha256.clone());
     token.bind_worker(worker_instance);
     if token
         .consume_for_worker(worker_instance, &artifact_sha256)
@@ -1344,13 +1345,27 @@ impl LinuxWorkerHarness {
         fuel_limit: u64,
         memory_limit_bytes: usize,
     ) -> Result<bool, WorkerBootstrapFailure> {
-        wasm_probe_load_with_limits(
-            &mut self.input,
-            &mut self.output,
-            artifact,
-            fuel_limit,
-            memory_limit_bytes,
-        )
+        self.load_artifact_with_capabilities(artifact, fuel_limit, memory_limit_bytes, 0)
+    }
+
+    fn load_artifact_with_capabilities(
+        &mut self,
+        artifact: &[u8],
+        fuel_limit: u64,
+        memory_limit_bytes: usize,
+        capability_mask: u64,
+    ) -> Result<bool, WorkerBootstrapFailure> {
+        let frame = encode_wasm_load(artifact, fuel_limit, memory_limit_bytes, capability_mask)
+            .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+        write_probe_frame(&mut self.input, &frame)?;
+        let response = read_bounded_worker_frame(&mut self.output)
+            .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+        let result = decode_wasm_load_result(&response)
+            .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+        Ok(matches!(
+            result,
+            modus_plugin_execution_protocol::WasmLoadResult::Compiled { .. }
+        ))
     }
 
     fn invoke(
@@ -1358,6 +1373,18 @@ impl LinuxWorkerHarness {
         function: &str,
     ) -> Result<modus_plugin_execution_protocol::WasmInvokeResult, WorkerBootstrapFailure> {
         wasm_probe_invoke(&mut self.input, &mut self.output, function, None)
+    }
+
+    fn invoke_with_broker(
+        &mut self,
+        function: &str,
+        broker: &mut FsReadBroker,
+    ) -> Result<modus_plugin_execution_protocol::WasmInvokeResult, WorkerBootstrapFailure> {
+        wasm_probe_invoke(&mut self.input, &mut self.output, function, Some(broker))
+    }
+
+    fn process_id(&self) -> u32 {
+        self.child.id()
     }
 
     fn finish(
@@ -1547,6 +1574,166 @@ fn linux_l4_aggregate_memory_smoke() -> Result<(), WorkerBootstrapFailure> {
         return Err(WorkerBootstrapFailure::HandshakeFailed);
     }
     pool.cleanup().map_err(map_cgroup_failure)
+}
+
+#[cfg(target_os = "linux")]
+fn linux_l5_catalog_smoke() -> Result<(), WorkerBootstrapFailure> {
+    use modus_plugin_execution_protocol::plugin_catalog::{
+        InMemoryPluginCatalog, PluginCatalogEntry,
+    };
+    use modus_plugin_execution_protocol::plugin_manifest::verifying_key_bytes_for_signing_key;
+    use production_admission::{
+        LinuxHostPlatformAssessment, PluginCatalogOutcome, ProductionAdmissionGate,
+        execute_plugin_catalog, signed_catalog_manifest_json,
+    };
+
+    prepare_l4_fs_scope()?;
+    let signing_key = [9u8; 32];
+    let trust_root = verifying_key_bytes_for_signing_key(&signing_key);
+    let artifact = include_bytes!("../fixtures/fs_read.wasm").to_vec();
+    let valid_plugin = "l5-catalog-valid";
+    let valid_manifest = signed_catalog_manifest_json(
+        &artifact,
+        &signing_key,
+        valid_plugin,
+        FS_READ_CAPABILITY,
+        Some("/tmp/modus-l4-scope"),
+    );
+    let valid_entry = PluginCatalogEntry {
+        plugin_id: valid_plugin.into(),
+        manifest_json: valid_manifest.clone(),
+        artifact_bytes: artifact.clone(),
+    };
+    let platform = LinuxHostPlatformAssessment::cached();
+    if !platform.is_complete() {
+        eprintln!(
+            "telemetry: l5-platform-assessment incomplete missing={:?}",
+            platform.missing_controls()
+        );
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    let config_path = Path::new("/tmp/modus-l5-admission-config.json");
+    fs::write(
+        config_path,
+        format!(
+            "{{\"trust_root_ed25519_hex\":\"{}\",\"production_admission_enabled\":true}}",
+            hex::encode(trust_root)
+        ),
+    )
+    .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(config_path, fs::Permissions::from_mode(0o644))
+            .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+    }
+    let gate = ProductionAdmissionGate::from_install_config(config_path);
+
+    let mut positive_catalog = InMemoryPluginCatalog::new(vec![valid_entry.clone()]);
+    let positive_report = execute_plugin_catalog(&mut positive_catalog, &gate, "read_inside");
+    let positive = positive_report.outcomes;
+    if positive_report.cleanup_failed
+        || !matches!(
+            positive.as_slice(),
+            [PluginCatalogOutcome::Executed { plugin_id, results }]
+                if plugin_id == valid_plugin && results == &vec![10]
+        )
+    {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    eprintln!("telemetry: l5-catalog-positive outcome=executed-mediated-result");
+
+    let mut invalid_signature: PluginManifest = serde_json::from_str(&valid_manifest)
+        .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+    let replacement = if invalid_signature.signature.starts_with("00") {
+        "01"
+    } else {
+        "00"
+    };
+    invalid_signature.signature.replace_range(0..2, replacement);
+    let invalid_signature_json = serde_json::to_string(&invalid_signature)
+        .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+    let unknown_plugin = "l5-catalog-unknown-capability";
+    let unknown_manifest = signed_catalog_manifest_json(
+        &artifact,
+        &signing_key,
+        unknown_plugin,
+        "network",
+        Some("/tmp/modus-l4-scope"),
+    );
+    let mixed_entries = vec![
+        valid_entry,
+        PluginCatalogEntry {
+            plugin_id: "l5-catalog-invalid-signature".into(),
+            manifest_json: invalid_signature_json,
+            artifact_bytes: artifact.clone(),
+        },
+        PluginCatalogEntry {
+            plugin_id: unknown_plugin.into(),
+            manifest_json: unknown_manifest,
+            artifact_bytes: artifact,
+        },
+    ];
+    let mut mixed_catalog = InMemoryPluginCatalog::new(mixed_entries);
+    let mixed_report = execute_plugin_catalog(&mut mixed_catalog, &gate, "read_inside");
+    let mixed = mixed_report.outcomes;
+    if mixed_report.cleanup_failed || mixed.len() != 3 {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    if !matches!(&mixed[0], PluginCatalogOutcome::Executed { results, .. } if results == &vec![10])
+    {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    if !matches!(
+        &mixed[1],
+        PluginCatalogOutcome::Rejected {
+            rejection: production_admission::ProductionAdmissionRejection::Manifest(
+                ManifestValidationError::InvalidSignature
+            ),
+            ..
+        }
+    ) || !matches!(
+        &mixed[2],
+        PluginCatalogOutcome::Rejected {
+            rejection: production_admission::ProductionAdmissionRejection::Manifest(
+                ManifestValidationError::UnknownCapability(capability)
+            ),
+            ..
+        } if capability == "network"
+    ) {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    eprintln!(
+        "telemetry: l5-catalog-mixed valid=executed invalid-signature=denied unknown-capability=denied"
+    );
+
+    fs::write(
+        config_path,
+        format!(
+            "{{\"trust_root_ed25519_hex\":\"{}\",\"production_admission_enabled\":false}}",
+            hex::encode(trust_root)
+        ),
+    )
+    .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+    let disabled_gate = ProductionAdmissionGate::from_install_config(config_path);
+    let mut disabled_catalog = InMemoryPluginCatalog::new(vec![PluginCatalogEntry {
+        plugin_id: valid_plugin.into(),
+        manifest_json: valid_manifest,
+        artifact_bytes: include_bytes!("../fixtures/fs_read.wasm").to_vec(),
+    }]);
+    let disabled_report =
+        execute_plugin_catalog(&mut disabled_catalog, &disabled_gate, "read_inside");
+    if !matches!(
+        disabled_report.outcomes.as_slice(),
+        [PluginCatalogOutcome::Rejected {
+            rejection: production_admission::ProductionAdmissionRejection::ProductionDisabled,
+            ..
+        }]
+    ) {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    eprintln!("telemetry: l5-production-default-deny outcome=denied-before-spawn");
+    Ok(())
 }
 
 #[cfg(target_os = "linux")]
@@ -2502,6 +2689,11 @@ mod tests {
             aggregate.is_ok(),
             "NO-GO: Linux aggregate memory enforcement failed closed: {aggregate:?}"
         );
+        let catalog = linux_l5_catalog_smoke();
+        assert!(
+            catalog.is_ok(),
+            "NO-GO: Linux L5 catalog admission plumbing failed closed: {catalog:?}"
+        );
     }
 }
 
@@ -2534,7 +2726,7 @@ mod l4_tests {
 
         let canonical_scope = fs::canonicalize(&scope).unwrap();
         let artifact_sha256 = hex_sha256(b"artifact");
-        let mut token = TestAdmissionToken::new(artifact_sha256.clone());
+        let mut token = SingleUseAdmissionToken::new(artifact_sha256.clone());
         token.bind_worker(1);
         token.consume_for_worker(1, &artifact_sha256).unwrap();
         let mut broker = FsReadBroker::new(Some(canonical_scope), Some(token), 1, artifact_sha256);
