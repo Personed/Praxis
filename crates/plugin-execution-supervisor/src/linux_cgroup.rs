@@ -142,9 +142,16 @@ pub(super) struct LinuxCgroupV2 {
 
 impl LinuxCgroupV2 {
     pub(super) fn discover() -> Result<Self, CgroupV2Error> {
+        let fs = Arc::new(SystemCgroupV2Fs);
+        let discovery = discover_current_cgroup()?;
+        auto_provision_delegated_root(
+            fs.as_ref(),
+            &discovery.delegated_root,
+            discovery.current.as_deref(),
+        )?;
         Ok(Self {
-            delegated_root: discover_current_cgroup()?,
-            fs: Arc::new(SystemCgroupV2Fs),
+            delegated_root: discovery.delegated_root,
+            fs,
             next_group_id: AtomicU64::new(0),
         })
     }
@@ -1692,12 +1699,87 @@ fn process_is_alive(pid: u32) -> Result<bool, CgroupV2Error> {
     }
 }
 
-fn discover_current_cgroup() -> Result<PathBuf, CgroupV2Error> {
+struct DiscoveredCurrentCgroup {
+    delegated_root: PathBuf,
+    current: Option<PathBuf>,
+}
+
+fn auto_provision_delegated_root(
+    fs: &dyn CgroupV2Fs,
+    delegated_root: &Path,
+    current: Option<&Path>,
+) -> Result<(), CgroupV2Error> {
+    let root_processes = fs
+        .read_text(&delegated_root.join("cgroup.procs"))
+        .map_err(|_| CgroupV2Error::DelegationUnavailable)?;
+    let root_pids = parse_pids(&root_processes);
+    if !root_pids.is_empty() || current == Some(delegated_root) {
+        move_root_processes_to_seed(fs, delegated_root, &root_pids)?;
+    }
+
+    let subtree_control = delegated_root.join("cgroup.subtree_control");
+    for controller in REQUIRED_CONTROLLERS {
+        fs.write_text(&subtree_control, &format!("+{controller}"))
+            .map_err(|_| CgroupV2Error::DelegationUnavailable)?;
+    }
+    let enabled = fs
+        .read_text(&subtree_control)
+        .map_err(|_| CgroupV2Error::DelegationUnavailable)?;
+    let enabled = tokens(&enabled);
+    if REQUIRED_CONTROLLERS
+        .iter()
+        .all(|controller| enabled.contains(controller))
+    {
+        Ok(())
+    } else {
+        Err(CgroupV2Error::DelegationUnavailable)
+    }
+}
+
+// cgroup v2 rejects domain-controller distribution while any payload process
+// remains directly in the delegated root, so the whole initial payload set must
+// become leaf-local before controllers are enabled for worker children.
+fn move_root_processes_to_seed(
+    fs: &dyn CgroupV2Fs,
+    delegated_root: &Path,
+    root_pids: &[u32],
+) -> Result<(), CgroupV2Error> {
+    let seed = delegated_root.join("seed");
+    match fs.create_dir(&seed) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+        Err(_) => return Err(CgroupV2Error::DelegationUnavailable),
+    }
+
+    let seed_processes = seed.join("cgroup.procs");
+    for pid in root_pids {
+        let placement = format!("{pid}\n");
+        match fs.write_text(&seed_processes, &placement) {
+            Ok(()) => {}
+            Err(error) if error.raw_os_error() == Some(libc::ESRCH) => {}
+            Err(_) => return Err(CgroupV2Error::DelegationUnavailable),
+        }
+    }
+
+    let remaining = fs
+        .read_text(&delegated_root.join("cgroup.procs"))
+        .map_err(|_| CgroupV2Error::DelegationUnavailable)?;
+    if parse_pids(&remaining).is_empty() {
+        Ok(())
+    } else {
+        Err(CgroupV2Error::DelegationUnavailable)
+    }
+}
+
+fn discover_current_cgroup() -> Result<DiscoveredCurrentCgroup, CgroupV2Error> {
     #[cfg(test)]
     if let Some(root) = std::env::var_os("MODUS_PLUGIN_TEST_CGROUP_ROOT") {
         let root = fs::canonicalize(root).map_err(|_| CgroupV2Error::DelegationUnavailable)?;
         if is_safe_absolute_path(&root) {
-            return Ok(root);
+            return Ok(DiscoveredCurrentCgroup {
+                delegated_root: root,
+                current: None,
+            });
         }
         return Err(CgroupV2Error::DelegationUnavailable);
     }
@@ -1722,7 +1804,12 @@ fn discover_current_cgroup() -> Result<PathBuf, CgroupV2Error> {
     if !delegated.starts_with(&mount) {
         return Err(CgroupV2Error::UnifiedHierarchyUnavailable);
     }
-    find_writable_delegated_root(&delegated, &mount).ok_or(CgroupV2Error::DelegationUnavailable)
+    let delegated_root = find_writable_delegated_root(&delegated, &mount)
+        .ok_or(CgroupV2Error::DelegationUnavailable)?;
+    Ok(DiscoveredCurrentCgroup {
+        delegated_root,
+        current: Some(delegated),
+    })
 }
 
 fn path_is_writable(path: &Path) -> bool {
@@ -1734,17 +1821,68 @@ fn path_is_writable(path: &Path) -> bool {
 }
 
 fn find_writable_delegated_root(current: &Path, mount: &Path) -> Option<PathBuf> {
-    let mut candidate = current.parent()?;
-    loop {
-        let procs = candidate.join("cgroup.procs");
-        if path_is_writable(candidate) && path_is_writable(&procs) {
-            return Some(candidate.to_path_buf());
+    let mut candidate = Some(current);
+    while let Some(path) = candidate {
+        if has_systemd_delegation_xattr(path) {
+            return Some(path.to_path_buf());
         }
-        if candidate == mount {
-            return None;
+        if path == mount {
+            break;
         }
-        candidate = candidate.parent()?;
+        candidate = path.parent();
     }
+
+    if is_systemd_unit_cgroup_name(current)
+        && path_is_writable(current)
+        && path_is_writable(&current.join("cgroup.procs"))
+    {
+        return Some(current.to_path_buf());
+    }
+
+    let mut candidate = current.parent();
+    while let Some(path) = candidate {
+        let procs = path.join("cgroup.procs");
+        if path_is_writable(path) && path_is_writable(&procs) {
+            return Some(path.to_path_buf());
+        }
+        if path == mount {
+            break;
+        }
+        candidate = path.parent();
+    }
+
+    if path_is_writable(current) && path_is_writable(&current.join("cgroup.procs")) {
+        return Some(current.to_path_buf());
+    }
+    None
+}
+
+fn is_systemd_unit_cgroup_name(path: &Path) -> bool {
+    path.file_name()
+        .map(|name| {
+            let name = name.to_string_lossy();
+            name.ends_with(".scope") || name.ends_with(".service")
+        })
+        .unwrap_or(false)
+}
+
+fn has_systemd_delegation_xattr(path: &Path) -> bool {
+    let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    let name = c"user.delegate";
+    let mut value = [0_u8; 1];
+    // SAFETY: both pointers are valid for the duration of the call and the
+    // output buffer has exactly the length passed to getxattr.
+    let read = unsafe {
+        libc::getxattr(
+            path.as_ptr(),
+            name.as_ptr(),
+            value.as_mut_ptr().cast(),
+            value.len(),
+        )
+    };
+    read == 1 && value == *b"1"
 }
 
 fn map_current_cgroup_to_mount(
@@ -2233,6 +2371,7 @@ mod tests {
             fs.directories.lock().unwrap().insert(root.clone());
             fs.insert(&root.join("cgroup.controllers"), "cpu memory pids");
             fs.insert(&root.join("cgroup.subtree_control"), "cpu memory pids");
+            fs.insert(&root.join("cgroup.procs"), "");
             fs
         }
 
@@ -2298,7 +2437,8 @@ mod tests {
         }
 
         fn write_text(&self, path: &Path, contents: &str) -> io::Result<()> {
-            if path.file_name().is_some_and(|name| name == "cgroup.procs") {
+            let is_procs_write = path.file_name().is_some_and(|name| name == "cgroup.procs");
+            if is_procs_write {
                 self.cgroup_procs_write_attempts
                     .fetch_add(1, Ordering::SeqCst);
             }
@@ -2307,6 +2447,29 @@ mod tests {
                     io::ErrorKind::PermissionDenied,
                     "fixture denied",
                 ));
+            }
+            if is_procs_write {
+                let mut files = self.files.lock().unwrap();
+                for pid in contents.split_whitespace() {
+                    for (file, text) in files.iter_mut() {
+                        if !file.file_name().is_some_and(|name| name == "cgroup.procs") {
+                            continue;
+                        }
+                        let remaining =
+                            text.lines().filter(|line| *line != pid).collect::<Vec<_>>();
+                        *text = if remaining.is_empty() {
+                            String::new()
+                        } else {
+                            format!("{}\n", remaining.join("\n"))
+                        };
+                    }
+                    let target = files.entry(path.to_path_buf()).or_default();
+                    if !target.lines().any(|line| line == pid) {
+                        target.push_str(pid);
+                        target.push('\n');
+                    }
+                }
+                return Ok(());
             }
             let readback = self
                 .rewrite_after_write
@@ -2319,7 +2482,20 @@ mod tests {
                         .file_name()
                         .is_some_and(|name| name == "cgroup.subtree_control")
                     {
-                        contents.replace('+', "")
+                        let mut enabled = self
+                            .contents(path)
+                            .split_whitespace()
+                            .map(str::to_owned)
+                            .collect::<Vec<_>>();
+                        for operation in contents.split_whitespace() {
+                            let controller = operation.trim_start_matches(['+', '-']);
+                            if operation.starts_with('-') {
+                                enabled.retain(|item| item != controller);
+                            } else if !enabled.iter().any(|item| item == controller) {
+                                enabled.push(controller.to_owned());
+                            }
+                        }
+                        enabled.join(" ")
                     } else {
                         contents.to_owned()
                     }
@@ -2438,6 +2614,54 @@ mod tests {
 
     fn adapter(fs: &Arc<FakeCgroupFs>) -> LinuxCgroupV2 {
         LinuxCgroupV2::with_delegated_root(PathBuf::from(ROOT), fs.clone())
+    }
+
+    #[test]
+    fn auto_provisioning_moves_root_processes_and_enables_required_controllers() {
+        let fs = FakeCgroupFs::delegated();
+        let root = Path::new(ROOT);
+        fs.insert(&root.join("cgroup.subtree_control"), "");
+        fs.insert(&root.join("cgroup.procs"), "123\n124\n");
+
+        super::auto_provision_delegated_root(fs.as_ref(), root, Some(root)).unwrap();
+
+        assert_eq!(fs.contents(&root.join("cgroup.procs")), "");
+        assert_eq!(
+            fs.contents(&root.join("seed").join("cgroup.procs")),
+            "123\n124\n"
+        );
+        assert_eq!(
+            fs.contents(&root.join("cgroup.subtree_control")),
+            "cpu memory pids"
+        );
+        adapter(&fs).require_delegated_controllers().unwrap();
+    }
+
+    #[test]
+    fn auto_provisioning_fails_closed_when_readback_is_partial() {
+        let fs = FakeCgroupFs::delegated();
+        let root = Path::new(ROOT);
+        fs.insert(&root.join("cgroup.subtree_control"), "");
+        fs.rewrite_after_write(&root.join("cgroup.subtree_control"), "cpu memory");
+
+        assert_eq!(
+            super::auto_provision_delegated_root(fs.as_ref(), root, Some(root)),
+            Err(CgroupV2Error::DelegationUnavailable)
+        );
+    }
+
+    #[test]
+    fn auto_provisioning_fails_closed_when_a_root_process_cannot_move() {
+        let fs = FakeCgroupFs::delegated();
+        let root = Path::new(ROOT);
+        fs.insert(&root.join("cgroup.subtree_control"), "");
+        fs.insert(&root.join("cgroup.procs"), "123\n");
+        fs.deny_write(&root.join("seed").join("cgroup.procs"));
+
+        assert_eq!(
+            super::auto_provision_delegated_root(fs.as_ref(), root, Some(root)),
+            Err(CgroupV2Error::DelegationUnavailable)
+        );
     }
 
     #[test]

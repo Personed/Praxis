@@ -32,30 +32,19 @@ fi
 systemctl --user daemon-reload
 systemctl --user show-environment >/dev/null
 
-cat >"$work/run-in-delegated-seed.sh" <<'SEED_EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-home="$1"
-shift
-cgroup_path=$(sed -n 's/^0:://p' /proc/self/cgroup)
-if [[ -z "$cgroup_path" || "$cgroup_path" != /* ]]; then
-  echo "invalid unified cgroup path for delegated seed: $cgroup_path" >&2
-  exit 2
-fi
-root="/sys/fs/cgroup$cgroup_path"
-if [[ ! -d "$root" ]]; then
-  echo "delegated cgroup does not exist: $root" >&2
-  exit 2
-fi
-mkdir "$root/seed" 2>/dev/null || true
-echo $$ >"$root/seed/cgroup.procs"
-printf 'delegated-scope-cgroup=%s\n' "$root"
-printf 'scope-cgroup.controllers=%s\n' "$(cat "$root/cgroup.controllers" 2>/dev/null || printf unavailable)"
-printf 'scope-cgroup.subtree_control=%s\n' "$(cat "$root/cgroup.subtree_control" 2>/dev/null || printf unavailable)"
-printf 'seed-cgroup.controllers=%s\n' "$(cat "$root/seed/cgroup.controllers" 2>/dev/null || printf unavailable)"
-exec env HOME="$home" XDG_CONFIG_HOME="$home/.config" "$@"
-SEED_EOF
-chmod +x "$work/run-in-delegated-seed.sh"
+print_scope_evidence() {
+  local unit="$1"
+  local cgroup_path root
+  cgroup_path=$(systemctl --user show "$unit" -p ControlGroup --value 2>/dev/null || true)
+  if [[ -z "$cgroup_path" || "$cgroup_path" != /* ]]; then
+    return 1
+  fi
+  root="/sys/fs/cgroup$cgroup_path"
+  printf 'delegated-scope-cgroup=%s\n' "$root"
+  printf 'scope-cgroup.controllers=%s\n' "$(cat "$root/cgroup.controllers" 2>/dev/null || printf unavailable)"
+  printf 'scope-cgroup.subtree_control=%s\n' "$(cat "$root/cgroup.subtree_control" 2>/dev/null || printf unavailable)"
+  printf 'seed-cgroup.controllers=%s\n' "$(cat "$root/seed/cgroup.controllers" 2>/dev/null || printf unavailable)"
+}
 
 run_positive() {
   local home="$work/home-positive"
@@ -66,7 +55,7 @@ run_positive() {
     -p Delegate=yes \
     --unit "$unit" \
     --collect \
-    "$work/run-in-delegated-seed.sh" "$home" dbus-run-session -- xvfb-run -a "$binary" \
+    env HOME="$home" XDG_CONFIG_HOME="$home/.config" dbus-run-session -- xvfb-run -a "$binary" \
     >"$work/positive.log" 2>&1 &
   local launcher=$!
   local seen=0
@@ -77,6 +66,9 @@ run_positive() {
     fi
     sleep 1
   done
+  if [[ "$seen" == 1 ]]; then
+    print_scope_evidence "$unit" >>"$work/positive.log" 2>/dev/null || true
+  fi
   systemctl --user stop "$unit" >/dev/null 2>&1 || true
   wait "$launcher" >/dev/null 2>&1 || true
   if [[ "$seen" != 1 ]]; then
@@ -136,7 +128,7 @@ run_sec12() {
     -p Delegate=yes \
     --unit "$unit" \
     --collect \
-    "$work/run-in-delegated-seed.sh" "$home" "$probe" --output "$report" \
+    "$probe" --output "$report" \
     >"$work/sec12.log" 2>&1 &
   local launcher=$!
   local finished=0
