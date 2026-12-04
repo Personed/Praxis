@@ -24,6 +24,7 @@ use crate::worker_admission::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub mod plugin_manifest;
 pub mod resource_policy;
 pub mod worker_admission;
 
@@ -1287,6 +1288,32 @@ pub const WASM_HOST_LOAD_OPCODE: u8 = 1;
 pub const WASM_WORKER_LOAD_RESULT_OPCODE: u8 = 2;
 pub const WASM_HOST_INVOKE_OPCODE: u8 = 3;
 pub const WASM_WORKER_INVOKE_RESULT_OPCODE: u8 = 4;
+pub const WASM_WORKER_HOSTCALL_REQUEST_OPCODE: u8 = 5;
+pub const WASM_HOST_HOSTCALL_RESPONSE_OPCODE: u8 = 6;
+pub const WASM_CAPABILITY_FS_READ: u64 = 1;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WasmHostcallRequest {
+    pub sequence: u64,
+    pub capability: String,
+    pub path: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "outcome", rename_all = "snake_case", deny_unknown_fields)]
+pub enum WasmHostcallResponse {
+    Allowed { sequence: u64, data: Vec<u8> },
+    Denied { sequence: u64, reason: String },
+}
+
+impl WasmHostcallResponse {
+    pub fn sequence(&self) -> u64 {
+        match self {
+            Self::Allowed { sequence, .. } | Self::Denied { sequence, .. } => *sequence,
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1348,11 +1375,46 @@ fn encode_binary_frame(opcode: u8, payload: &[u8]) -> Result<Vec<u8>, ProtocolEr
     Ok(frame)
 }
 
-pub fn encode_wasm_load(bytes: &[u8]) -> Result<Vec<u8>, ProtocolError> {
+pub fn encode_wasm_load(
+    bytes: &[u8],
+    fuel_limit: u64,
+    memory_limit_bytes: usize,
+    capability_mask: u64,
+) -> Result<Vec<u8>, ProtocolError> {
     if bytes.len() > MAX_WASM_ARTIFACT_BYTES {
         return Err(ProtocolError::FrameTooLarge);
     }
-    encode_binary_frame(WASM_HOST_LOAD_OPCODE, bytes)
+    let memory_limit =
+        u64::try_from(memory_limit_bytes).map_err(|_| ProtocolError::FrameTooLarge)?;
+    let mut payload = Vec::with_capacity(24 + bytes.len());
+    payload.extend_from_slice(&fuel_limit.to_le_bytes());
+    payload.extend_from_slice(&memory_limit.to_le_bytes());
+    payload.extend_from_slice(&capability_mask.to_le_bytes());
+    payload.extend_from_slice(bytes);
+    encode_binary_frame(WASM_HOST_LOAD_OPCODE, &payload)
+}
+
+pub fn decode_wasm_load_payload(payload: &[u8]) -> Result<(u64, usize, u64, &[u8]), ProtocolError> {
+    if payload.len() < 24 || payload.len() - 24 > MAX_WASM_ARTIFACT_BYTES {
+        return Err(ProtocolError::InvalidLength);
+    }
+    let fuel = u64::from_le_bytes(
+        payload[..8]
+            .try_into()
+            .map_err(|_| ProtocolError::InvalidLength)?,
+    );
+    let memory = u64::from_le_bytes(
+        payload[8..16]
+            .try_into()
+            .map_err(|_| ProtocolError::InvalidLength)?,
+    );
+    let capability_mask = u64::from_le_bytes(
+        payload[16..24]
+            .try_into()
+            .map_err(|_| ProtocolError::InvalidLength)?,
+    );
+    let memory = usize::try_from(memory).map_err(|_| ProtocolError::FrameTooLarge)?;
+    Ok((fuel, memory, capability_mask, &payload[24..]))
 }
 
 pub fn encode_wasm_invoke(request: &WasmInvokeRequest) -> Result<Vec<u8>, ProtocolError> {
@@ -1395,6 +1457,36 @@ pub fn decode_wasm_load_result(frame: &[u8]) -> Result<WasmLoadResult, ProtocolE
 pub fn decode_wasm_invoke_result(frame: &[u8]) -> Result<WasmInvokeResult, ProtocolError> {
     let (opcode, payload) = decode_binary_frame(frame)?;
     if opcode != WASM_WORKER_INVOKE_RESULT_OPCODE {
+        return Err(ProtocolError::InvalidJson);
+    }
+    serde_json::from_slice(payload).map_err(|_| ProtocolError::InvalidJson)
+}
+
+pub fn encode_wasm_hostcall_request(
+    request: &WasmHostcallRequest,
+) -> Result<Vec<u8>, ProtocolError> {
+    let payload = serde_json::to_vec(request).map_err(|_| ProtocolError::InvalidJson)?;
+    encode_binary_frame(WASM_WORKER_HOSTCALL_REQUEST_OPCODE, &payload)
+}
+
+pub fn decode_wasm_hostcall_request(frame: &[u8]) -> Result<WasmHostcallRequest, ProtocolError> {
+    let (opcode, payload) = decode_binary_frame(frame)?;
+    if opcode != WASM_WORKER_HOSTCALL_REQUEST_OPCODE {
+        return Err(ProtocolError::InvalidJson);
+    }
+    serde_json::from_slice(payload).map_err(|_| ProtocolError::InvalidJson)
+}
+
+pub fn encode_wasm_hostcall_response(
+    response: &WasmHostcallResponse,
+) -> Result<Vec<u8>, ProtocolError> {
+    let payload = serde_json::to_vec(response).map_err(|_| ProtocolError::InvalidJson)?;
+    encode_binary_frame(WASM_HOST_HOSTCALL_RESPONSE_OPCODE, &payload)
+}
+
+pub fn decode_wasm_hostcall_response(frame: &[u8]) -> Result<WasmHostcallResponse, ProtocolError> {
+    let (opcode, payload) = decode_binary_frame(frame)?;
+    if opcode != WASM_HOST_HOSTCALL_RESPONSE_OPCODE {
         return Err(ProtocolError::InvalidJson);
     }
     serde_json::from_slice(payload).map_err(|_| ProtocolError::InvalidJson)

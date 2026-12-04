@@ -1,3 +1,5 @@
+use std::sync::{Arc, Mutex};
+
 use wasmtime::{
     Config, Engine, Linker, Module, Store, StoreLimits, StoreLimitsBuilder, Val, ValType,
 };
@@ -8,6 +10,12 @@ pub const DEFAULT_MEMORY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
 struct WorkerStoreState {
     limits: StoreLimits,
 }
+
+pub trait WasmHostcallChannel: Send {
+    fn fs_read(&mut self, path: &str) -> Result<Vec<u8>, String>;
+}
+
+type SharedHostcallChannel = Arc<Mutex<dyn WasmHostcallChannel>>;
 
 pub struct ComputeRuntime {
     engine: Engine,
@@ -38,6 +46,11 @@ impl ComputeRuntime {
         self.module.is_some()
     }
 
+    pub fn set_limits(&mut self, fuel_limit: u64, memory_limit_bytes: usize) {
+        self.fuel_limit = fuel_limit;
+        self.memory_limit_bytes = memory_limit_bytes;
+    }
+
     pub fn load(&mut self, bytes: &[u8]) -> Result<(), String> {
         let module = Module::new(&self.engine, bytes).map_err(|error| error.to_string())?;
         self.module = Some(module);
@@ -45,6 +58,24 @@ impl ComputeRuntime {
     }
 
     pub fn invoke(&mut self, function: &str, args: &[i64]) -> Result<Vec<i64>, InvokeFailure> {
+        self.invoke_inner(function, args, None)
+    }
+
+    pub fn invoke_with_hostcall(
+        &mut self,
+        function: &str,
+        args: &[i64],
+        hostcall: SharedHostcallChannel,
+    ) -> Result<Vec<i64>, InvokeFailure> {
+        self.invoke_inner(function, args, Some(hostcall))
+    }
+
+    fn invoke_inner(
+        &mut self,
+        function: &str,
+        args: &[i64],
+        hostcall: Option<SharedHostcallChannel>,
+    ) -> Result<Vec<i64>, InvokeFailure> {
         let module = self
             .module
             .as_ref()
@@ -63,7 +94,29 @@ impl ComputeRuntime {
         store
             .set_fuel(self.fuel_limit)
             .map_err(|error| InvokeFailure::failed(error.to_string()))?;
-        let linker = Linker::new(&self.engine);
+        let mut linker = Linker::new(&self.engine);
+        if let Some(hostcall) = hostcall {
+            linker
+                .func_wrap(
+                    "modus",
+                    "fs_read",
+                    move |mut caller: wasmtime::Caller<'_, WorkerStoreState>,
+                          path_ptr: i32,
+                          path_len: i32,
+                          output_ptr: i32,
+                          output_capacity: i32| {
+                        fs_read_hostcall(
+                            &mut caller,
+                            &hostcall,
+                            path_ptr,
+                            path_len,
+                            output_ptr,
+                            output_capacity,
+                        )
+                    },
+                )
+                .map_err(|error| InvokeFailure::failed(error.to_string()))?;
+        }
         let instance = linker
             .instantiate(&mut store, module)
             .map_err(|error| InvokeFailure::failed(format!("{error:?}")))?;
@@ -99,6 +152,52 @@ impl ComputeRuntime {
         }
         Ok(converted)
     }
+}
+
+fn fs_read_hostcall(
+    caller: &mut wasmtime::Caller<'_, WorkerStoreState>,
+    hostcall: &SharedHostcallChannel,
+    path_ptr: i32,
+    path_len: i32,
+    output_ptr: i32,
+    output_capacity: i32,
+) -> i32 {
+    if path_ptr < 0 || path_len < 0 || output_ptr < 0 || output_capacity < 0 {
+        return -1;
+    }
+    let Some(memory) = caller
+        .get_export("memory")
+        .and_then(|export| export.into_memory())
+    else {
+        return -1;
+    };
+    let mut path_bytes = vec![0u8; path_len as usize];
+    if memory
+        .read(&*caller, path_ptr as usize, &mut path_bytes)
+        .is_err()
+    {
+        return -1;
+    }
+    let Ok(path) = std::str::from_utf8(&path_bytes) else {
+        return -1;
+    };
+    let data = match hostcall.lock() {
+        Ok(mut channel) => match channel.fs_read(path) {
+            Ok(data) => data,
+            Err(_) => return -2,
+        },
+        Err(_) => return -2,
+    };
+    if data.len() > output_capacity as usize {
+        return -3;
+    }
+    if memory
+        .write(&mut *caller, output_ptr as usize, &data)
+        .is_err()
+    {
+        return -1;
+    }
+    i32::try_from(data.len()).unwrap_or(-1)
 }
 
 #[derive(Debug)]

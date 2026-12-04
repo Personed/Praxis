@@ -5,6 +5,7 @@
 //! host's `ready` frame. It does not execute plugins or claim OS isolation.
 
 use std::io::{self, Read, Write};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod linux_lockdown;
@@ -12,12 +13,55 @@ pub mod wasm_runtime;
 
 use modus_plugin_execution_protocol::{
     MAX_IPC_FRAME_BYTES, MAX_WASM_ARTIFACT_BYTES, MAX_WASM_FRAME_BYTES, PROTOCOL_VERSION,
-    ProtocolError, WASM_HOST_INVOKE_OPCODE, WASM_HOST_LOAD_OPCODE, WasmInvokeRequest,
-    WasmInvokeResult, WasmLoadResult, WasmOperationTelemetry, WorkerFrame, decode_binary_frame,
-    decode_worker_bootstrap_ready, encode_wasm_invoke_result, encode_wasm_load_result,
-    encode_worker_frame,
+    ProtocolError, WASM_CAPABILITY_FS_READ, WASM_HOST_INVOKE_OPCODE, WASM_HOST_LOAD_OPCODE,
+    WasmHostcallRequest, WasmHostcallResponse, WasmInvokeRequest, WasmInvokeResult, WasmLoadResult,
+    WasmOperationTelemetry, WorkerFrame, decode_binary_frame, decode_wasm_hostcall_response,
+    decode_wasm_load_payload, decode_worker_bootstrap_ready, encode_wasm_hostcall_request,
+    encode_wasm_invoke_result, encode_wasm_load_result, encode_worker_frame,
 };
-use wasm_runtime::{ComputeRuntime, DEFAULT_FUEL_LIMIT, DEFAULT_MEMORY_LIMIT_BYTES};
+use wasm_runtime::{
+    ComputeRuntime, DEFAULT_FUEL_LIMIT, DEFAULT_MEMORY_LIMIT_BYTES, WasmHostcallChannel,
+};
+
+pub struct SharedIo<T> {
+    inner: Arc<Mutex<T>>,
+}
+
+impl<T> SharedIo<T> {
+    pub fn new(inner: T) -> Self {
+        Self {
+            inner: Arc::new(Mutex::new(inner)),
+        }
+    }
+
+    pub fn lock(&self) -> MutexGuard<'_, T> {
+        self.inner.lock().expect("shared worker io poisoned")
+    }
+}
+
+impl<T> Clone for SharedIo<T> {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+        }
+    }
+}
+
+impl<T: Read> Read for SharedIo<T> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.lock().read(buffer)
+    }
+}
+
+impl<T: Write> Write for SharedIo<T> {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        self.lock().write(buffer)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.lock().flush()
+    }
+}
 
 pub const BOOTSTRAP_CHALLENGE_ENV: &str = "MODUS_WORKER_BOOTSTRAP_CHALLENGE";
 
@@ -36,9 +80,9 @@ pub fn enforce_platform_lockdown() -> io::Result<()> {
     ))
 }
 
-pub fn run_bootstrap<R: Read, W: Write>(
-    mut input: R,
-    mut output: W,
+pub fn run_bootstrap<R: Read + Send + 'static, W: Write + Send + 'static>(
+    mut input: SharedIo<R>,
+    mut output: SharedIo<W>,
     challenge: &str,
 ) -> Result<(), ProtocolError> {
     let hello = encode_worker_frame(&WorkerFrame::Hello {
@@ -72,9 +116,60 @@ fn probe_seccomp_negative_syscall() {
 #[cfg(not(target_os = "linux"))]
 fn probe_seccomp_negative_syscall() {}
 
-fn run_compute_loop<R: Read, W: Write>(mut input: R, mut output: W) -> Result<(), ProtocolError> {
+struct StdioHostcallChannel<R, W> {
+    input: SharedIo<R>,
+    output: SharedIo<W>,
+    next_sequence: u64,
+}
+
+impl<R: Read, W: Write> StdioHostcallChannel<R, W> {
+    fn write_frame(&mut self, frame: Vec<u8>) -> Result<(), String> {
+        self.output
+            .lock()
+            .write_all(&frame)
+            .and_then(|()| self.output.lock().flush())
+            .map_err(|error| format!("hostcall request write failed: {error}"))
+    }
+}
+
+impl<R: Read + Send, W: Write + Send> WasmHostcallChannel for StdioHostcallChannel<R, W> {
+    fn fs_read(&mut self, path: &str) -> Result<Vec<u8>, String> {
+        self.next_sequence += 1;
+        let sequence = self.next_sequence;
+        let request = encode_wasm_hostcall_request(&WasmHostcallRequest {
+            sequence,
+            capability: "fs-read".into(),
+            path: path.to_owned(),
+        })
+        .map_err(|error| format!("hostcall request encode failed: {error:?}"))?;
+        self.write_frame(request)?;
+        let mut input = self.input.clone();
+        let frame = read_bounded_wasm_frame(&mut input)
+            .map_err(|error| format!("hostcall response read failed: {error:?}"))?;
+        let response = decode_wasm_hostcall_response(&frame)
+            .map_err(|error| format!("hostcall response decode failed: {error:?}"))?;
+        if response.sequence() != sequence {
+            return Err("hostcall response sequence mismatch".into());
+        }
+        match response {
+            WasmHostcallResponse::Allowed { data, .. } => Ok(data),
+            WasmHostcallResponse::Denied { reason, .. } => Err(reason),
+        }
+    }
+}
+
+fn run_compute_loop<R: Read + Send + 'static, W: Write + Send + 'static>(
+    mut input: SharedIo<R>,
+    mut output: SharedIo<W>,
+) -> Result<(), ProtocolError> {
     let mut runtime = ComputeRuntime::new(DEFAULT_FUEL_LIMIT, DEFAULT_MEMORY_LIMIT_BYTES)
         .map_err(|_| ProtocolError::InvalidState)?;
+    let hostcall = Arc::new(Mutex::new(StdioHostcallChannel {
+        input: input.clone(),
+        output: output.clone(),
+        next_sequence: 0,
+    }));
+    let mut fs_read_enabled = false;
     loop {
         let frame = match read_bounded_wasm_frame(&mut input) {
             Ok(frame) => frame,
@@ -87,16 +182,44 @@ fn run_compute_loop<R: Read, W: Write>(mut input: R, mut output: W) -> Result<()
         let (opcode, payload) = decode_binary_frame(&frame)?;
         match opcode {
             WASM_HOST_LOAD_OPCODE => {
-                let telemetry = operation_telemetry(&runtime);
-                let result = if payload.len() > MAX_WASM_ARTIFACT_BYTES {
+                let result = if payload.len() >= 24 && payload.len() - 24 > MAX_WASM_ARTIFACT_BYTES
+                {
+                    let telemetry = operation_telemetry(&runtime);
                     WasmLoadResult::CompileFailed {
                         error: "artifact too large".to_owned(),
                         telemetry,
                     }
                 } else {
-                    match runtime.load(payload) {
-                        Ok(()) => WasmLoadResult::Compiled { telemetry },
-                        Err(error) => WasmLoadResult::CompileFailed { error, telemetry },
+                    match decode_wasm_load_payload(payload) {
+                        Err(_) => {
+                            let telemetry = operation_telemetry(&runtime);
+                            WasmLoadResult::CompileFailed {
+                                error: "invalid load payload".to_owned(),
+                                telemetry,
+                            }
+                        }
+                        Ok((fuel_limit, memory_limit, capability_mask, artifact)) => {
+                            if fuel_limit == 0
+                                || memory_limit == 0
+                                || capability_mask & !WASM_CAPABILITY_FS_READ != 0
+                            {
+                                let telemetry = operation_telemetry(&runtime);
+                                WasmLoadResult::CompileFailed {
+                                    error: "invalid load limits or capabilities".to_owned(),
+                                    telemetry,
+                                }
+                            } else {
+                                runtime.set_limits(fuel_limit, memory_limit);
+                                fs_read_enabled = capability_mask & WASM_CAPABILITY_FS_READ != 0;
+                                let telemetry = operation_telemetry(&runtime);
+                                match runtime.load(artifact) {
+                                    Ok(()) => WasmLoadResult::Compiled { telemetry },
+                                    Err(error) => {
+                                        WasmLoadResult::CompileFailed { error, telemetry }
+                                    }
+                                }
+                            }
+                        }
                     }
                 };
                 write_frame(&mut output, encode_wasm_load_result(&result)?)?;
@@ -105,7 +228,12 @@ fn run_compute_loop<R: Read, W: Write>(mut input: R, mut output: W) -> Result<()
                 let request: WasmInvokeRequest =
                     serde_json::from_slice(payload).map_err(|_| ProtocolError::InvalidJson)?;
                 let telemetry = operation_telemetry(&runtime);
-                let result = match runtime.invoke(&request.function, &request.args) {
+                let outcome = if fs_read_enabled {
+                    runtime.invoke_with_hostcall(&request.function, &request.args, hostcall.clone())
+                } else {
+                    runtime.invoke(&request.function, &request.args)
+                };
+                let result = match outcome {
                     Ok(results) => WasmInvokeResult::Success { results, telemetry },
                     Err(failure) if failure.trapped => WasmInvokeResult::Trap {
                         error: failure.error,
@@ -223,15 +351,33 @@ mod tests {
         frame
     }
 
+    fn shared_output() -> SharedIo<Vec<u8>> {
+        SharedIo::new(Vec::new())
+    }
+
+    fn output_bytes(output: &SharedIo<Vec<u8>>) -> Vec<u8> {
+        output.lock().clone()
+    }
+
     fn run_loop_response(input: Vec<u8>) -> Vec<u8> {
-        let mut output = Vec::new();
-        run_compute_loop(Cursor::new(input), &mut output).unwrap();
-        output
+        let output = shared_output();
+        run_compute_loop(SharedIo::new(Cursor::new(input)), output.clone()).unwrap();
+        output_bytes(&output)
+    }
+
+    fn load_frame(artifact: &[u8]) -> Vec<u8> {
+        modus_plugin_execution_protocol::encode_wasm_load(
+            artifact,
+            DEFAULT_FUEL_LIMIT,
+            DEFAULT_MEMORY_LIMIT_BYTES,
+            0,
+        )
+        .unwrap()
     }
 
     #[test]
     fn malformed_wasm_fails_compile_without_executing() {
-        let input = modus_plugin_execution_protocol::encode_wasm_load(b"not-webassembly").unwrap();
+        let input = load_frame(b"not-webassembly");
         let output = run_loop_response(input);
         let frame = read_bounded_wasm_frame(&mut Cursor::new(output)).unwrap();
         let result = modus_plugin_execution_protocol::decode_wasm_load_result(&frame).unwrap();
@@ -240,7 +386,11 @@ mod tests {
 
     #[test]
     fn oversized_wasm_artifact_is_rejected_inside_worker() {
-        let oversized = vec![0; MAX_WASM_ARTIFACT_BYTES + 1];
+        let mut oversized = Vec::with_capacity(MAX_WASM_ARTIFACT_BYTES + 25);
+        oversized.extend_from_slice(&DEFAULT_FUEL_LIMIT.to_le_bytes());
+        oversized.extend_from_slice(&(DEFAULT_MEMORY_LIMIT_BYTES as u64).to_le_bytes());
+        oversized.extend_from_slice(&0u64.to_le_bytes());
+        oversized.extend_from_slice(&vec![0; MAX_WASM_ARTIFACT_BYTES + 1]);
         let output = run_loop_response(binary_frame(WASM_HOST_LOAD_OPCODE, &oversized));
         let frame = read_bounded_wasm_frame(&mut Cursor::new(output)).unwrap();
         let result = modus_plugin_execution_protocol::decode_wasm_load_result(&frame).unwrap();
@@ -254,12 +404,15 @@ mod tests {
 
     #[test]
     fn unknown_wasm_opcode_fails_closed() {
-        let mut output = Vec::new();
+        let output = shared_output();
         assert_eq!(
-            run_compute_loop(Cursor::new(binary_frame(99, b"x")), &mut output),
+            run_compute_loop(
+                SharedIo::new(Cursor::new(binary_frame(99, b"x"))),
+                output.clone(),
+            ),
             Err(ProtocolError::InvalidJson)
         );
-        assert!(output.is_empty());
+        assert!(output_bytes(&output).is_empty());
     }
 
     #[test]
@@ -277,9 +430,9 @@ mod tests {
     #[test]
     fn bootstrap_emits_host_challenged_hello_and_accepts_only_ready() {
         let ready = modus_plugin_execution_protocol::encode_worker_bootstrap_ready().unwrap();
-        let mut output = Vec::new();
-        run_bootstrap(Cursor::new(ready), &mut output, CHALLENGE).unwrap();
-        validate_worker_bootstrap_hello(&output, CHALLENGE).unwrap();
+        let output = shared_output();
+        run_bootstrap(SharedIo::new(Cursor::new(ready)), output.clone(), CHALLENGE).unwrap();
+        validate_worker_bootstrap_hello(&output_bytes(&output), CHALLENGE).unwrap();
     }
 
     #[test]
@@ -287,16 +440,23 @@ mod tests {
         let execute = framed(
             br#"{"type":"execute","protocol_version":3,"sequence":1,"capability":"plugin.transform","payload":{"artifact":"synthetic"}}"#,
         );
-        let mut output = Vec::new();
         assert_eq!(
-            run_bootstrap(Cursor::new(execute), &mut output, CHALLENGE),
+            run_bootstrap(
+                SharedIo::new(Cursor::new(execute)),
+                shared_output(),
+                CHALLENGE,
+            ),
             Err(ProtocolError::InvalidJson)
         );
 
         let mut oversized = (u32::MAX).to_be_bytes().to_vec();
         oversized.resize(8, 0);
         assert_eq!(
-            run_bootstrap(Cursor::new(oversized), &mut Vec::new(), CHALLENGE),
+            run_bootstrap(
+                SharedIo::new(Cursor::new(oversized)),
+                shared_output(),
+                CHALLENGE,
+            ),
             Err(ProtocolError::FrameTooLarge)
         );
     }
@@ -304,19 +464,30 @@ mod tests {
     #[test]
     fn bootstrap_requires_a_host_supplied_valid_challenge() {
         let ready = modus_plugin_execution_protocol::encode_worker_bootstrap_ready().unwrap();
-        assert!(run_bootstrap(Cursor::new(ready), &mut Vec::new(), "invalid").is_err());
+        assert!(
+            run_bootstrap(
+                SharedIo::new(Cursor::new(ready)),
+                shared_output(),
+                "invalid",
+            )
+            .is_err()
+        );
     }
 
     #[test]
     fn eof_after_hello_is_a_cancelled_bootstrap_and_sends_no_ready() {
-        let mut output = Vec::new();
+        let output = shared_output();
         assert_eq!(
-            run_bootstrap(Cursor::new(Vec::<u8>::new()), &mut output, CHALLENGE),
+            run_bootstrap(
+                SharedIo::new(Cursor::new(Vec::<u8>::new())),
+                output.clone(),
+                CHALLENGE,
+            ),
             Err(ProtocolError::IoFailure(io::ErrorKind::UnexpectedEof))
         );
-        validate_worker_bootstrap_hello(&output, CHALLENGE).unwrap();
+        validate_worker_bootstrap_hello(&output_bytes(&output), CHALLENGE).unwrap();
         assert_eq!(
-            decode_worker_bootstrap_ready(&output),
+            decode_worker_bootstrap_ready(&output_bytes(&output)),
             Err(ProtocolError::InvalidJson)
         );
     }

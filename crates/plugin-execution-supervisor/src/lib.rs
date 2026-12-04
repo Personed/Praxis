@@ -465,7 +465,8 @@ fn wasm_probe_load(
     output: &mut File,
     artifact: &[u8],
 ) -> Result<bool, WorkerBootstrapFailure> {
-    let frame = encode_wasm_load(artifact).map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+    let frame = encode_wasm_load(artifact, 1_000_000, 8 * 1024 * 1024, 0)
+        .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
     write_probe_frame(input, &frame)?;
     let response = read_bounded_worker_frame(&mut *output)
         .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
