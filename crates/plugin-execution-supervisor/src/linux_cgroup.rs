@@ -205,6 +205,7 @@ impl LinuxCgroupV2 {
             path,
             identity,
             process_id: None,
+            pool_worker_count: None,
             removed: false,
         })
     }
@@ -302,7 +303,7 @@ impl LinuxCgroupV2 {
             fs: Arc::clone(&self.fs),
             path,
             next_worker: AtomicU64::new(0),
-            worker_count: AtomicU64::new(0),
+            worker_count: Arc::new(AtomicU64::new(0)),
             removed: false,
         })
     }
@@ -372,7 +373,7 @@ pub(super) struct WorkerPoolCgroupLease {
     fs: Arc<dyn CgroupV2Fs>,
     path: PathBuf,
     next_worker: AtomicU64,
-    worker_count: AtomicU64,
+    worker_count: Arc<AtomicU64>,
     removed: bool,
 }
 
@@ -386,10 +387,22 @@ impl WorkerPoolCgroupLease {
         identity: WorkerCgroupIdentity,
         policy: ResourcePolicy,
     ) -> Result<WorkerCgroupLease, CgroupV2Error> {
-        if self.worker_count.load(Ordering::Relaxed) >= MAX_AGGREGATE_WORKERS {
+        if self
+            .worker_count
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |count| {
+                (count < MAX_AGGREGATE_WORKERS).then_some(count + 1)
+            })
+            .is_err()
+        {
             return Err(CgroupV2Error::InvalidPolicy);
         }
-        let limits = CgroupLimits::from_policy(policy)?;
+        let limits = match CgroupLimits::from_policy(policy) {
+            Ok(limits) => limits,
+            Err(error) => {
+                self.worker_count.fetch_sub(1, Ordering::SeqCst);
+                return Err(error);
+            }
+        };
         let sequence = self.next_worker.fetch_add(1, Ordering::Relaxed);
         let path = self.path.join(format!(
             "modus-worker-{}-{}-{sequence}",
@@ -400,6 +413,7 @@ impl WorkerPoolCgroupLease {
             .create_dir(&path)
             .map_err(|_| CgroupV2Error::DelegationUnavailable)?;
         if let Err(error) = configure_worker_fs(self.fs.as_ref(), &path, limits) {
+            self.worker_count.fetch_sub(1, Ordering::SeqCst);
             if remove_empty_group(self.fs.as_ref(), &path).is_err() {
                 return Err(CgroupV2Error::CleanupFailed);
             }
@@ -408,6 +422,7 @@ impl WorkerPoolCgroupLease {
         let cgroup_fd = match self.fs.open_directory(&path) {
             Ok(fd) => fd,
             Err(_) => {
+                self.worker_count.fetch_sub(1, Ordering::SeqCst);
                 return if remove_empty_group(self.fs.as_ref(), &path).is_ok() {
                     Err(CgroupV2Error::DelegationUnavailable)
                 } else {
@@ -415,13 +430,13 @@ impl WorkerPoolCgroupLease {
                 };
             }
         };
-        self.worker_count.fetch_add(1, Ordering::Relaxed);
         Ok(WorkerCgroupLease {
             fs: Arc::clone(&self.fs),
             cgroup_fd,
             path,
             identity,
             process_id: None,
+            pool_worker_count: Some(Arc::clone(&self.worker_count)),
             removed: false,
         })
     }
@@ -454,6 +469,7 @@ pub(super) struct WorkerCgroupLease {
     path: PathBuf,
     identity: WorkerCgroupIdentity,
     process_id: Option<u32>,
+    pool_worker_count: Option<Arc<AtomicU64>>,
     removed: bool,
 }
 
@@ -517,6 +533,9 @@ impl WorkerCgroupLease {
         }
         remove_empty_group(self.fs.as_ref(), &self.path)?;
         self.removed = true;
+        if let Some(count) = &self.pool_worker_count {
+            count.fetch_sub(1, Ordering::Relaxed);
+        }
         Ok(())
     }
 }
