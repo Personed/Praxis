@@ -1,5 +1,3 @@
-import { isNavigableUrl } from "../security";
-
 /**
  * Fail-closed policy for agent-sent raw CDP commands.
  *
@@ -41,6 +39,19 @@ export function assertCdpMethodAllowed(method: string): void {
   }
 }
 
+/** Parser-based CDP navigation validation: http(s), or exactly `about:blank`. */
+export function isCdpNavigationUrlAllowed(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return true;
+    }
+    return parsed.protocol === "about:" && parsed.href === "about:blank";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Navigation through raw CDP bypasses the address-bar normalization path, so
  * the scheme allowlist is re-applied here: `file:`, `javascript:`, `data:`,
@@ -57,7 +68,7 @@ export function assertCdpNavigationAllowed(method: string, params: Record<string
       "Navigating to a missing url is not allowed.",
     );
   }
-  if (!isNavigableUrl(url)) {
+  if (!isCdpNavigationUrlAllowed(url)) {
     throw new CdpPolicyError(
       "navigation-url-outside-browser-policy",
       `Navigating to ${url} is not allowed by the browser policy.`,

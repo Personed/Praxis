@@ -43,6 +43,27 @@
       "readOnly": false
     },
     {
+      "name": "navigate-about-blank",
+      "method": "Page.navigate",
+      "url": "about:blank",
+      "allowed": true,
+      "readOnly": false
+    },
+    {
+      "name": "navigate-about-nonblank",
+      "method": "Page.navigate",
+      "url": "about:crash",
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "navigate-malformed-url",
+      "method": "Page.navigate",
+      "url": "http://",
+      "allowed": false,
+      "readOnly": false
+    },
+    {
       "name": "navigate-file",
       "method": "Page.navigate",
       "url": "file:///etc/passwd",

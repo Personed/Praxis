@@ -8,8 +8,6 @@
 
 use serde::Serialize;
 
-use crate::security::is_navigable_url;
-
 const CATALOG_JSON: &str =
     include_str!("../../../apps/desktop/src/main/browser/cdp/cdp-method-catalog.json");
 
@@ -95,6 +93,17 @@ pub struct CdpCommandInput<'a> {
     pub protocol: CdpProtocolContext<'a>,
 }
 
+fn is_cdp_navigation_url_allowed(raw_url: &str) -> bool {
+    let Ok(parsed) = url::Url::parse(raw_url) else {
+        return false;
+    };
+    match parsed.scheme() {
+        "http" | "https" => true,
+        "about" => parsed.as_str() == "about:blank",
+        _ => false,
+    }
+}
+
 fn allow(read_only: bool) -> CdpDecision {
     CdpDecision {
         allowed: true,
@@ -177,7 +186,7 @@ pub fn decide_cdp_input(input: CdpCommandInput<'_>) -> CdpDecision {
     else {
         return deny("missing-navigation-url", method_decision.read_only);
     };
-    if !is_navigable_url(url) {
+    if !is_cdp_navigation_url_allowed(url) {
         return deny(
             "navigation-url-outside-browser-policy",
             method_decision.read_only,
