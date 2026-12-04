@@ -492,6 +492,8 @@ fn hex_sha256(bytes: &[u8]) -> String {
 struct TestAdmissionToken {
     artifact_sha256: String,
     worker_instance: Option<u32>,
+    consumed: bool,
+    worker_dead: bool,
 }
 
 impl TestAdmissionToken {
@@ -499,6 +501,8 @@ impl TestAdmissionToken {
         Self {
             artifact_sha256,
             worker_instance: None,
+            consumed: false,
+            worker_dead: false,
         }
     }
 
@@ -511,16 +515,28 @@ impl TestAdmissionToken {
         process_id: u32,
         artifact_sha256: &str,
     ) -> Result<(), TestAdmissionFailure> {
+        if self.consumed {
+            return Err(TestAdmissionFailure::TokenConsumed);
+        }
         if self.worker_instance != Some(process_id) {
             return Err(TestAdmissionFailure::WorkerInstanceMismatch);
         }
         if self.artifact_sha256 != artifact_sha256 {
             return Err(TestAdmissionFailure::ArtifactHashMismatch);
         }
-        self.worker_instance
-            .take()
-            .ok_or(TestAdmissionFailure::TokenConsumed)?;
+        self.consumed = true;
         Ok(())
+    }
+
+    fn validate_hostcall(&self, process_id: u32, artifact_sha256: &str) -> bool {
+        self.consumed
+            && !self.worker_dead
+            && self.worker_instance == Some(process_id)
+            && self.artifact_sha256 == artifact_sha256
+    }
+
+    fn mark_worker_dead(&mut self) {
+        self.worker_dead = true;
     }
 }
 
@@ -548,15 +564,32 @@ impl FsReadDenial {
 struct FsReadBroker {
     scope: Option<PathBuf>,
     remaining_budget: u32,
+    token: Option<TestAdmissionToken>,
+    worker_instance: u32,
+    artifact_sha256: String,
 }
 
 impl FsReadBroker {
     const MAX_BYTES: usize = 1024 * 1024;
 
-    fn new(scope: Option<PathBuf>) -> Self {
+    fn new(
+        scope: Option<PathBuf>,
+        token: Option<TestAdmissionToken>,
+        worker_instance: u32,
+        artifact_sha256: String,
+    ) -> Self {
         Self {
             scope,
             remaining_budget: 32,
+            token,
+            worker_instance,
+            artifact_sha256,
+        }
+    }
+
+    fn mark_worker_dead(&mut self) {
+        if let Some(token) = self.token.as_mut() {
+            token.mark_worker_dead();
         }
     }
 
@@ -568,6 +601,13 @@ impl FsReadBroker {
         let Some(scope) = self.scope.as_ref() else {
             return Err(FsReadDenial::CapabilityNotDeclared);
         };
+        if self.scope.is_some()
+            && !self.token.as_ref().is_some_and(|token| {
+                token.validate_hostcall(self.worker_instance, &self.artifact_sha256)
+            })
+        {
+            return Err(FsReadDenial::CapabilityNotDeclared);
+        }
         let candidate = PathBuf::from(path);
         if !candidate.is_absolute() {
             return Err(FsReadDenial::InvalidArguments);
@@ -744,6 +784,7 @@ fn l4_signed_manifest_json(artifact: &[u8]) -> String {
 fn run_wasm_probe_sequence(
     input: &mut File,
     output: &mut File,
+    worker_instance: u32,
 ) -> Result<(), WorkerBootstrapFailure> {
     if std::env::var_os("MODUS_WORKER_ENFORCEMENT_PROBE").is_none() {
         return Ok(());
@@ -855,7 +896,27 @@ fn run_wasm_probe_sequence(
     if !wasm_probe_load(input, output, &fs_read, admission.capability_mask())? {
         return Err(WorkerBootstrapFailure::HandshakeFailed);
     }
-    let mut broker = FsReadBroker::new(admission.canonical_fs_read_scope.clone());
+    let artifact_sha256 = hex_sha256(&fs_read);
+    let mut token = TestAdmissionToken::new(artifact_sha256.clone());
+    token.bind_worker(worker_instance);
+    if token
+        .consume_for_worker(worker_instance, &artifact_sha256)
+        .is_err()
+    {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    if token.consume_for_worker(worker_instance, &artifact_sha256)
+        != Err(TestAdmissionFailure::TokenConsumed)
+    {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    eprintln!("telemetry: admission-token-reuse=typed-denial");
+    let mut broker = FsReadBroker::new(
+        admission.canonical_fs_read_scope.clone(),
+        Some(token),
+        worker_instance,
+        artifact_sha256,
+    );
     let inside = wasm_probe_invoke(input, output, "read_inside", Some(&mut broker))?;
     let modus_plugin_execution_protocol::WasmInvokeResult::Success { results, .. } = inside else {
         return Err(WorkerBootstrapFailure::HandshakeFailed);
@@ -879,6 +940,17 @@ fn run_wasm_probe_sequence(
         }
         eprintln!("telemetry: broker-case={case} outcome=typed-denial");
     }
+
+    broker.mark_worker_dead();
+    let dead_token = wasm_probe_invoke(input, output, "read_inside", Some(&mut broker))?;
+    let modus_plugin_execution_protocol::WasmInvokeResult::Success { results, .. } = dead_token
+    else {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    };
+    if results != vec![-2] {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    eprintln!("telemetry: admission-token-worker-dead=typed-denial");
 
     if !wasm_probe_load(input, output, &fs_read, 0)? {
         return Err(WorkerBootstrapFailure::HandshakeFailed);
@@ -1057,7 +1129,7 @@ fn bootstrap_linux_worker(provenance: &HostProvenance) -> Result<(), WorkerBoots
         ));
     }
     let mut output = output;
-    if run_wasm_probe_sequence(&mut input, &mut output).is_err() {
+    if run_wasm_probe_sequence(&mut input, &mut output, child.id()).is_err() {
         drop(input);
         return Err(cleanup_worker_after_error(
             &mut child,
@@ -2072,7 +2144,11 @@ mod l4_tests {
         std::os::unix::fs::symlink(root.join("outside.txt"), scope.join("link.txt")).unwrap();
 
         let canonical_scope = fs::canonicalize(&scope).unwrap();
-        let mut broker = FsReadBroker::new(Some(canonical_scope));
+        let artifact_sha256 = hex_sha256(b"artifact");
+        let mut token = TestAdmissionToken::new(artifact_sha256.clone());
+        token.bind_worker(1);
+        token.consume_for_worker(1, &artifact_sha256).unwrap();
+        let mut broker = FsReadBroker::new(Some(canonical_scope), Some(token), 1, artifact_sha256);
         assert_eq!(
             broker
                 .read(scope.join("inside.txt").to_str().unwrap())
@@ -2097,7 +2173,7 @@ mod l4_tests {
 
     #[test]
     fn fs_read_broker_is_default_deny_without_declared_scope() {
-        let mut broker = FsReadBroker::new(None);
+        let mut broker = FsReadBroker::new(None, None, 0, String::new());
         assert_eq!(
             broker.read("/tmp/modus-l4-scope/inside.txt"),
             Err(FsReadDenial::CapabilityNotDeclared)
