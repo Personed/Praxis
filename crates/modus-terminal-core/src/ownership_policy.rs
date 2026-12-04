@@ -26,12 +26,6 @@ pub struct TerminalOwnershipDecision {
 /// exist. Unknown terminal IDs are an existence failure in the caller; this API
 /// is the ownership/visibility decision only.
 pub fn decide_terminal_ownership(input: &TerminalOwnershipInput) -> TerminalOwnershipDecision {
-    if input.context_workspace_id.is_empty() {
-        return TerminalOwnershipDecision {
-            allowed: false,
-            reason: "missing-context-workspace",
-        };
-    }
     let same_session = input
         .context_session_id
         .as_ref()

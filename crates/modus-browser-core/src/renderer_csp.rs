@@ -88,6 +88,20 @@ pub fn decide_renderer_csp(csp: &str) -> RendererCspDecision {
     if connect_src.iter().any(|value| value.starts_with("https:")) {
         reasons.push("connect-src-remote-https");
     }
+    for required in [
+        "'self'",
+        "ipc:",
+        "http://ipc.localhost",
+        "http://localhost:*",
+        "ws://localhost:*",
+        "http://127.0.0.1:*",
+        "ws://127.0.0.1:*",
+    ] {
+        if !connect_src.contains(&required) {
+            reasons.push("connect-src-missing-app-or-loopback-origin");
+            break;
+        }
+    }
     if connect_src.iter().any(|value| {
         value.starts_with("http:")
             && ![

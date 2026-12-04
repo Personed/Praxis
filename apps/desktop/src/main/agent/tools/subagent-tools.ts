@@ -113,7 +113,7 @@ export function subagentAdmissionDecision(
   explicitRole: string | undefined,
   roleAvailable: boolean,
 ): { allowed: boolean; explicit: boolean } {
-  const explicit = explicitRole !== undefined && explicitRole.trim().length > 0;
+  const explicit = explicitRole !== undefined;
   return { allowed: !explicit || roleAvailable, explicit };
 }
 

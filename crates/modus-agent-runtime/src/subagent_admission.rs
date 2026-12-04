@@ -18,12 +18,12 @@ pub fn decide_subagent_admission(
     role_available: bool,
 ) -> SubagentAdmissionDecision {
     match explicit_role {
-        Some(role) if !role.trim().is_empty() && role_available => SubagentAdmissionDecision {
+        Some(_) if role_available => SubagentAdmissionDecision {
             allowed: true,
             reason: "explicit-available-subagent",
             explicit: true,
         },
-        Some(role) if !role.trim().is_empty() => SubagentAdmissionDecision {
+        Some(_) => SubagentAdmissionDecision {
             allowed: false,
             reason: "unknown-explicit-subagent",
             explicit: true,
