@@ -18,7 +18,7 @@ test("Tauri release builds every desktop platform before publishing", () => {
     "macos-15",
     "macos-15-intel",
     "windows-latest",
-    "ubuntu-22.04",
+    "ubuntu-24.04",
     "npm --workspace @modus/desktop run build",
     "stage-bundle-bin.mjs",
     "tauri build",
