@@ -68,6 +68,20 @@ jobs:
         env:
           MODUS_REA_RUST_TARGET: ${{ matrix.rust_target }}
 
+      - name: Provision Linux plugin probe platform
+        if: runner.os == 'Linux'
+        run: |
+          uid=$(id -u)
+          sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
+          sudo mkdir -p /etc/systemd/system/user@.service.d
+          printf '[Service]\nDelegate=cpu io memory pids\n' | sudo tee /etc/systemd/system/user@.service.d/delegate.conf >/dev/null
+          sudo systemctl daemon-reload
+          sudo loginctl enable-linger "$USER"
+          sudo systemctl restart "user@$uid.service"
+          export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$uid}"
+          systemctl --user daemon-reload
+          systemctl --user show-environment >/dev/null
+
       - name: Validate packaged Linux plugin boot probe
         if: runner.os == 'Linux'
         run: apps/desktop/scripts/verify-linux-packaged-plugin-probe.sh

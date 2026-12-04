@@ -49,6 +49,10 @@ if [[ ! -d "$root" ]]; then
 fi
 mkdir "$root/seed" 2>/dev/null || true
 echo $$ >"$root/seed/cgroup.procs"
+printf 'delegated-scope-cgroup=%s\n' "$root"
+printf 'scope-cgroup.controllers=%s\n' "$(cat "$root/cgroup.controllers" 2>/dev/null || printf unavailable)"
+printf 'scope-cgroup.subtree_control=%s\n' "$(cat "$root/cgroup.subtree_control" 2>/dev/null || printf unavailable)"
+printf 'seed-cgroup.controllers=%s\n' "$(cat "$root/seed/cgroup.controllers" 2>/dev/null || printf unavailable)"
 exec env HOME="$home" XDG_CONFIG_HOME="$home/.config" "$@"
 SEED_EOF
 chmod +x "$work/run-in-delegated-seed.sh"
@@ -77,6 +81,22 @@ run_positive() {
   wait "$launcher" >/dev/null 2>&1 || true
   if [[ "$seen" != 1 ]]; then
     echo "positive delegated boot did not write a probe report" >&2
+    echo "--- positive launcher log ---" >&2
+    cat "$work/positive.log" >&2 || true
+    return 1
+  fi
+  local missing_evidence=0
+  local evidence_prefix
+  for evidence_prefix in delegated-scope-cgroup scope-cgroup.controllers scope-cgroup.subtree_control seed-cgroup.controllers; do
+    local evidence_line
+    evidence_line=$(grep -m 1 "^${evidence_prefix}=" "$work/positive.log") || {
+      echo "missing positive delegated evidence: ${evidence_prefix}" >&2
+      missing_evidence=1
+      continue
+    }
+    printf '%s\n' "$evidence_line"
+  done
+  if [[ "$missing_evidence" != 0 ]]; then
     echo "--- positive launcher log ---" >&2
     cat "$work/positive.log" >&2 || true
     return 1

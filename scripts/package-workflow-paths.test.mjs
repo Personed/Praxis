@@ -22,6 +22,8 @@ test("Tauri release builds every desktop platform before publishing", () => {
     "npm --workspace @modus/desktop run build",
     "stage-bundle-bin.mjs",
     "tauri build",
+    "kernel.apparmor_restrict_unprivileged_userns=0",
+    "Delegate=cpu io memory pids",
     "needs: build",
   ]) {
     assert.match(releaseWorkflow, new RegExp(fragment.replaceAll(".", "\\.")));
