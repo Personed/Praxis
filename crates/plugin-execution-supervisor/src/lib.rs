@@ -1040,6 +1040,7 @@ fn bootstrap_linux_worker_with_evidence(
         );
         return Err(cleanup_worker_after_error(&mut child, &mut cgroup, failure));
     }
+    let worker_apparmor_label = read_process_apparmor_label(child.id());
 
     if std::env::var_os("MODUS_WORKER_ENFORCEMENT_PROBE").is_some() {
         eprintln!(
@@ -1365,6 +1366,7 @@ pub struct LinuxSec12ProbeReport {
     delegated_root: Option<String>,
     delegated_subtree_control: Option<String>,
     worker_cgroup_paths: Vec<String>,
+    worker_apparmor_labels: Vec<String>,
     scenarios: Vec<LinuxSec12ScenarioReport>,
     failure: Option<String>,
     diagnosis: Vec<String>,
@@ -1384,6 +1386,7 @@ pub fn run_linux_sec12_probe() -> LinuxSec12ProbeReport {
             delegated_root: None,
             delegated_subtree_control: None,
             worker_cgroup_paths: Vec::new(),
+            worker_apparmor_labels: Vec::new(),
             scenarios: Vec::new(),
             failure: Some("platform-incomplete".into()),
             diagnosis: missing
