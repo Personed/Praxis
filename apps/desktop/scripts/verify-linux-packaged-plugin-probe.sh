@@ -74,7 +74,7 @@ run_positive() {
   local launcher=$!
   local positive_scope
   positive_scope=$(scope_cgroup_path "$unit" 2>/dev/null || true)
-  print_scope_evidence "$unit" >>"$work/positive.log" 2>/dev/null || true
+  print_scope_evidence "$unit" 2>/dev/null | sed 's/^/initial-/' >>"$work/positive.log" || true
   local seen=0
   for _ in $(seq 1 90); do
     if [[ -f "$report" ]]; then
