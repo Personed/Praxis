@@ -93,6 +93,7 @@ describe("Linux worker packaging contract", () => {
     expect(cargo).toContain('name = "modus"');
     expect(cargo).toContain('path = "src/main.rs"');
     expect(nsis).toContain('Delete /REBOOTOK "$INSTDIR\\app.exe"');
+    expect(nsis).not.toContain('Delete /REBOOTOK "$INSTDIR\\Modus.exe"');
     expect(nsis).toContain("nsis_tauri_utils::RunAsUser");
     expect(nsis).toContain("MAINBINARYNAME");
     expect(releaseWorkflow).toContain("verify-modus-package-namespace.mjs");

@@ -24,6 +24,6 @@ Ubuntu noble/24.04: exact package name modus absent (near-match elpa-modus-theme
 ## Consequences
 
 - New Linux installations expose `/usr/bin/modus` instead of `/usr/bin/app`.
-- New Windows installations expose `modus.exe` instead of `app.exe`; migration cleanup explicitly removes the old Tauri executable.
+- New Windows installations expose `modus.exe` instead of `app.exe`; migration cleanup explicitly removes the old Tauri executable, while the legacy Electron `Modus.exe` is overwritten rather than deleted because Windows treats it as the same filename as `modus.exe`.
 - The release gate now validates namespace availability, real `.deb` install, synthetic pre-rename upgrade, fresh install and purge cleanup.
 - AppArmor/profile work remains outside this slice and must target the final `modus` binary path.

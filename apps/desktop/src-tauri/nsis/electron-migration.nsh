@@ -26,6 +26,10 @@
 ; handoff passes --force-run instead, so start the newly installed binary after
 ; files, registry entries and shortcuts have been written.
 !macro NSIS_HOOK_POSTINSTALL
+  ; app.exe belongs only to pre-rename Tauri payloads and is never part of
+  ; the modus.exe payload. Remove it for both updater and Electron-handoff
+  ; install paths; the filename cannot collide with modus.exe.
+  Delete /REBOOTOK "$INSTDIR\app.exe"
   ${GetOptions} $CMDLINE "--force-run" $0
   ${IfNot} ${Errors}
     ; Remove the superseded Electron registration so Apps & Features keeps only
@@ -37,9 +41,10 @@
     ; resource dir is the install root, so the root bin/sidecar/
     ; renderer/skills/licenses trees are current payload. $INSTDIR\resources
     ; is the legacy electron-builder tree; overlapping names under it are not
-    ; the Tauri copies and are enumerated explicitly below.
-    Delete /REBOOTOK "$INSTDIR\Modus.exe"
-    Delete /REBOOTOK "$INSTDIR\app.exe"
+    ; the Tauri copies and are enumerated explicitly below. The old Electron
+    ; Modus.exe is overwritten by modus.exe on the case-insensitive Windows
+    ; filesystem and must not be deleted here: Delete is case-insensitive too
+    ; and would remove the newly installed executable.
     Delete /REBOOTOK "$INSTDIR\chrome_100_percent.pak"
     Delete /REBOOTOK "$INSTDIR\chrome_200_percent.pak"
     Delete /REBOOTOK "$INSTDIR\resources.pak"
