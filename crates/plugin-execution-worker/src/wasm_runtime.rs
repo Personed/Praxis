@@ -154,6 +154,13 @@ impl ComputeRuntime {
     }
 }
 
+const MAX_HOSTCALL_PATH_BYTES: usize = 4096;
+
+fn validated_hostcall_path_len(path_len: i32) -> Option<usize> {
+    let path_len = usize::try_from(path_len).ok()?;
+    (path_len > 0 && path_len <= MAX_HOSTCALL_PATH_BYTES).then_some(path_len)
+}
+
 fn fs_read_hostcall(
     caller: &mut wasmtime::Caller<'_, WorkerStoreState>,
     hostcall: &SharedHostcallChannel,
@@ -162,7 +169,10 @@ fn fs_read_hostcall(
     output_ptr: i32,
     output_capacity: i32,
 ) -> i32 {
-    if path_ptr < 0 || path_len < 0 || output_ptr < 0 || output_capacity < 0 {
+    let Some(path_len) = validated_hostcall_path_len(path_len) else {
+        return -1;
+    };
+    if path_ptr < 0 || output_ptr < 0 || output_capacity < 0 {
         return -1;
     }
     let Some(memory) = caller
@@ -171,7 +181,7 @@ fn fs_read_hostcall(
     else {
         return -1;
     };
-    let mut path_bytes = vec![0u8; path_len as usize];
+    let mut path_bytes = vec![0u8; path_len];
     if memory
         .read(&*caller, path_ptr as usize, &mut path_bytes)
         .is_err()
@@ -365,6 +375,20 @@ mod tests {
             failure.error.contains("unknown import"),
             "{}",
             failure.error
+        );
+    }
+    #[test]
+    fn hostcall_path_length_is_bounded_before_host_allocation() {
+        assert_eq!(validated_hostcall_path_len(0), None);
+        assert_eq!(validated_hostcall_path_len(-1), None);
+        assert_eq!(
+            validated_hostcall_path_len((MAX_HOSTCALL_PATH_BYTES + 1) as i32),
+            None
+        );
+        assert_eq!(validated_hostcall_path_len(i32::MAX), None);
+        assert_eq!(
+            validated_hostcall_path_len(MAX_HOSTCALL_PATH_BYTES as i32),
+            Some(MAX_HOSTCALL_PATH_BYTES)
         );
     }
 }

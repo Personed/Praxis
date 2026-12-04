@@ -221,12 +221,16 @@ fn run_compute_loop<R: Read + Send + 'static, W: Write + Send + 'static>(
                                     telemetry,
                                 }
                             } else {
-                                runtime.set_limits(fuel_limit, memory_limit);
-                                fs_read_enabled = capability_mask & WASM_CAPABILITY_FS_READ != 0;
-                                let telemetry = operation_telemetry(&runtime);
                                 match runtime.load(artifact) {
-                                    Ok(()) => WasmLoadResult::Compiled { telemetry },
+                                    Ok(()) => {
+                                        runtime.set_limits(fuel_limit, memory_limit);
+                                        fs_read_enabled =
+                                            capability_mask & WASM_CAPABILITY_FS_READ != 0;
+                                        let telemetry = operation_telemetry(&runtime);
+                                        WasmLoadResult::Compiled { telemetry }
+                                    }
                                     Err(error) => {
+                                        let telemetry = operation_telemetry(&runtime);
                                         WasmLoadResult::CompileFailed { error, telemetry }
                                     }
                                 }
@@ -416,6 +420,42 @@ mod tests {
         let frame = read_bounded_wasm_frame(&mut Cursor::new(output)).unwrap();
         let result = modus_plugin_execution_protocol::decode_wasm_load_result(&frame).unwrap();
         assert!(matches!(result, WasmLoadResult::CompileFailed { .. }));
+    }
+
+    #[test]
+    fn failed_load_does_not_enable_fs_read_for_previous_module() {
+        let artifact = include_bytes!("../../plugin-execution-supervisor/fixtures/fs_read.wasm");
+        let invoke = modus_plugin_execution_protocol::encode_wasm_invoke(&WasmInvokeRequest {
+            function: "read_inside".into(),
+            args: Vec::new(),
+        })
+        .unwrap();
+        let mut input = Vec::new();
+        input.extend_from_slice(&load_frame(artifact));
+        input.extend_from_slice(&invoke);
+        input.extend_from_slice(
+            &modus_plugin_execution_protocol::encode_wasm_load(
+                b"not-webassembly",
+                DEFAULT_FUEL_LIMIT,
+                DEFAULT_MEMORY_LIMIT_BYTES,
+                WASM_CAPABILITY_FS_READ,
+            )
+            .unwrap(),
+        );
+        input.extend_from_slice(&invoke);
+
+        let output = run_loop_response(input);
+        let mut cursor = Cursor::new(output);
+        for _ in 0..3 {
+            read_bounded_wasm_frame(&mut cursor).unwrap();
+        }
+        let final_frame = read_bounded_wasm_frame(&mut cursor).unwrap();
+        let result =
+            modus_plugin_execution_protocol::decode_wasm_invoke_result(&final_frame).unwrap();
+        let WasmInvokeResult::Failed { error, .. } = result else {
+            panic!("failed load enabled fs_read for the previous module");
+        };
+        assert!(error.contains("unknown import"), "{error}");
     }
 
     #[test]
