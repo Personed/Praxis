@@ -2264,7 +2264,16 @@ mod tests {
                 .unwrap()
                 .get(path)
                 .cloned()
-                .unwrap_or_else(|| contents.to_owned());
+                .unwrap_or_else(|| {
+                    if path
+                        .file_name()
+                        .is_some_and(|name| name == "cgroup.subtree_control")
+                    {
+                        contents.replace('+', "")
+                    } else {
+                        contents.to_owned()
+                    }
+                });
             self.insert(path, &readback);
             Ok(())
         }
