@@ -224,6 +224,24 @@ fn build_report(output: &std::process::Output) -> Result<Value, String> {
         stdout.get("cgroupSelf").cloned().unwrap_or(Value::Null),
     );
     root.insert(
+        "delegatedRoot".into(),
+        stdout.get("delegatedRoot").cloned().unwrap_or(Value::Null),
+    );
+    root.insert(
+        "delegatedSubtreeControl".into(),
+        stdout
+            .get("delegatedSubtreeControl")
+            .cloned()
+            .unwrap_or(Value::Null),
+    );
+    root.insert(
+        "workerCgroupPaths".into(),
+        stdout
+            .get("workerCgroupPaths")
+            .cloned()
+            .unwrap_or(Value::Null),
+    );
+    root.insert(
         "scenarios".into(),
         stdout.get("scenarios").cloned().unwrap_or(Value::Null),
     );

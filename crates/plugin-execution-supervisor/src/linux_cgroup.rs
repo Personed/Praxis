@@ -217,6 +217,16 @@ impl LinuxCgroupV2 {
         })
     }
 
+    pub(super) fn delegated_root(&self) -> &Path {
+        &self.delegated_root
+    }
+
+    pub(super) fn subtree_control_readback(&self) -> Result<String, CgroupV2Error> {
+        self.fs
+            .read_text(&self.delegated_root.join("cgroup.subtree_control"))
+            .map_err(|_| CgroupV2Error::DelegationUnavailable)
+    }
+
     pub(super) fn require_delegated_controllers(&self) -> Result<(), CgroupV2Error> {
         let available = self
             .fs
@@ -1821,24 +1831,12 @@ fn path_is_writable(path: &Path) -> bool {
 }
 
 fn find_writable_delegated_root(current: &Path, mount: &Path) -> Option<PathBuf> {
-    let mut candidate = Some(current);
-    while let Some(path) = candidate {
-        if has_systemd_delegation_xattr(path) {
-            return Some(path.to_path_buf());
-        }
-        if path == mount {
-            break;
-        }
-        candidate = path.parent();
+    if let Some(unit) = nearest_systemd_unit(current, mount) {
+        return is_writable_delegated_unit(&unit).then_some(unit);
     }
 
-    if is_systemd_unit_cgroup_name(current)
-        && path_is_writable(current)
-        && path_is_writable(&current.join("cgroup.procs"))
-    {
-        return Some(current.to_path_buf());
-    }
-
+    // Foreign/container cgroup trees may have no systemd unit boundary. Only in
+    // that case do we fall back to the historical writability heuristic.
     let mut candidate = current.parent();
     while let Some(path) = candidate {
         let procs = path.join("cgroup.procs");
@@ -1857,6 +1855,37 @@ fn find_writable_delegated_root(current: &Path, mount: &Path) -> Option<PathBuf>
     None
 }
 
+fn nearest_systemd_unit(current: &Path, mount: &Path) -> Option<PathBuf> {
+    let mut candidate = Some(current);
+    while let Some(path) = candidate {
+        if is_systemd_unit_cgroup_name(path) {
+            return Some(path.to_path_buf());
+        }
+        if path == mount {
+            break;
+        }
+        candidate = path.parent();
+    }
+    None
+}
+
+fn is_writable_delegated_unit(path: &Path) -> bool {
+    if !path_is_writable(path)
+        || !path_is_writable(&path.join("cgroup.procs"))
+        || !path_is_writable(&path.join("cgroup.subtree_control"))
+    {
+        return false;
+    }
+
+    // systemd's system manager writes trusted/user delegate xattrs, but the
+    // user manager does not. An absent xattr is therefore inconclusive for
+    // user-owned transient scopes; a present malformed/false value is not.
+    match systemd_delegation_xattr(path) {
+        Some(delegated) => delegated,
+        None => true,
+    }
+}
+
 fn is_systemd_unit_cgroup_name(path: &Path) -> bool {
     path.file_name()
         .map(|name| {
@@ -1866,12 +1895,10 @@ fn is_systemd_unit_cgroup_name(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn has_systemd_delegation_xattr(path: &Path) -> bool {
-    let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
-        return false;
-    };
+fn systemd_delegation_xattr(path: &Path) -> Option<bool> {
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
     let name = c"user.delegate";
-    let mut value = [0_u8; 1];
+    let mut value = [0_u8; 16];
     // SAFETY: both pointers are valid for the duration of the call and the
     // output buffer has exactly the length passed to getxattr.
     let read = unsafe {
@@ -1882,7 +1909,19 @@ fn has_systemd_delegation_xattr(path: &Path) -> bool {
             value.len(),
         )
     };
-    read == 1 && value == *b"1"
+    if read <= 0 {
+        return None;
+    }
+    let len = usize::try_from(read).ok()?.min(value.len());
+    Some(systemd_delegate_value_is_true(&value[..len]))
+}
+
+fn systemd_delegate_value_is_true(value: &[u8]) -> bool {
+    value
+        .iter()
+        .copied()
+        .filter(|byte| !byte.is_ascii_whitespace() && *byte != 0)
+        .eq([b'1'])
 }
 
 fn map_current_cgroup_to_mount(
@@ -1975,11 +2014,13 @@ mod tests {
     use super::{
         CLONE_INTO_CGROUP, CgroupV2Error, CgroupV2Fs, Clone3Invoker, HostWorkerIdentity,
         LinuxCgroupV2, PreExecSecurityFailure, PreExecSecurityOperations, WorkerCgroupIdentity,
-        apply_pre_exec_security, build_clone_args, launch_worker_in_cgroup_with,
-        map_current_cgroup_to_mount, terminate_worker_and_cleanup,
+        apply_pre_exec_security, build_clone_args, find_writable_delegated_root,
+        launch_worker_in_cgroup_with, map_current_cgroup_to_mount, systemd_delegate_value_is_true,
+        terminate_worker_and_cleanup,
     };
     use crate::REQUIRED_POLICY;
     use std::collections::{HashMap, HashSet};
+    use std::fs;
     use std::io;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -2614,6 +2655,53 @@ mod tests {
 
     fn adapter(fs: &Arc<FakeCgroupFs>) -> LinuxCgroupV2 {
         LinuxCgroupV2::with_delegated_root(PathBuf::from(ROOT), fs.clone())
+    }
+
+    #[test]
+    fn systemd_delegate_xattr_accepts_encoding_noise_but_not_other_values() {
+        assert!(systemd_delegate_value_is_true(b"1"));
+        assert!(systemd_delegate_value_is_true(b"1\0"));
+        assert!(systemd_delegate_value_is_true(b" 1\n"));
+        assert!(!systemd_delegate_value_is_true(b"0"));
+        assert!(!systemd_delegate_value_is_true(b"true"));
+        assert!(!systemd_delegate_value_is_true(b""));
+    }
+
+    #[test]
+    fn discovery_never_escapes_a_nondelegated_systemd_unit_to_a_writable_ancestor() {
+        let root =
+            std::env::temp_dir().join(format!("modus-cgroup-boundary-{}", std::process::id()));
+        let mount = root.join("sys/fs/cgroup");
+        let service = mount.join("user.slice/user-1000.slice/user@1000.service");
+        let unit = service.join("app.slice/example.scope");
+        fs::create_dir_all(&unit).unwrap();
+        for directory in [&service, &unit] {
+            fs::write(directory.join("cgroup.procs"), "").unwrap();
+            fs::write(directory.join("cgroup.subtree_control"), "").unwrap();
+        }
+
+        assert_eq!(
+            find_writable_delegated_root(&unit, &mount),
+            Some(unit.clone())
+        );
+
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&unit, fs::Permissions::from_mode(0o555)).unwrap();
+        fs::set_permissions(unit.join("cgroup.procs"), fs::Permissions::from_mode(0o444)).unwrap();
+        fs::set_permissions(
+            unit.join("cgroup.subtree_control"),
+            fs::Permissions::from_mode(0o444),
+        )
+        .unwrap();
+
+        assert_eq!(find_writable_delegated_root(&unit, &mount), None);
+        assert_eq!(
+            find_writable_delegated_root(&unit.join("seed"), &mount),
+            None
+        );
+
+        fs::set_permissions(&unit, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

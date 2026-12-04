@@ -32,6 +32,20 @@ fi
 systemctl --user daemon-reload
 systemctl --user show-environment >/dev/null
 
+scope_cgroup_path() {
+  local unit="$1"
+  local cgroup_path
+  for _ in $(seq 1 50); do
+    cgroup_path=$(systemctl --user show "$unit" -p ControlGroup --value 2>/dev/null || true)
+    if [[ "$cgroup_path" == /* ]]; then
+      printf '/sys/fs/cgroup%s\n' "$cgroup_path"
+      return 0
+    fi
+    sleep 0.1
+  done
+  return 1
+}
+
 print_scope_evidence() {
   local unit="$1"
   local cgroup_path root
@@ -58,6 +72,9 @@ run_positive() {
     env HOME="$home" XDG_CONFIG_HOME="$home/.config" dbus-run-session -- xvfb-run -a "$binary" \
     >"$work/positive.log" 2>&1 &
   local launcher=$!
+  local positive_scope
+  positive_scope=$(scope_cgroup_path "$unit" 2>/dev/null || true)
+  print_scope_evidence "$unit" >>"$work/positive.log" 2>/dev/null || true
   local seen=0
   for _ in $(seq 1 90); do
     if [[ -f "$report" ]]; then
@@ -93,9 +110,10 @@ run_positive() {
     cat "$work/positive.log" >&2 || true
     return 1
   fi
-  POSITIVE_REPORT="$report" python3 - <<'PY'
+  POSITIVE_REPORT="$report" POSITIVE_SCOPE_CGROUP="$positive_scope" python3 - <<'PY'
 import json, os, sys
 path = os.environ["POSITIVE_REPORT"]
+expected_root = os.environ["POSITIVE_SCOPE_CGROUP"]
 report = json.load(open(path))
 print("positive-report=" + json.dumps(report, sort_keys=True))
 required = {
@@ -110,6 +128,19 @@ required = {
 for key, expected in required.items():
     if report.get(key) != expected:
         raise SystemExit(f"positive probe {key}: expected {expected!r}, got {report.get(key)!r}")
+if not expected_root:
+    raise SystemExit("positive scope cgroup evidence is empty")
+if report.get("delegatedRoot") != expected_root:
+    raise SystemExit(f"positive delegatedRoot {report.get('delegatedRoot')!r} is not the transient scope {expected_root!r}")
+logical_root = expected_root.removeprefix("/sys/fs/cgroup")
+if report.get("cgroupSelf") != "0::" + logical_root + "/seed":
+    raise SystemExit(f"positive cgroupSelf {report.get('cgroupSelf')!r} is not post-drain seed under the transient scope")
+controllers = set(str(report.get("delegatedSubtreeControl") or "").split())
+if not {"cpu", "memory", "pids"}.issubset(controllers):
+    raise SystemExit(f"positive delegatedSubtreeControl lacks required controllers: {report.get('delegatedSubtreeControl')!r}")
+workers = report.get("workerCgroupPaths")
+if not workers or any(not str(worker).startswith(expected_root + "/modus-worker-") for worker in workers):
+    raise SystemExit(f"positive worker cgroups are not children of the transient scope: {workers!r}")
 PY
 }
 
@@ -131,6 +162,8 @@ run_sec12() {
     "$probe" --output "$report" \
     >"$work/sec12.log" 2>&1 &
   local launcher=$!
+  local sec12_scope
+  sec12_scope=$(scope_cgroup_path "$unit" 2>/dev/null || true)
   local finished=0
   for _ in $(seq 1 120); do
     if ! kill -0 "$launcher" >/dev/null 2>&1; then
@@ -151,9 +184,10 @@ run_sec12() {
     cat "$work/sec12.log" >&2 || true
     return 1
   fi
-  SEC12_REPORT="$report" python3 - <<'PY'
+  SEC12_REPORT="$report" SEC12_SCOPE_CGROUP="$sec12_scope" python3 - <<'PY'
 import json, os
 report = json.load(open(os.environ["SEC12_REPORT"]))
+expected_root = os.environ["SEC12_SCOPE_CGROUP"]
 print("sec12-report=" + json.dumps(report, sort_keys=True))
 if report.get("outcome") != "pass":
     raise SystemExit("packaged SEC-12 sandbox probe did not pass")
@@ -161,6 +195,19 @@ probes = report.get("probes", {})
 for name in ["fsReadEtcPasswd", "fsWriteOutsideScope", "socket", "exec"]:
     if probes.get(name, {}).get("enforced") is not True:
         raise SystemExit(f"packaged SEC-12 probe {name} is not enforced")
+if not expected_root:
+    raise SystemExit("SEC-12 scope cgroup evidence is empty")
+if report.get("delegatedRoot") != expected_root:
+    raise SystemExit(f"SEC-12 delegatedRoot {report.get('delegatedRoot')!r} is not the transient scope {expected_root!r}")
+logical_root = expected_root.removeprefix("/sys/fs/cgroup")
+if report.get("cgroupSelf") != "0::" + logical_root + "/seed":
+    raise SystemExit(f"SEC-12 cgroupSelf {report.get('cgroupSelf')!r} is not post-drain seed under the transient scope")
+controllers = set(str(report.get("delegatedSubtreeControl") or "").split())
+if not {"cpu", "memory", "pids"}.issubset(controllers):
+    raise SystemExit(f"SEC-12 delegatedSubtreeControl lacks required controllers: {report.get('delegatedSubtreeControl')!r}")
+workers = report.get("workerCgroupPaths")
+if len(workers or []) != 3 or any(not str(worker).startswith(expected_root + "/modus-worker-") for worker in workers):
+    raise SystemExit(f"SEC-12 worker cgroups are not children of the transient scope: {workers!r}")
 PY
 }
 

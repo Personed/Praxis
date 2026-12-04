@@ -40,6 +40,10 @@ describe("Linux worker packaging contract", () => {
     expect(probeScript).not.toContain('"$root/seed/cgroup.procs"');
     expect(probeScript).toContain("print_scope_evidence");
     expect(probeScript).toContain("scope-cgroup.subtree_control");
+    expect(probeScript).toContain("delegatedRoot");
+    expect(probeScript).toContain("delegatedSubtreeControl");
+    expect(probeScript).toContain("workerCgroupPaths");
+    expect(probeScript).toContain("post-drain seed under the transient scope");
     expect(probeScript).toContain('"bootUnderCsp": True');
     expect(probeScript).toContain('"landlockNegative": True');
     expect(probeScript).toContain('"seccompNegative": True');

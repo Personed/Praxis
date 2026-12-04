@@ -989,13 +989,31 @@ fn run_wasm_probe_sequence(
 }
 
 #[cfg(target_os = "linux")]
+struct LinuxWorkerBootstrapEvidence {
+    delegated_root: String,
+    delegated_subtree_control: String,
+    worker_cgroup_path: String,
+}
+
+#[cfg(target_os = "linux")]
 fn bootstrap_linux_worker(provenance: &HostProvenance) -> Result<(), WorkerBootstrapFailure> {
+    bootstrap_linux_worker_with_evidence(provenance).map(|_| ())
+}
+
+#[cfg(target_os = "linux")]
+fn bootstrap_linux_worker_with_evidence(
+    provenance: &HostProvenance,
+) -> Result<LinuxWorkerBootstrapEvidence, WorkerBootstrapFailure> {
     let supervisor_path =
         std::env::current_exe().map_err(|_| WorkerBootstrapFailure::BinaryUnavailable)?;
     let worker_path = resolve_bundled_worker_path(&supervisor_path)?;
     let challenge = create_bootstrap_challenge()?;
     let identity = WorkerCgroupIdentity::from_provenance(provenance);
     let cgroup_manager = LinuxCgroupV2::discover().map_err(map_cgroup_failure)?;
+    let delegated_root = cgroup_manager.delegated_root().display().to_string();
+    let delegated_subtree_control = cgroup_manager
+        .subtree_control_readback()
+        .map_err(map_cgroup_failure)?;
     let mut cgroup = cgroup_manager
         .prepare_worker(identity.clone(), REQUIRED_POLICY)
         .map_err(map_cgroup_failure)?;
@@ -1169,7 +1187,13 @@ fn bootstrap_linux_worker(provenance: &HostProvenance) -> Result<(), WorkerBoots
                     status.signal().unwrap_or_default()
                 );
             }
-            cgroup.cleanup().map_err(map_cgroup_failure)
+            let worker_cgroup_path = cgroup.path().display().to_string();
+            cgroup.cleanup().map_err(map_cgroup_failure)?;
+            Ok(LinuxWorkerBootstrapEvidence {
+                delegated_root,
+                delegated_subtree_control,
+                worker_cgroup_path,
+            })
         }
         Ok(_) => {
             if cgroup.cleanup().is_err() {
@@ -1188,6 +1212,14 @@ fn bootstrap_linux_worker(provenance: &HostProvenance) -> Result<(), WorkerBoots
 }
 
 #[cfg(target_os = "linux")]
+fn read_current_cgroup_self() -> String {
+    fs::read_to_string("/proc/self/cgroup")
+        .unwrap_or_else(|error| format!("<read failed: {error}>"))
+        .trim()
+        .to_owned()
+}
+
+#[cfg(target_os = "linux")]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LinuxBootProbeReport {
@@ -1200,6 +1232,9 @@ pub struct LinuxBootProbeReport {
     teardown: bool,
     platform: production_admission::LinuxHostPlatformAssessment,
     cgroup_self: String,
+    delegated_root: Option<String>,
+    delegated_subtree_control: Option<String>,
+    worker_cgroup_paths: Vec<String>,
     failure: Option<String>,
     diagnosis: Vec<String>,
 }
@@ -1207,10 +1242,7 @@ pub struct LinuxBootProbeReport {
 #[cfg(target_os = "linux")]
 pub fn run_linux_boot_probe() -> LinuxBootProbeReport {
     let platform = production_admission::LinuxHostPlatformAssessment::assess_uncached();
-    let cgroup_self = fs::read_to_string("/proc/self/cgroup")
-        .unwrap_or_else(|error| format!("<read failed: {error}>"))
-        .trim()
-        .to_owned();
+    let cgroup_self = read_current_cgroup_self();
     let missing = platform.missing_controls();
     if !missing.is_empty() {
         return LinuxBootProbeReport {
@@ -1223,6 +1255,9 @@ pub fn run_linux_boot_probe() -> LinuxBootProbeReport {
             teardown: false,
             platform,
             cgroup_self,
+            delegated_root: None,
+            delegated_subtree_control: None,
+            worker_cgroup_paths: Vec::new(),
             failure: Some("platform-incomplete".into()),
             diagnosis: missing
                 .iter()
@@ -1252,12 +1287,15 @@ pub fn run_linux_boot_probe() -> LinuxBootProbeReport {
             teardown: false,
             platform,
             cgroup_self,
+            delegated_root: None,
+            delegated_subtree_control: None,
+            worker_cgroup_paths: Vec::new(),
             failure: Some("invalid-boot-provenance".into()),
             diagnosis: Vec::new(),
         };
     };
-    match bootstrap_linux_worker(&provenance) {
-        Ok(()) => LinuxBootProbeReport {
+    match bootstrap_linux_worker_with_evidence(&provenance) {
+        Ok(evidence) => LinuxBootProbeReport {
             schema_version: 1,
             outcome: "pass".into(),
             boot_under_csp: false,
@@ -1266,7 +1304,10 @@ pub fn run_linux_boot_probe() -> LinuxBootProbeReport {
             handshake: true,
             teardown: true,
             platform,
-            cgroup_self,
+            cgroup_self: read_current_cgroup_self(),
+            delegated_root: Some(evidence.delegated_root),
+            delegated_subtree_control: Some(evidence.delegated_subtree_control),
+            worker_cgroup_paths: vec![evidence.worker_cgroup_path],
             failure: None,
             diagnosis: Vec::new(),
         },
@@ -1280,6 +1321,9 @@ pub fn run_linux_boot_probe() -> LinuxBootProbeReport {
             teardown: false,
             platform,
             cgroup_self,
+            delegated_root: None,
+            delegated_subtree_control: None,
+            worker_cgroup_paths: Vec::new(),
             failure: Some(failure.description().into()),
             diagnosis: Vec::new(),
         },
@@ -1303,6 +1347,9 @@ pub struct LinuxSec12ProbeReport {
     outcome: String,
     platform: production_admission::LinuxHostPlatformAssessment,
     cgroup_self: String,
+    delegated_root: Option<String>,
+    delegated_subtree_control: Option<String>,
+    worker_cgroup_paths: Vec<String>,
     scenarios: Vec<LinuxSec12ScenarioReport>,
     failure: Option<String>,
     diagnosis: Vec<String>,
@@ -1311,10 +1358,7 @@ pub struct LinuxSec12ProbeReport {
 #[cfg(target_os = "linux")]
 pub fn run_linux_sec12_probe() -> LinuxSec12ProbeReport {
     let platform = production_admission::LinuxHostPlatformAssessment::assess_uncached();
-    let cgroup_self = fs::read_to_string("/proc/self/cgroup")
-        .unwrap_or_else(|error| format!("<read failed: {error}>"))
-        .trim()
-        .to_owned();
+    let cgroup_self = read_current_cgroup_self();
     let missing = platform.missing_controls();
     if !missing.is_empty() {
         return LinuxSec12ProbeReport {
@@ -1322,6 +1366,9 @@ pub fn run_linux_sec12_probe() -> LinuxSec12ProbeReport {
             outcome: "no-go".into(),
             platform,
             cgroup_self,
+            delegated_root: None,
+            delegated_subtree_control: None,
+            worker_cgroup_paths: Vec::new(),
             scenarios: Vec::new(),
             failure: Some("platform-incomplete".into()),
             diagnosis: missing
@@ -1332,6 +1379,9 @@ pub fn run_linux_sec12_probe() -> LinuxSec12ProbeReport {
     }
 
     let mut scenarios = Vec::new();
+    let mut delegated_root = None;
+    let mut delegated_subtree_control = None;
+    let mut worker_cgroup_paths = Vec::new();
     for (generation, scenario) in [(1_u64, "filesystem"), (2, "socket"), (3, "exec")] {
         // SAFETY: this single-purpose probe process sets scenario state before
         // spawning each worker and restores it only after that worker and its
@@ -1352,7 +1402,7 @@ pub fn run_linux_sec12_probe() -> LinuxSec12ProbeReport {
             generation,
         );
         let result = match provenance {
-            Ok(provenance) => bootstrap_linux_worker(&provenance)
+            Ok(provenance) => bootstrap_linux_worker_with_evidence(&provenance)
                 .map_err(|failure| failure.description().to_owned()),
             Err(_) => Err("invalid-provenance".to_owned()),
         };
@@ -1363,11 +1413,16 @@ pub fn run_linux_sec12_probe() -> LinuxSec12ProbeReport {
             std::env::remove_var("MODUS_WORKER_SEC12_SCENARIO");
         }
         scenarios.push(match result {
-            Ok(()) => LinuxSec12ScenarioReport {
-                scenario: scenario.into(),
-                bootstrap: "pass".into(),
-                failure: None,
-            },
+            Ok(evidence) => {
+                delegated_root.get_or_insert(evidence.delegated_root);
+                delegated_subtree_control.get_or_insert(evidence.delegated_subtree_control);
+                worker_cgroup_paths.push(evidence.worker_cgroup_path);
+                LinuxSec12ScenarioReport {
+                    scenario: scenario.into(),
+                    bootstrap: "pass".into(),
+                    failure: None,
+                }
+            }
             Err(failure) => LinuxSec12ScenarioReport {
                 scenario: scenario.into(),
                 bootstrap: "failed".into(),
@@ -1383,7 +1438,10 @@ pub fn run_linux_sec12_probe() -> LinuxSec12ProbeReport {
         schema_version: 1,
         outcome: if failed == 0 { "pass" } else { "failed" }.into(),
         platform,
-        cgroup_self,
+        cgroup_self: read_current_cgroup_self(),
+        delegated_root,
+        delegated_subtree_control,
+        worker_cgroup_paths,
         scenarios,
         failure: (failed != 0).then(|| format!("{failed}-scenario-bootstraps-failed")),
         diagnosis: Vec::new(),
