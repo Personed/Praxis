@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CDP_METHOD_CATALOG_AUDITED_CHROMIUM } from "../../browser/cdp/cdp-method-catalog";
+import { assertCdpTransportCommandAllowed } from "../../browser/cdp/cdp-policy";
 import { registerBrowserTools } from "./browser-tools";
 import { toolRegistry } from "./registry";
 
@@ -72,6 +74,7 @@ describe("browser agent tools", () => {
       { expression: "1 + 1" },
       "child",
       undefined,
+      "session-1",
     );
     expect(mocks.engageAgentBrowser).toHaveBeenCalledWith(
       { workspaceId: "workspace-1", tabId: "tab-1" },
@@ -255,6 +258,12 @@ describe("browser_cdp fail-closed policy", () => {
     for (const mock of Object.values(mocks)) {
       mock.mockReset();
     }
+    mocks.sendBrowserCdp.mockImplementation(
+      async (_target: unknown, method: string, params: Record<string, unknown> = {}) => {
+        assertCdpTransportCommandAllowed(method, params, CDP_METHOD_CATALOG_AUDITED_CHROMIUM);
+        return {};
+      },
+    );
   });
 
   function cdpTool() {
@@ -286,10 +295,10 @@ describe("browser_cdp fail-closed policy", () => {
     "Security.setIgnoreCertificateErrors",
     "Foo.unknown",
     "unknown",
-  ])("rejects sensitive or unknown method %s before any CDP send", async (method) => {
-    await expect(executeCdp(method)).rejects.toThrow("not allowed");
-    expect(mocks.sendBrowserCdp).not.toHaveBeenCalled();
-    expect(mocks.engageAgentBrowser).not.toHaveBeenCalled();
+  ])("passes sensitive or unknown method %s only to the transport boundary", async (method) => {
+    await expect(executeCdp(method)).rejects.toThrow(/not allowed|malformed/);
+    expect(mocks.sendBrowserCdp).toHaveBeenCalled();
+    expect(mocks.engageAgentBrowser).toHaveBeenCalled();
   });
 
   it.each([
@@ -303,7 +312,7 @@ describe("browser_cdp fail-closed policy", () => {
     "vbscript:msgbox(1)",
   ])("rejects Page.navigate to %s", async (url) => {
     await expect(executeCdp("Page.navigate", { url })).rejects.toThrow("not allowed");
-    expect(mocks.sendBrowserCdp).not.toHaveBeenCalled();
+    expect(mocks.sendBrowserCdp).toHaveBeenCalled();
   });
 
   it.each([
@@ -319,6 +328,7 @@ describe("browser_cdp fail-closed policy", () => {
       { url },
       undefined,
       undefined,
+      "session-1",
     );
   });
 
@@ -342,6 +352,7 @@ describe("browser_cdp fail-closed policy", () => {
       {},
       undefined,
       undefined,
+      "session-1",
     );
   });
 });

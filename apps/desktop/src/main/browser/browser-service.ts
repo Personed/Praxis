@@ -290,10 +290,21 @@ export async function sendBrowserCdp(
   params: Record<string, unknown> = {},
   sessionId?: string,
   signal?: AbortSignal,
+  agentSessionId?: string,
 ): Promise<unknown> {
   const tab = resolveTab(target);
   await tab.cdp.ensureAttached();
-  return tab.cdp.send(method, params, sessionId, signal);
+  return tab.cdp.sendAgent(
+    method,
+    params,
+    sessionId,
+    {
+      tabId: tab.info.id,
+      toolName: "browser_cdp",
+      ...(agentSessionId ? { agentSessionId } : {}),
+    },
+    signal,
+  );
 }
 
 export function drainBrowserEvents(target: TabTarget = {}): RawCdpEvent[] {
@@ -361,7 +372,7 @@ export async function resizeBrowser(
   // Viewport emulation (the Puppeteer/Playwright setViewport mechanism), never
   // setBounds: the native view's geometry belongs to the renderer layout.
   await tab.cdp.ensureAttached();
-  await tab.cdp.send("Emulation.setDeviceMetricsOverride", {
+  await tab.cdp.sendInternal("Emulation.setDeviceMetricsOverride", {
     width: Math.max(0, Math.round(width)),
     height: Math.max(0, Math.round(height)),
     deviceScaleFactor: 0,

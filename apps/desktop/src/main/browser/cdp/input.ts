@@ -127,7 +127,7 @@ async function contentQuadCenter(
   backendNodeId: number,
   sessionId: string | undefined,
 ): Promise<Point | undefined> {
-  const result = await session.send<{ quads?: number[][] }>(
+  const result = await session.sendInternal<{ quads?: number[][] }>(
     "DOM.getContentQuads",
     { backendNodeId },
     sessionId,
@@ -158,7 +158,7 @@ async function describeForError(
   sessionId: string | undefined,
 ): Promise<string> {
   try {
-    const result = await session.send<{ node?: DescribedNode }>(
+    const result = await session.sendInternal<{ node?: DescribedNode }>(
       "DOM.describeNode",
       { backendNodeId },
       sessionId,
@@ -197,7 +197,7 @@ async function resolveObjectId(
   backendNodeId: number,
   sessionId: string | undefined,
 ): Promise<string> {
-  const result = await session.send<{ object?: { objectId?: string } }>(
+  const result = await session.sendInternal<{ object?: { objectId?: string } }>(
     "DOM.resolveNode",
     { backendNodeId },
     sessionId,
@@ -217,11 +217,13 @@ async function resolveObjectId(
  */
 async function frameOffset(session: CdpSession, frameId: string): Promise<Point> {
   try {
-    const owner = await session.send<{ backendNodeId?: number }>("DOM.getFrameOwner", { frameId });
+    const owner = await session.sendInternal<{ backendNodeId?: number }>("DOM.getFrameOwner", {
+      frameId,
+    });
     if (typeof owner.backendNodeId !== "number") {
       return { x: 0, y: 0 };
     }
-    const result = await session.send<{ quads?: number[][] }>("DOM.getContentQuads", {
+    const result = await session.sendInternal<{ quads?: number[][] }>("DOM.getContentQuads", {
       backendNodeId: owner.backendNodeId,
     });
     const firstQuad = result.quads?.[0];
@@ -257,7 +259,7 @@ export async function resolveActionPoint(
   const { backendNodeId, sessionId } = target;
 
   try {
-    await session.send("DOM.scrollIntoViewIfNeeded", { backendNodeId }, sessionId);
+    await session.sendInternal("DOM.scrollIntoViewIfNeeded", { backendNodeId }, sessionId);
   } catch {
     throw new Error(
       `Element "${target.role}${target.name ? ` ${JSON.stringify(target.name)}` : ""}" is no longer in the document — query the DOM again.`,
@@ -308,7 +310,7 @@ async function assertReceivesEvents(
 ): Promise<void> {
   let hitBackendNodeId: number | undefined;
   try {
-    const hit = await session.send<{ backendNodeId?: number }>("DOM.getNodeForLocation", {
+    const hit = await session.sendInternal<{ backendNodeId?: number }>("DOM.getNodeForLocation", {
       x: Math.round(point.x),
       y: Math.round(point.y),
       includeUserAgentShadowDOM: false,
@@ -328,9 +330,11 @@ async function assertReceivesEvents(
   try {
     const targetObject = await resolveObjectId(session, target.backendNodeId, undefined);
     const hitObject = await resolveObjectId(session, hitBackendNodeId, undefined);
-    const result = await session.send<{ result?: { value?: unknown } }>("Runtime.callFunctionOn", {
-      objectId: targetObject,
-      functionDeclaration: `function(hit) {
+    const result = await session.sendInternal<{ result?: { value?: unknown } }>(
+      "Runtime.callFunctionOn",
+      {
+        objectId: targetObject,
+        functionDeclaration: `function(hit) {
         const related = (a, b) => {
           let node = b;
           while (node) {
@@ -341,9 +345,10 @@ async function assertReceivesEvents(
         };
         return related(this, hit) || related(hit, this);
       }`,
-      arguments: [{ objectId: hitObject }],
-      returnByValue: true,
-    });
+        arguments: [{ objectId: hitObject }],
+        returnByValue: true,
+      },
+    );
     if (result.result?.value === true) {
       return;
     }
@@ -361,14 +366,16 @@ async function assertReceivesEvents(
 /* ── Mouse actions ─────────────────────────────────────────────────────── */
 
 async function dispatchMouse(session: CdpSession, params: Record<string, unknown>): Promise<void> {
-  await session.send("Input.dispatchMouseEvent", { pointerType: "mouse", ...params });
+  await session.sendInternal("Input.dispatchMouseEvent", { pointerType: "mouse", ...params });
 }
 
 /** Debug-only probe: what does the page think lives at this viewport point? */
 async function probePoint(session: CdpSession, point: Point): Promise<void> {
   try {
-    const result = await session.send<{ result?: { value?: unknown } }>("Runtime.evaluate", {
-      expression: `(() => {
+    const result = await session.sendInternal<{ result?: { value?: unknown } }>(
+      "Runtime.evaluate",
+      {
+        expression: `(() => {
         const el = document.elementFromPoint(${Math.round(point.x)}, ${Math.round(point.y)});
         if (!el) return "(nothing)";
         const rect = el.getBoundingClientRect();
@@ -377,8 +384,9 @@ async function probePoint(session: CdpSession, point: Point): Promise<void> {
           " @" + Math.round(rect.x) + "," + Math.round(rect.y) + " " + Math.round(rect.width) + "x" + Math.round(rect.height) +
           " | viewport " + window.innerWidth + "x" + window.innerHeight + " dpr=" + window.devicePixelRatio;
       })()`,
-      returnByValue: true,
-    });
+        returnByValue: true,
+      },
+    );
     browserDebugLog("input", `hit probe @${point.x},${point.y}`, result.result?.value);
   } catch (error) {
     browserDebugLog("input", "hit probe failed", String(error));
@@ -556,8 +564,8 @@ export async function pressKeyCombo(
   if (descriptor.text !== undefined && (modifiers & (2 | 4)) === 0) {
     down.text = descriptor.text;
   }
-  await session.send("Input.dispatchKeyEvent", down, sessionId);
-  await session.send(
+  await session.sendInternal("Input.dispatchKeyEvent", down, sessionId);
+  await session.sendInternal(
     "Input.dispatchKeyEvent",
     {
       type: "keyUp",
@@ -584,7 +592,7 @@ export async function typeText(
       continue;
     }
     const descriptor = keyDescriptor(char);
-    await session.send(
+    await session.sendInternal(
       "Input.dispatchKeyEvent",
       {
         type: "keyDown",
@@ -597,7 +605,7 @@ export async function typeText(
       },
       sessionId,
     );
-    await session.send(
+    await session.sendInternal(
       "Input.dispatchKeyEvent",
       {
         type: "keyUp",
@@ -628,10 +636,10 @@ export async function fillRef(
   await resolveActionPoint(session, target, { skipHitTestCheck: true });
   const { backendNodeId, sessionId } = target;
 
-  await session.send("DOM.focus", { backendNodeId }, sessionId);
+  await session.sendInternal("DOM.focus", { backendNodeId }, sessionId);
 
   const objectId = await resolveObjectId(session, backendNodeId, sessionId);
-  await session.send(
+  await session.sendInternal(
     "Runtime.callFunctionOn",
     {
       objectId,
@@ -655,7 +663,7 @@ export async function fillRef(
   );
 
   if (value.length > 0) {
-    await session.send("Input.insertText", { text: value }, sessionId);
+    await session.sendInternal("Input.insertText", { text: value }, sessionId);
   } else {
     await pressKeyCombo(session, "Delete", sessionId);
   }
@@ -669,7 +677,7 @@ export async function selectOptionRef(
 ): Promise<string[]> {
   await resolveActionPoint(session, target, { skipHitTestCheck: true });
   const objectId = await resolveObjectId(session, target.backendNodeId, target.sessionId);
-  const result = await session.send<{
+  const result = await session.sendInternal<{
     result?: { value?: unknown };
     exceptionDetails?: { exception?: { description?: string } };
   }>(

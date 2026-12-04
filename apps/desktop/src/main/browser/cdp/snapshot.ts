@@ -418,7 +418,7 @@ export async function captureSnapshot(
   };
 
   // 1. Main document (pierces shadow DOM natively).
-  const rootTree = await session.send<{ nodes?: AXNode[] }>("Accessibility.getFullAXTree");
+  const rootTree = await session.sendInternal<{ nodes?: AXNode[] }>("Accessibility.getFullAXTree");
   await serializeFrame(undefined, rootTree.nodes ?? [], undefined, undefined);
 
   // 2. Same-process child frames: separate AX documents inside the same target.
@@ -430,14 +430,19 @@ export async function captureSnapshot(
     }
   }
   try {
-    const frameTree = await session.send<{ frameTree?: FrameTreeNode }>("Page.getFrameTree");
+    const frameTree = await session.sendInternal<{ frameTree?: FrameTreeNode }>(
+      "Page.getFrameTree",
+    );
     const childFrames: { id: string; url: string }[] = [];
     collectChildFrames(frameTree.frameTree, oopifFrameIds, childFrames, true);
     for (const frame of childFrames) {
       try {
-        const tree = await session.send<{ nodes?: AXNode[] }>("Accessibility.getFullAXTree", {
-          frameId: frame.id,
-        });
+        const tree = await session.sendInternal<{ nodes?: AXNode[] }>(
+          "Accessibility.getFullAXTree",
+          {
+            frameId: frame.id,
+          },
+        );
         await serializeFrame(
           `\niframe ${frame.url || frame.id}:`,
           tree.nodes ?? [],
@@ -457,7 +462,7 @@ export async function captureSnapshot(
     const frameId = session.frameIdForSession(childSessionId);
     let frameUrl = "";
     try {
-      const childTree = await session.send<{ frameTree?: FrameTreeNode }>(
+      const childTree = await session.sendInternal<{ frameTree?: FrameTreeNode }>(
         "Page.getFrameTree",
         {},
         childSessionId,
@@ -467,7 +472,7 @@ export async function captureSnapshot(
       // Child session may be mid-navigation; still try the AX tree below.
     }
     try {
-      const tree = await session.send<{ nodes?: AXNode[] }>(
+      const tree = await session.sendInternal<{ nodes?: AXNode[] }>(
         "Accessibility.getFullAXTree",
         {},
         childSessionId,

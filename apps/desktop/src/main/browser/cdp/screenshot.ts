@@ -38,10 +38,13 @@ function pngSize(base64: string): { width: number; height: number } | undefined 
 
 async function deviceScaleFactor(session: CdpSession): Promise<number | undefined> {
   try {
-    const result = await session.send<{ result?: { value?: unknown } }>("Runtime.evaluate", {
-      expression: "window.devicePixelRatio",
-      returnByValue: true,
-    });
+    const result = await session.sendInternal<{ result?: { value?: unknown } }>(
+      "Runtime.evaluate",
+      {
+        expression: "window.devicePixelRatio",
+        returnByValue: true,
+      },
+    );
     return typeof result.result?.value === "number" ? result.result.value : undefined;
   } catch {
     return undefined;
@@ -56,7 +59,7 @@ export async function captureScreenshot(
   const fullPage = options.fullPage === true;
   const format = options.format ?? "png";
 
-  const metrics = await session.send<LayoutMetrics>("Page.getLayoutMetrics");
+  const metrics = await session.sendInternal<LayoutMetrics>("Page.getLayoutMetrics");
   const viewport = metrics.cssLayoutViewport ?? metrics.layoutViewport;
   const content = metrics.cssContentSize ?? metrics.contentSize;
 
@@ -69,7 +72,7 @@ export async function captureScreenshot(
     ),
   );
 
-  const result = await session.send<{ data?: string }>("Page.captureScreenshot", {
+  const result = await session.sendInternal<{ data?: string }>("Page.captureScreenshot", {
     format,
     ...(format === "jpeg" ? { quality: 90 } : {}),
     captureBeyondViewport: fullPage,

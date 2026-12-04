@@ -22,7 +22,7 @@ import {
   takeBrowserScreenshot,
   takeBrowserSnapshot,
 } from "../../browser/browser-service";
-import { assertCdpCommandAllowed, cdpMethodIsReadOnly } from "../../browser/cdp/cdp-policy";
+import { cdpMethodIsReadOnly } from "../../browser/cdp/cdp-policy";
 import { type ToolClassification, type ToolClassifier, toolRegistry } from "./registry";
 import { resolveAgentToolContext } from "./tool-context";
 
@@ -139,7 +139,6 @@ const cdpTool = defineTool({
   execute: async (_toolCallId, params: Static<typeof cdpParams>, signal, _onUpdate, ctx) => {
     const context = resolveAgentToolContext(ctx.cwd);
     const target = targetFor(ctx.cwd, params.viewId);
-    assertCdpCommandAllowed(params.method, params.params ?? {});
     engageAgentBrowser(target, context.sessionId);
     const result = await sendBrowserCdp(
       target,
@@ -147,6 +146,7 @@ const cdpTool = defineTool({
       params.params ?? {},
       params.sessionId,
       signal,
+      context.sessionId,
     );
     return toResult(JSON.stringify(result ?? {}, null, 2), { result });
   },

@@ -1,5 +1,6 @@
 import type { Debugger, WebContents } from "electron";
 import { browserDebugLog } from "../debug";
+import { assertCdpTransportCommandAllowed } from "./cdp-policy";
 
 /**
  * Thin owner of a WebContents' Chrome DevTools Protocol connection.
@@ -27,8 +28,44 @@ export type RawCdpEvent = {
   at: string;
 };
 
+export type CdpAdmissionTelemetry = {
+  decision: "allow" | "deny";
+  method: string;
+  reason: string;
+  tabId?: string;
+  targetId?: string;
+  sessionId?: string;
+  rootSessionId?: string;
+  protocolVersion?: string;
+  toolName?: string;
+  agentSessionId?: string;
+  at: string;
+};
+
+export type CdpAgentCallContext = {
+  tabId: string;
+  toolName?: string;
+  agentSessionId?: string;
+};
+
+type ModusDebuggerExtensions = {
+  modusTargetContext?: () => { targetId?: string | null; rootSessionId?: string | null } | null;
+  modusBrowserVersion?: () => Promise<string | null>;
+};
+
+class CdpAdmissionError extends Error {
+  constructor(
+    readonly reason: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "CdpAdmissionError";
+  }
+}
+
 const ROOT_DOMAINS = ["Page", "DOM", "Runtime", "Network"] as const;
 const MAX_RAW_EVENTS = 500;
+const MAX_ADMISSION_TELEMETRY = 500;
 
 const IFRAME_AUTO_ATTACH: CdpParams = {
   autoAttach: true,
@@ -60,18 +97,19 @@ function abortError(): Error {
 }
 
 export class CdpSession {
-  private readonly debug: Debugger;
+  private readonly debug: Debugger & ModusDebuggerExtensions;
   private attached = false;
   private listenersBound = false;
   private readonly handlers = new Map<string, Set<CdpEventHandler>>();
   private readonly rawEvents: RawCdpEvent[] = [];
+  private readonly admissionTelemetry: CdpAdmissionTelemetry[] = [];
   /** Child iframe sessionId → its CDP frameId (== targetId for OOPIFs). */
   private readonly childFrames = new Map<string, string>();
   /** Reject callbacks for in-flight commands, so a detach can fail them fast. */
   private readonly inflight = new Set<(error: Error) => void>();
 
   constructor(webContents: WebContents) {
-    this.debug = webContents.debugger;
+    this.debug = webContents.debugger as Debugger & ModusDebuggerExtensions;
   }
 
   get isAttached(): boolean {
@@ -181,12 +219,107 @@ export class CdpSession {
   }
 
   /**
-   * Send a command (optionally to a child iframe session) and type the reply.
-   * Bounded by {@link CDP_COMMAND_TIMEOUT_MS} and cancellable via `signal`, so a
-   * lost response (navigation/target swap, discarded tab, wedged dialog) can
-   * never hang the caller. A timeout resets the connection for re-attach.
+   * Privileged internal transport for browser-owned automation. This channel is
+   * never exposed to agent raw CDP: browser internals may need Target/domain
+   * bookkeeping that is deliberately outside the agent exact-method catalog.
    */
-  async send<T>(
+  async sendInternal<T>(
+    method: string,
+    params: CdpParams = {},
+    sessionId?: string,
+    signal?: AbortSignal,
+  ): Promise<T> {
+    return await this.sendTransport<T>(method, params, sessionId, signal);
+  }
+
+  /**
+   * Agent raw-CDP admission boundary, immediately before debugger.sendCommand.
+   * Target identity and protocol version are resolved from the real transport,
+   * never from caller-controlled input or catalog constants.
+   */
+  async sendAgent<T>(
+    method: string,
+    params: CdpParams = {},
+    sessionId: string | undefined,
+    caller: CdpAgentCallContext,
+    signal?: AbortSignal,
+  ): Promise<T> {
+    const telemetryBase = {
+      method,
+      ...(caller.tabId ? { tabId: caller.tabId } : {}),
+      ...(caller.toolName ? { toolName: caller.toolName } : {}),
+      ...(caller.agentSessionId ? { agentSessionId: caller.agentSessionId } : {}),
+      ...(sessionId ? { sessionId } : {}),
+    };
+    const deny = (reason: string, message: string): never => {
+      this.recordAdmissionTelemetry({
+        decision: "deny",
+        reason,
+        ...telemetryBase,
+      });
+      throw new CdpAdmissionError(reason, message);
+    };
+
+    if (!caller.tabId) {
+      deny("missing-target-context", "CDP agent command rejected: missing tab target context.");
+    }
+    if (typeof method !== "string" || !method) {
+      deny("malformed-method", "CDP agent command rejected: method is malformed.");
+    }
+    if (!params || typeof params !== "object" || Array.isArray(params)) {
+      deny("malformed-params", "CDP agent command rejected: params must be an object.");
+    }
+    const transportTarget = this.debug.modusTargetContext?.();
+    const targetId = transportTarget?.targetId ?? "";
+    const rootSessionId = transportTarget?.rootSessionId ?? "";
+    if (!targetId || !rootSessionId) {
+      deny(
+        "missing-target-context",
+        "CDP agent command rejected: transport target is unavailable.",
+      );
+    }
+    telemetryBase.tabId = caller.tabId;
+    Object.assign(telemetryBase, { targetId, rootSessionId });
+
+    if (sessionId && sessionId !== rootSessionId && !this.childFrames.has(sessionId)) {
+      deny(
+        "foreign-or-unknown-session",
+        "CDP agent command rejected: sessionId is not a child session of the target tab.",
+      );
+    }
+
+    let protocolVersion = "";
+    try {
+      protocolVersion = (await this.debug.modusBrowserVersion?.()) ?? "";
+    } catch {
+      protocolVersion = "";
+    }
+    if (!protocolVersion) {
+      deny(
+        "protocol-version-unavailable",
+        "CDP agent command rejected: real browser protocol version is unavailable.",
+      );
+    }
+    Object.assign(telemetryBase, { protocolVersion });
+    try {
+      assertCdpTransportCommandAllowed(method, params, protocolVersion);
+    } catch (error) {
+      const reason =
+        error instanceof Error && "reason" in error && typeof error.reason === "string"
+          ? error.reason
+          : "admission-denied";
+      deny(reason, error instanceof Error ? error.message : String(error));
+    }
+
+    this.recordAdmissionTelemetry({
+      decision: "allow",
+      reason: "within-page-automation-contract",
+      ...telemetryBase,
+    });
+    return await this.sendTransport<T>(method, params, sessionId, signal);
+  }
+
+  private async sendTransport<T>(
     method: string,
     params: CdpParams = {},
     sessionId?: string,
@@ -315,6 +448,19 @@ export class CdpSession {
 
   drainEvents(): RawCdpEvent[] {
     return this.rawEvents.splice(0, this.rawEvents.length);
+  }
+
+  drainAdmissionTelemetry(): CdpAdmissionTelemetry[] {
+    return this.admissionTelemetry.splice(0, this.admissionTelemetry.length);
+  }
+
+  private recordAdmissionTelemetry(event: Omit<CdpAdmissionTelemetry, "at">): void {
+    const entry = { ...event, at: new Date().toISOString() };
+    this.admissionTelemetry.push(entry);
+    if (this.admissionTelemetry.length > MAX_ADMISSION_TELEMETRY) {
+      this.admissionTelemetry.splice(0, this.admissionTelemetry.length - MAX_ADMISSION_TELEMETRY);
+    }
+    browserDebugLog("cdp", "agent admission", entry);
   }
 
   /** CDP frameId for a child session, used to locate the owning iframe element. */

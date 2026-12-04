@@ -78,6 +78,7 @@ export class ChromiumManager {
   private conn: CdpConnection | null = null;
   private starting: Promise<CdpConnection> | null = null;
   private readonly contexts = new Map<string, string>();
+  private realBrowserVersion: string | null = null;
   private readonly browserEventListeners = new Set<
     (event: { method: string; params: Record<string, unknown> }) => void
   >();
@@ -110,6 +111,7 @@ export class ChromiumManager {
           conn.onClose(() => {
             this.conn = null;
             this.contexts.clear();
+            this.realBrowserVersion = null;
           });
           conn.onEvent((event) => this.emitBrowserEvent(event));
           void conn.send("Target.setDiscoverTargets", { discover: true }).catch(() => undefined);
@@ -214,6 +216,7 @@ export class ChromiumManager {
         this.child = null;
         this.conn = null;
         this.contexts.clear();
+        this.realBrowserVersion = null;
         if (!settled) {
           settled = true;
           reject(
@@ -327,6 +330,18 @@ export class ChromiumManager {
     return this.conn;
   }
 
+  /** Real browser version from the live browser target, not the policy catalog. */
+  async browserVersion(): Promise<string | null> {
+    if (this.realBrowserVersion) {
+      return this.realBrowserVersion;
+    }
+    const conn = await this.ensureBrowser();
+    const result = await conn.send<{ product?: string }>("Browser.getVersion", {});
+    const version = result.product?.match(/(\d+\.\d+\.\d+\.\d+)/)?.[1] ?? null;
+    this.realBrowserVersion = version;
+    return version;
+  }
+
   dispose(): void {
     this.conn?.close();
     try {
@@ -337,6 +352,7 @@ export class ChromiumManager {
     this.child = null;
     this.conn = null;
     this.contexts.clear();
+    this.realBrowserVersion = null;
   }
 }
 

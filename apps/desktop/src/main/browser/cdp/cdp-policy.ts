@@ -12,7 +12,17 @@ import { isNavigableUrl } from "../security";
  * contract, and extending it is a deliberate review decision.
  */
 
-import { CDP_METHOD_CATALOG } from "./cdp-method-catalog";
+import { CDP_METHOD_CATALOG, CDP_METHOD_CATALOG_AUDITED_CHROMIUM } from "./cdp-method-catalog";
+
+export class CdpPolicyError extends Error {
+  constructor(
+    readonly reason: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "CdpPolicyError";
+  }
+}
 
 /**
  * Exact-method admission boundary. Domains are intentionally not enough:
@@ -20,8 +30,12 @@ import { CDP_METHOD_CATALOG } from "./cdp-method-catalog";
  * fail closed before reaching the WebContents.
  */
 export function assertCdpMethodAllowed(method: string): void {
+  if (!method.includes(".") || method.split(".")[1] === "") {
+    throw new CdpPolicyError("malformed-method", `CDP method ${method} is malformed.`);
+  }
   if (!CDP_METHOD_CATALOG.has(method)) {
-    throw new Error(
+    throw new CdpPolicyError(
+      "method-outside-exact-catalog",
       `CDP method ${method} is not allowed: it is outside the per-page automation contract.`,
     );
   }
@@ -37,9 +51,16 @@ export function assertCdpNavigationAllowed(method: string, params: Record<string
     return;
   }
   const url = typeof params.url === "string" ? params.url : "";
+  if (!url) {
+    throw new CdpPolicyError(
+      "missing-navigation-url",
+      "Navigating to a missing url is not allowed.",
+    );
+  }
   if (!isNavigableUrl(url)) {
-    throw new Error(
-      `Navigating to ${url || "(missing url)"} is not allowed by the browser policy.`,
+    throw new CdpPolicyError(
+      "navigation-url-outside-browser-policy",
+      `Navigating to ${url} is not allowed by the browser policy.`,
     );
   }
 }
@@ -50,9 +71,29 @@ export function assertCdpCommandAllowed(method: string, params: Record<string, u
   assertCdpNavigationAllowed(method, params);
 }
 
+/** The exact-method catalog is only valid for the audited runtime revision. */
+export function assertCdpProtocolVersionAllowed(chromiumVersion: string): void {
+  if (chromiumVersion !== CDP_METHOD_CATALOG_AUDITED_CHROMIUM) {
+    throw new CdpPolicyError(
+      "protocol-version-mismatch",
+      `CDP protocol Chromium ${chromiumVersion || "(unknown)"} does not match audited runtime ${CDP_METHOD_CATALOG_AUDITED_CHROMIUM}.`,
+    );
+  }
+}
+
+/** Transport-boundary admission: audited runtime plus exact method plus URL policy. */
+export function assertCdpTransportCommandAllowed(
+  method: string,
+  params: Record<string, unknown>,
+  chromiumVersion: string,
+): void {
+  assertCdpProtocolVersionAllowed(chromiumVersion);
+  assertCdpCommandAllowed(method, params);
+}
+
 const READ_ONLY_VERBS = /^(get|query|queryAll|resolve|collect|capture|describe|snapshot|is)/;
 
-/** True when the method only reads page state (classification boundary). */
+/** UX-only hint used while the multidimensional security catalog is Fatia F. */
 export function cdpMethodIsReadOnly(method: string): boolean {
   const verb = method.split(".")[1] ?? "";
   return READ_ONLY_VERBS.test(verb);

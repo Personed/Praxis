@@ -17,7 +17,7 @@ function fakeSession(handlers: Record<string, Handler>): CdpSession {
   const session = {
     calls,
     ensureAttached: async () => {},
-    send: async (
+    sendInternal: async (
       method: string,
       params: Record<string, unknown> = {},
       sessionId?: string,

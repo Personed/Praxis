@@ -1,3 +1,4 @@
+import type { WebContents } from "electron";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   closeBrowserTab,
@@ -5,6 +6,7 @@ import {
   navigateBrowser,
   releaseAgentBrowserControl,
   selectBrowserTab,
+  sendBrowserCdp,
 } from "./browser-service";
 
 const { closeTab, emitBrowserEvent, resolveTab, tabsForWorkspace, selectTab, loadUrlBounded } =
@@ -26,6 +28,9 @@ vi.mock("./tab-store", () => ({
 }));
 
 vi.mock("./cdp/lifecycle", () => ({ loadUrlBounded }));
+
+import { CDP_METHOD_CATALOG_AUDITED_CHROMIUM } from "./cdp/cdp-method-catalog";
+import { CdpSession } from "./cdp/session";
 
 function makeTab(id: string, workspaceId = "workspace-1") {
   return {
@@ -184,5 +189,47 @@ describe("browser agent-control ownership", () => {
 
     expect(resolveTab).toHaveBeenCalledWith({ tabId: "tab-2", workspaceId: "workspace-1" });
     expect(selectTab).not.toHaveBeenCalled();
+  });
+});
+
+describe("SEC-03 direct browser CDP boundary", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("denies a direct sendBrowserCdp bypass before debugger.sendCommand", async () => {
+    let attached = false;
+    const sendCommand = vi.fn(async () => ({}));
+    const debug = {
+      isAttached: () => attached,
+      attach: () => {
+        attached = true;
+      },
+      detach: () => {
+        attached = false;
+      },
+      on: vi.fn(),
+      sendCommand,
+      modusTargetContext: () => ({ targetId: "target-1", rootSessionId: "root-session" }),
+      modusBrowserVersion: vi.fn(async () => CDP_METHOD_CATALOG_AUDITED_CHROMIUM),
+    };
+    const cdp = new CdpSession({ debugger: debug } as unknown as WebContents);
+    await cdp.attach();
+    sendCommand.mockClear();
+    resolveTab.mockReturnValue({ info: { id: "tab-1" }, cdp });
+
+    await expect(
+      sendBrowserCdp({ tabId: "tab-1" }, "Target.createTarget", {}, "forged-session"),
+    ).rejects.toThrow(/not a child session|outside the per-page automation contract/);
+
+    expect(sendCommand).not.toHaveBeenCalled();
+    expect(cdp.drainAdmissionTelemetry()).toEqual([
+      expect.objectContaining({
+        decision: "deny",
+        method: "Target.createTarget",
+        tabId: "tab-1",
+        toolName: "browser_cdp",
+      }),
+    ]);
   });
 });

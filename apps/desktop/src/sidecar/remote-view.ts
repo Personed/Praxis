@@ -104,6 +104,17 @@ export class RemoteDebugger extends EventEmitter {
     }
     return await conn.send(method, params, sid);
   }
+
+  modusTargetContext(): { targetId: string | null; rootSessionId: string | null } | null {
+    if (!this.view.targetId || !this.view.sessionId) {
+      return null;
+    }
+    return { targetId: this.view.targetId, rootSessionId: this.view.sessionId };
+  }
+
+  async modusBrowserVersion(): Promise<string | null> {
+    return await chromiumManager.browserVersion();
+  }
 }
 
 export class RemoteWebContents extends EventEmitter {

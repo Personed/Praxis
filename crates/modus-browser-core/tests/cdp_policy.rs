@@ -12,7 +12,12 @@ fn complete_input<'a>(
     CdpCommandInput {
         method,
         params,
-        target: CdpTargetContext::default(),
+        target: CdpTargetContext {
+            tab_id: Some("tab"),
+            target_id: Some("target"),
+            root_session_id: Some("root-session"),
+            ..CdpTargetContext::default()
+        },
         caller: CdpCallerContext::default(),
         protocol: CdpProtocolContext { chromium_version },
     }
@@ -95,4 +100,14 @@ fn cdp_complete_input_fails_closed_on_internal_caller_until_typed_channel() {
     let decision = decide_cdp_input(input);
     assert!(!decision.allowed);
     assert_eq!(decision.reason, "internal-caller-channel-unimplemented");
+}
+
+#[test]
+fn cdp_complete_input_fails_closed_on_missing_target_context() {
+    let chromium_version = cdp_catalog_audited_chromium().unwrap();
+    let mut input = complete_input("Runtime.evaluate", None, chromium_version);
+    input.target = CdpTargetContext::default();
+    let decision = decide_cdp_input(input);
+    assert!(!decision.allowed);
+    assert_eq!(decision.reason, "missing-target-context");
 }

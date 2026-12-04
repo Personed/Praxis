@@ -1,5 +1,6 @@
 import type { WebContents } from "electron";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CDP_METHOD_CATALOG_AUDITED_CHROMIUM } from "./cdp-method-catalog";
 import { CdpSession } from "./session";
 
 /** Minimal WebContents whose debugger never answers a command, to prove that
@@ -48,6 +49,44 @@ function eventingWebContents(): {
   };
 }
 
+function transportBackedWebContents(chromiumVersion = CDP_METHOD_CATALOG_AUDITED_CHROMIUM): {
+  webContents: WebContents;
+  sendCommand: ReturnType<typeof vi.fn>;
+  emitMessage: (method: string, params?: Record<string, unknown>, sessionId?: string) => void;
+} {
+  let attached = false;
+  const listeners: Array<
+    (event: unknown, method: string, params: Record<string, unknown>, sessionId?: string) => void
+  > = [];
+  const sendCommand = vi.fn(async () => ({}));
+  const dbg = {
+    isAttached: () => attached,
+    attach: () => {
+      attached = true;
+    },
+    detach: () => {
+      attached = false;
+    },
+    on: (event: string, listener: unknown) => {
+      if (event === "message") {
+        listeners.push(listener as (typeof listeners)[number]);
+      }
+    },
+    sendCommand,
+    modusTargetContext: () => ({ targetId: "target-1", rootSessionId: "root-session" }),
+    modusBrowserVersion: vi.fn(async () => chromiumVersion),
+  };
+  return {
+    webContents: { debugger: dbg } as unknown as WebContents,
+    sendCommand,
+    emitMessage: (method, params = {}, sessionId) => {
+      for (const listener of listeners) {
+        listener({}, method, params, sessionId);
+      }
+    },
+  };
+}
+
 describe("CdpSession.send bounding", () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -57,7 +96,7 @@ describe("CdpSession.send bounding", () => {
     vi.useFakeTimers();
     const session = new CdpSession(neverAnsweringWebContents());
 
-    const pending = session.send("Input.dispatchKeyEvent");
+    const pending = session.sendInternal("Input.dispatchKeyEvent");
     const assertion = expect(pending).rejects.toThrow(/timed out/i);
     // Past the default 25s bound; without the timeout race this never settles.
     await vi.advanceTimersByTimeAsync(30_000);
@@ -67,7 +106,7 @@ describe("CdpSession.send bounding", () => {
   it("rejects immediately when handed an already-aborted signal", async () => {
     const session = new CdpSession(neverAnsweringWebContents());
     await expect(
-      session.send("Page.captureScreenshot", {}, undefined, AbortSignal.abort()),
+      session.sendInternal("Page.captureScreenshot", {}, undefined, AbortSignal.abort()),
     ).rejects.toThrow(/abort/i);
   });
 
@@ -75,7 +114,7 @@ describe("CdpSession.send bounding", () => {
     const session = new CdpSession(neverAnsweringWebContents());
     const controller = new AbortController();
 
-    const pending = session.send("Page.navigate", {}, undefined, controller.signal);
+    const pending = session.sendInternal("Page.navigate", {}, undefined, controller.signal);
     controller.abort();
 
     await expect(pending).rejects.toThrow(/abort/i);
@@ -101,5 +140,135 @@ describe("CdpSession.send bounding", () => {
       }),
     ]);
     expect(session.drainEvents()).toEqual([]);
+  });
+});
+
+describe("SEC-03 agent CDP transport boundary", () => {
+  const caller = { tabId: "tab-1", toolName: "browser_cdp", agentSessionId: "agent-1" };
+
+  it("denies a direct raw-CDP bypass before it reaches the transport", async () => {
+    const { webContents, sendCommand } = transportBackedWebContents();
+    const session = new CdpSession(webContents);
+    await session.attach();
+    sendCommand.mockClear();
+
+    await expect(session.sendAgent("Target.createTarget", {}, undefined, caller)).rejects.toThrow(
+      /outside the per-page automation contract/,
+    );
+    expect(sendCommand).not.toHaveBeenCalled();
+    expect(session.drainAdmissionTelemetry()).toEqual([
+      expect.objectContaining({
+        decision: "deny",
+        method: "Target.createTarget",
+        reason: "method-outside-exact-catalog",
+        tabId: "tab-1",
+        targetId: "target-1",
+        rootSessionId: "root-session",
+      }),
+    ]);
+  });
+
+  it("denies a foreign or forged sessionId even for a catalogued method", async () => {
+    const { webContents, sendCommand } = transportBackedWebContents();
+    const session = new CdpSession(webContents);
+    await session.attach();
+    sendCommand.mockClear();
+
+    await expect(
+      session.sendAgent("Runtime.evaluate", { expression: "1" }, "forged-session", caller),
+    ).rejects.toThrow(/not a child session/);
+    expect(sendCommand).not.toHaveBeenCalled();
+    expect(session.drainAdmissionTelemetry()).toEqual([
+      expect.objectContaining({
+        decision: "deny",
+        method: "Runtime.evaluate",
+        reason: "foreign-or-unknown-session",
+        sessionId: "forged-session",
+      }),
+    ]);
+  });
+
+  it("accepts the root session and a child session observed through Target.attachedToTarget", async () => {
+    const { webContents, sendCommand, emitMessage } = transportBackedWebContents();
+    const session = new CdpSession(webContents);
+    await session.attach();
+    emitMessage("Target.attachedToTarget", {
+      sessionId: "child-session",
+      targetInfo: { targetId: "frame-target" },
+    });
+    await vi.waitFor(() => {
+      expect(sendCommand).toHaveBeenCalledWith(
+        "Target.setAutoAttach",
+        expect.anything(),
+        "child-session",
+      );
+    });
+    sendCommand.mockClear();
+
+    await session.sendAgent("Runtime.evaluate", { expression: "1" }, undefined, caller);
+    await session.sendAgent("Runtime.evaluate", { expression: "2" }, "child-session", caller);
+
+    expect(sendCommand).toHaveBeenNthCalledWith(
+      1,
+      "Runtime.evaluate",
+      { expression: "1" },
+      undefined,
+    );
+    expect(sendCommand).toHaveBeenNthCalledWith(
+      2,
+      "Runtime.evaluate",
+      { expression: "2" },
+      "child-session",
+    );
+    expect(session.drainAdmissionTelemetry()).toEqual([
+      expect.objectContaining({ decision: "allow", reason: "within-page-automation-contract" }),
+      expect.objectContaining({
+        decision: "allow",
+        reason: "within-page-automation-contract",
+        sessionId: "child-session",
+      }),
+    ]);
+  });
+
+  it("denies agent calls when transport target context is absent", async () => {
+    const { webContents } = eventingWebContents();
+    const session = new CdpSession(webContents);
+
+    await expect(session.sendAgent("Runtime.evaluate", {}, undefined, caller)).rejects.toThrow(
+      /target is unavailable/,
+    );
+    expect(session.drainAdmissionTelemetry()).toEqual([
+      expect.objectContaining({ decision: "deny", reason: "missing-target-context" }),
+    ]);
+  });
+
+  it("denies agent calls when the real browser version diverges from the audited runtime", async () => {
+    const { webContents, sendCommand } = transportBackedWebContents("0.0.0.0");
+    const session = new CdpSession(webContents);
+    await session.attach();
+    sendCommand.mockClear();
+
+    await expect(session.sendAgent("Runtime.evaluate", {}, undefined, caller)).rejects.toThrow(
+      /does not match audited runtime/,
+    );
+    expect(sendCommand).not.toHaveBeenCalled();
+    expect(session.drainAdmissionTelemetry()).toEqual([
+      expect.objectContaining({ decision: "deny", reason: "protocol-version-mismatch" }),
+    ]);
+  });
+
+  it("keeps privileged browser bookkeeping on the typed internal channel", async () => {
+    const { webContents, sendCommand } = transportBackedWebContents();
+    const session = new CdpSession(webContents);
+    sendCommand.mockClear();
+
+    await session.sendInternal("Target.setAutoAttach", { autoAttach: true, flatten: true });
+
+    expect(sendCommand).toHaveBeenCalledWith(
+      "Target.setAutoAttach",
+      { autoAttach: true, flatten: true },
+      undefined,
+    );
+    expect(session.drainAdmissionTelemetry()).toEqual([]);
   });
 });

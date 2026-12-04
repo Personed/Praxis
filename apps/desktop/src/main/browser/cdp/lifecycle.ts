@@ -75,7 +75,7 @@ export class DialogController {
       reply.promptText = armed.promptText;
     }
     try {
-      await session.send("Page.handleJavaScriptDialog", reply, sessionId);
+      await session.sendInternal("Page.handleJavaScriptDialog", reply, sessionId);
     } catch {
       // Dialog may have been handled by a competing client or already closed.
     }
@@ -213,10 +213,13 @@ export async function waitForText(
   while (Date.now() - started < timeoutMs) {
     let haystack = "";
     try {
-      const result = await session.send<{ result?: { value?: unknown } }>("Runtime.evaluate", {
-        expression: 'document.body ? document.body.innerText : ""',
-        returnByValue: true,
-      });
+      const result = await session.sendInternal<{ result?: { value?: unknown } }>(
+        "Runtime.evaluate",
+        {
+          expression: 'document.body ? document.body.innerText : ""',
+          returnByValue: true,
+        },
+      );
       haystack = typeof result.result?.value === "string" ? result.result.value : "";
     } catch {
       // Page navigating; treat as not-yet-matched and keep polling.

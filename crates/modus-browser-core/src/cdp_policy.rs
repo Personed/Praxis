@@ -146,6 +146,12 @@ pub fn decide_cdp_input(input: CdpCommandInput<'_>) -> CdpDecision {
     if input.caller.surface == CdpCallerSurface::InternalPrivileged {
         return deny("internal-caller-channel-unimplemented", read_only);
     }
+    let target_missing = input.target.tab_id.is_none_or(str::is_empty)
+        || input.target.target_id.is_none_or(str::is_empty)
+        || input.target.root_session_id.is_none_or(str::is_empty);
+    if target_missing {
+        return deny("missing-target-context", read_only);
+    }
     if input.params.is_some_and(|params| !params.is_object()) {
         return deny("malformed-params", read_only);
     }
@@ -183,15 +189,21 @@ pub fn decide_cdp_input(input: CdpCommandInput<'_>) -> CdpDecision {
 /// Backwards-compatible reference wrapper for the original method+url API.
 ///
 /// New production wiring should call `decide_cdp_input` directly with complete
-/// target, caller and protocol context. This wrapper supplies the embedded
-/// audited protocol version and an agent caller so existing parity vectors keep
-/// exercising the same decision path.
+/// target, caller and protocol context. This compatibility wrapper supplies a
+/// syntactically complete non-production reference context so existing parity
+/// vectors keep exercising the same decision path; production wiring must use
+/// transport-resolved target identity and the real browser protocol version.
 pub fn decide_cdp_command(method: &str, url: Option<&str>) -> CdpDecision {
     let params = url.map(|url| serde_json::json!({ "url": url }));
     decide_cdp_input(CdpCommandInput {
         method,
         params: params.as_ref(),
-        target: CdpTargetContext::default(),
+        target: CdpTargetContext {
+            tab_id: Some("reference-tab"),
+            target_id: Some("reference-target"),
+            root_session_id: Some("reference-root-session"),
+            ..CdpTargetContext::default()
+        },
         caller: CdpCallerContext::default(),
         protocol: CdpProtocolContext {
             chromium_version: cdp_catalog_audited_chromium().unwrap_or(""),
