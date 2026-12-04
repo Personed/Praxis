@@ -29,7 +29,7 @@ struct RpcTargetContext {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "camelCase")]
 enum RpcCallerSurface {
     Agent,
     InternalPrivileged,
@@ -202,6 +202,15 @@ mod tests {
         assert_eq!(frame["value"]["allowed"], false);
         assert_eq!(frame["value"]["reason"], "method-outside-exact-catalog");
         server.shutdown();
+    }
+
+    #[test]
+    fn camel_case_internal_surface_reaches_the_rust_decision() {
+        let mut input = complete_input("Runtime.evaluate", serde_json::json!({}));
+        input["caller"]["surface"] = serde_json::json!("internalPrivileged");
+        let denied = decide_cdp_policy_operation("cdp_policy.decide", input).unwrap();
+        assert_eq!(denied["allowed"], false);
+        assert_eq!(denied["reason"], "internal-caller-channel-unimplemented");
     }
 
     #[test]
