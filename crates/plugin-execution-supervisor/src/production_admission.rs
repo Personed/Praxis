@@ -196,11 +196,42 @@ fn assess_unprivileged_userns() -> bool {
     let sysctl_enabled = fs::read_to_string("/proc/sys/kernel/unprivileged_userns_clone")
         .map(|value| value.trim() == "1")
         .unwrap_or(true);
-    let apparmor_allows =
-        fs::read_to_string("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
-            .map(|value| value.trim() != "1")
-            .unwrap_or(true);
-    sysctl_enabled && apparmor_allows
+    sysctl_enabled && probe_unprivileged_user_namespace_clone()
+}
+
+/// Clone a short-lived child directly into a user namespace. This is an
+/// capability probe rather than a sysctl guess: Ubuntu's AppArmor restriction
+/// remains `1` even when the current process is selectively allowed by its
+/// profile, so inspecting only sysctls cannot represent that state.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+fn probe_unprivileged_user_namespace_clone() -> bool {
+    let pid = unsafe {
+        // SAFETY: the child does not touch shared runtime state and immediately
+        // exits. The parent waits for it. A null stack is correct here because
+        // CLONE_VM is absent: the child receives copy-on-write memory, exactly
+        // as in fork(2).
+        libc::syscall(
+            libc::SYS_clone,
+            (libc::CLONE_NEWUSER | libc::SIGCHLD) as usize,
+            0usize,
+            0usize,
+            0usize,
+            0usize,
+        )
+    };
+    if pid == 0 {
+        unsafe { libc::_exit(0) };
+    }
+    if pid < 0 {
+        return false;
+    }
+    let mut status = 0;
+    let waited = unsafe {
+        // SAFETY: status points to writable memory and pid is the child cloned
+        // above. No options are needed because SIGCHLD is the exit signal.
+        libc::waitpid(pid as libc::pid_t, &mut status, 0)
+    };
+    waited as i64 == pid && libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
