@@ -51,6 +51,8 @@ export class ReverseRpcClient {
       port: number;
       token: string;
       host?: string;
+      /** Only the terminal owner bridge reports terminal rollout diagnostics. */
+      diagnostics?: "terminal" | "none";
     },
   ) {}
 
@@ -109,14 +111,14 @@ export class ReverseRpcClient {
           if (this.connectPromise === connectPromise) {
             this.connectPromise = undefined;
           }
-          recordTerminalReverseConnectError(error);
+          if (this.options.diagnostics === "terminal") recordTerminalReverseConnectError(error);
           reject(error);
         };
         const onConnect = (): void => {
           socket.removeListener("error", onConnectError);
           const reconnected = this.disconnected;
           this.disconnected = false;
-          recordTerminalReverseConnect(reconnected);
+          if (this.options.diagnostics === "terminal") recordTerminalReverseConnect(reconnected);
           this.attach(socket);
           resolve(socket);
         };
@@ -139,7 +141,7 @@ export class ReverseRpcClient {
       if (this.socket === socket) this.socket = undefined;
       this.connectPromise = undefined;
       this.disconnected = true;
-      recordTerminalReverseDisconnect();
+      if (this.options.diagnostics === "terminal") recordTerminalReverseDisconnect();
       this.rejectAll(new Error("Reverse RPC connection closed."));
     });
   }

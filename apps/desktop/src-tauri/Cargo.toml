@@ -40,6 +40,7 @@ modus-terminal-core = { path = "../../../crates/modus-terminal-core" }
 modus-terminal-runtime = { path = "../../../crates/modus-terminal-runtime" }
 modus-reverse-rpc = { path = "../../../crates/modus-reverse-rpc" }
 modus-automations-core = { path = "../../../crates/modus-automations-core" }
+modus-browser-core = { path = "../../../crates/modus-browser-core" }
 os_info = "3.15.0"
 window-vibrancy = "0.8.1"
 rusqlite = { version = "0.32", features = ["bundled"] }

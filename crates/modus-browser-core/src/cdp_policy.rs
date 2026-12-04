@@ -1,10 +1,10 @@
 //! Stable production-intent decision API for SEC-03 raw CDP admission.
 //!
-//! Pure input-to-decision functions; the TypeScript CDP bridge is the live
-//! production enforcement path until the Rust browser plugin is wired. Unknown
-//! domains and methods fail closed. `CdpCommandInput` carries the complete
-//! decision input required by the SEC-03 contract, while transport-resolved
-//! target/session identity remains enforced by the live boundary.
+//! Pure input-to-decision functions consumed by production through the
+//! authenticated reverse-RPC CDP policy bridge. Unknown domains and methods
+//! fail closed. `CdpCommandInput` carries the complete decision input required
+//! by the SEC-03 contract, while transport-resolved target/session identity
+//! remains enforced by the live boundary before the Rust decision is invoked.
 
 use serde::{Deserialize, Serialize};
 

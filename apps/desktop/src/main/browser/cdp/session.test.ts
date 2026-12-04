@@ -1,8 +1,9 @@
 import type { WebContents } from "electron";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CDP_METHOD_CATALOG_AUDITED_CHROMIUM } from "./cdp-method-catalog";
+import { assertCdpTransportCommandAllowed } from "./cdp-policy";
 import redactionFixture from "./fixtures/cdp-event-redaction.json";
-import { CdpSession } from "./session";
+import { type CdpAdmissionDecider, CdpSession } from "./session";
 
 /** Minimal WebContents whose debugger never answers a command, to prove that
  *  `send` can no longer hang waiting for a lost CDP response. */
@@ -88,6 +89,28 @@ function transportBackedWebContents(chromiumVersion = CDP_METHOD_CATALOG_AUDITED
   };
 }
 
+function referencePolicyDecider(): CdpAdmissionDecider {
+  return async ({ method, params, protocol }) => {
+    try {
+      assertCdpTransportCommandAllowed(method, params, protocol.chromiumVersion);
+      return { allowed: true, reason: "within-page-automation-contract", readOnly: true };
+    } catch (error) {
+      return {
+        allowed: false,
+        reason:
+          error instanceof Error && "reason" in error && typeof error.reason === "string"
+            ? error.reason
+            : "admission-denied",
+        readOnly: false,
+      };
+    }
+  };
+}
+
+function policyBackedSession(webContents: WebContents): CdpSession {
+  return new CdpSession(webContents, referencePolicyDecider());
+}
+
 describe("CdpSession.send bounding", () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -95,7 +118,7 @@ describe("CdpSession.send bounding", () => {
 
   it("rejects a command whose response never arrives instead of hanging forever", async () => {
     vi.useFakeTimers();
-    const session = new CdpSession(neverAnsweringWebContents());
+    const session = policyBackedSession(neverAnsweringWebContents());
 
     const pending = session.sendInternal("Input.dispatchKeyEvent");
     const assertion = expect(pending).rejects.toThrow(/timed out/i);
@@ -105,14 +128,14 @@ describe("CdpSession.send bounding", () => {
   });
 
   it("rejects immediately when handed an already-aborted signal", async () => {
-    const session = new CdpSession(neverAnsweringWebContents());
+    const session = policyBackedSession(neverAnsweringWebContents());
     await expect(
       session.sendInternal("Page.captureScreenshot", {}, undefined, AbortSignal.abort()),
     ).rejects.toThrow(/abort/i);
   });
 
   it("rejects an in-flight command when its abort signal fires (Stop)", async () => {
-    const session = new CdpSession(neverAnsweringWebContents());
+    const session = policyBackedSession(neverAnsweringWebContents());
     const controller = new AbortController();
 
     const pending = session.sendInternal("Page.navigate", {}, undefined, controller.signal);
@@ -123,7 +146,7 @@ describe("CdpSession.send bounding", () => {
 
   it("drains typed redacted CDP events exactly once", async () => {
     const { webContents, emitMessage } = eventingWebContents();
-    const session = new CdpSession(webContents);
+    const session = policyBackedSession(webContents);
 
     await session.attach();
     emitMessage("Network.requestWillBeSent", {
@@ -149,7 +172,7 @@ describe("CdpSession.send bounding", () => {
 
   it("never exposes cookies, headers, bodies, internals, or unprojected events", async () => {
     const { webContents, emitMessage } = eventingWebContents();
-    const session = new CdpSession(webContents);
+    const session = policyBackedSession(webContents);
     await session.attach();
 
     for (const event of redactionFixture.events) {
@@ -200,12 +223,12 @@ describe("SEC-03 agent CDP transport boundary", () => {
 
   it("denies a direct raw-CDP bypass before it reaches the transport", async () => {
     const { webContents, sendCommand } = transportBackedWebContents();
-    const session = new CdpSession(webContents);
+    const session = policyBackedSession(webContents);
     await session.attach();
     sendCommand.mockClear();
 
     await expect(session.sendAgent("Target.createTarget", {}, undefined, caller)).rejects.toThrow(
-      /outside the per-page automation contract/,
+      /method-outside-exact-catalog/,
     );
     expect(sendCommand).not.toHaveBeenCalled();
     expect(session.drainAdmissionTelemetry()).toEqual([
@@ -220,9 +243,63 @@ describe("SEC-03 agent CDP transport boundary", () => {
     ]);
   });
 
+  it("passes the complete transport-bound input to the admission decision", async () => {
+    const { webContents, sendCommand } = transportBackedWebContents();
+    const inputs: unknown[] = [];
+    const session = new CdpSession(webContents, async (input) => {
+      inputs.push(input);
+      return { allowed: true, reason: "within-page-automation-contract", readOnly: false };
+    });
+    await session.attach();
+    sendCommand.mockClear();
+    const params = { expression: "window.location.href", returnByValue: true };
+
+    await session.sendAgent("Runtime.evaluate", params, undefined, caller);
+
+    expect(inputs).toEqual([
+      {
+        method: "Runtime.evaluate",
+        params,
+        target: {
+          tabId: "tab-1",
+          targetId: "target-1",
+          rootSessionId: "root-session",
+        },
+        caller: {
+          surface: "agent",
+          toolName: "browser_cdp",
+          agentSessionId: "agent-1",
+        },
+        protocol: { chromiumVersion: CDP_METHOD_CATALOG_AUDITED_CHROMIUM },
+      },
+    ]);
+    expect(sendCommand).toHaveBeenCalledWith("Runtime.evaluate", params, undefined);
+  });
+
+  it("fails closed before WebContents when the Rust decision bridge is unavailable", async () => {
+    const { webContents, sendCommand } = transportBackedWebContents();
+    const session = new CdpSession(webContents, async () => {
+      throw new Error("bridge down");
+    });
+    await session.attach();
+    sendCommand.mockClear();
+
+    await expect(session.sendAgent("DOM.getDocument", {}, undefined, caller)).rejects.toThrow(
+      /rust-decision-unavailable/,
+    );
+    expect(sendCommand).not.toHaveBeenCalled();
+    expect(session.drainAdmissionTelemetry()).toEqual([
+      expect.objectContaining({
+        decision: "deny",
+        method: "DOM.getDocument",
+        reason: "rust-decision-unavailable",
+      }),
+    ]);
+  });
+
   it("denies a foreign or forged sessionId even for a catalogued method", async () => {
     const { webContents, sendCommand } = transportBackedWebContents();
-    const session = new CdpSession(webContents);
+    const session = policyBackedSession(webContents);
     await session.attach();
     sendCommand.mockClear();
 
@@ -242,7 +319,7 @@ describe("SEC-03 agent CDP transport boundary", () => {
 
   it("accepts the root session and a child session observed through Target.attachedToTarget", async () => {
     const { webContents, sendCommand, emitMessage } = transportBackedWebContents();
-    const session = new CdpSession(webContents);
+    const session = policyBackedSession(webContents);
     await session.attach();
     emitMessage("Target.attachedToTarget", {
       sessionId: "child-session",
@@ -284,7 +361,7 @@ describe("SEC-03 agent CDP transport boundary", () => {
 
   it("denies agent calls when transport target context is absent", async () => {
     const { webContents } = eventingWebContents();
-    const session = new CdpSession(webContents);
+    const session = policyBackedSession(webContents);
 
     await expect(session.sendAgent("Runtime.evaluate", {}, undefined, caller)).rejects.toThrow(
       /target is unavailable/,
@@ -296,12 +373,12 @@ describe("SEC-03 agent CDP transport boundary", () => {
 
   it("denies agent calls when the real browser version diverges from the audited runtime", async () => {
     const { webContents, sendCommand } = transportBackedWebContents("0.0.0.0");
-    const session = new CdpSession(webContents);
+    const session = policyBackedSession(webContents);
     await session.attach();
     sendCommand.mockClear();
 
     await expect(session.sendAgent("Runtime.evaluate", {}, undefined, caller)).rejects.toThrow(
-      /does not match audited runtime/,
+      /protocol-version-mismatch/,
     );
     expect(sendCommand).not.toHaveBeenCalled();
     expect(session.drainAdmissionTelemetry()).toEqual([
@@ -311,7 +388,7 @@ describe("SEC-03 agent CDP transport boundary", () => {
 
   it("keeps privileged browser bookkeeping on the typed internal channel", async () => {
     const { webContents, sendCommand } = transportBackedWebContents();
-    const session = new CdpSession(webContents);
+    const session = policyBackedSession(webContents);
     sendCommand.mockClear();
 
     await session.sendInternal("Target.setAutoAttach", { autoAttach: true, flatten: true });

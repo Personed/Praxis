@@ -697,10 +697,14 @@ const KEYCHAIN_REVERSE_PORT = process.env.MODUS_KEYCHAIN_REVERSE_PORT;
 const KEYCHAIN_REVERSE_TOKEN = process.env.MODUS_KEYCHAIN_REVERSE_TOKEN;
 const CAPTURED_TERMINAL_REVERSE_PORT = process.env.MODUS_TERMINAL_REVERSE_PORT;
 const CAPTURED_TERMINAL_REVERSE_TOKEN = process.env.MODUS_TERMINAL_REVERSE_TOKEN;
+const CAPTURED_CDP_POLICY_REVERSE_PORT = process.env.MODUS_CDP_POLICY_REVERSE_PORT;
+const CAPTURED_CDP_POLICY_REVERSE_TOKEN = process.env.MODUS_CDP_POLICY_REVERSE_TOKEN;
 delete process.env.MODUS_KEYCHAIN_REVERSE_PORT;
 delete process.env.MODUS_KEYCHAIN_REVERSE_TOKEN;
 delete process.env.MODUS_TERMINAL_REVERSE_PORT;
 delete process.env.MODUS_TERMINAL_REVERSE_TOKEN;
+delete process.env.MODUS_CDP_POLICY_REVERSE_PORT;
+delete process.env.MODUS_CDP_POLICY_REVERSE_TOKEN;
 
 /** Terminal reverse coordinates captured before the module-level scrub. */
 export function capturedTerminalReverseEnv(): {
@@ -708,6 +712,14 @@ export function capturedTerminalReverseEnv(): {
   token: string | undefined;
 } {
   return { port: CAPTURED_TERMINAL_REVERSE_PORT, token: CAPTURED_TERMINAL_REVERSE_TOKEN };
+}
+
+/** CDP policy reverse coordinates captured before the module-level scrub. */
+export function capturedCdpPolicyReverseEnv(): {
+  port: string | undefined;
+  token: string | undefined;
+} {
+  return { port: CAPTURED_CDP_POLICY_REVERSE_PORT, token: CAPTURED_CDP_POLICY_REVERSE_TOKEN };
 }
 
 /** Env for child processes with reverse credentials stripped, even if some
@@ -718,6 +730,8 @@ export function scrubbedChildEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.
   delete env.MODUS_KEYCHAIN_REVERSE_TOKEN;
   delete env.MODUS_TERMINAL_REVERSE_PORT;
   delete env.MODUS_TERMINAL_REVERSE_TOKEN;
+  delete env.MODUS_CDP_POLICY_REVERSE_PORT;
+  delete env.MODUS_CDP_POLICY_REVERSE_TOKEN;
   return env;
 }
 

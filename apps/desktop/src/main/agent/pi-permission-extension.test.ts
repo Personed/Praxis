@@ -157,6 +157,27 @@ describe("browser_cdp approval payload", () => {
     } as unknown as ToolCallEvent);
     expect(result).toMatchObject({ block: true });
   });
+  it("re-checks the whole approved input with JSON.stringify canonical-structural equality", async () => {
+    permissionMocks.findWorkspaceAllowDecision.mockReset().mockReturnValue(undefined);
+    const input = {
+      method: "Runtime.evaluate",
+      params: { expression, returnByValue: true, context: { depth: 1 } },
+      viewId: "tab-2",
+    };
+    permissionMocks.requestPermission.mockReset().mockImplementation(async () => {
+      // The executable string is unchanged, but the approved payload is not:
+      // any structural mutation must invalidate the approval before execution.
+      input.params.context.depth = 2;
+      return { decision: "allow-once" };
+    });
+    const result = await handlerFor()({
+      type: "tool_call",
+      toolCallId: "cdp-3",
+      toolName: "browser_cdp",
+      input,
+    } as unknown as ToolCallEvent);
+    expect(result).toMatchObject({ block: true });
+  });
 });
 
 describe("REA on a fresh install", () => {

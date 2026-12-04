@@ -47,6 +47,7 @@ fn cdp_policy_matches_committed_vectors() {
             case["readOnly"].as_bool().unwrap(),
             "{case}"
         );
+        assert_eq!(decision.reason, case["reason"].as_str().unwrap(), "{case}");
         assert_eq!(
             decide_cdp_method(method).read_only,
             decision.read_only,
@@ -57,6 +58,24 @@ fn cdp_policy_matches_committed_vectors() {
         let input_decision =
             decide_cdp_input(complete_input(method, params.as_ref(), chromium_version));
         assert_eq!(input_decision, decision, "{case}");
+    }
+
+    let catalog: Value = serde_json::from_str(
+        &std::fs::read_to_string(format!(
+            "{}/../../apps/desktop/src/main/browser/cdp/cdp-method-catalog.json",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    for method in catalog["methods"].as_array().unwrap() {
+        let method = method.as_str().unwrap();
+        assert!(
+            fixture["cases"].as_array().unwrap().iter().any(|case| {
+                case["method"].as_str() == Some(method) && case["allowed"].as_bool() == Some(true)
+            }),
+            "differential coverage missing for {method}"
+        );
     }
 }
 

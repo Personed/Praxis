@@ -115,7 +115,9 @@ export function terminalReverseOperationsFromEnv(): TerminalReverseOperations | 
   if (!cachedOperations || cachedKey !== key) {
     const previousOperations = cachedOperations;
     cachedKey = key;
-    cachedOperations = new TerminalReverseOperations(new ReverseRpcClient({ port, token }));
+    cachedOperations = new TerminalReverseOperations(
+      new ReverseRpcClient({ port, token, diagnostics: "terminal" }),
+    );
     previousOperations?.close();
     startLifecycleBridge(key, cachedOperations);
   }

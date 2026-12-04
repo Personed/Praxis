@@ -1,7 +1,7 @@
 # ADR SEC-03 — contrato produtivo de CDP
 
 Data: 2026-12-04  
-Status: contrato implementado nas fatias B–F; migração produtiva/reexecução diferencial da fatia G pendente
+Status: contrato implementado nas fatias B–G; reexecução diferencial independente em main pendente
 
 ## Contexto
 
@@ -239,6 +239,14 @@ D, E e F só começam depois de B mergeada. SEC-03 só se torna candidato a vali
 - wiring produtivo consome a decisão final na fronteira;
 - E2E controlled-browser prova que métodos críticos são bloqueados antes do WebContents;
 - reexecução diferencial SEC-03 independente em main está limpa.
+
+#### Implementação da Fatia G
+
+- O host Rust/Tauri inicia um reverse-RPC loopback autenticado por token para `cdp_policy.decide`. As credenciais são passadas somente ao sidecar, capturadas no arranque e removidas de `process.env` e de ambientes filhos.
+- `CdpSession.sendAgent` resolve target/root session reais, valida child sessions observadas e obtém a versão real do browser antes de chamar a decisão Rust. O input enviado contém método, params estruturados, tab/target/session/root/frame quando aplicável, caller e versão de protocolo. Se o bridge estiver ausente, indisponível ou retornar payload malformado, a fronteira falha fechado com `rust-decision-unavailable` antes de `sendCommand`.
+- O teste controlado `controlled-browser-admission.test.ts` executa contra Chromium real quando `MODUS_RUN_CONTROLLED_BROWSER_TESTS=1` usando o caminho produtivo do cliente reverse-RPC: métodos críticos fora do catálogo são negados sem nenhuma chamada ao WebContents, enquanto `DOM.getDocument` positivo atravessa e retorna o documento real. O lado servidor Rust é exercido separadamente em teste autenticado de wire loopback.
+- A diferencial compartilhada cobre todos os métodos catalogados além dos vetores negativos P1–P5/navegação; TypeScript e Rust comparam `allowed`, `readOnly` e `reason` com a mesma fixture. A reexecução independente em main continua sendo gate pós-merge.
+- A aprovação de script continua fora da decisão de admission e usa re-conferência byte-idêntica do input aprovado via `JSON.stringify` — igualdade estrutural-canônica conservadora: qualquer mutação estrutural do payload, mesmo fora da string executável, invalida a aprovação antes da execução.
 
 ## Consequências
 

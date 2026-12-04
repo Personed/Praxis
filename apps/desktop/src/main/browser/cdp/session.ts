@@ -1,6 +1,6 @@
 import type { Debugger, WebContents } from "electron";
 import { browserDebugLog } from "../debug";
-import { assertCdpTransportCommandAllowed } from "./cdp-policy";
+import type { CdpRustDecision, CdpRustDecisionInput } from "./cdp-policy-reverse";
 import { projectCdpEvent, type RedactedCdpEvent } from "./events";
 
 /**
@@ -46,6 +46,19 @@ type ModusDebuggerExtensions = {
   modusTargetContext?: () => { targetId?: string | null; rootSessionId?: string | null } | null;
   modusBrowserVersion?: () => Promise<string | null>;
 };
+
+export type CdpAdmissionDecider = (
+  input: CdpRustDecisionInput,
+  signal?: AbortSignal,
+) => Promise<CdpRustDecision>;
+
+async function productionRustAdmissionDecider(
+  input: CdpRustDecisionInput,
+  signal?: AbortSignal,
+): Promise<CdpRustDecision> {
+  const { decideCdpInputWithRust } = await import("./cdp-policy-reverse");
+  return await decideCdpInputWithRust(input, signal);
+}
 
 class CdpAdmissionError extends Error {
   constructor(
@@ -102,7 +115,10 @@ export class CdpSession {
   /** Reject callbacks for in-flight commands, so a detach can fail them fast. */
   private readonly inflight = new Set<(error: Error) => void>();
 
-  constructor(webContents: WebContents) {
+  constructor(
+    webContents: WebContents,
+    private readonly decideAdmission: CdpAdmissionDecider = productionRustAdmissionDecider,
+  ) {
     this.debug = webContents.debugger as Debugger & ModusDebuggerExtensions;
   }
 
@@ -293,19 +309,53 @@ export class CdpSession {
       );
     }
     Object.assign(telemetryBase, { protocolVersion });
+    const targetFrameId = sessionId ? this.childFrames.get(sessionId) : undefined;
+    let decision: CdpRustDecision;
     try {
-      assertCdpTransportCommandAllowed(method, params, protocolVersion);
+      decision = await this.decideAdmission(
+        {
+          method,
+          params,
+          target: {
+            tabId: caller.tabId,
+            targetId,
+            ...(sessionId ? { sessionId } : {}),
+            ...(targetFrameId ? { frameId: targetFrameId } : {}),
+            rootSessionId,
+          },
+          caller: {
+            surface: "agent",
+            ...(caller.toolName ? { toolName: caller.toolName } : {}),
+            ...(caller.agentSessionId ? { agentSessionId: caller.agentSessionId } : {}),
+          },
+          protocol: { chromiumVersion: protocolVersion },
+        },
+        signal,
+      );
     } catch (error) {
-      const reason =
-        error instanceof Error && "reason" in error && typeof error.reason === "string"
-          ? error.reason
-          : "admission-denied";
-      deny(reason, error instanceof Error ? error.message : String(error));
+      if (error instanceof Error && error.name === "AbortError") {
+        throw error;
+      }
+      const message = `CDP agent command rejected: rust-decision-unavailable (${
+        error instanceof Error ? error.message : String(error)
+      })`;
+      this.recordAdmissionTelemetry({
+        decision: "deny",
+        reason: "rust-decision-unavailable",
+        ...telemetryBase,
+      });
+      throw new CdpAdmissionError("rust-decision-unavailable", message);
+    }
+    if (!decision.allowed) {
+      deny(
+        decision.reason || "admission-denied",
+        `CDP agent command rejected by Rust admission decision: ${decision.reason}.`,
+      );
     }
 
     this.recordAdmissionTelemetry({
       decision: "allow",
-      reason: "within-page-automation-contract",
+      reason: decision.reason,
       ...telemetryBase,
     });
     return await this.sendTransport<T>(method, params, sessionId, signal);

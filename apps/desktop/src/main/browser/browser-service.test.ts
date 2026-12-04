@@ -31,8 +31,33 @@ vi.mock("./tab-store", () => ({
 vi.mock("./cdp/lifecycle", () => ({ loadUrlBounded }));
 
 import { CDP_METHOD_CATALOG_AUDITED_CHROMIUM } from "./cdp/cdp-method-catalog";
+import { assertCdpTransportCommandAllowed } from "./cdp/cdp-policy";
 import redactionFixture from "./cdp/fixtures/cdp-event-redaction.json";
 import { CdpSession } from "./cdp/session";
+
+const referencePolicyDecider = async ({
+  method,
+  params,
+  protocol,
+}: {
+  method: string;
+  params: Record<string, unknown>;
+  protocol: { chromiumVersion: string };
+}) => {
+  try {
+    assertCdpTransportCommandAllowed(method, params, protocol.chromiumVersion);
+    return { allowed: true, reason: "within-page-automation-contract", readOnly: true };
+  } catch (error) {
+    return {
+      allowed: false,
+      reason:
+        error instanceof Error && "reason" in error && typeof error.reason === "string"
+          ? error.reason
+          : "admission-denied",
+      readOnly: false,
+    };
+  }
+};
 
 function eventingWebContents(): {
   webContents: WebContents;
@@ -248,7 +273,10 @@ describe("SEC-03 direct browser CDP boundary", () => {
       modusTargetContext: () => ({ targetId: "target-1", rootSessionId: "root-session" }),
       modusBrowserVersion: vi.fn(async () => CDP_METHOD_CATALOG_AUDITED_CHROMIUM),
     };
-    const cdp = new CdpSession({ debugger: debug } as unknown as WebContents);
+    const cdp = new CdpSession(
+      { debugger: debug } as unknown as WebContents,
+      referencePolicyDecider,
+    );
     await cdp.attach();
     sendCommand.mockClear();
     resolveTab.mockReturnValue({ info: { id: "tab-1" }, cdp });

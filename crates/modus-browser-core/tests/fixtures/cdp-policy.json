@@ -5,462 +5,1512 @@
       "method": "DOM.getDocument",
       "url": null,
       "allowed": true,
-      "readOnly": true
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
     },
     {
       "name": "mutate-runtime",
       "method": "Runtime.evaluate",
       "url": null,
       "allowed": true,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
     },
     {
       "name": "unknown-method-in-allowed-domain",
       "method": "DOM.getPrematurelyPersistedData",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "unknown-domain",
       "method": "Browser.getVersion",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "empty-method",
       "method": "",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "malformed-method"
     },
     {
       "name": "navigate-public",
       "method": "Page.navigate",
       "url": "https://example.com/",
       "allowed": true,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
     },
     {
       "name": "navigate-about-blank",
       "method": "Page.navigate",
       "url": "about:blank",
       "allowed": true,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
     },
     {
       "name": "navigate-about-nonblank",
       "method": "Page.navigate",
       "url": "about:crash",
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "navigation-url-outside-browser-policy"
     },
     {
       "name": "navigate-malformed-url",
       "method": "Page.navigate",
       "url": "http://",
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "navigation-url-outside-browser-policy"
     },
     {
       "name": "navigate-localhost-port",
       "method": "Page.navigate",
       "url": "http://localhost:3000/",
       "allowed": true,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
     },
     {
       "name": "navigate-loopback-ipv4",
       "method": "Page.navigate",
       "url": "http://127.0.0.1/",
       "allowed": true,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
     },
     {
       "name": "navigate-loopback-ipv6",
       "method": "Page.navigate",
       "url": "http://[::1]/",
       "allowed": true,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
     },
     {
       "name": "navigate-data-url",
       "method": "Page.navigate",
       "url": "data:text/html,<script>alert(1)</script>",
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "navigation-url-outside-browser-policy"
     },
     {
       "name": "navigate-blob-url",
       "method": "Page.navigate",
       "url": "blob:https://example.com/550e8400-e29b-41d4-a716-446655440000",
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "navigation-url-outside-browser-policy"
     },
     {
       "name": "navigate-file",
       "method": "Page.navigate",
       "url": "file:///etc/passwd",
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "navigation-url-outside-browser-policy"
     },
     {
       "name": "navigate-javascript",
       "method": "Page.navigate",
       "url": "javascript:alert(1)",
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "navigation-url-outside-browser-policy"
     },
     {
       "name": "navigate-missing",
       "method": "Page.navigate",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "missing-navigation-url"
     },
     {
       "name": "deny-dom-setfileinputfiles",
       "method": "DOM.setFileInputFiles",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-input-dispatchdragevent",
       "method": "Input.dispatchDragEvent",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-network-loadnetworkresource",
       "method": "Network.loadNetworkResource",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-network-fetchschemefulsite",
       "method": "Network.fetchSchemefulSite",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-network-replayxhr",
       "method": "Network.replayXHR",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-network-getrequestpostdata",
       "method": "Network.getRequestPostData",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-network-getresponsebody",
       "method": "Network.getResponseBody",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-network-streamresourcecontent",
       "method": "Network.streamResourceContent",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-network-getallcookies",
       "method": "Network.getAllCookies",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-network-getcookies",
       "method": "Network.getCookies",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-network-setcookie",
       "method": "Network.setCookie",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-network-setcookies",
       "method": "Network.setCookies",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-network-deletecookies",
       "method": "Network.deleteCookies",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-network-clearbrowsercookies",
       "method": "Network.clearBrowserCookies",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-network-clearbrowsercache",
       "method": "Network.clearBrowserCache",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-network-setcookiecontrols",
       "method": "Network.setCookieControls",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-emulation-setdocumentcookiedisabled",
       "method": "Emulation.setDocumentCookieDisabled",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-page-addscripttoevaluateonnewdocument",
       "method": "Page.addScriptToEvaluateOnNewDocument",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-page-addscripttoevaluateonload",
       "method": "Page.addScriptToEvaluateOnLoad",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-runtime-addbinding",
       "method": "Runtime.addBinding",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-runtime-compilescript",
       "method": "Runtime.compileScript",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-runtime-runscript",
       "method": "Runtime.runScript",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-page-setbypasscsp",
       "method": "Page.setBypassCSP",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-page-setdownloadbehavior",
       "method": "Page.setDownloadBehavior",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-page-crash",
       "method": "Page.crash",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-page-close",
       "method": "Page.close",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-fetch-enable",
       "method": "Fetch.enable",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-fetch-continuerequest",
       "method": "Fetch.continueRequest",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-network-setrequestinterception",
       "method": "Network.setRequestInterception",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "allow-accessibility-tree",
       "method": "Accessibility.getFullAXTree",
       "url": null,
       "allowed": true,
-      "readOnly": true
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
     },
     {
       "name": "allow-dom-snapshot",
       "method": "DOMSnapshot.captureSnapshot",
       "url": null,
       "allowed": true,
-      "readOnly": true
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
     },
     {
       "name": "allow-input-mouse",
       "method": "Input.dispatchMouseEvent",
       "url": null,
       "allowed": true,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
     },
     {
       "name": "allow-network-enable",
       "method": "Network.enable",
       "url": null,
       "allowed": true,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
     },
     {
       "name": "allow-page-screenshot",
       "method": "Page.captureScreenshot",
       "url": null,
       "allowed": true,
-      "readOnly": true
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
     },
     {
       "name": "allow-emulation-metrics",
       "method": "Emulation.setDeviceMetricsOverride",
       "url": null,
       "allowed": true,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
     },
     {
       "name": "deny-network-enabledeviceboundsessions",
       "method": "Network.enableDeviceBoundSessions",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-network-deletedeviceboundsession",
       "method": "Network.deleteDeviceBoundSession",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-page-deletecookie",
       "method": "Page.deleteCookie",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-storage-getcookies",
       "method": "Storage.getCookies",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-storage-setcookies",
       "method": "Storage.setCookies",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-storage-clearcookies",
       "method": "Storage.clearCookies",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-page-removescripttoevaluateonload",
       "method": "Page.removeScriptToEvaluateOnLoad",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-page-removescripttoevaluateonnewdocument",
       "method": "Page.removeScriptToEvaluateOnNewDocument",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-page-producecompilationcache",
       "method": "Page.produceCompilationCache",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-page-addcompilationcache",
       "method": "Page.addCompilationCache",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-page-clearcompilationcache",
       "method": "Page.clearCompilationCache",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-page-setspctransactionmode",
       "method": "Page.setSPCTransactionMode",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-page-setrphregistrationmode",
       "method": "Page.setRPHRegistrationMode",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
     },
     {
       "name": "deny-network-setbypassserviceworker",
       "method": "Network.setBypassServiceWorker",
       "url": null,
       "allowed": false,
-      "readOnly": false
+      "readOnly": false,
+      "reason": "method-outside-exact-catalog"
+    },
+    {
+      "name": "catalog-accessibility-disable",
+      "method": "Accessibility.disable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-accessibility-enable",
+      "method": "Accessibility.enable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-accessibility-getpartialaxtree",
+      "method": "Accessibility.getPartialAXTree",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-accessibility-queryaxtree",
+      "method": "Accessibility.queryAXTree",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-animation-disable",
+      "method": "Animation.disable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-animation-enable",
+      "method": "Animation.enable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-animation-getplaybackrate",
+      "method": "Animation.getPlaybackRate",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-animation-resolveanimation",
+      "method": "Animation.resolveAnimation",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-css-createstylesheet",
+      "method": "CSS.createStyleSheet",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-css-disable",
+      "method": "CSS.disable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-css-enable",
+      "method": "CSS.enable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-css-getcomputedstylefornode",
+      "method": "CSS.getComputedStyleForNode",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-css-getinlinestylesfornode",
+      "method": "CSS.getInlineStylesForNode",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-css-getmatchedstylesfornode",
+      "method": "CSS.getMatchedStylesForNode",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-css-getmediaqueries",
+      "method": "CSS.getMediaQueries",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-css-getplatformfontsfornode",
+      "method": "CSS.getPlatformFontsForNode",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-css-getstylesheettext",
+      "method": "CSS.getStyleSheetText",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-css-seteffectivepropertyvaluefornode",
+      "method": "CSS.setEffectivePropertyValueForNode",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-css-setkeyframekey",
+      "method": "CSS.setKeyframeKey",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-css-setmediatext",
+      "method": "CSS.setMediaText",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-css-setruleselector",
+      "method": "CSS.setRuleSelector",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-css-setstylesheettext",
+      "method": "CSS.setStyleSheetText",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-css-setsupportstext",
+      "method": "CSS.setSupportsText",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-css-takecomputedstyleupdates",
+      "method": "CSS.takeComputedStyleUpdates",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-css-trackcomputedstyleupdates",
+      "method": "CSS.trackComputedStyleUpdates",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-console-clearmessages",
+      "method": "Console.clearMessages",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-console-disable",
+      "method": "Console.disable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-console-enable",
+      "method": "Console.enable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-describenode",
+      "method": "DOM.describeNode",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-disable",
+      "method": "DOM.disable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-discardsearchresults",
+      "method": "DOM.discardSearchResults",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-enable",
+      "method": "DOM.enable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-focus",
+      "method": "DOM.focus",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-getattributes",
+      "method": "DOM.getAttributes",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-getboxmodel",
+      "method": "DOM.getBoxModel",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-getcontentquads",
+      "method": "DOM.getContentQuads",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-getframeowner",
+      "method": "DOM.getFrameOwner",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-getnodeforlocation",
+      "method": "DOM.getNodeForLocation",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-getouterhtml",
+      "method": "DOM.getOuterHTML",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-getsearchresults",
+      "method": "DOM.getSearchResults",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-performsearch",
+      "method": "DOM.performSearch",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-pushnodesbybackendidstofrontend",
+      "method": "DOM.pushNodesByBackendIdsToFrontend",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-queryselector",
+      "method": "DOM.querySelector",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-queryselectorall",
+      "method": "DOM.querySelectorAll",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-removenode",
+      "method": "DOM.removeNode",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-requestchildnodes",
+      "method": "DOM.requestChildNodes",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-requestnode",
+      "method": "DOM.requestNode",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-resolvenode",
+      "method": "DOM.resolveNode",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-scrollintoviewifneeded",
+      "method": "DOM.scrollIntoViewIfNeeded",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-setattributevalue",
+      "method": "DOM.setAttributeValue",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-setattributesastext",
+      "method": "DOM.setAttributesAsText",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-setnodevalue",
+      "method": "DOM.setNodeValue",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-dom-setouterhtml",
+      "method": "DOM.setOuterHTML",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-emulation-cleardevicemetricsoverride",
+      "method": "Emulation.clearDeviceMetricsOverride",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-emulation-setautodarkmodeoverride",
+      "method": "Emulation.setAutoDarkModeOverride",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-emulation-setcputhrottlingrate",
+      "method": "Emulation.setCPUThrottlingRate",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-emulation-setdefaultbackgroundcoloroverride",
+      "method": "Emulation.setDefaultBackgroundColorOverride",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-emulation-setemulatedmedia",
+      "method": "Emulation.setEmulatedMedia",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-emulation-setfocusemulationenabled",
+      "method": "Emulation.setFocusEmulationEnabled",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-emulation-settouchemulationenabled",
+      "method": "Emulation.setTouchEmulationEnabled",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-emulation-setuseragentoverride",
+      "method": "Emulation.setUserAgentOverride",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-input-dispatchkeyevent",
+      "method": "Input.dispatchKeyEvent",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-input-dispatchtouchevent",
+      "method": "Input.dispatchTouchEvent",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-input-inserttext",
+      "method": "Input.insertText",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-input-synthesizetapgesture",
+      "method": "Input.synthesizeTapGesture",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-log-clear",
+      "method": "Log.clear",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-log-disable",
+      "method": "Log.disable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-log-enable",
+      "method": "Log.enable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-log-startviolationsreport",
+      "method": "Log.startViolationsReport",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-log-stopviolationsreport",
+      "method": "Log.stopViolationsReport",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-network-disable",
+      "method": "Network.disable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-network-emulatenetworkconditions",
+      "method": "Network.emulateNetworkConditions",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-network-setcachedisabled",
+      "method": "Network.setCacheDisabled",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-overlay-disable",
+      "method": "Overlay.disable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-overlay-enable",
+      "method": "Overlay.enable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-overlay-gethighlightobjectfortest",
+      "method": "Overlay.getHighlightObjectForTest",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-overlay-hidehighlight",
+      "method": "Overlay.hideHighlight",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-overlay-highlightnode",
+      "method": "Overlay.highlightNode",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-overlay-highlightquad",
+      "method": "Overlay.highlightQuad",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-overlay-highlightrect",
+      "method": "Overlay.highlightRect",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-overlay-setinspectmode",
+      "method": "Overlay.setInspectMode",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-overlay-setshowviewportsizeonresize",
+      "method": "Overlay.setShowViewportSizeOnResize",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-page-bringtofront",
+      "method": "Page.bringToFront",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-page-capturesnapshot",
+      "method": "Page.captureSnapshot",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-page-createisolatedworld",
+      "method": "Page.createIsolatedWorld",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-page-disable",
+      "method": "Page.disable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-page-enable",
+      "method": "Page.enable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-page-getframetree",
+      "method": "Page.getFrameTree",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-page-getlayoutmetrics",
+      "method": "Page.getLayoutMetrics",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-page-getnavigationhistory",
+      "method": "Page.getNavigationHistory",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-page-getresourcecontent",
+      "method": "Page.getResourceContent",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-page-getresourcetree",
+      "method": "Page.getResourceTree",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-page-handlejavascriptdialog",
+      "method": "Page.handleJavaScriptDialog",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-page-navigatetohistoryentry",
+      "method": "Page.navigateToHistoryEntry",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-page-reload",
+      "method": "Page.reload",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-page-screencastframeack",
+      "method": "Page.screencastFrameAck",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-page-setlifecycleeventsenabled",
+      "method": "Page.setLifecycleEventsEnabled",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-page-setweblifecyclestate",
+      "method": "Page.setWebLifecycleState",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-page-startscreencast",
+      "method": "Page.startScreencast",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-page-stoploading",
+      "method": "Page.stopLoading",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-page-stopscreencast",
+      "method": "Page.stopScreencast",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-performance-disable",
+      "method": "Performance.disable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-performance-enable",
+      "method": "Performance.enable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-performance-getmetrics",
+      "method": "Performance.getMetrics",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-profiler-disable",
+      "method": "Profiler.disable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-profiler-enable",
+      "method": "Profiler.enable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-profiler-getbesteffortcoverage",
+      "method": "Profiler.getBestEffortCoverage",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-profiler-start",
+      "method": "Profiler.start",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-profiler-startprecisecoverage",
+      "method": "Profiler.startPreciseCoverage",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-profiler-stop",
+      "method": "Profiler.stop",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-profiler-stopprecisecoverage",
+      "method": "Profiler.stopPreciseCoverage",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-profiler-takeprecisecoverage",
+      "method": "Profiler.takePreciseCoverage",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-runtime-awaitpromise",
+      "method": "Runtime.awaitPromise",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-runtime-callfunctionon",
+      "method": "Runtime.callFunctionOn",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-runtime-disable",
+      "method": "Runtime.disable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-runtime-enable",
+      "method": "Runtime.enable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-runtime-getheapusage",
+      "method": "Runtime.getHeapUsage",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-runtime-getproperties",
+      "method": "Runtime.getProperties",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-runtime-globallexicalscopenames",
+      "method": "Runtime.globalLexicalScopeNames",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-runtime-queryobjects",
+      "method": "Runtime.queryObjects",
+      "url": null,
+      "allowed": true,
+      "readOnly": true,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-runtime-releaseobject",
+      "method": "Runtime.releaseObject",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-runtime-releaseobjectgroup",
+      "method": "Runtime.releaseObjectGroup",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
+    },
+    {
+      "name": "catalog-runtime-runifwaitingfordebugger",
+      "method": "Runtime.runIfWaitingForDebugger",
+      "url": null,
+      "allowed": true,
+      "readOnly": false,
+      "reason": "within-page-automation-contract"
     }
   ]
 }

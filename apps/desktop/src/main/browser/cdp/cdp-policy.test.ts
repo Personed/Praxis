@@ -13,13 +13,26 @@ describe("SEC-03 CDP policy Rust parity vectors", () => {
   it("matches the committed positive and negative decisions", () => {
     for (const testCase of fixture.cases) {
       let allowed = true;
+      let reason = "within-page-automation-contract";
       try {
         assertCdpCommandAllowed(testCase.method, testCase.url ? { url: testCase.url } : {});
-      } catch {
+      } catch (error) {
         allowed = false;
+        reason =
+          error instanceof Error && "reason" in error && typeof error.reason === "string"
+            ? error.reason
+            : "unexpected-error";
       }
       expect(allowed, testCase.name).toBe(testCase.allowed);
+      expect(reason, testCase.name).toBe(testCase.reason);
       expect(cdpMethodIsReadOnly(testCase.method), testCase.name).toBe(testCase.readOnly);
+    }
+
+    for (const method of catalog.methods) {
+      expect(
+        fixture.cases.some((testCase) => testCase.method === method && testCase.allowed),
+        `differential coverage for ${method}`,
+      ).toBe(true);
     }
   });
 
@@ -57,6 +70,17 @@ describe("SEC-03 CDP policy Rust parity vectors", () => {
     );
     expect(cdpCatalogClassification("DOM.getDocument")?.approval.required).toBe(false);
     expect(cdpCatalogClassification("Network.getResponseBody")).toBeUndefined();
+  });
+
+  it("wires the production transport boundary to the Rust decision bridge", () => {
+    const sessionSource = readFileSync(new URL("./session.ts", import.meta.url), "utf8");
+    expect(sessionSource).toContain('await import("./cdp-policy-reverse")');
+    expect(sessionSource).toContain("decideCdpInputWithRust");
+    expect(sessionSource).not.toContain("assertCdpTransportCommandAllowed");
+
+    const bridgeSource = readFileSync(new URL("./cdp-policy-reverse.ts", import.meta.url), "utf8");
+    expect(bridgeSource).toContain('"cdp_policy.decide"');
+    expect(bridgeSource).toContain("CdpRustDecisionUnavailableError");
   });
 
   it("pins the catalog to the packaged Chromium version used by the bundler", () => {

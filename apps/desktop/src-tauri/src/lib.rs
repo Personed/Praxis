@@ -202,6 +202,11 @@ struct KeychainState {
   server: modus_reverse_rpc::ReverseRpcServer,
 }
 
+struct CdpPolicyState {
+  #[allow(dead_code)]
+  server: modus_reverse_rpc::ReverseRpcServer,
+}
+
 async fn execute_plugin_capability(
   host: &PluginHost,
   capability: &'static str,
@@ -1149,7 +1154,7 @@ fn sidecar_command(
 }
 
 /// Spawn `node out/sidecar/index.js` and read the `MODUS_RPC_READY <port>` line.
-fn spawn_sidecar(app: &tauri::App, terminal_reverse: Option<(u16, String)>, keychain_reverse: Option<(u16, String)>) -> Result<(Child, u16, String), Box<dyn std::error::Error>> {
+fn spawn_sidecar(app: &tauri::App, terminal_reverse: Option<(u16, String)>, keychain_reverse: Option<(u16, String)>, cdp_policy_reverse: Option<(u16, String)>) -> Result<(Child, u16, String), Box<dyn std::error::Error>> {
   let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
   let token = random_token();
   let resources = resource_root(app);
@@ -1165,6 +1170,12 @@ fn spawn_sidecar(app: &tauri::App, terminal_reverse: Option<(u16, String)>, keyc
     command
       .env("MODUS_KEYCHAIN_REVERSE_PORT", keychain_port.to_string())
       .env("MODUS_KEYCHAIN_REVERSE_TOKEN", keychain_token);
+  }
+
+  if let Some((cdp_policy_port, cdp_policy_token)) = cdp_policy_reverse {
+    command
+      .env("MODUS_CDP_POLICY_REVERSE_PORT", cdp_policy_port.to_string())
+      .env("MODUS_CDP_POLICY_REVERSE_TOKEN", cdp_policy_token);
   }
 
   let mut child = command
@@ -1370,6 +1381,11 @@ pub fn run() {
         .map_err(|e| -> Box<dyn std::error::Error> { format!("keychain reverse rpc: {e}").into() })?;
       let keychain_reverse = Some((keychain_server.addr().port(), keychain_token));
       app.manage(KeychainState { server: keychain_server });
+      let cdp_policy_token = random_token();
+      let cdp_policy_server = plugins::cdp_policy::start_cdp_policy_reverse_rpc(cdp_policy_token.clone())
+        .map_err(|e| -> Box<dyn std::error::Error> { format!("CDP policy reverse rpc: {e}").into() })?;
+      let cdp_policy_reverse = Some((cdp_policy_server.addr().port(), cdp_policy_token));
+      app.manage(CdpPolicyState { server: cdp_policy_server });
       let terminal_effect_owner = terminal_owner.as_ref().map(|runtime| runtime.owner_arc());
       tauri::async_runtime::block_on(async {
         plugin_host.load_plugin(updater_plugin).await?;
@@ -1460,7 +1476,7 @@ pub fn run() {
         });
       }
 
-      let (child, port, token) = spawn_sidecar(app, terminal_reverse, keychain_reverse)
+      let (child, port, token) = spawn_sidecar(app, terminal_reverse, keychain_reverse, cdp_policy_reverse)
         .map_err(|e| std::io::Error::other(e.to_string()))?;
       plugins::sidecar_rpc::configure(port, token.clone());
       plugins::terminal::start_shadow(port, token.clone());

@@ -105,6 +105,7 @@ dependencies = [
  "keyring",
  "log",
  "modus-automations-core",
+ "modus-browser-core",
  "modus-plugin-core",
  "modus-reverse-rpc",
  "modus-terminal-core",

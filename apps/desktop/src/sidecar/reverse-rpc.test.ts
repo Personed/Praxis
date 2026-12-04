@@ -72,7 +72,7 @@ describe("ReverseRpcClient", () => {
       },
     });
     server = started.server;
-    client = new ReverseRpcClient({ port: started.port, token: "secret" });
+    client = new ReverseRpcClient({ port: started.port, token: "secret", diagnostics: "terminal" });
     const slow = client.invoke("echo", { delay: 25, value: "slow" });
     const fast = client.invoke("echo", { delay: 1, value: "fast" });
     await expect(fast).resolves.toEqual({ delay: 1, value: "fast" });
@@ -82,7 +82,7 @@ describe("ReverseRpcClient", () => {
   it("propagates server error names and messages", async () => {
     const started = await startServer({ token: "other" });
     server = started.server;
-    client = new ReverseRpcClient({ port: started.port, token: "secret" });
+    client = new ReverseRpcClient({ port: started.port, token: "secret", diagnostics: "terminal" });
     await expect(client.invoke("operation", {})).rejects.toMatchObject({
       name: "Unauthorized",
       message: "bad token",
@@ -95,7 +95,7 @@ describe("ReverseRpcClient", () => {
     const port = (probe.address() as AddressInfo).port;
     await new Promise((resolve) => probe.close(resolve));
 
-    client = new ReverseRpcClient({ port, token: "secret" });
+    client = new ReverseRpcClient({ port, token: "secret", diagnostics: "terminal" });
     await expect(client.invoke("echo", { value: 1 })).rejects.toBeInstanceOf(Error);
 
     const started = await startServer({
@@ -119,7 +119,7 @@ describe("ReverseRpcClient", () => {
     server = started.server;
     await new Promise((resolve) => setTimeout(resolve, 10));
     const before = terminalRolloutDiagnostics().reverse;
-    client = new ReverseRpcClient({ port: started.port, token: "secret" });
+    client = new ReverseRpcClient({ port: started.port, token: "secret", diagnostics: "terminal" });
 
     await expect(client.invoke("echo", { value: 1 })).resolves.toEqual({ value: 1 });
     client.close();
@@ -136,7 +136,7 @@ describe("ReverseRpcClient", () => {
   it("sends cancel and rejects locally when the caller aborts", async () => {
     const started = await startServer({ respond: () => undefined });
     server = started.server;
-    client = new ReverseRpcClient({ port: started.port, token: "secret" });
+    client = new ReverseRpcClient({ port: started.port, token: "secret", diagnostics: "terminal" });
     const controller = new AbortController();
     const pending = client.invoke("wait", {}, controller.signal);
     await new Promise((resolve) => setTimeout(resolve, 10));
