@@ -52,14 +52,24 @@ impl ProductionAdmissionConfig {
         if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
             return Err(ProductionConfigError::UnsupportedPlatform);
         }
-        let metadata =
-            fs::metadata(path).map_err(|_| ProductionConfigError::MissingInstallConfig)?;
-        if !metadata.is_file() {
+        let initial_metadata =
+            fs::symlink_metadata(path).map_err(|_| ProductionConfigError::MissingInstallConfig)?;
+        if initial_metadata.file_type().is_symlink() {
+            return Err(ProductionConfigError::UnprotectedInstallConfig);
+        }
+        if !initial_metadata.is_file() {
             return Err(ProductionConfigError::MissingInstallConfig);
         }
-        validate_install_config_protection(path, &metadata)?;
+        if initial_metadata.len() > 4096 {
+            return Err(ProductionConfigError::MalformedInstallConfig);
+        }
+        let path =
+            fs::canonicalize(path).map_err(|_| ProductionConfigError::MissingInstallConfig)?;
+        let metadata =
+            fs::metadata(&path).map_err(|_| ProductionConfigError::MissingInstallConfig)?;
+        validate_install_config_protection(&path, &metadata)?;
         let contents =
-            fs::read_to_string(path).map_err(|_| ProductionConfigError::MalformedInstallConfig)?;
+            fs::read_to_string(&path).map_err(|_| ProductionConfigError::MalformedInstallConfig)?;
         let file: ProductionAdmissionConfigFile = serde_json::from_str(&contents)
             .map_err(|_| ProductionConfigError::MalformedInstallConfig)?;
         let key_bytes = hex::decode(file.trust_root_ed25519_hex)
@@ -468,6 +478,12 @@ mod tests {
         let loaded = ProductionAdmissionConfig::load(&path).unwrap();
         assert_eq!(loaded.trust_root(), &key);
         assert!(loaded.production_admission_enabled());
+        let link = dir.join("plugin-admission-link.json");
+        std::os::unix::fs::symlink(&path, &link).unwrap();
+        assert_eq!(
+            ProductionAdmissionConfig::load(&link),
+            Err(ProductionConfigError::UnprotectedInstallConfig)
+        );
         fs::set_permissions(&path, fs::Permissions::from_mode(0o666)).unwrap();
         assert_eq!(
             ProductionAdmissionConfig::load(&path),
