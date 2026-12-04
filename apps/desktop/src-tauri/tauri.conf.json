@@ -53,9 +53,7 @@
       "debugApplicationIdSuffix": ".debug"
     },
     "deb": {
-      "depends": [
-        "apparmor"
-      ],
+      "depends": ["apparmor"],
       "files": {
         "/etc/apparmor.d/modus": "apparmor/modus"
       },

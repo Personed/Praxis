@@ -8,7 +8,7 @@ const releaseWorkflow = readFileSync(
 );
 
 test("Tauri release publication is tag-only", () => {
-  assert.match(releaseWorkflow, /on:\n  push:\n    tags: \["v\*\.\*\.\*"\]/);
+  assert.match(releaseWorkflow, /on:\n {2}push:\n {4}tags: \["v\*\.\*\.\*"\]/);
   assert.doesNotMatch(releaseWorkflow, /pull_request:/);
   assert.match(releaseWorkflow, /gh release create/);
 });
