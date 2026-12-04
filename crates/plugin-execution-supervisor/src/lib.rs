@@ -16,8 +16,9 @@ use linux_cgroup::{
     launch_worker_in_cgroup, terminate_worker_and_cleanup, verify_worker_identity_after_handshake,
     verify_worker_isolation_at_birth,
 };
+use std::fs;
 #[cfg(target_os = "linux")]
-use std::fs::{self, File};
+use std::fs::File;
 #[cfg(target_os = "linux")]
 use std::io::Read;
 #[cfg(target_os = "linux")]
