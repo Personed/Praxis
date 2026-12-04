@@ -95,6 +95,8 @@ describe("Linux worker packaging contract", () => {
     const bootProbe = source("./verify-linux-packaged-plugin-probe.sh");
     const installProbe = source("./verify-linux-deb-installation-probe.sh");
 
+    expect(config).toContain('"linux"');
+    expect(config).toContain('"deb"');
     expect(config).toContain('"apparmor"');
     expect(config).toContain('"/etc/apparmor.d/modus": "apparmor/modus"');
     expect(config).toContain('"postInstallScript": "apparmor/postinst"');
