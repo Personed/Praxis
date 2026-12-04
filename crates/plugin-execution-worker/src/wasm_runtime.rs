@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use wasmtime::{
-    Config, Engine, Linker, Module, Store, StoreLimits, StoreLimitsBuilder, Val, ValType,
+    Config, Engine, Instance, Linker, Module, Store, StoreLimits, StoreLimitsBuilder, Val, ValType,
 };
 
 pub const DEFAULT_FUEL_LIMIT: u64 = 1_000_000;
@@ -20,6 +20,8 @@ type SharedHostcallChannel = Arc<Mutex<dyn WasmHostcallChannel>>;
 pub struct ComputeRuntime {
     engine: Engine,
     module: Option<Module>,
+    store: Option<Store<WorkerStoreState>>,
+    instance: Option<Instance>,
     fuel_limit: u64,
     memory_limit_bytes: usize,
 }
@@ -33,6 +35,8 @@ impl ComputeRuntime {
         Ok(Self {
             engine,
             module: None,
+            store: None,
+            instance: None,
             fuel_limit,
             memory_limit_bytes,
         })
@@ -54,6 +58,8 @@ impl ComputeRuntime {
     pub fn load(&mut self, bytes: &[u8]) -> Result<(), String> {
         let module = Module::new(&self.engine, bytes).map_err(|error| error.to_string())?;
         self.module = Some(module);
+        self.store = None;
+        self.instance = None;
         Ok(())
     }
 
@@ -78,52 +84,66 @@ impl ComputeRuntime {
     ) -> Result<Vec<i64>, InvokeFailure> {
         let module = self
             .module
-            .as_ref()
+            .clone()
             .ok_or_else(|| InvokeFailure::failed("no module loaded"))?;
-        let state = WorkerStoreState {
-            limits: StoreLimitsBuilder::new()
-                .memory_size(self.memory_limit_bytes)
-                .instances(1)
-                .memories(1)
-                .tables(1)
-                .trap_on_grow_failure(true)
-                .build(),
-        };
-        let mut store = Store::new(&self.engine, state);
-        store.limiter(|state| &mut state.limits);
+        if self.instance.is_none() {
+            let state = WorkerStoreState {
+                limits: StoreLimitsBuilder::new()
+                    .memory_size(self.memory_limit_bytes)
+                    .instances(1)
+                    .memories(1)
+                    .tables(1)
+                    .trap_on_grow_failure(true)
+                    .build(),
+            };
+            let mut store = Store::new(&self.engine, state);
+            store.limiter(|state| &mut state.limits);
+            store
+                .set_fuel(self.fuel_limit)
+                .map_err(|error| InvokeFailure::failed(error.to_string()))?;
+            let mut linker = Linker::new(&self.engine);
+            if let Some(hostcall) = hostcall {
+                linker
+                    .func_wrap(
+                        "modus",
+                        "fs_read",
+                        move |mut caller: wasmtime::Caller<'_, WorkerStoreState>,
+                              path_ptr: i32,
+                              path_len: i32,
+                              output_ptr: i32,
+                              output_capacity: i32| {
+                            fs_read_hostcall(
+                                &mut caller,
+                                &hostcall,
+                                path_ptr,
+                                path_len,
+                                output_ptr,
+                                output_capacity,
+                            )
+                        },
+                    )
+                    .map_err(|error| InvokeFailure::failed(error.to_string()))?;
+            }
+            let instance = linker
+                .instantiate(&mut store, &module)
+                .map_err(|error| InvokeFailure::failed(format!("{error:?}")))?;
+            self.store = Some(store);
+            self.instance = Some(instance);
+        }
+        let store = self
+            .store
+            .as_mut()
+            .ok_or_else(|| InvokeFailure::failed("missing wasm store"))?;
+        let instance = self
+            .instance
+            .ok_or_else(|| InvokeFailure::failed("missing wasm instance"))?;
         store
             .set_fuel(self.fuel_limit)
             .map_err(|error| InvokeFailure::failed(error.to_string()))?;
-        let mut linker = Linker::new(&self.engine);
-        if let Some(hostcall) = hostcall {
-            linker
-                .func_wrap(
-                    "modus",
-                    "fs_read",
-                    move |mut caller: wasmtime::Caller<'_, WorkerStoreState>,
-                          path_ptr: i32,
-                          path_len: i32,
-                          output_ptr: i32,
-                          output_capacity: i32| {
-                        fs_read_hostcall(
-                            &mut caller,
-                            &hostcall,
-                            path_ptr,
-                            path_len,
-                            output_ptr,
-                            output_capacity,
-                        )
-                    },
-                )
-                .map_err(|error| InvokeFailure::failed(error.to_string()))?;
-        }
-        let instance = linker
-            .instantiate(&mut store, module)
-            .map_err(|error| InvokeFailure::failed(format!("{error:?}")))?;
         let func = instance
-            .get_func(&mut store, function)
+            .get_func(&mut *store, function)
             .ok_or_else(|| InvokeFailure::failed(format!("missing export: {function}")))?;
-        let ty = func.ty(&store);
+        let ty = func.ty(&*store);
         let params = ty.params().collect::<Vec<_>>();
         if params.len() != args.len() {
             return Err(InvokeFailure::failed("argument count mismatch"));
@@ -140,7 +160,7 @@ impl ComputeRuntime {
             }
         }
         let mut results = vec![Val::I64(0); ty.results().len()];
-        func.call(&mut store, &values, &mut results)
+        func.call(&mut *store, &values, &mut results)
             .map_err(InvokeFailure::trap_or_failure)?;
         let mut converted = Vec::with_capacity(results.len());
         for value in results {
@@ -358,6 +378,43 @@ mod tests {
                 .unwrap(),
             vec![10]
         );
+    }
+
+    #[test]
+    fn linear_memory_persists_between_invocations() {
+        let mut runtime = ComputeRuntime::new(DEFAULT_FUEL_LIMIT, 128 * 1024).unwrap();
+        runtime
+            .load(&fixture(
+                r#"(module
+                  (memory 1)
+                  (func (export "grow_once") (result i32) (memory.grow (i32.const 1)))
+                  (func (export "size") (result i32) (memory.size)))"#,
+            ))
+            .unwrap();
+        assert_eq!(runtime.invoke("grow_once", &[]).unwrap(), vec![1]);
+        assert_eq!(runtime.invoke("size", &[]).unwrap(), vec![2]);
+    }
+
+    #[test]
+    fn directed_memory_fill_persists_and_returns_previous_size() {
+        let mut runtime = ComputeRuntime::new(250_000_000, 192 * 1024 * 1024).unwrap();
+        runtime
+            .load(&fixture(
+                r#"(module
+                  (memory 1)
+                  (func (export "pressurize") (result i32)
+                    (local $old i32)
+                    i32.const 2879
+                    memory.grow
+                    local.set $old
+                    i32.const 0
+                    i32.const 0
+                    i32.const 188743680
+                    memory.fill
+                    local.get $old))"#,
+            ))
+            .unwrap();
+        assert_eq!(runtime.invoke("pressurize", &[]).unwrap(), vec![1]);
     }
 
     #[test]
