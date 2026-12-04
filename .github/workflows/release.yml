@@ -63,14 +63,14 @@ jobs:
       - name: Stage bundled binaries (node, pty-host, supervisors, codegraph)
         run: node apps/desktop/scripts/stage-bundle-bin.mjs
 
+      - name: Validate Linux modus package namespace
+        if: runner.os == 'Linux'
+        run: node apps/desktop/scripts/verify-modus-package-namespace.mjs
+
       - name: Tauri build
         run: npm --workspace @modus/desktop exec -- tauri build
         env:
           MODUS_REA_RUST_TARGET: ${{ matrix.rust_target }}
-
-      - name: Validate Linux modus package namespace
-        if: runner.os == 'Linux'
-        run: node apps/desktop/scripts/verify-modus-package-namespace.mjs
 
       - name: Provision Linux plugin probe platform
         if: runner.os == 'Linux'
