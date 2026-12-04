@@ -149,9 +149,7 @@ pub(crate) fn seccomp_program() -> Vec<libc::sock_filter> {
 fn allowed_syscalls() -> Vec<u32> {
     let mut syscalls = [
         libc::SYS_read,
-        libc::SYS_readv,
         libc::SYS_write,
-        libc::SYS_writev,
         libc::SYS_close,
         libc::SYS_brk,
         libc::SYS_mmap,
@@ -159,10 +157,13 @@ fn allowed_syscalls() -> Vec<u32> {
         libc::SYS_mremap,
         libc::SYS_mprotect,
         libc::SYS_futex,
+        libc::SYS_rt_sigaction,
+        libc::SYS_rt_sigprocmask,
+        libc::SYS_rt_sigreturn,
+        libc::SYS_sigaltstack,
+        libc::SYS_getrandom,
         libc::SYS_exit,
         libc::SYS_exit_group,
-        libc::SYS_rt_sigreturn,
-        libc::SYS_restart_syscall,
     ]
     .into_iter()
     .map(|syscall| syscall as u32)
@@ -394,6 +395,33 @@ mod tests {
         assert!(program.iter().any(|instruction| {
             instruction.code == (BPF_RET | BPF_K) && instruction.k == SECCOMP_RET_KILL_PROCESS
         }));
+
+        for syscall in [
+            libc::SYS_read,
+            libc::SYS_write,
+            libc::SYS_close,
+            libc::SYS_brk,
+            libc::SYS_mmap,
+            libc::SYS_munmap,
+            libc::SYS_mremap,
+            libc::SYS_mprotect,
+            libc::SYS_futex,
+            libc::SYS_rt_sigaction,
+            libc::SYS_rt_sigprocmask,
+            libc::SYS_rt_sigreturn,
+            libc::SYS_sigaltstack,
+            libc::SYS_getrandom,
+            libc::SYS_exit,
+            libc::SYS_exit_group,
+        ] {
+            assert!(
+                program.iter().any(|instruction| {
+                    instruction.code == (BPF_JMP | BPF_JEQ | BPF_K)
+                        && instruction.k == syscall as u32
+                }),
+                "required runtime syscall {syscall} missing"
+            );
+        }
         for syscall in [
             libc::SYS_open,
             libc::SYS_openat,

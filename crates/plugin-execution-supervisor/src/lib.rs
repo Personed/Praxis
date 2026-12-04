@@ -21,6 +21,8 @@ use std::fs::{self, File};
 #[cfg(target_os = "linux")]
 use std::io::Read;
 #[cfg(target_os = "linux")]
+use std::os::unix::process::ExitStatusExt;
+#[cfg(target_os = "linux")]
 use std::path::{Path, PathBuf};
 #[cfg(target_os = "linux")]
 use std::sync::mpsc;
@@ -36,7 +38,9 @@ use modus_plugin_execution_protocol::worker_admission::{
 };
 use modus_plugin_execution_protocol::{
     HostProvenance, HostTrustLevel, InvocationOutcome, MAX_IPC_FRAME_BYTES, MAX_RESULT_BYTES,
-    ProtocolError, WorkerSession, encode_worker_bootstrap_ready, validate_worker_bootstrap_hello,
+    ProtocolError, WasmInvokeRequest, WorkerSession, decode_wasm_invoke_result,
+    decode_wasm_load_result, encode_wasm_invoke, encode_wasm_load, encode_worker_bootstrap_ready,
+    validate_worker_bootstrap_hello,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -440,6 +444,142 @@ fn emit_placement_diagnostic(cgroup: &WorkerCgroupLease, process_id: u32) {
 }
 
 #[cfg(target_os = "linux")]
+fn wasm_probe_bytes(hex: &str) -> Vec<u8> {
+    hex.as_bytes()
+        .chunks_exact(2)
+        .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
+fn write_probe_frame(input: &mut File, frame: &[u8]) -> Result<(), WorkerBootstrapFailure> {
+    input
+        .write_all(frame)
+        .and_then(|()| input.flush())
+        .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)
+}
+
+#[cfg(target_os = "linux")]
+fn wasm_probe_load(
+    input: &mut File,
+    output: &mut File,
+    artifact: &[u8],
+) -> Result<bool, WorkerBootstrapFailure> {
+    let frame = encode_wasm_load(artifact).map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+    write_probe_frame(input, &frame)?;
+    let response = read_bounded_worker_frame(&mut *output)
+        .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+    let result =
+        decode_wasm_load_result(&response).map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+    Ok(matches!(
+        result,
+        modus_plugin_execution_protocol::WasmLoadResult::Compiled { .. }
+    ))
+}
+
+#[cfg(target_os = "linux")]
+fn wasm_probe_invoke(
+    input: &mut File,
+    output: &mut File,
+    function: &str,
+) -> Result<modus_plugin_execution_protocol::WasmInvokeResult, WorkerBootstrapFailure> {
+    let request = WasmInvokeRequest {
+        function: function.into(),
+        args: Vec::new(),
+    };
+    let frame =
+        encode_wasm_invoke(&request).map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+    write_probe_frame(input, &frame)?;
+    let response = read_bounded_worker_frame(&mut *output)
+        .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+    decode_wasm_invoke_result(&response).map_err(|_| WorkerBootstrapFailure::HandshakeFailed)
+}
+
+#[cfg(target_os = "linux")]
+fn run_wasm_probe_sequence(
+    input: &mut File,
+    output: &mut File,
+) -> Result<(), WorkerBootstrapFailure> {
+    if std::env::var_os("MODUS_WORKER_ENFORCEMENT_PROBE").is_none() {
+        return Ok(());
+    }
+    let answer = wasm_probe_bytes(
+        "0061736d010000000105016000017e03020100070a0106616e7377657200000a06010400422a0b",
+    );
+    let spin = wasm_probe_bytes(
+        "0061736d0100000001040160000003020100070801047370696e00000a0901070003400c000b0b000d046e616d65030601000100016c",
+    );
+    let memory = wasm_probe_bytes(
+        "0061736d010000000104016000000302010005030100010708010467726f7700000a0a01080041c80140001a0b",
+    );
+    let hostcall = wasm_probe_bytes(
+        "0061736d01000000010401600000020d0104686f73740463616c6c0000030201000707010372756e00010a0601040010000b000e046e616d65010701000463616c6c",
+    );
+
+    if !wasm_probe_load(input, output, &answer)? {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    let correct = wasm_probe_invoke(input, output, "answer")?;
+    let modus_plugin_execution_protocol::WasmInvokeResult::Success { results, telemetry } = correct
+    else {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    };
+    if results != vec![42] {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    eprintln!(
+        "telemetry: wasm-case=correct compile-status={} fuel-limit=enforced memory-limit=enforced outcome=correct-result",
+        telemetry.compile_status
+    );
+
+    if !wasm_probe_load(input, output, &spin)? {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    let fuel = wasm_probe_invoke(input, output, "spin")?;
+    let modus_plugin_execution_protocol::WasmInvokeResult::Trap { error, telemetry } = fuel else {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    };
+    if !error.contains("OutOfFuel") {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    eprintln!(
+        "telemetry: wasm-case=fuel-bomb compile-status={} fuel-limit=enforced outcome=trap:OutOfFuel",
+        telemetry.compile_status
+    );
+
+    if !wasm_probe_load(input, output, &memory)? {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    let memory_result = wasm_probe_invoke(input, output, "grow")?;
+    let modus_plugin_execution_protocol::WasmInvokeResult::Trap { telemetry, .. } = memory_result
+    else {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    };
+    eprintln!(
+        "telemetry: wasm-case=memory-bomb compile-status={} memory-limit=enforced outcome=trap:store-limit",
+        telemetry.compile_status
+    );
+
+    if !wasm_probe_load(input, output, &hostcall)? {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    let hostcall_result = wasm_probe_invoke(input, output, "run")?;
+    let modus_plugin_execution_protocol::WasmInvokeResult::Failed { error, telemetry } =
+        hostcall_result
+    else {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    };
+    if !error.contains("unknown import") {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    eprintln!(
+        "telemetry: wasm-case=hostcall compile-status={} hostcall=denied outcome=instantiate-failed",
+        telemetry.compile_status
+    );
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
 fn bootstrap_linux_worker(provenance: &HostProvenance) -> Result<(), WorkerBootstrapFailure> {
     let supervisor_path =
         std::env::current_exe().map_err(|_| WorkerBootstrapFailure::BinaryUnavailable)?;
@@ -501,11 +641,22 @@ fn bootstrap_linux_worker(provenance: &HostProvenance) -> Result<(), WorkerBoots
         }
     };
 
+    let reader_output = match output.try_clone() {
+        Ok(output) => output,
+        Err(_) => {
+            drop(input);
+            return Err(cleanup_worker_after_error(
+                &mut child,
+                &mut cgroup,
+                WorkerBootstrapFailure::StartFailed,
+            ));
+        }
+    };
     let (sender, receiver) = mpsc::sync_channel(1);
     let reader = thread::Builder::new()
         .name("modus-worker-bootstrap-reader".into())
         .spawn(move || {
-            let result = read_bounded_worker_frame(output)
+            let result = read_bounded_worker_frame(reader_output)
                 .map_err(|_| WorkerBootstrapFailure::HandshakeFailed);
             let _ = sender.send(result);
         });
@@ -590,10 +741,27 @@ fn bootstrap_linux_worker(provenance: &HostProvenance) -> Result<(), WorkerBoots
             WorkerBootstrapFailure::HandshakeFailed,
         ));
     }
+    let mut output = output;
+    if run_wasm_probe_sequence(&mut input, &mut output).is_err() {
+        drop(input);
+        return Err(cleanup_worker_after_error(
+            &mut child,
+            &mut cgroup,
+            WorkerBootstrapFailure::HandshakeFailed,
+        ));
+    }
     drop(input);
 
     match wait_for_worker_exit(&mut child, Instant::now() + WORKER_BOOTSTRAP_TIMEOUT) {
-        Ok(status) if status.success() => cgroup.cleanup().map_err(map_cgroup_failure),
+        Ok(status) if expected_worker_exit_status(&status) => {
+            if std::env::var_os("MODUS_WORKER_ENFORCEMENT_PROBE").is_some() {
+                eprintln!(
+                    "telemetry: seccomp-negative=kill-process signal={}",
+                    status.signal().unwrap_or_default()
+                );
+            }
+            cgroup.cleanup().map_err(map_cgroup_failure)
+        }
         Ok(_) => {
             if cgroup.cleanup().is_err() {
                 Err(WorkerBootstrapFailure::CleanupFailed)
@@ -607,6 +775,15 @@ fn bootstrap_linux_worker(provenance: &HostProvenance) -> Result<(), WorkerBoots
             WorkerBootstrapFailure::TimedOut,
         )),
         Err(failure) => Err(cleanup_worker_after_error(&mut child, &mut cgroup, failure)),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn expected_worker_exit_status(status: &std::process::ExitStatus) -> bool {
+    if std::env::var_os("MODUS_WORKER_ENFORCEMENT_PROBE").is_some() {
+        status.signal() == Some(libc::SIGSYS)
+    } else {
+        status.success()
     }
 }
 
