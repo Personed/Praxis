@@ -22,21 +22,24 @@ for (const search of searches) {
   const html = await response.text();
   const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   if (!text.includes("Package elpa-modus-themes")) {
-    console.error(`${search.name}: known near-match elpa-modus-themes is absent; search evidence is invalid`);
+    console.error(
+      `${search.name}: known near-match elpa-modus-themes is absent; search evidence is invalid`,
+    );
     failed = true;
     continue;
   }
   const exactIndex = text.indexOf("Exact hits");
   const otherIndex = text.indexOf("Other hits");
-  const exactSection = exactIndex >= 0
-    ? text.slice(exactIndex, otherIndex > exactIndex ? otherIndex : undefined)
-    : "";
+  const exactSection =
+    exactIndex >= 0 ? text.slice(exactIndex, otherIndex > exactIndex ? otherIndex : undefined) : "";
   if (/\bPackage\s+modus\b/.test(exactSection)) {
     console.error(`${search.name}: exact binary package name collision for modus`);
     failed = true;
     continue;
   }
-  console.log(`${search.name}: exact package name modus absent (near-match elpa-modus-themes observed)`);
+  console.log(
+    `${search.name}: exact package name modus absent (near-match elpa-modus-themes observed)`,
+  );
 }
 
 if (failed) {
