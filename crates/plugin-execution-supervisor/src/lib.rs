@@ -22,7 +22,6 @@ use std::fs::{self, File};
 use std::io::Read;
 #[cfg(target_os = "linux")]
 use std::os::unix::process::ExitStatusExt;
-#[cfg(target_os = "linux")]
 use std::path::{Path, PathBuf};
 #[cfg(target_os = "linux")]
 use std::sync::mpsc;
@@ -31,6 +30,10 @@ use std::thread;
 #[cfg(target_os = "linux")]
 use std::time::Duration;
 
+use modus_plugin_execution_protocol::plugin_manifest::{
+    FS_READ_CAPABILITY, ManifestValidationError, PluginCapabilityDeclaration, PluginDeclaredLimits,
+    PluginManifest, PluginManifestPayload, TEST_VERIFYING_KEY_BYTES, sign_test_payload,
+};
 use modus_plugin_execution_protocol::resource_policy::APPROVED_RESOURCE_POLICY;
 use modus_plugin_execution_protocol::worker_admission::{
     AdmissionAssessmentToken, AdmissionError, AssessedWorker, EnforcementControl,
@@ -38,12 +41,14 @@ use modus_plugin_execution_protocol::worker_admission::{
 };
 use modus_plugin_execution_protocol::{
     HostProvenance, HostTrustLevel, InvocationOutcome, MAX_IPC_FRAME_BYTES, MAX_RESULT_BYTES,
-    ProtocolError, WasmInvokeRequest, WorkerSession, decode_wasm_invoke_result,
-    decode_wasm_load_result, encode_wasm_invoke, encode_wasm_load, encode_worker_bootstrap_ready,
-    validate_worker_bootstrap_hello,
+    ProtocolError, WASM_CAPABILITY_FS_READ, WasmHostcallResponse, WasmInvokeRequest, WorkerSession,
+    decode_wasm_hostcall_request, decode_wasm_invoke_result, decode_wasm_load_result,
+    encode_wasm_hostcall_response, encode_wasm_invoke, encode_wasm_load,
+    encode_worker_bootstrap_ready, validate_worker_bootstrap_hello,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 #[cfg(target_os = "linux")]
 mod linux_cgroup;
@@ -425,6 +430,167 @@ fn bootstrap_bundled_worker(provenance: &HostProvenance) -> Result<(), WorkerBoo
     }
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum TestAdmissionFailure {
+    Manifest(ManifestValidationError),
+    ScopeUnavailable,
+    ArtifactHashMismatch,
+    TokenConsumed,
+    WorkerInstanceMismatch,
+}
+
+struct TestAdmission {
+    manifest: PluginManifest,
+    canonical_fs_read_scope: Option<PathBuf>,
+}
+
+impl TestAdmission {
+    fn validate_test_manifest(json: &str, now_epoch: u64) -> Result<Self, TestAdmissionFailure> {
+        let manifest = PluginManifest::parse(json).map_err(TestAdmissionFailure::Manifest)?;
+        manifest
+            .validate_structure(now_epoch)
+            .map_err(TestAdmissionFailure::Manifest)?;
+        manifest
+            .verify_signature(&TEST_VERIFYING_KEY_BYTES)
+            .map_err(TestAdmissionFailure::Manifest)?;
+        let canonical_fs_read_scope = manifest
+            .fs_read_scope()
+            .map(|scope| {
+                fs::canonicalize(scope).map_err(|_| TestAdmissionFailure::ScopeUnavailable)
+            })
+            .transpose()?;
+        Ok(Self {
+            manifest,
+            canonical_fs_read_scope,
+        })
+    }
+
+    fn capability_mask(&self) -> u64 {
+        if self.canonical_fs_read_scope.is_some() {
+            WASM_CAPABILITY_FS_READ
+        } else {
+            0
+        }
+    }
+
+    fn verify_artifact_bytes(&self, bytes: &[u8]) -> Result<(), TestAdmissionFailure> {
+        let actual = hex_sha256(bytes);
+        if actual == self.manifest.artifact_sha256 {
+            Ok(())
+        } else {
+            Err(TestAdmissionFailure::ArtifactHashMismatch)
+        }
+    }
+}
+
+fn hex_sha256(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+struct TestAdmissionToken {
+    artifact_sha256: String,
+    worker_instance: Option<u32>,
+}
+
+impl TestAdmissionToken {
+    fn new(artifact_sha256: String) -> Self {
+        Self {
+            artifact_sha256,
+            worker_instance: None,
+        }
+    }
+
+    fn bind_worker(&mut self, process_id: u32) {
+        self.worker_instance = Some(process_id);
+    }
+
+    fn consume_for_worker(
+        &mut self,
+        process_id: u32,
+        artifact_sha256: &str,
+    ) -> Result<(), TestAdmissionFailure> {
+        if self.worker_instance != Some(process_id) {
+            return Err(TestAdmissionFailure::WorkerInstanceMismatch);
+        }
+        if self.artifact_sha256 != artifact_sha256 {
+            return Err(TestAdmissionFailure::ArtifactHashMismatch);
+        }
+        self.worker_instance
+            .take()
+            .ok_or(TestAdmissionFailure::TokenConsumed)?;
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum FsReadDenial {
+    CapabilityNotDeclared,
+    InvalidArguments,
+    OutsideScope,
+    ReadFailed,
+    BudgetExceeded,
+}
+
+impl FsReadDenial {
+    fn reason(&self) -> &'static str {
+        match self {
+            Self::CapabilityNotDeclared => "capability_not_declared",
+            Self::InvalidArguments => "invalid_arguments",
+            Self::OutsideScope => "outside_scope",
+            Self::ReadFailed => "read_failed",
+            Self::BudgetExceeded => "budget_exceeded",
+        }
+    }
+}
+
+struct FsReadBroker {
+    scope: Option<PathBuf>,
+    remaining_budget: u32,
+}
+
+impl FsReadBroker {
+    const MAX_BYTES: usize = 1024 * 1024;
+
+    fn new(scope: Option<PathBuf>) -> Self {
+        Self {
+            scope,
+            remaining_budget: 32,
+        }
+    }
+
+    fn read(&mut self, path: &str) -> Result<Vec<u8>, FsReadDenial> {
+        if self.remaining_budget == 0 {
+            return Err(FsReadDenial::BudgetExceeded);
+        }
+        self.remaining_budget -= 1;
+        let Some(scope) = self.scope.as_ref() else {
+            return Err(FsReadDenial::CapabilityNotDeclared);
+        };
+        let candidate = PathBuf::from(path);
+        if !candidate.is_absolute() {
+            return Err(FsReadDenial::InvalidArguments);
+        }
+        let canonical = fs::canonicalize(&candidate).map_err(|_| FsReadDenial::ReadFailed)?;
+        if !canonical.starts_with(scope) {
+            return Err(FsReadDenial::OutsideScope);
+        }
+        let metadata = fs::metadata(&canonical).map_err(|_| FsReadDenial::ReadFailed)?;
+        if metadata.len() as usize > Self::MAX_BYTES || !metadata.is_file() {
+            return Err(FsReadDenial::InvalidArguments);
+        }
+        fs::read(&canonical).map_err(|_| FsReadDenial::ReadFailed)
+    }
+}
+
+fn emit_broker_decision(capability: &str, path: &str, decision: &str, reason: &str) {
+    if std::env::var_os("MODUS_WORKER_ENFORCEMENT_PROBE").is_some() {
+        eprintln!(
+            "telemetry: broker-decision capability={capability} decision={decision} reason={reason} path={path:?}"
+        );
+    }
+}
+
 #[cfg(target_os = "linux")]
 fn emit_placement_diagnostic(cgroup: &WorkerCgroupLease, process_id: u32) {
     if std::env::var_os("MODUS_WORKER_ENFORCEMENT_PROBE").is_none() {
@@ -464,8 +630,9 @@ fn wasm_probe_load(
     input: &mut File,
     output: &mut File,
     artifact: &[u8],
+    capability_mask: u64,
 ) -> Result<bool, WorkerBootstrapFailure> {
-    let frame = encode_wasm_load(artifact, 1_000_000, 8 * 1024 * 1024, 0)
+    let frame = encode_wasm_load(artifact, 1_000_000, 8 * 1024 * 1024, capability_mask)
         .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
     write_probe_frame(input, &frame)?;
     let response = read_bounded_worker_frame(&mut *output)
@@ -483,7 +650,9 @@ fn wasm_probe_invoke(
     input: &mut File,
     output: &mut File,
     function: &str,
+    broker: Option<&mut FsReadBroker>,
 ) -> Result<modus_plugin_execution_protocol::WasmInvokeResult, WorkerBootstrapFailure> {
+    let mut broker = broker;
     let request = WasmInvokeRequest {
         function: function.into(),
         args: Vec::new(),
@@ -491,9 +660,84 @@ fn wasm_probe_invoke(
     let frame =
         encode_wasm_invoke(&request).map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
     write_probe_frame(input, &frame)?;
-    let response = read_bounded_worker_frame(&mut *output)
+    loop {
+        let response = read_bounded_worker_frame(&mut *output)
+            .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+        if let Ok(result) = decode_wasm_invoke_result(&response) {
+            return Ok(result);
+        }
+        let request = decode_wasm_hostcall_request(&response)
+            .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+        let result = match broker.as_deref_mut() {
+            Some(broker) if request.capability == FS_READ_CAPABILITY => broker.read(&request.path),
+            _ => Err(FsReadDenial::CapabilityNotDeclared),
+        };
+        let response = match result {
+            Ok(data) => {
+                emit_broker_decision(&request.capability, &request.path, "allow", "none");
+                WasmHostcallResponse::Allowed {
+                    sequence: request.sequence,
+                    data,
+                }
+            }
+            Err(denial) => {
+                emit_broker_decision(&request.capability, &request.path, "deny", denial.reason());
+                WasmHostcallResponse::Denied {
+                    sequence: request.sequence,
+                    reason: denial.reason().to_owned(),
+                }
+            }
+        };
+        let frame = encode_wasm_hostcall_response(&response)
+            .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+        write_probe_frame(input, &frame)?;
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn prepare_l4_fs_scope() -> Result<(), WorkerBootstrapFailure> {
+    let scope = Path::new("/tmp/modus-l4-scope");
+    let _ = fs::remove_file(scope.join("inside.txt"));
+    let _ = fs::remove_file(scope.join("link.txt"));
+    let _ = fs::remove_dir(scope);
+    let _ = fs::remove_file("/tmp/modus-l4-outside.txt");
+    fs::create_dir_all(scope).map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+    fs::write(scope.join("inside.txt"), b"scoped-ok!")
         .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
-    decode_wasm_invoke_result(&response).map_err(|_| WorkerBootstrapFailure::HandshakeFailed)
+    fs::write("/tmp/modus-l4-outside.txt", b"outside")
+        .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+    std::os::unix::fs::symlink("/tmp/modus-l4-outside.txt", scope.join("link.txt"))
+        .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn l4_signed_manifest_json(artifact: &[u8]) -> String {
+    let payload = PluginManifestPayload {
+        artifact_sha256: hex_sha256(artifact),
+        plugin_id: "l4-fs-read-fixture".into(),
+        version: "1.0.0".into(),
+        capabilities_declaradas: vec![PluginCapabilityDeclaration {
+            capability: FS_READ_CAPABILITY.into(),
+            scope: Some("/tmp/modus-l4-scope".into()),
+        }],
+        limits: PluginDeclaredLimits {
+            fuel: 1_000_000,
+            memory: 8 * 1024 * 1024,
+        },
+        expiry_epoch: 4_102_444_800,
+    };
+    let signature = sign_test_payload(&payload);
+    let manifest = PluginManifest {
+        artifact_sha256: payload.artifact_sha256.clone(),
+        plugin_id: payload.plugin_id.clone(),
+        version: payload.version.clone(),
+        capabilities_declaradas: payload.capabilities_declaradas.clone(),
+        limits: payload.limits.clone(),
+        expiry_epoch: payload.expiry_epoch,
+        signature,
+    };
+    serde_json::to_string(&manifest).expect("test manifest serialization")
 }
 
 #[cfg(target_os = "linux")]
@@ -517,10 +761,10 @@ fn run_wasm_probe_sequence(
         "0061736d01000000010401600000020d0104686f73740463616c6c0000030201000707010372756e00010a0601040010000b000e046e616d65010701000463616c6c",
     );
 
-    if !wasm_probe_load(input, output, &answer)? {
+    if !wasm_probe_load(input, output, &answer, 0)? {
         return Err(WorkerBootstrapFailure::HandshakeFailed);
     }
-    let correct = wasm_probe_invoke(input, output, "answer")?;
+    let correct = wasm_probe_invoke(input, output, "answer", None)?;
     let modus_plugin_execution_protocol::WasmInvokeResult::Success { results, telemetry } = correct
     else {
         return Err(WorkerBootstrapFailure::HandshakeFailed);
@@ -533,10 +777,10 @@ fn run_wasm_probe_sequence(
         telemetry.compile_status
     );
 
-    if !wasm_probe_load(input, output, &spin)? {
+    if !wasm_probe_load(input, output, &spin, 0)? {
         return Err(WorkerBootstrapFailure::HandshakeFailed);
     }
-    let fuel = wasm_probe_invoke(input, output, "spin")?;
+    let fuel = wasm_probe_invoke(input, output, "spin", None)?;
     let modus_plugin_execution_protocol::WasmInvokeResult::Trap { error, telemetry } = fuel else {
         return Err(WorkerBootstrapFailure::HandshakeFailed);
     };
@@ -548,10 +792,10 @@ fn run_wasm_probe_sequence(
         telemetry.compile_status
     );
 
-    if !wasm_probe_load(input, output, &memory)? {
+    if !wasm_probe_load(input, output, &memory, 0)? {
         return Err(WorkerBootstrapFailure::HandshakeFailed);
     }
-    let memory_result = wasm_probe_invoke(input, output, "grow")?;
+    let memory_result = wasm_probe_invoke(input, output, "grow", None)?;
     let modus_plugin_execution_protocol::WasmInvokeResult::Trap { telemetry, .. } = memory_result
     else {
         return Err(WorkerBootstrapFailure::HandshakeFailed);
@@ -561,10 +805,10 @@ fn run_wasm_probe_sequence(
         telemetry.compile_status
     );
 
-    if !wasm_probe_load(input, output, &hostcall)? {
+    if !wasm_probe_load(input, output, &hostcall, 0)? {
         return Err(WorkerBootstrapFailure::HandshakeFailed);
     }
-    let hostcall_result = wasm_probe_invoke(input, output, "run")?;
+    let hostcall_result = wasm_probe_invoke(input, output, "run", None)?;
     let modus_plugin_execution_protocol::WasmInvokeResult::Failed { error, telemetry } =
         hostcall_result
     else {
@@ -577,6 +821,76 @@ fn run_wasm_probe_sequence(
         "telemetry: wasm-case=hostcall compile-status={} hostcall=denied outcome=instantiate-failed",
         telemetry.compile_status
     );
+
+    prepare_l4_fs_scope()?;
+    let fs_read = include_bytes!("../fixtures/fs_read.wasm").to_vec();
+    let manifest_json = l4_signed_manifest_json(&fs_read);
+    let mut invalid_manifest: PluginManifest = serde_json::from_str(&manifest_json)
+        .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+    invalid_manifest.signature.replace_range(0..2, "00");
+    let invalid_json = serde_json::to_string(&invalid_manifest)
+        .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+    if !matches!(
+        TestAdmission::validate_test_manifest(&invalid_json, 1_700_000_000),
+        Err(TestAdmissionFailure::Manifest(
+            ManifestValidationError::InvalidSignature
+        ))
+    ) {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    eprintln!("telemetry: admission-invalid-signature=rejected-before-spawn");
+
+    let admission = TestAdmission::validate_test_manifest(&manifest_json, 1_700_000_000)
+        .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+    if admission.verify_artifact_bytes(b"tampered-artifact")
+        != Err(TestAdmissionFailure::ArtifactHashMismatch)
+    {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    eprintln!("telemetry: admission-hash-mismatch=terminal-before-compile");
+    admission
+        .verify_artifact_bytes(&fs_read)
+        .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+
+    if !wasm_probe_load(input, output, &fs_read, admission.capability_mask())? {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    let mut broker = FsReadBroker::new(admission.canonical_fs_read_scope.clone());
+    let inside = wasm_probe_invoke(input, output, "read_inside", Some(&mut broker))?;
+    let modus_plugin_execution_protocol::WasmInvokeResult::Success { results, .. } = inside else {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    };
+    if results != vec![10] {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    eprintln!("telemetry: broker-case=fs-read-inside-scope outcome=correct-result");
+
+    for (case, function) in [
+        ("dotdot-escape", "read_dotdot_escape"),
+        ("symlink-escape", "read_symlink_escape"),
+    ] {
+        let denied = wasm_probe_invoke(input, output, function, Some(&mut broker))?;
+        let modus_plugin_execution_protocol::WasmInvokeResult::Success { results, .. } = denied
+        else {
+            return Err(WorkerBootstrapFailure::HandshakeFailed);
+        };
+        if results != vec![-2] {
+            return Err(WorkerBootstrapFailure::HandshakeFailed);
+        }
+        eprintln!("telemetry: broker-case={case} outcome=typed-denial");
+    }
+
+    if !wasm_probe_load(input, output, &fs_read, 0)? {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    let undeclared = wasm_probe_invoke(input, output, "read_inside", None)?;
+    let modus_plugin_execution_protocol::WasmInvokeResult::Failed { error, .. } = undeclared else {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    };
+    if !error.contains("unknown import") {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    eprintln!("telemetry: broker-case=undeclared-hostcall outcome=instantiate-failed");
     Ok(())
 }
 
