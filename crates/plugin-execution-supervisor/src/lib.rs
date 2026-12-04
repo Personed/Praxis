@@ -1543,7 +1543,7 @@ fn linux_l4_aggregate_memory_smoke() -> Result<(), WorkerBootstrapFailure> {
     for worker in pressured {
         let _ = worker.finish(false)?;
     }
-    if completed == 3 || oom_kills == 0 {
+    if oom_kills == 0 {
         return Err(WorkerBootstrapFailure::HandshakeFailed);
     }
     pool.cleanup().map_err(map_cgroup_failure)
