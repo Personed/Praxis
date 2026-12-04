@@ -3,7 +3,7 @@
  * sidecar resolves under <resources>/bin in packaged builds (pty host, REA and
  * plugin supervisors, codegraph). tauri.conf.json maps it to resources "bin".
  */
-import { copyFileSync, cpSync, existsSync, mkdirSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { unbundledNodeDependencies } from "./node-runtime-linkage.mjs";
@@ -127,21 +127,17 @@ if (process.env.MODUS_SKIP_CHROMIUM_DOWNLOAD !== "1") {
     process.env.MODUS_CFT_PLATFORM ?? cftPlatforms[`${process.platform}-${process.arch}`];
   if (cftPlatform) {
     try {
-      const versions = await (
-        await fetch(
-          "https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json",
-        )
-      ).json();
-      const download = versions.channels.Stable.downloads["chrome-headless-shell"].find(
-        (d) => d.platform === cftPlatform,
+      const runtimePin = JSON.parse(
+        readFileSync(join(DESKTOP_DIR, "scripts", "chromium-runtime.json"), "utf8"),
       );
-      if (!download) throw new Error(`no chrome-headless-shell for ${cftPlatform}`);
-      console.log(
-        `downloading chrome-headless-shell ${versions.channels.Stable.version} (${cftPlatform})`,
-      );
+      const chromiumVersion = runtimePin.version;
+      const download = {
+        url: `https://storage.googleapis.com/chrome-for-testing-public/${chromiumVersion}/${cftPlatform}/chrome-headless-shell-${cftPlatform}.zip`,
+      };
+      console.log(`downloading chrome-headless-shell ${chromiumVersion} (${cftPlatform})`);
       const zipPath = join(OUT, ".chrome-headless-shell.zip");
       const buf = Buffer.from(await (await fetch(download.url)).arrayBuffer());
-      const { writeFileSync, rmSync, chmodSync } = await import("node:fs");
+      const { rmSync, chmodSync } = await import("node:fs");
       writeFileSync(zipPath, buf);
       const { createRequire } = await import("node:module");
       const AdmZip = createRequire(import.meta.url)("adm-zip");
@@ -152,6 +148,7 @@ if (process.env.MODUS_SKIP_CHROMIUM_DOWNLOAD !== "1") {
       if (process.platform !== "win32") {
         chmodSync(join(OUT, "chrome-headless-shell", "chrome-headless-shell"), 0o755);
       }
+      writeFileSync(join(OUT, "chrome-headless-shell", "VERSION"), `${chromiumVersion}\n`);
       rmSync(zipPath, { force: true });
       rmSync(tmp, { recursive: true, force: true });
       console.log("staged chrome-headless-shell");

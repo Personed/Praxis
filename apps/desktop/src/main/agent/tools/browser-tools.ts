@@ -124,7 +124,7 @@ const cdpTool = defineTool({
   name: "browser_cdp",
   label: "Browser CDP",
   description:
-    "Send a raw Chrome DevTools Protocol command to the Modus browser, scoped to per-page automation domains (Page, Runtime, DOM, Input, Network, Emulation, etc.). Browser-wide or cross-target domains (Target, Browser, Storage, Debugger, Fetch) and credential methods (Network.getCookies/setCookie) are rejected, and navigation only allows http(s)/about URLs.",
+    "Send a raw Chrome DevTools Protocol command to the Modus browser, scoped to the audited exact-method catalog for per-page automation. Uncatalogued methods fail closed even in otherwise allowed domains; browser-wide or cross-target domains (Target, Browser, Storage, Debugger, Fetch), credential/session methods, persistent script injection, and browser weakening methods are rejected, and navigation only allows http(s)/about URLs.",
   promptSnippet: "browser_cdp(method, params?, viewId?, sessionId?) — send raw CDP.",
   promptGuidelines: [
     "Use raw CDP strings and params; do not look for Modus-specific click/fill/scroll wrappers.",

@@ -265,6 +265,146 @@
       "url": null,
       "allowed": false,
       "readOnly": false
+    },
+    {
+      "name": "allow-accessibility-tree",
+      "method": "Accessibility.getFullAXTree",
+      "url": null,
+      "allowed": true,
+      "readOnly": true
+    },
+    {
+      "name": "allow-dom-snapshot",
+      "method": "DOMSnapshot.captureSnapshot",
+      "url": null,
+      "allowed": true,
+      "readOnly": true
+    },
+    {
+      "name": "allow-input-mouse",
+      "method": "Input.dispatchMouseEvent",
+      "url": null,
+      "allowed": true,
+      "readOnly": false
+    },
+    {
+      "name": "allow-network-enable",
+      "method": "Network.enable",
+      "url": null,
+      "allowed": true,
+      "readOnly": false
+    },
+    {
+      "name": "allow-page-screenshot",
+      "method": "Page.captureScreenshot",
+      "url": null,
+      "allowed": true,
+      "readOnly": true
+    },
+    {
+      "name": "allow-emulation-metrics",
+      "method": "Emulation.setDeviceMetricsOverride",
+      "url": null,
+      "allowed": true,
+      "readOnly": false
+    },
+    {
+      "name": "deny-network-enabledeviceboundsessions",
+      "method": "Network.enableDeviceBoundSessions",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-network-deletedeviceboundsession",
+      "method": "Network.deleteDeviceBoundSession",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-page-deletecookie",
+      "method": "Page.deleteCookie",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-storage-getcookies",
+      "method": "Storage.getCookies",
+      "url": null,
+      "allowed": false,
+      "readOnly": true
+    },
+    {
+      "name": "deny-storage-setcookies",
+      "method": "Storage.setCookies",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-storage-clearcookies",
+      "method": "Storage.clearCookies",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-page-removescripttoevaluateonload",
+      "method": "Page.removeScriptToEvaluateOnLoad",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-page-removescripttoevaluateonnewdocument",
+      "method": "Page.removeScriptToEvaluateOnNewDocument",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-page-producecompilationcache",
+      "method": "Page.produceCompilationCache",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-page-addcompilationcache",
+      "method": "Page.addCompilationCache",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-page-clearcompilationcache",
+      "method": "Page.clearCompilationCache",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-page-setspctransactionmode",
+      "method": "Page.setSPCTransactionMode",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-page-setrphregistrationmode",
+      "method": "Page.setRPHRegistrationMode",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-network-setbypassserviceworker",
+      "method": "Network.setBypassServiceWorker",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
     }
   ]
 }
