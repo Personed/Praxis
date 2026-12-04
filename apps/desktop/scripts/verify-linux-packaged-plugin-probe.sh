@@ -155,7 +155,13 @@ PY
 
 run_sec12() {
   local probe
-  probe=$(find /usr/lib/Modus -path '*/bin/modus-plugin-sandbox-probe' -type f -executable 2>/dev/null | sort | head -n 1)
+  probe=$(dpkg-query -L modus 2>/dev/null |
+    awk '$0 ~ /\/bin\/modus-plugin-sandbox-probe$/ { print }' |
+    sort |
+    head -n 1)
+  if [[ -n "$probe" && ! -x "$probe" ]]; then
+    probe=""
+  fi
   if [[ -z "$probe" ]]; then
     echo "packaged modus-plugin-sandbox-probe is missing" >&2
     return 1
