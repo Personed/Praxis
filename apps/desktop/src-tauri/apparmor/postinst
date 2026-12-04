@@ -1,13 +1,13 @@
 #!/bin/sh
 set -eu
 
-apparmor_enabled() {
-  [ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null || printf N)" = "Y" ] || [ -d /sys/kernel/security/apparmor ]
+apparmor_userns_mediated() {
+  [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]
 }
 
-if apparmor_enabled; then
+if apparmor_userns_mediated; then
   if ! command -v apparmor_parser >/dev/null 2>&1; then
-    echo "modus requires apparmor_parser on AppArmor-enabled Linux hosts" >&2
+    echo "modus requires apparmor_parser on hosts that mediate unprivileged user namespaces" >&2
     exit 1
   fi
   apparmor_parser -r /etc/apparmor.d/modus

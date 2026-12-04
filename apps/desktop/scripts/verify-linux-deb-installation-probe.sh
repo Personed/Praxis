@@ -80,7 +80,7 @@ resource_root=""
 old_installed_binary=""
 
 apparmor_supported() {
-  [[ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null || printf N)" == "Y" || -d /sys/kernel/security/apparmor ]]
+  [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]
 }
 
 assert_apparmor_state() {

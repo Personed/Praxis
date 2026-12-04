@@ -106,6 +106,7 @@ describe("Linux worker packaging contract", () => {
     expect(profile).toContain("flags=(default_allow)");
     expect(profile).toContain("userns,");
     expect(postinst).toContain("apparmor_parser -r /etc/apparmor.d/modus");
+    expect(postinst).toContain("apparmor_restrict_unprivileged_userns");
     expect(postinst).toContain("exit 1");
     expect(prerm).toContain("apparmor_parser -R /etc/apparmor.d/modus");
     expect(releaseWorkflow).not.toContain("sysctl kernel.apparmor_restrict_unprivileged_userns=0");
