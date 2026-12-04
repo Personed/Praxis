@@ -12,49 +12,15 @@ import { isNavigableUrl } from "../security";
  * contract, and extending it is a deliberate review decision.
  */
 
-/** Domains the agent may use, scoped to the attached page target. */
-const ALLOWED_DOMAINS = new Set([
-  "Accessibility",
-  "Animation",
-  "Console",
-  "CSS",
-  "DOM",
-  "DOMSnapshot",
-  "Emulation",
-  "Input",
-  "Log",
-  "Network",
-  "Overlay",
-  "Page",
-  "Performance",
-  "Profiler",
-  "Runtime",
-]);
+import { CDP_METHOD_CATALOG } from "./cdp-method-catalog";
 
 /**
- * Credential and cross-origin access hiding inside otherwise-allowed domains.
- * `Network.getCookies`/`getAllCookies` return HttpOnly session cookies for
- * authenticated sites — the exact secret material the per-workspace session
- * partition exists to protect — and the setters/clearers tamper with it.
+ * Exact-method admission boundary. Domains are intentionally not enough:
+ * unknown, future, or uncatalogued methods inside an otherwise benign domain
+ * fail closed before reaching the WebContents.
  */
-const BLOCKED_METHODS = new Set([
-  "Network.getAllCookies",
-  "Network.getCookies",
-  "Network.setCookie",
-  "Network.setCookies",
-  "Network.clearBrowserCookies",
-]);
-
-/**
- * Method verbs that only read page state. Everything else — navigate,
- * evaluate, dispatch, set, add, remove, enable, intercept — can mutate the
- * page or the browser and keeps the dangerous classification.
- */
-const READ_ONLY_VERBS = /^(get|query|queryAll|resolve|collect|capture|describe|snapshot|is)/;
-
 export function assertCdpMethodAllowed(method: string): void {
-  const domain = method.split(".")[0];
-  if (!domain || !ALLOWED_DOMAINS.has(domain) || BLOCKED_METHODS.has(method)) {
+  if (!CDP_METHOD_CATALOG.has(method)) {
     throw new Error(
       `CDP method ${method} is not allowed: it is outside the per-page automation contract.`,
     );
@@ -83,6 +49,8 @@ export function assertCdpCommandAllowed(method: string, params: Record<string, u
   assertCdpMethodAllowed(method);
   assertCdpNavigationAllowed(method, params);
 }
+
+const READ_ONLY_VERBS = /^(get|query|queryAll|resolve|collect|capture|describe|snapshot|is)/;
 
 /** True when the method only reads page state (classification boundary). */
 export function cdpMethodIsReadOnly(method: string): boolean {

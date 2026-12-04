@@ -15,6 +15,13 @@
       "readOnly": false
     },
     {
+      "name": "unknown-method-in-allowed-domain",
+      "method": "DOM.getPrematurelyPersistedData",
+      "url": null,
+      "allowed": false,
+      "readOnly": true
+    },
+    {
       "name": "unknown-domain",
       "method": "Browser.getVersion",
       "url": null,
@@ -22,15 +29,8 @@
       "readOnly": true
     },
     {
-      "name": "cookie-read",
-      "method": "Network.getCookies",
-      "url": null,
-      "allowed": false,
-      "readOnly": true
-    },
-    {
-      "name": "cookie-write",
-      "method": "Network.setCookie",
+      "name": "empty-method",
+      "method": "",
       "url": null,
       "allowed": false,
       "readOnly": false
@@ -63,6 +63,208 @@
       "allowed": false,
       "readOnly": false
     },
-    { "name": "empty-method", "method": "", "url": null, "allowed": false, "readOnly": false }
+    {
+      "name": "deny-dom-setfileinputfiles",
+      "method": "DOM.setFileInputFiles",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-input-dispatchdragevent",
+      "method": "Input.dispatchDragEvent",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-network-loadnetworkresource",
+      "method": "Network.loadNetworkResource",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-network-fetchschemefulsite",
+      "method": "Network.fetchSchemefulSite",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-network-replayxhr",
+      "method": "Network.replayXHR",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-network-getrequestpostdata",
+      "method": "Network.getRequestPostData",
+      "url": null,
+      "allowed": false,
+      "readOnly": true
+    },
+    {
+      "name": "deny-network-getresponsebody",
+      "method": "Network.getResponseBody",
+      "url": null,
+      "allowed": false,
+      "readOnly": true
+    },
+    {
+      "name": "deny-network-streamresourcecontent",
+      "method": "Network.streamResourceContent",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-network-getallcookies",
+      "method": "Network.getAllCookies",
+      "url": null,
+      "allowed": false,
+      "readOnly": true
+    },
+    {
+      "name": "deny-network-getcookies",
+      "method": "Network.getCookies",
+      "url": null,
+      "allowed": false,
+      "readOnly": true
+    },
+    {
+      "name": "deny-network-setcookie",
+      "method": "Network.setCookie",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-network-setcookies",
+      "method": "Network.setCookies",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-network-deletecookies",
+      "method": "Network.deleteCookies",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-network-clearbrowsercookies",
+      "method": "Network.clearBrowserCookies",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-network-clearbrowsercache",
+      "method": "Network.clearBrowserCache",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-network-setcookiecontrols",
+      "method": "Network.setCookieControls",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-emulation-setdocumentcookiedisabled",
+      "method": "Emulation.setDocumentCookieDisabled",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-page-addscripttoevaluateonnewdocument",
+      "method": "Page.addScriptToEvaluateOnNewDocument",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-page-addscripttoevaluateonload",
+      "method": "Page.addScriptToEvaluateOnLoad",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-runtime-addbinding",
+      "method": "Runtime.addBinding",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-runtime-compilescript",
+      "method": "Runtime.compileScript",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-runtime-runscript",
+      "method": "Runtime.runScript",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-page-setbypasscsp",
+      "method": "Page.setBypassCSP",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-page-setdownloadbehavior",
+      "method": "Page.setDownloadBehavior",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-page-crash",
+      "method": "Page.crash",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-page-close",
+      "method": "Page.close",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-fetch-enable",
+      "method": "Fetch.enable",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-fetch-continuerequest",
+      "method": "Fetch.continueRequest",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "deny-network-setrequestinterception",
+      "method": "Network.setRequestInterception",
+      "url": null,
+      "allowed": false,
+      "readOnly": false
+    }
   ]
 }

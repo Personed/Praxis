@@ -8,30 +8,141 @@ use serde::Serialize;
 
 use crate::security::is_navigable_url;
 
-const ALLOWED_DOMAINS: &[&str] = &[
-    "Accessibility",
-    "Animation",
-    "Console",
-    "CSS",
-    "DOM",
-    "DOMSnapshot",
-    "Emulation",
-    "Input",
-    "Log",
-    "Network",
-    "Overlay",
-    "Page",
-    "Performance",
-    "Profiler",
-    "Runtime",
-];
-
-const BLOCKED_METHODS: &[&str] = &[
-    "Network.getAllCookies",
-    "Network.getCookies",
-    "Network.setCookie",
-    "Network.setCookies",
-    "Network.clearBrowserCookies",
+const CATALOGUED_METHODS: &[&str] = &[
+    "Accessibility.disable",
+    "Accessibility.enable",
+    "Accessibility.getFullAXTree",
+    "Accessibility.getPartialAXTree",
+    "Accessibility.queryAXTree",
+    "Animation.disable",
+    "Animation.enable",
+    "Animation.getPlaybackRate",
+    "Animation.resolveAnimation",
+    "CSS.createStyleSheet",
+    "CSS.disable",
+    "CSS.enable",
+    "CSS.escape",
+    "CSS.getComputedStyleForNode",
+    "CSS.getInlineStylesForNode",
+    "CSS.getMatchedStylesForNode",
+    "CSS.getMediaQueries",
+    "CSS.getPlatformFontsForNode",
+    "CSS.getStyleSheetText",
+    "CSS.setEffectivePropertyValueForNode",
+    "CSS.setKeyframeKey",
+    "CSS.setMediaText",
+    "CSS.setRuleSelector",
+    "CSS.setStyleSheetText",
+    "CSS.setSupportsText",
+    "CSS.supports",
+    "CSS.takeComputedStyleUpdates",
+    "CSS.trackComputedStyleUpdates",
+    "Console.clearMessages",
+    "Console.disable",
+    "Console.enable",
+    "DOM.describeNode",
+    "DOM.disable",
+    "DOM.discardSearchResults",
+    "DOM.enable",
+    "DOM.focus",
+    "DOM.getAttributes",
+    "DOM.getBoxModel",
+    "DOM.getContentQuads",
+    "DOM.getDocument",
+    "DOM.getFrameOwner",
+    "DOM.getNodeForLocation",
+    "DOM.getOuterHTML",
+    "DOM.getSearchResults",
+    "DOM.performSearch",
+    "DOM.pushNodesByBackendIdsToFrontend",
+    "DOM.querySelector",
+    "DOM.querySelectorAll",
+    "DOM.removeNode",
+    "DOM.requestChildNodes",
+    "DOM.requestNode",
+    "DOM.resolveNode",
+    "DOM.scrollIntoViewIfNeeded",
+    "DOM.setAttributeValue",
+    "DOM.setAttributesAsText",
+    "DOM.setNodeValue",
+    "DOM.setOuterHTML",
+    "DOMSnapshot.captureSnapshot",
+    "Emulation.clearDeviceMetricsOverride",
+    "Emulation.setAutoDarkModeOverride",
+    "Emulation.setCPUThrottlingRate",
+    "Emulation.setDefaultBackgroundColorOverride",
+    "Emulation.setDeviceMetricsOverride",
+    "Emulation.setEmulatedMedia",
+    "Emulation.setFocusEmulationEnabled",
+    "Emulation.setTouchEmulationEnabled",
+    "Emulation.setUserAgentOverride",
+    "Input.dispatchKeyEvent",
+    "Input.dispatchMouseEvent",
+    "Input.dispatchTouchEvent",
+    "Input.insertText",
+    "Input.synthesizeTapGesture",
+    "Log.clear",
+    "Log.disable",
+    "Log.enable",
+    "Log.startViolationsReport",
+    "Log.stopViolationsReport",
+    "Network.disable",
+    "Network.emulateNetworkConditions",
+    "Network.enable",
+    "Network.setCacheDisabled",
+    "Overlay.disable",
+    "Overlay.enable",
+    "Overlay.getHighlightObjectForTest",
+    "Overlay.hideHighlight",
+    "Overlay.highlightNode",
+    "Overlay.highlightQuad",
+    "Overlay.highlightRect",
+    "Overlay.setInspectMode",
+    "Overlay.setShowViewportSizeOnResize",
+    "Page.bringToFront",
+    "Page.captureScreenshot",
+    "Page.captureSnapshot",
+    "Page.createIsolatedWorld",
+    "Page.disable",
+    "Page.enable",
+    "Page.getFrameTree",
+    "Page.getLayoutMetrics",
+    "Page.getNavigationHistory",
+    "Page.getResourceContent",
+    "Page.getResourceTree",
+    "Page.handleJavaScriptDialog",
+    "Page.navigate",
+    "Page.navigateToHistoryEntry",
+    "Page.reload",
+    "Page.screencastFrameAck",
+    "Page.setLifecycleEventsEnabled",
+    "Page.setWebLifecycleState",
+    "Page.startScreencast",
+    "Page.stopLoading",
+    "Page.stopScreencast",
+    "Performance.disable",
+    "Performance.enable",
+    "Performance.getMetrics",
+    "Profiler.disable",
+    "Profiler.enable",
+    "Profiler.getBestEffortCoverage",
+    "Profiler.start",
+    "Profiler.startPreciseCoverage",
+    "Profiler.stop",
+    "Profiler.stopPreciseCoverage",
+    "Profiler.takePreciseCoverage",
+    "Runtime.awaitPromise",
+    "Runtime.callFunctionOn",
+    "Runtime.disable",
+    "Runtime.enable",
+    "Runtime.evaluate",
+    "Runtime.getHeapUsage",
+    "Runtime.getProperties",
+    "Runtime.globalLexicalScopeNames",
+    "Runtime.queryObjects",
+    "Runtime.releaseObject",
+    "Runtime.releaseObjectGroup",
+    "Runtime.runIfWaitingForDebugger",
 ];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -61,7 +172,7 @@ fn deny(reason: &'static str, read_only: bool) -> CdpDecision {
 /// Decision for one raw CDP method, before any navigation parameter is read.
 pub fn decide_cdp_method(method: &str) -> CdpDecision {
     let mut parts = method.split('.');
-    let domain = parts.next().unwrap_or_default();
+    let _domain = parts.next().unwrap_or_default();
     let verb = parts.next().unwrap_or_default();
     let read_only = matches!(
         verb,
@@ -75,14 +186,11 @@ pub fn decide_cdp_method(method: &str) -> CdpDecision {
             || verb.starts_with("snapshot")
             || verb.starts_with("is")
     );
-    if domain.is_empty() {
+    if method.is_empty() || verb.is_empty() {
         return deny("malformed-method", read_only);
     }
-    if !ALLOWED_DOMAINS.contains(&domain) {
-        return deny("domain-outside-per-page-contract", read_only);
-    }
-    if BLOCKED_METHODS.contains(&method) {
-        return deny("credential-or-cross-origin-method", read_only);
+    if !CATALOGUED_METHODS.contains(&method) {
+        return deny("method-outside-exact-catalog", read_only);
     }
     allow(read_only)
 }
