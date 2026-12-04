@@ -389,7 +389,7 @@ impl WorkerPoolCgroupLease {
     ) -> Result<WorkerCgroupLease, CgroupV2Error> {
         if self
             .worker_count
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |count| {
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |count| {
                 (count < MAX_AGGREGATE_WORKERS).then_some(count + 1)
             })
             .is_err()
@@ -474,6 +474,10 @@ pub(super) struct WorkerCgroupLease {
 }
 
 impl WorkerCgroupLease {
+    pub(super) fn identity(&self) -> &WorkerCgroupIdentity {
+        &self.identity
+    }
+
     pub(super) fn path(&self) -> &Path {
         &self.path
     }
