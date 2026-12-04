@@ -64,6 +64,41 @@
       "readOnly": false
     },
     {
+      "name": "navigate-localhost-port",
+      "method": "Page.navigate",
+      "url": "http://localhost:3000/",
+      "allowed": true,
+      "readOnly": false
+    },
+    {
+      "name": "navigate-loopback-ipv4",
+      "method": "Page.navigate",
+      "url": "http://127.0.0.1/",
+      "allowed": true,
+      "readOnly": false
+    },
+    {
+      "name": "navigate-loopback-ipv6",
+      "method": "Page.navigate",
+      "url": "http://[::1]/",
+      "allowed": true,
+      "readOnly": false
+    },
+    {
+      "name": "navigate-data-url",
+      "method": "Page.navigate",
+      "url": "data:text/html,<script>alert(1)</script>",
+      "allowed": false,
+      "readOnly": false
+    },
+    {
+      "name": "navigate-blob-url",
+      "method": "Page.navigate",
+      "url": "blob:https://example.com/550e8400-e29b-41d4-a716-446655440000",
+      "allowed": false,
+      "readOnly": false
+    },
+    {
       "name": "navigate-file",
       "method": "Page.navigate",
       "url": "file:///etc/passwd",
