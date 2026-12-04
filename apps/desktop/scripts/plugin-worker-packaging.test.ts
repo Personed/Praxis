@@ -36,7 +36,10 @@ describe("Linux worker packaging contract", () => {
     expect(releaseWorkflow).toContain("dbus-user-session");
     expect(probeScript).toContain("systemd-run --user --scope");
     expect(probeScript).toContain("-p Delegate=yes");
-    expect(probeScript).toContain('"$root/seed/cgroup.procs"');
+    expect(probeScript).not.toContain('run-in-delegated-seed');
+    expect(probeScript).not.toContain('"$root/seed/cgroup.procs"');
+    expect(probeScript).toContain("print_scope_evidence");
+    expect(probeScript).toContain("scope-cgroup.subtree_control");
     expect(probeScript).toContain('"bootUnderCsp": True');
     expect(probeScript).toContain('"landlockNegative": True');
     expect(probeScript).toContain('"seccompNegative": True');
