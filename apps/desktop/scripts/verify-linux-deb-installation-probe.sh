@@ -79,6 +79,28 @@ binary_path=""
 resource_root=""
 old_installed_binary=""
 
+apparmor_supported() {
+  [[ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null || printf N)" == "Y" || -d /sys/kernel/security/apparmor ]]
+}
+
+assert_apparmor_state() {
+  local expected="$1"
+  if ! apparmor_supported; then
+    return 0
+  fi
+  local status
+  status=$(sudo aa-status 2>/dev/null || true)
+  if [[ "$expected" == loaded ]]; then
+    if ! grep -Eq '(^|[[:space:]])modus([[:space:]]|$)' <<<"$status"; then
+      echo "AppArmor profile modus is not loaded after installation" >&2
+      return 1
+    fi
+  elif grep -Eq '(^|[[:space:]])modus([[:space:]]|$)' <<<"$status"; then
+    echo "AppArmor profile modus survived package purge" >&2
+    return 1
+  fi
+}
+
 assert_installed_layout() {
   local expected_binary="$1"
   local binaries=()
@@ -99,6 +121,15 @@ assert_installed_layout() {
     echo "expected installed executable /usr/bin/$expected_binary, got $binary_path" >&2
     return 1
   fi
+  if [[ ! -f /etc/apparmor.d/modus ]]; then
+    echo "installed package is missing /etc/apparmor.d/modus" >&2
+    return 1
+  fi
+  if ! grep -Fq 'profile modus /usr/bin/modus' /etc/apparmor.d/modus; then
+    echo "AppArmor profile does not attach to /usr/bin/modus" >&2
+    return 1
+  fi
+  assert_apparmor_state loaded
 
   local required
   for required in \
@@ -175,6 +206,11 @@ assert_purge_clean() {
     echo "$label purge left installed resource root $resource_root" >&2
     return 1
   fi
+  if [[ -e /etc/apparmor.d/modus ]]; then
+    echo "$label purge left /etc/apparmor.d/modus" >&2
+    return 1
+  fi
+  assert_apparmor_state unloaded
 }
 
 old_version="0~modus-install-probe"

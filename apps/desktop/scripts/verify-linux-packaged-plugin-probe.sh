@@ -12,13 +12,19 @@ if [[ -z "$package" ]]; then
   exit 2
 fi
 
+package=$(realpath "$package")
 work=$(mktemp -d /tmp/modus-packaged-probe.XXXXXX)
-trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/pkg"
-dpkg-deb -x "$package" "$work/pkg"
-binary=$(find "$work/pkg/usr/bin" -maxdepth 1 -type f -executable | sort | head -n 1)
-if [[ -z "$binary" ]]; then
-  echo "no executable found in extracted package usr/bin" >&2
+cleanup() {
+  if dpkg-query -W modus >/dev/null 2>&1; then
+    sudo env DEBIAN_FRONTEND=noninteractive apt-get purge -y modus >/dev/null 2>&1 || true
+  fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
+sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y "$package"
+binary=/usr/bin/modus
+if [[ ! -x "$binary" ]]; then
+  echo "installed package did not provide executable /usr/bin/modus" >&2
   exit 2
 fi
 printf 'package=%s\nbinary=%s\n' "$package" "$binary"
@@ -133,6 +139,9 @@ if not expected_root:
 if report.get("delegatedRoot") != expected_root:
     raise SystemExit(f"positive delegatedRoot {report.get('delegatedRoot')!r} is not the transient scope {expected_root!r}")
 logical_root = expected_root.removeprefix("/sys/fs/cgroup")
+labels = report.get("workerAppArmorLabels")
+if not labels or any(not str(label).startswith("modus") for label in labels):
+    raise SystemExit(f"positive workers did not inherit the modus AppArmor label: {labels!r}")
 if report.get("cgroupSelf") != "0::" + logical_root + "/seed":
     raise SystemExit(f"positive cgroupSelf {report.get('cgroupSelf')!r} is not post-drain seed under the transient scope")
 controllers = set(str(report.get("delegatedSubtreeControl") or "").split())
@@ -146,7 +155,7 @@ PY
 
 run_sec12() {
   local probe
-  probe=$(find "$work/pkg" -path '*/bin/modus-plugin-sandbox-probe' -type f -executable | sort | head -n 1)
+  probe=$(find /usr/lib/Modus -path '*/bin/modus-plugin-sandbox-probe' -type f -executable 2>/dev/null | sort | head -n 1)
   if [[ -z "$probe" ]]; then
     echo "packaged modus-plugin-sandbox-probe is missing" >&2
     return 1
@@ -159,7 +168,7 @@ run_sec12() {
     -p Delegate=yes \
     --unit "$unit" \
     --collect \
-    "$probe" --output "$report" \
+    /usr/sbin/aa-exec -p modus -- "$probe" --output "$report" \
     >"$work/sec12.log" 2>&1 &
   local launcher=$!
   local sec12_scope
@@ -208,6 +217,9 @@ if not {"cpu", "memory", "pids"}.issubset(controllers):
 workers = report.get("workerCgroupPaths")
 if len(workers or []) != 3 or any(not str(worker).startswith(expected_root + "/modus-worker-") for worker in workers):
     raise SystemExit(f"SEC-12 worker cgroups are not children of the transient scope: {workers!r}")
+labels = report.get("workerAppArmorLabels")
+if len(labels or []) != 3 or any(not str(label).startswith("modus") for label in labels):
+    raise SystemExit(f"SEC-12 workers did not inherit the modus AppArmor label: {labels!r}")
 PY
 }
 

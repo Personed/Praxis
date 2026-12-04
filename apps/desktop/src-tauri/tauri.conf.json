@@ -51,6 +51,16 @@
     },
     "android": {
       "debugApplicationIdSuffix": ".debug"
+    },
+    "deb": {
+      "depends": [
+        "apparmor"
+      ],
+      "files": {
+        "/etc/apparmor.d/modus": "apparmor/modus"
+      },
+      "postInstallScript": "apparmor/postinst",
+      "preRemoveScript": "apparmor/prerm"
     }
   }
 }

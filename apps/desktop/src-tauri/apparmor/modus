@@ -1,0 +1,9 @@
+# Modus is intentionally profiled only to opt the application into unprivileged
+# user namespaces on Ubuntu hosts that restrict them by default. The profile is
+# otherwise unconfined; mandatory filesystem/syscall enforcement remains in the
+# worker's Landlock/seccomp boundary.
+include <tunables/global>
+
+profile modus /usr/bin/modus flags=(unconfined) {
+  userns,
+}

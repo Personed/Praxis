@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+
+apparmor_enabled() {
+  [ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null || printf N)" = "Y" ] || [ -d /sys/kernel/security/apparmor ]
+}
+
+if apparmor_enabled; then
+  if ! command -v apparmor_parser >/dev/null 2>&1; then
+    echo "modus requires apparmor_parser on AppArmor-enabled Linux hosts" >&2
+    exit 1
+  fi
+  apparmor_parser -r /etc/apparmor.d/modus
+fi

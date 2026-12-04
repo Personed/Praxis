@@ -993,6 +993,7 @@ struct LinuxWorkerBootstrapEvidence {
     delegated_root: String,
     delegated_subtree_control: String,
     worker_cgroup_path: String,
+    worker_apparmor_label: String,
 }
 
 #[cfg(target_os = "linux")]
@@ -1193,6 +1194,7 @@ fn bootstrap_linux_worker_with_evidence(
                 delegated_root,
                 delegated_subtree_control,
                 worker_cgroup_path,
+                worker_apparmor_label,
             })
         }
         Ok(_) => {
@@ -1220,6 +1222,14 @@ fn read_current_cgroup_self() -> String {
 }
 
 #[cfg(target_os = "linux")]
+fn read_process_apparmor_label(pid: u32) -> String {
+    fs::read_to_string(format!("/proc/{pid}/attr/current"))
+        .unwrap_or_else(|error| format!("<read failed: {error}>"))
+        .trim()
+        .to_owned()
+}
+
+#[cfg(target_os = "linux")]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LinuxBootProbeReport {
@@ -1235,6 +1245,7 @@ pub struct LinuxBootProbeReport {
     delegated_root: Option<String>,
     delegated_subtree_control: Option<String>,
     worker_cgroup_paths: Vec<String>,
+    worker_apparmor_labels: Vec<String>,
     failure: Option<String>,
     diagnosis: Vec<String>,
 }
@@ -1258,6 +1269,7 @@ pub fn run_linux_boot_probe() -> LinuxBootProbeReport {
             delegated_root: None,
             delegated_subtree_control: None,
             worker_cgroup_paths: Vec::new(),
+            worker_apparmor_labels: Vec::new(),
             failure: Some("platform-incomplete".into()),
             diagnosis: missing
                 .iter()
@@ -1290,6 +1302,7 @@ pub fn run_linux_boot_probe() -> LinuxBootProbeReport {
             delegated_root: None,
             delegated_subtree_control: None,
             worker_cgroup_paths: Vec::new(),
+            worker_apparmor_labels: Vec::new(),
             failure: Some("invalid-boot-provenance".into()),
             diagnosis: Vec::new(),
         };
@@ -1308,6 +1321,7 @@ pub fn run_linux_boot_probe() -> LinuxBootProbeReport {
             delegated_root: Some(evidence.delegated_root),
             delegated_subtree_control: Some(evidence.delegated_subtree_control),
             worker_cgroup_paths: vec![evidence.worker_cgroup_path],
+            worker_apparmor_labels: vec![evidence.worker_apparmor_label],
             failure: None,
             diagnosis: Vec::new(),
         },
@@ -1324,6 +1338,7 @@ pub fn run_linux_boot_probe() -> LinuxBootProbeReport {
             delegated_root: None,
             delegated_subtree_control: None,
             worker_cgroup_paths: Vec::new(),
+            worker_apparmor_labels: Vec::new(),
             failure: Some(failure.description().into()),
             diagnosis: Vec::new(),
         },
@@ -1382,6 +1397,7 @@ pub fn run_linux_sec12_probe() -> LinuxSec12ProbeReport {
     let mut delegated_root = None;
     let mut delegated_subtree_control = None;
     let mut worker_cgroup_paths = Vec::new();
+    let mut worker_apparmor_labels = Vec::new();
     for (generation, scenario) in [(1_u64, "filesystem"), (2, "socket"), (3, "exec")] {
         // SAFETY: this single-purpose probe process sets scenario state before
         // spawning each worker and restores it only after that worker and its
@@ -1417,6 +1433,7 @@ pub fn run_linux_sec12_probe() -> LinuxSec12ProbeReport {
                 delegated_root.get_or_insert(evidence.delegated_root);
                 delegated_subtree_control.get_or_insert(evidence.delegated_subtree_control);
                 worker_cgroup_paths.push(evidence.worker_cgroup_path);
+                worker_apparmor_labels.push(evidence.worker_apparmor_label);
                 LinuxSec12ScenarioReport {
                     scenario: scenario.into(),
                     bootstrap: "pass".into(),
@@ -1442,6 +1459,7 @@ pub fn run_linux_sec12_probe() -> LinuxSec12ProbeReport {
         delegated_root,
         delegated_subtree_control,
         worker_cgroup_paths,
+        worker_apparmor_labels,
         scenarios,
         failure: (failed != 0).then(|| format!("{failed}-scenario-bootstraps-failed")),
         diagnosis: Vec::new(),

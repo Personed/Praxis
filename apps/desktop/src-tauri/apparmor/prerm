@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+
+case "$1" in
+  remove|purge)
+    if [ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null || printf N)" = "Y" ] || [ -d /sys/kernel/security/apparmor ] && command -v apparmor_parser >/dev/null 2>&1; then
+      apparmor_parser -R /etc/apparmor.d/modus
+    fi
+    ;;
+esac

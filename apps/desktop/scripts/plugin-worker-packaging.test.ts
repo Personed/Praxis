@@ -43,6 +43,8 @@ describe("Linux worker packaging contract", () => {
     expect(probeScript).toContain("delegatedRoot");
     expect(probeScript).toContain("delegatedSubtreeControl");
     expect(probeScript).toContain("workerCgroupPaths");
+    expect(probeScript).toContain("workerAppArmorLabels");
+    expect(probeScript).toContain("/usr/sbin/aa-exec -p modus");
     expect(probeScript).toContain("post-drain seed under the transient scope");
     expect(probeScript).toContain('"bootUnderCsp": True');
     expect(probeScript).toContain('"landlockNegative": True');
@@ -82,6 +84,33 @@ describe("Linux worker packaging contract", () => {
     expect(probeScript).toContain("install-probe-upgrade=pass stale-sentinels-removed=yes");
     expect(probeScript).toContain("install-probe-fresh-install=pass");
     expect(probeScript).toContain("install-probe-fresh-purge=pass");
+  });
+
+  it("packages AppArmor atomically with the modus installation gate", () => {
+    const config = source("../src-tauri/tauri.conf.json");
+    const profile = source("../src-tauri/apparmor/modus");
+    const postinst = source("../src-tauri/apparmor/postinst");
+    const prerm = source("../src-tauri/apparmor/prerm");
+    const releaseWorkflow = source("../../../.github/workflows/release.yml");
+    const bootProbe = source("./verify-linux-packaged-plugin-probe.sh");
+    const installProbe = source("./verify-linux-deb-installation-probe.sh");
+
+    expect(config).toContain('"apparmor"');
+    expect(config).toContain('"/etc/apparmor.d/modus": "apparmor/modus"');
+    expect(config).toContain('"postInstallScript": "apparmor/postinst"');
+    expect(config).toContain('"preRemoveScript": "apparmor/prerm"');
+    expect(profile).toContain("profile modus /usr/bin/modus");
+    expect(profile).toContain("userns,");
+    expect(postinst).toContain("apparmor_parser -r /etc/apparmor.d/modus");
+    expect(postinst).toContain("exit 1");
+    expect(prerm).toContain("apparmor_parser -R /etc/apparmor.d/modus");
+    expect(releaseWorkflow).not.toContain("sysctl kernel.apparmor_restrict_unprivileged_userns=0");
+    expect(bootProbe).toContain("apt-get install -y");
+    expect(bootProbe).toContain("binary=/usr/bin/modus");
+    expect(bootProbe).toContain("workerAppArmorLabels");
+    expect(bootProbe).toContain("/usr/sbin/aa-exec -p modus");
+    expect(installProbe).toContain("assert_apparmor_state loaded");
+    expect(installProbe).toContain("assert_apparmor_state unloaded");
   });
 
   it("renames the installed binary to modus and validates upgrade cleanup", () => {

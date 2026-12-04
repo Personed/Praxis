@@ -82,7 +82,6 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           uid=$(id -u)
-          sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
           sudo mkdir -p /etc/systemd/system/user@.service.d
           printf '[Service]\nDelegate=cpu io memory pids\n' | sudo tee /etc/systemd/system/user@.service.d/delegate.conf >/dev/null
           sudo systemctl daemon-reload
