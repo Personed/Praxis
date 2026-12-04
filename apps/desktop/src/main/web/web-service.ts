@@ -341,7 +341,7 @@ export function isBlockedWebAddress(address: string): boolean {
   return true;
 }
 
-function validateWebUrl(rawUrl: string, base?: URL): URL {
+export function validateWebUrl(rawUrl: string, base?: URL): URL {
   let url: URL;
   try {
     url = base ? new URL(rawUrl, base) : new URL(rawUrl);
@@ -515,6 +515,21 @@ async function readCapped(
   });
 }
 
+export function webFetchRedirectTarget(
+  statusCode: number | undefined,
+  location: string | undefined,
+  currentUrl: URL,
+  redirectCount: number,
+): URL | undefined {
+  if (!statusCode || ![301, 302, 303, 307, 308].includes(statusCode) || !location) {
+    return undefined;
+  }
+  if (redirectCount === MAX_REDIRECTS) {
+    throw new Error(`web_fetch exceeded ${MAX_REDIRECTS} redirects`);
+  }
+  return validateWebUrl(location, currentUrl);
+}
+
 function redirectLocation(statusCode: number | undefined, headers: Record<string, HeaderValue>) {
   if (!statusCode || ![301, 302, 303, 307, 308].includes(statusCode)) {
     return undefined;
@@ -550,10 +565,11 @@ export async function fetchWeb(
       break;
     }
     response.stream.destroy();
-    if (redirects === MAX_REDIRECTS) {
-      throw new Error(`web_fetch exceeded ${MAX_REDIRECTS} redirects`);
+    const target = webFetchRedirectTarget(response.statusCode, location, currentUrl, redirects);
+    if (!target) {
+      break;
     }
-    currentUrl = validateWebUrl(location, currentUrl);
+    currentUrl = target;
   }
 
   if (!response) {

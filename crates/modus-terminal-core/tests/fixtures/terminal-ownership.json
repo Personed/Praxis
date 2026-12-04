@@ -1,0 +1,9 @@
+{
+  "cases": [
+    {"name":"same-session","terminalSessionId":"s1","terminalOrigin":"agent","terminalWorkspaceId":"w1","contextSessionId":"s1","contextWorkspaceId":"w1","allowed":true},
+    {"name":"user-same-workspace","terminalSessionId":null,"terminalOrigin":"user","terminalWorkspaceId":"w1","contextSessionId":"s2","contextWorkspaceId":"w1","allowed":true},
+    {"name":"foreign-agent-terminal","terminalSessionId":"s1","terminalOrigin":"agent","terminalWorkspaceId":"w1","contextSessionId":"s2","contextWorkspaceId":"w1","allowed":false},
+    {"name":"user-other-workspace","terminalSessionId":null,"terminalOrigin":"user","terminalWorkspaceId":"w2","contextSessionId":"s2","contextWorkspaceId":"w1","allowed":false},
+    {"name":"foreign-no-context-session","terminalSessionId":"s1","terminalOrigin":"agent","terminalWorkspaceId":"w1","contextSessionId":null,"contextWorkspaceId":"w1","allowed":false}
+  ]
+}

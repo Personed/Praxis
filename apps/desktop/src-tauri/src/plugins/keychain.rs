@@ -48,35 +48,56 @@ fn invalid_params(error: serde_json::Error) -> ReverseRpcError {
   ReverseRpcError::named("InvalidParams", format!("invalid keychain params: {error}"))
 }
 
+/// Pure SEC-06 keychain operation decision. This is production-consumed by
+/// `keychain_reverse_rpc_handler`; only OS-store access remains behind the
+/// `KeychainStore` I/O seam.
+#[derive(Debug, Eq, PartialEq)]
+pub enum KeychainOperation {
+  Get,
+  Set(String),
+}
+
+pub fn decide_keychain_operation(
+  operation: &str,
+  params: Value,
+) -> Result<KeychainOperation, ReverseRpcError> {
+  match operation {
+    "keychain.get" => Ok(KeychainOperation::Get),
+    "keychain.set" => {
+      #[derive(serde::Deserialize)]
+      struct SetParams {
+        value: String,
+      }
+      let input: SetParams = serde_json::from_value(params).map_err(invalid_params)?;
+      if input.value.is_empty() {
+        return Err(ReverseRpcError::named(
+          "InvalidParams",
+          "keychain value must not be empty",
+        ));
+      }
+      Ok(KeychainOperation::Set(input.value))
+    }
+    other => Err(ReverseRpcError::named(
+      "UnknownOperation",
+      format!("unknown keychain operation: {other}"),
+    )),
+  }
+}
+
 pub fn keychain_reverse_rpc_handler(store: Arc<dyn KeychainStore>) -> ReverseRpcHandler {
   Arc::new(move |operation, params, _cancellation| {
     let no_entry = || ReverseRpcError::named("NoEntry", "no keychain entry exists");
     let unavailable = |error: String| ReverseRpcError::named("KeychainUnavailable", error);
-    match operation {
-      "keychain.get" => match store.get() {
+    match decide_keychain_operation(operation, params)? {
+      KeychainOperation::Get => match store.get() {
         Ok(Some(value)) => Ok(Value::String(value)),
         Ok(None) => Err(no_entry()),
         Err(error) => Err(unavailable(error)),
       },
-      "keychain.set" => {
-        #[derive(serde::Deserialize)]
-        struct SetParams {
-          value: String,
-        }
-        let input: SetParams = serde_json::from_value(params).map_err(invalid_params)?;
-        if input.value.is_empty() {
-          return Err(ReverseRpcError::named(
-            "InvalidParams",
-            "keychain value must not be empty",
-          ));
-        }
-        store.set(&input.value).map_err(unavailable)?;
+      KeychainOperation::Set(value) => {
+        store.set(&value).map_err(unavailable)?;
         Ok(Value::Null)
       }
-      other => Err(ReverseRpcError::named(
-        "UnknownOperation",
-        format!("unknown keychain operation: {other}"),
-      )),
     }
   })
 }
@@ -160,6 +181,26 @@ mod tests {
 
     let error = handler("keychain.get", Value::Null, cancellation).unwrap_err();
     assert_eq!(error.name.as_deref(), Some("KeychainUnavailable"));
+  }
+
+  #[test]
+  fn keychain_operation_decision_vectors() {
+    assert_eq!(
+      decide_keychain_operation("keychain.get", Value::Null).unwrap(),
+      KeychainOperation::Get
+    );
+    assert_eq!(
+      decide_keychain_operation("keychain.set", serde_json::json!({ "value": "secret" })).unwrap(),
+      KeychainOperation::Set("secret".into())
+    );
+    assert!(
+      decide_keychain_operation("keychain.set", serde_json::json!({ "value": "" })).is_err(),
+      "empty keychain value must fail closed"
+    );
+    assert!(
+      decide_keychain_operation("keychain.delete", Value::Null).is_err(),
+      "unknown keychain operation must fail closed"
+    );
   }
 
   #[test]

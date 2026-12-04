@@ -36,6 +36,16 @@ const resolveContext = resolveAgentToolContext;
  * in this workspace — the same visibility contract terminal_list exposes.
  * Unknown or foreign ids throw explicitly instead of operating.
  */
+export function terminalOperationIsOwned(
+  terminal: Pick<TerminalInfo, "sessionId" | "origin" | "workspaceId">,
+  context: { sessionId?: string; workspaceId: string },
+): boolean {
+  return (
+    (context.sessionId !== undefined && terminal.sessionId === context.sessionId) ||
+    (terminal.origin === "user" && terminal.workspaceId === context.workspaceId)
+  );
+}
+
 async function resolveOwnedTerminal(
   terminalId: string,
   context: { sessionId?: string; workspaceId: string },
@@ -47,10 +57,7 @@ async function resolveOwnedTerminal(
   if (!terminal) {
     throw new Error(`No terminal with id ${terminalId}.`);
   }
-  const owned =
-    (context.sessionId !== undefined && terminal.sessionId === context.sessionId) ||
-    (terminal.origin === "user" && terminal.workspaceId === context.workspaceId);
-  if (!owned) {
+  if (!terminalOperationIsOwned(terminal, context)) {
     throw new Error(
       `Terminal ${terminalId} belongs to another session or workspace; ${operation} is not allowed.`,
     );

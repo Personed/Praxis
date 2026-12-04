@@ -3814,6 +3814,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "url",
 ]
 
 [[package]]
@@ -3830,6 +3831,7 @@ name = "modus-browser-core"
 version = "0.1.0"
 dependencies = [
  "regex",
+ "serde",
  "serde_json",
  "url",
 ]

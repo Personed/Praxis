@@ -3642,3 +3642,23 @@ With no `--supervisor`, it resolves `modus-plugin-execution-supervisor` as a sib
 The final CLI report is schema-versioned JSON with per-probe `expected`, `observed`, `errno`, `enforced`, worker observation facts, per-scenario bootstrap results, platform assessment, cgroup membership, and stderr evidence tail. Operational failure to produce a report exits nonzero; a structured `failed`/`no-go` report is still machine-readable evidence and must be interpreted fail-closed by callers. The packaged release verification extracts the `.deb`, requires `modus-plugin-sandbox-probe` to exist under `resources/bin`, executes it inside the same real `systemd-run --user --scope -p Delegate=yes` plus `seed` topology used for the boot probe, and requires all four SEC-12 probes to report enforced before artifacts are published.
 
 This probe does not open production admission and does not add fs-write/network/process brokers. It is the independent SEC-12 reexecution tool; SEC-01…SEC-10 Rust production-intent APIs and their TS/Rust divergence fixtures are explicitly still pending in the next L5-C slice.
+
+### A01–A04 Marco 3.10 — SEC-01…SEC-11 stable production-intent contract APIs L5-C2
+
+**Status: PARTIAL; production admission remains default-DENY.** This slice adds the first production-intent Rust decision APIs and committed positive/negative vectors. “Reference” means the Rust API is semver-stable and intended for production wiring but TypeScript still performs live enforcement; those vectors exercise both sides to expose divergence rather than assume equivalence. “Production-consumed” means the live host already calls the Rust decision path.
+
+| Finding | Stable Rust contract entrypoint | Status |
+| --- | --- | --- |
+| SEC-01/SEC-02 shell execution and denylist evasion | `modus_agent_runtime::shell_command::classify_shell_command` | reference with existing TS/Rust parity vectors |
+| SEC-03 raw CDP admission | `modus_browser_core::cdp_policy::{decide_cdp_method,decide_cdp_command}` | reference; shared vectors exercise live TS CDP policy |
+| SEC-04 browser tab mutability classification | `modus_agent_runtime::tool_registry::is_read_only_safe` plus registry descriptors | reference through the existing tool-registry contract |
+| SEC-05 terminal ownership/IDOR | `modus_terminal_core::ownership_policy::decide_terminal_ownership` | reference; shared vectors exercise live TS ownership enforcement |
+| SEC-06 secret custody and renderer CSP | `decide_keychain_operation` in the Tauri keychain plugin; `modus_browser_core::renderer_csp::decide_renderer_csp` | keychain operation decision is production-consumed by the reverse-RPC handler; CSP decision is reference validated against the committed production Tauri CSP |
+| SEC-07 web_fetch SSRF/redirect/limits | `modus_agent_runtime::web_fetch_policy::{decide_web_fetch_url,decide_web_fetch_resolution,decide_web_fetch_redirect,decide_web_fetch_read,web_fetch_limits}` | reference; shared vectors exercise live TS URL/redirect enforcement. The read API is the stable limit contract; actual stream destruction remains documented future mechanism wiring |
+| SEC-08 REA opt-in/admission | `modus_rea_core::{parse_rea_settings_content,rea_worker_admission,rea_call_admission,safe_environment,normalize_tools,bounded_result}` | reference through the existing REA core contract |
+| SEC-09 MCP trust/rug-pull invalidation | `modus_mcp_core::trust::{canonical_config,canonical_config_json,get_mcp_config_fingerprint,trust_key,decide_mcp_trust}` | reference through the existing MCP trust contract |
+| SEC-10 unknown explicit subagent | `modus_agent_runtime::subagent_admission::decide_subagent_admission` | reference; shared vectors exercise live TS admission |
+| SEC-11 persistent memory poisoning | deferred | evaluated: provenance/scope validation has a pure decision surface, but safe semantics depend on the memory C-unit data model, rollback/invalidation, and longitudinal review workflow. It must be cut with those memory C-units rather than reduced to a superficial string filter here |
+| SEC-12 plugin sandbox containment | packaged CLI `modus-plugin-sandbox-probe` | differential probe implemented in the preceding L5-C1 slice |
+
+SEC-06 keychain remains scoped to exactly one service/account pair through reverse RPC; arbitrary keychain naming remains impossible. SEC-07 DNS resolution and network streaming are I/O mechanisms outside the pure API, but every resolved address and redirect target must pass these decisions before use. None of these APIs opens production plugin admission or weakens existing TypeScript enforcement.

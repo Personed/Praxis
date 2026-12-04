@@ -109,6 +109,14 @@ const taskParams = Type.Object({
   ),
 });
 
+export function subagentAdmissionDecision(
+  explicitRole: string | undefined,
+  roleAvailable: boolean,
+): { allowed: boolean; explicit: boolean } {
+  const explicit = explicitRole !== undefined && explicitRole.trim().length > 0;
+  return { allowed: !explicit || roleAvailable, explicit };
+}
+
 const taskTool: ToolDefinition = defineTool({
   name: "task",
   label: "Start subagent",
@@ -145,7 +153,8 @@ const taskTool: ToolDefinition = defineTool({
     });
     const roleName = explicitRole ?? route.role;
     const configured = roleName ? resolveAvailableSubagent(ctx.cwd, roleName) : undefined;
-    if (explicitRole && !configured) {
+    const admission = subagentAdmissionDecision(explicitRole, configured !== undefined);
+    if (!admission.allowed) {
       throw new Error(
         `Unknown subagent: ${explicitRole}. Use an exact available subagent name or omit subagent for generic delegation.`,
       );

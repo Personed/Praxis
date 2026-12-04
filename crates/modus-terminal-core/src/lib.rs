@@ -15,6 +15,7 @@ pub mod input_codec;
 pub mod ipc;
 pub mod managed_process;
 pub mod output;
+pub mod ownership_policy;
 pub mod registry;
 pub mod reverse_endpoint;
 pub mod rollout_policy;

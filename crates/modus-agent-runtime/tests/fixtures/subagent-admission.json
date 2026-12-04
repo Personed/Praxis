@@ -1,0 +1,8 @@
+{
+  "cases": [
+    {"name":"explicit-available","explicit":"reviewer","available":true,"allowed":true,"explicitDecision":true},
+    {"name":"explicit-unknown","explicit":"review","available":false,"allowed":false,"explicitDecision":true},
+    {"name":"omitted","explicit":null,"available":false,"allowed":true,"explicitDecision":false},
+    {"name":"blank","explicit":" ","available":false,"allowed":true,"explicitDecision":false}
+  ]
+}
