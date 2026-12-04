@@ -2,9 +2,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { app, type BrowserWindow as BrowserWindowType, shell } from "electron";
 import type { BrowserBounds, BrowserTabInfo } from "../../shared/contracts";
+import type { RedactedCdpEvent } from "./cdp/events";
 import { loadUrlBounded } from "./cdp/lifecycle";
 import { captureScreenshot } from "./cdp/screenshot";
-import type { RawCdpEvent } from "./cdp/session";
 import { captureSnapshot } from "./cdp/snapshot";
 import type { DesignThemeTokens } from "./design-overlay";
 import { normalizeBrowserUrl } from "./security";
@@ -307,7 +307,7 @@ export async function sendBrowserCdp(
   );
 }
 
-export function drainBrowserEvents(target: TabTarget = {}): RawCdpEvent[] {
+export function drainBrowserEvents(target: TabTarget = {}): RedactedCdpEvent[] {
   return resolveTab(target).cdp.drainEvents();
 }
 

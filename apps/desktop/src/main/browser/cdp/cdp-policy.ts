@@ -10,7 +10,11 @@
  * contract, and extending it is a deliberate review decision.
  */
 
-import { CDP_METHOD_CATALOG, CDP_METHOD_CATALOG_AUDITED_CHROMIUM } from "./cdp-method-catalog";
+import {
+  CDP_METHOD_CATALOG,
+  CDP_METHOD_CATALOG_AUDITED_CHROMIUM,
+  cdpCatalogReadOnlyUx,
+} from "./cdp-method-catalog";
 
 export class CdpPolicyError extends Error {
   constructor(
@@ -102,10 +106,7 @@ export function assertCdpTransportCommandAllowed(
   assertCdpCommandAllowed(method, params);
 }
 
-const READ_ONLY_VERBS = /^(get|query|queryAll|resolve|collect|capture|describe|snapshot|is)/;
-
-/** UX-only hint used while the multidimensional security catalog is Fatia F. */
+/** UX-only read hint derived from catalog metadata; never a security decision. */
 export function cdpMethodIsReadOnly(method: string): boolean {
-  const verb = method.split(".")[1] ?? "";
-  return READ_ONLY_VERBS.test(verb);
+  return cdpCatalogReadOnlyUx(method);
 }

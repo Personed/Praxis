@@ -1,0 +1,55 @@
+{
+  "secretMarkers": [
+    "SESSION_COOKIE_SECRET",
+    "AUTHORIZATION_SECRET",
+    "POST_BODY_SECRET",
+    "RESPONSE_BODY_SECRET",
+    "SCREENCAST_SECRET"
+  ],
+  "events": [
+    {
+      "name": "network-request-with-secrets",
+      "method": "Network.requestWillBeSent",
+      "params": {
+        "requestId": "internal-request-id",
+        "frameId": "internal-frame-id",
+        "type": "XHR",
+        "request": {
+          "url": "https://example.com/api/resource?token=SESSION_COOKIE_SECRET#fragment",
+          "method": "POST",
+          "headers": {
+            "Cookie": "session=SESSION_COOKIE_SECRET",
+            "Authorization": "Bearer AUTHORIZATION_SECRET"
+          },
+          "postData": "password=POST_BODY_SECRET"
+        }
+      }
+    },
+    {
+      "name": "network-response-with-secrets",
+      "method": "Network.responseReceived",
+      "params": {
+        "requestId": "internal-request-id",
+        "frameId": "internal-frame-id",
+        "type": "XHR",
+        "response": {
+          "url": "https://example.com/api/resource?token=SESSION_COOKIE_SECRET",
+          "status": 200,
+          "mimeType": "application/json",
+          "headers": {
+            "set-cookie": "session=SESSION_COOKIE_SECRET"
+          },
+          "body": "RESPONSE_BODY_SECRET"
+        }
+      }
+    },
+    {
+      "name": "unprojected-screencast-body",
+      "method": "Page.screencastFrame",
+      "params": {
+        "sessionId": 1,
+        "data": "SCREENCAST_SECRET"
+      }
+    }
+  ]
+}

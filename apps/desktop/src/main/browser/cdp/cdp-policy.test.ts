@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import fixture from "../../../../../../crates/modus-browser-core/tests/fixtures/cdp-policy.json";
-import { CDP_METHOD_CATALOG, CDP_METHOD_CATALOG_AUDITED_CHROMIUM } from "./cdp-method-catalog";
+import {
+  CDP_METHOD_CATALOG,
+  CDP_METHOD_CATALOG_AUDITED_CHROMIUM,
+  cdpCatalogClassification,
+} from "./cdp-method-catalog";
 import catalog from "./cdp-method-catalog.json";
 import { assertCdpCommandAllowed, cdpMethodIsReadOnly } from "./cdp-policy";
 
@@ -18,6 +22,43 @@ describe("SEC-03 CDP policy Rust parity vectors", () => {
       expect(cdpMethodIsReadOnly(testCase.method), testCase.name).toBe(testCase.readOnly);
     }
   });
+
+  it("catalogues multidimensional security classification for every exact method", () => {
+    expect(catalog.classifications).toBeDefined();
+    for (const method of catalog.methods) {
+      const classification = cdpCatalogClassification(method);
+      expect(classification, method).toBeDefined();
+      expect(classification?.allowReason, method).toBe("within-page-automation-contract");
+      expect(["read", "write", "execute", "navigate", "input"], method).toContain(
+        classification?.mutability,
+      );
+      expect(["none", "method", "exact"], method).toContain(classification?.approval.payloadMode);
+      if (classification?.approval.required) {
+        expect(classification.approval.payloadMode, method).not.toBe("none");
+      } else {
+        expect(classification?.approval.payloadMode, method).toBe("none");
+      }
+      expect(classification?.impacts, method).toEqual(
+        expect.objectContaining({
+          filesystem: expect.any(Boolean),
+          credentials: expect.any(Boolean),
+          network: expect.any(Boolean),
+          persistence: expect.any(Boolean),
+          downloads: expect.any(Boolean),
+          targets: expect.any(Boolean),
+        }),
+      );
+    }
+    expect(cdpCatalogClassification("Runtime.evaluate")).toEqual(
+      expect.objectContaining({
+        mutability: "execute",
+        approval: { required: true, payloadMode: "exact" },
+      }),
+    );
+    expect(cdpCatalogClassification("DOM.getDocument")?.approval.required).toBe(false);
+    expect(cdpCatalogClassification("Network.getResponseBody")).toBeUndefined();
+  });
+
   it("pins the catalog to the packaged Chromium version used by the bundler", () => {
     expect(CDP_METHOD_CATALOG_AUDITED_CHROMIUM).toBe("158.0.8127.107");
     expect(catalog.auditedChromium).toBe(CDP_METHOD_CATALOG_AUDITED_CHROMIUM);

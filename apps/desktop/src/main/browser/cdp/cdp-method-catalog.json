@@ -133,5 +133,2251 @@
     "Runtime.releaseObject",
     "Runtime.releaseObjectGroup",
     "Runtime.runIfWaitingForDebugger"
-  ]
+  ],
+  "classifications": {
+    "Accessibility.disable": {
+      "mutability": "write",
+      "sensitivity": "page-content",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Accessibility.enable": {
+      "mutability": "write",
+      "sensitivity": "page-content",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Accessibility.getFullAXTree": {
+      "mutability": "read",
+      "sensitivity": "page-content",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Accessibility.getPartialAXTree": {
+      "mutability": "read",
+      "sensitivity": "page-content",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Accessibility.queryAXTree": {
+      "mutability": "read",
+      "sensitivity": "page-content",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Animation.disable": {
+      "mutability": "write",
+      "sensitivity": "page-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Animation.enable": {
+      "mutability": "write",
+      "sensitivity": "page-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Animation.getPlaybackRate": {
+      "mutability": "read",
+      "sensitivity": "page-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Animation.resolveAnimation": {
+      "mutability": "read",
+      "sensitivity": "page-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "CSS.createStyleSheet": {
+      "mutability": "write",
+      "sensitivity": "page-style",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "CSS.disable": {
+      "mutability": "write",
+      "sensitivity": "page-style",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "CSS.enable": {
+      "mutability": "write",
+      "sensitivity": "page-style",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "CSS.getComputedStyleForNode": {
+      "mutability": "read",
+      "sensitivity": "page-style",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "CSS.getInlineStylesForNode": {
+      "mutability": "read",
+      "sensitivity": "page-style",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "CSS.getMatchedStylesForNode": {
+      "mutability": "read",
+      "sensitivity": "page-style",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "CSS.getMediaQueries": {
+      "mutability": "read",
+      "sensitivity": "page-style",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "CSS.getPlatformFontsForNode": {
+      "mutability": "read",
+      "sensitivity": "page-style",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "CSS.getStyleSheetText": {
+      "mutability": "read",
+      "sensitivity": "page-style",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "CSS.setEffectivePropertyValueForNode": {
+      "mutability": "write",
+      "sensitivity": "page-style",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "CSS.setKeyframeKey": {
+      "mutability": "write",
+      "sensitivity": "page-style",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "CSS.setMediaText": {
+      "mutability": "write",
+      "sensitivity": "page-style",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "CSS.setRuleSelector": {
+      "mutability": "write",
+      "sensitivity": "page-style",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "CSS.setStyleSheetText": {
+      "mutability": "write",
+      "sensitivity": "page-style",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "CSS.setSupportsText": {
+      "mutability": "write",
+      "sensitivity": "page-style",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "CSS.takeComputedStyleUpdates": {
+      "mutability": "write",
+      "sensitivity": "page-style",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "CSS.trackComputedStyleUpdates": {
+      "mutability": "write",
+      "sensitivity": "page-style",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Console.clearMessages": {
+      "mutability": "write",
+      "sensitivity": "diagnostics",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Console.disable": {
+      "mutability": "write",
+      "sensitivity": "diagnostics",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Console.enable": {
+      "mutability": "write",
+      "sensitivity": "diagnostics",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.describeNode": {
+      "mutability": "read",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.disable": {
+      "mutability": "write",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.discardSearchResults": {
+      "mutability": "write",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.enable": {
+      "mutability": "write",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.focus": {
+      "mutability": "write",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.getAttributes": {
+      "mutability": "read",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.getBoxModel": {
+      "mutability": "read",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.getContentQuads": {
+      "mutability": "read",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.getDocument": {
+      "mutability": "read",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.getFrameOwner": {
+      "mutability": "read",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.getNodeForLocation": {
+      "mutability": "read",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.getOuterHTML": {
+      "mutability": "read",
+      "sensitivity": "page-content",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.getSearchResults": {
+      "mutability": "read",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.performSearch": {
+      "mutability": "write",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.pushNodesByBackendIdsToFrontend": {
+      "mutability": "write",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.querySelector": {
+      "mutability": "read",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.querySelectorAll": {
+      "mutability": "read",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.removeNode": {
+      "mutability": "write",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.requestChildNodes": {
+      "mutability": "write",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.requestNode": {
+      "mutability": "write",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.resolveNode": {
+      "mutability": "read",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.scrollIntoViewIfNeeded": {
+      "mutability": "write",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.setAttributeValue": {
+      "mutability": "write",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.setAttributesAsText": {
+      "mutability": "write",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.setNodeValue": {
+      "mutability": "write",
+      "sensitivity": "page-content",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOM.setOuterHTML": {
+      "mutability": "write",
+      "sensitivity": "page-content",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "DOMSnapshot.captureSnapshot": {
+      "mutability": "read",
+      "sensitivity": "visual-and-page-content",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Emulation.clearDeviceMetricsOverride": {
+      "mutability": "write",
+      "sensitivity": "browser-emulation-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Emulation.setAutoDarkModeOverride": {
+      "mutability": "write",
+      "sensitivity": "browser-emulation-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Emulation.setCPUThrottlingRate": {
+      "mutability": "write",
+      "sensitivity": "browser-emulation-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Emulation.setDefaultBackgroundColorOverride": {
+      "mutability": "write",
+      "sensitivity": "browser-emulation-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Emulation.setDeviceMetricsOverride": {
+      "mutability": "write",
+      "sensitivity": "browser-emulation-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Emulation.setEmulatedMedia": {
+      "mutability": "write",
+      "sensitivity": "browser-emulation-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Emulation.setFocusEmulationEnabled": {
+      "mutability": "write",
+      "sensitivity": "browser-emulation-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Emulation.setTouchEmulationEnabled": {
+      "mutability": "write",
+      "sensitivity": "browser-emulation-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Emulation.setUserAgentOverride": {
+      "mutability": "write",
+      "sensitivity": "browser-emulation-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Input.dispatchKeyEvent": {
+      "mutability": "input",
+      "sensitivity": "user-interaction",
+      "impacts": {
+        "filesystem": false,
+        "credentials": true,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Input.dispatchMouseEvent": {
+      "mutability": "input",
+      "sensitivity": "user-interaction",
+      "impacts": {
+        "filesystem": false,
+        "credentials": true,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Input.dispatchTouchEvent": {
+      "mutability": "input",
+      "sensitivity": "user-interaction",
+      "impacts": {
+        "filesystem": false,
+        "credentials": true,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Input.insertText": {
+      "mutability": "input",
+      "sensitivity": "user-interaction",
+      "impacts": {
+        "filesystem": false,
+        "credentials": true,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Input.synthesizeTapGesture": {
+      "mutability": "input",
+      "sensitivity": "user-interaction",
+      "impacts": {
+        "filesystem": false,
+        "credentials": true,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Log.clear": {
+      "mutability": "write",
+      "sensitivity": "diagnostics",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Log.disable": {
+      "mutability": "write",
+      "sensitivity": "diagnostics",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Log.enable": {
+      "mutability": "write",
+      "sensitivity": "diagnostics",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Log.startViolationsReport": {
+      "mutability": "write",
+      "sensitivity": "diagnostics",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Log.stopViolationsReport": {
+      "mutability": "write",
+      "sensitivity": "diagnostics",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Network.disable": {
+      "mutability": "write",
+      "sensitivity": "network-metadata",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Network.emulateNetworkConditions": {
+      "mutability": "write",
+      "sensitivity": "network-control",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": true,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Network.enable": {
+      "mutability": "write",
+      "sensitivity": "network-metadata",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Network.setCacheDisabled": {
+      "mutability": "write",
+      "sensitivity": "network-control",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": true,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Overlay.disable": {
+      "mutability": "write",
+      "sensitivity": "visual-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Overlay.enable": {
+      "mutability": "write",
+      "sensitivity": "visual-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Overlay.getHighlightObjectForTest": {
+      "mutability": "read",
+      "sensitivity": "visual-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Overlay.hideHighlight": {
+      "mutability": "write",
+      "sensitivity": "visual-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Overlay.highlightNode": {
+      "mutability": "write",
+      "sensitivity": "visual-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Overlay.highlightQuad": {
+      "mutability": "write",
+      "sensitivity": "visual-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Overlay.highlightRect": {
+      "mutability": "write",
+      "sensitivity": "visual-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Overlay.setInspectMode": {
+      "mutability": "write",
+      "sensitivity": "visual-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Overlay.setShowViewportSizeOnResize": {
+      "mutability": "write",
+      "sensitivity": "visual-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Page.bringToFront": {
+      "mutability": "write",
+      "sensitivity": "protocol-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": true
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Page.captureScreenshot": {
+      "mutability": "read",
+      "sensitivity": "visual-and-page-content",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Page.captureSnapshot": {
+      "mutability": "read",
+      "sensitivity": "visual-and-page-content",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Page.createIsolatedWorld": {
+      "mutability": "write",
+      "sensitivity": "protocol-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Page.disable": {
+      "mutability": "write",
+      "sensitivity": "protocol-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Page.enable": {
+      "mutability": "write",
+      "sensitivity": "protocol-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Page.getFrameTree": {
+      "mutability": "read",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Page.getLayoutMetrics": {
+      "mutability": "read",
+      "sensitivity": "protocol-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Page.getNavigationHistory": {
+      "mutability": "read",
+      "sensitivity": "protocol-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Page.getResourceContent": {
+      "mutability": "read",
+      "sensitivity": "network-content",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Page.getResourceTree": {
+      "mutability": "read",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Page.handleJavaScriptDialog": {
+      "mutability": "write",
+      "sensitivity": "protocol-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Page.navigate": {
+      "mutability": "navigate",
+      "sensitivity": "navigation",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": true,
+        "persistence": false,
+        "downloads": false,
+        "targets": true
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Page.navigateToHistoryEntry": {
+      "mutability": "navigate",
+      "sensitivity": "navigation",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": true,
+        "persistence": false,
+        "downloads": false,
+        "targets": true
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Page.reload": {
+      "mutability": "navigate",
+      "sensitivity": "navigation",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": true,
+        "persistence": false,
+        "downloads": false,
+        "targets": true
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Page.screencastFrameAck": {
+      "mutability": "write",
+      "sensitivity": "page-structure",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Page.setLifecycleEventsEnabled": {
+      "mutability": "write",
+      "sensitivity": "protocol-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Page.setWebLifecycleState": {
+      "mutability": "write",
+      "sensitivity": "protocol-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Page.startScreencast": {
+      "mutability": "write",
+      "sensitivity": "protocol-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Page.stopLoading": {
+      "mutability": "write",
+      "sensitivity": "protocol-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": true,
+        "persistence": false,
+        "downloads": false,
+        "targets": true
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Page.stopScreencast": {
+      "mutability": "write",
+      "sensitivity": "protocol-state",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Performance.disable": {
+      "mutability": "write",
+      "sensitivity": "performance-metrics",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Performance.enable": {
+      "mutability": "write",
+      "sensitivity": "performance-metrics",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Performance.getMetrics": {
+      "mutability": "read",
+      "sensitivity": "performance-metrics",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Profiler.disable": {
+      "mutability": "write",
+      "sensitivity": "execution-profile",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Profiler.enable": {
+      "mutability": "write",
+      "sensitivity": "execution-profile",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Profiler.getBestEffortCoverage": {
+      "mutability": "read",
+      "sensitivity": "execution-profile",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Profiler.start": {
+      "mutability": "write",
+      "sensitivity": "execution-profile",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Profiler.startPreciseCoverage": {
+      "mutability": "write",
+      "sensitivity": "execution-profile",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Profiler.stop": {
+      "mutability": "write",
+      "sensitivity": "execution-profile",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Profiler.stopPreciseCoverage": {
+      "mutability": "write",
+      "sensitivity": "execution-profile",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Profiler.takePreciseCoverage": {
+      "mutability": "write",
+      "sensitivity": "execution-profile",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Runtime.awaitPromise": {
+      "mutability": "write",
+      "sensitivity": "page-execution",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Runtime.callFunctionOn": {
+      "mutability": "execute",
+      "sensitivity": "page-execution",
+      "impacts": {
+        "filesystem": false,
+        "credentials": true,
+        "network": true,
+        "persistence": true,
+        "downloads": true,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "exact"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Runtime.disable": {
+      "mutability": "write",
+      "sensitivity": "page-execution",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Runtime.enable": {
+      "mutability": "write",
+      "sensitivity": "page-execution",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Runtime.evaluate": {
+      "mutability": "execute",
+      "sensitivity": "page-execution",
+      "impacts": {
+        "filesystem": false,
+        "credentials": true,
+        "network": true,
+        "persistence": true,
+        "downloads": true,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "exact"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Runtime.getHeapUsage": {
+      "mutability": "read",
+      "sensitivity": "page-execution",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Runtime.getProperties": {
+      "mutability": "read",
+      "sensitivity": "page-execution",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Runtime.globalLexicalScopeNames": {
+      "mutability": "write",
+      "sensitivity": "page-execution",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Runtime.queryObjects": {
+      "mutability": "read",
+      "sensitivity": "page-execution",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": false,
+        "payloadMode": "none"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Runtime.releaseObject": {
+      "mutability": "write",
+      "sensitivity": "page-execution",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Runtime.releaseObjectGroup": {
+      "mutability": "write",
+      "sensitivity": "page-execution",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    },
+    "Runtime.runIfWaitingForDebugger": {
+      "mutability": "write",
+      "sensitivity": "page-execution",
+      "impacts": {
+        "filesystem": false,
+        "credentials": false,
+        "network": false,
+        "persistence": false,
+        "downloads": false,
+        "targets": false
+      },
+      "approval": {
+        "required": true,
+        "payloadMode": "method"
+      },
+      "allowReason": "within-page-automation-contract"
+    }
+  }
 }

@@ -22,7 +22,7 @@ import {
   takeBrowserScreenshot,
   takeBrowserSnapshot,
 } from "../../browser/browser-service";
-import { cdpMethodIsReadOnly } from "../../browser/cdp/cdp-policy";
+import { cdpMethodRequiresApproval } from "../../browser/cdp/cdp-method-catalog";
 import { type ToolClassification, type ToolClassifier, toolRegistry } from "./registry";
 import { resolveAgentToolContext } from "./tool-context";
 
@@ -51,7 +51,7 @@ const classifyBrowserTool: ToolClassifier = (event) => {
     return browserControl(browserTabsActionMutates(event.input.action));
   }
   if (event.toolName === "browser_cdp") {
-    return browserControl(!cdpMethodIsReadOnly(String(event.input.method ?? "")));
+    return browserControl(cdpMethodRequiresApproval(String(event.input.method ?? "")));
   }
   // browser_events/snapshot/screenshot read page content — potentially from
   // authenticated tabs — but never mutate it: reads stay non-dangerous.
@@ -131,7 +131,7 @@ const cdpTool = defineTool({
     "After navigation, inspect title, URL, readyState, visible text, accessibility tree, or DOM with CDP before relying on screenshots.",
     "Use Runtime.evaluate to batch page extraction/filtering instead of many small reads or screenshots.",
     "Wait with CDP facts or browser_events; do not use shell sleep for browser loading.",
-    "For visible actions, browser_screenshot verifies pixels; browser_events drains recent CDP events.",
+    "For visible actions, browser_screenshot verifies pixels; browser_events drains typed redacted CDP event projections.",
     "Input.dispatchMouseEvent x/y are CSS pixels; if measuring from a screenshot image, use the screenshot's CSS size, image size, and DPR to convert before clicking.",
     "Use Page.navigate for navigation and Input.dispatchMouseEvent/Input.dispatchKeyEvent/Input.insertText for interaction.",
   ],
@@ -156,8 +156,8 @@ const eventsTool = defineTool({
   name: "browser_events",
   label: "Browser events",
   description:
-    "Drain recent raw CDP events for the target tab. Use after browser_cdp commands to inspect navigation, network, target, page, and runtime events; event names are observed here, not sent as browser_cdp commands.",
-  promptSnippet: "browser_events(viewId?) — drain recent CDP events.",
+    "Drain typed redacted CDP event projections for the target tab. Use after browser_cdp commands to inspect navigation, network, target, page, and runtime activity; raw headers, cookies, bodies, postData, and session/frame identifiers are not exposed.",
+  promptSnippet: "browser_events(viewId?) — drain typed redacted CDP event projections.",
   parameters: Type.Object(browserTargetParams),
   execute: async (_toolCallId, params: { viewId?: string }, _signal, _onUpdate, ctx) => {
     const context = resolveAgentToolContext(ctx.cwd);

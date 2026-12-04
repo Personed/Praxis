@@ -1,7 +1,7 @@
 # ADR SEC-03 — contrato produtivo de CDP
 
 Data: 2026-12-04  
-Status: aceito como contrato de correção; implementação ainda não iniciada
+Status: contrato implementado nas fatias B–F; migração produtiva/reexecução diferencial da fatia G pendente
 
 ## Contexto
 
@@ -224,6 +224,15 @@ D, E e F só começam depois de B mergeada. SEC-03 só se torna candidato a vali
 - approval usa payload exato para execução de script;
 - fixture prova que `browser_events` não vaza cookie/header mesmo quando o evento CDP bruto os contém, usando evento sintético com segredo e verificando redaction;
 - eventos sem projeção tipada não são expostos.
+
+
+#### Implementação da Fatia F
+
+- `cdp-method-catalog.json` carrega classificação explícita por método exato: `mutability`, `sensitivity`, seis dimensões booleanas de impacto, `approval.required`, `approval.payloadMode` e `allowReason`.
+- `browser_cdp` usa `approval.required` do catálogo. O fallback lexical permanece apenas como conveniência de UX em `cdpMethodIsReadOnly` e é derivado do catálogo; admission/approval não usam prefixo de verbo.
+- A aprovação de execução de script usa snapshot byte-idêntico de `event.input` e bloqueia qualquer mutação antes da execução; `Runtime.evaluate` e `Runtime.callFunctionOn` são catalogados com `payloadMode: "exact"`.
+- `browser_events` drena somente `RedactedCdpEvent` produzido por projeções tipadas em `cdp/events.ts`. O payload bruto nunca é copiado para o buffer exposto; eventos sem projeção retornam `undefined` e não entram no buffer.
+- `apps/desktop/src/main/browser/cdp/fixtures/cdp-event-redaction.json` contém eventos sintéticos com marcadores fictícios de cookie, Authorization, postData, body e screencast. Os testes da sessão e da fronteira `browser_events` verificam que nenhum marcador nem identificadores internos de request/frame/session aparecem na saída.
 
 ### Fatia G
 

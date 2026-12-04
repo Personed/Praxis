@@ -1,6 +1,7 @@
 import type { Debugger, WebContents } from "electron";
 import { browserDebugLog } from "../debug";
 import { assertCdpTransportCommandAllowed } from "./cdp-policy";
+import { projectCdpEvent, type RedactedCdpEvent } from "./events";
 
 /**
  * Thin owner of a WebContents' Chrome DevTools Protocol connection.
@@ -21,13 +22,6 @@ import { assertCdpTransportCommandAllowed } from "./cdp-policy";
 type CdpParams = Record<string, unknown>;
 
 export type CdpEventHandler = (params: CdpParams, sessionId: string | undefined) => void;
-export type RawCdpEvent = {
-  method: string;
-  params: CdpParams;
-  sessionId?: string;
-  at: string;
-};
-
 export type CdpAdmissionTelemetry = {
   decision: "allow" | "deny";
   method: string;
@@ -64,7 +58,7 @@ class CdpAdmissionError extends Error {
 }
 
 const ROOT_DOMAINS = ["Page", "DOM", "Runtime", "Network"] as const;
-const MAX_RAW_EVENTS = 500;
+const MAX_REDACTED_EVENTS = 500;
 const MAX_ADMISSION_TELEMETRY = 500;
 
 const IFRAME_AUTO_ATTACH: CdpParams = {
@@ -101,7 +95,7 @@ export class CdpSession {
   private attached = false;
   private listenersBound = false;
   private readonly handlers = new Map<string, Set<CdpEventHandler>>();
-  private readonly rawEvents: RawCdpEvent[] = [];
+  private readonly redactedEvents: RedactedCdpEvent[] = [];
   private readonly admissionTelemetry: CdpAdmissionTelemetry[] = [];
   /** Child iframe sessionId → its CDP frameId (== targetId for OOPIFs). */
   private readonly childFrames = new Map<string, string>();
@@ -168,14 +162,12 @@ export class CdpSession {
   }
 
   private dispatch(method: string, params: CdpParams, sessionId: string | undefined): void {
-    this.rawEvents.push({
-      method,
-      params,
-      ...(sessionId ? { sessionId } : {}),
-      at: new Date().toISOString(),
-    });
-    if (this.rawEvents.length > MAX_RAW_EVENTS) {
-      this.rawEvents.splice(0, this.rawEvents.length - MAX_RAW_EVENTS);
+    const projection = projectCdpEvent(method, params, sessionId);
+    if (projection) {
+      this.redactedEvents.push({ ...projection, at: new Date().toISOString() });
+      if (this.redactedEvents.length > MAX_REDACTED_EVENTS) {
+        this.redactedEvents.splice(0, this.redactedEvents.length - MAX_REDACTED_EVENTS);
+      }
     }
 
     if (method === "Target.attachedToTarget") {
@@ -446,8 +438,8 @@ export class CdpSession {
     return [...this.childFrames.keys()];
   }
 
-  drainEvents(): RawCdpEvent[] {
-    return this.rawEvents.splice(0, this.rawEvents.length);
+  drainEvents(): RedactedCdpEvent[] {
+    return this.redactedEvents.splice(0, this.redactedEvents.length);
   }
 
   drainAdmissionTelemetry(): CdpAdmissionTelemetry[] {

@@ -1,6 +1,7 @@
 import type { WebContents } from "electron";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CDP_METHOD_CATALOG_AUDITED_CHROMIUM } from "./cdp-method-catalog";
+import redactionFixture from "./fixtures/cdp-event-redaction.json";
 import { CdpSession } from "./session";
 
 /** Minimal WebContents whose debugger never answers a command, to prove that
@@ -120,26 +121,77 @@ describe("CdpSession.send bounding", () => {
     await expect(pending).rejects.toThrow(/abort/i);
   });
 
-  it("drains raw CDP events exactly once", async () => {
+  it("drains typed redacted CDP events exactly once", async () => {
     const { webContents, emitMessage } = eventingWebContents();
     const session = new CdpSession(webContents);
 
     await session.attach();
-    emitMessage("Network.requestWillBeSent", { requestId: "1" });
+    emitMessage("Network.requestWillBeSent", {
+      type: "Document",
+      request: { url: "https://example.com/path?token=secret", method: "GET" },
+    });
     emitMessage("Page.loadEventFired", {}, "child-session");
 
     expect(session.drainEvents()).toEqual([
       expect.objectContaining({
         method: "Network.requestWillBeSent",
-        params: { requestId: "1" },
+        kind: "network",
+        url: "https://example.com/path",
+        requestMethod: "GET",
       }),
       expect.objectContaining({
         method: "Page.loadEventFired",
-        params: {},
-        sessionId: "child-session",
+        kind: "navigation",
       }),
     ]);
     expect(session.drainEvents()).toEqual([]);
+  });
+
+  it("never exposes cookies, headers, bodies, internals, or unprojected events", async () => {
+    const { webContents, emitMessage } = eventingWebContents();
+    const session = new CdpSession(webContents);
+    await session.attach();
+
+    for (const event of redactionFixture.events) {
+      emitMessage(event.method, event.params);
+    }
+
+    const drained = session.drainEvents();
+    expect(drained).toHaveLength(2);
+    expect(drained[0]).toEqual(
+      expect.objectContaining({
+        method: "Network.requestWillBeSent",
+        kind: "network",
+        url: "https://example.com/api/resource",
+        requestMethod: "POST",
+      }),
+    );
+    expect(drained[1]).toEqual(
+      expect.objectContaining({
+        method: "Network.responseReceived",
+        kind: "network",
+        url: "https://example.com/api/resource",
+        status: 200,
+      }),
+    );
+
+    const serialized = JSON.stringify(drained);
+    for (const marker of redactionFixture.secretMarkers) {
+      expect(serialized).not.toContain(marker);
+    }
+    for (const forbiddenKey of [
+      "params",
+      "headers",
+      "postData",
+      "body",
+      "sessionId",
+      "frameId",
+      "requestId",
+      "Cookie",
+      "Authorization",
+    ]) {
+      expect(serialized).not.toContain(forbiddenKey);
+    }
   });
 });
 

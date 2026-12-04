@@ -19,14 +19,14 @@
       "method": "DOM.getPrematurelyPersistedData",
       "url": null,
       "allowed": false,
-      "readOnly": true
+      "readOnly": false
     },
     {
       "name": "unknown-domain",
       "method": "Browser.getVersion",
       "url": null,
       "allowed": false,
-      "readOnly": true
+      "readOnly": false
     },
     {
       "name": "empty-method",
@@ -159,14 +159,14 @@
       "method": "Network.getRequestPostData",
       "url": null,
       "allowed": false,
-      "readOnly": true
+      "readOnly": false
     },
     {
       "name": "deny-network-getresponsebody",
       "method": "Network.getResponseBody",
       "url": null,
       "allowed": false,
-      "readOnly": true
+      "readOnly": false
     },
     {
       "name": "deny-network-streamresourcecontent",
@@ -180,14 +180,14 @@
       "method": "Network.getAllCookies",
       "url": null,
       "allowed": false,
-      "readOnly": true
+      "readOnly": false
     },
     {
       "name": "deny-network-getcookies",
       "method": "Network.getCookies",
       "url": null,
       "allowed": false,
-      "readOnly": true
+      "readOnly": false
     },
     {
       "name": "deny-network-setcookie",
@@ -390,7 +390,7 @@
       "method": "Storage.getCookies",
       "url": null,
       "allowed": false,
-      "readOnly": true
+      "readOnly": false
     },
     {
       "name": "deny-storage-setcookies",

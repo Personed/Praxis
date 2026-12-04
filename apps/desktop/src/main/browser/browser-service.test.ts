@@ -2,6 +2,7 @@ import type { WebContents } from "electron";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   closeBrowserTab,
+  drainBrowserEvents,
   engageAgentBrowser,
   navigateBrowser,
   releaseAgentBrowserControl,
@@ -30,7 +31,41 @@ vi.mock("./tab-store", () => ({
 vi.mock("./cdp/lifecycle", () => ({ loadUrlBounded }));
 
 import { CDP_METHOD_CATALOG_AUDITED_CHROMIUM } from "./cdp/cdp-method-catalog";
+import redactionFixture from "./cdp/fixtures/cdp-event-redaction.json";
 import { CdpSession } from "./cdp/session";
+
+function eventingWebContents(): {
+  webContents: WebContents;
+  emitMessage: (method: string, params?: Record<string, unknown>, sessionId?: string) => void;
+} {
+  let attached = false;
+  const listeners: Array<
+    (event: unknown, method: string, params: Record<string, unknown>, sessionId?: string) => void
+  > = [];
+  const debug = {
+    isAttached: () => attached,
+    attach: () => {
+      attached = true;
+    },
+    detach: () => {
+      attached = false;
+    },
+    on: (event: string, listener: unknown) => {
+      if (event === "message") {
+        listeners.push(listener as (typeof listeners)[number]);
+      }
+    },
+    sendCommand: vi.fn(async () => ({})),
+  };
+  return {
+    webContents: { debugger: debug } as unknown as WebContents,
+    emitMessage: (method, params = {}, sessionId) => {
+      for (const listener of listeners) {
+        listener({}, method, params, sessionId);
+      }
+    },
+  };
+}
 
 function makeTab(id: string, workspaceId = "workspace-1") {
   return {
@@ -231,5 +266,34 @@ describe("SEC-03 direct browser CDP boundary", () => {
         toolName: "browser_cdp",
       }),
     ]);
+  });
+});
+
+describe("SEC-03 redacted browser events", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("browser_events sees only typed projections without synthetic secrets", async () => {
+    const { webContents, emitMessage } = eventingWebContents();
+    const cdp = new CdpSession(webContents);
+    await cdp.attach();
+    resolveTab.mockReturnValue({ info: { id: "tab-1" }, cdp });
+
+    for (const event of redactionFixture.events) {
+      emitMessage(event.method, event.params);
+    }
+
+    const drained = drainBrowserEvents({ tabId: "tab-1" });
+    expect(drained).toHaveLength(2);
+    const serialized = JSON.stringify(drained);
+    for (const marker of redactionFixture.secretMarkers) {
+      expect(serialized).not.toContain(marker);
+    }
+    expect(serialized).not.toContain("headers");
+    expect(serialized).not.toContain("postData");
+    expect(serialized).not.toContain("sessionId");
+    expect(serialized).not.toContain("frameId");
+    expect(serialized).not.toContain("requestId");
   });
 });

@@ -1,40 +1,114 @@
 //! Stable production-intent decision API for SEC-03 raw CDP admission.
 //!
-//! Pure input-to-decision functions; the TypeScript CDP bridge remains the live
-//! enforcement path until the Rust browser plugin is wired. Unknown domains and
-//! methods fail closed. `CdpCommandInput` carries the complete decision input
-//! required by the SEC-03 contract; cross-target/session enforcement is still
-//! the later transport-boundary slice and is not opened here.
+//! Pure input-to-decision functions; the TypeScript CDP bridge is the live
+//! production enforcement path until the Rust browser plugin is wired. Unknown
+//! domains and methods fail closed. `CdpCommandInput` carries the complete
+//! decision input required by the SEC-03 contract, while transport-resolved
+//! target/session identity remains enforced by the live boundary.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 const CATALOG_JSON: &str =
     include_str!("../../../apps/desktop/src/main/browser/cdp/cdp-method-catalog.json");
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CdpCatalogImpacts {
+    pub filesystem: bool,
+    pub credentials: bool,
+    pub network: bool,
+    pub persistence: bool,
+    pub downloads: bool,
+    pub targets: bool,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CdpCatalogPayloadMode {
+    None,
+    Method,
+    Exact,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CdpCatalogApproval {
+    pub required: bool,
+    pub payload_mode: CdpCatalogPayloadMode,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CdpCatalogMutability {
+    Read,
+    Write,
+    Execute,
+    Navigate,
+    Input,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CdpCatalogClassification {
+    pub mutability: CdpCatalogMutability,
+    pub sensitivity: String,
+    pub impacts: CdpCatalogImpacts,
+    pub approval: CdpCatalogApproval,
+    pub allow_reason: String,
+}
+
+#[derive(Deserialize)]
+struct RawEmbeddedCatalog {
+    #[serde(rename = "auditedChromium")]
+    audited_chromium: String,
+    methods: Vec<String>,
+    classifications: std::collections::HashMap<String, CdpCatalogClassification>,
+}
+
 struct EmbeddedCatalog {
     audited_chromium: String,
     methods: std::collections::HashSet<String>,
+    classifications: std::collections::HashMap<String, CdpCatalogClassification>,
 }
 
 fn embedded_catalog() -> Option<&'static EmbeddedCatalog> {
     static CATALOG: std::sync::OnceLock<Option<EmbeddedCatalog>> = std::sync::OnceLock::new();
     CATALOG
         .get_or_init(|| {
-            let value = serde_json::from_str::<serde_json::Value>(CATALOG_JSON).ok()?;
-            let audited_chromium = value.get("auditedChromium")?.as_str()?.to_owned();
-            let methods = value
-                .get("methods")?
-                .as_array()?
-                .iter()
-                .filter_map(serde_json::Value::as_str)
-                .map(str::to_owned)
-                .collect();
+            let raw = serde_json::from_str::<RawEmbeddedCatalog>(CATALOG_JSON).ok()?;
+            let methods: std::collections::HashSet<String> = raw.methods.into_iter().collect();
+            let classifications_valid = raw.classifications.values().all(|classification| {
+                !classification.sensitivity.is_empty()
+                    && classification.allow_reason == "within-page-automation-contract"
+                    && if classification.approval.required {
+                        classification.approval.payload_mode != CdpCatalogPayloadMode::None
+                    } else {
+                        classification.approval.payload_mode == CdpCatalogPayloadMode::None
+                    }
+            });
+            let complete = classifications_valid
+                && methods
+                    .iter()
+                    .all(|method| raw.classifications.contains_key(method))
+                && raw
+                    .classifications
+                    .keys()
+                    .all(|method| methods.contains(method));
+            if !complete {
+                return None;
+            }
             Some(EmbeddedCatalog {
-                audited_chromium,
+                audited_chromium: raw.audited_chromium,
                 methods,
+                classifications: raw.classifications,
             })
         })
         .as_ref()
+}
+
+/// Catalogued multidimensional security classification for one exact method.
+pub fn cdp_catalog_classification(method: &str) -> Option<&'static CdpCatalogClassification> {
+    embedded_catalog()?.classifications.get(method)
 }
 
 /// Chromium version against which the embedded exact-method catalog was audited.
@@ -82,8 +156,8 @@ pub struct CdpProtocolContext<'a> {
 ///
 /// Target and caller fields are part of the production-intent input contract.
 /// They are deliberately not used to widen admission here: internal privileged
-/// callers fail closed until the typed internal channel lands, and foreign or
-/// child target scoping remains the transport-enforcement slice.
+/// callers fail closed in this pure reference API, and foreign or child target
+/// scoping remains enforced by the live transport boundary.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CdpCommandInput<'a> {
     pub method: &'a str,
@@ -121,16 +195,8 @@ fn deny(reason: &'static str, read_only: bool) -> CdpDecision {
 }
 
 fn cdp_method_read_only(method: &str) -> bool {
-    let verb = method.split('.').nth(1).unwrap_or_default();
-    verb.starts_with("get")
-        || verb.starts_with("query")
-        || verb == "queryAll"
-        || verb.starts_with("resolve")
-        || verb.starts_with("collect")
-        || verb.starts_with("capture")
-        || verb.starts_with("describe")
-        || verb.starts_with("snapshot")
-        || verb.starts_with("is")
+    cdp_catalog_classification(method)
+        .is_some_and(|classification| classification.mutability == CdpCatalogMutability::Read)
 }
 
 /// Decision for one raw CDP method, before any navigation parameter is read.

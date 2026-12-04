@@ -102,7 +102,7 @@ describe("browser agent tools", () => {
 
   it("drains browser events once", async () => {
     mocks.drainBrowserEvents
-      .mockReturnValueOnce([{ method: "Page.loadEventFired", params: {}, at: "now" }])
+      .mockReturnValueOnce([{ method: "Page.loadEventFired", kind: "navigation", at: "now" }])
       .mockReturnValueOnce([]);
     const tool = loadTool("browser_events");
 
@@ -369,7 +369,6 @@ describe("browser tool read/write classification boundary", () => {
     "DOMSnapshot.captureSnapshot",
     "Accessibility.getFullAXTree",
     "Page.captureScreenshot",
-    "Network.getResponseBody",
   ])("classifies read-only %s as non-dangerous", (method) => {
     expect(classify("browser_cdp", { method }).dangerous).toBe(false);
   });
@@ -383,6 +382,14 @@ describe("browser tool read/write classification boundary", () => {
     "DOM.setAttributeValue",
     "Network.setExtraHTTPHeaders",
   ])("classifies mutating %s as dangerous", (method) => {
+    expect(classify("browser_cdp", { method }).dangerous).toBe(true);
+  });
+
+  it.each([
+    "Network.getResponseBody",
+    "Network.getCookies",
+    "DOM.getPrematurelyPersistedData",
+  ])("fails closed for uncatalogued %s even when the verb looks read-only", (method) => {
     expect(classify("browser_cdp", { method }).dangerous).toBe(true);
   });
 
