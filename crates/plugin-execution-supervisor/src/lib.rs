@@ -687,6 +687,27 @@ fn wasm_probe_load(
 }
 
 #[cfg(target_os = "linux")]
+fn wasm_probe_load_with_limits(
+    input: &mut File,
+    output: &mut File,
+    artifact: &[u8],
+    fuel_limit: u64,
+    memory_limit_bytes: usize,
+) -> Result<bool, WorkerBootstrapFailure> {
+    let frame = encode_wasm_load(artifact, fuel_limit, memory_limit_bytes, 0)
+        .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+    write_probe_frame(input, &frame)?;
+    let response = read_bounded_worker_frame(&mut *output)
+        .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+    let result =
+        decode_wasm_load_result(&response).map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+    Ok(matches!(
+        result,
+        modus_plugin_execution_protocol::WasmLoadResult::Compiled { .. }
+    ))
+}
+
+#[cfg(target_os = "linux")]
 fn wasm_probe_invoke(
     input: &mut File,
     output: &mut File,
@@ -1163,6 +1184,369 @@ fn bootstrap_linux_worker(provenance: &HostProvenance) -> Result<(), WorkerBoots
         )),
         Err(failure) => Err(cleanup_worker_after_error(&mut child, &mut cgroup, failure)),
     }
+}
+
+#[cfg(target_os = "linux")]
+struct LinuxWorkerHarness {
+    child: LinuxWorkerProcess,
+    cgroup: WorkerCgroupLease,
+    input: File,
+    output: File,
+}
+
+#[cfg(target_os = "linux")]
+fn start_linux_worker_in_lease(
+    mut cgroup: WorkerCgroupLease,
+    worker_path: &Path,
+    challenge: &str,
+) -> Result<LinuxWorkerHarness, WorkerBootstrapFailure> {
+    let identity = cgroup.identity().clone();
+    let mut child = match launch_worker_in_cgroup(&cgroup, worker_path, challenge) {
+        Ok(child) => child,
+        Err(_) => {
+            return Err(cleanup_unstarted_cgroup(
+                &mut cgroup,
+                WorkerBootstrapFailure::PreExecLaunchFailed,
+            ));
+        }
+    };
+    if let Err(error) = cgroup.verify_atomic_placement(&identity, child.id()) {
+        emit_placement_diagnostic(&cgroup, child.id());
+        let failure = failure_with_worker_exit_state(&mut child, map_cgroup_failure(error));
+        return Err(cleanup_worker_after_error(&mut child, &mut cgroup, failure));
+    }
+    if verify_worker_isolation_at_birth(child.id()).is_err() {
+        let failure = failure_with_worker_exit_state(
+            &mut child,
+            WorkerBootstrapFailure::IsolationVerificationFailed,
+        );
+        return Err(cleanup_worker_after_error(&mut child, &mut cgroup, failure));
+    }
+
+    let input = match child.stdin() {
+        Some(input) => input,
+        None => {
+            return Err(cleanup_worker_after_error(
+                &mut child,
+                &mut cgroup,
+                WorkerBootstrapFailure::StartFailed,
+            ));
+        }
+    };
+    let output = match child.stdout() {
+        Some(output) => output,
+        None => {
+            drop(input);
+            return Err(cleanup_worker_after_error(
+                &mut child,
+                &mut cgroup,
+                WorkerBootstrapFailure::StartFailed,
+            ));
+        }
+    };
+    let reader_output = match output.try_clone() {
+        Ok(output) => output,
+        Err(_) => {
+            drop(input);
+            return Err(cleanup_worker_after_error(
+                &mut child,
+                &mut cgroup,
+                WorkerBootstrapFailure::StartFailed,
+            ));
+        }
+    };
+    let (sender, receiver) = mpsc::sync_channel(1);
+    let reader = thread::Builder::new()
+        .name("modus-worker-harness-reader".into())
+        .spawn(move || {
+            let result = read_bounded_worker_frame(reader_output)
+                .map_err(|_| WorkerBootstrapFailure::HandshakeFailed);
+            let _ = sender.send(result);
+        });
+    let reader = match reader {
+        Ok(reader) => reader,
+        Err(_) => {
+            return Err(cleanup_worker_after_error(
+                &mut child,
+                &mut cgroup,
+                WorkerBootstrapFailure::StartFailed,
+            ));
+        }
+    };
+    let frame = match receiver.recv_timeout(WORKER_BOOTSTRAP_TIMEOUT) {
+        Ok(Ok(frame)) => frame,
+        Ok(Err(failure)) => {
+            drop(input);
+            let failure = cleanup_worker_after_error(&mut child, &mut cgroup, failure);
+            if reader.join().is_err() {
+                return Err(WorkerBootstrapFailure::CleanupFailed);
+            }
+            return Err(failure);
+        }
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            drop(input);
+            let failure = cleanup_worker_after_error(
+                &mut child,
+                &mut cgroup,
+                WorkerBootstrapFailure::TimedOut,
+            );
+            if reader.join().is_err() {
+                return Err(WorkerBootstrapFailure::CleanupFailed);
+            }
+            return Err(failure);
+        }
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            drop(input);
+            let failure = cleanup_worker_after_error(
+                &mut child,
+                &mut cgroup,
+                WorkerBootstrapFailure::HandshakeFailed,
+            );
+            if reader.join().is_err() {
+                return Err(WorkerBootstrapFailure::CleanupFailed);
+            }
+            return Err(failure);
+        }
+    };
+    if reader.join().is_err() {
+        drop(input);
+        return Err(cleanup_worker_after_error(
+            &mut child,
+            &mut cgroup,
+            WorkerBootstrapFailure::HandshakeFailed,
+        ));
+    }
+    let mut input = input;
+    if validate_worker_bootstrap_hello(&frame, challenge).is_err()
+        || verify_worker_identity_after_handshake(child.id()).is_err()
+        || acknowledge_worker_bootstrap(&frame, challenge, &mut input).is_err()
+    {
+        drop(input);
+        return Err(cleanup_worker_after_error(
+            &mut child,
+            &mut cgroup,
+            WorkerBootstrapFailure::HandshakeFailed,
+        ));
+    }
+    Ok(LinuxWorkerHarness {
+        child,
+        cgroup,
+        input,
+        output,
+    })
+}
+
+#[cfg(target_os = "linux")]
+impl LinuxWorkerHarness {
+    fn load_artifact(
+        &mut self,
+        artifact: &[u8],
+        fuel_limit: u64,
+        memory_limit_bytes: usize,
+    ) -> Result<bool, WorkerBootstrapFailure> {
+        wasm_probe_load_with_limits(
+            &mut self.input,
+            &mut self.output,
+            artifact,
+            fuel_limit,
+            memory_limit_bytes,
+        )
+    }
+
+    fn invoke(
+        &mut self,
+        function: &str,
+    ) -> Result<modus_plugin_execution_protocol::WasmInvokeResult, WorkerBootstrapFailure> {
+        wasm_probe_invoke(&mut self.input, &mut self.output, function, None)
+    }
+
+    fn finish(
+        mut self,
+        expect_probe_status: bool,
+    ) -> Result<std::process::ExitStatus, WorkerBootstrapFailure> {
+        drop(self.input);
+        match wait_for_worker_exit(&mut self.child, Instant::now() + WORKER_BOOTSTRAP_TIMEOUT) {
+            Ok(status) => {
+                if self.cgroup.cleanup().is_err() {
+                    return Err(WorkerBootstrapFailure::CleanupFailed);
+                }
+                if expect_probe_status && !expected_worker_exit_status(&status) {
+                    return Err(WorkerBootstrapFailure::HandshakeFailed);
+                }
+                Ok(status)
+            }
+            Err(failure) => Err(cleanup_worker_after_error(
+                &mut self.child,
+                &mut self.cgroup,
+                failure,
+            )),
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn cgroup_memory_value(contents: &str, key: &str) -> Option<u64> {
+    contents.lines().find_map(|line| {
+        let mut parts = line.split_whitespace();
+        if parts.next() == Some(key) {
+            parts.next()?.parse().ok()
+        } else {
+            None
+        }
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn aggregate_memory_fixture() -> Vec<u8> {
+    wasm_probe_bytes(
+        "0061736d010000000105016000017f030201000503010001070e010a70726573737572697a6500000a1c011a01017f41bf16400021004100410041808080da00fc0b0020000b000f046e616d65020801000100036f6c64",
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn start_pool_worker(
+    pool: &linux_cgroup::WorkerPoolCgroupLease,
+    worker_path: &Path,
+    generation: u64,
+) -> Result<LinuxWorkerHarness, WorkerBootstrapFailure> {
+    let identity = WorkerCgroupIdentity::new(
+        "fixture/plugin",
+        "fixture-session",
+        "fixture-workspace",
+        "fixture-run",
+        generation,
+    );
+    let challenge = create_bootstrap_challenge()?;
+    let cgroup = pool
+        .prepare_worker(identity, REQUIRED_POLICY)
+        .map_err(map_cgroup_failure)?;
+    start_linux_worker_in_lease(cgroup, worker_path, &challenge)
+}
+
+#[cfg(target_os = "linux")]
+fn load_pressure_module(
+    worker: &mut LinuxWorkerHarness,
+    artifact: &[u8],
+) -> Result<(), WorkerBootstrapFailure> {
+    if worker.load_artifact(artifact, 250_000_000, 192 * 1024 * 1024)? {
+        Ok(())
+    } else {
+        Err(WorkerBootstrapFailure::HandshakeFailed)
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn pressurize_worker(worker: &mut LinuxWorkerHarness) -> bool {
+    matches!(
+        worker.invoke("pressurize"),
+        Ok(modus_plugin_execution_protocol::WasmInvokeResult::Success { results, .. })
+            if results == vec![1]
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn prepare_memory_pool(
+    manager: &LinuxCgroupV2,
+    generation: u64,
+) -> Result<linux_cgroup::WorkerPoolCgroupLease, WorkerBootstrapFailure> {
+    manager
+        .prepare_worker_pool(WorkerCgroupIdentity::new(
+            "fixture/plugin",
+            "fixture-session",
+            "fixture-workspace",
+            "fixture-run",
+            generation,
+        ))
+        .map_err(map_cgroup_failure)
+}
+
+#[cfg(target_os = "linux")]
+fn linux_l4_aggregate_memory_smoke() -> Result<(), WorkerBootstrapFailure> {
+    let supervisor_path =
+        std::env::current_exe().map_err(|_| WorkerBootstrapFailure::BinaryUnavailable)?;
+    let worker_path = resolve_bundled_worker_path(&supervisor_path)?;
+    let cgroup_manager = LinuxCgroupV2::discover().map_err(map_cgroup_failure)?;
+    let mut measurement_pool = prepare_memory_pool(&cgroup_manager, 100)?;
+    let (initial_current, _) = measurement_pool
+        .memory_evidence()
+        .map_err(map_cgroup_failure)?;
+    let compute = wasm_probe_bytes(
+        "0061736d010000000105016000017e03020100070a0106616e7377657200000a06010400422a0b",
+    );
+    let mut first = start_pool_worker(&measurement_pool, &worker_path, 101)?;
+    let mut second = start_pool_worker(&measurement_pool, &worker_path, 102)?;
+    if !first.load_artifact(&compute, 1_000_000, 8 * 1024 * 1024)?
+        || !second.load_artifact(&compute, 1_000_000, 8 * 1024 * 1024)?
+    {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    if !matches!(
+        first.invoke("answer"),
+        Ok(modus_plugin_execution_protocol::WasmInvokeResult::Success { results, .. }) if results == vec![42]
+    ) || !matches!(
+        second.invoke("answer"),
+        Ok(modus_plugin_execution_protocol::WasmInvokeResult::Success { results, .. }) if results == vec![42]
+    ) {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    let (compute_current, _) = measurement_pool
+        .memory_evidence()
+        .map_err(map_cgroup_failure)?;
+    let initial_bytes = initial_current.trim().parse::<u64>().unwrap_or(0);
+    let compute_bytes = compute_current.trim().parse::<u64>().unwrap_or(0);
+    let pair_overhead = compute_bytes.saturating_sub(initial_bytes);
+    eprintln!(
+        "telemetry: memory-overhead initial-bytes={initial_bytes} two-worker-compute-bytes={compute_bytes} pair-overhead-bytes={pair_overhead} per-worker-estimate-bytes={} aggregate-headroom-bytes={}",
+        pair_overhead / 2,
+        (512_u64 * 1024 * 1024).saturating_sub(compute_bytes)
+    );
+    first.finish(true)?;
+    second.finish(true)?;
+    measurement_pool.cleanup().map_err(map_cgroup_failure)?;
+
+    let artifact = aggregate_memory_fixture();
+    let mut control_pool = prepare_memory_pool(&cgroup_manager, 200)?;
+    let mut control = start_pool_worker(&control_pool, &worker_path, 103)?;
+    load_pressure_module(&mut control, &artifact)?;
+    if !pressurize_worker(&mut control) {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    let (control_current, _) = control_pool.memory_evidence().map_err(map_cgroup_failure)?;
+    eprintln!(
+        "telemetry: aggregate-control single-worker-180MiB=completed memory-current={}",
+        control_current.trim()
+    );
+    control.finish(true)?;
+    control_pool.cleanup().map_err(map_cgroup_failure)?;
+
+    let mut pool = prepare_memory_pool(&cgroup_manager, 300)?;
+    let mut pressured = Vec::new();
+    for generation in 104..=106 {
+        let mut worker = start_pool_worker(&pool, &worker_path, generation)?;
+        load_pressure_module(&mut worker, &artifact)?;
+        pressured.push(worker);
+    }
+    let mut completed = 0;
+    for worker in &mut pressured {
+        if pressurize_worker(worker) {
+            completed += 1;
+        }
+    }
+    let (aggregate_current, aggregate_events) =
+        pool.memory_evidence().map_err(map_cgroup_failure)?;
+    let oom_kills = cgroup_memory_value(&aggregate_events, "oom_kill").unwrap_or(0);
+    eprintln!(
+        "telemetry: aggregate-pressure workers=3 completed={completed} aggregate-memory-current={} oom-kills={oom_kills} events={}",
+        aggregate_current.trim(),
+        aggregate_events.replace('\n', ";")
+    );
+    for worker in pressured {
+        let _ = worker.finish(false)?;
+    }
+    if completed == 3 || oom_kills == 0 {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    pool.cleanup().map_err(map_cgroup_failure)
 }
 
 #[cfg(target_os = "linux")]
@@ -2112,6 +2496,11 @@ mod tests {
         assert!(
             result.is_ok(),
             "NO-GO: Linux smoke environment or enforcement failed closed: {result:?}"
+        );
+        let aggregate = linux_l4_aggregate_memory_smoke();
+        assert!(
+            aggregate.is_ok(),
+            "NO-GO: Linux aggregate memory enforcement failed closed: {aggregate:?}"
         );
     }
 }

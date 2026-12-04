@@ -3540,6 +3540,16 @@ The Linux smoke must turn the measured list into enforcement evidence: after the
 
 **Memory decision:** L3 keeps the approved per-worker cgroup `memory.max` unchanged. Wasmtime linear memory is independently capped in the Store so a memory bomb traps before cgroup OOM; cgroup memory remains the outer OS enforcement boundary, while aggregate multi-worker accounting is explicitly L4. Any future increase of per-worker `memory.max` must be justified with measured compile/runtime usage rather than chosen as a workaround.
 
+### A01–A04 Marco 3.6 — Linux aggregate worker-memory overcommit L4 PR-B
+
+**Status: PARTIAL; admission remains deny-only and no external plugin ingress is opened.** Multi-worker memory enforcement uses a dedicated worker-pool cgroup beneath the writable delegated root. Each worker remains a leaf cgroup with the unchanged individual `memory.max = 256MiB`; the worker-pool parent enables delegated `cpu`, `memory`, and `pids` controllers for its children and sets aggregate `memory.max = 512MiB`. At most four workers may be prepared in one pool; a fifth preparation fails closed before cgroup creation.
+
+**Errata and overcommit model:** the earlier 1GiB aggregate value was mathematically ineffective because four workers capped at 256MiB can never exceed 1GiB in aggregate. The corrected value is 512MiB, an intentional 2:1 overcommit of the four-worker theoretical sum. This is an overcommit control, not a claim that every worker can simultaneously use its individual maximum. A single worker directed to approximately 180MiB must complete; that control distinguishes aggregate enforcement from individual-limit enforcement. Three workers directed to approximately 180MiB each must exceed the 512MiB parent before any worker reaches its individual 256MiB leaf ceiling, producing parent-cgroup OOM evidence in `memory.events` (`oom_kill`) with parent `memory.current` logged.
+
+The Linux smoke uses directed allocation rather than timing: Wasmtime Store instances now persist for the lifetime of a loaded artifact, fuel is replenished per invoke, and the fixture grows then touches exactly 180MiB of linear memory. Host-supplied load frames carry explicit fuel and memory limits, so test pressure is intentional and reproducible. Compute-only two-worker overhead is measured in the exact Linux smoke from parent `memory.current` before/after loading and invoking the small fixture; those exact-SHA CI measurements are the committed evidence for whether legitimate compute-only workloads fit with headroom. If future runtime or allocator changes make two legitimate workers fail to fit, the aggregate value may only increase with a newly committed measurement and rationale, never as a silent workaround.
+
+Aggregate memory is kernel enforcement through cgroup v2, not software accounting. It does not alter admission, catalog, dispatcher, ingress, per-worker memory, namespace, Landlock, or seccomp behavior. Production admission remains deny-only; the smoke is the only consumer of this test-only pool path.
+
 ### A01–A04 Marco 3.3 — Linux pre-exec security boundary
 
 The launcher keeps `clone3(CLONE_INTO_CGROUP)` and performs the following
