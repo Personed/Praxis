@@ -176,8 +176,8 @@ describe("electron-updater bridge", () => {
     expect(hook).toContain("c3f4e9e1-0c0f-562d-b301-a44ff0907019");
     expect(hook).toContain("$LOCALAPPDATA\\Programs\\@modusdesktop");
     expect(hook).toContain('Delete /REBOOTOK "$INSTDIR\\Uninstall Modus.exe"');
+    expect(hook).not.toContain('Delete /REBOOTOK "$INSTDIR\\Modus.exe"');
     for (const artifact of [
-      "Modus.exe",
       "chrome_100_percent.pak",
       "chrome_200_percent.pak",
       "resources.pak",

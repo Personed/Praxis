@@ -80,6 +80,7 @@ resource_root=""
 old_installed_binary=""
 
 assert_installed_layout() {
+  local expected_binary="$1"
   local binaries=()
   local roots=()
   mapfile -t binaries < <(package_binaries)
@@ -94,6 +95,10 @@ assert_installed_layout() {
   fi
   binary_path="${binaries[0]}"
   resource_root="${roots[0]}"
+  if [[ "$binary_path" != "/usr/bin/$expected_binary" ]]; then
+    echo "expected installed executable /usr/bin/$expected_binary, got $binary_path" >&2
+    return 1
+  fi
 
   local required
   for required in \
@@ -111,6 +116,34 @@ assert_installed_layout() {
       return 1
     fi
   done
+
+  local desktops=()
+  mapfile -t desktops < <(
+    dpkg-query -L "$package_name" 2>/dev/null |
+      awk '$0 ~ /^\/usr\/share\/applications\/[^\/]+\.desktop$/ { print }'
+  )
+  if [[ "${#desktops[@]}" != 1 ]]; then
+    echo "expected exactly one installed desktop entry, got: ${desktops[*]:-none}" >&2
+    return 1
+  fi
+  DESKTOP_FILE="${desktops[0]}" EXPECTED_BINARY="$expected_binary" python3 - <<'PY'
+import os, shlex
+path = os.environ["DESKTOP_FILE"]
+expected = os.environ["EXPECTED_BINARY"]
+other = "modus" if expected == "app" else "app"
+lines = open(path, encoding="utf-8").read().splitlines()
+exec_lines = [line[len("Exec="):] for line in lines if line.startswith("Exec=")]
+if len(exec_lines) != 1:
+    raise SystemExit(f"{path}: expected exactly one Exec line, got {len(exec_lines)}")
+try:
+    tokens = shlex.split(exec_lines[0])
+except ValueError as error:
+    raise SystemExit(f"{path}: Exec line is not shell-parseable: {error}")
+if any(token in {other, f"/usr/bin/{other}"} or token.endswith(f"/{other}") for token in tokens):
+    raise SystemExit(f"{path}: Exec references the wrong {other} binary: {tokens!r}")
+if not any(token in {expected, f"/usr/bin/{expected}"} or token.endswith(f"/{expected}") for token in tokens):
+    raise SystemExit(f"{path}: Exec does not invoke the {expected} binary: {tokens!r}")
+PY
 
   ldd "$binary_path" >"$work/ldd.log" 2>&1 || true
   if grep -q 'not found' "$work/ldd.log"; then
@@ -169,16 +202,37 @@ if [[ ! -x "$old_root/usr/bin/modus" ]]; then
   exit 2
 fi
 mv "$old_root/usr/bin/modus" "$old_root/usr/bin/app"
-sed -i '/  usr\/bin\/modus$/d' "$old_root/DEBIAN/md5sums"
+old_desktop=$(find "$old_root/usr/share/applications" -maxdepth 1 -type f -name '*.desktop' | sort | head -n 1)
+if [[ -z "$old_desktop" ]]; then
+  echo "extracted package has no desktop entry for the synthetic upgrade fixture" >&2
+  exit 2
+fi
+python3 - "$old_desktop" <<'PY'
+import shlex, sys
+path = sys.argv[1]
+lines = open(path, encoding="utf-8").read().splitlines()
+for index, line in enumerate(lines):
+    if line.startswith("Exec="):
+        tokens = shlex.split(line[len("Exec="):])
+        tokens = [
+            "/usr/bin/app" if token == "/usr/bin/modus"
+            else "app" if token == "modus"
+            else token[:-len("/modus")] + "/app" if token.endswith("/modus")
+            else token
+            for token in tokens
+        ]
+        lines[index] = "Exec=" + shlex.join(tokens)
+        break
+else:
+    raise SystemExit(f"{path}: desktop entry has no Exec line")
+open(path, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+PY
 printf 'stale upgrade probe sentinel\n' >"$upgrade_sentinel"
 printf 'stale upgrade probe binary sentinel\n' >"$bin_upgrade_sentinel"
 (
   cd "$old_root"
-  md5sum \
-    "usr/bin/app" \
-    "usr/bin/probe-stale-upgrade-binary" \
-    "${upgrade_sentinel#"$old_root"/}"
-) >>"$old_root/DEBIAN/md5sums"
+  find . -type f ! -path './DEBIAN/*' -printf '%P\0' | sort -z | xargs -0 md5sum >DEBIAN/md5sums
+)
 dpkg-deb --root-owner-group -b "$old_root" "$old_package" >/dev/null
 
 printf 'install-probe-package=%s\n' "$package"
@@ -186,7 +240,7 @@ printf 'install-probe-control=%s %s %s\n' "$package_name" "$package_version" "$p
 
 apt_install "$old_package"
 assert_installed_version "$old_version"
-assert_installed_layout
+assert_installed_layout app
 if [[ ! -f "$installed_upgrade_sentinel" || ! -f "$installed_bin_upgrade_sentinel" ]]; then
   echo "synthetic old-package sentinels were not installed" >&2
   exit 1
@@ -196,7 +250,7 @@ printf 'install-probe-old-install=pass binary=%s resource-root=%s\n' "$binary_pa
 
 apt_install "$package"
 assert_installed_version "$package_version"
-assert_installed_layout
+assert_installed_layout modus
 if [[ "$binary_path" == "$old_installed_binary" ]]; then
   echo "upgrade did not replace the old binary path $old_installed_binary" >&2
   exit 1
@@ -217,7 +271,7 @@ printf 'install-probe-upgrade-purge=pass package-files-removed=yes\n'
 
 apt_install "$package"
 assert_installed_version "$package_version"
-assert_installed_layout
+assert_installed_layout modus
 printf 'install-probe-fresh-install=pass binary=%s resource-root=%s\n' "$binary_path" "$resource_root"
 
 apt_purge

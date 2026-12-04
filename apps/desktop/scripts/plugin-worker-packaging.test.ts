@@ -96,10 +96,16 @@ describe("Linux worker packaging contract", () => {
     expect(nsis).not.toContain('Delete /REBOOTOK "$INSTDIR\\Modus.exe"');
     expect(nsis).toContain("nsis_tauri_utils::RunAsUser");
     expect(nsis).toContain("MAINBINARYNAME");
+    expect(releaseWorkflow).toContain("apt-cache search --names-only '^modus$'");
     expect(releaseWorkflow).toContain("verify-modus-package-namespace.mjs");
     expect(releaseWorkflow).toContain("verify-linux-deb-installation-probe.sh");
     expect(probeScript).toContain('mv "$old_root/usr/bin/modus" "$old_root/usr/bin/app"');
     expect(probeScript).toContain('if [[ "$binary_path" == "$old_installed_binary" ]]');
     expect(probeScript).toContain('echo "upgrade left the old binary path $old_installed_binary"');
+    expect(probeScript).toContain("share\\/applications");
+    expect(probeScript).toContain("Exec does not invoke the");
+    expect(probeScript).toContain("Exec references the wrong");
+    expect(probeScript).toContain("assert_installed_layout app");
+    expect(probeScript).toContain("assert_installed_layout modus");
   });
 });
