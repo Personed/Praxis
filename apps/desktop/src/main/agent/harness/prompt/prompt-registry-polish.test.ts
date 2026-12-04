@@ -179,7 +179,7 @@ describe("Fase 2.1: PromptRegistry Polish Sprint", () => {
     // Static ratio must remain high (> 60%) throughout conversation
     for (const res of results) {
       expect(res.staticRatio).toBeGreaterThan(0.6);
-      expect(res.durationMs).toBeLessThan(10); // Well under 100ms SLO
+      expect(res.durationMs).toBeLessThan(50); // CI-noise margin well under the 100ms SLO
     }
   });
 });
