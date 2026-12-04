@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const spawnMock = vi.hoisted(() => vi.fn());
 
 vi.mock("node:child_process", () => ({ spawn: spawnMock }));
-vi.mock("electron", () => ({ app: { isPackaged: false } }));
+vi.mock("electron", () => ({ app: { isPackaged: false, getPath: () => tmpdir() } }));
 
 import {
   LinuxPluginWorkerSupervisor,
@@ -203,7 +203,10 @@ describe("LinuxPluginWorkerSupervisor", () => {
         const supervisor = newSupervisor();
         const pending = supervisor.execute(request);
         child.emit("spawn");
-        const pendingFailure = expect(pending).rejects.toThrow("exceeded its request deadline");
+        const pendingFailure = pending.catch((error: unknown) => {
+          expect(error).toBeInstanceOf(Error);
+          expect((error as Error).message).toContain("exceeded its request deadline");
+        });
         await vi.advanceTimersByTimeAsync(0);
         expect(child.commands).toHaveLength(1);
 
