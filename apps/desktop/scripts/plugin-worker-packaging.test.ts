@@ -102,6 +102,8 @@ describe("Linux worker packaging contract", () => {
     expect(config).toContain('"postInstallScript": "apparmor/postinst"');
     expect(config).toContain('"preRemoveScript": "apparmor/prerm"');
     expect(profile).toContain("profile modus /usr/bin/modus");
+    expect(profile).toContain("abi <abi/4.0>,");
+    expect(profile).toContain("flags=(default_allow)");
     expect(profile).toContain("userns,");
     expect(postinst).toContain("apparmor_parser -r /etc/apparmor.d/modus");
     expect(postinst).toContain("exit 1");

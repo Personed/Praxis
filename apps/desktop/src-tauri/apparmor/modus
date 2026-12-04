@@ -1,9 +1,12 @@
 # Modus is intentionally profiled only to opt the application into unprivileged
-# user namespaces on Ubuntu hosts that restrict them by default. The profile is
-# otherwise unconfined; mandatory filesystem/syscall enforcement remains in the
-# worker's Landlock/seccomp boundary.
+# user namespaces on Ubuntu hosts that restrict them by default. default_allow
+# otherwise leaves the application unconfined; mandatory filesystem/syscall
+# enforcement remains in the worker's Landlock/seccomp boundary.
+abi <abi/4.0>,
 include <tunables/global>
 
-profile modus /usr/bin/modus flags=(unconfined) {
+profile modus /usr/bin/modus flags=(default_allow) {
   userns,
+
+  include if exists <local/modus>
 }
