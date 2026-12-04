@@ -17,6 +17,7 @@ const BPF_W: u16 = 0x00;
 const BPF_ABS: u16 = 0x20;
 const BPF_JMP: u16 = 0x05;
 const BPF_JEQ: u16 = 0x10;
+const BPF_JA: u16 = 0x00;
 const BPF_K: u16 = 0x00;
 const BPF_RET: u16 = 0x06;
 
@@ -142,7 +143,35 @@ pub(crate) fn seccomp_program() -> Vec<libc::sock_filter> {
         program.push(jump_eq(syscall));
         program.push(stmt(BPF_RET | BPF_K, SECCOMP_RET_ALLOW));
     }
+
+    program.push(jump_eq(libc::SYS_fcntl as u32));
+    program.push(stmt(BPF_JMP | BPF_JA, 1));
     program.push(stmt(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS));
+
+    program.push(stmt(BPF_LD | BPF_W | BPF_ABS, 24));
+    let add_seals_compare = program.len();
+    program.push(libc::sock_filter {
+        code: BPF_JMP | BPF_JEQ | BPF_K,
+        jt: 0,
+        jf: 0,
+        k: libc::F_ADD_SEALS as u32,
+    });
+    let get_seals_compare = program.len();
+    program.push(libc::sock_filter {
+        code: BPF_JMP | BPF_JEQ | BPF_K,
+        jt: 0,
+        jf: 0,
+        k: libc::F_GET_SEALS as u32,
+    });
+    program.push(stmt(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS));
+    let high_word_check = program.len();
+    program.push(stmt(BPF_LD | BPF_W | BPF_ABS, 28));
+    program.push(jump_eq(0));
+    program.push(stmt(BPF_RET | BPF_K, SECCOMP_RET_ALLOW));
+    program.push(stmt(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS));
+
+    program[add_seals_compare].jt = (high_word_check - add_seals_compare - 1) as u8;
+    program[get_seals_compare].jt = (high_word_check - get_seals_compare - 1) as u8;
     program
 }
 
@@ -157,6 +186,7 @@ fn allowed_syscalls() -> Vec<u32> {
         libc::SYS_mremap,
         libc::SYS_mprotect,
         libc::SYS_madvise,
+        libc::SYS_memfd_create,
         libc::SYS_futex,
         libc::SYS_rt_sigaction,
         libc::SYS_rt_sigprocmask,
@@ -424,6 +454,28 @@ mod tests {
                 "required runtime syscall {syscall} missing"
             );
         }
+        assert!(
+            program.iter().any(|instruction| {
+                instruction.code == (BPF_JMP | BPF_JEQ | BPF_K)
+                    && instruction.k == libc::SYS_memfd_create as u32
+            }),
+            "memfd_create missing"
+        );
+        assert!(
+            program.iter().any(|instruction| {
+                instruction.code == (BPF_JMP | BPF_JEQ | BPF_K)
+                    && instruction.k == libc::SYS_fcntl as u32
+            }),
+            "scoped fcntl dispatch missing"
+        );
+        assert!(program.iter().any(|instruction| {
+            instruction.code == (BPF_JMP | BPF_JEQ | BPF_K)
+                && instruction.k == libc::F_ADD_SEALS as u32
+        }));
+        assert!(program.iter().any(|instruction| {
+            instruction.code == (BPF_JMP | BPF_JEQ | BPF_K)
+                && instruction.k == libc::F_GET_SEALS as u32
+        }));
         for syscall in [
             libc::SYS_open,
             libc::SYS_openat,
