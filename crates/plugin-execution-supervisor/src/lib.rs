@@ -712,7 +712,6 @@ fn prepare_l4_fs_scope() -> Result<(), WorkerBootstrapFailure> {
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
 fn l4_signed_manifest_json(artifact: &[u8]) -> String {
     let payload = PluginManifestPayload {
         artifact_sha256: hex_sha256(artifact),
@@ -2041,6 +2040,92 @@ mod tests {
         assert!(
             result.is_ok(),
             "NO-GO: Linux smoke environment or enforcement failed closed: {result:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod l4_tests {
+    use super::*;
+
+    fn temporary_l4_dir(name: &str) -> PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "modus-l4-test-{name}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&path).unwrap();
+        path
+    }
+
+    #[test]
+    fn fs_read_broker_enforces_canonical_directory_scope() {
+        let root = temporary_l4_dir("scope");
+        let scope = root.join("scope");
+        fs::create_dir(&scope).unwrap();
+        fs::write(scope.join("inside.txt"), b"inside").unwrap();
+        fs::write(root.join("outside.txt"), b"outside").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(root.join("outside.txt"), scope.join("link.txt")).unwrap();
+
+        let canonical_scope = fs::canonicalize(&scope).unwrap();
+        let mut broker = FsReadBroker::new(Some(canonical_scope));
+        assert_eq!(
+            broker
+                .read(scope.join("inside.txt").to_str().unwrap())
+                .unwrap(),
+            b"inside"
+        );
+        assert_eq!(
+            broker.read(scope.join("../outside.txt").to_str().unwrap()),
+            Err(FsReadDenial::OutsideScope)
+        );
+        #[cfg(unix)]
+        assert_eq!(
+            broker.read(scope.join("link.txt").to_str().unwrap()),
+            Err(FsReadDenial::OutsideScope)
+        );
+        assert_eq!(
+            broker.read("relative.txt"),
+            Err(FsReadDenial::InvalidArguments)
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn fs_read_broker_is_default_deny_without_declared_scope() {
+        let mut broker = FsReadBroker::new(None);
+        assert_eq!(
+            broker.read("/tmp/modus-l4-scope/inside.txt"),
+            Err(FsReadDenial::CapabilityNotDeclared)
+        );
+    }
+
+    #[test]
+    fn test_admission_rejects_invalid_signature_before_spawning() {
+        let artifact = b"artifact";
+        let json = l4_signed_manifest_json(artifact);
+        let mut manifest: PluginManifest = serde_json::from_str(&json).unwrap();
+        manifest.signature.replace_range(0..2, "00");
+        let invalid = serde_json::to_string(&manifest).unwrap();
+        assert!(matches!(
+            TestAdmission::validate_test_manifest(&invalid, 1_700_000_000),
+            Err(TestAdmissionFailure::Manifest(
+                ManifestValidationError::InvalidSignature
+            ))
+        ));
+    }
+
+    #[test]
+    fn test_admission_rejects_hash_mismatch_before_load() {
+        let json = l4_signed_manifest_json(b"artifact");
+        let admission = TestAdmission::validate_test_manifest(&json, 1_700_000_000).unwrap();
+        assert_eq!(
+            admission.verify_artifact_bytes(b"tampered"),
+            Err(TestAdmissionFailure::ArtifactHashMismatch)
         );
     }
 }
