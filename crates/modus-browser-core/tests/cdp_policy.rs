@@ -1,5 +1,22 @@
-use modus_browser_core::cdp_policy::{decide_cdp_command, decide_cdp_method};
-use serde_json::Value;
+use modus_browser_core::cdp_policy::{
+    CdpCallerContext, CdpCallerSurface, CdpCommandInput, CdpProtocolContext, CdpTargetContext,
+    cdp_catalog_audited_chromium, decide_cdp_command, decide_cdp_input, decide_cdp_method,
+};
+use serde_json::{Value, json};
+
+fn complete_input<'a>(
+    method: &'a str,
+    params: Option<&'a Value>,
+    chromium_version: &'a str,
+) -> CdpCommandInput<'a> {
+    CdpCommandInput {
+        method,
+        params,
+        target: CdpTargetContext::default(),
+        caller: CdpCallerContext::default(),
+        protocol: CdpProtocolContext { chromium_version },
+    }
+}
 
 #[test]
 fn cdp_policy_matches_committed_vectors() {
@@ -11,6 +28,7 @@ fn cdp_policy_matches_committed_vectors() {
         .unwrap(),
     )
     .unwrap();
+    let chromium_version = cdp_catalog_audited_chromium().unwrap();
     for case in fixture["cases"].as_array().unwrap() {
         let method = case["method"].as_str().unwrap();
         let decision = decide_cdp_command(method, case["url"].as_str());
@@ -29,5 +47,52 @@ fn cdp_policy_matches_committed_vectors() {
             decision.read_only,
             "{case}"
         );
+
+        let params = case["url"].as_str().map(|url| json!({ "url": url }));
+        let input_decision =
+            decide_cdp_input(complete_input(method, params.as_ref(), chromium_version));
+        assert_eq!(input_decision, decision, "{case}");
     }
+}
+
+#[test]
+fn cdp_complete_input_accepts_navigation_params() {
+    let chromium_version = cdp_catalog_audited_chromium().unwrap();
+    let params = json!({ "url": "https://example.com/" });
+    let decision = decide_cdp_input(complete_input(
+        "Page.navigate",
+        Some(&params),
+        chromium_version,
+    ));
+    assert!(decision.allowed, "{decision:?}");
+}
+
+#[test]
+fn cdp_complete_input_fails_closed_on_malformed_params() {
+    let chromium_version = cdp_catalog_audited_chromium().unwrap();
+    let params = json!(["https://example.com/"]);
+    let decision = decide_cdp_input(complete_input(
+        "Page.navigate",
+        Some(&params),
+        chromium_version,
+    ));
+    assert!(!decision.allowed);
+    assert_eq!(decision.reason, "malformed-params");
+}
+
+#[test]
+fn cdp_complete_input_fails_closed_on_protocol_mismatch() {
+    let decision = decide_cdp_input(complete_input("Runtime.evaluate", None, "0.0.0.0"));
+    assert!(!decision.allowed);
+    assert_eq!(decision.reason, "protocol-version-mismatch");
+}
+
+#[test]
+fn cdp_complete_input_fails_closed_on_internal_caller_until_typed_channel() {
+    let chromium_version = cdp_catalog_audited_chromium().unwrap();
+    let mut input = complete_input("Runtime.evaluate", None, chromium_version);
+    input.caller.surface = CdpCallerSurface::InternalPrivileged;
+    let decision = decide_cdp_input(input);
+    assert!(!decision.allowed);
+    assert_eq!(decision.reason, "internal-caller-channel-unimplemented");
 }
