@@ -160,7 +160,7 @@ jobs:
       - name: List staged assets
         run: ls -lh dist/release-assets/
 
-      - name: Create draft GitHub release
+      - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -168,5 +168,4 @@ jobs:
           gh release create "${{ github.ref_name }}" dist/release-assets/* \
             --title "Modus ${{ github.ref_name }}" \
             --generate-notes \
-            --draft \
             --repo "$GH_REPO"

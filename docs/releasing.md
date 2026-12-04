@@ -2,10 +2,10 @@
 
 Releases are built by `.github/workflows/release.yml` when a `vX.Y.Z` tag is pushed.
 The workflow builds the Tauri bundles for macOS arm64/x64, Windows x64 and Linux x64,
-generates the update feeds, uploads every installer and creates a **draft** GitHub
-release. A draft is not visible to users or update clients. A person validates the
-artifacts and publishes the draft by hand; the workflow itself never publishes a
-user-visible release.
+generates the update feeds, uploads every installer and publishes the GitHub release
+directly. The build matrix is the release gate: it fails before creating the release
+if a platform artifact, updater signature or required compatibility artifact is
+missing.
 
 ## Cutting a release
 
@@ -20,10 +20,9 @@ user-visible release.
    git push origin v0.1.22
    ```
 
-3. Wait for the **release** workflow. It fails before creating the draft if a
+3. Wait for the **release** workflow. It fails before creating the release if a
    platform artifact, updater signature or required compatibility artifact is missing.
-4. Open the draft release, inspect the assets and update feeds, and publish the draft
-   only after the explicit release approval for that version.
+4. Inspect the published release assets and update feeds after the workflow completes.
 
 The tag version must match the version baked into the bundles. Mismatches fail the
 asset generation because the expected installer names cannot be found.
