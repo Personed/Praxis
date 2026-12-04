@@ -62,4 +62,43 @@ describe("Linux worker packaging contract", () => {
     expect(probeScript).toContain('"socket"');
     expect(probeScript).toContain('"exec"');
   });
+
+  it("prepares a real .deb install, upgrade, and purge probe", () => {
+    const probeScript = source("./verify-linux-deb-installation-probe.sh");
+
+    expect(probeScript).toContain("apt-get install -y");
+    expect(probeScript).toContain("apt-get purge -y");
+    expect(probeScript).toContain("dpkg-deb --root-owner-group -b");
+    expect(probeScript).toContain("probe-stale-upgrade-file");
+    expect(probeScript).toContain("probe-stale-upgrade-binary");
+    expect(probeScript).toContain("md5sum");
+    expect(probeScript).toContain("dpkg -V");
+    expect(probeScript).toContain("not found");
+    expect(probeScript).toContain("expected exactly one package-owned executable");
+    expect(probeScript).toContain("bin/modus-plugin-execution-supervisor");
+    expect(probeScript).toContain("bin/modus-plugin-worker");
+    expect(probeScript).toContain("bin/modus-plugin-sandbox-probe");
+    expect(probeScript).toContain("install-probe-old-install=pass");
+    expect(probeScript).toContain("install-probe-upgrade=pass stale-sentinels-removed=yes");
+    expect(probeScript).toContain("install-probe-fresh-install=pass");
+    expect(probeScript).toContain("install-probe-fresh-purge=pass");
+  });
+
+  it("renames the installed binary to modus and validates upgrade cleanup", () => {
+    const cargo = source("../src-tauri/Cargo.toml");
+    const nsis = source("../src-tauri/nsis/electron-migration.nsh");
+    const releaseWorkflow = source("../../../.github/workflows/release.yml");
+    const probeScript = source("./verify-linux-deb-installation-probe.sh");
+
+    expect(cargo).toContain('name = "modus"');
+    expect(cargo).toContain('path = "src/main.rs"');
+    expect(nsis).toContain('Delete /REBOOTOK "$INSTDIR\\app.exe"');
+    expect(nsis).toContain("nsis_tauri_utils::RunAsUser");
+    expect(nsis).toContain("MAINBINARYNAME");
+    expect(releaseWorkflow).toContain("verify-modus-package-namespace.mjs");
+    expect(releaseWorkflow).toContain("verify-linux-deb-installation-probe.sh");
+    expect(probeScript).toContain('mv "$old_root/usr/bin/modus" "$old_root/usr/bin/app"');
+    expect(probeScript).toContain('if [[ "$binary_path" == "$old_installed_binary" ]]');
+    expect(probeScript).toContain('echo "upgrade left the old binary path $old_installed_binary"');
+  });
 });

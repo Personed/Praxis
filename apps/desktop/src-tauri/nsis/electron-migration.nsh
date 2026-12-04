@@ -34,11 +34,12 @@
     Delete /REBOOTOK "$INSTDIR\Uninstall Modus.exe"
 
     ; Remove only the old Electron runtime payload. On Windows the Tauri
-    ; resource dir is the install root, so app.exe and the root bin/sidecar/
+    ; resource dir is the install root, so the root bin/sidecar/
     ; renderer/skills/licenses trees are current payload. $INSTDIR\resources
     ; is the legacy electron-builder tree; overlapping names under it are not
     ; the Tauri copies and are enumerated explicitly below.
     Delete /REBOOTOK "$INSTDIR\Modus.exe"
+    Delete /REBOOTOK "$INSTDIR\app.exe"
     Delete /REBOOTOK "$INSTDIR\chrome_100_percent.pak"
     Delete /REBOOTOK "$INSTDIR\chrome_200_percent.pak"
     Delete /REBOOTOK "$INSTDIR\resources.pak"

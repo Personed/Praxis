@@ -68,6 +68,10 @@ jobs:
         env:
           MODUS_REA_RUST_TARGET: ${{ matrix.rust_target }}
 
+      - name: Validate Linux modus package namespace
+        if: runner.os == 'Linux'
+        run: node apps/desktop/scripts/verify-modus-package-namespace.mjs
+
       - name: Provision Linux plugin probe platform
         if: runner.os == 'Linux'
         run: |
@@ -85,6 +89,10 @@ jobs:
       - name: Validate packaged Linux plugin boot probe
         if: runner.os == 'Linux'
         run: apps/desktop/scripts/verify-linux-packaged-plugin-probe.sh
+
+      - name: Validate Linux .deb installation lifecycle
+        if: runner.os == 'Linux'
+        run: apps/desktop/scripts/verify-linux-deb-installation-probe.sh
 
       - name: Verify macOS ad-hoc signature
         if: runner.os == 'macOS'
