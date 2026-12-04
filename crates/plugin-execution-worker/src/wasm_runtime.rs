@@ -275,6 +275,56 @@ mod tests {
         assert!(failure.trapped, "{}", failure.error);
     }
 
+    struct MockHostcall {
+        deny: bool,
+    }
+
+    impl WasmHostcallChannel for MockHostcall {
+        fn fs_read(&mut self, path: &str) -> Result<Vec<u8>, String> {
+            assert_eq!(path, "/scope/file.txt");
+            if self.deny {
+                Err("outside_scope".into())
+            } else {
+                Ok(vec![1, 2, 3, 4])
+            }
+        }
+    }
+
+    fn fs_read_fixture() -> Vec<u8> {
+        fixture(
+            r#"(module
+              (import "modus" "fs_read" (func $fs_read (param i32 i32 i32 i32) (result i32)))
+              (memory (export "memory") 1)
+              (data (i32.const 0) "/scope/file.txt")
+              (func (export "read") (result i32)
+                i32.const 0 i32.const 15 i32.const 128 i32.const 16 call $fs_read))"#,
+        )
+    }
+
+    #[test]
+    fn declared_fs_read_hostcall_writes_allowed_bytes() {
+        let mut runtime =
+            ComputeRuntime::new(DEFAULT_FUEL_LIMIT, DEFAULT_MEMORY_LIMIT_BYTES).unwrap();
+        runtime.load(&fs_read_fixture()).unwrap();
+        let hostcall = Arc::new(Mutex::new(MockHostcall { deny: false }));
+        assert_eq!(
+            runtime.invoke_with_hostcall("read", &[], hostcall).unwrap(),
+            vec![4]
+        );
+    }
+
+    #[test]
+    fn denied_fs_read_hostcall_returns_typed_negative_code() {
+        let mut runtime =
+            ComputeRuntime::new(DEFAULT_FUEL_LIMIT, DEFAULT_MEMORY_LIMIT_BYTES).unwrap();
+        runtime.load(&fs_read_fixture()).unwrap();
+        let hostcall = Arc::new(Mutex::new(MockHostcall { deny: true }));
+        assert_eq!(
+            runtime.invoke_with_hostcall("read", &[], hostcall).unwrap(),
+            vec![-2]
+        );
+    }
+
     #[test]
     fn unknown_hostcall_never_instantiates() {
         let mut runtime =
