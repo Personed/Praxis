@@ -1909,8 +1909,12 @@ fn systemd_delegation_xattr(path: &Path) -> Option<bool> {
             value.len(),
         )
     };
-    if read <= 0 {
-        return None;
+    if read == 0 {
+        return Some(false);
+    }
+    if read < 0 {
+        let error = std::io::Error::last_os_error();
+        return (error.raw_os_error() == Some(libc::ERANGE)).then_some(false);
     }
     let len = usize::try_from(read).ok()?.min(value.len());
     Some(systemd_delegate_value_is_true(&value[..len]))
