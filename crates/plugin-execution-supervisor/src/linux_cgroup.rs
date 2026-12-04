@@ -24,6 +24,8 @@ const PR_CAP_AMBIENT: libc::c_int = 47;
 const PR_CAP_AMBIENT_CLEAR_ALL: libc::c_ulong = 4;
 const WORKER_FILE_DESCRIPTOR_LIMIT: u64 = 64;
 const LINUX_CAPABILITY_VERSION_3: u32 = 0x2008_0522;
+const AGGREGATE_WORKER_MEMORY_BYTES: u64 = 512 * 1024 * 1024;
+const MAX_AGGREGATE_WORKERS: u64 = 4;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct WorkerCgroupIdentity {
@@ -246,41 +248,72 @@ impl LinuxCgroupV2 {
     }
 
     fn configure_worker(&self, path: &Path, limits: CgroupLimits) -> Result<(), CgroupV2Error> {
-        let controllers = self
-            .fs
-            .read_text(&path.join("cgroup.controllers"))
-            .map_err(|_| CgroupV2Error::ControllerUnavailable)?;
-        let controllers = tokens(&controllers);
-        if !REQUIRED_CONTROLLERS
-            .iter()
-            .all(|controller| controllers.contains(controller))
-        {
-            return Err(CgroupV2Error::ControllerUnavailable);
-        }
+        configure_worker_fs(self.fs.as_ref(), path, limits)
+    }
 
-        for (name, expected) in [
-            ("memory.max", limits.memory_bytes.to_string()),
-            (
-                "cpu.max",
-                format!("{} {CPU_PERIOD_MICROS}", limits.cpu_quota_micros),
-            ),
-            ("pids.max", limits.max_tasks.to_string()),
-        ] {
-            let control = path.join(name);
+    pub(super) fn prepare_worker_pool(
+        &self,
+        identity: WorkerCgroupIdentity,
+    ) -> Result<WorkerPoolCgroupLease, CgroupV2Error> {
+        self.require_delegated_controllers()?;
+        let sequence = self.next_group_id.fetch_add(1, Ordering::Relaxed);
+        let path = self.delegated_root.join(format!(
+            "modus-worker-pool-{}-{}-{sequence}",
+            std::process::id(),
+            identity.generation()
+        ));
+        self.fs
+            .create_dir(&path)
+            .map_err(|_| CgroupV2Error::DelegationUnavailable)?;
+        let result = (|| {
             self.fs
-                .write_text(&control, &expected)
+                .write_text(&path.join("cgroup.subtree_control"), "+cpu +memory +pids")
+                .map_err(|_| CgroupV2Error::LimitApplyFailed)?;
+            let enabled = self
+                .fs
+                .read_text(&path.join("cgroup.subtree_control"))
+                .map_err(|_| CgroupV2Error::LimitApplyFailed)?;
+            if !REQUIRED_CONTROLLERS
+                .iter()
+                .all(|controller| tokens(&enabled).contains(controller))
+            {
+                return Err(CgroupV2Error::ControllerUnavailable);
+            }
+            let expected = AGGREGATE_WORKER_MEMORY_BYTES.to_string();
+            self.fs
+                .write_text(&path.join("memory.max"), &expected)
                 .map_err(|_| CgroupV2Error::LimitApplyFailed)?;
             let actual = self
                 .fs
-                .read_text(&control)
+                .read_text(&path.join("memory.max"))
                 .map_err(|_| CgroupV2Error::LimitApplyFailed)?;
             if actual.trim() != expected {
                 return Err(CgroupV2Error::LimitApplyFailed);
             }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            if remove_empty_group(self.fs.as_ref(), &path).is_err() {
+                return Err(CgroupV2Error::CleanupFailed);
+            }
+            return Err(error);
         }
-        Ok(())
+        Ok(WorkerPoolCgroupLease {
+            fs: Arc::clone(&self.fs),
+            path,
+            next_worker: AtomicU64::new(0),
+            worker_count: AtomicU64::new(0),
+            removed: false,
+        })
     }
 
+    #[cfg(test)]
+    fn prepare_worker_pool_for_test(
+        &self,
+        identity: WorkerCgroupIdentity,
+    ) -> Result<WorkerPoolCgroupLease, CgroupV2Error> {
+        self.prepare_worker_pool(identity)
+    }
     fn next_worker_path(&self, generation: u64) -> PathBuf {
         let sequence = self.next_group_id.fetch_add(1, Ordering::Relaxed);
         self.delegated_root.join(format!(
@@ -295,6 +328,123 @@ impl LinuxCgroupV2 {
             "modus-worker-{}-{generation}-0",
             std::process::id()
         ))
+    }
+}
+
+fn configure_worker_fs(
+    fs: &dyn CgroupV2Fs,
+    path: &Path,
+    limits: CgroupLimits,
+) -> Result<(), CgroupV2Error> {
+    let controllers = fs
+        .read_text(&path.join("cgroup.controllers"))
+        .map_err(|_| CgroupV2Error::ControllerUnavailable)?;
+    let controllers = tokens(&controllers);
+    if !REQUIRED_CONTROLLERS
+        .iter()
+        .all(|controller| controllers.contains(controller))
+    {
+        return Err(CgroupV2Error::ControllerUnavailable);
+    }
+
+    for (name, expected) in [
+        ("memory.max", limits.memory_bytes.to_string()),
+        (
+            "cpu.max",
+            format!("{} {CPU_PERIOD_MICROS}", limits.cpu_quota_micros),
+        ),
+        ("pids.max", limits.max_tasks.to_string()),
+    ] {
+        let control = path.join(name);
+        fs.write_text(&control, &expected)
+            .map_err(|_| CgroupV2Error::LimitApplyFailed)?;
+        let actual = fs
+            .read_text(&control)
+            .map_err(|_| CgroupV2Error::LimitApplyFailed)?;
+        if actual.trim() != expected {
+            return Err(CgroupV2Error::LimitApplyFailed);
+        }
+    }
+    Ok(())
+}
+
+pub(super) struct WorkerPoolCgroupLease {
+    fs: Arc<dyn CgroupV2Fs>,
+    path: PathBuf,
+    next_worker: AtomicU64,
+    worker_count: AtomicU64,
+    removed: bool,
+}
+
+impl WorkerPoolCgroupLease {
+    pub(super) fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub(super) fn prepare_worker(
+        &self,
+        identity: WorkerCgroupIdentity,
+        policy: ResourcePolicy,
+    ) -> Result<WorkerCgroupLease, CgroupV2Error> {
+        if self.worker_count.load(Ordering::Relaxed) >= MAX_AGGREGATE_WORKERS {
+            return Err(CgroupV2Error::InvalidPolicy);
+        }
+        let limits = CgroupLimits::from_policy(policy)?;
+        let sequence = self.next_worker.fetch_add(1, Ordering::Relaxed);
+        let path = self.path.join(format!(
+            "modus-worker-{}-{}-{sequence}",
+            std::process::id(),
+            identity.generation()
+        ));
+        self.fs
+            .create_dir(&path)
+            .map_err(|_| CgroupV2Error::DelegationUnavailable)?;
+        if let Err(error) = configure_worker_fs(self.fs.as_ref(), &path, limits) {
+            if remove_empty_group(self.fs.as_ref(), &path).is_err() {
+                return Err(CgroupV2Error::CleanupFailed);
+            }
+            return Err(error);
+        }
+        let cgroup_fd = match self.fs.open_directory(&path) {
+            Ok(fd) => fd,
+            Err(_) => {
+                return if remove_empty_group(self.fs.as_ref(), &path).is_ok() {
+                    Err(CgroupV2Error::DelegationUnavailable)
+                } else {
+                    Err(CgroupV2Error::CleanupFailed)
+                };
+            }
+        };
+        self.worker_count.fetch_add(1, Ordering::Relaxed);
+        Ok(WorkerCgroupLease {
+            fs: Arc::clone(&self.fs),
+            cgroup_fd,
+            path,
+            identity,
+            process_id: None,
+            removed: false,
+        })
+    }
+
+    pub(super) fn memory_evidence(&self) -> Result<(String, String), CgroupV2Error> {
+        let current = self
+            .fs
+            .read_text(&self.path.join("memory.current"))
+            .map_err(|_| CgroupV2Error::DelegationUnavailable)?;
+        let events = self
+            .fs
+            .read_text(&self.path.join("memory.events"))
+            .map_err(|_| CgroupV2Error::DelegationUnavailable)?;
+        Ok((current, events))
+    }
+
+    pub(super) fn cleanup(&mut self) -> Result<(), CgroupV2Error> {
+        if self.removed {
+            return Ok(());
+        }
+        remove_empty_group(self.fs.as_ref(), &self.path)?;
+        self.removed = true;
+        Ok(())
     }
 }
 
