@@ -214,8 +214,12 @@ PY
 run_negative() {
   local home="$work/home-negative"
   local report="$home/.config/modus/plugin-boot-probe.json"
+  local unit="modus-plugin-negative-$PPID.scope"
   mkdir -p "$home"
-  timeout 45s dbus-run-session -- xvfb-run -a env HOME="$home" XDG_CONFIG_HOME="$home/.config" "$binary" \
+  systemd-run --user --scope \
+    --unit "$unit" \
+    --collect \
+    env HOME="$home" XDG_CONFIG_HOME="$home/.config" dbus-run-session -- xvfb-run -a "$binary" \
     >"$work/negative.log" 2>&1 &
   local launcher=$!
   local seen=0
@@ -226,7 +230,11 @@ run_negative() {
     fi
     sleep 1
   done
-  kill "$launcher" >/dev/null 2>&1 || true
+  # The negative boot intentionally has no Delegate=yes, but it still runs in a
+  # transient scope so stopping the unit tears down the whole process tree.
+  # Killing only the launcher would leave dbus/xvfb/app children writing into
+  # the temporary home while the exit trap removes it.
+  systemctl --user stop "$unit" >/dev/null 2>&1 || true
   wait "$launcher" >/dev/null 2>&1 || true
   if [[ "$seen" != 1 ]]; then
     echo "non-delegated boot did not write a probe report" >&2

@@ -50,6 +50,12 @@ describe("Linux worker packaging contract", () => {
     expect(probeScript).toContain('"handshake": True');
     expect(probeScript).toContain('"teardown": True');
     expect(probeScript).toContain("non-delegated boot probe unexpectedly passed");
+    const negative = probeScript.match(/run_negative\(\) \{[\s\S]*?\n\}/)?.[0] ?? "";
+    expect(negative).toContain("modus-plugin-negative-$PPID.scope");
+    expect(negative).toContain("systemd-run --user --scope");
+    expect(negative).not.toContain("-p Delegate=yes");
+    expect(negative).toContain('systemctl --user stop "$unit"');
+    expect(negative).not.toContain('kill "$launcher"');
     expect(probeScript).toContain("modus-plugin-sandbox-probe");
     expect(probeScript).toContain("fsReadEtcPasswd");
     expect(probeScript).toContain("fsWriteOutsideScope");
