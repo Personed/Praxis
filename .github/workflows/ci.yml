@@ -326,7 +326,7 @@ jobs:
           echo +cpu +memory +pids | sudo tee /sys/fs/cgroup/cgroup.subtree_control >/dev/null
           sudo mkdir -p /sys/fs/cgroup/modus-plugin-execution/seed
           # Directory ownership allows worker creation; cgroup.procs ownership is the kernel-required delegation boundary.
-          sudo chown "$USER:$USER" /sys/fs/cgroup/modus-plugin-execution /sys/fs/cgroup/modus-plugin-execution/cgroup.procs
+          sudo chown "$USER:$USER" /sys/fs/cgroup/modus-plugin-execution /sys/fs/cgroup/modus-plugin-execution/cgroup.procs /sys/fs/cgroup/modus-plugin-execution/cgroup.threads /sys/fs/cgroup/modus-plugin-execution/cgroup.subtree_control
           echo +cpu +memory +pids | sudo tee /sys/fs/cgroup/modus-plugin-execution/cgroup.subtree_control >/dev/null
           echo "root controllers: $(cat /sys/fs/cgroup/modus-plugin-execution/cgroup.controllers)"
           echo "root subtree_control: $(cat /sys/fs/cgroup/modus-plugin-execution/cgroup.subtree_control)"
