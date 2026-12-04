@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { constants, DatabaseSync } from "node:sqlite";
@@ -100,8 +100,13 @@ function insertSessionInWorkspace(sessionId: string, workspaceId: string): void 
 }
 
 beforeAll(async () => {
+  // Keep the package-manifest fixture below a private directory. A fixture root
+  // directly in the shared system temp directory makes the manifest resolver's
+  // coherent-read identity depend on unrelated parallel tests creating siblings.
   fixtureRoot = await mkdtemp(join(tmpdir(), "modus-event-store-test-"));
-  userData = join(fixtureRoot, "data");
+  const packageFixtureRoot = join(fixtureRoot, "fixture");
+  await mkdir(packageFixtureRoot, { recursive: true });
+  userData = join(packageFixtureRoot, "data");
   await mkdir(join(userData, "apps", "desktop"), { recursive: true });
   await writeFile(
     join(userData, "package.json"),
@@ -1822,8 +1827,16 @@ console.log("unsafe-ancestor-script-ran");
   });
 
   it("rejects unsafe npm execution after a direct temporary cwd is restored", async () => {
-    const cwd = await mkdtemp(join(tmpdir(), "modus-direct-cwd-"));
     const sandbox = await mkdtemp(join(tmpdir(), "modus-direct-cwd-control-"));
+    // Preserve the security-relevant shape — the cwd is a direct child of a
+    // sticky parent — without sharing that parent with unrelated parallel tests.
+    // Otherwise sibling creation in the system temp directory can change the
+    // parent metadata during the resolver's coherent read and omit the start
+    // snapshot instead of exercising the intended swap-and-restore decision.
+    const stickyParent = join(sandbox, "sticky-parent");
+    await mkdir(stickyParent);
+    await chmod(stickyParent, 0o1777);
+    const cwd = await mkdtemp(join(stickyParent, "modus-direct-cwd-"));
     const saved = join(sandbox, "saved");
     const alternate = join(sandbox, "alternate");
     const executed = join(sandbox, "executed");
