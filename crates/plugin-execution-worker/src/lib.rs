@@ -15,9 +15,10 @@ use modus_plugin_execution_protocol::{
     MAX_IPC_FRAME_BYTES, MAX_WASM_ARTIFACT_BYTES, MAX_WASM_FRAME_BYTES, PROTOCOL_VERSION,
     ProtocolError, WASM_CAPABILITY_FS_READ, WASM_HOST_INVOKE_OPCODE, WASM_HOST_LOAD_OPCODE,
     WasmHostcallRequest, WasmHostcallResponse, WasmInvokeRequest, WasmInvokeResult, WasmLoadResult,
-    WasmOperationTelemetry, WorkerFrame, decode_binary_frame, decode_wasm_hostcall_response,
-    decode_wasm_load_payload, decode_worker_bootstrap_ready, encode_wasm_hostcall_request,
-    encode_wasm_invoke_result, encode_wasm_load_result, encode_worker_frame,
+    WasmOperationTelemetry, WorkerFrame, decode_binary_frame, decode_wasm_hostcall_request,
+    decode_wasm_hostcall_response, decode_wasm_load_payload, decode_worker_bootstrap_ready,
+    encode_wasm_hostcall_request, encode_wasm_hostcall_response, encode_wasm_invoke_result,
+    encode_wasm_load_result, encode_worker_frame,
 };
 use wasm_runtime::{
     ComputeRuntime, DEFAULT_FUEL_LIMIT, DEFAULT_MEMORY_LIMIT_BYTES, WasmHostcallChannel,
@@ -373,6 +374,28 @@ mod tests {
             0,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn stdio_hostcall_channel_round_trips_framed_request_and_response() {
+        let response = encode_wasm_hostcall_response(&WasmHostcallResponse::Allowed {
+            sequence: 1,
+            data: vec![1, 2, 3],
+        })
+        .unwrap();
+        let input = SharedIo::new(Cursor::new(response));
+        let output = SharedIo::new(Vec::new());
+        let mut channel = StdioHostcallChannel {
+            input,
+            output: output.clone(),
+            next_sequence: 0,
+        };
+        assert_eq!(channel.fs_read("/tmp/x").unwrap(), vec![1, 2, 3]);
+        let written = output.lock().clone();
+        let request = decode_wasm_hostcall_request(&written).unwrap();
+        assert_eq!(request.sequence, 1);
+        assert_eq!(request.capability, "fs-read");
+        assert_eq!(request.path, "/tmp/x");
     }
 
     #[test]

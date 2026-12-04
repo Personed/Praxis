@@ -326,6 +326,31 @@ mod tests {
     }
 
     #[test]
+    fn committed_l4_fixture_invokes_fs_read_import() {
+        struct ExactMock;
+        impl WasmHostcallChannel for ExactMock {
+            fn fs_read(&mut self, path: &str) -> Result<Vec<u8>, String> {
+                assert_eq!(path, "/tmp/modus-l4-scope/inside.txt");
+                Ok(vec![0u8; 10])
+            }
+        }
+        let mut runtime =
+            ComputeRuntime::new(DEFAULT_FUEL_LIMIT, DEFAULT_MEMORY_LIMIT_BYTES).unwrap();
+        runtime
+            .load(include_bytes!(
+                "../../plugin-execution-supervisor/fixtures/fs_read.wasm"
+            ))
+            .unwrap();
+        let hostcall = Arc::new(Mutex::new(ExactMock));
+        assert_eq!(
+            runtime
+                .invoke_with_hostcall("read_inside", &[], hostcall)
+                .unwrap(),
+            vec![10]
+        );
+    }
+
+    #[test]
     fn unknown_hostcall_never_instantiates() {
         let mut runtime =
             ComputeRuntime::new(DEFAULT_FUEL_LIMIT, DEFAULT_MEMORY_LIMIT_BYTES).unwrap();
