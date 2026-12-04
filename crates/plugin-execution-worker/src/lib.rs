@@ -117,6 +117,12 @@ fn probe_seccomp_negative_syscall() {
 #[cfg(not(target_os = "linux"))]
 fn probe_seccomp_negative_syscall() {}
 
+fn probe_hostcall_step(step: &str) {
+    if std::env::var_os("MODUS_WORKER_ENFORCEMENT_PROBE").is_some() {
+        eprintln!("hostcall step: {step}");
+    }
+}
+
 struct StdioHostcallChannel<R, W> {
     input: SharedIo<R>,
     output: SharedIo<W>,
@@ -135,6 +141,7 @@ impl<R: Read, W: Write> StdioHostcallChannel<R, W> {
 
 impl<R: Read + Send, W: Write + Send> WasmHostcallChannel for StdioHostcallChannel<R, W> {
     fn fs_read(&mut self, path: &str) -> Result<Vec<u8>, String> {
+        probe_hostcall_step("enter");
         self.next_sequence += 1;
         let sequence = self.next_sequence;
         let request = encode_wasm_hostcall_request(&WasmHostcallRequest {
@@ -143,10 +150,14 @@ impl<R: Read + Send, W: Write + Send> WasmHostcallChannel for StdioHostcallChann
             path: path.to_owned(),
         })
         .map_err(|error| format!("hostcall request encode failed: {error:?}"))?;
+        probe_hostcall_step("before-write");
         self.write_frame(request)?;
+        probe_hostcall_step("after-write");
         let mut input = self.input.clone();
+        probe_hostcall_step("before-read");
         let frame = read_bounded_wasm_frame(&mut input)
             .map_err(|error| format!("hostcall response read failed: {error:?}"))?;
+        probe_hostcall_step("after-read");
         let response = decode_wasm_hostcall_response(&frame)
             .map_err(|error| format!("hostcall response decode failed: {error:?}"))?;
         if response.sequence() != sequence {
