@@ -240,6 +240,7 @@ describe("adaptive slice 2 persistence", () => {
        values ('ws3', '/tmp/ws3', 'WS3', 1, ?, ?)`,
     ).run(new Date().toISOString(), new Date().toISOString());
 
+    const projectRevision = "a".repeat(40);
     const {
       upsertProjectModelDiscoveries,
       upsertProjectModelChangedPaths,
@@ -250,22 +251,37 @@ describe("adaptive slice 2 persistence", () => {
     expect(
       upsertProjectModelDiscoveries({
         workspaceId: "ws3",
-        revision: "abc",
+        revision: projectRevision,
         hits: [{ path: "apps/desktop/src/main/agent/runtime.ts", symbol: "prompt" }],
       }),
     ).toBe(1);
     upsertProjectModelChangedPaths({
       workspaceId: "ws3",
-      revision: "abc",
+      revision: projectRevision,
       paths: ["apps/desktop/src/main/agent/runtime.ts"],
     });
-    expect(listProjectModelEdges("ws3", "abc").length).toBeGreaterThanOrEqual(1);
+    expect(listProjectModelEdges("ws3", projectRevision).length).toBeGreaterThanOrEqual(1);
 
     const estimate = estimateProjectImpactWithStore("ws3", {
-      revision: "abc",
+      revision: projectRevision,
       changedPaths: [],
     });
     expect(estimate.reasonCodes).toContain("stored_edges_used");
     expect(estimate.blastRadius).not.toBe("unknown");
+
+    const { createProjectModelContextSource } = await import(
+      "../../context/project-model-context-source"
+    );
+    const candidates = await createProjectModelContextSource().retrieve({
+      workspaceId: "ws3",
+      inbox: false,
+      query: "agent runtime prompt",
+      contextPaths: [],
+      contextSymbols: [],
+      git: { head: projectRevision, changedPaths: [] },
+      sessionId: "project-model-hit-session",
+    });
+    expect(candidates.length).toBeGreaterThan(0);
+    expect(candidates[0]?.id).toContain(`project-model:${projectRevision}:`);
   });
 });
