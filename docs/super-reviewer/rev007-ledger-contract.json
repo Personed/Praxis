@@ -1,0 +1,748 @@
+{
+  "schemaVersion": 1,
+  "contractVersion": "2026-12-05-rev007-ledger-contract",
+  "status": "contract_only_not_implemented",
+  "scope": "structural contract only; no production ledger migration, real review execution, crash injection, verification or homologation is claimed",
+  "issue": {
+    "id": "REV-007",
+    "number": 927,
+    "url": "https://github.com/Personed/Praxis/issues/927"
+  },
+  "ownership": {
+    "canonicalWriter": "praxis-review-ledger",
+    "existingStores": [
+      {
+        "path": "apps/desktop/src/main/agent/agent-run-store.ts",
+        "table": "agent_runs",
+        "observedRole": "existing agent run identity and coarse status",
+        "ledgerUse": "referenced by originAgentRunId; not owned or reinterpreted as review lifecycle"
+      },
+      {
+        "path": "apps/desktop/src/main/agent/agent-event-store.ts",
+        "table": "agent_events",
+        "observedRole": "append-only event payload store with rowid cursor and paging",
+        "ledgerUse": "referenced for event provenance; not a substitute for normalized review commands/tests/attempts"
+      },
+      {
+        "path": "apps/desktop/src/main/agent/harness/qa-evidence.ts",
+        "observedRole": "compact QA projection and check outcome classification",
+        "ledgerUse": "projection input only; truncation or compacting must not erase the integral ledger"
+      }
+    ],
+    "rules": [
+      "review ledger tables have exactly one writer owner; existing AgentRunStatus is never widened into install/container/media/test state",
+      "originSessionId, originAgentRunId, originMessageId, sourceSnapshotId and policySnapshotId are immutable after admission",
+      "cross-session or cross-run reads/writes are denied fail-closed unless explicitly exported through a versioned read contract",
+      "an intention without observed settlement remains uncertain and must not be replayed automatically"
+    ]
+  },
+  "lifecycle": {
+    "executionStates": [
+      "queued",
+      "snapshotting",
+      "preparing",
+      "running",
+      "collecting",
+      "blocked",
+      "cancelling",
+      "cancelled",
+      "completed",
+      "failed"
+    ],
+    "terminalStates": ["cancelled", "completed", "failed"],
+    "transitions": [
+      {
+        "from": "queued",
+        "to": "snapshotting",
+        "event": "admitted"
+      },
+      {
+        "from": "snapshotting",
+        "to": "preparing",
+        "event": "snapshot_persisted"
+      },
+      {
+        "from": "preparing",
+        "to": "running",
+        "event": "environment_ready"
+      },
+      {
+        "from": "running",
+        "to": "collecting",
+        "event": "execution_settled"
+      },
+      {
+        "from": "collecting",
+        "to": "completed",
+        "event": "collection_completed"
+      },
+      {
+        "from": "collecting",
+        "to": "failed",
+        "event": "collection_failed"
+      },
+      {
+        "from": "snapshotting",
+        "to": "failed",
+        "event": "snapshot_failed"
+      },
+      {
+        "from": "preparing",
+        "to": "failed",
+        "event": "preparation_failed"
+      },
+      {
+        "from": "running",
+        "to": "failed",
+        "event": "execution_infrastructure_failed"
+      },
+      {
+        "from": "preparing",
+        "to": "blocked",
+        "event": "preparation_blocked"
+      },
+      {
+        "from": "running",
+        "to": "blocked",
+        "event": "execution_blocked"
+      },
+      {
+        "from": "blocked",
+        "to": "preparing",
+        "event": "blocker_resolved"
+      },
+      {
+        "from": "queued",
+        "to": "cancelling",
+        "event": "cancel_requested"
+      },
+      {
+        "from": "snapshotting",
+        "to": "cancelling",
+        "event": "cancel_requested"
+      },
+      {
+        "from": "preparing",
+        "to": "cancelling",
+        "event": "cancel_requested"
+      },
+      {
+        "from": "running",
+        "to": "cancelling",
+        "event": "cancel_requested"
+      },
+      {
+        "from": "collecting",
+        "to": "cancelling",
+        "event": "cancel_requested"
+      },
+      {
+        "from": "blocked",
+        "to": "cancelling",
+        "event": "cancel_requested"
+      },
+      {
+        "from": "cancelling",
+        "to": "cancelled",
+        "event": "cancel_confirmed"
+      }
+    ],
+    "invalidTransitionPolicy": "reject fail-closed; terminal states have no outgoing transition"
+  },
+  "durability": {
+    "journalModel": "append-only immutable journal rows for lifecycle, command intent/dispatch/result, tests, attempts, findings, artifact references and patch references",
+    "transactionalBoundaries": [
+      "run admission and initial queued row commit together",
+      "command intent commits before dispatch and carries intentHash",
+      "dispatch observation and result settlement are separate journal rows linked to the same commandId",
+      "retry insertion preserves prior attempt rows in the same run"
+    ],
+    "crashRecovery": [
+      "intent without dispatch remains pending",
+      "dispatched intent without settlement is uncertain and requires explicit reconciliation",
+      "collection interruption leaves evidenceStatus partial or incomplete rather than complete"
+    ],
+    "retention": "integral rows are retained independently of compact projections; compaction may index but never delete ledger truth"
+  },
+  "provenance": {
+    "requiredOnEveryRow": ["schemaVersion", "runId"],
+    "requiredOnExecutionRows": ["attemptId"],
+    "runFields": [
+      "originSessionId",
+      "originAgentRunId",
+      "originMessageId",
+      "childSessionId",
+      "sourceSnapshotId",
+      "contextSnapshotId"
+    ],
+    "rule": "every test, command, artifact and finding must resolve to exactly one runId; execution rows must also resolve to one attemptId"
+  },
+  "dimensions": {
+    "executionStatus": "process lifecycle only; completion never implies acceptance or passing tests",
+    "reviewVerdict": [
+      "pending",
+      "no_defects_confirmed",
+      "defects_confirmed",
+      "hypotheses_only",
+      "inconclusive"
+    ],
+    "coverageStatus": ["planned", "partial", "complete", "blocked"],
+    "testVerdict": [
+      "not_run",
+      "running",
+      "passed",
+      "failed",
+      "infrastructure_failed",
+      "incomplete"
+    ],
+    "evidenceStatus": ["pending", "partial", "incomplete", "complete"],
+    "patchStatus": ["not_requested", "proposed", "applied", "rejected", "failed"]
+  },
+  "entities": {
+    "reviewRun": {
+      "required": [
+        "schemaVersion",
+        "runId",
+        "originSessionId",
+        "originAgentRunId",
+        "originMessageId",
+        "childSessionId",
+        "workspaceId",
+        "mode",
+        "modelSelection",
+        "contextSnapshotId",
+        "sourceSnapshotId",
+        "environmentProfileId",
+        "policySnapshotId",
+        "executionStatus",
+        "reviewVerdict",
+        "coverageStatus",
+        "testVerdict",
+        "evidenceStatus",
+        "patchStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "reviewAttempt": {
+      "required": ["schemaVersion", "attemptId", "runId", "sequence", "state", "startedAt"],
+      "states": ["planned", "running", "completed", "failed", "interrupted", "cancelled"]
+    },
+    "reviewCommand": {
+      "required": [
+        "schemaVersion",
+        "commandId",
+        "runId",
+        "attemptId",
+        "sessionScope",
+        "tool",
+        "argumentsHash",
+        "intentHash",
+        "cwd",
+        "intendedAt",
+        "resultState",
+        "automaticReplayAllowed"
+      ],
+      "resultStates": [
+        "pending",
+        "observed_success",
+        "observed_failed",
+        "uncertain",
+        "blocked",
+        "cancelled"
+      ]
+    },
+    "reviewTest": {
+      "required": [
+        "schemaVersion",
+        "testId",
+        "runId",
+        "attemptId",
+        "commandId",
+        "phase",
+        "origin",
+        "framework",
+        "status",
+        "criterionIds",
+        "artifactIds"
+      ],
+      "statuses": [
+        "planned",
+        "discovered",
+        "skipped",
+        "ignored",
+        "blocked",
+        "interrupted",
+        "infrastructure_failed",
+        "failed",
+        "passed",
+        "incomplete"
+      ]
+    },
+    "reviewFinding": {
+      "required": [
+        "schemaVersion",
+        "findingId",
+        "runId",
+        "sourceSnapshotId",
+        "title",
+        "locations",
+        "expectedBehavior",
+        "observedBehavior",
+        "condition",
+        "impact",
+        "severity",
+        "confidence",
+        "introducedByChange",
+        "reproductionTestIds",
+        "evidenceArtifactIds",
+        "createdAt"
+      ],
+      "severities": ["critical", "high", "medium", "low", "info"],
+      "confidences": ["hypothesis", "confirmed", "refuted"],
+      "introducedByChangeValues": ["yes", "no", "unknown"]
+    },
+    "artifactRef": {
+      "required": [
+        "schemaVersion",
+        "artifactId",
+        "runId",
+        "attemptId",
+        "sourceSnapshotId",
+        "kind",
+        "mediaType",
+        "sizeBytes",
+        "sha256",
+        "completeness",
+        "storageKey",
+        "importedAt"
+      ],
+      "completenessValues": ["complete", "partial", "missing"],
+      "sha256Policy": "production artifact rows require a lowercase hex sha256 measured at import/execution time; structural fixtures use the explicit unmeasured-contract-placeholder marker and are not evidence"
+    },
+    "patchRef": {
+      "required": [
+        "schemaVersion",
+        "patchId",
+        "runId",
+        "baseSnapshotId",
+        "resultSnapshotId",
+        "status",
+        "preconditionHash",
+        "createdAt"
+      ],
+      "statuses": ["proposed", "applied", "rejected", "failed"]
+    }
+  },
+  "identity": {
+    "runOriginKey": ["runId", "originSessionId", "originAgentRunId"],
+    "commandIntentKey": ["commandId", "intentHash", "argumentsHash", "cwd", "sessionScope"],
+    "rules": [
+      "retry uses a new attemptId and never deletes or overwrites the prior attempt",
+      "commandId reuse with different origin, argumentsHash, cwd or sessionScope is rejected",
+      "an uncertain command result blocks automatic replay until reconciliation records the observed outcome"
+    ]
+  },
+  "pagination": {
+    "cursorFields": ["createdAt", "id"],
+    "requirements": [
+      "integral exports enumerate every command, test, attempt and artifact exactly once",
+      "page size is bounded but never truncates the integral ledger",
+      "the compact Harness projection may omit rows only with an explicit projectionTruncated marker"
+    ]
+  },
+  "integrity": {
+    "zeroTestsIsNotPassed": true,
+    "skippedOnlyIsNotPassed": true,
+    "infrastructureFailureIsDistinctFromProductFailure": true,
+    "environmentLimitationsAreNotProjectDefects": true,
+    "uncertainIntentIsNotReplayedAutomatically": true
+  },
+  "fixtures": {
+    "completedWithRetry": {
+      "description": "structural valid example: one interrupted attempt preserved, second attempt observed, confirmed finding and complete evidence",
+      "reviewRun": {
+        "schemaVersion": 1,
+        "runId": "run-ledger-001",
+        "originSessionId": "session-origin-001",
+        "originAgentRunId": "agent-run-origin-001",
+        "originMessageId": "message-origin-001",
+        "childSessionId": "session-review-001",
+        "sourceSnapshotId": "source-snapshot-contract-placeholder-001",
+        "contextSnapshotId": "context-001",
+        "executionStatus": "completed",
+        "reviewVerdict": "defects_confirmed",
+        "coverageStatus": "complete",
+        "testVerdict": "failed",
+        "evidenceStatus": "complete",
+        "patchStatus": "not_requested",
+        "createdAt": "2026-12-05T00:00:00Z",
+        "updatedAt": "2026-12-05T00:10:00Z",
+        "workspaceId": "workspace-contract-placeholder-001",
+        "mode": "review",
+        "modelSelection": {
+          "providerId": "provider-contract-placeholder-001",
+          "modelId": "model-contract-placeholder-001",
+          "effortId": "effort-contract-placeholder-001",
+          "source": "origin-session-user-selection",
+          "fallback": "forbidden"
+        },
+        "environmentProfileId": "environment-profile-contract-placeholder-001",
+        "policySnapshotId": "policy-snapshot-contract-placeholder-001"
+      },
+      "lifecycleEvents": [
+        {
+          "from": "queued",
+          "to": "snapshotting",
+          "at": "2026-12-05T00:00:01Z"
+        },
+        {
+          "from": "snapshotting",
+          "to": "preparing",
+          "at": "2026-12-05T00:00:02Z"
+        },
+        {
+          "from": "preparing",
+          "to": "running",
+          "at": "2026-12-05T00:00:03Z"
+        },
+        {
+          "from": "running",
+          "to": "collecting",
+          "at": "2026-12-05T00:09:00Z"
+        },
+        {
+          "from": "collecting",
+          "to": "completed",
+          "at": "2026-12-05T00:10:00Z"
+        }
+      ],
+      "attempts": [
+        {
+          "schemaVersion": 1,
+          "attemptId": "attempt-001",
+          "runId": "run-ledger-001",
+          "sequence": 1,
+          "state": "interrupted",
+          "startedAt": "2026-12-05T00:00:04Z",
+          "endedAt": "2026-12-05T00:02:00Z"
+        },
+        {
+          "schemaVersion": 1,
+          "attemptId": "attempt-002",
+          "runId": "run-ledger-001",
+          "sequence": 2,
+          "state": "completed",
+          "retryOfAttemptId": "attempt-001",
+          "startedAt": "2026-12-05T00:03:00Z",
+          "endedAt": "2026-12-05T00:08:00Z"
+        }
+      ],
+      "commands": [
+        {
+          "schemaVersion": 1,
+          "commandId": "command-001",
+          "runId": "run-ledger-001",
+          "attemptId": "attempt-002",
+          "sessionScope": "session-review-001",
+          "tool": "review.exec",
+          "argumentsHash": "arguments-contract-placeholder-001",
+          "intentHash": "intent-contract-placeholder-001",
+          "cwd": "/snapshot",
+          "intendedAt": "2026-12-05T00:03:01Z",
+          "dispatchedAt": "2026-12-05T00:03:02Z",
+          "settledAt": "2026-12-05T00:03:20Z",
+          "exitCode": 1,
+          "resultState": "observed_failed",
+          "automaticReplayAllowed": false
+        }
+      ],
+      "tests": [
+        {
+          "schemaVersion": 1,
+          "testId": "test-001",
+          "runId": "run-ledger-001",
+          "attemptId": "attempt-002",
+          "commandId": "command-001",
+          "phase": "after",
+          "origin": "review_authored",
+          "framework": "playwright",
+          "status": "failed",
+          "criterionIds": ["AC-15"],
+          "artifactIds": ["artifact-001"],
+          "startedAt": "2026-12-05T00:03:02Z",
+          "endedAt": "2026-12-05T00:03:20Z"
+        }
+      ],
+      "findings": [
+        {
+          "schemaVersion": 1,
+          "findingId": "finding-001",
+          "runId": "run-ledger-001",
+          "sourceSnapshotId": "source-snapshot-contract-placeholder-001",
+          "title": "Persistence regression is reproducible",
+          "locations": [
+            {
+              "path": "src/example.ts",
+              "startLine": 10,
+              "endLine": 20
+            }
+          ],
+          "expectedBehavior": "state persists after reload",
+          "observedBehavior": "state is absent after reload",
+          "condition": "reload the page after saving",
+          "impact": "user loses persisted state",
+          "severity": "high",
+          "confidence": "confirmed",
+          "introducedByChange": "unknown",
+          "reproductionTestIds": ["test-001"],
+          "evidenceArtifactIds": ["artifact-001"],
+          "createdAt": "2026-12-05T00:09:30Z"
+        }
+      ],
+      "artifacts": [
+        {
+          "schemaVersion": 1,
+          "artifactId": "artifact-001",
+          "runId": "run-ledger-001",
+          "attemptId": "attempt-002",
+          "sourceSnapshotId": "source-snapshot-contract-placeholder-001",
+          "kind": "trace",
+          "mediaType": "application/zip",
+          "sizeBytes": 2048,
+          "sha256": "unmeasured-contract-placeholder",
+          "completeness": "complete",
+          "storageKey": "reviews/run-ledger-001/artifact-001.zip",
+          "importedAt": "2026-12-05T00:09:45Z"
+        }
+      ],
+      "patches": []
+    },
+    "uncertainAfterCrash": {
+      "description": "structural valid example: command intent was dispatched, settlement is unknown after interruption, and automatic replay is forbidden",
+      "reviewRun": {
+        "schemaVersion": 1,
+        "runId": "run-ledger-002",
+        "originSessionId": "session-origin-002",
+        "originAgentRunId": "agent-run-origin-002",
+        "originMessageId": "message-origin-002",
+        "childSessionId": "session-review-002",
+        "sourceSnapshotId": "source-snapshot-contract-placeholder-002",
+        "contextSnapshotId": "context-002",
+        "executionStatus": "running",
+        "reviewVerdict": "pending",
+        "coverageStatus": "partial",
+        "testVerdict": "incomplete",
+        "evidenceStatus": "partial",
+        "patchStatus": "not_requested",
+        "createdAt": "2026-12-05T01:00:00Z",
+        "updatedAt": "2026-12-05T01:04:00Z",
+        "workspaceId": "workspace-contract-placeholder-002",
+        "mode": "review",
+        "modelSelection": {
+          "providerId": "provider-contract-placeholder-002",
+          "modelId": "model-contract-placeholder-002",
+          "effortId": "effort-contract-placeholder-002",
+          "source": "origin-session-user-selection",
+          "fallback": "forbidden"
+        },
+        "environmentProfileId": "environment-profile-contract-placeholder-002",
+        "policySnapshotId": "policy-snapshot-contract-placeholder-002"
+      },
+      "lifecycleEvents": [
+        {
+          "from": "queued",
+          "to": "snapshotting",
+          "at": "2026-12-05T01:00:01Z"
+        },
+        {
+          "from": "snapshotting",
+          "to": "preparing",
+          "at": "2026-12-05T01:00:02Z"
+        },
+        {
+          "from": "preparing",
+          "to": "running",
+          "at": "2026-12-05T01:00:03Z"
+        }
+      ],
+      "attempts": [
+        {
+          "schemaVersion": 1,
+          "attemptId": "attempt-101",
+          "runId": "run-ledger-002",
+          "sequence": 1,
+          "state": "interrupted",
+          "startedAt": "2026-12-05T01:00:04Z"
+        }
+      ],
+      "commands": [
+        {
+          "schemaVersion": 1,
+          "commandId": "command-101",
+          "runId": "run-ledger-002",
+          "attemptId": "attempt-101",
+          "sessionScope": "session-review-002",
+          "tool": "review.exec",
+          "argumentsHash": "arguments-contract-placeholder-101",
+          "intentHash": "intent-contract-placeholder-101",
+          "cwd": "/snapshot",
+          "intendedAt": "2026-12-05T01:01:00Z",
+          "dispatchedAt": "2026-12-05T01:01:01Z",
+          "resultState": "uncertain",
+          "automaticReplayAllowed": false
+        }
+      ],
+      "tests": [
+        {
+          "schemaVersion": 1,
+          "testId": "test-101",
+          "runId": "run-ledger-002",
+          "attemptId": "attempt-101",
+          "commandId": "command-101",
+          "phase": "before",
+          "origin": "review_authored",
+          "framework": "shell",
+          "status": "interrupted",
+          "criterionIds": [],
+          "artifactIds": []
+        }
+      ],
+      "findings": [],
+      "artifacts": [],
+      "patches": []
+    },
+    "partialCoverageBlockingFinding": {
+      "description": "structural valid example: partial coverage and incomplete evidence coexist with a confirmed blocking finding",
+      "reviewRun": {
+        "schemaVersion": 1,
+        "runId": "run-ledger-003",
+        "originSessionId": "session-origin-003",
+        "originAgentRunId": "agent-run-origin-003",
+        "originMessageId": "message-origin-003",
+        "childSessionId": "session-review-003",
+        "sourceSnapshotId": "source-snapshot-contract-placeholder-003",
+        "contextSnapshotId": "context-003",
+        "executionStatus": "completed",
+        "reviewVerdict": "defects_confirmed",
+        "coverageStatus": "partial",
+        "testVerdict": "failed",
+        "evidenceStatus": "incomplete",
+        "patchStatus": "not_requested",
+        "createdAt": "2026-12-05T02:00:00Z",
+        "updatedAt": "2026-12-05T02:10:00Z",
+        "workspaceId": "workspace-contract-placeholder-003",
+        "mode": "review",
+        "modelSelection": {
+          "providerId": "provider-contract-placeholder-003",
+          "modelId": "model-contract-placeholder-003",
+          "effortId": "effort-contract-placeholder-003",
+          "source": "origin-session-user-selection",
+          "fallback": "forbidden"
+        },
+        "environmentProfileId": "environment-profile-contract-placeholder-003",
+        "policySnapshotId": "policy-snapshot-contract-placeholder-003"
+      },
+      "lifecycleEvents": [
+        {
+          "from": "queued",
+          "to": "snapshotting",
+          "at": "2026-12-05T02:00:01Z"
+        },
+        {
+          "from": "snapshotting",
+          "to": "preparing",
+          "at": "2026-12-05T02:00:02Z"
+        },
+        {
+          "from": "preparing",
+          "to": "running",
+          "at": "2026-12-05T02:00:03Z"
+        },
+        {
+          "from": "running",
+          "to": "collecting",
+          "at": "2026-12-05T02:08:00Z"
+        },
+        {
+          "from": "collecting",
+          "to": "completed",
+          "at": "2026-12-05T02:10:00Z"
+        }
+      ],
+      "attempts": [
+        {
+          "schemaVersion": 1,
+          "attemptId": "attempt-201",
+          "runId": "run-ledger-003",
+          "sequence": 1,
+          "state": "completed",
+          "startedAt": "2026-12-05T02:00:04Z",
+          "endedAt": "2026-12-05T02:07:00Z"
+        }
+      ],
+      "commands": [
+        {
+          "schemaVersion": 1,
+          "commandId": "command-201",
+          "runId": "run-ledger-003",
+          "attemptId": "attempt-201",
+          "sessionScope": "session-review-003",
+          "tool": "review.exec",
+          "argumentsHash": "arguments-contract-placeholder-201",
+          "intentHash": "intent-contract-placeholder-201",
+          "cwd": "/snapshot",
+          "intendedAt": "2026-12-05T02:01:00Z",
+          "dispatchedAt": "2026-12-05T02:01:01Z",
+          "settledAt": "2026-12-05T02:01:30Z",
+          "exitCode": 1,
+          "resultState": "observed_failed",
+          "automaticReplayAllowed": false
+        }
+      ],
+      "tests": [
+        {
+          "schemaVersion": 1,
+          "testId": "test-201",
+          "runId": "run-ledger-003",
+          "attemptId": "attempt-201",
+          "commandId": "command-201",
+          "phase": "before",
+          "origin": "existing_suite",
+          "framework": "playwright",
+          "status": "failed",
+          "criterionIds": ["AC-13"],
+          "artifactIds": []
+        }
+      ],
+      "findings": [
+        {
+          "schemaVersion": 1,
+          "findingId": "finding-201",
+          "runId": "run-ledger-003",
+          "sourceSnapshotId": "source-snapshot-contract-placeholder-003",
+          "title": "Blocking defect confirmed before evidence export completed",
+          "locations": [
+            {
+              "path": "src/checkout.ts",
+              "startLine": 1,
+              "endLine": 8
+            }
+          ],
+          "expectedBehavior": "checkout succeeds",
+          "observedBehavior": "checkout fails under the reproduced condition",
+          "condition": "valid cart checkout",
+          "impact": "users cannot complete checkout",
+          "severity": "critical",
+          "confidence": "confirmed",
+          "introducedByChange": "unknown",
+          "reproductionTestIds": ["test-201"],
+          "evidenceArtifactIds": [],
+          "createdAt": "2026-12-05T02:08:30Z"
+        }
+      ],
+      "artifacts": [],
+      "patches": []
+    }
+  }
+}

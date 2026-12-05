@@ -1,0 +1,75 @@
+# REV-007 — avaliação e contrato estrutural do ledger
+
+Data: 2026-12-05. Fonte normativa: issue [#927](https://github.com/Personed/Praxis/issues/927), épico [#921](https://github.com/Personed/Praxis/issues/921) e contratos REV-001 em `docs/super-reviewer/review-contracts.md`.
+
+## Limite anti-fabricação
+
+Esta fatia entrega somente inventário, reconciliação contratual e validador estrutural executável. Ela **não** implementa o ledger de produção, migração SQLite, integração de runtime, crash injection, prova real de revisão, verificação ponta a ponta nem homologação. O status da máquina de estados continua `contract_only_not_implemented`; zero itens são `verified` ou `homologated` por esta entrega.
+
+Contrato ≠ prova. Um documento válido para o validador demonstra apenas que o formato estrutural respeita as invariantes declaradas; não demonstra que o Praxis executou, persistiu ou recuperou uma revisão real.
+
+## Inventário do que já existe
+
+| Área existente | Observação em main | Consequência para REV-007 |
+| --- | --- | --- |
+| `agent_runs` / `agent-run-store.ts` | Persiste identidade de execução do agente com `status` restrito a `running`, `completed`, `failed`, `blocked`, `cancelled`. | Serve como referência de proveniência (`originAgentRunId`); não deve ser alargado para estado de snapshot/container/teste/mídia. |
+| `agent_events` / `agent-event-store.ts` | Store append-only de payloads JSON com `rowid` como cursor e páginas keyset. | É referência de proveniência e padrão de paginação, mas não é um journal normalizado integral de comandos/testes/tentativas. |
+| Projeção QA / `qa-evidence.ts` | Resume evidências compactas e classifica zero-testes/skipped como indisponíveis. | É uma projeção limitada; não pode truncar nem substituir o relatório integral. |
+| Contratos REV-001 | Já separam execução, parecer, cobertura, testes e evidência. | REV-007 precisa adicionar journal durável e proveniência por tentativa sem conflitar essas dimensões. |
+| Runtime de produção | Não existem tabelas `review_runs`, `review_attempts`, `review_commands`, `review_tests`, `review_findings`, `review_artifacts` ou `review_patches`. | Implementação e migrações ficam fora desta fatia. |
+
+## Reconciliação com a issue #927
+
+A issue pede transições desde admissão por `queued`, `snapshotting`, `preparing`, `running` e `collecting`, além de estados terminais. O contrato REV-001 anterior usava `queued`, `preparing`, `running`, `blocked`, `cancelling`, `cancelled`, `completed`, `failed`; a diferença é resolvida na versão estrutural de REV-007 acrescentando `snapshotting` e `collecting` sem redefinir `AgentRunStatus`. A máquina de estados estrutural está em `rev007-ledger-contract.json` e rejeita transições fora da lista.
+
+As dimensões continuam independentes:
+
+- `executionStatus`: ciclo de vida operacional, nunca implica aceite;
+- `reviewVerdict`: parecer da revisão;
+- `coverageStatus`: cobertura do plano/escopo;
+- `testVerdict`: resultado agregado de testes;
+- `evidenceStatus`: completude das evidências;
+- `patchStatus`: trilha separada de correção.
+
+Invariantes contratuais principais:
+
+1. Intenção de comando é registrada antes do dispatch; resultado observado só existe após settlement.
+2. Intenção interrompida sem settlement permanece `uncertain` e não é reexecutada automaticamente.
+3. Retry usa `attemptId` próprio e preserva tentativa anterior.
+4. Reuso de `commandId` com origem, argumentos, diretório ou escopo diferente é rejeitado.
+5. Acesso cruzado de sessão/run é negado fail-closed.
+6. Falha de infraestrutura, falha de produto, hipótese e evidência incompleta permanecem distintos.
+7. Zero teste ou somente testes ignorados nunca vira `passed`.
+8. Paginação/exportação integral precisa enumerar comandos, testes, tentativas e artefatos exatamente uma vez; projeção compacta truncada precisa declarar truncamento.
+9. Findings carregam versão/fonte, localização, comportamento esperado/observado, condição, impacto, grau de confiança, atribuição de introdução e referências de reprodução/evidência.
+
+Durabilidade e proveniência ficam declaradas separadamente no contrato: o journal é append-only, intenção de comando comete antes do dispatch, dispatch/resultado são observações separadas, retry preserva a tentativa anterior, e toda linha de execução resolve `runId` + `attemptId` antes de ser aceita. Compacção pode indexar ou projetar, mas nunca apaga a verdade integral do ledger.
+
+## Cobertura estrutural nesta fatia
+
+| Pedido da #927 | Estado nesta fatia |
+| --- | --- |
+| Schema/contratos de runs, findings, attempts, tests, commands, artifacts e patches | Declarado em `rev007-ledger-contract.json`; produção ausente. |
+| Lifecycle `queued/snapshotting/preparing/running/collecting` + terminais | Declarado e validado estruturalmente, incluindo rejeição de transição inválida/pós-terminal. |
+| Separação de execução, parecer, cobertura, testes e evidência | Declarada e exercida por fixture de cobertura parcial com achado bloqueador. |
+| Intenção antes de dispatch, resultado depois de settlement | Invariante executável no validador. |
+| Preservar retry/attempt com identidade própria | Fixture válida e testes de identidade/sequência. |
+| Findings com versão, localização, esperado/observado, condição, impacto, prova e atribuição | Campos obrigatórios e referências cruzadas validadas. |
+| Referenciar sessões/runs existentes sem conflar `AgentRunStatus` | Reconciliado no inventário; teste impede alargamento do union type existente. |
+| Rejeitar IDs reutilizados com origem/argumentos diferentes e acesso cross-session | Implementado no validador estrutural e coberto por testes. |
+| Intenção incerta interrompida não reexecutada automaticamente | Implementado no validador estrutural e coberto por testes. |
+| Zero testes/skipped-only não contam como passagem; infraestrutura não vira defeito de produto | Implementado no validador estrutural e coberto por testes. |
+| Paginação/exportação integral | Apenas requisito contratual; sem banco ou paginação real nesta fatia. |
+| Migrações preservando sessões/runs existentes | Não implementado; exige fatia de produção. |
+| Crash injection entre intenção/dispatch/resultado | Não executado; exige implementação real e teste de falha. |
+| Homologação/verificação real | Não executada; zero itens verificados ou homologados. |
+
+## Artefatos desta fatia
+
+- `rev007-ledger-contract.json`: contrato canônico estrutural, entidades, lifecycle, identidade, integridade e fixtures válidos estruturalmente.
+- `apps/desktop/scripts/validate-rev007-ledger-contract.mjs`: validador estrutural executável.
+- `apps/desktop/scripts/validate-rev007-ledger-contract.test.mjs`: testes do validador, incluindo falhas obrigatórias para transição inválida, reuso incompatível de identidade, escopo cruzado, replay de resultado incerto, contabilidade de testes e confirmação sem reprodução.
+
+## Lacunas que permanecem abertas
+
+Nenhum critério de aceite de produção da issue #927 é declarado satisfeito. Permanecem para fatias posteriores: schema/migrações reais, ownership/writer do runtime, integração com sessões e runs existentes, testes de isolamento, paginação real contra banco, crash injection entre intenção/dispatch/resultado, cenários de retry/zero-test/skipped-only em execução real e prova adversarial end-to-end.
