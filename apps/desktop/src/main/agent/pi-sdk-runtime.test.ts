@@ -126,6 +126,19 @@ vi.mock("@earendil-works/pi-coding-agent", () => ({
     }
     async reload(): Promise<void> {}
   },
+  loadProjectContextFiles: ({ cwd: projectCwd, agentDir }: { cwd: string; agentDir: string }) => {
+    const files: Array<{ path: string; content: string }> = [];
+    for (const dir of [agentDir, projectCwd]) {
+      for (const name of ["AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"]) {
+        const path = join(dir, name);
+        if (existsSync(path) && !files.some((file) => file.path === path)) {
+          files.push({ path, content: "" });
+          break;
+        }
+      }
+    }
+    return files;
+  },
   SessionManager: {
     create: mocks.sessionManagerCreate,
     open: mocks.sessionManagerOpen,
@@ -11814,6 +11827,7 @@ describe("PiSdkRuntime PromptRegistry production wiring", () => {
     expect(runtimeSession?.promptRegistry).toBeUndefined();
     expect(deliveredPrompt).toContain("legacy global marker");
     expect(deliveredPrompt).toContain("legacy workspace marker");
+    expect(deliveredPrompt.match(/legacy workspace marker/g)).toHaveLength(1);
     await runtime.releaseRuntime(sessionId);
   });
 

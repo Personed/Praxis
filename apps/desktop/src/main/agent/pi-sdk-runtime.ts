@@ -6,6 +6,7 @@ import {
   type BeforeAgentStartEvent,
   createAgentSession,
   DefaultResourceLoader,
+  loadProjectContextFiles,
   SessionManager,
   SettingsManager,
   type ToolResultEvent,
@@ -2993,7 +2994,9 @@ export class PiSdkRuntime implements AgentRuntime {
     const globalGuidancePrompt = resolveGlobalGuidancePrompt();
     const rulesBudget =
       RULES_MAX_TOTAL_BYTES - Buffer.byteLength(globalGuidancePrompt ?? "", "utf8");
-    const rulesPrompt = rulesBudget > 0 ? resolveAlwaysRulesPrompt(cwd, rulesBudget) : undefined;
+    const piContextFilePaths = loadProjectContextFiles({ cwd, agentDir }).map((file) => file.path);
+    const rulesPrompt =
+      rulesBudget > 0 ? resolveAlwaysRulesPrompt(cwd, rulesBudget, piContextFilePaths) : undefined;
     // An agent's 1:1 chat (A3) carries its persona, like its turns in the room.
     const personaPrompt = agentChatPersonaPrompt(sessionId);
     this.personaPrompts.set(sessionId, personaPrompt);
