@@ -242,6 +242,13 @@ fn build_report(output: &std::process::Output) -> Result<Value, String> {
             .unwrap_or(Value::Null),
     );
     root.insert(
+        "workerAppArmorLabels".into(),
+        stdout
+            .get("workerAppArmorLabels")
+            .cloned()
+            .unwrap_or(Value::Null),
+    );
+    root.insert(
         "scenarios".into(),
         stdout.get("scenarios").cloned().unwrap_or(Value::Null),
     );
@@ -309,5 +316,36 @@ fn main() {
             eprintln!("sec12 probe operational failure: {error}");
             std::process::exit(2);
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::process::ExitStatusExt;
+
+    #[test]
+    fn forwards_worker_apparmor_labels_from_supervisor_report() {
+        let stdout = json!({
+            "outcome": "pass",
+            "platform": {},
+            "cgroupSelf": "0::/seed",
+            "delegatedRoot": "/sys/fs/cgroup/probe.scope",
+            "delegatedSubtreeControl": "cpu memory pids\n",
+            "workerCgroupPaths": [],
+            "workerAppArmorLabels": ["modus (unconfined)"],
+            "scenarios": [],
+        });
+        let output = std::process::Output {
+            status: std::process::ExitStatus::from_raw(0),
+            stdout: serde_json::to_vec(&stdout).expect("serialize stdout"),
+            stderr: Vec::new(),
+        };
+
+        let report = build_report(&output).expect("build report");
+        assert_eq!(
+            report.get("workerAppArmorLabels"),
+            Some(&json!(["modus (unconfined)"]))
+        );
     }
 }
