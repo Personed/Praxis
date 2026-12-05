@@ -1,0 +1,253 @@
+{
+  "schemaVersion": 1,
+  "contractVersion": "2026-12-05-rev014-install-ux-contract",
+  "status": "contract_only_not_implemented",
+  "scope": "structural contract only; no production renderer, IPC, RuntimeManager integration, native authorization/reboot flow, diagnostic export or accessibility verification is claimed",
+  "states": [
+    "preparing",
+    "needs_system_action",
+    "reboot_required",
+    "cancelling",
+    "outcome_unknown",
+    "ready",
+    "failed",
+    "cancelled"
+  ],
+  "entities": {
+    "operationProjection": {
+      "schemaVersion": 1,
+      "required": [
+        "operationId",
+        "code",
+        "stage",
+        "state",
+        "summary",
+        "observedCause",
+        "impact",
+        "retryable",
+        "userAction",
+        "diagnosticId",
+        "hypothesis",
+        "hypothesisPresentedAsFact",
+        "environmentFailureReportedAsTestFailure"
+      ]
+    },
+    "uiCard": {
+      "schemaVersion": 1,
+      "required": [
+        "operationId",
+        "headline",
+        "impact",
+        "primaryAction",
+        "detailsExpansible",
+        "technicalDetails",
+        "progressMeasurable",
+        "progressPercent",
+        "opensTechnicalTerminal",
+        "opensKiriWindow",
+        "preservesFocus",
+        "screenReaderAnnouncement",
+        "localized"
+      ]
+    },
+    "recoveryAction": {
+      "schemaVersion": 1,
+      "required": [
+        "kind",
+        "enabled",
+        "retryAllowedByContract",
+        "usesNativeFlow",
+        "cleanupScope",
+        "revalidatesStateBeforeMutation",
+        "reusesVerifiedDownload"
+      ],
+      "kinds": [
+        "retry",
+        "native_authorization",
+        "reboot_later",
+        "resume",
+        "export_diagnostics",
+        "clear_owned_cache",
+        "none"
+      ],
+      "cleanupScopes": ["none", "praxis_owned_eligible_cache_only", "global_or_user_data"]
+    },
+    "diagnosticExport": {
+      "schemaVersion": 1,
+      "required": [
+        "diagnosticId",
+        "operationId",
+        "code",
+        "localOnly",
+        "sanitized",
+        "containsSecrets",
+        "automaticExternalTransmission",
+        "includesSanitizedLogs"
+      ]
+    },
+    "cancellationPresentation": {
+      "schemaVersion": 1,
+      "required": ["requested", "confirmed", "outcomeUnknown", "statesVisuallyDistinct"]
+    }
+  },
+  "integrity": {
+    "sameCodeDiagnosticIdFromRuntimeToUiAndExport": true,
+    "specificErrorNeverReducedToInstallKiri": true,
+    "hypothesisNeverPresentedAsObservedFact": true,
+    "automaticPathNeverOpensTerminalOrKiriWindow": true,
+    "rebootAtUserChosenTimeAndResumeRevalidates": true,
+    "cancellationStatesRemainDistinct": true,
+    "environmentBlockerNeverReportedAsTestAssertionFailure": true,
+    "noInventedPercentageForUnmeasurableProgress": true,
+    "noUnsafeAdviceOrGlobalCleanup": true,
+    "diagnosticExportLocalSanitizedAndNeverAutomaticallyShared": true,
+    "unknownMessagesUseExplicitFallbackWithoutInventingCause": true
+  },
+  "composition": {
+    "rev002": [
+      "REV-002 proves platform/bootstrap mechanisms; REV-014 does not expand platform support"
+    ],
+    "rev004": [
+      "operation state, code, observed cause, retryability and diagnosticId come from the RuntimeManager contract",
+      "uncertain cancellation/restart state is reconciled before repeated mutation"
+    ]
+  },
+  "fixtures": {
+    "rebootRequiredResumable": {
+      "operation": {
+        "schemaVersion": 1,
+        "operationId": "operation-reboot-001",
+        "code": "PRX_ENV_REBOOT_REQUIRED",
+        "stage": "install",
+        "state": "reboot_required",
+        "summary": "O sistema precisa reiniciar para concluir a preparação.",
+        "observedCause": "O instalador retornou 3010 exigindo reinício.",
+        "impact": "A revisão aguarda a conclusão da preparação do ambiente.",
+        "retryable": false,
+        "userAction": "Escolher quando reiniciar; a retomada revalida o estado após o reinício.",
+        "diagnosticId": "diag-reboot-001",
+        "hypothesis": null,
+        "hypothesisPresentedAsFact": false,
+        "environmentFailureReportedAsTestFailure": false
+      },
+      "uiCard": {
+        "schemaVersion": 1,
+        "operationId": "operation-reboot-001",
+        "headline": "Reinício necessário para concluir o ambiente",
+        "impact": "A revisão aguarda a conclusão da preparação do ambiente.",
+        "primaryAction": "reboot_later",
+        "detailsExpansible": true,
+        "technicalDetails": {
+          "diagnosticId": "diag-reboot-001",
+          "exitCode": 3010,
+          "stderrSanitized": "restart required",
+          "stage": "install"
+        },
+        "progressMeasurable": false,
+        "progressPercent": null,
+        "opensTechnicalTerminal": false,
+        "opensKiriWindow": false,
+        "preservesFocus": true,
+        "screenReaderAnnouncement": "Reinício necessário para concluir o ambiente",
+        "localized": true
+      },
+      "recoveryAction": {
+        "schemaVersion": 1,
+        "kind": "reboot_later",
+        "enabled": true,
+        "retryAllowedByContract": false,
+        "usesNativeFlow": true,
+        "cleanupScope": "none",
+        "revalidatesStateBeforeMutation": true,
+        "reusesVerifiedDownload": true
+      },
+      "diagnosticExport": {
+        "schemaVersion": 1,
+        "diagnosticId": "diag-reboot-001",
+        "operationId": "operation-reboot-001",
+        "code": "PRX_ENV_REBOOT_REQUIRED",
+        "localOnly": true,
+        "sanitized": true,
+        "containsSecrets": false,
+        "automaticExternalTransmission": false,
+        "includesSanitizedLogs": true
+      },
+      "cancellationPresentation": {
+        "schemaVersion": 1,
+        "requested": false,
+        "confirmed": false,
+        "outcomeUnknown": false,
+        "statesVisuallyDistinct": true
+      },
+      "fallback": { "unknownMessagePresent": false, "inventedCause": false }
+    },
+    "http403CancellationOutcomeUnknown": {
+      "operation": {
+        "schemaVersion": 1,
+        "operationId": "operation-http-002",
+        "code": "PRX_ENV_DOWNLOAD_HTTP",
+        "stage": "download",
+        "state": "outcome_unknown",
+        "summary": "Não foi possível baixar o ambiente de revisão.",
+        "observedCause": "O servidor respondeu HTTP 403.",
+        "impact": "A preparação está bloqueada até reconciliação ou nova ação explícita.",
+        "retryable": false,
+        "userAction": "Verificar autorização de rede ou proxy e exportar diagnóstico local se precisar de suporte.",
+        "diagnosticId": "diag-http-002",
+        "hypothesis": "proxy ou autenticação pode estar relacionado",
+        "hypothesisPresentedAsFact": false,
+        "environmentFailureReportedAsTestFailure": false
+      },
+      "uiCard": {
+        "schemaVersion": 1,
+        "operationId": "operation-http-002",
+        "headline": "Download recusado pelo servidor",
+        "impact": "A preparação está bloqueada até reconciliação ou nova ação explícita.",
+        "primaryAction": "export_diagnostics",
+        "detailsExpansible": true,
+        "technicalDetails": {
+          "diagnosticId": "diag-http-002",
+          "httpStatus": 403,
+          "stderrSanitized": "HTTP 403",
+          "stage": "download"
+        },
+        "progressMeasurable": false,
+        "progressPercent": null,
+        "opensTechnicalTerminal": false,
+        "opensKiriWindow": false,
+        "preservesFocus": true,
+        "screenReaderAnnouncement": "Download recusado pelo servidor",
+        "localized": true
+      },
+      "recoveryAction": {
+        "schemaVersion": 1,
+        "kind": "export_diagnostics",
+        "enabled": true,
+        "retryAllowedByContract": false,
+        "usesNativeFlow": false,
+        "cleanupScope": "none",
+        "revalidatesStateBeforeMutation": true,
+        "reusesVerifiedDownload": true
+      },
+      "diagnosticExport": {
+        "schemaVersion": 1,
+        "diagnosticId": "diag-http-002",
+        "operationId": "operation-http-002",
+        "code": "PRX_ENV_DOWNLOAD_HTTP",
+        "localOnly": true,
+        "sanitized": true,
+        "containsSecrets": false,
+        "automaticExternalTransmission": false,
+        "includesSanitizedLogs": true
+      },
+      "cancellationPresentation": {
+        "schemaVersion": 1,
+        "requested": true,
+        "confirmed": false,
+        "outcomeUnknown": true,
+        "statesVisuallyDistinct": true
+      },
+      "fallback": { "unknownMessagePresent": true, "inventedCause": false }
+    }
+  }
+}
