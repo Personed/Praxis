@@ -43,5 +43,7 @@ test("REV-003 browser sandbox and Kiri network constraints remain explicit", () 
   );
   expect(assessment).toContain("Nenhum AC de REV-003 está satisfeito");
   expect(assessment).toContain("não usa desktop capture");
+  expect(assessment).toContain("validate-rev003-evidence.mjs");
+  expect(assessment).toContain("executa browser nem constitui prova real");
   expect(assessment).not.toContain("REV-003 está homologada");
 });

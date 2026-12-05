@@ -26,6 +26,10 @@ O fixture `persistence-after-reload` precisa nascer fora da lógica de produto, 
 - vídeo precisa ser reproduzido até depois do checkpoint final, não apenas existir;
 - trace e relatório precisam carregar o mesmo runId/attemptId/snapshotId.
 
+## Contrato executável de artefatos
+
+`apps/desktop/scripts/validate-rev003-evidence.mjs` define a primeira validação estrutural do pacote de evidências. Ela exige exatamente baseline + variante defeituosa em toda execução, ambiente com digest OCI `sha256:` explícito, exportação antes da remoção do container, artefatos com hash/tamanho/runId/attemptId, vídeo finalizado e reproduzível incluindo checkpoint final, e trace da mesma execução. O validador rejeita pacotes incompletos; ele **não** executa browser nem constitui prova real.
+
 ## Estado de aceite
 
 Nenhum AC de REV-003 está satisfeito. Em particular, AC-06 (ocultar view/trocar conversa não interrompe captura) permanece **unproven**: o stream interativo pode ser independente da execução, mas não há evidência de captura durável contínua quando não há viewer.

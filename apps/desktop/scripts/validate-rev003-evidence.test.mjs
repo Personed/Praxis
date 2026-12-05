@@ -1,0 +1,90 @@
+import { expect, test } from "vitest";
+
+import { validateRev003EvidenceManifest } from "./validate-rev003-evidence.mjs";
+
+function artifact(runId, attemptId, extra = {}) {
+  return {
+    path: "evidence/item.bin",
+    sha256: "a".repeat(64),
+    bytes: 128,
+    runId,
+    attemptId,
+    ...extra,
+  };
+}
+
+function validManifest() {
+  const runId = "run-1";
+  const attemptId = "attempt-1";
+  const variant = (name, outcome) => ({
+    name,
+    expectedOutcome: outcome,
+    observedOutcome: outcome,
+    assertions: [{ id: "persistence", outcome }],
+    ...(name === "defective" ? { defectDetection: { detected: true } } : {}),
+    artifacts: [
+      artifact(runId, attemptId, { kind: "screenshot", path: `${name}/final.png` }),
+      artifact(runId, attemptId, {
+        kind: "video",
+        path: `${name}/video.webm`,
+        finalized: true,
+        includesFinalCheckpoint: true,
+        playableVerified: true,
+      }),
+      artifact(runId, attemptId, { kind: "trace", path: `${name}/trace.zip`, sameExecution: true }),
+      artifact(runId, attemptId, { kind: "report", path: `${name}/report.json` }),
+    ],
+  });
+  return {
+    schemaVersion: 1,
+    runId,
+    attemptId,
+    fixture: "persistence-after-reload",
+    export: { completedBeforeContainerRemoval: true },
+    environment: {
+      os: "linux",
+      arch: "x86_64",
+      kiriVersion: "0.3.0",
+      imageDigest: `sha256:${"b".repeat(64)}`,
+      chromium: "system",
+      agentBrowser: "0.39.4",
+    },
+    variants: [variant("baseline", "pass"), variant("defective", "fail")],
+  };
+}
+
+test("accepts a complete same-execution REV-003 evidence manifest", () => {
+  expect(validateRev003EvidenceManifest(validManifest())).toEqual({ valid: true, errors: [] });
+});
+
+test("requires the defective variant to run and detect its defect", () => {
+  const missing = validManifest();
+  missing.variants = missing.variants.filter((variant) => variant.name === "baseline");
+  expect(validateRev003EvidenceManifest(missing).errors.join("\n")).toContain(
+    "defective variant missing",
+  );
+
+  const undetected = validManifest();
+  undetected.variants[1].defectDetection.detected = false;
+  expect(validateRev003EvidenceManifest(undetected).errors.join("\n")).toContain(
+    "defective variant must record detected defect",
+  );
+});
+
+test("rejects unfinalized video and cross-execution trace evidence", () => {
+  const manifest = validManifest();
+  manifest.variants[0].artifacts.find((item) => item.kind === "video").finalized = false;
+  manifest.variants[0].artifacts.find((item) => item.kind === "trace").sameExecution = false;
+  const errors = validateRev003EvidenceManifest(manifest).errors.join("\n");
+  expect(errors).toContain("baseline/video: not finalized");
+  expect(errors).toContain("baseline/trace: must correspond to the same execution");
+});
+
+test("requires export before removal and digest-pinned environment evidence", () => {
+  const manifest = validManifest();
+  manifest.export.completedBeforeContainerRemoval = false;
+  manifest.environment.imageDigest = "node:24-bookworm-slim";
+  const errors = validateRev003EvidenceManifest(manifest).errors.join("\n");
+  expect(errors).toContain("export must complete before container removal");
+  expect(errors).toContain("environment.imageDigest must be an OCI sha256 digest");
+});
