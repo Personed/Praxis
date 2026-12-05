@@ -1084,7 +1084,6 @@ fn build_clone_args(cgroup_fd: RawFd) -> libc::clone_args {
     libc::clone_args {
         flags: CLONE_INTO_CGROUP
             | (libc::CLONE_NEWUSER as u64)
-            | (libc::CLONE_NEWNS as u64)
             | (libc::CLONE_NEWPID as u64)
             | (libc::CLONE_NEWNET as u64),
         pidfd: 0,
@@ -1177,6 +1176,7 @@ trait PreExecSecurityOperations {
     fn setgroups_are_denied(&mut self) -> bool;
     fn gid_map_is_exact(&mut self, expected: &[u8]) -> bool;
     fn uid_map_is_exact(&mut self, expected: &[u8]) -> bool;
+    fn create_mount_namespace(&mut self) -> bool;
     fn make_mounts_private(&mut self) -> bool;
     fn set_file_descriptor_limit(&mut self) -> bool;
     fn file_descriptor_limit_is_exact(&mut self) -> bool;
@@ -1326,6 +1326,10 @@ fn apply_pre_exec_security(
         return Err(PreExecSecurityFailure::DescriptorRestriction);
     }
     diagnose_effective_capabilities(diagnostics);
+    preexec_step(diagnostics, "new_mount_namespace");
+    if !operations.create_mount_namespace() {
+        return Err(PreExecSecurityFailure::IdentityRestriction);
+    }
     preexec_step(diagnostics, "mounts_private");
     if !operations.make_mounts_private() {
         return Err(PreExecSecurityFailure::IdentityRestriction);
@@ -1466,6 +1470,12 @@ impl PreExecSecurityOperations for SystemPreExecSecurityOperations {
 
     fn uid_map_is_exact(&mut self, expected: &[u8]) -> bool {
         proc_file_is_exact(c"/proc/self/uid_map", expected)
+    }
+
+    fn create_mount_namespace(&mut self) -> bool {
+        // SAFETY: CLONE_NEWNS is scalar; after the verified identity mapping this
+        // creates the mount namespace with the worker user namespace as owner.
+        unsafe { libc::syscall(libc::SYS_unshare, libc::CLONE_NEWNS) == 0 }
     }
 
     fn make_mounts_private(&mut self) -> bool {
@@ -2505,6 +2515,10 @@ mod tests {
             self.call("read_uid_map")
         }
 
+        fn create_mount_namespace(&mut self) -> bool {
+            self.call("new_mount_namespace")
+        }
+
         fn make_mounts_private(&mut self) -> bool {
             self.call("make_mounts_private")
         }
@@ -2581,6 +2595,7 @@ mod tests {
             operations.calls,
             [
                 "close_fds",
+                "new_mount_namespace",
                 "make_mounts_private",
                 "set_fd_limit",
                 "read_fd_limit",
@@ -2636,6 +2651,11 @@ mod tests {
                 "close_fds",
                 1,
                 PreExecSecurityFailure::DescriptorRestriction,
+            ),
+            (
+                "new_mount_namespace",
+                1,
+                PreExecSecurityFailure::IdentityRestriction,
             ),
             (
                 "make_mounts_private",
@@ -3150,7 +3170,6 @@ mod tests {
             Some((
                 CLONE_INTO_CGROUP
                     | (libc::CLONE_NEWUSER as u64)
-                    | (libc::CLONE_NEWNS as u64)
                     | (libc::CLONE_NEWPID as u64)
                     | (libc::CLONE_NEWNET as u64),
                 group.cgroup_fd() as u64,
