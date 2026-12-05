@@ -53,6 +53,10 @@ function validManifest() {
       imageDigest: `sha256:${"b".repeat(64)}`,
       chromium: "system",
       agentBrowser: "0.39.4",
+      networkPolicy: "none",
+      browserArgs: "--no-sandbox,--disable-dev-shm-usage",
+      effectiveUser: "1000:1000",
+      sharedMemory: "tmpfs 64M",
     },
     variants: [variant("baseline", "pass"), variant("defective", "fail")],
   };

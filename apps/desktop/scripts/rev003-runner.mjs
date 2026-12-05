@@ -74,12 +74,21 @@ export function parseRev003Args(argv) {
     args[key.slice(2).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())] = value;
     index += 1;
   }
-  for (const field of ["output", "runId", "attemptId", "imageDigest", "kiriVersion"]) {
+  for (const field of [
+    "output",
+    "runId",
+    "attemptId",
+    "imageDigest",
+    "kiriVersion",
+    "networkPolicy",
+  ]) {
     if (!args[field])
       throw new Error(
         `missing required --${field.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`,
       );
   }
+  if (!["none", "web"].includes(args.networkPolicy))
+    throw new Error("--network-policy must be none or web; restricted is not supported by Kiri");
   if (!/^sha256:[0-9a-f]{64}$/.test(args.imageDigest))
     throw new Error(
       "--image-digest must be an OCI sha256 digest supplied by the outer Kiri orchestrator",
@@ -211,7 +220,7 @@ async function runVariant({ variant, args, outputRoot, fixtureUrl, environment }
   };
 
   try {
-    await agent(["open"], 30_000);
+    await agent(["open", "--headed"], 30_000);
     await agent(["trace", "start"]);
     await agent(["record", "start", absolute.video, fixtureUrl, "--cursor", "--fps", "30"], 60_000);
     await agent(["wait", "#state"], 15_000);
@@ -296,11 +305,12 @@ async function runVariant({ variant, args, outputRoot, fixtureUrl, environment }
 async function measuredEnvironment(args) {
   if (process.platform !== "linux")
     throw new Error("REV-003 runner must execute inside the Linux Kiri container");
-  const [chromium, agentBrowser, ffmpeg, ffprobe] = await Promise.all([
+  const [chromium, agentBrowser, ffmpeg, ffprobe, sharedMemory] = await Promise.all([
     command(args.browser, ["--version"], 10_000),
     command(args.agentBrowser, ["--version"], 10_000),
     command("ffmpeg", ["-version"], 10_000),
     command("ffprobe", ["-version"], 10_000),
+    command("df", ["-m", "/dev/shm"], 10_000),
   ]);
   if (!chromium.ok) throw new Error(`Chromium executable unavailable: ${chromium.stderr}`);
   if (!agentBrowser.ok) throw new Error(`agent-browser unavailable: ${agentBrowser.stderr}`);
@@ -310,6 +320,12 @@ async function measuredEnvironment(args) {
     );
   if (!ffmpeg.ok || !ffprobe.ok)
     throw new Error("ffmpeg/ffprobe are required for durable video evidence");
+  if (!process.env.DISPLAY)
+    throw new Error("DISPLAY is required for the headed Xvfb browser profile");
+  const browserArgs = process.env.AGENT_BROWSER_ARGS ?? "";
+  if (browserArgs !== "--no-sandbox,--disable-dev-shm-usage")
+    throw new Error(`unexpected Chromium sandbox policy: ${browserArgs || "unset"}`);
+  if (!sharedMemory.ok) throw new Error(`cannot measure /dev/shm: ${sharedMemory.stderr}`);
   return {
     os: "linux",
     arch: process.arch === "x64" ? "x86_64" : process.arch === "arm64" ? "aarch64" : process.arch,
@@ -318,6 +334,11 @@ async function measuredEnvironment(args) {
     chromium: chromium.stdout.trim(),
     agentBrowser: agentBrowser.stdout.trim(),
     ffmpeg: ffmpeg.stdout.split("\n")[0] ?? "present",
+    networkPolicy: args.networkPolicy,
+    browserArgs,
+    display: process.env.DISPLAY,
+    effectiveUser: `${process.getuid?.()}:${process.getgid?.()}`,
+    sharedMemory: sharedMemory.stdout.trim().split("\n").at(-1) ?? sharedMemory.stdout.trim(),
   };
 }
 

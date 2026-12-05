@@ -11,6 +11,10 @@ const requiredEnvironmentFields = [
   "imageDigest",
   "chromium",
   "agentBrowser",
+  "networkPolicy",
+  "browserArgs",
+  "effectiveUser",
+  "sharedMemory",
 ];
 
 function fail(errors, message) {
