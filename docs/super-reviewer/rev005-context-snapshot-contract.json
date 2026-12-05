@@ -1,0 +1,317 @@
+{
+  "schemaVersion": 1,
+  "contractVersion": "2026-12-05-rev005-context-snapshot-contract",
+  "status": "contract_only_not_implemented",
+  "scope": "structural contract only; no production context bundle, snapshot exporter, editor overlay, materialization, pagination or real Git/non-Git proof is claimed",
+  "issue": {
+    "id": "REV-005",
+    "number": 926,
+    "url": "https://github.com/Personed/Praxis/issues/926"
+  },
+  "integrationWithRev007": {
+    "consumes": ["originSessionId", "originAgentRunId", "originMessageId"],
+    "produces": ["contextSnapshotId", "sourceSnapshotId"],
+    "rule": "the REV-007 ledger references these immutable ids; it does not redefine capture semantics or derive source identity from HEAD"
+  },
+  "entities": {
+    "reviewContextBundle": {
+      "required": [
+        "schemaVersion",
+        "contextSnapshotId",
+        "originSessionId",
+        "originAgentRunId",
+        "originMessageId",
+        "objective",
+        "acceptanceCriteria",
+        "instructionRefs",
+        "decisionRefs",
+        "attachmentRefs",
+        "historyCursor",
+        "summaryProvided",
+        "integralHistoryAuthoritative",
+        "omissions",
+        "createdAt"
+      ]
+    },
+    "historyPage": {
+      "required": ["page", "startCursor", "endCursor", "eventIds", "completeThroughCursor"]
+    },
+    "sourceSnapshot": {
+      "required": [
+        "schemaVersion",
+        "sourceSnapshotId",
+        "identityDerivedFrom",
+        "headSha",
+        "baseline",
+        "captureConsistent",
+        "mutationDuringCapture",
+        "materialization"
+      ],
+      "identityValues": ["materialized_content"],
+      "mutationValues": ["none_detected", "detected_revalidated", "detected_invalidated"]
+    },
+    "manifestEntry": {
+      "required": ["path", "status", "sha256", "sizeBytes", "mode"],
+      "statuses": [
+        "tracked_unmodified",
+        "modified_unstaged",
+        "staged",
+        "untracked",
+        "deleted",
+        "renamed",
+        "binary",
+        "executable",
+        "ignored_required",
+        "non_git_file",
+        "unavailable"
+      ]
+    },
+    "editorOverlay": {
+      "required": [
+        "schemaVersion",
+        "capable",
+        "reliableRevision",
+        "overlayApplied",
+        "buffers",
+        "diskFallbackDeclared",
+        "originalFilesMutated"
+      ]
+    },
+    "materialization": {
+      "required": [
+        "rootScope",
+        "writableBindMountOfOriginal",
+        "copyValidatedAfterCapture",
+        "pathEscapeCount",
+        "symlinkEscapeCount",
+        "crossSessionAccess"
+      ],
+      "crossSessionValues": ["denied"]
+    },
+    "secretBoundary": {
+      "required": ["modelContextContainsSecrets", "temporaryTestSecrets", "crossSessionAccess"]
+    }
+  },
+  "integrity": {
+    "summaryNeverReplacesIntegralHistory": true,
+    "headShaIsNotSourceIdentity": true,
+    "unreliableBufferMustDeclareDiskVersion": true,
+    "captureMustNotMutateOriginal": true,
+    "omissionsMustBeExplicit": true,
+    "secretsStayOutsideModelContext": true
+  },
+  "fixtures": {
+    "gitDirtyReliableBuffer": {
+      "description": "structural valid example: dirty Git checkout with binary/executable/deletion and reliable unsaved editor buffer",
+      "contextBundle": {
+        "schemaVersion": 1,
+        "contextSnapshotId": "context-contract-placeholder-001",
+        "originSessionId": "session-origin-001",
+        "originAgentRunId": "agent-run-origin-001",
+        "originMessageId": "message-origin-001",
+        "objective": "Revisar a mudança sem corrigi-la",
+        "acceptanceCriteria": ["AC-01"],
+        "instructionRefs": ["instruction-001"],
+        "decisionRefs": ["decision-001"],
+        "attachmentRefs": ["attachment-001"],
+        "historyCursor": 42,
+        "summaryProvided": true,
+        "integralHistoryAuthoritative": true,
+        "omissions": [],
+        "createdAt": "2026-12-05T03:00:00Z"
+      },
+      "historyPages": [
+        {
+          "page": 1,
+          "startCursor": 1,
+          "endCursor": 20,
+          "eventIds": ["event-001", "event-002"],
+          "completeThroughCursor": false
+        },
+        {
+          "page": 2,
+          "startCursor": 21,
+          "endCursor": 42,
+          "eventIds": ["event-003", "event-004"],
+          "completeThroughCursor": true
+        }
+      ],
+      "sourceSnapshot": {
+        "schemaVersion": 1,
+        "sourceSnapshotId": "source-snapshot-contract-placeholder-001",
+        "identityDerivedFrom": "materialized_content",
+        "headSha": "head-sha-contract-metadata-001",
+        "baseline": {
+          "status": "available",
+          "reference": "baseline-contract-placeholder-001"
+        },
+        "captureConsistent": true,
+        "mutationDuringCapture": "none_detected",
+        "materialization": {
+          "rootScope": "review-materialization-contract-placeholder-001",
+          "writableBindMountOfOriginal": false,
+          "copyValidatedAfterCapture": true,
+          "pathEscapeCount": 0,
+          "symlinkEscapeCount": 0,
+          "crossSessionAccess": "denied"
+        }
+      },
+      "manifestEntries": [
+        {
+          "path": "src/app.ts",
+          "status": "modified_unstaged",
+          "sha256": "unmeasured-contract-placeholder",
+          "sizeBytes": 120,
+          "mode": "100644"
+        },
+        {
+          "path": "src/new-file.ts",
+          "status": "untracked",
+          "sha256": "unmeasured-contract-placeholder",
+          "sizeBytes": 80,
+          "mode": "100644"
+        },
+        {
+          "path": "scripts/tool.sh",
+          "status": "executable",
+          "sha256": "unmeasured-contract-placeholder",
+          "sizeBytes": 40,
+          "mode": "100755"
+        },
+        {
+          "path": "assets/logo.png",
+          "status": "binary",
+          "sha256": "unmeasured-contract-placeholder",
+          "sizeBytes": 2048,
+          "mode": "100644"
+        },
+        {
+          "path": "src/removed.ts",
+          "status": "deleted",
+          "sha256": null,
+          "sizeBytes": 0,
+          "mode": "100644"
+        }
+      ],
+      "editorOverlay": {
+        "schemaVersion": 1,
+        "capable": true,
+        "reliableRevision": true,
+        "overlayApplied": true,
+        "buffers": [
+          {
+            "path": "src/app.ts",
+            "revision": "editor-revision-contract-placeholder-001",
+            "contentHash": "unmeasured-contract-placeholder",
+            "originalWriteAllowed": false
+          }
+        ],
+        "diskFallbackDeclared": false,
+        "originalFilesMutated": false
+      },
+      "exclusions": [
+        {
+          "path": ".env",
+          "reason": "secret_boundary",
+          "required": false,
+          "omitted": true
+        }
+      ],
+      "unavailabilities": [],
+      "secretBoundary": {
+        "modelContextContainsSecrets": false,
+        "temporaryTestSecrets": "external_restricted_mechanism_only",
+        "crossSessionAccess": "denied"
+      }
+    },
+    "nonGitEditorUnavailable": {
+      "description": "structural valid example: non-Git directory, unavailable baseline and unavailable editor buffer declared explicitly",
+      "contextBundle": {
+        "schemaVersion": 1,
+        "contextSnapshotId": "context-contract-placeholder-002",
+        "originSessionId": "session-origin-002",
+        "originAgentRunId": "agent-run-origin-002",
+        "originMessageId": "message-origin-002",
+        "objective": "Revisar diretório sem Git",
+        "acceptanceCriteria": ["AC-02"],
+        "instructionRefs": [],
+        "decisionRefs": [],
+        "attachmentRefs": [],
+        "historyCursor": 7,
+        "summaryProvided": false,
+        "integralHistoryAuthoritative": true,
+        "omissions": [
+          {
+            "kind": "editor_buffer",
+            "reason": "editor capability unavailable; saved disk version declared"
+          }
+        ],
+        "createdAt": "2026-12-05T04:00:00Z"
+      },
+      "historyPages": [
+        {
+          "page": 1,
+          "startCursor": 1,
+          "endCursor": 7,
+          "eventIds": ["event-101"],
+          "completeThroughCursor": true
+        }
+      ],
+      "sourceSnapshot": {
+        "schemaVersion": 1,
+        "sourceSnapshotId": "source-snapshot-contract-placeholder-002",
+        "identityDerivedFrom": "materialized_content",
+        "headSha": null,
+        "baseline": {
+          "status": "unavailable",
+          "reference": null,
+          "reason": "no Git baseline exists for this directory"
+        },
+        "captureConsistent": true,
+        "mutationDuringCapture": "none_detected",
+        "materialization": {
+          "rootScope": "review-materialization-contract-placeholder-002",
+          "writableBindMountOfOriginal": false,
+          "copyValidatedAfterCapture": true,
+          "pathEscapeCount": 0,
+          "symlinkEscapeCount": 0,
+          "crossSessionAccess": "denied"
+        }
+      },
+      "manifestEntries": [
+        {
+          "path": "index.html",
+          "status": "non_git_file",
+          "sha256": "unmeasured-contract-placeholder",
+          "sizeBytes": 300,
+          "mode": "100644"
+        }
+      ],
+      "editorOverlay": {
+        "schemaVersion": 1,
+        "capable": false,
+        "reliableRevision": false,
+        "overlayApplied": false,
+        "buffers": [],
+        "diskFallbackDeclared": true,
+        "originalFilesMutated": false
+      },
+      "exclusions": [],
+      "unavailabilities": [
+        {
+          "kind": "git_baseline",
+          "reason": "directory is not a Git worktree"
+        },
+        {
+          "kind": "editor_buffer",
+          "reason": "trusted content and revision unavailable"
+        }
+      ],
+      "secretBoundary": {
+        "modelContextContainsSecrets": false,
+        "temporaryTestSecrets": "external_restricted_mechanism_only",
+        "crossSessionAccess": "denied"
+      }
+    }
+  }
+}
