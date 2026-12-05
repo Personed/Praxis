@@ -66,6 +66,7 @@ export function createProjectModelContextSource(): ContextCandidateSource {
         workspaceId,
         revision,
         PROJECT_MODEL_CONTEXT_EDGE_LIMIT,
+        { kind: "discovery", source: "codegraph" },
       )) {
         if (
           edge.revision !== revision ||

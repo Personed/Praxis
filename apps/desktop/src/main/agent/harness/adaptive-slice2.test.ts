@@ -284,4 +284,57 @@ describe("adaptive slice 2 persistence", () => {
     expect(candidates.length).toBeGreaterThan(0);
     expect(candidates[0]?.id).toContain(`project-model:${projectRevision}:`);
   });
+
+  it("keeps project model discoveries visible when changed edges exceed the context limit", async () => {
+    db.prepare(
+      `insert or ignore into workspaces (id, root_path, display_name, is_git_repository, last_opened_at, created_at)
+       values ('ws4', '/tmp/ws4', 'WS4', 1, ?, ?)`,
+    ).run(new Date().toISOString(), new Date().toISOString());
+
+    const projectRevision = "b".repeat(40);
+    const discoveryPath = "src/starvation-target.ts";
+    const {
+      upsertProjectModelDiscoveries,
+      upsertProjectModelChangedPaths,
+      estimateProjectImpactWithStore,
+    } = await import("./project-model-store");
+    const { createProjectModelContextSource, PROJECT_MODEL_CONTEXT_EDGE_LIMIT } = await import(
+      "../../context/project-model-context-source"
+    );
+
+    expect(
+      upsertProjectModelDiscoveries({
+        workspaceId: "ws4",
+        revision: projectRevision,
+        hits: [{ path: discoveryPath }],
+        now: "2026-01-01T00:00:00.000Z",
+      }),
+    ).toBe(1);
+    upsertProjectModelChangedPaths({
+      workspaceId: "ws4",
+      revision: projectRevision,
+      paths: Array.from(
+        { length: PROJECT_MODEL_CONTEXT_EDGE_LIMIT + 1 },
+        (_, index) => `src/changed-${index}.ts`,
+      ),
+      now: "2026-01-01T00:01:00.000Z",
+    });
+
+    const candidates = await createProjectModelContextSource().retrieve({
+      workspaceId: "ws4",
+      inbox: false,
+      query: "starvation target",
+      contextPaths: [],
+      contextSymbols: [],
+      git: { head: projectRevision, changedPaths: [] },
+      sessionId: "project-model-starvation-session",
+    });
+    expect(candidates.some((candidate) => candidate.id.endsWith(`:${discoveryPath}`))).toBe(true);
+
+    const estimate = estimateProjectImpactWithStore("ws4", {
+      revision: projectRevision,
+      changedPaths: [],
+    });
+    expect(estimate.unknownReasons).not.toContain("no_codegraph_edges");
+  });
 });

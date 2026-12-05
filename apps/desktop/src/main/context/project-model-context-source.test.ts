@@ -53,7 +53,10 @@ describe("Project Model context source", () => {
       input({ contextPaths: ["src/cache-adapter.ts"], query: "cache adapter" }),
     );
 
-    expect(listProjectModelEdges).toHaveBeenCalledWith(WORKSPACE, HEAD, 80);
+    expect(listProjectModelEdges).toHaveBeenCalledWith(WORKSPACE, HEAD, 80, {
+      kind: "discovery",
+      source: "codegraph",
+    });
     expect(candidates.map(({ id }) => id)).toEqual([
       `project-model:${HEAD}:src/cache-adapter.ts`,
       `project-model:${HEAD}:src/cache.ts`,

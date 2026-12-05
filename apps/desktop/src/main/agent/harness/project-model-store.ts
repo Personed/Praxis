@@ -225,27 +225,34 @@ export function listProjectModelEdges(
   workspaceId: string,
   revision?: string,
   limit = 500,
+  filter: { kind?: ProjectModelEdge["kind"]; source?: ProjectModelEdge["source"] } = {},
 ): ProjectModelEdge[] {
   if (!SAFE_WORKSPACE.test(workspaceId) || workspaceId === CHATS_WORKSPACE_ID) return [];
   const db = getDatabase();
   const capped = Math.min(Math.max(limit, 1), MAX_PROJECT_MODEL_EDGES);
-  const rows = revision
-    ? (db
-        .prepare(
-          `select workspace_id, revision, from_path, to_path, kind, source, updated_at
-           from project_model_edges
-           where workspace_id = ? and revision = ?
-           order by updated_at desc limit ?`,
-        )
-        .all(workspaceId, revision, capped) as Array<Record<string, string>>)
-    : (db
-        .prepare(
-          `select workspace_id, revision, from_path, to_path, kind, source, updated_at
-           from project_model_edges
-           where workspace_id = ?
-           order by updated_at desc limit ?`,
-        )
-        .all(workspaceId, capped) as Array<Record<string, string>>);
+  const revisionFilter = revision || null;
+  const kindFilter = filter.kind ?? null;
+  const sourceFilter = filter.source ?? null;
+  const rows = db
+    .prepare(
+      `select workspace_id, revision, from_path, to_path, kind, source, updated_at
+       from project_model_edges
+       where workspace_id = ?
+         and (? is null or revision = ?)
+         and (? is null or kind = ?)
+         and (? is null or source = ?)
+       order by updated_at desc limit ?`,
+    )
+    .all(
+      workspaceId,
+      revisionFilter,
+      revisionFilter,
+      kindFilter,
+      kindFilter,
+      sourceFilter,
+      sourceFilter,
+      capped,
+    ) as Array<Record<string, string>>;
   return rows.map((row) => ({
     workspaceId: row.workspace_id!,
     revision: row.revision!,
@@ -261,9 +268,16 @@ export function estimateProjectImpactWithStore(
   workspaceId: string,
   input: ProjectModelImpactInput,
 ): ProjectImpactEstimate {
-  const edges = listProjectModelEdges(workspaceId, input.revision, 500);
+  const edges = [
+    ...listProjectModelEdges(workspaceId, input.revision, 500, {
+      kind: "discovery",
+      source: "codegraph",
+    }),
+    ...listProjectModelEdges(workspaceId, input.revision, 500, { kind: "changed" }),
+    ...listProjectModelEdges(workspaceId, input.revision, 500, { kind: "depends" }),
+  ];
   const storedHits: CodeGraphDiscoveryHit[] = edges
-    .filter((edge) => edge.source === "codegraph")
+    .filter((edge) => edge.kind === "discovery" && edge.source === "codegraph")
     .map((edge) => ({ path: edge.fromPath }));
   const storedChanged = edges
     .filter((edge) => edge.kind === "changed")
