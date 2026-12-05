@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { ensureKiriRuntimeReady } from "../kiri/runtime-reverse";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -13,6 +12,7 @@ import { z } from "zod";
 import type { AgentReviewDepth, AgentReviewIssue, AgentReviewResult } from "../../shared/contracts";
 import { getDatabase } from "../db/database";
 import { readDiff } from "../git/git-service";
+import { ensureKiriRuntimeReady } from "../kiri/runtime-reverse";
 import { findModel, getDefaultModel, getModelRegistry, isUsableModelId } from "./model-service";
 import { toolRegistry } from "./tools/registry";
 
@@ -184,7 +184,8 @@ async function runPiReview(
 }
 
 function kiriPlatformToken(): string {
-  const os = process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux";
+  const os =
+    process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux";
   const arch = process.arch === "x64" ? "x64" : process.arch === "arm64" ? "arm64" : process.arch;
   return `${os}-${arch}`;
 }
