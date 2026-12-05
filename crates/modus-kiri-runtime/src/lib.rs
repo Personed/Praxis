@@ -588,6 +588,42 @@ impl KiriRuntimeStore {
         Ok(())
     }
 
+    /// Records the manifest/artifact selected by the RuntimeManager itself.
+    /// Consumers declare interest and profile compatibility; they do not choose
+    /// or duplicate REV-002 integrity pins.
+    pub fn select_manifest(
+        &self,
+        operation_id: &str,
+        matrix_version: &str,
+        artifact_version: &str,
+        artifact_digest: &str,
+        package: &str,
+    ) -> Result<RuntimeOperation> {
+        let mut connection = self
+            .connection
+            .lock()
+            .expect("runtime store mutex poisoned");
+        let transaction = transaction(&mut connection)?;
+        let mut operation = require_operation(&transaction, operation_id)?;
+        operation.artifact_version = artifact_version.to_string();
+        operation.artifact_digest = artifact_digest.to_string();
+        operation.manifest_selected = format!("{matrix_version}#{package}");
+        append_event_locked(
+            &transaction,
+            &mut operation,
+            "manifest.selected",
+            serde_json::json!({
+                "matrixVersion": matrix_version,
+                "artifactVersion": artifact_version,
+                "artifactDigest": artifact_digest,
+                "package": package,
+            }),
+        )?;
+        update_operation_row(&transaction, &operation)?;
+        transaction.commit().map_err(RuntimeManagerError::store)?;
+        Ok(operation)
+    }
+
     /// Advances the deterministic preparation pipeline. Backward movement is not
     /// implicit; retry/reconciliation must choose the correct checkpoint explicitly.
     pub fn advance_stage(
@@ -628,6 +664,12 @@ impl KiriRuntimeStore {
             .expect("runtime store mutex poisoned");
         let transaction = transaction(&mut connection)?;
         let mut operation = require_operation(&transaction, operation_id)?;
+        if operation.state != "preparing" {
+            return Err(RuntimeManagerError::conflict(format!(
+                "operation state {} cannot advance preparation stage",
+                operation.state
+            )));
+        }
         if operation.stage != from {
             return Err(RuntimeManagerError::conflict(format!(
                 "operation is at stage {}, not {from}",

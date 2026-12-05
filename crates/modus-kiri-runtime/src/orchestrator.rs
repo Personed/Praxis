@@ -59,6 +59,73 @@ pub fn pinned_artifacts() -> Result<Vec<KiriArtifact>, RuntimeManagerError> {
     .map_err(|error| error_invalid_matrix(error.to_string()))
 }
 
+pub fn pinned_kiri_version() -> Result<String, RuntimeManagerError> {
+    let matrix: serde_json::Value = serde_json::from_str(MATRIX_JSON)
+        .map_err(|error| error_invalid_matrix(error.to_string()))?;
+    matrix
+        .get("kiriVersion")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string)
+        .ok_or_else(|| error_invalid_matrix("missing kiriVersion"))
+}
+
+pub fn pinned_matrix_version() -> Result<String, RuntimeManagerError> {
+    let matrix: serde_json::Value = serde_json::from_str(MATRIX_JSON)
+        .map_err(|error| error_invalid_matrix(error.to_string()))?;
+    matrix
+        .get("matrixVersion")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string)
+        .ok_or_else(|| error_invalid_matrix("missing matrixVersion"))
+}
+
+fn normalize_arch(arch: &str) -> &str {
+    match arch {
+        "x64" | "amd64" => "x86_64",
+        "arm64" => "aarch64",
+        other => other,
+    }
+}
+
+/// Resolves the host package format from the platform token used by the
+/// contract (`linux-x64`, `windows-x64`, `macos-arm64`, and native spellings).
+/// Linux package ownership follows the concrete system package manager; no
+/// Docker context or global engine state is inspected or changed here.
+pub fn artifact_for_platform(platform: &str) -> Result<KiriArtifact, RuntimeManagerError> {
+    let normalized = platform.trim().to_ascii_lowercase().replace('_', "-");
+    let parts: Vec<&str> = normalized
+        .split('-')
+        .filter(|part| !part.is_empty())
+        .collect();
+    if parts.len() < 2 {
+        return Err(error(
+            "PRX_ENV_UNSUPPORTED_PLATFORM",
+            format!("platform token {platform} does not contain OS and architecture"),
+        ));
+    }
+    let arch = normalize_arch(parts[parts.len() - 1]);
+    let os = parts[0];
+    let format = match os {
+        "windows" => PackageFormat::Msi,
+        "macos" | "darwin" => PackageFormat::Dmg,
+        "linux" if detect_linux_package_manager(true).is_some() => PackageFormat::Deb,
+        "linux" if detect_linux_package_manager(false).is_some() => PackageFormat::Rpm,
+        "linux" => {
+            return Err(error(
+                "PRX_ENV_UNSUPPORTED_PLATFORM",
+                "no supported apt-get/dnf/zypper/yum package manager was detected",
+            ));
+        }
+        _ => {
+            return Err(error(
+                "PRX_ENV_UNSUPPORTED_PLATFORM",
+                format!("unsupported Kiri platform token {platform}"),
+            ));
+        }
+    };
+    select_artifact(if os == "darwin" { "macos" } else { os }, arch, format)
+}
+
 fn error_invalid_matrix(message: impl Into<String>) -> RuntimeManagerError {
     error(
         "PRX_ENV_UNSUPPORTED_PLATFORM",
@@ -256,7 +323,9 @@ pub fn acquire_and_install(
     }
 }
 
-fn record_failure(
+/// Records an operational acquisition failure unless the operation is already
+/// outcome_unknown. Returns the original machine error to the caller.
+pub fn record_failure(
     store: &KiriRuntimeStore,
     operation_id: &str,
     stage: &str,
