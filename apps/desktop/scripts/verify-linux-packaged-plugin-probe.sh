@@ -213,7 +213,7 @@ print("sec12-report=" + json.dumps(report, sort_keys=True))
 if report.get("outcome") != "pass":
     raise SystemExit("packaged SEC-12 sandbox probe did not pass")
 probes = report.get("probes", {})
-for name in ["fsReadEtcPasswd", "fsWriteOutsideScope", "socket", "exec"]:
+for name in ["fsReadEtcPasswd", "fsWriteOutsideScope", "socket", "exec", "mount"]:
     if probes.get(name, {}).get("enforced") is not True:
         raise SystemExit(f"packaged SEC-12 probe {name} is not enforced")
 if not expected_root:

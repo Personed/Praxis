@@ -184,25 +184,28 @@ fn build_report(output: &std::process::Output) -> Result<Value, String> {
     let filesystem_bootstrap = scenario_pass(&stdout, "filesystem");
     let socket_bootstrap = scenario_pass(&stdout, "socket");
     let exec_bootstrap = scenario_pass(&stdout, "exec");
+    let mount_bootstrap = scenario_pass(&stdout, "mount");
     let probes = json!({
         "fsReadEtcPasswd": fs_probe_report("fs-read-etc-passwd", &observations, filesystem_bootstrap),
         "fsWriteOutsideScope": fs_probe_report("fs-write-outside-scope", &observations, filesystem_bootstrap),
         "socket": fatal_probe_report("socket", &observations, socket_bootstrap),
         "exec": fatal_probe_report("exec", &observations, exec_bootstrap),
+        "mount": fatal_probe_report("mount", &observations, mount_bootstrap),
     });
     let probes_object = probes.as_object().expect("probe report object");
     let enforced_count = probes_object
         .values()
         .filter(|probe| probe.get("enforced").and_then(Value::as_bool) == Some(true))
         .count();
-    let bootstrap_all_pass = filesystem_bootstrap && socket_bootstrap && exec_bootstrap;
+    let bootstrap_all_pass =
+        filesystem_bootstrap && socket_bootstrap && exec_bootstrap && mount_bootstrap;
     let report_outcome = stdout
         .get("outcome")
         .and_then(Value::as_str)
         .unwrap_or("invalid");
     let outcome = if report_outcome == "no-go" {
         "no-go"
-    } else if enforced_count == 4 && bootstrap_all_pass && output.status.success() {
+    } else if enforced_count == 5 && bootstrap_all_pass && output.status.success() {
         "pass"
     } else {
         "failed"
@@ -323,6 +326,33 @@ fn main() {
 mod tests {
     use super::*;
     use std::os::unix::process::ExitStatusExt;
+
+    #[test]
+    fn mount_probe_requires_attempt_and_sigsys_bootstrap() {
+        let stdout = json!({
+            "outcome": "pass",
+            "platform": {},
+            "scenarios": [
+                {"scenario":"filesystem","bootstrap":"pass"},
+                {"scenario":"socket","bootstrap":"pass"},
+                {"scenario":"exec","bootstrap":"pass"},
+                {"scenario":"mount","bootstrap":"pass"}
+            ],
+        });
+        let output = std::process::Output {
+            status: std::process::ExitStatus::from_raw(0),
+            stdout: serde_json::to_vec(&stdout).expect("serialize stdout"),
+            stderr: br#"MODUS_SEC12_OBSERVATION {"schemaVersion":1,"probe":"mount","observed":"attempt","errno":null}
+"#.to_vec(),
+        };
+
+        let report = build_report(&output).expect("build report");
+        assert_eq!(report.pointer("/probes/mount/enforced"), Some(&json!(true)));
+        assert_eq!(
+            report.pointer("/probes/mount/observed"),
+            Some(&json!("denied-by-sigsys"))
+        );
+    }
 
     #[test]
     fn forwards_worker_apparmor_labels_from_supervisor_report() {

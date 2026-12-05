@@ -1405,7 +1405,12 @@ pub fn run_linux_sec12_probe() -> LinuxSec12ProbeReport {
     let mut delegated_subtree_control = None;
     let mut worker_cgroup_paths = Vec::new();
     let mut worker_apparmor_labels = Vec::new();
-    for (generation, scenario) in [(1_u64, "filesystem"), (2, "socket"), (3, "exec")] {
+    for (generation, scenario) in [
+        (1_u64, "filesystem"),
+        (2, "socket"),
+        (3, "exec"),
+        (4, "mount"),
+    ] {
         // SAFETY: this single-purpose probe process sets scenario state before
         // spawning each worker and restores it only after that worker and its
         // protocol threads have finished. No concurrent Rust code reads it.
@@ -2026,7 +2031,7 @@ fn linux_l5_catalog_smoke() -> Result<(), WorkerBootstrapFailure> {
 fn expected_worker_exit_status(status: &std::process::ExitStatus) -> bool {
     if matches!(
         std::env::var("MODUS_WORKER_SEC12_SCENARIO").as_deref(),
-        Ok("socket") | Ok("exec")
+        Ok("socket") | Ok("exec") | Ok("mount")
     ) {
         return status.signal() == Some(libc::SIGSYS);
     }

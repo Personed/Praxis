@@ -64,6 +64,7 @@ describe("Linux worker packaging contract", () => {
     expect(probeScript).toContain("fsWriteOutsideScope");
     expect(probeScript).toContain('"socket"');
     expect(probeScript).toContain('"exec"');
+    expect(probeScript).toContain('"mount"');
   });
 
   it("prepares a real .deb install, upgrade, and purge probe", () => {

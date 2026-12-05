@@ -138,6 +138,29 @@ fn probe_seccomp_negative_syscall() {
             sec12_observation("exec", "returned", errno);
             return;
         }
+        Ok("mount") => {
+            sec12_observation("mount", "attempt", None);
+            // Propagation-only and target-rooted at the worker's own `/`: if
+            // seccomp is wrongly opened this still does not mount new content,
+            // while correct enforcement kills the process before return.
+            let result = unsafe {
+                libc::syscall(
+                    libc::SYS_mount,
+                    std::ptr::null::<libc::c_char>(),
+                    c"/".as_ptr(),
+                    std::ptr::null::<libc::c_char>(),
+                    (libc::MS_PRIVATE | libc::MS_REC) as libc::c_ulong,
+                    std::ptr::null::<libc::c_char>(),
+                )
+            };
+            if result == 0 {
+                sec12_observation("mount", "allowed", None);
+            } else {
+                let errno = std::io::Error::last_os_error().raw_os_error();
+                sec12_observation("mount", "returned", errno);
+            }
+            return;
+        }
         Ok("filesystem") => return,
         _ => {}
     }

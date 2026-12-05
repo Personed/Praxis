@@ -1688,7 +1688,12 @@ fn launch_worker_in_cgroup_with(
     };
     let sec12_scenario = std::env::var("MODUS_WORKER_SEC12_SCENARIO")
         .ok()
-        .filter(|scenario| matches!(scenario.as_str(), "filesystem" | "socket" | "exec"))
+        .filter(|scenario| {
+            matches!(
+                scenario.as_str(),
+                "filesystem" | "socket" | "exec" | "mount"
+            )
+        })
         .map(|scenario| {
             std::ffi::CString::new(format!("MODUS_WORKER_SEC12_SCENARIO={scenario}")).unwrap()
         });
