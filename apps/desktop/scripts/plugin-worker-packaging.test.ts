@@ -151,7 +151,7 @@ describe("Linux worker packaging contract", () => {
     expect(prCiBootProbe).toContain(
       'sudo cp "$work/bin/modus-plugin-execution-supervisor" /usr/bin/modus',
     );
-    expect(prCiBootProbe).toContain("sudo rm -f /usr/bin/modus");
+    expect(prCiBootProbe).toContain("sudo rm -f /usr/bin/modus /usr/bin/modus-plugin-worker");
     expect(prCiBootProbe).not.toContain("apparmor_restrict_unprivileged_userns");
     expect(probeScript).toContain('mv "$old_root/usr/bin/modus" "$old_root/usr/bin/app"');
     expect(probeScript).toContain('if [[ "$binary_path" == "$old_installed_binary" ]]');

@@ -15,7 +15,7 @@ probe_binary_installed=0
 cleanup() {
   systemctl --user stop "$unit" >/dev/null 2>&1 || true
   if [[ "$probe_binary_installed" == 1 ]]; then
-    sudo rm -f /usr/bin/modus >/dev/null 2>&1 || true
+    sudo rm -f /usr/bin/modus /usr/bin/modus-plugin-worker >/dev/null 2>&1 || true
   fi
   if [[ "$apparmor_loaded" == 1 ]]; then
     sudo apparmor_parser -R apps/desktop/src-tauri/apparmor/modus >/dev/null 2>&1 || true
@@ -48,7 +48,8 @@ if [[ -e /usr/bin/modus ]]; then
   exit 1
 fi
 sudo cp "$work/bin/modus-plugin-execution-supervisor" /usr/bin/modus
-sudo chmod 755 /usr/bin/modus
+sudo cp "$work/bin/modus-plugin-worker" /usr/bin/modus-plugin-worker
+sudo chmod 755 /usr/bin/modus /usr/bin/modus-plugin-worker
 probe_binary_installed=1
 
 supervisor="/usr/bin/modus"
