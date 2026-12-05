@@ -26,6 +26,20 @@ pub struct KiriRuntimePreparationRunner {
     autostart: bool,
 }
 
+struct ActiveInstallationGuard {
+    active_installations: Arc<Mutex<HashSet<String>>>,
+    installation_id: String,
+}
+
+impl Drop for ActiveInstallationGuard {
+    fn drop(&mut self) {
+        self.active_installations
+            .lock()
+            .expect("worker mutex poisoned")
+            .remove(&self.installation_id);
+    }
+}
+
 impl KiriRuntimePreparationRunner {
     pub fn production(store: Arc<KiriRuntimeStore>, cache_dir: PathBuf) -> Self {
         Self {
@@ -73,45 +87,55 @@ impl KiriRuntimePreparationRunner {
         let executor = Arc::clone(&self.executor);
         let operation_id = operation.operation_id.clone();
         let active_installations = Arc::clone(&self.active_installations);
-        std::thread::spawn(move || {
-            let operation = match store.get_operation(&operation_id) {
-                Ok(Some(operation)) => operation,
-                _ => {
-                    return;
-                }
-            };
-            match artifact_for_platform(&operation.platform) {
-                Ok(artifact) => {
-                    let matrix_version =
-                        pinned_matrix_version().unwrap_or_else(|_| "unknown".into());
-                    let kiri_version = pinned_kiri_version().unwrap_or_else(|_| "unknown".into());
-                    if let Err(error) = store.select_manifest(
-                        &operation_id,
-                        &matrix_version,
-                        &kiri_version,
-                        &artifact.sha256,
-                        &artifact.package,
-                    ) {
+        let spawned = std::thread::Builder::new()
+            .name(format!("kiri-runtime-{installation_id}"))
+            .spawn(move || {
+                let _guard = ActiveInstallationGuard {
+                    active_installations,
+                    installation_id,
+                };
+                let operation = match store.get_operation(&operation_id) {
+                    Ok(Some(operation)) => operation,
+                    _ => {
+                        return;
+                    }
+                };
+                match artifact_for_platform(&operation.platform) {
+                    Ok(artifact) => {
+                        let matrix_version =
+                            pinned_matrix_version().unwrap_or_else(|_| "unknown".into());
+                        let kiri_version =
+                            pinned_kiri_version().unwrap_or_else(|_| "unknown".into());
+                        if let Err(error) = store.select_manifest(
+                            &operation_id,
+                            &matrix_version,
+                            &kiri_version,
+                            &artifact.sha256,
+                            &artifact.package,
+                        ) {
+                            let _ = record_failure(&store, &operation_id, "detect", error);
+                        } else {
+                            let _ = acquire_and_install(
+                                &store,
+                                &operation,
+                                &artifact,
+                                &cache_dir,
+                                executor.as_ref(),
+                            );
+                        }
+                    }
+                    Err(error) => {
                         let _ = record_failure(&store, &operation_id, "detect", error);
-                    } else {
-                        let _ = acquire_and_install(
-                            &store,
-                            &operation,
-                            &artifact,
-                            &cache_dir,
-                            executor.as_ref(),
-                        );
                     }
                 }
-                Err(error) => {
-                    let _ = record_failure(&store, &operation_id, "detect", error);
-                }
-            }
-            active_installations
+            });
+        if spawned.is_err() {
+            self.active_installations
                 .lock()
                 .expect("worker mutex poisoned")
-                .remove(&installation_id);
-        });
+                .remove(&operation.installation_id);
+            return false;
+        }
         true
     }
 }
