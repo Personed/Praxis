@@ -406,7 +406,14 @@ mod tests {
         let (lock, condition) = &*state;
         let mut controlled = lock.lock().unwrap();
         while !controlled.0 {
-            controlled = condition.wait(controlled).unwrap();
+            let (next, timeout) = condition
+                .wait_timeout(controlled, Duration::from_secs(2))
+                .unwrap();
+            controlled = next;
+            assert!(
+                !timeout.timed_out(),
+                "worker did not reach controlled download executor"
+            );
         }
         assert!(
             !runner.spawn_preparation(&operation),

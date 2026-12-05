@@ -87,24 +87,34 @@ fn normalize_arch(arch: &str) -> &str {
     }
 }
 
-/// Resolves the host package format from the platform token used by the
-/// contract (`linux-x64`, `windows-x64`, `macos-arm64`, and native spellings).
-/// Linux package ownership follows the concrete system package manager; no
-/// Docker context or global engine state is inspected or changed here.
-pub fn artifact_for_platform(platform: &str) -> Result<KiriArtifact, RuntimeManagerError> {
-    let normalized = platform.trim().to_ascii_lowercase().replace('_', "-");
-    let parts: Vec<&str> = normalized
-        .split('-')
-        .filter(|part| !part.is_empty())
-        .collect();
-    if parts.len() < 2 {
+fn parse_platform_token(platform: &str) -> Result<(String, String), RuntimeManagerError> {
+    let normalized = platform.trim().to_ascii_lowercase();
+    let separator = normalized
+        .rsplit_once('-')
+        .or_else(|| normalized.split_once('_'));
+    let Some((os, arch)) = separator else {
+        return Err(error(
+            "PRX_ENV_UNSUPPORTED_PLATFORM",
+            format!("platform token {platform} does not contain OS and architecture"),
+        ));
+    };
+    if os.is_empty() || arch.is_empty() {
         return Err(error(
             "PRX_ENV_UNSUPPORTED_PLATFORM",
             format!("platform token {platform} does not contain OS and architecture"),
         ));
     }
-    let arch = normalize_arch(parts[parts.len() - 1]);
-    let os = parts[0];
+    Ok((os.to_string(), normalize_arch(arch).to_string()))
+}
+
+/// Resolves the host package format from the platform token used by the
+/// contract (`linux-x64`, `windows-x64`, `macos-arm64`, and native spellings).
+/// Linux package ownership follows the concrete system package manager; no
+/// Docker context or global engine state is inspected or changed here.
+pub fn artifact_for_platform(platform: &str) -> Result<KiriArtifact, RuntimeManagerError> {
+    let (os, arch) = parse_platform_token(platform)?;
+    let os = os.as_str();
+    let arch = arch.as_str();
     let format = match os {
         "windows" => PackageFormat::Msi,
         "macos" | "darwin" => PackageFormat::Dmg,
@@ -512,5 +522,21 @@ mod tests {
             .unwrap();
         assert_eq!(current.stage, "install");
         assert_eq!(current.state, "failed");
+    }
+
+    #[test]
+    fn parses_host_architecture_with_underscore() {
+        assert_eq!(
+            parse_platform_token("linux-x86_64").unwrap(),
+            ("linux".to_string(), "x86_64".to_string())
+        );
+        assert_eq!(
+            parse_platform_token("linux_x86_64").unwrap(),
+            ("linux".to_string(), "x86_64".to_string())
+        );
+        assert_eq!(
+            parse_platform_token("windows-x64").unwrap(),
+            ("windows".to_string(), "x86_64".to_string())
+        );
     }
 }
