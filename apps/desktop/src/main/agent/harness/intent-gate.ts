@@ -29,7 +29,7 @@ const CLARIFY_DEFAULT = "Use a conservative default and proceed.";
 const ACTION_CLAUSE_BOUNDARY = String.raw`(?:^|[.!?;:]\s*|,\s*(?:(?:and\s+)?then|e(?:\s+(?:então|entao|depois))?)\s+|\b(?:then|e(?:\s+(?:então|entao|depois))?)\s+)`;
 const DIRECT_REQUEST_PREFIX = String.raw`(?:(?:please|can you|could you|i want you to|i want to|we need to|por favor|você pode|voce pode|vc pode|pode|quero que você|quero que voce|preciso que você|preciso que voce)[\s,]+)*`;
 const DESTRUCTIVE_VERB = `(?:delete|deletar|remove|remova|remover|drop|dropar|wipe|erase|destroy|destrua|destruir|truncate|truncar|overwrite|sobrescreva|sobrescrever|apague|apaga|apagar|exclua|exclui|excluir|deleta|limpe)`;
-const CONSEQUENTIAL_DATA_TARGET = String.raw`(?:(?:the|all|my|our|these|those|o|a|os|as|meu|minha|nosso|nossa|todos?|todas?)\s+)*(?:(?:production|prod|live|produção|producao)\s+)?(?:database|db|data|records?|accounts?|customer\s+accounts?|user\s+accounts?|banco(?:\s+de\s+dados)?|dados|registros?|contas?|[a-z][a-z0-9_-]*\s+(?:tables?|tabelas?))`;
+const CONSEQUENTIAL_DATA_TARGET = String.raw`(?:(?:the|all|my|our|these|those|o|a|os|as|meu|minha|nosso|nossa|todos?|todas?|ess[ae]s?|est[ae]s?|aquel[ae]s?)\s+)*(?:(?:production|prod|live|produção|producao)\s+)?(?:database|db|data|records?|accounts?|customer\s+accounts?|user\s+accounts?|banco(?:\s+de\s+dados)?|dados|registros?|contas?|[a-z][a-z0-9_-]*\s+(?:tables?|tabelas?))`;
 const DIRECT_DESTRUCTIVE_EFFECT = new RegExp(
   `${ACTION_CLAUSE_BOUNDARY}${DIRECT_REQUEST_PREFIX}${DESTRUCTIVE_VERB}\\s+${CONSEQUENTIAL_DATA_TARGET}\\b`,
   "i",
