@@ -1,0 +1,310 @@
+{
+  "id": "rev016-release-gate",
+  "issue": 938,
+  "status": "contract_only_not_implemented",
+  "scope": "structural contract and validator only; no production release qualification or package execution",
+  "dependencies": {
+    "rev011": "review card and original session media",
+    "rev012": "delivery identity",
+    "rev013": "optional correction gate",
+    "rev014": "installation UX and errors",
+    "rev015": "resource preservation and cleanup",
+    "rev017": "independent finding classification",
+    "rev002_rev003": "bootstrap and evidence baseline"
+  },
+  "entities": {
+    "packageCandidate": {
+      "required": [
+        "praxisCommitSha",
+        "packageSha256",
+        "kiriManifestDigest",
+        "installerVersion",
+        "installerSignatureVerified",
+        "imageDigest",
+        "wslConfigReported"
+      ]
+    },
+    "platformQualification": {
+      "required": [
+        "os",
+        "arch",
+        "selectedForRelease",
+        "verifiedInRealPackage",
+        "nativeWebviewUsed",
+        "state",
+        "untestedCapabilitiesExplicit",
+        "supportClaimed"
+      ],
+      "states": ["qualified", "blocked", "not_tested"]
+    },
+    "acceptanceEvidence": {
+      "required": [
+        "scenarioResults",
+        "mocksDistinguished",
+        "commandsRecorded",
+        "exitCodesRecorded",
+        "durationsRecorded",
+        "sanitizedLogsRecorded",
+        "visualEvidenceRecorded",
+        "limitationsRecorded"
+      ],
+      "requiredScenarioAreas": [
+        "clean_machine",
+        "compatible_install",
+        "incompatible_install",
+        "coexistence",
+        "interrupted_download",
+        "offline_cache_integrity",
+        "proxy_tls",
+        "low_disk",
+        "cancellation",
+        "crash_resume_update",
+        "dirty_untracked_review",
+        "defect_and_control_review",
+        "capture_export_media",
+        "player_native_webview",
+        "original_session_reopen",
+        "cleanup",
+        "user_resources_preserved",
+        "specific_ui_errors"
+      ]
+    },
+    "releaseDecision": {
+      "required": [
+        "reviewV1QualifiedIndependently",
+        "correctionModeIncluded",
+        "correctionGateRequired",
+        "correctionGatePassed",
+        "supportMatrixOnlyVerified",
+        "reportArtifactRefs"
+      ]
+    }
+  },
+  "fixtures": {
+    "linuxRevisionOnlyQualified": {
+      "candidate": {
+        "praxisCommitSha": "313082504bd3ee28b7ac646add1229fc2c704867",
+        "packageSha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kiriManifestDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "installerVersion": "0.0.0-test",
+        "installerSignatureVerified": true,
+        "imageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "wslConfigReported": true,
+        "workflowPresenceUsedAsProof": false,
+        "successFromOtherCommitUsedAsProof": false
+      },
+      "platform": {
+        "os": "linux",
+        "arch": "x64",
+        "selectedForRelease": true,
+        "verifiedInRealPackage": true,
+        "nativeWebviewUsed": true,
+        "state": "qualified",
+        "untestedCapabilitiesExplicit": true,
+        "supportClaimed": true,
+        "chromiumRendererUsedAsProof": false,
+        "mockedBridgeUsedAsProof": false,
+        "terminalOpenedWithRequirementsPresent": false,
+        "kiriWindowOpenedDuringPreparation": false
+      },
+      "evidence": {
+        "scenarioResults": [
+          {
+            "area": "clean_machine",
+            "executedInRealPackage": true,
+            "outcome": "passed",
+            "environment": "native_installed_package",
+            "evidenceRefs": ["evidence/clean_machine.json"]
+          },
+          {
+            "area": "compatible_install",
+            "executedInRealPackage": true,
+            "outcome": "passed",
+            "environment": "native_installed_package",
+            "evidenceRefs": ["evidence/compatible_install.json"]
+          },
+          {
+            "area": "incompatible_install",
+            "executedInRealPackage": true,
+            "outcome": "passed",
+            "environment": "native_installed_package",
+            "evidenceRefs": ["evidence/incompatible_install.json"]
+          },
+          {
+            "area": "coexistence",
+            "executedInRealPackage": true,
+            "outcome": "passed",
+            "environment": "native_installed_package",
+            "evidenceRefs": ["evidence/coexistence.json"]
+          },
+          {
+            "area": "interrupted_download",
+            "executedInRealPackage": true,
+            "outcome": "passed",
+            "environment": "native_installed_package",
+            "evidenceRefs": ["evidence/interrupted_download.json"]
+          },
+          {
+            "area": "offline_cache_integrity",
+            "executedInRealPackage": true,
+            "outcome": "passed",
+            "environment": "native_installed_package",
+            "evidenceRefs": ["evidence/offline_cache_integrity.json"]
+          },
+          {
+            "area": "proxy_tls",
+            "executedInRealPackage": true,
+            "outcome": "passed",
+            "environment": "native_installed_package",
+            "evidenceRefs": ["evidence/proxy_tls.json"]
+          },
+          {
+            "area": "low_disk",
+            "executedInRealPackage": true,
+            "outcome": "passed",
+            "environment": "native_installed_package",
+            "evidenceRefs": ["evidence/low_disk.json"]
+          },
+          {
+            "area": "cancellation",
+            "executedInRealPackage": true,
+            "outcome": "passed",
+            "environment": "native_installed_package",
+            "evidenceRefs": ["evidence/cancellation.json"]
+          },
+          {
+            "area": "crash_resume_update",
+            "executedInRealPackage": true,
+            "outcome": "passed",
+            "environment": "native_installed_package",
+            "evidenceRefs": ["evidence/crash_resume_update.json"]
+          },
+          {
+            "area": "dirty_untracked_review",
+            "executedInRealPackage": true,
+            "outcome": "passed",
+            "environment": "native_installed_package",
+            "evidenceRefs": ["evidence/dirty_untracked_review.json"]
+          },
+          {
+            "area": "defect_and_control_review",
+            "executedInRealPackage": true,
+            "outcome": "passed",
+            "environment": "native_installed_package",
+            "evidenceRefs": ["evidence/defect_and_control_review.json"]
+          },
+          {
+            "area": "capture_export_media",
+            "executedInRealPackage": true,
+            "outcome": "passed",
+            "environment": "native_installed_package",
+            "evidenceRefs": ["evidence/capture_export_media.json"]
+          },
+          {
+            "area": "player_native_webview",
+            "executedInRealPackage": true,
+            "outcome": "passed",
+            "environment": "native_installed_package",
+            "evidenceRefs": ["evidence/player_native_webview.json"]
+          },
+          {
+            "area": "original_session_reopen",
+            "executedInRealPackage": true,
+            "outcome": "passed",
+            "environment": "native_installed_package",
+            "evidenceRefs": ["evidence/original_session_reopen.json"]
+          },
+          {
+            "area": "cleanup",
+            "executedInRealPackage": true,
+            "outcome": "passed",
+            "environment": "native_installed_package",
+            "evidenceRefs": ["evidence/cleanup.json"]
+          },
+          {
+            "area": "user_resources_preserved",
+            "executedInRealPackage": true,
+            "outcome": "passed",
+            "environment": "native_installed_package",
+            "evidenceRefs": ["evidence/user_resources_preserved.json"]
+          },
+          {
+            "area": "specific_ui_errors",
+            "executedInRealPackage": true,
+            "outcome": "passed",
+            "environment": "native_installed_package",
+            "evidenceRefs": ["evidence/specific_ui_errors.json"]
+          }
+        ],
+        "mocksDistinguished": true,
+        "commandsRecorded": true,
+        "exitCodesRecorded": true,
+        "durationsRecorded": true,
+        "sanitizedLogsRecorded": true,
+        "visualEvidenceRecorded": true,
+        "limitationsRecorded": true
+      },
+      "decision": {
+        "reviewV1QualifiedIndependently": true,
+        "correctionModeIncluded": false,
+        "correctionGateRequired": false,
+        "correctionGatePassed": null,
+        "supportMatrixOnlyVerified": true,
+        "reportArtifactRefs": ["reports/linux-x64-qualification.md"]
+      }
+    },
+    "windowsConditionalBlocked": {
+      "candidate": {
+        "praxisCommitSha": "313082504bd3ee28b7ac646add1229fc2c704867",
+        "packageSha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "kiriManifestDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "installerVersion": "0.0.0-test",
+        "installerSignatureVerified": true,
+        "imageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "wslConfigReported": true,
+        "workflowPresenceUsedAsProof": false,
+        "successFromOtherCommitUsedAsProof": false
+      },
+      "platform": {
+        "os": "windows",
+        "arch": "x64",
+        "selectedForRelease": true,
+        "verifiedInRealPackage": false,
+        "nativeWebviewUsed": false,
+        "state": "blocked",
+        "untestedCapabilitiesExplicit": true,
+        "supportClaimed": false,
+        "chromiumRendererUsedAsProof": false,
+        "mockedBridgeUsedAsProof": false,
+        "terminalOpenedWithRequirementsPresent": false,
+        "kiriWindowOpenedDuringPreparation": false
+      },
+      "evidence": {
+        "scenarioResults": [
+          {
+            "area": "wsl_virtualization_unavailable",
+            "executedInRealPackage": true,
+            "outcome": "blocked",
+            "environment": "native_installed_package",
+            "evidenceRefs": ["evidence/wsl.json"]
+          }
+        ],
+        "mocksDistinguished": true,
+        "commandsRecorded": true,
+        "exitCodesRecorded": true,
+        "durationsRecorded": true,
+        "sanitizedLogsRecorded": true,
+        "visualEvidenceRecorded": true,
+        "limitationsRecorded": true
+      },
+      "decision": {
+        "reviewV1QualifiedIndependently": false,
+        "correctionModeIncluded": false,
+        "correctionGateRequired": false,
+        "correctionGatePassed": null,
+        "supportMatrixOnlyVerified": true,
+        "reportArtifactRefs": ["reports/windows-x64-blocked.md"]
+      }
+    }
+  }
+}
