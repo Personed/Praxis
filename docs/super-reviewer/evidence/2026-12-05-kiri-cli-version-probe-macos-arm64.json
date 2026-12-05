@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "probeKind": "cli-version",
+  "runId": "2026-12-05-cli-version-macos-arm64",
+  "date": "2026-12-05",
+  "host": {
+    "os": "macOS 26.6.2",
+    "arch": "arm64"
+  },
+  "subject": {
+    "artifactPackage": "Kiri-0.3.0-arm64.dmg",
+    "artifactSha256": "efa89acd6fa0223b417a23d36e86eaa3f03c32f5ec348b15ab9a0ac703ef1282",
+    "executable": "/Volumes/Kiri/Kiri.app/Contents/MacOS/kiri",
+    "executionContext": "read-only CLI probe against the mounted notarized artifact; no installation or daemon mutation performed by this probe"
+  },
+  "commands": [
+    {
+      "argv": ["kiri", "--version"],
+      "exitCode": 0,
+      "stdout": "kiri 0.3.0\n",
+      "stderr": ""
+    },
+    {
+      "argv": ["kiri", "version"],
+      "exitCode": 0,
+      "observedKiriServerVersion": "0.3.0",
+      "note": "verbose client/server output; not used as the machine parser because --version is concise and exact"
+    },
+    {
+      "argv": ["kiri", "engine", "status", "--json"],
+      "exitCode": 0,
+      "observedEngineVersion": "0.3.0",
+      "note": "engine state corroborates the endpoint evidence already recorded; install reconciliation must not depend on the engine already running"
+    }
+  ],
+  "parserContract": {
+    "acceptedStdout": "kiri 0.3.0\\n",
+    "acceptedVersion": "0.3.0",
+    "rejectedExamples": ["kiri 0.3.0-beta", "prefix kiri 0.3.0", "kiri version 0.3.0"]
+  },
+  "conclusion": "The real Kiri 0.3.0 CLI supports an exact machine-checkable `kiri --version` probe. The probe proves CLI presence/version only; it is not endpoint or capability readiness.",
+  "sanitization": "No credentials, project content or user secrets captured."
+}

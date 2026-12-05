@@ -100,6 +100,16 @@ fn cli_candidate(operation: &RuntimeOperation) -> Option<PathBuf> {
     })
 }
 
+fn parse_cli_version(output: &str) -> Option<&str> {
+    let line = output.lines().next()?.trim();
+    let version = line.strip_prefix("kiri ")?;
+    (!version.is_empty()
+        && version.split('.').all(|part| {
+            !part.is_empty() && part.chars().all(|character| character.is_ascii_digit())
+        }))
+    .then_some(version)
+}
+
 fn installed_version_observed_at(
     cli: &Path,
     expected_version: &str,
@@ -113,8 +123,7 @@ fn installed_version_observed_at(
     ) else {
         return false;
     };
-    outcome.exit_code == Some(0)
-        && (outcome.stdout.contains(expected_version) || outcome.stderr.contains(expected_version))
+    outcome.exit_code == Some(0) && parse_cli_version(&outcome.stdout) == Some(expected_version)
 }
 
 fn installed_version_observed(
@@ -126,7 +135,7 @@ fn installed_version_observed(
     let Some(cli) = cli_candidate(operation) else {
         return false;
     };
-    artifact.sha256.len() == 64 && installed_version_observed_at(&cli, expected_version, executor)
+    installed_version_observed_at(&cli, expected_version, executor)
 }
 
 fn next_stage(stage: &str) -> Option<&'static str> {
@@ -366,6 +375,14 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn cli_version_parser_accepts_only_real_exact_kiri_version_line() {
+        assert_eq!(parse_cli_version("kiri 0.3.0\n"), Some("0.3.0"));
+        assert_eq!(parse_cli_version("kiri 0.3.0-beta\n"), None);
+        assert_eq!(parse_cli_version("prefix kiri 0.3.0\n"), None);
+        assert_eq!(parse_cli_version("kiri version 0.3.0\n"), None);
+    }
+
     #[test]
     fn install_success_requires_observed_matching_cli_version() {
         let cache = cache_dir();
