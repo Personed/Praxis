@@ -407,6 +407,8 @@ export function migrateDatabase(db: DatabaseSync): void {
       created_at text not null,
       updated_at text not null,
       last_verified_at text,
+      valid_revision text,
+      valid_until text,
       supersedes_id text references project_memory_records(id) on delete set null,
       dedupe_key text not null,
       check ((scope = 'global' and workspace_id is null) or (scope = 'project' and workspace_id is not null))
@@ -874,6 +876,8 @@ export function migrateDatabase(db: DatabaseSync): void {
   }
   addColumn(db, "harness_failure_blacklist", "revision_kind", "text");
   addColumn(db, "harness_failure_blacklist", "revision", "text");
+  addColumn(db, "project_memory_records", "valid_revision", "text");
+  addColumn(db, "project_memory_records", "valid_until", "text");
 }
 
 /** Preserve existing rowids while making event cursors monotonic after deletion. */
@@ -1649,7 +1653,7 @@ export function writeMigratedGroupMarkdown(
   result: GroupsMigrationResult | undefined,
   userData: string,
 ): string[] {
-  if (!result || result.status !== "done") return [];
+  if (result?.status !== "done") return [];
   const dir = join(userData, "migrated-groups");
   const written: string[] = [];
   try {

@@ -405,6 +405,7 @@ async function rankedCandidates(
       contextPaths: input.contextPaths,
       changedPaths: input.git.changedPaths,
       contextSymbols: input.contextSymbols,
+      ...(input.git.head ? { git: { head: input.git.head } } : {}),
     });
   } catch {
     // SQLite and optional context sources are best-effort; empty memory is safe.

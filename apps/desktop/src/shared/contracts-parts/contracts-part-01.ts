@@ -89,6 +89,8 @@ export type ProjectMemoryRecord = {
   createdAt: string;
   updatedAt: string;
   lastVerifiedAt?: string;
+  validRevision?: string;
+  validUntil?: string;
   supersedesId?: string;
   evidence: ProjectMemoryEvidence[];
 };

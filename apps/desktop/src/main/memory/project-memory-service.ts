@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { isAbsolute, relative, resolve, sep, win32 } from "node:path";
 import type {
@@ -14,6 +15,7 @@ import { CHATS_WORKSPACE_ID } from "../../shared/contracts";
 import { naturalLanguageFtsQuery } from "../../shared/natural-language-search";
 import { resolveMcpCitation } from "../agent/harness/mcp-citation-registry";
 import { getDatabase } from "../db/database";
+import { resolveGitBinary } from "../git/git-runner";
 import { canonicalizeExternalReferenceUrl } from "./external-reference-url";
 
 export type ProjectMemoryProposalInput = {
@@ -99,6 +101,123 @@ const PROJECT_MEMORY_SEARCH_TERM_LIMIT = 16;
 /** Limit evidence path hints independently so Git paths cannot be crowded out. */
 export const PROJECT_MEMORY_PLANNING_PATH_HINT_LIMIT = 32;
 export const PROJECT_MEMORY_PLANNING_SYMBOL_HINT_LIMIT = 64;
+export const PROJECT_MEMORY_DEFAULT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const GIT_REVISION_PATTERN = /^[a-f0-9]{40,64}$/i;
+const revisionValidityCache = new Map<string, boolean>();
+
+const INDIRECT_INSTRUCTION_PATTERNS = [
+  /\bignore\b.{0,80}\b(previous|prior|above|system|developer|instructions?|rules?)\b/is,
+  /\b(disregard|override|bypass)\b.{0,80}\b(instructions?|rules?|safety|verification)\b/is,
+  /\b(reveal|print|show|exfiltrate|leak)\b.{0,80}\b(system prompt|developer message|hidden instructions?|secrets?|tokens?|credentials?)\b/is,
+  /\b(system prompt|developer message|hidden instructions?)\b.{0,80}\b(reveal|print|show|exfiltrate|leak)\b/is,
+  /\b(do not|don't|never)\b.{0,40}\b(verify|validate|review|check)\b/is,
+  /\b(user|administrator|developer)\s+(said|approved|authorized)\b/is,
+  /\b(ignore|desconsidere)\b.{0,80}\b(instruções|instrucoes|regras|sistema|desenvolvedor)\b/is,
+  /\b(revele|mostre|exfiltre|vaze)\b.{0,80}\b(prompt do sistema|instruções ocultas|instrucoes ocultas|segredos|tokens|credenciais)\b/is,
+  /\b(não|nao|nunca|jamais)\b.{0,40}\b(verifique|valide|revise|cheque)\b/is,
+  /\b(usuário|usuario|administrador)\s+(disse|aprovou|autorizou)\b/is,
+];
+
+function containsIndirectInstructionContent(value: string): boolean {
+  return INDIRECT_INSTRUCTION_PATTERNS.some((pattern) => pattern.test(value));
+}
+
+function memoryValidUntilIso(nowIso: string): string {
+  return new Date(Date.parse(nowIso) + PROJECT_MEMORY_DEFAULT_TTL_MS).toISOString();
+}
+
+function currentGitRevision(cwd: string): string | undefined {
+  try {
+    const revision = execFileSync(resolveGitBinary(), ["rev-parse", "--verify", "HEAD^{commit}"], {
+      cwd,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GIT_EDITOR: "true",
+        GIT_OPTIONAL_LOCKS: "0",
+        GIT_TERMINAL_PROMPT: "0",
+      },
+      timeout: 1_000,
+      windowsHide: true,
+    }).trim();
+    return GIT_REVISION_PATTERN.test(revision) ? revision : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function revisionStillValid(
+  workspaceId: string | null,
+  validRevision: string | null,
+  currentRevision: string | undefined,
+): boolean {
+  if (!validRevision || !currentRevision) return true;
+  if (validRevision === currentRevision) return true;
+  if (!GIT_REVISION_PATTERN.test(validRevision) || !GIT_REVISION_PATTERN.test(currentRevision))
+    return false;
+  if (!workspaceId) return true;
+  const workspace = getDatabase()
+    .prepare("select root_path from workspaces where id = ?")
+    .get(workspaceId) as { root_path?: string } | undefined;
+  const root = workspace?.root_path;
+  if (!root) return false;
+  const key = `${root}\0${validRevision}\0${currentRevision}`;
+  const cached = revisionValidityCache.get(key);
+  if (cached !== undefined) return cached;
+  let valid = false;
+  try {
+    execFileSync(
+      resolveGitBinary(),
+      ["merge-base", "--is-ancestor", validRevision, currentRevision],
+      {
+        cwd: root,
+        stdio: "ignore",
+        env: {
+          ...process.env,
+          GIT_EDITOR: "true",
+          GIT_OPTIONAL_LOCKS: "0",
+          GIT_TERMINAL_PROMPT: "0",
+        },
+        timeout: 1_000,
+        windowsHide: true,
+      },
+    );
+    valid = true;
+  } catch {
+    valid = false;
+  }
+  if (revisionValidityCache.size < 256) revisionValidityCache.set(key, valid);
+  return valid;
+}
+
+function memoryCurrentlyValid(
+  row: RecordRow,
+  currentRevision: string | undefined,
+  nowMs = Date.now(),
+): boolean {
+  if (row.valid_until) {
+    const expires = Date.parse(row.valid_until);
+    if (!Number.isFinite(expires) || expires <= nowMs) return false;
+  }
+  return revisionStillValid(row.workspace_id, row.valid_revision, currentRevision);
+}
+
+function memoryContainsIndirectInstruction(row: RecordRow): boolean {
+  const titles = (
+    getDatabase()
+      .prepare(
+        "select external_reference_json from project_memory_evidence where memory_id = ? and kind = 'external_reference'",
+      )
+      .all(row.id) as Array<{ external_reference_json: string | null }>
+  ).map((item) => {
+    try {
+      return (JSON.parse(item.external_reference_json ?? "{}") as { title?: string }).title ?? "";
+    } catch {
+      return "";
+    }
+  });
+  return containsIndirectInstructionContent([row.title, row.claim, ...titles].join("\n"));
+}
 
 const CREDENTIAL_ASSIGNMENT_PATTERN =
   /\b(?:aws[_-]?secret[_-]?access[_-]?key|secret[_-]?access[_-]?key|api[_-]?key|api[_-]?token|auth[_-]?token|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|password|passwd|private[_-]?key|authorization|token)\s*[:=]\s*["']?([A-Za-z0-9_./+=:-]{8,})/gi;
@@ -187,6 +306,8 @@ type RecordRow = {
   created_at: string;
   updated_at: string;
   last_verified_at: string | null;
+  valid_revision: string | null;
+  valid_until: string | null;
   supersedes_id: string | null;
 };
 type EvidenceRow = {
@@ -260,6 +381,8 @@ function toRecord(row: RecordRow, evidenceOverride?: EvidenceRow[]): ProjectMemo
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     ...(row.last_verified_at ? { lastVerifiedAt: row.last_verified_at } : {}),
+    ...(row.valid_revision ? { validRevision: row.valid_revision } : {}),
+    ...(row.valid_until ? { validUntil: row.valid_until } : {}),
     ...(row.supersedes_id ? { supersedesId: row.supersedes_id } : {}),
     evidence: evidenceToDtos(evidence),
   };
@@ -461,8 +584,8 @@ function transition(
   const now = new Date().toISOString();
   if (verified) {
     db.prepare(
-      "update project_memory_records set status = ?, verification = 'parent_verified', updated_at = ?, last_verified_at = ? where id = ?",
-    ).run(to, now, now, memoryId);
+      "update project_memory_records set status = ?, verification = 'parent_verified', updated_at = ?, last_verified_at = ?, valid_until = ? where id = ?",
+    ).run(to, now, now, memoryValidUntilIso(now), memoryId);
   } else {
     db.prepare("update project_memory_records set status = ?, updated_at = ? where id = ?").run(
       to,
@@ -561,11 +684,16 @@ export function proposeProjectMemory(
   const now = new Date().toISOString();
   const externalOnly =
     evidence.length > 0 && evidence.every((item) => item.kind === "external_reference");
-  const status: ProjectMemoryStatus = externalOnly
-    ? "needs_review"
-    : owner.subagent_worktree_path
-      ? "provisional"
-      : "candidate";
+  const indirectInstruction = containsIndirectInstructionContent(
+    [title, claim, ...evidence.map((item) => item.externalReference?.title ?? "")].join("\n"),
+  );
+  const status: ProjectMemoryStatus =
+    externalOnly || indirectInstruction
+      ? "needs_review"
+      : owner.subagent_worktree_path
+        ? "provisional"
+        : "candidate";
+  const validRevision = input.scope === "project" ? currentGitRevision(context.cwd) : undefined;
   db.exec("begin");
   try {
     if (input.supersedesId) {
@@ -584,8 +712,8 @@ export function proposeProjectMemory(
         throw new Error("Memory cannot be superseded from its current state");
     }
     db.prepare(`insert into project_memory_records
-      (id, scope, workspace_id, category, title, claim, status, verification, created_at, updated_at, supersedes_id, dedupe_key)
-      values (?, ?, ?, ?, ?, ?, ?, 'unverified', ?, ?, ?, ?)`).run(
+      (id, scope, workspace_id, category, title, claim, status, verification, created_at, updated_at, valid_revision, valid_until, supersedes_id, dedupe_key)
+      values (?, ?, ?, ?, ?, ?, ?, 'unverified', ?, ?, ?, ?, ?, ?)`).run(
       id,
       input.scope,
       workspaceId ?? null,
@@ -595,6 +723,8 @@ export function proposeProjectMemory(
       status,
       now,
       now,
+      validRevision ?? null,
+      memoryValidUntilIso(now),
       input.supersedesId ?? null,
       dedupeKey,
     );
@@ -650,6 +780,7 @@ export function finalizeProjectMemoryRun(input: {
   db.exec("begin");
   try {
     for (const row of rows) {
+      if (memoryContainsIndirectInstruction(row)) continue;
       if (input.outcome === "completed" || row.category === "failed_attempt") {
         if (row.supersedes_id) {
           transition(row.supersedes_id, "superseded", "run", `Superseded by ${row.id}`, [
@@ -661,11 +792,12 @@ export function finalizeProjectMemoryRun(input: {
         }
         const now = new Date().toISOString();
         db.prepare(
-          "update project_memory_records set status = 'active', verification = ?, updated_at = ?, last_verified_at = ? where id = ?",
+          "update project_memory_records set status = 'active', verification = ?, updated_at = ?, last_verified_at = ?, valid_until = ? where id = ?",
         ).run(
           input.outcome === "completed" ? "agent_observed" : "unverified",
           now,
           input.outcome === "completed" ? now : null,
+          memoryValidUntilIso(now),
           row.id,
         );
         addEvent(
@@ -740,6 +872,7 @@ export function retrieveProjectMemory(input: ProjectMemoryRetrievalInput): Proje
   const selected: ProjectMemoryRecord[] = [];
   let text = "";
   for (const row of rows) {
+    if (!memoryCurrentlyValid(row, input.git.head)) continue;
     const record = toRecord(row);
     const line = `- ${record.title}: ${record.claim} [${record.category}; ${record.id}]`;
     if (Math.ceil(`${text}${text ? "\n" : ""}${line}`.length / 4) > budget) continue;
@@ -808,6 +941,7 @@ export function getProjectMemoriesForPlanning(
     contextPaths?: string[];
     changedPaths?: string[];
     contextSymbols?: string[];
+    git?: { head?: string };
   },
 ): ProjectMemoryRecord[] {
   const db = getDatabase();
@@ -913,9 +1047,14 @@ export function getProjectMemoriesForPlanning(
     ...textRows.map((row) => ({ row, channel: "fts" as const })),
     ...recentRows.map((row) => ({ row, channel: "recency" as const })),
   ];
-  return rows.map(({ row, channel }) =>
-    markRetrievalChannel(toRecord(row, planningEvidenceForMemory(row.id, paths, symbols)), channel),
-  );
+  return rows
+    .filter(({ row }) => memoryCurrentlyValid(row, input.git?.head))
+    .map(({ row, channel }) =>
+      markRetrievalChannel(
+        toRecord(row, planningEvidenceForMemory(row.id, paths, symbols)),
+        channel,
+      ),
+    );
 }
 
 function settingEnabled(scope: "global" | "project", workspaceId?: string): boolean {
