@@ -134,6 +134,24 @@ export function intelligentRuleApplies(description: string, query: string): bool
   return overlap.length >= 2 || overlap.some((term) => term.length >= 8);
 }
 
+/** Path-like workspace references in a user request, including files that do not exist yet. */
+export function workspaceFileMentions(cwd: string, query: string): string[] {
+  const mentions = new Set<string>();
+  const pattern =
+    /(?:^|[\s`"'(])((?:\.?\/)?(?:[\p{L}\p{N}_.-]+\/)+[\p{L}\p{N}_.-]+|[\p{L}\p{N}_.-]+\.[A-Za-z0-9]{1,12})/gu;
+  for (const match of query.matchAll(pattern)) {
+    const raw = (match[1] ?? "").replace(/[),.;:]+$/, "").replace(/\\/g, "/");
+    if (!raw || raw.includes("://") || raw.startsWith("..")) continue;
+    const normalized = raw.replace(/^\.\//, "").replace(/^\/+/, "");
+    if (!normalized || normalized.split("/").some((part) => part === "..")) continue;
+    const absolute = resolve(cwd, normalized);
+    if (!absolute.startsWith(resolve(cwd))) continue;
+    mentions.add(normalized);
+    if (mentions.size >= 32) break;
+  }
+  return [...mentions];
+}
+
 type ScopedRulesOptions = {
   filePaths?: readonly string[];
   query?: string;

@@ -12,6 +12,7 @@ import {
   resolveScopedRulesPrompt,
   ruleGlobMatches,
   saveWorkspaceAgents,
+  workspaceFileMentions,
 } from "./rules-service";
 
 describe("parseMdcFrontmatter", () => {
@@ -164,6 +165,15 @@ describe("scoped and budgeted rules", () => {
     expect(resolveScopedRulesPrompt(root, { query: "write a readme" })).toBeUndefined();
     expect(intelligentRuleApplies("database migration safety", "review database migration")).toBe(
       true,
+    );
+  });
+
+  it("extracts path-like file mentions, including files that do not exist yet", () => {
+    expect(
+      workspaceFileMentions(root, "edita src/new-file.ts e ./docs/guia.md, por favor"),
+    ).toEqual(expect.arrayContaining(["src/new-file.ts", "docs/guia.md"]));
+    expect(workspaceFileMentions(root, "edita ../outside.ts ou https://example.com/a.ts")).toEqual(
+      [],
     );
   });
 

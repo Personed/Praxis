@@ -96,6 +96,7 @@ import {
   RULES_MAX_TOTAL_BYTES,
   resolveAlwaysRulesPrompt,
   resolveScopedRulesPrompt,
+  workspaceFileMentions,
 } from "../rules/rules-service";
 import { allowedToolsForSkillSelections, resolveSkillsPrompt } from "../skills/skills-service";
 import { terminalReverseOperationsFromEnv } from "../terminal/terminal-reverse-owner";
@@ -3024,6 +3025,9 @@ export class PiSdkRuntime implements AgentRuntime {
       cwd,
       agentDir,
       noExtensions: true,
+      // Modus owns portable skill discovery/rendering; leaving Pi skills enabled
+      // duplicates .agents/skills in the same system prompt.
+      noSkills: true,
       extensionFactories: [
         createModusPermissionExtension(
           sessionId,
@@ -5689,6 +5693,7 @@ export class PiSdkRuntime implements AgentRuntime {
               item.type === "file" || item.type === "folder" ? [item.path] : [],
             ),
             ...gitMetadata.changedPaths,
+            ...workspaceFileMentions(runtimeSession.info.cwd, input.message),
           ],
           query: input.message,
         });

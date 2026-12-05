@@ -6632,7 +6632,7 @@ describe("PiSdkRuntime", () => {
     const workspaceId = `workspace-${crypto.randomUUID()}`;
     const now = new Date().toISOString();
     mocks.globalGuidance = "<global_guidance>global</global_guidance>";
-    await writeFile(join(cwd, "AGENTS.md"), "project rules", "utf8");
+    await writeFile(join(cwd, ".cursorrules"), "project rules", "utf8");
     getDatabase()
       .prepare(
         `insert into workspaces (id, root_path, display_name, is_git_repository, last_opened_at, created_at)
@@ -6874,7 +6874,7 @@ describe("PiSdkRuntime", () => {
     expect(mocks.createAgentSession.mock.calls.length).toBe(creates);
 
     const moved = await mkdtemp(join(tmpdir(), "modus-pi-runtime-moved-"));
-    await writeFile(join(moved, "AGENTS.md"), "Worktree rule marker 4b.\n");
+    await writeFile(join(moved, ".cursorrules"), "Worktree rule marker 4b.\n");
     const permission = vi.spyOn(permissionExtension, "createModusPermissionExtension");
     const clearCache = vi.spyOn(todoToolRuntime, "clearTodoSessionCache");
     getDatabase().prepare("update agent_sessions set cwd = ? where id = ?").run(moved, sessionId);
@@ -11653,6 +11653,12 @@ describe("PiSdkRuntime PromptRegistry production wiring", () => {
       "---\nname: registry-skill\ndescription: Registry skill marker\n---\nREGISTRY SELECTED BODY",
       "utf8",
     );
+    await mkdir(join(cwd, ".agents", "skills", "pi-overlap"), { recursive: true });
+    await writeFile(
+      join(cwd, ".agents", "skills", "pi-overlap", "SKILL.md"),
+      "---\nname: pi-overlap\ndescription: Pi overlap skill marker\n---\nPI OVERLAP BODY",
+      "utf8",
+    );
 
     const { sessionAt, systemPromptsFor, messagesFor } = await useOfflinePiToolSessions();
     const runtime = new PiSdkRuntime();
@@ -11691,6 +11697,8 @@ describe("PiSdkRuntime PromptRegistry production wiring", () => {
     expect(deliveredPrompt?.match(/registry workspace marker/g)).toHaveLength(1);
     expect(deliveredPrompt).toContain("- registry-skill: Registry skill marker");
     expect(deliveredPrompt?.match(/A skill is a local `SKILL.md` workflow/g)).toHaveLength(1);
+    expect(deliveredPrompt?.match(/Pi overlap skill marker/g)).toHaveLength(1);
+    expect(deliveredPrompt).not.toContain("<available_skills>");
     expect(
       JSON.stringify(messagesFor(piSession).filter((message) => message.role === "user")),
     ).toContain("REGISTRY SELECTED BODY");
