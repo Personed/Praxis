@@ -2,6 +2,8 @@
 
 Data: 2026-12-05. Base de integração: `8a872da9c5b7d85f8e74fe93053819e9147d693a`.
 
+Meta de entrega: 19/12/2026. Execução por agentes de IA autônomos (1 coordenador + 4 construtores); Gabriel revisa somente no final, para ajustes.
+
 **Épico:** [Super Agente Revisor](https://github.com/Personed/Praxis/issues/921). **Estado:** planejamento publicado; nenhuma implementação ou homologação do recurso é declarada por esta PR.
 
 [Índice](../../super-reviewer/README.md) · [SDD](../specs/2026-12-05-super-agente-revisor-kiri-design.md) · [ADR](../../architecture/super-reviewer-persona-adr.md) · [aceite](../../super-reviewer/acceptance.md) · [instalação](../../super-reviewer/installation.md) · [backlog JSON](../../super-reviewer/backlog.json)
@@ -23,6 +25,13 @@ O plano contém **17 pacotes, 121 tarefas de implementação, 100 critérios esp
 - Uma issue pode ser implementada por várias PRs focadas. Não exigir que cada pacote seja uma PR única.
 - Os gates e remediações do [Harness 2.0](../../harness-production-consolidation.md) continuam válidos. Este plano coordena os pontos necessários sem fechar ou duplicar suas evidências.
 
+- Execução autônoma multiagente: agentes de IA que conversam entre si o tempo todo, sem revisão intermediária do Gabriel; ele revisa somente no final, para ajustes.
+- Estrutura: 1 coordenador (dono dos contratos, do backlog e dos merges) + 4 construtores.
+- 6º agente (modelo frontier) a partir de ~07/12, quando o limite do Devin retornar, como reforço de qualidade/entregas.
+- Sem assinatura em nada: nenhum pacote, instalador ou artefato exige assinatura.
+- Tudo que bloquear pode ser removido do escopo, com a remoção registrada no épico e nos documentos, com impacto explícito.
+- Qualificação por SO no M4: cada agente roda em um SO nativo diferente, cobrindo Windows, Linux e macOS; os gates RC-R/RC-C continuam valendo, executados em SO nativo e sem assinatura.
+
 ## Marcos e gates
 
 | Marco | Pacotes | Critério para avançar |
@@ -31,13 +40,13 @@ O plano contém **17 pacotes, 121 tarefas de implementação, 100 critérios esp
 | M1 — Fundação durável e preparação | REV-004, REV-005, REV-007, REV-009, REV-012, REV-014, REV-015 | Preparação, snapshot, ledger, artefatos, entrega, diagnóstico, cancelamento e recuperação verificáveis antes do agente completo |
 | M2 — Primeira revisão completa | REV-006, REV-008, REV-010, REV-011, REV-017 | Defeito conhecido e controle limpo avaliados pelo caminho real, com mídia persistida e entrega recuperável à origem |
 | M3 — Correções vinculadas | REV-013 | Patch antes/depois com base, conflitos, journal, preservação de buffers e revalidação |
-| M4 — Pacote e liberação | REV-016 | RC-R no pacote das combinações anunciadas; RC-C adicional para correções e conclusão integral da iniciativa |
+| M4 — Pacote e liberação | REV-016 | Empacotamento e qualificação do pacote nas combinações anunciadas, executada pelos agentes em SO nativo (Windows, Linux e macOS), sem assinatura; RC-R no pacote das combinações anunciadas; RC-C adicional para correções e conclusão integral da iniciativa |
 
 A primeira vertical completa é **M2/PV**, e depende da fundação M0/M1. Provas de M0 podem usar um harness mínimo e reproduzível antes do serviço de produto, evitando dependência circular.
 
-M4 contém dois gates. **RC-R** libera revisão no escopo homologado. **RC-C** acrescenta aplicação de correções e depende de REV-013. A iniciativa integral só termina com ambos; um lançamento progressivo que declare apenas revisão não elimina o trabalho de correções.
+M4 contém dois gates. **RC-R** libera revisão no escopo homologado. **RC-C** acrescenta aplicação de correções e depende de REV-013. A iniciativa integral só termina com ambos; um lançamento progressivo que declare apenas revisão não elimina o trabalho de correções. Os dois gates são executados pelos próprios agentes, cada um em um SO nativo diferente (Windows, Linux e macOS), e não exigem assinatura de pacotes ou instaladores.
 
-A viabilidade Windows é investigada em M0. Um bloqueio nesse bootstrap impede liberar Windows enquanto persistir, sem impedir uma PV em outra combinação declarada. O usuário ainda não selecionou SOs do primeiro lançamento.
+A viabilidade Windows é investigada em M0. Um bloqueio nesse bootstrap sai do escopo com registro, em vez de travar a liberação, sem impedir uma PV em outra combinação declarada. O usuário ainda não selecionou SOs do primeiro lançamento.
 
 ## Ordem sugerida e paralelismo
 
@@ -47,7 +56,7 @@ A viabilidade Windows é investigada em M0. Um bloqueio nesse bootstrap impede l
 4. A partir da prova de mídia e do ledger, construir artefatos (REV-009), publicação/recuperação (REV-012) e quotas/limpeza (REV-015).
 5. Integrar o perfil Pi (REV-006), runner (REV-008), QA (REV-010) e cartão (REV-011).
 6. Executar a avaliação independente (REV-017) e a primeira vertical. A definição do corpus pode começar após REV-001; seu gate exige o fluxo integrado.
-7. Implementar patches (REV-013) e homologar o pacote (REV-016), aproveitando em RC-R o que já estiver completo e exigindo RC-C para o modo de correções.
+7. Implementar patches (REV-013) e empacotar e qualificar o pacote (REV-016) com os agentes em SO nativo, aproveitando em RC-R o que já estiver completo e exigindo RC-C para o modo de correções; sem assinatura.
 
 As dependências abaixo são a fonte precisa da sequência. Em particular, REV-012 depende dos contratos de ledger/artefatos; sua implementação e suas provas de publicação podem usar um produtor determinístico antes da integração Pi. A primeira vertical comprova depois a cadeia conjunta.
 
@@ -130,11 +139,11 @@ Matriz versionada de compatibilidade e relatório de viabilidade do bootstrap re
 **Tarefas de implementação:**
 
 - [ ] Inventariar o caminho Kiri do Persona e separar instalação do pacote, preparação WSL/distro/engine e verificação de capacidades; usar a revisão de origem fixada pela REV-001.
-- [ ] Definir manifest candidato com SO/versão/arquitetura, distribuição Linux quando pertinente, versão Kiri, URL/hash/assinatura do pacote, imagem/digest e capacidades exigidas; registrar planned, verified, blocked e not_selected por combinação.
+- [ ] Definir manifest candidato com SO/versão/arquitetura, distribuição Linux quando pertinente, versão Kiri, URL/hash do pacote, imagem/digest e capacidades exigidas; registrar planned, verified, blocked e not_selected por combinação.
 - [ ] Provar Windows com WSL pronto até execução de container sem janela Kiri; provar WSL ausente com autorização nativa, checkpoint, reinício escolhido pelo usuário e retomada.
 - [ ] Caso não exista entrada headless suficiente na versão homologada, registrar a integração/contribuição necessária como bloqueador de suporte Windows; não inventar flags nem usar escrita não homologada em setup.json para simular sucesso.
-- [ ] Provar macOS com daemon/endpoint explícito e setup mínimo; provar Linux apenas nos mecanismos de pacote/serviço declarados, registrando permissões e coexistência.
-- [ ] Verificar artefatos realmente distribuídos e resolver a divergência documental sobre assinatura MSI pela inspeção do pacote aprovado.
+- [ ] Provar macOS com daemon/endpoint explícito e setup mínimo; provar Linux apenas nos mecanismos de pacote/serviço declarados, registrando permissões e coexist��ncia.
+- [ ] Verificar artefatos realmente distribuídos pela inspeção do pacote aprovado.
 - [ ] Qualificar engine existente compatível/incompatível e Docker coexistente sem alterar contexto global ou recursos alheios; não presumir múltiplos daemons Kiri privados lado a lado.
 - [ ] Registrar política Chromium do perfil derivado do Persona, inclusive --no-sandbox hoje presente, e requisitos reais de isolamento; coordenar prova de mídia com REV-003. Não ampliar privilégios automaticamente em recuperação.
 
@@ -497,7 +506,7 @@ Relatório de qualificação do pacote candidato à release, por SO/versão/arqu
 **Tarefas de implementação:**
 
 - [ ] Registrar decisão de plataformas quando disponível; até lá manter matriz candidata Windows/Linux/macOS e estados explícitos sem atribuir uma escolha ao usuário.
-- [ ] Fixar commit/hash do pacote Praxis, manifest Kiri, versão/assinatura do instalador, imagem/digest, configuração WSL quando pertinente e resultados por cenário.
+- [ ] Fixar commit/hash do pacote Praxis, manifest Kiri, versão do instalador, imagem/digest, configuração WSL quando pertinente e resultados por cenário.
 - [ ] Consumir relatórios de REV-002 e REV-003 e revalidar a cadeia no pacote candidato; esta issue não pode ser a primeira prova do bootstrap Windows.
 - [ ] Exercitar máquina limpa, instalação compatível/incompatível e coexistência com engine/containers do usuário nos sistemas anunciados.
 - [ ] Exercitar download interrompido, cache offline íntegro, proxy/TLS, pouco disco, cancelamento, crash, retomada e atualização coordenada.
