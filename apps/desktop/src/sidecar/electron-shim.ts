@@ -699,12 +699,16 @@ const CAPTURED_TERMINAL_REVERSE_PORT = process.env.MODUS_TERMINAL_REVERSE_PORT;
 const CAPTURED_TERMINAL_REVERSE_TOKEN = process.env.MODUS_TERMINAL_REVERSE_TOKEN;
 const CAPTURED_CDP_POLICY_REVERSE_PORT = process.env.MODUS_CDP_POLICY_REVERSE_PORT;
 const CAPTURED_CDP_POLICY_REVERSE_TOKEN = process.env.MODUS_CDP_POLICY_REVERSE_TOKEN;
+const CAPTURED_KIRI_RUNTIME_REVERSE_PORT = process.env.MODUS_KIRI_RUNTIME_REVERSE_PORT;
+const CAPTURED_KIRI_RUNTIME_REVERSE_TOKEN = process.env.MODUS_KIRI_RUNTIME_REVERSE_TOKEN;
 delete process.env.MODUS_KEYCHAIN_REVERSE_PORT;
 delete process.env.MODUS_KEYCHAIN_REVERSE_TOKEN;
 delete process.env.MODUS_TERMINAL_REVERSE_PORT;
 delete process.env.MODUS_TERMINAL_REVERSE_TOKEN;
 delete process.env.MODUS_CDP_POLICY_REVERSE_PORT;
 delete process.env.MODUS_CDP_POLICY_REVERSE_TOKEN;
+delete process.env.MODUS_KIRI_RUNTIME_REVERSE_PORT;
+delete process.env.MODUS_KIRI_RUNTIME_REVERSE_TOKEN;
 
 /** Terminal reverse coordinates captured before the module-level scrub. */
 export function capturedTerminalReverseEnv(): {
@@ -722,6 +726,14 @@ export function capturedCdpPolicyReverseEnv(): {
   return { port: CAPTURED_CDP_POLICY_REVERSE_PORT, token: CAPTURED_CDP_POLICY_REVERSE_TOKEN };
 }
 
+/** Kiri RuntimeManager reverse coordinates captured before the module-level scrub. */
+export function capturedKiriRuntimeReverseEnv(): {
+  port: string | undefined;
+  token: string | undefined;
+} {
+  return { port: CAPTURED_KIRI_RUNTIME_REVERSE_PORT, token: CAPTURED_KIRI_RUNTIME_REVERSE_TOKEN };
+}
+
 /** Env for child processes with reverse credentials stripped, even if some
  * code re-sets them later — belt and braces on top of the import-time scrub. */
 export function scrubbedChildEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
@@ -732,6 +744,8 @@ export function scrubbedChildEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.
   delete env.MODUS_TERMINAL_REVERSE_TOKEN;
   delete env.MODUS_CDP_POLICY_REVERSE_PORT;
   delete env.MODUS_CDP_POLICY_REVERSE_TOKEN;
+  delete env.MODUS_KIRI_RUNTIME_REVERSE_PORT;
+  delete env.MODUS_KIRI_RUNTIME_REVERSE_TOKEN;
   return env;
 }
 
