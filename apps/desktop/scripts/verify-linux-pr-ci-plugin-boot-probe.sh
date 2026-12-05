@@ -65,12 +65,9 @@ if [[ "$(cat "$status")" != 0 || ! -f "$report" ]]; then
   exit 1
 fi
 
-scope_cgroup=$(systemctl --user show "$unit" -p ControlGroup --value 2>/dev/null || true)
-if [[ "$scope_cgroup" == /* ]]; then
-  export EXPECTED_SCOPE_CGROUP="/sys/fs/cgroup$scope_cgroup"
-else
-  export EXPECTED_SCOPE_CGROUP=""
-fi
+# --collect removes the empty scope before systemctl can read it back; validate
+# the structural evidence inside the machine-readable report against this unit.
+export EXPECTED_UNIT="$unit"
 export REPORT_PATH="$report"
 python3 - <<'PY'
 import json, os
@@ -86,11 +83,12 @@ required = {
 for key, expected in required.items():
     if report.get(key) != expected:
         raise SystemExit(f"boot probe {key}: expected {expected!r}, got {report.get(key)!r}")
-expected_root = os.environ.get("EXPECTED_SCOPE_CGROUP", "")
-if not expected_root:
-    raise SystemExit("transient scope cgroup evidence is empty")
-if report.get("delegatedRoot") != expected_root:
-    raise SystemExit(f"delegatedRoot {report.get('delegatedRoot')!r} is not the transient scope {expected_root!r}")
+expected_unit = os.environ["EXPECTED_UNIT"]
+expected_root = report.get("delegatedRoot")
+if not isinstance(expected_root, str) or not expected_root.endswith("/" + expected_unit):
+    raise SystemExit(f"delegatedRoot {expected_root!r} is not the transient scope unit {expected_unit!r}")
+if not expected_root.startswith("/sys/fs/cgroup/user.slice/"):
+    raise SystemExit(f"delegatedRoot {expected_root!r} is not a user systemd scope cgroup")
 logical_root = expected_root.removeprefix("/sys/fs/cgroup")
 if report.get("cgroupSelf") != "0::" + logical_root + "/seed":
     raise SystemExit(f"cgroupSelf {report.get('cgroupSelf')!r} is not post-drain seed under the transient scope")
