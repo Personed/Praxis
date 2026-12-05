@@ -166,6 +166,12 @@ run_sec12() {
     echo "packaged modus-plugin-sandbox-probe is missing" >&2
     return 1
   fi
+  local aa_exec
+  aa_exec=$(command -v aa-exec 2>/dev/null || true)
+  if [[ -z "$aa_exec" ]]; then
+    echo "packaged SEC-12 sandbox probe requires aa-exec from the apparmor package" >&2
+    return 1
+  fi
   local home="$work/home-sec12"
   local report="$home/sec12-report.json"
   local unit="modus-plugin-sec12-$PPID.scope"
@@ -174,7 +180,7 @@ run_sec12() {
     -p Delegate=yes \
     --unit "$unit" \
     --collect \
-    /usr/sbin/aa-exec -p modus -- "$probe" --output "$report" \
+    "$aa_exec" -p modus -- "$probe" --output "$report" \
     >"$work/sec12.log" 2>&1 &
   local launcher=$!
   local sec12_scope

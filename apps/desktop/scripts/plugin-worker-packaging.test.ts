@@ -44,7 +44,8 @@ describe("Linux worker packaging contract", () => {
     expect(probeScript).toContain("delegatedSubtreeControl");
     expect(probeScript).toContain("workerCgroupPaths");
     expect(probeScript).toContain("workerAppArmorLabels");
-    expect(probeScript).toContain("/usr/sbin/aa-exec -p modus");
+    expect(probeScript).toContain("command -v aa-exec");
+    expect(probeScript).toContain('"$aa_exec" -p modus');
     expect(probeScript).toContain("post-drain seed under the transient scope");
     expect(probeScript).toContain('"bootUnderCsp": True');
     expect(probeScript).toContain('"landlockNegative": True');
@@ -113,7 +114,8 @@ describe("Linux worker packaging contract", () => {
     expect(bootProbe).toContain("apt-get install -y");
     expect(bootProbe).toContain("binary=/usr/bin/modus");
     expect(bootProbe).toContain("workerAppArmorLabels");
-    expect(bootProbe).toContain("/usr/sbin/aa-exec -p modus");
+    expect(bootProbe).toContain("command -v aa-exec");
+    expect(bootProbe).toContain('"$aa_exec" -p modus');
     expect(installProbe).toContain("assert_apparmor_state loaded");
     expect(installProbe).toContain("assert_apparmor_state unloaded");
   });
