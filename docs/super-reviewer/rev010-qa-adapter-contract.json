@@ -1,0 +1,235 @@
+{
+  "schemaVersion": 1,
+  "contractVersion": "2026-12-05-rev010-qa-adapter-contract",
+  "status": "contract_only_not_implemented",
+  "scope": "structural contract only; no production QA adapter, event parser, Harness projection, ledger pagination/export or REV-008/009 integration is claimed",
+  "entities": {
+    "runnerFact": {
+      "schemaVersion": 1,
+      "required": [
+        "factVersion",
+        "authenticated",
+        "runId",
+        "sessionId",
+        "attemptId",
+        "commandId",
+        "snapshotId",
+        "executor",
+        "startedByEligibleExecutor",
+        "endedByEligibleExecutor",
+        "result",
+        "testsDiscovered",
+        "testsExecuted",
+        "testsSkipped",
+        "userConfirmed",
+        "modelTextOnly"
+      ]
+    },
+    "qaMapping": {
+      "schemaVersion": 1,
+      "required": [
+        "accepted",
+        "rejectionReason",
+        "usesFalseBashLabel",
+        "usesFalseTerminalRunLabel",
+        "verdict",
+        "evidenceCompleteness",
+        "deliveryAcceptance",
+        "workspaceValidity",
+        "projectionEventCount",
+        "ledgerEventCount",
+        "projectionArtifactRefCount",
+        "ledgerArtifactRefCount",
+        "totalsPreserved",
+        "paginationOrExportAvailable"
+      ]
+    },
+    "tamperObservation": {
+      "schemaVersion": 1,
+      "required": [
+        "assertionRemovedVisible",
+        "testIgnoredVisible",
+        "visualBaselineChangedVisible",
+        "countsAsProofOfFix"
+      ]
+    }
+  },
+  "results": ["passed", "failed", "skipped", "flaky", "timed_out", "blocked", "not_run"],
+  "integrity": {
+    "typedVersionedAuthenticatedFactsOnly": true,
+    "incompatibleIdsOrIneligibleExecutorRejected": true,
+    "kiriFactsNeverMappedAsBashOrTerminalRun": true,
+    "zeroTestsSkippedOnlyRetriesModelTextAndIncompatibleEventsNeverApprove": true,
+    "mediaCompletenessSeparateFromTestVerdict": true,
+    "missingRequiredMediaBlocksFullDeliveryWithoutInventingAssertionFailure": true,
+    "historicalPassDoesNotTransferToNewWorkspaceBytes": true,
+    "compactProjectionNeverTruncatesIntegralLedgerCounts": true,
+    "testOrBaselineTamperingVisibleAndNotProofOfFix": true,
+    "requiredCheckAndToolAuthorizationRemainDistinct": true
+  },
+  "composition": {
+    "rev008": ["runner facts carry complete attempts and execution classifications"],
+    "rev009": ["artifact references are durable evidence imports"]
+  },
+  "fixtures": {
+    "passedButVideoMissing": {
+      "fact": {
+        "schemaVersion": 1,
+        "factVersion": "rev008-runner-facts-v1",
+        "authenticated": true,
+        "runId": "run-qa-001",
+        "sessionId": "child-qa-001",
+        "attemptId": "attempt-qa-001",
+        "commandId": "cmd-browser-001",
+        "snapshotId": "snapshot-qa-001",
+        "executor": "kiri-runner",
+        "startedByEligibleExecutor": true,
+        "endedByEligibleExecutor": true,
+        "result": "passed",
+        "testsDiscovered": 2,
+        "testsExecuted": 2,
+        "testsSkipped": 0,
+        "userConfirmed": false,
+        "modelTextOnly": false
+      },
+      "workspace": {
+        "testedRevision": "rev-tested-001",
+        "currentRevision": "rev-tested-001",
+        "bytesDiverged": false
+      },
+      "media": { "required": ["screenshot", "video", "trace"], "present": ["screenshot", "trace"] },
+      "tamper": {
+        "schemaVersion": 1,
+        "assertionRemovedVisible": false,
+        "testIgnoredVisible": false,
+        "visualBaselineChangedVisible": false,
+        "countsAsProofOfFix": false
+      },
+      "mapping": {
+        "schemaVersion": 1,
+        "accepted": true,
+        "rejectionReason": null,
+        "usesFalseBashLabel": false,
+        "usesFalseTerminalRunLabel": false,
+        "verdict": "passed",
+        "evidenceCompleteness": "incomplete",
+        "deliveryAcceptance": "not_fully_accepted",
+        "workspaceValidity": "valid_for_current_workspace",
+        "projectionEventCount": 20,
+        "ledgerEventCount": 520,
+        "projectionArtifactRefCount": 20,
+        "ledgerArtifactRefCount": 24,
+        "totalsPreserved": true,
+        "paginationOrExportAvailable": true
+      }
+    },
+    "workspaceChangedAfterPass": {
+      "fact": {
+        "schemaVersion": 1,
+        "factVersion": "rev008-runner-facts-v1",
+        "authenticated": true,
+        "runId": "run-qa-002",
+        "sessionId": "child-qa-002",
+        "attemptId": "attempt-qa-002",
+        "commandId": "cmd-browser-002",
+        "snapshotId": "snapshot-qa-002",
+        "executor": "kiri-runner",
+        "startedByEligibleExecutor": true,
+        "endedByEligibleExecutor": true,
+        "result": "passed",
+        "testsDiscovered": 3,
+        "testsExecuted": 3,
+        "testsSkipped": 0,
+        "userConfirmed": false,
+        "modelTextOnly": false
+      },
+      "workspace": {
+        "testedRevision": "rev-tested-002",
+        "currentRevision": "rev-current-003",
+        "bytesDiverged": true
+      },
+      "media": {
+        "required": ["screenshot", "video", "trace"],
+        "present": ["screenshot", "video", "trace"]
+      },
+      "tamper": {
+        "schemaVersion": 1,
+        "assertionRemovedVisible": true,
+        "testIgnoredVisible": false,
+        "visualBaselineChangedVisible": true,
+        "countsAsProofOfFix": false
+      },
+      "mapping": {
+        "schemaVersion": 1,
+        "accepted": true,
+        "rejectionReason": null,
+        "usesFalseBashLabel": false,
+        "usesFalseTerminalRunLabel": false,
+        "verdict": "passed",
+        "evidenceCompleteness": "complete",
+        "deliveryAcceptance": "historical_only_not_current",
+        "workspaceValidity": "invalid_for_current_workspace",
+        "projectionEventCount": 20,
+        "ledgerEventCount": 501,
+        "projectionArtifactRefCount": 20,
+        "ledgerArtifactRefCount": 21,
+        "totalsPreserved": true,
+        "paginationOrExportAvailable": true
+      }
+    },
+    "zeroTestsRejected": {
+      "fact": {
+        "schemaVersion": 1,
+        "factVersion": "rev008-runner-facts-v1",
+        "authenticated": true,
+        "runId": "run-qa-003",
+        "sessionId": "child-qa-003",
+        "attemptId": "attempt-qa-003",
+        "commandId": "cmd-cli-003",
+        "snapshotId": "snapshot-qa-003",
+        "executor": "kiri-runner",
+        "startedByEligibleExecutor": true,
+        "endedByEligibleExecutor": true,
+        "result": "passed",
+        "testsDiscovered": 0,
+        "testsExecuted": 0,
+        "testsSkipped": 0,
+        "userConfirmed": false,
+        "modelTextOnly": false
+      },
+      "workspace": {
+        "testedRevision": "rev-tested-003",
+        "currentRevision": "rev-tested-003",
+        "bytesDiverged": false
+      },
+      "media": {
+        "required": ["screenshot", "video", "trace"],
+        "present": ["screenshot", "video", "trace"]
+      },
+      "tamper": {
+        "schemaVersion": 1,
+        "assertionRemovedVisible": false,
+        "testIgnoredVisible": false,
+        "visualBaselineChangedVisible": false,
+        "countsAsProofOfFix": false
+      },
+      "mapping": {
+        "schemaVersion": 1,
+        "accepted": false,
+        "rejectionReason": "zero_tests",
+        "usesFalseBashLabel": false,
+        "usesFalseTerminalRunLabel": false,
+        "verdict": "not_validated",
+        "evidenceCompleteness": "complete",
+        "deliveryAcceptance": "rejected",
+        "workspaceValidity": "valid_for_current_workspace",
+        "projectionEventCount": 4,
+        "ledgerEventCount": 4,
+        "projectionArtifactRefCount": 3,
+        "ledgerArtifactRefCount": 3,
+        "totalsPreserved": true,
+        "paginationOrExportAvailable": true
+      }
+    }
+  }
+}
