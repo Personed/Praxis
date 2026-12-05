@@ -142,6 +142,11 @@ describe("Linux worker packaging contract", () => {
     expect(namespaceProbe).toContain("attempt ${attempt}/${attempts} failed");
     expect(namespaceProbe).toContain("package search failed after ${attempts} attempts");
     expect(namespaceProbe).not.toContain("process.exit(0)");
+    const prCiBootProbe = source("./verify-linux-pr-ci-plugin-boot-probe.sh");
+    expect(prCiBootProbe).toContain("sudo apparmor_parser -r apps/desktop/src-tauri/apparmor/modus");
+    expect(prCiBootProbe).toContain('"$1" -p modus -- "$2" --boot-probe');
+    expect(prCiBootProbe).toContain("workerAppArmorLabels");
+    expect(prCiBootProbe).not.toContain("apparmor_restrict_unprivileged_userns");
     expect(probeScript).toContain('mv "$old_root/usr/bin/modus" "$old_root/usr/bin/app"');
     expect(probeScript).toContain('if [[ "$binary_path" == "$old_installed_binary" ]]');
     expect(probeScript).toContain('echo "upgrade left the old binary path $old_installed_binary"');

@@ -10,8 +10,12 @@ cargo build --locked --release -p modus-plugin-execution-supervisor -p modus-plu
 
 work=$(mktemp -d /tmp/modus-prci-boot-probe.XXXXXX)
 unit="modus-prci-boot-probe-$PPID.scope"
+apparmor_loaded=0
 cleanup() {
   systemctl --user stop "$unit" >/dev/null 2>&1 || true
+  if [[ "$apparmor_loaded" == 1 ]]; then
+    sudo apparmor_parser -R apps/desktop/src-tauri/apparmor/modus >/dev/null 2>&1 || true
+  fi
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -27,12 +31,13 @@ fi
 systemctl --user daemon-reload
 systemctl --user show-environment >/dev/null
 
-# PR-CI has no installed modus AppArmor profile. This reduced probe mirrors the
-# existing automatic Linux smoke by relaxing Ubuntu's userns mediation; the
-# packaged release gate remains the authoritative AppArmor/dpkg validation.
-if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
-  echo 0 | sudo tee /proc/sys/kernel/apparmor_restrict_unprivileged_userns >/dev/null
+aa_exec=$(command -v aa-exec 2>/dev/null || true)
+if [[ -z "$aa_exec" ]]; then
+  echo "reduced Linux boot probe requires aa-exec from the apparmor package" >&2
+  exit 1
 fi
+sudo apparmor_parser -r apps/desktop/src-tauri/apparmor/modus
+apparmor_loaded=1
 
 supervisor="$work/bin/modus-plugin-execution-supervisor"
 report="$work/boot-probe.json"
@@ -42,8 +47,8 @@ systemd-run --user --scope \
   -p Delegate=yes \
   --unit "$unit" \
   --collect \
-  /bin/sh -c '"$1" --boot-probe >"$2" 2>"$3"; printf %s "$?" >"$4"' sh \
-  "$supervisor" "$report" "$work/probe.stderr" "$status" >"$log" 2>&1
+  /bin/sh -c '"$1" -p modus -- "$2" --boot-probe >"$3" 2>"$4"; printf %s "$?" >"$5"' sh \
+  "$aa_exec" "$supervisor" "$report" "$work/probe.stderr" "$status" >"$log" 2>&1
 
 finished=0
 for _ in $(seq 1 90); do
@@ -98,4 +103,7 @@ if not {"cpu", "memory", "pids"}.issubset(controllers):
 workers = report.get("workerCgroupPaths")
 if not workers or any(not str(worker).startswith(expected_root + "/modus-worker-") for worker in workers):
     raise SystemExit(f"worker cgroups are not children of the transient scope: {workers!r}")
+labels = report.get("workerAppArmorLabels")
+if not labels or any(not str(label).startswith("modus") for label in labels):
+    raise SystemExit(f"workers did not inherit the modus AppArmor label: {labels!r}")
 PY
