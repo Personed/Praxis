@@ -107,6 +107,19 @@ function createWindowStub(): BrowserWindowType {
 vi.mock("@earendil-works/pi-coding-agent", () => ({
   createAgentSession: mocks.createAgentSession,
   defineTool: <T>(tool: T): T => tool,
+  estimateTokens: (message: { content?: unknown }) => {
+    const content = message.content;
+    const chars =
+      typeof content === "string"
+        ? content.length
+        : Array.isArray(content)
+          ? content.reduce((sum: number, block: unknown) => {
+              const item = block as { type?: string; text?: string };
+              return sum + (item.type === "text" ? (item.text ?? "").length : 0);
+            }, 0)
+          : 0;
+    return Math.ceil(chars / 4);
+  },
   DefaultResourceLoader: class {
     constructor(options: unknown) {
       mocks.resourceLoaderOptions.push(options);
@@ -310,6 +323,10 @@ function createMockPiSession(overrides: Record<string, unknown> = {}): Record<st
     // log (so the end-of-turn outcome reads the last assistant stopReason).
     isStreaming: false,
     state: { messages: [] },
+    messages: [],
+    systemPrompt: "",
+    getActiveToolNames: vi.fn(() => []),
+    getAllTools: vi.fn(() => []),
     // Rollback anchor source: an empty tree reads as the "root" sentinel.
     sessionManager: { getLeafId: vi.fn(() => null) },
     setModel: vi.fn(async () => undefined),
@@ -1551,7 +1568,7 @@ describe("PiSdkRuntime", () => {
     expect(options.noExtensions).toBe(true);
     expect(options.additionalExtensionPaths).toBeUndefined();
     expect(options.cliEnabledExtensions).toBeUndefined();
-    expect(options.extensionFactories).toHaveLength(1);
+    expect(options.extensionFactories).toHaveLength(2);
   });
 
   it.each([
@@ -5287,9 +5304,13 @@ describe("PiSdkRuntime", () => {
           head: "abc1234",
           changedPaths: ["src/renamed-cache.ts", "src/untracked-cache.ts"],
         },
+        tokenBudget: expect.any(Number),
       }),
       [expect.objectContaining({ sourceId: "project-model-codegraph" })],
     );
+    const plannerInput = planner.mock.calls[0]?.[0] as { tokenBudget?: number };
+    expect(plannerInput.tokenBudget).toBeGreaterThan(0);
+    expect(plannerInput.tokenBudget).toBeLessThan(1200);
   });
 
   it("passes empty Git metadata to planning and completes the prompt when Git metadata fails", async () => {
@@ -11986,7 +12007,7 @@ describe("PiSdkRuntime compaction pruning production wiring", () => {
       const options = mocks.resourceLoaderOptions.at(-1) as {
         extensionFactories?: unknown[];
       };
-      expect(options.extensionFactories).toHaveLength(1);
+      expect(options.extensionFactories).toHaveLength(2);
     } finally {
       await runtime.releaseRuntime(sessionId);
     }
@@ -12008,7 +12029,7 @@ describe("PiSdkRuntime compaction pruning production wiring", () => {
       const options = mocks.resourceLoaderOptions.at(-1) as {
         extensionFactories?: unknown[];
       };
-      expect(options.extensionFactories).toHaveLength(1);
+      expect(options.extensionFactories).toHaveLength(2);
     } finally {
       await runtime.releaseRuntime(sessionId);
     }
@@ -12235,7 +12256,7 @@ describe("PiSdkRuntime compaction pruning production wiring", () => {
       });
       const releasedSession = sessionAt();
       expect(releasedSession.extensionRunner.hasHandlers("context")).toBe(true);
-      expect(contextHandlersFor(releasedSession)).toHaveLength(1);
+      expect(contextHandlersFor(releasedSession)).toHaveLength(2);
       expect(oldContextHandler).toEqual(expect.any(Function));
 
       await runtime.releaseRuntime(sessionId);

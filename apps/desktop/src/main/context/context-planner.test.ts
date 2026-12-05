@@ -504,6 +504,29 @@ describe("Context Planner fixed corpus", () => {
     expect(hardCap.estimatedTokens).toBeLessThanOrEqual(1200);
   });
 
+  it("admits no memory when the aggregate turn budget is exhausted", async () => {
+    propose("Exhausted budget", "x".repeat(240));
+    finalize();
+    const digest = await planTurnContext(
+      plannerInput({ tokenBudget: 0, query: "exhausted budget" }),
+    );
+    expect(digest.memoryIds).toEqual([]);
+    expect(digest.text).toBe("");
+  });
+
+  it("uses the shared chars/4 token estimator rather than raw bytes for memory budget packing", async () => {
+    propose(
+      "Token estimator regression",
+      "orçamento de tokens em português and English memory budget ".repeat(4),
+    );
+    finalize();
+    const digest = await planTurnContext(
+      plannerInput({ tokenBudget: 140, query: "orçamento tokens" }),
+    );
+    expect(digest.memoryIds.length).toBeGreaterThan(0);
+    expect(digest.estimatedTokens).toBeLessThanOrEqual(140);
+  });
+
   it("scores a bounded fixed corpus and records planner latency", async () => {
     for (let index = 0; index < CONTEXT_PLANNER_LOCAL_RESULT_LIMIT + 20; index += 1) {
       propose(

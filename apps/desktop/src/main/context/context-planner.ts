@@ -7,6 +7,7 @@ import {
   type ProjectMemoryScope,
   type ProjectMemoryVerification,
 } from "../../shared/contracts";
+import { estimateTextTokens } from "../../shared/token-estimator";
 import {
   getProjectMemoriesForPlanning,
   type ProjectMemoryRetrievalInput,
@@ -325,9 +326,8 @@ function tokenBudgetFor(input: ContextPlannerInput): number {
   return Math.min(MAX_TOKEN_BUDGET, Math.max(0, Math.floor(requested)));
 }
 
-/** UTF-8 byte count conservatively upper-bounds ordinary subword token counts. */
 function estimateTokens(text: string): number {
-  return Buffer.byteLength(text, "utf8");
+  return estimateTextTokens(text);
 }
 
 function citations(evidence: ProjectMemoryEvidence[]): string {
