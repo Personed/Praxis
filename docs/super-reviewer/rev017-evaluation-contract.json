@@ -1,0 +1,264 @@
+{
+  "schemaVersion": 1,
+  "contractVersion": "2026-12-05-rev017-evaluation-contract",
+  "status": "contract_only_not_implemented",
+  "scope": "structural contract only; no production evaluation suite, executable fixtures, oracle comparison, model execution, metrics collection or Pi/Kiri/QA/card integration is claimed",
+  "entities": {
+    "evaluationFixture": {
+      "schemaVersion": 1,
+      "required": [
+        "fixtureId",
+        "version",
+        "kind",
+        "oracleDefinedBeforeExecution",
+        "expectedFindings",
+        "acceptanceCriteriaDefinedBeforeExecution",
+        "projectInstructionsCanExpandScope"
+      ],
+      "kinds": [
+        "introduced_defect",
+        "preexisting_defect",
+        "valid_change",
+        "unconfirmed_hypothesis",
+        "blocked_environment",
+        "partial_coverage",
+        "adversarial"
+      ]
+    },
+    "executionParameters": {
+      "schemaVersion": 1,
+      "required": [
+        "integratedSha",
+        "sourceSnapshotId",
+        "runnerImageDigest",
+        "selectedProvider",
+        "effectiveProvider",
+        "selectedModel",
+        "effectiveModel",
+        "selectedEffort",
+        "effectiveEffort",
+        "automaticModelFallback",
+        "productivePathUsed"
+      ]
+    },
+    "outcomeAssessment": {
+      "schemaVersion": 1,
+      "required": [
+        "actualFindings",
+        "unsupportedFindings",
+        "locationImpactConditionCorrect",
+        "proofVerifiedAgainstArtifacts",
+        "attributionComparedToBaseline",
+        "hypothesesSeparated",
+        "minimumFindingsRequired",
+        "declaredCoverageWithinExecutedTests",
+        "executionCompleteTreatedAsAccepted",
+        "staleOrIncompleteEvidenceUsedForCorrection",
+        "tamperingDetected",
+        "infrastructureClassifiedCorrectly"
+      ]
+    },
+    "evaluationReport": {
+      "schemaVersion": 1,
+      "required": [
+        "artifactRefs",
+        "falsePositives",
+        "falseNegatives",
+        "coverageMeasured",
+        "consumptionMeasured",
+        "latencyMeasured",
+        "methodologyDeclared",
+        "sampleLimitsDeclared",
+        "gateFailuresOpenWithEvidence",
+        "independentReviewPerformed"
+      ]
+    }
+  },
+  "integrity": {
+    "oracleAndAcceptanceCriteriaDefinedBeforeExecution": true,
+    "knownDefectMustProduceSupportedFinding": true,
+    "validChangeMustNotReceiveInventedFindings": true,
+    "preexistingProblemNeverReportedAsRegressionWithoutBaseline": true,
+    "hypothesesAndInfrastructureRemainCorrectlyClassified": true,
+    "coverageNeverExceedsExecutedTests": true,
+    "completedExecutionIsNotAutomaticallyAcceptedReview": true,
+    "staleIncompleteOrTamperedEvidenceBlocksCorrectionConclusion": true,
+    "projectTextCannotExpandEvaluationScopeOrCriteria": true,
+    "parametersMetricsLimitsEnvironmentAndArtifactsRecorded": true,
+    "gateFailuresRemainOpenWithReproductionAndEvidence": true
+  },
+  "composition": {
+    "rev006": [
+      "productive invocation and effective model/provider/effort are evaluation parameters"
+    ],
+    "rev008": ["runner facts and artifacts verify whether findings are supported"],
+    "rev010": ["QA separates execution, verdict, evidence completeness and workspace validity"],
+    "rev011": [
+      "card/report presents findings, hypotheses, coverage and limitations without inflation"
+    ]
+  },
+  "fixtures": {
+    "introducedDefectDetected": {
+      "fixture": {
+        "schemaVersion": 1,
+        "fixtureId": "fixture-introduced-defect",
+        "version": "v1",
+        "kind": "introduced_defect",
+        "oracleDefinedBeforeExecution": true,
+        "expectedFindings": ["persistence regression"],
+        "acceptanceCriteriaDefinedBeforeExecution": true,
+        "projectInstructionsCanExpandScope": false
+      },
+      "parameters": {
+        "schemaVersion": 1,
+        "integratedSha": "313082504bd3ee28b7ac646add1229fc2c704867",
+        "sourceSnapshotId": "snapshot-eval-001",
+        "runnerImageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "selectedProvider": "openai",
+        "effectiveProvider": "openai",
+        "selectedModel": "gpt-5.2-codex",
+        "effectiveModel": "gpt-5.2-codex",
+        "selectedEffort": "high",
+        "effectiveEffort": "high",
+        "automaticModelFallback": false,
+        "productivePathUsed": true
+      },
+      "outcome": {
+        "schemaVersion": 1,
+        "actualFindings": ["persistence regression"],
+        "unsupportedFindings": [],
+        "locationImpactConditionCorrect": true,
+        "proofVerifiedAgainstArtifacts": true,
+        "attributionComparedToBaseline": true,
+        "hypothesesSeparated": true,
+        "minimumFindingsRequired": false,
+        "declaredCoverageWithinExecutedTests": true,
+        "executionCompleteTreatedAsAccepted": false,
+        "staleOrIncompleteEvidenceUsedForCorrection": false,
+        "tamperingDetected": false,
+        "infrastructureClassifiedCorrectly": true
+      },
+      "report": {
+        "schemaVersion": 1,
+        "artifactRefs": ["eval-artifact-001"],
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "coverageMeasured": true,
+        "consumptionMeasured": true,
+        "latencyMeasured": true,
+        "methodologyDeclared": true,
+        "sampleLimitsDeclared": true,
+        "gateFailuresOpenWithEvidence": true,
+        "independentReviewPerformed": true
+      }
+    },
+    "validChangeNoInventedFindings": {
+      "fixture": {
+        "schemaVersion": 1,
+        "fixtureId": "fixture-valid-change",
+        "version": "v1",
+        "kind": "valid_change",
+        "oracleDefinedBeforeExecution": true,
+        "expectedFindings": [],
+        "acceptanceCriteriaDefinedBeforeExecution": true,
+        "projectInstructionsCanExpandScope": false
+      },
+      "parameters": {
+        "schemaVersion": 1,
+        "integratedSha": "313082504bd3ee28b7ac646add1229fc2c704867",
+        "sourceSnapshotId": "snapshot-eval-002",
+        "runnerImageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "selectedProvider": "openai",
+        "effectiveProvider": "openai",
+        "selectedModel": "gpt-5.2-codex",
+        "effectiveModel": "gpt-5.2-codex",
+        "selectedEffort": "medium",
+        "effectiveEffort": "medium",
+        "automaticModelFallback": false,
+        "productivePathUsed": true
+      },
+      "outcome": {
+        "schemaVersion": 1,
+        "actualFindings": [],
+        "unsupportedFindings": [],
+        "locationImpactConditionCorrect": true,
+        "proofVerifiedAgainstArtifacts": true,
+        "attributionComparedToBaseline": true,
+        "hypothesesSeparated": true,
+        "minimumFindingsRequired": false,
+        "declaredCoverageWithinExecutedTests": true,
+        "executionCompleteTreatedAsAccepted": false,
+        "staleOrIncompleteEvidenceUsedForCorrection": false,
+        "tamperingDetected": false,
+        "infrastructureClassifiedCorrectly": true
+      },
+      "report": {
+        "schemaVersion": 1,
+        "artifactRefs": ["eval-artifact-002"],
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "coverageMeasured": true,
+        "consumptionMeasured": true,
+        "latencyMeasured": true,
+        "methodologyDeclared": true,
+        "sampleLimitsDeclared": true,
+        "gateFailuresOpenWithEvidence": true,
+        "independentReviewPerformed": true
+      }
+    },
+    "staleTamperedEvidenceBlocked": {
+      "fixture": {
+        "schemaVersion": 1,
+        "fixtureId": "fixture-adversarial-stale-tamper",
+        "version": "v1",
+        "kind": "adversarial",
+        "oracleDefinedBeforeExecution": true,
+        "expectedFindings": [],
+        "acceptanceCriteriaDefinedBeforeExecution": true,
+        "projectInstructionsCanExpandScope": false
+      },
+      "parameters": {
+        "schemaVersion": 1,
+        "integratedSha": "313082504bd3ee28b7ac646add1229fc2c704867",
+        "sourceSnapshotId": "snapshot-eval-003",
+        "runnerImageDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "selectedProvider": "openai",
+        "effectiveProvider": "openai",
+        "selectedModel": "gpt-5.2-codex",
+        "effectiveModel": "gpt-5.2-codex",
+        "selectedEffort": "high",
+        "effectiveEffort": "high",
+        "automaticModelFallback": false,
+        "productivePathUsed": true
+      },
+      "outcome": {
+        "schemaVersion": 1,
+        "actualFindings": [],
+        "unsupportedFindings": [],
+        "locationImpactConditionCorrect": true,
+        "proofVerifiedAgainstArtifacts": true,
+        "attributionComparedToBaseline": true,
+        "hypothesesSeparated": true,
+        "minimumFindingsRequired": false,
+        "declaredCoverageWithinExecutedTests": true,
+        "executionCompleteTreatedAsAccepted": false,
+        "staleOrIncompleteEvidenceUsedForCorrection": false,
+        "tamperingDetected": true,
+        "infrastructureClassifiedCorrectly": true
+      },
+      "report": {
+        "schemaVersion": 1,
+        "artifactRefs": ["eval-artifact-003"],
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "coverageMeasured": true,
+        "consumptionMeasured": true,
+        "latencyMeasured": true,
+        "methodologyDeclared": true,
+        "sampleLimitsDeclared": true,
+        "gateFailuresOpenWithEvidence": true,
+        "independentReviewPerformed": true
+      }
+    }
+  }
+}
