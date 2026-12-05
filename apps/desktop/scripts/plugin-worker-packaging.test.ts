@@ -190,8 +190,19 @@ describe("Linux worker packaging contract", () => {
       sandboxProbe.matchAll(/scenario_pass\(&stdout,\s*"([^"]+)"/g),
       (match) => match[1],
     );
-    expect(rustScenarios.length).toBeGreaterThan(0);
+    const probeKeys = Array.from(
+      sandboxProbe.matchAll(/^\s*"([^"]+)": (?:fs_|fatal_)probe_report/gm),
+      (match) => match[1],
+    );
+    const expectedScenarioProbes = {
+      filesystem: ["fsReadEtcPasswd", "fsWriteOutsideScope"],
+      socket: ["socket"],
+      exec: ["exec"],
+      mount: ["mount"],
+    };
+    expect(rustScenarios).toEqual(Object.keys(expectedScenarioProbes));
     expect(probeBootstraps).toEqual(rustScenarios);
+    expect(probeKeys).toEqual(Object.values(expectedScenarioProbes).flat());
     const prCiBootProbe = source("./verify-linux-pr-ci-plugin-boot-probe.sh");
     const packagedProbe = source("./verify-linux-packaged-plugin-probe.sh");
     for (const script of [prCiBootProbe, packagedProbe]) {
