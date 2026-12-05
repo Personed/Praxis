@@ -59,10 +59,14 @@ test("work volumes and browser profiles are exclusive to each review", () => {
   expectInvalid(invalid, "work volume/browser profile must be exclusive");
 });
 
-test("shared or external resources are never cleanup eligible", () => {
+test("shared or external resources are never cleanup eligible or stopped by cancellation", () => {
   const invalid = cloneContract();
   invalid.fixtures.concurrentIsolatedCancellation.resources[4].cleanupEligible = true;
   expectInvalid(invalid, "shared/external resource cannot be cleanup eligible");
+
+  const stopped = cloneContract();
+  stopped.fixtures.concurrentIsolatedCancellation.resources[4].state = "stopped";
+  expectInvalid(stopped, "cancellation cannot stop/remove shared or external resources");
 });
 
 test("quota overflow identifies impact, preserves report reserve and never triggers global cleanup", () => {

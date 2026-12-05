@@ -61,6 +61,12 @@ function validateResources(errors, name, fixture, contract) {
     }
     if (resource.ownership !== "owned" && resource.cleanupEligible === true)
       fail(errors, `${label}: shared/external resource cannot be cleanup eligible`);
+    if (
+      fixture.cancellation &&
+      resource.ownership !== "owned" &&
+      ["stopped", "removed"].includes(resource.state)
+    )
+      fail(errors, `${label}: cancellation cannot stop/remove shared or external resources`);
   }
   return new Map(resources.filter(Boolean).map((resource) => [resource.resourceId, resource]));
 }
