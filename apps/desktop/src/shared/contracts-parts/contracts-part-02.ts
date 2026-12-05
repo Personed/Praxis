@@ -267,4 +267,7 @@ export type FailureBlacklistEntry = {
   expiresAt: string;
   status: "active" | "cleared" | "expired";
   sourceRunId?: string;
+  /** Explicit enforcement scope recorded with the entry; absent only for pre-R1 legacy rows. */
+  revisionKind?: "revision" | "workspace_unscoped";
+  revision?: string;
 };

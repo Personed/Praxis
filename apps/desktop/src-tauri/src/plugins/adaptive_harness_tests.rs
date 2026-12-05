@@ -167,12 +167,21 @@ fn lists_expires_and_clears_failure_blacklist_entries() {
   };
   insert("a", "same_edit_retry", "2099-01-01T00:00:00.000Z", Some("h"));
   insert("b", "blind_retry", "2098-01-01T00:00:00.000Z", None);
+  connection
+    .execute(
+      "update harness_failure_blacklist set revision_kind = 'revision', revision = 'rev1' where id = 'a'",
+      [],
+    )
+    .unwrap();
   insert("stale", "blind_retry", "2020-01-01T00:00:00.000Z", None);
   let listed = call(HarnessCapabilityKind::BlacklistList, &connection, &selections, Some(json!({}))).unwrap();
   assert_eq!(listed.as_array().unwrap().iter().map(|entry| entry["id"].clone()).collect::<Vec<_>>(), vec![json!("a"), json!("b")]);
   assert_eq!(listed[0]["hypothesisCode"], json!("h"));
   assert!(listed[1].get("hypothesisCode").is_none() && listed[1].get("sourceRunId").is_none());
   assert_eq!(listed[0]["hitCount"], json!(2));
+  assert_eq!(listed[0]["revisionKind"], json!("revision"));
+  assert_eq!(listed[0]["revision"], json!("rev1"));
+  assert!(listed[1].get("revisionKind").is_none());
   let status: String = connection.query_row("select status from harness_failure_blacklist where id = 'stale'", [], |row| row.get(0)).unwrap();
   assert_eq!(status, "expired");
 

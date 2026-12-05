@@ -87,13 +87,15 @@ export function upsertFailureBlacklistEntry(
     db.prepare(
       `update harness_failure_blacklist
        set hit_count = ?, last_seen_at = ?, expires_at = ?, status = 'active',
-           source_run_id = coalesce(?, source_run_id)
+           source_run_id = coalesce(?, source_run_id), revision_kind = ?, revision = ?
        where id = ?`,
     ).run(
       existing.hit_count + 1,
       now,
       expiresAt,
       input.sourceRunId && SAFE_ID.test(input.sourceRunId) ? input.sourceRunId : null,
+      input.revisionScope.kind,
+      input.revisionScope.kind === "revision" ? input.revisionScope.revision : null,
       id,
     );
     return {
@@ -107,6 +109,10 @@ export function upsertFailureBlacklistEntry(
       lastSeenAt: now,
       expiresAt,
       status: "active",
+      revisionKind: input.revisionScope.kind,
+      ...(input.revisionScope.kind === "revision"
+        ? { revision: input.revisionScope.revision }
+        : {}),
       ...(input.sourceRunId && SAFE_ID.test(input.sourceRunId)
         ? { sourceRunId: input.sourceRunId }
         : {}),
@@ -115,8 +121,8 @@ export function upsertFailureBlacklistEntry(
   db.prepare(
     `insert into harness_failure_blacklist
       (id, workspace_id, signature, strategy_code, hypothesis_code, hit_count,
-       first_seen_at, last_seen_at, expires_at, status, source_run_id)
-     values (?, ?, ?, ?, ?, 1, ?, ?, ?, 'active', ?)`,
+       first_seen_at, last_seen_at, expires_at, status, source_run_id, revision_kind, revision)
+     values (?, ?, ?, ?, ?, 1, ?, ?, ?, 'active', ?, ?, ?)`,
   ).run(
     id,
     input.workspaceId,
@@ -127,6 +133,8 @@ export function upsertFailureBlacklistEntry(
     now,
     expiresAt,
     input.sourceRunId && SAFE_ID.test(input.sourceRunId) ? input.sourceRunId : null,
+    input.revisionScope.kind,
+    input.revisionScope.kind === "revision" ? input.revisionScope.revision : null,
   );
   return {
     id,
@@ -139,6 +147,8 @@ export function upsertFailureBlacklistEntry(
     lastSeenAt: now,
     expiresAt,
     status: "active",
+    revisionKind: input.revisionScope.kind,
+    ...(input.revisionScope.kind === "revision" ? { revision: input.revisionScope.revision } : {}),
     ...(input.sourceRunId && SAFE_ID.test(input.sourceRunId)
       ? { sourceRunId: input.sourceRunId }
       : {}),
@@ -169,7 +179,7 @@ export function listActiveFailureBlacklist(
   const rows = getDatabase()
     .prepare(
       `select id, workspace_id, signature, strategy_code, hypothesis_code, hit_count,
-              first_seen_at, last_seen_at, expires_at, status, source_run_id
+              first_seen_at, last_seen_at, expires_at, status, source_run_id, revision_kind, revision
        from harness_failure_blacklist
        where workspace_id = ? and status = 'active' and expires_at > ?
        order by last_seen_at desc
@@ -188,6 +198,10 @@ export function listActiveFailureBlacklist(
     expiresAt: String(row.expires_at),
     status: "active" as const,
     ...(typeof row.source_run_id === "string" ? { sourceRunId: row.source_run_id } : {}),
+    ...(row.revision_kind === "revision" || row.revision_kind === "workspace_unscoped"
+      ? { revisionKind: row.revision_kind }
+      : {}),
+    ...(typeof row.revision === "string" ? { revision: row.revision } : {}),
   }));
 }
 

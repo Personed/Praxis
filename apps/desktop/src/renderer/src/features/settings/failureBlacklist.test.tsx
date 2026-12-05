@@ -32,6 +32,8 @@ const entries: FailureBlacklistEntry[] = [
     expiresAt: "2026-10-12T12:00:00.000Z",
     status: "active",
     sourceRunId: "run-42",
+    revisionKind: "revision",
+    revision: "abcdef1234567890",
   },
   {
     id: "entry-2",
@@ -128,6 +130,7 @@ describe("FailureBlacklistView", () => {
     expect(markup).toContain("3 hits");
     expect(markup).toContain("TTL ·");
     expect(markup).toContain("Expires ·");
+    expect(markup).toContain("Revision · abcdef123456");
     expect(markup).toContain("Source run · run-42");
     expect(markup).toContain("Clear strategy (2 entries)");
     expect(markup).toContain("Clear strategy (1 entry)");

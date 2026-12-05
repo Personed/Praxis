@@ -438,7 +438,9 @@ pub(crate) fn ensure_schema(connection: &rusqlite::Connection) -> PluginResult<(
          last_seen_at text not null,
          expires_at text not null,
          status text not null check (status in ('active','cleared','expired')),
-         source_run_id text
+         source_run_id text,
+         revision_kind text,
+         revision text
        );
        create index if not exists idx_harness_failure_blacklist_workspace_status
          on harness_failure_blacklist(workspace_id, status, expires_at);
@@ -462,7 +464,31 @@ pub(crate) fn ensure_schema(connection: &rusqlite::Connection) -> PluginResult<(
        create index if not exists idx_harness_promotions_workspace_status
          on harness_promotions(workspace_id, status, updated_at desc);",
     )
-    .map_err(db_error("initialize adaptive harness store"))
+    .map_err(db_error("initialize adaptive harness store"))?;
+  ensure_column(connection, "harness_failure_blacklist", "revision_kind", "text")?;
+  ensure_column(connection, "harness_failure_blacklist", "revision", "text")
+}
+
+fn ensure_column(
+  connection: &rusqlite::Connection,
+  table: &str,
+  column: &str,
+  definition: &str,
+) -> PluginResult<()> {
+  let exists = connection
+    .prepare(&format!("pragma table_xinfo({table})"))
+    .and_then(|mut statement| {
+      statement
+        .query_map([], |row| row.get::<_, String>(1))
+        .map(|rows| rows.filter_map(Result::ok).any(|name| name == column))
+    })
+    .map_err(db_error("inspect table columns"))?;
+  if !exists {
+    connection
+      .execute_batch(&format!("alter table {table} add column {column} {definition}"))
+      .map_err(db_error("migrate table columns"))?;
+  }
+  Ok(())
 }
 
 fn safe_id(value: &str) -> bool {
@@ -856,7 +882,7 @@ fn list_failure_blacklist_in(connection: &rusqlite::Connection, workspace_id: &s
   let mut statement = connection
     .prepare(
       "select id, workspace_id, signature, strategy_code, hypothesis_code, hit_count,
-              first_seen_at, last_seen_at, expires_at, status, source_run_id
+              first_seen_at, last_seen_at, expires_at, status, source_run_id, revision_kind, revision
        from harness_failure_blacklist
        where workspace_id = ?1 and status = 'active' and expires_at > ?2
        order by last_seen_at desc
@@ -865,7 +891,7 @@ fn list_failure_blacklist_in(connection: &rusqlite::Connection, workspace_id: &s
     .map_err(db_error("list failure blacklist"))?;
   let rows = statement
     .query_map(rusqlite::params![workspace_id, now, MAX_BLACKLIST_ENTRIES], |row| {
-      (0..11).map(|index| row.get::<_, SqlValue>(index)).collect::<Result<Vec<_>, _>>()
+      (0..13).map(|index| row.get::<_, SqlValue>(index)).collect::<Result<Vec<_>, _>>()
     })
     .map_err(db_error("list failure blacklist"))?
     .collect::<Result<Vec<_>, _>>()
@@ -886,6 +912,8 @@ fn list_failure_blacklist_in(connection: &rusqlite::Connection, workspace_id: &s
         entry.insert("expiresAt".to_string(), json!(js_string_of(&row[8])));
         entry.insert("status".to_string(), json!("active"));
         insert_text_if_string(&mut entry, "sourceRunId", &row[10]);
+        insert_text_if_string(&mut entry, "revisionKind", &row[11]);
+        insert_text_if_string(&mut entry, "revision", &row[12]);
         Value::Object(entry)
       })
       .collect(),

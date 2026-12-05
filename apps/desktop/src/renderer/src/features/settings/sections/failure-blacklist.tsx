@@ -58,6 +58,13 @@ export function formatBlacklistExpiryDate(expiresAt: string): string {
   }).format(date);
 }
 
+export function formatRevisionScope(entry: FailureBlacklistEntry): string {
+  if (entry.revisionKind === "revision" && entry.revision)
+    return `Revision · ${entry.revision.slice(0, 12)}`;
+  if (entry.revisionKind === "workspace_unscoped") return "Scope · workspace-unscoped";
+  return "Scope · legacy";
+}
+
 export function formatBlacklistSeenDate(iso: string): string {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return "Date unavailable";
@@ -362,6 +369,7 @@ function FailureBlacklistRow({
         </span>
         <span>Expires · {formatBlacklistExpiryDate(entry.expiresAt)}</span>
         <span>Last seen · {formatBlacklistSeenDate(entry.lastSeenAt)}</span>
+        <span title={entry.revision ?? undefined}>{formatRevisionScope(entry)}</span>
         {entry.sourceRunId ? <span>Source run · {entry.sourceRunId}</span> : null}
       </div>
     </article>

@@ -47,6 +47,12 @@ describe("adaptive slice 2 persistence", () => {
       "project_model_edges",
       "project_model_snapshots",
     ]);
+    const blacklistColumns = isolated
+      .prepare("PRAGMA table_info(harness_failure_blacklist)")
+      .all()
+      .map((row) => (row as { name: string }).name);
+    expect(blacklistColumns).toContain("revision_kind");
+    expect(blacklistColumns).toContain("revision");
   });
 
   it("upserts soft blacklist entries and clears/expires them", async () => {
@@ -73,6 +79,8 @@ describe("adaptive slice 2 persistence", () => {
       ttlMs: 60_000,
     });
     expect(entry?.hitCount).toBe(1);
+    expect(entry?.revisionKind).toBe("revision");
+    expect(entry?.revision).toBe("rev1");
     expect(
       entry &&
         failureBlacklistEntryMatchesRevisionScope(entry, { kind: "revision", revision: "rev1" }),
@@ -101,7 +109,10 @@ describe("adaptive slice 2 persistence", () => {
         kind: "workspace_unscoped",
       }),
     ).toEqual([]);
-    expect(listActiveFailureBlacklist("ws1", "2026-01-01T00:00:30.000Z")[0]?.hitCount).toBe(1);
+    const firstListed = listActiveFailureBlacklist("ws1", "2026-01-01T00:00:30.000Z")[0];
+    expect(firstListed?.hitCount).toBe(1);
+    expect(firstListed?.revisionKind).toBe("revision");
+    expect(firstListed?.revision).toBe("rev1");
     upsertFailureBlacklistEntry({
       workspaceId: "ws1",
       strategyCode: "same_edit_retry",
@@ -168,6 +179,14 @@ describe("adaptive slice 2 persistence", () => {
         kind: "unknown",
       }),
     ).toEqual([]);
+    const legacyRows = listActiveFailureBlacklist("ws1", "2026-01-02T00:00:01.000Z");
+    expect(
+      legacyRows.find((row) => row.strategyCode === "legacy_retry")?.revisionKind,
+    ).toBeUndefined();
+    expect(legacyRows.find((row) => row.strategyCode === "blind_retry")?.revisionKind).toBe(
+      "workspace_unscoped",
+    );
+    expect(legacyRows.find((row) => row.strategyCode === "blind_retry")?.revision).toBeUndefined();
     expect(clearFailureBlacklist("ws1", { strategyCode: "blind_retry" })).toBe(1);
     expect(
       new Set(

@@ -603,7 +603,9 @@ export function migrateDatabase(db: DatabaseSync): void {
       last_seen_at text not null,
       expires_at text not null,
       status text not null check (status in ('active','cleared','expired')),
-      source_run_id text
+      source_run_id text,
+      revision_kind text,
+      revision text
     );
     create index if not exists idx_harness_failure_blacklist_workspace_status
       on harness_failure_blacklist(workspace_id, status, expires_at);
@@ -870,6 +872,8 @@ export function migrateDatabase(db: DatabaseSync): void {
     migrateGroupTaskState(db);
     migrateGroupIntegrationState(db);
   }
+  addColumn(db, "harness_failure_blacklist", "revision_kind", "text");
+  addColumn(db, "harness_failure_blacklist", "revision", "text");
 }
 
 /** Preserve existing rowids while making event cursors monotonic after deletion. */
