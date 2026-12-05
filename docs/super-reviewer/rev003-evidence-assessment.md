@@ -43,3 +43,7 @@ Nenhum AC de REV-003 está satisfeito. Em particular, AC-06 (ocultar view/trocar
 ## Próxima fatia segura
 
 Depois que REV-002 produzir ao menos um `runtime-pass` real em plataforma adequada, criar o fixture e o runner mínimo com estas propriedades. Antes disso, não faz sentido implementar produto ou declarar suporte: ainda falta prova de container funcional em host representativo.
+
+## Perfil de imagem Praxis definido, ainda não executado
+
+A fatia `apps/desktop/rev003-image/` define o menor perfil candidato do runner REV-003: base `node:24-bookworm-slim` por digest OCI, snapshot Debian congelado, `agent-browser` 0.39.4 por lockfile npm, Chromium/Xvfb/Openbox e ffmpeg/ffprobe, usuário `1000:1000`, política explícita `--no-sandbox,--disable-dev-shm-usage` e saída `/evidence`. Isso é apenas perfil reproduzível candidato: **nenhuma imagem foi construída, nenhum digest final de imagem foi medido, nenhum browser executou e nenhum AC está satisfeito**. O digest efetivo da imagem e versões observadas precisam ser medidos na primeira execução Kiri real antes de qualquer READY.

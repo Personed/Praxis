@@ -1,0 +1,9 @@
+{
+  "name": "modus-rev003-evidence-image",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "dependencies": {
+    "agent-browser": "0.39.4"
+  }
+}

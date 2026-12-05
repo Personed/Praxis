@@ -6,7 +6,9 @@
   "scope": "inventory-only; no Kiri/browser/media proof is claimed",
   "workImage": {
     "source": "Persona deploy/workspace.Dockerfile",
-    "baseReferences": ["node:24-bookworm-slim"],
+    "baseReferences": [
+      "node:24-bookworm-slim"
+    ],
     "baseDigestPinned": false,
     "reproducibilityGap": "The Dockerfile uses a mutable tag for both NODE_IMAGE and WORK_IMAGE; no OCI digest is pinned in the source revision.",
     "installedRuntimePins": {
@@ -37,11 +39,19 @@
     "source": "Persona packages/agent/src/computer/docker.ts",
     "user": "1000:1000",
     "readOnlyRootfs": true,
-    "capDrop": ["ALL"],
-    "securityOpt": ["no-new-privileges:true"],
+    "capDrop": [
+      "ALL"
+    ],
+    "securityOpt": [
+      "no-new-privileges:true"
+    ],
     "tmpfs": "/tmp:rw,nosuid,nodev,size=128m,mode=1777",
     "memorySwapEqualsMemory": true,
-    "networkPolicies": ["none", "web", "restricted"],
+    "networkPolicies": [
+      "none",
+      "web",
+      "restricted"
+    ],
     "kiriRestriction": "The restricted policy is rejected on Kiri because Kiri does not support the required bridge name; use none or web unless a verified alternative exists."
   },
   "evidenceCapabilities": {
@@ -94,5 +104,25 @@
     "status": "not_created",
     "executionPolicy": "Every proof execution must run both the baseline and the defective variant in the same proof matrix. A runner that has never observed the defective variant fail has not proven defect detection.",
     "defectiveVariantRequiredEveryRun": true
+  },
+  "praxisEvidenceImage": {
+    "status": "profile_defined_not_built_not_executed",
+    "dockerfile": "apps/desktop/rev003-image/Dockerfile",
+    "entrypoint": "apps/desktop/rev003-image/entrypoint.mjs",
+    "baseImage": "node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f",
+    "baseDigestPinned": true,
+    "debianSnapshot": "20261201T000000Z",
+    "npmLockfile": "apps/desktop/rev003-image/package-lock.json",
+    "agentBrowser": "0.39.4",
+    "browser": "chromium from frozen Debian snapshot; exact effective package version must be measured at build/proof time",
+    "media": "ffmpeg/ffprobe from frozen Debian snapshot; exact effective package version must be measured at build/proof time",
+    "user": "1000:1000",
+    "networkPolicyCandidates": [
+      "none",
+      "web"
+    ],
+    "evidenceOutput": "/evidence",
+    "ociImageDigest": "unmeasured; no image build or Kiri execution is claimed",
+    "proofStatus": "not_executed"
   }
 }
