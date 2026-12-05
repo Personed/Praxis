@@ -5,32 +5,34 @@ FROM ${NODE_IMAGE}
 ARG DEBIAN_SNAPSHOT=20261201T000000Z
 RUN set -eux; \
     rm -f /etc/apt/sources.list.d/debian.sources; \
-    printf '%s\n' "deb https://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}/ bookworm main" > /etc/apt/sources.list; \
+    { \
+      printf '%s\n' "deb https://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}/ bookworm main"; \
+      printf '%s\n' "deb https://snapshot.debian.org/archive/debian/${DEBIAN_SNAPSHOT}/ bookworm-updates main"; \
+      printf '%s\n' "deb https://snapshot.debian.org/archive/debian-security/${DEBIAN_SNAPSHOT}/ bookworm-security main"; \
+    } > /etc/apt/sources.list; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-      bash \
-      ca-certificates \
-      chromium \
-      coreutils \
-      dbus-x11 \
-      ffmpeg \
-      fonts-noto-cjk \
-      fonts-noto-color-emoji \
-      openbox \
-      x11-utils \
-      xvfb; \
+      bash=5.2.15-2+b13 \
+      ca-certificates=20230311+deb12u1 \
+      chromium=150.0.7871.100-1~deb12u1 \
+      coreutils=9.1-1 \
+      dbus-x11=1.14.10-1~deb12u1 \
+      ffmpeg=7:5.1.9-0+deb12u1 \
+      openbox=3.6.1-10 \
+      x11-utils=7.7+5 \
+      xvfb=2:21.1.7-3+deb12u12; \
     rm -rf /var/lib/apt/lists/*
 
-WORKDIR /opt/rev003
+WORKDIR /opt/persona
 COPY apps/desktop/rev003-image/package.json apps/desktop/rev003-image/package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
-    && chmod 0755 /opt/rev003/node_modules/agent-browser/bin/agent-browser-linux-* \
+    && chmod 0755 /opt/persona/node_modules/agent-browser/bin/agent-browser-linux-* \
     && npm cache clean --force
-COPY apps/desktop/scripts/rev003-runner.mjs apps/desktop/scripts/validate-rev003-evidence.mjs /opt/rev003/
-COPY apps/desktop/rev003-image/entrypoint.mjs /opt/rev003/entrypoint.mjs
+COPY apps/desktop/scripts/rev003-runner.mjs apps/desktop/scripts/validate-rev003-evidence.mjs /opt/persona/
+COPY apps/desktop/rev003-image/entrypoint.mjs /opt/persona/entrypoint.mjs
 RUN mkdir -p /evidence && chown -R node:node /evidence /home/node
 
-ENV HOME=/home/node \
+ENV HOME=/tmp/rev003-home \
     DISPLAY=:99 \
     XDG_RUNTIME_DIR=/tmp/rev003-runtime \
     DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/rev003-desktop-bus \
@@ -40,5 +42,5 @@ ENV HOME=/home/node \
 
 USER 1000:1000
 WORKDIR /home/node
-ENTRYPOINT ["node", "/opt/rev003/entrypoint.mjs"]
+ENTRYPOINT ["node", "/opt/persona/entrypoint.mjs"]
 CMD ["sleep", "infinity"]

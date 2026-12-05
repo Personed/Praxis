@@ -20,16 +20,21 @@ test("REV-003 evidence image profile is pinned and reproducibility-oriented", ()
   );
   expect(dockerfile).toContain("DEBIAN_SNAPSHOT=20261201T000000Z");
   expect(dockerfile).toContain(`snapshot.debian.org/archive/debian/\${DEBIAN_SNAPSHOT}`);
+  expect(dockerfile).toContain("bookworm-updates main");
+  expect(dockerfile).toContain(`debian-security/\${DEBIAN_SNAPSHOT}/ bookworm-security main`);
   expect(dockerfile).toContain("npm ci --omit=dev --ignore-scripts");
   expect(lockfile.packages["node_modules/agent-browser"].version).toBe("0.39.4");
   expect(lockfile.packages["node_modules/agent-browser"].integrity).toMatch(/^sha512-/);
+  expect(profile.praxisEvidenceImage.debianPackagePins.chromium).toBe("150.0.7871.100-1~deb12u1");
+  expect(dockerfile).toContain("WORKDIR /opt/persona");
+  expect(dockerfile).toContain("HOME=/tmp/rev003-home");
 });
 
 test("REV-003 evidence image contains runner/browser/media but claims no execution", () => {
   for (const required of [
-    "chromium",
-    "ffmpeg",
-    "xvfb",
+    "chromium=150.0.7871.100-1~deb12u1",
+    "ffmpeg=7:5.1.9-0+deb12u1",
+    "xvfb=2:21.1.7-3+deb12u12",
     "openbox",
     "rev003-runner.mjs",
     "validate-rev003-evidence.mjs",
@@ -40,6 +45,7 @@ test("REV-003 evidence image contains runner/browser/media but claims no executi
   }
   expect(entrypoint.indexOf('start("Xvfb"')).toBeLessThan(entrypoint.indexOf('start("openbox"'));
   expect(entrypoint).toContain("children.add(command)");
+  expect(entrypoint).toContain("await mkdir(process.env.HOME");
   expect(dockerfile).not.toMatch(/sudo|cap-add|privileged/);
   expect(profile.praxisEvidenceImage.status).toBe("profile_defined_not_built_not_executed");
   expect(profile.praxisEvidenceImage.proofStatus).toBe("not_executed");

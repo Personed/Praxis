@@ -4,6 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const runtimeDir = process.env.XDG_RUNTIME_DIR ?? "/tmp/rev003-runtime";
 await mkdir(runtimeDir, { recursive: true, mode: 0o700 });
+if (process.env.HOME) await mkdir(process.env.HOME, { recursive: true, mode: 0o700 });
 
 const children = new Set();
 let closing = false;

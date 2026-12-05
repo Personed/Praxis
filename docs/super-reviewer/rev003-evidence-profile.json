@@ -6,9 +6,7 @@
   "scope": "inventory-only; no Kiri/browser/media proof is claimed",
   "workImage": {
     "source": "Persona deploy/workspace.Dockerfile",
-    "baseReferences": [
-      "node:24-bookworm-slim"
-    ],
+    "baseReferences": ["node:24-bookworm-slim"],
     "baseDigestPinned": false,
     "reproducibilityGap": "The Dockerfile uses a mutable tag for both NODE_IMAGE and WORK_IMAGE; no OCI digest is pinned in the source revision.",
     "installedRuntimePins": {
@@ -39,19 +37,11 @@
     "source": "Persona packages/agent/src/computer/docker.ts",
     "user": "1000:1000",
     "readOnlyRootfs": true,
-    "capDrop": [
-      "ALL"
-    ],
-    "securityOpt": [
-      "no-new-privileges:true"
-    ],
+    "capDrop": ["ALL"],
+    "securityOpt": ["no-new-privileges:true"],
     "tmpfs": "/tmp:rw,nosuid,nodev,size=128m,mode=1777",
     "memorySwapEqualsMemory": true,
-    "networkPolicies": [
-      "none",
-      "web",
-      "restricted"
-    ],
+    "networkPolicies": ["none", "web", "restricted"],
     "kiriRestriction": "The restricted policy is rejected on Kiri because Kiri does not support the required bridge name; use none or web unless a verified alternative exists."
   },
   "evidenceCapabilities": {
@@ -114,15 +104,26 @@
     "debianSnapshot": "20261201T000000Z",
     "npmLockfile": "apps/desktop/rev003-image/package-lock.json",
     "agentBrowser": "0.39.4",
-    "browser": "chromium from frozen Debian snapshot; exact effective package version must be measured at build/proof time",
-    "media": "ffmpeg/ffprobe from frozen Debian snapshot; exact effective package version must be measured at build/proof time",
+    "browser": "chromium 150.0.7871.100-1~deb12u1 from frozen Debian snapshot (amd64/arm64 package index confirmed)",
+    "media": "ffmpeg/ffprobe 7:5.1.9-0+deb12u1 from frozen Debian snapshot (amd64/arm64 package index confirmed)",
     "user": "1000:1000",
-    "networkPolicyCandidates": [
-      "none",
-      "web"
-    ],
+    "networkPolicyCandidates": ["none", "web"],
     "evidenceOutput": "/evidence",
     "ociImageDigest": "unmeasured; no image build or Kiri execution is claimed",
-    "proofStatus": "not_executed"
+    "proofStatus": "not_executed",
+    "home": "/tmp/rev003-home (tmpfs-writable because Kiri root filesystem is read-only)",
+    "buildContext": "repository root; Dockerfile path apps/desktop/rev003-image/Dockerfile",
+    "debianSuites": ["bookworm", "bookworm-updates", "bookworm-security"],
+    "debianPackagePins": {
+      "bash": "5.2.15-2+b13",
+      "ca-certificates": "20230311+deb12u1",
+      "chromium": "150.0.7871.100-1~deb12u1",
+      "coreutils": "9.1-1",
+      "dbus-x11": "1.14.10-1~deb12u1",
+      "ffmpeg": "7:5.1.9-0+deb12u1",
+      "openbox": "3.6.1-10",
+      "x11-utils": "7.7+5",
+      "xvfb": "2:21.1.7-3+deb12u12"
+    }
   }
 }
