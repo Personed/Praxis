@@ -162,9 +162,11 @@ use plugins::workspaces::{
 };
 use plugins::permissions::{
   CAPABILITY_CLEAR_PROJECT_MODE as PERMISSIONS_CAPABILITY_CLEAR_PROJECT_MODE,
+  CAPABILITY_GET_ADAPTIVE_AUTO_SPAWN as PERMISSIONS_CAPABILITY_GET_ADAPTIVE_AUTO_SPAWN,
   CAPABILITY_GET_ASK_MISSING_TARGET as PERMISSIONS_CAPABILITY_GET_ASK_MISSING_TARGET,
   CAPABILITY_GET_MODE as PERMISSIONS_CAPABILITY_GET_MODE,
   CAPABILITY_LIST_DECISIONS as PERMISSIONS_CAPABILITY_LIST_DECISIONS,
+  CAPABILITY_SET_ADAPTIVE_AUTO_SPAWN as PERMISSIONS_CAPABILITY_SET_ADAPTIVE_AUTO_SPAWN,
   CAPABILITY_SET_ASK_MISSING_TARGET as PERMISSIONS_CAPABILITY_SET_ASK_MISSING_TARGET,
   CAPABILITY_SET_MODE as PERMISSIONS_CAPABILITY_SET_MODE,
   PERMISSIONS_PLUGIN_ID, PermissionsPlugin,
@@ -943,6 +945,16 @@ async fn modus_permission_list_decisions(host: tauri::State<'_, PluginHost>) -> 
 }
 
 #[tauri::command]
+async fn modus_permission_get_adaptive_auto_spawn(host: tauri::State<'_, PluginHost>) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), PERMISSIONS_CAPABILITY_GET_ADAPTIVE_AUTO_SPAWN, serde_json::Value::Null).await
+}
+
+#[tauri::command]
+async fn modus_permission_set_adaptive_auto_spawn(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
+  execute_plugin_capability(host.inner(), PERMISSIONS_CAPABILITY_SET_ADAPTIVE_AUTO_SPAWN, input).await
+}
+
+#[tauri::command]
 async fn modus_permission_set_ask_missing_target(host: tauri::State<'_, PluginHost>, input: serde_json::Value) -> Result<serde_json::Value, String> {
   execute_plugin_capability(host.inner(), PERMISSIONS_CAPABILITY_SET_ASK_MISSING_TARGET, input).await
 }
@@ -1667,6 +1679,8 @@ pub fn run() {
       modus_permission_clear_project_mode,
       modus_permission_get_ask_missing_target,
       modus_permission_list_decisions,
+      modus_permission_get_adaptive_auto_spawn,
+      modus_permission_set_adaptive_auto_spawn,
       modus_permission_set_ask_missing_target,
       modus_mcp_open_config,
       modus_skills_open_dir,

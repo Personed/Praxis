@@ -260,6 +260,25 @@ export type HarnessRouteEvent = {
   taskType: HarnessTaskType;
   selectedRole?: BuiltinAgentRole;
   reasonCodes: string[];
+  /** Audit metadata present only on adaptive automatic child dispatches. */
+  autoSpawn?: {
+    optIn: true;
+    threshold: number;
+    expectedUncertaintyReduction: number;
+    decisionConfidence: "low" | "medium" | "high";
+    classificationConfidence: "low" | "high";
+    selectedModelPreserved: boolean;
+    childModel: string;
+    cost: {
+      classifier: "deterministic-local";
+      modelInferenceCalls: 0;
+      estimatedTokens: 0;
+    };
+    latencyMs: {
+      decision?: number;
+      dispatch: number;
+    };
+  };
 };
 export type TaskClassificationInput = {
   text: string;

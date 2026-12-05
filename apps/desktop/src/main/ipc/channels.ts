@@ -189,6 +189,8 @@ export const IPC_CHANNELS = {
   permissionClearProjectMode: "permission:clear-project-mode",
   permissionGetAskMissingTarget: "permission:get-ask-missing-target",
   permissionSetAskMissingTarget: "permission:set-ask-missing-target",
+  permissionGetAdaptiveAutoSpawn: "permission:get-adaptive-auto-spawn",
+  permissionSetAdaptiveAutoSpawn: "permission:set-adaptive-auto-spawn",
   questionsRespond: "questions:respond",
   contextSearch: "context:search",
   contextResolve: "context:resolve",

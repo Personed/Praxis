@@ -311,6 +311,8 @@ export function createModusApi(t: ModusTransport): ModusApi {
       clearProjectMode: (input) => t.invoke("permission:clear-project-mode", input),
       getAskMissingTarget: () => t.invoke("permission:get-ask-missing-target"),
       setAskMissingTarget: (input) => t.invoke("permission:set-ask-missing-target", input),
+      getAdaptiveAutoSpawn: () => t.invoke("permission:get-adaptive-auto-spawn"),
+      setAdaptiveAutoSpawn: (input) => t.invoke("permission:set-adaptive-auto-spawn", input),
     },
     questions: {
       respond: (input) => t.invoke("questions:respond", input),

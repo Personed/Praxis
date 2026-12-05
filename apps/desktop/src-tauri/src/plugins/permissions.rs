@@ -14,18 +14,23 @@ pub const CAPABILITY_CLEAR_PROJECT_MODE: &str = "permissions.clear-project-mode"
 pub const CAPABILITY_GET_ASK_MISSING_TARGET: &str = "permissions.get-ask-missing-target";
 pub const CAPABILITY_SET_ASK_MISSING_TARGET: &str = "permissions.set-ask-missing-target";
 pub const CAPABILITY_LIST_DECISIONS: &str = "permissions.list-decisions";
+pub const CAPABILITY_GET_ADAPTIVE_AUTO_SPAWN: &str = "permissions.get-adaptive-auto-spawn";
+pub const CAPABILITY_SET_ADAPTIVE_AUTO_SPAWN: &str = "permissions.set-adaptive-auto-spawn";
 
-const CAPABILITIES: [&str; 6] = [
+const CAPABILITIES: [&str; 8] = [
   CAPABILITY_GET_MODE,
   CAPABILITY_SET_MODE,
   CAPABILITY_CLEAR_PROJECT_MODE,
   CAPABILITY_GET_ASK_MISSING_TARGET,
   CAPABILITY_SET_ASK_MISSING_TARGET,
   CAPABILITY_LIST_DECISIONS,
+  CAPABILITY_GET_ADAPTIVE_AUTO_SPAWN,
+  CAPABILITY_SET_ADAPTIVE_AUTO_SPAWN,
 ];
 const DEFAULT_MODE: &str = "request-approval";
 const MODE_KEY: &str = "approval_mode";
 const ASK_MISSING_TARGET_KEY: &str = "intent_gate.ask_missing_target";
+const ADAPTIVE_AUTO_SPAWN_KEY: &str = "adaptive.auto_spawn_enabled";
 
 fn invalid(channel: &str) -> PluginError {
   PluginError::execution(format!("Invalid IPC payload for {channel}: expected object"))
@@ -208,6 +213,17 @@ fn set_ask_missing_target(input: &Value) -> PluginResult<Value> {
   Ok(Value::Bool(enabled))
 }
 
+fn get_adaptive_auto_spawn() -> PluginResult<Value> {
+  Ok(Value::Bool(read_setting(&connect()?, ADAPTIVE_AUTO_SPAWN_KEY)?.as_deref() == Some("true")))
+}
+
+fn set_adaptive_auto_spawn(input: &Value) -> PluginResult<Value> {
+  let object = input.as_object().ok_or_else(|| invalid("permission:set-adaptive-auto-spawn"))?;
+  let enabled = object.get("enabled").and_then(Value::as_bool).ok_or_else(|| invalid("permission:set-adaptive-auto-spawn"))?;
+  write_setting(&connect()?, ADAPTIVE_AUTO_SPAWN_KEY, if enabled { "true" } else { "false" })?;
+  Ok(Value::Bool(enabled))
+}
+
 #[derive(Clone, Copy)]
 enum PermissionCapabilityKind {
   GetMode,
@@ -215,6 +231,8 @@ enum PermissionCapabilityKind {
   ClearProjectMode,
   GetAskMissingTarget,
   SetAskMissingTarget,
+  GetAdaptiveAutoSpawn,
+  SetAdaptiveAutoSpawn,
   ListDecisions,
 }
 
@@ -231,6 +249,8 @@ impl CapabilityImplementation for PermissionCapability {
         PermissionCapabilityKind::ClearProjectMode => clear_project_mode(&context),
         PermissionCapabilityKind::GetAskMissingTarget => get_ask_missing_target(),
         PermissionCapabilityKind::SetAskMissingTarget => set_ask_missing_target(&context),
+        PermissionCapabilityKind::GetAdaptiveAutoSpawn => get_adaptive_auto_spawn(),
+        PermissionCapabilityKind::SetAdaptiveAutoSpawn => set_adaptive_auto_spawn(&context),
         PermissionCapabilityKind::ListDecisions => list_decisions(&context),
       }
     })
@@ -281,6 +301,8 @@ impl ModusPlugin for PermissionsPlugin {
           CAPABILITY_CLEAR_PROJECT_MODE => PermissionCapabilityKind::ClearProjectMode,
           CAPABILITY_GET_ASK_MISSING_TARGET => PermissionCapabilityKind::GetAskMissingTarget,
           CAPABILITY_SET_ASK_MISSING_TARGET => PermissionCapabilityKind::SetAskMissingTarget,
+          CAPABILITY_GET_ADAPTIVE_AUTO_SPAWN => PermissionCapabilityKind::GetAdaptiveAutoSpawn,
+          CAPABILITY_SET_ADAPTIVE_AUTO_SPAWN => PermissionCapabilityKind::SetAdaptiveAutoSpawn,
           CAPABILITY_LIST_DECISIONS => PermissionCapabilityKind::ListDecisions,
           _ => unreachable!("unmapped permissions capability"),
         };
@@ -354,6 +376,10 @@ mod tests {
 
   #[test]
   fn manifest_exposes_permission_capabilities() {
-    assert_eq!(PermissionsPlugin::manifest_definition().provides.len(), 6);
+    assert_eq!(PermissionsPlugin::manifest_definition().provides.len(), 8);
+    assert!(PermissionsPlugin::manifest_definition()
+      .provides
+      .iter()
+      .any(|capability| capability.capability == CAPABILITY_GET_ADAPTIVE_AUTO_SPAWN));
   }
 }

@@ -1,5 +1,6 @@
 import type { WorkspaceInfo } from "../../../../../shared/contracts";
 import { useSettingsText } from "../../../lib/settingsText";
+import { AdaptiveAutoSpawnSetting } from "../AdaptiveAutoSpawnSetting";
 import { ApprovalModeSettings } from "../ApprovalModeSettings";
 import { AskMissingTargetSetting } from "../AskMissingTargetSetting";
 import { LanguageSetting } from "../LanguageSetting";
@@ -21,6 +22,7 @@ export function GeneralSettingsPanel({
       <ApprovalModeSettings {...(cwd ? { cwd } : {})} workspaces={workspaces} />
       <SettingsList>
         <AskMissingTargetSetting />
+        <AdaptiveAutoSpawnSetting />
         <ToolFilterSetting />
       </SettingsList>
     </>

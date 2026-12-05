@@ -35,6 +35,7 @@ export const GENERAL_TEXT_EN = {
   "settings.general.askMissingTargetTitle": "Ask before acting when the target is missing",
   "settings.general.askMissingTargetDesc":
     'In Build mode, asks one question when a request like "Fix it" doesn\'t say what to change. Off: the agent proceeds directly. Destructive actions are always confirmed.',
+  "settings.general.adaptiveAutoSpawnTitle": "Allow adaptive read-only specialist auto-spawn",
 } as const;
 
 export const GENERAL_TEXT_PT: Record<keyof typeof GENERAL_TEXT_EN, string> = {
@@ -76,4 +77,6 @@ export const GENERAL_TEXT_PT: Record<keyof typeof GENERAL_TEXT_EN, string> = {
     "Perguntar antes de agir quando não estiver claro o que alterar",
   "settings.general.askMissingTargetDesc":
     'No modo Build, faz uma pergunta quando um pedido como "corrige isso" não diz o que mudar. Desativado: o agente prossegue diretamente. Ações destrutivas são sempre confirmadas.',
+  "settings.general.adaptiveAutoSpawnTitle":
+    "Permitir auto-spawn adaptativo de especialistas somente leitura",
 };

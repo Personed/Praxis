@@ -45,6 +45,8 @@ export const SAFE_READONLY_SPECIALIST_ROLES = [
   "ui-ux",
 ] as const satisfies readonly BuiltinAgentRole[];
 
+export const ADAPTIVE_AUTO_SPAWN_MIN_EXPECTED_UNCERTAINTY_REDUCTION = 10;
+
 export type SafeAutoDispatchAction = (typeof SAFE_AUTO_DISPATCH_ACTIONS)[number];
 export type SafeReadonlySpecialistRole = (typeof SAFE_READONLY_SPECIALIST_ROLES)[number];
 
@@ -91,7 +93,19 @@ export function resolveSafeSpecialistRole(
  * Active mode may execute allowlisted kinds; advisory/shadow stay hint-only
  * except soft local retrieve/verify/suggest_plan.
  */
-export function planSafeDispatch(decision: AdaptiveDecision): SafeDispatchPlan {
+export function planSafeDispatch(
+  decision: AdaptiveDecision,
+  options?: { autoSpawnOptIn?: boolean; autoSpawnThreshold?: number },
+): SafeDispatchPlan {
+  const autoSpawnOptIn = options?.autoSpawnOptIn === true;
+  const autoSpawnThreshold =
+    options?.autoSpawnThreshold ?? ADAPTIVE_AUTO_SPAWN_MIN_EXPECTED_UNCERTAINTY_REDUCTION;
+  const gatedAutoSpawn = (): SafeDispatchPlan => {
+    if (!autoSpawnOptIn) return { kind: "hint_only", reasonCode: "auto_spawn_opt_in_required" };
+    if (decision.expectedUncertaintyReduction < autoSpawnThreshold)
+      return { kind: "hint_only", reasonCode: "auto_spawn_below_threshold" };
+    return { kind: "none", reasonCode: "auto_spawn_allowed" };
+  };
   if (decision.mode === "shadow") {
     return { kind: "none", reasonCode: "shadow_mode" };
   }
@@ -124,6 +138,8 @@ export function planSafeDispatch(decision: AdaptiveDecision): SafeDispatchPlan {
     case "finish":
       return { kind: "finish", reasonCode: "active_finish" };
     case "spawn_readonly_specialist": {
+      const gate = gatedAutoSpawn();
+      if (gate.kind !== "none") return gate;
       const specialistRole = resolveSafeSpecialistRole(decision.specialistRole, "oracle");
       return {
         kind: "spawn_readonly_specialist",
@@ -131,12 +147,15 @@ export function planSafeDispatch(decision: AdaptiveDecision): SafeDispatchPlan {
         specialistRole,
       };
     }
-    case "mcp_preflight":
+    case "mcp_preflight": {
+      const gate = gatedAutoSpawn();
+      if (gate.kind !== "none") return gate;
       return {
         kind: "mcp_preflight",
         reasonCode: "active_mcp_preflight_librarian",
         specialistRole: "librarian",
       };
+    }
     default:
       return { kind: "hint_only", reasonCode: "active_fallback_hint" };
   }

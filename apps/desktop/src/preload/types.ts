@@ -503,6 +503,8 @@ export type ModusApi = {
     clearProjectMode(input: { cwd: string }): Promise<ApprovalModeState>;
     getAskMissingTarget(): Promise<boolean>;
     setAskMissingTarget(input: { enabled: boolean }): Promise<boolean>;
+    getAdaptiveAutoSpawn(): Promise<boolean>;
+    setAdaptiveAutoSpawn(input: { enabled: boolean }): Promise<boolean>;
   };
   questions: {
     /** Resolve a pending ask_user request with the user's answers (or a skip). */

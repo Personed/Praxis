@@ -82,7 +82,7 @@ import {
   requestPermission,
   resolvePermissionRequest,
 } from "../permissions/permission-broker";
-import { getAskMissingTarget } from "../permissions/permission-store";
+import { getAdaptiveAutoSpawn, getAskMissingTarget } from "../permissions/permission-store";
 import {
   applyPlanAcceptanceEvidenceById,
   fingerprintPlanSource,
@@ -225,6 +225,7 @@ import {
   defaultTurnSettleResponsePolicyHook,
 } from "./harness/response/response-hooks";
 import {
+  ADAPTIVE_AUTO_SPAWN_MIN_EXPECTED_UNCERTAINTY_REDUCTION,
   isSafeReadonlySpecialistRole,
   planSafeDispatch,
   type SafeDispatchPlan,
@@ -544,6 +545,7 @@ type RunOutputTracker = AdaptiveOracleTrackerFields & {
     { kind: "spawn_readonly_specialist" | "mcp_preflight" }
   >;
   adaptiveSpecialistSpawned?: boolean;
+  adaptiveDecisionLatencyMs?: number;
 };
 
 /** Active mode: allowlisted safe actions may auto-dispatch; others stay hints. */
@@ -1547,6 +1549,7 @@ export class PiSdkRuntime implements AgentRuntime {
         undefined,
         blacklistContext,
       );
+      const decisionStartedAt = performance.now();
       const decision = decideNext({
         sessionId: input.sessionId,
         runId: input.runId,
@@ -1583,8 +1586,11 @@ export class PiSdkRuntime implements AgentRuntime {
         openQuestionCount: tracker.taskState?.openQuestionRefs.length ?? 0,
         unresolvedCriterionCount,
       });
+      tracker.adaptiveDecisionLatencyMs = performance.now() - decisionStartedAt;
       tracker.lastAdaptiveDecision = decision;
-      const dispatch = planSafeDispatch(decision);
+      const dispatch = planSafeDispatch(decision, {
+        autoSpawnOptIn: getAdaptiveAutoSpawn(),
+      });
       if (dispatch.kind === "verify_gate") tracker.forceVerifyGate = true;
       if (
         input.boundary !== "tool_guard" &&
@@ -1695,7 +1701,11 @@ export class PiSdkRuntime implements AgentRuntime {
           pending.kind === "mcp_preflight" ? "adaptive_mcp_preflight" : "adaptive_readonly_spawn",
         ],
       };
-      runtimeSession.emit(routeEvent);
+      const dispatchStartedAt = performance.now();
+      // Adaptive auto-spawn must not exchange the user-selected parent model for a
+      // specialist-configured model; explicit user-initiated task dispatch may still
+      // use the subagent configuration.
+      const childModel = "inherit";
       const child = await this.runSubagent(window, {
         parentSessionId: runtimeSession.info.id,
         task: `adaptive:${role}`,
@@ -1704,12 +1714,40 @@ export class PiSdkRuntime implements AgentRuntime {
         subagent: {
           name: configured.name,
           body: configured.body,
-          model: configured.model ?? "inherit",
+          model: childModel,
           readOnly: true,
           ...(configured.tools ? { tools: configured.tools } : {}),
           ...(configured.disallowedTools ? { disallowedTools: configured.disallowedTools } : {}),
           isolation: "shared",
         },
+      });
+      const decision = tracker.lastAdaptiveDecision;
+      runtimeSession.emit({
+        ...routeEvent,
+        ...(decision
+          ? {
+              autoSpawn: {
+                optIn: true as const,
+                threshold: ADAPTIVE_AUTO_SPAWN_MIN_EXPECTED_UNCERTAINTY_REDUCTION,
+                expectedUncertaintyReduction: decision.expectedUncertaintyReduction,
+                decisionConfidence: decision.confidence,
+                classificationConfidence: tracker.taskState?.classification.confidence ?? "low",
+                selectedModelPreserved: childModel === "inherit",
+                childModel,
+                cost: {
+                  classifier: "deterministic-local" as const,
+                  modelInferenceCalls: 0 as const,
+                  estimatedTokens: 0 as const,
+                },
+                latencyMs: {
+                  ...(tracker.adaptiveDecisionLatencyMs !== undefined
+                    ? { decision: tracker.adaptiveDecisionLatencyMs }
+                    : {}),
+                  dispatch: performance.now() - dispatchStartedAt,
+                },
+              },
+            }
+          : {}),
       });
       tracker.adaptiveSpecialistSpawned = true;
       if (role === "oracle" || role === "reviewer" || role === "debugger") {

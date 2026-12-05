@@ -54,6 +54,23 @@ describe("classifyHarnessTask", () => {
     });
   });
 
+  it("keeps multilingual classification deterministic and local-fast across repeated evaluation", () => {
+    const cases = [
+      "Revise este diff procurando regressões",
+      "Review this diff for regressions",
+      "Pesquise a documentação mais recente",
+      "Research the latest documentation",
+      "Corrija o erro no parser",
+      "Fix the parser error",
+    ];
+    const first = cases.map((text) => classifyHarnessTask(input({ text })));
+    const startedAt = performance.now();
+    for (let index = 0; index < 100; index += 1) {
+      expect(cases.map((text) => classifyHarnessTask(input({ text })))).toEqual(first);
+    }
+    expect(performance.now() - startedAt).toBeLessThan(500);
+  });
+
   it("classifies clear PT-BR implementation without inventing specialist intent", () => {
     expect(classifyHarnessTask(input({ text: "Corrija o erro no parser" }))).toMatchObject({
       taskType: "implementation",

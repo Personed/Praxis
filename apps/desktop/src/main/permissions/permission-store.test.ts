@@ -12,8 +12,10 @@ vi.mock("electron", () => ({ app: { getPath: () => userData } }));
 const { getDatabase, migrateDatabase } = await import("../db/database");
 const {
   findWorkspaceAllowDecision,
+  getAdaptiveAutoSpawn,
   getAskMissingTarget,
   recordPermissionDecision,
+  setAdaptiveAutoSpawn,
   setAskMissingTarget,
 } = await import("./permission-store");
 
@@ -144,5 +146,15 @@ describe("ask before acting when the target is missing", () => {
     expect(getAskMissingTarget()).toBe(false);
     expect(setAskMissingTarget(true)).toBe(true);
     expect(getAskMissingTarget()).toBe(true);
+  });
+});
+
+describe("adaptive auto-spawn opt-in", () => {
+  it("defaults off and persists the user's explicit choice", () => {
+    expect(getAdaptiveAutoSpawn()).toBe(false);
+    expect(setAdaptiveAutoSpawn(true)).toBe(true);
+    expect(getAdaptiveAutoSpawn()).toBe(true);
+    expect(setAdaptiveAutoSpawn(false)).toBe(false);
+    expect(getAdaptiveAutoSpawn()).toBe(false);
   });
 });

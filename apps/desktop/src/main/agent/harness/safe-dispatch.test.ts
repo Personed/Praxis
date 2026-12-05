@@ -13,13 +13,14 @@ function decision(
   action: AdaptiveDecision["action"],
   mode: AdaptiveDecision["mode"],
   specialistRole?: AdaptiveDecision["specialistRole"],
+  expectedUncertaintyReduction = 1,
 ): AdaptiveDecision {
   return {
     version: 1,
     action,
     reasonCodes: [],
     confidence: "medium",
-    expectedUncertaintyReduction: 1,
+    expectedUncertaintyReduction,
     verificationLevel: "light",
     budgetTokens: 400,
     mode,
@@ -72,19 +73,36 @@ describe("safe-dispatch", () => {
     expect(planSafeDispatch(decision("finish", "active")).kind).toBe("finish");
   });
 
-  it("auto-dispatches read-only specialist and MCP preflight only in active mode", () => {
-    const spawn = planSafeDispatch(decision("spawn_readonly_specialist", "active", "explore"));
+  it("auto-dispatches read-only specialist and MCP preflight only with opt-in and threshold", () => {
+    const optedIn = { autoSpawnOptIn: true } as const;
+    const spawn = planSafeDispatch(
+      decision("spawn_readonly_specialist", "active", "explore", 10),
+      optedIn,
+    );
     expect(spawn).toEqual({
       kind: "spawn_readonly_specialist",
       reasonCode: "active_spawn_readonly_specialist",
       specialistRole: "explore",
     });
-    const mcp = planSafeDispatch(decision("mcp_preflight", "active"));
+    const mcp = planSafeDispatch(decision("mcp_preflight", "active", undefined, 10), optedIn);
     expect(mcp).toEqual({
       kind: "mcp_preflight",
       reasonCode: "active_mcp_preflight_librarian",
       specialistRole: "librarian",
     });
+    expect(
+      planSafeDispatch(decision("spawn_readonly_specialist", "active", "oracle", 10), optedIn).kind,
+    ).toBe("spawn_readonly_specialist");
+    expect(
+      planSafeDispatch(decision("spawn_readonly_specialist", "active", "oracle", 10)).kind,
+    ).toBe("hint_only");
+    expect(
+      planSafeDispatch(decision("spawn_readonly_specialist", "active", "oracle", 9), optedIn)
+        .reasonCode,
+    ).toBe("auto_spawn_below_threshold");
+    expect(
+      planSafeDispatch(decision("spawn_readonly_specialist", "active", "oracle", 10)).reasonCode,
+    ).toBe("auto_spawn_opt_in_required");
     expect(planSafeDispatch(decision("spawn_readonly_specialist", "advisory", "oracle")).kind).toBe(
       "hint_only",
     );
@@ -94,7 +112,9 @@ describe("safe-dispatch", () => {
   it("falls back to oracle when specialist role is missing or unsafe", () => {
     expect(resolveSafeSpecialistRole(undefined)).toBe("oracle");
     expect(resolveSafeSpecialistRole("oracle")).toBe("oracle");
-    const spawn = planSafeDispatch(decision("spawn_readonly_specialist", "active"));
+    const spawn = planSafeDispatch(decision("spawn_readonly_specialist", "active", undefined, 10), {
+      autoSpawnOptIn: true,
+    });
     expect(spawn.kind).toBe("spawn_readonly_specialist");
     if (spawn.kind === "spawn_readonly_specialist") {
       expect(spawn.specialistRole).toBe("oracle");

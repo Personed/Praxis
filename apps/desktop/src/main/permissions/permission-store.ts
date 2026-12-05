@@ -182,6 +182,18 @@ export function setAskMissingTarget(enabled: boolean): boolean {
   return enabled;
 }
 
+/** Explicit user opt-in for adaptive read-only child auto-spawn. Default off. */
+const ADAPTIVE_AUTO_SPAWN_KEY = "adaptive.auto_spawn_enabled";
+
+export function getAdaptiveAutoSpawn(): boolean {
+  return readSetting(ADAPTIVE_AUTO_SPAWN_KEY) === "true";
+}
+
+export function setAdaptiveAutoSpawn(enabled: boolean): boolean {
+  writeSetting(ADAPTIVE_AUTO_SPAWN_KEY, enabled ? "true" : "false");
+  return enabled;
+}
+
 export function getGlobalApprovalMode(): ApprovalMode {
   const value = readSetting(APPROVAL_MODE_KEY);
   return isApprovalMode(value) ? value : DEFAULT_APPROVAL_MODE;

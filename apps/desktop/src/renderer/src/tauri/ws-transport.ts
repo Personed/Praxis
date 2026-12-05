@@ -170,6 +170,8 @@ export function createWsTransport(): ModusTransport | null {
     "permission:clear-project-mode": "modus_permission_clear_project_mode",
     "permission:get-ask-missing-target": "modus_permission_get_ask_missing_target",
     "permission:set-ask-missing-target": "modus_permission_set_ask_missing_target",
+    "permission:get-adaptive-auto-spawn": "modus_permission_get_adaptive_auto_spawn",
+    "permission:set-adaptive-auto-spawn": "modus_permission_set_adaptive_auto_spawn",
     "permission:list": "modus_permission_list_decisions",
     "browser:list-recents": "modus_browser_recents_list",
     "browser:delete-recent": "modus_browser_recents_delete",
