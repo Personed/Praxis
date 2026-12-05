@@ -1,0 +1,43 @@
+import { readFileSync } from "node:fs";
+
+import { expect, test } from "vitest";
+
+const profile = JSON.parse(
+  readFileSync(
+    new URL("../../../docs/super-reviewer/rev003-evidence-profile.json", import.meta.url),
+    "utf8",
+  ),
+);
+const assessment = readFileSync(
+  new URL("../../../docs/super-reviewer/rev003-evidence-assessment.md", import.meta.url),
+  "utf8",
+);
+
+test("REV-003 profile is inventory-only and never claims proof", () => {
+  expect(profile.personaSourceRevision).toBe("f0753e8b152ba6ea91cf12246134c0b7df171574");
+  expect(profile.status).toBe("not_executed");
+  expect(profile.scope).toContain("no Kiri/browser/media proof is claimed");
+  expect(profile.requiredFixture.status).toBe("not_created");
+  expect(JSON.stringify(profile)).not.toContain('"status": "verified"');
+});
+
+test("REV-003 profile records reproducibility and media gaps explicitly", () => {
+  expect(profile.workImage.baseDigestPinned).toBe(false);
+  expect(profile.workImage.installedRuntimePins["agent-browser"]).toBe("0.39.4");
+  expect(profile.evidenceCapabilities.video.status).toBe("gap");
+  expect(profile.evidenceCapabilities.exportBeforeRemoval.status).toBe(
+    "partial-infrastructure-unproven",
+  );
+  expect(profile.evidenceCapabilities.hiddenViewIndependence.status).toBe("unproven");
+  expect(profile.evidenceCapabilities.playwrightTrace.status).toBe("product-test-only");
+});
+
+test("REV-003 browser sandbox and Kiri network constraints remain explicit", () => {
+  expect(profile.workImage.browser.agentBrowserArgs).toBe("--no-sandbox,--disable-dev-shm-usage");
+  expect(profile.containerIsolationObservedInPersona.kiriRestriction).toContain(
+    "restricted policy is rejected on Kiri",
+  );
+  expect(assessment).toContain("Nenhum AC de REV-003 está satisfeito");
+  expect(assessment).toContain("não usa desktop capture");
+  expect(assessment).not.toContain("REV-003 está homologada");
+});

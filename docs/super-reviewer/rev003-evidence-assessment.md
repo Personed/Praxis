@@ -1,0 +1,34 @@
+# Avaliação REV-003 — inventário de browser, vídeo, trace e exportação
+
+Data: 2026-12-05. Fonte Persona reconciliada: `f0753e8b152ba6ea91cf12246134c0b7df171574`. Estado: **inventário somente; nenhuma prova Kiri/browser/mídia foi executada ou está sendo reivindicada**. O manifesto estrutural está em [`rev003-evidence-profile.json`](rev003-evidence-profile.json).
+
+## Achados centrais
+
+1. **O perfil de imagem ainda não é reproduzível por digest.** `deploy/workspace.Dockerfile` usa `node:24-bookworm-slim` como tag mutável para `NODE_IMAGE` e `WORK_IMAGE`. Os pacotes npm principais são fixados por versão, mas a base OCI e os pacotes apt/Chromium não têm digest/versão exata suficiente para um manifesto de homologação.
+2. **A política Chromium é explícita e sensível:** `AGENT_BROWSER_ARGS=--no-sandbox,--disable-dev-shm-usage`, com Chromium em Xvfb/openbox e usuário `1000:1000`. Isso precisa permanecer documentado; recuperação automática não pode ampliar privilégio.
+3. **Screenshots existem, mas não satisfazem REV-003.** `harness/evidence.ts` persiste imagens como evidência de tarefa. Não há ainda pacote único com assertivas, screenshots de checkpoint, vídeo finalizado, trace e relatório correspondentes à mesma execução.
+4. **O stream do browser não é vídeo probatório.** `docs/browser-use.md` descreve streaming de viewport para visualização interativa, com acknowledgements e ritmo de frames. Não foi encontrado contrato de gravação durável, finalização, hash ou reprodução até o checkpoint final.
+5. **A gravação Cua existe, mas não prova browser.** As tools `get_recording_state`, `start_recording` e `stop_recording` aparecem como manutenção oculta; além disso o browser viewer explicitamente não usa desktop capture. Não há contrato REV-compatible de arquivo final/exportação.
+6. **Trace Playwright existe apenas nos testes do produto.** `playwright.config.ts` usa `trace: "retain-on-failure"` para a suíte web do produto, não para um runner de revisão em Kiri.
+7. **Exportação antes da remoção é só infraestrutura parcial não provada.** O volume `/home/persona` pode preservar um pacote escrito nele, mas `DockerComputer.rebuild()` remove o container com `--force` e não existe contrato de flush/exportação/manifesto de evidências. Evidência fora do volume é perdida; persistência do pacote REV-003 está unproven.
+8. **Rede restricted não é candidata inicial em Kiri.** O próprio `DockerComputer.checkNetwork()` rejeita `restricted` em Kiri porque a bridge exigida não é suportada; o perfil inicial deve usar `none` ou `web` explicitamente.
+
+## Consequência para o desenho do fixture
+
+O fixture `persistence-after-reload` precisa nascer fora da lógica de produto, em harness mínimo adaptável:
+
+- baseline: grava valor determinístico em storage durável da página, recarrega e afirma presença;
+- variante defeituosa: mesmo fluxo com mutação/assertiva divergente que deve falhar de forma determinística;
+- execução em browser real dentro do container Kiri;
+- evidências exportadas para volume/host antes de stop/removal;
+- hash/tamanho de cada artefato registrados depois do fechamento do browser/contexto;
+- vídeo precisa ser reproduzido até depois do checkpoint final, não apenas existir;
+- trace e relatório precisam carregar o mesmo runId/attemptId/snapshotId.
+
+## Estado de aceite
+
+Nenhum AC de REV-003 está satisfeito. Em particular, AC-06 (ocultar view/trocar conversa não interrompe captura) permanece **unproven**: o stream interativo pode ser independente da execução, mas não há evidência de captura durável contínua quando não há viewer.
+
+## Próxima fatia segura
+
+Depois que REV-002 produzir ao menos um `runtime-pass` real em plataforma adequada, criar o fixture e o runner mínimo com estas propriedades. Antes disso, não faz sentido implementar produto ou declarar suporte: ainda falta prova de container funcional em host representativo.

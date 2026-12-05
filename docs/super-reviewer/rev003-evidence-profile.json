@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "profileVersion": "2026-12-05-rev003-inventory",
+  "personaSourceRevision": "f0753e8b152ba6ea91cf12246134c0b7df171574",
+  "status": "not_executed",
+  "scope": "inventory-only; no Kiri/browser/media proof is claimed",
+  "workImage": {
+    "source": "Persona deploy/workspace.Dockerfile",
+    "baseReferences": ["node:24-bookworm-slim"],
+    "baseDigestPinned": false,
+    "reproducibilityGap": "The Dockerfile uses a mutable tag for both NODE_IMAGE and WORK_IMAGE; no OCI digest is pinned in the source revision.",
+    "installedRuntimePins": {
+      "pi-env": "1.4.0",
+      "@modelcontextprotocol/sdk": "1.32.1",
+      "@anthropic-ai/claude-agent-sdk": "0.3.303",
+      "cross-spawn": "7.0.6",
+      "proper-lockfile": "4.1.2",
+      "agent-browser": "0.39.4",
+      "zod": "4.6.7",
+      "@trycua/cua-driver": "0.37.0",
+      "fflate": "0.8.2"
+    },
+    "browser": {
+      "package": "chromium installed by apt without an exact Debian package version pin",
+      "executable": "/usr/bin/chromium",
+      "headedDefault": true,
+      "display": ":99",
+      "windowing": "xvfb + openbox + pcmanfm + xterm",
+      "agentBrowserArgs": "--no-sandbox,--disable-dev-shm-usage",
+      "sandboxPolicy": "explicitly disabled for the container browser; must remain visible and must not be expanded silently"
+    },
+    "user": "1000:1000",
+    "home": "/home/persona",
+    "cmd": "node /opt/persona/workspace.mjs"
+  },
+  "containerIsolationObservedInPersona": {
+    "source": "Persona packages/agent/src/computer/docker.ts",
+    "user": "1000:1000",
+    "readOnlyRootfs": true,
+    "capDrop": ["ALL"],
+    "securityOpt": ["no-new-privileges:true"],
+    "tmpfs": "/tmp:rw,nosuid,nodev,size=128m,mode=1777",
+    "memorySwapEqualsMemory": true,
+    "networkPolicies": ["none", "web", "restricted"],
+    "kiriRestriction": "The restricted policy is rejected on Kiri because Kiri does not support the required bridge name; use none or web unless a verified alternative exists."
+  },
+  "evidenceCapabilities": {
+    "screenshots": {
+      "status": "present-in-product-path",
+      "source": "Persona packages/agent/src/harness/evidence.ts",
+      "observation": "Image parts are captured into task evidence with ids, timestamps, URLs and failure notices. This is not yet a REV-003 packaged proof."
+    },
+    "browserViewportStream": {
+      "status": "present-for-interactive-viewing-only",
+      "source": "Persona docs/browser-use.md",
+      "observation": "agent-browser streams viewport frames for the viewer with acknowledgement pacing. No durable video file, finalization, hash or export contract was found."
+    },
+    "desktopRecording": {
+      "status": "present-but-not-a-browser-proof",
+      "source": "Persona packages/agent/src/harness/desktop-tools.mjs",
+      "observation": "Cua exposes get_recording_state/start_recording/stop_recording, but these are hidden as maintenance tools and no REV-compatible finalization/export contract was found. Browser viewing explicitly does not use desktop capture."
+    },
+    "playwrightTrace": {
+      "status": "product-test-only",
+      "source": "Persona playwright.config.ts",
+      "observation": "The product's own Playwright config uses trace: retain-on-failure. No review-runner trace production or same-execution correlation was found."
+    },
+    "video": {
+      "status": "gap",
+      "observation": "No durable browser video recording and finalization implementation was found in the pinned Persona source."
+    },
+    "exportBeforeRemoval": {
+      "status": "partial-infrastructure-unproven",
+      "observation": "The workspace volume is mounted outside the container, so writing the evidence package there can survive removal. However, DockerComputer has no review flush/export contract, manifest or verification step; in-container-only evidence is still lost on forced removal."
+    },
+    "hiddenViewIndependence": {
+      "status": "unproven",
+      "observation": "The interactive viewer can close without owning browser execution, but no proof shows capture continues when the view is hidden or the conversation changes."
+    }
+  },
+  "requiredFixture": {
+    "name": "persistence-after-reload",
+    "baseline": "write a deterministic value to localStorage or equivalent durable page state, reload, assert the value is present",
+    "defectiveVariant": "same flow with an injected mutation/assertion mismatch that must fail without being retried as an uncertain mutation",
+    "requiredArtifacts": [
+      "environment manifest",
+      "assertions",
+      "checkpoint screenshots",
+      "finalized playable video including the final checkpoint",
+      "trace corresponding to the same execution",
+      "structured report",
+      "artifact hashes and sizes"
+    ],
+    "status": "not_created"
+  }
+}
