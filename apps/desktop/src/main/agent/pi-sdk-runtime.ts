@@ -5670,7 +5670,9 @@ export class PiSdkRuntime implements AgentRuntime {
     const contextText = formatResolvedContext(resolved);
     let gitMetadata: Awaited<ReturnType<typeof getGitMemoryContext>> = { changedPaths: [] };
     try {
-      gitMetadata = await getGitMemoryContext(runtimeSession.info.cwd);
+      if (options.includeProjectMemory !== false) {
+        gitMetadata = await getGitMemoryContext(runtimeSession.info.cwd);
+      }
     } catch {
       console.warn(
         "[modus] Local Git memory metadata unavailable; continuing without Git context.",
