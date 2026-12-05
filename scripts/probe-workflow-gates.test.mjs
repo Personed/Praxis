@@ -38,8 +38,7 @@ function assertManualAuthorization(source, token, fileName) {
     `${fileName} must only trigger manually or through a reviewed main push`,
   );
   if (allowsReviewedMainPush) {
-    const triggerText = triggerLines.join("
-");
+    const triggerText = triggerLines.join("\n");
     assert.match(triggerText, /branches: \[main\]/, `${fileName} push trigger must be main-only`);
     assert.match(triggerText, /kiri-compatibility-matrix\.json/, `${fileName} push trigger must be path-scoped`);
   }
