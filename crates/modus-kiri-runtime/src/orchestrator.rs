@@ -150,6 +150,29 @@ fn system_installer(
     ))
 }
 
+fn preflight_cache(cache_dir: &Path) -> Result<(), RuntimeManagerError> {
+    std::fs::create_dir_all(cache_dir).map_err(|io_error| {
+        error(
+            "PRX_ENV_STORE",
+            format!("could not create artifact cache: {io_error}"),
+        )
+    })?;
+    let probe = cache_dir.join(format!(".write-probe-{}", uuid::Uuid::new_v4()));
+    std::fs::write(&probe, b"probe").map_err(|io_error| {
+        error(
+            "PRX_ENV_DISK_FULL",
+            format!("artifact cache is not writable: {io_error}"),
+        )
+    })?;
+    std::fs::remove_file(&probe).map_err(|io_error| {
+        error(
+            "PRX_ENV_STORE",
+            format!("could not remove artifact cache probe: {io_error}"),
+        )
+    })?;
+    Ok(())
+}
+
 /// Runs download → verify → install as forward persistent phases. The returned
 /// state is acquisition state only; it is never READY without subsequent
 /// engine/image/capability probes.
@@ -161,14 +184,16 @@ pub fn acquire_and_install(
     executor: &dyn CommandExecutor,
 ) -> Result<AcquisitionOutcome, RuntimeManagerError> {
     validate_expected_sha256(&artifact.sha256)?;
-    std::fs::create_dir_all(cache_dir).map_err(|io_error| {
-        error(
-            "PRX_ENV_STORE",
-            format!("could not create artifact cache: {io_error}"),
-        )
-    })?;
     let package_path: PathBuf = cache_dir.join(&artifact.package);
     store.advance_stage(&operation.operation_id, "detect", "preflight")?;
+    if let Err(preflight_error) = preflight_cache(cache_dir) {
+        return Err(record_failure(
+            store,
+            &operation.operation_id,
+            "preflight",
+            preflight_error,
+        ));
+    }
     store.advance_stage(&operation.operation_id, "preflight", "download")?;
 
     let package_path = match download_artifact(
