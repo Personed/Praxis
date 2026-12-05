@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+
+import { expect, test } from "vitest";
 
 import {
   classifyModusAptSearch,
@@ -10,8 +11,8 @@ test("apt classification distinguishes exact modus from near matches", () => {
   const result = classifyModusAptSearch(
     "modus - exact collision\nelpa-modus-themes - themes\nmodus-extra - near\n",
   );
-  assert.equal(result.exact, true);
-  assert.equal(result.preferredNearMatch, "elpa-modus-themes");
+  expect(result.exact).toBe(true);
+  expect(result.preferredNearMatch).toBe("elpa-modus-themes");
 });
 
 test("ubuntu validation accepts exact absence with a real near-match control", () => {
