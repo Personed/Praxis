@@ -664,6 +664,12 @@ impl KiriRuntimeStore {
             .expect("runtime store mutex poisoned");
         let transaction = transaction(&mut connection)?;
         let mut operation = require_operation(&transaction, operation_id)?;
+        if operation.state != "preparing" {
+            return Err(RuntimeManagerError::conflict(format!(
+                "operation state {} cannot advance preparation stage",
+                operation.state
+            )));
+        }
         if operation.stage != from {
             return Err(RuntimeManagerError::conflict(format!(
                 "operation is at stage {}, not {from}",

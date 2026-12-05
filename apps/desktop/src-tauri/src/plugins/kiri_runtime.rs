@@ -26,6 +26,10 @@ pub struct KiriRuntimePreparationRunner {
     autostart: bool,
 }
 
+fn host_platform_token() -> String {
+    format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH)
+}
+
 struct ActiveInstallationGuard {
     active_installations: Arc<Mutex<HashSet<String>>>,
     installation_id: String,
@@ -115,12 +119,22 @@ impl KiriRuntimePreparationRunner {
                         return;
                     }
                 };
-                match artifact_for_platform(&operation.platform) {
-                    Ok(artifact) => {
-                        let matrix_version =
-                            pinned_matrix_version().unwrap_or_else(|_| "unknown".into());
-                        let kiri_version =
-                            pinned_kiri_version().unwrap_or_else(|_| "unknown".into());
+                let host_platform = host_platform_token();
+                let selection = if operation.platform == host_platform {
+                    artifact_for_platform(&host_platform)
+                } else {
+                    Err(modus_kiri_runtime::RuntimeManagerError {
+                        code: "PRX_ENV_UNSUPPORTED_PLATFORM",
+                        message: format!(
+                            "requested platform {} does not match host {host_platform}",
+                            operation.platform
+                        ),
+                    })
+                };
+                match selection.and_then(|artifact| {
+                    Ok((artifact, pinned_matrix_version()?, pinned_kiri_version()?))
+                }) {
+                    Ok((artifact, matrix_version, kiri_version)) => {
                         if let Err(error) = store.select_manifest(
                             &operation_id,
                             &matrix_version,
@@ -379,9 +393,10 @@ mod tests {
                 state: Arc::clone(&state),
             }),
         );
+        let host_platform = host_platform_token();
         let request: EnsureReadyRequest = serde_json::from_value(json!({
           "requestId":"request-worker", "consumerId":"consumer-worker", "installationId":"installation-worker",
-          "compatibleProfileKey":"macos-aarch64/reviewer-profile-v1", "platform":"macos-aarch64",
+          "compatibleProfileKey":format!("{host_platform}/reviewer-profile-v1"), "platform":host_platform,
           "artifactVersion":"pending", "artifactDigest":"pending", "manifestSelected":"pending", "ownership":"managed"
         }))
         .unwrap();
