@@ -1,3 +1,5 @@
+pub mod adapters;
+
 use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
