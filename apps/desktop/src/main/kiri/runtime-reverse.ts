@@ -53,8 +53,7 @@ const cancelOutcomeSchema = z
     automaticCleanupReplayAllowed: z.literal(false),
   })
   .refine(
-    (outcome) =>
-      (outcome.outcome === "confirmed_cancelled") === outcome.observedCancellation,
+    (outcome) => (outcome.outcome === "confirmed_cancelled") === outcome.observedCancellation,
     "confirmed cancellation requires observed cancellation",
   );
 
