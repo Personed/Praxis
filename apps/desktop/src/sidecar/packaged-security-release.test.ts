@@ -40,8 +40,9 @@ describe("packaged keychain/CSP release evidence", () => {
   it("installs the Windows NSIS package and executes the installed binary", () => {
     const validator = source("../../scripts/verify-packaged-security-probe.mjs");
     expect(validator).toContain('["/S"]');
-    expect(validator).toContain('"Programs", "Modus"');
+    expect(validator).toContain('"Modus"');
     expect(validator).toContain("modus.exe");
+    expect(validator).toContain("uninstall.exe");
     expect(validator).toContain("taskkill");
   });
 

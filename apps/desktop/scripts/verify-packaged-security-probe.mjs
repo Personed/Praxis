@@ -72,10 +72,10 @@ function packagedExecutable() {
   const installed = spawnSync(installer, ["/S"], { stdio: "inherit", timeout: 120_000 });
   if (installed.error) fail(`Windows silent install failed: ${installed.error.message}`);
   if (installed.status !== 0) fail(`Windows silent install exited ${installed.status}`);
-  const root = join(process.env.LOCALAPPDATA ?? "", "Programs", "Modus");
+  const root = join(process.env.LOCALAPPDATA ?? "", "Modus");
   const exe = join(root, "modus.exe");
   if (!existsSync(exe)) fail(`installed executable missing at ${exe}`);
-  const uninstaller = join(root, "Uninstall Modus.exe");
+  const uninstaller = join(root, "uninstall.exe");
   return {
     exe,
     installCleanup: existsSync(uninstaller)
