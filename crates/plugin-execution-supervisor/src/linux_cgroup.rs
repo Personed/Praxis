@@ -798,6 +798,283 @@ impl Clone3Invoker for SystemClone3Invoker {
     }
 }
 
+const PARENT_SYNC_GO: u8 = b'G';
+const CHILD_SYNC_ACK: u8 = b'A';
+const IDENTITY_SYNC_TIMEOUT_MS: i32 = 5_000;
+
+fn open_child_pidfd(pid: libc::pid_t) -> io::Result<OwnedFd> {
+    // SAFETY: pidfd_open uses scalar arguments and returns an owned descriptor.
+    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: the kernel returned a new descriptor owned by this process.
+    Ok(unsafe { OwnedFd::from_raw_fd(fd as RawFd) })
+}
+
+fn pidfd_send_child_signal(pidfd: &OwnedFd, signal: libc::c_int) -> io::Result<()> {
+    // SAFETY: pidfd is owned by this process; null siginfo is valid for
+    // pidfd_send_signal and the flags argument is zero.
+    let result = unsafe {
+        libc::syscall(
+            libc::SYS_pidfd_send_signal,
+            pidfd.as_raw_fd(),
+            signal,
+            std::ptr::null::<libc::siginfo_t>(),
+            0,
+        )
+    };
+    if result == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
+fn child_mapping_readback_matches(contents: &[u8], expected: &[u8]) -> bool {
+    parse_id_mapping_triplet(contents).is_some()
+        && parse_id_mapping_triplet(contents) == parse_id_mapping_triplet(expected)
+}
+
+fn write_file_once(path: &str, contents: &[u8]) -> io::Result<()> {
+    let mut file = OpenOptions::new().write(true).open(path)?;
+    let written = file.write(contents)?;
+    if written == contents.len() {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::WriteZero,
+            format!("partial single write to {path}"),
+        ))
+    }
+}
+
+fn write_child_proc_file(
+    pid: libc::pid_t,
+    pidfd: &OwnedFd,
+    file_name: &str,
+    contents: &[u8],
+) -> io::Result<()> {
+    // The child is an unreaped direct descendant blocked on the sync pipe, so
+    // its numeric pid cannot be recycled. The pidfd is still consulted before
+    // and after each write to bind the operation to that exact child.
+    pidfd_send_child_signal(pidfd, 0)?;
+    let path = format!("/proc/{pid}/{file_name}");
+    write_file_once(&path, contents)
+        .map_err(|error| io::Error::new(error.kind(), format!("write {path} failed: {error}")))?;
+    pidfd_send_child_signal(pidfd, 0)?;
+    let readback = fs::read(&path)
+        .map_err(|error| io::Error::new(error.kind(), format!("read {path} failed: {error}")))?;
+    let valid = if file_name == "setgroups" {
+        readback
+            .split(|byte| byte.is_ascii_whitespace())
+            .any(|part| part == b"deny")
+            && readback
+                .split(|byte| byte.is_ascii_whitespace())
+                .filter(|part| !part.is_empty())
+                .count()
+                == 1
+    } else {
+        child_mapping_readback_matches(&readback, contents)
+    };
+    if valid {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("child {file_name} readback mismatch"),
+        ))
+    }
+}
+
+fn write_child_identity_mappings(
+    pid: libc::pid_t,
+    pidfd: &OwnedFd,
+    uid_map: &[u8],
+    gid_map: &[u8],
+) -> io::Result<()> {
+    // Canonical runc/bubblewrap order: deny setgroups, then gid_map, then uid_map.
+    // The mapping bytes are unchanged from the previous child-side policy; only
+    // the writer moves to the parent, which is the identity-confining side.
+    write_child_proc_file(pid, pidfd, "setgroups", b"deny")?;
+    write_child_proc_file(pid, pidfd, "gid_map", gid_map)?;
+    write_child_proc_file(pid, pidfd, "uid_map", uid_map)
+}
+
+fn child_sync_read_expected(fd: RawFd, expected: u8) -> bool {
+    let mut byte = 0u8;
+    loop {
+        // SAFETY: byte is writable for one byte and fd is an open pipe descriptor.
+        let read = unsafe { libc::read(fd, &mut byte as *mut u8 as *mut libc::c_void, 1) };
+        if read == 1 {
+            return byte == expected;
+        }
+        if read == 0 {
+            return false;
+        }
+        // SAFETY: Linux thread-local errno is valid in this child thread.
+        if unsafe { *libc::__errno_location() } != libc::EINTR {
+            return false;
+        }
+    }
+}
+
+fn child_sync_write_byte(fd: RawFd, byte: u8) -> bool {
+    loop {
+        // SAFETY: byte lives for the syscall and fd is an open pipe descriptor.
+        let written = unsafe { libc::write(fd, &byte as *const u8 as *const libc::c_void, 1) };
+        if written == 1 {
+            return true;
+        }
+        // SAFETY: Linux thread-local errno is valid in this child thread.
+        if unsafe { *libc::__errno_location() } != libc::EINTR {
+            return false;
+        }
+    }
+}
+
+fn write_sync_byte(fd: RawFd, byte: u8) -> io::Result<()> {
+    loop {
+        // SAFETY: byte lives for the syscall and fd is an open pipe descriptor.
+        let written = unsafe { libc::write(fd, &byte as *const u8 as *const libc::c_void, 1) };
+        if written == 1 {
+            return Ok(());
+        }
+        let error = io::Error::last_os_error();
+        if error.kind() != io::ErrorKind::Interrupted {
+            return Err(error);
+        }
+    }
+}
+
+fn read_sync_byte(fd: RawFd, expected: u8) -> io::Result<()> {
+    let mut byte = 0u8;
+    loop {
+        // SAFETY: byte is writable for one byte and fd is an open pipe descriptor.
+        let read = unsafe { libc::read(fd, &mut byte as *mut u8 as *mut libc::c_void, 1) };
+        if read == 1 {
+            return if byte == expected {
+                Ok(())
+            } else {
+                Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "unexpected sync byte",
+                ))
+            };
+        }
+        if read == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "sync pipe closed",
+            ));
+        }
+        let error = io::Error::last_os_error();
+        if error.kind() != io::ErrorKind::Interrupted {
+            return Err(error);
+        }
+    }
+}
+
+fn read_sync_byte_timeout(fd: RawFd, expected: u8, timeout_ms: i32) -> io::Result<()> {
+    let started = Instant::now();
+    loop {
+        let elapsed = started.elapsed().as_millis() as i32;
+        let remaining = timeout_ms - elapsed;
+        if remaining <= 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "identity sync timed out",
+            ));
+        }
+        let mut descriptor = libc::pollfd {
+            fd,
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: descriptor points to one valid pollfd for the duration of poll.
+        let ready = unsafe { libc::poll(&mut descriptor, 1, remaining) };
+        if ready == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "identity sync timed out",
+            ));
+        }
+        if ready < 0 {
+            let error = io::Error::last_os_error();
+            if error.kind() != io::ErrorKind::Interrupted {
+                return Err(error);
+            }
+            continue;
+        }
+        if descriptor.revents & libc::POLLIN != 0 {
+            return read_sync_byte(fd, expected);
+        }
+        if descriptor.revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL) != 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "identity sync closed",
+            ));
+        }
+    }
+}
+
+trait ParentIdentitySynchronizer {
+    fn synchronize_child_identity(
+        &mut self,
+        pid: libc::pid_t,
+        go_write: RawFd,
+        ack_read: RawFd,
+        uid_map: &[u8],
+        gid_map: &[u8],
+    ) -> io::Result<()>;
+}
+
+struct SystemParentIdentitySynchronizer;
+
+impl ParentIdentitySynchronizer for SystemParentIdentitySynchronizer {
+    fn synchronize_child_identity(
+        &mut self,
+        pid: libc::pid_t,
+        go_write: RawFd,
+        ack_read: RawFd,
+        uid_map: &[u8],
+        gid_map: &[u8],
+    ) -> io::Result<()> {
+        let pidfd = open_child_pidfd(pid)?;
+        write_child_identity_mappings(pid, &pidfd, uid_map, gid_map)?;
+        write_sync_byte(go_write, PARENT_SYNC_GO)?;
+        read_sync_byte_timeout(ack_read, CHILD_SYNC_ACK, IDENTITY_SYNC_TIMEOUT_MS)
+    }
+}
+
+fn terminate_uninitialized_child(pid: libc::pid_t) {
+    if let Ok(pidfd) = open_child_pidfd(pid) {
+        let _ = pidfd_send_child_signal(&pidfd, libc::SIGKILL);
+    } else {
+        // pidfd_open is expected on every supported Linux host. This fallback is
+        // only best-effort cleanup after admission has already failed closed.
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+    }
+    let deadline = Instant::now() + std::time::Duration::from_secs(1);
+    loop {
+        let mut status = 0;
+        // SAFETY: pid is this process's direct child and status is writable.
+        let result = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
+        if result == pid
+            || (result < 0 && io::Error::last_os_error().raw_os_error() == Some(libc::ECHILD))
+        {
+            return;
+        }
+        if result < 0 && io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+            return;
+        }
+        if Instant::now() >= deadline {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
 // libc 0.2.186 types CLONE_INTO_CGROUP as c_int even though the kernel UAPI
 // value exceeds 32 bits; using that constant truncates the flag to zero. Keep
 // the kernel u64 value locally so clone3 receives the actual migration bit.
@@ -897,11 +1174,9 @@ trait PreExecSecurityOperations {
     fn close_all_non_stdio_descriptors(&mut self) -> bool;
     fn clear_supplementary_groups(&mut self) -> bool;
     fn supplementary_groups_are_empty(&mut self) -> bool;
-    fn deny_setgroups(&mut self) -> bool;
-    fn write_uid_map(&mut self, contents: &[u8]) -> bool;
-    fn uid_map_is_exact(&mut self, expected: &[u8]) -> bool;
-    fn write_gid_map(&mut self, contents: &[u8]) -> bool;
+    fn setgroups_are_denied(&mut self) -> bool;
     fn gid_map_is_exact(&mut self, expected: &[u8]) -> bool;
+    fn uid_map_is_exact(&mut self, expected: &[u8]) -> bool;
     fn make_mounts_private(&mut self) -> bool;
     fn set_file_descriptor_limit(&mut self) -> bool;
     fn file_descriptor_limit_is_exact(&mut self) -> bool;
@@ -1014,13 +1289,35 @@ fn diagnose_effective_capabilities(enabled: bool) {
     }
 }
 
-fn apply_pre_exec_security(
+fn verify_parent_written_identity(
     operations: &mut impl PreExecSecurityOperations,
-    identity: HostWorkerIdentity,
     uid_map: &[u8],
     gid_map: &[u8],
     diagnostics: bool,
 ) -> Result<(), PreExecSecurityFailure> {
+    preexec_step(diagnostics, "verify_setgroups_denied");
+    if !operations.setgroups_are_denied() {
+        return Err(PreExecSecurityFailure::IdentityRestriction);
+    }
+    preexec_step(diagnostics, "verify_gid_map");
+    if !operations.gid_map_is_exact(gid_map) {
+        return Err(PreExecSecurityFailure::IdentityRestriction);
+    }
+    preexec_step(diagnostics, "verify_uid_map");
+    if !operations.uid_map_is_exact(uid_map) {
+        return Err(PreExecSecurityFailure::IdentityRestriction);
+    }
+    Ok(())
+}
+
+fn apply_pre_exec_security(
+    operations: &mut impl PreExecSecurityOperations,
+    identity: HostWorkerIdentity,
+    diagnostics: bool,
+) -> Result<(), PreExecSecurityFailure> {
+    // Invariant: the parent already wrote the exact same single-entry identity
+    // mappings; only the writer moved from child to parent so confined Ubuntu
+    // user-namespace mediation cannot reject the child self-write.
     if identity.uid == 0 || identity.gid == 0 {
         return Err(PreExecSecurityFailure::IdentityRestriction);
     }
@@ -1029,26 +1326,6 @@ fn apply_pre_exec_security(
         return Err(PreExecSecurityFailure::DescriptorRestriction);
     }
     diagnose_effective_capabilities(diagnostics);
-    preexec_step(diagnostics, "deny_setgroups");
-    if !operations.deny_setgroups() {
-        return Err(PreExecSecurityFailure::IdentityRestriction);
-    }
-    preexec_step(diagnostics, "write_uid_map");
-    if !operations.write_uid_map(uid_map) {
-        return Err(PreExecSecurityFailure::IdentityRestriction);
-    }
-    preexec_step(diagnostics, "read_uid_map");
-    if !operations.uid_map_is_exact(uid_map) {
-        return Err(PreExecSecurityFailure::IdentityRestriction);
-    }
-    preexec_step(diagnostics, "write_gid_map");
-    if !operations.write_gid_map(gid_map) {
-        return Err(PreExecSecurityFailure::IdentityRestriction);
-    }
-    preexec_step(diagnostics, "read_gid_map");
-    if !operations.gid_map_is_exact(gid_map) {
-        return Err(PreExecSecurityFailure::IdentityRestriction);
-    }
     preexec_step(diagnostics, "mounts_private");
     if !operations.make_mounts_private() {
         return Err(PreExecSecurityFailure::IdentityRestriction);
@@ -1082,31 +1359,26 @@ fn apply_pre_exec_security(
     Ok(())
 }
 
-fn write_proc_file(path: &std::ffi::CStr, contents: &[u8]) -> bool {
+fn proc_file_text_is(path: &std::ffi::CStr, expected: &[u8]) -> bool {
     // SAFETY: path is a static NUL-terminated string and flags are scalar.
-    let fd = unsafe { libc::open(path.as_ptr(), libc::O_WRONLY | libc::O_CLOEXEC) };
+    let fd = unsafe { libc::open(path.as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC) };
     if fd < 0 {
         return false;
     }
-    let mut offset = 0;
-    while offset < contents.len() {
-        // SAFETY: contents remains alive for the duration of the syscall.
-        let written = unsafe {
-            libc::write(
-                fd,
-                contents[offset..].as_ptr() as *const libc::c_void,
-                contents.len() - offset,
-            )
-        };
-        if written <= 0 {
-            // SAFETY: fd is owned by this function.
-            unsafe { libc::close(fd) };
-            return false;
-        }
-        offset += written as usize;
-    }
+    let mut actual = [0u8; 128];
+    // SAFETY: actual is writable stack storage bounded to its length.
+    let read = unsafe { libc::read(fd, actual.as_mut_ptr() as *mut libc::c_void, actual.len()) };
     // SAFETY: fd is owned by this function.
-    unsafe { libc::close(fd) == 0 }
+    let closed = unsafe { libc::close(fd) == 0 };
+    if !closed || read < 0 {
+        return false;
+    }
+    let actual = &actual[..read as usize];
+    let actual = actual
+        .split(|byte| byte.is_ascii_whitespace())
+        .find(|part| !part.is_empty())
+        .unwrap_or(&[]);
+    actual == expected
 }
 
 fn parse_id_mapping_triplet(contents: &[u8]) -> Option<[u32; 3]> {
@@ -1184,24 +1456,16 @@ impl PreExecSecurityOperations for SystemPreExecSecurityOperations {
         }
     }
 
-    fn deny_setgroups(&mut self) -> bool {
-        write_proc_file(c"/proc/self/setgroups", b"deny")
-    }
-
-    fn write_uid_map(&mut self, contents: &[u8]) -> bool {
-        write_proc_file(c"/proc/self/uid_map", contents)
-    }
-
-    fn uid_map_is_exact(&mut self, expected: &[u8]) -> bool {
-        proc_file_is_exact(c"/proc/self/uid_map", expected)
-    }
-
-    fn write_gid_map(&mut self, contents: &[u8]) -> bool {
-        write_proc_file(c"/proc/self/gid_map", contents)
+    fn setgroups_are_denied(&mut self) -> bool {
+        proc_file_text_is(c"/proc/self/setgroups", b"deny")
     }
 
     fn gid_map_is_exact(&mut self, expected: &[u8]) -> bool {
         proc_file_is_exact(c"/proc/self/gid_map", expected)
+    }
+
+    fn uid_map_is_exact(&mut self, expected: &[u8]) -> bool {
+        proc_file_is_exact(c"/proc/self/uid_map", expected)
     }
 
     fn make_mounts_private(&mut self) -> bool {
@@ -1408,6 +1672,7 @@ pub(super) fn launch_worker_in_cgroup(
         challenge,
         identity,
         &mut SystemClone3Invoker,
+        &mut SystemParentIdentitySynchronizer,
     )
 }
 
@@ -1417,6 +1682,7 @@ fn launch_worker_in_cgroup_with(
     challenge: &str,
     identity: HostWorkerIdentity,
     invoker: &mut impl Clone3Invoker,
+    synchronizer: &mut impl ParentIdentitySynchronizer,
 ) -> io::Result<LinuxWorkerProcess> {
     let executable = std::ffi::CString::new(executable.as_os_str().as_bytes())
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid worker path"))?;
@@ -1453,16 +1719,26 @@ fn launch_worker_in_cgroup_with(
     let envp = envp_storage.as_ptr();
     let stdin_pipe = create_pipe()?;
     let stdout_pipe = create_pipe()?;
+    let parent_sync_pipe = create_pipe()?;
+    let child_sync_pipe = create_pipe()?;
     let stdin_read = stdin_pipe[0].as_raw_fd();
     let stdin_write = stdin_pipe[1].as_raw_fd();
     let stdout_read = stdout_pipe[0].as_raw_fd();
     let stdout_write = stdout_pipe[1].as_raw_fd();
+    let sync_child_read_fd = parent_sync_pipe[0].as_raw_fd();
+    let sync_parent_write_fd = parent_sync_pipe[1].as_raw_fd();
+    let sync_parent_read_fd = child_sync_pipe[0].as_raw_fd();
+    let sync_child_write_fd = child_sync_pipe[1].as_raw_fd();
     let cgroup_fd = group.cgroup_fd();
     let descriptors = [
         stdin_read,
         stdin_write,
         stdout_read,
         stdout_write,
+        sync_child_read_fd,
+        sync_parent_write_fd,
+        sync_parent_read_fd,
+        sync_child_write_fd,
         cgroup_fd,
     ];
     if descriptors.iter().any(|fd| *fd <= libc::STDERR_FILENO) {
@@ -1492,6 +1768,8 @@ fn launch_worker_in_cgroup_with(
             exec_worker_child(
                 stdin_read,
                 stdout_write,
+                sync_child_read_fd,
+                sync_child_write_fd,
                 identity,
                 &uid_map,
                 &gid_map,
@@ -1504,8 +1782,25 @@ fn launch_worker_in_cgroup_with(
     }
     let [stdin_read, stdin_write] = stdin_pipe;
     let [stdout_read, stdout_write] = stdout_pipe;
+    let [parent_sync_read, parent_sync_write] = parent_sync_pipe;
+    let [child_sync_read, child_sync_write] = child_sync_pipe;
     drop(stdin_read);
     drop(stdout_write);
+    drop(parent_sync_read);
+    drop(child_sync_write);
+    let sync_result = synchronizer.synchronize_child_identity(
+        pid,
+        sync_parent_write_fd,
+        sync_parent_read_fd,
+        &uid_map,
+        &gid_map,
+    );
+    drop(parent_sync_write);
+    drop(child_sync_read);
+    if let Err(error) = sync_result {
+        terminate_uninitialized_child(pid);
+        return Err(error);
+    }
     Ok(LinuxWorkerProcess {
         pid,
         stdin: Some(File::from(stdin_write)),
@@ -1532,6 +1827,8 @@ fn create_pipe() -> io::Result<[OwnedFd; 2]> {
 unsafe fn exec_worker_child(
     stdin_read: RawFd,
     stdout_write: RawFd,
+    sync_read: RawFd,
+    sync_write: RawFd,
     identity: HostWorkerIdentity,
     uid_map: &[u8],
     gid_map: &[u8],
@@ -1540,6 +1837,25 @@ unsafe fn exec_worker_child(
     envp: *const *const libc::c_char,
     diagnostics: bool,
 ) -> ! {
+    preexec_step(diagnostics, "wait_parent_identity");
+    if !child_sync_read_expected(sync_read, PARENT_SYNC_GO) {
+        write_stderr_diagnostic(diagnostics, b"preexec failure: identity-sync\n");
+        unsafe { libc::_exit(PRE_EXEC_FAILURE_EXIT_CODE) };
+    }
+    let mut security = SystemPreExecSecurityOperations;
+    if let Err(failure) =
+        verify_parent_written_identity(&mut security, uid_map, gid_map, diagnostics)
+    {
+        let errno = last_errno();
+        preexec_failure(diagnostics, failure);
+        write_errno_diagnostic(diagnostics, errno);
+        unsafe { libc::_exit(PRE_EXEC_FAILURE_EXIT_CODE) };
+    }
+    preexec_step(diagnostics, "ack_parent_identity");
+    if !child_sync_write_byte(sync_write, CHILD_SYNC_ACK) {
+        write_stderr_diagnostic(diagnostics, b"preexec failure: identity-sync\n");
+        unsafe { libc::_exit(PRE_EXEC_FAILURE_EXIT_CODE) };
+    }
     // SAFETY: these descriptors are open and their source values are above 2.
     if unsafe { libc::dup2(stdin_read, libc::STDIN_FILENO) } < 0 {
         write_stderr_diagnostic(diagnostics, b"preexec failure: dup2 stdin\n");
@@ -1550,10 +1866,7 @@ unsafe fn exec_worker_child(
         write_stderr_diagnostic(diagnostics, b"preexec failure: dup2 stdout\n");
         unsafe { libc::_exit(PRE_EXEC_FAILURE_EXIT_CODE) };
     }
-    let mut security = SystemPreExecSecurityOperations;
-    if let Err(failure) =
-        apply_pre_exec_security(&mut security, identity, uid_map, gid_map, diagnostics)
-    {
+    if let Err(failure) = apply_pre_exec_security(&mut security, identity, diagnostics) {
         let errno = last_errno();
         preexec_failure(diagnostics, failure);
         write_errno_diagnostic(diagnostics, errno);
@@ -2017,10 +2330,11 @@ fn unescape_mount_path(value: &str) -> Option<String> {
 mod tests {
     use super::{
         CLONE_INTO_CGROUP, CgroupV2Error, CgroupV2Fs, Clone3Invoker, HostWorkerIdentity,
-        LinuxCgroupV2, PreExecSecurityFailure, PreExecSecurityOperations, WorkerCgroupIdentity,
-        apply_pre_exec_security, build_clone_args, find_writable_delegated_root,
-        launch_worker_in_cgroup_with, map_current_cgroup_to_mount, systemd_delegate_value_is_true,
-        terminate_worker_and_cleanup,
+        LinuxCgroupV2, ParentIdentitySynchronizer, PreExecSecurityFailure,
+        PreExecSecurityOperations, WorkerCgroupIdentity, apply_pre_exec_security, build_clone_args,
+        find_writable_delegated_root, launch_worker_in_cgroup_with, map_current_cgroup_to_mount,
+        systemd_delegate_value_is_true, terminate_worker_and_cleanup,
+        verify_parent_written_identity,
     };
     use crate::REQUIRED_POLICY;
     use std::collections::{HashMap, HashSet};
@@ -2078,6 +2392,55 @@ mod tests {
     }
 
     #[test]
+    fn child_identity_sync_is_two_way_before_security_controls() {
+        let source = include_str!("linux_cgroup.rs");
+        let child_start = source
+            .find("unsafe fn exec_worker_child")
+            .expect("child launch function must exist");
+        let child = &source[child_start..];
+        let wait_position = child
+            .find("wait_parent_identity")
+            .expect("child must wait for parent identity writes");
+        let verify_position = child
+            .find("verify_parent_written_identity")
+            .expect("child must verify parent-written identity");
+        let ack_position = child
+            .find("ack_parent_identity")
+            .expect("child must acknowledge verified identity");
+        let security_position = child
+            .find("apply_pre_exec_security")
+            .expect("child must apply post-sync security controls");
+        let exec_position = child
+            .find("libc::execve")
+            .expect("child must execute only after policy setup");
+
+        assert!(wait_position < verify_position);
+        assert!(verify_position < ack_position);
+        assert!(ack_position < security_position);
+        assert!(security_position < exec_position);
+    }
+
+    #[test]
+    fn parent_writes_identity_mappings_in_canonical_order_with_pidfd() {
+        let source = include_str!("linux_cgroup.rs");
+        let function_start = source
+            .find("fn write_child_identity_mappings")
+            .expect("parent identity writer must exist");
+        let function = &source[function_start..];
+        let setgroups = function
+            .find("setgroups")
+            .expect("setgroups deny must be written");
+        let gid_map = function.find("gid_map").expect("gid map must be written");
+        let uid_map = function.find("uid_map").expect("uid map must be written");
+
+        assert!(setgroups < gid_map);
+        assert!(gid_map < uid_map);
+        assert!(source.contains("open_child_pidfd(pid)?"));
+        assert!(source.contains("read_sync_byte_timeout"));
+        assert!(source.contains("terminate_uninitialized_child(pid)"));
+    }
+
+    #[test]
     fn child_requires_close_range_for_all_descriptors_above_stdio() {
         let source = include_str!("linux_cgroup.rs");
         let implementation = source
@@ -2126,24 +2489,16 @@ mod tests {
             self.call("read_groups")
         }
 
-        fn deny_setgroups(&mut self) -> bool {
-            self.call("deny_setgroups")
-        }
-
-        fn write_uid_map(&mut self, _contents: &[u8]) -> bool {
-            self.call("write_uid_map")
-        }
-
-        fn uid_map_is_exact(&mut self, _expected: &[u8]) -> bool {
-            self.call("read_uid_map")
-        }
-
-        fn write_gid_map(&mut self, _contents: &[u8]) -> bool {
-            self.call("write_gid_map")
+        fn setgroups_are_denied(&mut self) -> bool {
+            self.call("read_setgroups")
         }
 
         fn gid_map_is_exact(&mut self, _expected: &[u8]) -> bool {
             self.call("read_gid_map")
+        }
+
+        fn uid_map_is_exact(&mut self, _expected: &[u8]) -> bool {
+            self.call("read_uid_map")
         }
 
         fn make_mounts_private(&mut self) -> bool {
@@ -2215,24 +2570,13 @@ mod tests {
         let mut operations = FakePreExecSecurityOperations::default();
 
         assert_eq!(
-            apply_pre_exec_security(
-                &mut operations,
-                host_identity(),
-                test_uid_map(),
-                test_gid_map(),
-                false
-            ),
+            apply_pre_exec_security(&mut operations, host_identity(), false),
             Ok(())
         );
         assert_eq!(
             operations.calls,
             [
                 "close_fds",
-                "deny_setgroups",
-                "write_uid_map",
-                "read_uid_map",
-                "write_gid_map",
-                "read_gid_map",
                 "make_mounts_private",
                 "set_fd_limit",
                 "read_fd_limit",
@@ -2251,6 +2595,37 @@ mod tests {
     }
 
     #[test]
+    fn parent_written_identity_is_verified_before_acknowledgement() {
+        let mut operations = FakePreExecSecurityOperations::default();
+
+        assert_eq!(
+            verify_parent_written_identity(&mut operations, test_uid_map(), test_gid_map(), false,),
+            Ok(())
+        );
+        assert_eq!(
+            operations.calls,
+            ["read_setgroups", "read_gid_map", "read_uid_map"]
+        );
+
+        for operation in ["read_setgroups", "read_gid_map", "read_uid_map"] {
+            let mut operations = FakePreExecSecurityOperations {
+                calls: Vec::new(),
+                fail_at: Some((operation, 1)),
+            };
+            assert_eq!(
+                verify_parent_written_identity(
+                    &mut operations,
+                    test_uid_map(),
+                    test_gid_map(),
+                    false,
+                ),
+                Err(PreExecSecurityFailure::IdentityRestriction)
+            );
+            assert_eq!(operations.calls.last(), Some(&operation));
+        }
+    }
+
+    #[test]
     fn pre_exec_security_fails_closed_for_each_required_control() {
         for (operation, occurrence, expected_failure) in [
             (
@@ -2259,22 +2634,7 @@ mod tests {
                 PreExecSecurityFailure::DescriptorRestriction,
             ),
             (
-                "deny_setgroups",
-                1,
-                PreExecSecurityFailure::IdentityRestriction,
-            ),
-            (
-                "write_uid_map",
-                1,
-                PreExecSecurityFailure::IdentityRestriction,
-            ),
-            (
                 "read_uid_map",
-                1,
-                PreExecSecurityFailure::IdentityRestriction,
-            ),
-            (
-                "write_gid_map",
                 1,
                 PreExecSecurityFailure::IdentityRestriction,
             ),
@@ -2338,13 +2698,7 @@ mod tests {
                 fail_at: Some((operation, occurrence)),
             };
             assert_eq!(
-                apply_pre_exec_security(
-                    &mut operations,
-                    host_identity(),
-                    test_uid_map(),
-                    test_gid_map(),
-                    false
-                ),
+                apply_pre_exec_security(&mut operations, host_identity(), false),
                 Err(expected_failure),
                 "must fail closed when {operation} occurrence {occurrence} fails"
             );
@@ -2368,13 +2722,30 @@ mod tests {
             apply_pre_exec_security(
                 &mut operations,
                 HostWorkerIdentity { uid: 0, gid: 1_000 },
-                test_uid_map(),
-                test_gid_map(),
                 false,
             ),
             Err(PreExecSecurityFailure::IdentityRestriction)
         );
         assert!(operations.calls.is_empty());
+    }
+
+    #[derive(Default)]
+    struct FakeParentIdentitySynchronizer {
+        calls: usize,
+    }
+
+    impl ParentIdentitySynchronizer for FakeParentIdentitySynchronizer {
+        fn synchronize_child_identity(
+            &mut self,
+            _pid: libc::pid_t,
+            _go_write: std::os::fd::RawFd,
+            _ack_read: std::os::fd::RawFd,
+            _uid_map: &[u8],
+            _gid_map: &[u8],
+        ) -> io::Result<()> {
+            self.calls += 1;
+            Ok(())
+        }
     }
 
     struct FakeClone3 {
@@ -2775,6 +3146,7 @@ mod tests {
             "synthetic-challenge",
             host_identity(),
             &mut invoker,
+            &mut FakeParentIdentitySynchronizer::default(),
         );
 
         assert_eq!(result.err().unwrap().raw_os_error(), Some(libc::ENOSYS));
@@ -2808,6 +3180,7 @@ mod tests {
             observed: None,
             placement: Some((fs.clone(), group.path().to_path_buf())),
         };
+        let mut synchronizer = FakeParentIdentitySynchronizer::default();
 
         let mut process = launch_worker_in_cgroup_with(
             &group,
@@ -2815,6 +3188,7 @@ mod tests {
             "synthetic-challenge",
             host_identity(),
             &mut invoker,
+            &mut synchronizer,
         )
         .unwrap();
         group
@@ -2823,6 +3197,7 @@ mod tests {
 
         assert_eq!(process.id(), 5151);
         assert_eq!(invoker.calls, 1);
+        assert_eq!(synchronizer.calls, 1);
         assert_eq!(fs.contents(&group.path().join("cgroup.procs")), "5151\n");
         assert_eq!(fs.cgroup_procs_write_attempts.load(Ordering::SeqCst), 0);
         drop(process.stdin());
