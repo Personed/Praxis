@@ -1246,6 +1246,7 @@ pub struct LinuxBootProbeReport {
     delegated_root: Option<String>,
     delegated_subtree_control: Option<String>,
     worker_cgroup_paths: Vec<String>,
+    // Explicit because serde camelCase cannot preserve the AppArmor acronym.
     #[serde(rename = "workerAppArmorLabels")]
     worker_apparmor_labels: Vec<String>,
     failure: Option<String>,
@@ -1367,6 +1368,7 @@ pub struct LinuxSec12ProbeReport {
     delegated_root: Option<String>,
     delegated_subtree_control: Option<String>,
     worker_cgroup_paths: Vec<String>,
+    // Explicit because serde camelCase cannot preserve the AppArmor acronym.
     #[serde(rename = "workerAppArmorLabels")]
     worker_apparmor_labels: Vec<String>,
     scenarios: Vec<LinuxSec12ScenarioReport>,
