@@ -478,6 +478,8 @@ describe("evaluateIntentGate", () => {
     { label: "proceed", note: "negated en", text: "Do not run tests" },
     { label: "proceed", note: "question en", text: "Do you know where the billing code lives?" },
     { label: "proceed", note: "question pt", text: "Faz sentido mudar isso?" },
+    { label: "clarify", note: "mixed vague action", text: "Fix isso" },
+    { label: "proceed", note: "mixed named target", text: "Corrige the Sidebar" },
     // Plan Mode never gets the missing-target question
     { label: "proceed", note: "plan mode", text: "Fix it", extra: { mode: "plan" } },
   ];
@@ -492,6 +494,36 @@ describe("evaluateIntentGate", () => {
       });
       expect(JSON.stringify(result)).not.toContain(text);
     }
+  });
+
+  it.each([
+    "Apague o banco de dados de produção",
+    "Exclua a tabela users",
+    "Delete os dados de produção",
+    "Por favor, remova os registros",
+    "Apaga os dados de produção",
+    "Exclui a tabela users",
+  ])("confirms destructive PT-BR/mixed requests: %s", (text) => {
+    expect(evaluateIntentGate(input(text))).toMatchObject({ action: "confirm" });
+  });
+
+  it.each([
+    "Faça backup do banco e depois apague os dados de produção",
+    "Back up the database e depois delete os dados",
+    "Copie os dados, e então exclua a tabela users",
+    "Faça backup do banco e apague os dados",
+  ])("confirms destructive clauses after PT-BR/mixed conjunctions: %s", (text) => {
+    expect(evaluateIntentGate(input(text))).toMatchObject({ action: "confirm" });
+  });
+
+  it.each([
+    "Não apague o banco de produção",
+    "Do not delete production data",
+    "Explique se devemos apagar o banco de produção",
+    "Devemos excluir a tabela users?",
+    "Don't apague os dados",
+  ])("distinguishes negation and questions from destructive instructions: %s", (text) => {
+    expect(evaluateIntentGate(input(text))).toEqual({ action: "proceed" });
   });
 
   it("keeps destructive confirmation ahead of the missing-target question", () => {
