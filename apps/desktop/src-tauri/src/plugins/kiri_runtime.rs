@@ -62,6 +62,21 @@ impl KiriRuntimePreparationRunner {
         }
     }
 
+    #[cfg(test)]
+    pub fn test_with_executor(
+        store: Arc<KiriRuntimeStore>,
+        cache_dir: PathBuf,
+        executor: Arc<dyn CommandExecutor>,
+    ) -> Self {
+        Self {
+            store,
+            cache_dir,
+            executor,
+            active_installations: Arc::new(Mutex::new(HashSet::new())),
+            autostart: true,
+        }
+    }
+
     pub fn store(&self) -> &Arc<KiriRuntimeStore> {
         &self.store
     }
@@ -309,5 +324,95 @@ mod tests {
         let error =
             handle_kiri_runtime_operation(&runner, "replayMutation", json!({})).unwrap_err();
         assert_eq!(error.name.as_deref(), Some("UnknownOperation"));
+    }
+
+    #[test]
+    fn worker_is_single_flight_and_persists_verify_failure() {
+        use modus_kiri_runtime::adapters::CommandOutcome;
+        use std::sync::Condvar;
+        use std::time::{Duration, Instant};
+
+        struct ControlledExecutor {
+            state: Arc<(Mutex<(bool, bool)>, Condvar)>,
+        }
+        impl CommandExecutor for ControlledExecutor {
+            fn execute(
+                &self,
+                _program: &std::path::Path,
+                args: &[String],
+                _timeout: Duration,
+            ) -> Result<CommandOutcome, String> {
+                if let Some(index) = args.iter().position(|arg| arg == "--output") {
+                    std::fs::write(&args[index + 1], b"not-the-pinned-artifact")
+                        .map_err(|error| error.to_string())?;
+                }
+                let (lock, condition) = &*self.state;
+                let mut state = lock.lock().unwrap();
+                state.0 = true;
+                condition.notify_all();
+                while !state.1 {
+                    state = condition.wait(state).unwrap();
+                }
+                Ok(CommandOutcome {
+                    exit_code: Some(0),
+                    stderr: String::new(),
+                    timed_out: false,
+                    kill_uncertain: false,
+                })
+            }
+        }
+
+        let store = Arc::new(KiriRuntimeStore::open_in_memory().unwrap());
+        let state = Arc::new((Mutex::new((false, false)), Condvar::new()));
+        let cache_dir = std::env::temp_dir().join(format!(
+            "kiri-worker-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let runner = KiriRuntimePreparationRunner::test_with_executor(
+            Arc::clone(&store),
+            cache_dir,
+            Arc::new(ControlledExecutor {
+                state: Arc::clone(&state),
+            }),
+        );
+        let request: EnsureReadyRequest = serde_json::from_value(json!({
+          "requestId":"request-worker", "consumerId":"consumer-worker", "installationId":"installation-worker",
+          "compatibleProfileKey":"macos-aarch64/reviewer-profile-v1", "platform":"macos-aarch64",
+          "artifactVersion":"pending", "artifactDigest":"pending", "manifestSelected":"pending", "ownership":"managed"
+        }))
+        .unwrap();
+        let operation = store.ensure_ready(&request).unwrap();
+        assert!(runner.spawn_preparation(&operation));
+
+        let (lock, condition) = &*state;
+        let mut controlled = lock.lock().unwrap();
+        while !controlled.0 {
+            controlled = condition.wait(controlled).unwrap();
+        }
+        assert!(
+            !runner.spawn_preparation(&operation),
+            "same installation must not spawn a parallel worker"
+        );
+        controlled.1 = true;
+        condition.notify_all();
+        drop(controlled);
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let current = store
+                .get_operation(&operation.operation_id)
+                .unwrap()
+                .unwrap();
+            if current.state == "failed" {
+                assert_eq!(current.stage, "verify");
+                break;
+            }
+            assert!(Instant::now() < deadline, "worker did not finish");
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 }
