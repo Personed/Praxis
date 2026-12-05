@@ -57,8 +57,11 @@ pub struct RuntimeOperation {
     pub state: String,
     pub stage: String,
     pub platform: String,
+    #[serde(default)]
     pub artifact_version: String,
+    #[serde(default)]
     pub artifact_digest: String,
+    #[serde(default)]
     pub manifest_selected: String,
     pub ownership: String,
     pub checkpoint_id: String,
@@ -103,8 +106,11 @@ pub struct EnsureReadyRequest {
     pub installation_id: String,
     pub compatible_profile_key: String,
     pub platform: String,
+    #[serde(default)]
     pub artifact_version: String,
+    #[serde(default)]
     pub artifact_digest: String,
+    #[serde(default)]
     pub manifest_selected: String,
     pub ownership: String,
 }
@@ -1020,13 +1026,10 @@ fn validate_request(request: &EnsureReadyRequest) -> Result<()> {
         (&request.installation_id, "installationId"),
         (&request.compatible_profile_key, "compatibleProfileKey"),
         (&request.platform, "platform"),
-        (&request.artifact_version, "artifactVersion"),
-        (&request.artifact_digest, "artifactDigest"),
-        (&request.manifest_selected, "manifestSelected"),
     ];
     if fields.iter().any(|(value, _)| value.trim().is_empty()) {
         return Err(RuntimeManagerError::conflict(
-            "ensureReady requires durable non-empty identity, platform, artifact and manifest fields",
+            "ensureReady requires durable non-empty identity and platform fields",
         ));
     }
     validate_ownership(&request.ownership).map(|_| ())

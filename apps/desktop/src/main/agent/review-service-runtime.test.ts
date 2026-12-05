@@ -56,6 +56,30 @@ vi.mock("./tools/registry", () => ({
   },
 }));
 
+vi.mock("../kiri/runtime-reverse", () => ({
+  ensureKiriRuntimeReady: vi.fn(async () => ({
+    schemaVersion: 1,
+    requestId: "request-ready",
+    operationId: "operation-ready",
+    installationId: "praxis-kiri-runtime",
+    consumerId: "consumer",
+    contractRevision: "2026-12-05-rev004-runtime-manager-contract",
+    state: "ready",
+    stage: "verify_capabilities",
+    platform: "linux-x64",
+    artifactVersion: "0.3.0",
+    artifactDigest: "a".repeat(64),
+    manifestSelected: "matrix#linux-x64",
+    ownership: "managed",
+    checkpointId: "checkpoint",
+    eventSequence: 1,
+    diagnosticRefs: [],
+    compatibleProfileKey: "linux-x64/reviewer-profile-v1",
+    createdAt: "now",
+    updatedAt: "now",
+  })),
+}));
+
 import { startAgentReview } from "./review-service";
 
 describe("review-service Pi SDK runtime wiring", () => {

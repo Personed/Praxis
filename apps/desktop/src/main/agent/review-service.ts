@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { ensureKiriRuntimeReady } from "../kiri/runtime-reverse";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -182,6 +183,12 @@ async function runPiReview(
   }
 }
 
+function kiriPlatformToken(): string {
+  const os = process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux";
+  const arch = process.arch === "x64" ? "x64" : process.arch === "arm64" ? "arm64" : process.arch;
+  return `${os}-${arch}`;
+}
+
 export async function startAgentReview(input: {
   cwd: string;
   sessionId?: string;
@@ -212,6 +219,17 @@ export async function startAgentReview(input: {
   }
 
   try {
+    const runtime = await ensureKiriRuntimeReady({
+      requestId: `agent-review-ready-${baseReview.id}`,
+      consumerId: `agent-review:${input.sessionId ?? input.workspaceId ?? input.cwd}`,
+      installationId: "praxis-kiri-runtime",
+      compatibleProfileKey: `${kiriPlatformToken()}/reviewer-profile-v1`,
+      platform: kiriPlatformToken(),
+      ownership: "managed",
+    });
+    if (runtime.state !== "ready") {
+      throw new Error(`Kiri runtime is not ready (state ${runtime.state}, stage ${runtime.stage})`);
+    }
     const response = await runPiReview(input.cwd, diff, depth, input.modelId);
     const parsed = parseReviewOutput(response, diff);
     return persistReview({

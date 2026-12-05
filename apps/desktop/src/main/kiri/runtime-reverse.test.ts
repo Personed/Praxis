@@ -73,9 +73,6 @@ describe("Kiri RuntimeManager reverse-RPC consumer", () => {
       installationId: "installation-1",
       compatibleProfileKey: "linux-x64/reviewer-profile-v1",
       platform: "linux-x64",
-      artifactVersion: "0.3.0",
-      artifactDigest: "a".repeat(64),
-      manifestSelected: "matrix#linux-x64",
       ownership: "managed" as const,
     };
 

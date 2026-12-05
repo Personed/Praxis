@@ -330,6 +330,20 @@ pub fn handle_kiri_runtime_operation(
     let store = runner.store().as_ref();
     match operation {
         "ensureReady" => {
+            let mut params = params;
+            for key in ["artifactVersion", "artifactDigest", "manifestSelected"] {
+                if params
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .is_some_and(|value| !value.is_empty())
+                {
+                    return Err(ReverseRpcError::named(
+                        "InvalidParams",
+                        format!("{key} is RuntimeManager provenance, not consumer input"),
+                    ));
+                }
+                params[key] = Value::String(String::new());
+            }
             let request: EnsureReadyRequest =
                 serde_json::from_value(params).map_err(invalid_params)?;
             let operation = store.ensure_ready(&request).map_err(store_error)?;
@@ -446,9 +460,6 @@ mod tests {
           "installationId": "installation-test",
           "compatibleProfileKey": "linux-x64/reviewer-profile-v1",
           "platform": "linux-x64",
-          "artifactVersion": "0.3.0",
-          "artifactDigest": "digest",
-          "manifestSelected": "matrix#linux-x64",
           "ownership": "managed"
         })
     }
@@ -548,7 +559,7 @@ mod tests {
         let request: EnsureReadyRequest = serde_json::from_value(json!({
           "requestId":"request-worker", "consumerId":"consumer-worker", "installationId":"installation-worker",
           "compatibleProfileKey":format!("{host_platform}/reviewer-profile-v1"), "platform":host_platform,
-          "artifactVersion":"pending", "artifactDigest":"pending", "manifestSelected":"pending", "ownership":"managed"
+"ownership":"managed"
         }))
         .unwrap();
         let operation = store.ensure_ready(&request).unwrap();
@@ -645,7 +656,7 @@ mod tests {
         let request: EnsureReadyRequest = serde_json::from_value(json!({
           "requestId":"request-cancel-worker", "consumerId":"consumer-cancel-worker", "installationId":"installation-cancel-worker",
           "compatibleProfileKey":format!("{host_platform}/reviewer-profile-v1"), "platform":host_platform,
-          "artifactVersion":"pending", "artifactDigest":"pending", "manifestSelected":"pending", "ownership":"managed"
+"ownership":"managed"
         }))
         .unwrap();
         let operation = handle_kiri_runtime_operation(
@@ -748,7 +759,7 @@ mod tests {
         let request: EnsureReadyRequest = serde_json::from_value(json!({
           "requestId":"request-retry-worker", "consumerId":"consumer-retry-worker", "installationId":"installation-retry-worker",
           "compatibleProfileKey":format!("{host_platform}/reviewer-profile-v1"), "platform":host_platform,
-          "artifactVersion":"pending", "artifactDigest":"pending", "manifestSelected":"pending", "ownership":"managed"
+"ownership":"managed"
         }))
         .unwrap();
         let operation = store.ensure_ready(&request).unwrap();

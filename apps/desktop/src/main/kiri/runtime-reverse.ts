@@ -68,9 +68,6 @@ export const ensureReadyInputSchema = z.object({
   installationId: requiredString,
   compatibleProfileKey: requiredString,
   platform: requiredString,
-  artifactVersion: requiredString,
-  artifactDigest: requiredString,
-  manifestSelected: requiredString,
   ownership: z.enum(["managed", "external"]),
 });
 
