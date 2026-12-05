@@ -86,7 +86,7 @@ function renderSkillsManifest(skills: SkillDetail[]): string {
   ];
   const fullLines = renderSkillLinesByScope(available, true);
   const full = [...intro, ...fullLines].join("\n");
-  if (full.length <= SKILLS_MANIFEST_BUDGET) {
+  if (Buffer.byteLength(full, "utf8") <= SKILLS_MANIFEST_BUDGET) {
     return full;
   }
   const minimalLines = renderSkillLinesByScope(available, false);
@@ -94,7 +94,7 @@ function renderSkillsManifest(skills: SkillDetail[]): string {
   const kept: string[] = [];
   let used = 0;
   for (const line of lines) {
-    const next = used + line.length + 1;
+    const next = used + Buffer.byteLength(line, "utf8") + 1;
     if (next > SKILLS_MANIFEST_BUDGET) {
       break;
     }

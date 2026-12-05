@@ -14,9 +14,9 @@ import type {
  *   - AGENTS.md / CLAUDE.md at the workspace root (always applied)
  *   - .cursorrules (legacy, always applied)
  *   - .cursor/rules/**.mdc with frontmatter (`alwaysApply`, `globs`,
- *     `description`) — only `alwaysApply: true` rules are auto-injected;
- *     glob/intelligent/manual rules are listed for visibility and remain
- *     available through the manual `@rules` context attachment.
+ *     `description`) — always rules ride the system prompt; glob and
+ *     description-scoped rules are injected per turn when they match; manual
+ *     rules remain available through the manual `@rules` context attachment.
  *
  * Always-apply rules are injected into the session system prompt at session
  * assembly (create + resume), so they never bloat per-turn context.
@@ -58,10 +58,21 @@ function utf8Cap(text: string, maxBytes: number): string {
 }
 
 function globPatterns(value: string): string[] {
-  return value
-    .split(/[\n,]/)
-    .map((item) => item.trim())
-    .filter(Boolean);
+  const patterns: string[] = [];
+  let current = "";
+  let braceDepth = 0;
+  for (const char of value) {
+    if (char === "{") braceDepth += 1;
+    if (char === "}") braceDepth = Math.max(0, braceDepth - 1);
+    if ((char === "," || char === "\n") && braceDepth === 0) {
+      if (current.trim()) patterns.push(current.trim().replace(/^["']|["']$/g, ""));
+      current = "";
+      continue;
+    }
+    current += char;
+  }
+  if (current.trim()) patterns.push(current.trim().replace(/^["']|["']$/g, ""));
+  return patterns;
 }
 
 function globRegExp(pattern: string): RegExp | undefined {
@@ -95,9 +106,27 @@ function globRegExp(pattern: string): RegExp | undefined {
   }
 }
 
+function expandBracePatterns(pattern: string, limit = 32): string[] {
+  const match = /\{([^{}]+)\}/.exec(pattern);
+  if (!match || limit <= 0) return [pattern];
+  const alternatives = (match[1] ?? "").split(",").map((item) => item.trim());
+  if (alternatives.length < 2) return [pattern];
+  const expanded: string[] = [];
+  for (const alternative of alternatives) {
+    for (const suffix of expandBracePatterns(pattern.slice(match.index + match[0].length), limit)) {
+      expanded.push(pattern.slice(0, match.index) + alternative + suffix);
+      if (expanded.length >= limit) return expanded;
+    }
+  }
+  return expanded;
+}
+
 export function ruleGlobMatches(patterns: string, workspaceRelativePath: string): boolean {
   const path = workspaceRelativePath.replaceAll("\\", "/").replace(/^\/+/, "");
-  return globPatterns(patterns).some((pattern) => globRegExp(pattern)?.test(path));
+  return globPatterns(patterns).some((pattern) => {
+    const portable = pattern.includes("/") ? pattern : `**/${pattern}`;
+    return expandBracePatterns(portable).some((expanded) => globRegExp(expanded)?.test(path));
+  });
 }
 
 function meaningfulTerms(value: string): Set<string> {
@@ -217,9 +246,17 @@ export function parseMdcFrontmatter(text: string): ParsedFrontmatter {
     return { data: {}, body: text };
   }
   const data: Record<string, string> = {};
+  let pendingKey = "";
   for (const line of (match[1] ?? "").split(/\r?\n/)) {
+    const listItem = /^\s*-\s+(.+)$/.exec(line);
+    if (listItem && pendingKey) {
+      const value = (listItem[1] ?? "").trim().replace(/^["']|["']$/g, "");
+      data[pendingKey] = data[pendingKey] ? `${data[pendingKey]},${value}` : value;
+      continue;
+    }
     const separator = line.indexOf(":");
     if (separator <= 0) {
+      pendingKey = "";
       continue;
     }
     const key = line.slice(0, separator).trim();
@@ -228,7 +265,8 @@ export function parseMdcFrontmatter(text: string): ParsedFrontmatter {
       .trim()
       .replace(/^["']|["']$/g, "");
     if (key) {
-      data[key] = value;
+      data[key] = value.startsWith("[") && value.endsWith("]") ? value.slice(1, -1) : value;
+      pendingKey = value ? "" : key;
     }
   }
   return { data, body: text.slice(match[0].length) };
@@ -362,13 +400,17 @@ export function resolveAlwaysRulesPrompt(
   cwd: string,
   maxTotalBytes = RULES_MAX_TOTAL_BYTES,
   excludedPaths: readonly string[] = [],
+  excludedBodies: readonly string[] = [],
 ): string | undefined {
   const excludedRulePaths = new Set(excludedPaths.map((path) => resolve(path)));
+  const excludedRuleBodies = new Set(
+    excludedBodies.map((body) => utf8Cap(body.trim(), MAX_RULE_BYTES)),
+  );
   const rules = listRuleFiles(cwd).filter(
     (rule) => rule.mode === "always" && !excludedRulePaths.has(resolve(rule.path)),
   );
   return renderRulesPrompt(
-    dedupedRuleSections(rules),
+    dedupedRuleSections(rules).filter((section) => !excludedRuleBodies.has(section.body)),
     maxTotalBytes,
     "The user has provided the following project instructions. Always follow them.",
   );
@@ -404,7 +446,7 @@ export function resolveScopedRulesPrompt(
 
 /** Manual `@rules` attachment content, canonicalized and deduplicated like injected rules. */
 export function resolveManualRulesContext(cwd: string, maxTotalBytes = 60 * 1024): string {
-  const sections = dedupedRuleSections(listRuleFiles(cwd));
+  const sections = dedupedRuleSections(listRuleFiles(cwd).filter((rule) => rule.mode !== "always"));
   const rendered = renderRulesPrompt(
     sections,
     maxTotalBytes,

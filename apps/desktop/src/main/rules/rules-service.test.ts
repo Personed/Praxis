@@ -8,6 +8,7 @@ import {
   intelligentRuleApplies,
   listRuleFiles,
   parseMdcFrontmatter,
+  RULES_MAX_TOTAL_BYTES,
   resolveAlwaysRulesPrompt,
   resolveScopedRulesPrompt,
   ruleGlobMatches,
@@ -168,6 +169,19 @@ describe("scoped and budgeted rules", () => {
     );
   });
 
+  it("supports portable brace and basename globs plus YAML glob lists", () => {
+    expect(ruleGlobMatches("*.{ts,tsx}", "src/components/app.tsx")).toBe(true);
+    expect(ruleGlobMatches("*.ts", "src/nested/file.ts")).toBe(true);
+    writeFileSync(
+      join(root, ".cursor", "rules", "list.mdc"),
+      ["---", "globs:", '  - "**/*.ts"', '  - "**/*.tsx"', "---", "List glob rule."].join("\n"),
+      "utf8",
+    );
+    expect(
+      resolveScopedRulesPrompt(root, { filePaths: ["src/component.tsx"], query: "edita" }),
+    ).toContain("List glob rule.");
+  });
+
   it("extracts path-like file mentions, including files that do not exist yet", () => {
     expect(
       workspaceFileMentions(root, "edita src/new-file.ts e ./docs/guia.md, por favor"),
@@ -175,6 +189,19 @@ describe("scoped and budgeted rules", () => {
     expect(workspaceFileMentions(root, "edita ../outside.ts ou https://example.com/a.ts")).toEqual(
       [],
     );
+  });
+
+  it("deduplicates an alternate rule file whose body Pi already injected", () => {
+    writeFileSync(join(root, "AGENTS.md"), "shared body", "utf8");
+    writeFileSync(join(root, "CLAUDE.md"), "shared body", "utf8");
+    expect(
+      resolveAlwaysRulesPrompt(
+        root,
+        RULES_MAX_TOTAL_BYTES,
+        [join(root, "AGENTS.md")],
+        ["shared body"],
+      ),
+    ).toBeUndefined();
   });
 
   it("deduplicates identical rule bodies and respects the total byte budget", () => {

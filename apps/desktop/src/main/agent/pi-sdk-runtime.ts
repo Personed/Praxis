@@ -2995,9 +2995,13 @@ export class PiSdkRuntime implements AgentRuntime {
     const globalGuidancePrompt = resolveGlobalGuidancePrompt();
     const rulesBudget =
       RULES_MAX_TOTAL_BYTES - Buffer.byteLength(globalGuidancePrompt ?? "", "utf8");
-    const piContextFilePaths = loadProjectContextFiles({ cwd, agentDir }).map((file) => file.path);
+    const piContextFiles = loadProjectContextFiles({ cwd, agentDir });
+    const piContextFilePaths = piContextFiles.map((file) => file.path);
+    const piContextBodies = piContextFiles.map((file) => file.content);
     const rulesPrompt =
-      rulesBudget > 0 ? resolveAlwaysRulesPrompt(cwd, rulesBudget, piContextFilePaths) : undefined;
+      rulesBudget > 0
+        ? resolveAlwaysRulesPrompt(cwd, rulesBudget, piContextFilePaths, piContextBodies)
+        : undefined;
     // An agent's 1:1 chat (A3) carries its persona, like its turns in the room.
     const personaPrompt = agentChatPersonaPrompt(sessionId);
     this.personaPrompts.set(sessionId, personaPrompt);
@@ -3021,6 +3025,7 @@ export class PiSdkRuntime implements AgentRuntime {
       >("prompt_build", { basePrompt: "" }, promptBuildContext);
       responsePolicyPrompt = promptBuild.finalSystemPrompt;
     }
+    const staticAppendSectionCount = 2 + (responsePolicyPrompt ? 1 : 0);
     const loader = new DefaultResourceLoader({
       cwd,
       agentDir,
@@ -3118,11 +3123,35 @@ export class PiSdkRuntime implements AgentRuntime {
         ...(!promptRegistryEnabled && rulesPrompt ? [rulesPrompt] : []),
         ...(!promptRegistryEnabled && personaPrompt ? [personaPrompt] : []),
       ],
-      // Re-evaluated on every loader reload, so the sections stay current.
+      // Re-evaluated on every loader reload, so project instructions, persona,
+      // skills and subagents stay current without rebuilding the SDK session.
       appendSystemPromptOverride: (base) => {
+        const staticSections = base.slice(0, staticAppendSectionCount);
+        const dynamicSections: string[] = [];
+        if (!promptRegistryEnabled) {
+          const currentGlobalGuidance = resolveGlobalGuidancePrompt();
+          const currentRulesBudget =
+            RULES_MAX_TOTAL_BYTES - Buffer.byteLength(currentGlobalGuidance ?? "", "utf8");
+          const currentPiContextFiles = loadProjectContextFiles({ cwd, agentDir });
+          const currentRules =
+            currentRulesBudget > 0
+              ? resolveAlwaysRulesPrompt(
+                  cwd,
+                  currentRulesBudget,
+                  currentPiContextFiles.map((file) => file.path),
+                  currentPiContextFiles.map((file) => file.content),
+                )
+              : undefined;
+          const currentPersona = agentChatPersonaPrompt(sessionId);
+          dynamicSections.push(
+            ...[currentGlobalGuidance, currentRules, currentPersona].filter(
+              (section): section is string => Boolean(section),
+            ),
+          );
+        }
         const sections = this.resolveStablePromptSections(sessionId, cwd);
         this.stablePromptSections.set(sessionId, sections.join("\n\n"));
-        return [...base, ...sections];
+        return [...staticSections, ...dynamicSections, ...sections];
       },
     });
     await loader.reload();
@@ -3162,10 +3191,15 @@ export class PiSdkRuntime implements AgentRuntime {
     const globalGuidancePrompt = resolveGlobalGuidancePrompt();
     const rulesBudget =
       RULES_MAX_TOTAL_BYTES - Buffer.byteLength(globalGuidancePrompt ?? "", "utf8");
-    const contextFilePaths = event.systemPromptOptions.contextFiles?.map((file) => file.path) ?? [];
+    const contextFiles = event.systemPromptOptions.contextFiles ?? [];
     const rulesPrompt =
       rulesBudget > 0
-        ? resolveAlwaysRulesPrompt(runtimeSession.info.cwd, rulesBudget, contextFilePaths)
+        ? resolveAlwaysRulesPrompt(
+            runtimeSession.info.cwd,
+            rulesBudget,
+            contextFiles.map((file) => file.path),
+            contextFiles.map((file) => file.content),
+          )
         : undefined;
     const personaPrompt = agentChatPersonaPrompt(sessionId);
     const systemSections: PromptBuildInput["systemSections"] = [

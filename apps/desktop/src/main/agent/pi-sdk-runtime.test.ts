@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -132,7 +132,7 @@ vi.mock("@earendil-works/pi-coding-agent", () => ({
       for (const name of ["AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"]) {
         const path = join(dir, name);
         if (existsSync(path) && !files.some((file) => file.path === path)) {
-          files.push({ path, content: "" });
+          files.push({ path, content: readFileSync(path, "utf8") });
           break;
         }
       }
@@ -11804,6 +11804,108 @@ describe("PiSdkRuntime PromptRegistry production wiring", () => {
       firstGlobalFingerprint,
     );
     expect(currentRegistry?.getChangedSections(sessionId)).toEqual([]);
+    await runtime.releaseRuntime(sessionId);
+  });
+
+  it("deduplicates identical AGENTS and CLAUDE content against Pi project instructions", async () => {
+    setFeatureFlagOverrides({
+      MODUS_USE_KERNEL: true,
+      MODUS_PROMPT_REGISTRY: false,
+      MODUS_RESPONSE_POLICY: false,
+    });
+    await writeFile(join(cwd, "AGENTS.md"), "shared workspace rule marker", "utf8");
+    await writeFile(join(cwd, "CLAUDE.md"), "shared workspace rule marker", "utf8");
+    const { sessionAt, systemPromptsFor } = await useOfflinePiToolSessions();
+    const runtime = new PiSdkRuntime();
+    const { sessionId } = await createSession(runtime);
+
+    await runtime.prompt(createWindowStub(), {
+      context: [],
+      delivery: "normal",
+      message: "Check duplicate project rules.",
+      sessionId,
+    });
+
+    const deliveredPrompt = systemPromptsFor(sessionAt()).at(-1) ?? "";
+    expect(deliveredPrompt.match(/shared workspace rule marker/g)).toHaveLength(1);
+    await runtime.releaseRuntime(sessionId);
+  });
+
+  it("applies message-scoped Cursor rules in the non-registry prompt path", async () => {
+    setFeatureFlagOverrides({
+      MODUS_USE_KERNEL: true,
+      MODUS_PROMPT_REGISTRY: false,
+      MODUS_RESPONSE_POLICY: false,
+    });
+    await writeFile(join(cwd, "AGENTS.md"), "workspace rule version one", "utf8");
+    await mkdir(join(cwd, ".cursor", "rules"), { recursive: true });
+    await writeFile(
+      join(cwd, ".cursor", "rules", "typescript.mdc"),
+      ["---", "globs: '*.ts'", "---", "TypeScript turn rule marker."].join("\n"),
+      "utf8",
+    );
+    const { sessionAt, systemPromptsFor, messagesFor } = await useOfflinePiToolSessions();
+    const runtime = new PiSdkRuntime();
+    const { sessionId } = await createSession(runtime);
+    const window = createWindowStub();
+
+    await runtime.prompt(window, {
+      context: [],
+      delivery: "normal",
+      message: "edita src/new-file.ts",
+      sessionId,
+    });
+    const deliveredPrompt = systemPromptsFor(sessionAt()).at(-1) ?? "";
+    expect(deliveredPrompt).toContain("workspace rule version one");
+    const userMessages = messagesFor(sessionAt()).filter((message) => message.role === "user");
+    expect(userMessages.length).toBeGreaterThan(0);
+    for (const message of userMessages) {
+      expect(JSON.stringify(message).match(/TypeScript turn rule marker/g)).toHaveLength(1);
+    }
+    await runtime.releaseRuntime(sessionId);
+  });
+
+  it("restricts the enforced turn tool set to portable allowed-tools selectors", async () => {
+    setFeatureFlagOverrides({
+      MODUS_USE_KERNEL: true,
+      MODUS_PROMPT_REGISTRY: false,
+      MODUS_RESPONSE_POLICY: false,
+    });
+    const skillPath = join(cwd, ".modus", "skills", "read-only-review", "SKILL.md");
+    await mkdir(join(cwd, ".modus", "skills", "read-only-review"), { recursive: true });
+    await writeFile(
+      skillPath,
+      [
+        "---",
+        "name: read-only-review",
+        "description: Review only",
+        "allowed-tools: [Read, Grep]",
+        "---",
+        "body",
+      ].join("\n"),
+      "utf8",
+    );
+    await useOfflinePiToolSessions();
+    const runtime = new PiSdkRuntime();
+    const { sessionId } = await createSession(runtime);
+
+    await runtime.prompt(createWindowStub(), {
+      context: [],
+      delivery: "normal",
+      message: "review this",
+      skills: [{ name: "read-only-review", path: skillPath }],
+      sessionId,
+    });
+
+    const limits = (
+      runtime as unknown as {
+        turnToolLimits: Map<string, { allowed: Set<string> }>;
+      }
+    ).turnToolLimits.get(sessionId);
+    expect(limits?.allowed.has("read")).toBe(true);
+    expect(limits?.allowed.has("grep")).toBe(true);
+    expect(limits?.allowed.has("bash")).toBe(false);
+    expect(limits?.allowed.has("write")).toBe(false);
     await runtime.releaseRuntime(sessionId);
   });
 
