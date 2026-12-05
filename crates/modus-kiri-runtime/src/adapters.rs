@@ -18,7 +18,7 @@ pub struct CommandOutcome {
     pub kill_uncertain: bool,
 }
 
-pub trait CommandExecutor {
+pub trait CommandExecutor: Send + Sync {
     fn execute(
         &self,
         program: &Path,

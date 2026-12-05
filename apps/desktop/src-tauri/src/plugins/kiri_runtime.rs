@@ -4,11 +4,126 @@
 //! the Praxis-internal preparation contract to the sidecar over authenticated
 //! loopback reverse-RPC. It deliberately does not expose raw mutation replay.
 
-use modus_kiri_runtime::{EnsureReadyRequest, KiriRuntimeStore};
+use modus_kiri_runtime::adapters::{CommandExecutor, SystemCommandExecutor};
+use modus_kiri_runtime::orchestrator::{
+    acquire_and_install, artifact_for_platform, pinned_kiri_version, pinned_matrix_version,
+    record_failure,
+};
+use modus_kiri_runtime::{EnsureReadyRequest, KiriRuntimeStore, RuntimeOperation};
 use modus_reverse_rpc::{ReverseRpcError, ReverseRpcHandler, ReverseRpcServer};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
+use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+
+/// Single-flight acquisition worker owned by the Rust host. The reverse-RPC
+/// request only admits durable intent; actual external mutation happens here.
+pub struct KiriRuntimePreparationRunner {
+    store: Arc<KiriRuntimeStore>,
+    cache_dir: PathBuf,
+    executor: Arc<dyn CommandExecutor>,
+    active_installations: Arc<Mutex<HashSet<String>>>,
+    autostart: bool,
+}
+
+impl KiriRuntimePreparationRunner {
+    pub fn production(store: Arc<KiriRuntimeStore>, cache_dir: PathBuf) -> Self {
+        Self {
+            store,
+            cache_dir,
+            executor: Arc::new(SystemCommandExecutor),
+            active_installations: Arc::new(Mutex::new(HashSet::new())),
+            autostart: true,
+        }
+    }
+
+    #[cfg(test)]
+    pub fn passive(store: Arc<KiriRuntimeStore>) -> Self {
+        Self {
+            store,
+            cache_dir: std::env::temp_dir(),
+            executor: Arc::new(SystemCommandExecutor),
+            active_installations: Arc::new(Mutex::new(HashSet::new())),
+            autostart: false,
+        }
+    }
+
+    pub fn store(&self) -> &Arc<KiriRuntimeStore> {
+        &self.store
+    }
+
+    /// Starts initial acquisition once per installation. Resume/retry from a
+    /// later checkpoint is deliberately not guessed here; reconciliation lands
+    /// before those paths can dispatch further external mutation.
+    pub fn spawn_preparation(&self, operation: &RuntimeOperation) -> bool {
+        if !self.autostart || operation.state != "preparing" || operation.stage != "detect" {
+            return false;
+        }
+        let installation_id = operation.installation_id.clone();
+        if !self
+            .active_installations
+            .lock()
+            .expect("worker mutex poisoned")
+            .insert(installation_id.clone())
+        {
+            return false;
+        }
+        let store = Arc::clone(&self.store);
+        let cache_dir = self.cache_dir.clone();
+        let executor = Arc::clone(&self.executor);
+        let operation_id = operation.operation_id.clone();
+        let active_installations = Arc::clone(&self.active_installations);
+        std::thread::spawn(move || {
+            let operation = match store.get_operation(&operation_id) {
+                Ok(Some(operation)) => operation,
+                _ => {
+                    return;
+                }
+            };
+            match artifact_for_platform(&operation.platform) {
+                Ok(artifact) => {
+                    let matrix_version =
+                        pinned_matrix_version().unwrap_or_else(|_| "unknown".into());
+                    let kiri_version = pinned_kiri_version().unwrap_or_else(|_| "unknown".into());
+                    if let Err(error) = store.select_manifest(
+                        &operation_id,
+                        &matrix_version,
+                        &kiri_version,
+                        &artifact.sha256,
+                        &artifact.package,
+                    ) {
+                        let _ = record_failure(&store, &operation_id, "detect", error);
+                    } else {
+                        let _ = acquire_and_install(
+                            &store,
+                            &operation,
+                            &artifact,
+                            &cache_dir,
+                            executor.as_ref(),
+                        );
+                    }
+                }
+                Err(error) => {
+                    let _ = record_failure(&store, &operation_id, "detect", error);
+                }
+            }
+            active_installations
+                .lock()
+                .expect("worker mutex poisoned")
+                .remove(&installation_id);
+        });
+        true
+    }
+}
+
+impl Drop for KiriRuntimePreparationRunner {
+    fn drop(&mut self) {
+        self.active_installations
+            .lock()
+            .expect("worker mutex poisoned")
+            .clear();
+    }
+}
 
 fn invalid_params(error: serde_json::Error) -> ReverseRpcError {
     ReverseRpcError::named(
@@ -37,15 +152,18 @@ fn operation_payload(
 }
 
 pub fn handle_kiri_runtime_operation(
-    store: &KiriRuntimeStore,
+    runner: &KiriRuntimePreparationRunner,
     operation: &str,
     params: Value,
 ) -> Result<Value, ReverseRpcError> {
+    let store = runner.store().as_ref();
     match operation {
         "ensureReady" => {
             let request: EnsureReadyRequest =
                 serde_json::from_value(params).map_err(invalid_params)?;
-            serde_json::to_value(store.ensure_ready(&request).map_err(store_error)?)
+            let operation = store.ensure_ready(&request).map_err(store_error)?;
+            runner.spawn_preparation(&operation);
+            serde_json::to_value(operation)
                 .map_err(|error| ReverseRpcError::named("Serialization", error.to_string()))
         }
         "getOperation" => operation_payload(
@@ -99,8 +217,10 @@ pub fn kiri_runtime_reverse_rpc_handler() -> std::io::Result<ReverseRpcHandler> 
         KiriRuntimeStore::open(database_path())
             .map_err(|error| std::io::Error::other(error.to_string()))?,
     );
+    let cache_dir = crate::plugins::ui_language::user_data_dir().join("kiri-artifacts");
+    let runner = KiriRuntimePreparationRunner::production(store, cache_dir);
     Ok(Arc::new(move |operation, params, _cancellation| {
-        handle_kiri_runtime_operation(&store, operation, params)
+        handle_kiri_runtime_operation(&runner, operation, params)
     }))
 }
 
@@ -134,16 +254,23 @@ mod tests {
 
     #[test]
     fn reverse_boundary_preserves_idempotency_and_events() {
-        let store = KiriRuntimeStore::open_in_memory().unwrap();
-        let first =
-            handle_kiri_runtime_operation(&store, "ensureReady", params("request-1", "consumer-a"))
-                .unwrap();
-        let replay =
-            handle_kiri_runtime_operation(&store, "ensureReady", params("request-1", "consumer-a"))
-                .unwrap();
+        let store = Arc::new(KiriRuntimeStore::open_in_memory().unwrap());
+        let runner = KiriRuntimePreparationRunner::passive(store);
+        let first = handle_kiri_runtime_operation(
+            &runner,
+            "ensureReady",
+            params("request-1", "consumer-a"),
+        )
+        .unwrap();
+        let replay = handle_kiri_runtime_operation(
+            &runner,
+            "ensureReady",
+            params("request-1", "consumer-a"),
+        )
+        .unwrap();
         assert_eq!(first["operationId"], replay["operationId"]);
         let events = handle_kiri_runtime_operation(
-            &store,
+            &runner,
             "readEvents",
             json!({"operationId": first["operationId"].as_str().unwrap(), "afterSequence": 0}),
         )
@@ -153,8 +280,10 @@ mod tests {
 
     #[test]
     fn reverse_boundary_rejects_unknown_operation() {
-        let store = KiriRuntimeStore::open_in_memory().unwrap();
-        let error = handle_kiri_runtime_operation(&store, "replayMutation", json!({})).unwrap_err();
+        let store = Arc::new(KiriRuntimeStore::open_in_memory().unwrap());
+        let runner = KiriRuntimePreparationRunner::passive(store);
+        let error =
+            handle_kiri_runtime_operation(&runner, "replayMutation", json!({})).unwrap_err();
         assert_eq!(error.name.as_deref(), Some("UnknownOperation"));
     }
 }
