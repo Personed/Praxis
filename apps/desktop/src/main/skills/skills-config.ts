@@ -215,7 +215,11 @@ export function parseSkill(text: string, fallbackName: string): ParsedSkill {
     firstNonHeadingLine(body) ||
     "";
   const allowedTools = asStringArray(data["allowed-tools"] ?? data.tools);
-  const allowImplicitInvocation = asBoolean(data["allow-implicit-invocation"], true);
+  const disableModelInvocation = asBoolean(data["disable-model-invocation"], false);
+  const allowImplicitInvocation = asBoolean(
+    data["allow-implicit-invocation"],
+    !disableModelInvocation,
+  );
   return {
     name,
     description,
@@ -323,7 +327,7 @@ function skillFilesIn(root: SkillRoot): Array<{ path: string; fallbackName: stri
       }
     }
   }
-  return files;
+  return files.sort((a, b) => a.path.localeCompare(b.path));
 }
 
 function loadSkillFromFile(

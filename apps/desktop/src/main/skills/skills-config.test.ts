@@ -198,4 +198,19 @@ describe("loadWorkspaceSkills", () => {
       }),
     );
   });
+
+  it("honors portable disable-model-invocation scope metadata", () => {
+    const parsed = parseSkill(
+      [
+        "---",
+        "name: portable",
+        "description: Portable skill",
+        "disable-model-invocation: true",
+        "---",
+        "body",
+      ].join("\n"),
+      "portable",
+    );
+    expect(parsed.allowImplicitInvocation).toBe(false);
+  });
 });
