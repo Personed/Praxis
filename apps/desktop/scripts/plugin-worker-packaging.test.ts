@@ -30,6 +30,7 @@ describe("Linux worker packaging contract", () => {
   it("gates Linux releases on delegated and non-delegated packaged boot probes", () => {
     const releaseWorkflow = source("../../../.github/workflows/release.yml");
     const probeScript = source("./verify-linux-packaged-plugin-probe.sh");
+    const reportValidator = source("./validate-linux-plugin-probe-report.py");
 
     expect(releaseWorkflow).toContain("verify-linux-packaged-plugin-probe.sh");
     expect(releaseWorkflow).toContain("xvfb");
@@ -40,18 +41,18 @@ describe("Linux worker packaging contract", () => {
     expect(probeScript).not.toContain('"$root/seed/cgroup.procs"');
     expect(probeScript).toContain("print_scope_evidence");
     expect(probeScript).toContain("scope-cgroup.subtree_control");
-    expect(probeScript).toContain("delegatedRoot");
-    expect(probeScript).toContain("delegatedSubtreeControl");
-    expect(probeScript).toContain("workerCgroupPaths");
-    expect(probeScript).toContain("workerAppArmorLabels");
+    expect(reportValidator).toContain("delegatedRoot");
+    expect(reportValidator).toContain("delegatedSubtreeControl");
+    expect(reportValidator).toContain("workerCgroupPaths");
+    expect(reportValidator).toContain("workerAppArmorLabels");
     expect(probeScript).toContain("command -v aa-exec");
     expect(probeScript).toContain('"$aa_exec" -p modus');
-    expect(probeScript).toContain("post-drain seed under the transient scope");
-    expect(probeScript).toContain('"bootUnderCsp": True');
-    expect(probeScript).toContain('"landlockNegative": True');
-    expect(probeScript).toContain('"seccompNegative": True');
-    expect(probeScript).toContain('"handshake": True');
-    expect(probeScript).toContain('"teardown": True');
+    expect(reportValidator).toContain("post-drain seed under the transient scope");
+    expect(reportValidator).toContain('"bootUnderCsp": True');
+    expect(reportValidator).toContain('"landlockNegative": True');
+    expect(reportValidator).toContain('"seccompNegative": True');
+    expect(reportValidator).toContain('"handshake": True');
+    expect(reportValidator).toContain('"teardown": True');
     expect(probeScript).toContain("non-delegated boot probe unexpectedly passed");
     const negative = probeScript.match(/run_negative\(\) \{[\s\S]*?\n\}/)?.[0] ?? "";
     expect(negative).toContain("modus-plugin-negative-$PPID.scope");
@@ -60,13 +61,13 @@ describe("Linux worker packaging contract", () => {
     expect(negative).toContain('systemctl --user stop "$unit"');
     expect(negative).not.toContain('kill "$launcher"');
     expect(probeScript).toContain("modus-plugin-sandbox-probe");
-    expect(probeScript).toContain("fsReadEtcPasswd");
-    expect(probeScript).toContain("fsWriteOutsideScope");
-    expect(probeScript).toContain('"socket"');
-    expect(probeScript).toContain('"exec"');
-    expect(probeScript).toContain('"mount"');
-    expect(probeScript).toContain("len(workers or []) != 4");
-    expect(probeScript).toContain("len(labels or []) != 4");
+    expect(probeScript).toContain("--mode sec12");
+    expect(probeScript).toContain("validate-linux-plugin-probe-report.py");
+    expect(reportValidator).toContain("len(workers) != len(labels)");
+    expect(reportValidator).toContain("len(workers) != expected_count");
+    expect(reportValidator).toContain("for name, probe in probes.items()");
+    expect(reportValidator).not.toContain("fsReadEtcPasswd");
+    expect(reportValidator).not.toContain("!= 4");
   });
 
   it("prepares a real .deb install, upgrade, and purge probe", () => {
@@ -116,7 +117,8 @@ describe("Linux worker packaging contract", () => {
     expect(releaseWorkflow).not.toContain("sysctl kernel.apparmor_restrict_unprivileged_userns=0");
     expect(bootProbe).toContain("apt-get install -y");
     expect(bootProbe).toContain("binary=/usr/bin/modus");
-    expect(bootProbe).toContain("workerAppArmorLabels");
+    const reportValidator = source("./validate-linux-plugin-probe-report.py");
+    expect(reportValidator).toContain("workerAppArmorLabels");
     expect(bootProbe).toContain("command -v aa-exec");
     expect(bootProbe).toContain('"$aa_exec" -p modus');
     expect(installProbe).toContain("assert_apparmor_state loaded");
@@ -149,12 +151,13 @@ describe("Linux worker packaging contract", () => {
     expect(namespaceProbe).toContain("attempt ${attempt}/${attempts} failed");
     expect(namespaceProbe).toContain("package search failed after ${attempts} attempts");
     expect(namespaceProbe).not.toContain("process.exit(0)");
+    const reportValidator = source("./validate-linux-plugin-probe-report.py");
     const prCiBootProbe = source("./verify-linux-pr-ci-plugin-boot-probe.sh");
     expect(prCiBootProbe).toContain(
       "sudo apparmor_parser -r apps/desktop/src-tauri/apparmor/modus",
     );
     expect(prCiBootProbe).toContain('"$1" -p modus -- "$2" --boot-probe');
-    expect(prCiBootProbe).toContain("workerAppArmorLabels");
+    expect(reportValidator).toContain("workerAppArmorLabels");
     expect(prCiBootProbe).toContain(
       'sudo cp "$work/bin/modus-plugin-execution-supervisor" /usr/bin/modus',
     );
@@ -168,5 +171,35 @@ describe("Linux worker packaging contract", () => {
     expect(probeScript).toContain("Exec references the wrong");
     expect(probeScript).toContain("assert_installed_layout app");
     expect(probeScript).toContain("assert_installed_layout modus");
+  });
+
+  it("keeps SEC-12 Rust scenarios and probe bootstrap consumption structurally aligned", () => {
+    const supervisor = source("../../../crates/plugin-execution-supervisor/src/lib.rs");
+    const sandboxProbe = source(
+      "../../../crates/plugin-sandbox-probe/src/bin/modus-plugin-sandbox-probe.rs",
+    );
+    const scenarioBlock = supervisor.match(
+      /for \(generation, scenario\) in \[([\s\S]*?)\]\s*\{/,
+    )?.[1];
+    expect(scenarioBlock).toBeTruthy();
+    const rustScenarios = Array.from(
+      scenarioBlock?.matchAll(/\(\d+(?:_u64)?,\s*"([^"]+)"/g) ?? [],
+      (match) => match[1],
+    );
+    const probeBootstraps = Array.from(
+      sandboxProbe.matchAll(/scenario_pass\(&stdout,\s*"([^"]+)"/g),
+      (match) => match[1],
+    );
+    expect(rustScenarios.length).toBeGreaterThan(0);
+    expect(probeBootstraps).toEqual(rustScenarios);
+    const prCiBootProbe = source("./verify-linux-pr-ci-plugin-boot-probe.sh");
+    const packagedProbe = source("./verify-linux-packaged-plugin-probe.sh");
+    for (const script of [prCiBootProbe, packagedProbe]) {
+      expect(script).toContain("validate-linux-plugin-probe-report.py");
+      expect(script).toContain("--mode sec12");
+    }
+    expect(prCiBootProbe).toContain("-p plugin-sandbox-probe");
+    expect(prCiBootProbe).not.toContain("len(workers or [])");
+    expect(packagedProbe).not.toContain("len(workers or [])");
   });
 });
