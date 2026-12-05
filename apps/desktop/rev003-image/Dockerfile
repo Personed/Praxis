@@ -13,13 +13,14 @@ RUN set -eux; \
     apt-get install -y --no-install-recommends \
       bash=5.2.15-2+b13 \
       ca-certificates=20230311+deb12u1 \
-      chromium=150.0.7871.100-1~deb12u1 \
+      chromium=156.0.8078.114-1~deb12u1 \
+      chromium-common=156.0.8078.114-1~deb12u1 \
       coreutils=9.1-1 \
       dbus-x11=1.14.10-1~deb12u1 \
       ffmpeg=7:5.1.9-0+deb12u1 \
       openbox=3.6.1-10 \
       x11-utils=7.7+5 \
-      xvfb=2:21.1.7-3+deb12u12; \
+      xvfb=2:21.1.7-3+deb12u13; \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /opt/persona

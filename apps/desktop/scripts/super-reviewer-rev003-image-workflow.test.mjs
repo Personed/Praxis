@@ -14,6 +14,8 @@ test("REV-003 image workflow builds offline-smoke artifacts without proof or pub
     "apps/desktop/rev003-image/**",
     "docker build --pull --platform linux/amd64",
     "rev003-image-build/status.txt",
+    'grep -F "156.0.8078.114"',
+    'grep -F "0.39.4"',
     "--network none",
     "--read-only",
     "--cap-drop ALL",

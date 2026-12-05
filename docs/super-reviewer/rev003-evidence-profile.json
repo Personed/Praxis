@@ -104,7 +104,7 @@
     "debianSnapshot": "20261201T205452Z",
     "npmLockfile": "apps/desktop/rev003-image/package-lock.json",
     "agentBrowser": "0.39.4",
-    "browser": "chromium 150.0.7871.100-1~deb12u1 from frozen Debian snapshot (amd64/arm64 package index confirmed)",
+    "browser": "chromium 156.0.8078.114-1~deb12u1 from frozen Debian security snapshot (amd64/arm64 package index confirmed)",
     "media": "ffmpeg/ffprobe 7:5.1.9-0+deb12u1 from frozen Debian snapshot (amd64/arm64 package index confirmed)",
     "user": "1000:1000",
     "networkPolicyCandidates": ["none", "web"],
@@ -117,13 +117,14 @@
     "debianPackagePins": {
       "bash": "5.2.15-2+b13",
       "ca-certificates": "20230311+deb12u1",
-      "chromium": "150.0.7871.100-1~deb12u1",
+      "chromium": "156.0.8078.114-1~deb12u1",
       "coreutils": "9.1-1",
       "dbus-x11": "1.14.10-1~deb12u1",
       "ffmpeg": "7:5.1.9-0+deb12u1",
       "openbox": "3.6.1-10",
       "x11-utils": "7.7+5",
-      "xvfb": "2:21.1.7-3+deb12u12"
+      "xvfb": "2:21.1.7-3+deb12u13",
+      "chromium-common": "156.0.8078.114-1~deb12u1"
     },
     "debianSecuritySnapshot": "20261201T194039Z",
     "buildSmokeWorkflow": ".github/workflows/rev003-evidence-image.yml",

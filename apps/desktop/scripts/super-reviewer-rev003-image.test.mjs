@@ -26,16 +26,25 @@ test("REV-003 evidence image profile is pinned and reproducibility-oriented", ()
   expect(dockerfile).toContain("npm ci --omit=dev --ignore-scripts");
   expect(lockfile.packages["node_modules/agent-browser"].version).toBe("0.39.4");
   expect(lockfile.packages["node_modules/agent-browser"].integrity).toMatch(/^sha512-/);
-  expect(profile.praxisEvidenceImage.debianPackagePins.chromium).toBe("150.0.7871.100-1~deb12u1");
+  expect(profile.praxisEvidenceImage.debianPackagePins.chromium).toBe("156.0.8078.114-1~deb12u1");
+  expect(profile.praxisEvidenceImage.debianPackagePins["chromium-common"]).toBe(
+    "156.0.8078.114-1~deb12u1",
+  );
+  expect(dockerfile).not.toContain("ARG NODE_IMAGE");
+  expect(dockerfile).not.toContain("ARG DEBIAN_SNAPSHOT");
+  expect(dockerfile).not.toContain("ARG DEBIAN_SECURITY_SNAPSHOT");
+  expect(dockerfile).toContain("apt authenticates signed InRelease metadata");
+  expect(profile.praxisEvidenceImage.debianSnapshotTransport).toContain("signed InRelease");
   expect(dockerfile).toContain("WORKDIR /opt/persona");
   expect(dockerfile).toContain("HOME=/tmp/rev003-home");
 });
 
 test("REV-003 evidence image contains runner/browser/media but claims no execution", () => {
   for (const required of [
-    "chromium=150.0.7871.100-1~deb12u1",
+    "chromium=156.0.8078.114-1~deb12u1",
+    "chromium-common=156.0.8078.114-1~deb12u1",
     "ffmpeg=7:5.1.9-0+deb12u1",
-    "xvfb=2:21.1.7-3+deb12u12",
+    "xvfb=2:21.1.7-3+deb12u13",
     "openbox",
     "rev003-runner.mjs",
     "validate-rev003-evidence.mjs",
