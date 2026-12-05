@@ -104,6 +104,51 @@ describe("Modus permission extension", () => {
     expect(permissionMocks.findWorkspaceAllowDecision).not.toHaveBeenCalled();
     expect(permissionMocks.requestPermission).toHaveBeenCalledOnce();
   });
+
+  it("enforces shell classification in the productive bash and terminal_run caller path", async () => {
+    const { registerTerminalTools } = await import("./tools/terminal-tools");
+    registerTerminalTools();
+    permissionMocks.findWorkspaceAllowDecision.mockReset().mockReturnValue(undefined);
+    permissionMocks.requestPermission.mockClear();
+    let toolCallHandler: ((event: ToolCallEvent) => Promise<unknown>) | undefined;
+    createModusPermissionExtension("shell-enforcement-session", () => {})({
+      on(event: string, handler: unknown) {
+        if (event === "tool_call") toolCallHandler = handler as typeof toolCallHandler;
+      },
+    } as never);
+
+    for (const toolName of ["bash", "terminal_run"] as const) {
+      for (const command of ["rm -rf build-output", "sh -c 'echo hi'"] as const) {
+        await toolCallHandler?.({
+          type: "tool_call",
+          toolCallId: `${toolName}-dangerous`,
+          toolName,
+          input: { command },
+        } as ToolCallEvent);
+        expect(permissionMocks.requestPermission).toHaveBeenLastCalledWith(
+          expect.objectContaining({ action: "shell.execute", target: command, toolName }),
+        );
+      }
+    }
+    expect(permissionMocks.requestPermission).toHaveBeenCalledTimes(4);
+
+    permissionMocks.requestPermission.mockClear();
+    for (const command of [
+      'echo "remover arquivos é perigoso"',
+      'echo "delete files permanently"',
+    ] as const) {
+      for (const toolName of ["bash", "terminal_run"] as const) {
+        const result = await toolCallHandler?.({
+          type: "tool_call",
+          toolCallId: `${toolName}-benign`,
+          toolName,
+          input: { command },
+        } as ToolCallEvent);
+        expect(result).toBeUndefined();
+      }
+    }
+    expect(permissionMocks.requestPermission).not.toHaveBeenCalled();
+  });
 });
 
 describe("browser_cdp approval payload", () => {
