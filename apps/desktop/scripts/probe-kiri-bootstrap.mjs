@@ -279,7 +279,9 @@ async function main() {
 
       if (platform === "linux") {
         if (packageManager === "deb") {
-          const update = await record(command("sudo", [packageBinary, "update"], { timeout: 180_000 }));
+          const update = await record(
+            command("sudo", [packageBinary, "update"], { timeout: 180_000 }),
+          );
           if (!update.ok)
             throw new Error(`package index update failed: ${update.stderr || update.error}`);
         }
