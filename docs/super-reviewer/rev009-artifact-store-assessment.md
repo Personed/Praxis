@@ -1,0 +1,53 @@
+# REV-009 — avaliação e contrato estrutural de artefatos duráveis
+
+Data: 2026-12-05. Fonte normativa: issue [#928](https://github.com/Personed/Praxis/issues/928), contratos REV-001/002/003 e ledger estrutural REV-007 já integrados em main.
+
+## Limite anti-fabricação
+
+Esta fatia entrega somente inventário, reconciliação contratual e validador estrutural executável. Ela **não** implementa ArtifactStore, streaming/chunks, Range, ACL, quota, retenção, recuperação de importação, player, integração Kiri nem persistência após remoção de container. O status permanece `contract_only_not_implemented`; zero itens são `verified` ou `homologated`.
+
+Contrato ≠ prova. Um documento aceito pelo validador é apenas estruturalmente compatível; não evidência de importação real, digest medido, leitura parcial ou durabilidade após reinício/remoção.
+
+## Inventário e reconciliação
+
+| Área existente | Observação em main | Consequência para REV-009 |
+| --- | --- | --- |
+| REV-003 | Já exige vídeo finalizado/verificável, trace da mesma execução, sha256/bytes medidos e containment realpath no validador. | REV-009 compõe essas invariantes; não redefine prova de mídia nem enfraquece containment. |
+| REV-007 | Já contrata `artifactRef` com `runId`, `attemptId`, `sourceSnapshotId`, digest, completude e storage key host-controlled. | REV-009 detalha importação durável/leitura/retenção e referencia a mesma proveniência. |
+| Persona `attachments/files/evidence` | Inspiração para arquivos/evidências, mas com limites legado e sem contrato REV completo. | Adaptação futura precisa superar limite de 10 MiB por stream/chunks e IDs controlados pelo host. |
+| Praxis deliverables/Tauri | Existem caminhos de entrega e configuração de webview. | Não há ArtifactStore REV-009, ACL de range ou viewer separado homologado. |
+| `agent_events` | É journal/event store, não armazenamento de blobs grandes. | Contrato proíbe embutir blobs grandes no SQLite de eventos. |
+
+## Invariantes contratuais principais
+
+1. Todo artefato resolve `runId`, `attemptId` e `sourceSnapshotId`; `findingId` é opcional, mas quando presente pertence ao mesmo escopo.
+2. IDs de artefato são controlados pelo host; paths de cliente/container nunca concedem acesso arbitrário.
+3. Bytes são persistidos antes de metadados completos/publicação; importação é recuperável e idempotente por `artifactId`+digest.
+4. Mídia longa usa stream/chunks, sem buffer integral em memória e sem blob grande no event store.
+5. Digest e tamanho verificáveis a posteriori; hash inválido ou incompatível falha fechado.
+6. Range/seek/download exigem autorização no escopo da revisão e nunca cruzam sessão/run.
+7. Path traversal, symlink escape, tipo/tamanho/digest/origem incompatíveis e leitura sem autorização são rejeitados.
+8. Retenção, quota, completude e limpeza de temporários são explícitas; quota excedida gera incompleto com motivo, nunca sucesso falso.
+9. Original probatório é preservado; derivações de codec/transcode são artefatos filhos e não substituem o original.
+10. Importação não envia mídia ao modelo automaticamente.
+
+## Cobertura estrutural nesta fatia
+
+| Pedido da #928 | Estado nesta fatia |
+| --- | --- |
+| Metadados com run/finding/cenário/attempt/snapshot/tipo/tamanho/digest/completude/captura | Contrato e validador estrutural. |
+| Stream/chunks para mídia longa | Contrato de importação e invariantes; sem implementação. |
+| IDs host-controlled, path/digest/associação/escopo validados | Invariantes executáveis no validador. |
+| Bytes antes de publicação, importação recuperável/idempotente | Máquina estrutural de estados de importação. |
+| Range/download autorizado e viewer separado | Contrato de leitura; sem servidor real. |
+| Quota/retention/completeness/temp cleanup/derivados | Contrato e fixtures estruturais. |
+| AC-07 vídeo >10 MiB com range/digest | Fixture estrutural apenas; não é prova real. |
+| AC-08 persistir após remover container/reiniciar | Apenas requisito de durabilidade; não executado. |
+| AC-09 quota/falha parcial sem sucesso falso | Fixture estrutural incompleta; não executado. |
+| AC-25 traversal/symlink/digest/ACL negados | Coberto por testes do validador estrutural. |
+
+## Artefatos desta fatia
+
+- `rev009-artifact-store-contract.json`: contrato canônico estrutural e fixtures válidos estruturalmente.
+- `apps/desktop/scripts/validate-rev009-artifact-contract.mjs`: validador estrutural executável.
+- `apps/desktop/scripts/validate-rev009-artifact-contract.test.mjs`: testes de aceitação estrutural e falhas obrigatórias.
