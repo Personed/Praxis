@@ -544,6 +544,8 @@ type RunOutputTracker = AdaptiveOracleTrackerFields & {
   lastQaStatus?: AutoQAStatus;
   lastQaResult?: ReturnType<typeof summarizeRunQA>;
   adaptiveRetrievalDigest?: string;
+  adaptiveRetrievalMemoryIds?: string[];
+  projectMemoryIds?: string[];
   taskQuery?: string;
   forceVerifyGate?: boolean;
   /** Child/MCP safe dispatch deferred until Intent Gate proceeds. */
@@ -1633,10 +1635,14 @@ export class PiSdkRuntime implements AgentRuntime {
               },
               sessionId: input.sessionId,
               runId: input.runId,
+              excludeIds: tracker.projectMemoryIds ?? [],
             },
             [createProjectModelContextSource()],
           );
-          if (memoryDigest.text) tracker.adaptiveRetrievalDigest = memoryDigest.text.slice(0, 4000);
+          if (memoryDigest.text) {
+            tracker.adaptiveRetrievalDigest = memoryDigest.text.slice(0, 4000);
+            tracker.adaptiveRetrievalMemoryIds = memoryDigest.memoryIds;
+          }
         } catch {
           // Local retrieval is best-effort; decision still stands.
         }
@@ -4819,7 +4825,14 @@ export class PiSdkRuntime implements AgentRuntime {
       );
       // Gap 1: Intent Gate has cleared — flush deferred read-only specialist / MCP preflight.
       await this.flushPendingAdaptiveSpawn(window, runtimeSession, outputTracker, input.message);
-      const message = await this.composeTurnMessage(runtimeSession, input, { runId: run.id });
+      const message = await this.composeTurnMessage(runtimeSession, input, {
+        runId: run.id,
+        excludeMemoryIds: outputTracker.adaptiveRetrievalMemoryIds ?? [],
+        reservedMemoryText: outputTracker.adaptiveRetrievalDigest ?? "",
+        onProjectMemoryIds: (memoryIds) => {
+          outputTracker.projectMemoryIds = memoryIds;
+        },
+      });
       console.info(
         `[modus-timing] composeTurnMessage done +${Date.now() - outputTracker.startedAt}ms`,
       );
@@ -5627,7 +5640,13 @@ export class PiSdkRuntime implements AgentRuntime {
   private async composeTurnMessage(
     runtimeSession: SdkRuntimeSession,
     input: PromptAgentInput,
-    options: { runId?: string; includeProjectMemory?: boolean } = {},
+    options: {
+      runId?: string;
+      includeProjectMemory?: boolean;
+      excludeMemoryIds?: readonly string[];
+      onProjectMemoryIds?: (memoryIds: string[]) => void;
+      reservedMemoryText?: string;
+    } = {},
   ): Promise<string> {
     const resolved = await resolveContext(runtimeSession.info.cwd, input.context);
     const contextText = formatResolvedContext(resolved);
@@ -5686,7 +5705,9 @@ export class PiSdkRuntime implements AgentRuntime {
       });
       memoryTokenBudget = Math.max(
         0,
-        remainingMemoryTokenBudget(fixedEstimate, 1200) - PROJECT_MEMORY_ENVELOPE_TOKENS,
+        remainingMemoryTokenBudget(fixedEstimate, 1200) -
+          PROJECT_MEMORY_ENVELOPE_TOKENS -
+          estimateTextTokens(options.reservedMemoryText ?? ""),
       );
     } catch {
       // Memory budgeting is fail-open; the planner keeps its independent cap.
@@ -5715,9 +5736,11 @@ export class PiSdkRuntime implements AgentRuntime {
             sessionId: runtimeSession.info.id,
             ...(options.runId ? { runId: options.runId } : {}),
             ...(memoryTokenBudget !== undefined ? { tokenBudget: memoryTokenBudget } : {}),
+            ...(options.excludeMemoryIds ? { excludeIds: options.excludeMemoryIds } : {}),
           },
           [createProjectModelContextSource()],
         );
+        options.onProjectMemoryIds?.(memoryDigest.memoryIds);
         if (memoryDigest.text.trim()) {
           const safeDigest = memoryDigest.text.replace(
             /<\/?project_memory_context/gi,

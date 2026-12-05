@@ -36,6 +36,7 @@ export interface ContextCandidateSource {
 export type ContextPlannerInput = ProjectMemoryRetrievalInput & {
   sessionId: string;
   runId?: string;
+  excludeIds?: readonly string[];
 };
 
 export type ContextPlanDiagnostics = {
@@ -267,8 +268,10 @@ function dedupeRanked(
   nowMs: number,
 ): RankedCandidate[] {
   const byId = new Map<string, RankedCandidate>();
+  const excluded = new Set(input.excludeIds ?? []);
   for (const candidate of candidates) {
-    if (!candidate.id || !candidateApplies(candidate, input)) continue;
+    if (!candidate.id || excluded.has(candidate.id) || !candidateApplies(candidate, input))
+      continue;
     const scored = scoreCandidate(candidate, input, nowMs);
     const existing = byId.get(candidate.id);
     if (

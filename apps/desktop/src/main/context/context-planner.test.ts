@@ -771,4 +771,36 @@ describe("Context Planner fixed corpus", () => {
     expect(entry).toContain("commit:commit-abc");
     expect(digest.estimatedTokens).toBeLessThanOrEqual(1200);
   });
+
+  it("excludes already injected local and optional memory IDs without changing budget accounting", async () => {
+    const local = propose(
+      "Already injected cache memory",
+      "Cache normalization was already injected.",
+    );
+    finalize();
+    const optional: ContextCandidateSource = {
+      sourceId: "project-model",
+      retrieve: async () => [
+        {
+          id: "duplicate-model-fact",
+          sourceId: "project-model",
+          scope: { kind: "project", workspaceId: "ws-a" },
+          text: "Project model cache fact",
+          score: 5,
+          trust: "external-reference",
+          evidence: [],
+        },
+      ],
+    };
+    const first = await planTurnContext(plannerInput({ query: "cache" }), [optional]);
+    expect(first.memoryIds).toEqual(
+      expect.arrayContaining([local.id, "source:project-model:duplicate-model-fact"]),
+    );
+    const second = await planTurnContext(
+      plannerInput({ query: "cache", excludeIds: first.memoryIds }),
+      [optional],
+    );
+    expect(second.memoryIds).toEqual([]);
+    expect(second.estimatedTokens).toBe(0);
+  });
 });
