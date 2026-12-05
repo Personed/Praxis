@@ -26,7 +26,7 @@ Conclusão obrigatória para o contrato de readiness: **nenhuma homologação po
 
 ## Artefatos e assinatura
 
-A matriz fixa URLs e SHA-256 dos artefatos MSI/deb/rpm/DMG conhecidos. Os DMGs macOS arm64/x64 foram medidos e inspecionados nesta reconciliação; ambos são notarized Developer ID. A assinatura Authenticode dos MSIs Windows permanece **unresolved** até inspeção do pacote aprovado, conforme exigido pela REV-002. Para RPM, o caminho zypper do Persona permite pacote não assinado depois da verificação SHA-256; essa distinção precisa permanecer explícita.
+A matriz fixa URLs e SHA-256 esperados dos artefatos MSI/deb/rpm/DMG conhecidos. Os valores da tabela são pins de integridade, não evidência: cada prova real precisa baixar o artefato, medir `sha256Measured` no momento da execução e comparar com o pin. Os DMGs macOS arm64/x64 foram medidos e inspecionados nesta reconciliação; ambos são notarized Developer ID. A assinatura Authenticode dos MSIs Windows permanece **unresolved** até inspeção do pacote aprovado, conforme exigido pela REV-002. Para RPM, o caminho zypper do Persona permite pacote não assinado depois da verificação SHA-256; essa distinção precisa permanecer explícita.
 
 ## Estado por plataforma
 
@@ -41,10 +41,17 @@ Todas as combinações Windows, Linux e macOS estão `planned`, não `verified`.
 
 O perfil `deploy/workspace.Dockerfile` usa Chromium, Xvfb/openbox e `AGENT_BROWSER_ARGS=--no-sandbox,--disable-dev-shm-usage`. Essa política precisa ser registrada e não pode ser ampliada silenciosamente. O browser service Persona usa `agent-browser` com profile/downloads por workspace; `harness/evidence.ts` persiste screenshots. A configuração Playwright do produto retém trace em falha, mas não existe ainda prova de runner de revisão com vídeo finalizado, trace correspondente, exportação antes da remoção do container e reprodução do vídeo até o checkpoint final. REV-003 permanece não executada e depende da prontidão REV-002.
 
+## Harness executável REV-002
+
+`apps/desktop/scripts/probe-kiri-bootstrap.mjs` é a primeira fatia executável do harness REV-002, com escopo explícito `container-runtime-only`. Ele baixa o pacote oficial, mede `sha256Measured` na execução, instala pelo mecanismo da plataforma, captura assinatura quando aplicável, inicia o endpoint pelo mecanismo declarado e só alcança `runtime-pass` depois de container create/start/exec real, round-trip de arquivo em volume, rede anexada e limpeza. `runtime-pass` não é homologação REV-002: browser, mídia e a matriz de aceite continuam não executados. No Windows também registra estado WSL e falha se processo de assistente/janela Kiri for observado. `--kiri-path` existe apenas para diagnóstico e nunca pode produzir `pass`, porque não prova pacote nem hash.
+
+Validação local do harness em macOS arm64 nested VM: [`evidence/2026-12-05-kiri-probe-harness-macos-arm64-nested-vm.json`](evidence/2026-12-05-kiri-probe-harness-macos-arm64-nested-vm.json). O resultado foi `blocked/host-virtualization-unavailable`, com cleanup verdadeiro e sem passar por falso positivo de endpoint.
+
 ## Próximas provas mínimas
 
-1. corrigir o harness de readiness para exigir container-create efêmero real antes de qualquer `verified`;
+1. usar o harness `apps/desktop/scripts/probe-kiri-bootstrap.mjs`, que exige container-create efêmero real, round-trip de volume, rede anexada, limpeza e `sha256Measured` antes de qualquer `verified`;
 2. executar Windows x64/arm64 com WSL pronto e ausente em hosts reais ou runners equivalentes;
 3. executar Linux x64/arm64 em distro/systemd declarada;
 4. executar macOS arm64/x64 em hosts com virtualização funcional;
-5. somente depois executar REV-003 no primeiro perfil verificado, com fixture aprovado/reprovado e artefatos reais.
+5. executar o workflow manual autorizado `.github/workflows/kiri-reviewer-proof.yml` nas combinações disponíveis e anexar os relatórios sanitizados;
+6. somente depois executar REV-003 no primeiro perfil verificado, com fixture aprovado/reprovado e artefatos reais.

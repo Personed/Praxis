@@ -1,0 +1,219 @@
+{
+  "schemaVersion": 1,
+  "runId": "local-script-smoke",
+  "outcome": "blocked",
+  "verificationScope": "container-runtime-only; browser and REV-003 media evidence not executed",
+  "blockerClass": "host-virtualization-unavailable",
+  "host": {
+    "platform": "macos",
+    "nodePlatform": "darwin",
+    "arch": "aarch64",
+    "osType": "Darwin",
+    "osRelease": "25.6.0",
+    "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:16:43 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_VMAPPLE",
+    "ci": false,
+    "runnerOs": null,
+    "runnerArch": null,
+    "runnerName": null
+  },
+  "artifact": {
+    "package": null,
+    "url": null,
+    "sha256Expected": null,
+    "sha256Measured": null,
+    "hashVerified": null
+  },
+  "install": {
+    "mode": "preexisting-cli",
+    "steps": []
+  },
+  "readiness": {
+    "engineStart": {
+      "ok": false,
+      "stdout": "",
+      "stderr": "kiri: this Mac does not support virtualization\n"
+    },
+    "doctor": {
+      "ok": true,
+      "stdout": "{\"checks\":[{\"detail\":\"Kiri 0.3.0, socket /Users/devin/.kiri/run/docker.sock\",\"name\":\"engine\",\"status\":\"ok\"},{\"detail\":\"no `docker` command found on PATH\",\"name\":\"docker\",\"status\":\"warn\"},{\"detail\":\"port 80\",\"name\":\"http\",\"status\":\"ok\"},{\"detail\":\"port 443\",\"name\":\"https\",\"status\":\"ok\"},{\"detail\":\"writable\",\"name\":\"storage\",\"status\":\"ok\"},{\"detail\":\"*.kiri.local doesn't resolve (/etc/resolver/kiri.local is missing; *.kiri.localhost works): kiri setup --domains\",\"name\":\"names\",\"status\":\"warn\"}],\"ok\":true}\n",
+      "stderr": ""
+    },
+    "infoOSType": "linux",
+    "engineStatus": "{\"state\":\"asleep\",\"awake\":false,\"stopped\":false,\"version\":\"0.3.0\",\"api_version\":\"1.47\",\"cpus\":2,\"memory_bytes\":8589934592,\"containers_running\":0,\"containers_stopped\":0,\"socket\":\"/Users/devin/.kiri/run/docker.sock\"}\n",
+    "imageInspect": {
+      "ok": true,
+      "stdout": "[\"alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f\"]|sha256:062964a69725bb96611dae2ac911a5a1ab3f8d32fe6f096f267d77f09e55a99c|arm64|linux\n"
+    }
+  },
+  "capabilities": {
+    "artifactIntegrity": "not_executed",
+    "artifactSignature": "not_executed",
+    "packageInstall": "not_executed",
+    "platformSetup": false,
+    "engineStart": false,
+    "socketOrEndpoint": true,
+    "imagePull": true,
+    "imageDigestPinned": true,
+    "containerCreate": false,
+    "volumeFileRoundTrip": false,
+    "networkAttach": false,
+    "windowsNoAssistantWindow": "not_applicable",
+    "browser": "not_executed",
+    "cleanup": true
+  },
+  "commands": [
+    {
+      "command": "/Volumes/Kiri/Kiri.app/Contents/MacOS/kiri",
+      "args": ["engine", "start"],
+      "ok": false,
+      "status": 1,
+      "durationMs": 9,
+      "stdout": "",
+      "stderr": "kiri: this Mac does not support virtualization\n",
+      "error": "Command failed: /Volumes/Kiri/Kiri.app/Contents/MacOS/kiri engine start\nkiri: this Mac does not support virtualization\n"
+    },
+    {
+      "command": "/Volumes/Kiri/Kiri.app/Contents/MacOS/kiri",
+      "args": ["engine", "status", "--json"],
+      "ok": true,
+      "status": 0,
+      "durationMs": 4,
+      "stdout": "{\"state\":\"asleep\",\"awake\":false,\"stopped\":false,\"version\":\"0.3.0\",\"api_version\":\"1.47\",\"cpus\":2,\"memory_bytes\":8589934592,\"containers_running\":0,\"containers_stopped\":0,\"socket\":\"/Users/devin/.kiri/run/docker.sock\"}\n",
+      "stderr": ""
+    },
+    {
+      "command": "/Volumes/Kiri/Kiri.app/Contents/MacOS/kiri",
+      "args": ["doctor", "--json"],
+      "ok": true,
+      "status": 0,
+      "durationMs": 6,
+      "stdout": "{\"checks\":[{\"detail\":\"Kiri 0.3.0, socket /Users/devin/.kiri/run/docker.sock\",\"name\":\"engine\",\"status\":\"ok\"},{\"detail\":\"no `docker` command found on PATH\",\"name\":\"docker\",\"status\":\"warn\"},{\"detail\":\"port 80\",\"name\":\"http\",\"status\":\"ok\"},{\"detail\":\"port 443\",\"name\":\"https\",\"status\":\"ok\"},{\"detail\":\"writable\",\"name\":\"storage\",\"status\":\"ok\"},{\"detail\":\"*.kiri.local doesn't resolve (/etc/resolver/kiri.local is missing; *.kiri.localhost works): kiri setup --domains\",\"name\":\"names\",\"status\":\"warn\"}],\"ok\":true}\n",
+      "stderr": ""
+    },
+    {
+      "command": "/Volumes/Kiri/Kiri.app/Contents/MacOS/kiri",
+      "args": ["info", "--format", "{{.OSType}}"],
+      "ok": true,
+      "status": 0,
+      "durationMs": 743,
+      "stdout": "linux\n",
+      "stderr": ""
+    },
+    {
+      "command": "/Volumes/Kiri/Kiri.app/Contents/MacOS/kiri",
+      "args": [
+        "pull",
+        "alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 40,
+      "stdout": "sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f: Pulling from library/alpine\nfea5b91588ca: Already exists\nDigest: sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f\nStatus: Downloaded newer image for alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f\ndocker.io/library/alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f\n",
+      "stderr": ""
+    },
+    {
+      "command": "/Volumes/Kiri/Kiri.app/Contents/MacOS/kiri",
+      "args": [
+        "image",
+        "inspect",
+        "alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f",
+        "--format",
+        "{{json .RepoDigests}}|{{.Id}}|{{.Architecture}}|{{.Os}}"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 16,
+      "stdout": "[\"alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f\"]|sha256:062964a69725bb96611dae2ac911a5a1ab3f8d32fe6f096f267d77f09e55a99c|arm64|linux\n",
+      "stderr": ""
+    },
+    {
+      "command": "/Volumes/Kiri/Kiri.app/Contents/MacOS/kiri",
+      "args": [
+        "network",
+        "create",
+        "--label",
+        "praxis.rev002=local-script-smoke",
+        "local-script-smoke"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 15,
+      "stdout": "e11083b516e8b3812a98aeca371adc6d0f03be73f9ba0b30e3807b7c3cd785d0\n",
+      "stderr": ""
+    },
+    {
+      "command": "/Volumes/Kiri/Kiri.app/Contents/MacOS/kiri",
+      "args": [
+        "volume",
+        "create",
+        "--label",
+        "praxis.rev002=local-script-smoke",
+        "local-script-smoke"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 19,
+      "stdout": "local-script-smoke\n",
+      "stderr": ""
+    },
+    {
+      "command": "/Volumes/Kiri/Kiri.app/Contents/MacOS/kiri",
+      "args": [
+        "container",
+        "create",
+        "--name",
+        "local-script-smoke",
+        "--label",
+        "praxis.rev002=local-script-smoke",
+        "--network",
+        "local-script-smoke",
+        "--mount",
+        "type=volume,source=local-script-smoke,target=/probe",
+        "alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f",
+        "sleep",
+        "45"
+      ],
+      "ok": false,
+      "status": 1,
+      "durationMs": 16,
+      "stdout": "",
+      "stderr": "Error response from daemon: this Mac does not support virtualization\n",
+      "error": "Command failed: /Volumes/Kiri/Kiri.app/Contents/MacOS/kiri container create --name local-script-smoke --label praxis.rev002=local-script-smoke --network local-script-smoke --mount type=volume,source=local-script-smoke,target=/probe alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f sleep 45\nError response from daemon: this Mac does not support virtualization\n"
+    },
+    {
+      "command": "/Volumes/Kiri/Kiri.app/Contents/MacOS/kiri",
+      "args": ["rm", "-f", "local-script-smoke"],
+      "ok": true,
+      "status": 0,
+      "durationMs": 15,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "command": "/Volumes/Kiri/Kiri.app/Contents/MacOS/kiri",
+      "args": ["volume", "rm", "local-script-smoke"],
+      "ok": true,
+      "status": 0,
+      "durationMs": 14,
+      "stdout": "local-script-smoke\n",
+      "stderr": ""
+    },
+    {
+      "command": "/Volumes/Kiri/Kiri.app/Contents/MacOS/kiri",
+      "args": ["network", "rm", "local-script-smoke"],
+      "ok": true,
+      "status": 0,
+      "durationMs": 16,
+      "stdout": "local-script-smoke\n",
+      "stderr": ""
+    }
+  ],
+  "errors": [
+    {
+      "kind": "host-virtualization-unavailable",
+      "message": "Error response from daemon: this Mac does not support virtualization\n"
+    }
+  ],
+  "createdAt": "2026-12-05T10:35:28.966Z",
+  "finishedAt": "2026-12-05T10:35:29.871Z"
+}

@@ -1,0 +1,101 @@
+name: Authorized Kiri REV-002 proof
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorization:
+        description: "Explicitly authorize Kiri installation and isolated container smoke proofs on ephemeral runners by entering RUN_KIRI_REV002_PROOF."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  linux-x64-deb:
+    if: github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+
+      - name: Run REV-002 Kiri bootstrap proof
+        run: node apps/desktop/scripts/probe-kiri-bootstrap.mjs --output kiri-rev002-linux-x64-deb.json --run-id gh-${{ github.run_id }}-linux-x64 --expect-arch x86_64
+
+      - name: Upload sanitized proof report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kiri-rev002-linux-x64-deb
+          path: kiri-rev002-linux-x64-deb.json
+          if-no-files-found: error
+
+  windows-x64:
+    if: github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF'
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+
+      - name: Run REV-002 Kiri bootstrap proof
+        run: node apps/desktop/scripts/probe-kiri-bootstrap.mjs --output kiri-rev002-windows-x64.json --run-id gh-${{ github.run_id }}-windows-x64 --expect-arch x86_64
+
+      - name: Upload sanitized proof report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kiri-rev002-windows-x64
+          path: kiri-rev002-windows-x64.json
+          if-no-files-found: error
+
+  macos-x64:
+    if: github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF'
+    runs-on: macos-13
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+
+      - name: Run REV-002 Kiri bootstrap proof
+        run: node apps/desktop/scripts/probe-kiri-bootstrap.mjs --output kiri-rev002-macos-x64.json --run-id gh-${{ github.run_id }}-macos-x64 --expect-arch x86_64
+
+      - name: Upload sanitized proof report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kiri-rev002-macos-x64
+          path: kiri-rev002-macos-x64.json
+          if-no-files-found: error
+
+  macos-arm64:
+    if: github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF'
+    runs-on: macos-14
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+
+      - name: Run REV-002 Kiri bootstrap proof
+        run: node apps/desktop/scripts/probe-kiri-bootstrap.mjs --output kiri-rev002-macos-arm64.json --run-id gh-${{ github.run_id }}-macos-arm64 --expect-arch aarch64
+
+      - name: Upload sanitized proof report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kiri-rev002-macos-arm64
+          path: kiri-rev002-macos-arm64.json
+          if-no-files-found: error

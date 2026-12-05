@@ -8,11 +8,12 @@ const authorizedWorkflows = new Map([
   ["plugin-sandbox-probe-linux.yml", "RUN_LINUX_PROBE"],
   ["plugin-sandbox-probe-windows.yml", "RUN_WINDOWS_PROBE"],
   ["plugin-security-scenarios.yml", "RUN_PLUGIN_SECURITY_SCENARIOS"],
+  ["kiri-reviewer-proof.yml", "RUN_KIRI_REV002_PROOF"],
 ]);
 
 function topLevelSection(source, sectionName) {
   const lines = source.split(/\r?\n/);
-  const start = lines.findIndex((line) => line === `${sectionName}:`);
+  const start = lines.indexOf(`${sectionName}:`);
   assert.notEqual(start, -1, `missing top-level ${sectionName}: section`);
 
   const end = lines.findIndex(

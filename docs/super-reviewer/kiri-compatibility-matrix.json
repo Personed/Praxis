@@ -158,10 +158,20 @@
       "artifactSha256": "efa89acd6fa0223b417a23d36e86eaa3f03c32f5ec348b15ab9a0ac703ef1282",
       "evidence": "evidence/2026-12-05-kiri-macos-arm64-nested-vm.json",
       "conclusion": "Does not homologate or reject macOS support; proves only that this nested test VM cannot complete the required container proof. It also proves readiness must include a real container-create smoke because doctor/info were false-positive here."
+    },
+    {
+      "id": "2026-12-05-macos-arm64-probe-harness-validation",
+      "combination": "macos-arm64",
+      "status": "blocked",
+      "blockerClass": "host-virtualization-unavailable-in-test-vm",
+      "artifact": "diagnostic run with preexisting CLI; package installation not executed",
+      "evidence": "evidence/2026-12-05-kiri-probe-harness-macos-arm64-nested-vm.json",
+      "conclusion": "Harness validation only: it correctly refuses pass without measured artifact/package proof, records endpoint false-positive details, classifies container-create virtualization blockage and cleans up. Not a homologation run."
     }
   ],
   "releaseSelection": {
     "selectedCombinations": [],
     "rule": "No combination is announced as supported until the user separately chooses the launch matrix after applicable real proofs."
-  }
+  },
+  "executionHashPolicy": "Every real proof re-measures the downloaded artifact SHA-256 during execution and records sha256Measured; inherited table values are only expected pins, never evidence."
 }

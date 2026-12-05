@@ -124,7 +124,8 @@
         "Executar matriz em máquinas/VMs que permitam verificar os requisitos reais de cada SO; guardar diagnóstico do ambiente e limites de virtualização aninhada quando houver.",
         "Comparar configuração/recursos existentes antes e depois; confirmar preservação de engine, contexto Docker e containers do usuário.",
         "Guardar comandos, códigos de saída e evidência visual do fluxo instalado; distinguir observação da UI de comprovação funcional do runtime.",
-        "Consultar resultados de CI do commit homologado, quando disponíveis, sem usar workflow definido ou sucesso de outro commit como prova."
+        "Consultar resultados de CI do commit homologado, quando disponíveis, sem usar workflow definido ou sucesso de outro commit como prova.",
+        "Toda prova real deve medir novamente o SHA-256 do artefato baixado no momento da execução e registrar sha256Measured; a tabela serve apenas como pin esperado, nunca como evidência herdada."
       ],
       "sourcePaths": [
         "Persona:apps/desktop/src-tauri/src/kiri.rs",
