@@ -30,6 +30,12 @@ O fixture `persistence-after-reload` precisa nascer fora da lógica de produto, 
 
 `apps/desktop/scripts/validate-rev003-evidence.mjs` define a primeira validação estrutural do pacote de evidências. Ela exige exatamente baseline + variante defeituosa em toda execução, ambiente com digest OCI `sha256:` explícito, exportação antes da remoção do container, artefatos com hash/tamanho/runId/attemptId, vídeo finalizado e reproduzível incluindo checkpoint final, e trace da mesma execução. O validador rejeita pacotes incompletos; ele **não** executa browser nem constitui prova real.
 
+## Runner estrutural
+
+`apps/desktop/scripts/rev003-runner.mjs` é o harness estrutural completo da fatia: sobe fixture loopback `persistence-after-reload`, executa baseline e variante defeituosa em sessões separadas de `agent-browser` 0.39.4, usa Chromium real, inicia vídeo antes das ações, captura screenshot do checkpoint final antes de parar a gravação, finaliza vídeo e trace, re-mede artefatos, grava `manifest.json`/`validation.json` e falha fechado sem digest OCI, versão Kiri ou ffmpeg/ffprobe. O runner exige executar dentro do container Linux Kiri; ele não fabrica identidade de ambiente e exige que o orquestrador externo forneça `imageDigest`/`kiriVersion`. A imagem Persona inventariada não instala ffmpeg; portanto o perfil mínimo precisa adicioná-lo ou a prova ficará bloqueada antes do browser.
+
+A execução de prova permanece **pendente**: a credencial GitHub disponível não tem `actions:write`, então o workflow REV-002 não pôde ser disparado e ainda não existe `runtime-pass` real. Este harness é artefato de engenharia pronto para execução, não evidência de homologação.
+
 ## Estado de aceite
 
 Nenhum AC de REV-003 está satisfeito. Em particular, AC-06 (ocultar view/trocar conversa não interrompe captura) permanece **unproven**: o stream interativo pode ser independente da execução, mas não há evidência de captura durável contínua quando não há viewer.
