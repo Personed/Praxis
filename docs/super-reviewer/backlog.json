@@ -24,49 +24,27 @@
     {
       "id": "M0",
       "name": "Contratos e viabilidade",
-      "issueIds": [
-        "REV-001",
-        "REV-002",
-        "REV-003"
-      ]
+      "issueIds": ["REV-001", "REV-002", "REV-003"]
     },
     {
       "id": "M1",
       "name": "Fundação durável e preparação",
-      "issueIds": [
-        "REV-004",
-        "REV-005",
-        "REV-007",
-        "REV-009",
-        "REV-012",
-        "REV-014",
-        "REV-015"
-      ]
+      "issueIds": ["REV-004", "REV-005", "REV-007", "REV-009", "REV-012", "REV-014", "REV-015"]
     },
     {
       "id": "M2",
       "name": "Primeira revisão completa",
-      "issueIds": [
-        "REV-006",
-        "REV-008",
-        "REV-010",
-        "REV-011",
-        "REV-017"
-      ]
+      "issueIds": ["REV-006", "REV-008", "REV-010", "REV-011", "REV-017"]
     },
     {
       "id": "M3",
       "name": "Correções vinculadas aos achados",
-      "issueIds": [
-        "REV-013"
-      ]
+      "issueIds": ["REV-013"]
     },
     {
       "id": "M4",
       "name": "Pacote e liberação",
-      "issueIds": [
-        "REV-016"
-      ]
+      "issueIds": ["REV-016"]
     }
   ],
   "issues": [
@@ -109,13 +87,7 @@
         "Persona:packages/agent/src/computer/runtime.ts",
         "Persona:packages/agent/src/harness/types.ts"
       ],
-      "existingIssues": [
-        895,
-        898,
-        901,
-        902,
-        903
-      ],
+      "existingIssues": [895, 898, 901, 902, 903],
       "dependsOn": [],
       "ownerArea": "Arquitetura / runtime",
       "acceptanceIds": [],
@@ -163,20 +135,10 @@
         "Persona:apps/desktop/test/setup-first-use.spec.ts",
         "Praxis:docs/architecture/agent-runtime-rust-migration.md"
       ],
-      "existingIssues": [
-        895,
-        896,
-        901
-      ],
-      "dependsOn": [
-        "REV-001"
-      ],
+      "existingIssues": [895, 896, 901],
+      "dependsOn": ["REV-001"],
       "ownerArea": "Runtime / plataformas",
-      "acceptanceIds": [
-        "AC-29",
-        "AC-31",
-        "AC-32"
-      ],
+      "acceptanceIds": ["AC-29", "AC-31", "AC-32"],
       "issueNumber": 923,
       "issueUrl": "https://github.com/Personed/Praxis/issues/923",
       "conditionalDependsOn": []
@@ -216,17 +178,10 @@
         "Praxis:apps/desktop/src/sidecar/remote-view.ts",
         "Praxis:docs/architecture/sec-03-cdp-contract-adr.md"
       ],
-      "existingIssues": [
-        897
-      ],
-      "dependsOn": [
-        "REV-002"
-      ],
+      "existingIssues": [897],
+      "dependsOn": ["REV-002"],
       "ownerArea": "Runner / evidências",
-      "acceptanceIds": [
-        "AC-05",
-        "AC-06"
-      ],
+      "acceptanceIds": ["AC-05", "AC-06"],
       "issueNumber": 924,
       "issueUrl": "https://github.com/Personed/Praxis/issues/924",
       "conditionalDependsOn": []
@@ -276,25 +231,10 @@
         "Praxis:apps/desktop/src/main/local-models/model-download.ts",
         "Praxis:docs/architecture/agent-runtime-rust-migration.md"
       ],
-      "existingIssues": [
-        895,
-        896,
-        899,
-        901
-      ],
-      "dependsOn": [
-        "REV-001",
-        "REV-002"
-      ],
+      "existingIssues": [895, 896, 899, 901],
+      "dependsOn": ["REV-001", "REV-002"],
       "ownerArea": "Runtime Rust / Kiri",
-      "acceptanceIds": [
-        "AC-29",
-        "AC-30",
-        "AC-31",
-        "AC-32",
-        "AC-33",
-        "AC-34"
-      ],
+      "acceptanceIds": ["AC-29", "AC-30", "AC-31", "AC-32", "AC-33", "AC-34"],
       "issueNumber": 925,
       "issueUrl": "https://github.com/Personed/Praxis/issues/925",
       "conditionalDependsOn": []
@@ -335,19 +275,10 @@
         "Persona:packages/agent/src/harness/history.ts",
         "Persona:packages/agent/src/harness/sessions.ts"
       ],
-      "existingIssues": [
-        902,
-        904
-      ],
-      "dependsOn": [
-        "REV-001"
-      ],
+      "existingIssues": [902, 904],
+      "dependsOn": ["REV-001"],
       "ownerArea": "Contexto / Git / editor",
-      "acceptanceIds": [
-        "AC-01",
-        "AC-02",
-        "AC-03"
-      ],
+      "acceptanceIds": ["AC-01", "AC-02", "AC-03"],
       "issueNumber": 926,
       "issueUrl": "https://github.com/Personed/Praxis/issues/926",
       "conditionalDependsOn": []
@@ -391,27 +322,10 @@
         "Persona:packages/agent/src/harness/worker.mjs",
         "Persona:packages/agent/src/computer/runtime.ts"
       ],
-      "existingIssues": [
-        895,
-        898,
-        901,
-        902
-      ],
-      "dependsOn": [
-        "REV-004",
-        "REV-005",
-        "REV-007",
-        "REV-012",
-        "REV-015"
-      ],
+      "existingIssues": [895, 898, 901, 902],
+      "dependsOn": ["REV-004", "REV-005", "REV-007", "REV-012", "REV-015"],
       "ownerArea": "Pi / subagentes",
-      "acceptanceIds": [
-        "AC-01",
-        "AC-04",
-        "AC-21",
-        "AC-35",
-        "AC-36"
-      ],
+      "acceptanceIds": ["AC-01", "AC-04", "AC-21", "AC-35", "AC-36"],
       "issueNumber": 931,
       "issueUrl": "https://github.com/Personed/Praxis/issues/931",
       "conditionalDependsOn": []
@@ -452,21 +366,10 @@
         "Persona:packages/agent/src/computer/runtime.ts",
         "Persona:docs/harness-context.md"
       ],
-      "existingIssues": [
-        901,
-        903,
-        904
-      ],
-      "dependsOn": [
-        "REV-001"
-      ],
+      "existingIssues": [901, 903, 904],
+      "dependsOn": ["REV-001"],
       "ownerArea": "Persistência / runtime",
-      "acceptanceIds": [
-        "AC-10",
-        "AC-13",
-        "AC-15",
-        "AC-16"
-      ],
+      "acceptanceIds": ["AC-10", "AC-13", "AC-15", "AC-16"],
       "issueNumber": 927,
       "issueUrl": "https://github.com/Personed/Praxis/issues/927",
       "conditionalDependsOn": []
@@ -508,24 +411,10 @@
         "Praxis:apps/desktop/src/main/agent/harness/qa-evidence.ts",
         "Praxis:docs/architecture/sec-03-cdp-contract-adr.md"
       ],
-      "existingIssues": [
-        901,
-        897
-      ],
-      "dependsOn": [
-        "REV-003",
-        "REV-006",
-        "REV-007"
-      ],
+      "existingIssues": [901, 897],
+      "dependsOn": ["REV-003", "REV-006", "REV-007"],
       "ownerArea": "Runner / testes",
-      "acceptanceIds": [
-        "AC-04",
-        "AC-05",
-        "AC-11",
-        "AC-13",
-        "AC-23",
-        "AC-28"
-      ],
+      "acceptanceIds": ["AC-04", "AC-05", "AC-11", "AC-13", "AC-23", "AC-28"],
       "issueNumber": 932,
       "issueUrl": "https://github.com/Personed/Praxis/issues/932",
       "conditionalDependsOn": []
@@ -566,21 +455,10 @@
         "Praxis:apps/desktop/src/main/agent/harness/response/deliverables.ts",
         "Praxis:apps/desktop/src-tauri/tauri.conf.json"
       ],
-      "existingIssues": [
-        899
-      ],
-      "dependsOn": [
-        "REV-003",
-        "REV-007"
-      ],
+      "existingIssues": [899],
+      "dependsOn": ["REV-003", "REV-007"],
       "ownerArea": "Artefatos / mídia",
-      "acceptanceIds": [
-        "AC-05",
-        "AC-07",
-        "AC-08",
-        "AC-09",
-        "AC-25"
-      ],
+      "acceptanceIds": ["AC-05", "AC-07", "AC-08", "AC-09", "AC-25"],
       "issueNumber": 928,
       "issueUrl": "https://github.com/Personed/Praxis/issues/928",
       "conditionalDependsOn": []
@@ -619,23 +497,10 @@
         "Praxis:apps/desktop/src/main/agent/agent-event-store.ts",
         "Persona:packages/agent/src/harness/evidence.ts"
       ],
-      "existingIssues": [
-        903
-      ],
-      "dependsOn": [
-        "REV-008",
-        "REV-009"
-      ],
+      "existingIssues": [903],
+      "dependsOn": ["REV-008", "REV-009"],
       "ownerArea": "Harness / QA",
-      "acceptanceIds": [
-        "AC-10",
-        "AC-11",
-        "AC-12",
-        "AC-13",
-        "AC-14",
-        "AC-23",
-        "AC-36"
-      ],
+      "acceptanceIds": ["AC-10", "AC-11", "AC-12", "AC-13", "AC-14", "AC-23", "AC-36"],
       "issueNumber": 933,
       "issueUrl": "https://github.com/Personed/Praxis/issues/933",
       "conditionalDependsOn": []
@@ -676,27 +541,10 @@
         "Persona:apps/web/src/features/chat/work.tsx",
         "Persona:apps/web/src/features/chat/work-entry.tsx"
       ],
-      "existingIssues": [
-        899,
-        903
-      ],
-      "dependsOn": [
-        "REV-007",
-        "REV-009",
-        "REV-010",
-        "REV-012",
-        "REV-014"
-      ],
+      "existingIssues": [899, 903],
+      "dependsOn": ["REV-007", "REV-009", "REV-010", "REV-012", "REV-014"],
       "ownerArea": "Renderer / acessibilidade",
-      "acceptanceIds": [
-        "AC-06",
-        "AC-07",
-        "AC-10",
-        "AC-13",
-        "AC-18",
-        "AC-26",
-        "AC-27"
-      ],
+      "acceptanceIds": ["AC-06", "AC-07", "AC-10", "AC-13", "AC-18", "AC-26", "AC-27"],
       "issueNumber": 935,
       "issueUrl": "https://github.com/Personed/Praxis/issues/935",
       "conditionalDependsOn": []
@@ -738,23 +586,10 @@
         "Persona:packages/agent/src/harness/sessions.ts",
         "Persona:packages/agent/src/harness/evidence.ts"
       ],
-      "existingIssues": [
-        901,
-        904
-      ],
-      "dependsOn": [
-        "REV-007",
-        "REV-009"
-      ],
+      "existingIssues": [901, 904],
+      "dependsOn": ["REV-007", "REV-009"],
       "ownerArea": "Runtime / eventos",
-      "acceptanceIds": [
-        "AC-02",
-        "AC-08",
-        "AC-18",
-        "AC-19",
-        "AC-20",
-        "AC-25"
-      ],
+      "acceptanceIds": ["AC-02", "AC-08", "AC-18", "AC-19", "AC-20", "AC-25"],
       "issueNumber": 929,
       "issueUrl": "https://github.com/Personed/Praxis/issues/929",
       "conditionalDependsOn": []
@@ -793,25 +628,10 @@
         "Praxis:apps/desktop/src/main/agent/harness/response/deliverables.ts",
         "Persona:apps/web/src/features/chat/work-entry.tsx"
       ],
-      "existingIssues": [
-        903
-      ],
-      "dependsOn": [
-        "REV-005",
-        "REV-008",
-        "REV-009",
-        "REV-010",
-        "REV-011",
-        "REV-012"
-      ],
+      "existingIssues": [903],
+      "dependsOn": ["REV-005", "REV-008", "REV-009", "REV-010", "REV-011", "REV-012"],
       "ownerArea": "Git / editor / QA",
-      "acceptanceIds": [
-        "AC-14",
-        "AC-21",
-        "AC-22",
-        "AC-23",
-        "AC-24"
-      ],
+      "acceptanceIds": ["AC-14", "AC-21", "AC-22", "AC-23", "AC-24"],
       "issueNumber": 936,
       "issueUrl": "https://github.com/Personed/Praxis/issues/936",
       "conditionalDependsOn": []
@@ -855,21 +675,10 @@
         "Persona:apps/desktop/test/setup-first-use.spec.ts",
         "Praxis:apps/desktop/package.json"
       ],
-      "existingIssues": [
-        895,
-        899,
-        901
-      ],
-      "dependsOn": [
-        "REV-002",
-        "REV-004"
-      ],
+      "existingIssues": [895, 899, 901],
+      "dependsOn": ["REV-002", "REV-004"],
       "ownerArea": "Instalação / renderer",
-      "acceptanceIds": [
-        "AC-29",
-        "AC-30",
-        "AC-31"
-      ],
+      "acceptanceIds": ["AC-29", "AC-30", "AC-31"],
       "issueNumber": 934,
       "issueUrl": "https://github.com/Personed/Praxis/issues/934",
       "conditionalDependsOn": []
@@ -915,26 +724,10 @@
         "Persona:packages/agent/src/files.ts",
         "Praxis:apps/desktop/src/main/agent/agent-event-store.ts"
       ],
-      "existingIssues": [
-        895,
-        896,
-        898,
-        901,
-        903
-      ],
-      "dependsOn": [
-        "REV-004",
-        "REV-007",
-        "REV-009"
-      ],
+      "existingIssues": [895, 896, 898, 901, 903],
+      "dependsOn": ["REV-004", "REV-007", "REV-009"],
       "ownerArea": "Runtime / recursos",
-      "acceptanceIds": [
-        "AC-09",
-        "AC-20",
-        "AC-28",
-        "AC-32",
-        "AC-33"
-      ],
+      "acceptanceIds": ["AC-09", "AC-20", "AC-28", "AC-32", "AC-33"],
       "issueNumber": 930,
       "issueUrl": "https://github.com/Personed/Praxis/issues/930",
       "conditionalDependsOn": []
@@ -984,30 +777,10 @@
         "Persona:apps/desktop/src-tauri/src/setup_smoke.rs",
         "Persona:apps/desktop/src-tauri/prepare-docker.test.mjs"
       ],
-      "existingIssues": [
-        895,
-        896,
-        898,
-        899,
-        901,
-        903
-      ],
-      "dependsOn": [
-        "REV-011",
-        "REV-012",
-        "REV-014",
-        "REV-015",
-        "REV-017"
-      ],
+      "existingIssues": [895, 896, 898, 899, 901, 903],
+      "dependsOn": ["REV-011", "REV-012", "REV-014", "REV-015", "REV-017"],
       "ownerArea": "Release / plataformas",
-      "acceptanceIds": [
-        "AC-17",
-        "AC-26",
-        "AC-27",
-        "AC-29",
-        "AC-31",
-        "AC-34"
-      ],
+      "acceptanceIds": ["AC-17", "AC-26", "AC-27", "AC-29", "AC-31", "AC-34"],
       "issueNumber": 938,
       "issueUrl": "https://github.com/Personed/Praxis/issues/938",
       "conditionalDependsOn": [
@@ -1056,26 +829,10 @@
         "Persona:packages/agent/test/harness-recovery.test.ts",
         "Persona:packages/agent/test/harness-context.test.ts"
       ],
-      "existingIssues": [
-        895,
-        901,
-        903,
-        904
-      ],
-      "dependsOn": [
-        "REV-006",
-        "REV-008",
-        "REV-010",
-        "REV-011"
-      ],
+      "existingIssues": [895, 901, 903, 904],
+      "dependsOn": ["REV-006", "REV-008", "REV-010", "REV-011"],
       "ownerArea": "Avaliação independente",
-      "acceptanceIds": [
-        "AC-15",
-        "AC-16",
-        "AC-17",
-        "AC-35",
-        "AC-36"
-      ],
+      "acceptanceIds": ["AC-15", "AC-16", "AC-17", "AC-35", "AC-36"],
       "issueNumber": 937,
       "issueUrl": "https://github.com/Personed/Praxis/issues/937",
       "conditionalDependsOn": []
