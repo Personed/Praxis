@@ -3147,6 +3147,7 @@ mod tests {
             Some((
                 CLONE_INTO_CGROUP
                     | (libc::CLONE_NEWUSER as u64)
+                    | (libc::CLONE_NEWNS as u64)
                     | (libc::CLONE_NEWPID as u64)
                     | (libc::CLONE_NEWNET as u64),
                 group.cgroup_fd() as u64,
