@@ -1,0 +1,227 @@
+{
+  "schemaVersion": 1,
+  "contractVersion": "2026-12-05-rev011-review-card-contract",
+  "status": "contract_only_not_implemented",
+  "scope": "structural contract only; no production React card, renderer, media player, gallery, pagination, CSP, event integration or Tauri verification is claimed",
+  "entities": {
+    "reviewCard": {
+      "schemaVersion": 1,
+      "required": [
+        "reviewId",
+        "originSessionId",
+        "displayedSessionId",
+        "usesPraxisTokens",
+        "secondChatOwnerIntroduced",
+        "scope",
+        "testedSnapshotId",
+        "proofDegree",
+        "coverage",
+        "findings",
+        "noFindingsAllowed",
+        "sampleDataPresentedAsEvidence",
+        "hiddenTurnInjected"
+      ]
+    },
+    "testNavigation": {
+      "schemaVersion": 1,
+      "required": [
+        "testsTotal",
+        "attemptsTotal",
+        "allTestsAccessible",
+        "allAttemptsAccessible",
+        "paginated",
+        "fullReportAvailable",
+        "silentTruncation"
+      ]
+    },
+    "evidenceSurface": {
+      "schemaVersion": 1,
+      "required": [
+        "mediaAuthenticated",
+        "originalsPreserved",
+        "videoPlayback",
+        "seekSupported",
+        "downloadSupported",
+        "loadingState",
+        "errorState",
+        "traceOpenedIsolated",
+        "galleryOpenedWithoutPrivilegedBridge",
+        "cspLimitedToRequiredOrigins"
+      ]
+    },
+    "statePresentation": {
+      "schemaVersion": 1,
+      "required": [
+        "state",
+        "visibleOutsideTechnicalDetails",
+        "explanation",
+        "action",
+        "captureInterruptedOnTabSwitch",
+        "deliveryMovedToActiveSession",
+        "stateAndFilesRestoredOnReopen"
+      ],
+      "states": [
+        "preparing",
+        "blocked",
+        "environment_failed",
+        "media_incomplete",
+        "cancelled",
+        "stale",
+        "completed"
+      ]
+    },
+    "accessibility": {
+      "schemaVersion": 1,
+      "required": ["controlsLabeled", "keyboardOperable", "focusVisible", "reducedMotionRespected"]
+    }
+  },
+  "integrity": {
+    "cardStaysInOriginalSessionAcrossTabSwitches": true,
+    "captureDoesNotStopWhenConversationChanges": true,
+    "completionNeverInjectsHiddenModelTurn": true,
+    "sampleDataNeverPresentedAsRealEvidence": true,
+    "noFindingsConclusionAllowed": true,
+    "coverageDistinguishesRendererServicesAndNativeTauri": true,
+    "allTestsAttemptsAndReportRemainAccessible": true,
+    "mediaIsAuthenticatedSeekableDownloadableAndOriginalsPreserved": true,
+    "incompleteOrBlockedStatesVisibleWithExplanationAndAction": true,
+    "accessibleLabelsKeyboardFocusAndReducedMotionRequired": true
+  },
+  "composition": {
+    "rev007": ["ledger supplies findings, coverage, attempts and provenance"],
+    "rev009": ["media references are durable authenticated artifacts"],
+    "rev010": ["QA supplies verdict, evidence completeness and workspace validity"],
+    "rev012": ["persisted delivery remains bound to the original session"],
+    "rev014": [
+      "preparation, blocker, environment failure and cancellation expose typed explanations/actions"
+    ]
+  },
+  "fixtures": {
+    "completedWithoutFindings": {
+      "card": {
+        "schemaVersion": 1,
+        "reviewId": "review-ui-001",
+        "originSessionId": "parent-ui-001",
+        "displayedSessionId": "parent-ui-001",
+        "usesPraxisTokens": true,
+        "secondChatOwnerIntroduced": false,
+        "scope": "diff of reviewed branch",
+        "testedSnapshotId": "snapshot-ui-001",
+        "proofDegree": "reproduced",
+        "coverage": {
+          "renderer": "covered",
+          "services": "covered",
+          "tauriNative": "not_covered",
+          "snapshotId": "snapshot-ui-001"
+        },
+        "findings": [],
+        "noFindingsAllowed": true,
+        "sampleDataPresentedAsEvidence": false,
+        "hiddenTurnInjected": false
+      },
+      "navigation": {
+        "schemaVersion": 1,
+        "testsTotal": 520,
+        "attemptsTotal": 530,
+        "allTestsAccessible": true,
+        "allAttemptsAccessible": true,
+        "paginated": true,
+        "fullReportAvailable": true,
+        "silentTruncation": false
+      },
+      "evidence": {
+        "schemaVersion": 1,
+        "mediaAuthenticated": true,
+        "originalsPreserved": true,
+        "videoPlayback": true,
+        "seekSupported": true,
+        "downloadSupported": true,
+        "loadingState": true,
+        "errorState": true,
+        "traceOpenedIsolated": true,
+        "galleryOpenedWithoutPrivilegedBridge": true,
+        "cspLimitedToRequiredOrigins": true
+      },
+      "state": {
+        "schemaVersion": 1,
+        "state": "completed",
+        "visibleOutsideTechnicalDetails": true,
+        "explanation": "Revisão concluída sem achados no escopo verificado.",
+        "action": "Abrir relatório completo",
+        "captureInterruptedOnTabSwitch": false,
+        "deliveryMovedToActiveSession": false,
+        "stateAndFilesRestoredOnReopen": true
+      },
+      "accessibility": {
+        "schemaVersion": 1,
+        "controlsLabeled": true,
+        "keyboardOperable": true,
+        "focusVisible": true,
+        "reducedMotionRespected": true
+      }
+    },
+    "staleIncompleteMedia": {
+      "card": {
+        "schemaVersion": 1,
+        "reviewId": "review-ui-002",
+        "originSessionId": "parent-ui-002",
+        "displayedSessionId": "parent-ui-002",
+        "usesPraxisTokens": true,
+        "secondChatOwnerIntroduced": false,
+        "scope": "diff of reviewed branch",
+        "testedSnapshotId": "snapshot-ui-002",
+        "proofDegree": "reproduced",
+        "coverage": {
+          "renderer": "covered",
+          "services": "partial",
+          "tauriNative": "not_validated",
+          "snapshotId": "snapshot-ui-002"
+        },
+        "findings": [{ "kind": "reproduction", "impact": "state lost", "location": "settings" }],
+        "noFindingsAllowed": true,
+        "sampleDataPresentedAsEvidence": false,
+        "hiddenTurnInjected": false
+      },
+      "navigation": {
+        "schemaVersion": 1,
+        "testsTotal": 12,
+        "attemptsTotal": 14,
+        "allTestsAccessible": true,
+        "allAttemptsAccessible": true,
+        "paginated": true,
+        "fullReportAvailable": true,
+        "silentTruncation": false
+      },
+      "evidence": {
+        "schemaVersion": 1,
+        "mediaAuthenticated": true,
+        "originalsPreserved": true,
+        "videoPlayback": true,
+        "seekSupported": true,
+        "downloadSupported": true,
+        "loadingState": true,
+        "errorState": true,
+        "traceOpenedIsolated": true,
+        "galleryOpenedWithoutPrivilegedBridge": true,
+        "cspLimitedToRequiredOrigins": true
+      },
+      "state": {
+        "schemaVersion": 1,
+        "state": "stale",
+        "visibleOutsideTechnicalDetails": true,
+        "explanation": "O workspace mudou depois da execução; o resultado é histórico e a mídia está incompleta.",
+        "action": "Executar nova revisão ou abrir evidência disponível",
+        "captureInterruptedOnTabSwitch": false,
+        "deliveryMovedToActiveSession": false,
+        "stateAndFilesRestoredOnReopen": true
+      },
+      "accessibility": {
+        "schemaVersion": 1,
+        "controlsLabeled": true,
+        "keyboardOperable": true,
+        "focusVisible": true,
+        "reducedMotionRespected": true
+      }
+    }
+  }
+}
