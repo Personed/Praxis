@@ -106,7 +106,6 @@ describe("Linux worker packaging contract", () => {
     expect(profile).toContain("abi <abi/4.0>,");
     expect(profile).toContain("flags=(default_allow)");
     expect(profile).toContain("userns,");
-    expect(profile).toContain("mount,");
     expect(postinst).toContain("apparmor_parser -r /etc/apparmor.d/modus");
     expect(postinst).toContain("apparmor_restrict_unprivileged_userns");
     expect(postinst).toContain("exit 1");

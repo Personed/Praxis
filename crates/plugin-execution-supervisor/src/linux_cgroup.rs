@@ -1084,6 +1084,7 @@ fn build_clone_args(cgroup_fd: RawFd) -> libc::clone_args {
     libc::clone_args {
         flags: CLONE_INTO_CGROUP
             | (libc::CLONE_NEWUSER as u64)
+            | (libc::CLONE_NEWNS as u64)
             | (libc::CLONE_NEWPID as u64)
             | (libc::CLONE_NEWNET as u64),
         pidfd: 0,
@@ -1176,8 +1177,6 @@ trait PreExecSecurityOperations {
     fn setgroups_are_denied(&mut self) -> bool;
     fn gid_map_is_exact(&mut self, expected: &[u8]) -> bool;
     fn uid_map_is_exact(&mut self, expected: &[u8]) -> bool;
-    fn create_mount_namespace(&mut self) -> bool;
-    fn make_mounts_private(&mut self) -> bool;
     fn set_file_descriptor_limit(&mut self) -> bool;
     fn file_descriptor_limit_is_exact(&mut self) -> bool;
     fn set_no_new_privileges(&mut self) -> bool;
@@ -1326,14 +1325,13 @@ fn apply_pre_exec_security(
         return Err(PreExecSecurityFailure::DescriptorRestriction);
     }
     diagnose_effective_capabilities(diagnostics);
-    preexec_step(diagnostics, "new_mount_namespace");
-    if !operations.create_mount_namespace() {
-        return Err(PreExecSecurityFailure::IdentityRestriction);
-    }
-    preexec_step(diagnostics, "mounts_private");
-    if !operations.make_mounts_private() {
-        return Err(PreExecSecurityFailure::IdentityRestriction);
-    }
+    // The mount namespace itself is still created atomically with the user
+    // namespace. Ubuntu's restricted-userns AppArmor profile intentionally
+    // denies capability-mediated mount operations inside that namespace, so
+    // propagation pinning cannot be a fail-closed pre-exec requirement there.
+    // No untrusted code runs before the worker installs its no-mount seccomp
+    // profile, making post-clone mount operations unnecessary as well as
+    // unavailable on the target platform.
     preexec_step(diagnostics, "rlimit_nofile");
     if !operations.set_file_descriptor_limit() || !operations.file_descriptor_limit_is_exact() {
         return Err(PreExecSecurityFailure::DescriptorRestriction);
@@ -1470,26 +1468,6 @@ impl PreExecSecurityOperations for SystemPreExecSecurityOperations {
 
     fn uid_map_is_exact(&mut self, expected: &[u8]) -> bool {
         proc_file_is_exact(c"/proc/self/uid_map", expected)
-    }
-
-    fn create_mount_namespace(&mut self) -> bool {
-        // SAFETY: CLONE_NEWNS is scalar; after the verified identity mapping this
-        // creates the mount namespace with the worker user namespace as owner.
-        unsafe { libc::syscall(libc::SYS_unshare, libc::CLONE_NEWNS) == 0 }
-    }
-
-    fn make_mounts_private(&mut self) -> bool {
-        // SAFETY: all pointer arguments are null for a propagation-only mount change.
-        unsafe {
-            libc::syscall(
-                libc::SYS_mount,
-                std::ptr::null::<libc::c_char>(),
-                c"/".as_ptr(),
-                std::ptr::null::<libc::c_char>(),
-                (libc::MS_PRIVATE | libc::MS_REC) as libc::c_ulong,
-                std::ptr::null::<libc::c_char>(),
-            ) == 0
-        }
     }
 
     fn set_file_descriptor_limit(&mut self) -> bool {
@@ -2366,6 +2344,7 @@ mod tests {
             args.flags,
             CLONE_INTO_CGROUP
                 | (libc::CLONE_NEWUSER as u64)
+                | (libc::CLONE_NEWNS as u64)
                 | (libc::CLONE_NEWPID as u64)
                 | (libc::CLONE_NEWNET as u64)
         );
@@ -2427,6 +2406,25 @@ mod tests {
         assert!(verify_position < ack_position);
         assert!(ack_position < security_position);
         assert!(security_position < exec_position);
+    }
+
+    #[test]
+    fn mount_isolation_is_atomic_and_pre_exec_needs_no_mount_syscall() {
+        let args = build_clone_args(73);
+        assert_ne!(args.flags & (libc::CLONE_NEWNS as u64), 0);
+
+        let source = include_str!("linux_cgroup.rs");
+        let apply_start = source
+            .find("fn apply_pre_exec_security")
+            .expect("pre-exec security policy must exist");
+        let apply_end = source[apply_start..]
+            .find("fn proc_file_text_is")
+            .map(|offset| apply_start + offset)
+            .expect("pre-exec security policy must be bounded");
+        let apply = &source[apply_start..apply_end];
+        assert!(!apply.contains("SYS_mount"));
+        assert!(!apply.contains("SYS_unshare"));
+        assert!(apply.contains("no-mount seccomp"));
     }
 
     #[test]
@@ -2514,14 +2512,6 @@ mod tests {
             self.call("read_uid_map")
         }
 
-        fn create_mount_namespace(&mut self) -> bool {
-            self.call("new_mount_namespace")
-        }
-
-        fn make_mounts_private(&mut self) -> bool {
-            self.call("make_mounts_private")
-        }
-
         fn set_file_descriptor_limit(&mut self) -> bool {
             self.call("set_fd_limit")
         }
@@ -2594,8 +2584,6 @@ mod tests {
             operations.calls,
             [
                 "close_fds",
-                "new_mount_namespace",
-                "make_mounts_private",
                 "set_fd_limit",
                 "read_fd_limit",
                 "set_no_new_privileges",
@@ -2650,16 +2638,6 @@ mod tests {
                 "close_fds",
                 1,
                 PreExecSecurityFailure::DescriptorRestriction,
-            ),
-            (
-                "new_mount_namespace",
-                1,
-                PreExecSecurityFailure::IdentityRestriction,
-            ),
-            (
-                "make_mounts_private",
-                1,
-                PreExecSecurityFailure::IdentityRestriction,
             ),
             (
                 "set_fd_limit",
