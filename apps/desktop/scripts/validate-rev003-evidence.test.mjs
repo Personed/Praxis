@@ -1,3 +1,8 @@
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
 import { expect, test } from "vitest";
 
 import { validateRev003EvidenceManifest } from "./validate-rev003-evidence.mjs";
@@ -87,4 +92,37 @@ test("requires export before removal and digest-pinned environment evidence", ()
   const errors = validateRev003EvidenceManifest(manifest).errors.join("\n");
   expect(errors).toContain("export must complete before container removal");
   expect(errors).toContain("environment.imageDigest must be an OCI sha256 digest");
+});
+
+test("re-measures artifact hashes and sizes when an evidence root is supplied", () => {
+  const root = mkdtempSync(join(tmpdir(), "rev003-evidence-"));
+  const manifest = validManifest();
+  for (const variant of manifest.variants) {
+    for (const artifact of variant.artifacts) {
+      const content = Buffer.from(`${variant.name}/${artifact.kind}\n`);
+      artifact.sha256 = createHash("sha256").update(content).digest("hex");
+      artifact.bytes = content.length;
+      const fullPath = join(root, artifact.path);
+      mkdirSync(dirname(fullPath), { recursive: true });
+      writeFileSync(fullPath, content);
+    }
+  }
+  expect(validateRev003EvidenceManifest(manifest, { artifactRoot: root })).toEqual({
+    valid: true,
+    errors: [],
+  });
+
+  manifest.variants[0].artifacts[0].sha256 = "0".repeat(64);
+  expect(
+    validateRev003EvidenceManifest(manifest, { artifactRoot: root }).errors.join("\n"),
+  ).toContain("measured hash/size do not match manifest");
+});
+
+test("rejects evidence paths outside the artifact root", () => {
+  const root = mkdtempSync(join(tmpdir(), "rev003-evidence-"));
+  const manifest = validManifest();
+  manifest.variants[0].artifacts[0].path = "../outside.png";
+  expect(
+    validateRev003EvidenceManifest(manifest, { artifactRoot: root }).errors.join("\n"),
+  ).toContain("path must stay inside the evidence root");
 });
