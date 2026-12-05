@@ -1,4 +1,5 @@
 pub mod adapters;
+pub mod orchestrator;
 
 use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -585,6 +586,83 @@ impl KiriRuntimeStore {
         update_operation_row(&transaction, &operation)?;
         transaction.commit().map_err(RuntimeManagerError::store)?;
         Ok(())
+    }
+
+    /// Advances the deterministic preparation pipeline. Backward movement is not
+    /// implicit; retry/reconciliation must choose the correct checkpoint explicitly.
+    pub fn advance_stage(
+        &self,
+        operation_id: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<RuntimeOperation> {
+        const STAGES: [&str; 9] = [
+            "detect",
+            "preflight",
+            "download",
+            "verify",
+            "install",
+            "configure_os_engine",
+            "start",
+            "prepare_images",
+            "verify_capabilities",
+        ];
+        let Some(from_index) = STAGES.iter().position(|stage| *stage == from) else {
+            return Err(RuntimeManagerError::conflict(format!(
+                "unknown source stage {from}"
+            )));
+        };
+        let Some(to_index) = STAGES.iter().position(|stage| *stage == to) else {
+            return Err(RuntimeManagerError::conflict(format!(
+                "unknown target stage {to}"
+            )));
+        };
+        if to_index != from_index + 1 {
+            return Err(RuntimeManagerError::conflict(format!(
+                "stage transition {from}->{to} is not deterministic forward progress"
+            )));
+        }
+        let mut connection = self
+            .connection
+            .lock()
+            .expect("runtime store mutex poisoned");
+        let transaction = transaction(&mut connection)?;
+        let mut operation = require_operation(&transaction, operation_id)?;
+        if operation.stage != from {
+            return Err(RuntimeManagerError::conflict(format!(
+                "operation is at stage {}, not {from}",
+                operation.stage
+            )));
+        }
+        operation.stage = to.to_string();
+        append_event_locked(
+            &transaction,
+            &mut operation,
+            "stage.advanced",
+            serde_json::json!({"from":from,"to":to}),
+        )?;
+        update_operation_row(&transaction, &operation)?;
+        transaction.commit().map_err(RuntimeManagerError::store)?;
+        Ok(operation)
+    }
+
+    pub fn mark_reboot_required(&self, operation_id: &str) -> Result<RuntimeOperation> {
+        let mut connection = self
+            .connection
+            .lock()
+            .expect("runtime store mutex poisoned");
+        let transaction = transaction(&mut connection)?;
+        let mut operation = require_operation(&transaction, operation_id)?;
+        operation.state = "reboot_required".to_string();
+        append_event_locked(
+            &transaction,
+            &mut operation,
+            "operation.reboot_required",
+            serde_json::json!({}),
+        )?;
+        update_operation_row(&transaction, &operation)?;
+        transaction.commit().map_err(RuntimeManagerError::store)?;
+        Ok(operation)
     }
 
     /// Exports a local, sanitized diagnostic bundle. The caller chooses the path;

@@ -102,27 +102,33 @@ fn curl_program() -> PathBuf {
     PathBuf::from("curl")
 }
 
-/// Downloads through the pinned HTTPS URL with resume support, enforces the
-/// transfer bound, then verifies the complete artifact digest before anything
-/// may execute it. The download mutation is journaled before curl is spawned.
-pub fn download_verified_artifact(
+pub(crate) fn validate_expected_sha256(expected_sha256: &str) -> Result<(), RuntimeManagerError> {
+    if expected_sha256.len() != 64
+        || !expected_sha256
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || byte.is_ascii_lowercase())
+    {
+        return Err(error(
+            "PRX_ENV_INTEGRITY_FAILED",
+            "expected artifact digest must be lowercase hex SHA-256",
+        ));
+    }
+    Ok(())
+}
+
+/// Downloads through the pinned HTTPS URL with resume support and a transfer
+/// bound. The mutation is journaled before curl is spawned; ambiguous process
+/// termination becomes outcome_unknown instead of a replayable failure.
+pub(crate) fn download_artifact(
     store: &KiriRuntimeStore,
     operation_id: &str,
     url: &str,
-    expected_sha256: &str,
     destination: &Path,
     max_bytes: u64,
     executor: &dyn CommandExecutor,
 ) -> Result<PathBuf, RuntimeManagerError> {
     if !url.starts_with("https://") {
         return Err(error("PRX_ENV_DOWNLOAD_URL", "artifact URL must use HTTPS"));
-    }
-    if expected_sha256.len() != 64 || !expected_sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
-    {
-        return Err(error(
-            "PRX_ENV_INTEGRITY_FAILED",
-            "expected artifact digest must be lowercase/hex SHA-256",
-        ));
     }
     let download_intent = store.begin_mutation(operation_id, "download", "download_artifact")?;
     let args = vec![
@@ -148,39 +154,53 @@ pub fn download_verified_artifact(
     match outcome {
         Ok(result) if result.timed_out && result.kill_uncertain => {
             store.mark_mutation_uncertain(&download_intent.intent_id)?;
-            return Err(error(
+            Err(error(
                 "PRX_ENV_INSTALL_TIMEOUT",
                 "download timed out and process termination could not be confirmed",
-            ));
+            ))
         }
         Ok(result) if result.timed_out => {
             store.complete_mutation(&download_intent.intent_id)?;
-            return Err(error(
+            Err(error(
                 "PRX_ENV_INSTALL_TIMEOUT",
                 "download exceeded the confirmed process timeout",
-            ));
+            ))
         }
         Ok(result) if result.exit_code != Some(0) => {
             store.complete_mutation(&download_intent.intent_id)?;
-            return Err(error(
+            Err(error(
                 "PRX_ENV_DOWNLOAD_HTTP",
                 format!(
                     "artifact download failed with exit {:?}: {}",
                     result.exit_code, result.stderr
                 ),
-            ));
+            ))
         }
-        Ok(_) => store.complete_mutation(&download_intent.intent_id)?,
+        Ok(_) => {
+            store.complete_mutation(&download_intent.intent_id)?;
+            Ok(destination.to_path_buf())
+        }
         Err(spawn_error) => {
             // Failure before dispatch is an observed non-application, not uncertainty.
             store.complete_mutation(&download_intent.intent_id)?;
-            return Err(error(
+            Err(error(
                 "PRX_ENV_DOWNLOAD_HTTP",
                 format!("could not start verified artifact download: {spawn_error}"),
-            ));
+            ))
         }
     }
+}
 
+/// Verifies the complete artifact digest before anything may execute it. The
+/// verification intent is journaled even though verification itself does not
+/// mutate the host, preserving one audit sequence across the pipeline.
+pub(crate) fn verify_artifact(
+    store: &KiriRuntimeStore,
+    operation_id: &str,
+    destination: &Path,
+    expected_sha256: &str,
+    max_bytes: u64,
+) -> Result<(), RuntimeManagerError> {
     let verify_intent = store.begin_mutation(operation_id, "verify", "verify_artifact")?;
     let verification = verify_downloaded_file(destination, expected_sha256, max_bytes);
     store.complete_mutation(&verify_intent.intent_id)?;
@@ -188,6 +208,23 @@ pub fn download_verified_artifact(
         let _ = std::fs::remove_file(destination);
         return Err(error("PRX_ENV_INTEGRITY_FAILED", message));
     }
+    Ok(())
+}
+
+/// Compatibility convenience for callers that intentionally perform download
+/// and verification as one acquisition step.
+pub fn download_verified_artifact(
+    store: &KiriRuntimeStore,
+    operation_id: &str,
+    url: &str,
+    expected_sha256: &str,
+    destination: &Path,
+    max_bytes: u64,
+    executor: &dyn CommandExecutor,
+) -> Result<PathBuf, RuntimeManagerError> {
+    validate_expected_sha256(expected_sha256)?;
+    download_artifact(store, operation_id, url, destination, max_bytes, executor)?;
+    verify_artifact(store, operation_id, destination, expected_sha256, max_bytes)?;
     Ok(destination.to_path_buf())
 }
 
@@ -204,13 +241,126 @@ fn verify_downloaded_file(
     if metadata.len() > max_bytes {
         return Err(format!("downloaded artifact exceeds {} bytes", max_bytes));
     }
-    let bytes = std::fs::read(path)
+    let mut file = std::fs::File::open(path)
         .map_err(|error| format!("downloaded artifact is not readable: {error}"))?;
-    let digest = format!("{:x}", Sha256::digest(&bytes));
-    if digest != expected_sha256.to_ascii_lowercase() {
+    let mut hasher = Sha256::new();
+    std::io::copy(&mut file, &mut hasher)
+        .map_err(|error| format!("downloaded artifact is not readable: {error}"))?;
+    let digest = format!("{:x}", hasher.finalize());
+    if digest != expected_sha256 {
         return Err("downloaded artifact digest does not match the pinned SHA-256".into());
     }
     Ok(())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinuxPackageManager {
+    AptGet,
+    Dnf,
+    Zypper,
+    Yum,
+}
+
+impl LinuxPackageManager {
+    pub fn program(self) -> &'static str {
+        match self {
+            Self::AptGet => "apt-get",
+            Self::Dnf => "dnf",
+            Self::Zypper => "zypper",
+            Self::Yum => "yum",
+        }
+    }
+
+    fn install_args(self, package: &Path) -> Vec<String> {
+        let package = package.to_string_lossy().to_string();
+        match self {
+            Self::AptGet => vec!["install".into(), "-y".into(), package],
+            Self::Dnf => vec!["install".into(), "-y".into(), package],
+            // Persona's zypper path explicitly allowed an unsigned RPM after
+            // SHA-256 verification. Verification is complete before this call.
+            Self::Zypper => vec![
+                "--non-interactive".into(),
+                "install".into(),
+                "--allow-unsigned-rpm".into(),
+                package,
+            ],
+            Self::Yum => vec!["install".into(), "-y".into(), package],
+        }
+    }
+}
+
+#[cfg(unix)]
+fn running_as_root() -> bool {
+    unsafe { libc::geteuid() == 0 }
+}
+
+#[cfg(not(unix))]
+fn running_as_root() -> bool {
+    false
+}
+
+/// Linux package installation adapted from Persona's apt/dnf/zypper/yum matrix.
+/// Elevation uses non-interactive sudo: if the OS cannot authorize silently in
+/// this scope, the operation fails as permission-required instead of opening a
+/// hidden terminal prompt or mutating global engine configuration.
+pub fn install_linux_package(
+    store: &KiriRuntimeStore,
+    operation_id: &str,
+    manager: LinuxPackageManager,
+    package: &Path,
+    executor: &dyn CommandExecutor,
+) -> Result<InstallOutcome, RuntimeManagerError> {
+    let intent = store.begin_mutation(operation_id, "install", "install_package")?;
+    let mut args = manager.install_args(package);
+    let program = if running_as_root() {
+        PathBuf::from(manager.program())
+    } else {
+        let mut sudo_args = vec!["-n".to_string(), manager.program().to_string()];
+        sudo_args.append(&mut args);
+        args = sudo_args;
+        PathBuf::from("sudo")
+    };
+    let result = executor
+        .execute(&program, &args, Duration::from_secs(30 * 60))
+        .map_err(|spawn| {
+            let _ = store.complete_mutation(&intent.intent_id);
+            error(
+                "PRX_ENV_PERMISSION_REQUIRED",
+                format!("could not start Linux package installation: {spawn}"),
+            )
+        })?;
+    if result.timed_out && result.kill_uncertain {
+        store.mark_mutation_uncertain(&intent.intent_id)?;
+        return Err(error(
+            "PRX_ENV_INSTALL_TIMEOUT",
+            "Linux package installation timed out and process termination could not be confirmed",
+        ));
+    }
+    if result.timed_out {
+        store.complete_mutation(&intent.intent_id)?;
+        return Err(error(
+            "PRX_ENV_INSTALL_TIMEOUT",
+            "Linux package installation exceeded the confirmed timeout",
+        ));
+    }
+    store.complete_mutation(&intent.intent_id)?;
+    match result.exit_code {
+        Some(0) => Ok(InstallOutcome::Installed),
+        code if program == PathBuf::from("sudo") => Err(error(
+            "PRX_ENV_PERMISSION_REQUIRED",
+            format!(
+                "non-interactive authorization or package installation failed with code {:?}: {}",
+                code, result.stderr
+            ),
+        )),
+        code => Err(error(
+            "PRX_ENV_INSTALL_FAILED",
+            format!(
+                "Linux package installation exited with code {:?}: {}",
+                code, result.stderr
+            ),
+        )),
+    }
 }
 
 /// Windows MSI installation adapted from the Persona mechanism. Exit 3010 is
@@ -290,6 +440,7 @@ mod tests {
     struct FakeExecutor {
         outcome: CommandOutcome,
         args: Mutex<Vec<String>>,
+        output_content: Vec<u8>,
     }
 
     impl CommandExecutor for FakeExecutor {
@@ -300,6 +451,10 @@ mod tests {
             _timeout: Duration,
         ) -> Result<CommandOutcome, String> {
             *self.args.lock().unwrap() = args.to_vec();
+            if let Some(index) = args.iter().position(|arg| arg == "--output") {
+                std::fs::write(&args[index + 1], &self.output_content)
+                    .map_err(|error| error.to_string())?;
+            }
             Ok(self.outcome.clone())
         }
     }
@@ -332,10 +487,8 @@ mod tests {
                 kill_uncertain: false,
             },
             args: Mutex::new(Vec::new()),
+            output_content: b"artifact".to_vec(),
         };
-        std::fs::write(&path, b"artifact").unwrap();
-        // The fake executor does not create the file at dispatch time, so create it
-        // before verification; this test pins protocol and digest behavior, not curl.
         let digest = format!("{:x}", Sha256::digest(b"artifact"));
         let result = download_verified_artifact(
             &store,
@@ -367,6 +520,7 @@ mod tests {
                 kill_uncertain: true,
             },
             args: Mutex::new(Vec::new()),
+            output_content: Vec::new(),
         };
         let digest = "0".repeat(64);
         let error = download_verified_artifact(
@@ -385,5 +539,38 @@ mod tests {
             "outcome_unknown"
         );
         assert!(store.retry(&operation_id).is_err());
+    }
+    #[test]
+    fn linux_installation_uses_noninteractive_sudo_and_journals_mutation() {
+        let store = KiriRuntimeStore::open_in_memory().unwrap();
+        let operation_id = operation(&store);
+        let executor = FakeExecutor {
+            outcome: CommandOutcome {
+                exit_code: Some(0),
+                stderr: String::new(),
+                timed_out: false,
+                kill_uncertain: false,
+            },
+            args: Mutex::new(Vec::new()),
+            output_content: Vec::new(),
+        };
+        let package = Path::new("/tmp/kiri-test.deb");
+        let outcome = install_linux_package(
+            &store,
+            &operation_id,
+            LinuxPackageManager::AptGet,
+            package,
+            &executor,
+        )
+        .unwrap();
+        assert_eq!(outcome, InstallOutcome::Installed);
+        let args = executor.args.lock().unwrap().clone();
+        if running_as_root() {
+            assert_eq!(args.first().map(String::as_str), Some("install"));
+        } else {
+            assert_eq!(args.first().map(String::as_str), Some("-n"));
+            assert!(args.contains(&"apt-get".to_string()));
+        }
+        assert!(args.iter().any(|arg| arg.ends_with("kiri-test.deb")));
     }
 }
