@@ -42,6 +42,7 @@
       "!reference",
       "!apps/desktop/resources/skills",
       "!apps/desktop/src-tauri/gen/schemas",
+      "!docs/super-reviewer/evidence",
       "!apps/desktop/src/renderer/public/doom/gzdoom/engine.worker.js"
     ]
   }
