@@ -135,6 +135,13 @@ describe("Linux worker packaging contract", () => {
     expect(releaseWorkflow).toContain("apt-cache search --names-only '^modus$'");
     expect(releaseWorkflow).toContain("verify-modus-package-namespace.mjs");
     expect(releaseWorkflow).toContain("verify-linux-deb-installation-probe.sh");
+    const namespaceProbe = source("./verify-modus-package-namespace.mjs");
+    expect(namespaceProbe).toContain("const attempts = 3");
+    expect(namespaceProbe).toContain("const timeoutMs = 30_000");
+    expect(namespaceProbe).toContain("backoffMs *= 2");
+    expect(namespaceProbe).toContain("attempt ${attempt}/${attempts} failed");
+    expect(namespaceProbe).toContain("package search failed after ${attempts} attempts");
+    expect(namespaceProbe).not.toContain("process.exit(0)");
     expect(probeScript).toContain('mv "$old_root/usr/bin/modus" "$old_root/usr/bin/app"');
     expect(probeScript).toContain('if [[ "$binary_path" == "$old_installed_binary" ]]');
     expect(probeScript).toContain('echo "upgrade left the old binary path $old_installed_binary"');
