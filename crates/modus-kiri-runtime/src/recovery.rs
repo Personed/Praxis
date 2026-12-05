@@ -6,6 +6,7 @@
 
 use crate::adapters::{CommandExecutor, verify_downloaded_file};
 use crate::orchestrator::KiriArtifact;
+use crate::readiness::rev003_evidence_resource_name;
 use crate::{KiriRuntimeStore, MutationIntent, RuntimeManagerError, RuntimeOperation};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -147,6 +148,45 @@ fn next_stage(stage: &str) -> Option<&'static str> {
     }
 }
 
+fn rev003_container_exit(stdout: &str) -> Option<Option<bool>> {
+    let (running, code) = stdout.trim().split_once('|')?;
+    if running == "true" {
+        return Some(None);
+    }
+    if running != "false" {
+        return None;
+    }
+    code.trim()
+        .parse::<i32>()
+        .ok()
+        .map(|exit_code| Some(exit_code == 0))
+}
+
+fn rev003_proof_observed_at(
+    cli: &Path,
+    resource_name: &str,
+    executor: &dyn CommandExecutor,
+) -> Option<bool> {
+    let outcome = executor
+        .execute(
+            cli,
+            &[
+                "container".to_string(),
+                "inspect".to_string(),
+                "--format".to_string(),
+                "{{.State.Running}}|{{.State.ExitCode}}".to_string(),
+                resource_name.to_string(),
+            ],
+            Duration::from_secs(15),
+            None,
+        )
+        .ok()?;
+    if outcome.exit_code != Some(0) {
+        return None;
+    }
+    rev003_container_exit(&outcome.stdout).flatten()
+}
+
 fn reconcile_one(
     store: &KiriRuntimeStore,
     operation: &RuntimeOperation,
@@ -180,6 +220,12 @@ fn reconcile_one(
             } else {
                 return Ok(false);
             }
+        }
+        "run_rev003_browser_media_proof" => {
+            let Some(cli) = cli_candidate(operation) else {
+                return Ok(false);
+            };
+            rev003_proof_observed_at(&cli, &rev003_evidence_resource_name(operation), executor)
         }
         _ => None,
     };
@@ -396,6 +442,14 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn rev003_container_exit_parser_distinguishes_running_and_exit_codes() {
+        assert_eq!(rev003_container_exit("true|0"), Some(None));
+        assert_eq!(rev003_container_exit("false|0"), Some(Some(true)));
+        assert_eq!(rev003_container_exit("false|1"), Some(Some(false)));
+        assert_eq!(rev003_container_exit("created|0"), None);
+    }
+
     fn reconciling_after_cancel_request_confirms_cancellation_instead_of_resuming() {
         let store = KiriRuntimeStore::open_in_memory().unwrap();
         let operation = operation(&store);

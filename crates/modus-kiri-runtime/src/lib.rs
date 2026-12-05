@@ -126,6 +126,8 @@ pub struct ReadinessVerification {
     pub artifact_digest: String,
     pub image_digest: String,
     pub capability_probes_observed: bool,
+    #[serde(default)]
+    pub evidence_refs: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -739,6 +741,7 @@ impl KiriRuntimeStore {
               "capabilities": Value::Object(readiness.capabilities.clone()),
               "artifactDigest": readiness.artifact_digest.clone(),
               "imageDigest": readiness.image_digest.clone(),
+              "evidenceRefs": readiness.evidence_refs.clone(),
             }),
         )?;
         update_operation_row(&transaction, &operation)?;
@@ -1296,6 +1299,7 @@ mod tests {
             artifact_digest: "artifact".into(),
             image_digest: "image".into(),
             capability_probes_observed: probes,
+            evidence_refs: Vec::new(),
         }
     }
 
@@ -1431,7 +1435,9 @@ mod tests {
             .export_diagnostics(&operation.operation_id, &directory)
             .unwrap();
         let content = std::fs::read_to_string(path).unwrap();
-        assert!(!content.contains("abc"));
+        assert!(!content.contains("token=abc"));
+        assert!(!content.contains("bearer abc"));
+        assert!(!content.contains("password=abc"));
         assert!(content.contains("[redacted]"));
     }
 

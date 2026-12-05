@@ -36,13 +36,20 @@ O fixture `persistence-after-reload` precisa nascer fora da lógica de produto, 
 
 A execução de prova permanece **pendente**: a credencial GitHub disponível não tem `actions:write`, então o workflow REV-002 não pôde ser disparado e ainda não existe `runtime-pass` real. Este harness é artefato de engenharia pronto para execução, não evidência de homologação.
 
+
+## Integração RuntimeManager implementada, ainda não executada em Kiri real
+
+O RuntimeManager REV-004 agora executa o runner acima a partir do digest OCI pinado: cria um volume nomeado externo ao container, cria o container de evidência com rede `none`, root filesystem read-only, capabilities removidas, `no-new-privileges`, usuário `1000:1000` e `/tmp` tmpfs, aguarda o encerramento observado do container e só então o remove; o volume de evidência é preservado e referenciado no evento `operation.ready`. O comando in-container executa `rev003-runner.mjs` e, somente em caso de sucesso, `validate-rev003-evidence.mjs` contra o mesmo `/evidence`.
+
+A mutação longa fica journalada enquanto o container executa. Cancelamento, timeout sem saída observada ou perda de observação marcam `outcome_unknown`; reconciliação pode observar `Running/ExitCode` do container sem replay automático. Testes unitários usam executor fake e provam apenas fluxo/estado/comandos esperados. **Nenhuma execução Kiri/browser/mídia real ocorreu nesta integração; ela não satisfaz nenhum AC REV-003 e não é homologação.** READY tornou-se estruturalmente alcançável somente quando uma execução Kiri real produzir e validar o pacote completo; qualquer falha ou ausência de observação continua fail-closed.
+
 ## Estado de aceite
 
 Nenhum AC de REV-003 está satisfeito. Em particular, AC-06 (ocultar view/trocar conversa não interrompe captura) permanece **unproven**: o stream interativo pode ser independente da execução, mas não há evidência de captura durável contínua quando não há viewer.
 
 ## Próxima fatia segura
 
-Depois que REV-002 produzir ao menos um `runtime-pass` real em plataforma adequada, criar o fixture e o runner mínimo com estas propriedades. Antes disso, não faz sentido implementar produto ou declarar suporte: ainda falta prova de container funcional em host representativo.
+Executar a imagem pinada em um host Kiri real e representativo, usando o RuntimeManager/prova descritos acima. Antes dessa execução, não existe prova de browser/mídia e nenhum AC está satisfeito.
 
 ## Perfil de imagem Praxis definido, ainda não executado
 
