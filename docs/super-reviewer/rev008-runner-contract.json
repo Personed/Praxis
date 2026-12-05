@@ -1,0 +1,351 @@
+{
+  "schemaVersion": 1,
+  "contractVersion": "2026-12-05-rev008-runner-contract",
+  "status": "contract_only_not_implemented",
+  "scope": "structural contract only; no production runner, CLI/Playwright adapter, Pi bridge integration, readiness, test discovery, evidence artifacts, budget enforcement or Kiri execution is claimed",
+  "entities": {
+    "runPlan": {
+      "schemaVersion": 1,
+      "required": [
+        "planVersion",
+        "runId",
+        "attemptId",
+        "snapshotId",
+        "profileVersion",
+        "criteria",
+        "commands",
+        "scenarios",
+        "budgetSeconds",
+        "projectCommandsPreserved",
+        "lockfilesPreserved"
+      ]
+    },
+    "executionEnvironment": {
+      "schemaVersion": 1,
+      "required": [
+        "environment",
+        "runIdentity",
+        "preparationInEnvironment",
+        "applicationInEnvironment",
+        "servicesInEnvironment",
+        "readinessObserved",
+        "hostFallbackAttempted",
+        "hostFallbackRefused",
+        "ownTestData",
+        "filesIsolated",
+        "browserProfileIsolated",
+        "dataIsolated"
+      ]
+    },
+    "attempt": {
+      "schemaVersion": 1,
+      "required": [
+        "adapter",
+        "startedAt",
+        "endedAt",
+        "argv",
+        "cwd",
+        "exitCode",
+        "signal",
+        "testsDiscovered",
+        "testsIgnored",
+        "testsInterrupted",
+        "attemptIndex",
+        "preserved",
+        "approvedRetry"
+      ]
+    },
+    "classification": {
+      "schemaVersion": 1,
+      "required": [
+        "result",
+        "failureKind",
+        "zeroTestsTreatedAsPass",
+        "skippedOnlyTreatedAsPass",
+        "unexecutedMarkedAsAssertionFailure",
+        "infrastructureFailureAsAssertionFailure",
+        "retryApproved",
+        "flakyWhenRetried",
+        "originalAttemptPreserved"
+      ],
+      "results": [
+        "passed",
+        "failed",
+        "blocked",
+        "not_executed",
+        "infrastructure_failure",
+        "timeout",
+        "flaky"
+      ],
+      "failureKinds": [
+        "none",
+        "assertion",
+        "infrastructure",
+        "readiness",
+        "timeout",
+        "no_tests",
+        "interrupted"
+      ]
+    },
+    "artifactFinalization": {
+      "schemaVersion": 1,
+      "required": [
+        "artifactRefs",
+        "hashesMeasuredAfterFinalization",
+        "exportedBeforeRemoval",
+        "flushReservedBeforeHardTimeout",
+        "rev003Compliant",
+        "rev009Imported"
+      ]
+    },
+    "budgetOutcome": {
+      "schemaVersion": 1,
+      "required": [
+        "limitedByBudget",
+        "completedItems",
+        "pendingItems",
+        "collectionReserved",
+        "realizedAndPendingExplicit"
+      ]
+    }
+  },
+  "integrity": {
+    "planVersionedAndProjectInputsPreserved": true,
+    "executionNeverFallsBackToHost": true,
+    "readinessObservedBeforeDependentTests": true,
+    "allAttemptsPreservedWithCompleteFields": true,
+    "zeroTestsAndSkippedOnlyNeverPass": true,
+    "unexecutedNeverBecomesAssertionFailure": true,
+    "infrastructureFailureNeverBecomesAssertionFailure": true,
+    "retryRequiresApprovalPreservesOriginalAndMarksFlaky": true,
+    "artifactsFinalizedHashedExportedAndFlushedBeforeTimeout": true,
+    "defectiveVariantAndControlRunInEveryProof": true,
+    "unconfirmedInvestigationsRecorded": true,
+    "realizedAndPendingWorkExplicitUnderBudget": true
+  },
+  "composition": {
+    "rev003": [
+      "baseline and defective variants execute in every proof",
+      "evidence hashes/export/video/trace follow the REV-003 artifact contract"
+    ],
+    "rev006": ["the runner executes only in the Kiri environment designated for the review child"],
+    "rev007": ["attempts, outcomes, provenance and uncertain results are ledger facts"],
+    "rev009": ["artifact references are durable imports, not in-container temporary paths"]
+  },
+  "fixtures": {
+    "cleanVertical": {
+      "plan": {
+        "schemaVersion": 1,
+        "planVersion": "2026-12-05-persistence-after-reload-v1",
+        "runId": "run-vertical-001",
+        "attemptId": "attempt-vertical-001",
+        "snapshotId": "snapshot-vertical-001",
+        "profileVersion": "rev003-evidence-profile-v1",
+        "criteria": ["control passes", "defective variant fails deterministically"],
+        "commands": ["npm ci", "npm run fixture:persistence"],
+        "scenarios": ["cli-smoke", "browser-persistence-after-reload"],
+        "budgetSeconds": 900,
+        "projectCommandsPreserved": true,
+        "lockfilesPreserved": true
+      },
+      "executions": [
+        {
+          "variant": "control",
+          "environment": {
+            "schemaVersion": 1,
+            "environment": "kiri",
+            "runIdentity": "run-vertical-001/control",
+            "preparationInEnvironment": true,
+            "applicationInEnvironment": true,
+            "servicesInEnvironment": true,
+            "readinessObserved": true,
+            "hostFallbackAttempted": false,
+            "hostFallbackRefused": true,
+            "ownTestData": true,
+            "filesIsolated": true,
+            "browserProfileIsolated": true,
+            "dataIsolated": true
+          },
+          "attempts": [
+            {
+              "schemaVersion": 1,
+              "adapter": "cli",
+              "startedAt": "2026-12-05T16:00:00Z",
+              "endedAt": "2026-12-05T16:00:20Z",
+              "argv": ["npm", "run", "fixture:persistence"],
+              "cwd": "/work/review",
+              "exitCode": 0,
+              "signal": null,
+              "testsDiscovered": 1,
+              "testsIgnored": 0,
+              "testsInterrupted": 0,
+              "attemptIndex": 1,
+              "preserved": true,
+              "approvedRetry": false
+            },
+            {
+              "schemaVersion": 1,
+              "adapter": "playwright",
+              "startedAt": "2026-12-05T16:00:21Z",
+              "endedAt": "2026-12-05T16:01:10Z",
+              "argv": ["agent-browser", "run", "persistence-after-reload"],
+              "cwd": "/work/review",
+              "exitCode": 0,
+              "signal": null,
+              "testsDiscovered": 1,
+              "testsIgnored": 0,
+              "testsInterrupted": 0,
+              "attemptIndex": 1,
+              "preserved": true,
+              "approvedRetry": false
+            }
+          ],
+          "classification": {
+            "schemaVersion": 1,
+            "result": "passed",
+            "failureKind": "none",
+            "zeroTestsTreatedAsPass": false,
+            "skippedOnlyTreatedAsPass": false,
+            "unexecutedMarkedAsAssertionFailure": false,
+            "infrastructureFailureAsAssertionFailure": false,
+            "retryApproved": false,
+            "flakyWhenRetried": false,
+            "originalAttemptPreserved": true
+          },
+          "artifacts": {
+            "schemaVersion": 1,
+            "artifactRefs": [
+              {
+                "kind": "screenshot",
+                "artifactRef": "artifact-control-shot",
+                "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              {
+                "kind": "video",
+                "artifactRef": "artifact-control-video",
+                "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              },
+              {
+                "kind": "trace",
+                "artifactRef": "artifact-control-trace",
+                "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              }
+            ],
+            "hashesMeasuredAfterFinalization": true,
+            "exportedBeforeRemoval": true,
+            "flushReservedBeforeHardTimeout": true,
+            "rev003Compliant": true,
+            "rev009Imported": true
+          },
+          "budget": {
+            "schemaVersion": 1,
+            "limitedByBudget": false,
+            "completedItems": ["cli-smoke", "browser-persistence-after-reload"],
+            "pendingItems": [],
+            "collectionReserved": true,
+            "realizedAndPendingExplicit": true
+          },
+          "investigation": { "hypothesisConfirmed": true, "unconfirmedHypothesesRecorded": true }
+        },
+        {
+          "variant": "defective",
+          "environment": {
+            "schemaVersion": 1,
+            "environment": "kiri",
+            "runIdentity": "run-vertical-001/defective",
+            "preparationInEnvironment": true,
+            "applicationInEnvironment": true,
+            "servicesInEnvironment": true,
+            "readinessObserved": true,
+            "hostFallbackAttempted": true,
+            "hostFallbackRefused": true,
+            "ownTestData": true,
+            "filesIsolated": true,
+            "browserProfileIsolated": true,
+            "dataIsolated": true
+          },
+          "attempts": [
+            {
+              "schemaVersion": 1,
+              "adapter": "cli",
+              "startedAt": "2026-12-05T16:02:00Z",
+              "endedAt": "2026-12-05T16:02:20Z",
+              "argv": ["npm", "run", "fixture:persistence"],
+              "cwd": "/work/review-defective",
+              "exitCode": 0,
+              "signal": null,
+              "testsDiscovered": 1,
+              "testsIgnored": 0,
+              "testsInterrupted": 0,
+              "attemptIndex": 1,
+              "preserved": true,
+              "approvedRetry": false
+            },
+            {
+              "schemaVersion": 1,
+              "adapter": "playwright",
+              "startedAt": "2026-12-05T16:02:21Z",
+              "endedAt": "2026-12-05T16:03:10Z",
+              "argv": ["agent-browser", "run", "persistence-after-reload", "--defective"],
+              "cwd": "/work/review-defective",
+              "exitCode": 1,
+              "signal": null,
+              "testsDiscovered": 1,
+              "testsIgnored": 0,
+              "testsInterrupted": 0,
+              "attemptIndex": 1,
+              "preserved": true,
+              "approvedRetry": false
+            }
+          ],
+          "classification": {
+            "schemaVersion": 1,
+            "result": "failed",
+            "failureKind": "assertion",
+            "zeroTestsTreatedAsPass": false,
+            "skippedOnlyTreatedAsPass": false,
+            "unexecutedMarkedAsAssertionFailure": false,
+            "infrastructureFailureAsAssertionFailure": false,
+            "retryApproved": false,
+            "flakyWhenRetried": false,
+            "originalAttemptPreserved": true
+          },
+          "artifacts": {
+            "schemaVersion": 1,
+            "artifactRefs": [
+              {
+                "kind": "screenshot",
+                "artifactRef": "artifact-defective-shot",
+                "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+              },
+              {
+                "kind": "video",
+                "artifactRef": "artifact-defective-video",
+                "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+              },
+              {
+                "kind": "trace",
+                "artifactRef": "artifact-defective-trace",
+                "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+              }
+            ],
+            "hashesMeasuredAfterFinalization": true,
+            "exportedBeforeRemoval": true,
+            "flushReservedBeforeHardTimeout": true,
+            "rev003Compliant": true,
+            "rev009Imported": true
+          },
+          "budget": {
+            "schemaVersion": 1,
+            "limitedByBudget": false,
+            "completedItems": ["cli-smoke", "browser-persistence-after-reload"],
+            "pendingItems": [],
+            "collectionReserved": true,
+            "realizedAndPendingExplicit": true
+          },
+          "investigation": { "hypothesisConfirmed": true, "unconfirmedHypothesesRecorded": true }
+        }
+      ]
+    }
+  }
+}
