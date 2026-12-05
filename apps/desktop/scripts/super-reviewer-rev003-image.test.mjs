@@ -18,10 +18,9 @@ test("REV-003 evidence image profile is pinned and reproducibility-oriented", ()
   expect(dockerfile).toContain(
     "node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f",
   );
-  expect(dockerfile).toContain("DEBIAN_SNAPSHOT=20261201T000000Z");
-  expect(dockerfile).toContain(`snapshot.debian.org/archive/debian/\${DEBIAN_SNAPSHOT}`);
+  expect(dockerfile).toContain("snapshot.debian.org/archive/debian/20261201T205452Z");
   expect(dockerfile).toContain("bookworm-updates main");
-  expect(dockerfile).toContain(`debian-security/\${DEBIAN_SNAPSHOT}/ bookworm-security main`);
+  expect(dockerfile).toContain("debian-security/20261201T194039Z/ bookworm-security main");
   expect(dockerfile).toContain("npm ci --omit=dev --ignore-scripts");
   expect(lockfile.packages["node_modules/agent-browser"].version).toBe("0.39.4");
   expect(lockfile.packages["node_modules/agent-browser"].integrity).toMatch(/^sha512-/);
@@ -47,8 +46,13 @@ test("REV-003 evidence image contains runner/browser/media but claims no executi
   expect(entrypoint).toContain("children.add(command)");
   expect(entrypoint).toContain("await mkdir(process.env.HOME");
   expect(dockerfile).not.toMatch(/sudo|cap-add|privileged/);
-  expect(profile.praxisEvidenceImage.status).toBe("profile_defined_not_built_not_executed");
+  expect(profile.praxisEvidenceImage.status).toBe(
+    "profile_defined_build_smoke_configured_not_homologated",
+  );
   expect(profile.praxisEvidenceImage.proofStatus).toBe("not_executed");
-  expect(profile.praxisEvidenceImage.ociImageDigest).toContain("unmeasured");
+  expect(profile.praxisEvidenceImage.ociImageDigest).toContain("unpublished_unmeasured");
+  expect(profile.praxisEvidenceImage.buildSmokeWorkflow).toBe(
+    ".github/workflows/rev003-evidence-image.yml",
+  );
   expect(JSON.stringify(profile.praxisEvidenceImage)).not.toContain("verified");
 });

@@ -96,12 +96,12 @@
     "defectiveVariantRequiredEveryRun": true
   },
   "praxisEvidenceImage": {
-    "status": "profile_defined_not_built_not_executed",
+    "status": "profile_defined_build_smoke_configured_not_homologated",
     "dockerfile": "apps/desktop/rev003-image/Dockerfile",
     "entrypoint": "apps/desktop/rev003-image/entrypoint.mjs",
     "baseImage": "node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f",
     "baseDigestPinned": true,
-    "debianSnapshot": "20261201T000000Z",
+    "debianSnapshot": "20261201T205452Z",
     "npmLockfile": "apps/desktop/rev003-image/package-lock.json",
     "agentBrowser": "0.39.4",
     "browser": "chromium 150.0.7871.100-1~deb12u1 from frozen Debian snapshot (amd64/arm64 package index confirmed)",
@@ -109,7 +109,7 @@
     "user": "1000:1000",
     "networkPolicyCandidates": ["none", "web"],
     "evidenceOutput": "/evidence",
-    "ociImageDigest": "unmeasured; no image build or Kiri execution is claimed",
+    "ociImageDigest": "unpublished_unmeasured; CI build smoke does not establish a distributable OCI digest or Kiri execution evidence",
     "proofStatus": "not_executed",
     "home": "/tmp/rev003-home (tmpfs-writable because Kiri root filesystem is read-only)",
     "buildContext": "repository root; Dockerfile path apps/desktop/rev003-image/Dockerfile",
@@ -124,6 +124,8 @@
       "openbox": "3.6.1-10",
       "x11-utils": "7.7+5",
       "xvfb": "2:21.1.7-3+deb12u12"
-    }
+    },
+    "debianSecuritySnapshot": "20261201T194039Z",
+    "buildSmokeWorkflow": ".github/workflows/rev003-evidence-image.yml"
   }
 }

@@ -1,0 +1,86 @@
+name: REV-003 evidence image build
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/rev003-evidence-image.yml"
+      - "apps/desktop/rev003-image/**"
+      - "apps/desktop/scripts/rev003-runner.mjs"
+      - "apps/desktop/scripts/validate-rev003-evidence.mjs"
+      - "docs/super-reviewer/rev003-evidence-profile.json"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/rev003-evidence-image.yml"
+      - "apps/desktop/rev003-image/**"
+      - "apps/desktop/scripts/rev003-runner.mjs"
+      - "apps/desktop/scripts/validate-rev003-evidence.mjs"
+      - "docs/super-reviewer/rev003-evidence-profile.json"
+
+permissions:
+  contents: read
+
+jobs:
+  linux-amd64-build-smoke:
+    name: REV-003 evidence image · linux/amd64 build smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build pinned evidence image
+        run: >
+          docker build --pull --platform linux/amd64
+          --file apps/desktop/rev003-image/Dockerfile
+          --tag praxis-rev003-evidence:ci-${{ github.sha }}
+          .
+
+      - name: Smoke desktop and media commands without network
+        run: |
+          mkdir -p rev003-image-build
+          docker run --rm \
+            --network none \
+            --read-only \
+            --cap-drop ALL \
+            --security-opt no-new-privileges:true \
+            --user 1000:1000 \
+            --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 \
+            praxis-rev003-evidence:ci-${{ github.sha }} \
+            sh -eu -c '
+              printf "agentBrowser="
+              /opt/persona/node_modules/.bin/agent-browser --version
+              printf "chromium="
+              chromium --version
+              ffmpeg -version | sed -n "1p"
+              ffprobe -version | sed -n "1p"
+            ' | tee rev003-image-build/runtime-smoke.txt
+
+      - name: Record build metadata without claiming proof
+        run: |
+          image_id="$(docker image inspect --format '{{.Id}}' praxis-rev003-evidence:ci-${{ github.sha }})"
+          created="$(docker image inspect --format '{{.Created}}' praxis-rev003-evidence:ci-${{ github.sha }})"
+          jq -n \
+            --arg imageId "$image_id" \
+            --arg created "$created" \
+            --arg revision "${{ github.sha }}" \
+            '{
+              schemaVersion: 1,
+              status: "build_smoke_only_not_rev003_proof",
+              revision: $revision,
+              platform: "linux/amd64",
+              imageId: $imageId,
+              imageCreated: $created,
+              ociRegistryDigest: "unpublished_unmeasured",
+              proofStatus: "not_executed",
+              note: "Build and offline runtime smoke only. No browser scenario, media evidence, Kiri execution, or REV-003 acceptance criterion is claimed."
+            }' > rev003-image-build/build-report.json
+          docker image inspect praxis-rev003-evidence:ci-${{ github.sha }} > rev003-image-build/image-inspect.json
+
+      - name: Upload build smoke report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rev003-evidence-image-linux-amd64-build-smoke
+          path: rev003-image-build/
+          if-no-files-found: error
