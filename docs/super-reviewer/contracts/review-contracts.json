@@ -1,0 +1,1162 @@
+{
+  "contractVersion": 1,
+  "canonicalOwner": "praxis-review-service",
+  "entities": {
+    "ReviewRun": {
+      "required": [
+        "schemaVersion",
+        "runId",
+        "originSessionId",
+        "originAgentRunId",
+        "originMessageId",
+        "childSessionId",
+        "workspaceId",
+        "mode",
+        "modelSelection",
+        "contextSnapshotId",
+        "sourceSnapshotId",
+        "environmentProfileId",
+        "policySnapshotId",
+        "executionStatus",
+        "reviewVerdict",
+        "coverageStatus",
+        "testVerdict",
+        "patchStatus",
+        "evidenceStatus",
+        "createdAt",
+        "updatedAt"
+      ],
+      "enums": {
+        "executionStatus": [
+          "queued",
+          "preparing",
+          "running",
+          "blocked",
+          "cancelling",
+          "cancelled",
+          "completed",
+          "failed"
+        ],
+        "reviewVerdict": [
+          "pending",
+          "no_defects_confirmed",
+          "defects_confirmed",
+          "hypotheses_only",
+          "inconclusive"
+        ],
+        "coverageStatus": [
+          "planned",
+          "partial",
+          "complete",
+          "blocked"
+        ],
+        "testVerdict": [
+          "not_run",
+          "running",
+          "passed",
+          "failed",
+          "infrastructure_failed",
+          "incomplete"
+        ],
+        "patchStatus": [
+          "not_requested",
+          "proposed",
+          "applied",
+          "rejected",
+          "failed"
+        ],
+        "evidenceStatus": [
+          "pending",
+          "partial",
+          "incomplete",
+          "complete"
+        ]
+      }
+    },
+    "ReviewContextBundle": {
+      "required": [
+        "schemaVersion",
+        "contextSnapshotId",
+        "runId",
+        "originSessionId",
+        "originAgentRunId",
+        "originMessageId",
+        "objective",
+        "acceptanceCriteria",
+        "instructionRefs",
+        "decisionRefs",
+        "attachmentRefs",
+        "historyCursor",
+        "sourceSnapshotId",
+        "contentManifest",
+        "omissions"
+      ],
+      "enums": {}
+    },
+    "ReviewEnvironment": {
+      "required": [
+        "schemaVersion",
+        "environmentId",
+        "runId",
+        "profileId",
+        "runtime",
+        "state",
+        "resources",
+        "capabilities",
+        "transport",
+        "lease"
+      ],
+      "enums": {
+        "state": [
+          "preparing",
+          "ready",
+          "running",
+          "stopping",
+          "stopped",
+          "failed"
+        ]
+      }
+    },
+    "ReviewFinding": {
+      "required": [
+        "schemaVersion",
+        "findingId",
+        "runId",
+        "sourceSnapshotId",
+        "title",
+        "location",
+        "impact",
+        "condition",
+        "severity",
+        "confidence",
+        "evidenceArtifactIds",
+        "reproductionTestIds",
+        "createdAt"
+      ],
+      "enums": {
+        "severity": [
+          "critical",
+          "high",
+          "medium",
+          "low",
+          "info"
+        ],
+        "confidence": [
+          "hypothesis",
+          "confirmed",
+          "refuted"
+        ]
+      }
+    },
+    "TestResult": {
+      "required": [
+        "schemaVersion",
+        "testId",
+        "attemptId",
+        "runId",
+        "phase",
+        "sourceSnapshotId",
+        "origin",
+        "framework",
+        "commandId",
+        "criterionIds",
+        "status",
+        "durationMs",
+        "assertionSummary",
+        "artifactIds",
+        "startedAt",
+        "endedAt"
+      ],
+      "enums": {
+        "status": [
+          "passed",
+          "failed",
+          "infrastructure_failed",
+          "skipped",
+          "incomplete"
+        ]
+      }
+    },
+    "Artifact": {
+      "required": [
+        "schemaVersion",
+        "artifactId",
+        "runId",
+        "testId",
+        "attemptId",
+        "sourceSnapshotId",
+        "kind",
+        "mediaType",
+        "sizeBytes",
+        "sha256",
+        "completeness",
+        "capturePolicyId",
+        "storageKey",
+        "retention",
+        "importedAt"
+      ],
+      "enums": {
+        "completeness": [
+          "complete",
+          "partial",
+          "missing"
+        ]
+      }
+    }
+  },
+  "fixtures": {
+    "success": {
+      "reviewRun": {
+        "schemaVersion": 1,
+        "runId": "run-review-001",
+        "originSessionId": "session-origin",
+        "originAgentRunId": "agent-run-origin",
+        "originMessageId": "message-origin",
+        "childSessionId": "session-child-review",
+        "workspaceId": "workspace-origin",
+        "mode": "review",
+        "contextSnapshotId": "context-001",
+        "sourceSnapshotId": "sha256:source",
+        "environmentProfileId": "web-chromium-approved",
+        "policySnapshotId": "policy-001",
+        "executionStatus": "completed",
+        "reviewVerdict": "defects_confirmed",
+        "coverageStatus": "complete",
+        "testVerdict": "failed",
+        "patchStatus": "not_requested",
+        "evidenceStatus": "complete",
+        "createdAt": "2026-12-05T00:00:00Z",
+        "updatedAt": "2026-12-05T00:01:00Z",
+        "modelSelection": {
+          "providerId": "user-selected-provider",
+          "modelId": "user-selected-model",
+          "effortId": "user-selected-effort",
+          "source": "origin-session-user-selection",
+          "fallback": "forbidden"
+        }
+      },
+      "contextBundle": {
+        "schemaVersion": 1,
+        "contextSnapshotId": "context-001",
+        "runId": "run-review-001",
+        "originSessionId": "session-origin",
+        "originAgentRunId": "agent-run-origin",
+        "originMessageId": "message-origin",
+        "objective": "Revisar a mudança sem corrigi-la",
+        "acceptanceCriteria": [
+          "criterion-1"
+        ],
+        "instructionRefs": [
+          "instruction-ref"
+        ],
+        "decisionRefs": [
+          "decision-ref"
+        ],
+        "attachmentRefs": [
+          "attachment-ref"
+        ],
+        "historyCursor": "cursor-fixed",
+        "sourceSnapshotId": "sha256:source",
+        "contentManifest": {
+          "headSha": "00eb0edfcbb0514a75e0f90e3646ec660af22c51",
+          "entries": [],
+          "editorBufferRevisions": []
+        },
+        "omissions": []
+      },
+      "environment": {
+        "schemaVersion": 1,
+        "environmentId": "env-001",
+        "runId": "run-review-001",
+        "profileId": "web-chromium-approved",
+        "runtime": {
+          "engine": "kiri",
+          "version": "0.0.0-contract-example",
+          "imageDigest": "sha256:image"
+        },
+        "state": "running",
+        "resources": {
+          "computerLogicalId": "computer-run-review-001",
+          "volumeId": "volume-run-review-001",
+          "networkId": "network-run-review-001",
+          "browserProfileId": "browser-profile-run-review-001",
+          "cacheRefs": []
+        },
+        "capabilities": [
+          "exec",
+          "browser",
+          "capture"
+        ],
+        "transport": {
+          "protocolVersion": 1,
+          "authentication": "host-issued-run-scoped-credential",
+          "scope": "run-review-001"
+        },
+        "lease": {
+          "owner": "praxis-review-service",
+          "expiresAt": "2026-12-05T01:00:00Z",
+          "resumableWithinRun": true
+        }
+      },
+      "finding": {
+        "schemaVersion": 1,
+        "findingId": "finding-001",
+        "runId": "run-review-001",
+        "sourceSnapshotId": "sha256:source",
+        "title": "Exemplo de achado",
+        "location": {
+          "path": "apps/example.ts",
+          "line": 1
+        },
+        "impact": "impacto observado",
+        "condition": "condição necessária",
+        "severity": "medium",
+        "confidence": "confirmed",
+        "evidenceArtifactIds": [
+          "artifact-001"
+        ],
+        "reproductionTestIds": [
+          "test-001"
+        ],
+        "createdAt": "2026-12-05T00:02:00Z"
+      },
+      "testResult": {
+        "schemaVersion": 1,
+        "testId": "test-001",
+        "attemptId": "attempt-001",
+        "runId": "run-review-001",
+        "phase": "after",
+        "sourceSnapshotId": "sha256:source",
+        "origin": "review_authored",
+        "framework": "playwright",
+        "commandId": "command-001",
+        "criterionIds": [
+          "criterion-1"
+        ],
+        "status": "failed",
+        "durationMs": 1350,
+        "assertionSummary": "esperado=observado",
+        "artifactIds": [
+          "artifact-001"
+        ],
+        "startedAt": "2026-12-05T00:00:10Z",
+        "endedAt": "2026-12-05T00:00:11Z"
+      },
+      "artifact": {
+        "schemaVersion": 1,
+        "artifactId": "artifact-001",
+        "runId": "run-review-001",
+        "testId": "test-001",
+        "attemptId": "attempt-001",
+        "sourceSnapshotId": "sha256:source",
+        "kind": "screenshot",
+        "mediaType": "image/png",
+        "sizeBytes": 12345,
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "completeness": "complete",
+        "capturePolicyId": "synthetic-test-data",
+        "storageKey": "reviews/run-review-001/artifact-001.png",
+        "retention": {
+          "policy": "review-default",
+          "pinned": false
+        },
+        "importedAt": "2026-12-05T00:00:12Z"
+      }
+    },
+    "infrastructure_blocked": {
+      "reviewRun": {
+        "schemaVersion": 1,
+        "runId": "run-review-001",
+        "originSessionId": "session-origin",
+        "originAgentRunId": "agent-run-origin",
+        "originMessageId": "message-origin",
+        "childSessionId": "session-child-review",
+        "workspaceId": "workspace-origin",
+        "mode": "review",
+        "contextSnapshotId": "context-001",
+        "sourceSnapshotId": "sha256:source",
+        "environmentProfileId": "web-chromium-approved",
+        "policySnapshotId": "policy-001",
+        "executionStatus": "blocked",
+        "reviewVerdict": "inconclusive",
+        "coverageStatus": "blocked",
+        "testVerdict": "infrastructure_failed",
+        "patchStatus": "not_requested",
+        "evidenceStatus": "partial",
+        "createdAt": "2026-12-05T00:00:00Z",
+        "updatedAt": "2026-12-05T00:01:00Z",
+        "modelSelection": {
+          "providerId": "user-selected-provider",
+          "modelId": "user-selected-model",
+          "effortId": "user-selected-effort",
+          "source": "origin-session-user-selection",
+          "fallback": "forbidden"
+        }
+      },
+      "contextBundle": {
+        "schemaVersion": 1,
+        "contextSnapshotId": "context-001",
+        "runId": "run-review-001",
+        "originSessionId": "session-origin",
+        "originAgentRunId": "agent-run-origin",
+        "originMessageId": "message-origin",
+        "objective": "Revisar a mudança sem corrigi-la",
+        "acceptanceCriteria": [
+          "criterion-1"
+        ],
+        "instructionRefs": [
+          "instruction-ref"
+        ],
+        "decisionRefs": [
+          "decision-ref"
+        ],
+        "attachmentRefs": [
+          "attachment-ref"
+        ],
+        "historyCursor": "cursor-fixed",
+        "sourceSnapshotId": "sha256:source",
+        "contentManifest": {
+          "headSha": "00eb0edfcbb0514a75e0f90e3646ec660af22c51",
+          "entries": [],
+          "editorBufferRevisions": []
+        },
+        "omissions": []
+      },
+      "environment": {
+        "schemaVersion": 1,
+        "environmentId": "env-001",
+        "runId": "run-review-001",
+        "profileId": "web-chromium-approved",
+        "runtime": {
+          "engine": "kiri",
+          "version": "0.0.0-contract-example",
+          "imageDigest": "sha256:image"
+        },
+        "state": "running",
+        "resources": {
+          "computerLogicalId": "computer-run-review-001",
+          "volumeId": "volume-run-review-001",
+          "networkId": "network-run-review-001",
+          "browserProfileId": "browser-profile-run-review-001",
+          "cacheRefs": []
+        },
+        "capabilities": [
+          "exec",
+          "browser",
+          "capture"
+        ],
+        "transport": {
+          "protocolVersion": 1,
+          "authentication": "host-issued-run-scoped-credential",
+          "scope": "run-review-001"
+        },
+        "lease": {
+          "owner": "praxis-review-service",
+          "expiresAt": "2026-12-05T01:00:00Z",
+          "resumableWithinRun": true
+        }
+      },
+      "finding": {
+        "schemaVersion": 1,
+        "findingId": "finding-001",
+        "runId": "run-review-001",
+        "sourceSnapshotId": "sha256:source",
+        "title": "Exemplo de achado",
+        "location": {
+          "path": "apps/example.ts",
+          "line": 1
+        },
+        "impact": "impacto observado",
+        "condition": "condição necessária",
+        "severity": "medium",
+        "confidence": "confirmed",
+        "evidenceArtifactIds": [
+          "artifact-001"
+        ],
+        "reproductionTestIds": [
+          "test-001"
+        ],
+        "createdAt": "2026-12-05T00:02:00Z"
+      },
+      "testResult": {
+        "schemaVersion": 1,
+        "testId": "test-001",
+        "attemptId": "attempt-001",
+        "runId": "run-review-001",
+        "phase": "after",
+        "sourceSnapshotId": "sha256:source",
+        "origin": "review_authored",
+        "framework": "playwright",
+        "commandId": "command-001",
+        "criterionIds": [
+          "criterion-1"
+        ],
+        "status": "infrastructure_failed",
+        "durationMs": 1350,
+        "assertionSummary": "esperado=observado",
+        "artifactIds": [
+          "artifact-001"
+        ],
+        "startedAt": "2026-12-05T00:00:10Z",
+        "endedAt": "2026-12-05T00:00:11Z"
+      },
+      "artifact": {
+        "schemaVersion": 1,
+        "artifactId": "artifact-001",
+        "runId": "run-review-001",
+        "testId": "test-001",
+        "attemptId": "attempt-001",
+        "sourceSnapshotId": "sha256:source",
+        "kind": "screenshot",
+        "mediaType": "image/png",
+        "sizeBytes": 12345,
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "completeness": "complete",
+        "capturePolicyId": "synthetic-test-data",
+        "storageKey": "reviews/run-review-001/artifact-001.png",
+        "retention": {
+          "policy": "review-default",
+          "pinned": false
+        },
+        "importedAt": "2026-12-05T00:00:12Z"
+      }
+    },
+    "cancelled": {
+      "reviewRun": {
+        "schemaVersion": 1,
+        "runId": "run-review-001",
+        "originSessionId": "session-origin",
+        "originAgentRunId": "agent-run-origin",
+        "originMessageId": "message-origin",
+        "childSessionId": "session-child-review",
+        "workspaceId": "workspace-origin",
+        "mode": "review",
+        "contextSnapshotId": "context-001",
+        "sourceSnapshotId": "sha256:source",
+        "environmentProfileId": "web-chromium-approved",
+        "policySnapshotId": "policy-001",
+        "executionStatus": "cancelled",
+        "reviewVerdict": "inconclusive",
+        "coverageStatus": "partial",
+        "testVerdict": "incomplete",
+        "patchStatus": "not_requested",
+        "evidenceStatus": "partial",
+        "createdAt": "2026-12-05T00:00:00Z",
+        "updatedAt": "2026-12-05T00:01:00Z",
+        "modelSelection": {
+          "providerId": "user-selected-provider",
+          "modelId": "user-selected-model",
+          "effortId": "user-selected-effort",
+          "source": "origin-session-user-selection",
+          "fallback": "forbidden"
+        }
+      },
+      "contextBundle": {
+        "schemaVersion": 1,
+        "contextSnapshotId": "context-001",
+        "runId": "run-review-001",
+        "originSessionId": "session-origin",
+        "originAgentRunId": "agent-run-origin",
+        "originMessageId": "message-origin",
+        "objective": "Revisar a mudança sem corrigi-la",
+        "acceptanceCriteria": [
+          "criterion-1"
+        ],
+        "instructionRefs": [
+          "instruction-ref"
+        ],
+        "decisionRefs": [
+          "decision-ref"
+        ],
+        "attachmentRefs": [
+          "attachment-ref"
+        ],
+        "historyCursor": "cursor-fixed",
+        "sourceSnapshotId": "sha256:source",
+        "contentManifest": {
+          "headSha": "00eb0edfcbb0514a75e0f90e3646ec660af22c51",
+          "entries": [],
+          "editorBufferRevisions": []
+        },
+        "omissions": []
+      },
+      "environment": {
+        "schemaVersion": 1,
+        "environmentId": "env-001",
+        "runId": "run-review-001",
+        "profileId": "web-chromium-approved",
+        "runtime": {
+          "engine": "kiri",
+          "version": "0.0.0-contract-example",
+          "imageDigest": "sha256:image"
+        },
+        "state": "running",
+        "resources": {
+          "computerLogicalId": "computer-run-review-001",
+          "volumeId": "volume-run-review-001",
+          "networkId": "network-run-review-001",
+          "browserProfileId": "browser-profile-run-review-001",
+          "cacheRefs": []
+        },
+        "capabilities": [
+          "exec",
+          "browser",
+          "capture"
+        ],
+        "transport": {
+          "protocolVersion": 1,
+          "authentication": "host-issued-run-scoped-credential",
+          "scope": "run-review-001"
+        },
+        "lease": {
+          "owner": "praxis-review-service",
+          "expiresAt": "2026-12-05T01:00:00Z",
+          "resumableWithinRun": true
+        }
+      },
+      "finding": {
+        "schemaVersion": 1,
+        "findingId": "finding-001",
+        "runId": "run-review-001",
+        "sourceSnapshotId": "sha256:source",
+        "title": "Exemplo de achado",
+        "location": {
+          "path": "apps/example.ts",
+          "line": 1
+        },
+        "impact": "impacto observado",
+        "condition": "condição necessária",
+        "severity": "medium",
+        "confidence": "confirmed",
+        "evidenceArtifactIds": [
+          "artifact-001"
+        ],
+        "reproductionTestIds": [
+          "test-001"
+        ],
+        "createdAt": "2026-12-05T00:02:00Z"
+      },
+      "testResult": {
+        "schemaVersion": 1,
+        "testId": "test-001",
+        "attemptId": "attempt-001",
+        "runId": "run-review-001",
+        "phase": "after",
+        "sourceSnapshotId": "sha256:source",
+        "origin": "review_authored",
+        "framework": "playwright",
+        "commandId": "command-001",
+        "criterionIds": [
+          "criterion-1"
+        ],
+        "status": "incomplete",
+        "durationMs": 1350,
+        "assertionSummary": "esperado=observado",
+        "artifactIds": [
+          "artifact-001"
+        ],
+        "startedAt": "2026-12-05T00:00:10Z",
+        "endedAt": "2026-12-05T00:00:11Z"
+      },
+      "artifact": {
+        "schemaVersion": 1,
+        "artifactId": "artifact-001",
+        "runId": "run-review-001",
+        "testId": "test-001",
+        "attemptId": "attempt-001",
+        "sourceSnapshotId": "sha256:source",
+        "kind": "screenshot",
+        "mediaType": "image/png",
+        "sizeBytes": 12345,
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "completeness": "complete",
+        "capturePolicyId": "synthetic-test-data",
+        "storageKey": "reviews/run-review-001/artifact-001.png",
+        "retention": {
+          "policy": "review-default",
+          "pinned": false
+        },
+        "importedAt": "2026-12-05T00:00:12Z"
+      }
+    },
+    "incomplete_evidence": {
+      "reviewRun": {
+        "schemaVersion": 1,
+        "runId": "run-review-001",
+        "originSessionId": "session-origin",
+        "originAgentRunId": "agent-run-origin",
+        "originMessageId": "message-origin",
+        "childSessionId": "session-child-review",
+        "workspaceId": "workspace-origin",
+        "mode": "review",
+        "contextSnapshotId": "context-001",
+        "sourceSnapshotId": "sha256:source",
+        "environmentProfileId": "web-chromium-approved",
+        "policySnapshotId": "policy-001",
+        "executionStatus": "completed",
+        "reviewVerdict": "inconclusive",
+        "coverageStatus": "partial",
+        "testVerdict": "incomplete",
+        "patchStatus": "not_requested",
+        "evidenceStatus": "incomplete",
+        "createdAt": "2026-12-05T00:00:00Z",
+        "updatedAt": "2026-12-05T00:01:00Z",
+        "modelSelection": {
+          "providerId": "user-selected-provider",
+          "modelId": "user-selected-model",
+          "effortId": "user-selected-effort",
+          "source": "origin-session-user-selection",
+          "fallback": "forbidden"
+        }
+      },
+      "contextBundle": {
+        "schemaVersion": 1,
+        "contextSnapshotId": "context-001",
+        "runId": "run-review-001",
+        "originSessionId": "session-origin",
+        "originAgentRunId": "agent-run-origin",
+        "originMessageId": "message-origin",
+        "objective": "Revisar a mudança sem corrigi-la",
+        "acceptanceCriteria": [
+          "criterion-1"
+        ],
+        "instructionRefs": [
+          "instruction-ref"
+        ],
+        "decisionRefs": [
+          "decision-ref"
+        ],
+        "attachmentRefs": [
+          "attachment-ref"
+        ],
+        "historyCursor": "cursor-fixed",
+        "sourceSnapshotId": "sha256:source",
+        "contentManifest": {
+          "headSha": "00eb0edfcbb0514a75e0f90e3646ec660af22c51",
+          "entries": [],
+          "editorBufferRevisions": []
+        },
+        "omissions": []
+      },
+      "environment": {
+        "schemaVersion": 1,
+        "environmentId": "env-001",
+        "runId": "run-review-001",
+        "profileId": "web-chromium-approved",
+        "runtime": {
+          "engine": "kiri",
+          "version": "0.0.0-contract-example",
+          "imageDigest": "sha256:image"
+        },
+        "state": "running",
+        "resources": {
+          "computerLogicalId": "computer-run-review-001",
+          "volumeId": "volume-run-review-001",
+          "networkId": "network-run-review-001",
+          "browserProfileId": "browser-profile-run-review-001",
+          "cacheRefs": []
+        },
+        "capabilities": [
+          "exec",
+          "browser",
+          "capture"
+        ],
+        "transport": {
+          "protocolVersion": 1,
+          "authentication": "host-issued-run-scoped-credential",
+          "scope": "run-review-001"
+        },
+        "lease": {
+          "owner": "praxis-review-service",
+          "expiresAt": "2026-12-05T01:00:00Z",
+          "resumableWithinRun": true
+        }
+      },
+      "finding": {
+        "schemaVersion": 1,
+        "findingId": "finding-001",
+        "runId": "run-review-001",
+        "sourceSnapshotId": "sha256:source",
+        "title": "Exemplo de achado",
+        "location": {
+          "path": "apps/example.ts",
+          "line": 1
+        },
+        "impact": "impacto observado",
+        "condition": "condição necessária",
+        "severity": "medium",
+        "confidence": "confirmed",
+        "evidenceArtifactIds": [
+          "artifact-001"
+        ],
+        "reproductionTestIds": [
+          "test-001"
+        ],
+        "createdAt": "2026-12-05T00:02:00Z"
+      },
+      "testResult": {
+        "schemaVersion": 1,
+        "testId": "test-001",
+        "attemptId": "attempt-001",
+        "runId": "run-review-001",
+        "phase": "after",
+        "sourceSnapshotId": "sha256:source",
+        "origin": "review_authored",
+        "framework": "playwright",
+        "commandId": "command-001",
+        "criterionIds": [
+          "criterion-1"
+        ],
+        "status": "incomplete",
+        "durationMs": 1350,
+        "assertionSummary": "esperado=observado",
+        "artifactIds": [
+          "artifact-001"
+        ],
+        "startedAt": "2026-12-05T00:00:10Z",
+        "endedAt": "2026-12-05T00:00:11Z"
+      },
+      "artifact": {
+        "schemaVersion": 1,
+        "artifactId": "artifact-001",
+        "runId": "run-review-001",
+        "testId": "test-001",
+        "attemptId": "attempt-001",
+        "sourceSnapshotId": "sha256:source",
+        "kind": "screenshot",
+        "mediaType": "image/png",
+        "sizeBytes": 12345,
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "completeness": "partial",
+        "capturePolicyId": "synthetic-test-data",
+        "storageKey": "reviews/run-review-001/artifact-001.png",
+        "retention": {
+          "policy": "review-default",
+          "pinned": false
+        },
+        "importedAt": "2026-12-05T00:00:12Z"
+      }
+    },
+    "hypothesis": {
+      "reviewRun": {
+        "schemaVersion": 1,
+        "runId": "run-review-001",
+        "originSessionId": "session-origin",
+        "originAgentRunId": "agent-run-origin",
+        "originMessageId": "message-origin",
+        "childSessionId": "session-child-review",
+        "workspaceId": "workspace-origin",
+        "mode": "review",
+        "contextSnapshotId": "context-001",
+        "sourceSnapshotId": "sha256:source",
+        "environmentProfileId": "web-chromium-approved",
+        "policySnapshotId": "policy-001",
+        "executionStatus": "completed",
+        "reviewVerdict": "hypotheses_only",
+        "coverageStatus": "partial",
+        "testVerdict": "incomplete",
+        "patchStatus": "not_requested",
+        "evidenceStatus": "partial",
+        "createdAt": "2026-12-05T00:00:00Z",
+        "updatedAt": "2026-12-05T00:01:00Z",
+        "modelSelection": {
+          "providerId": "user-selected-provider",
+          "modelId": "user-selected-model",
+          "effortId": "user-selected-effort",
+          "source": "origin-session-user-selection",
+          "fallback": "forbidden"
+        }
+      },
+      "contextBundle": {
+        "schemaVersion": 1,
+        "contextSnapshotId": "context-001",
+        "runId": "run-review-001",
+        "originSessionId": "session-origin",
+        "originAgentRunId": "agent-run-origin",
+        "originMessageId": "message-origin",
+        "objective": "Revisar a mudança sem corrigi-la",
+        "acceptanceCriteria": [
+          "criterion-1"
+        ],
+        "instructionRefs": [
+          "instruction-ref"
+        ],
+        "decisionRefs": [
+          "decision-ref"
+        ],
+        "attachmentRefs": [
+          "attachment-ref"
+        ],
+        "historyCursor": "cursor-fixed",
+        "sourceSnapshotId": "sha256:source",
+        "contentManifest": {
+          "headSha": "00eb0edfcbb0514a75e0f90e3646ec660af22c51",
+          "entries": [],
+          "editorBufferRevisions": []
+        },
+        "omissions": []
+      },
+      "environment": {
+        "schemaVersion": 1,
+        "environmentId": "env-001",
+        "runId": "run-review-001",
+        "profileId": "web-chromium-approved",
+        "runtime": {
+          "engine": "kiri",
+          "version": "0.0.0-contract-example",
+          "imageDigest": "sha256:image"
+        },
+        "state": "running",
+        "resources": {
+          "computerLogicalId": "computer-run-review-001",
+          "volumeId": "volume-run-review-001",
+          "networkId": "network-run-review-001",
+          "browserProfileId": "browser-profile-run-review-001",
+          "cacheRefs": []
+        },
+        "capabilities": [
+          "exec",
+          "browser",
+          "capture"
+        ],
+        "transport": {
+          "protocolVersion": 1,
+          "authentication": "host-issued-run-scoped-credential",
+          "scope": "run-review-001"
+        },
+        "lease": {
+          "owner": "praxis-review-service",
+          "expiresAt": "2026-12-05T01:00:00Z",
+          "resumableWithinRun": true
+        }
+      },
+      "finding": {
+        "schemaVersion": 1,
+        "findingId": "finding-001",
+        "runId": "run-review-001",
+        "sourceSnapshotId": "sha256:source",
+        "title": "Exemplo de achado",
+        "location": {
+          "path": "apps/example.ts",
+          "line": 1
+        },
+        "impact": "impacto observado",
+        "condition": "condição necessária",
+        "severity": "medium",
+        "confidence": "hypothesis",
+        "evidenceArtifactIds": [
+          "artifact-001"
+        ],
+        "reproductionTestIds": [
+          "test-001"
+        ],
+        "createdAt": "2026-12-05T00:02:00Z"
+      },
+      "testResult": {
+        "schemaVersion": 1,
+        "testId": "test-001",
+        "attemptId": "attempt-001",
+        "runId": "run-review-001",
+        "phase": "after",
+        "sourceSnapshotId": "sha256:source",
+        "origin": "review_authored",
+        "framework": "playwright",
+        "commandId": "command-001",
+        "criterionIds": [
+          "criterion-1"
+        ],
+        "status": "incomplete",
+        "durationMs": 1350,
+        "assertionSummary": "esperado=observado",
+        "artifactIds": [
+          "artifact-001"
+        ],
+        "startedAt": "2026-12-05T00:00:10Z",
+        "endedAt": "2026-12-05T00:00:11Z"
+      },
+      "artifact": {
+        "schemaVersion": 1,
+        "artifactId": "artifact-001",
+        "runId": "run-review-001",
+        "testId": "test-001",
+        "attemptId": "attempt-001",
+        "sourceSnapshotId": "sha256:source",
+        "kind": "screenshot",
+        "mediaType": "image/png",
+        "sizeBytes": 12345,
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "completeness": "complete",
+        "capturePolicyId": "synthetic-test-data",
+        "storageKey": "reviews/run-review-001/artifact-001.png",
+        "retention": {
+          "policy": "review-default",
+          "pinned": false
+        },
+        "importedAt": "2026-12-05T00:00:12Z"
+      }
+    },
+    "resume_same_review": {
+      "reviewRun": {
+        "schemaVersion": 1,
+        "runId": "run-review-001",
+        "originSessionId": "session-origin",
+        "originAgentRunId": "agent-run-origin",
+        "originMessageId": "message-origin",
+        "childSessionId": "session-child-review",
+        "workspaceId": "workspace-origin",
+        "mode": "review",
+        "contextSnapshotId": "context-001",
+        "sourceSnapshotId": "sha256:source",
+        "environmentProfileId": "web-chromium-approved",
+        "policySnapshotId": "policy-001",
+        "executionStatus": "running",
+        "reviewVerdict": "pending",
+        "coverageStatus": "partial",
+        "testVerdict": "running",
+        "patchStatus": "not_requested",
+        "evidenceStatus": "partial",
+        "createdAt": "2026-12-05T00:00:00Z",
+        "updatedAt": "2026-12-05T00:01:00Z",
+        "resumption": {
+          "sameReviewRun": true,
+          "journalCursor": "journal-42",
+          "resumedAttemptId": "attempt-001"
+        },
+        "modelSelection": {
+          "providerId": "user-selected-provider",
+          "modelId": "user-selected-model",
+          "effortId": "user-selected-effort",
+          "source": "origin-session-user-selection",
+          "fallback": "forbidden"
+        }
+      },
+      "contextBundle": {
+        "schemaVersion": 1,
+        "contextSnapshotId": "context-001",
+        "runId": "run-review-001",
+        "originSessionId": "session-origin",
+        "originAgentRunId": "agent-run-origin",
+        "originMessageId": "message-origin",
+        "objective": "Revisar a mudança sem corrigi-la",
+        "acceptanceCriteria": [
+          "criterion-1"
+        ],
+        "instructionRefs": [
+          "instruction-ref"
+        ],
+        "decisionRefs": [
+          "decision-ref"
+        ],
+        "attachmentRefs": [
+          "attachment-ref"
+        ],
+        "historyCursor": "cursor-fixed",
+        "sourceSnapshotId": "sha256:source",
+        "contentManifest": {
+          "headSha": "00eb0edfcbb0514a75e0f90e3646ec660af22c51",
+          "entries": [],
+          "editorBufferRevisions": []
+        },
+        "omissions": []
+      },
+      "environment": {
+        "schemaVersion": 1,
+        "environmentId": "env-001",
+        "runId": "run-review-001",
+        "profileId": "web-chromium-approved",
+        "runtime": {
+          "engine": "kiri",
+          "version": "0.0.0-contract-example",
+          "imageDigest": "sha256:image"
+        },
+        "state": "ready",
+        "resources": {
+          "computerLogicalId": "computer-run-review-001",
+          "volumeId": "volume-run-review-001",
+          "networkId": "network-run-review-001",
+          "browserProfileId": "browser-profile-run-review-001",
+          "cacheRefs": []
+        },
+        "capabilities": [
+          "exec",
+          "browser",
+          "capture"
+        ],
+        "transport": {
+          "protocolVersion": 1,
+          "authentication": "host-issued-run-scoped-credential",
+          "scope": "run-review-001"
+        },
+        "lease": {
+          "owner": "praxis-review-service",
+          "expiresAt": "2026-12-05T01:00:00Z",
+          "resumableWithinRun": true
+        }
+      },
+      "finding": {
+        "schemaVersion": 1,
+        "findingId": "finding-001",
+        "runId": "run-review-001",
+        "sourceSnapshotId": "sha256:source",
+        "title": "Exemplo de achado",
+        "location": {
+          "path": "apps/example.ts",
+          "line": 1
+        },
+        "impact": "impacto observado",
+        "condition": "condição necessária",
+        "severity": "medium",
+        "confidence": "confirmed",
+        "evidenceArtifactIds": [
+          "artifact-001"
+        ],
+        "reproductionTestIds": [
+          "test-001"
+        ],
+        "createdAt": "2026-12-05T00:02:00Z"
+      },
+      "testResult": {
+        "schemaVersion": 1,
+        "testId": "test-001",
+        "attemptId": "attempt-001",
+        "runId": "run-review-001",
+        "phase": "after",
+        "sourceSnapshotId": "sha256:source",
+        "origin": "review_authored",
+        "framework": "playwright",
+        "commandId": "command-001",
+        "criterionIds": [
+          "criterion-1"
+        ],
+        "status": "passed",
+        "durationMs": 1350,
+        "assertionSummary": "esperado=observado",
+        "artifactIds": [
+          "artifact-001"
+        ],
+        "startedAt": "2026-12-05T00:00:10Z",
+        "endedAt": "2026-12-05T00:00:11Z"
+      },
+      "artifact": {
+        "schemaVersion": 1,
+        "artifactId": "artifact-001",
+        "runId": "run-review-001",
+        "testId": "test-001",
+        "attemptId": "attempt-001",
+        "sourceSnapshotId": "sha256:source",
+        "kind": "screenshot",
+        "mediaType": "image/png",
+        "sizeBytes": 12345,
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "completeness": "complete",
+        "capturePolicyId": "synthetic-test-data",
+        "storageKey": "reviews/run-review-001/artifact-001.png",
+        "retention": {
+          "policy": "review-default",
+          "pinned": false
+        },
+        "importedAt": "2026-12-05T00:00:12Z"
+      }
+    }
+  }
+}

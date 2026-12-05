@@ -52,6 +52,8 @@ O cache compartilhado só recebe dependências reutilizáveis com chave por proj
 
 Os componentes estão na [revisão de referência do Persona](https://github.com/Personed/Persona/tree/f0753e8b152ba6ea91cf12246134c0b7df171574). O inventário de REV-001 deve registrar origem, licença, alterações locais, API realmente ativa e teste de contrato de cada trecho importado.
 
+A reconciliação inicial está em [persona-inventory.md](../super-reviewer/persona-inventory.md), e os contratos/fixtures serializáveis em [review-contracts.md](../super-reviewer/review-contracts.md).
+
 A primeira entrega pode adaptar o código necessário mantendo o registro de origem. Extrair um pacote compartilhado só quando houver fronteira estável e consumidores reais. Importar o backend inteiro do Persona ou outro dono da conversa ampliaria desnecessariamente a integração.
 
 ### Roteamento e ferramentas
