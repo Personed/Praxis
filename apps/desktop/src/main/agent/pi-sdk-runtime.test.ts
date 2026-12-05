@@ -3041,6 +3041,7 @@ describe("PiSdkRuntime", () => {
   });
 
   it("recovers a failed required check once even without pending todos", async () => {
+    permissionStore.setAdaptiveAutoSpawn(true);
     const sessionId = `qa-recovery-${crypto.randomUUID()}`;
     insertSession(sessionId, `workspace-${crypto.randomUUID()}`, join(userData, "missing.jsonl"));
     await initGitRepoWithKnownEmptyScope();
@@ -3101,6 +3102,7 @@ describe("PiSdkRuntime", () => {
     expect(events.findLast((event) => event.type === "run.completed")).toMatchObject({
       delivery: { status: "verification_failed" },
     });
+    permissionStore.setAdaptiveAutoSpawn(false);
   });
 
   it("does not accept scoped passing QA when the run change scope is unavailable", async () => {
