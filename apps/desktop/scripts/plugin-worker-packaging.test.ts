@@ -65,6 +65,8 @@ describe("Linux worker packaging contract", () => {
     expect(probeScript).toContain('"socket"');
     expect(probeScript).toContain('"exec"');
     expect(probeScript).toContain('"mount"');
+    expect(probeScript).toContain("len(workers or []) != 4");
+    expect(probeScript).toContain("len(labels or []) != 4");
   });
 
   it("prepares a real .deb install, upgrade, and purge probe", () => {

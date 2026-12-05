@@ -227,10 +227,10 @@ controllers = set(str(report.get("delegatedSubtreeControl") or "").split())
 if not {"cpu", "memory", "pids"}.issubset(controllers):
     raise SystemExit(f"SEC-12 delegatedSubtreeControl lacks required controllers: {report.get('delegatedSubtreeControl')!r}")
 workers = report.get("workerCgroupPaths")
-if len(workers or []) != 3 or any(not str(worker).startswith(expected_root + "/modus-worker-") for worker in workers):
+if len(workers or []) != 4 or any(not str(worker).startswith(expected_root + "/modus-worker-") for worker in workers):
     raise SystemExit(f"SEC-12 worker cgroups are not children of the transient scope: {workers!r}")
 labels = report.get("workerAppArmorLabels")
-if len(labels or []) != 3 or any(not str(label).startswith("modus") for label in labels):
+if len(labels or []) != 4 or any(not str(label).startswith("modus") for label in labels):
     raise SystemExit(f"SEC-12 workers did not inherit the modus AppArmor label: {labels!r}")
 PY
 }
