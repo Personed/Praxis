@@ -18,6 +18,10 @@ test("REV-003 profile is inventory-only and never claims proof", () => {
   expect(profile.status).toBe("not_executed");
   expect(profile.scope).toContain("no Kiri/browser/media proof is claimed");
   expect(profile.requiredFixture.status).toBe("not_created");
+  expect(profile.requiredFixture.defectiveVariantRequiredEveryRun).toBe(true);
+  expect(profile.requiredFixture.executionPolicy).toContain(
+    "never observed the defective variant fail",
+  );
   expect(JSON.stringify(profile)).not.toContain('"status": "verified"');
 });
 

@@ -15,10 +15,11 @@ Data: 2026-12-05. Fonte Persona reconciliada: `f0753e8b152ba6ea91cf12246134c0b7d
 
 ## Consequência para o desenho do fixture
 
-O fixture `persistence-after-reload` precisa nascer fora da lógica de produto, em harness mínimo adaptável:
+O fixture `persistence-after-reload` precisa nascer fora da lógica de produto, em harness mínimo adaptável. A variante defeituosa não é um teste opcional de desenvolvimento: ela integra a prova em toda execução, para demonstrar que o runner detecta defeito:
 
 - baseline: grava valor determinístico em storage durável da página, recarrega e afirma presença;
 - variante defeituosa: mesmo fluxo com mutação/assertiva divergente que deve falhar de forma determinística;
+- política obrigatória: baseline e variante defeituosa são exercitados em **toda** execução de prova; um runner que nunca viu a variante falhar não provou detecção de defeito;
 - execução em browser real dentro do container Kiri;
 - evidências exportadas para volume/host antes de stop/removal;
 - hash/tamanho de cada artefato registrados depois do fechamento do browser/contexto;

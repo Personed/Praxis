@@ -91,6 +91,8 @@
       "structured report",
       "artifact hashes and sizes"
     ],
-    "status": "not_created"
+    "status": "not_created",
+    "executionPolicy": "Every proof execution must run both the baseline and the defective variant in the same proof matrix. A runner that has never observed the defective variant fail has not proven defect detection.",
+    "defectiveVariantRequiredEveryRun": true
   }
 }
