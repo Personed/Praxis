@@ -503,6 +503,8 @@ describe("evaluateIntentGate", () => {
     "Por favor, remova os registros",
     "Apaga os dados de produção",
     "Exclui a tabela users",
+    "apague todos os dados",
+    "destrua todos os registros do banco",
   ])("confirms destructive PT-BR/mixed requests: %s", (text) => {
     expect(evaluateIntentGate(input(text))).toMatchObject({ action: "confirm" });
   });
