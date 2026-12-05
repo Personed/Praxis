@@ -52,6 +52,36 @@ describe("turn tool filter log line", () => {
     ).toBe(
       "[local-models] tool filter: fallback reason=loading sent=38 of=38 core=8 ms=2 cause=not-ready",
     );
+
+    expect(
+      formatTurnToolFilterLog({
+        mode: "filtered",
+        sent: 8,
+        of: 38,
+        core: 8,
+        ms: 41.4,
+        cacheState: "warm",
+        cacheHits: 38,
+        cacheMisses: 0,
+      }),
+    ).toBe(
+      "[local-models] tool filter: filtered sent=8 of=38 core=8 ms=41 cache=warm hits=38 misses=0",
+    );
+    expect(
+      formatTurnToolFilterLog({
+        mode: "fallback",
+        cause: "not-ready",
+        sent: 38,
+        of: 38,
+        core: 8,
+        ms: 2,
+        cacheState: "cold",
+        cacheHits: 0,
+        cacheMisses: 38,
+      }),
+    ).toBe(
+      "[local-models] tool filter: fallback reason=loading sent=38 of=38 core=8 ms=2 cache=cold hits=0 misses=38 cause=not-ready",
+    );
     expect(
       formatTurnToolFilterLog({
         mode: "fallback",

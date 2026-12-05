@@ -71,7 +71,7 @@ export function startLocalModels(userDataDir: string): void {
   const tool = getToolFilterController(userDataDir);
   tool.start();
   const bench = Number(process.env.MODUS_TOOL_FILTER_BENCH ?? 0);
-  if (bench > 0) void runToolFilterBench(tool, bench);
+  if (bench > 0) void runToolFilterBench(tool, bench, userDataDir);
 }
 
 export function stopLocalModels(): void {

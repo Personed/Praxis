@@ -5486,7 +5486,19 @@ export class PiSdkRuntime implements AgentRuntime {
     let of = 0;
     let coreSent = 0;
     const started = turnToolFilterNow();
-    const fallback = (cause: TurnToolFilterFallbackCause): void => {
+    const cacheMetrics = (selection?: {
+      cacheState?: "cold" | "warm" | undefined;
+      cacheHits?: number | undefined;
+      cacheMisses?: number | undefined;
+    }) => ({
+      ...(selection?.cacheState ? { cacheState: selection.cacheState } : {}),
+      ...(selection?.cacheHits !== undefined ? { cacheHits: selection.cacheHits } : {}),
+      ...(selection?.cacheMisses !== undefined ? { cacheMisses: selection.cacheMisses } : {}),
+    });
+    const fallback = (
+      cause: TurnToolFilterFallbackCause,
+      selection?: Parameters<typeof cacheMetrics>[0],
+    ): void => {
       this.toolFilterLogState.set(sessionId, { after: "fallback", turn: 0 });
       logTurnToolFilter({
         mode: "fallback",
@@ -5495,6 +5507,7 @@ export class PiSdkRuntime implements AgentRuntime {
         of,
         core: coreSent,
         ms: turnToolFilterNow() - started,
+        ...cacheMetrics(selection),
       });
     };
     try {
@@ -5519,10 +5532,11 @@ export class PiSdkRuntime implements AgentRuntime {
           of,
           core: coreSent,
           ms: turnToolFilterNow() - started,
+          ...cacheMetrics(selection),
         });
         return { mode: "on", selected: selection.tools, selection };
       }
-      fallback(selection.fallback ?? "unknown");
+      fallback(selection.fallback ?? "unknown", selection);
       return { mode: "fallback", selection };
     } catch {
       fallback("exception");

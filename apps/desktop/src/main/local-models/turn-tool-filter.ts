@@ -75,16 +75,24 @@ export function turnToolFilterLogReason(
   }
 }
 
-export type TurnToolFilterLogEntry =
-  | { mode: "filtered"; sent: number; of: number; core: number; ms: number }
-  | {
-      mode: "fallback";
-      cause: TurnToolFilterFallbackCause;
-      sent: number;
-      of: number;
-      core: number;
-      ms: number;
-    };
+export type TurnToolFilterCacheLogMetrics = {
+  cacheState?: "cold" | "warm";
+  cacheHits?: number;
+  cacheMisses?: number;
+};
+
+export type TurnToolFilterLogEntry = TurnToolFilterCacheLogMetrics &
+  (
+    | { mode: "filtered"; sent: number; of: number; core: number; ms: number }
+    | {
+        mode: "fallback";
+        cause: TurnToolFilterFallbackCause;
+        sent: number;
+        of: number;
+        core: number;
+        ms: number;
+      }
+  );
 
 /**
  * `sent`/`of`: ranked (non-core) tools sent / the non-core pool. `core`: core tools +
@@ -92,10 +100,13 @@ export type TurnToolFilterLogEntry =
  */
 export function formatTurnToolFilterLog(entry: TurnToolFilterLogEntry): string {
   const counts = `sent=${entry.sent} of=${entry.of} core=${entry.core} ms=${Math.max(0, Math.round(entry.ms))}`;
-  if (entry.mode === "filtered") return `[local-models] tool filter: filtered ${counts}`;
+  const cache = entry.cacheState
+    ? ` cache=${entry.cacheState} hits=${entry.cacheHits ?? 0} misses=${entry.cacheMisses ?? 0}`
+    : "";
+  if (entry.mode === "filtered") return `[local-models] tool filter: filtered ${counts}${cache}`;
   const reason = turnToolFilterLogReason(entry.cause);
   const cause = entry.cause === reason ? "" : ` cause=${entry.cause}`;
-  return `[local-models] tool filter: fallback reason=${reason} ${counts}${cause}`;
+  return `[local-models] tool filter: fallback reason=${reason} ${counts}${cache}${cause}`;
 }
 
 let clock: () => number = () => performance.now();

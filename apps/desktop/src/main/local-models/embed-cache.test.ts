@@ -286,7 +286,13 @@ describe("model process with the disk cache", () => {
       k: 2,
       budgetMs: 50,
     });
-    expect(reply).toMatchObject({ type: "select", status: "ok" });
+    expect(reply).toMatchObject({
+      type: "select",
+      status: "ok",
+      cacheState: "warm",
+      cacheHits: 4,
+      cacheMisses: 0,
+    });
     // Only the query was embedded; every tool doc came from the disk cache.
     expect(reopened.docsEmbedded()).toEqual(["search the web"]);
   });
@@ -342,7 +348,12 @@ describe("model process with the disk cache", () => {
     });
     expect(
       await b.send({ type: "select", query: "q", docs: CATALOG, k: 2, budgetMs: 50 }),
-    ).toMatchObject({ status: "not-ready" });
+    ).toMatchObject({
+      status: "not-ready",
+      cacheState: "cold",
+      cacheHits: 0,
+      cacheMisses: 4,
+    });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(b.docsEmbedded()).toHaveLength(4);
     const c = worker(dir);

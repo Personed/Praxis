@@ -399,13 +399,21 @@ enum DispatchOutcome {
     ColdSelect { reply: serde_json::Value, missing: Vec<WorkerDoc> },
 }
 
-fn cold_select_reply(id: i64, in_process_ms: f64) -> serde_json::Value {
+fn cold_select_reply(
+    id: i64,
+    in_process_ms: f64,
+    cache_hits: usize,
+    cache_misses: usize,
+) -> serde_json::Value {
     json!({
         "type": "select",
         "id": id,
         "status": "not-ready",
         "inProcessMs": in_process_ms,
         "rssBytes": rss_bytes(),
+        "cacheState": "cold",
+        "cacheHits": cache_hits,
+        "cacheMisses": cache_misses,
     })
 }
 
@@ -551,6 +559,7 @@ impl State<'_> {
                     return Err((id, LocalModelError::new("not-ready", "Model not loaded")));
                 }
                 let mut missing: Vec<WorkerDoc> = Vec::new();
+                let mut cache_hits = 0usize;
                 for d in &docs {
                     if self.doc_vectors.contains_key(&d.doc) {
                         continue;
@@ -558,12 +567,19 @@ impl State<'_> {
                     match self.cache.as_mut().and_then(|c| c.get(&d.doc)) {
                         Some(cached) => {
                             self.doc_vectors.insert(d.doc.clone(), cached);
+                            cache_hits += 1;
                         }
                         None => missing.push(WorkerDoc { name: d.name.clone(), doc: d.doc.clone() }),
                     }
                 }
+                let cache_misses = missing.len();
                 if !missing.is_empty() {
-                    let reply = cold_select_reply(id, started.elapsed().as_secs_f64() * 1000.0);
+                    let reply = cold_select_reply(
+                        id,
+                        started.elapsed().as_secs_f64() * 1000.0,
+                        cache_hits,
+                        cache_misses,
+                    );
                     return Ok(DispatchOutcome::ColdSelect { reply, missing });
                 }
                 let embedder = self.embedder.as_mut().unwrap();
@@ -581,6 +597,9 @@ impl State<'_> {
                         "status": "timeout",
                         "inProcessMs": in_process_ms,
                         "rssBytes": rss_bytes(),
+                        "cacheState": "warm",
+                        "cacheHits": cache_hits,
+                        "cacheMisses": cache_misses,
                     })))
                 } else {
                     Ok(DispatchOutcome::Reply(json!({
@@ -590,6 +609,9 @@ impl State<'_> {
                         "names": names,
                         "inProcessMs": in_process_ms,
                         "rssBytes": rss_bytes(),
+                        "cacheState": "warm",
+                        "cacheHits": cache_hits,
+                        "cacheMisses": cache_misses,
                     })))
                 }
             }
@@ -802,7 +824,7 @@ mod tests {
         let flushed_len = Rc::new(Cell::new(0));
         let observed = Rc::new(Cell::new(false));
         let mut writer = SharedWriter { bytes: bytes.clone(), flushed_len: flushed_len.clone() };
-        let reply = cold_select_reply(7, 0.0);
+        let reply = cold_select_reply(7, 0.0, 0, 3);
         let observed_in_deferred = observed.clone();
         let bytes_in_deferred = bytes.clone();
         let flushed_len_in_deferred = flushed_len.clone();

@@ -170,12 +170,21 @@ export function createWorkerHandler(
           const started = performance.now();
           const model = embedder;
           if (!model) throw new LocalModelError("not-ready", "Model not loaded");
+          let cacheHits = 0;
           const missing = message.docs.filter(({ doc }) => {
             if (docVectors.has(doc)) return false;
             const cached = cache?.get(doc);
-            if (cached) docVectors.set(doc, cached);
+            if (cached) {
+              docVectors.set(doc, cached);
+              cacheHits++;
+            }
             return !cached;
           });
+          const cacheMetrics = {
+            cacheState: missing.length > 0 ? ("cold" as const) : ("warm" as const),
+            cacheHits,
+            cacheMisses: missing.length,
+          };
           if (missing.length > 0) {
             post({
               type: "select",
@@ -183,6 +192,7 @@ export function createWorkerHandler(
               status: "not-ready",
               inProcessMs: performance.now() - started,
               rssBytes: rss(),
+              ...cacheMetrics,
             });
             // Embed them now (outside any selection), so the next request is filtered.
             await embedDocs(missing).catch(() => undefined);
@@ -200,7 +210,14 @@ export function createWorkerHandler(
           const inProcessMs = performance.now() - started;
           post(
             inProcessMs > message.budgetMs
-              ? { type: "select", id: message.id, status: "timeout", inProcessMs, rssBytes: rss() }
+              ? {
+                  type: "select",
+                  id: message.id,
+                  status: "timeout",
+                  inProcessMs,
+                  rssBytes: rss(),
+                  ...cacheMetrics,
+                }
               : {
                   type: "select",
                   id: message.id,
@@ -208,6 +225,7 @@ export function createWorkerHandler(
                   names: ranked.map(({ name }) => name),
                   inProcessMs,
                   rssBytes: rss(),
+                  ...cacheMetrics,
                 },
           );
           return;

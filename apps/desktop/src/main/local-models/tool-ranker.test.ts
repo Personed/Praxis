@@ -40,7 +40,15 @@ function fakeBackend(overrides: Partial<RankerBackend> = {}) {
     select: vi.fn(async (): Promise<Reply> => {
       selecting++;
       try {
-        return { status: "ok", names: ["web_search"], inProcessMs: 4, rssBytes: 700e6 };
+        return {
+          status: "ok",
+          names: ["web_search"],
+          inProcessMs: 4,
+          rssBytes: 700e6,
+          cacheState: "warm" as const,
+          cacheHits: 2,
+          cacheMisses: 0,
+        };
       } finally {
         selecting--;
       }
@@ -101,7 +109,14 @@ describe("local tool ranker (main orchestrator)", () => {
     const { ranker: r, backend } = ranker();
     await r.prepare();
     const result = await select(r);
-    expect(result).toMatchObject({ tools: ["read", "web_search"], filtered: true, inProcessMs: 4 });
+    expect(result).toMatchObject({
+      tools: ["read", "web_search"],
+      filtered: true,
+      inProcessMs: 4,
+      cacheState: "warm",
+      cacheHits: 2,
+      cacheMisses: 0,
+    });
     expect(result.elapsedMs).toBeGreaterThanOrEqual(0);
     expect(backend.select).toHaveBeenCalledWith(
       expect.objectContaining({ k: 1, budgetMs: 50, docs: TOOLS.slice(1) }),

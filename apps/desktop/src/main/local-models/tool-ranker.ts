@@ -4,7 +4,7 @@ import { rerank03CacheIdentity } from "./embed-cache";
 import { LocalModelError, type LocalModelFailure, localModelFailureOf } from "./errors";
 import { manifestBytes, RERANK03_MODEL, resolveLocalModelsBaseUrl } from "./manifest";
 import { ensureModelFiles } from "./model-download";
-import type { SelectReply, WorkerDoc } from "./worker-protocol";
+import type { SelectReply, ToolFilterCacheMetrics, WorkerDoc } from "./worker-protocol";
 
 /**
  * RERANK-03 local tool ranker: the main-process orchestrator. It downloads and
@@ -61,6 +61,12 @@ export type ToolSelection = {
   elapsedMs?: number;
   /** Time inside the model process (the 50 ms gate). */
   inProcessMs?: number;
+  /** Cold/warm cache classification measured inside the model process. */
+  cacheState?: ToolFilterCacheMetrics["cacheState"];
+  /** Docs served from the persistent disk cache. */
+  cacheHits?: number;
+  /** Docs absent from memory and disk cache. */
+  cacheMisses?: number;
 };
 
 export type ToolRankerStatus =
@@ -312,6 +318,12 @@ export function createLocalToolRanker(deps: LocalToolRankerDeps): LocalToolRanke
     }
   }
 
+  const cacheMetrics = (reply: SelectReply): ToolFilterCacheMetrics => ({
+    ...(reply.cacheState ? { cacheState: reply.cacheState } : {}),
+    ...(reply.cacheHits !== undefined ? { cacheHits: reply.cacheHits } : {}),
+    ...(reply.cacheMisses !== undefined ? { cacheMisses: reply.cacheMisses } : {}),
+  });
+
   return {
     prepare,
     cancel,
@@ -374,7 +386,7 @@ export function createLocalToolRanker(deps: LocalToolRankerDeps): LocalToolRanke
           work.catch(() => undefined);
           return fallback("timeout", { elapsedMs });
         }
-        const times = { elapsedMs, inProcessMs: reply.inProcessMs };
+        const times = { elapsedMs, inProcessMs: reply.inProcessMs, ...cacheMetrics(reply) };
         if (elapsedMs > deadlineMs) return fallback("timeout", times);
         if (reply.status !== "ok") return fallback(reply.status, times);
         for (const name of reply.names) keep.add(name);

@@ -33,11 +33,22 @@ export type MainToWorker =
   | { type: "ping"; id: number }
   | { type: "stats"; id: number };
 
-export type SelectReply =
-  | { status: "ok"; names: string[]; inProcessMs: number }
-  /** Some doc was not embedded yet: the worker embeds it now, the caller falls back. */
-  | { status: "not-ready"; inProcessMs: number }
-  | { status: "timeout"; inProcessMs: number };
+export type ToolFilterCacheMetrics = {
+  /** cold: at least one doc needed model embedding; warm: every doc was already usable. */
+  cacheState?: "cold" | "warm";
+  /** Docs served from the persistent disk cache for this selection. */
+  cacheHits?: number;
+  /** Docs absent from memory and disk cache (they are embedded outside the cold reply). */
+  cacheMisses?: number;
+};
+
+export type SelectReply = ToolFilterCacheMetrics &
+  (
+    | { status: "ok"; names: string[]; inProcessMs: number }
+    /** Some doc was not embedded yet: the worker embeds it now, the caller falls back. */
+    | { status: "not-ready"; inProcessMs: number }
+    | { status: "timeout"; inProcessMs: number }
+  );
 
 export type WorkerToMain =
   | {
@@ -49,7 +60,7 @@ export type WorkerToMain =
       cachedDocs?: number;
       embeddedDocs?: number;
     }
-  | ({ type: "select"; id: number; rssBytes: number } & SelectReply)
+  | ({ type: "select"; id: number; rssBytes: number } & SelectReply & ToolFilterCacheMetrics)
   | { type: "pong"; id: number }
   | { type: "error"; id: number; code: LocalModelFailure; message: string };
 
