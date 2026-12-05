@@ -31,11 +31,18 @@ function topLevelKeys(sectionLines) {
 
 function assertManualAuthorization(source, token, fileName) {
   const triggerLines = topLevelSection(source, "on");
+  const allowsReviewedMainPush = fileName === "kiri-reviewer-proof.yml";
   assert.deepEqual(
     topLevelKeys(triggerLines),
-    ["workflow_dispatch"],
-    `${fileName} must only trigger manually`,
+    allowsReviewedMainPush ? ["workflow_dispatch", "push"] : ["workflow_dispatch"],
+    `${fileName} must only trigger manually or through a reviewed main push`,
   );
+  if (allowsReviewedMainPush) {
+    const triggerText = triggerLines.join("
+");
+    assert.match(triggerText, /branches: \[main\]/, `${fileName} push trigger must be main-only`);
+    assert.match(triggerText, /kiri-compatibility-matrix\.json/, `${fileName} push trigger must be path-scoped`);
+  }
   assert.match(
     triggerLines.join("\n"),
     /^ {2}workflow_dispatch:\n {4}inputs:\n {6}authorization:\n {8}description: .+\n {8}required: true\n {8}type: string$/m,
@@ -54,7 +61,9 @@ function assertManualAuthorization(source, token, fileName) {
     const jobText = jobLines.slice(job.index, end).join("\n");
     assert.ok(
       jobText.includes(
-        `if: github.event_name == 'workflow_dispatch' && inputs.authorization == '${token}'`,
+        allowsReviewedMainPush
+          ? `if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.authorization == '${token}')`
+          : `if: github.event_name == 'workflow_dispatch' && inputs.authorization == '${token}'`,
       ),
       `${fileName} job ${job.name} must require manual dispatch and ${token}`,
     );
