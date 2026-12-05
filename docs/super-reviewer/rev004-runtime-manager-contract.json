@@ -1,0 +1,514 @@
+{
+  "schemaVersion": 1,
+  "contractVersion": "2026-12-05-rev004-runtime-manager-contract",
+  "status": "contract_only_not_implemented",
+  "scope": "structural contract only; no production RuntimeManager, installer, downloader, WSL/MSI supervision, lease enforcement, diagnostics export, restart reconciliation or real bootstrap execution is claimed",
+  "operationsApi": {
+    "schemaVersion": 1,
+    "methods": [
+      "ensureReady",
+      "getOperation",
+      "readEvents",
+      "cancelConsumer",
+      "retry",
+      "exportDiagnostics"
+    ],
+    "namesArePraxisContractNotExistingKiriCommands": true
+  },
+  "stages": [
+    "detect",
+    "preflight",
+    "download",
+    "verify",
+    "install",
+    "configure_os_engine",
+    "start",
+    "prepare_images",
+    "verify_capabilities"
+  ],
+  "states": [
+    "idle",
+    "preparing",
+    "needs_system_action",
+    "reboot_required",
+    "cancelling",
+    "outcome_unknown",
+    "ready",
+    "failed",
+    "cancelled"
+  ],
+  "entities": {
+    "runtimeOperation": {
+      "schemaVersion": 1,
+      "required": [
+        "requestId",
+        "operationId",
+        "installationId",
+        "consumerId",
+        "contractRevision",
+        "state",
+        "stage",
+        "platform",
+        "artifactVersion",
+        "artifactDigest",
+        "manifestSelected",
+        "ownership",
+        "checkpointId",
+        "eventSequence",
+        "diagnosticRefs"
+      ],
+      "ownershipKinds": ["managed", "external_compatible", "external_incompatible"],
+      "immutableIds": ["requestId", "operationId", "installationId", "consumerId"]
+    },
+    "consumerLease": {
+      "schemaVersion": 1,
+      "required": [
+        "leaseId",
+        "consumerId",
+        "installationId",
+        "operationId",
+        "compatibleProfileKey",
+        "state"
+      ],
+      "states": ["active", "released", "cancel_requested", "cancelled"]
+    },
+    "mutationIntent": {
+      "schemaVersion": 1,
+      "required": [
+        "intentId",
+        "operationId",
+        "stage",
+        "mutationKind",
+        "persistedBeforeDispatch",
+        "outcomeObserved",
+        "uncertain",
+        "automaticReplayAllowed"
+      ]
+    },
+    "readinessVerification": {
+      "schemaVersion": 1,
+      "required": [
+        "binaryPresent",
+        "endpointResponding",
+        "capabilities",
+        "artifactDigest",
+        "imageDigest",
+        "capabilityProbesObserved"
+      ]
+    },
+    "errorReport": {
+      "schemaVersion": 1,
+      "required": [
+        "code",
+        "operationId",
+        "stage",
+        "summary",
+        "observedCause",
+        "impact",
+        "retryable",
+        "userAction",
+        "diagnosticId",
+        "sanitized"
+      ]
+    },
+    "updateCoordination": {
+      "schemaVersion": 1,
+      "required": [
+        "updatePending",
+        "consumersQuiescedOrPermit",
+        "binarySwapIsDataRollback",
+        "compatibilityRevalidated"
+      ]
+    },
+    "consumerCancellation": {
+      "schemaVersion": 1,
+      "required": [
+        "consumerId",
+        "operationId",
+        "cancelIntentPersisted",
+        "stopSharedInstallation",
+        "outcome",
+        "observedCancellation",
+        "automaticCleanupReplayAllowed"
+      ],
+      "outcomes": ["confirmed_cancelled", "outcome_unknown"]
+    }
+  },
+  "integrity": {
+    "sameRequestIdReturnsSameOperation": true,
+    "compatibleConcurrentRequestsShareSingleInstallation": true,
+    "consumerCancellationDoesNotStopOtherConsumers": true,
+    "mutationIntentPersistedBeforeDispatch": true,
+    "uncertainMutationNeverAutomaticallyReplayed": true,
+    "readyRequiresCapabilityProbes": true,
+    "binaryOrEndpointAloneNeverReady": true,
+    "externalInstallationNeverSilentlyUpdatedOrStopped": true,
+    "explicitEndpointOnly": true,
+    "noGlobalDockerContextMutation": true,
+    "noGlobalPrune": true,
+    "noAutomaticExternalLogSharing": true,
+    "automaticBootstrapUsesOnlyRev002ProvenMechanisms": true,
+    "externalAssistantWindowDoesNotProveSilentBootstrap": true,
+    "binarySwapIsNotDataRollback": true
+  },
+  "composition": {
+    "rev001": [
+      "Persona kiri.rs/preparation.rs are adaptation sources, not Praxis homologation",
+      "runtime ownership must align with the Rust/sidecar architecture boundary"
+    ],
+    "rev002": [
+      "REV-002 proves bootstrap/runtime mechanisms; REV-004 consumes only proven methods",
+      "runtime-pass is not homologation of the RuntimeManager product service",
+      "hashes for real execution remain measured at execution time"
+    ]
+  },
+  "fixtures": {
+    "sharedCompatiblePreparation": {
+      "operation": {
+        "schemaVersion": 1,
+        "requestId": "request-ensure-001",
+        "operationId": "operation-001",
+        "installationId": "installation-001",
+        "consumerId": "consumer-review-a",
+        "contractRevision": "2026-12-05-rev004-runtime-manager-contract",
+        "state": "ready",
+        "stage": "verify_capabilities",
+        "platform": "linux-x64",
+        "artifactVersion": "0.3.0",
+        "artifactDigest": "unmeasured-contract-placeholder",
+        "manifestSelected": "kiri-compatibility-matrix.json#linux-x64",
+        "ownership": "managed",
+        "checkpointId": "checkpoint-004",
+        "eventSequence": [1, 2, 3, 4, 5, 6, 7, 8],
+        "diagnosticRefs": ["diag-001"]
+      },
+      "ensureReadyAttempts": [
+        {
+          "requestId": "request-ensure-001",
+          "consumerId": "consumer-review-a",
+          "operationId": "operation-001",
+          "outcome": "started_single_flight"
+        },
+        {
+          "requestId": "request-ensure-001",
+          "consumerId": "consumer-review-a",
+          "operationId": "operation-001",
+          "outcome": "same_request_replayed_same_operation"
+        },
+        {
+          "requestId": "request-ensure-002",
+          "consumerId": "consumer-review-b",
+          "operationId": "operation-001",
+          "compatibleProfileKey": "linux-x64/reviewer-profile-v1",
+          "outcome": "joined_compatible_single_flight"
+        }
+      ],
+      "consumerLeases": [
+        {
+          "schemaVersion": 1,
+          "leaseId": "lease-a",
+          "consumerId": "consumer-review-a",
+          "installationId": "installation-001",
+          "operationId": "operation-001",
+          "compatibleProfileKey": "linux-x64/reviewer-profile-v1",
+          "state": "active"
+        },
+        {
+          "schemaVersion": 1,
+          "leaseId": "lease-b",
+          "consumerId": "consumer-review-b",
+          "installationId": "installation-001",
+          "operationId": "operation-001",
+          "compatibleProfileKey": "linux-x64/reviewer-profile-v1",
+          "state": "active"
+        }
+      ],
+      "mutationIntents": [
+        {
+          "schemaVersion": 1,
+          "intentId": "intent-download-001",
+          "operationId": "operation-001",
+          "stage": "download",
+          "mutationKind": "download_artifact",
+          "persistedBeforeDispatch": true,
+          "outcomeObserved": true,
+          "uncertain": false,
+          "automaticReplayAllowed": false
+        },
+        {
+          "schemaVersion": 1,
+          "intentId": "intent-install-001",
+          "operationId": "operation-001",
+          "stage": "install",
+          "mutationKind": "install_package",
+          "persistedBeforeDispatch": true,
+          "outcomeObserved": true,
+          "uncertain": false,
+          "automaticReplayAllowed": false
+        }
+      ],
+      "readiness": {
+        "schemaVersion": 1,
+        "binaryPresent": true,
+        "endpointResponding": true,
+        "capabilities": {
+          "containerCreateStartExec": true,
+          "volumeFileRoundTrip": true,
+          "networkAttach": true,
+          "browserCapture": true,
+          "mediaExport": true
+        },
+        "artifactDigest": "unmeasured-contract-placeholder",
+        "imageDigest": "unmeasured-contract-placeholder",
+        "capabilityProbesObserved": true
+      },
+      "installationCoexistence": {
+        "ownership": "managed",
+        "explicitEndpoint": "/run/kiri/docker.sock",
+        "mutatesGlobalDockerContext": false,
+        "usesGlobalPrune": false,
+        "externalInstallationSilentlyUpdated": false,
+        "externalInstallationSilentlyStopped": false
+      },
+      "bootstrapMethod": {
+        "mechanism": "kiri_cli_headless_linux",
+        "provenByRev002Harness": true,
+        "requiresExternalAssistantWindow": false,
+        "runtimePassIsRuntimeManagerHomologation": false
+      },
+      "errors": [],
+      "updateCoordination": {
+        "schemaVersion": 1,
+        "updatePending": false,
+        "consumersQuiescedOrPermit": true,
+        "binarySwapIsDataRollback": false,
+        "compatibilityRevalidated": true
+      },
+      "reconciliation": {
+        "actualStateConsultedBeforeMutation": true,
+        "repeatedUncertainMutation": false,
+        "checkpoint": "checkpoint-004"
+      }
+    },
+    "crashDuringInstallOutcomeUnknown": {
+      "operation": {
+        "schemaVersion": 1,
+        "requestId": "request-ensure-101",
+        "operationId": "operation-101",
+        "installationId": "installation-101",
+        "consumerId": "consumer-review-c",
+        "contractRevision": "2026-12-05-rev004-runtime-manager-contract",
+        "state": "outcome_unknown",
+        "stage": "install",
+        "platform": "windows-x64",
+        "artifactVersion": "0.3.0",
+        "artifactDigest": "unmeasured-contract-placeholder",
+        "manifestSelected": "kiri-compatibility-matrix.json#windows-x64",
+        "ownership": "managed",
+        "checkpointId": "checkpoint-install-101",
+        "eventSequence": [1, 2, 3, 4],
+        "diagnosticRefs": ["diag-install-101"]
+      },
+      "ensureReadyAttempts": [
+        {
+          "requestId": "request-ensure-101",
+          "consumerId": "consumer-review-c",
+          "operationId": "operation-101",
+          "outcome": "started_single_flight"
+        }
+      ],
+      "consumerLeases": [
+        {
+          "schemaVersion": 1,
+          "leaseId": "lease-c",
+          "consumerId": "consumer-review-c",
+          "installationId": "installation-101",
+          "operationId": "operation-101",
+          "compatibleProfileKey": "windows-x64/reviewer-profile-v1",
+          "state": "active"
+        }
+      ],
+      "mutationIntents": [
+        {
+          "schemaVersion": 1,
+          "intentId": "intent-install-101",
+          "operationId": "operation-101",
+          "stage": "install",
+          "mutationKind": "msi_install",
+          "persistedBeforeDispatch": true,
+          "outcomeObserved": false,
+          "uncertain": true,
+          "automaticReplayAllowed": false
+        }
+      ],
+      "readiness": {
+        "schemaVersion": 1,
+        "binaryPresent": true,
+        "endpointResponding": false,
+        "capabilities": {
+          "containerCreateStartExec": false,
+          "volumeFileRoundTrip": false,
+          "networkAttach": false,
+          "browserCapture": false,
+          "mediaExport": false
+        },
+        "artifactDigest": "unmeasured-contract-placeholder",
+        "imageDigest": "unmeasured-contract-placeholder",
+        "capabilityProbesObserved": false
+      },
+      "installationCoexistence": {
+        "ownership": "managed",
+        "explicitEndpoint": "kiri-cli-explicit",
+        "mutatesGlobalDockerContext": false,
+        "usesGlobalPrune": false,
+        "externalInstallationSilentlyUpdated": false,
+        "externalInstallationSilentlyStopped": false
+      },
+      "bootstrapMethod": {
+        "mechanism": "msi_headless_then_supervised_engine_bootstrap",
+        "provenByRev002Harness": false,
+        "requiresExternalAssistantWindow": false,
+        "runtimePassIsRuntimeManagerHomologation": false
+      },
+      "errors": [
+        {
+          "schemaVersion": 1,
+          "code": "PRX_ENV_INSTALL_TIMEOUT",
+          "operationId": "operation-101",
+          "stage": "install",
+          "summary": "N\u00e3o foi poss\u00edvel confirmar a conclus\u00e3o da instala\u00e7\u00e3o.",
+          "observedCause": "O processo de instala\u00e7\u00e3o excedeu o prazo sem resultado nativo observado.",
+          "impact": "A prepara\u00e7\u00e3o permanece bloqueada at\u00e9 reconcilia\u00e7\u00e3o do estado real.",
+          "retryable": true,
+          "userAction": "Aguardar reconcilia\u00e7\u00e3o ou executar diagn\u00f3stico local.",
+          "diagnosticId": "diag-install-101",
+          "exitCode": null,
+          "stderrSanitized": "timeout observado sem stderr preservado",
+          "sanitized": true,
+          "containsSecrets": false,
+          "sharesLogsExternallyAutomatically": false
+        }
+      ],
+      "updateCoordination": {
+        "schemaVersion": 1,
+        "updatePending": false,
+        "consumersQuiescedOrPermit": true,
+        "binarySwapIsDataRollback": false,
+        "compatibilityRevalidated": false
+      },
+      "reconciliation": {
+        "actualStateConsultedBeforeMutation": true,
+        "repeatedUncertainMutation": false,
+        "checkpoint": "checkpoint-install-101"
+      }
+    },
+    "externalCompatibleCancellationPreservesOtherConsumer": {
+      "operation": {
+        "schemaVersion": 1,
+        "requestId": "request-ensure-201",
+        "operationId": "operation-201",
+        "installationId": "installation-external-201",
+        "consumerId": "consumer-review-d",
+        "contractRevision": "2026-12-05-rev004-runtime-manager-contract",
+        "state": "ready",
+        "stage": "verify_capabilities",
+        "platform": "linux-x64",
+        "artifactVersion": "system-kiri",
+        "artifactDigest": "unmeasured-contract-placeholder",
+        "manifestSelected": "kiri-compatibility-matrix.json#linux-x64",
+        "ownership": "external_compatible",
+        "checkpointId": "checkpoint-201",
+        "eventSequence": [1, 2, 3],
+        "diagnosticRefs": ["diag-201"]
+      },
+      "ensureReadyAttempts": [
+        {
+          "requestId": "request-ensure-201",
+          "consumerId": "consumer-review-d",
+          "operationId": "operation-201",
+          "outcome": "started_single_flight"
+        },
+        {
+          "requestId": "request-ensure-202",
+          "consumerId": "consumer-review-e",
+          "operationId": "operation-201",
+          "compatibleProfileKey": "linux-x64/reviewer-profile-v1",
+          "outcome": "joined_compatible_single_flight"
+        }
+      ],
+      "consumerLeases": [
+        {
+          "schemaVersion": 1,
+          "leaseId": "lease-d",
+          "consumerId": "consumer-review-d",
+          "installationId": "installation-external-201",
+          "operationId": "operation-201",
+          "compatibleProfileKey": "linux-x64/reviewer-profile-v1",
+          "state": "active"
+        },
+        {
+          "schemaVersion": 1,
+          "leaseId": "lease-e",
+          "consumerId": "consumer-review-e",
+          "installationId": "installation-external-201",
+          "operationId": "operation-201",
+          "compatibleProfileKey": "linux-x64/reviewer-profile-v1",
+          "state": "cancel_requested"
+        }
+      ],
+      "mutationIntents": [],
+      "readiness": {
+        "schemaVersion": 1,
+        "binaryPresent": true,
+        "endpointResponding": true,
+        "capabilities": {
+          "containerCreateStartExec": true,
+          "volumeFileRoundTrip": true,
+          "networkAttach": true,
+          "browserCapture": true,
+          "mediaExport": true
+        },
+        "artifactDigest": "unmeasured-contract-placeholder",
+        "imageDigest": "unmeasured-contract-placeholder",
+        "capabilityProbesObserved": true
+      },
+      "installationCoexistence": {
+        "ownership": "external_compatible",
+        "explicitEndpoint": "/run/kiri/docker.sock",
+        "mutatesGlobalDockerContext": false,
+        "usesGlobalPrune": false,
+        "externalInstallationSilentlyUpdated": false,
+        "externalInstallationSilentlyStopped": false
+      },
+      "bootstrapMethod": {
+        "mechanism": "existing_compatible_endpoint_verified",
+        "provenByRev002Harness": true,
+        "requiresExternalAssistantWindow": false,
+        "runtimePassIsRuntimeManagerHomologation": false
+      },
+      "consumerCancellation": {
+        "schemaVersion": 1,
+        "consumerId": "consumer-review-e",
+        "operationId": "operation-201",
+        "cancelIntentPersisted": true,
+        "stopSharedInstallation": false,
+        "outcome": "confirmed_cancelled",
+        "observedCancellation": true,
+        "automaticCleanupReplayAllowed": false
+      },
+      "errors": [],
+      "updateCoordination": {
+        "schemaVersion": 1,
+        "updatePending": false,
+        "consumersQuiescedOrPermit": true,
+        "binarySwapIsDataRollback": false,
+        "compatibilityRevalidated": true
+      },
+      "reconciliation": {
+        "actualStateConsultedBeforeMutation": true,
+        "repeatedUncertainMutation": false,
+        "checkpoint": "checkpoint-201"
+      }
+    }
+  }
+}
