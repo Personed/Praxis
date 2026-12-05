@@ -152,6 +152,10 @@ Installers are written to `apps/desktop/dist/`. Release automation, update chann
 
 Built with Electron, React, TypeScript, the Pi SDK, Rust, SQLite, ONNX Runtime, Tailwind CSS, Monaco, xterm.js, and the MCP SDK.
 
+## Planning
+
+The [Super Reviewer plan](./docs/super-reviewer/README.md) describes the proposed on-demand review agent, Kiri environment preparation, Persona component reuse, implementation tasks, and acceptance gates. Implementation and platform qualification are tracked in the linked issues.
+
 ## Contribute
 
 Read [CONTRIBUTING.md](./CONTRIBUTING.md) for setup and PR expectations. Use [issues](https://github.com/Stoltembergg/modus/issues) for bugs and feature requests, and follow [SECURITY.md](./SECURITY.md) for private vulnerability reports.
