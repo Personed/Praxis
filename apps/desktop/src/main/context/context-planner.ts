@@ -37,6 +37,7 @@ export type ContextPlannerInput = ProjectMemoryRetrievalInput & {
   sessionId: string;
   runId?: string;
   excludeIds?: readonly string[];
+  projectModelRevision?: string;
 };
 
 export type ContextPlanDiagnostics = {

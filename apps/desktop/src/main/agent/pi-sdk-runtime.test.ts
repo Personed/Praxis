@@ -9858,7 +9858,7 @@ describe("PiSdkRuntime", () => {
     expect(decision?.avoidStrategyCodes ?? []).not.toContain("legacy_retry");
   });
 
-  it("persists changed project model paths under the checkout HEAD revision", async () => {
+  it("persists changed project model paths under the coherent workspace revision", async () => {
     const sessionId = `session-${crypto.randomUUID()}`;
     const workspaceId = `workspace-${crypto.randomUUID()}`;
     const runId = `run-${crypto.randomUUID()}`;
@@ -9869,8 +9869,10 @@ describe("PiSdkRuntime", () => {
       "Project model revision",
     );
     await initGitRepo();
-    const head = await gitMemoryContext.getHeadCommit(cwd);
-    if (!head) throw new Error("test repository missing HEAD");
+    await writeFile(join(cwd, "tracked.txt"), "changed\n");
+    const { resolveProjectModelRevision } = await import("./harness/project-model-revision");
+    const projectRevision = (await resolveProjectModelRevision(cwd))?.revision;
+    if (!projectRevision) throw new Error("test repository missing coherent revision");
 
     const runtime = new PiSdkRuntime();
     const runtimeSession = {
@@ -9905,7 +9907,7 @@ describe("PiSdkRuntime", () => {
 
     const { listProjectModelEdges } = await import("./harness/project-model-store");
     expect(
-      listProjectModelEdges(workspaceId, head).some(
+      listProjectModelEdges(workspaceId, projectRevision).some(
         (edge) => edge.kind === "changed" && edge.fromPath === "tracked.txt",
       ),
     ).toBe(true);
@@ -9927,6 +9929,9 @@ describe("PiSdkRuntime", () => {
     if (!head) throw new Error("test repository missing HEAD");
     const revision = await gitMemoryContext.captureCheckoutTree(cwd);
     expect(revision).not.toBe(head);
+    const { resolveProjectModelRevision } = await import("./harness/project-model-revision");
+    const projectRevision = (await resolveProjectModelRevision(cwd))?.revision;
+    if (!projectRevision) throw new Error("test repository missing coherent revision");
     const { upsertFailureBlacklistEntry } = await import("./harness/failure-blacklist");
     upsertFailureBlacklistEntry({
       workspaceId,
@@ -9939,7 +9944,7 @@ describe("PiSdkRuntime", () => {
     );
     upsertProjectModelChangedPaths({
       workspaceId,
-      revision: head,
+      revision: projectRevision,
       paths: ["tracked.txt"],
     });
 
@@ -9989,8 +9994,8 @@ describe("PiSdkRuntime", () => {
     const sameContext = await consult();
     expect(sameContext?.action).toBe("avoid_retry");
     expect(sameContext?.avoidStrategyCodes).toContain("same_edit_retry");
-    const impactSnapshot = getLatestImpactSnapshot(workspaceId, head);
-    expect(impactSnapshot?.revision).toBe(head);
+    const impactSnapshot = getLatestImpactSnapshot(workspaceId, projectRevision);
+    expect(impactSnapshot?.revision).toBe(projectRevision);
     expect(impactSnapshot?.reasonCodes).toContain("stored_edges_used");
 
     await writeFile(join(cwd, "tracked.txt"), "changed\n");

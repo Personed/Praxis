@@ -51,7 +51,6 @@ import {
   getChangeStatsSinceStrict,
   getCommitTree,
   getGitMemoryContext,
-  getHeadCommit,
 } from "../git/git-service";
 import { resolveGlobalGuidancePrompt } from "../guidance/guidance-service";
 import {
@@ -204,6 +203,7 @@ import {
   PluginExecutionDispatcher,
   type PluginExecutionSupervisorRequest,
 } from "./harness/plugin/plugin-execution-dispatcher";
+import { resolveProjectModelRevision } from "./harness/project-model-revision";
 import {
   estimateProjectImpactWithStore,
   upsertProjectModelChangedPaths,
@@ -538,8 +538,7 @@ type RunOutputTracker = AdaptiveOracleTrackerFields & {
   responseModel?: AgentResponseModel;
   failureAttempts: AdaptiveFailureAttempt[];
   failureBlacklistContext?: FailureBlacklistRevisionContext;
-  projectModelHead?: string;
-  projectModelHeadResolved?: boolean;
+  projectModelRevision?: string;
   lastAdaptiveDecision?: AdaptiveDecision;
   lastQaStatus?: AutoQAStatus;
   lastQaResult?: ReturnType<typeof summarizeRunQA>;
@@ -578,7 +577,7 @@ function failureBlacklistScopeInput(tracker: RunOutputTracker): {
 }
 
 function projectModelRevisionInput(tracker: RunOutputTracker): { revision?: string } {
-  return tracker.projectModelHead ? { revision: tracker.projectModelHead } : {};
+  return tracker.projectModelRevision ? { revision: tracker.projectModelRevision } : {};
 }
 
 type ExclusiveStartHooks = {
@@ -1521,20 +1520,22 @@ export class PiSdkRuntime implements AgentRuntime {
     return context;
   }
 
-  private async projectModelHead(
+  private async projectModelRevision(
     runtimeSession: SdkRuntimeSession,
     tracker: RunOutputTracker,
-  ): Promise<string | undefined> {
-    if (tracker.projectModelHeadResolved) return tracker.projectModelHead;
-    tracker.projectModelHeadResolved = true;
+  ): Promise<{ head?: string; revision: string } | undefined> {
     if (!hasGitWorktreeMarker(runtimeSession.info.cwd)) return undefined;
+    delete tracker.projectModelRevision;
     try {
-      const head = await getHeadCommit(runtimeSession.info.cwd);
-      if (head) tracker.projectModelHead = head;
-      return head;
+      const resolved = await resolveProjectModelRevision(runtimeSession.info.cwd);
+      if (resolved) {
+        tracker.projectModelRevision = resolved.revision;
+        return { head: resolved.head, revision: resolved.revision };
+      }
     } catch {
       return undefined;
     }
+    return undefined;
   }
 
   private async consultAdaptiveController(
@@ -1562,7 +1563,8 @@ export class PiSdkRuntime implements AgentRuntime {
           criterion.status === "blocked",
       ).length;
       const blacklistContext = await this.failureBlacklistContext(runtimeSession, tracker);
-      const impactRevision = await this.projectModelHead(runtimeSession, tracker);
+      const projectModelRevision = await this.projectModelRevision(runtimeSession, tracker);
+      const impactRevision = projectModelRevision?.revision;
       const impact = estimateProjectImpactWithStore(input.workspaceId, {
         ...(impactRevision ? { revision: impactRevision } : {}),
         changedPaths: input.changedPaths ?? [],
@@ -1630,12 +1632,13 @@ export class PiSdkRuntime implements AgentRuntime {
               contextPaths: [],
               contextSymbols: [],
               git: {
-                ...(impactRevision ? { head: impactRevision } : {}),
+                ...(projectModelRevision?.head ? { head: projectModelRevision.head } : {}),
                 changedPaths: input.changedPaths ?? [],
               },
               sessionId: input.sessionId,
               runId: input.runId,
               excludeIds: tracker.projectMemoryIds ?? [],
+              ...(impactRevision ? { projectModelRevision: impactRevision } : {}),
             },
             [createProjectModelContextSource()],
           );
@@ -2399,7 +2402,7 @@ export class PiSdkRuntime implements AgentRuntime {
     tracker.lastQaResult = result;
     if (changedPaths.length > 0) {
       try {
-        const revision = await this.projectModelHead(runtimeSession, tracker);
+        const revision = (await this.projectModelRevision(runtimeSession, tracker))?.revision;
         if (revision) {
           upsertProjectModelChangedPaths({
             workspaceId: runtimeSession.info.workspaceId,
@@ -5723,6 +5726,13 @@ export class PiSdkRuntime implements AgentRuntime {
           "[modus] Local Git memory metadata unavailable; continuing without Git context.",
         );
       }
+      let projectModelRevision: string | undefined;
+      try {
+        projectModelRevision = (await resolveProjectModelRevision(runtimeSession.info.cwd))
+          ?.revision;
+      } catch {
+        projectModelRevision = undefined;
+      }
       try {
         const workspaceId = runtimeSession.info.workspaceId;
         const memoryDigest = await planTurnContext(
@@ -5737,6 +5747,7 @@ export class PiSdkRuntime implements AgentRuntime {
             ...(options.runId ? { runId: options.runId } : {}),
             ...(memoryTokenBudget !== undefined ? { tokenBudget: memoryTokenBudget } : {}),
             ...(options.excludeMemoryIds ? { excludeIds: options.excludeMemoryIds } : {}),
+            ...(projectModelRevision ? { projectModelRevision } : {}),
           },
           [createProjectModelContextSource()],
         );

@@ -9,7 +9,7 @@ import type {
 export const PROJECT_MODEL_CONTEXT_SOURCE_ID = "project-model-codegraph";
 export const PROJECT_MODEL_CONTEXT_EDGE_LIMIT = 80;
 
-const COMMIT_REVISION = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
+const WORKSPACE_REVISION = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
 const QUERY_TERM_LIMIT = 16;
 
 function normalizeProjectPath(raw: string): string | undefined {
@@ -38,19 +38,19 @@ function terms(text: string): Set<string> {
   );
 }
 
-/** Reuses only code-map discoveries explicitly tied to the current Git commit. */
+/** Reuses only code-map discoveries explicitly tied to the coherent workspace revision. */
 export function createProjectModelContextSource(): ContextCandidateSource {
   return {
     sourceId: PROJECT_MODEL_CONTEXT_SOURCE_ID,
     async retrieve(input: ContextPlannerInput): Promise<ContextCandidate[]> {
       const { workspaceId } = input;
-      const revision = input.git.head;
+      const revision = input.projectModelRevision;
       if (
         !workspaceId ||
         input.inbox ||
         workspaceId === CHATS_WORKSPACE_ID ||
         !revision ||
-        !COMMIT_REVISION.test(revision)
+        !WORKSPACE_REVISION.test(revision)
       ) {
         return [];
       }

@@ -7,7 +7,9 @@ const testMocks = vi.hoisted(() => ({
   runFastCodebase: vi.fn(),
   activeRun: { id: "run-current" } as { id: string } | undefined,
   recordEvent: vi.fn(),
-  getHeadCommit: vi.fn(async () => undefined as string | undefined),
+  resolveProjectModelRevision: vi.fn(
+    async () => undefined as { head: string; revision: string } | undefined,
+  ),
   upsertDiscoveries: vi.fn(() => 1),
 }));
 const { runFastCodebase, recordEvent } = testMocks;
@@ -24,8 +26,8 @@ vi.mock("../agent-event-store", () => ({
   recordAgentEvent: testMocks.recordEvent,
 }));
 
-vi.mock("../../git/git-service", () => ({
-  getHeadCommit: testMocks.getHeadCommit,
+vi.mock("../harness/project-model-revision", () => ({
+  resolveProjectModelRevision: testMocks.resolveProjectModelRevision,
 }));
 
 vi.mock("../harness/project-model-store", () => ({
@@ -38,7 +40,7 @@ describe("fast_codebase tool", () => {
     runFastCodebase.mockReset();
     testMocks.activeRun = { id: "run-current" };
     recordEvent.mockReset();
-    testMocks.getHeadCommit.mockReset().mockResolvedValue(undefined);
+    testMocks.resolveProjectModelRevision.mockReset().mockResolvedValue(undefined);
     testMocks.upsertDiscoveries.mockClear();
   });
 
@@ -91,10 +93,10 @@ describe("fast_codebase tool", () => {
     expect(JSON.stringify(event)).not.toContain("# Fast Codebase");
   });
 
-  it("keys persisted discoveries by the workspace HEAD revision", async () => {
+  it("keys persisted discoveries by the coherent workspace revision", async () => {
     registerFastCodebaseTools();
-    const head = "a".repeat(40);
-    testMocks.getHeadCommit.mockResolvedValue(head);
+    const revision = "c".repeat(64);
+    testMocks.resolveProjectModelRevision.mockResolvedValue({ head: "a".repeat(40), revision });
     const tool = toolRegistry
       .getCustomToolDefinitions("chat", { enable: ["fast_codebase"] })
       .find((definition) => definition.name === "fast_codebase");
@@ -125,12 +127,12 @@ describe("fast_codebase tool", () => {
       type: "codegraph.discoveries",
       sessionId: "session",
       runId: "run-current",
-      revision: head,
+      revision,
       hits,
     });
     expect(testMocks.upsertDiscoveries).toHaveBeenCalledWith({
       workspaceId: "workspace",
-      revision: head,
+      revision,
       hits,
     });
   });

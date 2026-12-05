@@ -11,9 +11,9 @@ import {
   type FastCodebaseResult,
   runFastCodebase,
 } from "../../fast-codebase/fast-codebase-service";
-import { getHeadCommit } from "../../git/git-service";
 import { recordAgentEvent } from "../agent-event-store";
 import { getActiveAgentRun } from "../agent-run-store";
+import { resolveProjectModelRevision } from "../harness/project-model-revision";
 import { upsertProjectModelDiscoveries } from "../harness/project-model-store";
 import { toolRegistry } from "./registry";
 import { resolveAgentToolContext } from "./tool-context";
@@ -145,6 +145,15 @@ const fastCodebaseTool: ToolDefinition<typeof fastCodebaseParams> = defineTool({
       query: params.query,
       workspace: context.cwd || ctx.cwd,
     };
+    const activeRun = getActiveAgentRun(context.sessionId);
+    let revision: string | undefined;
+    if (activeRun) {
+      try {
+        revision = (await resolveProjectModelRevision(context.cwd || ctx.cwd))?.revision;
+      } catch {
+        revision = undefined;
+      }
+    }
     try {
       const result = await runFastCodebase({
         cwd: context.cwd || ctx.cwd,
@@ -161,14 +170,7 @@ const fastCodebaseTool: ToolDefinition<typeof fastCodebaseParams> = defineTool({
         },
       });
       const hits = safeDiscoveryHits(result.hits, context.cwd || ctx.cwd);
-      const activeRun = getActiveAgentRun(context.sessionId);
       if (activeRun && hits.length > 0) {
-        let revision: string | undefined;
-        try {
-          revision = await getHeadCommit(context.cwd || ctx.cwd);
-        } catch {
-          revision = undefined;
-        }
         recordAgentEvent({
           type: "codegraph.discoveries",
           sessionId: context.sessionId,
