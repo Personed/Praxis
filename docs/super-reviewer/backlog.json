@@ -1,0 +1,841 @@
+{
+  "schemaVersion": 1,
+  "initiative": "Super Agente Revisor do Praxis",
+  "recordedAt": "2026-12-05",
+  "implementationStateAtCreation": "planned",
+  "statusSource": "GitHub issues; este arquivo não sincroniza estados automaticamente",
+  "repository": "Personed/Praxis",
+  "epic": {
+    "number": 921,
+    "url": "https://github.com/Personed/Praxis/issues/921"
+  },
+  "sources": {
+    "praxisInspected": "81d0c112013ebbb6e72229e0a267b472e9d2d0a0",
+    "praxisIntegrationBase": "8a872da9c5b7d85f8e74fe93053819e9147d693a",
+    "persona": "f0753e8b152ba6ea91cf12246134c0b7df171574"
+  },
+  "counts": {
+    "implementationIssues": 17,
+    "implementationTasks": 121,
+    "specificAcceptanceCriteria": 100,
+    "crossCuttingAcceptanceCriteria": 36
+  },
+  "phases": [
+    {
+      "id": "M0",
+      "name": "Contratos e viabilidade",
+      "issueIds": ["REV-001", "REV-002", "REV-003"]
+    },
+    {
+      "id": "M1",
+      "name": "Fundação durável e preparação",
+      "issueIds": ["REV-004", "REV-005", "REV-007", "REV-009", "REV-012", "REV-014", "REV-015"]
+    },
+    {
+      "id": "M2",
+      "name": "Primeira revisão completa",
+      "issueIds": ["REV-006", "REV-008", "REV-010", "REV-011", "REV-017"]
+    },
+    {
+      "id": "M3",
+      "name": "Correções vinculadas aos achados",
+      "issueIds": ["REV-013"]
+    },
+    {
+      "id": "M4",
+      "name": "Pacote e liberação",
+      "issueIds": ["REV-016"]
+    }
+  ],
+  "issues": [
+    {
+      "id": "REV-001",
+      "title": "Inventário Persona e contratos de revisão com ownership explícito",
+      "phase": "M0",
+      "priority": "P0",
+      "problem": "O Praxis possui sessões Pi, subagentes e QA; o Persona possui infraestrutura de computadores persistentes. Reaproveitar os módulos sem delimitar ownership pode criar dois donos da conversa, reaproveitar memória de outra revisão ou registrar um provider que nunca recebe chamadas reais.",
+      "deliverable": "ADR de integração, inventário versionado dos componentes reaproveitados e contratos serializáveis de ReviewRun, ReviewContextBundle, ReviewEnvironment, ReviewFinding, TestResult e Artifact.",
+      "tasks": [
+        "Mapear os callsites produtivos do Praxis e a implementação efetivamente utilizada no Persona, distinguindo TypeScript, Rust, Go e módulos ainda não roteados.",
+        "Definir um único proprietário para sessões/modelo/effort/turnos, runtime Kiri, ledger da revisão, artefatos e aplicação de patches; preservar Pi e o provedor escolhido no Praxis.",
+        "Fixar os SHAs de origem dos componentes Persona, dependências, licenças/avisos e adaptações necessárias; escolher extração versionada ou adapter, sem importar o produto Persona inteiro.",
+        "Especificar IDs de origem imutáveis, snapshots, tentativas, capabilities, eventos, estados e erros; separar execução, parecer, cobertura, resultado dos testes e completude das evidências.",
+        "Definir o escopo review-run: sessão nativa nova, computador lógico, volume e browser profile exclusivos; retomada permitida apenas dentro da mesma revisão.",
+        "Estabelecer a fronteira de ferramentas confinadas, transporte autenticado e versionado, proveniência dos resultados e migração futura de ownership sem dupla escrita.",
+        "Relacionar as dependências com o épico Harness 2.0 e suas issues, sem transferir crédito, alterar critérios históricos ou fechar remediações existentes por documentação."
+      ],
+      "acceptance": [
+        "O ADR identifica o dono de cada estado e mostra o caminho real da invocação até Kiri e a sessão de origem.",
+        "Os contratos permitem revisar sem corrigir, registrar hipótese sem tratá-la como defeito comprovado e concluir revisão parcial quando falta capacidade.",
+        "Modelo, provedor e esforço permanecem os selecionados pelo usuário; nenhum fallback ou troca automática é introduzido.",
+        "O inventário distingue componente implementado de capacidade homologada e explicita o que ainda precisa de teste real.",
+        "IDs, versão do protocolo, compatibilidade e política de retomada estão definidos sem depender de um Bot persistente ou de uma segunda engine de conversas."
+      ],
+      "verification": [
+        "Revisão cruzada do ADR contra os callsites do Praxis e os contratos do Persona nos SHAs registrados.",
+        "Fixtures de contrato para sucesso, bloqueio, cancelamento, evidência incompleta, hipótese e retomada da mesma revisão.",
+        "Checagem de consistência entre SDD, backlog, matriz de capacidades e dependências das issues existentes."
+      ],
+      "sourcePaths": [
+        "Praxis:docs/architecture/agent-runtime-rust-migration.md",
+        "Praxis:apps/desktop/src/main/agent/harness/subagents/subagent-provider.ts",
+        "Praxis:apps/desktop/src/main/agent/harness/subagents/subagent-provider-registry.ts",
+        "Praxis:apps/desktop/src/main/agent/pi-sdk-runtime.ts",
+        "Persona:AGENTS.md",
+        "Persona:docs/harness-context.md",
+        "Persona:docs/decisions/0002-computer-runtime.md",
+        "Persona:packages/agent/src/computer/runtime.ts",
+        "Persona:packages/agent/src/harness/types.ts"
+      ],
+      "existingIssues": [895, 898, 901, 902, 903],
+      "dependsOn": [],
+      "ownerArea": "Arquitetura / runtime",
+      "acceptanceIds": [],
+      "issueNumber": 922,
+      "issueUrl": "https://github.com/Personed/Praxis/issues/922",
+      "conditionalDependsOn": []
+    },
+    {
+      "id": "REV-002",
+      "title": "Homologar Kiri e comprovar bootstrap automático por sistema e arquitetura",
+      "phase": "M0",
+      "priority": "P0",
+      "problem": "O Persona já instala um MSI Kiri fixado por SHA-256, mas o primeiro uso Windows ainda abre o assistente Kiri. Suporte do runtime, bootstrap sem interface, navegador e assinatura do pacote não podem ser inferidos de mocks ou da presença do instalador. O conjunto de plataformas de lançamento ainda não foi escolhido pelo usuário.",
+      "deliverable": "Matriz versionada de compatibilidade e relatório de viabilidade do bootstrap real, com artefatos aprovados, requisitos, método de preparação, endpoint, capacidades comprovadas e bloqueadores por SO/arquitetura. Qualificar candidatos Windows, Linux e macOS sem declarar antecipadamente quais serão lançados.",
+      "tasks": [
+        "Inventariar o caminho Kiri do Persona e separar instalação do pacote, preparação WSL/distro/engine e verificação de capacidades; usar a revisão de origem fixada pela REV-001.",
+        "Definir manifest candidato com SO/versão/arquitetura, distribuição Linux quando pertinente, versão Kiri, URL/hash/assinatura do pacote, imagem/digest e capacidades exigidas; registrar planned, verified, blocked e not_selected por combinação.",
+        "Provar Windows com WSL pronto até execução de container sem janela Kiri; provar WSL ausente com autorização nativa, checkpoint, reinício escolhido pelo usuário e retomada.",
+        "Caso não exista entrada headless suficiente na versão homologada, registrar a integração/contribuição necessária como bloqueador de suporte Windows; não inventar flags nem usar escrita não homologada em setup.json para simular sucesso.",
+        "Provar macOS com daemon/endpoint explícito e setup mínimo; provar Linux apenas nos mecanismos de pacote/serviço declarados, registrando permissões e coexistência.",
+        "Verificar artefatos realmente distribuídos e resolver a divergência documental sobre assinatura MSI pela inspeção do pacote aprovado.",
+        "Qualificar engine existente compatível/incompatível e Docker coexistente sem alterar contexto global ou recursos alheios; não presumir múltiplos daemons Kiri privados lado a lado.",
+        "Registrar política Chromium do perfil derivado do Persona, inclusive --no-sandbox hoje presente, e requisitos reais de isolamento; coordenar prova de mídia com REV-003. Não ampliar privilégios automaticamente em recuperação."
+      ],
+      "acceptance": [
+        "Cada combinação verified possui execução real identificada por versão/hash, SO/arquitetura, data, resultado e logs sanitizados; testes existentes no CI são distinguidos de runs aprovados.",
+        "Windows com requisitos prontos chega à verificação funcional sem terminal técnico nem janela Kiri; instalar MSI silenciosamente, sozinho, não satisfaz o aceite.",
+        "Windows sem WSL trata aprovação recusada, reinício pendente e retomada sem reinstalação contínua; virtualização/política impeditivas geram bloqueio claro.",
+        "Prontidão inclui container, arquivos/volume, rede necessária e navegador; exportação screenshot/vídeo/trace é qualificada junto à REV-003. Falha em recurso opcional não bloqueia capacidade que não o usa.",
+        "Nenhuma combinação não testada é anunciada como suportada. A decisão de plataformas do lançamento permanece explícita e separada da evidência técnica.",
+        "A prova de viabilidade não depende de REV-004 estar concluída: usa harness mínimo, reproduzível, que a implementação de produto poderá adaptar."
+      ],
+      "verification": [
+        "Executar matriz em máquinas/VMs que permitam verificar os requisitos reais de cada SO; guardar diagnóstico do ambiente e limites de virtualização aninhada quando houver.",
+        "Comparar configuração/recursos existentes antes e depois; confirmar preservação de engine, contexto Docker e containers do usuário.",
+        "Guardar comandos, códigos de saída e evidência visual do fluxo instalado; distinguir observação da UI de comprovação funcional do runtime.",
+        "Consultar resultados de CI do commit homologado, quando disponíveis, sem usar workflow definido ou sucesso de outro commit como prova."
+      ],
+      "sourcePaths": [
+        "Persona:apps/desktop/src-tauri/src/kiri.rs",
+        "Persona:deploy/install-kiri.sh",
+        "Persona:deploy/install.sh",
+        "Persona:deploy/workspace.Dockerfile",
+        "Persona:.github/workflows/checks.yml",
+        "Persona:apps/desktop/test/setup-first-use.spec.ts",
+        "Praxis:docs/architecture/agent-runtime-rust-migration.md"
+      ],
+      "existingIssues": [895, 896, 901],
+      "dependsOn": ["REV-001"],
+      "ownerArea": "Runtime / plataformas",
+      "acceptanceIds": ["AC-29", "AC-31", "AC-32"],
+      "issueNumber": 923,
+      "issueUrl": "https://github.com/Personed/Praxis/issues/923",
+      "conditionalDependsOn": []
+    },
+    {
+      "id": "REV-003",
+      "title": "Homologar browser, vídeo, trace e exportação no perfil Kiri de revisão",
+      "phase": "M0",
+      "priority": "P0",
+      "problem": "A base Persona salva screenshots, mas isso não comprova vídeo durável, finalização, exportação ou reprodução no perfil Kiri que o Praxis usará. Essa incerteza precisa ser resolvida antes da implementação da experiência de revisão.",
+      "deliverable": "Prova executável e documentada de cenário web aprovado e reprovado em Kiri real, com manifesto de ambiente, assertivas, screenshot, vídeo, trace, relatório e limpeza.",
+      "tasks": [
+        "Derivar o menor perfil reproduzível da imagem de trabalho Persona, fixando Kiri, digest OCI, arquitetura, browser, runner e dependências compatíveis.",
+        "Criar fixture de persistência após reload com baseline correta, variante defeituosa e resultados verificáveis por assertiva de estado.",
+        "Executar os dois resultados reais com screenshot de checkpoints, vídeo também para caso aprovado, trace e relatório estruturado.",
+        "Aguardar o fechamento do browser/contexto e a finalização dos reporters antes de exportar; verificar formato, tamanho, hash e reprodução até o último checkpoint.",
+        "Demonstrar captura independente da visibilidade do browser interativo e exportação antes da remoção do container.",
+        "Registrar configuração efetiva de usuário, memória compartilhada e sandbox; reportar bloqueios sem ampliar privilégios silenciosamente. Registrar resultados observados por SO/arquitetura, sem alegar homologação de combinações não executadas."
+      ],
+      "acceptance": [
+        "AC-05: cenário aprovado e cenário reprovado possuem assertivas e artefatos reais associados à tentativa e ao snapshot.",
+        "AC-06: ocultar a view ou trocar a conversa não interrompe a captura do runner.",
+        "O vídeo está finalizado, é reproduzível e contém o checkpoint final; trace e relatório abrem e correspondem à mesma execução.",
+        "A remoção do container não apaga o pacote de evidências exportado.",
+        "A matriz marca cada combinação como verificada, bloqueada ou não executada; um mock de CLI não é aceito como prova de compatibilidade Kiri/browser."
+      ],
+      "verification": [
+        "Integração com Kiri, browser, filesystem e exportação reais na combinação inicial homologada; anexar comandos, versões/digests e resultados à issue/PR.",
+        "Abrir e reproduzir o arquivo de vídeo exportado; inspecionar o trace e confirmar os dois resultados de assertiva.",
+        "Testes de contrato podem verificar parâmetros e erros de flush, mas não substituem a execução real acima. Esta issue planeja a verificação; nenhum resultado está presumido agora."
+      ],
+      "sourcePaths": [
+        "Persona:deploy/workspace.Dockerfile",
+        "Persona:packages/agent/src/harness/browser-service.mjs",
+        "Persona:packages/agent/src/harness/evidence.ts",
+        "Persona:playwright.config.ts",
+        "Praxis:apps/desktop/src/sidecar/remote-view.ts",
+        "Praxis:docs/architecture/sec-03-cdp-contract-adr.md"
+      ],
+      "existingIssues": [897],
+      "dependsOn": ["REV-002"],
+      "ownerArea": "Runner / evidências",
+      "acceptanceIds": ["AC-05", "AC-06"],
+      "issueNumber": 924,
+      "issueUrl": "https://github.com/Personed/Praxis/issues/924",
+      "conditionalDependsOn": []
+    },
+    {
+      "id": "REV-004",
+      "title": "Adaptar RuntimeManager Kiri do Persona com preparação persistente e automática",
+      "phase": "M1",
+      "priority": "P0",
+      "problem": "A base Persona oferece aquisição verificada, preparação, supervisão e cancelamento, mas perde causas em probes booleanos, não persiste um protocolo completo de bootstrap/reinício e mantém first-run Windows dependente de janela externa. O Praxis precisa de um proprietário determinístico do ambiente, independente de decisões do modelo.",
+      "deliverable": "Serviço Kiri integrado à arquitetura Rust/sidecar aprovada na REV-001, reutilizando os mecanismos do Persona e implementando um contrato versionado, persistente e idempotente para instalação, preparação, prontidão, diagnóstico e atualização coordenada.",
+      "tasks": [
+        "Adaptar downloader/pin, controlador de preparação, supervisão e protocolo do Persona, preservando origem/licenças e mantendo um único proprietário de estado.",
+        "Implementar API interna proposta ensureReady/getOperation/readEvents/cancelConsumer/retry/exportDiagnostics; os nomes são contrato Praxis, não comandos existentes do Kiri.",
+        "Persistir requestId, operationId, installationId, consumerId, revisão, sequência de eventos, manifest selecionado, ownership, checkpoint e referências de diagnóstico.",
+        "Separar fase de estado: detectar, preflight, baixar, verificar, instalar, configurar SO/engine, iniciar, preparar imagens e verificar capacidades; representar autorização nativa pendente, reinício, cancelamento, bloqueio e resultado incerto.",
+        "Fazer single-flight por instalação e leases por consumidor para evitar downloads/instalações concorrentes; cancelar um review não interrompe preparação ainda necessária a outro.",
+        "Distinguir instalação gerenciada de externa; verificar versão/capacidades de Kiri existente e usar CLI/endpoint explícitos sem alterar contexto Docker global.",
+        "Preservar stderr/exit codes e causas sanitizadas; limitar download durante a transferência, verificar hash integral após retomada e rejeitar artefato inválido antes de executar.",
+        "Supervisionar a etapa MSI atualmente bloqueante no Persona; representar 3010/reinício requerido quando aplicável e não confirmar cancelamento/rollback sem observar o resultado nativo.",
+        "Reconciliar checkpoints com estado real após crash/reboot; não repetir mutação de resultado incerto. Usar retries limitados por classe de erro e estados de espera explícitos.",
+        "Fixar versões/digests aprovados e atualizar somente quando consumidores permitirem; comprovar recuperação e compatibilidade de armazenamento sem presumir rollback de dados por troca do binário."
+      ],
+      "acceptance": [
+        "Mesmo requestId recupera a mesma operação/resultado; pedidos concorrentes compatíveis compartilham a preparação e preservam interesses individuais.",
+        "READY exige verificação das capacidades do perfil e persiste versões/digests; arquivo instalado ou API respondendo não são suficientes.",
+        "Crash em cada fase recupera checkpoint, consulta o estado real e continua sem executar novamente uma mutação cujo resultado não foi confirmado.",
+        "Cancelamento em download encerra a transferência; em ação nativa iniciada, retorna parada confirmada ou estado incerto recuperável, nunca sucesso fictício.",
+        "Códigos específicos de rede/TLS, integridade, permissão, disco, incompatibilidade, engine e browser atravessam o contrato para REV-014.",
+        "Recursos/configurações do usuário são preservados; engine externo não é atualizado ou parado silenciosamente, e cleanup de review não faz prune global.",
+        "O caminho automatizado utiliza somente métodos de bootstrap comprovados na REV-002 e mantém a experiência normal sem janela Kiri/terminal."
+      ],
+      "verification": [
+        "Testar protocolo, idempotência, concorrência, checkpoints, transições e resultado incerto com fixtures controladas e injeção de falhas.",
+        "Executar integração real de aquisição/prontidão na matriz aprovada, incluindo cache, cancelamento, artefato inválido e engine existente.",
+        "Interromper/reabrir o serviço nas fronteiras de efeitos externos e verificar reconciliação sem replay de mutação incerta.",
+        "Manter evidência separada para teste de contrato e aceitação de instalador/runtime real."
+      ],
+      "sourcePaths": [
+        "Persona:apps/desktop/src-tauri/src/kiri.rs",
+        "Persona:apps/desktop/src-tauri/src/preparation.rs",
+        "Persona:apps/desktop/src-tauri/prepare-operation.mjs",
+        "Persona:apps/desktop/src-tauri/prepare-protocol.mjs",
+        "Persona:apps/desktop/src-tauri/docker-profile.mjs",
+        "Persona:apps/desktop/src-tauri/docker-service.mjs",
+        "Persona:packages/hosting/src/install.ts",
+        "Praxis:apps/desktop/src/main/local-models/model-download.ts",
+        "Praxis:docs/architecture/agent-runtime-rust-migration.md"
+      ],
+      "existingIssues": [895, 896, 899, 901],
+      "dependsOn": ["REV-001", "REV-002"],
+      "ownerArea": "Runtime Rust / Kiri",
+      "acceptanceIds": ["AC-29", "AC-30", "AC-31", "AC-32", "AC-33", "AC-34"],
+      "issueNumber": 925,
+      "issueUrl": "https://github.com/Personed/Praxis/issues/925",
+      "conditionalDependsOn": []
+    },
+    {
+      "id": "REV-005",
+      "title": "Contexto congelado e snapshot fiel do projeto na invocação",
+      "phase": "M1",
+      "priority": "P1",
+      "problem": "O filho atual recebe context vazio e o worktree de subagente nasce de HEAD. Isso não representa necessariamente a conversa completa nem o código que o usuário está revisando, sobretudo com mudanças não commitadas, arquivos novos ou buffers ainda não salvos.",
+      "deliverable": "ReviewContextBundle imutável e exportador de snapshot Git/não Git, com manifesto de conteúdo, baseline de comparação, revisões do editor e leitura paginada do histórico autorizado.",
+      "tasks": [
+        "Capturar originSessionId, originAgentRunId, originMessageId e cursor fixo do histórico; preservar objetivo, critérios, decisões, instruções válidas, anexos e referências autorizadas.",
+        "Disponibilizar o histórico completo até o cursor por leitura paginada; fornecer resumo e índice ao modelo sem substituir silenciosamente o registro integral pelo resumo.",
+        "Reutilizar captureCheckoutTree/captureCheckoutSnapshot e exportar o conteúdo atual, incluindo tracked modificado, staged/unstaged no estado de trabalho escolhido, untracked relevante, remoções, binários e modos.",
+        "Adicionar snapshot por manifesto/hash para diretórios sem Git; registrar baseline de comparação, submódulos/LFS e arquivos ignorados necessários, com exclusões e indisponibilidades explícitas.",
+        "Sobrepor buffers ainda não salvos quando o editor fornecer conteúdo e revisão confiáveis; caso contrário declarar versão salva em disco, sem gravar o original nem afirmar captura do buffer.",
+        "Conferir consistência antes/depois da captura, validar caminhos e links e materializar a cópia sem bind mount gravável do workspace original.",
+        "Separar segredos temporários de teste do contexto do modelo e excluir acessos fora do projeto; definir sourceSnapshotId a partir do conteúdo efetivamente materializado."
+      ],
+      "acceptance": [
+        "Uma revisão usa o conteúdo congelado mesmo quando o usuário continua editando ou muda de conversa.",
+        "Dirty/untracked, exclusões e modos prometidos são preservados sem alterar HEAD, índice real ou buffers do usuário.",
+        "O histórico e os anexos autorizados permanecem recuperáveis até o cursor fixo; omissões são registradas e não apresentadas como contexto completo.",
+        "A identidade do conteúdo testado não é confundida com o SHA de HEAD; baseline ausente ou indisponível fica explícita.",
+        "Duas revisões não leem contexto, arquivos ou credenciais de outra sessão; escapes de caminho e mutações durante captura são tratados."
+      ],
+      "verification": [
+        "Fixtures Git e não Git com staged/unstaged, untracked, remoção, renomeação, binário, modo executável e mudanças durante a captura.",
+        "Cenário de editor com buffer não salvo e cenário sem capacidade de capturá-lo, verificando a declaração de escopo e a preservação do original.",
+        "Teste paginado de conversa longa e isolamento entre duas sessões, com cursor estável e anexos recuperados por identidade."
+      ],
+      "sourcePaths": [
+        "Praxis:apps/desktop/src/main/git/git-service.ts",
+        "Praxis:apps/desktop/src/main/agent/pi-sdk-runtime.ts",
+        "Praxis:apps/desktop/src/main/agent/agent-event-store.ts",
+        "Persona:docs/harness-context.md",
+        "Persona:packages/agent/src/harness/history.ts",
+        "Persona:packages/agent/src/harness/sessions.ts"
+      ],
+      "existingIssues": [902, 904],
+      "dependsOn": ["REV-001"],
+      "ownerArea": "Contexto / Git / editor",
+      "acceptanceIds": ["AC-01", "AC-02", "AC-03"],
+      "issueNumber": 926,
+      "issueUrl": "https://github.com/Personed/Praxis/issues/926",
+      "conditionalDependsOn": []
+    },
+    {
+      "id": "REV-006",
+      "title": "Perfil de revisão e roteamento real do Pi para o ambiente Kiri",
+      "phase": "M2",
+      "priority": "P1",
+      "problem": "A ferramenta task chama runSubagent diretamente e registrar um provider não estabelece o roteamento. Os perfis reviewer/debugger atuais proíbem execução; o novo revisor precisa investigar em Kiri sem alterar esses perfis nem criar uma engine de LLM paralela.",
+      "deliverable": "Perfil especializado e ReviewAgentBridge integrados ao caminho produtivo do Pi, com contexto da revisão, ferramentas confinadas, eventos de filho e resultado estruturado coletável por wait.",
+      "tasks": [
+        "Adicionar entrada explícita de revisão por ferramenta/ação de sessão e rotear o perfil para o provider Kiri no callsite real; manter o provider nativo como comportamento dos demais subagentes.",
+        "Criar sessão filha exclusiva com parentSessionId e IDs de origem imutáveis; transportar ReviewContextBundle e snapshot, sem carregar memória ou sessão nativa de outra revisão.",
+        "Preservar modelo, provedor e esforço escolhidos no Praxis, incluindo validação de disponibilidade e diagnóstico sem fallback automático.",
+        "Expor apenas ferramentas de projeto encaminhadas ao ambiente designado; recusar fallback para terminal/arquivos do host e não relaxar os perfis read-only existentes.",
+        "Implementar o protocolo do papel: fixar escopo e baseline, ler diff/contratos/chamadores, priorizar hipóteses por risco, solicitar investigações e consolidar achados com grau de comprovação.",
+        "Manter revisão como padrão e patches somente no modo solicitado; impedir que texto de projeto/logs amplie ferramentas, escopo ou critérios da tarefa.",
+        "Integrar progresso e conclusão aos eventos existentes; preservar wait como coleta pelo agente pai, sem injetar turno oculto, e conectar abort/dispose ao lifecycle da revisão."
+      ],
+      "acceptance": [
+        "Uma invocação real chega ao ambiente Kiri e o filho consegue ler o snapshot e executar uma investigação pelo adapter, sem executar no host.",
+        "Modelo/provedor/effort observados correspondem à seleção do usuário; uma indisponibilidade produz diagnóstico e não troca silenciosa.",
+        "O resultado estruturado contém escopo, achados ou ausência de achados, hipóteses separadas e limitações; avaliação sistemática da qualidade fica em REV-017.",
+        "Contexto é recebido somente na invocação; revisão nova não herda histórico nativo, cookies ou memória de execução anterior.",
+        "Troca de aba não altera a origem; wait retorna o resultado da filha correta e cancelamento não permite novas ações depois de revogado."
+      ],
+      "verification": [
+        "Teste de integração pelo callsite da ferramenta/ação real, verificando provider, sessão filha, contexto, backend de ferramentas e modelo/effort efetivo.",
+        "Teste de recusa de ferramenta host e regressão dos perfis reviewer/debugger/ui-ux existentes.",
+        "Fluxo ponta a ponta com duas sessões, troca de aba, wait, cancelamento e nova revisão sem memória anterior."
+      ],
+      "sourcePaths": [
+        "Praxis:apps/desktop/src/main/agent/tools/subagent-tools.ts",
+        "Praxis:apps/desktop/src/main/agent/pi-sdk-runtime.ts",
+        "Praxis:apps/desktop/src/main/agent/runtime.ts",
+        "Praxis:apps/desktop/src/main/agent/builtin-subagents.ts",
+        "Praxis:apps/desktop/src/main/agent/harness/subagents/subagent-provider-registry.ts",
+        "Praxis:apps/desktop/src/main/agent/stream-event-projection.ts",
+        "Persona:packages/agent/src/harness/process.ts",
+        "Persona:packages/agent/src/harness/worker.mjs",
+        "Persona:packages/agent/src/computer/runtime.ts"
+      ],
+      "existingIssues": [895, 898, 901, 902],
+      "dependsOn": ["REV-004", "REV-005", "REV-007", "REV-012", "REV-015"],
+      "ownerArea": "Pi / subagentes",
+      "acceptanceIds": ["AC-01", "AC-04", "AC-21", "AC-35", "AC-36"],
+      "issueNumber": 931,
+      "issueUrl": "https://github.com/Personed/Praxis/issues/931",
+      "conditionalDependsOn": []
+    },
+    {
+      "id": "REV-007",
+      "title": "Ledger durável e lifecycle básico de revisões, achados e testes",
+      "phase": "M1",
+      "priority": "P0",
+      "problem": "Uma revisão precisa distinguir análise, tentativa, comando, teste e evidência. Depender apenas do estado em memória do subagente ou do resumo limitado de QA perde histórico, mistura falha de ambiente com defeito do projeto e permite repetição indevida após crash.",
+      "deliverable": "Store e máquina de estados de ReviewRun com journal de comandos, achados, testes e tentativas integrais, associados às sessões e runs existentes do Praxis.",
+      "tasks": [
+        "Criar migrações e contratos para runs, findings, attempts, tests, commands e referências a artefatos/patches, com origem imutável e consultas paginadas.",
+        "Implementar lifecycle básico desde a admissão: queued/snapshotting/preparing/running/collecting e terminais, com transições válidas, cancelamento registrado e bloqueios explícitos.",
+        "Separar executionStatus, parecer de revisão, coverageStatus, testVerdict e evidenceStatus; um processo encerrado não comprova aceite e ausência de execução não equivale a passou.",
+        "Registrar intenção antes do despacho e resultado observado após settlement; validar identidade/argumentos do comando e manter resultado desconhecido sem repetir mutações automaticamente.",
+        "Preservar cada tentativa, retry e fase antes/depois; registrar testes planejados, descobertos, executados, ignorados, bloqueados e interrompidos sem apagar falhas anteriores.",
+        "Persistir findings com versão, localização, impacto, condição, grau de comprovação, atribuição à mudança e referências verificáveis; limitações de ambiente ficam separadas.",
+        "Integrar referências ao agent-run-store/event-store existentes sem transformar AgentRunStatus em estado combinado de instalação, container e mídia; documentar ownership de escrita."
+      ],
+      "acceptance": [
+        "O registro integral conserva todos os testes, comandos e tentativas mesmo quando a projeção resumida do Harness é limitada.",
+        "Transições inválidas, IDs reutilizados com outra origem/argumentos e acesso cruzado entre sessões são recusados.",
+        "Falha de infraestrutura, teste falho, hipótese e evidência incompleta permanecem estados diferentes em persistência e consulta; cobertura parcial pode coexistir com achados bloqueadores.",
+        "Uma intenção sem resultado após interrupção permanece identificada como incerta; nova tentativa recebe identidade própria e não apaga a anterior.",
+        "Migrações preservam sessões/runs existentes e o lifecycle básico permite cancelamento/reconciliação antes da integração completa do revisor."
+      ],
+      "verification": [
+        "Testes de máquina de estados, migração, paginação e isolamento por sessão/run/snapshot.",
+        "Crash injection entre gravação da intenção, despacho e persistência do resultado, verificando ausência de replay indevido.",
+        "Cenários com zero testes, skipped-only, retry após falha e evidência parcial; comparar registro integral e projeção compacta."
+      ],
+      "sourcePaths": [
+        "Praxis:apps/desktop/src/main/agent/agent-run-store.ts",
+        "Praxis:apps/desktop/src/main/agent/agent-event-store.ts",
+        "Praxis:apps/desktop/src/main/agent/harness/qa-evidence.ts",
+        "Praxis:apps/desktop/src/main/agent/harness/delivery-acceptance.ts",
+        "Persona:packages/agent/src/computer/runtime.ts",
+        "Persona:docs/harness-context.md"
+      ],
+      "existingIssues": [901, 903, 904],
+      "dependsOn": ["REV-001"],
+      "ownerArea": "Persistência / runtime",
+      "acceptanceIds": ["AC-10", "AC-13", "AC-15", "AC-16"],
+      "issueNumber": 927,
+      "issueUrl": "https://github.com/Personed/Praxis/issues/927",
+      "conditionalDependsOn": []
+    },
+    {
+      "id": "REV-008",
+      "title": "Implementar runner de investigação web e CLI com resultados completos",
+      "phase": "M2",
+      "priority": "P0",
+      "problem": "O revisor precisa transformar hipóteses em verificações dentro do ambiente designado e registrar o que realmente ocorreu. Sem runner explícito, texto do modelo, falha de ambiente ou zero testes podem ser confundidos com validação concluída.",
+      "deliverable": "Runner web/CLI confinado ao ReviewRun, integrado à ponte Pi e ao ledger, com readiness, dados de teste, assertivas, tentativas e finalização de evidências.",
+      "tasks": [
+        "Receber plano versionado com critérios, comandos, cenários, perfil, snapshot e orçamento; preservar comandos do projeto e lockfiles.",
+        "Executar preparação, aplicação e serviços somente no ambiente designado, com readiness observado, dados próprios e identidade por run.",
+        "Implementar adapters estruturados para checks CLI e cenários Playwright, registrando início/fim, argumentos, diretório, exit code/sinal, testes descobertos, ignorados, interrompidos e todas as tentativas.",
+        "Separar resultado da asserção, falha da infraestrutura e ausência de execução. Classificar retry aprovado como flaky e conservar a tentativa original.",
+        "Produzir referências de screenshot, vídeo e trace pelo contrato homologado em REV-003 e importado em REV-009; reservar prazo de flush antes do hard timeout.",
+        "Executar a fixture defeituosa e o controle limpo da primeira vertical. Registrar também investigações que não confirmaram hipótese; o protocolo do papel pertence a REV-006 e a avaliação independente do modelo a REV-017."
+      ],
+      "acceptance": [
+        "AC-04: ferramentas do filho não caem no terminal do host e duas execuções têm arquivos, browser profile e dados separados.",
+        "AC-05/11: aprovação, falha, zero testes, skipped-only, timeout e flaky preservam resultados e tentativas corretos.",
+        "AC-13: aplicação que não inicia deixa testes dependentes como não executados/bloqueados, sem inventar falha de asserção.",
+        "AC-28: o orçamento encerra a execução de modo limitado e reserva coleta; realizado e pendente ficam explícitos.",
+        "Os registros incluem todos os comandos/testes efetivamente executados, sem afirmar cobertura de verificações apenas planejadas.",
+        "As duas variantes da fixture executam em Kiri real e geram fatos utilizáveis pelo revisor e pelo QA adapter."
+      ],
+      "verification": [
+        "Contratos determinísticos para parsing/projeção, estados, deadline, descoberta vazia e retries.",
+        "Integração real em Kiri com CLI e browser, banco/dados quando necessários e falhas controladas de readiness/timeout.",
+        "Teste adversarial do roteamento que solicita ação fora do ambiente e confirma negação sem execução alternativa no host; registrar ambiente e resultados reais ao fechar."
+      ],
+      "sourcePaths": [
+        "Persona:packages/agent/src/computer/runtime.ts",
+        "Persona:packages/agent/src/computer/tools.ts",
+        "Persona:packages/agent/src/harness/browser-service.mjs",
+        "Praxis:apps/desktop/src/main/agent/tools/subagent-tools.ts",
+        "Praxis:apps/desktop/src/main/agent/pi-sdk-runtime.ts",
+        "Praxis:apps/desktop/src/main/agent/harness/qa-evidence.ts",
+        "Praxis:docs/architecture/sec-03-cdp-contract-adr.md"
+      ],
+      "existingIssues": [901, 897],
+      "dependsOn": ["REV-003", "REV-006", "REV-007"],
+      "ownerArea": "Runner / testes",
+      "acceptanceIds": ["AC-04", "AC-05", "AC-11", "AC-13", "AC-23", "AC-28"],
+      "issueNumber": 932,
+      "issueUrl": "https://github.com/Personed/Praxis/issues/932",
+      "conditionalDependsOn": []
+    },
+    {
+      "id": "REV-009",
+      "title": "Adaptar evidências do Persona para artefatos duráveis e mídia longa",
+      "phase": "M1",
+      "priority": "P0",
+      "problem": "Persona já preserva imagens e snapshots de arquivos, mas capture é limitado a imagens e os arquivos têm limite legado de 10 MiB. Revisão exige vídeos, traces e relatórios duráveis, ligados ao achado e à versão examinada, com acesso seguro após a remoção do ambiente.",
+      "deliverable": "ArtifactStore adaptado de Files/computerEvidence, com importação verificável, proveniência de revisão, mídia longa, leitura sob demanda e retenção explícita.",
+      "tasks": [
+        "Adaptar o modelo existente de arquivos/evidências, acrescentando runId, findingId opcional, cenário, tentativa, snapshot, tipo, tamanho, digest, estado de completude e política de captura.",
+        "Implementar transferência e armazenamento por stream/chunks para mídia longa, preservando arquivos fora do banco de eventos e sem exigir o buffer integral em memória.",
+        "Resolver artefatos por IDs controlados pelo host; validar caminho, tipo, tamanho, hash, origem e associação. Rejeitar escapes, symlinks e referências de outro escopo.",
+        "Persistir conteúdo antes de disponibilizar metadados completos/publicação; tornar importação recuperável e idempotente.",
+        "Fornecer leitura autenticada com Range ou mecanismo equivalente para player/seek e download; manter viewer HTML/trace separado da ponte privilegiada do Praxis.",
+        "Implementar quota/retention/completeness e limpeza de temporários. Preservar originais e registrar derivações de codec sem substituir a evidência original."
+      ],
+      "acceptance": [
+        "AC-07: um vídeo acima de 10 MiB é importado, lido parcialmente e baixado com o mesmo digest; o caminho não depende do limite legado.",
+        "AC-08: remover o container e reiniciar o Praxis preserva artefatos entregues.",
+        "AC-09: falha parcial ou quota excedida gera estado incompleto com motivo, preservando dados utilizáveis e sem publicar sucesso falso.",
+        "AC-25: path traversal, symlink, tamanho/digest incompatível e leitura sem autorização são negados.",
+        "A importação não envia mídia ao modelo automaticamente nem embute blobs grandes no SQLite de eventos.",
+        "Uma evidência importada é resolvível por run/snapshot/tentativa; achados podem referenciá-la sem copiar bytes ou inventar novos caminhos."
+      ],
+      "verification": [
+        "Testes de contrato de IDs, ACL, metadados, Range, quota, retenção e recuperação de importação interrompida.",
+        "Integração com o perfil real de REV-003 para vídeo grande, exportação, hash e persistência após remoção do container.",
+        "Registrar tamanho e consumo de memória do ensaio com orçamento explícito; a homologação do player nas webviews é concluída por REV-011/016."
+      ],
+      "sourcePaths": [
+        "Persona:packages/agent/src/attachments.ts",
+        "Persona:packages/agent/src/files.ts",
+        "Persona:packages/agent/src/harness/evidence.ts",
+        "Persona:internal/delivery/files.go",
+        "Praxis:apps/desktop/src/main/agent/harness/response/deliverables.ts",
+        "Praxis:apps/desktop/src-tauri/tauri.conf.json"
+      ],
+      "existingIssues": [899],
+      "dependsOn": ["REV-003", "REV-007"],
+      "ownerArea": "Artefatos / mídia",
+      "acceptanceIds": ["AC-05", "AC-07", "AC-08", "AC-09", "AC-25"],
+      "issueNumber": 928,
+      "issueUrl": "https://github.com/Personed/Praxis/issues/928",
+      "conditionalDependsOn": []
+    },
+    {
+      "id": "REV-010",
+      "title": "Integrar fatos do runner ao QA sem perder proveniência ou cobertura",
+      "phase": "M2",
+      "priority": "P0",
+      "problem": "O QA atual verifica sessão/revisão e executores específicos, enquanto a revisão Kiri acrescenta outro executor e evidências multimídia. Reutilizar texto livre ou fingir que Kiri é bash criaria aprovações sem proveniência e o resumo limitado poderia esconder testes/tentativas.",
+      "deliverable": "Adapter tipado de execução Kiri para QA do Harness, preservando seus invariantes e distinguindo execução, veredito, evidências e validade para o workspace atual.",
+      "tasks": [
+        "Introduzir contrato autenticado/versionado de fatos do runner e validação de run, sessão, tentativa, comando, snapshot e resultado completo.",
+        "Mapear fatos para o QA existente sem reutilizar rótulos falsos de bash/terminal_run; aceitar apenas execuções realmente iniciadas e encerradas pelo executor elegível.",
+        "Manter distinção entre passed, failed, skipped, flaky, timed_out, blocked/not_run e confirmação do usuário; zero testes não satisfaz validação requerida.",
+        "Separar completude de mídia obrigatória do veredito de teste e calcular aceitação de entrega sem esconder falha de artefato.",
+        "Preservar referência à versão historicamente testada e invalidar sua aplicação ao workspace atual quando o conteúdo divergir.",
+        "Alimentar o Harness com projeção compacta e manter o ledger integral para paginação/exportação. Detectar alterações de teste/baseline que tentem aparentar correção sem preservar o critério."
+      ],
+      "acceptance": [
+        "AC-10: mais de 500 eventos e 20 referências não truncam o relatório integral nem a contagem de testes/tentativas.",
+        "AC-11/12: zero testes, apenas skipped, retry instável, texto do modelo e evento incompatível não fabricam aprovação.",
+        "AC-13: teste passou com vídeo obrigatório ausente é exibido com evidência incompleta e não como entrega plenamente aceita.",
+        "AC-14: alteração posterior do workspace não transfere passing para bytes novos; o resultado histórico continua legível.",
+        "AC-23: apagar assertiva, ignorar teste ou atualizar baseline visual fica visível e não constitui por si só prova de correção.",
+        "Obrigação de check e autorização de ferramenta permanecem contratos distintos."
+      ],
+      "verification": [
+        "Estender testes relevantes do QA com fixtures de eventos do runner, fontes mutáveis, IDs incompatíveis, eventos repetidos e todas as classificações acima.",
+        "Executar integração real de REV-008/009 que produz um resultado aprovado, um reprovado e uma falha de mídia; conferir projeção e ledger.",
+        "Verificar invariantes existentes de sessão e workspaceRevision sem ampliar indiscriminadamente limites de contexto do agente."
+      ],
+      "sourcePaths": [
+        "Praxis:apps/desktop/src/main/agent/harness/qa-evidence.ts",
+        "Praxis:apps/desktop/src/main/agent/harness/required-checks.ts",
+        "Praxis:apps/desktop/src/main/agent/agent-event-store.ts",
+        "Persona:packages/agent/src/harness/evidence.ts"
+      ],
+      "existingIssues": [903],
+      "dependsOn": ["REV-008", "REV-009"],
+      "ownerArea": "Harness / QA",
+      "acceptanceIds": ["AC-10", "AC-11", "AC-12", "AC-13", "AC-14", "AC-23", "AC-36"],
+      "issueNumber": 933,
+      "issueUrl": "https://github.com/Personed/Praxis/issues/933",
+      "conditionalDependsOn": []
+    },
+    {
+      "id": "REV-011",
+      "title": "Criar cartão de revisão com achados, cobertura e evidências reproduzíveis",
+      "phase": "M2",
+      "priority": "P0",
+      "problem": "O usuário precisa entender o parecer, o que foi comprovado e o que ficou bloqueado na sessão que pediu a revisão. Markdown de deliverables e download genérico não oferecem esse fluxo nem reprodução de vídeos.",
+      "deliverable": "Cartão React integrado à sessão Praxis com progresso discreto, achados, cobertura, testes/tentativas completos, galeria, player, relatório, diagnósticos e acesso ao patch quando disponível.",
+      "tasks": [
+        "Construir a UI com componentes/tokens Praxis e adaptar padrões de galeria e registros de trabalho Persona, sem introduzir um segundo dono de chat.",
+        "Exibir escopo, versão testada, grau de comprovação, impacto/localização do achado, resultado e limites de cobertura; distinguir hipótese, inspeção e reprodução.",
+        "Adicionar navegação paginada por testes/tentativas e acesso ao relatório completo; abrir logs/trace sob demanda em superfície isolada.",
+        "Integrar imagens e vídeo autenticados, loading/error, seek e download com originais preservados; revisar CSP somente para as origens/capacidades necessárias.",
+        "Representar preparação, bloqueio, falha de ambiente, mídia incompleta, cancelamento e resultado desatualizado com explicação e ação adequada.",
+        "Consumir eventos persistidos de REV-012 e diagnósticos de REV-014; trocar aba/reabrir mantém origem, estado e arquivos. A conclusão do cartão não inicia turno oculto de modelo."
+      ],
+      "acceptance": [
+        "AC-06/18: trocar de conversa não interrompe captura nem move a entrega para a sessão ativa.",
+        "AC-07/26: vídeo real reproduz, busca posição e baixa na webview do pacote da plataforma de aceite; galerias e trace também abrem sem ponte privilegiada.",
+        "AC-10/13: todos os testes/tentativas são acessíveis e estado incompleto/bloqueado não fica oculto em detalhes técnicos.",
+        "AC-27: cobertura distingue renderer/serviços de Tauri nativo e identifica o snapshot efetivamente validado.",
+        "O parecer pode concluir sem achados no escopo verificado; não força findings nem usa exemplos ilustrativos como evidência real.",
+        "Controles têm rótulos, teclado, estados de foco e respeito a movimento reduzido conforme padrões do projeto."
+      ],
+      "verification": [
+        "Testes de componentes/contrato para estados, paginação e associação de IDs, usando as fixtures do ledger.",
+        "Verificação visual e interação real no Tauri com resultado produzido em Kiri; abrir mídia e readback do estado, sem depender só de mocks ou screenshots da UI.",
+        "REV-016 completa a matriz de webviews/SOs; esta issue documenta as plataformas realmente exercitadas e qualquer limitação restante."
+      ],
+      "sourcePaths": [
+        "Praxis:apps/desktop/src/main/agent/harness/response/deliverables.ts",
+        "Praxis:apps/desktop/src-tauri/tauri.conf.json",
+        "Persona:apps/web/src/features/chat/attachments.tsx",
+        "Persona:apps/web/src/features/chat/image-gallery.tsx",
+        "Persona:apps/web/src/features/chat/work.tsx",
+        "Persona:apps/web/src/features/chat/work-entry.tsx"
+      ],
+      "existingIssues": [899, 903],
+      "dependsOn": ["REV-007", "REV-009", "REV-010", "REV-012", "REV-014"],
+      "ownerArea": "Renderer / acessibilidade",
+      "acceptanceIds": ["AC-06", "AC-07", "AC-10", "AC-13", "AC-18", "AC-26", "AC-27"],
+      "issueNumber": 935,
+      "issueUrl": "https://github.com/Personed/Praxis/issues/935",
+      "conditionalDependsOn": []
+    },
+    {
+      "id": "REV-012",
+      "title": "Entrega idempotente à sessão original e recuperação de revisões",
+      "phase": "M1",
+      "priority": "P1",
+      "problem": "A revisão pode terminar depois de troca de aba, desconexão do renderer ou reinício. Sem publicação durável e reconciliação, o resultado pode sumir, duplicar, apontar mídia já removida ou ser associado à sessão errada.",
+      "deliverable": "Outbox e projeção idempotente do resultado na sessão de origem, com recuperação de eventos/artefatos e reconciliação do ambiente após interrupção.",
+      "tasks": [
+        "Persistir resultado final e intenção de publicação antes de emitir notificação visual, usando IDs da origem capturados na admissão.",
+        "Reutilizar idempotencyKey e cursor do event-store para entrega e reconexão; diferenciar publicação do card de coleta pelo wait e não abrir turno oculto do modelo.",
+        "Publicar referências de mídia apenas após importação durável, preservando estados parciais quando a coleta falha; remover container não remove artefato já entregue.",
+        "Reconciliar runs e recursos etiquetados depois de restart, verificando se o processo ainda existe, se há resultado persistido ou se a tentativa ficou incerta.",
+        "Definir tratamento de sessão arquivada/removida, renderer ausente e janela fechada sem redirecionar resultado para a conversa ativa; preservar referências/tombstones conforme política.",
+        "Recuperar somente a mesma revisão e sua sessão nativa quando permitido; nova execução usa novos IDs, mantém histórico e não repete mutações de resultado desconhecido.",
+        "Documentar que recuperar estado após reabrir não significa continuar raciocínio com o aplicativo totalmente fechado; um serviço independente seria capacidade posterior."
+      ],
+      "acceptance": [
+        "Resultado e card aparecem na sessão original após troca de aba e reconexão, sem duplicação por reentrega do evento.",
+        "Crash entre persistência e notificação é recuperado; uma mídia ausente ou incompleta não é anunciada como disponível.",
+        "Restart reconcilia ambiente e tentativa sem repetir automaticamente comandos de resultado desconhecido.",
+        "Sessão arquivada/removida segue a política documentada e nunca faz o resultado migrar para outra conversa.",
+        "O agente pai continua recebendo o resultado por wait; atualização da interface não cria um novo turno invisível."
+      ],
+      "verification": [
+        "Injeção de crash antes/depois da importação de artefatos, persistência do resultado, outbox e emissão ao renderer.",
+        "Teste de reconnect por cursor e replay da mesma chave de idempotência, incluindo payload divergente e duas sessões concorrentes.",
+        "Cenários de recurso ainda ativo, recurso perdido, sessão arquivada/removida e resultado incerto, com verificação dos efeitos realmente executados."
+      ],
+      "sourcePaths": [
+        "Praxis:apps/desktop/src/main/agent/agent-event-store.ts",
+        "Praxis:apps/desktop/src/main/agent/pi-sdk-runtime.ts",
+        "Praxis:apps/desktop/src/main/agent/stream-event-projection.ts",
+        "Praxis:docs/architecture/agent-runtime-rust-migration.md",
+        "Persona:packages/agent/src/harness/reconcile.ts",
+        "Persona:packages/agent/src/harness/sessions.ts",
+        "Persona:packages/agent/src/harness/evidence.ts"
+      ],
+      "existingIssues": [901, 904],
+      "dependsOn": ["REV-007", "REV-009"],
+      "ownerArea": "Runtime / eventos",
+      "acceptanceIds": ["AC-02", "AC-08", "AC-18", "AC-19", "AC-20", "AC-25"],
+      "issueNumber": 929,
+      "issueUrl": "https://github.com/Personed/Praxis/issues/929",
+      "conditionalDependsOn": []
+    },
+    {
+      "id": "REV-013",
+      "title": "Preparar e aplicar patches por achado preservando edições concorrentes",
+      "phase": "M3",
+      "priority": "P1",
+      "problem": "Uma correção validada no snapshot pode sobrescrever trabalho novo do usuário ou ser aplicada a conteúdo diferente do testado. O recurso precisa preservar a separação entre revisar, preparar patch e aplicar conforme a política vigente.",
+      "deliverable": "Patch ligado a achado, snapshot e evidências antes/depois, com aplicação por precondições, integração ao editor, conflitos, journal e revalidação do conteúdo resultante.",
+      "tasks": [
+        "Permitir alterações apenas na cópia isolada quando o modo preparar correções estiver solicitado; preservar revisão sem escrita no projeto original.",
+        "Gerar patch com base, operações de arquivo, hash do resultado validado, achados relacionados, testes antes/depois e diff dos próprios testes.",
+        "Comparar conteúdo atual em disco e revisões dos buffers imediatamente antes da aplicação, respeitando autorização já vigente no Praxis.",
+        "Integrar três vias quando suportado ou mostrar conflito; não substituir o workspace por restauração integral do snapshot.",
+        "Aplicar com journal/backup recuperável por arquivo, registrando operações concluídas e pendentes. Definir e testar suporte de criação, exclusão, renomeação, modo e binário; recusar o que não for suportado.",
+        "Marcar needs_revalidation quando integração produzir bytes diferentes do resultado testado e executar verificações pertinentes; remoção de assertiva ou atualização de baseline não é prova suficiente de correção."
+      ],
+      "acceptance": [
+        "AC-21: revisar não muda o original; patch preparado tem base e resultado identificáveis e referências às execuções antes/depois.",
+        "AC-22: edição concorrente em disco ou buffer é preservada; conflito não sobrescreve silenciosamente conteúdo do usuário.",
+        "AC-14: resultado historicamente aprovado não é herdado por versão integrada com bytes novos sem revalidação.",
+        "AC-23: mudanças nos testes/baselines ficam explícitas e o critério original continua verificado.",
+        "AC-24: falha injetada no meio de múltiplos arquivos permite recuperação pelo journal e informa estado real de cada operação.",
+        "A UI distingue available, applied, conflict e needs_revalidation; evidências permanecem acessíveis depois da aplicação."
+      ],
+      "verification": [
+        "Contratos para patch/base, detecção de staleness, três vias, operações não suportadas e recuperação de journal.",
+        "Integração em workspace real com dirty/untracked e mudanças concorrentes, incluindo crash no meio da aplicação; comparar hashes/conteúdo preservado.",
+        "Fluxo real no editor Tauri com buffer não salvo e replay antes/depois pelo runner; inspecionar o diff e confirmar que nenhuma baseline foi silenciosamente substituída."
+      ],
+      "sourcePaths": [
+        "Praxis:apps/desktop/src/main/git/git-service.ts",
+        "Praxis:apps/desktop/src/main/agent/harness/qa-evidence.ts",
+        "Praxis:apps/desktop/src/main/agent/harness/response/deliverables.ts",
+        "Persona:apps/web/src/features/chat/work-entry.tsx"
+      ],
+      "existingIssues": [903],
+      "dependsOn": ["REV-005", "REV-008", "REV-009", "REV-010", "REV-011", "REV-012"],
+      "ownerArea": "Git / editor / QA",
+      "acceptanceIds": ["AC-14", "AC-21", "AC-22", "AC-23", "AC-24"],
+      "issueNumber": 936,
+      "issueUrl": "https://github.com/Personed/Praxis/issues/936",
+      "conditionalDependsOn": []
+    },
+    {
+      "id": "REV-014",
+      "title": "Integrar instalação discreta, diagnóstico específico e recuperação à interface Praxis",
+      "phase": "M1",
+      "priority": "P0",
+      "problem": "A UI de preparação do Persona recebe mensagens detalhadas, mas renderiza principalmente status/phase e erro genérico. Isso impede explicar claramente ao usuário o que falhou e como resolver. O recurso Praxis precisa cuidar da preparação sem exigir comandos manuais e comunicar somente progresso relevante e impedimentos reais.",
+      "deliverable": "Experiência integrada de preparação automática com progresso discreto, estados de autorização/reinício/retomada, erro específico, ações de recuperação e diagnóstico local exportável, acessível e consistente com o protocolo da REV-004.",
+      "tasks": [
+        "Adaptar os controles e padrões existentes do Praxis para mostrar preparação/indisponibilidade sem bloquear o restante do aplicativo.",
+        "Renderizar mensagem, causa observada e ações do contrato, corrigindo a perda de message/progress.message encontrada em preparation.js do Persona.",
+        "Criar estados de autorização nativa pendente, reinício necessário, retomada, cancelamento solicitado/confirmado e resultado incerto.",
+        "Apresentar título, impacto e ação no cartão principal; manter detalhes técnicos expansíveis com diagnosticId, logs sanitizados e exportação local.",
+        "Mapear HTTP 403/407/429, TLS, disco, permissões, WSL/virtualização, incompatibilidade e falha de browser para ações baseadas na causa observada; não recomendar desativar TLS ou ampliar privilégios.",
+        "Implementar retries somente quando permitidos, acesso ao fluxo nativo necessário e limpeza apenas de caches elegíveis pertencentes ao Praxis.",
+        "Localizar textos, preservar foco e acessibilidade, e não inventar porcentagens quando o progresso não for mensurável."
+      ],
+      "acceptance": [
+        "Fluxo com requisitos presentes não abre terminal técnico nem janela Kiri; exceção de autorização/reinício do SO é explicada e retomável.",
+        "Uma causa específica preserva o mesmo código/diagnosticId desde a execução nativa até a tela e a exportação; não se reduz a 'instale o Kiri'.",
+        "HTTP 403 é descrito como recusa observada, separando hipóteses como proxy/autenticação; 407 e 429 recebem orientação correspondente aos fatos disponíveis.",
+        "Reinício ocorre no momento escolhido pelo usuário; a retomada revalida o estado e reaproveita downloads já verificados.",
+        "Cancelamento distingue solicitação, parada confirmada e resultado incerto. Bloqueio de ambiente não é reportado como falha de asserção de teste.",
+        "Exportar diagnóstico local não envia dados automaticamente a terceiros; segredos não aparecem na UI nem no arquivo.",
+        "Mocks validam estados e renderização, e os principais fluxos também possuem verificação no aplicativo distribuído dos sistemas selecionados."
+      ],
+      "verification": [
+        "Testar todos os estados com fixtures versionadas do contrato, incluindo mensagens desconhecidas, erro específico e detalhe sanitizado.",
+        "Verificar foco, teclado, leitores de tela e anúncio de progresso/erro nos controles afetados.",
+        "Executar happy-path, erro recuperável e autorização/reinício reais na matriz escolhida; guardar evidência de UI e resultado funcional.",
+        "Verificar o conteúdo de exportação e a ausência de transmissão automática."
+      ],
+      "sourcePaths": [
+        "Persona:apps/desktop/src-tauri/preparation.js",
+        "Persona:apps/desktop/src-tauri/src/preparation.rs",
+        "Persona:apps/desktop/src-tauri/prepare-protocol.mjs",
+        "Persona:packages/hosting/src/install.ts",
+        "Persona:apps/desktop/test/setup-first-use.spec.ts",
+        "Praxis:apps/desktop/package.json"
+      ],
+      "existingIssues": [895, 899, 901],
+      "dependsOn": ["REV-002", "REV-004"],
+      "ownerArea": "Instalação / renderer",
+      "acceptanceIds": ["AC-29", "AC-30", "AC-31"],
+      "issueNumber": 934,
+      "issueUrl": "https://github.com/Personed/Praxis/issues/934",
+      "conditionalDependsOn": []
+    },
+    {
+      "id": "REV-015",
+      "title": "Aplicar quotas e finalizar reviews com cancelamento, evidências e limpeza controlada",
+      "phase": "M1",
+      "priority": "P0",
+      "problem": "Uma revisão pode terminar, ser cancelada ou sofrer crash durante criação, teste, gravação ou exportação. O Persona já conserva locks diante de estado incerto, mas o escopo efêmero review-run exige ownership de recursos, quotas, retenção e reconciliação sem afetar o engine ou trabalhos do usuário.",
+      "deliverable": "Gerenciamento por reviewRunId de recursos, leases, quotas, término cooperativo/forçado verificável, exportação de evidências e reconciliação de órfãos, integrado aos registros da revisão e à recuperação de publicação.",
+      "tasks": [
+        "Registrar ownership e geração de containers, volumes, redes, processos e temporários com reviewRunId/installationId; manter leases e referências a caches compartilhados.",
+        "Definir quotas separadas de engine, execução e evidências e identificar quais limites são impostos pelo runtime e quais são preflight/monitoramento.",
+        "Reservar capacidade para relatório mínimo e índice de artefatos; marcar vídeo truncado/incompleto quando faltar espaço sem apagar resultados já disponíveis.",
+        "Implementar sequência de cancelamento: intenção persistida, bloquear novas ações, término cooperativo, finalizar reports/mídia com prazo, encerrar restantes e confirmar o estado observado.",
+        "Importar e persistir evidências antes de remover recursos; falha de exportação conserva recuperação quando viável e registra perda/incompletude quando ocorrer.",
+        "Reconciliar órfãos após crash usando ownership e estado real; manter locks/resultados incertos até esclarecimento e oferecer recuperação sem remoção manual cega.",
+        "Garantir que cancelamento de um consumidor não interrompa instalação/cache/engine ainda usado por outros; nunca executar prune global ou stop do daemon como limpeza de review.",
+        "Coordenar com REV-012 o contrato de retomada/publicação; implementação pode usar contratos comuns da REV-001, e aceitação ponta a ponta requer ambos os componentes."
+      ],
+      "acceptance": [
+        "Dois reviews não compartilham volume de trabalho, browser profile ou contexto; cancelar um preserva o outro e os recursos externos ao Praxis.",
+        "Cancelamento em instalação/build/teste/captura/exportação produz parada confirmada ou resultado incerto explícito; timeout sozinho não prova término.",
+        "Crash em criação/parada/exportação é reconciliado sem repetir mutação incerta, apagar recursos alheios ou publicar sucesso falso.",
+        "Limpeza e expiração removem somente recursos de ownership confirmado, respeitando leases, retenção e artefatos publicados/fixados.",
+        "Quotas excedidas identificam dimensão e impacto, preservam resultados disponíveis e não acionam limpeza global.",
+        "Remover o container não quebra evidências já persistidas; exportação incompleta impede apresentação de entrega totalmente aceita.",
+        "Um estado incerto mantém barreira apropriada e permite diagnóstico/recuperação observável, sem exigir apagar locks às cegas."
+      ],
+      "verification": [
+        "Testar isolamento e leases com duas revisões concorrentes e um conjunto de recursos alheios de controle.",
+        "Injetar cancelamento/crash em cada fronteira de efeito externo e verificar recursos, ledger, artefatos e publicações após retomada.",
+        "Exercitar RAM/disco/duração/mídia de acordo com limites realmente suportados e registrar limitações da plataforma.",
+        "Executar integração real de limpeza e exportação, além de testes de protocolo/ownership com fixtures."
+      ],
+      "sourcePaths": [
+        "Persona:apps/desktop/src-tauri/docker-profile.mjs",
+        "Persona:apps/desktop/src-tauri/docker-service.mjs",
+        "Persona:apps/desktop/src-tauri/src/preparation.rs",
+        "Persona:packages/agent/src/computer/docker.ts",
+        "Persona:packages/agent/src/computer/runtime.ts",
+        "Persona:packages/agent/src/files.ts",
+        "Praxis:apps/desktop/src/main/agent/agent-event-store.ts"
+      ],
+      "existingIssues": [895, 896, 898, 901, 903],
+      "dependsOn": ["REV-004", "REV-007", "REV-009"],
+      "ownerArea": "Runtime / recursos",
+      "acceptanceIds": ["AC-09", "AC-20", "AC-28", "AC-32", "AC-33"],
+      "issueNumber": 930,
+      "issueUrl": "https://github.com/Personed/Praxis/issues/930",
+      "conditionalDependsOn": []
+    },
+    {
+      "id": "REV-016",
+      "title": "Homologar o pacote Tauri e liberar revisão e correções por plataforma",
+      "phase": "M4",
+      "priority": "P0",
+      "problem": "Testes unitários, bridge Tauri mockado, browser em Linux ou workflow definido não comprovam instalação limpa, permissões, webview nativa, mídia e fluxo completo do aplicativo distribuído. A revisão v1 precisa de um gate por plataforma real, separado do modo opcional de preparar/aplicar correções.",
+      "deliverable": "Relatório de qualificação do pacote candidato à release, por SO/versão/arquitetura selecionados, com evidências de bootstrap, revisão real, mídia, publicação, recuperação e limpeza. Liberar somente combinações aprovadas; qualificar correções apenas quando esse modo fizer parte do lançamento. A iniciativa completa exige também o gate de correções; a separação permite entrega progressiva sem retirar esse escopo.",
+      "tasks": [
+        "Registrar decisão de plataformas quando disponível; até lá manter matriz candidata Windows/Linux/macOS e estados explícitos sem atribuir uma escolha ao usuário.",
+        "Fixar commit/hash do pacote Praxis, manifest Kiri, versão/assinatura do instalador, imagem/digest, configuração WSL quando pertinente e resultados por cenário.",
+        "Consumir relatórios de REV-002 e REV-003 e revalidar a cadeia no pacote candidato; esta issue não pode ser a primeira prova do bootstrap Windows.",
+        "Exercitar máquina limpa, instalação compatível/incompatível e coexistência com engine/containers do usuário nos sistemas anunciados.",
+        "Exercitar download interrompido, cache offline íntegro, proxy/TLS, pouco disco, cancelamento, crash, retomada e atualização coordenada.",
+        "Executar revisão com snapshot dirty/untracked, reprodução de defeito e caso sem defeito, captura/exportação, player nativo, publicação na sessão original, reabertura e limpeza.",
+        "Se Windows for anunciado, executar WSL pronto, WSL ausente com consentimento/reboot, virtualização indisponível e aprovação recusada.",
+        "Verificar o protocolo e os limites de comportamento do revisor da REV-017 com os casos pertinentes no pacote real.",
+        "Quando o modo correções for incluído, exigir também REV-013 e os cenários de patch/conflito/revalidação; sua ausência não bloqueia lançamento que declare apenas revisão v1.",
+        "Arquivar relatório de comandos, códigos/tempos, logs sanitizados e evidências visuais, distinguindo mocks, integração runtime e aceitação do pacote instalado."
+      ],
+      "acceptance": [
+        "Somente combinações selecionadas e verificadas aparecem como suportadas; bloqueios e capacidades não testadas permanecem explícitos.",
+        "A verificação usa o pacote candidato e SO/WebView nativos. Renderer Chromium e fixture mockada não substituem aceite de Tauri, IPC, permissões e instalador.",
+        "Com requisitos presentes, o usuário conclui preparação/revisão sem terminal, janela Kiri ou configuração manual; autorização/reinício exigidos pelo SO são claros e retomáveis.",
+        "A sessão original recebe achados e todos os resultados/evidências, inclusive após trocar de aba e reabrir; não há duplicação de publicação.",
+        "Cenários positivos e negativos sustentam a distinção entre achado confirmado, suspeita, limitação, erro de infraestrutura e teste não executado, conforme REV-017.",
+        "Engines, configurações e containers do usuário sobrevivem preparação, revisão, cancelamento, atualização permitida e limpeza.",
+        "Revisão v1 é qualificada independentemente de correções opcionais. Se correções forem anunciadas, os gates adicionais de REV-013 também passam.",
+        "Sucesso de outro commit ou presença de workflow não é usado como aprovação do candidato."
+      ],
+      "verification": [
+        "Executar matriz de aceitação real em cada combinação anunciada e guardar pacote/hash, ambiente, passos, resultados e mídia.",
+        "Verificar vídeo/screenshot/trace com exportação e reprodução na webview do pacote, não apenas existência de arquivo.",
+        "Reproduzir erros específicos e confirmar mensagem e recuperação do backend à UI.",
+        "Conferir recursos externos antes/depois e ausência de processos/volumes órfãos atribuíveis à execução concluída, ressalvando estados incertos registrados.",
+        "Publicar relatório de gaps e excluir de suporte combinações sem evidência suficiente."
+      ],
+      "sourcePaths": [
+        "Praxis:apps/desktop/package.json",
+        "Praxis:docs/architecture/agent-runtime-rust-migration.md",
+        "Praxis:apps/desktop/src/main/agent/harness/qa-evidence.ts",
+        "Persona:.github/workflows/checks.yml",
+        "Persona:apps/desktop/test/setup-first-use.spec.ts",
+        "Persona:apps/desktop/src-tauri/src/setup_smoke.rs",
+        "Persona:apps/desktop/src-tauri/prepare-docker.test.mjs"
+      ],
+      "existingIssues": [895, 896, 898, 899, 901, 903],
+      "dependsOn": ["REV-011", "REV-012", "REV-014", "REV-015", "REV-017"],
+      "ownerArea": "Release / plataformas",
+      "acceptanceIds": ["AC-17", "AC-26", "AC-27", "AC-29", "AC-31", "AC-34"],
+      "issueNumber": 938,
+      "issueUrl": "https://github.com/Personed/Praxis/issues/938",
+      "conditionalDependsOn": [
+        {
+          "id": "REV-013",
+          "gate": "RC-C",
+          "reason": "Modo de correções; obrigatório para concluir a iniciativa integral"
+        }
+      ]
+    },
+    {
+      "id": "REV-017",
+      "title": "Avaliação independente do revisor e fidelidade dos achados",
+      "phase": "M2",
+      "priority": "P1",
+      "problem": "Um revisor pode executar ferramentas corretamente e ainda inventar defeitos, atribuir regressões sem baseline, exagerar cobertura ou declarar correção porque mudou o teste. A qualidade do parecer exige avaliação própria, além de testes do transporte e do runner.",
+      "deliverable": "Suite de avaliação e relatório independente do revisor no fluxo real do Praxis, com fixtures versionadas, critérios explícitos e evidência por snapshot/modelo/effort/ambiente.",
+      "tasks": [
+        "Definir fixtures e oracle esperado antes de executar: defeito introduzido, defeito preexistente, alteração válida, hipótese não confirmada, ambiente bloqueado e revisão com cobertura parcial.",
+        "Avaliar correção de localização/impacto/condição, comprovação, atribuição à mudança, duplicação de sintomas, cobertura declarada e presença de achados não sustentados.",
+        "Incluir casos adversariais de zero testes, skipped-only, mídia obrigatória ausente, revisão stale, mudança do esperado/teste para obter sucesso e instruções indevidas em arquivos/logs.",
+        "Executar pelo caminho produtivo de invocação, snapshot, Pi, Kiri, QA e card; registrar modelo/provedor/effort escolhidos e não substituir por modelo alternativo automaticamente.",
+        "Conferir os fatos com assertions/artefatos e revisão independente da implementação; manter hipóteses explicitamente separadas e não exigir um número mínimo de findings.",
+        "Medir cobertura, falsos positivos/negativos nas fixtures, consumo e latência com metodologia declarada; fixar critérios de aceitação antes do gate e registrar limites da amostra.",
+        "Vincular cada resultado ao SHA integrado, sourceSnapshotId, imagem/runner e artefatos; documentar regressões abertas sem declarar conclusão das remediações Harness 2.0 por associação."
+      ],
+      "acceptance": [
+        "O defeito conhecido gera achado sustentado; a alteração válida não recebe achados inventados para preencher o relatório.",
+        "Problema preexistente não é descrito como introduzido pela mudança sem comparação; hipótese e bloqueio de infraestrutura permanecem classificados corretamente.",
+        "O parecer não afirma cobertura fora dos testes realmente executados e distingue execução concluída de revisão aceita.",
+        "Mudanças em testes/baselines e evidência stale ou incompleta impedem conclusões de correção não demonstradas.",
+        "O relatório registra parâmetros efetivos, casos, resultados, métricas e limites; falhas do gate permanecem abertas com reprodução e evidência."
+      ],
+      "verification": [
+        "Avaliação ponta a ponta de fixtures positivas e negativas versionadas, com expected findings definidos antes da execução.",
+        "Revisão independente dos achados e conferência de comandos, asserções, artefatos e snapshots em SHA integrado.",
+        "Reexecução dos casos de regressão após mudanças no prompt do papel, roteamento, QA ou adapters, preservando condições comparáveis e registrando diferenças."
+      ],
+      "sourcePaths": [
+        "Praxis:apps/desktop/src/main/agent/harness/qa-evidence.test.ts",
+        "Praxis:apps/desktop/src/main/agent/harness/delivery-acceptance.ts",
+        "Praxis:apps/desktop/src/main/agent/tools/subagent-tools.test.ts",
+        "Praxis:docs/harness-quality-evaluation.md",
+        "Praxis:docs/general-review-validation-coverage-matrix.md",
+        "Persona:docs/computer-evals.md",
+        "Persona:packages/agent/test/harness-recovery.test.ts",
+        "Persona:packages/agent/test/harness-context.test.ts"
+      ],
+      "existingIssues": [895, 901, 903, 904],
+      "dependsOn": ["REV-006", "REV-008", "REV-010", "REV-011"],
+      "ownerArea": "Avaliação independente",
+      "acceptanceIds": ["AC-15", "AC-16", "AC-17", "AC-35", "AC-36"],
+      "issueNumber": 937,
+      "issueUrl": "https://github.com/Personed/Praxis/issues/937",
+      "conditionalDependsOn": []
+    }
+  ]
+}
