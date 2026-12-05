@@ -47,6 +47,14 @@ O perfil `deploy/workspace.Dockerfile` usa Chromium, Xvfb/openbox e `AGENT_BROWS
 
 Validação local do harness em macOS arm64 nested VM: [`evidence/2026-12-05-kiri-probe-harness-macos-arm64-nested-vm.json`](evidence/2026-12-05-kiri-probe-harness-macos-arm64-nested-vm.json). O resultado foi `blocked/host-virtualization-unavailable`, com cleanup verdadeiro e sem passar por falso positivo de endpoint.
 
+## Resultado real em CI: Linux x64 passa no runtime; Windows/macOS continuam não homologados
+
+A execução revisada do workflow em `main` no run `47584601081` produziu o primeiro `runtime-pass` real REV-002: [`evidence/2026-12-05-kiri-rev002-linux-x64-runtime-pass-gh47584601081.json`](evidence/2026-12-05-kiri-rev002-linux-x64-runtime-pass-gh47584601081.json). O relatório sanitizado registra Ubuntu x64, pacote `kiri_0.3.0_amd64.deb` com SHA-256 medido igual ao pin, instalação pelo pacote, `host-access`, serviço systemd ativo, socket `/run/kiri/docker.sock`, `infoOSType=linux`, pull/inspeção do digest Alpine pinado, container create/start/exec, round-trip de arquivo em volume, rede anexada e limpeza. O escopo declarado permanece `container-runtime-only; browser and REV-003 media evidence not executed`.
+
+Na mesma execução, Windows x64 permaneceu bloqueado: [`evidence/2026-12-05-kiri-rev002-windows-x64-blocked-gh47584601081.json`](evidence/2026-12-05-kiri-rev002-windows-x64-blocked-gh47584601081.json). O MSI instalou, mas `kiri engine start` falhou com “Kiri isn't set up yet. Open Kiri from the Start menu first”, sem endpoint, sem pull e sem container; WSL reportou nenhuma distribuição instalada. Esse bloqueio não pode ser contornado por cliques automatizados, porque isso falsificaria a evidência de bootstrap. A saída honesta é documentar a limitação ou usar somente um modo headless suportado upstream.
+
+macOS x64 ficou enfileirado sem runner (`macos-13`) e macOS arm64 foi cancelado antes de receber runner (`macos-14`) nesse run. Nenhum resultado de execução macOS foi observado; essas combinações continuam não executadas/não homologadas. O `runtime-pass` Linux prova apenas a trilha container runtime naquela combinação exata, não homologação REV-002 completa nem qualquer capacidade browser/mídia REV-003.
+
 ## Próximas provas mínimas
 
 1. usar o harness `apps/desktop/scripts/probe-kiri-bootstrap.mjs`, que exige container-create efêmero real, round-trip de volume, rede anexada, limpeza e `sha256Measured` antes de qualquer `verified`;

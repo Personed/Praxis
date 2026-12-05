@@ -1,0 +1,368 @@
+{
+  "schemaVersion": 1,
+  "runId": "gh-47584601081-linux-x64",
+  "outcome": "runtime-pass",
+  "verificationScope": "container-runtime-only; browser and REV-003 media evidence not executed",
+  "blockerClass": null,
+  "host": {
+    "platform": "linux",
+    "nodePlatform": "linux",
+    "arch": "x86_64",
+    "osType": "Linux",
+    "osRelease": "7.0.0-1020-azure",
+    "osVersion": "#21-Ubuntu SMP PREEMPT Tue Oct 27 22:34:38 UTC 2026",
+    "ci": true,
+    "runnerOs": "Linux",
+    "runnerArch": "X64",
+    "runnerName": "GitHub Actions 1000137014"
+  },
+  "artifact": {
+    "package": "kiri_0.3.0_amd64.deb",
+    "url": "https://github.com/libracoder/kiri/releases/download/v0.3.0/kiri_0.3.0_amd64.deb",
+    "sha256Expected": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+    "sha256Measured": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+    "bytes": 58099116,
+    "hashVerified": true
+  },
+  "install": {
+    "mode": "package",
+    "steps": [
+      {
+        "step": "host-access",
+        "ok": true,
+        "stdout": "runner is in the kiri group\nrunner can use Kiri now\n",
+        "stderr": "Created symlink '/etc/systemd/system/multi-user.target.wants/kiri.service' -> '/usr/lib/systemd/system/kiri.service'.\n"
+      }
+    ]
+  },
+  "readiness": {
+    "linuxUserAccess": {
+      "user": "runner",
+      "id": "uid=1001(runner) gid=1001(runner) groups=1001(runner),4(adm),100(users),112(docker),986(kiri),999(systemd-journal)\n",
+      "ok": true
+    },
+    "socketPath": "/run/kiri/docker.sock",
+    "engineStart": {
+      "mechanism": "systemd kiri.service",
+      "active": "active",
+      "ok": true
+    },
+    "doctor": {
+      "ok": true,
+      "stdout": "{\"checks\":[{\"detail\":\"Kiri 0.3.0, socket /run/kiri/docker.sock\",\"name\":\"engine\",\"status\":\"ok\"},{\"detail\":\"`docker` reaches Docker Engine - Community, not Kiri (context `default`): docker context create kiri --docker host=unix:///run/kiri/docker.sock && docker context use kiri\",\"name\":\"docker\",\"status\":\"warn\"},{\"detail\":\"port 80\",\"name\":\"http\",\"status\":\"ok\"},{\"detail\":\"port 443\",\"name\":\"https\",\"status\":\"ok\"},{\"detail\":\"writable\",\"name\":\"storage\",\"status\":\"ok\"}],\"ok\":true}\n",
+      "stderr": ""
+    },
+    "infoOSType": "linux",
+    "engineStatus": "{\"state\":\"asleep\",\"awake\":false,\"stopped\":false,\"version\":\"0.3.0\",\"api_version\":\"1.47\",\"cpus\":4,\"memory_bytes\":16759431168,\"containers_running\":0,\"containers_stopped\":0,\"socket\":\"/run/kiri/docker.sock\"}\n",
+    "imageInspect": {
+      "ok": true,
+      "stdout": "[\"alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f\"]|sha256:812e99317af7009fea987b5ad913e63f8494c2d6e596b59b6ac8b8f91f7766e8|amd64|linux\n"
+    },
+    "containerStart": {
+      "ok": true,
+      "stderr": ""
+    },
+    "containerInspect": "[{\"Type\":\"volume\",\"Name\":\"gh-47584601081-linux-x64\",\"Source\":\"/var/lib/kiri/volumes/gh-47584601081-linux-x64/_data\",\"Destination\":\"/probe\",\"Driver\":\"local\",\"Mode\":\"z\",\"RW\":true,\"Propagation\":\"\"}]|{\"gh-47584601081-linux-x64\":{\"IPAMConfig\":null,\"Links\":null,\"Aliases\":null,\"DriverOpts\":null,\"GwPriority\":0,\"NetworkID\":\"83a1277f98a934d799eb1541f91d853f4e854ded59b7270296f6180dfb025931\",\"EndpointID\":\"8909f250acb1644a2edc8b0164e5a56e5090a892300b6932ac957f15fd870296\",\"Gateway\":\"172.19.0.1\",\"IPAddress\":\"172.19.0.2\",\"MacAddress\":\"\",\"IPPrefixLen\":16,\"IPv6Gateway\":\"\",\"GlobalIPv6Address\":\"\",\"GlobalIPv6PrefixLen\":0,\"DNSNames\":null}}\n"
+  },
+  "capabilities": {
+    "artifactIntegrity": true,
+    "artifactSignature": "sha256-pinned-no-package-signature-check",
+    "packageInstall": true,
+    "platformSetup": true,
+    "engineStart": true,
+    "socketOrEndpoint": true,
+    "imagePull": true,
+    "imageDigestPinned": true,
+    "containerCreate": true,
+    "volumeFileRoundTrip": true,
+    "networkAttach": true,
+    "windowsNoAssistantWindow": "not_applicable",
+    "browser": "not_executed",
+    "cleanup": true
+  },
+  "commands": [
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "engine",
+        "status",
+        "--json"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 19,
+      "stdout": "{\"state\":\"asleep\",\"awake\":false,\"stopped\":false,\"version\":\"0.3.0\",\"api_version\":\"1.47\",\"cpus\":4,\"memory_bytes\":16759431168,\"containers_running\":0,\"containers_stopped\":0,\"socket\":\"/run/kiri/docker.sock\"}\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "doctor",
+        "--json"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 185,
+      "stdout": "{\"checks\":[{\"detail\":\"Kiri 0.3.0, socket /run/kiri/docker.sock\",\"name\":\"engine\",\"status\":\"ok\"},{\"detail\":\"`docker` reaches Docker Engine - Community, not Kiri (context `default`): docker context create kiri --docker host=unix:///run/kiri/docker.sock && docker context use kiri\",\"name\":\"docker\",\"status\":\"warn\"},{\"detail\":\"port 80\",\"name\":\"http\",\"status\":\"ok\"},{\"detail\":\"port 443\",\"name\":\"https\",\"status\":\"ok\"},{\"detail\":\"writable\",\"name\":\"storage\",\"status\":\"ok\"}],\"ok\":true}\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "info",
+        "--format",
+        "{{.OSType}}"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 303,
+      "stdout": "linux\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "pull",
+        "alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 1487,
+      "stdout": "sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f: Pulling from library/alpine\n710f3da1112f: Pulling fs layer\n710f3da1112f: Pull complete\nDigest: sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f\nStatus: Downloaded newer image for alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f\ndocker.io/library/alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "image",
+        "inspect",
+        "alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f",
+        "--format",
+        "{{json .RepoDigests}}|{{.Id}}|{{.Architecture}}|{{.Os}}"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 29,
+      "stdout": "[\"alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f\"]|sha256:812e99317af7009fea987b5ad913e63f8494c2d6e596b59b6ac8b8f91f7766e8|amd64|linux\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "network",
+        "create",
+        "--label",
+        "praxis.rev002=gh-47584601081-linux-x64",
+        "gh-47584601081-linux-x64"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 29,
+      "stdout": "83a1277f98a934d799eb1541f91d853f4e854ded59b7270296f6180dfb025931\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "volume",
+        "create",
+        "--label",
+        "praxis.rev002=gh-47584601081-linux-x64",
+        "gh-47584601081-linux-x64"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 28,
+      "stdout": "gh-47584601081-linux-x64\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "container",
+        "create",
+        "--name",
+        "gh-47584601081-linux-x64",
+        "--label",
+        "praxis.rev002=gh-47584601081-linux-x64",
+        "--network",
+        "gh-47584601081-linux-x64",
+        "--mount",
+        "type=volume,source=gh-47584601081-linux-x64,target=/probe",
+        "alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f",
+        "sleep",
+        "45"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 30,
+      "stdout": "8909f250acb1644a2edc8b0164e5a56e5090a892300b6932ac957f15fd870296\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "start",
+        "gh-47584601081-linux-x64"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 84,
+      "stdout": "gh-47584601081-linux-x64\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "exec",
+        "gh-47584601081-linux-x64",
+        "sh",
+        "-c",
+        "printf rev002-ok >/probe/marker && cat /probe/marker"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 34,
+      "stdout": "rev002-ok",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "container",
+        "inspect",
+        "--format",
+        "{{json .Mounts}}|{{json .NetworkSettings.Networks}}",
+        "gh-47584601081-linux-x64"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 29,
+      "stdout": "[{\"Type\":\"volume\",\"Name\":\"gh-47584601081-linux-x64\",\"Source\":\"/var/lib/kiri/volumes/gh-47584601081-linux-x64/_data\",\"Destination\":\"/probe\",\"Driver\":\"local\",\"Mode\":\"z\",\"RW\":true,\"Propagation\":\"\"}]|{\"gh-47584601081-linux-x64\":{\"IPAMConfig\":null,\"Links\":null,\"Aliases\":null,\"DriverOpts\":null,\"GwPriority\":0,\"NetworkID\":\"83a1277f98a934d799eb1541f91d853f4e854ded59b7270296f6180dfb025931\",\"EndpointID\":\"8909f250acb1644a2edc8b0164e5a56e5090a892300b6932ac957f15fd870296\",\"Gateway\":\"172.19.0.1\",\"IPAddress\":\"172.19.0.2\",\"MacAddress\":\"\",\"IPPrefixLen\":16,\"IPv6Gateway\":\"\",\"GlobalIPv6Address\":\"\",\"GlobalIPv6PrefixLen\":0,\"DNSNames\":null}}\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "rm",
+        "-f",
+        "gh-47584601081-linux-x64"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 42,
+      "stdout": "gh-47584601081-linux-x64\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "volume",
+        "rm",
+        "gh-47584601081-linux-x64"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 29,
+      "stdout": "gh-47584601081-linux-x64\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "network",
+        "rm",
+        "gh-47584601081-linux-x64"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 36,
+      "stdout": "gh-47584601081-linux-x64\n",
+      "stderr": ""
+    }
+  ],
+  "errors": [],
+  "createdAt": "2026-12-05T23:52:21.346Z",
+  "artifactSignature": {
+    "status": "sha256-pinned-no-package-signature-check",
+    "mechanism": "sha256 pin in probe and matrix"
+  },
+  "finishedAt": "2026-12-05T23:52:43.764Z"
+}
