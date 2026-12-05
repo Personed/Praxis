@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -39,6 +39,17 @@ describe("project model workspace revision", () => {
     await git("checkout", "--", "tracked.txt");
     const reverted = await resolveProjectModelRevision(cwd);
     expect(reverted?.revision).toBe(clean?.revision);
+  });
+
+  it("does not self-invalidate when the generated CodeGraph index changes", async () => {
+    const clean = await resolveProjectModelRevision(cwd);
+    await mkdir(join(cwd, ".codegraph"), { recursive: true });
+    await writeFile(join(cwd, ".codegraph", "codegraph.db"), "first\n");
+
+    const indexed = await resolveProjectModelRevision(cwd);
+    expect(indexed?.revision).toBe(clean?.revision);
+    await writeFile(join(cwd, ".codegraph", "codegraph.db"), "updated\n");
+    expect((await resolveProjectModelRevision(cwd))?.revision).toBe(clean?.revision);
   });
 
   it("changes across a branch switch even when the path is the same", async () => {

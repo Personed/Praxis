@@ -1475,7 +1475,10 @@ export type CheckoutSnapshot = {
  * Side effect is contained to Git object storage: hashing may write dangling
  * blob/tree objects, but never refs, the user index, or worktree files.
  */
-export async function captureCheckoutTree(cwd: string): Promise<string> {
+export async function captureCheckoutTree(
+  cwd: string,
+  options: { excludePathspecs?: readonly string[] } = {},
+): Promise<string> {
   const { mkdtemp, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const indexDir = await mkdtemp(join(tmpdir(), "modus-snapshot-"));
@@ -1483,7 +1486,11 @@ export async function captureCheckoutTree(cwd: string): Promise<string> {
   const env = { GIT_INDEX_FILE: indexFile };
 
   try {
-    await git(cwd, ["-c", "core.autocrlf=false", "add", "-A", "--", "."], env);
+    await git(
+      cwd,
+      ["-c", "core.autocrlf=false", "add", "-A", "--", ".", ...(options.excludePathspecs ?? [])],
+      env,
+    );
     return (await git(cwd, ["write-tree"], env)).trim();
   } finally {
     await rm(indexDir, { recursive: true, force: true }).catch(() => {});

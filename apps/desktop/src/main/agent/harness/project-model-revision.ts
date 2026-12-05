@@ -11,7 +11,10 @@ export type ProjectModelRevision = {
 export async function resolveProjectModelRevision(
   cwd: string,
 ): Promise<ProjectModelRevision | undefined> {
-  const [head, revision] = await Promise.all([getHeadCommit(cwd), captureCheckoutTree(cwd)]);
+  const [head, revision] = await Promise.all([
+    getHeadCommit(cwd),
+    captureCheckoutTree(cwd, { excludePathspecs: [":(exclude).codegraph/**"] }),
+  ]);
   if (!head || !revision) return undefined;
   return { head, revision };
 }
