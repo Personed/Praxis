@@ -168,6 +168,12 @@ test("updates require consumer coordination and are never data rollback by binar
   expectInvalid(uncoordinated, "update requires quiesced/permissioned consumers");
 });
 
+test("malformed fixtures fail closed instead of crashing the validator", () => {
+  const invalid = cloneContract();
+  invalid.fixtures.sharedCompatiblePreparation = null;
+  expectInvalid(invalid, "fixture object missing");
+});
+
 test("assessment states contract-only accounting and separates REV-002 from REV-004", () => {
   expect(assessment).toContain("não** implementa serviço Rust/sidecar");
   expect(assessment).toContain("Contrato ≠ prova");

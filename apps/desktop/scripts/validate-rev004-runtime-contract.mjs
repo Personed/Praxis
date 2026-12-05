@@ -201,7 +201,11 @@ function validateCoexistence(errors, name, fixture, operation) {
       errors,
       `${name}.installationCoexistence: external installation cannot be silently stopped`,
     );
-  if (operation?.ownership?.startsWith("external") && coexistence.ownership !== operation.ownership)
+  if (
+    typeof operation?.ownership === "string" &&
+    operation.ownership.startsWith("external") &&
+    coexistence.ownership !== operation.ownership
+  )
     fail(errors, `${name}.installationCoexistence.ownership: does not match operation ownership`);
 }
 
@@ -247,7 +251,10 @@ function validateErrors(errors, name, fixture, contract, operation) {
       fail(errors, `${label}: diagnostics cannot contain secrets`);
     if (report.sharesLogsExternallyAutomatically !== false)
       fail(errors, `${label}: automatic external log sharing is forbidden`);
-    if (!operation?.diagnosticRefs?.includes(report.diagnosticId))
+    if (
+      !Array.isArray(operation?.diagnosticRefs) ||
+      !operation.diagnosticRefs.includes(report.diagnosticId)
+    )
       fail(errors, `${label}.diagnosticId: missing from operation diagnosticRefs`);
   }
 }
@@ -267,6 +274,10 @@ function validateUpdate(errors, name, fixture, contract) {
 }
 
 export function validateRev004Fixture(name, fixture, contract, errors = []) {
+  if (!fixture || typeof fixture !== "object" || Array.isArray(fixture)) {
+    fail(errors, `${name}: fixture object missing`);
+    return errors;
+  }
   const operation = validateOperation(errors, name, fixture, contract);
   validateEnsureReady(errors, name, fixture, operation);
   validateLeases(errors, name, fixture, contract, operation);
