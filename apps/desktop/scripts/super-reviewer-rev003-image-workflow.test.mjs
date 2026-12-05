@@ -7,7 +7,7 @@ const workflow = readFileSync(
   "utf8",
 );
 
-test("REV-003 image workflow builds offline-smoke artifacts without proof or publication", () => {
+test("REV-003 image workflow separates PR smoke from main-only pinned publication", () => {
   for (const required of [
     "pull_request:",
     "push:",
@@ -24,10 +24,21 @@ test("REV-003 image workflow builds offline-smoke artifacts without proof or pub
     "build_smoke_only_not_rev003_proof",
     'ociRegistryDigest: "unpublished_unmeasured"',
     'proofStatus: "not_executed"',
+    "if: github.event_name == 'push' && github.ref == 'refs/heads/main'",
+    "needs: linux-amd64-build-smoke",
+    "packages: write",
+    'docker push "$tagged"',
+    "grep -oE 'digest: sha256:[0-9a-f]{64}'",
+    "ghcr.io/personed/praxis-rev003-evidence:rev003-${{ github.sha }}-${{ github.run_id }}",
+    "ghcr.io/personed/praxis-rev003-evidence@${digest}",
+    "published_build_smoke_only_not_rev003_proof",
+    "unique commit/run tag only; no latest or mutable release tag",
   ]) {
     expect(workflow).toContain(required);
   }
-  expect(workflow).not.toContain("packages: write");
-  expect(workflow).not.toContain("docker push");
+  expect(workflow.match(/packages: write/g)).toHaveLength(1);
+  expect(workflow.match(/docker push/g)).toHaveLength(1);
+  expect(workflow).not.toContain("workflow_dispatch:");
+  expect(workflow).not.toContain(":latest");
   expect(workflow).not.toContain("REV-003 está homologada");
 });

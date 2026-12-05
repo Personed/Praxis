@@ -128,6 +128,10 @@
     },
     "debianSecuritySnapshot": "20261201T194039Z",
     "buildSmokeWorkflow": ".github/workflows/rev003-evidence-image.yml",
-    "debianSnapshotTransport": "http because the pinned slim base has no CA bundle before apt install; apt still authenticates signed InRelease metadata and package hashes"
+    "debianSnapshotTransport": "http because the pinned slim base has no CA bundle before apt install; apt still authenticates signed InRelease metadata and package hashes",
+    "ociImageRepository": "ghcr.io/personed/praxis-rev003-evidence",
+    "publicationStatus": "workflow_configured_not_executed",
+    "publicationTagPolicy": "unique commit/run tag only; no latest or mutable release tag",
+    "publicationWorkflow": ".github/workflows/rev003-evidence-image.yml linux-amd64-publish, push-to-main only after build smoke"
   }
 }

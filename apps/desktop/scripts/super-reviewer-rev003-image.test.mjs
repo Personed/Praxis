@@ -65,5 +65,12 @@ test("REV-003 evidence image contains runner/browser/media but claims no executi
   expect(profile.praxisEvidenceImage.buildSmokeWorkflow).toBe(
     ".github/workflows/rev003-evidence-image.yml",
   );
+  expect(profile.praxisEvidenceImage.ociImageRepository).toBe(
+    "ghcr.io/personed/praxis-rev003-evidence",
+  );
+  expect(profile.praxisEvidenceImage.publicationStatus).toBe("workflow_configured_not_executed");
+  expect(profile.praxisEvidenceImage.ociImageDigest).toBe(
+    "unpublished_unmeasured; CI build smoke does not establish a distributable OCI digest or Kiri execution evidence",
+  );
   expect(JSON.stringify(profile.praxisEvidenceImage)).not.toContain("verified");
 });

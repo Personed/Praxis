@@ -88,3 +88,87 @@ jobs:
           name: rev003-evidence-image-linux-amd64-build-smoke
           path: rev003-image-build/
           if-no-files-found: error
+
+  linux-amd64-publish:
+    name: REV-003 evidence image · linux/amd64 publish pinned artifact
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: linux-amd64-build-smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Login to GHCR without exposing the token
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build and publish the pinned evidence image once
+        run: |
+          set -euo pipefail
+          mkdir -p rev003-image-publish
+          printf '%s\n' "publish started; result pending" > rev003-image-publish/status.txt
+          tagged="ghcr.io/personed/praxis-rev003-evidence:rev003-${{ github.sha }}-${{ github.run_id }}"
+          docker build --pull --platform linux/amd64 \
+            --file apps/desktop/rev003-image/Dockerfile \
+            --tag "$tagged" \
+            .
+          docker push "$tagged" | tee rev003-image-publish/push.log
+          digest="$(grep -oE 'digest: sha256:[0-9a-f]{64}' rev003-image-publish/push.log | tail -n 1 | cut -d' ' -f2)"
+          printf '%s\n' "$digest" | grep -E '^sha256:[0-9a-f]{64}$'
+          reference="ghcr.io/personed/praxis-rev003-evidence@${digest}"
+          printf '%s\n' "$reference" > rev003-image-publish/published-image-reference.txt
+
+      - name: Pull and smoke the exact published digest without network
+        run: |
+          reference="$(cat rev003-image-publish/published-image-reference.txt)"
+          docker pull "$reference"
+          docker run --rm \
+            --network none \
+            --read-only \
+            --cap-drop ALL \
+            --security-opt no-new-privileges:true \
+            --user 1000:1000 \
+            --tmpfs /tmp:rw,nosuid,nodev,size=128m,mode=1777 \
+            "$reference" \
+            sh -eu -c '
+              agent_browser_version="$(/opt/persona/node_modules/.bin/agent-browser --version)"
+              printf "agentBrowser=%s\n" "$agent_browser_version"
+              printf %s "$agent_browser_version" | grep -F "0.39.4"
+              chromium_version="$(chromium --version)"
+              printf "chromium=%s\n" "$chromium_version"
+              printf %s "$chromium_version" | grep -F "156.0.8078.114"
+              ffmpeg -version | sed -n "1p" | tee /dev/stderr | grep -F "5.1.9"
+              ffprobe -version | sed -n "1p" | tee /dev/stderr | grep -F "5.1.9"
+            ' | tee rev003-image-publish/published-runtime-smoke.txt
+
+      - name: Record publication metadata without claiming proof
+        run: |
+          reference="$(cat rev003-image-publish/published-image-reference.txt)"
+          digest="${reference##*@}"
+          jq -n \
+            --arg revision "${{ github.sha }}" \
+            --arg reference "$reference" \
+            --arg digest "$digest" \
+            '{
+              schemaVersion: 1,
+              status: "published_build_smoke_only_not_rev003_proof",
+              revision: $revision,
+              platform: "linux/amd64",
+              imageReference: $reference,
+              ociRegistryDigest: $digest,
+              publicationTag: "unique commit/run tag only; no latest or mutable release tag",
+              proofStatus: "not_executed",
+              note: "Publication and offline runtime smoke only. No browser scenario, media evidence, Kiri execution, or REV-003 acceptance criterion is claimed."
+            }' > rev003-image-publish/publish-report.json
+
+      - name: Upload publication report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rev003-evidence-image-linux-amd64-publication
+          path: rev003-image-publish/
+          if-no-files-found: error
