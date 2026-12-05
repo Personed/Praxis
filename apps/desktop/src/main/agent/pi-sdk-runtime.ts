@@ -91,8 +91,12 @@ import {
 } from "../plan/plan-store";
 import { summarizeApps } from "../process/app-process-service";
 import { killManagedProcess, listManagedProcesses } from "../process/managed-process-facade";
-import { RULES_MAX_TOTAL_BYTES, resolveAlwaysRulesPrompt } from "../rules/rules-service";
-import { resolveSkillsPrompt } from "../skills/skills-service";
+import {
+  RULES_MAX_TOTAL_BYTES,
+  resolveAlwaysRulesPrompt,
+  resolveScopedRulesPrompt,
+} from "../rules/rules-service";
+import { allowedToolsForSkillSelections, resolveSkillsPrompt } from "../skills/skills-service";
 import { terminalReverseOperationsFromEnv } from "../terminal/terminal-reverse-owner";
 import { summarizeTerminals } from "../terminal/terminal-service";
 import { getWorkspace } from "../workspace/workspace-store";
@@ -4226,7 +4230,12 @@ export class PiSdkRuntime implements AgentRuntime {
       // the prompt cache survives mode switches; disallowed calls are refused.
       // RERANK-03: with the local tool filter on, the first turn narrows it.
       const toolDecision = await this.decideTurnToolFilter(runtimeSession, profile, input.message);
-      this.applyTurnToolSet(runtimeSession, profile, toolDecision);
+      this.applyTurnToolSet(
+        runtimeSession,
+        profile,
+        toolDecision,
+        allowedToolsForSkillSelections(runtimeSession.info.cwd, input.skills ?? []),
+      );
       const filterLog = this.toolFilterLogState.get(input.sessionId);
       if (filterLog) filterLog.turn += 1;
 
@@ -5459,9 +5468,15 @@ export class PiSdkRuntime implements AgentRuntime {
     runtimeSession: SdkRuntimeSession,
     profile: ToolProfileName,
     decision: TurnToolDecision = this.laterTurnToolDecision(runtimeSession),
+    skillToolSelectors?: readonly string[],
   ): void {
     const sessionId = runtimeSession.info.id;
-    const allowed = activeToolNamesForSession(runtimeSession.info, profile);
+    const unrestrictedAllowed = activeToolNamesForSession(runtimeSession.info, profile);
+    const allowed = skillToolSelectors?.length
+      ? unrestrictedAllowed.filter((name) =>
+          skillToolSelectors.some((selector) => toolRegistry.matchesSelector(name, selector)),
+        )
+      : unrestrictedAllowed;
     const exposed = growOnlyToolNames(
       this.exposedToolNames.get(sessionId),
       filteredTurnToolNames(allowed, decision),
@@ -5653,6 +5668,25 @@ export class PiSdkRuntime implements AgentRuntime {
   ): Promise<string> {
     const resolved = await resolveContext(runtimeSession.info.cwd, input.context);
     const contextText = formatResolvedContext(resolved);
+    let gitMetadata: Awaited<ReturnType<typeof getGitMemoryContext>> = { changedPaths: [] };
+    try {
+      gitMetadata = await getGitMemoryContext(runtimeSession.info.cwd);
+    } catch {
+      console.warn(
+        "[modus] Local Git memory metadata unavailable; continuing without Git context.",
+      );
+    }
+    const scopedRulesText = input.context?.some((item) => item.type === "rules")
+      ? undefined
+      : resolveScopedRulesPrompt(runtimeSession.info.cwd, {
+          filePaths: [
+            ...(input.context ?? []).flatMap((item) =>
+              item.type === "file" || item.type === "folder" ? [item.path] : [],
+            ),
+            ...gitMetadata.changedPaths,
+          ],
+          query: input.message,
+        });
     // Passive terminal awareness (like Cursor's terminal status): tell the model
     // what's running so it can decide to read/restart instead of blindly
     // re-launching. Covers both PTY terminals and launched GUI apps.
@@ -5683,6 +5717,7 @@ export class PiSdkRuntime implements AgentRuntime {
     const fixedTurnText = [
       planPreamble,
       skillsText,
+      scopedRulesText,
       questionContext,
       contextText,
       awareness,
@@ -5718,14 +5753,6 @@ export class PiSdkRuntime implements AgentRuntime {
     let projectMemoryText = "";
     if (options.includeProjectMemory !== false) {
       const { paths, symbols } = projectMemoryHints(input.context, runtimeSession.info.cwd);
-      let gitMetadata: Awaited<ReturnType<typeof getGitMemoryContext>> = { changedPaths: [] };
-      try {
-        gitMetadata = await getGitMemoryContext(runtimeSession.info.cwd);
-      } catch {
-        console.warn(
-          "[modus] Local Git memory metadata unavailable; continuing without Git context.",
-        );
-      }
       let projectModelRevision: string | undefined;
       try {
         projectModelRevision = (await resolveProjectModelRevision(runtimeSession.info.cwd))
@@ -5771,6 +5798,7 @@ export class PiSdkRuntime implements AgentRuntime {
     return [
       planPreamble,
       skillsText,
+      scopedRulesText,
       questionContext,
       contextText,
       awareness,

@@ -25,6 +25,13 @@ export function getSkill(cwd: string, path: string): SkillDetail | undefined {
 }
 
 const SKILLS_MANIFEST_BUDGET = 8000;
+const MAX_INVOKED_SKILL_BYTES = 24 * 1024;
+const MAX_INVOKED_SKILLS_TOTAL_BYTES = 32 * 1024;
+
+function utf8Cap(text: string, maxBytes: number): string {
+  if (Buffer.byteLength(text, "utf8") <= maxBytes) return text;
+  return `${Buffer.from(text, "utf8").subarray(0, maxBytes).toString("utf8")}\n…(skill truncated)`;
+}
 
 export function resolveSkillsPrompt(
   cwd: string,
@@ -35,6 +42,7 @@ export function resolveSkillsPrompt(
   const skills = loadWorkspaceSkills(cwd, home);
   const manifest = options.includeManifest === false ? "" : renderSkillsManifest(skills);
   const blocks: string[] = [];
+  let usedBlocksBytes = 0;
   const selectedPaths = new Set(selections.map((selection) => selection.path));
   for (const path of selectedPaths) {
     const skill = skills.find((item) => item.path === path);
@@ -42,9 +50,14 @@ export function resolveSkillsPrompt(
       continue;
     }
     const header = skill.description ? `${skill.name} — ${skill.description}` : skill.name;
-    blocks.push(
-      `<skill name="${skill.name}" path="${skill.path}">\n${header}\n\n${skill.body}\n</skill>`,
-    );
+    const body = utf8Cap(skill.body, MAX_INVOKED_SKILL_BYTES);
+    const block = `<skill name="${skill.name}" path="${skill.path}">\n${header}\n\n${body}\n</skill>`;
+    const blockBytes = Buffer.byteLength(block, "utf8");
+    if (usedBlocksBytes + blockBytes > MAX_INVOKED_SKILLS_TOTAL_BYTES) {
+      break;
+    }
+    usedBlocksBytes += blockBytes;
+    blocks.push(block);
   }
   if (blocks.length === 0) {
     return manifest;
@@ -110,6 +123,24 @@ function renderSkillLinesByScope(skills: SkillDetail[], includeDescription: bool
       ),
     ];
   });
+}
+
+/** Union of tool selectors declared by explicitly invoked skills; undefined means unrestricted. */
+export function allowedToolsForSkillSelections(
+  cwd: string,
+  selections: SkillSelection[],
+  home?: string,
+): string[] | undefined {
+  if (selections.length === 0) return undefined;
+  const skills = loadWorkspaceSkills(cwd, home);
+  const selectors = new Set<string>();
+  for (const path of new Set(selections.map((selection) => selection.path))) {
+    const skill = skills.find((item) => item.path === path);
+    for (const selector of skill?.allowedTools ?? []) {
+      if (selector.trim()) selectors.add(selector.trim());
+    }
+  }
+  return selectors.size > 0 ? [...selectors] : undefined;
 }
 
 function frontmatterScalar(value: string): string {

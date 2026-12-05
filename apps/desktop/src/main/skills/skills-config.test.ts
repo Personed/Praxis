@@ -145,17 +145,15 @@ describe("loadWorkspaceSkills", () => {
     expect(nested?.path).toContain(join("engineering", "review", "deep-scope", "SKILL.md"));
   });
 
-  it("keeps same-name skills distinct so callers can select by path", () => {
+  it("deduplicates same-name skills by documented root precedence", () => {
     writeSkill(join(cwd, ".cursor", "skills"), "review", "---\ndescription: from cursor\n---\na");
     writeSkill(join(cwd, ".modus", "skills"), "review", "---\ndescription: from modus\n---\nb");
 
     const skills = loadWorkspaceSkills(cwd, home, builtin);
     const review = skills.filter((skill) => skill.name === "review");
-    expect(review).toHaveLength(2);
-    expect(review.map((skill) => skill.path)).toEqual([
-      join(cwd, ".cursor", "skills", "review", "SKILL.md"),
-      join(cwd, ".modus", "skills", "review", "SKILL.md"),
-    ]);
+    expect(review).toHaveLength(1);
+    expect(review[0]?.path).toBe(join(cwd, ".modus", "skills", "review", "SKILL.md"));
+    expect(review[0]?.description).toBe("from modus");
   });
 
   it("discovers user-scoped skills from the home directory", () => {

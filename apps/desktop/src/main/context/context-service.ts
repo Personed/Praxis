@@ -14,6 +14,7 @@ import { listAgentSessions } from "../agent/agent-store";
 import { activeBrowserContext } from "../browser/browser-service";
 import { getDocChunk } from "../docs/docs-service";
 import { isGitRepository, readBranchDiff, readDiff } from "../git/git-service";
+import { resolveManualRulesContext } from "../rules/rules-service";
 import { terminalReverseOperationsFromEnv } from "../terminal/terminal-reverse-owner";
 import { getTerminalOutput, listTerminals } from "../terminal/terminal-service";
 
@@ -156,17 +157,7 @@ async function projectSummary(cwd: string): Promise<string> {
 }
 
 async function readRules(cwd: string): Promise<string> {
-  const candidates = ["AGENTS.md", "CLAUDE.md", ".cursorrules", ".cursor/rules"];
-  const chunks: string[] = [];
-  for (const candidate of candidates) {
-    const target = join(cwd, candidate);
-    const info = await stat(target).catch(() => undefined);
-    if (!info || info.isDirectory() || info.size > MAX_FILE_BYTES) {
-      continue;
-    }
-    chunks.push(`${candidate}\n${await readFile(target, "utf8")}`);
-  }
-  return chunks.join("\n\n");
+  return resolveManualRulesContext(cwd, MAX_FILE_BYTES);
 }
 
 export async function searchContext(input: {

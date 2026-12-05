@@ -368,12 +368,14 @@ export function loadWorkspaceSkills(
       }
     }
   }
-  const overriddenBuiltinNames = new Set(
-    skills.filter((skill) => skill.scope !== "builtin").map((skill) => skill.name),
+  const byName = new Map<string, SkillDetail>();
+  for (const skill of skills) {
+    // Roots are scanned lowest-to-highest precedence, so replacement is the merge.
+    byName.set(skill.name, skill);
+  }
+  return [...byName.values()].sort(
+    (a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path),
   );
-  return skills
-    .filter((skill) => skill.scope !== "builtin" || !overriddenBuiltinNames.has(skill.name))
-    .sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path));
 }
 
 export function toSkillInfo(skill: SkillDetail): SkillInfo {

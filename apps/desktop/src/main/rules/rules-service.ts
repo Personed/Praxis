@@ -50,6 +50,143 @@ const MAX_RULE_BYTES = 24 * 1024;
 export const RULES_MAX_TOTAL_BYTES = 64 * 1024;
 const MAX_RULE_FILES = 50;
 
+export const SCOPED_RULES_MAX_TOTAL_BYTES = 16 * 1024;
+
+function utf8Cap(text: string, maxBytes: number): string {
+  if (Buffer.byteLength(text, "utf8") <= maxBytes) return text;
+  return `${Buffer.from(text, "utf8").subarray(0, maxBytes).toString("utf8")}\n…(rule truncated)`;
+}
+
+function globPatterns(value: string): string[] {
+  return value
+    .split(/[\n,]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function globRegExp(pattern: string): RegExp | undefined {
+  const normalized = pattern.replaceAll("\\", "/").replace(/^\/+/, "");
+  if (!normalized || normalized.includes("\0")) return undefined;
+  let out = "";
+  for (let index = 0; index < normalized.length; index += 1) {
+    const char = normalized[index];
+    if (char === "*") {
+      if (normalized[index + 1] === "*") {
+        if (normalized[index + 2] === "/") {
+          out += "(?:.*/)?";
+          index += 2;
+        } else {
+          out += ".*";
+          index += 1;
+        }
+      } else {
+        out += "[^/]*";
+      }
+    } else if (char === "?") {
+      out += "[^/]";
+    } else {
+      out += normalized.charAt(index).replace(/[.+^${}()|[\]\\]/g, "\\$&");
+    }
+  }
+  try {
+    return new RegExp(`^${out}$`, "i");
+  } catch {
+    return undefined;
+  }
+}
+
+export function ruleGlobMatches(patterns: string, workspaceRelativePath: string): boolean {
+  const path = workspaceRelativePath.replaceAll("\\", "/").replace(/^\/+/, "");
+  return globPatterns(patterns).some((pattern) => globRegExp(pattern)?.test(path));
+}
+
+function meaningfulTerms(value: string): Set<string> {
+  return new Set(
+    value
+      .normalize("NFKC")
+      .toLowerCase()
+      .match(/[\p{L}\p{N}_-]{3,}/gu)
+      ?.filter(
+        (term) =>
+          !new Set([
+            "the",
+            "and",
+            "for",
+            "with",
+            "when",
+            "use",
+            "this",
+            "that",
+            "para",
+            "com",
+            "uma",
+            "quando",
+            "usar",
+          ]).has(term),
+      ) ?? [],
+  );
+}
+
+export function intelligentRuleApplies(description: string, query: string): boolean {
+  const ruleTerms = meaningfulTerms(description);
+  const queryTerms = meaningfulTerms(query);
+  const overlap = [...ruleTerms].filter((term) => queryTerms.has(term));
+  return overlap.length >= 2 || overlap.some((term) => term.length >= 8);
+}
+
+type ScopedRulesOptions = {
+  filePaths?: readonly string[];
+  query?: string;
+  maxTotalBytes?: number;
+  excludedPaths?: readonly string[];
+};
+
+function readRuleBody(rule: RuleFileInfo): string {
+  let body: string;
+  try {
+    body = readFileSync(rule.path, "utf8");
+  } catch {
+    return "";
+  }
+  if (rule.source === "cursor-rule") {
+    body = parseMdcFrontmatter(body).body;
+  }
+  return utf8Cap(body.trim(), MAX_RULE_BYTES);
+}
+
+function renderRulesPrompt(
+  sections: Array<{ relPath: string; body: string }>,
+  maxTotalBytes: number,
+  intro: string,
+): string | undefined {
+  const kept: string[] = [];
+  for (const section of sections) {
+    kept.push(`<rule source="${section.relPath}">\n${section.body}\n</rule>`);
+    const candidate = `<project_rules>\n${intro}\n${kept.join("\n\n")}\n</project_rules>`;
+    if (Buffer.byteLength(candidate, "utf8") <= maxTotalBytes) continue;
+    kept.pop();
+    break;
+  }
+  if (kept.length === 0) return undefined;
+  return `<project_rules>\n${intro}\n${kept.join("\n\n")}\n</project_rules>`;
+}
+
+function dedupedRuleSections(rules: RuleFileInfo[]): Array<{ relPath: string; body: string }> {
+  const seenBodies = new Set<string>();
+  const seenPaths = new Set<string>();
+  const sections: Array<{ relPath: string; body: string }> = [];
+  for (const rule of rules) {
+    const pathKey = resolve(rule.path);
+    if (seenPaths.has(pathKey)) continue;
+    seenPaths.add(pathKey);
+    const body = readRuleBody(rule);
+    if (!body || seenBodies.has(body)) continue;
+    seenBodies.add(body);
+    sections.push({ relPath: rule.relPath, body });
+  }
+  return sections;
+}
+
 type ParsedFrontmatter = {
   data: Record<string, string>;
   body: string;
@@ -208,40 +345,52 @@ export function resolveAlwaysRulesPrompt(
   maxTotalBytes = RULES_MAX_TOTAL_BYTES,
   excludedPaths: readonly string[] = [],
 ): string | undefined {
-  const sections: string[] = [];
-  let total = 0;
   const excludedRulePaths = new Set(excludedPaths.map((path) => resolve(path)));
+  const rules = listRuleFiles(cwd).filter(
+    (rule) => rule.mode === "always" && !excludedRulePaths.has(resolve(rule.path)),
+  );
+  return renderRulesPrompt(
+    dedupedRuleSections(rules),
+    maxTotalBytes,
+    "The user has provided the following project instructions. Always follow them.",
+  );
+}
 
-  for (const rule of listRuleFiles(cwd)) {
-    if (rule.mode !== "always" || excludedRulePaths.has(resolve(rule.path))) {
-      continue;
+/** Turn-scoped Cursor rules: glob rules matching active files and description rules relevant to the request. */
+export function resolveScopedRulesPrompt(
+  cwd: string,
+  options: ScopedRulesOptions = {},
+): string | undefined {
+  const excludedRulePaths = new Set((options.excludedPaths ?? []).map((path) => resolve(path)));
+  const relativeFiles = new Set(
+    (options.filePaths ?? [])
+      .map((path) => relative(cwd, resolve(cwd, path)).replaceAll("\\", "/"))
+      .filter((path) => path && !path.startsWith("..")),
+  );
+  const rules = listRuleFiles(cwd).filter((rule) => {
+    if (excludedRulePaths.has(resolve(rule.path))) return false;
+    if (rule.mode === "glob") {
+      return [...relativeFiles].some((path) => ruleGlobMatches(rule.globs ?? "", path));
     }
-    let body: string;
-    try {
-      body = readFileSync(rule.path, "utf8");
-    } catch {
-      continue;
+    if (rule.mode === "intelligent") {
+      return options.query ? intelligentRuleApplies(rule.description ?? "", options.query) : false;
     }
-    if (rule.source === "cursor-rule") {
-      body = parseMdcFrontmatter(body).body;
-    }
-    body = body.trim();
-    if (!body) {
-      continue;
-    }
-    if (Buffer.byteLength(body, "utf8") > MAX_RULE_BYTES) {
-      body = `${body.slice(0, MAX_RULE_BYTES)}\n…(rule truncated)`;
-    }
-    const section = `<rule source="${rule.relPath}">\n${body}\n</rule>`;
-    total += Buffer.byteLength(section, "utf8");
-    if (total > maxTotalBytes) {
-      break;
-    }
-    sections.push(section);
-  }
+    return false;
+  });
+  return renderRulesPrompt(
+    dedupedRuleSections(rules),
+    options.maxTotalBytes ?? SCOPED_RULES_MAX_TOTAL_BYTES,
+    "The following scoped project instructions apply to this turn. Follow them together with the always-applied project rules.",
+  );
+}
 
-  if (sections.length === 0) {
-    return undefined;
-  }
-  return `<project_rules>\nThe user has provided the following project instructions. Always follow them.\n${sections.join("\n\n")}\n</project_rules>`;
+/** Manual `@rules` attachment content, canonicalized and deduplicated like injected rules. */
+export function resolveManualRulesContext(cwd: string, maxTotalBytes = 60 * 1024): string {
+  const sections = dedupedRuleSections(listRuleFiles(cwd));
+  const rendered = renderRulesPrompt(
+    sections,
+    maxTotalBytes,
+    "Project rule files attached by the user.",
+  );
+  return rendered ?? "";
 }
