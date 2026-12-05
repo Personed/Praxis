@@ -66,11 +66,7 @@ jobs:
       - name: Validate Linux modus package namespace
         if: runner.os == 'Linux'
         run: |
-          if apt-cache search --names-only '^modus$' | grep -E '^modus([[:space:]]|$)'; then
-            echo "Ubuntu package namespace already contains an exact modus package" >&2
-            exit 1
-          fi
-          echo "Ubuntu apt namespace: exact package name modus absent"
+          sudo apt-get update
           node apps/desktop/scripts/verify-modus-package-namespace.mjs
 
       - name: Tauri build

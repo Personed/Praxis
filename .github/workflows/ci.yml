@@ -376,6 +376,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Validate Linux modus package namespace
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          node apps/desktop/scripts/verify-modus-package-namespace.mjs
+
       - name: Validate reduced Linux plugin boot probe
         if: matrix.os == 'ubuntu-latest'
         run: apps/desktop/scripts/verify-linux-pr-ci-plugin-boot-probe.sh

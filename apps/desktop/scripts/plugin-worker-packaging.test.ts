@@ -133,12 +133,16 @@ describe("Linux worker packaging contract", () => {
     expect(nsis).not.toContain('Delete /REBOOTOK "$INSTDIR\\Modus.exe"');
     expect(nsis).toContain("nsis_tauri_utils::RunAsUser");
     expect(nsis).toContain("MAINBINARYNAME");
-    expect(releaseWorkflow).toContain("apt-cache search --names-only '^modus$'");
+    expect(releaseWorkflow).toContain("sudo apt-get update");
     expect(releaseWorkflow).toContain("verify-modus-package-namespace.mjs");
     expect(releaseWorkflow).toContain("verify-linux-deb-installation-probe.sh");
+    const ciWorkflow = source("../../../.github/workflows/ci.yml");
+    expect(ciWorkflow).toContain("Validate Linux modus package namespace");
     const namespaceProbe = source("./verify-modus-package-namespace.mjs");
-    expect(namespaceProbe).toContain("const attempts = 3");
+    expect(namespaceProbe).toContain("apt-cache");
     expect(namespaceProbe).toContain("const timeoutMs = 30_000");
+    expect(namespaceProbe).toContain("elpa-modus-themes");
+    expect(namespaceProbe).not.toContain("packages.ubuntu.com");
     expect(namespaceProbe).toContain("backoffMs *= 2");
     expect(namespaceProbe).toContain("attempt ${attempt}/${attempts} failed");
     expect(namespaceProbe).toContain("package search failed after ${attempts} attempts");
