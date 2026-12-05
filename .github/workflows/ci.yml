@@ -367,8 +367,18 @@ jobs:
           node-version: "24.21.0"
           cache: npm
 
+      - uses: dtolnay/rust-toolchain@stable
+        if: matrix.os == 'ubuntu-latest'
+
+      - uses: swatinem/rust-cache@v2
+        if: matrix.os == 'ubuntu-latest'
+
       - name: Install dependencies
         run: npm ci
+
+      - name: Validate reduced Linux plugin boot probe
+        if: matrix.os == 'ubuntu-latest'
+        run: apps/desktop/scripts/verify-linux-pr-ci-plugin-boot-probe.sh
 
       - name: Pi SDK extension containment sentinel
         run: npx vitest run --root . --no-file-parallelism --maxWorkers=1 --testTimeout=20000 apps/desktop/src/main/agent/pi-sdk-extension-containment.test.ts
