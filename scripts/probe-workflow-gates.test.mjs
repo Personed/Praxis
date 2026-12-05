@@ -40,7 +40,11 @@ function assertManualAuthorization(source, token, fileName) {
   if (allowsReviewedMainPush) {
     const triggerText = triggerLines.join("\n");
     assert.match(triggerText, /branches: \[main\]/, `${fileName} push trigger must be main-only`);
-    assert.match(triggerText, /kiri-compatibility-matrix\.json/, `${fileName} push trigger must be path-scoped`);
+    assert.match(
+      triggerText,
+      /kiri-compatibility-matrix\.json/,
+      `${fileName} push trigger must be path-scoped`,
+    );
   }
   assert.match(
     triggerLines.join("\n"),
