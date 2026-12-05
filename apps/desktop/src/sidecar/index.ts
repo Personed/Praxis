@@ -40,6 +40,7 @@ import { createStartupTimeline } from "../main/startup/startup-timeline";
 import { terminalReverseOperationsFromEnv } from "../main/terminal/terminal-reverse-owner";
 import { shutdownTerminals } from "../main/terminal/terminal-service";
 import { app, BrowserWindow, mainWebContents, powerMonitor } from "./electron-shim";
+import { runPackagedSecurityProbe } from "./packaged-security-probe";
 import { startRpcServer } from "./rpc";
 
 const startupTimeline = createStartupTimeline();
@@ -73,6 +74,11 @@ async function main(): Promise<void> {
   // webContents trusted so assertTrustedSender accepts dispatches.
   registerTrustedSender(mainWebContents, mainWebContents.mainFrame.url);
   startupTimeline.mark("sidecar.rpc-ready");
+  if (process.env.MODUS_PACKAGED_SECURITY_PROBE === "1") {
+    void runPackagedSecurityProbe().catch((error: unknown) => {
+      console.error("[packaged-security-probe] unhandled failure", error);
+    });
+  }
 
   if (isGroupsMigrationPendingOnDisk(databasePath())) {
     console.warn("Groups migration pending on disk; running without splash.");

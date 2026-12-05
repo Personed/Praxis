@@ -87,6 +87,10 @@ jobs:
           systemctl --user daemon-reload
           systemctl --user show-environment >/dev/null
 
+      - name: Validate packaged keychain and CSP probe
+        if: runner.os == 'macOS' || runner.os == 'Windows'
+        run: node apps/desktop/scripts/verify-packaged-security-probe.mjs
+
       - name: Validate packaged Linux plugin boot probe
         if: runner.os == 'Linux'
         run: apps/desktop/scripts/verify-linux-packaged-plugin-probe.sh
