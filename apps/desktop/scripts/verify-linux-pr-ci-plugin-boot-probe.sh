@@ -11,8 +11,12 @@ cargo build --locked --release -p modus-plugin-execution-supervisor -p modus-plu
 work=$(mktemp -d /tmp/modus-prci-boot-probe.XXXXXX)
 unit="modus-prci-boot-probe-$PPID.scope"
 apparmor_loaded=0
+probe_binary_installed=0
 cleanup() {
   systemctl --user stop "$unit" >/dev/null 2>&1 || true
+  if [[ "$probe_binary_installed" == 1 ]]; then
+    sudo rm -f /usr/bin/modus >/dev/null 2>&1 || true
+  fi
   if [[ "$apparmor_loaded" == 1 ]]; then
     sudo apparmor_parser -R apps/desktop/src-tauri/apparmor/modus >/dev/null 2>&1 || true
   fi
@@ -39,7 +43,15 @@ fi
 sudo apparmor_parser -r apps/desktop/src-tauri/apparmor/modus
 apparmor_loaded=1
 
-supervisor="$work/bin/modus-plugin-execution-supervisor"
+if [[ -e /usr/bin/modus ]]; then
+  echo "reduced Linux boot probe requires a clean /usr/bin/modus attachment path" >&2
+  exit 1
+fi
+sudo cp "$work/bin/modus-plugin-execution-supervisor" /usr/bin/modus
+sudo chmod 755 /usr/bin/modus
+probe_binary_installed=1
+
+supervisor="/usr/bin/modus"
 report="$work/boot-probe.json"
 status="$work/status"
 log="$work/systemd-run.log"
