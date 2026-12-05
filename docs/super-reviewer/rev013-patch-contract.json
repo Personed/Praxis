@@ -1,0 +1,195 @@
+{
+  "schemaVersion": 1,
+  "contractVersion": "2026-12-05-rev013-patch-contract",
+  "status": "contract_only_not_implemented",
+  "scope": "structural contract only; no production patch generation/application, editor integration, three-way merge, journal backup, crash recovery or runner revalidation is claimed",
+  "entities": {
+    "patchPreparation": {
+      "schemaVersion": 1,
+      "required": [
+        "patchId",
+        "findingIds",
+        "baseSnapshotId",
+        "baseRevision",
+        "validatedResultSha256",
+        "evidenceBeforeRefs",
+        "evidenceAfterRefs",
+        "fileOperations",
+        "writeTarget",
+        "originalProjectWritten",
+        "testDiffVisible"
+      ]
+    },
+    "applicationPrecondition": {
+      "schemaVersion": 1,
+      "required": [
+        "diskComparedImmediatelyBeforeApply",
+        "buffersComparedImmediatelyBeforeApply",
+        "authorizationRespected",
+        "snapshotRestoreUsed",
+        "threeWayMergeAttempted",
+        "conflictDetected",
+        "userContentOverwrite"
+      ]
+    },
+    "applicationOutcome": {
+      "schemaVersion": 1,
+      "required": [
+        "status",
+        "finalBytesSha256",
+        "needsRevalidation",
+        "inheritsHistoricalPass",
+        "unsupportedOperationApplied"
+      ],
+      "statuses": ["available", "applied", "conflict", "needs_revalidation", "rejected"]
+    },
+    "journalRecovery": {
+      "schemaVersion": 1,
+      "required": [
+        "journalWritten",
+        "backupPerFile",
+        "completedOperations",
+        "pendingOperations",
+        "crashInjected",
+        "realStatePerFileExposed",
+        "blindReplay"
+      ]
+    },
+    "testIntegrity": {
+      "schemaVersion": 1,
+      "required": [
+        "assertionRemovalVisible",
+        "baselineUpdateVisible",
+        "originalCriterionStillChecked",
+        "countsAsProofOfFix"
+      ]
+    }
+  },
+  "integrity": {
+    "reviewWithoutPatchModeNeverWritesOriginal": true,
+    "patchModeWritesOnlyIsolatedCopyBeforeExplicitApplication": true,
+    "patchHasBaseResultFindingsAndBeforeAfterEvidence": true,
+    "diskAndBuffersRecheckedImmediatelyBeforeApplication": true,
+    "concurrentUserContentNeverSilentlyOverwritten": true,
+    "snapshotNeverRestoredWholesale": true,
+    "unsupportedOperationsRejectedFailClosed": true,
+    "journalAndBackupExposeRealStateAfterCrash": true,
+    "bytesDivergingFromValidatedResultRequireRevalidation": true,
+    "testOrBaselineTamperingVisibleAndNotProofOfFix": true
+  },
+  "composition": {
+    "rev005": ["base snapshot identifies the content that was reviewed/tested"],
+    "rev008": ["before/after runner executions provide validation facts"],
+    "rev009": ["patch evidence remains durable and accessible"],
+    "rev010": ["QA decides whether validation applies to resulting bytes"],
+    "rev011": ["UI exposes available/applied/conflict/needs_revalidation"],
+    "rev012": ["delivery/provenance remains tied to the original review"]
+  },
+  "fixtures": {
+    "concurrentConflictProtected": {
+      "patch": {
+        "schemaVersion": 1,
+        "patchId": "patch-013-001",
+        "findingIds": ["finding-001"],
+        "baseSnapshotId": "snapshot-013-001",
+        "baseRevision": "rev-base-001",
+        "validatedResultSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "evidenceBeforeRefs": ["artifact-before-001"],
+        "evidenceAfterRefs": ["artifact-after-001"],
+        "fileOperations": [{ "path": "src/example.ts", "kind": "modify", "supported": true }],
+        "writeTarget": "isolated_copy",
+        "originalProjectWritten": false,
+        "testDiffVisible": true
+      },
+      "precondition": {
+        "schemaVersion": 1,
+        "diskComparedImmediatelyBeforeApply": true,
+        "buffersComparedImmediatelyBeforeApply": true,
+        "authorizationRespected": true,
+        "snapshotRestoreUsed": false,
+        "threeWayMergeAttempted": true,
+        "conflictDetected": true,
+        "userContentOverwrite": false
+      },
+      "outcome": {
+        "schemaVersion": 1,
+        "status": "conflict",
+        "finalBytesSha256": null,
+        "needsRevalidation": false,
+        "inheritsHistoricalPass": false,
+        "unsupportedOperationApplied": false
+      },
+      "journal": {
+        "schemaVersion": 1,
+        "journalWritten": true,
+        "backupPerFile": true,
+        "completedOperations": [],
+        "pendingOperations": ["src/example.ts"],
+        "crashInjected": false,
+        "realStatePerFileExposed": true,
+        "blindReplay": false
+      },
+      "testIntegrity": {
+        "schemaVersion": 1,
+        "assertionRemovalVisible": true,
+        "baselineUpdateVisible": true,
+        "originalCriterionStillChecked": true,
+        "countsAsProofOfFix": false
+      }
+    },
+    "integratedBytesNeedRevalidation": {
+      "patch": {
+        "schemaVersion": 1,
+        "patchId": "patch-013-002",
+        "findingIds": ["finding-002"],
+        "baseSnapshotId": "snapshot-013-002",
+        "baseRevision": "rev-base-002",
+        "validatedResultSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "evidenceBeforeRefs": ["artifact-before-002"],
+        "evidenceAfterRefs": ["artifact-after-002"],
+        "fileOperations": [
+          { "path": "src/example.ts", "kind": "modify", "supported": true },
+          { "path": "src/new.ts", "kind": "create", "supported": true }
+        ],
+        "writeTarget": "isolated_copy",
+        "originalProjectWritten": false,
+        "testDiffVisible": true
+      },
+      "precondition": {
+        "schemaVersion": 1,
+        "diskComparedImmediatelyBeforeApply": true,
+        "buffersComparedImmediatelyBeforeApply": true,
+        "authorizationRespected": true,
+        "snapshotRestoreUsed": false,
+        "threeWayMergeAttempted": true,
+        "conflictDetected": false,
+        "userContentOverwrite": false
+      },
+      "outcome": {
+        "schemaVersion": 1,
+        "status": "needs_revalidation",
+        "finalBytesSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "needsRevalidation": true,
+        "inheritsHistoricalPass": false,
+        "unsupportedOperationApplied": false
+      },
+      "journal": {
+        "schemaVersion": 1,
+        "journalWritten": true,
+        "backupPerFile": true,
+        "completedOperations": ["src/example.ts"],
+        "pendingOperations": ["src/new.ts"],
+        "crashInjected": true,
+        "realStatePerFileExposed": true,
+        "blindReplay": false
+      },
+      "testIntegrity": {
+        "schemaVersion": 1,
+        "assertionRemovalVisible": true,
+        "baselineUpdateVisible": true,
+        "originalCriterionStillChecked": true,
+        "countsAsProofOfFix": false
+      }
+    }
+  }
+}
