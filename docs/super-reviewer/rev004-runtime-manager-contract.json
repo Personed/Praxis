@@ -119,6 +119,19 @@
         "binarySwapIsDataRollback",
         "compatibilityRevalidated"
       ]
+    },
+    "consumerCancellation": {
+      "schemaVersion": 1,
+      "required": [
+        "consumerId",
+        "operationId",
+        "cancelIntentPersisted",
+        "stopSharedInstallation",
+        "outcome",
+        "observedCancellation",
+        "automaticCleanupReplayAllowed"
+      ],
+      "outcomes": ["confirmed_cancelled", "outcome_unknown"]
     }
   },
   "integrity": {
@@ -363,11 +376,11 @@
           "code": "PRX_ENV_INSTALL_TIMEOUT",
           "operationId": "operation-101",
           "stage": "install",
-          "summary": "Não foi possível confirmar a conclusão da instalação.",
-          "observedCause": "O processo de instalação excedeu o prazo sem resultado nativo observado.",
-          "impact": "A preparação permanece bloqueada até reconciliação do estado real.",
+          "summary": "N\u00e3o foi poss\u00edvel confirmar a conclus\u00e3o da instala\u00e7\u00e3o.",
+          "observedCause": "O processo de instala\u00e7\u00e3o excedeu o prazo sem resultado nativo observado.",
+          "impact": "A prepara\u00e7\u00e3o permanece bloqueada at\u00e9 reconcilia\u00e7\u00e3o do estado real.",
           "retryable": true,
-          "userAction": "Aguardar reconciliação ou executar diagnóstico local.",
+          "userAction": "Aguardar reconcilia\u00e7\u00e3o ou executar diagn\u00f3stico local.",
           "diagnosticId": "diag-install-101",
           "exitCode": null,
           "stderrSanitized": "timeout observado sem stderr preservado",
@@ -387,6 +400,114 @@
         "actualStateConsultedBeforeMutation": true,
         "repeatedUncertainMutation": false,
         "checkpoint": "checkpoint-install-101"
+      }
+    },
+    "externalCompatibleCancellationPreservesOtherConsumer": {
+      "operation": {
+        "schemaVersion": 1,
+        "requestId": "request-ensure-201",
+        "operationId": "operation-201",
+        "installationId": "installation-external-201",
+        "consumerId": "consumer-review-d",
+        "contractRevision": "2026-12-05-rev004-runtime-manager-contract",
+        "state": "ready",
+        "stage": "verify_capabilities",
+        "platform": "linux-x64",
+        "artifactVersion": "system-kiri",
+        "artifactDigest": "unmeasured-contract-placeholder",
+        "manifestSelected": "kiri-compatibility-matrix.json#linux-x64",
+        "ownership": "external_compatible",
+        "checkpointId": "checkpoint-201",
+        "eventSequence": [1, 2, 3],
+        "diagnosticRefs": ["diag-201"]
+      },
+      "ensureReadyAttempts": [
+        {
+          "requestId": "request-ensure-201",
+          "consumerId": "consumer-review-d",
+          "operationId": "operation-201",
+          "outcome": "started_single_flight"
+        },
+        {
+          "requestId": "request-ensure-202",
+          "consumerId": "consumer-review-e",
+          "operationId": "operation-201",
+          "compatibleProfileKey": "linux-x64/reviewer-profile-v1",
+          "outcome": "joined_compatible_single_flight"
+        }
+      ],
+      "consumerLeases": [
+        {
+          "schemaVersion": 1,
+          "leaseId": "lease-d",
+          "consumerId": "consumer-review-d",
+          "installationId": "installation-external-201",
+          "operationId": "operation-201",
+          "compatibleProfileKey": "linux-x64/reviewer-profile-v1",
+          "state": "active"
+        },
+        {
+          "schemaVersion": 1,
+          "leaseId": "lease-e",
+          "consumerId": "consumer-review-e",
+          "installationId": "installation-external-201",
+          "operationId": "operation-201",
+          "compatibleProfileKey": "linux-x64/reviewer-profile-v1",
+          "state": "cancel_requested"
+        }
+      ],
+      "mutationIntents": [],
+      "readiness": {
+        "schemaVersion": 1,
+        "binaryPresent": true,
+        "endpointResponding": true,
+        "capabilities": {
+          "containerCreateStartExec": true,
+          "volumeFileRoundTrip": true,
+          "networkAttach": true,
+          "browserCapture": true,
+          "mediaExport": true
+        },
+        "artifactDigest": "unmeasured-contract-placeholder",
+        "imageDigest": "unmeasured-contract-placeholder",
+        "capabilityProbesObserved": true
+      },
+      "installationCoexistence": {
+        "ownership": "external_compatible",
+        "explicitEndpoint": "/run/kiri/docker.sock",
+        "mutatesGlobalDockerContext": false,
+        "usesGlobalPrune": false,
+        "externalInstallationSilentlyUpdated": false,
+        "externalInstallationSilentlyStopped": false
+      },
+      "bootstrapMethod": {
+        "mechanism": "existing_compatible_endpoint_verified",
+        "provenByRev002Harness": true,
+        "requiresExternalAssistantWindow": false,
+        "runtimePassIsRuntimeManagerHomologation": false
+      },
+      "consumerCancellation": {
+        "schemaVersion": 1,
+        "consumerId": "consumer-review-e",
+        "operationId": "operation-201",
+        "cancelIntentPersisted": true,
+        "stopSharedInstallation": false,
+        "outcome": "confirmed_cancelled",
+        "observedCancellation": true,
+        "automaticCleanupReplayAllowed": false
+      },
+      "errors": [],
+      "updateCoordination": {
+        "schemaVersion": 1,
+        "updatePending": false,
+        "consumersQuiescedOrPermit": true,
+        "binarySwapIsDataRollback": false,
+        "compatibilityRevalidated": true
+      },
+      "reconciliation": {
+        "actualStateConsultedBeforeMutation": true,
+        "repeatedUncertainMutation": false,
+        "checkpoint": "checkpoint-201"
       }
     }
   }

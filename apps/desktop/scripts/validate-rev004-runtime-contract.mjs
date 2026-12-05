@@ -34,6 +34,13 @@ function validateOperation(errors, name, fixture, contract) {
   if (!requireFields(errors, `${name}.operation`, operation, entity.required)) return null;
   for (const field of entity.immutableIds)
     nonEmpty(errors, `${name}.operation.${field}`, operation[field]);
+  for (const field of ["platform", "artifactVersion", "manifestSelected", "checkpointId"])
+    nonEmpty(errors, `${name}.operation.${field}`, operation[field]);
+  if (!Array.isArray(operation.diagnosticRefs))
+    fail(errors, `${name}.operation.diagnosticRefs: must be an array`);
+  else
+    for (const [index, diagnostic] of operation.diagnosticRefs.entries())
+      nonEmpty(errors, `${name}.operation.diagnosticRefs[${index}]`, diagnostic);
   requireEnum(errors, `${name}.operation.state`, operation.state, contract.states);
   requireEnum(errors, `${name}.operation.stage`, operation.stage, contract.stages);
   requireEnum(errors, `${name}.operation.ownership`, operation.ownership, entity.ownershipKinds);
@@ -118,6 +125,51 @@ function validateLeases(errors, name, fixture, contract, operation) {
   }
   if (profiles.size > 1)
     fail(errors, `${name}.consumerLeases: incompatible profiles share one installation`);
+}
+
+function validateCancellation(errors, name, fixture, contract, operation) {
+  const leases = Array.isArray(fixture.consumerLeases) ? fixture.consumerLeases : [];
+  const cancelledLeases = leases.filter((lease) =>
+    ["cancel_requested", "cancelled"].includes(lease?.state),
+  );
+  const cancellation = fixture.consumerCancellation;
+  if (cancelledLeases.length === 0) {
+    if (cancellation !== undefined)
+      fail(errors, `${name}.consumerCancellation: cancellation without cancelled consumer lease`);
+    return;
+  }
+  const entity = contract.entities.consumerCancellation;
+  if (!requireFields(errors, `${name}.consumerCancellation`, cancellation, entity.required)) return;
+  requireEnum(
+    errors,
+    `${name}.consumerCancellation.outcome`,
+    cancellation.outcome,
+    entity.outcomes,
+  );
+  if (!cancelledLeases.some((lease) => lease.consumerId === cancellation.consumerId))
+    fail(errors, `${name}.consumerCancellation.consumerId: does not match cancelled lease`);
+  if (operation && cancellation.operationId !== operation.operationId)
+    fail(errors, `${name}.consumerCancellation.operationId: does not match operation`);
+  if (cancellation.cancelIntentPersisted !== true)
+    fail(
+      errors,
+      `${name}.consumerCancellation: cancel intent must persist before cancellation effects`,
+    );
+  if (cancellation.stopSharedInstallation !== false)
+    fail(
+      errors,
+      `${name}.consumerCancellation: consumer cancellation cannot stop shared installation`,
+    );
+  if (cancellation.outcome === "confirmed_cancelled" && cancellation.observedCancellation !== true)
+    fail(errors, `${name}.consumerCancellation: confirmed cancellation requires observed result`);
+  if (
+    cancellation.outcome === "outcome_unknown" &&
+    cancellation.automaticCleanupReplayAllowed !== false
+  )
+    fail(
+      errors,
+      `${name}.consumerCancellation: unknown cancellation cannot replay cleanup automatically`,
+    );
 }
 
 function validateMutationIntents(errors, name, fixture, contract, operation) {
@@ -281,6 +333,7 @@ export function validateRev004Fixture(name, fixture, contract, errors = []) {
   const operation = validateOperation(errors, name, fixture, contract);
   validateEnsureReady(errors, name, fixture, operation);
   validateLeases(errors, name, fixture, contract, operation);
+  validateCancellation(errors, name, fixture, contract, operation);
   validateMutationIntents(errors, name, fixture, contract, operation);
   validateReadiness(errors, name, fixture, contract, operation);
   validateCoexistence(errors, name, fixture, operation);

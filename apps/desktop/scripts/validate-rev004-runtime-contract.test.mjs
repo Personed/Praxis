@@ -33,6 +33,7 @@ test("REV-004 structural fixtures are valid without claiming production executio
   expect(contract.scope).toContain("no production");
   expect(Object.keys(contract.fixtures).sort()).toEqual([
     "crashDuringInstallOutcomeUnknown",
+    "externalCompatibleCancellationPreservesOtherConsumer",
     "sharedCompatiblePreparation",
   ]);
 });
@@ -75,6 +76,25 @@ test("leases are per consumer, compatible and tied to operation installation", (
   incompatible.fixtures.sharedCompatiblePreparation.consumerLeases[1].compatibleProfileKey =
     "other-profile";
   expectInvalid(incompatible, "incompatible profiles share one installation");
+});
+
+test("consumer cancellation persists intent and cannot stop shared or external installation", () => {
+  const stopShared = cloneContract();
+  stopShared.fixtures.externalCompatibleCancellationPreservesOtherConsumer.consumerCancellation.stopSharedInstallation = true;
+  expectInvalid(stopShared, "consumer cancellation cannot stop shared installation");
+
+  const noIntent = cloneContract();
+  noIntent.fixtures.externalCompatibleCancellationPreservesOtherConsumer.consumerCancellation.cancelIntentPersisted = false;
+  expectInvalid(noIntent, "cancel intent must persist before cancellation effects");
+
+  const wrongConsumer = cloneContract();
+  wrongConsumer.fixtures.externalCompatibleCancellationPreservesOtherConsumer.consumerCancellation.consumerId =
+    "consumer-other";
+  expectInvalid(wrongConsumer, "does not match cancelled lease");
+
+  const externalStop = cloneContract();
+  externalStop.fixtures.externalCompatibleCancellationPreservesOtherConsumer.installationCoexistence.externalInstallationSilentlyStopped = true;
+  expectInvalid(externalStop, "external installation cannot be silently stopped");
 });
 
 test("mutation intent persists before dispatch and uncertain mutations are never replayed", () => {
