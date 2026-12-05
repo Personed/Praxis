@@ -44,4 +44,11 @@ describe("packaged keychain/CSP release evidence", () => {
     expect(validator).toContain("modus.exe");
     expect(validator).toContain("taskkill");
   });
+
+  it("keeps the validator bound to the exact runtime platform, architecture and fresh report", () => {
+    const validator = source("../../scripts/verify-packaged-security-probe.mjs");
+    expect(validator).toContain('["platform", platform]');
+    expect(validator).toContain("report.arch !== process.arch");
+    expect(validator).toContain("report probeEpoch is stale or invalid");
+  });
 });
