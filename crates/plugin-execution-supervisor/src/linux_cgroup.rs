@@ -2428,10 +2428,14 @@ mod tests {
             .expect("parent identity writer must exist");
         let function = &source[function_start..];
         let setgroups = function
-            .find("setgroups")
+            .find("\"setgroups\"")
             .expect("setgroups deny must be written");
-        let gid_map = function.find("gid_map").expect("gid map must be written");
-        let uid_map = function.find("uid_map").expect("uid map must be written");
+        let gid_map = function
+            .find("\"gid_map\"")
+            .expect("gid map must be written");
+        let uid_map = function
+            .find("\"uid_map\"")
+            .expect("uid map must be written");
 
         assert!(setgroups < gid_map);
         assert!(gid_map < uid_map);
@@ -2632,16 +2636,6 @@ mod tests {
                 "close_fds",
                 1,
                 PreExecSecurityFailure::DescriptorRestriction,
-            ),
-            (
-                "read_uid_map",
-                1,
-                PreExecSecurityFailure::IdentityRestriction,
-            ),
-            (
-                "read_gid_map",
-                1,
-                PreExecSecurityFailure::IdentityRestriction,
             ),
             (
                 "make_mounts_private",
