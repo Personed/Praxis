@@ -827,6 +827,88 @@ describe("project memory service", () => {
     }
   });
 
+  it("retrieves natural-language PT-BR/EN queries through tolerant FTS with relevant ranking and workspace isolation", () => {
+    const insert = db.prepare(`insert into project_memory_records
+      (id, scope, workspace_id, category, title, claim, status, verification, created_at, updated_at, dedupe_key)
+      values (?, 'project', ?, 'solution', ?, ?, 'active', 'agent_observed', ?, ?, ?)`);
+    const prefix = `h3-natural-${randomUUID()}`;
+    const marker = "zxqnaturalc2";
+    const search = (workspaceId: string, text: string) =>
+      service.getProjectMemoriesForPlanning({ workspaceId, inbox: false, query: text });
+    try {
+      insert.run(
+        `${prefix}-pt-target`,
+        "ws-legacy",
+        `Recuperação de contexto ${marker}`,
+        `As memórias persistentes preservam contexto antigo para recuperação confiável ${marker}.`,
+        "2020-01-01T00:00:00.000Z",
+        "2020-01-01T00:00:00.000Z",
+        `${prefix}-pt-target`,
+      );
+      insert.run(
+        `${prefix}-pt-partial`,
+        "ws-legacy",
+        `Recuperação ${marker}`,
+        `Observação parcial sem os demais sinais ${marker}.`,
+        "2020-01-01T00:00:00.000Z",
+        "2020-01-01T00:00:00.000Z",
+        `${prefix}-pt-partial`,
+      );
+      insert.run(
+        `${prefix}-en-target`,
+        "ws-legacy",
+        `Token retrieval ${marker}`,
+        `Persistent memory retrieval keeps old context available for recovery ${marker}.`,
+        "2020-01-01T00:00:00.000Z",
+        "2020-01-01T00:00:00.000Z",
+        `${prefix}-en-target`,
+      );
+      insert.run(
+        `${prefix}-wrong-workspace`,
+        "ws-b",
+        `Recuperação de contexto ${marker}`,
+        `As memórias persistentes preservam contexto antigo para recuperação confiável ${marker}.`,
+        "2020-01-01T00:00:00.000Z",
+        "2020-01-01T00:00:00.000Z",
+        `${prefix}-wrong-workspace`,
+      );
+      for (let index = 0; index < 170; index += 1) {
+        const timestamp = `2025-03-${String(Math.floor(index / 24) + 1).padStart(2, "0")}T${String(index % 24).padStart(2, "0")}:00:00.000Z`;
+        insert.run(
+          `${prefix}-noise-${index}`,
+          "ws-legacy",
+          `Unrelated filler ${index}`,
+          `This row intentionally has no query-relevant phrase ${index}.`,
+          timestamp,
+          timestamp,
+          `${prefix}-noise-${index}`,
+        );
+      }
+
+      const pt = search("ws-legacy", `como eu recupero o contexto antigo das memórias ${marker}?`);
+      expect(pt.map((record) => record.id)).toContain(`${prefix}-pt-target`);
+      expect(pt[0]?.id).toBe(`${prefix}-pt-target`);
+      const ptTarget = pt.find((record) => record.id === `${prefix}-pt-target`);
+      if (!ptTarget) throw new Error("PT-BR target memory was not retrieved");
+      expect(service.projectMemoryRetrievalChannel(ptTarget)).toBe("fts");
+      expect(pt.map((record) => record.id)).not.toContain(`${prefix}-wrong-workspace`);
+      const ptAccentless = search(
+        "ws-legacy",
+        `como recuperar contexto antigo memorias ${marker}?`,
+      );
+      expect(ptAccentless.map((record) => record.id)).toContain(`${prefix}-pt-target`);
+
+      const en = search("ws-legacy", `how do I retrieve old context memories ${marker}?`);
+      expect(en.map((record) => record.id)).toContain(`${prefix}-en-target`);
+      expect(en[0]?.id).toBe(`${prefix}-en-target`);
+      expect(en.map((record) => record.id)).not.toContain(`${prefix}-wrong-workspace`);
+      const enInflected = search("ws-legacy", `how are old memories retrieved ${marker}?`);
+      expect(enInflected.map((record) => record.id)).toContain(`${prefix}-en-target`);
+    } finally {
+      db.prepare("delete from project_memory_records where id like ?").run(`${prefix}%`);
+    }
+  });
+
   it("defaults settings on and persists a disabled scope", () => {
     expect(service.getProjectMemorySnapshot("ws-legacy").projectEnabled).toBe(true);
     expect(

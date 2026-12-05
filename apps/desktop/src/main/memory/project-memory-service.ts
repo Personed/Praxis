@@ -11,6 +11,7 @@ import type {
   ProjectMemoryVerification,
 } from "../../shared/contracts";
 import { CHATS_WORKSPACE_ID } from "../../shared/contracts";
+import { naturalLanguageFtsQuery } from "../../shared/natural-language-search";
 import { resolveMcpCitation } from "../agent/harness/mcp-citation-registry";
 import { getDatabase } from "../db/database";
 import { canonicalizeExternalReferenceUrl } from "./external-reference-url";
@@ -49,6 +50,30 @@ export type ProjectMemorySessionSummary = {
   category: ProjectMemoryCategory;
   claim: string;
 };
+
+export type ProjectMemoryRetrievalChannel = "exact-evidence" | "fts" | "recency";
+export const PROJECT_MEMORY_RETRIEVAL_CHANNEL: unique symbol = Symbol(
+  "project-memory-retrieval-channel",
+);
+
+export function projectMemoryRetrievalChannel(
+  record: ProjectMemoryRecord,
+): ProjectMemoryRetrievalChannel | undefined {
+  return (record as { [PROJECT_MEMORY_RETRIEVAL_CHANNEL]?: ProjectMemoryRetrievalChannel })[
+    PROJECT_MEMORY_RETRIEVAL_CHANNEL
+  ];
+}
+
+function markRetrievalChannel(
+  record: ProjectMemoryRecord,
+  channel: ProjectMemoryRetrievalChannel,
+): ProjectMemoryRecord {
+  Object.defineProperty(record, PROJECT_MEMORY_RETRIEVAL_CHANNEL, {
+    value: channel,
+    enumerable: false,
+  });
+  return record;
+}
 
 export const PROJECT_MEMORY_SESSION_SUMMARY_LIMIT = 8;
 export const PROJECT_MEMORY_SESSION_SUMMARY_CLAIM_CHARS = 320;
@@ -821,15 +846,10 @@ export function getProjectMemoriesForPlanning(
         .filter(Boolean),
     ),
   ];
-  const searchTerms =
-    input.query
-      ?.slice(0, PROJECT_MEMORY_SEARCH_QUERY_CHARS)
-      .normalize("NFKC")
-      .match(/[\p{L}\p{N}_]+/gu)
-      ?.slice(0, PROJECT_MEMORY_SEARCH_TERM_LIMIT) ?? [];
-  const searchQuery = searchTerms.length
-    ? searchTerms.map((term) => `"${term.replaceAll('"', '""')}"`).join(" AND ")
-    : undefined;
+  const searchQuery = naturalLanguageFtsQuery(
+    input.query?.slice(0, PROJECT_MEMORY_SEARCH_QUERY_CHARS) ?? "",
+    PROJECT_MEMORY_SEARCH_TERM_LIMIT,
+  );
   const exactClauses: string[] = [];
   const exactParams: string[] = [];
   if (paths.length > 0) {
@@ -871,7 +891,7 @@ export function getProjectMemoriesForPlanning(
               ? `and r.id not in (${excludedIds.map(() => "?").join(",")})`
               : ""
           }
-          order by bm25(project_memory_search), coalesce(r.last_verified_at, r.created_at) desc, r.id asc
+          order by bm25(project_memory_search, 8.0, 1.0), coalesce(r.last_verified_at, r.created_at) desc, r.id asc
           limit ?`)
           .all(searchQuery, ...scopeParams, ...excludedIds, textLimit) as RecordRow[])
       : [];
@@ -888,8 +908,13 @@ export function getProjectMemoriesForPlanning(
       order by coalesce(r.last_verified_at, r.created_at) desc, r.id asc limit ?`)
           .all(...scopeParams, ...recentExcludedIds, afterText) as RecordRow[])
       : [];
-  return [...exactRows, ...textRows, ...recentRows].map((row) =>
-    toRecord(row, planningEvidenceForMemory(row.id, paths, symbols)),
+  const rows: Array<{ row: RecordRow; channel: ProjectMemoryRetrievalChannel }> = [
+    ...exactRows.map((row) => ({ row, channel: "exact-evidence" as const })),
+    ...textRows.map((row) => ({ row, channel: "fts" as const })),
+    ...recentRows.map((row) => ({ row, channel: "recency" as const })),
+  ];
+  return rows.map(({ row, channel }) =>
+    markRetrievalChannel(toRecord(row, planningEvidenceForMemory(row.id, paths, symbols)), channel),
   );
 }
 

@@ -198,6 +198,23 @@ describe("Context Planner fixed corpus", () => {
     );
   });
 
+  it("exposes verifiable FTS retrieval for a natural-language PT-BR query", async () => {
+    const relevant = propose(
+      "Recuperação de contexto",
+      "As memórias persistentes preservam contexto antigo para recuperação confiável.",
+    );
+    finalize();
+
+    const diagnostic = await diagnoseTurnContext(
+      plannerInput({ query: "como eu recupero o contexto antigo das memórias?" }),
+    );
+    const ranked = diagnostic.ranked.find((candidate) => candidate.id === relevant.id);
+    expect(ranked?.retrievalChannel).toBe("fts");
+    expect(ranked?.reasons).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^task-term-overlap:/)]),
+    );
+  });
+
   it("uses task-term overlap and verified recency in deterministic ranking", async () => {
     const relevant = propose(
       "Postgres retry handling",

@@ -7,10 +7,13 @@ import {
   type ProjectMemoryScope,
   type ProjectMemoryVerification,
 } from "../../shared/contracts";
+import { naturalLanguageSearchTerms } from "../../shared/natural-language-search";
 import { estimateTextTokens } from "../../shared/token-estimator";
 import {
   getProjectMemoriesForPlanning,
+  type ProjectMemoryRetrievalChannel,
   type ProjectMemoryRetrievalInput,
+  projectMemoryRetrievalChannel,
 } from "../memory/project-memory-service";
 
 export type ContextCandidate = {
@@ -20,6 +23,7 @@ export type ContextCandidate = {
   text: string;
   score: number;
   trust: "local-memory" | "code-map" | "external-reference";
+  retrievalChannel?: ProjectMemoryRetrievalChannel;
   evidence: ProjectMemoryEvidence[];
   verifiedAt?: string;
 };
@@ -36,7 +40,13 @@ export type ContextPlannerInput = ProjectMemoryRetrievalInput & {
 
 export type ContextPlanDiagnostics = {
   rankedIds: string[];
-  ranked: Array<{ id: string; sourceId: string; score: number; reasons: string[] }>;
+  ranked: Array<{
+    id: string;
+    sourceId: string;
+    score: number;
+    reasons: string[];
+    retrievalChannel?: ProjectMemoryRetrievalChannel;
+  }>;
   selectedIds: string[];
   estimatedTokens: number;
 };
@@ -49,45 +59,7 @@ export const CONTEXT_PLANNER_LOCAL_RESULT_LIMIT = 160;
 const OPTIONAL_SOURCE_RESULT_LIMIT = 80;
 const DEFAULT_TOKEN_BUDGET = 1200;
 const MAX_TOKEN_BUDGET = 1200;
-const STOP_TERMS = new Set([
-  "about",
-  "after",
-  "again",
-  "also",
-  "and",
-  "are",
-  "because",
-  "before",
-  "between",
-  "from",
-  "have",
-  "into",
-  "more",
-  "most",
-  "only",
-  "should",
-  "that",
-  "their",
-  "then",
-  "there",
-  "these",
-  "this",
-  "those",
-  "through",
-  "with",
-  "would",
-  "your",
-  "the",
-  "for",
-  "you",
-  "use",
-  "using",
-  "used",
-  "when",
-  "where",
-  "what",
-  "which",
-]);
+
 const CATEGORY_VALUE: Record<ProjectMemoryCategory, number> = {
   decision: 9,
   architecture: 8,
@@ -139,6 +111,7 @@ type RankedCandidate = {
 const LOCAL_MEMORY_ORIGIN: unique symbol = Symbol("local-memory-origin");
 
 function localCandidate(record: ProjectMemoryRecord): LocalCandidate {
+  const retrievalChannel = projectMemoryRetrievalChannel(record);
   return {
     [LOCAL_MEMORY_ORIGIN]: true,
     id: record.id,
@@ -147,6 +120,7 @@ function localCandidate(record: ProjectMemoryRecord): LocalCandidate {
     text: `${record.title}: ${record.claim}`,
     score: 0,
     trust: "local-memory",
+    ...(retrievalChannel ? { retrievalChannel } : {}),
     evidence: record.evidence,
     ...(record.lastVerifiedAt ? { verifiedAt: record.lastVerifiedAt } : {}),
     category: record.category,
@@ -157,14 +131,7 @@ function localCandidate(record: ProjectMemoryRecord): LocalCandidate {
 }
 
 function normalizedTerms(value: string): Set<string> {
-  return new Set(
-    (
-      value
-        .normalize("NFKC")
-        .toLowerCase()
-        .match(/[\p{L}\p{N}]+/gu) ?? []
-    ).filter((term) => term.length > 1 && !STOP_TERMS.has(term)),
-  );
+  return new Set(naturalLanguageSearchTerms(value, 64));
 }
 
 function normalizeRelativePath(path: string): string {
@@ -464,6 +431,7 @@ export async function diagnoseTurnContext(
       sourceId: candidate.sourceId,
       score,
       reasons,
+      ...(candidate.retrievalChannel ? { retrievalChannel: candidate.retrievalChannel } : {}),
     })),
     selectedIds: digest.memoryIds,
     estimatedTokens: digest.estimatedTokens,
