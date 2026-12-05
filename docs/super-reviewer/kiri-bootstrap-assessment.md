@@ -1,0 +1,50 @@
+# Avaliação REV-002/REV-003 — inventário Kiri e matriz candidata
+
+Data: 2026-12-05. Fonte Persona reconciliada: `f0753e8b152ba6ea91cf12246134c0b7df171574`. A matriz de máquina está em [`kiri-compatibility-matrix.json`](kiri-compatibility-matrix.json). Nenhuma combinação abaixo está homologada ainda.
+
+## Separação do caminho Persona
+
+O Persona separa quatro responsabilidades que REV-002 precisa provar independentemente:
+
+1. **pacote**: download oficial fixado por versão e SHA-256; no Windows, `msiexec /qn /norestart`; no Linux, pacote deb/rpm por gerenciador; no macOS, DMG assinado/notarizado;
+2. **preparação de plataforma**: WSL2/distro no Windows, serviço systemd/socket no Linux, VM compartilhada no macOS;
+3. **endpoint/capacidades**: socket Docker-compatible do Kiri e comandos `kiri` sem alterar contexto Docker global;
+4. **prontidão funcional**: criação real de container, volume/arquivo, rede necessária e browser. Instalação ou resposta parcial do daemon não satisfaz esse item.
+
+A implementação Windows do Persona baixa MSI 0.3.0 fixado por SHA-256 e espera `kiri info --format {{.OSType}} == linux`. Quando isso falha, ela abre `kiri-win.exe` e espera o assistente concluir a preparação. Isso é evidência de produto Persona, mas ainda não é prova Praxis de bootstrap sem interface.
+
+## Achado real: doctor/info não bastam como readiness
+
+Execução local em macOS arm64 nested VM, documentada em [`evidence/2026-12-05-kiri-macos-arm64-nested-vm.json`](evidence/2026-12-05-kiri-macos-arm64-nested-vm.json):
+
+- DMG `Kiri-0.3.0-arm64.dmg` teve SHA-256 `efa89acd6fa0223b417a23d36e86eaa3f03c32f5ec348b15ab9a0ac703ef1282`;
+- a app foi aceita por `spctl` como **Notarized Developer ID** e `codesign --verify --deep --strict` passou;
+- `kiri doctor --json` reportou `engine.status=ok` e `ok=true`; `kiri info --format '{{.OSType}}'` retornou `linux`;
+- mesmo assim `container create` falhou com `this Mac does not support virtualization`; os logs do engine mostraram `daemon VM did not boot` e `POST /containers/create status=500`.
+
+Conclusão obrigatória para o contrato de readiness: **nenhuma homologação pode aceitar `doctor`, `info`, socket ou versão como prova final**. O gate precisa executar um smoke real de criação/inspeção de container no escopo descartável da revisão. Esta execução não rejeita suporte macOS; classifica apenas o host de teste como bloqueado por virtualização aninhada.
+
+## Artefatos e assinatura
+
+A matriz fixa URLs e SHA-256 dos artefatos MSI/deb/rpm/DMG conhecidos. Os DMGs macOS arm64/x64 foram medidos e inspecionados nesta reconciliação; ambos são notarized Developer ID. A assinatura Authenticode dos MSIs Windows permanece **unresolved** até inspeção do pacote aprovado, conforme exigido pela REV-002. Para RPM, o caminho zypper do Persona permite pacote não assinado depois da verificação SHA-256; essa distinção precisa permanecer explícita.
+
+## Estado por plataforma
+
+Todas as combinações Windows, Linux e macOS estão `planned`, não `verified`. A combinação de lançamento continua vazia e separada da evidência técnica.
+
+- Windows: prova obrigatória em WSL pronto sem janela Kiri, e prova separada de WSL ausente com autorização, checkpoint, reinício escolhido e retomada. Se a versão homologada não tiver entrada headless suficiente, o bloqueador upstream/contrato deve ser registrado; flags inexistentes e escrita não homologada em `setup.json` são proibidas.
+- Linux: provar pacote/serviço/socket/permissões nos mecanismos declarados, com systemd, sem presumir que `kiri` group é seguro para usuários comuns.
+- macOS: provar daemon/endpoint e container real em host com virtualização funcional. O resultado nested-VM acima é bloqueio do host de teste, não veredito de suporte.
+- Coexistência: qualificar Kiri existente e Docker sem mudar contexto global, fazer prune ou tocar recursos alheios. O deploy Persona usa socket explícito `/run/kiri/docker.sock` ou CLI `kiri`; isso é compatível com a regra de endpoint explícito.
+
+## Inventário REV-003 acoplado
+
+O perfil `deploy/workspace.Dockerfile` usa Chromium, Xvfb/openbox e `AGENT_BROWSER_ARGS=--no-sandbox,--disable-dev-shm-usage`. Essa política precisa ser registrada e não pode ser ampliada silenciosamente. O browser service Persona usa `agent-browser` com profile/downloads por workspace; `harness/evidence.ts` persiste screenshots. A configuração Playwright do produto retém trace em falha, mas não existe ainda prova de runner de revisão com vídeo finalizado, trace correspondente, exportação antes da remoção do container e reprodução do vídeo até o checkpoint final. REV-003 permanece não executada e depende da prontidão REV-002.
+
+## Próximas provas mínimas
+
+1. corrigir o harness de readiness para exigir container-create efêmero real antes de qualquer `verified`;
+2. executar Windows x64/arm64 com WSL pronto e ausente em hosts reais ou runners equivalentes;
+3. executar Linux x64/arm64 em distro/systemd declarada;
+4. executar macOS arm64/x64 em hosts com virtualização funcional;
+5. somente depois executar REV-003 no primeiro perfil verificado, com fixture aprovado/reprovado e artefatos reais.

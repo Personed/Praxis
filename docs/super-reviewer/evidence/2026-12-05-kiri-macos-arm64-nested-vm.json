@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "runId": "2026-12-05-macos-arm64-nested-vm",
+  "date": "2026-12-05",
+  "host": {
+    "os": "macOS 26.6.2",
+    "arch": "arm64",
+    "environment": "nested Devin VM without working macOS virtualization"
+  },
+  "artifact": {
+    "package": "Kiri-0.3.0-arm64.dmg",
+    "url": "https://github.com/libracoder/kiri/releases/download/v0.3.0/Kiri-0.3.0-arm64.dmg",
+    "sha256": "efa89acd6fa0223b417a23d36e86eaa3f03c32f5ec348b15ab9a0ac703ef1282",
+    "spctl": "accepted; source=Notarized Developer ID; origin=Developer ID Application: PRECIOUS CHIGOZIE OKWU (Z44N5GDT9Q)",
+    "codesign": "valid on disk; satisfies Designated Requirement"
+  },
+  "observations": {
+    "kiriVersion": "0.3.0",
+    "engineStatus": {
+      "state": "asleep",
+      "awake": false,
+      "version": "0.3.0",
+      "api_version": "1.47",
+      "socket": "/Users/devin/.kiri/run/docker.sock"
+    },
+    "doctor": "reported engine status ok and overall ok=true while the VM had not booted",
+    "kiriInfoOSType": "linux",
+    "containerCreate": "failed: Error response from daemon: this Mac does not support virtualization",
+    "engineErrors": [
+      "daemon VM did not boot error=\"this Mac does not support virtualization\"",
+      "daemon request failed method=POST path=/containers/create status=500"
+    ]
+  },
+  "capabilityResults": {
+    "artifactIntegrity": "pass",
+    "artifactSignature": "pass",
+    "daemonSocketResponse": "pass-but-insufficient",
+    "containerCreate": "blocked",
+    "fileVolumeNetwork": "not_executed",
+    "browser": "not_executed"
+  },
+  "sanitization": "No credentials, project content or user secrets captured. Local home path is retained only in the socket path because it is needed to interpret the endpoint evidence."
+}

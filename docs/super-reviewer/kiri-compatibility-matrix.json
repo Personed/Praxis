@@ -1,0 +1,167 @@
+{
+  "schemaVersion": 1,
+  "matrixVersion": "2026-12-05-rev002-initial",
+  "personaSourceRevision": "f0753e8b152ba6ea91cf12246134c0b7df171574",
+  "kiriVersion": "0.3.0",
+  "statusMeanings": {
+    "planned": "candidate identified; no real run on an equivalent host yet",
+    "verified": "real run passed with logged versions, hashes and capabilities",
+    "blocked": "real run is blocked by an identified product, platform or host prerequisite",
+    "not_selected": "technically possible candidate deliberately outside the current release selection",
+    "not_executed": "not attempted; must never be announced as supported"
+  },
+  "artifacts": [
+    {
+      "platform": "windows",
+      "arch": "x86_64",
+      "package": "Kiri-0.3.0-x86_64.msi",
+      "url": "https://github.com/libracoder/kiri/releases/download/v0.3.0/Kiri-0.3.0-x86_64.msi",
+      "sha256": "54a4908b9d8818cf6d5c6d9d4e4574513bf67e04463794c4587c68d6a83c5de7",
+      "hashSource": "Persona apps/desktop/src-tauri/src/kiri.rs at source revision",
+      "signature": "unresolved",
+      "status": "planned"
+    },
+    {
+      "platform": "windows",
+      "arch": "aarch64",
+      "package": "Kiri-0.3.0-arm64.msi",
+      "url": "https://github.com/libracoder/kiri/releases/download/v0.3.0/Kiri-0.3.0-arm64.msi",
+      "sha256": "ea0429774511c8076e73836203a08db44ea03c6a850482b2e54298b4aa4b0451",
+      "hashSource": "Persona apps/desktop/src-tauri/src/kiri.rs at source revision",
+      "signature": "unresolved",
+      "status": "planned"
+    },
+    {
+      "platform": "linux-deb",
+      "arch": "x86_64",
+      "package": "kiri_0.3.0_amd64.deb",
+      "url": "https://github.com/libracoder/kiri/releases/download/v0.3.0/kiri_0.3.0_amd64.deb",
+      "sha256": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+      "hashSource": "Persona deploy/install-kiri.sh at source revision",
+      "signature": "not asserted; sha256 pin is the admission control in the Persona installer",
+      "status": "planned"
+    },
+    {
+      "platform": "linux-deb",
+      "arch": "aarch64",
+      "package": "kiri_0.3.0_arm64.deb",
+      "url": "https://github.com/libracoder/kiri/releases/download/v0.3.0/kiri_0.3.0_arm64.deb",
+      "sha256": "82eec4003843ec8804df6891871cc94f48f3315d3573da58c4a31820ea95ad1a",
+      "hashSource": "Persona deploy/install-kiri.sh at source revision",
+      "signature": "not asserted; sha256 pin is the admission control in the Persona installer",
+      "status": "planned"
+    },
+    {
+      "platform": "linux-rpm",
+      "arch": "x86_64",
+      "package": "kiri-0.3.0-1.x86_64.rpm",
+      "url": "https://github.com/libracoder/kiri/releases/download/v0.3.0/kiri-0.3.0-1.x86_64.rpm",
+      "sha256": "6415525aeeec8a43649c1b807ece0618f0e64eccc00dfa69bcc5001828efabd1",
+      "hashSource": "Persona deploy/install-kiri.sh at source revision",
+      "signature": "not asserted; zypper path explicitly allows unsigned rpm after sha256 verification",
+      "status": "planned"
+    },
+    {
+      "platform": "linux-rpm",
+      "arch": "aarch64",
+      "package": "kiri-0.3.0-1.aarch64.rpm",
+      "url": "https://github.com/libracoder/kiri/releases/download/v0.3.0/kiri-0.3.0-1.aarch64.rpm",
+      "sha256": "33713c2f78869b9fd96c5e18fc8a698c01f0db260318ac0a36dc65df6c5f5a39",
+      "hashSource": "Persona deploy/install-kiri.sh at source revision",
+      "signature": "not asserted; zypper path explicitly allows unsigned rpm after sha256 verification",
+      "status": "planned"
+    },
+    {
+      "platform": "macos",
+      "arch": "aarch64",
+      "package": "Kiri-0.3.0-arm64.dmg",
+      "url": "https://github.com/libracoder/kiri/releases/download/v0.3.0/Kiri-0.3.0-arm64.dmg",
+      "sha256": "efa89acd6fa0223b417a23d36e86eaa3f03c32f5ec348b15ab9a0ac703ef1282",
+      "hashSource": "measured from downloaded artifact on 2026-12-05",
+      "signature": "spctl accepted; Notarized Developer ID; Developer ID Application: PRECIOUS CHIGOZIE OKWU (Z44N5GDT9Q); timestamp 2026-11-29",
+      "status": "planned"
+    },
+    {
+      "platform": "macos",
+      "arch": "x86_64",
+      "package": "Kiri-0.3.0-x86_64.dmg",
+      "url": "https://github.com/libracoder/kiri/releases/download/v0.3.0/Kiri-0.3.0-x86_64.dmg",
+      "sha256": "3e5edd4b944a5de487cdecf3c3900e5c072e4744a58cb121817aeb9b6953e03d",
+      "hashSource": "measured from downloaded artifact on 2026-12-05",
+      "signature": "spctl accepted; Notarized Developer ID; Developer ID Application: PRECIOUS CHIGOZIE OKWU (Z44N5GDT9Q); timestamp 2026-11-29",
+      "status": "planned"
+    }
+  ],
+  "combinations": [
+    {
+      "id": "windows-x64-wsl-ready",
+      "platform": "windows",
+      "arch": "x86_64",
+      "prerequisite": "WSL2 ready",
+      "status": "planned",
+      "requiredProof": "silent pinned MSI install, no Kiri assistant window, engine readiness, real container/file/volume/network proof"
+    },
+    {
+      "id": "windows-arm64-wsl-ready",
+      "platform": "windows",
+      "arch": "aarch64",
+      "prerequisite": "WSL2 ready",
+      "status": "planned",
+      "requiredProof": "same as windows-x64-wsl-ready on ARM64"
+    },
+    {
+      "id": "windows-x64-wsl-absent",
+      "platform": "windows",
+      "arch": "x86_64",
+      "prerequisite": "WSL2 absent or incomplete",
+      "status": "planned",
+      "requiredProof": "native authorization, explicit checkpoint, user-chosen restart, resume without reinstall loop"
+    },
+    {
+      "id": "linux-x64-systemd-deb",
+      "platform": "linux",
+      "arch": "x86_64",
+      "distribution": "deb/systemd candidate",
+      "status": "planned",
+      "requiredProof": "pinned package install, service/socket readiness, permissions, real container and coexistence proof"
+    },
+    {
+      "id": "linux-arm64-systemd-deb",
+      "platform": "linux",
+      "arch": "aarch64",
+      "distribution": "deb/systemd candidate",
+      "status": "planned",
+      "requiredProof": "same as linux-x64-systemd-deb on ARM64"
+    },
+    {
+      "id": "macos-arm64",
+      "platform": "macos",
+      "arch": "aarch64",
+      "status": "planned",
+      "requiredProof": "pinned DMG, notarized app, daemon/endpoint readiness and real container/file/volume/network proof on a host with working virtualization"
+    },
+    {
+      "id": "macos-x64",
+      "platform": "macos",
+      "arch": "x86_64",
+      "status": "planned",
+      "requiredProof": "same as macos-arm64 on Intel x86_64"
+    }
+  ],
+  "verificationRuns": [
+    {
+      "id": "2026-12-05-macos-arm64-nested-vm",
+      "combination": "macos-arm64",
+      "status": "blocked",
+      "blockerClass": "host-virtualization-unavailable-in-test-vm",
+      "artifact": "Kiri-0.3.0-arm64.dmg",
+      "artifactSha256": "efa89acd6fa0223b417a23d36e86eaa3f03c32f5ec348b15ab9a0ac703ef1282",
+      "evidence": "evidence/2026-12-05-kiri-macos-arm64-nested-vm.json",
+      "conclusion": "Does not homologate or reject macOS support; proves only that this nested test VM cannot complete the required container proof. It also proves readiness must include a real container-create smoke because doctor/info were false-positive here."
+    }
+  ],
+  "releaseSelection": {
+    "selectedCombinations": [],
+    "rule": "No combination is announced as supported until the user separately chooses the launch matrix after applicable real proofs."
+  }
+}

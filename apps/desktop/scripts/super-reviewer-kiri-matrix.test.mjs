@@ -1,0 +1,65 @@
+import { readFileSync } from "node:fs";
+
+import { expect, test } from "vitest";
+
+const matrix = JSON.parse(
+  readFileSync(
+    new URL("../../../docs/super-reviewer/kiri-compatibility-matrix.json", import.meta.url),
+    "utf8",
+  ),
+);
+const assessment = readFileSync(
+  new URL("../../../docs/super-reviewer/kiri-bootstrap-assessment.md", import.meta.url),
+  "utf8",
+);
+
+test("REV-002 matrix pins every known artifact hash and never pre-selects launch platforms", () => {
+  expect(matrix.personaSourceRevision).toBe("f0753e8b152ba6ea91cf12246134c0b7df171574");
+  expect(matrix.kiriVersion).toBe("0.3.0");
+  expect(matrix.releaseSelection.selectedCombinations).toEqual([]);
+  expect(matrix.artifacts.length).toBeGreaterThanOrEqual(8);
+  for (const artifact of matrix.artifacts) {
+    expect(artifact.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(artifact.url).toContain("https://github.com/libracoder/kiri/releases/download/v0.3.0/");
+    expect(["planned", "verified", "blocked", "not_selected", "not_executed"]).toContain(
+      artifact.status,
+    );
+  }
+});
+
+test("REV-002 combinations are planned without claiming untested support", () => {
+  expect(matrix.combinations.length).toBeGreaterThanOrEqual(7);
+  for (const combination of matrix.combinations) {
+    expect(combination.status).toBe("planned");
+    expect(combination.requiredProof).toBeTruthy();
+  }
+  expect(matrix.combinations.map((item) => item.id)).toContain("windows-x64-wsl-absent");
+  expect(matrix.combinations.map((item) => item.id)).toContain("macos-arm64");
+});
+
+test("nested macOS probe is classified as host-blocked and proves container smoke is mandatory", () => {
+  const run = matrix.verificationRuns.find(
+    (item) => item.id === "2026-12-05-macos-arm64-nested-vm",
+  );
+  expect(run.status).toBe("blocked");
+  expect(run.blockerClass).toBe("host-virtualization-unavailable-in-test-vm");
+  expect(run.conclusion).toContain("Does not homologate or reject macOS support");
+  expect(run.conclusion).toContain("real container-create smoke");
+  const evidence = JSON.parse(
+    readFileSync(new URL(`../../../docs/super-reviewer/${run.evidence}`, import.meta.url), "utf8"),
+  );
+  expect(evidence.capabilityResults.containerCreate).toBe("blocked");
+  expect(evidence.observations.kiriInfoOSType).toBe("linux");
+  expect(evidence.observations.containerCreate).toContain("does not support virtualization");
+});
+
+test("assessment remains consistent with the machine matrix and REV-003 boundary", () => {
+  expect(assessment).toContain(
+    "nenhuma homologação pode aceitar `doctor`, `info`, socket ou versão",
+  );
+  expect(assessment).toContain("Todas as combinações Windows, Linux e macOS estão `planned`");
+  expect(assessment).toContain("--no-sandbox,--disable-dev-shm-usage");
+  expect(assessment).toContain("REV-003 permanece não executada");
+  expect(assessment).not.toContain("macOS está homologado");
+  expect(assessment).not.toContain("Windows está homologado");
+});
