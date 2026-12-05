@@ -1,0 +1,227 @@
+{
+  "schemaVersion": 1,
+  "contractVersion": "2026-12-05-rev009-artifact-store-contract",
+  "status": "contract_only_not_implemented",
+  "scope": "structural contract only; no production artifact store, streaming import, range server, ACL, quota enforcement, container-removal proof or real media verification is claimed",
+  "issue": {
+    "id": "REV-009",
+    "number": 928,
+    "url": "https://github.com/Personed/Praxis/issues/928"
+  },
+  "composition": {
+    "rev003": [
+      "video must remain finalized and playable in real proofs",
+      "trace must correspond to the same execution",
+      "sha256/bytes are measured at execution/import time",
+      "artifactRoot realpath containment remains binding"
+    ],
+    "rev007": [
+      "artifact provenance resolves runId, attemptId and sourceSnapshotId",
+      "compact projections never erase integral artifact references"
+    ],
+    "rule": "REV-009 adds durable storage, retention, long media transfer and posterior verifiability without weakening REV-003 or REV-007"
+  },
+  "entities": {
+    "artifactRecord": {
+      "required": [
+        "schemaVersion",
+        "artifactId",
+        "runId",
+        "sessionScope",
+        "attemptId",
+        "sourceSnapshotId",
+        "scenarioId",
+        "kind",
+        "mediaType",
+        "sizeBytes",
+        "sha256",
+        "completeness",
+        "capturePolicyId",
+        "storageKey",
+        "retention",
+        "importedAt",
+        "originalArtifactId",
+        "derivation"
+      ],
+      "kinds": ["screenshot", "video", "trace", "report", "log", "file_snapshot", "derived_media"],
+      "completenessValues": [
+        "complete",
+        "partial",
+        "missing",
+        "incomplete_quota",
+        "incomplete_interrupted"
+      ]
+    },
+    "importSession": {
+      "required": [
+        "schemaVersion",
+        "importId",
+        "artifactId",
+        "state",
+        "chunked",
+        "bufferedEntireFileInMemory",
+        "bytesBeforeMetadataPublication",
+        "idempotencyKey",
+        "recoverable",
+        "temporaryCleanup",
+        "memoryBudgetBytes"
+      ],
+      "states": [
+        "initiated",
+        "receiving_chunks",
+        "bytes_persisted",
+        "metadata_published",
+        "interrupted_recoverable",
+        "failed_quota",
+        "failed_integrity",
+        "completed"
+      ]
+    },
+    "readAccess": {
+      "required": [
+        "schemaVersion",
+        "artifactId",
+        "sessionScope",
+        "authorized",
+        "supportsRange",
+        "rangeStart",
+        "rangeEnd",
+        "viewerSeparatedFromPrivilegedBridge",
+        "downloadDigestMatches"
+      ]
+    },
+    "retentionPolicy": {
+      "required": ["policy", "pinned", "quotaBytes", "temporaryTtlSeconds", "originalPreserved"]
+    }
+  },
+  "integrity": {
+    "legacy10MiBLimitDoesNotApply": true,
+    "largeBlobsStayOutOfEventStore": true,
+    "importDoesNotAutoSendMediaToModel": true,
+    "digestMeasuredAtImport": true,
+    "partialFailureNeverPublishesSuccess": true,
+    "derivedMediaNeverReplacesOriginal": true,
+    "pathAndSymlinkEscapeDenied": true,
+    "crossScopeReadDenied": true
+  },
+  "fixtures": {
+    "longVideoComplete": {
+      "description": "structural valid example: video larger than the legacy 10 MiB limit with range read and durable retention metadata",
+      "artifact": {
+        "schemaVersion": 1,
+        "artifactId": "artifact-video-001",
+        "runId": "run-ledger-001",
+        "attemptId": "attempt-002",
+        "sourceSnapshotId": "source-snapshot-contract-placeholder-001",
+        "findingId": "finding-001",
+        "scenarioId": "persistence-after-reload",
+        "kind": "video",
+        "mediaType": "video/webm",
+        "sizeBytes": 134217728,
+        "sha256": "unmeasured-contract-placeholder",
+        "completeness": "complete",
+        "capturePolicyId": "review-video-original",
+        "storageKey": "reviews/run-ledger-001/artifact-video-001.webm",
+        "retention": {
+          "policy": "review-original-pinned",
+          "pinned": true,
+          "quotaBytes": 1073741824,
+          "temporaryTtlSeconds": 3600,
+          "originalPreserved": true
+        },
+        "importedAt": "2026-12-05T05:00:00Z",
+        "originalArtifactId": null,
+        "derivation": null,
+        "eventStoreBlob": false,
+        "autoSentToModel": false,
+        "sessionScope": "session-review-001"
+      },
+      "importSession": {
+        "schemaVersion": 1,
+        "importId": "import-001",
+        "artifactId": "artifact-video-001",
+        "state": "completed",
+        "chunked": true,
+        "bufferedEntireFileInMemory": false,
+        "bytesBeforeMetadataPublication": true,
+        "idempotencyKey": "artifact-video-001:unmeasured-contract-placeholder",
+        "recoverable": true,
+        "temporaryCleanup": "temp_chunks_removed_after_commit",
+        "memoryBudgetBytes": 8388608
+      },
+      "readAccess": {
+        "schemaVersion": 1,
+        "artifactId": "artifact-video-001",
+        "sessionScope": "session-review-001",
+        "authorized": true,
+        "supportsRange": true,
+        "rangeStart": 1048576,
+        "rangeEnd": 2097151,
+        "viewerSeparatedFromPrivilegedBridge": true,
+        "downloadDigestMatches": true
+      },
+      "containerRemovedBeforeRead": true,
+      "praxisRestartedBeforeRead": true
+    },
+    "quotaInterruptedPartial": {
+      "description": "structural valid example: interrupted/quota-limited import remains incomplete with reason and never publishes success",
+      "artifact": {
+        "schemaVersion": 1,
+        "artifactId": "artifact-trace-002",
+        "runId": "run-ledger-002",
+        "attemptId": "attempt-101",
+        "sourceSnapshotId": "source-snapshot-contract-placeholder-002",
+        "findingId": null,
+        "scenarioId": "long-running-review",
+        "kind": "trace",
+        "mediaType": "application/zip",
+        "sizeBytes": 20971520,
+        "sha256": "unmeasured-contract-placeholder",
+        "completeness": "incomplete_quota",
+        "completenessReason": "quota exceeded before final chunks were imported",
+        "capturePolicyId": "review-trace-original",
+        "storageKey": "reviews/run-ledger-002/artifact-trace-002.zip",
+        "retention": {
+          "policy": "review-partial-short-retention",
+          "pinned": false,
+          "quotaBytes": 10485760,
+          "temporaryTtlSeconds": 900,
+          "originalPreserved": true
+        },
+        "importedAt": null,
+        "originalArtifactId": null,
+        "derivation": null,
+        "eventStoreBlob": false,
+        "autoSentToModel": false,
+        "sessionScope": "session-review-002"
+      },
+      "importSession": {
+        "schemaVersion": 1,
+        "importId": "import-002",
+        "artifactId": "artifact-trace-002",
+        "state": "failed_quota",
+        "chunked": true,
+        "bufferedEntireFileInMemory": false,
+        "bytesBeforeMetadataPublication": true,
+        "idempotencyKey": "artifact-trace-002:unmeasured-contract-placeholder",
+        "recoverable": true,
+        "temporaryCleanup": "temp_chunks_retained_for_resume_until_ttl",
+        "memoryBudgetBytes": 8388608,
+        "failureReason": "quota exceeded"
+      },
+      "readAccess": {
+        "schemaVersion": 1,
+        "artifactId": "artifact-trace-002",
+        "sessionScope": "session-review-002",
+        "authorized": true,
+        "supportsRange": true,
+        "rangeStart": 0,
+        "rangeEnd": 1048575,
+        "viewerSeparatedFromPrivilegedBridge": true,
+        "downloadDigestMatches": false
+      },
+      "containerRemovedBeforeRead": true,
+      "praxisRestartedBeforeRead": true
+    }
+  }
+}
