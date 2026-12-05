@@ -30,6 +30,7 @@
       "required": [
         "resourceId",
         "kind",
+        "generation",
         "reviewRunId",
         "attemptId",
         "installationId",
@@ -161,7 +162,8 @@
             "praxis.installationId": "installation-001"
           },
           "exclusiveToRun": true,
-          "cleanupEligible": true
+          "cleanupEligible": true,
+          "generation": 1
         },
         {
           "schemaVersion": 1,
@@ -178,7 +180,8 @@
             "praxis.installationId": "installation-001"
           },
           "exclusiveToRun": true,
-          "cleanupEligible": false
+          "cleanupEligible": false,
+          "generation": 1
         },
         {
           "schemaVersion": 1,
@@ -194,7 +197,8 @@
             "praxis.installationId": "installation-001"
           },
           "exclusiveToRun": true,
-          "cleanupEligible": false
+          "cleanupEligible": false,
+          "generation": 1
         },
         {
           "schemaVersion": 1,
@@ -210,7 +214,8 @@
             "praxis.installationId": "installation-001"
           },
           "exclusiveToRun": true,
-          "cleanupEligible": false
+          "cleanupEligible": false,
+          "generation": 1
         },
         {
           "schemaVersion": 1,
@@ -225,7 +230,8 @@
             "praxis.installationId": "installation-001"
           },
           "exclusiveToRun": false,
-          "cleanupEligible": false
+          "cleanupEligible": false,
+          "generation": 1
         },
         {
           "schemaVersion": 1,
@@ -238,7 +244,8 @@
           "state": "active",
           "labels": {},
           "exclusiveToRun": false,
-          "cleanupEligible": false
+          "cleanupEligible": false,
+          "generation": 1
         }
       ],
       "quotas": [
@@ -380,7 +387,8 @@
             "praxis.installationId": "installation-001"
           },
           "exclusiveToRun": true,
-          "cleanupEligible": false
+          "cleanupEligible": false,
+          "generation": 1
         },
         {
           "schemaVersion": 1,
@@ -396,7 +404,8 @@
             "praxis.installationId": "installation-001"
           },
           "exclusiveToRun": true,
-          "cleanupEligible": false
+          "cleanupEligible": false,
+          "generation": 1
         }
       ],
       "quotas": [

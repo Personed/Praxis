@@ -39,6 +39,8 @@ function validateResources(errors, name, fixture, contract) {
     requireEnum(errors, `${label}.kind`, resource.kind, contract.resourceKinds);
     requireEnum(errors, `${label}.state`, resource.state, contract.resourceStates);
     requireEnum(errors, `${label}.ownership`, resource.ownership, contract.ownershipKinds);
+    if (!Number.isSafeInteger(resource.generation) || resource.generation < 1)
+      fail(errors, `${label}.generation: must be a positive integer`);
     if (ids.has(resource.resourceId)) fail(errors, `${label}: duplicate resourceId`);
     ids.add(resource.resourceId);
     if (!resource.labels || typeof resource.labels !== "object" || Array.isArray(resource.labels))
@@ -202,6 +204,16 @@ function validateCleanup(errors, name, fixture, contract, resourcesById) {
         fail(errors, `${label}: only owned resources can be removed`);
       if (resource?.cleanupEligible !== true)
         fail(errors, `${label}: resource is not cleanup eligible`);
+      const exportsFromResource = Array.isArray(fixture.evidenceExports)
+        ? fixture.evidenceExports.filter((item) => item?.sourceResourceId === decision.resourceId)
+        : [];
+      for (const item of exportsFromResource) {
+        if (item.state !== "imported" || item.importedBeforeResourceRemoval !== true)
+          fail(
+            errors,
+            `${label}: source resource cannot be removed before durable evidence import`,
+          );
+      }
     }
   }
 }

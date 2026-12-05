@@ -47,6 +47,10 @@ test("owned resources carry run/installation ownership labels", () => {
     "praxis.installationId"
   ];
   expectInvalid(noInstallation, "missing/mismatched installationId ownership label");
+
+  const noGeneration = cloneContract();
+  noGeneration.fixtures.concurrentIsolatedCancellation.resources[0].generation = 0;
+  expectInvalid(noGeneration, "generation: must be a positive integer");
 });
 
 test("work volumes and browser profiles are exclusive to each review", () => {
@@ -142,6 +146,10 @@ test("cleanup removes only confirmed owned eligible resources without leases or 
   const foreign = cloneContract();
   foreign.fixtures.concurrentIsolatedCancellation.cleanupDecisions[3].remove = true;
   expectInvalid(foreign, "removal requires confirmed ownership");
+
+  const beforeImport = cloneContract();
+  beforeImport.fixtures.concurrentIsolatedCancellation.evidenceExports[0].state = "pending";
+  expectInvalid(beforeImport, "source resource cannot be removed before durable evidence import");
 });
 
 test("global prune and daemon stop are always forbidden", () => {
