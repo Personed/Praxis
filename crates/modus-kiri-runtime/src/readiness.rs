@@ -6,6 +6,7 @@
 //! profile supplies a homologated image/probe.
 
 use crate::adapters::{CommandExecutor, CommandOutcome};
+use crate::evidence::selected_rev003_evidence_image;
 use crate::{KiriRuntimeStore, ReadinessVerification, RuntimeManagerError, RuntimeOperation};
 use serde_json::{Map, Value};
 use std::path::PathBuf;
@@ -304,6 +305,39 @@ pub fn prepare_engine_and_verify(
             "pulled probe image did not expose the pinned digest",
         ));
     }
+    let evidence_image = selected_rev003_evidence_image()?;
+    execute_mutation(
+        store,
+        &operation.operation_id,
+        "prepare_images",
+        "pull_rev003_evidence_image",
+        kiri_program(&operation),
+        strings(&["pull", &evidence_image.reference]),
+        Duration::from_secs(600),
+        executor,
+        cancellation,
+    )?;
+    let evidence_inspect = execute_probe(
+        kiri_program(&operation),
+        strings(&[
+            "image",
+            "inspect",
+            &evidence_image.reference,
+            "--format",
+            "{{json .RepoDigests}}|{{.Id}}|{{.Architecture}}|{{.Os}}",
+        ]),
+        Duration::from_secs(30),
+        executor,
+        cancellation,
+    )?;
+    if evidence_inspect.exit_code != Some(0)
+        || !evidence_inspect.stdout.contains(&evidence_image.digest)
+    {
+        return Err(error(
+            "PRX_ENV_IMAGE_UNAVAILABLE",
+            "pulled REV-003 evidence image did not expose the pinned digest",
+        ));
+    }
     let operation = store.advance_stage(
         &operation.operation_id,
         "prepare_images",
@@ -428,7 +462,7 @@ pub fn prepare_engine_and_verify(
         endpoint_responding: endpoint,
         capabilities,
         artifact_digest: operation.artifact_digest.clone(),
-        image_digest: PROBE_IMAGE_DIGEST.to_string(),
+        image_digest: evidence_image.digest.clone(),
         capability_probes_observed: false,
     };
     if !container_created || !roundtrip || !network || !volume || !attached {
@@ -490,7 +524,12 @@ mod tests {
             let stdout = if joined == "info --format {{.OSType}}" && self.endpoint {
                 "linux".to_string()
             } else if joined.contains("image inspect") {
-                format!("{}|image-id|amd64|linux", PROBE_IMAGE_DIGEST)
+                if joined.contains("praxis-rev003-evidence") {
+                    let selected = selected_rev003_evidence_image().unwrap();
+                    format!("{}|image-id|amd64|linux", selected.digest)
+                } else {
+                    format!("{}|image-id|amd64|linux", PROBE_IMAGE_DIGEST)
+                }
             } else if joined.starts_with("exec ") {
                 "rev004-ok".to_string()
             } else if joined.starts_with("container inspect") {
@@ -567,6 +606,9 @@ mod tests {
         assert!(commands.contains("pull alpine@sha256:49340b"));
         assert!(commands.contains("container create"));
         assert!(commands.contains("printf rev004-ok"));
+        let selected = selected_rev003_evidence_image().unwrap();
+        assert!(commands.contains(&format!("pull {}", selected.reference)));
+        assert!(commands.contains(&format!("image inspect {}", selected.reference)));
     }
 
     #[test]

@@ -1,4 +1,5 @@
 pub mod adapters;
+pub mod evidence;
 pub mod orchestrator;
 pub mod readiness;
 pub mod recovery;

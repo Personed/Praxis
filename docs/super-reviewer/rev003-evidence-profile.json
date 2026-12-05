@@ -109,7 +109,7 @@
     "user": "1000:1000",
     "networkPolicyCandidates": ["none", "web"],
     "evidenceOutput": "/evidence",
-    "ociImageDigest": "unpublished_unmeasured; CI build smoke does not establish a distributable OCI digest or Kiri execution evidence",
+    "ociImageDigest": "sha256:69a4a54f7445bf3c15aaf604fbcb43eaa09b73f8a99ab208b40c7155640547f6",
     "proofStatus": "not_executed",
     "home": "/tmp/rev003-home (tmpfs-writable because Kiri root filesystem is read-only)",
     "buildContext": "repository root; Dockerfile path apps/desktop/rev003-image/Dockerfile",
@@ -130,8 +130,17 @@
     "buildSmokeWorkflow": ".github/workflows/rev003-evidence-image.yml",
     "debianSnapshotTransport": "http because the pinned slim base has no CA bundle before apt install; apt still authenticates signed InRelease metadata and package hashes",
     "ociImageRepository": "ghcr.io/personed/praxis-rev003-evidence",
-    "publicationStatus": "workflow_configured_not_executed",
+    "ociImageReference": "ghcr.io/personed/praxis-rev003-evidence@sha256:69a4a54f7445bf3c15aaf604fbcb43eaa09b73f8a99ab208b40c7155640547f6",
+    "publicationStatus": "published_build_smoke_passed_not_rev003_proof",
     "publicationTagPolicy": "unique commit/run tag only; no latest or mutable release tag",
-    "publicationWorkflow": ".github/workflows/rev003-evidence-image.yml linux-amd64-publish, push-to-main only after build smoke"
+    "publicationWorkflow": ".github/workflows/rev003-evidence-image.yml linux-amd64-publish, push-to-main only after build smoke",
+    "publicationEvidence": {
+      "workflowRun": "https://github.com/Personed/Praxis/actions/runs/47577242136",
+      "job": "linux-amd64-publish",
+      "publishedFromRevision": "cf42249a164634a67d386e286c03f5c1cf193940",
+      "anonymousManifestObserved": true,
+      "registryDigestHeader": "sha256:69a4a54f7445bf3c15aaf604fbcb43eaa09b73f8a99ab208b40c7155640547f6",
+      "runtimeSmoke": "published digest pulled and offline agent-browser/chromium/ffmpeg/ffprobe smoke passed in CI; browser scenario and Kiri execution remain unexecuted"
+    }
   }
 }
