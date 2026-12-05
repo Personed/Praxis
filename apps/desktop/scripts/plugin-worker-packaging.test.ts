@@ -143,7 +143,9 @@ describe("Linux worker packaging contract", () => {
     expect(namespaceProbe).toContain("package search failed after ${attempts} attempts");
     expect(namespaceProbe).not.toContain("process.exit(0)");
     const prCiBootProbe = source("./verify-linux-pr-ci-plugin-boot-probe.sh");
-    expect(prCiBootProbe).toContain("sudo apparmor_parser -r apps/desktop/src-tauri/apparmor/modus");
+    expect(prCiBootProbe).toContain(
+      "sudo apparmor_parser -r apps/desktop/src-tauri/apparmor/modus",
+    );
     expect(prCiBootProbe).toContain('"$1" -p modus -- "$2" --boot-probe');
     expect(prCiBootProbe).toContain("workerAppArmorLabels");
     expect(prCiBootProbe).not.toContain("apparmor_restrict_unprivileged_userns");

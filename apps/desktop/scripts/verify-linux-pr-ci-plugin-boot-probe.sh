@@ -74,7 +74,7 @@ fi
 # the structural evidence inside the machine-readable report against this unit.
 export EXPECTED_UNIT="$unit"
 export REPORT_PATH="$report"
-python3 - <<'PY'
+if ! python3 - <<'PY'; then
 import json, os
 report = json.load(open(os.environ["REPORT_PATH"]))
 print("prci-boot-report=" + json.dumps(report, sort_keys=True))
@@ -107,3 +107,7 @@ labels = report.get("workerAppArmorLabels")
 if not labels or any(not str(label).startswith("modus") for label in labels):
     raise SystemExit(f"workers did not inherit the modus AppArmor label: {labels!r}")
 PY
+  echo "reduced Linux boot probe stderr follows" >&2
+  cat "$work/probe.stderr" >&2 || true
+  exit 1
+fi
