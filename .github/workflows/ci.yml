@@ -397,6 +397,28 @@ jobs:
         run: npx vitest run --root . --no-file-parallelism --maxWorkers=1 --testTimeout=20000 apps/desktop/src/main/agent/harness/plugin apps/desktop/src/main/agent/harness/capability/capability-registry.test.ts --testNamePattern='^(?!.*(?:adversarial bypass hardening|enforces timeout for hanging or infinite-looping community plugins|throws WasmFuelExhaustedError and cleanly interrupts infinite/runaway loop|captures fuel exhaustion gracefully in executeWasm without crashing host))'
 
 
+  plugin-boot-probe-ubuntu-2404:
+    name: plugin boot probe · ubuntu-24.04
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate reduced Linux plugin boot probe
+        run: apps/desktop/scripts/verify-linux-pr-ci-plugin-boot-probe.sh
+
   icu-collator-validation:
     name: ICU collator zero-diff validation · ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
