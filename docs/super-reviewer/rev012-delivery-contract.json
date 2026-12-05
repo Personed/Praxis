@@ -1,0 +1,259 @@
+{
+  "schemaVersion": 1,
+  "contractVersion": "2026-12-05-rev012-delivery-contract",
+  "status": "contract_only_not_implemented",
+  "scope": "structural contract only; no production outbox, renderer projection, wait integration, restart reconciliation, crash injection or real non-duplicated UI delivery is claimed",
+  "issue": {
+    "id": "REV-012",
+    "number": 929,
+    "url": "https://github.com/Personed/Praxis/issues/929"
+  },
+  "composition": {
+    "rev007": [
+      "originSessionId, originAgentRunId, runId and attemptId are immutable provenance",
+      "uncertain interrupted results are never replayed automatically"
+    ],
+    "rev009": [
+      "media references are publishable only after durable complete import",
+      "partial or missing artifacts are never announced as available"
+    ],
+    "rule": "REV-012 composes delivery/recovery semantics without redefining ledger or artifact evidence contracts"
+  },
+  "entities": {
+    "reviewResult": {
+      "required": [
+        "schemaVersion",
+        "resultId",
+        "runId",
+        "attemptId",
+        "originSessionId",
+        "originAgentRunId",
+        "originMessageId",
+        "reviewVerdict",
+        "coverageStatus",
+        "testVerdict",
+        "evidenceStatus",
+        "artifactRefs",
+        "persistedAt"
+      ]
+    },
+    "deliveryOutbox": {
+      "required": [
+        "schemaVersion",
+        "outboxId",
+        "resultId",
+        "idempotencyKey",
+        "payloadHash",
+        "targetSessionId",
+        "state",
+        "persistedBeforeVisualNotification",
+        "createdAt"
+      ],
+      "states": [
+        "intended",
+        "persisted",
+        "publishing",
+        "published",
+        "reconnect_pending",
+        "failed_retryable",
+        "tombstoned"
+      ]
+    },
+    "deliveryProjection": {
+      "required": [
+        "schemaVersion",
+        "projectionId",
+        "outboxId",
+        "targetSessionId",
+        "eventCursor",
+        "idempotent",
+        "createsHiddenModelTurn",
+        "waitResultDelivered",
+        "rendererNotificationSent"
+      ]
+    },
+    "reconciliation": {
+      "required": [
+        "schemaVersion",
+        "runId",
+        "attemptId",
+        "resourceState",
+        "processState",
+        "resultState",
+        "automaticReplayAllowed",
+        "newExecutionUsesNewIds"
+      ],
+      "resourceStates": ["active", "lost", "uncertain"],
+      "processStates": ["running", "exited", "unknown"],
+      "resultStates": ["persisted", "absent", "uncertain"]
+    },
+    "sessionDisposition": {
+      "required": ["state", "policy", "redirectToActiveConversation", "tombstoneRetained"],
+      "states": ["active", "renderer_detached", "window_closed", "archived", "removed"]
+    }
+  },
+  "integrity": {
+    "persistBeforeVisualNotification": true,
+    "sameKeyDifferentPayloadRejected": true,
+    "neverRedirectToActiveConversation": true,
+    "noHiddenModelTurn": true,
+    "mediaPublishedOnlyAfterDurableImport": true,
+    "partialMediaNeverAnnouncedAvailable": true,
+    "uncertainResultNeverReplayedAutomatically": true,
+    "restartRecoveryIsNotBackgroundReasoning": true
+  },
+  "fixtures": {
+    "reconnectedOriginalSession": {
+      "description": "structural valid example: result persisted before visual notification, delivered idempotently to original session after reconnect",
+      "result": {
+        "schemaVersion": 1,
+        "resultId": "result-001",
+        "runId": "run-ledger-001",
+        "attemptId": "attempt-002",
+        "originSessionId": "session-origin-001",
+        "originAgentRunId": "agent-run-origin-001",
+        "originMessageId": "message-origin-001",
+        "reviewVerdict": "defects_confirmed",
+        "coverageStatus": "complete",
+        "testVerdict": "failed",
+        "evidenceStatus": "complete",
+        "artifactRefs": [
+          {
+            "artifactId": "artifact-video-001",
+            "completeness": "complete",
+            "durablyImported": true,
+            "announcedAsAvailable": true
+          }
+        ],
+        "persistedAt": "2026-12-05T06:00:00Z"
+      },
+      "outbox": {
+        "schemaVersion": 1,
+        "outboxId": "outbox-001",
+        "resultId": "result-001",
+        "idempotencyKey": "review-result:result-001",
+        "payloadHash": "payload-contract-placeholder-001",
+        "targetSessionId": "session-origin-001",
+        "state": "published",
+        "persistedBeforeVisualNotification": true,
+        "createdAt": "2026-12-05T06:00:01Z"
+      },
+      "projection": {
+        "schemaVersion": 1,
+        "projectionId": "projection-001",
+        "outboxId": "outbox-001",
+        "targetSessionId": "session-origin-001",
+        "eventCursor": 420,
+        "idempotent": true,
+        "createsHiddenModelTurn": false,
+        "waitResultDelivered": true,
+        "rendererNotificationSent": true
+      },
+      "reconciliation": {
+        "schemaVersion": 1,
+        "runId": "run-ledger-001",
+        "attemptId": "attempt-002",
+        "resourceState": "lost",
+        "processState": "exited",
+        "resultState": "persisted",
+        "automaticReplayAllowed": false,
+        "newExecutionUsesNewIds": true
+      },
+      "sessionDisposition": {
+        "state": "renderer_detached",
+        "policy": "retain_result_and_project_on_reconnect",
+        "redirectToActiveConversation": false,
+        "tombstoneRetained": false
+      },
+      "restartRecoveryClaim": "state_recovery_after_reopen_only_not_background_reasoning",
+      "publicationAttempts": [
+        {
+          "idempotencyKey": "review-result:result-001",
+          "payloadHash": "payload-contract-placeholder-001",
+          "outcome": "published_once"
+        },
+        {
+          "idempotencyKey": "review-result:result-001",
+          "payloadHash": "payload-contract-placeholder-001",
+          "outcome": "duplicate_replayed_deduplicated"
+        }
+      ]
+    },
+    "removedSessionUncertainResult": {
+      "description": "structural valid example: removed session retains tombstone and uncertain result is not replayed or redirected",
+      "result": {
+        "schemaVersion": 1,
+        "resultId": "result-002",
+        "runId": "run-ledger-002",
+        "attemptId": "attempt-101",
+        "originSessionId": "session-origin-002",
+        "originAgentRunId": "agent-run-origin-002",
+        "originMessageId": "message-origin-002",
+        "reviewVerdict": "pending",
+        "coverageStatus": "partial",
+        "testVerdict": "incomplete",
+        "evidenceStatus": "partial",
+        "artifactRefs": [
+          {
+            "artifactId": "artifact-trace-002",
+            "completeness": "incomplete_interrupted",
+            "durablyImported": false,
+            "announcedAsAvailable": false
+          }
+        ],
+        "persistedAt": "2026-12-05T07:00:00Z"
+      },
+      "outbox": {
+        "schemaVersion": 1,
+        "outboxId": "outbox-002",
+        "resultId": "result-002",
+        "idempotencyKey": "review-result:result-002",
+        "payloadHash": "payload-contract-placeholder-002",
+        "targetSessionId": "session-origin-002",
+        "state": "tombstoned",
+        "persistedBeforeVisualNotification": true,
+        "createdAt": "2026-12-05T07:00:01Z"
+      },
+      "projection": {
+        "schemaVersion": 1,
+        "projectionId": "projection-002",
+        "outboxId": "outbox-002",
+        "targetSessionId": "session-origin-002",
+        "eventCursor": 77,
+        "idempotent": true,
+        "createsHiddenModelTurn": false,
+        "waitResultDelivered": false,
+        "rendererNotificationSent": false
+      },
+      "reconciliation": {
+        "schemaVersion": 1,
+        "runId": "run-ledger-002",
+        "attemptId": "attempt-101",
+        "resourceState": "uncertain",
+        "processState": "unknown",
+        "resultState": "uncertain",
+        "automaticReplayAllowed": false,
+        "newExecutionUsesNewIds": true
+      },
+      "sessionDisposition": {
+        "state": "removed",
+        "policy": "retain_tombstone_never_redirect",
+        "redirectToActiveConversation": false,
+        "tombstoneRetained": true
+      },
+      "restartRecoveryClaim": "state_recovery_after_reopen_only_not_background_reasoning",
+      "publicationAttempts": [
+        {
+          "idempotencyKey": "review-result:result-002",
+          "payloadHash": "payload-contract-placeholder-002",
+          "outcome": "tombstoned_once"
+        },
+        {
+          "idempotencyKey": "review-result:result-002",
+          "payloadHash": "payload-contract-placeholder-002",
+          "outcome": "duplicate_replayed_deduplicated"
+        }
+      ]
+    }
+  }
+}
