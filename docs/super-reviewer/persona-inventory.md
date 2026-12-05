@@ -46,7 +46,7 @@ Ownership atual confirmado: `PiSdkRuntime` e o estado de sessão do Praxis são 
 ## Lacunas que permanecem abertas
 
 - O revisor ainda não possui ferramenta/callsite produtivo próprio; a ferramenta `task` atual usa o provider nativo.
-- A herança de modelo do subagente está implementada (`inherit` resolve para o modelo efetivo da sessão pai); a propagação explícita de effort/thinking para uma sessão de revisão ainda precisa ser comprovada/implementada sem fallback.
+- A herança de modelo do subagente está implementada (`inherit` resolve para o modelo efetivo da sessão pai); a propagação explícita de effort/thinking para uma sessão de revisão ainda precisa ser comprovada/implementada sem fallback. Essa comprovação é pré-requisito explícito de REV-006 e REV-017 antes de qualquer implementação depender de `modelSelection.effortId` herdado.
 - Não existe ReviewService, store de ReviewRun ou ArtifactStore de revisão no Praxis.
 - Não existe transporte autenticado/versionado para comandos do ambiente Kiri no Praxis.
 - Não há prova real de bootstrap Kiri, imagem, browser, codecs ou limpeza efêmera no pacote Praxis.
