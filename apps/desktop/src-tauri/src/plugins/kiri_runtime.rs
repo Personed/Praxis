@@ -5,6 +5,7 @@
 //! loopback reverse-RPC. It deliberately does not expose raw mutation replay.
 
 use modus_kiri_runtime::adapters::{CommandExecutor, SystemCommandExecutor};
+use modus_kiri_runtime::readiness::prepare_engine_and_verify;
 use modus_kiri_runtime::orchestrator::{
     acquire_and_install, artifact_for_platform, pinned_kiri_version, pinned_matrix_version,
     record_failure,
@@ -144,13 +145,33 @@ impl KiriRuntimePreparationRunner {
                         ) {
                             let _ = record_failure(&store, &operation_id, "detect", error);
                         } else {
-                            let _ = acquire_and_install(
+                            match acquire_and_install(
                                 &store,
                                 &operation,
                                 &artifact,
                                 &cache_dir,
                                 executor.as_ref(),
-                            );
+                            ) {
+                                Ok(modus_kiri_runtime::orchestrator::AcquisitionOutcome::Installed) => {
+                                    if let Ok(Some(acquired)) = store.get_operation(&operation_id) {
+                                        if let Err(error) = prepare_engine_and_verify(
+                                            &store,
+                                            &acquired,
+                                            executor.as_ref(),
+                                        ) {
+                                            let stage = store
+                                                .get_operation(&operation_id)
+                                                .ok()
+                                                .flatten()
+                                                .map(|current| current.stage)
+                                                .unwrap_or_else(|| acquired.stage.clone());
+                                            let _ = record_failure(&store, &operation_id, &stage, error);
+                                        }
+                                    }
+                                }
+                                Ok(modus_kiri_runtime::orchestrator::AcquisitionOutcome::RebootRequired) => {}
+                                Err(_) => {}
+                            }
                         }
                     }
                     Err(error) => {
@@ -369,6 +390,7 @@ mod tests {
                 }
                 Ok(CommandOutcome {
                     exit_code: Some(0),
+                    stdout: String::new(),
                     stderr: String::new(),
                     timed_out: false,
                     kill_uncertain: false,

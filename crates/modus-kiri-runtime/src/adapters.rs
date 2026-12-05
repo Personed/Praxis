@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommandOutcome {
     pub exit_code: Option<i32>,
+    pub stdout: String,
     pub stderr: String,
     pub timed_out: bool,
     pub kill_uncertain: bool,
@@ -40,7 +41,7 @@ impl CommandExecutor for SystemCommandExecutor {
         let mut child = Command::new(program)
             .args(args)
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
+            .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|error| error.to_string())?;
@@ -53,6 +54,7 @@ impl CommandExecutor for SystemCommandExecutor {
                         .map_err(|error| error.to_string())?;
                     return Ok(CommandOutcome {
                         exit_code: output.status.code(),
+                        stdout: String::from_utf8_lossy(&output.stdout).trim().to_string(),
                         stderr: String::from_utf8_lossy(&output.stderr).trim().to_string(),
                         timed_out: false,
                         kill_uncertain: false,
@@ -65,6 +67,7 @@ impl CommandExecutor for SystemCommandExecutor {
                     let kill_uncertain = child.kill().and_then(|_| child.wait()).is_err();
                     return Ok(CommandOutcome {
                         exit_code: None,
+                        stdout: String::new(),
                         stderr: String::new(),
                         timed_out: true,
                         kill_uncertain,
@@ -482,6 +485,7 @@ mod tests {
         let executor = FakeExecutor {
             outcome: CommandOutcome {
                 exit_code: Some(0),
+                stdout: String::new(),
                 stderr: String::new(),
                 timed_out: false,
                 kill_uncertain: false,
@@ -515,6 +519,7 @@ mod tests {
         let executor = FakeExecutor {
             outcome: CommandOutcome {
                 exit_code: None,
+                stdout: String::new(),
                 stderr: String::new(),
                 timed_out: true,
                 kill_uncertain: true,
@@ -547,6 +552,7 @@ mod tests {
         let executor = FakeExecutor {
             outcome: CommandOutcome {
                 exit_code: Some(0),
+                stdout: String::new(),
                 stderr: String::new(),
                 timed_out: false,
                 kill_uncertain: false,

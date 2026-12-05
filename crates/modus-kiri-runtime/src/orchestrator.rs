@@ -423,6 +423,7 @@ mod tests {
             }
             Ok(CommandOutcome {
                 exit_code: Some(0),
+                stdout: String::new(),
                 stderr: String::new(),
                 timed_out: false,
                 kill_uncertain: false,

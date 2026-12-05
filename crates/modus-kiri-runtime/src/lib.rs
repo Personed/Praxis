@@ -1,5 +1,6 @@
 pub mod adapters;
 pub mod orchestrator;
+pub mod readiness;
 
 use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, params};
