@@ -1,6 +1,7 @@
 pub mod adapters;
 pub mod orchestrator;
 pub mod readiness;
+pub mod recovery;
 
 use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -352,6 +353,80 @@ impl KiriRuntimeStore {
         }))
     }
 
+    /// Marks mutations left unobserved by a process/service interruption as
+    /// uncertain. This is recovery classification only; it performs no external
+    /// mutation and must be followed by concrete state reconciliation.
+    pub fn mark_unresolved_mutations_uncertain(&self) -> Result<usize> {
+        let mut connection = self
+            .connection
+            .lock()
+            .expect("runtime store mutex poisoned");
+        let transaction = transaction(&mut connection)?;
+        let rows = {
+            let mut statement = transaction.prepare(
+        "select distinct operation_id from kiri_runtime_mutation_intents where outcome_observed = 0 and uncertain = 0 and mutation_kind != 'cancel_shared_preparation'",
+      ).map_err(RuntimeManagerError::store)?;
+            let rows = statement
+                .query_map([], |row| row.get::<_, String>(0))
+                .map_err(RuntimeManagerError::store)?;
+            rows.collect::<std::result::Result<Vec<_>, _>>()
+                .map_err(RuntimeManagerError::store)?
+        };
+        let mut count = 0usize;
+        for operation_id in rows {
+            let updated = transaction.execute(
+        "update kiri_runtime_mutation_intents set uncertain = 1 where operation_id = ?1 and outcome_observed = 0 and uncertain = 0 and mutation_kind != 'cancel_shared_preparation'",
+        [&operation_id],
+      ).map_err(RuntimeManagerError::store)?;
+            count += updated;
+            if updated > 0 {
+                let mut operation = require_operation(&transaction, &operation_id)?;
+                if operation.state == "preparing" || operation.state == "cancelling" {
+                    operation.state = "outcome_unknown".to_string();
+                    append_event_locked(
+                        &transaction,
+                        &mut operation,
+                        "mutation.unresolved_after_restart",
+                        json!({"automaticReplayAllowed":false}),
+                    )?;
+                    update_operation_row(&transaction, &operation)?;
+                }
+            }
+        }
+        transaction.commit().map_err(RuntimeManagerError::store)?;
+        Ok(count)
+    }
+
+    /// Lists unresolved or uncertain external mutation intents for concrete
+    /// state reconciliation. The caller must inspect the real system; this list
+    /// is never a replay instruction.
+    pub fn unresolved_mutation_intents(&self, operation_id: &str) -> Result<Vec<MutationIntent>> {
+        let connection = self
+            .connection
+            .lock()
+            .expect("runtime store mutex poisoned");
+        let mut statement = connection.prepare(
+      "select intent_id, operation_id, stage, mutation_kind, persisted_before_dispatch, outcome_observed, uncertain, automatic_replay_allowed from kiri_runtime_mutation_intents where operation_id = ?1 and outcome_observed = 0 order by created_at, intent_id",
+    ).map_err(RuntimeManagerError::store)?;
+        let rows = statement
+            .query_map([operation_id], |row| {
+                Ok(MutationIntent {
+                    schema_version: SCHEMA_VERSION,
+                    intent_id: row.get(0)?,
+                    operation_id: row.get(1)?,
+                    stage: row.get(2)?,
+                    mutation_kind: row.get(3)?,
+                    persisted_before_dispatch: row.get(4)?,
+                    outcome_observed: row.get(5)?,
+                    uncertain: row.get(6)?,
+                    automatic_replay_allowed: row.get(7)?,
+                })
+            })
+            .map_err(RuntimeManagerError::store)?;
+        rows.collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(RuntimeManagerError::store)
+    }
+
     /// Confirms cancellation only after the worker observes that no uncertain
     /// external mutation remains. Killing a process is not evidence of rollback.
     pub fn confirm_cancellation(&self, operation_id: &str) -> Result<RuntimeOperation> {
@@ -420,9 +495,42 @@ impl KiriRuntimeStore {
                 operation.state
             )));
         }
+        let retry_count: i64 = transaction.query_row(
+            "select count(*) from kiri_runtime_events where operation_id = ?1 and event_type = 'operation.retry'",
+            [operation_id],
+            |row| row.get(0),
+        ).map_err(RuntimeManagerError::store)?;
+        if retry_count >= 3 {
+            return Err(RuntimeManagerError::conflict(
+                "operation retry limit reached; inspect diagnostics before another mutation",
+            ));
+        }
+        let latest_retryable: Option<bool> = transaction.query_row(
+            "select retryable from kiri_runtime_errors where operation_id = ?1 order by created_at desc, rowid desc limit 1",
+            [operation_id],
+            |row| row.get(0),
+        ).optional().map_err(RuntimeManagerError::store)?;
+        if operation.state == "failed" && latest_retryable == Some(false) {
+            return Err(RuntimeManagerError::conflict(
+                "latest observed error is not retryable",
+            ));
+        }
+        let resumed_from = operation.stage.clone();
+        if matches!(operation.stage.as_str(), "verify" | "install") {
+            // A failed integrity probe invalidates and may remove the artifact.
+            // Reacquisition is the correct explicit checkpoint; backward stage
+            // movement is never implicit outside retry.
+            operation.stage = "download".to_string();
+        }
         operation.state = "preparing".to_string();
         operation.checkpoint_id = format!("checkpoint-{}", Uuid::new_v4());
-        append_event_locked(&transaction, &mut operation, "operation.retry", json!({}))?;
+        let retry_checkpoint = operation.stage.clone();
+        append_event_locked(
+            &transaction,
+            &mut operation,
+            "operation.retry",
+            json!({"resumedFrom":resumed_from,"checkpoint":retry_checkpoint}),
+        )?;
         update_operation_row(&transaction, &operation)?;
         transaction.commit().map_err(RuntimeManagerError::store)?;
         Ok(operation)
@@ -533,18 +641,40 @@ impl KiriRuntimeStore {
       params![intent_id, timestamp()],
     ).map_err(RuntimeManagerError::store)?;
         let mut operation = require_operation(&transaction, &operation_id)?;
-        operation.state = if observed_outcome == "success" {
-            "preparing"
-        } else {
-            "failed"
-        }
-        .to_string();
         append_event_locked(
             &transaction,
             &mut operation,
             "mutation.reconciled",
             json!({"intentId":intent_id,"observedOutcome":observed_outcome}),
         )?;
+        let pending_cancel: bool = transaction.query_row(
+      "select exists(select 1 from kiri_runtime_mutation_intents where operation_id = ?1 and mutation_kind = 'cancel_shared_preparation' and outcome_observed = 0)",
+      [&operation_id], |row| row.get(0),
+    ).map_err(RuntimeManagerError::store)?;
+        let unresolved_external: bool = transaction.query_row(
+      "select exists(select 1 from kiri_runtime_mutation_intents where operation_id = ?1 and outcome_observed = 0 and mutation_kind != 'cancel_shared_preparation')",
+      [&operation_id], |row| row.get(0),
+    ).map_err(RuntimeManagerError::store)?;
+        if pending_cancel && !unresolved_external {
+            transaction.execute(
+        "update kiri_runtime_mutation_intents set outcome_observed = 1, uncertain = 0, resolved_at = ?2 where operation_id = ?1 and mutation_kind = 'cancel_shared_preparation' and outcome_observed = 0",
+        params![operation_id, timestamp()],
+      ).map_err(RuntimeManagerError::store)?;
+            operation.state = "cancelled".to_string();
+            append_event_locked(
+                &transaction,
+                &mut operation,
+                "operation.cancelled",
+                json!({"observedCancellation":true,"cleanupReplayed":false,"reconciledBeforeConfirmation":true}),
+            )?;
+        } else {
+            operation.state = if observed_outcome == "success" {
+                "preparing"
+            } else {
+                "failed"
+            }
+            .to_string();
+        }
         update_operation_row(&transaction, &operation)?;
         transaction.commit().map_err(RuntimeManagerError::store)?;
         Ok(())

@@ -143,6 +143,7 @@ pub(crate) fn download_artifact(
     store: &KiriRuntimeStore,
     operation_id: &str,
     url: &str,
+    expected_sha256: &str,
     destination: &Path,
     max_bytes: u64,
     executor: &dyn CommandExecutor,
@@ -152,6 +153,19 @@ pub(crate) fn download_artifact(
         return Err(error("PRX_ENV_DOWNLOAD_URL", "artifact URL must use HTTPS"));
     }
     let download_intent = store.begin_mutation(operation_id, "download", "download_artifact")?;
+    if verify_downloaded_file(destination, expected_sha256, max_bytes).is_ok() {
+        store.complete_mutation(&download_intent.intent_id)?;
+        return Ok(destination.to_path_buf());
+    }
+    if destination.exists() {
+        if let Err(io_error) = std::fs::remove_file(destination) {
+            store.complete_mutation(&download_intent.intent_id)?;
+            return Err(error(
+                "PRX_ENV_ARTIFACT_INVALID",
+                format!("could not remove invalid cached artifact before retry: {io_error}"),
+            ));
+        }
+    }
     let args = vec![
         "--fail".into(),
         "--location".into(),
@@ -261,6 +275,7 @@ pub fn download_verified_artifact(
         store,
         operation_id,
         url,
+        expected_sha256,
         destination,
         max_bytes,
         executor,
@@ -270,7 +285,7 @@ pub fn download_verified_artifact(
     Ok(destination.to_path_buf())
 }
 
-fn verify_downloaded_file(
+pub(crate) fn verify_downloaded_file(
     path: &Path,
     expected_sha256: &str,
     max_bytes: u64,

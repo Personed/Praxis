@@ -10,6 +10,7 @@ use modus_kiri_runtime::orchestrator::{
     record_failure,
 };
 use modus_kiri_runtime::readiness::prepare_engine_and_verify;
+use modus_kiri_runtime::recovery::{reconcile_interrupted_operation, ReconciliationReport};
 use modus_kiri_runtime::{EnsureReadyRequest, KiriRuntimeStore, RuntimeOperation};
 use modus_reverse_rpc::{ReverseRpcError, ReverseRpcHandler, ReverseRpcServer};
 use serde_json::{json, Value};
@@ -97,6 +98,30 @@ impl KiriRuntimePreparationRunner {
         &self.store
     }
 
+    pub fn reconcile_operation(
+        &self,
+        operation: &RuntimeOperation,
+    ) -> Result<ReconciliationReport, modus_kiri_runtime::RuntimeManagerError> {
+        let host_platform = host_platform_token();
+        if operation.platform != host_platform {
+            return Err(modus_kiri_runtime::RuntimeManagerError {
+                code: "PRX_ENV_UNSUPPORTED_PLATFORM",
+                message: format!(
+                    "requested platform {} does not match host {host_platform}",
+                    operation.platform
+                ),
+            });
+        }
+        let artifact = artifact_for_platform(&host_platform)?;
+        reconcile_interrupted_operation(
+            &self.store,
+            operation,
+            &artifact,
+            &self.cache_dir,
+            self.executor.as_ref(),
+        )
+    }
+
     pub fn cancel_operation(&self, operation_id: &str) {
         if let Some(token) = self
             .cancellation_tokens
@@ -108,11 +133,24 @@ impl KiriRuntimePreparationRunner {
         }
     }
 
-    /// Starts initial acquisition once per installation. Resume/retry from a
-    /// later checkpoint is deliberately not guessed here; reconciliation lands
-    /// before those paths can dispatch further external mutation.
+    /// Starts or resumes acquisition once per installation. Retry chooses the
+    /// durable checkpoint; reconciliation must clear uncertainty before this
+    /// worker may dispatch further external mutation.
     pub fn spawn_preparation(&self, operation: &RuntimeOperation) -> bool {
-        if !self.autostart || operation.state != "preparing" || operation.stage != "detect" {
+        if !self.autostart
+            || operation.state != "preparing"
+            || !matches!(
+                operation.stage.as_str(),
+                "detect" | "preflight" | "download" | "verify" | "install" | "configure_os_engine"
+            )
+        {
+            return false;
+        }
+        if self
+            .store
+            .unresolved_mutation_intents(&operation.operation_id)
+            .is_ok_and(|intents| intents.iter().any(|intent| intent.uncertain))
+        {
             return false;
         }
         let installation_id = operation.installation_id.clone();
@@ -178,14 +216,19 @@ impl KiriRuntimePreparationRunner {
                         } else if cancellation.load(Ordering::SeqCst) {
                             let _ = store.confirm_cancellation(&operation_id);
                         } else {
-                            match acquire_and_install(
-                                &store,
-                                &operation,
-                                &artifact,
-                                &cache_dir,
-                                executor.as_ref(),
-                                Some(cancellation.as_ref()),
-                            ) {
+                            let acquisition_outcome = if operation.stage == "configure_os_engine" {
+                                Ok(modus_kiri_runtime::orchestrator::AcquisitionOutcome::Installed)
+                            } else {
+                                acquire_and_install(
+                                    &store,
+                                    &operation,
+                                    &artifact,
+                                    &cache_dir,
+                                    executor.as_ref(),
+                                    Some(cancellation.as_ref()),
+                                )
+                            };
+                            match acquisition_outcome {
                                 Ok(modus_kiri_runtime::orchestrator::AcquisitionOutcome::Installed) => {
                                     if cancellation.load(Ordering::SeqCst) {
                                         let _ = store.confirm_cancellation(&operation_id);
@@ -323,12 +366,33 @@ pub fn handle_kiri_runtime_operation(
             }
             Ok(outcome)
         }
-        "retry" => serde_json::to_value(
-            store
-                .retry(required_string(&params, "operationId")?)
-                .map_err(store_error)?,
-        )
-        .map_err(|error| ReverseRpcError::named("Serialization", error.to_string())),
+        "retry" => {
+            let operation_id = required_string(&params, "operationId")?;
+            if let Some(operation) = store.get_operation(operation_id).map_err(store_error)? {
+                if operation.state == "outcome_unknown"
+                    || !store
+                        .unresolved_mutation_intents(operation_id)
+                        .map_err(store_error)?
+                        .is_empty()
+                {
+                    runner
+                        .reconcile_operation(&operation)
+                        .map_err(store_error)?;
+                }
+            }
+            if let Some(current) = store.get_operation(operation_id).map_err(store_error)? {
+                if current.state == "preparing" {
+                    runner.spawn_preparation(&current);
+                    return serde_json::to_value(current).map_err(|error| {
+                        ReverseRpcError::named("Serialization", error.to_string())
+                    });
+                }
+            }
+            let operation = store.retry(operation_id).map_err(store_error)?;
+            runner.spawn_preparation(&operation);
+            serde_json::to_value(operation)
+                .map_err(|error| ReverseRpcError::named("Serialization", error.to_string()))
+        }
         "exportDiagnostics" => {
             let operation_id = required_string(&params, "operationId")?;
             let directory = required_string(&params, "directory")?;
@@ -353,6 +417,7 @@ pub fn kiri_runtime_reverse_rpc_handler() -> std::io::Result<ReverseRpcHandler> 
         KiriRuntimeStore::open(database_path())
             .map_err(|error| std::io::Error::other(error.to_string()))?,
     );
+    let _ = store.mark_unresolved_mutations_uncertain();
     let cache_dir = crate::plugins::ui_language::user_data_dir().join("kiri-artifacts");
     let runner = KiriRuntimePreparationRunner::production(store, cache_dir);
     Ok(Arc::new(move |operation, params, _cancellation| {
@@ -620,5 +685,106 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert!(store.retry(&operation_id).is_err());
+    }
+
+    #[test]
+    fn retry_reconciles_interrupted_download_and_resumes_worker_once() {
+        use modus_kiri_runtime::adapters::CommandOutcome;
+        use std::time::{Duration, Instant};
+
+        struct RetryExecutor {
+            commands: Arc<Mutex<Vec<String>>>,
+        }
+        impl CommandExecutor for RetryExecutor {
+            fn execute(
+                &self,
+                program: &std::path::Path,
+                args: &[String],
+                _timeout: Duration,
+                _cancellation: Option<&AtomicBool>,
+            ) -> Result<CommandOutcome, String> {
+                let joined = format!("{} {}", program.display(), args.join(" "));
+                self.commands.lock().unwrap().push(joined);
+                if let Some(index) = args.iter().position(|arg| arg == "--output") {
+                    std::fs::write(&args[index + 1], b"resumed-but-not-pinned")
+                        .map_err(|error| error.to_string())?;
+                }
+                let exit_code =
+                    if program.file_name().and_then(|name| name.to_str()) == Some("pgrep") {
+                        Some(1)
+                    } else {
+                        Some(0)
+                    };
+                Ok(CommandOutcome {
+                    exit_code,
+                    stdout: String::new(),
+                    stderr: String::new(),
+                    timed_out: false,
+                    cancelled: false,
+                    kill_uncertain: false,
+                })
+            }
+        }
+
+        let store = Arc::new(KiriRuntimeStore::open_in_memory().unwrap());
+        let cache_dir = std::env::temp_dir().join(format!(
+            "kiri-retry-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&cache_dir).unwrap();
+        let commands = Arc::new(Mutex::new(Vec::new()));
+        let runner = KiriRuntimePreparationRunner::test_with_executor(
+            Arc::clone(&store),
+            cache_dir.clone(),
+            Arc::new(RetryExecutor {
+                commands: Arc::clone(&commands),
+            }),
+        );
+        let host_platform = host_platform_token();
+        let request: EnsureReadyRequest = serde_json::from_value(json!({
+          "requestId":"request-retry-worker", "consumerId":"consumer-retry-worker", "installationId":"installation-retry-worker",
+          "compatibleProfileKey":format!("{host_platform}/reviewer-profile-v1"), "platform":host_platform,
+          "artifactVersion":"pending", "artifactDigest":"pending", "manifestSelected":"pending", "ownership":"managed"
+        }))
+        .unwrap();
+        let operation = store.ensure_ready(&request).unwrap();
+        store
+            .advance_stage(&operation.operation_id, "detect", "preflight")
+            .unwrap();
+        store
+            .advance_stage(&operation.operation_id, "preflight", "download")
+            .unwrap();
+        let intent = store
+            .begin_mutation(&operation.operation_id, "download", "download_artifact")
+            .unwrap();
+        store.mark_mutation_uncertain(&intent.intent_id).unwrap();
+        let artifact = artifact_for_platform(&host_platform).unwrap();
+        std::fs::write(cache_dir.join(&artifact.package), b"partial").unwrap();
+
+        let retried = handle_kiri_runtime_operation(
+            &runner,
+            "retry",
+            json!({"operationId": operation.operation_id}),
+        )
+        .unwrap();
+        assert_eq!(retried["state"], "preparing");
+        assert_eq!(retried["stage"], "download");
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let invocations = commands.lock().unwrap().join("\n");
+            if invocations.contains("curl") {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "retry did not resume download worker; commands: {invocations}"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 }

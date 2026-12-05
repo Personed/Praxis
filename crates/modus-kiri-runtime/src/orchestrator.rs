@@ -272,28 +272,39 @@ pub fn acquire_and_install(
 ) -> Result<AcquisitionOutcome, RuntimeManagerError> {
     validate_expected_sha256(&artifact.sha256)?;
     let package_path: PathBuf = cache_dir.join(&artifact.package);
-    store.advance_stage(&operation.operation_id, "detect", "preflight")?;
-    if let Err(preflight_error) = preflight_cache(cache_dir) {
-        return Err(record_failure(
+    let entry_stage = operation.stage.clone();
+    let mut stage = store
+        .get_operation(&operation.operation_id)?
+        .map(|current| current.stage)
+        .unwrap_or_else(|| operation.stage.clone());
+
+    if stage == "detect" {
+        store.advance_stage(&operation.operation_id, "detect", "preflight")?;
+        stage = "preflight".to_string();
+    }
+    if stage == "preflight" {
+        if let Err(preflight_error) = preflight_cache(cache_dir) {
+            return Err(record_failure(
+                store,
+                &operation.operation_id,
+                "preflight",
+                preflight_error,
+            ));
+        }
+        store.advance_stage(&operation.operation_id, "preflight", "download")?;
+        stage = "download".to_string();
+    }
+    if stage == "download" {
+        if let Err(download_error) = download_artifact(
             store,
             &operation.operation_id,
-            "preflight",
-            preflight_error,
-        ));
-    }
-    store.advance_stage(&operation.operation_id, "preflight", "download")?;
-
-    let package_path = match download_artifact(
-        store,
-        &operation.operation_id,
-        &artifact.url,
-        &package_path,
-        100 * 1024 * 1024,
-        executor,
-        cancellation,
-    ) {
-        Ok(path) => path,
-        Err(download_error) => {
+            &artifact.url,
+            &artifact.sha256,
+            &package_path,
+            100 * 1024 * 1024,
+            executor,
+            cancellation,
+        ) {
             return Err(record_failure(
                 store,
                 &operation.operation_id,
@@ -301,24 +312,51 @@ pub fn acquire_and_install(
                 download_error,
             ));
         }
-    };
-    store.advance_stage(&operation.operation_id, "download", "verify")?;
-
-    if let Err(verify_error) = verify_artifact(
-        store,
-        &operation.operation_id,
-        &package_path,
-        &artifact.sha256,
-        100 * 1024 * 1024,
-    ) {
-        return Err(record_failure(
+        store.advance_stage(&operation.operation_id, "download", "verify")?;
+        stage = "verify".to_string();
+    }
+    if stage == "verify" {
+        if let Err(verify_error) = verify_artifact(
             store,
             &operation.operation_id,
-            "verify",
-            verify_error,
-        ));
+            &package_path,
+            &artifact.sha256,
+            100 * 1024 * 1024,
+        ) {
+            return Err(record_failure(
+                store,
+                &operation.operation_id,
+                "verify",
+                verify_error,
+            ));
+        }
+        store.advance_stage(&operation.operation_id, "verify", "install")?;
+        stage = "install".to_string();
     }
-    store.advance_stage(&operation.operation_id, "verify", "install")?;
+    if stage != "install" {
+        return Err(RuntimeManagerError::conflict(format!(
+            "acquisition cannot resume from stage {stage}"
+        )));
+    }
+    if entry_stage == "install" {
+        // A retry/resume crosses process boundaries. Re-observe artifact
+        // integrity before executing the installer again; verification is
+        // deterministic and does not replay the installation mutation.
+        if let Err(verify_error) = verify_artifact(
+            store,
+            &operation.operation_id,
+            &package_path,
+            &artifact.sha256,
+            100 * 1024 * 1024,
+        ) {
+            return Err(record_failure(
+                store,
+                &operation.operation_id,
+                "verify",
+                verify_error,
+            ));
+        }
+    }
 
     match system_installer(
         store,
@@ -445,6 +483,13 @@ mod tests {
         }
     }
 
+    fn unique_cache_dir() -> std::path::PathBuf {
+        let path =
+            std::env::temp_dir().join(format!("kiri-orchestrator-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&path).unwrap();
+        path
+    }
+
     fn operation(store: &KiriRuntimeStore) -> RuntimeOperation {
         store
             .ensure_ready(&EnsureReadyRequest {
@@ -494,7 +539,7 @@ mod tests {
             &store,
             &operation,
             &artifact,
-            std::env::temp_dir().as_path(),
+            &unique_cache_dir(),
             &executor,
             None,
         )
@@ -522,7 +567,7 @@ mod tests {
             &store,
             &operation,
             &artifact,
-            std::env::temp_dir().as_path(),
+            &unique_cache_dir(),
             &executor,
             None,
         )
