@@ -19,6 +19,7 @@ import {
   isGroupsMigrationPending,
   migrateGroupsToProjects,
 } from "./groups-to-projects";
+import { migrateReviewLedger } from "./review-ledger-schema";
 
 let database: DatabaseSync | undefined;
 
@@ -878,6 +879,7 @@ export function migrateDatabase(db: DatabaseSync): void {
   addColumn(db, "harness_failure_blacklist", "revision", "text");
   addColumn(db, "project_memory_records", "valid_revision", "text");
   addColumn(db, "project_memory_records", "valid_until", "text");
+  migrateReviewLedger(db);
 }
 
 /** Preserve existing rowids while making event cursors monotonic after deletion. */

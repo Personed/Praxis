@@ -1,0 +1,429 @@
+import type { DatabaseSync } from "node:sqlite";
+import { getDatabase } from "../db/database";
+
+const cancellable = [
+  "queued",
+  "snapshotting",
+  "preparing",
+  "running",
+  "collecting",
+  "blocked",
+] as const;
+
+const transitions = {
+  admitted: { from: ["queued"], to: "snapshotting" },
+  snapshot_persisted: { from: ["snapshotting"], to: "preparing" },
+  snapshot_failed: { from: ["snapshotting"], to: "failed" },
+  environment_ready: { from: ["preparing"], to: "running" },
+  preparation_failed: { from: ["preparing"], to: "failed" },
+  preparation_blocked: { from: ["preparing"], to: "blocked" },
+  execution_infrastructure_failed: { from: ["running"], to: "failed" },
+  execution_blocked: { from: ["running"], to: "blocked" },
+  execution_settled: { from: ["running"], to: "collecting" },
+  collection_completed: { from: ["collecting"], to: "completed" },
+  collection_failed: { from: ["collecting"], to: "failed" },
+  blocker_resolved: { from: ["blocked"], to: "preparing" },
+  cancel_requested: { from: cancellable, to: "cancelling" },
+  cancel_confirmed: { from: ["cancelling"], to: "cancelled" },
+} as const;
+
+type Transition = (typeof transitions)[keyof typeof transitions];
+export type ReviewExecutionStatus = Transition["from"][number] | Transition["to"];
+type FailureEvent =
+  | "snapshot_failed"
+  | "preparation_failed"
+  | "preparation_blocked"
+  | "execution_infrastructure_failed"
+  | "execution_blocked"
+  | "collection_failed";
+
+export type ReviewLifecycleChange =
+  | { type: "snapshot_persisted"; contextSnapshotId: string; sourceSnapshotId: string }
+  | { type: "environment_ready"; childSessionId: string }
+  | { type: FailureEvent; reasonCode: string }
+  | {
+      type: Exclude<
+        keyof typeof transitions,
+        FailureEvent | "snapshot_persisted" | "environment_ready"
+      >;
+    };
+
+export type ReviewLedgerScope = {
+  runId: string;
+  originSessionId: string;
+  originAgentRunId: string;
+};
+
+type ReviewModelSelection = {
+  providerId: string;
+  modelId: string;
+  effortId: string;
+};
+
+export type ReviewAdmission = ReviewLedgerScope & {
+  originMessageId: string;
+  workspaceId: string;
+  mode: string;
+  modelSelection: ReviewModelSelection;
+  environmentProfileId: string;
+  policySnapshotId: string;
+};
+
+export type ReviewRun = Omit<ReviewAdmission, "modelSelection"> & {
+  schemaVersion: 1;
+  modelSelection: ReviewModelSelection & {
+    source: "origin-session-user-selection";
+    fallback: "forbidden";
+  };
+  contextSnapshotId: string | null;
+  sourceSnapshotId: string | null;
+  childSessionId: string | null;
+  executionStatus: ReviewExecutionStatus;
+  reviewVerdict: "pending";
+  coverageStatus: "planned";
+  testVerdict: "not_run";
+  evidenceStatus: "pending";
+  patchStatus: "not_requested";
+  createdAt: string;
+  updatedAt: string;
+  lifecycleSequence: number;
+};
+
+export type ReviewLifecycleEvent = {
+  schemaVersion: 1;
+  runId: string;
+  sequence: number;
+  id: string;
+  from: ReviewExecutionStatus | null;
+  to: ReviewExecutionStatus;
+  change: ReviewLifecycleChange | { type: "queued" };
+  createdAt: string;
+};
+
+type LifecycleRow = Omit<ReviewLifecycleEvent, "change" | "schemaVersion"> & { eventJson: string };
+type RunRow = Omit<ReviewRun, "modelSelection"> & ReviewModelSelection;
+type LifecycleCursor = ReviewLedgerScope & { after: number; through: number };
+
+const selectEvent = `select review_id as runId, sequence, id, from_status as "from",
+  to_status as "to", event_json as eventJson, created_at as createdAt from review_lifecycle_events`;
+
+function readEvent({ eventJson, ...row }: LifecycleRow): ReviewLifecycleEvent {
+  return { schemaVersion: 1, ...row, change: JSON.parse(eventJson) };
+}
+
+function requireIdentity(value: string): void {
+  if (typeof value !== "string" || value.trim().length === 0 || value.includes("\0")) {
+    throw new Error("Missing or invalid review ledger identity");
+  }
+}
+
+function encodeChange(change: ReviewLifecycleChange): string {
+  switch (change.type) {
+    case "snapshot_persisted":
+      requireIdentity(change.contextSnapshotId);
+      requireIdentity(change.sourceSnapshotId);
+      return JSON.stringify({
+        type: change.type,
+        contextSnapshotId: change.contextSnapshotId,
+        sourceSnapshotId: change.sourceSnapshotId,
+      });
+    case "environment_ready":
+      requireIdentity(change.childSessionId);
+      return JSON.stringify({ type: change.type, childSessionId: change.childSessionId });
+    case "snapshot_failed":
+    case "preparation_blocked":
+    case "preparation_failed":
+    case "execution_blocked":
+    case "execution_infrastructure_failed":
+    case "collection_failed":
+      if (
+        typeof change.reasonCode !== "string" ||
+        !/^[a-z][a-z0-9_]{0,63}$/.test(change.reasonCode)
+      ) {
+        throw new Error("Review failure or blocker requires a reason code");
+      }
+      return JSON.stringify({ type: change.type, reasonCode: change.reasonCode });
+    default:
+      return JSON.stringify({ type: change.type });
+  }
+}
+
+/** The sidecar's writer for the review lifecycle. Agent runs and events supply origin provenance. */
+export class ReviewLedgerStore {
+  constructor(private readonly db: DatabaseSync = getDatabase()) {}
+
+  admit(input: ReviewAdmission): ReviewRun {
+    const { providerId, modelId, effortId } = input.modelSelection;
+    for (const value of [
+      input.runId,
+      input.originSessionId,
+      input.originAgentRunId,
+      input.originMessageId,
+      input.workspaceId,
+      input.mode,
+      providerId,
+      modelId,
+      effortId,
+      input.environmentProfileId,
+      input.policySnapshotId,
+    ]) {
+      requireIdentity(value);
+    }
+
+    return this.write(() => {
+      const existing = this.findRun(input);
+      if (existing) {
+        if (
+          existing.originMessageId !== input.originMessageId ||
+          existing.workspaceId !== input.workspaceId ||
+          existing.mode !== input.mode ||
+          existing.modelSelection.providerId !== providerId ||
+          existing.modelSelection.modelId !== modelId ||
+          existing.modelSelection.effortId !== effortId ||
+          existing.environmentProfileId !== input.environmentProfileId ||
+          existing.policySnapshotId !== input.policySnapshotId
+        ) {
+          throw new Error("Review admission conflicts with the recorded origin or selection");
+        }
+        return existing;
+      }
+
+      const origin = this.db
+        .prepare(`
+        select 1 from agent_runs r join agent_sessions s on s.id = r.session_id
+        where r.id = ? and s.id = ? and s.workspace_id = ?
+          and (r.user_message_id = ? or exists (
+            select 1 from agent_events e where e.session_id = s.id and e.run_id = r.id
+              and e.type = 'message.started' and e.message_id = ?
+          ))
+      `)
+        .get(
+          input.originAgentRunId,
+          input.originSessionId,
+          input.workspaceId,
+          input.originMessageId,
+          input.originMessageId,
+        );
+      if (!origin) throw new Error("Review origin is unavailable in the requested scope");
+
+      const at = new Date().toISOString();
+      const inserted = this.db
+        .prepare(`
+        insert into review_runs (
+          id, origin_session_id, origin_agent_run_id, origin_message_id, workspace_id, mode,
+          provider_id, model_id, effort_id, environment_profile_id, policy_snapshot_id, created_at
+        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        on conflict(id) do nothing
+      `)
+        .run(
+          input.runId,
+          input.originSessionId,
+          input.originAgentRunId,
+          input.originMessageId,
+          input.workspaceId,
+          input.mode,
+          providerId,
+          modelId,
+          effortId,
+          input.environmentProfileId,
+          input.policySnapshotId,
+          at,
+        );
+      if (inserted.changes !== 1)
+        throw new Error("Review origin is unavailable in the requested scope");
+
+      this.insertEvent(input.runId, 1, "queued", null, "queued", '{"type":"queued"}', at);
+      return this.getRun(input);
+    });
+  }
+
+  getRun(scope: ReviewLedgerScope): ReviewRun {
+    const run = this.findRun(scope);
+    if (!run) throw new Error("Review origin is unavailable in the requested scope");
+    return run;
+  }
+
+  transition(
+    scope: ReviewLedgerScope,
+    input: { id: string; afterSequence: number; change: ReviewLifecycleChange },
+  ): ReviewLifecycleEvent {
+    requireIdentity(input.id);
+    if (!Object.hasOwn(transitions, input.change.type))
+      throw new Error("Unknown review transition");
+    const eventJson = encodeChange(input.change);
+
+    return this.write(() => {
+      const run = this.getRun(scope);
+      const prior = this.db
+        .prepare(`${selectEvent} where review_id = ? and id = ?`)
+        .get(run.runId, input.id) as LifecycleRow | undefined;
+      if (prior) {
+        if (prior.eventJson !== eventJson || prior.sequence !== input.afterSequence + 1) {
+          throw new Error("Review lifecycle event ID was already used for a different change");
+        }
+        return readEvent(prior);
+      }
+
+      if (run.lifecycleSequence !== input.afterSequence) throw new Error("Stale review transition");
+      const rule: { from: readonly ReviewExecutionStatus[]; to: ReviewExecutionStatus } =
+        transitions[input.change.type];
+      if (!rule.from.includes(run.executionStatus)) {
+        throw new Error(
+          `Invalid review transition from ${run.executionStatus}: ${input.change.type}`,
+        );
+      }
+
+      this.bindExecutionIdentity(run, input.change);
+      return this.insertEvent(
+        run.runId,
+        run.lifecycleSequence + 1,
+        input.id,
+        run.executionStatus,
+        rule.to,
+        eventJson,
+        new Date().toISOString(),
+      );
+    });
+  }
+
+  listLifecycle(
+    scope: ReviewLedgerScope,
+    options: { limit?: number; cursor?: LifecycleCursor } = {},
+  ): { events: ReviewLifecycleEvent[]; nextCursor: LifecycleCursor | null } {
+    const run = this.getRun(scope);
+    const { limit = 100, cursor } = options;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) {
+      throw new Error("Invalid review ledger page size");
+    }
+    if (
+      cursor &&
+      (cursor.runId !== run.runId ||
+        cursor.originSessionId !== run.originSessionId ||
+        cursor.originAgentRunId !== run.originAgentRunId ||
+        !Number.isSafeInteger(cursor.after) ||
+        !Number.isSafeInteger(cursor.through) ||
+        cursor.after < 1 ||
+        cursor.after >= cursor.through ||
+        cursor.through > run.lifecycleSequence)
+    ) {
+      throw new Error("Invalid review ledger cursor");
+    }
+
+    const through = cursor?.through ?? run.lifecycleSequence;
+    const events = (
+      this.db
+        .prepare(`${selectEvent}
+      where review_id = (
+        select id from review_runs where id = ? and origin_session_id = ? and origin_agent_run_id = ?
+      ) and sequence > ? and sequence <= ? order by sequence limit ?
+    `)
+        .all(
+          run.runId,
+          run.originSessionId,
+          run.originAgentRunId,
+          cursor?.after ?? 0,
+          through,
+          limit,
+        ) as LifecycleRow[]
+    ).map(readEvent);
+    const last = events.at(-1);
+    const nextCursor =
+      last && last.sequence < through
+        ? {
+            runId: run.runId,
+            originSessionId: run.originSessionId,
+            originAgentRunId: run.originAgentRunId,
+            after: last.sequence,
+            through,
+          }
+        : null;
+    return { events, nextCursor };
+  }
+
+  private findRun(scope: ReviewLedgerScope): ReviewRun | undefined {
+    const row = this.db
+      .prepare(`
+      select r.id as runId, r.schema_version as schemaVersion,
+        r.origin_session_id as originSessionId, r.origin_agent_run_id as originAgentRunId,
+        r.origin_message_id as originMessageId, r.workspace_id as workspaceId, r.mode,
+        r.provider_id as providerId, r.model_id as modelId, r.effort_id as effortId,
+        r.environment_profile_id as environmentProfileId, r.policy_snapshot_id as policySnapshotId,
+        r.context_snapshot_id as contextSnapshotId, r.source_snapshot_id as sourceSnapshotId,
+        r.child_session_id as childSessionId, r.review_verdict as reviewVerdict,
+        r.coverage_status as coverageStatus, r.test_verdict as testVerdict,
+        r.evidence_status as evidenceStatus, r.patch_status as patchStatus,
+        r.created_at as createdAt, e.created_at as updatedAt, e.to_status as executionStatus,
+        e.sequence as lifecycleSequence
+      from review_runs r join review_lifecycle_events e on e.review_id = r.id
+      where r.id = ? and r.origin_session_id = ? and r.origin_agent_run_id = ?
+      order by e.sequence desc limit 1
+    `)
+      .get(scope.runId, scope.originSessionId, scope.originAgentRunId) as RunRow | undefined;
+    if (!row) return undefined;
+    const { providerId, modelId, effortId, ...run } = row;
+    return {
+      ...run,
+      modelSelection: {
+        providerId,
+        modelId,
+        effortId,
+        source: "origin-session-user-selection",
+        fallback: "forbidden",
+      },
+    };
+  }
+
+  private bindExecutionIdentity(run: ReviewRun, change: ReviewLifecycleChange): void {
+    if (change.type === "snapshot_persisted") {
+      this.db
+        .prepare(
+          "update review_runs set context_snapshot_id = ?, source_snapshot_id = ? where id = ?",
+        )
+        .run(change.contextSnapshotId, change.sourceSnapshotId, run.runId);
+    }
+    if (change.type === "environment_ready") {
+      const child = this.db
+        .prepare(`
+        select 1 from agent_sessions s where s.id = ? and s.parent_session_id = ? and s.workspace_id = ?
+          and not exists (select 1 from review_runs r where r.child_session_id = s.id and r.id != ?)
+      `)
+        .get(change.childSessionId, run.originSessionId, run.workspaceId, run.runId);
+      if (!child || (run.childSessionId !== null && run.childSessionId !== change.childSessionId)) {
+        throw new Error("Review child session is unavailable in the requested scope");
+      }
+      this.db
+        .prepare("update review_runs set child_session_id = ? where id = ?")
+        .run(change.childSessionId, run.runId);
+    }
+  }
+
+  private insertEvent(
+    runId: string,
+    sequence: number,
+    id: string,
+    from: ReviewExecutionStatus | null,
+    to: ReviewExecutionStatus,
+    eventJson: string,
+    createdAt: string,
+  ): ReviewLifecycleEvent {
+    this.db
+      .prepare(`
+      insert into review_lifecycle_events (review_id, sequence, id, from_status, to_status, event_json, created_at)
+      values (?, ?, ?, ?, ?, ?, ?)
+    `)
+      .run(runId, sequence, id, from, to, eventJson, createdAt);
+    return readEvent({ runId, sequence, id, from, to, eventJson, createdAt });
+  }
+
+  private write<T>(operation: () => T): T {
+    this.db.exec("begin immediate");
+    try {
+      const result = operation();
+      this.db.exec("commit");
+      return result;
+    } catch (error) {
+      this.db.exec("rollback");
+      throw error;
+    }
+  }
+}
