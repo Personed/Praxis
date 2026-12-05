@@ -106,6 +106,7 @@ dependencies = [
  "log",
  "modus-automations-core",
  "modus-browser-core",
+ "modus-kiri-runtime",
  "modus-plugin-core",
  "modus-reverse-rpc",
  "modus-terminal-core",
