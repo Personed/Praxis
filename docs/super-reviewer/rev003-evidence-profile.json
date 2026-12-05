@@ -126,6 +126,7 @@
       "xvfb": "2:21.1.7-3+deb12u12"
     },
     "debianSecuritySnapshot": "20261201T194039Z",
-    "buildSmokeWorkflow": ".github/workflows/rev003-evidence-image.yml"
+    "buildSmokeWorkflow": ".github/workflows/rev003-evidence-image.yml",
+    "debianSnapshotTransport": "http because the pinned slim base has no CA bundle before apt install; apt still authenticates signed InRelease metadata and package hashes"
   }
 }

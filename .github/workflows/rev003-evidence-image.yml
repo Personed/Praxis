@@ -31,7 +31,9 @@ jobs:
 
       - name: Build pinned evidence image
         run: >
-          docker build --pull --platform linux/amd64
+          mkdir -p rev003-image-build
+          && printf '%s\n' "build started; result pending" > rev003-image-build/status.txt
+          && docker build --pull --platform linux/amd64
           --file apps/desktop/rev003-image/Dockerfile
           --tag praxis-rev003-evidence:ci-${{ github.sha }}
           .

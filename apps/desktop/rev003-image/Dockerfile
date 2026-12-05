@@ -1,12 +1,13 @@
 # syntax=docker/dockerfile:1
 FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
 
+# snapshot.debian.org uses HTTP before ca-certificates exists; apt authenticates signed InRelease metadata.
 RUN set -eux; \
     rm -f /etc/apt/sources.list.d/debian.sources; \
     { \
-      printf '%s\n' "deb https://snapshot.debian.org/archive/debian/20261201T205452Z/ bookworm main"; \
-      printf '%s\n' "deb https://snapshot.debian.org/archive/debian/20261201T205452Z/ bookworm-updates main"; \
-      printf '%s\n' "deb https://snapshot.debian.org/archive/debian-security/20261201T194039Z/ bookworm-security main"; \
+      printf '%s\n' "deb http://snapshot.debian.org/archive/debian/20261201T205452Z/ bookworm main"; \
+      printf '%s\n' "deb http://snapshot.debian.org/archive/debian/20261201T205452Z/ bookworm-updates main"; \
+      printf '%s\n' "deb http://snapshot.debian.org/archive/debian-security/20261201T194039Z/ bookworm-security main"; \
     } > /etc/apt/sources.list; \
     apt-get update; \
     apt-get install -y --no-install-recommends \

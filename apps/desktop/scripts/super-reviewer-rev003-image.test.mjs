@@ -18,9 +18,11 @@ test("REV-003 evidence image profile is pinned and reproducibility-oriented", ()
   expect(dockerfile).toContain(
     "node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f",
   );
-  expect(dockerfile).toContain("snapshot.debian.org/archive/debian/20261201T205452Z");
+  expect(dockerfile).toContain("http://snapshot.debian.org/archive/debian/20261201T205452Z");
   expect(dockerfile).toContain("bookworm-updates main");
-  expect(dockerfile).toContain("debian-security/20261201T194039Z/ bookworm-security main");
+  expect(dockerfile).toContain(
+    "http://snapshot.debian.org/archive/debian-security/20261201T194039Z/ bookworm-security main",
+  );
   expect(dockerfile).toContain("npm ci --omit=dev --ignore-scripts");
   expect(lockfile.packages["node_modules/agent-browser"].version).toBe("0.39.4");
   expect(lockfile.packages["node_modules/agent-browser"].integrity).toMatch(/^sha512-/);
