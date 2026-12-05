@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -62,6 +62,19 @@ function validManifest() {
   };
 }
 
+function writeManifestArtifacts(root, manifest) {
+  for (const variant of manifest.variants) {
+    for (const item of variant.artifacts) {
+      const content = Buffer.from(`${variant.name}/${item.kind}\n`);
+      item.sha256 = createHash("sha256").update(content).digest("hex");
+      item.bytes = content.length;
+      const fullPath = join(root, item.path);
+      mkdirSync(dirname(fullPath), { recursive: true });
+      writeFileSync(fullPath, content);
+    }
+  }
+}
+
 test("accepts a complete same-execution REV-003 evidence manifest", () => {
   expect(validateRev003EvidenceManifest(validManifest())).toEqual({ valid: true, errors: [] });
 });
@@ -101,17 +114,12 @@ test("requires export before removal and digest-pinned environment evidence", ()
 test("re-measures artifact hashes and sizes when an evidence root is supplied", () => {
   const root = mkdtempSync(join(tmpdir(), "rev003-evidence-"));
   const manifest = validManifest();
-  for (const variant of manifest.variants) {
-    for (const artifact of variant.artifacts) {
-      const content = Buffer.from(`${variant.name}/${artifact.kind}\n`);
-      artifact.sha256 = createHash("sha256").update(content).digest("hex");
-      artifact.bytes = content.length;
-      const fullPath = join(root, artifact.path);
-      mkdirSync(dirname(fullPath), { recursive: true });
-      writeFileSync(fullPath, content);
-    }
-  }
+  writeManifestArtifacts(root, manifest);
   expect(validateRev003EvidenceManifest(manifest, { artifactRoot: root })).toEqual({
+    valid: true,
+    errors: [],
+  });
+  expect(validateRev003EvidenceManifest(manifest, { artifactRoot: `${root}/` })).toEqual({
     valid: true,
     errors: [],
   });
@@ -129,4 +137,81 @@ test("rejects evidence paths outside the artifact root", () => {
   expect(
     validateRev003EvidenceManifest(manifest, { artifactRoot: root }).errors.join("\n"),
   ).toContain("path must stay inside the evidence root");
+});
+
+test("resolves a symlinked evidence root before containment validation", () => {
+  const root = mkdtempSync(join(tmpdir(), "rev003-evidence-"));
+  const linkParent = mkdtempSync(join(tmpdir(), "rev003-root-link-"));
+  const linkedRoot = join(linkParent, "root");
+  const manifest = validManifest();
+  writeManifestArtifacts(root, manifest);
+  symlinkSync(root, linkedRoot, "junction");
+
+  expect(validateRev003EvidenceManifest(manifest, { artifactRoot: `${linkedRoot}/` })).toEqual({
+    valid: true,
+    errors: [],
+  });
+});
+
+test("rejects an artifact symlink escaping the evidence root", () => {
+  const root = mkdtempSync(join(tmpdir(), "rev003-evidence-"));
+  const outside = mkdtempSync(join(tmpdir(), "rev003-outside-"));
+  const manifest = validManifest();
+  writeManifestArtifacts(root, manifest);
+
+  const screenshot = manifest.variants[0].artifacts.find((item) => item.kind === "screenshot");
+  screenshot.path = "baseline/linked-final.png";
+  const outsidePath = join(outside, "linked-final.png");
+  writeFileSync(outsidePath, Buffer.from("baseline/screenshot\n"));
+  symlinkSync(outsidePath, join(root, screenshot.path));
+
+  expect(
+    validateRev003EvidenceManifest(manifest, { artifactRoot: root }).errors.join("\n"),
+  ).toContain("baseline/screenshot: path escapes the evidence root through a symlink");
+});
+
+test("rejects an intermediate symlink escaping the evidence root", () => {
+  const root = mkdtempSync(join(tmpdir(), "rev003-evidence-"));
+  const outside = mkdtempSync(join(tmpdir(), "rev003-outside-"));
+  const manifest = validManifest();
+  writeManifestArtifacts(root, manifest);
+
+  const screenshot = manifest.variants[0].artifacts.find((item) => item.kind === "screenshot");
+  screenshot.path = "baseline/linked/final.png";
+  writeFileSync(join(outside, "final.png"), Buffer.from("baseline/screenshot\n"));
+  symlinkSync(outside, join(root, "baseline", "linked"));
+
+  expect(
+    validateRev003EvidenceManifest(manifest, { artifactRoot: root }).errors.join("\n"),
+  ).toContain("baseline/screenshot: path escapes the evidence root through a symlink");
+});
+
+test("treats a broken artifact symlink as a missing file", () => {
+  const root = mkdtempSync(join(tmpdir(), "rev003-evidence-"));
+  const manifest = validManifest();
+  writeManifestArtifacts(root, manifest);
+
+  const screenshot = manifest.variants[0].artifacts.find((item) => item.kind === "screenshot");
+  screenshot.path = "baseline/broken.png";
+  symlinkSync(join(root, "does-not-exist.png"), join(root, screenshot.path));
+
+  expect(
+    validateRev003EvidenceManifest(manifest, { artifactRoot: root }).errors.join("\n"),
+  ).toContain("baseline/screenshot: artifact file missing");
+});
+
+test("accepts an artifact symlink whose target remains inside the evidence root", () => {
+  const root = mkdtempSync(join(tmpdir(), "rev003-evidence-"));
+  const manifest = validManifest();
+  writeManifestArtifacts(root, manifest);
+
+  const screenshot = manifest.variants[0].artifacts.find((item) => item.kind === "screenshot");
+  const linkedPath = "baseline/linked-inside.png";
+  symlinkSync(join(root, screenshot.path), join(root, linkedPath));
+  screenshot.path = linkedPath;
+
+  expect(validateRev003EvidenceManifest(manifest, { artifactRoot: root })).toEqual({
+    valid: true,
+    errors: [],
+  });
 });

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { isAbsolute, join, relative, sep } from "node:path";
 
 const requiredEnvironmentFields = [
   "os",
@@ -34,15 +34,39 @@ function safeArtifactPath(path) {
   );
 }
 
+function realpathOrNull(path) {
+  try {
+    return realpathSync(path);
+  } catch {
+    return null;
+  }
+}
+
+function pathInside(root, path) {
+  const relativePath = relative(root, path);
+  return (
+    relativePath === "" ||
+    (relativePath !== ".." && !relativePath.startsWith(`..${sep}`) && !isAbsolute(relativePath))
+  );
+}
+
 function measureArtifact(root, artifact) {
   if (!root || !safeArtifactPath(artifact.path)) return null;
   const fullPath = join(root, artifact.path);
   if (!existsSync(fullPath)) return { missing: true };
-  const bytes = readFileSync(fullPath);
-  return {
-    bytes: statSync(fullPath).size,
-    sha256: createHash("sha256").update(bytes).digest("hex"),
-  };
+  const resolvedRoot = realpathOrNull(root);
+  const resolvedArtifact = realpathOrNull(fullPath);
+  if (!resolvedRoot || !resolvedArtifact) return { missing: true };
+  if (!pathInside(resolvedRoot, resolvedArtifact)) return { escapesRoot: true };
+  try {
+    const bytes = readFileSync(resolvedArtifact);
+    return {
+      bytes: statSync(resolvedArtifact).size,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+    };
+  } catch {
+    return { missing: true };
+  }
 }
 
 function validateArtifact(errors, variantName, kind, artifact, runId, attemptId, artifactRoot) {
@@ -64,6 +88,8 @@ function validateArtifact(errors, variantName, kind, artifact, runId, attemptId,
     } else {
       const measured = measureArtifact(artifactRoot, artifact);
       if (measured?.missing) fail(errors, `${variantName}/${kind}: artifact file missing`);
+      else if (measured?.escapesRoot)
+        fail(errors, `${variantName}/${kind}: path escapes the evidence root through a symlink`);
       else if (
         measured &&
         (measured.sha256 !== artifact.sha256 || measured.bytes !== artifact.bytes)
