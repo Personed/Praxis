@@ -124,9 +124,14 @@ systemd-run --user --scope \
   --supervisor /usr/bin/modus --output "$sec12_report" \
   >"$work/sec12.log" 2>&1 &
 sec12_launcher=$!
-sec12_scope=$(scope_cgroup_path "$sec12_unit" 2>/dev/null || true)
 sec12_finished=0
 for _ in $(seq 1 120); do
+  if [[ -z "$sec12_scope" ]]; then
+    sec12_cgroup=$(systemctl --user show "$sec12_unit" -p ControlGroup --value 2>/dev/null || true)
+    if [[ "$sec12_cgroup" == /* ]]; then
+      sec12_scope="/sys/fs/cgroup$sec12_cgroup"
+    fi
+  fi
   if ! kill -0 "$sec12_launcher" >/dev/null 2>&1; then
     sec12_finished=1
     break
@@ -144,6 +149,19 @@ if [[ ! -f "$sec12_report" ]]; then
   echo "reduced Linux SEC-12 sandbox probe did not write a report" >&2
   cat "$work/sec12.log" >&2 || true
   exit 1
+fi
+if [[ -z "$sec12_scope" ]]; then
+  # --collect can remove the short-lived scope before systemd exposes ControlGroup.
+  # The probe still records its live delegated root from inside the scope; the
+  # validator independently checks the shape and worker containment under it.
+  sec12_scope=$(python3 - "$sec12_report" <<'PYJSON'
+import json
+import sys
+
+print(json.load(open(sys.argv[1])).get("delegatedRoot", ""))
+PYJSON
+)
+  echo "reduced Linux SEC-12 scope was collected before systemd exposed ControlGroup; using probe-reported delegated root" >&2
 fi
 if ! python3 "$validator" \
   --mode sec12 \
