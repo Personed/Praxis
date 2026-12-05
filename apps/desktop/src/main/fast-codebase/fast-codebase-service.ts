@@ -6,7 +6,7 @@ import { createPlatformProcessOps } from "../process/platform-process-ops";
 const OUTPUT_CAP = 60_000;
 const RESULT_BODY_CAP = 24_000;
 const STDERR_CAP = 20_000;
-const SOURCE_FILE_LIMIT = 1;
+const SOURCE_FILE_LIMIT = 3;
 const INDEX_TIMEOUT_MS = 5 * 60_000;
 const QUERY_TIMEOUT_MS = 90_000;
 const MAX_DISCOVERY_HITS = 50;
@@ -82,6 +82,7 @@ export type FastCodebaseInput = {
   query: string;
   workspacePath?: string | undefined;
   signal?: AbortSignal | undefined;
+  revision?: string | undefined;
   onProgress?: ((progress: FastCodebaseProgress) => void) | undefined;
   runner?: CodeGraphRunner | undefined;
 };
@@ -499,7 +500,7 @@ function isCodeGraphReferencePath(path: unknown): path is string {
 type IndexFlight = {
   callbacks: Set<(progress: FastCodebaseProgress) => void>;
   controller: AbortController;
-  promise: Promise<"created">;
+  promise: Promise<"created" | "synced">;
   waiters: number;
 };
 
@@ -508,7 +509,7 @@ const indexFlights = new Map<string, IndexFlight>();
 function joinIndexFlight(
   flight: IndexFlight,
   input: Pick<FastCodebaseInput, "onProgress" | "signal">,
-): Promise<"created"> {
+): Promise<"created" | "synced"> {
   if (input.signal?.aborted) {
     return Promise.reject(abortError());
   }
@@ -517,7 +518,7 @@ function joinIndexFlight(
   if (input.onProgress) {
     flight.callbacks.add(input.onProgress);
   }
-  return new Promise<"created">((resolvePromise, reject) => {
+  return new Promise<"created" | "synced">((resolvePromise, reject) => {
     const cleanup = (): void => {
       if (done) {
         return;
@@ -550,32 +551,43 @@ function joinIndexFlight(
   });
 }
 
-async function initWorkspace(input: {
-  cwd: string;
-  onProgress?: ((progress: FastCodebaseProgress) => void) | undefined;
-  runner: CodeGraphRunner;
-  signal?: AbortSignal | undefined;
-}): Promise<"created"> {
-  input.onProgress?.({ phase: "indexing", message: "Initializing CodeGraph index..." });
-  const result = await input.runner(["init", input.cwd, "--verbose"], {
-    cwd: input.cwd,
-    signal: input.signal,
-    timeoutMs: INDEX_TIMEOUT_MS,
-    onProgress: (line) => input.onProgress?.({ phase: "indexing", message: line }),
+async function indexWorkspace(
+  input: {
+    cwd: string;
+    onProgress?: ((progress: FastCodebaseProgress) => void) | undefined;
+    runner: CodeGraphRunner;
+    signal?: AbortSignal | undefined;
+  },
+  operation: "init" | "sync",
+): Promise<"created" | "synced"> {
+  input.onProgress?.({
+    phase: "indexing",
+    message:
+      operation === "init" ? "Initializing CodeGraph index..." : "Syncing CodeGraph index...",
   });
+  const result = await input.runner(
+    operation === "init" ? ["init", input.cwd, "--verbose"] : ["sync", input.cwd],
+    {
+      cwd: input.cwd,
+      signal: input.signal,
+      timeoutMs: INDEX_TIMEOUT_MS,
+      onProgress: (line) => input.onProgress?.({ phase: "indexing", message: line }),
+    },
+  );
   if (result.isError) {
-    throw new Error(`Fast Codebase indexing failed:\n${failureText(result)}`);
+    throw new Error(`Fast Codebase ${operation} failed:\n${failureText(result)}`);
   }
-  return "created";
+  return operation === "init" ? "created" : "synced";
 }
 
 async function initWorkspaceSingleFlight(
   input: {
     cwd: string;
     runner: CodeGraphRunner;
-  } & Pick<FastCodebaseInput, "onProgress" | "signal">,
-): Promise<"created"> {
-  const key = pathKey(input.cwd);
+  } & Pick<FastCodebaseInput, "onProgress" | "signal" | "revision">,
+  operation: "init" | "sync",
+): Promise<"created" | "synced"> {
+  const key = `${pathKey(input.cwd)}\0${input.revision ?? "unversioned"}`;
   let flight = indexFlights.get(key);
   if (!flight) {
     const controller = new AbortController();
@@ -585,16 +597,19 @@ async function initWorkspaceSingleFlight(
       controller,
       promise: Promise.resolve()
         .then(() =>
-          initWorkspace({
-            cwd: input.cwd,
-            runner: input.runner,
-            signal: controller.signal,
-            onProgress: (progress) => {
-              for (const callback of callbacks) {
-                callback(progress);
-              }
+          indexWorkspace(
+            {
+              cwd: input.cwd,
+              runner: input.runner,
+              signal: controller.signal,
+              onProgress: (progress) => {
+                for (const callback of callbacks) {
+                  callback(progress);
+                }
+              },
             },
-          }),
+            operation,
+          ),
         )
         .finally(() => indexFlights.delete(key)),
       waiters: 0,
@@ -609,9 +624,10 @@ async function ensureIndexed(input: {
   onProgress?: ((progress: FastCodebaseProgress) => void) | undefined;
   runner: CodeGraphRunner;
   signal?: AbortSignal | undefined;
+  revision?: string | undefined;
 }): Promise<"created" | "synced" | "ready"> {
   if (!isCodeGraphInitialized(input.cwd)) {
-    return initWorkspaceSingleFlight(input);
+    return initWorkspaceSingleFlight(input, "init");
   }
   const status = await input.runner(["status", input.cwd, "--json"], {
     cwd: input.cwd,
@@ -624,17 +640,13 @@ async function ensureIndexed(input: {
   if (!parseStatus(status).pending) {
     return "ready";
   }
-  input.onProgress?.({ phase: "indexing", message: "Syncing CodeGraph index..." });
-  const synced = await input.runner(["sync", input.cwd], {
-    cwd: input.cwd,
-    signal: input.signal,
-    timeoutMs: INDEX_TIMEOUT_MS,
-    onProgress: (line) => input.onProgress?.({ phase: "indexing", message: line }),
-  });
-  if (synced.isError) {
-    throw new Error(`Fast Codebase sync failed:\n${failureText(synced)}`);
-  }
-  return "synced";
+  return initWorkspaceSingleFlight(input, "sync");
+}
+
+function withoutSourceCode(text: string): string {
+  const marker = "\n**Source Code**";
+  const index = text.indexOf(marker);
+  return index >= 0 ? text.slice(0, index).trimEnd() : text;
 }
 
 async function queryCodeGraph(input: {
@@ -661,7 +673,7 @@ async function queryCodeGraph(input: {
     "-p",
     input.cwd,
     "--max-files",
-    String(input.includeCode ? Math.min(input.limit, SOURCE_FILE_LIMIT) : 1),
+    String(input.includeCode ? Math.min(input.limit, SOURCE_FILE_LIMIT) : 0),
     input.query,
   ];
   const result = await input.runner(exploreArgs, {
@@ -685,7 +697,7 @@ async function queryCodeGraph(input: {
 
 ${exactHitsText(hits)}**Code map**
 
-${result.text.replaceAll("codegraph_explore", "fast_codebase")}`,
+${(input.includeCode ? result.text : withoutSourceCode(result.text)).replaceAll("codegraph_explore", "fast_codebase")}`,
   );
   return { text, hits };
 }
@@ -719,6 +731,7 @@ export async function runFastCodebase(input: FastCodebaseInput): Promise<FastCod
     onProgress: input.onProgress,
     runner,
     signal: input.signal,
+    ...(input.revision ? { revision: input.revision } : {}),
   });
   const body = await queryCodeGraph({
     cwd,

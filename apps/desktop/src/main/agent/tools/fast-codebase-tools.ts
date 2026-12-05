@@ -162,6 +162,7 @@ const fastCodebaseTool: ToolDefinition<typeof fastCodebaseParams> = defineTool({
         query: params.query,
         signal,
         workspacePath: params.workspace_path,
+        ...(revision ? { revision } : {}),
         onProgress: (progress) => {
           update?.({
             content: [{ type: "text", text: `${progress.phase}: ${progress.message}` }],
