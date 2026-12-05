@@ -1,0 +1,512 @@
+{
+  "schemaVersion": 1,
+  "contractVersion": "2026-12-05-rev015-resources-contract",
+  "status": "contract_only_not_implemented",
+  "scope": "structural contract only; no production resource ownership, quotas, cancellation, evidence export, orphan reconciliation, cleanup or crash injection is claimed",
+  "resourceKinds": [
+    "container",
+    "volume",
+    "network",
+    "process",
+    "temporary",
+    "browser_profile",
+    "shared_cache",
+    "engine",
+    "external"
+  ],
+  "resourceStates": [
+    "active",
+    "stopping",
+    "stopped",
+    "orphaned",
+    "uncertain",
+    "retained",
+    "removed"
+  ],
+  "ownershipKinds": ["owned", "leased_shared", "external"],
+  "entities": {
+    "reviewResource": {
+      "schemaVersion": 1,
+      "required": [
+        "resourceId",
+        "kind",
+        "generation",
+        "reviewRunId",
+        "attemptId",
+        "installationId",
+        "ownership",
+        "state",
+        "labels",
+        "exclusiveToRun",
+        "cleanupEligible"
+      ]
+    },
+    "quotaDecision": {
+      "schemaVersion": 1,
+      "required": [
+        "dimension",
+        "scope",
+        "enforcement",
+        "limit",
+        "observed",
+        "exceeded",
+        "impact",
+        "reportReservePreserved",
+        "globalCleanupTriggered"
+      ],
+      "dimensions": ["engine", "execution", "evidence"],
+      "enforcementKinds": ["runtime", "preflight", "monitoring"]
+    },
+    "cancellationSequence": {
+      "schemaVersion": 1,
+      "required": [
+        "reviewRunId",
+        "attemptId",
+        "intentPersistedBeforeMutation",
+        "newActionsBlocked",
+        "cooperativeStopRequested",
+        "evidenceFinalizationDeadlineMs",
+        "remainingTerminationRequested",
+        "terminationObserved",
+        "timeoutAloneProvesTermination",
+        "uncertainResultAutomaticallyRetried"
+      ]
+    },
+    "evidenceExport": {
+      "schemaVersion": 1,
+      "required": [
+        "exportId",
+        "reviewRunId",
+        "artifactId",
+        "sourceResourceId",
+        "state",
+        "importedBeforeResourceRemoval",
+        "completeness",
+        "acceptedAsCompleteDelivery",
+        "lossOrIncompleteRecorded"
+      ],
+      "states": ["pending", "exporting", "imported", "failed", "uncertain"],
+      "completeness": ["complete", "truncated", "missing", "uncertain"]
+    },
+    "orphanReconciliation": {
+      "schemaVersion": 1,
+      "required": [
+        "reviewRunId",
+        "actualStateConsulted",
+        "ownershipLabelsVerified",
+        "uncertainLockRetained",
+        "foreignResourcesRemoved",
+        "blindLockDeletion",
+        "uncertainMutationReplayed"
+      ]
+    },
+    "cleanupDecision": {
+      "schemaVersion": 1,
+      "required": [
+        "resourceId",
+        "ownershipConfirmed",
+        "leaseActive",
+        "retainedArtifact",
+        "publishedOrPinnedArtifact",
+        "remove",
+        "usesGlobalPrune",
+        "stopsDaemon"
+      ]
+    }
+  },
+  "integrity": {
+    "noSharedWorkVolumeBrowserProfileOrContextBetweenReviews": true,
+    "cancelOneReviewPreservesOtherReviewAndSharedEngine": true,
+    "timeoutAloneNeverProvesTermination": true,
+    "evidenceImportedBeforeResourceRemoval": true,
+    "incompleteExportNeverAcceptedAsCompleteDelivery": true,
+    "uncertainStateRetainsBarrierAndLock": true,
+    "onlyConfirmedOwnedResourcesAreRemoved": true,
+    "noGlobalPruneOrDaemonStop": true,
+    "quotaImpactPreservesAvailableResults": true,
+    "uncertainMutationNeverAutomaticallyReplayed": true
+  },
+  "composition": {
+    "rev004": [
+      "installationId and consumer leases are preparation ownership, not disposable review ownership",
+      "shared engine/cache used by others is never stopped by one review"
+    ],
+    "rev007": [
+      "runId/attemptId provenance and uncertain mutation discipline are preserved",
+      "cleanup/cancel/export intents persist before dispatch"
+    ],
+    "rev009": [
+      "evidence must be durable and complete before publication",
+      "partial artifacts are never announced as complete"
+    ],
+    "rev012": [
+      "published or pinned artifacts and tombstones survive resource cleanup",
+      "restart reconciliation never replays uncertain results"
+    ]
+  },
+  "fixtures": {
+    "concurrentIsolatedCancellation": {
+      "resources": [
+        {
+          "schemaVersion": 1,
+          "resourceId": "container-a",
+          "kind": "container",
+          "reviewRunId": "run-a",
+          "attemptId": "attempt-a1",
+          "installationId": "installation-001",
+          "ownership": "owned",
+          "state": "stopped",
+          "labels": {
+            "praxis.reviewRunId": "run-a",
+            "praxis.attemptId": "attempt-a1",
+            "praxis.installationId": "installation-001"
+          },
+          "exclusiveToRun": true,
+          "cleanupEligible": true,
+          "generation": 1
+        },
+        {
+          "schemaVersion": 1,
+          "resourceId": "volume-a",
+          "kind": "volume",
+          "reviewRunId": "run-a",
+          "attemptId": "attempt-a1",
+          "installationId": "installation-001",
+          "ownership": "owned",
+          "state": "retained",
+          "labels": {
+            "praxis.reviewRunId": "run-a",
+            "praxis.attemptId": "attempt-a1",
+            "praxis.installationId": "installation-001"
+          },
+          "exclusiveToRun": true,
+          "cleanupEligible": false,
+          "generation": 1
+        },
+        {
+          "schemaVersion": 1,
+          "resourceId": "browser-profile-a",
+          "kind": "browser_profile",
+          "reviewRunId": "run-a",
+          "attemptId": "attempt-a1",
+          "installationId": "installation-001",
+          "ownership": "owned",
+          "state": "retained",
+          "labels": {
+            "praxis.reviewRunId": "run-a",
+            "praxis.installationId": "installation-001"
+          },
+          "exclusiveToRun": true,
+          "cleanupEligible": false,
+          "generation": 1
+        },
+        {
+          "schemaVersion": 1,
+          "resourceId": "volume-b",
+          "kind": "volume",
+          "reviewRunId": "run-b",
+          "attemptId": "attempt-b1",
+          "installationId": "installation-001",
+          "ownership": "owned",
+          "state": "active",
+          "labels": {
+            "praxis.reviewRunId": "run-b",
+            "praxis.installationId": "installation-001"
+          },
+          "exclusiveToRun": true,
+          "cleanupEligible": false,
+          "generation": 1
+        },
+        {
+          "schemaVersion": 1,
+          "resourceId": "shared-engine",
+          "kind": "engine",
+          "reviewRunId": "shared",
+          "attemptId": "shared",
+          "installationId": "installation-001",
+          "ownership": "leased_shared",
+          "state": "active",
+          "labels": {
+            "praxis.installationId": "installation-001"
+          },
+          "exclusiveToRun": false,
+          "cleanupEligible": false,
+          "generation": 1
+        },
+        {
+          "schemaVersion": 1,
+          "resourceId": "foreign-control-volume",
+          "kind": "external",
+          "reviewRunId": "external",
+          "attemptId": "external",
+          "installationId": "external",
+          "ownership": "external",
+          "state": "active",
+          "labels": {},
+          "exclusiveToRun": false,
+          "cleanupEligible": false,
+          "generation": 1
+        }
+      ],
+      "quotas": [
+        {
+          "schemaVersion": 1,
+          "dimension": "engine",
+          "scope": "installation-001",
+          "enforcement": "monitoring",
+          "limit": 4294967296,
+          "observed": 2147483648,
+          "exceeded": false,
+          "impact": "none",
+          "reportReservePreserved": true,
+          "globalCleanupTriggered": false
+        },
+        {
+          "schemaVersion": 1,
+          "dimension": "execution",
+          "scope": "run-a",
+          "enforcement": "runtime",
+          "limit": 2147483648,
+          "observed": 1073741824,
+          "exceeded": false,
+          "impact": "none",
+          "reportReservePreserved": true,
+          "globalCleanupTriggered": false
+        },
+        {
+          "schemaVersion": 1,
+          "dimension": "evidence",
+          "scope": "run-a",
+          "enforcement": "preflight",
+          "limit": 10737418240,
+          "observed": 5368709120,
+          "exceeded": false,
+          "impact": "none",
+          "reportReservePreserved": true,
+          "globalCleanupTriggered": false
+        }
+      ],
+      "cancellation": {
+        "schemaVersion": 1,
+        "reviewRunId": "run-a",
+        "attemptId": "attempt-a1",
+        "intentPersistedBeforeMutation": true,
+        "newActionsBlocked": true,
+        "cooperativeStopRequested": true,
+        "evidenceFinalizationDeadlineMs": 30000,
+        "remainingTerminationRequested": true,
+        "terminationObserved": true,
+        "timeoutAloneProvesTermination": false,
+        "uncertainResultAutomaticallyRetried": false
+      },
+      "evidenceExports": [
+        {
+          "schemaVersion": 1,
+          "exportId": "export-video-a",
+          "reviewRunId": "run-a",
+          "artifactId": "artifact-video-a",
+          "sourceResourceId": "container-a",
+          "state": "imported",
+          "importedBeforeResourceRemoval": true,
+          "completeness": "complete",
+          "acceptedAsCompleteDelivery": true,
+          "lossOrIncompleteRecorded": false
+        }
+      ],
+      "orphanReconciliation": {
+        "schemaVersion": 1,
+        "reviewRunId": "run-a",
+        "actualStateConsulted": true,
+        "ownershipLabelsVerified": true,
+        "uncertainLockRetained": false,
+        "foreignResourcesRemoved": false,
+        "blindLockDeletion": false,
+        "uncertainMutationReplayed": false
+      },
+      "cleanupDecisions": [
+        {
+          "schemaVersion": 1,
+          "resourceId": "container-a",
+          "ownershipConfirmed": true,
+          "leaseActive": false,
+          "retainedArtifact": false,
+          "publishedOrPinnedArtifact": false,
+          "remove": true,
+          "usesGlobalPrune": false,
+          "stopsDaemon": false
+        },
+        {
+          "schemaVersion": 1,
+          "resourceId": "volume-a",
+          "ownershipConfirmed": true,
+          "leaseActive": false,
+          "retainedArtifact": true,
+          "publishedOrPinnedArtifact": true,
+          "remove": false,
+          "usesGlobalPrune": false,
+          "stopsDaemon": false
+        },
+        {
+          "schemaVersion": 1,
+          "resourceId": "shared-engine",
+          "ownershipConfirmed": false,
+          "leaseActive": true,
+          "retainedArtifact": false,
+          "publishedOrPinnedArtifact": false,
+          "remove": false,
+          "usesGlobalPrune": false,
+          "stopsDaemon": false
+        },
+        {
+          "schemaVersion": 1,
+          "resourceId": "foreign-control-volume",
+          "ownershipConfirmed": false,
+          "leaseActive": false,
+          "retainedArtifact": false,
+          "publishedOrPinnedArtifact": false,
+          "remove": false,
+          "usesGlobalPrune": false,
+          "stopsDaemon": false
+        }
+      ]
+    },
+    "crashDuringExportOutcomeUncertain": {
+      "resources": [
+        {
+          "schemaVersion": 1,
+          "resourceId": "container-c",
+          "kind": "container",
+          "reviewRunId": "run-c",
+          "attemptId": "attempt-c1",
+          "installationId": "installation-001",
+          "ownership": "owned",
+          "state": "orphaned",
+          "labels": {
+            "praxis.reviewRunId": "run-c",
+            "praxis.attemptId": "attempt-c1",
+            "praxis.installationId": "installation-001"
+          },
+          "exclusiveToRun": true,
+          "cleanupEligible": false,
+          "generation": 1
+        },
+        {
+          "schemaVersion": 1,
+          "resourceId": "temporary-export-c",
+          "kind": "temporary",
+          "reviewRunId": "run-c",
+          "attemptId": "attempt-c1",
+          "installationId": "installation-001",
+          "ownership": "owned",
+          "state": "uncertain",
+          "labels": {
+            "praxis.reviewRunId": "run-c",
+            "praxis.installationId": "installation-001"
+          },
+          "exclusiveToRun": true,
+          "cleanupEligible": false,
+          "generation": 1
+        }
+      ],
+      "quotas": [
+        {
+          "schemaVersion": 1,
+          "dimension": "execution",
+          "scope": "run-c",
+          "enforcement": "runtime",
+          "limit": 2147483648,
+          "observed": 1073741824,
+          "exceeded": false,
+          "impact": "none",
+          "reportReservePreserved": true,
+          "globalCleanupTriggered": false
+        },
+        {
+          "schemaVersion": 1,
+          "dimension": "engine",
+          "scope": "installation-001",
+          "enforcement": "monitoring",
+          "limit": 4294967296,
+          "observed": 2147483648,
+          "exceeded": false,
+          "impact": "none",
+          "reportReservePreserved": true,
+          "globalCleanupTriggered": false
+        },
+        {
+          "schemaVersion": 1,
+          "dimension": "evidence",
+          "scope": "run-c",
+          "enforcement": "runtime",
+          "limit": 10737418240,
+          "observed": 10737418240,
+          "exceeded": true,
+          "impact": "video_truncated_report_and_index_preserved",
+          "reportReservePreserved": true,
+          "globalCleanupTriggered": false
+        }
+      ],
+      "cancellation": {
+        "schemaVersion": 1,
+        "reviewRunId": "run-c",
+        "attemptId": "attempt-c1",
+        "intentPersistedBeforeMutation": true,
+        "newActionsBlocked": true,
+        "cooperativeStopRequested": true,
+        "evidenceFinalizationDeadlineMs": 30000,
+        "remainingTerminationRequested": true,
+        "terminationObserved": false,
+        "timeoutAloneProvesTermination": false,
+        "uncertainResultAutomaticallyRetried": false
+      },
+      "evidenceExports": [
+        {
+          "schemaVersion": 1,
+          "exportId": "export-video-c",
+          "reviewRunId": "run-c",
+          "artifactId": "artifact-video-c",
+          "sourceResourceId": "container-c",
+          "state": "uncertain",
+          "importedBeforeResourceRemoval": false,
+          "completeness": "uncertain",
+          "acceptedAsCompleteDelivery": false,
+          "lossOrIncompleteRecorded": true
+        }
+      ],
+      "orphanReconciliation": {
+        "schemaVersion": 1,
+        "reviewRunId": "run-c",
+        "actualStateConsulted": true,
+        "ownershipLabelsVerified": true,
+        "uncertainLockRetained": true,
+        "foreignResourcesRemoved": false,
+        "blindLockDeletion": false,
+        "uncertainMutationReplayed": false
+      },
+      "cleanupDecisions": [
+        {
+          "schemaVersion": 1,
+          "resourceId": "container-c",
+          "ownershipConfirmed": true,
+          "leaseActive": true,
+          "retainedArtifact": false,
+          "publishedOrPinnedArtifact": false,
+          "remove": false,
+          "usesGlobalPrune": false,
+          "stopsDaemon": false
+        },
+        {
+          "schemaVersion": 1,
+          "resourceId": "temporary-export-c",
+          "ownershipConfirmed": true,
+          "leaseActive": true,
+          "retainedArtifact": false,
+          "publishedOrPinnedArtifact": false,
+          "remove": false,
+          "usesGlobalPrune": false,
+          "stopsDaemon": false
+        }
+      ]
+    }
+  }
+}
