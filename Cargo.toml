@@ -20,6 +20,7 @@ members = [
     "crates/modus-rea-core",
     "crates/modus-automations-core",
     "crates/modus-agent-runtime",
+    "crates/modus-kiri-runtime",
     "crates/modus-ui-contracts",
     "crates/modus-ui-kit",
     "apps/desktop/src-tauri",

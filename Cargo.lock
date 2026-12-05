@@ -3847,6 +3847,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "modus-kiri-runtime"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
 name = "modus-mcp-core"
 version = "0.1.0"
 dependencies = [
