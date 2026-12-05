@@ -305,7 +305,7 @@ impl KiriRuntimeStore {
         let Some((lease_id, operation_id)) = lease else {
             transaction.commit().map_err(RuntimeManagerError::store)?;
             return Ok(
-                json!({"outcome":"confirmed_cancelled","consumerId":consumer_id,"stopSharedInstallation":false,"observedCancellation":true,"automaticCleanupReplayAllowed":false}),
+                json!({"outcome":"confirmed_cancelled","consumerId":consumer_id,"cancelIntentPersisted":false,"stopSharedInstallation":false,"observedCancellation":true,"automaticCleanupReplayAllowed":false}),
             );
         };
         transaction
@@ -318,9 +318,9 @@ impl KiriRuntimeStore {
       "select count(*) from kiri_runtime_leases where operation_id = ?1 and state = 'active'",
       [&operation_id], |row| row.get(0),
     ).map_err(RuntimeManagerError::store)?;
-        let stop_shared = active == 0;
+        let mut operation = require_operation(&transaction, &operation_id)?;
+        let stop_shared = active == 0 && operation.state == "preparing";
         if stop_shared {
-            let mut operation = require_operation(&transaction, &operation_id)?;
             let intent = self.begin_mutation_in(
                 &transaction,
                 &operation_id,
@@ -329,26 +329,72 @@ impl KiriRuntimeStore {
             )?;
             debug_assert!(intent.persisted_before_dispatch);
             operation.state = "cancelling".to_string();
-            append_event_locked(
-                &transaction,
-                &mut operation,
-                "consumer.cancelled",
-                json!({
-                  "consumerId": consumer_id,
-                  "stopSharedInstallation": true,
-                }),
-            )?;
-            update_operation_row(&transaction, &operation)?;
         }
+        append_event_locked(
+            &transaction,
+            &mut operation,
+            "consumer.cancelled",
+            json!({
+              "consumerId": consumer_id,
+              "stopSharedInstallation": stop_shared,
+            }),
+        )?;
+        update_operation_row(&transaction, &operation)?;
         transaction.commit().map_err(RuntimeManagerError::store)?;
         Ok(json!({
-          "outcome":"confirmed_cancelled",
+          "outcome": if stop_shared { "outcome_unknown" } else { "confirmed_cancelled" },
           "consumerId":consumer_id,
           "operationId":operation_id,
+          "cancelIntentPersisted":true,
           "stopSharedInstallation":stop_shared,
-          "observedCancellation":true,
+          "observedCancellation":!stop_shared,
           "automaticCleanupReplayAllowed":false,
         }))
+    }
+
+    /// Confirms cancellation only after the worker observes that no uncertain
+    /// external mutation remains. Killing a process is not evidence of rollback.
+    pub fn confirm_cancellation(&self, operation_id: &str) -> Result<RuntimeOperation> {
+        let mut connection = self
+            .connection
+            .lock()
+            .expect("runtime store mutex poisoned");
+        let transaction = transaction(&mut connection)?;
+        if has_uncertain_intent(&transaction, operation_id)? {
+            return Err(RuntimeManagerError::conflict(
+                "cannot confirm cancellation while an external mutation outcome is uncertain",
+            ));
+        }
+        let unresolved_external: bool = transaction.query_row(
+      "select exists(select 1 from kiri_runtime_mutation_intents where operation_id = ?1 and outcome_observed = 0 and mutation_kind != 'cancel_shared_preparation')",
+      [operation_id], |row| row.get(0),
+    ).map_err(RuntimeManagerError::store)?;
+        if unresolved_external {
+            return Err(RuntimeManagerError::conflict(
+                "cannot confirm cancellation while an external mutation outcome is unobserved",
+            ));
+        }
+        let mut operation = require_operation(&transaction, operation_id)?;
+        if operation.state != "cancelling" {
+            return Err(RuntimeManagerError::conflict(format!(
+                "operation state {} is not awaiting cancellation confirmation",
+                operation.state
+            )));
+        }
+        transaction.execute(
+      "update kiri_runtime_mutation_intents set outcome_observed = 1, uncertain = 0, resolved_at = ?2 where operation_id = ?1 and mutation_kind = 'cancel_shared_preparation' and outcome_observed = 0",
+      params![operation_id, timestamp()],
+    ).map_err(RuntimeManagerError::store)?;
+        operation.state = "cancelled".to_string();
+        append_event_locked(
+            &transaction,
+            &mut operation,
+            "operation.cancelled",
+            json!({"observedCancellation":true,"cleanupReplayed":false}),
+        )?;
+        update_operation_row(&transaction, &operation)?;
+        transaction.commit().map_err(RuntimeManagerError::store)?;
+        Ok(operation)
     }
 
     /// Retries an operation only from a known resumable state. An uncertain
@@ -540,6 +586,12 @@ impl KiriRuntimeStore {
             .expect("runtime store mutex poisoned");
         let transaction = transaction(&mut connection)?;
         let mut operation = require_operation(&transaction, operation_id)?;
+        if operation.state != "preparing" || operation.stage != "verify_capabilities" {
+            return Err(RuntimeManagerError::conflict(format!(
+                "operation state {}/{} cannot become ready",
+                operation.state, operation.stage
+            )));
+        }
         operation.state = "ready".to_string();
         operation.stage = "verify_capabilities".to_string();
         append_event_locked(
@@ -573,7 +625,12 @@ impl KiriRuntimeStore {
       "insert into kiri_runtime_errors (diagnostic_id, operation_id, code, stage, summary, observed_cause, impact, retryable, user_action, sanitized, created_at) values (?1,?2,?3,?4,?5,?6,?7,?8,?9,1,?10)",
       params![report.diagnostic_id, operation_id, report.code, report.stage, sanitize(&report.summary), sanitize(&report.observed_cause), sanitize(&report.impact), report.retryable, sanitize(&report.user_action), timestamp()],
     ).map_err(RuntimeManagerError::store)?;
-        operation.state = "failed".to_string();
+        if !matches!(
+            operation.state.as_str(),
+            "cancelling" | "cancelled" | "outcome_unknown" | "ready"
+        ) {
+            operation.state = "failed".to_string();
+        }
         operation.stage = report.stage.clone();
         if !operation.diagnostic_refs.contains(&report.diagnostic_id) {
             operation.diagnostic_refs.push(report.diagnostic_id.clone());
@@ -1177,6 +1234,26 @@ mod tests {
             .unwrap();
         assert!(
             store
+                .mark_ready(&operation.operation_id, &readiness(true, true, true, true))
+                .is_err(),
+            "READY before verify_capabilities is impossible"
+        );
+        for (from, to) in [
+            ("detect", "preflight"),
+            ("preflight", "download"),
+            ("download", "verify"),
+            ("verify", "install"),
+            ("install", "configure_os_engine"),
+            ("configure_os_engine", "start"),
+            ("start", "prepare_images"),
+            ("prepare_images", "verify_capabilities"),
+        ] {
+            store
+                .advance_stage(&operation.operation_id, from, to)
+                .unwrap();
+        }
+        assert!(
+            store
                 .mark_ready(&operation.operation_id, &readiness(true, true, false, true))
                 .is_err()
         );
@@ -1222,5 +1299,55 @@ mod tests {
         let content = std::fs::read_to_string(path).unwrap();
         assert!(!content.contains("abc"));
         assert!(content.contains("[redacted]"));
+    }
+
+    #[test]
+    fn cancellation_is_confirmed_only_without_uncertain_mutation() {
+        let store = KiriRuntimeStore::open_in_memory().unwrap();
+        let operation = store
+            .ensure_ready(&request("request-cancel", "consumer"))
+            .unwrap();
+        assert_eq!(
+            store.cancel_consumer("consumer").unwrap()["stopSharedInstallation"],
+            true
+        );
+        let confirmed = store.confirm_cancellation(&operation.operation_id).unwrap();
+        assert_eq!(confirmed.state, "cancelled");
+    }
+
+    #[test]
+    fn cancelling_terminal_operation_does_not_rewrite_terminal_state() {
+        let store = KiriRuntimeStore::open_in_memory().unwrap();
+        let operation = store
+            .ensure_ready(&request("request-terminal", "consumer"))
+            .unwrap();
+        store
+            .fail_operation(
+                &operation.operation_id,
+                &RuntimeErrorReport {
+                    schema_version: SCHEMA_VERSION,
+                    code: "PRX_ENV_CAPABILITY_FAILED".into(),
+                    operation_id: operation.operation_id.clone(),
+                    stage: "verify_capabilities".into(),
+                    summary: "failure".into(),
+                    observed_cause: "test".into(),
+                    impact: "test".into(),
+                    retryable: true,
+                    user_action: "retry".into(),
+                    diagnostic_id: "diag-terminal".into(),
+                    sanitized: true,
+                },
+            )
+            .unwrap();
+        let outcome = store.cancel_consumer("consumer").unwrap();
+        assert_eq!(outcome["stopSharedInstallation"], false);
+        assert_eq!(
+            store
+                .get_operation(&operation.operation_id)
+                .unwrap()
+                .unwrap()
+                .state,
+            "failed"
+        );
     }
 }

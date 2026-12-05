@@ -42,14 +42,21 @@ const runtimeEventSchema = z.object({
   createdAt: requiredString,
 });
 
-const cancelOutcomeSchema = z.object({
-  outcome: z.literal("confirmed_cancelled"),
-  consumerId: requiredString,
-  operationId: z.string().optional(),
-  stopSharedInstallation: z.boolean(),
-  observedCancellation: z.literal(true),
-  automaticCleanupReplayAllowed: z.literal(false),
-});
+const cancelOutcomeSchema = z
+  .object({
+    outcome: z.enum(["confirmed_cancelled", "outcome_unknown"]),
+    consumerId: requiredString,
+    operationId: z.string().optional(),
+    cancelIntentPersisted: z.boolean(),
+    stopSharedInstallation: z.boolean(),
+    observedCancellation: z.boolean(),
+    automaticCleanupReplayAllowed: z.literal(false),
+  })
+  .refine(
+    (outcome) =>
+      (outcome.outcome === "confirmed_cancelled") === outcome.observedCancellation,
+    "confirmed cancellation requires observed cancellation",
+  );
 
 const diagnosticsOutcomeSchema = z.object({
   path: requiredString,

@@ -8,6 +8,7 @@ use crate::{KiriRuntimeStore, RuntimeManagerError};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,6 +17,7 @@ pub struct CommandOutcome {
     pub stdout: String,
     pub stderr: String,
     pub timed_out: bool,
+    pub cancelled: bool,
     pub kill_uncertain: bool,
 }
 
@@ -25,6 +27,7 @@ pub trait CommandExecutor: Send + Sync {
         program: &Path,
         args: &[String],
         timeout: Duration,
+        cancellation: Option<&AtomicBool>,
     ) -> Result<CommandOutcome, String>;
 }
 
@@ -37,6 +40,7 @@ impl CommandExecutor for SystemCommandExecutor {
         program: &Path,
         args: &[String],
         timeout: Duration,
+        cancellation: Option<&AtomicBool>,
     ) -> Result<CommandOutcome, String> {
         let mut child = Command::new(program)
             .args(args)
@@ -57,7 +61,19 @@ impl CommandExecutor for SystemCommandExecutor {
                         stdout: String::from_utf8_lossy(&output.stdout).trim().to_string(),
                         stderr: String::from_utf8_lossy(&output.stderr).trim().to_string(),
                         timed_out: false,
+                        cancelled: false,
                         kill_uncertain: false,
+                    });
+                }
+                Ok(None) if cancellation.is_some_and(|token| token.load(Ordering::SeqCst)) => {
+                    let kill_uncertain = child.kill().and_then(|_| child.wait()).is_err();
+                    return Ok(CommandOutcome {
+                        exit_code: None,
+                        stdout: String::new(),
+                        stderr: String::new(),
+                        timed_out: false,
+                        cancelled: true,
+                        kill_uncertain,
                     });
                 }
                 Ok(None) if Instant::now() < deadline => {
@@ -70,6 +86,7 @@ impl CommandExecutor for SystemCommandExecutor {
                         stdout: String::new(),
                         stderr: String::new(),
                         timed_out: true,
+                        cancelled: false,
                         kill_uncertain,
                     });
                 }
@@ -129,6 +146,7 @@ pub(crate) fn download_artifact(
     destination: &Path,
     max_bytes: u64,
     executor: &dyn CommandExecutor,
+    cancellation: Option<&AtomicBool>,
 ) -> Result<PathBuf, RuntimeManagerError> {
     if !url.starts_with("https://") {
         return Err(error("PRX_ENV_DOWNLOAD_URL", "artifact URL must use HTTPS"));
@@ -153,8 +171,20 @@ pub(crate) fn download_artifact(
         destination.to_string_lossy().to_string(),
         url.into(),
     ];
-    let outcome = executor.execute(&curl_program(), &args, Duration::from_secs(920));
+    let outcome = executor.execute(
+        &curl_program(),
+        &args,
+        Duration::from_secs(920),
+        cancellation,
+    );
     match outcome {
+        Ok(result) if result.cancelled => {
+            store.mark_mutation_uncertain(&download_intent.intent_id)?;
+            Err(error(
+                "PRX_ENV_CANCELLED",
+                "download cancellation interrupted an in-flight mutation; reconcile observed artifact state before retrying",
+            ))
+        }
         Ok(result) if result.timed_out && result.kill_uncertain => {
             store.mark_mutation_uncertain(&download_intent.intent_id)?;
             Err(error(
@@ -224,9 +254,18 @@ pub fn download_verified_artifact(
     destination: &Path,
     max_bytes: u64,
     executor: &dyn CommandExecutor,
+    cancellation: Option<&AtomicBool>,
 ) -> Result<PathBuf, RuntimeManagerError> {
     validate_expected_sha256(expected_sha256)?;
-    download_artifact(store, operation_id, url, destination, max_bytes, executor)?;
+    download_artifact(
+        store,
+        operation_id,
+        url,
+        destination,
+        max_bytes,
+        executor,
+        cancellation,
+    )?;
     verify_artifact(store, operation_id, destination, expected_sha256, max_bytes)?;
     Ok(destination.to_path_buf())
 }
@@ -312,6 +351,7 @@ pub fn install_linux_package(
     manager: LinuxPackageManager,
     package: &Path,
     executor: &dyn CommandExecutor,
+    cancellation: Option<&AtomicBool>,
 ) -> Result<InstallOutcome, RuntimeManagerError> {
     let intent = store.begin_mutation(operation_id, "install", "install_package")?;
     let mut args = manager.install_args(package);
@@ -324,7 +364,7 @@ pub fn install_linux_package(
         PathBuf::from("sudo")
     };
     let result = executor
-        .execute(&program, &args, Duration::from_secs(30 * 60))
+        .execute(&program, &args, Duration::from_secs(30 * 60), cancellation)
         .map_err(|spawn| {
             let _ = store.complete_mutation(&intent.intent_id);
             error(
@@ -332,6 +372,13 @@ pub fn install_linux_package(
                 format!("could not start Linux package installation: {spawn}"),
             )
         })?;
+    if result.cancelled {
+        store.mark_mutation_uncertain(&intent.intent_id)?;
+        return Err(error(
+            "PRX_ENV_CANCELLED",
+            "installation cancellation interrupted an in-flight mutation; reconcile observed system state before retrying",
+        ));
+    }
     if result.timed_out && result.kill_uncertain {
         store.mark_mutation_uncertain(&intent.intent_id)?;
         return Err(error(
@@ -374,6 +421,7 @@ pub fn install_windows_msi(
     operation_id: &str,
     installer: &Path,
     executor: &dyn CommandExecutor,
+    cancellation: Option<&AtomicBool>,
 ) -> Result<InstallOutcome, RuntimeManagerError> {
     let intent = store.begin_mutation(operation_id, "install", "install_package")?;
     let root = std::env::var_os("SystemRoot")
@@ -386,7 +434,7 @@ pub fn install_windows_msi(
         "/norestart".into(),
     ];
     let result = executor
-        .execute(&msiexec, &args, Duration::from_secs(30 * 60))
+        .execute(&msiexec, &args, Duration::from_secs(30 * 60), cancellation)
         .map_err(|spawn| {
             let _ = store.complete_mutation(&intent.intent_id);
             error(
@@ -394,6 +442,13 @@ pub fn install_windows_msi(
                 format!("could not start MSI installation: {spawn}"),
             )
         })?;
+    if result.cancelled {
+        store.mark_mutation_uncertain(&intent.intent_id)?;
+        return Err(error(
+            "PRX_ENV_CANCELLED",
+            "installation cancellation interrupted an in-flight mutation; reconcile observed system state before retrying",
+        ));
+    }
     if result.timed_out && result.kill_uncertain {
         store.mark_mutation_uncertain(&intent.intent_id)?;
         return Err(error(
@@ -428,6 +483,7 @@ pub fn install_windows_msi(
     _operation_id: &str,
     _installer: &Path,
     _executor: &dyn CommandExecutor,
+    _cancellation: Option<&AtomicBool>,
 ) -> Result<InstallOutcome, RuntimeManagerError> {
     Err(error(
         "PRX_ENV_UNSUPPORTED_PLATFORM",
@@ -452,6 +508,7 @@ mod tests {
             _program: &Path,
             args: &[String],
             _timeout: Duration,
+            _cancellation: Option<&AtomicBool>,
         ) -> Result<CommandOutcome, String> {
             *self.args.lock().unwrap() = args.to_vec();
             if let Some(index) = args.iter().position(|arg| arg == "--output") {
@@ -488,6 +545,7 @@ mod tests {
                 stdout: String::new(),
                 stderr: String::new(),
                 timed_out: false,
+                cancelled: false,
                 kill_uncertain: false,
             },
             args: Mutex::new(Vec::new()),
@@ -502,6 +560,7 @@ mod tests {
             &path,
             1024,
             &executor,
+            None,
         )
         .unwrap();
         assert_eq!(result, path);
@@ -522,6 +581,7 @@ mod tests {
                 stdout: String::new(),
                 stderr: String::new(),
                 timed_out: true,
+                cancelled: false,
                 kill_uncertain: true,
             },
             args: Mutex::new(Vec::new()),
@@ -536,6 +596,7 @@ mod tests {
             &path,
             1024,
             &executor,
+            None,
         )
         .unwrap_err();
         assert_eq!(error.code, "PRX_ENV_INSTALL_TIMEOUT");
@@ -555,6 +616,7 @@ mod tests {
                 stdout: String::new(),
                 stderr: String::new(),
                 timed_out: false,
+                cancelled: false,
                 kill_uncertain: false,
             },
             args: Mutex::new(Vec::new()),
@@ -567,6 +629,7 @@ mod tests {
             LinuxPackageManager::AptGet,
             package,
             &executor,
+            None,
         )
         .unwrap();
         assert_eq!(outcome, InstallOutcome::Installed);

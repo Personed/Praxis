@@ -5,16 +5,17 @@
 //! loopback reverse-RPC. It deliberately does not expose raw mutation replay.
 
 use modus_kiri_runtime::adapters::{CommandExecutor, SystemCommandExecutor};
-use modus_kiri_runtime::readiness::prepare_engine_and_verify;
 use modus_kiri_runtime::orchestrator::{
     acquire_and_install, artifact_for_platform, pinned_kiri_version, pinned_matrix_version,
     record_failure,
 };
+use modus_kiri_runtime::readiness::prepare_engine_and_verify;
 use modus_kiri_runtime::{EnsureReadyRequest, KiriRuntimeStore, RuntimeOperation};
 use modus_reverse_rpc::{ReverseRpcError, ReverseRpcHandler, ReverseRpcServer};
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// Single-flight acquisition worker owned by the Rust host. The reverse-RPC
@@ -24,6 +25,7 @@ pub struct KiriRuntimePreparationRunner {
     cache_dir: PathBuf,
     executor: Arc<dyn CommandExecutor>,
     active_installations: Arc<Mutex<HashSet<String>>>,
+    cancellation_tokens: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
     autostart: bool,
 }
 
@@ -33,7 +35,9 @@ fn host_platform_token() -> String {
 
 struct ActiveInstallationGuard {
     active_installations: Arc<Mutex<HashSet<String>>>,
+    cancellation_tokens: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
     installation_id: String,
+    operation_id: String,
 }
 
 impl Drop for ActiveInstallationGuard {
@@ -42,6 +46,10 @@ impl Drop for ActiveInstallationGuard {
             .lock()
             .expect("worker mutex poisoned")
             .remove(&self.installation_id);
+        self.cancellation_tokens
+            .lock()
+            .expect("worker mutex poisoned")
+            .remove(&self.operation_id);
     }
 }
 
@@ -52,6 +60,7 @@ impl KiriRuntimePreparationRunner {
             cache_dir,
             executor: Arc::new(SystemCommandExecutor),
             active_installations: Arc::new(Mutex::new(HashSet::new())),
+            cancellation_tokens: Arc::new(Mutex::new(HashMap::new())),
             autostart: true,
         }
     }
@@ -63,6 +72,7 @@ impl KiriRuntimePreparationRunner {
             cache_dir: std::env::temp_dir(),
             executor: Arc::new(SystemCommandExecutor),
             active_installations: Arc::new(Mutex::new(HashSet::new())),
+            cancellation_tokens: Arc::new(Mutex::new(HashMap::new())),
             autostart: false,
         }
     }
@@ -78,12 +88,24 @@ impl KiriRuntimePreparationRunner {
             cache_dir,
             executor,
             active_installations: Arc::new(Mutex::new(HashSet::new())),
+            cancellation_tokens: Arc::new(Mutex::new(HashMap::new())),
             autostart: true,
         }
     }
 
     pub fn store(&self) -> &Arc<KiriRuntimeStore> {
         &self.store
+    }
+
+    pub fn cancel_operation(&self, operation_id: &str) {
+        if let Some(token) = self
+            .cancellation_tokens
+            .lock()
+            .expect("worker mutex poisoned")
+            .get(operation_id)
+        {
+            token.store(true, Ordering::SeqCst);
+        }
     }
 
     /// Starts initial acquisition once per installation. Resume/retry from a
@@ -106,13 +128,22 @@ impl KiriRuntimePreparationRunner {
         let cache_dir = self.cache_dir.clone();
         let executor = Arc::clone(&self.executor);
         let operation_id = operation.operation_id.clone();
+        let cancellation = Arc::new(AtomicBool::new(false));
+        self.cancellation_tokens
+            .lock()
+            .expect("worker mutex poisoned")
+            .insert(operation_id.clone(), Arc::clone(&cancellation));
         let active_installations = Arc::clone(&self.active_installations);
+        let cancellation_tokens = Arc::clone(&self.cancellation_tokens);
+        let operation_id_for_guard = operation_id.clone();
         let spawned = std::thread::Builder::new()
             .name(format!("kiri-runtime-{installation_id}"))
             .spawn(move || {
                 let _guard = ActiveInstallationGuard {
                     active_installations,
+                    cancellation_tokens,
                     installation_id,
+                    operation_id: operation_id_for_guard,
                 };
                 let operation = match store.get_operation(&operation_id) {
                     Ok(Some(operation)) => operation,
@@ -144,6 +175,8 @@ impl KiriRuntimePreparationRunner {
                             &artifact.package,
                         ) {
                             let _ = record_failure(&store, &operation_id, "detect", error);
+                        } else if cancellation.load(Ordering::SeqCst) {
+                            let _ = store.confirm_cancellation(&operation_id);
                         } else {
                             match acquire_and_install(
                                 &store,
@@ -151,13 +184,17 @@ impl KiriRuntimePreparationRunner {
                                 &artifact,
                                 &cache_dir,
                                 executor.as_ref(),
+                                Some(cancellation.as_ref()),
                             ) {
                                 Ok(modus_kiri_runtime::orchestrator::AcquisitionOutcome::Installed) => {
-                                    if let Ok(Some(acquired)) = store.get_operation(&operation_id) {
+                                    if cancellation.load(Ordering::SeqCst) {
+                                        let _ = store.confirm_cancellation(&operation_id);
+                                    } else if let Ok(Some(acquired)) = store.get_operation(&operation_id) {
                                         if let Err(error) = prepare_engine_and_verify(
                                             &store,
                                             &acquired,
                                             executor.as_ref(),
+                                            Some(cancellation.as_ref()),
                                         ) {
                                             let stage = store
                                                 .get_operation(&operation_id)
@@ -165,7 +202,16 @@ impl KiriRuntimePreparationRunner {
                                                 .flatten()
                                                 .map(|current| current.stage)
                                                 .unwrap_or_else(|| acquired.stage.clone());
-                                            let _ = record_failure(&store, &operation_id, &stage, error);
+                                            if cancellation.load(Ordering::SeqCst) {
+                                                let _ = store.confirm_cancellation(&operation_id);
+                                            } else {
+                                                let _ = record_failure(
+                                                    &store,
+                                                    &operation_id,
+                                                    &stage,
+                                                    error,
+                                                );
+                                            }
                                         }
                                     }
                                 }
@@ -184,6 +230,10 @@ impl KiriRuntimePreparationRunner {
                 .lock()
                 .expect("worker mutex poisoned")
                 .remove(&operation.installation_id);
+            self.cancellation_tokens
+                .lock()
+                .expect("worker mutex poisoned")
+                .remove(&operation.operation_id);
             return false;
         }
         true
@@ -193,6 +243,10 @@ impl KiriRuntimePreparationRunner {
 impl Drop for KiriRuntimePreparationRunner {
     fn drop(&mut self) {
         self.active_installations
+            .lock()
+            .expect("worker mutex poisoned")
+            .clear();
+        self.cancellation_tokens
             .lock()
             .expect("worker mutex poisoned")
             .clear();
@@ -258,9 +312,17 @@ pub fn handle_kiri_runtime_operation(
             )
             .map_err(|error| ReverseRpcError::named("Serialization", error.to_string()))
         }
-        "cancelConsumer" => store
-            .cancel_consumer(required_string(&params, "consumerId")?)
-            .map_err(store_error),
+        "cancelConsumer" => {
+            let outcome = store
+                .cancel_consumer(required_string(&params, "consumerId")?)
+                .map_err(store_error)?;
+            if outcome["stopSharedInstallation"] == Value::Bool(true) {
+                if let Some(operation_id) = outcome["operationId"].as_str() {
+                    runner.cancel_operation(operation_id);
+                }
+            }
+            Ok(outcome)
+        }
         "retry" => serde_json::to_value(
             store
                 .retry(required_string(&params, "operationId")?)
@@ -376,6 +438,7 @@ mod tests {
                 _program: &std::path::Path,
                 args: &[String],
                 _timeout: Duration,
+                _cancellation: Option<&AtomicBool>,
             ) -> Result<CommandOutcome, String> {
                 if let Some(index) = args.iter().position(|arg| arg == "--output") {
                     std::fs::write(&args[index + 1], b"not-the-pinned-artifact")
@@ -393,6 +456,7 @@ mod tests {
                     stdout: String::new(),
                     stderr: String::new(),
                     timed_out: false,
+                    cancelled: false,
                     kill_uncertain: false,
                 })
             }
@@ -458,5 +522,103 @@ mod tests {
             assert!(Instant::now() < deadline, "worker did not finish");
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    #[test]
+    fn cancelling_in_flight_download_interrupts_process_but_remains_outcome_unknown() {
+        use modus_kiri_runtime::adapters::CommandOutcome;
+        use std::time::{Duration, Instant};
+
+        struct CancellingExecutor {
+            started: Arc<AtomicBool>,
+        }
+        impl CommandExecutor for CancellingExecutor {
+            fn execute(
+                &self,
+                _program: &std::path::Path,
+                _args: &[String],
+                _timeout: Duration,
+                cancellation: Option<&AtomicBool>,
+            ) -> Result<CommandOutcome, String> {
+                self.started.store(true, Ordering::SeqCst);
+                let deadline = Instant::now() + Duration::from_secs(5);
+                loop {
+                    if cancellation.is_some_and(|token| token.load(Ordering::SeqCst)) {
+                        return Ok(CommandOutcome {
+                            exit_code: None,
+                            stdout: String::new(),
+                            stderr: String::new(),
+                            timed_out: false,
+                            cancelled: true,
+                            kill_uncertain: false,
+                        });
+                    }
+                    assert!(Instant::now() < deadline, "cancellation was not propagated");
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
+        }
+
+        let store = Arc::new(KiriRuntimeStore::open_in_memory().unwrap());
+        let cache_dir = std::env::temp_dir().join(format!(
+            "kiri-cancel-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let started = Arc::new(AtomicBool::new(false));
+        let runner = KiriRuntimePreparationRunner::test_with_executor(
+            Arc::clone(&store),
+            cache_dir,
+            Arc::new(CancellingExecutor {
+                started: Arc::clone(&started),
+            }),
+        );
+        let host_platform = host_platform_token();
+        let request: EnsureReadyRequest = serde_json::from_value(json!({
+          "requestId":"request-cancel-worker", "consumerId":"consumer-cancel-worker", "installationId":"installation-cancel-worker",
+          "compatibleProfileKey":format!("{host_platform}/reviewer-profile-v1"), "platform":host_platform,
+          "artifactVersion":"pending", "artifactDigest":"pending", "manifestSelected":"pending", "ownership":"managed"
+        }))
+        .unwrap();
+        let operation = handle_kiri_runtime_operation(
+            &runner,
+            "ensureReady",
+            serde_json::to_value(request).unwrap(),
+        )
+        .unwrap();
+        let operation_id = operation["operationId"].as_str().unwrap().to_string();
+        let start_deadline = Instant::now() + Duration::from_secs(2);
+        while !started.load(Ordering::SeqCst) {
+            assert!(
+                Instant::now() < start_deadline,
+                "worker did not start download"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let outcome = handle_kiri_runtime_operation(
+            &runner,
+            "cancelConsumer",
+            json!({"consumerId":"consumer-cancel-worker"}),
+        )
+        .unwrap();
+        assert_eq!(outcome["stopSharedInstallation"], true);
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let current = store.get_operation(&operation_id).unwrap().unwrap();
+            if current.state == "outcome_unknown" {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "cancelled in-flight mutation did not become outcome_unknown; state {}",
+                current.state
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(store.retry(&operation_id).is_err());
     }
 }

@@ -9,6 +9,7 @@ use crate::adapters::{CommandExecutor, CommandOutcome};
 use crate::{KiriRuntimeStore, ReadinessVerification, RuntimeManagerError, RuntimeOperation};
 use serde_json::{Map, Value};
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 pub const REVIEW_PROBE_IMAGE: &str =
@@ -70,10 +71,20 @@ fn execute_mutation(
     args: Vec<String>,
     timeout: Duration,
     executor: &dyn CommandExecutor,
+    cancellation: Option<&AtomicBool>,
 ) -> Result<CommandOutcome, RuntimeManagerError> {
     let intent = store.begin_mutation(operation_id, stage, kind)?;
-    let outcome = executor.execute(&program, &args, timeout);
+    let outcome = executor.execute(&program, &args, timeout, cancellation);
     match outcome {
+        Ok(result) if result.cancelled => {
+            store.mark_mutation_uncertain(&intent.intent_id)?;
+            Err(error(
+                "PRX_ENV_CANCELLED",
+                format!(
+                    "{kind} cancellation interrupted an in-flight mutation; reconcile observed state before retrying"
+                ),
+            ))
+        }
         Ok(result) if result.timed_out && result.kill_uncertain => {
             store.mark_mutation_uncertain(&intent.intent_id)?;
             Err(error(
@@ -121,9 +132,10 @@ fn execute_probe(
     args: Vec<String>,
     timeout: Duration,
     executor: &dyn CommandExecutor,
+    cancellation: Option<&AtomicBool>,
 ) -> Result<CommandOutcome, RuntimeManagerError> {
     executor
-        .execute(&program, &args, timeout)
+        .execute(&program, &args, timeout, cancellation)
         .map_err(|spawn_error| {
             error(
                 "PRX_ENV_ENGINE_UNREACHABLE",
@@ -139,12 +151,14 @@ fn strings(items: &[&str]) -> Vec<String> {
 fn endpoint_probe(
     operation: &RuntimeOperation,
     executor: &dyn CommandExecutor,
+    cancellation: Option<&AtomicBool>,
 ) -> Result<bool, RuntimeManagerError> {
     let output = execute_probe(
         kiri_program(operation),
         strings(&["info", "--format", "{{.OSType}}"]),
         Duration::from_secs(30),
         executor,
+        cancellation,
     )?;
     Ok(output.exit_code == Some(0) && output.stdout.trim() == "linux")
 }
@@ -154,6 +168,7 @@ fn cleanup_probe_resources(
     operation: &RuntimeOperation,
     name: &str,
     executor: &dyn CommandExecutor,
+    cancellation: Option<&AtomicBool>,
 ) {
     let cli = kiri_program(operation);
     for args in [
@@ -171,6 +186,7 @@ fn cleanup_probe_resources(
             strings(&args),
             Duration::from_secs(30),
             executor,
+            cancellation,
         );
     }
 }
@@ -184,6 +200,7 @@ pub fn prepare_engine_and_verify(
     store: &KiriRuntimeStore,
     operation: &RuntimeOperation,
     executor: &dyn CommandExecutor,
+    cancellation: Option<&AtomicBool>,
 ) -> Result<ReadinessVerification, RuntimeManagerError> {
     if operation.stage != "configure_os_engine" {
         return Err(RuntimeManagerError::conflict(format!(
@@ -204,6 +221,7 @@ pub fn prepare_engine_and_verify(
             args,
             Duration::from_secs(60),
             executor,
+            cancellation,
         )?;
     }
     let operation = store.advance_stage(&operation.operation_id, "configure_os_engine", "start")?;
@@ -214,6 +232,7 @@ pub fn prepare_engine_and_verify(
             strings(&["is-active", "kiri.service"]),
             Duration::from_secs(10),
             executor,
+            cancellation,
         )?;
         if !(active.exit_code == Some(0) && active.stdout.trim() == "active") {
             let (program, args) = privileged(
@@ -230,6 +249,7 @@ pub fn prepare_engine_and_verify(
                 args,
                 Duration::from_secs(120),
                 executor,
+                cancellation,
             )?;
         }
     } else {
@@ -242,9 +262,10 @@ pub fn prepare_engine_and_verify(
             strings(&["engine", "start"]),
             Duration::from_secs(180),
             executor,
+            cancellation,
         )?;
     }
-    let endpoint = endpoint_probe(&operation, executor)?;
+    let endpoint = endpoint_probe(&operation, executor, cancellation)?;
     if !endpoint {
         return Err(error(
             "PRX_ENV_ENGINE_UNREACHABLE",
@@ -262,6 +283,7 @@ pub fn prepare_engine_and_verify(
         strings(&["pull", REVIEW_PROBE_IMAGE]),
         Duration::from_secs(240),
         executor,
+        cancellation,
     )?;
     let inspect = execute_probe(
         kiri_program(&operation),
@@ -274,6 +296,7 @@ pub fn prepare_engine_and_verify(
         ]),
         Duration::from_secs(30),
         executor,
+        cancellation,
     )?;
     if inspect.exit_code != Some(0) || !inspect.stdout.contains(PROBE_IMAGE_DIGEST) {
         return Err(error(
@@ -299,7 +322,13 @@ pub fn prepare_engine_and_verify(
     let mut capabilities = Map::new();
     let mut failure: Option<String> = None;
     let mut run_probe = |capability: &str, args: Vec<String>, expect: Option<&str>| -> bool {
-        let result = execute_probe(cli.clone(), args, Duration::from_secs(60), executor);
+        let result = execute_probe(
+            cli.clone(),
+            args,
+            Duration::from_secs(60),
+            executor,
+            cancellation,
+        );
         let pass = match result {
             Ok(output) => {
                 output.exit_code == Some(0)
@@ -391,7 +420,7 @@ pub fn prepare_engine_and_verify(
     capabilities.insert("volumeFileRoundTrip".into(), Value::Bool(roundtrip));
     capabilities.insert("browserCapture".into(), Value::Bool(false));
     capabilities.insert("mediaExport".into(), Value::Bool(false));
-    cleanup_probe_resources(store, &operation, &name, executor);
+    cleanup_probe_resources(store, &operation, &name, executor, cancellation);
 
     let readiness = ReadinessVerification {
         schema_version: 1,
@@ -454,6 +483,7 @@ mod tests {
             _program: &Path,
             args: &[String],
             _timeout: Duration,
+            _cancellation: Option<&AtomicBool>,
         ) -> Result<CommandOutcome, String> {
             let joined = args.join(" ");
             self.commands.lock().unwrap().push(joined.clone());
@@ -478,6 +508,7 @@ mod tests {
                 stdout,
                 stderr: String::new(),
                 timed_out: false,
+                cancelled: false,
                 kill_uncertain: false,
             })
         }
@@ -522,7 +553,7 @@ mod tests {
             endpoint: true,
             commands: Mutex::new(Vec::new()),
         };
-        let error = prepare_engine_and_verify(&store, &operation, &executor).unwrap_err();
+        let error = prepare_engine_and_verify(&store, &operation, &executor, None).unwrap_err();
         assert_eq!(error.code, "PRX_ENV_CAPABILITY_FAILED");
         assert!(error.message.contains("REV-003"));
         let current = store
@@ -546,7 +577,7 @@ mod tests {
             endpoint: false,
             commands: Mutex::new(Vec::new()),
         };
-        let error = prepare_engine_and_verify(&store, &operation, &executor).unwrap_err();
+        let error = prepare_engine_and_verify(&store, &operation, &executor, None).unwrap_err();
         assert_eq!(error.code, "PRX_ENV_ENGINE_UNREACHABLE");
         let commands = executor.commands.lock().unwrap().join("\n");
         assert!(!commands.contains("pull alpine@"));

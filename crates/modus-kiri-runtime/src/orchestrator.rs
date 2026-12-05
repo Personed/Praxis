@@ -11,6 +11,7 @@ use crate::adapters::{
 use crate::{KiriRuntimeStore, RuntimeErrorReport, RuntimeManagerError, RuntimeOperation};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 const MATRIX_JSON: &str =
     include_str!("../../../docs/super-reviewer/kiri-compatibility-matrix.json");
@@ -204,9 +205,10 @@ fn system_installer(
     artifact: &KiriArtifact,
     package: &Path,
     executor: &dyn CommandExecutor,
+    cancellation: Option<&AtomicBool>,
 ) -> Result<InstallOutcome, RuntimeManagerError> {
     if artifact.package.ends_with(".msi") {
-        return install_windows_msi(store, operation_id, package, executor);
+        return install_windows_msi(store, operation_id, package, executor, cancellation);
     }
     if artifact.package.ends_with(".deb") || artifact.package.ends_with(".rpm") {
         let manager =
@@ -216,7 +218,14 @@ fn system_installer(
                     "no supported apt-get/dnf/zypper/yum package manager was detected",
                 )
             })?;
-        return install_linux_package(store, operation_id, manager, package, executor);
+        return install_linux_package(
+            store,
+            operation_id,
+            manager,
+            package,
+            executor,
+            cancellation,
+        );
     }
     Err(error(
         "PRX_ENV_UNSUPPORTED_PLATFORM",
@@ -259,6 +268,7 @@ pub fn acquire_and_install(
     artifact: &KiriArtifact,
     cache_dir: &Path,
     executor: &dyn CommandExecutor,
+    cancellation: Option<&AtomicBool>,
 ) -> Result<AcquisitionOutcome, RuntimeManagerError> {
     validate_expected_sha256(&artifact.sha256)?;
     let package_path: PathBuf = cache_dir.join(&artifact.package);
@@ -280,6 +290,7 @@ pub fn acquire_and_install(
         &package_path,
         100 * 1024 * 1024,
         executor,
+        cancellation,
     ) {
         Ok(path) => path,
         Err(download_error) => {
@@ -315,6 +326,7 @@ pub fn acquire_and_install(
         artifact,
         &package_path,
         executor,
+        cancellation,
     ) {
         Ok(InstallOutcome::Installed) => {
             store.advance_stage(&operation.operation_id, "install", "configure_os_engine")?;
@@ -415,6 +427,7 @@ mod tests {
             _program: &Path,
             args: &[String],
             _timeout: Duration,
+            _cancellation: Option<&AtomicBool>,
         ) -> Result<CommandOutcome, String> {
             self.calls.lock().unwrap().push(args.to_vec());
             if let Some(index) = args.iter().position(|arg| arg == "--output") {
@@ -426,6 +439,7 @@ mod tests {
                 stdout: String::new(),
                 stderr: String::new(),
                 timed_out: false,
+                cancelled: false,
                 kill_uncertain: false,
             })
         }
@@ -482,6 +496,7 @@ mod tests {
             &artifact,
             std::env::temp_dir().as_path(),
             &executor,
+            None,
         )
         .unwrap_err();
         assert_eq!(error.code, "PRX_ENV_INTEGRITY_FAILED");
@@ -509,6 +524,7 @@ mod tests {
             &artifact,
             std::env::temp_dir().as_path(),
             &executor,
+            None,
         )
         .unwrap_err();
         assert_eq!(error.code, "PRX_ENV_UNSUPPORTED_PLATFORM");

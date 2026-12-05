@@ -99,11 +99,12 @@ describe("Kiri RuntimeManager reverse-RPC consumer", () => {
     await expect(readKiriRuntimeEvents("operation-1", 0)).resolves.toHaveLength(1);
 
     mocks.invoke.mockResolvedValueOnce({
-      outcome: "confirmed_cancelled",
+      outcome: "outcome_unknown",
       consumerId: "consumer-1",
       operationId: "operation-1",
+      cancelIntentPersisted: true,
       stopSharedInstallation: true,
-      observedCancellation: true,
+      observedCancellation: false,
       automaticCleanupReplayAllowed: false,
     });
     await expect(cancelKiriRuntimeConsumer("consumer-1")).resolves.toMatchObject({
