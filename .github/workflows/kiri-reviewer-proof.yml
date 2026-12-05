@@ -7,13 +7,19 @@ on:
         description: "Explicitly authorize Kiri installation and isolated container smoke proofs on ephemeral runners by entering RUN_KIRI_REV002_PROOF."
         required: true
         type: string
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/kiri-reviewer-proof.yml
+      - apps/desktop/scripts/probe-kiri-bootstrap.mjs
+      - docs/super-reviewer/kiri-compatibility-matrix.json
 
 permissions:
   contents: read
 
 jobs:
   linux-x64-deb:
-    if: github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF'
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -35,7 +41,7 @@ jobs:
           if-no-files-found: error
 
   windows-x64:
-    if: github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF'
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF')
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
@@ -57,7 +63,7 @@ jobs:
           if-no-files-found: error
 
   macos-x64:
-    if: github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF'
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF')
     runs-on: macos-13
     timeout-minutes: 35
     steps:
@@ -79,7 +85,7 @@ jobs:
           if-no-files-found: error
 
   macos-arm64:
-    if: github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF'
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF')
     runs-on: macos-14
     timeout-minutes: 35
     steps:
