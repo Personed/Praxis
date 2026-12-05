@@ -44,12 +44,7 @@
           "hypotheses_only",
           "inconclusive"
         ],
-        "coverageStatus": [
-          "planned",
-          "partial",
-          "complete",
-          "blocked"
-        ],
+        "coverageStatus": ["planned", "partial", "complete", "blocked"],
         "testVerdict": [
           "not_run",
           "running",
@@ -58,19 +53,8 @@
           "infrastructure_failed",
           "incomplete"
         ],
-        "patchStatus": [
-          "not_requested",
-          "proposed",
-          "applied",
-          "rejected",
-          "failed"
-        ],
-        "evidenceStatus": [
-          "pending",
-          "partial",
-          "incomplete",
-          "complete"
-        ]
+        "patchStatus": ["not_requested", "proposed", "applied", "rejected", "failed"],
+        "evidenceStatus": ["pending", "partial", "incomplete", "complete"]
       }
     },
     "ReviewContextBundle": {
@@ -107,14 +91,7 @@
         "lease"
       ],
       "enums": {
-        "state": [
-          "preparing",
-          "ready",
-          "running",
-          "stopping",
-          "stopped",
-          "failed"
-        ]
+        "state": ["preparing", "ready", "running", "stopping", "stopped", "failed"]
       }
     },
     "ReviewFinding": {
@@ -134,18 +111,8 @@
         "createdAt"
       ],
       "enums": {
-        "severity": [
-          "critical",
-          "high",
-          "medium",
-          "low",
-          "info"
-        ],
-        "confidence": [
-          "hypothesis",
-          "confirmed",
-          "refuted"
-        ]
+        "severity": ["critical", "high", "medium", "low", "info"],
+        "confidence": ["hypothesis", "confirmed", "refuted"]
       }
     },
     "TestResult": {
@@ -168,13 +135,7 @@
         "endedAt"
       ],
       "enums": {
-        "status": [
-          "passed",
-          "failed",
-          "infrastructure_failed",
-          "skipped",
-          "incomplete"
-        ]
+        "status": ["passed", "failed", "infrastructure_failed", "skipped", "incomplete"]
       }
     },
     "Artifact": {
@@ -196,11 +157,7 @@
         "importedAt"
       ],
       "enums": {
-        "completeness": [
-          "complete",
-          "partial",
-          "missing"
-        ]
+        "completeness": ["complete", "partial", "missing"]
       }
     }
   },
@@ -243,18 +200,10 @@
         "originAgentRunId": "agent-run-origin",
         "originMessageId": "message-origin",
         "objective": "Revisar a mudança sem corrigi-la",
-        "acceptanceCriteria": [
-          "criterion-1"
-        ],
-        "instructionRefs": [
-          "instruction-ref"
-        ],
-        "decisionRefs": [
-          "decision-ref"
-        ],
-        "attachmentRefs": [
-          "attachment-ref"
-        ],
+        "acceptanceCriteria": ["criterion-1"],
+        "instructionRefs": ["instruction-ref"],
+        "decisionRefs": ["decision-ref"],
+        "attachmentRefs": ["attachment-ref"],
         "historyCursor": "cursor-fixed",
         "sourceSnapshotId": "sha256:source",
         "contentManifest": {
@@ -282,11 +231,7 @@
           "browserProfileId": "browser-profile-run-review-001",
           "cacheRefs": []
         },
-        "capabilities": [
-          "exec",
-          "browser",
-          "capture"
-        ],
+        "capabilities": ["exec", "browser", "capture"],
         "transport": {
           "protocolVersion": 1,
           "authentication": "host-issued-run-scoped-credential",
@@ -312,12 +257,8 @@
         "condition": "condição necessária",
         "severity": "medium",
         "confidence": "confirmed",
-        "evidenceArtifactIds": [
-          "artifact-001"
-        ],
-        "reproductionTestIds": [
-          "test-001"
-        ],
+        "evidenceArtifactIds": ["artifact-001"],
+        "reproductionTestIds": ["test-001"],
         "createdAt": "2026-12-05T00:02:00Z"
       },
       "testResult": {
@@ -330,15 +271,11 @@
         "origin": "review_authored",
         "framework": "playwright",
         "commandId": "command-001",
-        "criterionIds": [
-          "criterion-1"
-        ],
+        "criterionIds": ["criterion-1"],
         "status": "failed",
         "durationMs": 1350,
         "assertionSummary": "esperado=observado",
-        "artifactIds": [
-          "artifact-001"
-        ],
+        "artifactIds": ["artifact-001"],
         "startedAt": "2026-12-05T00:00:10Z",
         "endedAt": "2026-12-05T00:00:11Z"
       },
@@ -401,18 +338,10 @@
         "originAgentRunId": "agent-run-origin",
         "originMessageId": "message-origin",
         "objective": "Revisar a mudança sem corrigi-la",
-        "acceptanceCriteria": [
-          "criterion-1"
-        ],
-        "instructionRefs": [
-          "instruction-ref"
-        ],
-        "decisionRefs": [
-          "decision-ref"
-        ],
-        "attachmentRefs": [
-          "attachment-ref"
-        ],
+        "acceptanceCriteria": ["criterion-1"],
+        "instructionRefs": ["instruction-ref"],
+        "decisionRefs": ["decision-ref"],
+        "attachmentRefs": ["attachment-ref"],
         "historyCursor": "cursor-fixed",
         "sourceSnapshotId": "sha256:source",
         "contentManifest": {
@@ -440,11 +369,7 @@
           "browserProfileId": "browser-profile-run-review-001",
           "cacheRefs": []
         },
-        "capabilities": [
-          "exec",
-          "browser",
-          "capture"
-        ],
+        "capabilities": ["exec", "browser", "capture"],
         "transport": {
           "protocolVersion": 1,
           "authentication": "host-issued-run-scoped-credential",
@@ -470,12 +395,8 @@
         "condition": "condição necessária",
         "severity": "medium",
         "confidence": "confirmed",
-        "evidenceArtifactIds": [
-          "artifact-001"
-        ],
-        "reproductionTestIds": [
-          "test-001"
-        ],
+        "evidenceArtifactIds": ["artifact-001"],
+        "reproductionTestIds": ["test-001"],
         "createdAt": "2026-12-05T00:02:00Z"
       },
       "testResult": {
@@ -488,15 +409,11 @@
         "origin": "review_authored",
         "framework": "playwright",
         "commandId": "command-001",
-        "criterionIds": [
-          "criterion-1"
-        ],
+        "criterionIds": ["criterion-1"],
         "status": "infrastructure_failed",
         "durationMs": 1350,
         "assertionSummary": "esperado=observado",
-        "artifactIds": [
-          "artifact-001"
-        ],
+        "artifactIds": ["artifact-001"],
         "startedAt": "2026-12-05T00:00:10Z",
         "endedAt": "2026-12-05T00:00:11Z"
       },
@@ -559,18 +476,10 @@
         "originAgentRunId": "agent-run-origin",
         "originMessageId": "message-origin",
         "objective": "Revisar a mudança sem corrigi-la",
-        "acceptanceCriteria": [
-          "criterion-1"
-        ],
-        "instructionRefs": [
-          "instruction-ref"
-        ],
-        "decisionRefs": [
-          "decision-ref"
-        ],
-        "attachmentRefs": [
-          "attachment-ref"
-        ],
+        "acceptanceCriteria": ["criterion-1"],
+        "instructionRefs": ["instruction-ref"],
+        "decisionRefs": ["decision-ref"],
+        "attachmentRefs": ["attachment-ref"],
         "historyCursor": "cursor-fixed",
         "sourceSnapshotId": "sha256:source",
         "contentManifest": {
@@ -598,11 +507,7 @@
           "browserProfileId": "browser-profile-run-review-001",
           "cacheRefs": []
         },
-        "capabilities": [
-          "exec",
-          "browser",
-          "capture"
-        ],
+        "capabilities": ["exec", "browser", "capture"],
         "transport": {
           "protocolVersion": 1,
           "authentication": "host-issued-run-scoped-credential",
@@ -628,12 +533,8 @@
         "condition": "condição necessária",
         "severity": "medium",
         "confidence": "confirmed",
-        "evidenceArtifactIds": [
-          "artifact-001"
-        ],
-        "reproductionTestIds": [
-          "test-001"
-        ],
+        "evidenceArtifactIds": ["artifact-001"],
+        "reproductionTestIds": ["test-001"],
         "createdAt": "2026-12-05T00:02:00Z"
       },
       "testResult": {
@@ -646,15 +547,11 @@
         "origin": "review_authored",
         "framework": "playwright",
         "commandId": "command-001",
-        "criterionIds": [
-          "criterion-1"
-        ],
+        "criterionIds": ["criterion-1"],
         "status": "incomplete",
         "durationMs": 1350,
         "assertionSummary": "esperado=observado",
-        "artifactIds": [
-          "artifact-001"
-        ],
+        "artifactIds": ["artifact-001"],
         "startedAt": "2026-12-05T00:00:10Z",
         "endedAt": "2026-12-05T00:00:11Z"
       },
@@ -717,18 +614,10 @@
         "originAgentRunId": "agent-run-origin",
         "originMessageId": "message-origin",
         "objective": "Revisar a mudança sem corrigi-la",
-        "acceptanceCriteria": [
-          "criterion-1"
-        ],
-        "instructionRefs": [
-          "instruction-ref"
-        ],
-        "decisionRefs": [
-          "decision-ref"
-        ],
-        "attachmentRefs": [
-          "attachment-ref"
-        ],
+        "acceptanceCriteria": ["criterion-1"],
+        "instructionRefs": ["instruction-ref"],
+        "decisionRefs": ["decision-ref"],
+        "attachmentRefs": ["attachment-ref"],
         "historyCursor": "cursor-fixed",
         "sourceSnapshotId": "sha256:source",
         "contentManifest": {
@@ -756,11 +645,7 @@
           "browserProfileId": "browser-profile-run-review-001",
           "cacheRefs": []
         },
-        "capabilities": [
-          "exec",
-          "browser",
-          "capture"
-        ],
+        "capabilities": ["exec", "browser", "capture"],
         "transport": {
           "protocolVersion": 1,
           "authentication": "host-issued-run-scoped-credential",
@@ -786,12 +671,8 @@
         "condition": "condição necessária",
         "severity": "medium",
         "confidence": "confirmed",
-        "evidenceArtifactIds": [
-          "artifact-001"
-        ],
-        "reproductionTestIds": [
-          "test-001"
-        ],
+        "evidenceArtifactIds": ["artifact-001"],
+        "reproductionTestIds": ["test-001"],
         "createdAt": "2026-12-05T00:02:00Z"
       },
       "testResult": {
@@ -804,15 +685,11 @@
         "origin": "review_authored",
         "framework": "playwright",
         "commandId": "command-001",
-        "criterionIds": [
-          "criterion-1"
-        ],
+        "criterionIds": ["criterion-1"],
         "status": "incomplete",
         "durationMs": 1350,
         "assertionSummary": "esperado=observado",
-        "artifactIds": [
-          "artifact-001"
-        ],
+        "artifactIds": ["artifact-001"],
         "startedAt": "2026-12-05T00:00:10Z",
         "endedAt": "2026-12-05T00:00:11Z"
       },
@@ -875,18 +752,10 @@
         "originAgentRunId": "agent-run-origin",
         "originMessageId": "message-origin",
         "objective": "Revisar a mudança sem corrigi-la",
-        "acceptanceCriteria": [
-          "criterion-1"
-        ],
-        "instructionRefs": [
-          "instruction-ref"
-        ],
-        "decisionRefs": [
-          "decision-ref"
-        ],
-        "attachmentRefs": [
-          "attachment-ref"
-        ],
+        "acceptanceCriteria": ["criterion-1"],
+        "instructionRefs": ["instruction-ref"],
+        "decisionRefs": ["decision-ref"],
+        "attachmentRefs": ["attachment-ref"],
         "historyCursor": "cursor-fixed",
         "sourceSnapshotId": "sha256:source",
         "contentManifest": {
@@ -914,11 +783,7 @@
           "browserProfileId": "browser-profile-run-review-001",
           "cacheRefs": []
         },
-        "capabilities": [
-          "exec",
-          "browser",
-          "capture"
-        ],
+        "capabilities": ["exec", "browser", "capture"],
         "transport": {
           "protocolVersion": 1,
           "authentication": "host-issued-run-scoped-credential",
@@ -944,12 +809,8 @@
         "condition": "condição necessária",
         "severity": "medium",
         "confidence": "hypothesis",
-        "evidenceArtifactIds": [
-          "artifact-001"
-        ],
-        "reproductionTestIds": [
-          "test-001"
-        ],
+        "evidenceArtifactIds": ["artifact-001"],
+        "reproductionTestIds": ["test-001"],
         "createdAt": "2026-12-05T00:02:00Z"
       },
       "testResult": {
@@ -962,15 +823,11 @@
         "origin": "review_authored",
         "framework": "playwright",
         "commandId": "command-001",
-        "criterionIds": [
-          "criterion-1"
-        ],
+        "criterionIds": ["criterion-1"],
         "status": "incomplete",
         "durationMs": 1350,
         "assertionSummary": "esperado=observado",
-        "artifactIds": [
-          "artifact-001"
-        ],
+        "artifactIds": ["artifact-001"],
         "startedAt": "2026-12-05T00:00:10Z",
         "endedAt": "2026-12-05T00:00:11Z"
       },
@@ -1038,18 +895,10 @@
         "originAgentRunId": "agent-run-origin",
         "originMessageId": "message-origin",
         "objective": "Revisar a mudança sem corrigi-la",
-        "acceptanceCriteria": [
-          "criterion-1"
-        ],
-        "instructionRefs": [
-          "instruction-ref"
-        ],
-        "decisionRefs": [
-          "decision-ref"
-        ],
-        "attachmentRefs": [
-          "attachment-ref"
-        ],
+        "acceptanceCriteria": ["criterion-1"],
+        "instructionRefs": ["instruction-ref"],
+        "decisionRefs": ["decision-ref"],
+        "attachmentRefs": ["attachment-ref"],
         "historyCursor": "cursor-fixed",
         "sourceSnapshotId": "sha256:source",
         "contentManifest": {
@@ -1077,11 +926,7 @@
           "browserProfileId": "browser-profile-run-review-001",
           "cacheRefs": []
         },
-        "capabilities": [
-          "exec",
-          "browser",
-          "capture"
-        ],
+        "capabilities": ["exec", "browser", "capture"],
         "transport": {
           "protocolVersion": 1,
           "authentication": "host-issued-run-scoped-credential",
@@ -1107,12 +952,8 @@
         "condition": "condição necessária",
         "severity": "medium",
         "confidence": "confirmed",
-        "evidenceArtifactIds": [
-          "artifact-001"
-        ],
-        "reproductionTestIds": [
-          "test-001"
-        ],
+        "evidenceArtifactIds": ["artifact-001"],
+        "reproductionTestIds": ["test-001"],
         "createdAt": "2026-12-05T00:02:00Z"
       },
       "testResult": {
@@ -1125,15 +966,11 @@
         "origin": "review_authored",
         "framework": "playwright",
         "commandId": "command-001",
-        "criterionIds": [
-          "criterion-1"
-        ],
+        "criterionIds": ["criterion-1"],
         "status": "passed",
         "durationMs": 1350,
         "assertionSummary": "esperado=observado",
-        "artifactIds": [
-          "artifact-001"
-        ],
+        "artifactIds": ["artifact-001"],
         "startedAt": "2026-12-05T00:00:10Z",
         "endedAt": "2026-12-05T00:00:11Z"
       },

@@ -69,8 +69,7 @@ test("contract stays consistent with backlog, ADR and inventory", () => {
   const backlog = JSON.parse(
     readFileSync(new URL("../../../docs/super-reviewer/backlog.json", import.meta.url), "utf8"),
   );
-  const rev001 =
-    backlog.issues?.find((item) => item.id === "REV-001");
+  const rev001 = backlog.issues?.find((item) => item.id === "REV-001");
   const serializedBacklog = JSON.stringify(backlog);
   for (const entity of Object.values(entityKeys)) {
     expect(serializedBacklog).toContain(entity);
