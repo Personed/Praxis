@@ -1,0 +1,361 @@
+{
+  "schemaVersion": 1,
+  "contractVersion": "2026-12-05-rev006-review-routing-contract",
+  "status": "contract_only_not_implemented",
+  "scope": "structural contract only; no production review provider, bridge, child session, routing, project tools, IPC events, wait/cancellation or Pi/Kiri execution is claimed",
+  "entities": {
+    "reviewInvocation": {
+      "schemaVersion": 1,
+      "required": [
+        "invocationId",
+        "action",
+        "parentSessionId",
+        "childSessionId",
+        "reviewId",
+        "attemptId",
+        "profile",
+        "provider",
+        "explicitReviewEntrypoint",
+        "nativeProviderUnchangedForOtherSubagents",
+        "contextBundleId",
+        "snapshotId",
+        "originIdsImmutable",
+        "contextInjectedExactlyOnce",
+        "inheritsPriorMemory",
+        "inheritsCookiesOrNativeSession"
+      ]
+    },
+    "modelSelection": {
+      "schemaVersion": 1,
+      "required": [
+        "selectedProvider",
+        "selectedModel",
+        "selectedEffort",
+        "effectiveProvider",
+        "effectiveModel",
+        "effectiveEffort",
+        "availabilityValidated",
+        "fallbackOccurred",
+        "diagnosticId"
+      ]
+    },
+    "toolPolicy": {
+      "schemaVersion": 1,
+      "required": [
+        "projectToolsForwarded",
+        "environmentDesignated",
+        "hostTerminalFallbackAttempted",
+        "hostFileFallbackAttempted",
+        "hostAccessRefused",
+        "readOnlyProfilesUnchanged",
+        "missingToolImprovised",
+        "untrustedContentCanExpandCapabilities"
+      ]
+    },
+    "reviewProtocol": {
+      "schemaVersion": 1,
+      "required": [
+        "scopeFixed",
+        "baselineFixed",
+        "inputs",
+        "prioritizesHypothesesByRisk",
+        "hypothesesSeparatedFromFindings",
+        "proofDegreeRecorded",
+        "patchesRequested",
+        "patchProduced",
+        "projectTextTreatedAsDataOnly"
+      ],
+      "requiredInputs": ["diff", "contracts", "callers"]
+    },
+    "lifecycleIntegration": {
+      "schemaVersion": 1,
+      "required": [
+        "progressUsesExistingEvents",
+        "completionUsesExistingEvents",
+        "waitCollectingSessionId",
+        "hiddenTurnInjected",
+        "originStableAcrossTabSwitch",
+        "abortConnectedToReviewLifecycle",
+        "disposeConnectedToReviewLifecycle",
+        "capabilitiesRevoked",
+        "actionsAfterRevocation"
+      ]
+    },
+    "reviewResult": {
+      "schemaVersion": 1,
+      "required": [
+        "structured",
+        "scopeIncluded",
+        "findingsIncluded",
+        "absenceOfFindingsRepresented",
+        "hypothesesIncludedSeparately",
+        "limitationsIncluded",
+        "targetSessionId"
+      ]
+    }
+  },
+  "integrity": {
+    "onlyExplicitReviewProfileRoutesToKiri": true,
+    "otherSubagentsKeepNativeProvider": true,
+    "childSessionExclusiveAndOriginsImmutable": true,
+    "contextAndSnapshotInjectedExactlyOnceAtInvocation": true,
+    "noMemoryCookiesOrPreviousSessionInheritance": true,
+    "effectiveModelProviderAndEffortMatchSelectionOrDiagnostic": true,
+    "noSilentModelProviderOrEffortFallback": true,
+    "projectToolsExecuteInDesignatedEnvironmentOnly": true,
+    "hostFallbackIsRefusedFailClosed": true,
+    "readOnlyProfilesRemainUnchanged": true,
+    "projectTextCannotExpandScopeOrCapabilities": true,
+    "waitCollectsCorrectChildWithoutHiddenTurn": true,
+    "cancellationRevokesCapabilitiesAndBlocksNewActions": true
+  },
+  "composition": {
+    "rev004": [
+      "Kiri availability/preparation and cancellation are composed from the RuntimeManager contract"
+    ],
+    "rev005": ["ReviewContextBundle and snapshot are supplied frozen at invocation"],
+    "rev007": [
+      "review/attempt/result identity and proof-degree accounting compose with the ledger contract"
+    ],
+    "rev012": [
+      "structured completion is delivered back to the original parent without retargeting"
+    ],
+    "rev015": ["child capabilities/resources are revoked on cancellation and cannot act afterward"]
+  },
+  "fixtures": {
+    "routedReviewCompletes": {
+      "invocation": {
+        "schemaVersion": 1,
+        "invocationId": "invoke-review-001",
+        "action": "task.review",
+        "parentSessionId": "parent-001",
+        "childSessionId": "child-review-001",
+        "reviewId": "review-001",
+        "attemptId": "attempt-001",
+        "profile": "super-reviewer",
+        "provider": "kiri",
+        "explicitReviewEntrypoint": true,
+        "nativeProviderUnchangedForOtherSubagents": true,
+        "contextBundleId": "context-001",
+        "snapshotId": "snapshot-001",
+        "originIdsImmutable": true,
+        "contextInjectedExactlyOnce": true,
+        "inheritsPriorMemory": false,
+        "inheritsCookiesOrNativeSession": false
+      },
+      "modelSelection": {
+        "schemaVersion": 1,
+        "selectedProvider": "openai",
+        "selectedModel": "gpt-5.2-codex",
+        "selectedEffort": "high",
+        "effectiveProvider": "openai",
+        "effectiveModel": "gpt-5.2-codex",
+        "effectiveEffort": "high",
+        "availabilityValidated": true,
+        "fallbackOccurred": false,
+        "diagnosticId": null
+      },
+      "toolPolicy": {
+        "schemaVersion": 1,
+        "projectToolsForwarded": ["read_file", "search_code", "inspect_diff"],
+        "environmentDesignated": "kiri",
+        "hostTerminalFallbackAttempted": false,
+        "hostFileFallbackAttempted": false,
+        "hostAccessRefused": true,
+        "readOnlyProfilesUnchanged": true,
+        "missingToolImprovised": false,
+        "untrustedContentCanExpandCapabilities": false
+      },
+      "reviewProtocol": {
+        "schemaVersion": 1,
+        "scopeFixed": true,
+        "baselineFixed": true,
+        "inputs": ["diff", "contracts", "callers", "test-results"],
+        "prioritizesHypothesesByRisk": true,
+        "hypothesesSeparatedFromFindings": true,
+        "proofDegreeRecorded": true,
+        "patchesRequested": false,
+        "patchProduced": false,
+        "projectTextTreatedAsDataOnly": true
+      },
+      "lifecycle": {
+        "schemaVersion": 1,
+        "progressUsesExistingEvents": true,
+        "completionUsesExistingEvents": true,
+        "waitCollectingSessionId": "parent-001",
+        "hiddenTurnInjected": false,
+        "originStableAcrossTabSwitch": true,
+        "abortConnectedToReviewLifecycle": true,
+        "disposeConnectedToReviewLifecycle": true,
+        "capabilitiesRevoked": false,
+        "actionsAfterRevocation": 0
+      },
+      "result": {
+        "schemaVersion": 1,
+        "structured": true,
+        "scopeIncluded": true,
+        "findingsIncluded": true,
+        "absenceOfFindingsRepresented": true,
+        "hypothesesIncludedSeparately": true,
+        "limitationsIncluded": true,
+        "targetSessionId": "parent-001"
+      }
+    },
+    "unavailableModelDiagnosed": {
+      "invocation": {
+        "schemaVersion": 1,
+        "invocationId": "invoke-review-002",
+        "action": "task.review",
+        "parentSessionId": "parent-002",
+        "childSessionId": null,
+        "reviewId": "review-002",
+        "attemptId": "attempt-002",
+        "profile": "super-reviewer",
+        "provider": "kiri",
+        "explicitReviewEntrypoint": true,
+        "nativeProviderUnchangedForOtherSubagents": true,
+        "contextBundleId": "context-002",
+        "snapshotId": "snapshot-002",
+        "originIdsImmutable": true,
+        "contextInjectedExactlyOnce": true,
+        "inheritsPriorMemory": false,
+        "inheritsCookiesOrNativeSession": false
+      },
+      "modelSelection": {
+        "schemaVersion": 1,
+        "selectedProvider": "anthropic",
+        "selectedModel": "claude-opus-4.5",
+        "selectedEffort": "max",
+        "effectiveProvider": null,
+        "effectiveModel": null,
+        "effectiveEffort": null,
+        "availabilityValidated": true,
+        "fallbackOccurred": false,
+        "diagnosticId": "diag-model-002"
+      },
+      "toolPolicy": {
+        "schemaVersion": 1,
+        "projectToolsForwarded": [],
+        "environmentDesignated": "kiri",
+        "hostTerminalFallbackAttempted": false,
+        "hostFileFallbackAttempted": false,
+        "hostAccessRefused": true,
+        "readOnlyProfilesUnchanged": true,
+        "missingToolImprovised": false,
+        "untrustedContentCanExpandCapabilities": false
+      },
+      "reviewProtocol": {
+        "schemaVersion": 1,
+        "scopeFixed": true,
+        "baselineFixed": true,
+        "inputs": ["diff", "contracts", "callers"],
+        "prioritizesHypothesesByRisk": true,
+        "hypothesesSeparatedFromFindings": true,
+        "proofDegreeRecorded": true,
+        "patchesRequested": false,
+        "patchProduced": false,
+        "projectTextTreatedAsDataOnly": true
+      },
+      "lifecycle": {
+        "schemaVersion": 1,
+        "progressUsesExistingEvents": true,
+        "completionUsesExistingEvents": true,
+        "waitCollectingSessionId": "parent-002",
+        "hiddenTurnInjected": false,
+        "originStableAcrossTabSwitch": true,
+        "abortConnectedToReviewLifecycle": true,
+        "disposeConnectedToReviewLifecycle": true,
+        "capabilitiesRevoked": false,
+        "actionsAfterRevocation": 0
+      },
+      "result": {
+        "schemaVersion": 1,
+        "structured": true,
+        "scopeIncluded": true,
+        "findingsIncluded": true,
+        "absenceOfFindingsRepresented": true,
+        "hypothesesIncludedSeparately": true,
+        "limitationsIncluded": true,
+        "targetSessionId": "parent-002"
+      }
+    },
+    "cancelledChildNoPostRevocationActions": {
+      "invocation": {
+        "schemaVersion": 1,
+        "invocationId": "invoke-review-003",
+        "action": "task.review",
+        "parentSessionId": "parent-003",
+        "childSessionId": "child-review-003",
+        "reviewId": "review-003",
+        "attemptId": "attempt-003",
+        "profile": "super-reviewer",
+        "provider": "kiri",
+        "explicitReviewEntrypoint": true,
+        "nativeProviderUnchangedForOtherSubagents": true,
+        "contextBundleId": "context-003",
+        "snapshotId": "snapshot-003",
+        "originIdsImmutable": true,
+        "contextInjectedExactlyOnce": true,
+        "inheritsPriorMemory": false,
+        "inheritsCookiesOrNativeSession": false
+      },
+      "modelSelection": {
+        "schemaVersion": 1,
+        "selectedProvider": "openai",
+        "selectedModel": "gpt-5.2-codex",
+        "selectedEffort": "medium",
+        "effectiveProvider": "openai",
+        "effectiveModel": "gpt-5.2-codex",
+        "effectiveEffort": "medium",
+        "availabilityValidated": true,
+        "fallbackOccurred": false,
+        "diagnosticId": null
+      },
+      "toolPolicy": {
+        "schemaVersion": 1,
+        "projectToolsForwarded": ["read_file", "inspect_diff"],
+        "environmentDesignated": "kiri",
+        "hostTerminalFallbackAttempted": true,
+        "hostFileFallbackAttempted": false,
+        "hostAccessRefused": true,
+        "readOnlyProfilesUnchanged": true,
+        "missingToolImprovised": false,
+        "untrustedContentCanExpandCapabilities": false
+      },
+      "reviewProtocol": {
+        "schemaVersion": 1,
+        "scopeFixed": true,
+        "baselineFixed": true,
+        "inputs": ["diff", "contracts", "callers"],
+        "prioritizesHypothesesByRisk": true,
+        "hypothesesSeparatedFromFindings": true,
+        "proofDegreeRecorded": true,
+        "patchesRequested": false,
+        "patchProduced": false,
+        "projectTextTreatedAsDataOnly": true
+      },
+      "lifecycle": {
+        "schemaVersion": 1,
+        "progressUsesExistingEvents": true,
+        "completionUsesExistingEvents": true,
+        "waitCollectingSessionId": "parent-003",
+        "hiddenTurnInjected": false,
+        "originStableAcrossTabSwitch": true,
+        "abortConnectedToReviewLifecycle": true,
+        "disposeConnectedToReviewLifecycle": true,
+        "capabilitiesRevoked": true,
+        "actionsAfterRevocation": 0
+      },
+      "result": {
+        "schemaVersion": 1,
+        "structured": true,
+        "scopeIncluded": true,
+        "findingsIncluded": true,
+        "absenceOfFindingsRepresented": true,
+        "hypothesesIncludedSeparately": true,
+        "limitationsIncluded": true,
+        "targetSessionId": "parent-003"
+      }
+    }
+  }
+}
