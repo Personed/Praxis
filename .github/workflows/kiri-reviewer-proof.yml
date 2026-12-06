@@ -23,9 +23,20 @@ permissions:
   contents: read
 
 jobs:
-  linux-x64-deb:
+  linux-deb:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF')
-    runs-on: ubuntu-latest
+    name: linux-${{ matrix.arch }}-deb
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            host-arch: x86_64
+            runner: ubuntu-latest
+          - arch: arm64
+            host-arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
@@ -35,26 +46,28 @@ jobs:
           node-version: "24.21.0"
 
       - name: Run REV-002 Kiri bootstrap proof
-        run: node apps/desktop/scripts/probe-kiri-bootstrap.mjs --output kiri-rev002-linux-x64-deb.json --run-id gh-${{ github.run_id }}-linux-x64 --expect-arch x86_64
+        run: node apps/desktop/scripts/probe-kiri-bootstrap.mjs --output kiri-rev002-linux-${{ matrix.arch }}-deb.json --run-id gh-${{ github.run_id }}-linux-${{ matrix.arch }} --expect-arch ${{ matrix.host-arch }}
 
       - name: Upload sanitized proof report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: kiri-rev002-linux-x64-deb
-          path: kiri-rev002-linux-x64-deb.json
+          name: kiri-rev002-linux-${{ matrix.arch }}-deb
+          path: kiri-rev002-linux-${{ matrix.arch }}-deb.json
           if-no-files-found: error
 
       - name: Install host-side ffprobe for independent media validation
+        if: matrix.arch == 'x64'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg
 
       - name: Run REV-003 browser/media proof on Kiri
+        if: matrix.arch == 'x64'
         run: node apps/desktop/scripts/probe-rev003-kiri-evidence.mjs --output kiri-rev003-linux-x64.json --evidence-dir rev003-evidence-linux-x64 --run-id gh-${{ github.run_id }}-linux-x64 --attempt-id attempt-${{ github.run_attempt }} --expect-arch x86_64
 
       - name: Upload REV-003 browser/media evidence
-        if: always()
+        if: always() && matrix.arch == 'x64'
         uses: actions/upload-artifact@v4
         with:
           name: kiri-rev003-linux-x64-evidence
@@ -63,9 +76,20 @@ jobs:
             rev003-evidence-linux-x64/**
           if-no-files-found: warn
 
-  windows-x64:
+  windows:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF')
-    runs-on: windows-latest
+    name: windows-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            host-arch: x86_64
+            runner: windows-latest
+          - arch: arm64
+            host-arch: aarch64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
@@ -75,14 +99,14 @@ jobs:
           node-version: "24.21.0"
 
       - name: Run REV-002 Kiri bootstrap proof
-        run: node apps/desktop/scripts/probe-kiri-bootstrap.mjs --output kiri-rev002-windows-x64.json --run-id gh-${{ github.run_id }}-windows-x64 --expect-arch x86_64
+        run: node apps/desktop/scripts/probe-kiri-bootstrap.mjs --output kiri-rev002-windows-${{ matrix.arch }}.json --run-id gh-${{ github.run_id }}-windows-${{ matrix.arch }} --expect-arch ${{ matrix.host-arch }}
 
       - name: Upload sanitized proof report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: kiri-rev002-windows-x64
-          path: kiri-rev002-windows-x64.json
+          name: kiri-rev002-windows-${{ matrix.arch }}
+          path: kiri-rev002-windows-${{ matrix.arch }}.json
           if-no-files-found: error
 
   macos-x64:
