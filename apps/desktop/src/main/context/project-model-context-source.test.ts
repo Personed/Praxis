@@ -32,6 +32,7 @@ function input(overrides: Partial<ContextPlannerInput> = {}): ContextPlannerInpu
     contextPaths: [],
     contextSymbols: [],
     git: { head: HEAD, changedPaths: [] },
+    projectModelRevision: HEAD,
     sessionId: "session-a",
     ...overrides,
   };
@@ -69,12 +70,29 @@ describe("Project Model context source", () => {
     });
   });
 
+  it("uses the coherent workspace revision separately from the Git commit head", async () => {
+    const revision = "c".repeat(64);
+    vi.mocked(listProjectModelEdges).mockReturnValue([edge("src/cache.ts", { revision })]);
+    const source = createProjectModelContextSource();
+
+    const candidates = await source.retrieve(input({ projectModelRevision: revision }));
+
+    expect(listProjectModelEdges).toHaveBeenCalledWith(WORKSPACE, revision, 80, {
+      kind: "discovery",
+      source: "codegraph",
+    });
+    expect(candidates[0]?.id).toBe(`project-model:${revision}:src/cache.ts`);
+    expect(candidates[0]?.evidence[0]?.commitSha).toBe(revision);
+  });
+
   it("does not query revisionless, inbox, or workspace-less context", async () => {
     const source = createProjectModelContextSource();
     const workspaceLessInput = input();
     delete workspaceLessInput.workspaceId;
 
-    await expect(source.retrieve(input({ git: { changedPaths: [] } }))).resolves.toEqual([]);
+    const revisionlessInput = input();
+    delete revisionlessInput.projectModelRevision;
+    await expect(source.retrieve(revisionlessInput)).resolves.toEqual([]);
     await expect(source.retrieve(input({ inbox: true }))).resolves.toEqual([]);
     await expect(source.retrieve(workspaceLessInput)).resolves.toEqual([]);
 

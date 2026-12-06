@@ -15,9 +15,9 @@ const assessment = readFileSync(
 
 test("REV-003 profile is inventory-only and never claims proof", () => {
   expect(profile.personaSourceRevision).toBe("f0753e8b152ba6ea91cf12246134c0b7df171574");
-  expect(profile.status).toBe("not_executed");
-  expect(profile.scope).toContain("no Kiri/browser/media proof is claimed");
-  expect(profile.requiredFixture.status).toBe("not_created");
+  expect(profile.status).toBe("linux_x64_browser_media_passed_once_not_homologated");
+  expect(profile.scope).toContain("no cross-platform, hidden-view, multi-run");
+  expect(profile.requiredFixture.status).toBe("executed_once_linux_x64_not_homologated");
   expect(profile.requiredFixture.defectiveVariantRequiredEveryRun).toBe(true);
   expect(profile.requiredFixture.executionPolicy).toContain(
     "never observed the defective variant fail",
@@ -41,13 +41,15 @@ test("REV-003 browser sandbox and Kiri network constraints remain explicit", () 
   expect(profile.containerIsolationObservedInPersona.kiriRestriction).toContain(
     "restricted policy is rejected on Kiri",
   );
-  expect(assessment).toContain("Nenhum AC de REV-003 está satisfeito");
+  expect(assessment).toContain("Nenhum AC de REV-003 está integralmente homologado");
   expect(assessment).toContain("não usa desktop capture");
   expect(assessment).toContain("validate-rev003-evidence.mjs");
   expect(assessment).toContain("executa browser nem constitui prova real");
   expect(assessment).toContain("rev003-runner.mjs");
-  expect(assessment).toContain("credencial GitHub disponível não tem `actions:write`");
-  expect(assessment).toContain("não evidência de homologação");
+  expect(assessment).toContain("runtime-pass` REV-002 real foi observado");
+  expect(assessment).toContain("probe-rev003-kiri-evidence.mjs");
+  expect(assessment).toContain("primeira execução Linux passou");
+  expect(assessment).toContain("sem ser evidência de homologação");
   expect(assessment).toContain("não instala ffmpeg");
   expect(assessment).not.toContain("REV-003 está homologada");
 });

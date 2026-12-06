@@ -106,6 +106,7 @@ dependencies = [
  "log",
  "modus-automations-core",
  "modus-browser-core",
+ "modus-kiri-runtime",
  "modus-plugin-core",
  "modus-reverse-rpc",
  "modus-terminal-core",
@@ -3844,6 +3845,19 @@ dependencies = [
  "cc",
  "modus-mcp-core",
  "serde_json",
+]
+
+[[package]]
+name = "modus-kiri-runtime"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "libc",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "uuid",
 ]
 
 [[package]]

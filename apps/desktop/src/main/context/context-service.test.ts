@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -205,10 +205,17 @@ describe("context-service", () => {
     expect(resolved[0]?.content).not.toContain("\nselected");
   });
 
-  it("resolves project rules", async () => {
+  it("resolves manual project rules without duplicating always-applied rules", async () => {
+    await mkdir(join(repo, ".cursor", "rules"), { recursive: true });
+    await writeFile(
+      join(repo, ".cursor", "rules", "manual.mdc"),
+      ["---", "description: manual", "---", "Manual rule content."].join("\n"),
+    );
     const resolved = await resolveContext(repo, [{ type: "rules" }]);
 
-    expect(resolved[0]?.content).toContain("Follow project rules");
+    expect(resolved).toHaveLength(1);
+    expect(resolved[0]?.content).toContain("Manual rule content.");
+    expect(resolved[0]?.content).not.toContain("Follow project rules");
   });
 
   it("resolves recent changes with status and diff stat", async () => {

@@ -440,12 +440,18 @@ export class ToolRegistry {
   }
 
   matchesSelector(name: string, selector: string): boolean {
-    const normalized = selector.trim();
-    if (!normalized) {
+    const trimmed = selector.trim();
+    if (!trimmed) {
       return false;
     }
-    if (this.entries.has(normalized)) {
-      return name === normalized;
+    if (this.entries.has(trimmed)) {
+      return name === trimmed;
+    }
+    const normalized = trimmed.toLowerCase();
+    for (const entryName of this.entries.keys()) {
+      if (entryName.toLowerCase() === normalized) {
+        return name === entryName;
+      }
     }
     return this.capabilitiesFor(name).includes(normalized as ToolCapability);
   }

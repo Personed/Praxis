@@ -31,7 +31,7 @@ describe("Fast Codebase service", () => {
     expect(calls).toEqual([
       ["init", root, "--verbose"],
       ["query", "-p", root, "-l", "8", "--json", "run"],
-      ["explore", "-p", root, "--max-files", "1", "run"],
+      ["explore", "-p", root, "--max-files", "0", "run"],
     ]);
     expect(result.details.indexDir).toBe(join(root, ".codegraph"));
     expect(result.details.indexed).toBe(true);
@@ -67,6 +67,37 @@ describe("Fast Codebase service", () => {
     releaseIndex();
     await Promise.all([first, second]);
     expect(calls.filter(([command]) => command === "explore")).toHaveLength(2);
+  });
+
+  it("single-flights sync only for the same workspace revision", async () => {
+    const root = tempWorkspace();
+    writeIndex(root);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let started!: () => void;
+    const seen = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const syncs: string[][] = [];
+    const runner: CodeGraphRunner = async (args) => {
+      if (args[0] === "status") return ok(statusJson({ modified: 1 }));
+      if (args[0] === "sync") {
+        syncs.push(args);
+        started();
+        await gate;
+      }
+      return ok("[]");
+    };
+    const first = runFastCodebase({ cwd: root, query: "one", revision: "r1", runner });
+    const same = runFastCodebase({ cwd: root, query: "two", revision: "r1", runner });
+    const other = runFastCodebase({ cwd: root, query: "three", revision: "r2", runner });
+    await seen;
+    expect(syncs).toHaveLength(2);
+    release();
+    await Promise.all([first, same, other]);
+    expect(syncs).toHaveLength(2);
   });
 
   it("aborts the shared index when the only waiter cancels", async () => {
@@ -160,7 +191,7 @@ describe("Fast Codebase service", () => {
     expect(calls).toEqual([
       ["status", root, "--json"],
       ["query", "-p", root, "-l", "8", "--json", "overview"],
-      ["explore", "-p", root, "--max-files", "1", "overview"],
+      ["explore", "-p", root, "--max-files", "0", "overview"],
     ]);
     expect(result.text).toContain("Index: ready");
   });
@@ -200,12 +231,12 @@ describe("Fast Codebase service", () => {
       ["status", root, "--json"],
       ["sync", root],
       ["query", "-p", root, "-l", "8", "--json", "overview"],
-      ["explore", "-p", root, "--max-files", "1", "overview"],
+      ["explore", "-p", root, "--max-files", "0", "overview"],
     ]);
     expect(result.text).toContain("Index: synced");
   });
 
-  it("allows one source file when source snippets are requested", async () => {
+  it("allows bounded source files when source snippets are requested", async () => {
     const root = tempWorkspace();
     const calls: string[][] = [];
     const runner: CodeGraphRunner = async (args) => {
@@ -218,8 +249,26 @@ describe("Fast Codebase service", () => {
     expect(calls).toEqual([
       ["init", root, "--verbose"],
       ["query", "-p", root, "-l", "12", "--json", "run"],
-      ["explore", "-p", root, "--max-files", "1", "run"],
+      ["explore", "-p", root, "--max-files", "3", "run"],
     ]);
+  });
+
+  it("omits verbatim source unless include_code is requested", async () => {
+    const root = tempWorkspace();
+    const explore = `**Exploration: alpha**\n\nFound 1 symbol.\n\n**Source Code**\n\n\`\`\`typescript\nsecret implementation\n\`\`\``;
+    const runner: CodeGraphRunner = async (args) => ok(args[0] === "explore" ? explore : "[]");
+
+    const coordinate = await runFastCodebase({ cwd: root, query: "alpha", runner });
+    expect(coordinate.text).not.toContain("secret implementation");
+    expect(coordinate.text).not.toContain("**Source Code**");
+
+    const withCode = await runFastCodebase({
+      cwd: root,
+      includeCode: true,
+      query: "alpha",
+      runner,
+    });
+    expect(withCode.text).toContain("secret implementation");
   });
 
   it("adds compact exact hits before the code map", async () => {

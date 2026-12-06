@@ -90,7 +90,8 @@ test("manual Kiri proof workflow covers initial hosted platforms and always uplo
   for (const job of ["linux-x64-deb", "windows-x64", "macos-x64", "macos-arm64"]) {
     expect(workflow).toContain(`${job}:`);
   }
-  expect(workflow.match(/if: always\(\)/g)?.length).toBe(4);
+  expect(workflow.match(/if: always\(\)/g)?.length).toBe(5);
+  expect(workflow).toContain("name: kiri-rev003-linux-x64-evidence");
   expect(workflow).toContain("probe-kiri-bootstrap.mjs --output");
   expect(workflow).not.toContain("sha256Measured: artifact.sha256");
 });

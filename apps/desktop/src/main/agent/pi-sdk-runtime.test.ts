@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -125,6 +125,19 @@ vi.mock("@earendil-works/pi-coding-agent", () => ({
       mocks.resourceLoaderOptions.push(options);
     }
     async reload(): Promise<void> {}
+  },
+  loadProjectContextFiles: ({ cwd: projectCwd, agentDir }: { cwd: string; agentDir: string }) => {
+    const files: Array<{ path: string; content: string }> = [];
+    for (const dir of [agentDir, projectCwd]) {
+      for (const name of ["AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"]) {
+        const path = join(dir, name);
+        if (existsSync(path) && !files.some((file) => file.path === path)) {
+          files.push({ path, content: readFileSync(path, "utf8") });
+          break;
+        }
+      }
+    }
+    return files;
   },
   SessionManager: {
     create: mocks.sessionManagerCreate,
@@ -6619,7 +6632,7 @@ describe("PiSdkRuntime", () => {
     const workspaceId = `workspace-${crypto.randomUUID()}`;
     const now = new Date().toISOString();
     mocks.globalGuidance = "<global_guidance>global</global_guidance>";
-    await writeFile(join(cwd, "AGENTS.md"), "project rules", "utf8");
+    await writeFile(join(cwd, ".cursorrules"), "project rules", "utf8");
     getDatabase()
       .prepare(
         `insert into workspaces (id, root_path, display_name, is_git_repository, last_opened_at, created_at)
@@ -6861,7 +6874,7 @@ describe("PiSdkRuntime", () => {
     expect(mocks.createAgentSession.mock.calls.length).toBe(creates);
 
     const moved = await mkdtemp(join(tmpdir(), "modus-pi-runtime-moved-"));
-    await writeFile(join(moved, "AGENTS.md"), "Worktree rule marker 4b.\n");
+    await writeFile(join(moved, ".cursorrules"), "Worktree rule marker 4b.\n");
     const permission = vi.spyOn(permissionExtension, "createModusPermissionExtension");
     const clearCache = vi.spyOn(todoToolRuntime, "clearTodoSessionCache");
     getDatabase().prepare("update agent_sessions set cwd = ? where id = ?").run(moved, sessionId);
@@ -9858,7 +9871,7 @@ describe("PiSdkRuntime", () => {
     expect(decision?.avoidStrategyCodes ?? []).not.toContain("legacy_retry");
   });
 
-  it("persists changed project model paths under the checkout HEAD revision", async () => {
+  it("persists changed project model paths under the coherent workspace revision", async () => {
     const sessionId = `session-${crypto.randomUUID()}`;
     const workspaceId = `workspace-${crypto.randomUUID()}`;
     const runId = `run-${crypto.randomUUID()}`;
@@ -9869,8 +9882,10 @@ describe("PiSdkRuntime", () => {
       "Project model revision",
     );
     await initGitRepo();
-    const head = await gitMemoryContext.getHeadCommit(cwd);
-    if (!head) throw new Error("test repository missing HEAD");
+    await writeFile(join(cwd, "tracked.txt"), "changed\n");
+    const { resolveProjectModelRevision } = await import("./harness/project-model-revision");
+    const projectRevision = (await resolveProjectModelRevision(cwd))?.revision;
+    if (!projectRevision) throw new Error("test repository missing coherent revision");
 
     const runtime = new PiSdkRuntime();
     const runtimeSession = {
@@ -9905,7 +9920,7 @@ describe("PiSdkRuntime", () => {
 
     const { listProjectModelEdges } = await import("./harness/project-model-store");
     expect(
-      listProjectModelEdges(workspaceId, head).some(
+      listProjectModelEdges(workspaceId, projectRevision).some(
         (edge) => edge.kind === "changed" && edge.fromPath === "tracked.txt",
       ),
     ).toBe(true);
@@ -9927,6 +9942,9 @@ describe("PiSdkRuntime", () => {
     if (!head) throw new Error("test repository missing HEAD");
     const revision = await gitMemoryContext.captureCheckoutTree(cwd);
     expect(revision).not.toBe(head);
+    const { resolveProjectModelRevision } = await import("./harness/project-model-revision");
+    const projectRevision = (await resolveProjectModelRevision(cwd))?.revision;
+    if (!projectRevision) throw new Error("test repository missing coherent revision");
     const { upsertFailureBlacklistEntry } = await import("./harness/failure-blacklist");
     upsertFailureBlacklistEntry({
       workspaceId,
@@ -9939,7 +9957,7 @@ describe("PiSdkRuntime", () => {
     );
     upsertProjectModelChangedPaths({
       workspaceId,
-      revision: head,
+      revision: projectRevision,
       paths: ["tracked.txt"],
     });
 
@@ -9989,8 +10007,8 @@ describe("PiSdkRuntime", () => {
     const sameContext = await consult();
     expect(sameContext?.action).toBe("avoid_retry");
     expect(sameContext?.avoidStrategyCodes).toContain("same_edit_retry");
-    const impactSnapshot = getLatestImpactSnapshot(workspaceId, head);
-    expect(impactSnapshot?.revision).toBe(head);
+    const impactSnapshot = getLatestImpactSnapshot(workspaceId, projectRevision);
+    expect(impactSnapshot?.revision).toBe(projectRevision);
     expect(impactSnapshot?.reasonCodes).toContain("stored_edges_used");
 
     await writeFile(join(cwd, "tracked.txt"), "changed\n");
@@ -11635,6 +11653,12 @@ describe("PiSdkRuntime PromptRegistry production wiring", () => {
       "---\nname: registry-skill\ndescription: Registry skill marker\n---\nREGISTRY SELECTED BODY",
       "utf8",
     );
+    await mkdir(join(cwd, ".agents", "skills", "pi-overlap"), { recursive: true });
+    await writeFile(
+      join(cwd, ".agents", "skills", "pi-overlap", "SKILL.md"),
+      "---\nname: pi-overlap\ndescription: Pi overlap skill marker\n---\nPI OVERLAP BODY",
+      "utf8",
+    );
 
     const { sessionAt, systemPromptsFor, messagesFor } = await useOfflinePiToolSessions();
     const runtime = new PiSdkRuntime();
@@ -11673,6 +11697,8 @@ describe("PiSdkRuntime PromptRegistry production wiring", () => {
     expect(deliveredPrompt?.match(/registry workspace marker/g)).toHaveLength(1);
     expect(deliveredPrompt).toContain("- registry-skill: Registry skill marker");
     expect(deliveredPrompt?.match(/A skill is a local `SKILL.md` workflow/g)).toHaveLength(1);
+    expect(deliveredPrompt?.match(/Pi overlap skill marker/g)).toHaveLength(1);
+    expect(deliveredPrompt).not.toContain("<available_skills>");
     expect(
       JSON.stringify(messagesFor(piSession).filter((message) => message.role === "user")),
     ).toContain("REGISTRY SELECTED BODY");
@@ -11781,6 +11807,108 @@ describe("PiSdkRuntime PromptRegistry production wiring", () => {
     await runtime.releaseRuntime(sessionId);
   });
 
+  it("deduplicates identical AGENTS and CLAUDE content against Pi project instructions", async () => {
+    setFeatureFlagOverrides({
+      MODUS_USE_KERNEL: true,
+      MODUS_PROMPT_REGISTRY: false,
+      MODUS_RESPONSE_POLICY: false,
+    });
+    await writeFile(join(cwd, "AGENTS.md"), "shared workspace rule marker", "utf8");
+    await writeFile(join(cwd, "CLAUDE.md"), "shared workspace rule marker", "utf8");
+    const { sessionAt, systemPromptsFor } = await useOfflinePiToolSessions();
+    const runtime = new PiSdkRuntime();
+    const { sessionId } = await createSession(runtime);
+
+    await runtime.prompt(createWindowStub(), {
+      context: [],
+      delivery: "normal",
+      message: "Check duplicate project rules.",
+      sessionId,
+    });
+
+    const deliveredPrompt = systemPromptsFor(sessionAt()).at(-1) ?? "";
+    expect(deliveredPrompt.match(/shared workspace rule marker/g)).toHaveLength(1);
+    await runtime.releaseRuntime(sessionId);
+  });
+
+  it("applies message-scoped Cursor rules in the non-registry prompt path", async () => {
+    setFeatureFlagOverrides({
+      MODUS_USE_KERNEL: true,
+      MODUS_PROMPT_REGISTRY: false,
+      MODUS_RESPONSE_POLICY: false,
+    });
+    await writeFile(join(cwd, "AGENTS.md"), "workspace rule version one", "utf8");
+    await mkdir(join(cwd, ".cursor", "rules"), { recursive: true });
+    await writeFile(
+      join(cwd, ".cursor", "rules", "typescript.mdc"),
+      ["---", "globs: '*.ts'", "---", "TypeScript turn rule marker."].join("\n"),
+      "utf8",
+    );
+    const { sessionAt, systemPromptsFor, messagesFor } = await useOfflinePiToolSessions();
+    const runtime = new PiSdkRuntime();
+    const { sessionId } = await createSession(runtime);
+    const window = createWindowStub();
+
+    await runtime.prompt(window, {
+      context: [],
+      delivery: "normal",
+      message: "edita src/new-file.ts",
+      sessionId,
+    });
+    const deliveredPrompt = systemPromptsFor(sessionAt()).at(-1) ?? "";
+    expect(deliveredPrompt).toContain("workspace rule version one");
+    const userMessages = messagesFor(sessionAt()).filter((message) => message.role === "user");
+    expect(userMessages.length).toBeGreaterThan(0);
+    for (const message of userMessages) {
+      expect(JSON.stringify(message).match(/TypeScript turn rule marker/g)).toHaveLength(1);
+    }
+    await runtime.releaseRuntime(sessionId);
+  });
+
+  it("restricts the enforced turn tool set to portable allowed-tools selectors", async () => {
+    setFeatureFlagOverrides({
+      MODUS_USE_KERNEL: true,
+      MODUS_PROMPT_REGISTRY: false,
+      MODUS_RESPONSE_POLICY: false,
+    });
+    const skillPath = join(cwd, ".modus", "skills", "read-only-review", "SKILL.md");
+    await mkdir(join(cwd, ".modus", "skills", "read-only-review"), { recursive: true });
+    await writeFile(
+      skillPath,
+      [
+        "---",
+        "name: read-only-review",
+        "description: Review only",
+        "allowed-tools: [Read, Grep]",
+        "---",
+        "body",
+      ].join("\n"),
+      "utf8",
+    );
+    await useOfflinePiToolSessions();
+    const runtime = new PiSdkRuntime();
+    const { sessionId } = await createSession(runtime);
+
+    await runtime.prompt(createWindowStub(), {
+      context: [],
+      delivery: "normal",
+      message: "review this",
+      skills: [{ name: "read-only-review", path: skillPath }],
+      sessionId,
+    });
+
+    const limits = (
+      runtime as unknown as {
+        turnToolLimits: Map<string, { allowed: Set<string> }>;
+      }
+    ).turnToolLimits.get(sessionId);
+    expect(limits?.allowed.has("read")).toBe(true);
+    expect(limits?.allowed.has("grep")).toBe(true);
+    expect(limits?.allowed.has("bash")).toBe(false);
+    expect(limits?.allowed.has("write")).toBe(false);
+    await runtime.releaseRuntime(sessionId);
+  });
+
   it("keeps the existing Pi system prompt when PromptRegistry is disabled", async () => {
     setFeatureFlagOverrides({
       MODUS_USE_KERNEL: true,
@@ -11809,6 +11937,7 @@ describe("PiSdkRuntime PromptRegistry production wiring", () => {
     expect(runtimeSession?.promptRegistry).toBeUndefined();
     expect(deliveredPrompt).toContain("legacy global marker");
     expect(deliveredPrompt).toContain("legacy workspace marker");
+    expect(deliveredPrompt.match(/legacy workspace marker/g)).toHaveLength(1);
     await runtime.releaseRuntime(sessionId);
   });
 

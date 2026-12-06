@@ -1,0 +1,210 @@
+{
+  "schemaVersion": 1,
+  "runId": "gh-47584601081-windows-x64",
+  "outcome": "blocked",
+  "verificationScope": "container-runtime-only; browser and REV-003 media evidence not executed",
+  "blockerClass": "image-pull-failed",
+  "host": {
+    "platform": "windows",
+    "nodePlatform": "win32",
+    "arch": "x86_64",
+    "osType": "Windows_NT",
+    "osRelease": "10.0.26100",
+    "osVersion": "Windows Server 2025 Datacenter",
+    "ci": true,
+    "runnerOs": "Windows",
+    "runnerArch": "X64",
+    "runnerName": "GitHub Actions 1000137003"
+  },
+  "artifact": {
+    "package": "Kiri-0.3.0-x86_64.msi",
+    "url": "https://github.com/libracoder/kiri/releases/download/v0.3.0/Kiri-0.3.0-x86_64.msi",
+    "sha256Expected": "54a4908b9d8818cf6d5c6d9d4e4574513bf67e04463794c4587c68d6a83c5de7",
+    "sha256Measured": "54a4908b9d8818cf6d5c6d9d4e4574513bf67e04463794c4587c68d6a83c5de7",
+    "bytes": 73482240,
+    "hashVerified": true
+  },
+  "install": {
+    "mode": "package",
+    "steps": [
+      {
+        "step": "msiexec",
+        "restartRequired": false
+      }
+    ]
+  },
+  "readiness": {
+    "wsl": {
+      "status": {
+        "ok": true,
+        "stdout": "D\u0000e\u0000f\u0000a\u0000u\u0000l\u0000t\u0000 \u0000V\u0000e\u0000r\u0000s\u0000i\u0000o\u0000n\u0000:\u0000 \u00002\u0000\r\u0000\n\u0000",
+        "stderr": ""
+      },
+      "distributions": {
+        "ok": false,
+        "stdout": "W\u0000i\u0000n\u0000d\u0000o\u0000w\u0000s\u0000 \u0000S\u0000u\u0000b\u0000s\u0000y\u0000s\u0000t\u0000e\u0000m\u0000 \u0000f\u0000o\u0000r\u0000 \u0000L\u0000i\u0000n\u0000u\u0000x\u0000 \u0000h\u0000a\u0000s\u0000 \u0000n\u0000o\u0000 \u0000i\u0000n\u0000s\u0000t\u0000a\u0000l\u0000l\u0000e\u0000d\u0000 \u0000d\u0000i\u0000s\u0000t\u0000r\u0000i\u0000b\u0000u\u0000t\u0000i\u0000o\u0000n\u0000s\u0000.\u0000\r\u0000\n\u0000Y\u0000o\u0000u\u0000 \u0000c\u0000a\u0000n\u0000 \u0000r\u0000e\u0000s\u0000o\u0000l\u0000v\u0000e\u0000 \u0000t\u0000h\u0000i\u0000s\u0000 \u0000b\u0000y\u0000 \u0000i\u0000n\u0000s\u0000t\u0000a\u0000l\u0000l\u0000i\u0000n\u0000g\u0000 \u0000a\u0000 \u0000d\u0000i\u0000s\u0000t\u0000r\u0000i\u0000b\u0000u\u0000t\u0000i\u0000o\u0000n\u0000 \u0000w\u0000i\u0000t\u0000h\u0000 \u0000t\u0000h\u0000e\u0000 \u0000i\u0000n\u0000s\u0000t\u0000r\u0000u\u0000c\u0000t\u0000i\u0000o\u0000n\u0000s\u0000 \u0000b\u0000e\u0000l\u0000o\u0000w\u0000:\u0000\r\u0000\n\u0000\r\u0000\n\u0000U\u0000s\u0000e\u0000 \u0000'\u0000w\u0000s\u0000l\u0000.\u0000e\u0000x\u0000e\u0000 \u0000-\u0000-\u0000l\u0000i\u0000s\u0000t\u0000 \u0000-\u0000-\u0000o\u0000n\u0000l\u0000i\u0000n\u0000e\u0000'\u0000 \u0000t\u0000o\u0000 \u0000l\u0000i\u0000s\u0000t\u0000 \u0000a\u0000v\u0000a\u0000i\u0000l\u0000a\u0000b\u0000l\u0000e\u0000 \u0000d\u0000i\u0000s\u0000t\u0000r\u0000i\u0000b\u0000u\u0000t\u0000i\u0000o\u0000n\u0000s\u0000\r\u0000\n\u0000a\u0000n\u0000d\u0000 \u0000'\u0000w\u0000s\u0000l\u0000.\u0000e\u0000x\u0000e\u0000 \u0000-\u0000-\u0000i\u0000n\u0000s\u0000t\u0000a\u0000l\u0000l\u0000 \u0000<\u0000D\u0000i\u0000s\u0000t\u0000r\u0000o\u0000>\u0000'\u0000 \u0000t\u0000o\u0000 \u0000i\u0000n\u0000s\u0000t\u0000a\u0000l\u0000l\u0000.\u0000\r\u0000\n\u0000",
+        "stderr": ""
+      }
+    },
+    "engineStart": {
+      "ok": false,
+      "stdout": "",
+      "stderr": "kiri: Kiri isn't set up yet. Open Kiri from the Start menu first\n"
+    },
+    "doctor": {
+      "ok": false,
+      "stdout": "{\"checks\":[{\"detail\":\"Kiri isn't set up yet: open Kiri from the Start menu\",\"name\":\"engine\",\"status\":\"fail\"},{\"detail\":\"`docker` reaches Docker Engine - Community, not Kiri (context `default`): docker context use kiri\",\"name\":\"docker\",\"status\":\"warn\"}],\"ok\":false}\n",
+      "stderr": ""
+    },
+    "infoOSType": "",
+    "engineStatus": "{\"state\":\"not_running\",\"awake\":false,\"stopped\":false,\"version\":null,\"api_version\":null,\"cpus\":null,\"memory_bytes\":null,\"containers_running\":null,\"containers_stopped\":null,\"socket\":\"\\\\\\\\.\\\\pipe\\\\kiri\"}\n",
+    "imageInspect": {
+      "ok": false,
+      "stdout": ""
+    }
+  },
+  "capabilities": {
+    "artifactIntegrity": true,
+    "artifactSignature": false,
+    "packageInstall": true,
+    "platformSetup": true,
+    "engineStart": false,
+    "socketOrEndpoint": false,
+    "imagePull": false,
+    "imageDigestPinned": false,
+    "containerCreate": false,
+    "volumeFileRoundTrip": false,
+    "networkAttach": false,
+    "windowsNoAssistantWindow": "not_applicable",
+    "browser": "not_executed",
+    "cleanup": false
+  },
+  "commands": [
+    {},
+    {},
+    {},
+    {},
+    {},
+    {
+      "command": "C:\\Users\\runneradmin\\AppData\\Local\\Kiri\\bin\\kiri.exe",
+      "args": [
+        "engine",
+        "start"
+      ],
+      "ok": false,
+      "status": 1,
+      "durationMs": 33,
+      "stdout": "",
+      "stderr": "kiri: Kiri isn't set up yet. Open Kiri from the Start menu first\n",
+      "error": "Command failed: C:\\Users\\runneradmin\\AppData\\Local\\Kiri\\bin\\kiri.exe engine start\nkiri: Kiri isn't set up yet. Open Kiri from the Start menu first\n"
+    },
+    {
+      "command": "C:\\Users\\runneradmin\\AppData\\Local\\Kiri\\bin\\kiri.exe",
+      "args": [
+        "engine",
+        "status",
+        "--json"
+      ],
+      "ok": false,
+      "status": 1,
+      "durationMs": 31,
+      "stdout": "{\"state\":\"not_running\",\"awake\":false,\"stopped\":false,\"version\":null,\"api_version\":null,\"cpus\":null,\"memory_bytes\":null,\"containers_running\":null,\"containers_stopped\":null,\"socket\":\"\\\\\\\\.\\\\pipe\\\\kiri\"}\n",
+      "stderr": "",
+      "error": "Command failed: C:\\Users\\runneradmin\\AppData\\Local\\Kiri\\bin\\kiri.exe engine status --json\n"
+    },
+    {
+      "command": "C:\\Users\\runneradmin\\AppData\\Local\\Kiri\\bin\\kiri.exe",
+      "args": [
+        "doctor",
+        "--json"
+      ],
+      "ok": false,
+      "status": 1,
+      "durationMs": 551,
+      "stdout": "{\"checks\":[{\"detail\":\"Kiri isn't set up yet: open Kiri from the Start menu\",\"name\":\"engine\",\"status\":\"fail\"},{\"detail\":\"`docker` reaches Docker Engine - Community, not Kiri (context `default`): docker context use kiri\",\"name\":\"docker\",\"status\":\"warn\"}],\"ok\":false}\n",
+      "stderr": "",
+      "error": "Command failed: C:\\Users\\runneradmin\\AppData\\Local\\Kiri\\bin\\kiri.exe doctor --json\n"
+    },
+    {
+      "command": "C:\\Users\\runneradmin\\AppData\\Local\\Kiri\\bin\\kiri.exe",
+      "args": [
+        "info",
+        "--format",
+        "{{.OSType}}"
+      ],
+      "ok": false,
+      "status": 1,
+      "durationMs": 1477,
+      "stdout": "\n",
+      "stderr": "failed to connect to the docker API at npipe:////./pipe/kiri; check if the path is correct and if the daemon is running: open //./pipe/kiri: The system cannot find the file specified.\n",
+      "error": "Command failed: C:\\Users\\runneradmin\\AppData\\Local\\Kiri\\bin\\kiri.exe info --format {{.OSType}}\nfailed to connect to the docker API at npipe:////./pipe/kiri; check if the path is correct and if the daemon is running: open //./pipe/kiri: The system cannot find the file specified.\n"
+    },
+    {
+      "command": "C:\\Users\\runneradmin\\AppData\\Local\\Kiri\\bin\\kiri.exe",
+      "args": [
+        "pull",
+        "alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f"
+      ],
+      "ok": false,
+      "status": 1,
+      "durationMs": 52,
+      "stdout": "",
+      "stderr": "failed to connect to the docker API at npipe:////./pipe/kiri; check if the path is correct and if the daemon is running: open //./pipe/kiri: The system cannot find the file specified.\n",
+      "error": "Command failed: C:\\Users\\runneradmin\\AppData\\Local\\Kiri\\bin\\kiri.exe pull alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f\nfailed to connect to the docker API at npipe:////./pipe/kiri; check if the path is correct and if the daemon is running: open //./pipe/kiri: The system cannot find the file specified.\n"
+    },
+    {
+      "command": "C:\\Users\\runneradmin\\AppData\\Local\\Kiri\\bin\\kiri.exe",
+      "args": [
+        "rm",
+        "-f",
+        "gh-47584601081-windows-x64"
+      ],
+      "ok": false,
+      "status": 1,
+      "durationMs": 52,
+      "stdout": "",
+      "stderr": "failed to connect to the docker API at npipe:////./pipe/kiri; check if the path is correct and if the daemon is running: open //./pipe/kiri: The system cannot find the file specified.\n",
+      "error": "Command failed: C:\\Users\\runneradmin\\AppData\\Local\\Kiri\\bin\\kiri.exe rm -f gh-47584601081-windows-x64\nfailed to connect to the docker API at npipe:////./pipe/kiri; check if the path is correct and if the daemon is running: open //./pipe/kiri: The system cannot find the file specified.\n"
+    },
+    {
+      "command": "C:\\Users\\runneradmin\\AppData\\Local\\Kiri\\bin\\kiri.exe",
+      "args": [
+        "volume",
+        "rm",
+        "gh-47584601081-windows-x64"
+      ],
+      "ok": false,
+      "status": 1,
+      "durationMs": 52,
+      "stdout": "",
+      "stderr": "failed to connect to the docker API at npipe:////./pipe/kiri; check if the path is correct and if the daemon is running: open //./pipe/kiri: The system cannot find the file specified.\n",
+      "error": "Command failed: C:\\Users\\runneradmin\\AppData\\Local\\Kiri\\bin\\kiri.exe volume rm gh-47584601081-windows-x64\nfailed to connect to the docker API at npipe:////./pipe/kiri; check if the path is correct and if the daemon is running: open //./pipe/kiri: The system cannot find the file specified.\n"
+    },
+    {
+      "command": "C:\\Users\\runneradmin\\AppData\\Local\\Kiri\\bin\\kiri.exe",
+      "args": [
+        "network",
+        "rm",
+        "gh-47584601081-windows-x64"
+      ],
+      "ok": false,
+      "status": 1,
+      "durationMs": 51,
+      "stdout": "",
+      "stderr": "failed to connect to the docker API at npipe:////./pipe/kiri; check if the path is correct and if the daemon is running: open //./pipe/kiri: The system cannot find the file specified.\nexit status 1\n",
+      "error": "Command failed: C:\\Users\\runneradmin\\AppData\\Local\\Kiri\\bin\\kiri.exe network rm gh-47584601081-windows-x64\nfailed to connect to the docker API at npipe:////./pipe/kiri; check if the path is correct and if the daemon is running: open //./pipe/kiri: The system cannot find the file specified.\nexit status 1\n"
+    }
+  ],
+  "errors": [
+    {
+      "kind": "image-pull-failed",
+      "message": "failed to connect to the docker API at npipe:////./pipe/kiri; check if the path is correct and if the daemon is running: open //./pipe/kiri: The system cannot find the file specified.\n"
+    }
+  ],
+  "createdAt": "2026-12-05T23:51:32.384Z",
+  "artifactSignature": {
+    "status": "",
+    "signer": null
+  },
+  "finishedAt": "2026-12-05T23:51:41.488Z"
+}

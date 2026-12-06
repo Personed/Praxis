@@ -261,7 +261,7 @@ describe("Context Planner fixed corpus", () => {
     expect(digest.memoryIds).toContain(relevant.id);
   });
 
-  it("adds only Project Model discoveries from the current commit to the context digest", async () => {
+  it("adds only Project Model discoveries from the coherent workspace revision to the context digest", async () => {
     const head = "c".repeat(40);
     const staleHead = "d".repeat(40);
     projectModel.upsertProjectModelDiscoveries({
@@ -281,7 +281,11 @@ describe("Context Planner fixed corpus", () => {
     });
 
     const digest = await planTurnContext(
-      plannerInput({ query: "cache index", git: { head, changedPaths: [] } }),
+      plannerInput({
+        query: "cache index",
+        git: { head, changedPaths: [] },
+        projectModelRevision: head,
+      }),
       [createProjectModelContextSource()],
     );
 

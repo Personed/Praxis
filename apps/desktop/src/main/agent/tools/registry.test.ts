@@ -55,6 +55,14 @@ describe("ToolRegistry profiles", () => {
     expect(registry.resolveActiveTools("chat")).not.toContain("plan_write");
   });
 
+  it("matches exact tools and capabilities case-insensitively for portable skill selectors", () => {
+    const registry = new ToolRegistry();
+    expect(registry.matchesSelector("read", "Read")).toBe(true);
+    expect(registry.matchesSelector("write", "Write")).toBe(true);
+    expect(registry.matchesSelector("bash", "Shell")).toBe(true);
+    expect(registry.matchesSelector("grep", "Write")).toBe(false);
+  });
+
   it("overrides enable and disable adjust the active set", () => {
     const registry = new ToolRegistry();
     expect(registry.resolveActiveTools("review", { disable: ["grep"] })).not.toContain("grep");

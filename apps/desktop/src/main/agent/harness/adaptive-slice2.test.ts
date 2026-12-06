@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -298,6 +299,7 @@ describe("adaptive slice 2 persistence", () => {
       contextPaths: [],
       contextSymbols: [],
       git: { head: projectRevision, changedPaths: [] },
+      projectModelRevision: projectRevision,
       sessionId: "project-model-hit-session",
     });
     expect(candidates.length).toBeGreaterThan(0);
@@ -346,6 +348,7 @@ describe("adaptive slice 2 persistence", () => {
       contextPaths: [],
       contextSymbols: [],
       git: { head: projectRevision, changedPaths: [] },
+      projectModelRevision: projectRevision,
       sessionId: "project-model-starvation-session",
     });
     expect(candidates.some((candidate) => candidate.id.endsWith(`:${discoveryPath}`))).toBe(true);
@@ -355,5 +358,89 @@ describe("adaptive slice 2 persistence", () => {
       changedPaths: [],
     });
     expect(estimate.unknownReasons).not.toContain("no_codegraph_edges");
+  });
+
+  it("keeps CodeGraph edges and reads revision-coherent after edit, checkout, and branch switch", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "modus-c5-project-model-"));
+    const git = (...args: string[]): string =>
+      execFileSync("git", args, { cwd, encoding: "utf8", windowsHide: true }).trim();
+    try {
+      git("init", "-q");
+      git("config", "user.email", "test@example.com");
+      git("config", "user.name", "Modus Test");
+      writeFileSync(join(cwd, "tracked.txt"), "base\n");
+      git("add", "tracked.txt");
+      git("commit", "-qm", "initial");
+      db.prepare(
+        `insert or ignore into workspaces (id, root_path, display_name, is_git_repository, last_opened_at, created_at)
+         values ('ws-c5', ?, 'WS C5', 1, ?, ?)`,
+      ).run(cwd, new Date().toISOString(), new Date().toISOString());
+
+      const { resolveProjectModelRevision } = await import("./project-model-revision");
+      const {
+        upsertProjectModelDiscoveries,
+        upsertProjectModelChangedPaths,
+        listProjectModelEdges,
+      } = await import("./project-model-store");
+      const { createProjectModelContextSource } = await import(
+        "../../context/project-model-context-source"
+      );
+      const readPaths = async (revision: string, head: string) =>
+        (
+          await createProjectModelContextSource().retrieve({
+            workspaceId: "ws-c5",
+            inbox: false,
+            query: "tracked",
+            contextPaths: [],
+            contextSymbols: [],
+            git: { head, changedPaths: [] },
+            projectModelRevision: revision,
+            sessionId: "c5-session",
+          })
+        ).map((candidate) => candidate.id);
+
+      const clean = await resolveProjectModelRevision(cwd);
+      expect(clean).toBeDefined();
+      if (!clean) throw new Error("missing clean revision");
+      upsertProjectModelDiscoveries({
+        workspaceId: "ws-c5",
+        revision: clean.revision,
+        hits: [{ path: "tracked.txt" }],
+      });
+      expect((await readPaths(clean.revision, clean.head)).length).toBeGreaterThan(0);
+
+      writeFileSync(join(cwd, "tracked.txt"), "edited\n");
+      const edited = await resolveProjectModelRevision(cwd);
+      expect(edited?.head).toBe(clean.head);
+      expect(edited?.revision).not.toBe(clean.revision);
+      if (!edited) throw new Error("missing edited revision");
+      expect(await readPaths(edited.revision, edited.head)).toEqual([]);
+      upsertProjectModelChangedPaths({
+        workspaceId: "ws-c5",
+        revision: edited.revision,
+        paths: ["tracked.txt"],
+      });
+      expect(
+        listProjectModelEdges("ws-c5", edited.revision).some(
+          (edge) => edge.kind === "changed" && edge.fromPath === "tracked.txt",
+        ),
+      ).toBe(true);
+
+      git("checkout", "--", "tracked.txt");
+      const restored = await resolveProjectModelRevision(cwd);
+      expect(restored?.revision).toBe(clean.revision);
+      expect((await readPaths(clean.revision, clean.head)).length).toBeGreaterThan(0);
+
+      git("checkout", "-qb", "c5-branch");
+      writeFileSync(join(cwd, "tracked.txt"), "branch\n");
+      git("add", "tracked.txt");
+      git("commit", "-qm", "branch change");
+      const branch = await resolveProjectModelRevision(cwd);
+      expect(branch?.revision).not.toBe(clean.revision);
+      if (!branch) throw new Error("missing branch revision");
+      expect(await readPaths(branch.revision, branch.head)).toEqual([]);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
   });
 });

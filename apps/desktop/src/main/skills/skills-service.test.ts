@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadWorkspaceSkills } from "./skills-config";
-import { createSkill, resolveSkillsPrompt } from "./skills-service";
+import { allowedToolsForSkillSelections, createSkill, resolveSkillsPrompt } from "./skills-service";
 
 describe("createSkill", () => {
   let cwd: string;
@@ -155,5 +155,35 @@ describe("createSkill", () => {
     expect(prompt).not.toContain("## Skills");
     expect(prompt).toContain(`<skill name="review" path="${skillPath}">`);
     expect(prompt).toContain("SELECTED BODY");
+  });
+
+  it("returns the effective allowed-tools union for explicitly selected skills", () => {
+    const skillDir = join(cwd, ".modus", "skills", "review");
+    const skillPath = join(skillDir, "SKILL.md");
+    mkdirSync(skillDir, { recursive: true });
+    writeFileSync(
+      skillPath,
+      "---\nname: review\nallowed-tools: [read, grep]\n---\nSELECTED BODY",
+      "utf8",
+    );
+
+    expect(
+      allowedToolsForSkillSelections(cwd, [{ name: "review", path: skillPath }], home),
+    ).toEqual(["read", "grep"]);
+    expect(allowedToolsForSkillSelections(cwd, [], home)).toBeUndefined();
+  });
+
+  it("bounds explicitly injected skill bodies with a UTF-8-safe truncation marker", () => {
+    const skillDir = join(cwd, ".modus", "skills", "large");
+    const skillPath = join(skillDir, "SKILL.md");
+    mkdirSync(skillDir, { recursive: true });
+    writeFileSync(skillPath, `---\nname: large\n---\n${"á".repeat(13000)}`, "utf8");
+
+    const prompt = resolveSkillsPrompt(cwd, [{ name: "large", path: skillPath }], home, {
+      includeManifest: false,
+    });
+
+    expect(prompt).toContain("…(skill truncated)");
+    expect(Buffer.byteLength(prompt, "utf8")).toBeLessThan(32 * 1024);
   });
 });

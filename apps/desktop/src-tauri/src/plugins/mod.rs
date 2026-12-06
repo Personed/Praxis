@@ -44,6 +44,7 @@ pub mod project_memory;
 pub mod model_config;
 pub mod terminal;
 pub mod keychain;
+pub mod kiri_runtime;
 pub mod terminal_owner;
 
 #[cfg(windows)]

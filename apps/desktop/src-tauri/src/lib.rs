@@ -209,6 +209,11 @@ struct CdpPolicyState {
   server: modus_reverse_rpc::ReverseRpcServer,
 }
 
+struct KiriRuntimeState {
+  #[allow(dead_code)]
+  server: modus_reverse_rpc::ReverseRpcServer,
+}
+
 async fn execute_plugin_capability(
   host: &PluginHost,
   capability: &'static str,
@@ -1166,7 +1171,7 @@ fn sidecar_command(
 }
 
 /// Spawn `node out/sidecar/index.js` and read the `MODUS_RPC_READY <port>` line.
-fn spawn_sidecar(app: &tauri::App, terminal_reverse: Option<(u16, String)>, keychain_reverse: Option<(u16, String)>, cdp_policy_reverse: Option<(u16, String)>) -> Result<(Child, u16, String), Box<dyn std::error::Error>> {
+fn spawn_sidecar(app: &tauri::App, terminal_reverse: Option<(u16, String)>, keychain_reverse: Option<(u16, String)>, cdp_policy_reverse: Option<(u16, String)>, kiri_runtime_reverse: Option<(u16, String)>) -> Result<(Child, u16, String), Box<dyn std::error::Error>> {
   let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
   let token = random_token();
   let resources = resource_root(app);
@@ -1188,6 +1193,12 @@ fn spawn_sidecar(app: &tauri::App, terminal_reverse: Option<(u16, String)>, keyc
     command
       .env("MODUS_CDP_POLICY_REVERSE_PORT", cdp_policy_port.to_string())
       .env("MODUS_CDP_POLICY_REVERSE_TOKEN", cdp_policy_token);
+  }
+
+  if let Some((kiri_runtime_port, kiri_runtime_token)) = kiri_runtime_reverse {
+    command
+      .env("MODUS_KIRI_RUNTIME_REVERSE_PORT", kiri_runtime_port.to_string())
+      .env("MODUS_KIRI_RUNTIME_REVERSE_TOKEN", kiri_runtime_token);
   }
 
   let mut child = command
@@ -1398,6 +1409,11 @@ pub fn run() {
         .map_err(|e| -> Box<dyn std::error::Error> { format!("CDP policy reverse rpc: {e}").into() })?;
       let cdp_policy_reverse = Some((cdp_policy_server.addr().port(), cdp_policy_token));
       app.manage(CdpPolicyState { server: cdp_policy_server });
+      let kiri_runtime_token = random_token();
+      let kiri_runtime_server = plugins::kiri_runtime::start_kiri_runtime_reverse_rpc(kiri_runtime_token.clone())
+        .map_err(|e| -> Box<dyn std::error::Error> { format!("Kiri runtime reverse rpc: {e}").into() })?;
+      let kiri_runtime_reverse = Some((kiri_runtime_server.addr().port(), kiri_runtime_token));
+      app.manage(KiriRuntimeState { server: kiri_runtime_server });
       let terminal_effect_owner = terminal_owner.as_ref().map(|runtime| runtime.owner_arc());
       tauri::async_runtime::block_on(async {
         plugin_host.load_plugin(updater_plugin).await?;
@@ -1488,7 +1504,7 @@ pub fn run() {
         });
       }
 
-      let (child, port, token) = spawn_sidecar(app, terminal_reverse, keychain_reverse, cdp_policy_reverse)
+      let (child, port, token) = spawn_sidecar(app, terminal_reverse, keychain_reverse, cdp_policy_reverse, kiri_runtime_reverse)
         .map_err(|e| std::io::Error::other(e.to_string()))?;
       plugins::sidecar_rpc::configure(port, token.clone());
       plugins::terminal::start_shadow(port, token.clone());

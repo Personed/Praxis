@@ -6,6 +6,7 @@ import {
   type BeforeAgentStartEvent,
   createAgentSession,
   DefaultResourceLoader,
+  loadProjectContextFiles,
   SessionManager,
   SettingsManager,
   type ToolResultEvent,
@@ -51,7 +52,6 @@ import {
   getChangeStatsSinceStrict,
   getCommitTree,
   getGitMemoryContext,
-  getHeadCommit,
 } from "../git/git-service";
 import { resolveGlobalGuidancePrompt } from "../guidance/guidance-service";
 import {
@@ -92,8 +92,13 @@ import {
 } from "../plan/plan-store";
 import { summarizeApps } from "../process/app-process-service";
 import { killManagedProcess, listManagedProcesses } from "../process/managed-process-facade";
-import { RULES_MAX_TOTAL_BYTES, resolveAlwaysRulesPrompt } from "../rules/rules-service";
-import { resolveSkillsPrompt } from "../skills/skills-service";
+import {
+  RULES_MAX_TOTAL_BYTES,
+  resolveAlwaysRulesPrompt,
+  resolveScopedRulesPrompt,
+  workspaceFileMentions,
+} from "../rules/rules-service";
+import { allowedToolsForSkillSelections, resolveSkillsPrompt } from "../skills/skills-service";
 import { terminalReverseOperationsFromEnv } from "../terminal/terminal-reverse-owner";
 import { summarizeTerminals } from "../terminal/terminal-service";
 import { getWorkspace } from "../workspace/workspace-store";
@@ -204,6 +209,7 @@ import {
   PluginExecutionDispatcher,
   type PluginExecutionSupervisorRequest,
 } from "./harness/plugin/plugin-execution-dispatcher";
+import { resolveProjectModelRevision } from "./harness/project-model-revision";
 import {
   estimateProjectImpactWithStore,
   upsertProjectModelChangedPaths,
@@ -538,8 +544,7 @@ type RunOutputTracker = AdaptiveOracleTrackerFields & {
   responseModel?: AgentResponseModel;
   failureAttempts: AdaptiveFailureAttempt[];
   failureBlacklistContext?: FailureBlacklistRevisionContext;
-  projectModelHead?: string;
-  projectModelHeadResolved?: boolean;
+  projectModelRevision?: string;
   lastAdaptiveDecision?: AdaptiveDecision;
   lastQaStatus?: AutoQAStatus;
   lastQaResult?: ReturnType<typeof summarizeRunQA>;
@@ -578,7 +583,7 @@ function failureBlacklistScopeInput(tracker: RunOutputTracker): {
 }
 
 function projectModelRevisionInput(tracker: RunOutputTracker): { revision?: string } {
-  return tracker.projectModelHead ? { revision: tracker.projectModelHead } : {};
+  return tracker.projectModelRevision ? { revision: tracker.projectModelRevision } : {};
 }
 
 type ExclusiveStartHooks = {
@@ -1521,20 +1526,22 @@ export class PiSdkRuntime implements AgentRuntime {
     return context;
   }
 
-  private async projectModelHead(
+  private async projectModelRevision(
     runtimeSession: SdkRuntimeSession,
     tracker: RunOutputTracker,
-  ): Promise<string | undefined> {
-    if (tracker.projectModelHeadResolved) return tracker.projectModelHead;
-    tracker.projectModelHeadResolved = true;
+  ): Promise<{ head?: string; revision: string } | undefined> {
     if (!hasGitWorktreeMarker(runtimeSession.info.cwd)) return undefined;
+    delete tracker.projectModelRevision;
     try {
-      const head = await getHeadCommit(runtimeSession.info.cwd);
-      if (head) tracker.projectModelHead = head;
-      return head;
+      const resolved = await resolveProjectModelRevision(runtimeSession.info.cwd);
+      if (resolved) {
+        tracker.projectModelRevision = resolved.revision;
+        return { head: resolved.head, revision: resolved.revision };
+      }
     } catch {
       return undefined;
     }
+    return undefined;
   }
 
   private async consultAdaptiveController(
@@ -1562,7 +1569,8 @@ export class PiSdkRuntime implements AgentRuntime {
           criterion.status === "blocked",
       ).length;
       const blacklistContext = await this.failureBlacklistContext(runtimeSession, tracker);
-      const impactRevision = await this.projectModelHead(runtimeSession, tracker);
+      const projectModelRevision = await this.projectModelRevision(runtimeSession, tracker);
+      const impactRevision = projectModelRevision?.revision;
       const impact = estimateProjectImpactWithStore(input.workspaceId, {
         ...(impactRevision ? { revision: impactRevision } : {}),
         changedPaths: input.changedPaths ?? [],
@@ -1630,12 +1638,13 @@ export class PiSdkRuntime implements AgentRuntime {
               contextPaths: [],
               contextSymbols: [],
               git: {
-                ...(impactRevision ? { head: impactRevision } : {}),
+                ...(projectModelRevision?.head ? { head: projectModelRevision.head } : {}),
                 changedPaths: input.changedPaths ?? [],
               },
               sessionId: input.sessionId,
               runId: input.runId,
               excludeIds: tracker.projectMemoryIds ?? [],
+              ...(impactRevision ? { projectModelRevision: impactRevision } : {}),
             },
             [createProjectModelContextSource()],
           );
@@ -2399,7 +2408,7 @@ export class PiSdkRuntime implements AgentRuntime {
     tracker.lastQaResult = result;
     if (changedPaths.length > 0) {
       try {
-        const revision = await this.projectModelHead(runtimeSession, tracker);
+        const revision = (await this.projectModelRevision(runtimeSession, tracker))?.revision;
         if (revision) {
           upsertProjectModelChangedPaths({
             workspaceId: runtimeSession.info.workspaceId,
@@ -2986,7 +2995,13 @@ export class PiSdkRuntime implements AgentRuntime {
     const globalGuidancePrompt = resolveGlobalGuidancePrompt();
     const rulesBudget =
       RULES_MAX_TOTAL_BYTES - Buffer.byteLength(globalGuidancePrompt ?? "", "utf8");
-    const rulesPrompt = rulesBudget > 0 ? resolveAlwaysRulesPrompt(cwd, rulesBudget) : undefined;
+    const piContextFiles = loadProjectContextFiles({ cwd, agentDir });
+    const piContextFilePaths = piContextFiles.map((file) => file.path);
+    const piContextBodies = piContextFiles.map((file) => file.content);
+    const rulesPrompt =
+      rulesBudget > 0
+        ? resolveAlwaysRulesPrompt(cwd, rulesBudget, piContextFilePaths, piContextBodies)
+        : undefined;
     // An agent's 1:1 chat (A3) carries its persona, like its turns in the room.
     const personaPrompt = agentChatPersonaPrompt(sessionId);
     this.personaPrompts.set(sessionId, personaPrompt);
@@ -3010,10 +3025,14 @@ export class PiSdkRuntime implements AgentRuntime {
       >("prompt_build", { basePrompt: "" }, promptBuildContext);
       responsePolicyPrompt = promptBuild.finalSystemPrompt;
     }
+    const staticAppendSectionCount = 2 + (responsePolicyPrompt ? 1 : 0);
     const loader = new DefaultResourceLoader({
       cwd,
       agentDir,
       noExtensions: true,
+      // Modus owns portable skill discovery/rendering; leaving Pi skills enabled
+      // duplicates .agents/skills in the same system prompt.
+      noSkills: true,
       extensionFactories: [
         createModusPermissionExtension(
           sessionId,
@@ -3104,11 +3123,35 @@ export class PiSdkRuntime implements AgentRuntime {
         ...(!promptRegistryEnabled && rulesPrompt ? [rulesPrompt] : []),
         ...(!promptRegistryEnabled && personaPrompt ? [personaPrompt] : []),
       ],
-      // Re-evaluated on every loader reload, so the sections stay current.
+      // Re-evaluated on every loader reload, so project instructions, persona,
+      // skills and subagents stay current without rebuilding the SDK session.
       appendSystemPromptOverride: (base) => {
+        const staticSections = base.slice(0, staticAppendSectionCount);
+        const dynamicSections: string[] = [];
+        if (!promptRegistryEnabled) {
+          const currentGlobalGuidance = resolveGlobalGuidancePrompt();
+          const currentRulesBudget =
+            RULES_MAX_TOTAL_BYTES - Buffer.byteLength(currentGlobalGuidance ?? "", "utf8");
+          const currentPiContextFiles = loadProjectContextFiles({ cwd, agentDir });
+          const currentRules =
+            currentRulesBudget > 0
+              ? resolveAlwaysRulesPrompt(
+                  cwd,
+                  currentRulesBudget,
+                  currentPiContextFiles.map((file) => file.path),
+                  currentPiContextFiles.map((file) => file.content),
+                )
+              : undefined;
+          const currentPersona = agentChatPersonaPrompt(sessionId);
+          dynamicSections.push(
+            ...[currentGlobalGuidance, currentRules, currentPersona].filter(
+              (section): section is string => Boolean(section),
+            ),
+          );
+        }
         const sections = this.resolveStablePromptSections(sessionId, cwd);
         this.stablePromptSections.set(sessionId, sections.join("\n\n"));
-        return [...base, ...sections];
+        return [...staticSections, ...dynamicSections, ...sections];
       },
     });
     await loader.reload();
@@ -3148,10 +3191,15 @@ export class PiSdkRuntime implements AgentRuntime {
     const globalGuidancePrompt = resolveGlobalGuidancePrompt();
     const rulesBudget =
       RULES_MAX_TOTAL_BYTES - Buffer.byteLength(globalGuidancePrompt ?? "", "utf8");
-    const contextFilePaths = event.systemPromptOptions.contextFiles?.map((file) => file.path) ?? [];
+    const contextFiles = event.systemPromptOptions.contextFiles ?? [];
     const rulesPrompt =
       rulesBudget > 0
-        ? resolveAlwaysRulesPrompt(runtimeSession.info.cwd, rulesBudget, contextFilePaths)
+        ? resolveAlwaysRulesPrompt(
+            runtimeSession.info.cwd,
+            rulesBudget,
+            contextFiles.map((file) => file.path),
+            contextFiles.map((file) => file.content),
+          )
         : undefined;
     const personaPrompt = agentChatPersonaPrompt(sessionId);
     const systemSections: PromptBuildInput["systemSections"] = [
@@ -4223,7 +4271,12 @@ export class PiSdkRuntime implements AgentRuntime {
       // the prompt cache survives mode switches; disallowed calls are refused.
       // RERANK-03: with the local tool filter on, the first turn narrows it.
       const toolDecision = await this.decideTurnToolFilter(runtimeSession, profile, input.message);
-      this.applyTurnToolSet(runtimeSession, profile, toolDecision);
+      this.applyTurnToolSet(
+        runtimeSession,
+        profile,
+        toolDecision,
+        allowedToolsForSkillSelections(runtimeSession.info.cwd, input.skills ?? []),
+      );
       const filterLog = this.toolFilterLogState.get(input.sessionId);
       if (filterLog) filterLog.turn += 1;
 
@@ -5456,9 +5509,15 @@ export class PiSdkRuntime implements AgentRuntime {
     runtimeSession: SdkRuntimeSession,
     profile: ToolProfileName,
     decision: TurnToolDecision = this.laterTurnToolDecision(runtimeSession),
+    skillToolSelectors?: readonly string[],
   ): void {
     const sessionId = runtimeSession.info.id;
-    const allowed = activeToolNamesForSession(runtimeSession.info, profile);
+    const unrestrictedAllowed = activeToolNamesForSession(runtimeSession.info, profile);
+    const allowed = skillToolSelectors?.length
+      ? unrestrictedAllowed.filter((name) =>
+          skillToolSelectors.some((selector) => toolRegistry.matchesSelector(name, selector)),
+        )
+      : unrestrictedAllowed;
     const exposed = growOnlyToolNames(
       this.exposedToolNames.get(sessionId),
       filteredTurnToolNames(allowed, decision),
@@ -5650,6 +5709,28 @@ export class PiSdkRuntime implements AgentRuntime {
   ): Promise<string> {
     const resolved = await resolveContext(runtimeSession.info.cwd, input.context);
     const contextText = formatResolvedContext(resolved);
+    let gitMetadata: Awaited<ReturnType<typeof getGitMemoryContext>> = { changedPaths: [] };
+    try {
+      if (options.includeProjectMemory !== false) {
+        gitMetadata = await getGitMemoryContext(runtimeSession.info.cwd);
+      }
+    } catch {
+      console.warn(
+        "[modus] Local Git memory metadata unavailable; continuing without Git context.",
+      );
+    }
+    const scopedRulesText = input.context?.some((item) => item.type === "rules")
+      ? undefined
+      : resolveScopedRulesPrompt(runtimeSession.info.cwd, {
+          filePaths: [
+            ...(input.context ?? []).flatMap((item) =>
+              item.type === "file" || item.type === "folder" ? [item.path] : [],
+            ),
+            ...gitMetadata.changedPaths,
+            ...workspaceFileMentions(runtimeSession.info.cwd, input.message),
+          ],
+          query: input.message,
+        });
     // Passive terminal awareness (like Cursor's terminal status): tell the model
     // what's running so it can decide to read/restart instead of blindly
     // re-launching. Covers both PTY terminals and launched GUI apps.
@@ -5680,6 +5761,7 @@ export class PiSdkRuntime implements AgentRuntime {
     const fixedTurnText = [
       planPreamble,
       skillsText,
+      scopedRulesText,
       questionContext,
       contextText,
       awareness,
@@ -5715,13 +5797,12 @@ export class PiSdkRuntime implements AgentRuntime {
     let projectMemoryText = "";
     if (options.includeProjectMemory !== false) {
       const { paths, symbols } = projectMemoryHints(input.context, runtimeSession.info.cwd);
-      let gitMetadata: Awaited<ReturnType<typeof getGitMemoryContext>> = { changedPaths: [] };
+      let projectModelRevision: string | undefined;
       try {
-        gitMetadata = await getGitMemoryContext(runtimeSession.info.cwd);
+        projectModelRevision = (await resolveProjectModelRevision(runtimeSession.info.cwd))
+          ?.revision;
       } catch {
-        console.warn(
-          "[modus] Local Git memory metadata unavailable; continuing without Git context.",
-        );
+        projectModelRevision = undefined;
       }
       try {
         const workspaceId = runtimeSession.info.workspaceId;
@@ -5737,6 +5818,7 @@ export class PiSdkRuntime implements AgentRuntime {
             ...(options.runId ? { runId: options.runId } : {}),
             ...(memoryTokenBudget !== undefined ? { tokenBudget: memoryTokenBudget } : {}),
             ...(options.excludeMemoryIds ? { excludeIds: options.excludeMemoryIds } : {}),
+            ...(projectModelRevision ? { projectModelRevision } : {}),
           },
           [createProjectModelContextSource()],
         );
@@ -5760,6 +5842,7 @@ export class PiSdkRuntime implements AgentRuntime {
     return [
       planPreamble,
       skillsText,
+      scopedRulesText,
       questionContext,
       contextText,
       awareness,

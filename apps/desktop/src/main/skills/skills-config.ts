@@ -215,7 +215,11 @@ export function parseSkill(text: string, fallbackName: string): ParsedSkill {
     firstNonHeadingLine(body) ||
     "";
   const allowedTools = asStringArray(data["allowed-tools"] ?? data.tools);
-  const allowImplicitInvocation = asBoolean(data["allow-implicit-invocation"], true);
+  const disableModelInvocation = asBoolean(data["disable-model-invocation"], false);
+  const allowImplicitInvocation = asBoolean(
+    data["allow-implicit-invocation"],
+    !disableModelInvocation,
+  );
   return {
     name,
     description,
@@ -323,7 +327,7 @@ function skillFilesIn(root: SkillRoot): Array<{ path: string; fallbackName: stri
       }
     }
   }
-  return files;
+  return files.sort((a, b) => a.path.localeCompare(b.path));
 }
 
 function loadSkillFromFile(
@@ -368,12 +372,14 @@ export function loadWorkspaceSkills(
       }
     }
   }
-  const overriddenBuiltinNames = new Set(
-    skills.filter((skill) => skill.scope !== "builtin").map((skill) => skill.name),
+  const byName = new Map<string, SkillDetail>();
+  for (const skill of skills) {
+    // Roots are scanned lowest-to-highest precedence, so replacement is the merge.
+    byName.set(skill.name, skill);
+  }
+  return [...byName.values()].sort(
+    (a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path),
   );
-  return skills
-    .filter((skill) => skill.scope !== "builtin" || !overriddenBuiltinNames.has(skill.name))
-    .sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path));
 }
 
 export function toSkillInfo(skill: SkillDetail): SkillInfo {
