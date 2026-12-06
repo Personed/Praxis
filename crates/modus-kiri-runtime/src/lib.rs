@@ -1103,8 +1103,8 @@ fn update_operation_row(
     operation: &RuntimeOperation,
 ) -> Result<()> {
     transaction.execute(
-    "update kiri_runtime_operations set state=?2,stage=?3,checkpoint_id=?4,event_sequence=?5,diagnostic_refs_json=?6,updated_at=?7 where operation_id=?1",
-    params![operation.operation_id, operation.state, operation.stage, operation.checkpoint_id, operation.event_sequence,
+    "update kiri_runtime_operations set state=?2,stage=?3,artifact_version=?4,artifact_digest=?5,manifest_selected=?6,checkpoint_id=?7,event_sequence=?8,diagnostic_refs_json=?9,updated_at=?10 where operation_id=?1",
+    params![operation.operation_id, operation.state, operation.stage, operation.artifact_version, operation.artifact_digest, operation.manifest_selected, operation.checkpoint_id, operation.event_sequence,
       serde_json::to_string(&operation.diagnostic_refs).map_err(RuntimeManagerError::store)?, timestamp()],
   ).map_err(RuntimeManagerError::store)?;
     Ok(())
@@ -1486,6 +1486,34 @@ mod tests {
         );
         drop(reopened);
         std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn selected_manifest_provenance_survives_store_updates() {
+        let store = KiriRuntimeStore::open_in_memory().unwrap();
+        let operation = store.ensure_ready(&request("request-provenance", "consumer-a")).unwrap();
+        store
+            .select_manifest(
+                &operation.operation_id,
+                "matrix-version",
+                "0.3.0",
+                &"a".repeat(64),
+                "kiri_0.3.0_amd64.deb",
+            )
+            .unwrap();
+        store
+            .advance_stage(&operation.operation_id, "detect", "preflight")
+            .unwrap();
+        let restored = store
+            .get_operation(&operation.operation_id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(restored.artifact_version, "0.3.0");
+        assert_eq!(restored.artifact_digest, "a".repeat(64));
+        assert_eq!(
+            restored.manifest_selected,
+            "matrix-version#kiri_0.3.0_amd64.deb"
+        );
     }
 
     #[test]
