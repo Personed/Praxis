@@ -46,7 +46,9 @@ test("REV-003 browser sandbox and Kiri network constraints remain explicit", () 
   expect(assessment).toContain("validate-rev003-evidence.mjs");
   expect(assessment).toContain("executa browser nem constitui prova real");
   expect(assessment).toContain("rev003-runner.mjs");
-  expect(assessment).toContain("credencial GitHub disponível não tem `actions:write`");
+  expect(assessment).toContain("runtime-pass` REV-002 real já foi observado");
+  expect(assessment).toContain("probe-rev003-kiri-evidence.mjs");
+  expect(assessment).toContain("não executou** em Kiri real");
   expect(assessment).toContain("não evidência de homologação");
   expect(assessment).toContain("não instala ffmpeg");
   expect(assessment).not.toContain("REV-003 está homologada");

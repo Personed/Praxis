@@ -1,0 +1,103 @@
+import { readFileSync } from "node:fs";
+
+import { expect, test } from "vitest";
+
+import {
+  parseArgs,
+  parseContainerState,
+  runnerShellCommand,
+} from "./probe-rev003-kiri-evidence.mjs";
+
+const source = readFileSync(new URL("./probe-rev003-kiri-evidence.mjs", import.meta.url), "utf8");
+const workflow = readFileSync(
+  new URL("../../../.github/workflows/kiri-reviewer-proof.yml", import.meta.url),
+  "utf8",
+);
+const profile = JSON.parse(
+  readFileSync(
+    new URL("../../../docs/super-reviewer/rev003-evidence-profile.json", import.meta.url),
+    "utf8",
+  ),
+);
+
+test("REV-003 Kiri harness requires a safe outer run identity", () => {
+  expect(
+    parseArgs(["--run-id", "gh-1-linux", "--attempt-id", "attempt-1", "--output", "out.json"]),
+  ).toMatchObject({
+    runId: "gh-1-linux",
+    attemptId: "attempt-1",
+    output: "out.json",
+  });
+  expect(() => parseArgs([])).toThrow("missing required --run-id");
+  expect(() => parseArgs(["--run-id", "bad name"])).toThrow("unsafe characters");
+  expect(() => parseArgs(["--run-id", "ok", "--attempt-id", "../bad"])).toThrow(
+    "unsafe characters",
+  );
+});
+
+test("container state parsing only accepts terminal or running states", () => {
+  expect(parseContainerState("false|0\n")).toEqual({ running: false, exitCode: 0 });
+  expect(parseContainerState("false|1\n")).toEqual({ running: false, exitCode: 1 });
+  expect(parseContainerState("true|0\n")).toEqual({ running: true, exitCode: 0 });
+  expect(parseContainerState("missing\n")).toBeNull();
+  expect(parseContainerState("false|abc\n")).toBeNull();
+});
+
+test("runner command carries only outer measured provenance and enforces validation", () => {
+  const command = runnerShellCommand({
+    runId: "run'quoted",
+    attemptId: "attempt-1",
+    imageDigest: `sha256:${"a".repeat(64)}`,
+    kiriVersion: "0.3.0",
+  });
+  expect(command).toContain("node /opt/persona/rev003-runner.mjs");
+  expect(command).toContain("--network-policy none");
+  expect(command).toContain("run'\"'\"'quoted");
+  expect(command).toContain(
+    "&& node /opt/persona/validate-rev003-evidence.mjs /evidence/manifest.json --root /evidence",
+  );
+});
+
+test("harness uses pinned profile image, isolation, export-before-removal and fail-closed outcome", () => {
+  expect(profile.praxisEvidenceImage.ociImageReference).toBe(
+    `${profile.praxisEvidenceImage.ociImageRepository}@${profile.praxisEvidenceImage.ociImageDigest}`,
+  );
+  expect(source).toContain("rev003-evidence-profile.json");
+  expect(source).not.toContain(profile.praxisEvidenceImage.ociImageDigest);
+  for (const required of [
+    '"--network",\n        "none"',
+    '"--read-only"',
+    '"--cap-drop",\n        "ALL"',
+    '"--security-opt",\n        "no-new-privileges:true"',
+    '"--user",\n        "1000:1000"',
+    '"/tmp:rw,nosuid,nodev,size=128m,mode=1777"',
+    "type=volume,source=${volumeName},target=/evidence",
+    '["cp", `${containerName}:/evidence/.`, evidenceRoot]',
+    "validateRev003EvidenceManifest(manifest, { artifactRoot: evidenceRoot })",
+    'report.outcome = "rev003-browser-media-pass"',
+    "observedExit === 0",
+    "hostValidation?.valid === true",
+  ]) {
+    expect(source).toContain(required);
+  }
+  expect(source.indexOf('["cp", `${containerName}:/evidence/.`, evidenceRoot]')).toBeLessThan(
+    source.indexOf("} finally {"),
+  );
+  expect(source.indexOf("} finally {")).toBeLessThan(
+    source.indexOf('["rm", "-f", containerName], 30_000'),
+  );
+});
+
+test("workflow executes REV-003 only after Linux runtime pass and uploads the evidence package", () => {
+  const bootstrapIndex = workflow.indexOf("Run REV-002 Kiri bootstrap proof");
+  const rev003Index = workflow.indexOf("Run REV-003 browser/media proof on Kiri");
+  const uploadIndex = workflow.indexOf("Upload REV-003 browser/media evidence");
+  expect(bootstrapIndex).toBeGreaterThanOrEqual(0);
+  expect(rev003Index).toBeGreaterThan(bootstrapIndex);
+  expect(uploadIndex).toBeGreaterThan(rev003Index);
+  expect(workflow).toContain("apps/desktop/scripts/probe-rev003-kiri-evidence.mjs");
+  expect(workflow).toContain("docs/super-reviewer/rev003-evidence-profile.json");
+  expect(workflow).toContain("rev003-evidence-linux-x64/**");
+  expect(workflow).toContain("kiri-rev003-linux-x64-evidence");
+  expect(workflow).not.toContain("REV-003 está homologada");
+});
