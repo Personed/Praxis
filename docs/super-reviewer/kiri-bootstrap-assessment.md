@@ -30,7 +30,7 @@ A matriz fixa URLs e SHA-256 esperados dos artefatos MSI/deb/rpm/DMG conhecidos.
 
 ## Estado por plataforma
 
-Todas as combinações Windows, Linux e macOS estão `planned`, não `verified`. A combinação de lançamento continua vazia e separada da evidência técnica.
+O artefato `linux-deb/x86_64` está `verified` para o escopo de integridade/instalação/runtime smoke observado, e a combinação `linux-x64-systemd-deb` está `partially_verified` porque coexistência com Docker preexistente, diversidade de distribuição e prontidão browser/produto continuam não provadas. As demais combinações Windows, Linux e macOS permanecem `planned` ou bloqueadas conforme evidência; nenhuma está `verified`. A seleção de lançamento continua vazia e separada da evidência técnica.
 
 - Windows: prova obrigatória em WSL pronto sem janela Kiri, e prova separada de WSL ausente com autorização, checkpoint, reinício escolhido e retomada. Se a versão homologada não tiver entrada headless suficiente, o bloqueador upstream/contrato deve ser registrado; flags inexistentes e escrita não homologada em `setup.json` são proibidas.
 - Linux: provar pacote/serviço/socket/permissões nos mecanismos declarados, com systemd, sem presumir que `kiri` group é seguro para usuários comuns.
@@ -39,7 +39,7 @@ Todas as combinações Windows, Linux e macOS estão `planned`, não `verified`.
 
 ## Inventário REV-003 acoplado
 
-O perfil `deploy/workspace.Dockerfile` usa Chromium, Xvfb/openbox e `AGENT_BROWSER_ARGS=--no-sandbox,--disable-dev-shm-usage`. Essa política precisa ser registrada e não pode ser ampliada silenciosamente. O browser service Persona usa `agent-browser` com profile/downloads por workspace; `harness/evidence.ts` persiste screenshots. A configuração Playwright do produto retém trace em falha, mas não existe ainda prova de runner de revisão com vídeo finalizado, trace correspondente, exportação antes da remoção do container e reprodução do vídeo até o checkpoint final. REV-003 permanece não executada e depende da prontidão REV-002.
+O perfil `deploy/workspace.Dockerfile` usa Chromium, Xvfb/openbox e `AGENT_BROWSER_ARGS=--no-sandbox,--disable-dev-shm-usage`. Essa política precisa ser registrada e não pode ser ampliada silenciosamente. O browser service Persona usa `agent-browser` com profile/downloads por workspace; `harness/evidence.ts` persiste screenshots. A configuração Playwright do produto retém trace em falha, mas não existe ainda prova de runner de revisão com vídeo finalizado, trace correspondente, exportação antes da remoção do container e reprodução do vídeo até o checkpoint final. No inventário original REV-003 permanecia não executada e dependia da prontidão REV-002; agora há execuções Linux x64 estreitas documentadas na avaliação REV-003, mas elas não alteram a ausência de homologação multiplataforma/produtiva.
 
 ## Harness executável REV-002
 
