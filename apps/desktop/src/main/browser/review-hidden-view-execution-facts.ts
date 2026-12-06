@@ -118,6 +118,12 @@ export async function validateHiddenViewScenarioExecutionFact(
       }
     } catch (error) {
       if (error instanceof Error && error.message.includes("not running")) throw error;
+      if (
+        !(error instanceof Error) ||
+        error.message !== "Review attempt is unavailable in the requested scope"
+      ) {
+        throw error;
+      }
       // Absence is valid here: coordinator.begin creates the attempt through
       // the productive execution store immediately before capture.
     }

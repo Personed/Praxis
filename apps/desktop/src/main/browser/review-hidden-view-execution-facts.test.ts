@@ -58,11 +58,21 @@ describe("validateHiddenViewScenarioExecutionFact", () => {
   it("allows an absent attempt because the productive execution chain creates it", async () => {
     const { artifactRoot, fact, stores } = fixture();
     stores.execution.getAttempt.mockImplementation(() => {
-      throw new Error("missing");
+      throw new Error("Review attempt is unavailable in the requested scope");
     });
     await expect(
       validateHiddenViewScenarioExecutionFact(artifactRoot, fact, stores as never),
     ).resolves.toBeUndefined();
+  });
+
+  it("does not treat arbitrary attempt-store failures as productive absence", async () => {
+    const { artifactRoot, fact, stores } = fixture();
+    stores.execution.getAttempt.mockImplementation(() => {
+      throw new Error("database unavailable");
+    });
+    await expect(
+      validateHiddenViewScenarioExecutionFact(artifactRoot, fact, stores as never),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
   });
 
   it("fails closed when the attempt already exists settled", async () => {
