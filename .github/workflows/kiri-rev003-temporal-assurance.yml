@@ -1,0 +1,114 @@
+name: REV-003 temporal assurance
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      authorization:
+        description: "Explicitly authorize one productive Kiri RuntimeManager temporal observation by entering RUN_KIRI_TEMPORAL_ASSURANCE."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  observe-linux-x64:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_TEMPORAL_ASSURANCE')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+
+      - name: Record observation start
+        run: echo "OBSERVATION_STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+
+      - name: Install host-side ffprobe for independent media validation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Build the productive RuntimeManager proof harness
+        id: build
+        continue-on-error: true
+        run: cargo build --locked -p modus-kiri-runtime --bin kiri-runtime-proof
+
+      - name: Execute one productive RuntimeManager observation
+        id: execute
+        continue-on-error: true
+        if: steps.build.outcome == 'success'
+        run: ./target/debug/kiri-runtime-proof --state-dir runtime-manager-state --output runtime-manager-proof/report.json --run-id gh-${{ github.run_id }}-temporal --timeout-secs 1800
+
+      - name: Independently validate host evidence export
+        id: validate
+        continue-on-error: true
+        if: steps.execute.outcome == 'success'
+        run: |
+          manifest_count="$(find runtime-manager-state/cache/rev003-evidence -type f -name manifest.json | wc -l | tr -d ' ')"
+          test "$manifest_count" -eq 1
+          manifest="$(find runtime-manager-state/cache/rev003-evidence -type f -name manifest.json | sort | head -n 1)"
+          node apps/desktop/scripts/validate-rev003-evidence.mjs "$manifest" --root "$(dirname "$manifest")"
+
+      - name: Write structured temporal observation
+        id: observation
+        if: always()
+        run: |
+          harness_exit=1
+          if [ "${{ steps.execute.outcome }}" = "success" ]; then harness_exit=0; fi
+          validator_exit=1
+          if [ "${{ steps.validate.outcome }}" = "success" ]; then validator_exit=0; fi
+          node apps/desktop/scripts/write-rev003-temporal-observation.mjs \
+            --output temporal-assurance/temporal-observation.json \
+            --report runtime-manager-proof/report.json \
+            --evidence-dir runtime-manager-state/cache/rev003-evidence \
+            --workflow-run-id "${{ github.run_id }}" \
+            --workflow-run-attempt "${{ github.run_attempt }}" \
+            --started-at "$OBSERVATION_STARTED_AT" \
+            --commit-sha "${{ github.sha }}" \
+            --image-digest "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773" \
+            --kiri-version "0.3.0" \
+            --harness-exit "$harness_exit" \
+            --validator-exit "$validator_exit"
+          test -f temporal-assurance/temporal-observation.json
+
+      - name: Upload temporal observation and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rev003-temporal-observation
+          path: |
+            temporal-assurance/**
+            runtime-manager-proof/**
+            runtime-manager-state/cache/rev003-evidence/**
+          if-no-files-found: warn
+
+  scoreboard:
+    needs: observe-linux-x64
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+
+      - name: Compute temporal assurance scoreboard
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node apps/desktop/scripts/scoreboard-rev003-temporal-assurance.mjs --github --repo "${{ github.repository }}" --workflow kiri-rev003-temporal-assurance.yml --output temporal-assurance/rev003-temporal-scoreboard.json
+
+      - name: Upload temporal scoreboard
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rev003-temporal-scoreboard
+          path: temporal-assurance/rev003-temporal-scoreboard.json
+          if-no-files-found: warn

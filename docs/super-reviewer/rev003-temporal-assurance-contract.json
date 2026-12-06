@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "contractKind": "rev003-temporal-assurance-contract",
-  "status": "contract_only_not_implemented",
+  "status": "implementation_initial_no_temporal_evidence",
   "scope": "Linux x64 productive REV-003 temporal assurance observations across separate GitHub workflow runs; no READY, homologation, product-wide or multiplatform claim",
   "observationContract": {
     "requiredFields": [
@@ -64,7 +64,8 @@
       "artifactRevalidationValid": true,
       "reviewerHomologated": false,
       "productWideReady": false,
-      "rev003Homologated": false
+      "rev003Homologated": false,
+      "separatedInTime": true
     }
   }
 }
