@@ -1,0 +1,274 @@
+{
+  "schemaVersion": 1,
+  "contractRevision": "2026-12-05-rev004-runtime-manager-contract",
+  "operation": {
+    "schemaVersion": 1,
+    "requestId": "runtime-manager-proof-gh-47601991362-runtime-manager",
+    "operationId": "operation-53f48abf-612b-4b4b-821c-1b6003330a9e",
+    "installationId": "praxis-kiri-runtime",
+    "consumerId": "runtime-manager-proof:gh-47601991362-runtime-manager",
+    "contractRevision": "2026-12-05-rev004-runtime-manager-contract",
+    "state": "ready",
+    "stage": "verify_capabilities",
+    "platform": "linux-x64",
+    "artifactVersion": "0.3.0",
+    "artifactDigest": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+    "manifestSelected": "rev002-gh47595447237#kiri_0.3.0_amd64.deb",
+    "ownership": "managed",
+    "checkpointId": "checkpoint-b1b50117-5af5-434a-b345-4c2cc44a3f1a",
+    "eventSequence": 11,
+    "diagnosticRefs": [],
+    "compatibleProfileKey": "linux-x64/reviewer-profile-v1",
+    "createdAt": "2026-12-06T03:16:44.025Z",
+    "updatedAt": "2026-12-06T03:17:33.974Z"
+  },
+  "events": [
+    {
+      "sequence": 1,
+      "type": "ensure_ready.started",
+      "payload": {
+        "consumerId": "runtime-manager-proof:gh-47601991362-runtime-manager",
+        "requestId": "runtime-manager-proof-gh-47601991362-runtime-manager"
+      },
+      "createdAt": "2026-12-06T03:16:44.025Z"
+    },
+    {
+      "sequence": 2,
+      "type": "manifest.selected",
+      "payload": {
+        "matrixVersion": "rev002-gh47595447237",
+        "artifactVersion": "0.3.0",
+        "artifactDigest": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+        "package": "kiri_0.3.0_amd64.deb"
+      },
+      "createdAt": "2026-12-06T03:16:44.028Z"
+    },
+    {
+      "sequence": 3,
+      "type": "stage.advanced",
+      "payload": {
+        "from": "detect",
+        "to": "preflight"
+      },
+      "createdAt": "2026-12-06T03:16:44.029Z"
+    },
+    {
+      "sequence": 4,
+      "type": "stage.advanced",
+      "payload": {
+        "from": "preflight",
+        "to": "download"
+      },
+      "createdAt": "2026-12-06T03:16:44.030Z"
+    },
+    {
+      "sequence": 5,
+      "type": "stage.advanced",
+      "payload": {
+        "from": "download",
+        "to": "verify"
+      },
+      "createdAt": "2026-12-06T03:16:44.461Z"
+    },
+    {
+      "sequence": 6,
+      "type": "stage.advanced",
+      "payload": {
+        "from": "verify",
+        "to": "install"
+      },
+      "createdAt": "2026-12-06T03:16:45.241Z"
+    },
+    {
+      "sequence": 7,
+      "type": "stage.advanced",
+      "payload": {
+        "from": "install",
+        "to": "configure_os_engine"
+      },
+      "createdAt": "2026-12-06T03:16:55.103Z"
+    },
+    {
+      "sequence": 8,
+      "type": "stage.advanced",
+      "payload": {
+        "from": "configure_os_engine",
+        "to": "start"
+      },
+      "createdAt": "2026-12-06T03:16:55.513Z"
+    },
+    {
+      "sequence": 9,
+      "type": "stage.advanced",
+      "payload": {
+        "from": "start",
+        "to": "prepare_images"
+      },
+      "createdAt": "2026-12-06T03:16:55.891Z"
+    },
+    {
+      "sequence": 10,
+      "type": "stage.advanced",
+      "payload": {
+        "from": "prepare_images",
+        "to": "verify_capabilities"
+      },
+      "createdAt": "2026-12-06T03:17:02.043Z"
+    },
+    {
+      "sequence": 11,
+      "type": "operation.ready",
+      "payload": {
+        "capabilities": {
+          "networkAttach": true,
+          "volumeCreate": true,
+          "containerCreateObserved": true,
+          "containerStart": true,
+          "volumeFileRoundTrip": true,
+          "networkAttachObserved": true,
+          "containerCreateStartExec": true,
+          "browserCapture": true,
+          "mediaExport": true
+        },
+        "artifactDigest": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+        "imageDigest": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
+        "evidenceRefs": [
+          "kiri-volume:praxis-ready-operation53f-evidence",
+          "rev003-run:runtime-readiness-operation53f48ab/attempt-10",
+          "host-export:/home/runner/work/Praxis/Praxis/runtime-manager-state/cache/rev003-evidence/runtime-readiness-operation53f48ab-attempt-10"
+        ]
+      },
+      "createdAt": "2026-12-06T03:17:33.974Z"
+    }
+  ],
+  "errors": [],
+  "mutationIntents": [
+    {
+      "intentId": "intent-c6c6d0a9-8a92-42f0-aa83-605329f4d76e",
+      "stage": "download",
+      "mutationKind": "download_artifact",
+      "persistedBeforeDispatch": true,
+      "outcomeObserved": true,
+      "uncertain": false,
+      "automaticReplayAllowed": false
+    },
+    {
+      "intentId": "intent-6bda5943-6d50-4981-8b1b-cee39b19a002",
+      "stage": "verify",
+      "mutationKind": "verify_artifact",
+      "persistedBeforeDispatch": true,
+      "outcomeObserved": true,
+      "uncertain": false,
+      "automaticReplayAllowed": false
+    },
+    {
+      "intentId": "intent-9df58c86-62d3-4377-8460-62c2c1f67478",
+      "stage": "install",
+      "mutationKind": "install_package",
+      "persistedBeforeDispatch": true,
+      "outcomeObserved": true,
+      "uncertain": false,
+      "automaticReplayAllowed": false
+    },
+    {
+      "intentId": "intent-19f9d0c4-d79c-4281-bbcc-3c84f1d425d4",
+      "stage": "configure_os_engine",
+      "mutationKind": "kiri_host_access",
+      "persistedBeforeDispatch": true,
+      "outcomeObserved": true,
+      "uncertain": false,
+      "automaticReplayAllowed": false
+    },
+    {
+      "intentId": "intent-67a2fdc1-fd3a-4bc5-b6ee-e99e09c3645b",
+      "stage": "prepare_images",
+      "mutationKind": "pull_review_probe_image",
+      "persistedBeforeDispatch": true,
+      "outcomeObserved": true,
+      "uncertain": false,
+      "automaticReplayAllowed": false
+    },
+    {
+      "intentId": "intent-b43be043-fe2f-46e3-966d-4cea024196bc",
+      "stage": "prepare_images",
+      "mutationKind": "pull_rev003_evidence_image",
+      "persistedBeforeDispatch": true,
+      "outcomeObserved": true,
+      "uncertain": false,
+      "automaticReplayAllowed": false
+    },
+    {
+      "intentId": "intent-c4752100-2cc3-4283-8c37-80cda53ba1eb",
+      "stage": "verify_capabilities",
+      "mutationKind": "create_rev003_evidence_volume",
+      "persistedBeforeDispatch": true,
+      "outcomeObserved": true,
+      "uncertain": false,
+      "automaticReplayAllowed": false
+    },
+    {
+      "intentId": "intent-c7f32b3a-004d-46fb-8a88-89e53227b94d",
+      "stage": "verify_capabilities",
+      "mutationKind": "create_rev003_evidence_container",
+      "persistedBeforeDispatch": true,
+      "outcomeObserved": true,
+      "uncertain": false,
+      "automaticReplayAllowed": false
+    },
+    {
+      "intentId": "intent-99d923d3-d99e-41aa-aa6d-5c300f4c4689",
+      "stage": "verify_capabilities",
+      "mutationKind": "run_rev003_browser_media_proof",
+      "persistedBeforeDispatch": true,
+      "outcomeObserved": true,
+      "uncertain": false,
+      "automaticReplayAllowed": false
+    },
+    {
+      "intentId": "intent-d7b25206-69fb-4570-8f8f-211549b72a23",
+      "stage": "verify_capabilities",
+      "mutationKind": "export_rev003_evidence_before_removal",
+      "persistedBeforeDispatch": true,
+      "outcomeObserved": true,
+      "uncertain": false,
+      "automaticReplayAllowed": false
+    },
+    {
+      "intentId": "intent-dc52593c-74f9-4df9-a65a-e01d4248cdb8",
+      "stage": "verify_capabilities",
+      "mutationKind": "cleanup_rev003_evidence_container",
+      "persistedBeforeDispatch": true,
+      "outcomeObserved": true,
+      "uncertain": false,
+      "automaticReplayAllowed": false
+    },
+    {
+      "intentId": "intent-ff1b98b8-90a3-4e6b-a2a0-1a9a3b11a6c5",
+      "stage": "verify_capabilities",
+      "mutationKind": "cleanup_rm",
+      "persistedBeforeDispatch": true,
+      "outcomeObserved": true,
+      "uncertain": false,
+      "automaticReplayAllowed": false
+    },
+    {
+      "intentId": "intent-feef5ae3-3c8d-4817-99eb-b3fa125e1c71",
+      "stage": "verify_capabilities",
+      "mutationKind": "cleanup_volume",
+      "persistedBeforeDispatch": true,
+      "outcomeObserved": true,
+      "uncertain": false,
+      "automaticReplayAllowed": false
+    },
+    {
+      "intentId": "intent-c6011a25-f3cf-493a-803a-cd135a81a2fb",
+      "stage": "verify_capabilities",
+      "mutationKind": "cleanup_network",
+      "persistedBeforeDispatch": true,
+      "outcomeObserved": true,
+      "uncertain": false,
+      "automaticReplayAllowed": false
+    }
+  ],
+  "automaticExternalLogSharing": false
+}

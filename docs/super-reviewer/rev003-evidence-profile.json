@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "profileVersion": "2026-12-05-rev003-inventory",
   "personaSourceRevision": "f0753e8b152ba6ea91cf12246134c0b7df171574",
-  "status": "linux_x64_browser_media_schema_v2_three_sequential_job_passes_not_homologated",
-  "scope": "three sequential independent Linux x64 GitHub Actions job executions in one workflow run/revision; no separate workflow-run temporal stability, cross-platform, hidden-view, RuntimeManager productive READY, or REV-003 homologation claim",
+  "status": "linux_x64_browser_media_schema_v2_runtime_manager_productive_pass_not_homologated",
+  "scope": "one real productive RuntimeManager execution on one ephemeral Linux x64 GitHub Actions runner, in addition to prior narrow three-job stability evidence; no separate workflow-run temporal stability, cross-platform, hidden-view, product-wide READY, or REV-003 homologation claim",
   "workImage": {
     "source": "Persona deploy/workspace.Dockerfile",
     "baseReferences": ["node:24-bookworm-slim"],
@@ -91,12 +91,12 @@
       "structured report",
       "artifact hashes and sizes"
     ],
-    "status": "executed_three_sequential_linux_x64_schema_v2_jobs_not_homologated",
+    "status": "executed_in_real_runtimemanager_productive_linux_x64_once_not_homologated",
     "executionPolicy": "Every proof execution must run both the baseline and the defective variant in the same proof matrix. A runner that has never observed the defective variant fail has not proven defect detection.",
     "defectiveVariantRequiredEveryRun": true
   },
   "praxisEvidenceImage": {
-    "status": "linux_x64_browser_media_schema_v2_three_sequential_job_passes_not_homologated",
+    "status": "linux_x64_browser_media_schema_v2_runtime_manager_productive_pass_not_homologated",
     "dockerfile": "apps/desktop/rev003-image/Dockerfile",
     "entrypoint": "apps/desktop/rev003-image/entrypoint.mjs",
     "baseImage": "node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f",
@@ -110,7 +110,7 @@
     "networkPolicyCandidates": ["none", "web"],
     "evidenceOutput": "/evidence",
     "ociImageDigest": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
-    "proofStatus": "linux_x64_browser_media_schema_v2_three_sequential_job_passes_not_homologated",
+    "proofStatus": "linux_x64_browser_media_schema_v2_runtime_manager_productive_pass_not_homologated",
     "home": "/tmp/rev003-home (tmpfs-writable because Kiri root filesystem is read-only)",
     "buildContext": "repository root; Dockerfile path apps/desktop/rev003-image/Dockerfile",
     "debianSuites": ["bookworm", "bookworm-updates", "bookworm-security"],
@@ -203,6 +203,39 @@
         "hidden-view independence",
         "multiplatform support",
         "RuntimeManager productive convergence",
+        "REV-003 homologation"
+      ]
+    },
+    "runtimeManagerProductiveEvidence": {
+      "workflowRun": "https://github.com/Personed/Praxis/actions/runs/47601991362",
+      "workflowRevision": "e1b880a55c9a0239049ab5aacd2cb0bbb3d9aea8",
+      "job": "linux-x64-runtime-manager-proof",
+      "jobId": 145933215804,
+      "artifactId": 15967349182,
+      "artifactZipSha256": "651261f102d15954901b315c9918e19f8ccf75a765f910cbad6ee6ca487a9a33",
+      "outerReport": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-runtime-manager-productive-outer-gh47601991362.json",
+      "diagnostics": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-runtime-manager-productive-diagnostics-gh47601991362.json",
+      "manifest": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-runtime-manager-productive-manifest-gh47601991362.json",
+      "independentPostVerification": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-runtime-manager-productive-post-verification-gh47601991362.json",
+      "outcome": "runtime_manager_operation_ready_after_observed_browser_media_proof_not_homologated",
+      "imageDigest": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
+      "kiriArtifactSha256": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+      "scope": "one real productive RuntimeManager execution on one ephemeral Linux x64 GitHub Actions runner; not product-wide READY, hidden-view proof, multiplatform support or REV-003 homologation",
+      "failClosedIterations": [
+        {
+          "workflowRun": "https://github.com/Personed/Praxis/actions/runs/47599858634",
+          "failure": "install failed with PRX_ENV_PERMISSION_REQUIRED before browser execution; no uncertain mutation and no ready state"
+        },
+        {
+          "workflowRun": "https://github.com/Personed/Praxis/actions/runs/47600815490",
+          "failure": "verify_capabilities failed because selected manifest provenance was not persisted, so the runner had an empty Kiri version and no manifest was produced; no uncertain mutation and no ready state"
+        }
+      ],
+      "remainingGaps": [
+        "hidden-view independence",
+        "multiplatform support",
+        "separate workflow-run temporal stability",
+        "product/end-user consumer homologation",
         "REV-003 homologation"
       ]
     }

@@ -1,0 +1,249 @@
+{
+  "schemaVersion": 2,
+  "runId": "runtime-readiness-operation53f48ab",
+  "attemptId": "attempt-10",
+  "fixture": "persistence-after-reload",
+  "assertionContract": {
+    "persistenceKey": "rev003.persistence",
+    "persistenceValue": "rev003-ok",
+    "interaction": {
+      "expectedCount": "2",
+      "expectedNote": "rev003-video-interaction",
+      "expectedConfirmed": "true",
+      "minimumVideoSeconds": 2
+    }
+  },
+  "generatedAt": "2026-12-06T03:17:28.617Z",
+  "export": {
+    "completedBeforeContainerRemoval": true,
+    "note": "The outer orchestrator must mount this output directory outside the container and must not remove the container before this process exits successfully."
+  },
+  "environment": {
+    "os": "linux",
+    "arch": "x86_64",
+    "kiriVersion": "0.3.0",
+    "imageDigest": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
+    "chromium": "Chromium 156.0.8078.114 built on Debian GNU/Linux 12 (bookworm)",
+    "agentBrowser": "agent-browser 0.39.4",
+    "ffmpeg": "ffmpeg version 5.1.9-0+deb12u1 Copyright (c) 2000-2026 the FFmpeg developers",
+    "networkPolicy": "none",
+    "browserArgs": "--no-sandbox,--disable-dev-shm-usage",
+    "display": ":99",
+    "effectiveUser": "1000:1000",
+    "sharedMemory": "shm                   64     0        64   0% /dev/shm"
+  },
+  "variants": [
+    {
+      "name": "baseline",
+      "expectedOutcome": "pass",
+      "observedOutcome": "pass",
+      "assertions": [
+        {
+          "id": "initial-write",
+          "outcome": "pass",
+          "details": {
+            "observed": {
+              "state": "written",
+              "value": "rev003-ok",
+              "mode": "normal",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "expected": {
+              "state": "written",
+              "value": "rev003-ok"
+            }
+          }
+        },
+        {
+          "id": "persistence-after-reload",
+          "outcome": "pass",
+          "details": {
+            "observed": {
+              "state": "reloaded",
+              "value": "rev003-ok",
+              "mode": "normal",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "expected": {
+              "state": "reloaded",
+              "value": "rev003-ok"
+            }
+          }
+        },
+        {
+          "id": "interaction-checkpoint",
+          "outcome": "pass",
+          "details": {
+            "observed": {
+              "state": "reloaded",
+              "value": "rev003-ok",
+              "mode": "normal",
+              "interactionCount": "2",
+              "note": "rev003-video-interaction",
+              "confirmed": "true"
+            },
+            "expected": {
+              "interactionCount": "2",
+              "note": "rev003-video-interaction",
+              "confirmed": "true"
+            }
+          }
+        }
+      ],
+      "artifacts": [
+        {
+          "kind": "screenshot",
+          "path": "baseline/final.png",
+          "sha256": "82ba88a4054e3958cee12a0d0d5cfe9e000cecdd2f7ae20c8ffa8e7edf594874",
+          "bytes": 13533,
+          "runId": "runtime-readiness-operation53f48ab",
+          "attemptId": "attempt-10"
+        },
+        {
+          "kind": "video",
+          "path": "baseline/video.webm",
+          "sha256": "8e5edb5210691620a065bae8dec1745340a2c64929cb8bb70085a2f1b22d12bd",
+          "bytes": 36272,
+          "runId": "runtime-readiness-operation53f48ab",
+          "attemptId": "attempt-10",
+          "finalized": true,
+          "includesFinalCheckpoint": true,
+          "playableVerified": true,
+          "playbackProbe": {
+            "ok": true,
+            "duration": 3.2
+          }
+        },
+        {
+          "kind": "trace",
+          "path": "baseline/trace.json",
+          "sha256": "253227b96d34c8125daf7446f12c33e8a88aab51090812873f13d36d1899b20a",
+          "bytes": 22477363,
+          "runId": "runtime-readiness-operation53f48ab",
+          "attemptId": "attempt-10",
+          "sameExecution": true
+        },
+        {
+          "kind": "report",
+          "path": "baseline/report.json",
+          "sha256": "cb456f846524dd518142a5762adc89d53e997f57eb174e146b37bd2016ff7ff8",
+          "bytes": 12217,
+          "runId": "runtime-readiness-operation53f48ab",
+          "attemptId": "attempt-10"
+        }
+      ]
+    },
+    {
+      "name": "defective",
+      "expectedOutcome": "fail",
+      "observedOutcome": "fail",
+      "assertions": [
+        {
+          "id": "initial-write",
+          "outcome": "pass",
+          "details": {
+            "observed": {
+              "state": "written",
+              "value": "rev003-ok",
+              "mode": "corrupt-on-read",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "expected": {
+              "state": "written",
+              "value": "rev003-ok"
+            }
+          }
+        },
+        {
+          "id": "persistence-after-reload",
+          "outcome": "fail",
+          "details": {
+            "observed": {
+              "state": "reloaded",
+              "value": "rev003-ok-corrupted",
+              "mode": "corrupt-on-read",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "expected": {
+              "state": "reloaded",
+              "value": "rev003-ok"
+            }
+          }
+        },
+        {
+          "id": "interaction-checkpoint",
+          "outcome": "pass",
+          "details": {
+            "observed": {
+              "state": "reloaded",
+              "value": "rev003-ok-corrupted",
+              "mode": "corrupt-on-read",
+              "interactionCount": "2",
+              "note": "rev003-video-interaction",
+              "confirmed": "true"
+            },
+            "expected": {
+              "interactionCount": "2",
+              "note": "rev003-video-interaction",
+              "confirmed": "true"
+            }
+          }
+        }
+      ],
+      "defectDetection": {
+        "detected": true,
+        "mechanism": "persistence oracle mismatch or execution failure"
+      },
+      "artifacts": [
+        {
+          "kind": "screenshot",
+          "path": "defective/final.png",
+          "sha256": "056fd90dd45748a2f251bc1fa876900e0c6aab9870af448726cdc4b09b035fdc",
+          "bytes": 14413,
+          "runId": "runtime-readiness-operation53f48ab",
+          "attemptId": "attempt-10"
+        },
+        {
+          "kind": "video",
+          "path": "defective/video.webm",
+          "sha256": "d408f2d26660fd46edff66e99b897f07492fafa0e68098baf83f3a6586244865",
+          "bytes": 38252,
+          "runId": "runtime-readiness-operation53f48ab",
+          "attemptId": "attempt-10",
+          "finalized": true,
+          "includesFinalCheckpoint": true,
+          "playableVerified": true,
+          "playbackProbe": {
+            "ok": true,
+            "duration": 3.2
+          }
+        },
+        {
+          "kind": "trace",
+          "path": "defective/trace.json",
+          "sha256": "169b3fa1e8adb259869272ed8cdb8cb6f9626b11e7afa86c1caa6d3f3cfb7862",
+          "bytes": 23357616,
+          "runId": "runtime-readiness-operation53f48ab",
+          "attemptId": "attempt-10",
+          "sameExecution": true
+        },
+        {
+          "kind": "report",
+          "path": "defective/report.json",
+          "sha256": "eb930f318954be9680755e2f4e4700dd68f3aa1afe014e943e43be4d3608a23a",
+          "bytes": 12419,
+          "runId": "runtime-readiness-operation53f48ab",
+          "attemptId": "attempt-10"
+        }
+      ]
+    }
+  ]
+}

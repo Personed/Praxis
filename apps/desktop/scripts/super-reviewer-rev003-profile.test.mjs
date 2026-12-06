@@ -16,11 +16,11 @@ const assessment = readFileSync(
 test("REV-003 profile is inventory-only and never claims proof", () => {
   expect(profile.personaSourceRevision).toBe("f0753e8b152ba6ea91cf12246134c0b7df171574");
   expect(profile.status).toBe(
-    "linux_x64_browser_media_schema_v2_three_sequential_job_passes_not_homologated",
+    "linux_x64_browser_media_schema_v2_runtime_manager_productive_pass_not_homologated",
   );
   expect(profile.scope).toContain("no separate workflow-run temporal stability");
   expect(profile.requiredFixture.status).toBe(
-    "executed_three_sequential_linux_x64_schema_v2_jobs_not_homologated",
+    "executed_in_real_runtimemanager_productive_linux_x64_once_not_homologated",
   );
   expect(profile.requiredFixture.defectiveVariantRequiredEveryRun).toBe(true);
   expect(profile.requiredFixture.executionPolicy).toContain(
@@ -68,4 +68,22 @@ test("REV-003 stability evidence is explicit about its narrow scope", () => {
   expect(stability.scope).toContain("one workflow run/revision");
   expect(stability.remainingGaps).toContain("RuntimeManager productive convergence");
   expect(stability.remainingGaps).toContain("REV-003 homologation");
+});
+
+test("RuntimeManager productive evidence keeps one-run scope", () => {
+  const productive = profile.praxisEvidenceImage.runtimeManagerProductiveEvidence;
+  expect(productive.workflowRun).toBe(
+    "https://github.com/Personed/Praxis/actions/runs/47601991362",
+  );
+  expect(productive.imageDigest).toBe(profile.praxisEvidenceImage.ociImageDigest);
+  expect(productive.artifactZipSha256).toMatch(/^[a-f0-9]{64}$/);
+  expect(productive.outcome).toContain("not_homologated");
+  expect(productive.scope).toContain("one real productive RuntimeManager execution");
+  expect(productive.scope).toContain("not product-wide READY");
+  expect(productive.remainingGaps).toContain("hidden-view independence");
+  expect(productive.remainingGaps).toContain("multiplatform support");
+  expect(productive.remainingGaps).toContain("REV-003 homologation");
+  expect(productive.failClosedIterations).toHaveLength(2);
+  expect(assessment).toContain("Convergência produtiva RuntimeManager observada uma vez");
+  expect(assessment).toContain("não homologa REV-003");
 });
