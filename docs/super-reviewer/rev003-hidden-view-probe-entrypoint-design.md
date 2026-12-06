@@ -1,6 +1,6 @@
 # REV-003 — design da entrada probe-only hidden-view no pacote
 
-Data: 2026-12-06. Estado: `activation_boundary_implemented_execution_composer_missing_not_evidence`. Escopo obrigatório: **scoped to Linux x64 by owner decision; multiplatform documented out of scope**. Windows upstream first-run e insuficiência de hosted runner macOS continuam dívidas documentadas; expansão futura exige prova nova em perfil completo.
+Data: 2026-12-06. Estado: `execution_composer_implemented_ci_result_schema_reconciliation_pending_not_executed_not_evidence`. Escopo obrigatório: **scoped to Linux x64 by owner decision; multiplatform documented out of scope**. Windows upstream first-run e insuficiência de hosted runner macOS continuam dívidas documentadas; expansão futura exige prova nova em perfil completo.
 
 ## Contrato executável
 
@@ -19,11 +19,11 @@ O contrato estrutural está em [`rev003-hidden-view-probe-entrypoint-contract.js
 
 ## Implementação atual
 
-A fronteira implementada exporta diagnósticos brutos medidos quando o artifact root existe: runtime diagnostics, driver/window/display diagnostics e um artefato honesto de controles negativos `not_measured`. Se `MODUS_REV003_HIDDEN_VIEW_PROBE_PROVENANCE` apontar para export externo factual, ele é copiado para o pacote bruto, mas sua presença não autoriza execução sem validação/admissão real nos stores produtivos.
+A fronteira probe-only está ligada ao execution composer: com ativação explícita, fixture loopback real, proveniência externa e janela virtual real, ela valida os fatos contra stores vivos e compõe a matriz pelo driver produtivo/orquestrador canônico. Sem esses fatos ela termina em `infrastructure_inconclusive`; presença do arquivo de proveniência nunca autoriza execução. A correlação `runId`/`attemptId` do resultado CI é externa/não-produtiva; a proveniência factual fica nos seis pares por cenário.
 
 ## Lacuna atual
 
-A composição completa do execution composer — validação da proveniência real, criação/seleção das execuções por cenário, driver produtivo, orquestrador TS compilado, matriz negativa medida e cleanup completo — ainda não está implementada. Por isso `productiveProbeEntrypointCurrentlyImplemented` permanece `false` no contrato do workflow e nenhum `proof_pass` é possível. A alteração da flag exigirá PR consciente quando a composição real existir.
+A superfície de resultado CI ainda precisa da reconciliação probe-side alocada separadamente: remover singularidade produtiva, formalizar correlação externa e arrays fato-por-cenário no validador/workflow. Nenhum probe real foi executado e `productiveProbeEntrypointCurrentlyImplemented` permanece uma alteração consciente dessa reconciliação/workflow-side, não um claim desta implementação.
 
 ## Anti-inflação
 

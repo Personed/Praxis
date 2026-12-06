@@ -1,10 +1,10 @@
 # REV-003 — design do execution composer hidden-view
 
-Data: 2026-12-06. Estado: `design_contract_not_implemented_not_evidence`. Escopo obrigatório: **scoped to Linux x64 by owner decision; multiplatform documented out of scope**. Windows/macOS continuam dívidas documentadas; expansão futura exige prova nova em perfil completo.
+Data: 2026-12-06. Estado: `implemented_probe_only_not_executed_not_evidence`. Escopo obrigatório: **scoped to Linux x64 by owner decision; multiplatform documented out of scope**. Windows/macOS continuam dívidas documentadas; expansão futura exige prova nova em perfil completo.
 
 ## Fronteira
 
-Este documento acompanha `rev003-hidden-view-execution-composer-contract.json`. É contrato/design probe-side para a próxima implementação produtiva; não executa probe, não altera produção nesta fatia, não produz evidência e não altera READY/homologação.
+Este documento acompanha `rev003-hidden-view-execution-composer-contract.json`. A implementação probe-only existe como mecanismo compositor produtivo, mas não executou probe real, não produz evidência e não altera READY/homologação.
 
 ## Decisões exigidas
 
@@ -19,3 +19,7 @@ Este documento acompanha `rev003-hidden-view-execution-composer-contract.json`. 
 ## Anti-inflação
 
 Mesmo implementado, o composer é apenas mecanismo. Nenhum claim de execução, evidência, estabilidade temporal, convergência consumidor-final, suporte multiplataforma ou homologação REV-003 é válido até execução real completa passar na validação canônica e revisões exigidas.
+
+## Implementação
+
+A implementação valida o manifest contra stores vivos antes de qualquer mutação, resolve fatos independentes imediatamente antes de cada cenário, exige retorno factual `runId`/`attemptId` do driver correspondente ao cenário validado, passa somente correlação externa explicitamente não-produtiva ao orquestrador canônico e exporta artefatos brutos de suporte. Nenhuma execução real foi feita nesta fatia.

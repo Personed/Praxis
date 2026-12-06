@@ -18,8 +18,8 @@ export function validateRev003HiddenViewExecutionComposerContract(document) {
   if (document?.schemaVersion !== 1) fail(errors, "schemaVersion must be 1");
   if (document?.contractKind !== "rev003-hidden-view-execution-composer")
     fail(errors, "contractKind must be rev003-hidden-view-execution-composer");
-  if (document?.status !== "design_contract_not_implemented_not_evidence")
-    fail(errors, "status must remain design_contract_not_implemented_not_evidence");
+  if (document?.status !== "implemented_probe_only_not_executed_not_evidence")
+    fail(errors, "status must remain implemented_probe_only_not_executed_not_evidence");
   validateRev003LinuxX64OwnerScope(document?.platformScope, errors);
 
   for (const key of [
