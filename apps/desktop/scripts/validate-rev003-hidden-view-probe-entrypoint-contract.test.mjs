@@ -14,7 +14,7 @@ const contract = JSON.parse(
 const copy = () => JSON.parse(JSON.stringify(contract));
 
 describe("validateRev003HiddenViewProbeEntrypointContract", () => {
-  it("accepts the design-only entrypoint contract", () => {
+  it("accepts the implemented probe-only entrypoint contract", () => {
     expect(validateRev003HiddenViewProbeEntrypointContract(contract)).toEqual({
       valid: true,
       errors: [],

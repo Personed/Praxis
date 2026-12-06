@@ -1,6 +1,6 @@
 # REV-003 — design da entrada probe-only hidden-view no pacote
 
-Data: 2026-12-06. Estado: `execution_composer_implemented_ci_result_schema_reconciliation_pending_not_executed_not_evidence`. Escopo obrigatório: **scoped to Linux x64 by owner decision; multiplatform documented out of scope**. Windows upstream first-run e insuficiência de hosted runner macOS continuam dívidas documentadas; expansão futura exige prova nova em perfil completo.
+Data: 2026-12-06. Estado: `implemented_probe_only_not_executed_not_evidence`. Estado: `execution_composer_implemented_ci_result_schema_reconciliation_pending_not_executed_not_evidence`. Escopo obrigatório: **scoped to Linux x64 by owner decision; multiplatform documented out of scope**. Windows upstream first-run e insuficiência de hosted runner macOS continuam dívidas documentadas; expansão futura exige prova nova em perfil completo.
 
 ## Contrato executável
 
@@ -23,7 +23,7 @@ A fronteira probe-only está ligada ao execution composer: com ativação explí
 
 ## Lacuna atual
 
-A superfície de resultado CI reconciliada em main é respeitada pela fronteira: `externalCorrelation` usa somente identidade externa `ci-*`, top-level `runId`/`attemptId` são omitidos e `proof_pass` carrega `scenarioFacts` por cenário. Nenhum probe real foi executado; `productiveProbeEntrypointCurrentlyImplemented` permanece uma alteração consciente workflow-side fora deste claim de implementação.
+A superfície de resultado CI reconciliada em main é respeitada pela fronteira: `externalCorrelation` usa somente identidade externa `ci-*`, top-level `runId`/`attemptId` são omitidos e `proof_pass` carrega `scenarioFacts` por cenário. Nenhum probe real foi executado; a implementação probe-only da boundary/composer existe, mas execução e evidência permanecem false.
 
 ## Anti-inflação
 

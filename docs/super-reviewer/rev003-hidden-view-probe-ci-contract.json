@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "contractKind": "rev003-hidden-view-probe-ci-execution",
-  "status": "workflow_implemented_productive_probe_entrypoint_missing_not_evidence",
+  "status": "workflow_implemented_entrypoint_implemented_provisioning_missing_not_executed_not_evidence",
   "platformScope": {
     "decision": "scoped to Linux x64 by owner decision; multiplatform documented out of scope",
     "multiplatformSupport": false,
@@ -120,7 +120,9 @@
     "multiplatformSupport": false,
     "rev003Homologated": false,
     "hiddenViewHomologated": false,
-    "temporalStability": false
+    "temporalStability": false,
+    "probeExecuted": false,
+    "hiddenViewEvidence": false
   },
   "publication": {
     "directPushToMainForbidden": true,
@@ -135,7 +137,7 @@
     "resultKind": "rev003-hidden-view-ci-probe-result",
     "resultWrittenOnlyAfterTerminalOutcome": true,
     "noResultIsInfrastructureInconclusive": true,
-    "productiveProbeEntrypointCurrentlyImplemented": false,
+    "productiveProbeEntrypointCurrentlyImplemented": true,
     "proofPassSupportingArtifacts": [
       "runtimeDiagnosticsExport",
       "reviewProvenanceExport",

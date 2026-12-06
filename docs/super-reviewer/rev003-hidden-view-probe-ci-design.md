@@ -1,6 +1,6 @@
 # REV-003 hidden-view — design do workflow de execução em CI Linux x64
 
-Data: 2026-12-06. Estado: `workflow_implemented_productive_probe_entrypoint_missing_not_evidence`. Este documento define o contrato de execução do probe hidden-view real em CI Linux x64. Ele não implementa workflow, não executa probe, não produz evidência e não altera READY/homologação.
+Data: 2026-12-06. Estado: `workflow_implemented_entrypoint_implemented_provisioning_missing_not_executed_not_evidence`. Este documento define o contrato de execução do probe hidden-view real em CI Linux x64. Ele não implementa workflow, não executa probe, não produz evidência e não altera READY/homologação.
 
 ## Escopo de plataforma decidido pelo owner
 

@@ -12,8 +12,8 @@ export function validateRev003HiddenViewProbeEntrypointContract(document) {
   if (document?.schemaVersion !== 1) errors.push("schemaVersion must be 1");
   if (document?.contractKind !== "rev003-hidden-view-probe-entrypoint")
     errors.push("contractKind mismatch");
-  if (document?.status !== "design_contract_not_implemented_not_evidence")
-    errors.push("status must remain design/not implemented/not evidence");
+  if (document?.status !== "implemented_probe_only_not_executed_not_evidence")
+    errors.push("status must remain implemented probe-only/not executed/not evidence");
   validateRev003LinuxX64OwnerScope(document?.platformScope, errors);
 
   const activation = document?.activation;
@@ -122,6 +122,8 @@ export function validateRev003HiddenViewProbeEntrypointContract(document) {
     "rev003Homologated",
     "hiddenViewHomologated",
     "temporalStability",
+    "probeExecuted",
+    "hiddenViewEvidence",
   ])
     if (document?.claims?.[key] !== false) errors.push(`claims.${key} must remain false`);
   return { valid: errors.length === 0, errors };
