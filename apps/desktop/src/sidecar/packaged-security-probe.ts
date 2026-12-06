@@ -35,17 +35,24 @@ type CspEvaluation = {
   missingDirectives: string[];
   unexpectedDirectives: string[];
   mismatchedDirectives: string[];
+  duplicateDirectives: string[];
 };
 
-function directiveMap(content: string): Map<string, string[]> {
+function directiveMap(content: string): {
+  directives: Map<string, string[]>;
+  duplicateDirectives: string[];
+} {
   const directives = new Map<string, string[]>();
+  const duplicateDirectives: string[] = [];
   for (const part of content.split(";")) {
     const tokens = part.trim().split(/\s+/).filter(Boolean);
     if (tokens.length === 0) continue;
     const [name, ...values] = tokens;
-    if (name) directives.set(name, values);
+    if (!name) continue;
+    if (directives.has(name)) duplicateDirectives.push(name);
+    directives.set(name, values);
   }
-  return directives;
+  return { directives, duplicateDirectives };
 }
 
 function sameValues(left: string[] | undefined, right: string[]): boolean {
@@ -67,9 +74,10 @@ export function evaluatePackagedCsp(html: string): CspEvaluation {
       missingDirectives: Object.keys(EXPECTED_CSP_DIRECTIVES),
       unexpectedDirectives: [],
       mismatchedDirectives: [],
+      duplicateDirectives: [],
     };
   }
-  const actual = directiveMap(content);
+  const { directives: actual, duplicateDirectives } = directiveMap(content);
   const missingDirectives: string[] = [];
   const mismatchedDirectives: string[] = [];
   for (const [name, expected] of Object.entries(EXPECTED_CSP_DIRECTIVES)) {
@@ -84,10 +92,12 @@ export function evaluatePackagedCsp(html: string): CspEvaluation {
     valid:
       missingDirectives.length === 0 &&
       mismatchedDirectives.length === 0 &&
-      unexpectedDirectives.length === 0,
+      unexpectedDirectives.length === 0 &&
+      duplicateDirectives.length === 0,
     missingDirectives,
     unexpectedDirectives,
     mismatchedDirectives,
+    duplicateDirectives,
   };
 }
 
@@ -101,6 +111,15 @@ export async function runPackagedSecurityProbe(log: (line: string) => void = con
   const userData = app.getPath("userData");
   const reportPath = join(userData, REPORT_FILE);
   const plaintextKeyPath = join(userData, ".storage-key");
+  const migrationCiphertextHex = process.env.MODUS_SECURITY_PROBE_MIGRATION_CIPHERTEXT_HEX;
+  const migrationPlaintext = process.env.MODUS_SECURITY_PROBE_MIGRATION_PLAINTEXT;
+  const migrationEvidence: Record<string, unknown> = {
+    plaintextRemnantPresentAtStart: existsSync(plaintextKeyPath),
+    plaintextRemnantRemoved: false,
+    preseededCiphertextPresent: Boolean(migrationCiphertextHex && migrationPlaintext),
+    preseededCiphertextDecrypts: false,
+    keychainOnlyDecryption: false,
+  };
   let report: Record<string, unknown>;
   try {
     const resourcesPath = process.resourcesPath;
@@ -115,7 +134,19 @@ export async function runPackagedSecurityProbe(log: (line: string) => void = con
     const ciphertext = await safeStorage.encryptStringAsync(PROBE_TEXT);
     const decrypted = await safeStorage.decryptStringAsync(ciphertext);
     const roundTrip = decrypted.result === PROBE_TEXT && decrypted.shouldReEncrypt === false;
+    if (migrationCiphertextHex && migrationPlaintext) {
+      const migrated = await safeStorage.decryptStringAsync(
+        Buffer.from(migrationCiphertextHex, "hex"),
+      );
+      migrationEvidence.preseededCiphertextDecrypts =
+        migrated.result === migrationPlaintext && migrated.shouldReEncrypt === false;
+    }
     const plaintextKeyAbsent = !existsSync(plaintextKeyPath);
+    migrationEvidence.plaintextRemnantRemoved =
+      migrationEvidence.plaintextRemnantPresentAtStart === true && plaintextKeyAbsent;
+    migrationEvidence.keychainOnlyDecryption =
+      migrationEvidence.plaintextRemnantPresentAtStart === false &&
+      migrationEvidence.preseededCiphertextDecrypts === true;
     const pass = encryptionAvailable && roundTrip && plaintextKeyAbsent && csp.valid;
     report = {
       schemaVersion: 1,
@@ -129,6 +160,19 @@ export async function runPackagedSecurityProbe(log: (line: string) => void = con
       ciphertextBytes: ciphertext.length,
       rendererIndexPresent: html.length > 0,
       csp,
+      cspAudit: {
+        scriptSrcUnsafeEval: {
+          decision: "retained-pending-dynamic-proof",
+          evidence:
+            "packaged renderer ships Emscripten/WebAssembly doom runtime; no exact-SHA packaged negative proof shows removal is safe",
+        },
+        connectSrcLoopback: {
+          decision: "127.0.0.1-required-localhost-wildcard-pending",
+          evidence:
+            "renderer/src/tauri/ws-transport.ts opens the sidecar websocket at ws://127.0.0.1:<port>; broader localhost wildcard necessity remains indeterminate",
+        },
+      },
+      migrationEvidence,
       probeEpoch: Math.floor(Date.now() / 1000),
     };
   } catch (error) {
@@ -140,6 +184,7 @@ export async function runPackagedSecurityProbe(log: (line: string) => void = con
       keychainBackend: "reverse-rpc",
       failure: error instanceof Error ? error.message : String(error),
       plaintextKeyAbsent: !existsSync(plaintextKeyPath),
+      migrationEvidence,
       probeEpoch: Math.floor(Date.now() / 1000),
     };
   }

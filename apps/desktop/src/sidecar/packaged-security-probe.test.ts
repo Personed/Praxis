@@ -43,4 +43,14 @@ describe("packaged security probe CSP evaluation", () => {
       false,
     );
   });
+
+  it("fails closed when a directive is duplicated", () => {
+    const duplicated = policy.replace(
+      "script-src 'self' 'unsafe-eval'",
+      "script-src 'self'; script-src 'self' 'unsafe-eval'",
+    );
+    const result = evaluatePackagedCsp(html(duplicated));
+    expect(result.valid).toBe(false);
+    expect(result.duplicateDirectives).toContain("script-src");
+  });
 });

@@ -1,0 +1,119 @@
+name: packaged security probe (desktop)
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorization:
+        description: "Explicitly authorize one macOS/Windows packaged security probe execution by entering RUN_PACKAGED_SECURITY_PROBE_DESKTOP."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  execute-desktop:
+    if: inputs.authorization == 'RUN_PACKAGED_SECURITY_PROBE_DESKTOP'
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-arm64
+            os: macos-15
+            rust_target: aarch64-apple-darwin
+          - name: windows-x64
+            os: windows-latest
+            rust_target: x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - uses: swatinem/rust-cache@v2
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build sidecar, renderer and service binaries
+        run: npm --workspace @modus/desktop run build
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+
+      - name: Stage bundled binaries
+        run: node apps/desktop/scripts/stage-bundle-bin.mjs
+
+      - name: Build packaged desktop app
+        shell: bash
+        run: |
+          mkdir -p packaged-security-probe/diagnostics
+          set +e
+          npm --workspace @modus/desktop exec -- tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}' 2>&1 | tee packaged-security-probe/diagnostics/tauri-build.log
+          status=${PIPESTATUS[0]}
+          exit "$status"
+        env:
+          MODUS_REA_RUST_TARGET: ${{ matrix.rust_target }}
+
+      - name: Execute packaged keychain migration and CSP probe
+        shell: bash
+        id: execute
+        continue-on-error: true
+        env:
+          MODUS_SECURITY_PROBE_REPORT_OUT: packaged-security-probe/diagnostics/packaged-security-probe-report.json
+        run: |
+          set +e
+          node apps/desktop/scripts/verify-packaged-security-probe.mjs 2>&1 | tee packaged-security-probe/diagnostics/probe-run.log
+          status=${PIPESTATUS[0]}
+          echo "probe_exit=$status" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Upload probe diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: packaged-security-probe-${{ matrix.name }}-diagnostics
+          path: packaged-security-probe/diagnostics/
+          if-no-files-found: warn
+
+      - name: Fail closed on probe outcome
+        if: always()
+        shell: bash
+        run: |
+          if [ "${{ steps.execute.outputs.probe_exit }}" != "0" ]; then
+            echo "packaged security probe failed or was inconclusive; see diagnostics artifact" >&2
+            exit 1
+          fi
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const dir = "packaged-security-probe/diagnostics";
+            const migration = JSON.parse(fs.readFileSync(path.join(dir, "packaged-security-probe-report.json"), "utf8"));
+            const keychainOnly = JSON.parse(fs.readFileSync(path.join(dir, "keychain-only-packaged-security-probe-report.json"), "utf8"));
+            const disagreement = JSON.parse(fs.readFileSync(path.join(dir, "disagreement-packaged-security-probe-report.json"), "utf8"));
+            if (migration.outcome !== "pass" || migration.migrationEvidence?.plaintextRemnantRemoved !== true || migration.migrationEvidence?.preseededCiphertextDecrypts !== true) {
+              console.error("migration evidence gate failed");
+              process.exit(1);
+            }
+            if (keychainOnly.outcome !== "pass" || keychainOnly.migrationEvidence?.keychainOnlyDecryption !== true) {
+              console.error("keychain-only evidence gate failed");
+              process.exit(1);
+            }
+            if (disagreement.outcome !== "failed" || !String(disagreement.failure ?? "").includes("disagree") || disagreement.plaintextKeyAbsent !== false) {
+              console.error("disagreement fail-closed gate failed");
+              process.exit(1);
+            }
+            if (migration.csp?.valid !== true || migration.csp?.present !== true) {
+              console.error("packaged CSP gate failed");
+              process.exit(1);
+            }
+            console.log("desktop probe gate passed: migration exact bytes, keychain-only decrypt, disagreement fail-closed, CSP valid");
+          '

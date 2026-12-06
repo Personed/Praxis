@@ -4,11 +4,28 @@
  * evidence from the OS keychain plus the renderer CSP actually shipped in the
  * package. The report is fixed-shape telemetry only; key material and probe
  * ciphertext are never copied into CI logs.
+ *
+ * Migration evidence is a three-boot chain against the same native keychain:
+ *   1. a seeded plaintext remnant migrates and is removed;
+ *   2. a fresh userData with no plaintext decrypts bytes encrypted with that
+ *      exact legacy key, so the keychain alone must be supplying the bytes;
+ *   3. a contradictory plaintext remnant fails closed and is preserved.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { createCipheriv, randomBytes, scryptSync } from "node:crypto";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { hostname, tmpdir, userInfo } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 
 const platform = process.platform;
@@ -16,6 +33,9 @@ if (platform !== "darwin" && platform !== "win32" && platform !== "linux") {
   console.error("packaged security probe validation supports macOS, Windows and Linux");
   process.exit(1);
 }
+
+const MIGRATION_TEXT = "modus-packaged-security-migration-v1";
+const REPORT_NAME = "packaged-security-probe.json";
 
 function walk(root, out = []) {
   if (!existsSync(root)) return out;
@@ -125,11 +145,10 @@ function packagedExecutable() {
 function reportTelemetry(report) {
   // Fixed-shape telemetry only — never key material, ciphertext bytes content,
   // or variable-length secrets. Booleans and the probe's own failure string.
-  return `outcome=${String(report.outcome)} failure=${String(report.failure ?? "none")} encryptionAvailable=${String(report.encryptionAvailable)} roundTrip=${String(report.roundTrip)} plaintextKeyAbsent=${String(report.plaintextKeyAbsent)} rendererIndexPresent=${String(report.rendererIndexPresent)} csp.present=${String(report.csp?.present)} csp.valid=${String(report.csp?.valid)}`;
+  return `outcome=${String(report.outcome)} failure=${String(report.failure ?? "none")} encryptionAvailable=${String(report.encryptionAvailable)} roundTrip=${String(report.roundTrip)} plaintextKeyAbsent=${String(report.plaintextKeyAbsent)} rendererIndexPresent=${String(report.rendererIndexPresent)} csp.present=${String(report.csp?.present)} csp.valid=${String(report.csp?.valid)} migration=${JSON.stringify(report.migrationEvidence ?? {})}`;
 }
 
-function validateReport(reportPath) {
-  const report = JSON.parse(readFileSync(reportPath, "utf8"));
+function validateCommonPassReport(report) {
   const expected = [
     ["schemaVersion", 1],
     ["outcome", "pass"],
@@ -153,46 +172,102 @@ function validateReport(reportPath) {
       `packaged renderer CSP invalid: ${JSON.stringify(report.csp)} — ${reportTelemetry(report)}`,
     );
   }
+  if (Array.isArray(report.csp?.duplicateDirectives) && report.csp.duplicateDirectives.length > 0) {
+    fail(`packaged renderer CSP has duplicate directives — ${reportTelemetry(report)}`);
+  }
   const age = Math.floor(Date.now() / 1000) - Number(report.probeEpoch ?? 0);
   if (!Number.isFinite(age) || age < 0 || age > 600) fail("report probeEpoch is stale or invalid");
   if (typeof report.ciphertextBytes !== "number" || report.ciphertextBytes < 29) {
     fail("probe ciphertext shape is invalid");
   }
-  console.log(
-    `packaged-security-probe=pass platform=${report.platform} arch=${report.arch} keychain=reverse-rpc plaintext-key=absent csp=explicit-valid`,
-  );
 }
 
-const { exe, installCleanup } = packagedExecutable();
-const configHome = mkdtempSync(join(tmpdir(), "modus-security-probe-home-"));
-const reportPath = join(configHome, "modus", "packaged-security-probe.json");
-const env = {
-  ...process.env,
-  MODUS_PACKAGED_SECURITY_PROBE: "1",
-  XDG_CONFIG_HOME: configHome,
-};
-if (platform === "linux") {
-  // Isolate the whole home directory, not only XDG_CONFIG_HOME: the secret
-  // service itself lives in the D-Bus session, but every storage path of the
-  // packaged app must stay inside the disposable directory.
-  env.HOME = configHome;
-  env.XDG_DATA_HOME = join(configHome, ".local", "share");
-  env.XDG_CACHE_HOME = join(configHome, ".cache");
+function validateMigrationReport(report) {
+  validateCommonPassReport(report);
+  const migration = report.migrationEvidence ?? {};
+  const expected = {
+    plaintextRemnantPresentAtStart: true,
+    plaintextRemnantRemoved: true,
+    preseededCiphertextPresent: true,
+    preseededCiphertextDecrypts: true,
+  };
+  for (const [key, value] of Object.entries(expected)) {
+    if (migration[key] !== value) {
+      fail(
+        `migration evidence ${key}=${String(migration[key])}, expected ${value} — ${reportTelemetry(report)}`,
+      );
+    }
+  }
 }
-const child = spawn(exe, [], {
-  env,
-  stdio: ["ignore", "pipe", "pipe"],
-  detached: platform !== "win32",
-});
-let output = "";
-child.stdout?.on("data", (chunk) => {
-  output = `${output}${chunk}`.slice(-12000);
-});
-child.stderr?.on("data", (chunk) => {
-  output = `${output}${chunk}`.slice(-12000);
-});
 
-function terminate() {
+function validateKeychainOnlyReport(report) {
+  validateCommonPassReport(report);
+  const migration = report.migrationEvidence ?? {};
+  if (migration.plaintextRemnantPresentAtStart !== false) {
+    fail(`keychain-only boot unexpectedly saw plaintext — ${reportTelemetry(report)}`);
+  }
+  if (migration.preseededCiphertextDecrypts !== true || migration.keychainOnlyDecryption !== true) {
+    fail(`keychain-only boot did not decrypt the legacy ciphertext — ${reportTelemetry(report)}`);
+  }
+}
+
+function validateDisagreementReport(report, plaintextPath, expectedHex) {
+  if (report.outcome !== "failed") {
+    fail(
+      `disagreement boot outcome=${String(report.outcome)}, expected failed — ${reportTelemetry(report)}`,
+    );
+  }
+  if (!String(report.failure ?? "").includes("disagree")) {
+    fail(
+      `disagreement boot failure is not classified as key disagreement — ${reportTelemetry(report)}`,
+    );
+  }
+  if (report.plaintextKeyAbsent !== false) {
+    fail(`disagreement boot did not preserve the plaintext remnant — ${reportTelemetry(report)}`);
+  }
+  if (!existsSync(plaintextPath) || readFileSync(plaintextPath, "utf8") !== expectedHex) {
+    fail("disagreement plaintext remnant was removed or mutated");
+  }
+}
+
+function artifactPathFor(label) {
+  const base = process.env.MODUS_SECURITY_PROBE_REPORT_OUT;
+  if (!base) return undefined;
+  if (label === "migration") return base;
+  return join(dirname(base), `${label}-packaged-security-probe-report.json`);
+}
+
+function copyReportArtifact(reportPath, label) {
+  const destination = artifactPathFor(label);
+  if (!destination) return;
+  mkdirSync(dirname(destination), { recursive: true });
+  copyFileSync(reportPath, destination);
+  console.log(`packaged security probe ${label} report copied to ${destination}`);
+}
+
+function deriveStorageKey(hex) {
+  return scryptSync(hex + hostname() + userInfo().username, "modus", 32);
+}
+
+function encryptWithKeyHex(hex, text) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", deriveStorageKey(hex), iv);
+  return Buffer.concat([
+    iv,
+    cipher.update(text, "utf8"),
+    cipher.final(),
+    cipher.getAuthTag(),
+  ]).toString("hex");
+}
+
+function seedPlaintextKey(userData, hex) {
+  mkdirSync(userData, { recursive: true });
+  const path = join(userData, ".storage-key");
+  writeFileSync(path, hex, { mode: 0o600 });
+  return path;
+}
+
+function terminateChild(child) {
   try {
     if (platform === "win32" && child.pid) {
       spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
@@ -208,33 +283,115 @@ function terminate() {
   }
 }
 
-const deadline = Date.now() + 90_000;
-let sawExit = false;
-child.once("exit", () => {
-  sawExit = true;
-});
-while (Date.now() < deadline) {
-  if (existsSync(reportPath)) break;
-  if (sawExit) fail("packaged app exited before writing a security probe report", output);
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+async function runProbeBoot(exe, label, extraEnv = {}) {
+  const configHome = mkdtempSync(join(tmpdir(), `modus-security-probe-${label}-`));
+  const userData = join(configHome, "modus");
+  const reportPath = join(userData, REPORT_NAME);
+  return {
+    configHome,
+    userData,
+    reportPath,
+    async execute() {
+      const env = {
+        ...process.env,
+        MODUS_PACKAGED_SECURITY_PROBE: "1",
+        XDG_CONFIG_HOME: configHome,
+        ...extraEnv,
+      };
+      if (platform === "linux") {
+        // Isolate the whole home directory, not only XDG_CONFIG_HOME: the secret
+        // service itself lives in the D-Bus session, but every storage path of the
+        // packaged app must stay inside the disposable directory.
+        env.HOME = configHome;
+        env.XDG_DATA_HOME = join(configHome, ".local", "share");
+        env.XDG_CACHE_HOME = join(configHome, ".cache");
+      }
+      const child = spawn(exe, [], {
+        env,
+        stdio: ["ignore", "pipe", "pipe"],
+        detached: platform !== "win32",
+      });
+      let output = "";
+      child.stdout?.on("data", (chunk) => {
+        output = `${output}${chunk}`.slice(-12000);
+      });
+      child.stderr?.on("data", (chunk) => {
+        output = `${output}${chunk}`.slice(-12000);
+      });
+      const deadline = Date.now() + 90_000;
+      let sawExit = false;
+      child.once("exit", () => {
+        sawExit = true;
+      });
+      while (Date.now() < deadline) {
+        if (existsSync(reportPath)) break;
+        if (sawExit)
+          fail(`${label}: packaged app exited before writing a security probe report`, output);
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+      }
+      try {
+        if (!existsSync(reportPath))
+          fail(`${label}: timed out waiting for packaged security probe report`, output);
+        copyReportArtifact(reportPath, label);
+        return {
+          report: JSON.parse(readFileSync(reportPath, "utf8")),
+          output,
+        };
+      } finally {
+        terminateChild(child);
+      }
+    },
+    cleanup() {
+      rmSync(configHome, { recursive: true, force: true });
+    },
+  };
 }
+
+const { exe, installCleanup } = packagedExecutable();
+const boots = [];
 try {
-  if (!existsSync(reportPath)) fail("timed out waiting for packaged security probe report", output);
-  // Copy the report artifact BEFORE validating it: a failed probe is exactly
-  // the case where the diagnostics are needed, and validateReport fail()s
-  // exit the process. Without this ordering a failing probe is indiagnosable.
-  if (process.env.MODUS_SECURITY_PROBE_REPORT_OUT) {
-    const { copyFileSync, mkdirSync } = await import("node:fs");
-    const { dirname } = await import("node:path");
-    mkdirSync(dirname(process.env.MODUS_SECURITY_PROBE_REPORT_OUT), { recursive: true });
-    copyFileSync(reportPath, process.env.MODUS_SECURITY_PROBE_REPORT_OUT);
-    console.log(
-      `packaged security probe report copied to ${process.env.MODUS_SECURITY_PROBE_REPORT_OUT}`,
-    );
+  const migrationKeyHex = randomBytes(32).toString("hex");
+  const migrationCiphertextHex = encryptWithKeyHex(migrationKeyHex, MIGRATION_TEXT);
+  const migrationEnv = {
+    MODUS_SECURITY_PROBE_MIGRATION_CIPHERTEXT_HEX: migrationCiphertextHex,
+    MODUS_SECURITY_PROBE_MIGRATION_PLAINTEXT: MIGRATION_TEXT,
+  };
+
+  const migration = await runProbeBoot(exe, "migration", migrationEnv);
+  boots.push(migration);
+  seedPlaintextKey(migration.userData, migrationKeyHex);
+  const migrationRun = await migration.execute();
+  validateMigrationReport(migrationRun.report);
+  if (existsSync(join(migration.userData, ".storage-key"))) {
+    fail("migration boot left the plaintext remnant behind", migrationRun.output);
   }
-  validateReport(reportPath);
+  console.log(
+    "packaged-security-migration=pass remnant=migrated-and-removed exact-key-ciphertext=decrypts",
+  );
+
+  const keychainOnly = await runProbeBoot(exe, "keychain-only", migrationEnv);
+  boots.push(keychainOnly);
+  const keychainRun = await keychainOnly.execute();
+  validateKeychainOnlyReport(keychainRun.report);
+  console.log(
+    "packaged-security-keychain-only=pass plaintext=never-present legacy-ciphertext=decrypts",
+  );
+
+  const disagreement = await runProbeBoot(exe, "disagreement");
+  boots.push(disagreement);
+  let disagreementKeyHex = randomBytes(32).toString("hex");
+  if (disagreementKeyHex === migrationKeyHex) {
+    disagreementKeyHex = randomBytes(32).toString("hex");
+  }
+  const disagreementPath = seedPlaintextKey(disagreement.userData, disagreementKeyHex);
+  const disagreementRun = await disagreement.execute();
+  validateDisagreementReport(disagreementRun.report, disagreementPath, disagreementKeyHex);
+  console.log("packaged-security-disagreement=pass failure=classified plaintext-remnant=preserved");
+
+  console.log(
+    `packaged-security-probe=pass platform=${platform} arch=${process.arch} keychain=reverse-rpc migration=exact-bytes keychain-only=proven disagreement=fail-closed csp=explicit-valid`,
+  );
 } finally {
-  terminate();
   installCleanup?.();
-  rmSync(configHome, { recursive: true, force: true });
+  for (const boot of boots) boot.cleanup();
 }

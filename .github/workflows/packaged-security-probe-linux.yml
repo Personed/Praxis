@@ -126,7 +126,12 @@ jobs:
             exit 1
           fi
           node -e '
-            const report = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const report = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            const dir = path.dirname(process.argv[1]);
+            const keychainOnly = JSON.parse(fs.readFileSync(path.join(dir, "keychain-only-packaged-security-probe-report.json"), "utf8"));
+            const disagreement = JSON.parse(fs.readFileSync(path.join(dir, "disagreement-packaged-security-probe-report.json"), "utf8"));
             const required = { outcome: "pass", roundTrip: true, plaintextKeyAbsent: true, encryptionAvailable: true };
             for (const [key, value] of Object.entries(required)) {
               if (report[key] !== value) {
@@ -138,7 +143,28 @@ jobs:
               console.error("report gate failed: packaged CSP invalid or absent");
               process.exit(1);
             }
-            console.log("probe report gate passed: round-trip keychain, plaintext absent, CSP valid");
+            const migration = report.migrationEvidence ?? {};
+            for (const [key, value] of Object.entries({
+              plaintextRemnantPresentAtStart: true,
+              plaintextRemnantRemoved: true,
+              preseededCiphertextPresent: true,
+              preseededCiphertextDecrypts: true,
+            })) {
+              if (migration[key] !== value) {
+                console.error(`migration gate failed: ${key}=${String(migration[key])}, expected ${String(value)}`);
+                process.exit(1);
+              }
+            }
+            const keychainEvidence = keychainOnly.migrationEvidence ?? {};
+            if (keychainOnly.outcome !== "pass" || keychainEvidence.plaintextRemnantPresentAtStart !== false || keychainEvidence.keychainOnlyDecryption !== true) {
+              console.error("keychain-only gate failed: fresh userData did not decrypt through keychain alone");
+              process.exit(1);
+            }
+            if (disagreement.outcome !== "failed" || !String(disagreement.failure ?? "").includes("disagree") || disagreement.plaintextKeyAbsent !== false) {
+              console.error("disagreement gate failed: contradictory plaintext was not fail-closed/preserved");
+              process.exit(1);
+            }
+            console.log("probe report gate passed: exact-byte migration, keychain-only decrypt, disagreement fail-closed, CSP valid");
           ' "$report"
           if [ "${{ steps.negative.outputs.negative_exit }}" != "0" ]; then
             echo "negative control failed: the product did not fail closed without secret-service" >&2

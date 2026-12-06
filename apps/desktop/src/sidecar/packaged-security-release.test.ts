@@ -52,4 +52,39 @@ describe("packaged keychain/CSP release evidence", () => {
     expect(validator).toContain("report.arch !== process.arch");
     expect(validator).toContain("report probeEpoch is stale or invalid");
   });
+
+  it("requires the packaged migration, keychain-only and disagreement evidence chain", () => {
+    const validator = source("../../scripts/verify-packaged-security-probe.mjs");
+    const probe = source("./packaged-security-probe.ts");
+    const linuxWorkflow = source("../../../../.github/workflows/packaged-security-probe-linux.yml");
+    for (const label of ["migration", "keychain-only", "disagreement"]) {
+      expect(validator).toContain(`"${label}"`);
+    }
+    expect(validator).toContain("seedPlaintextKey(migration.userData, migrationKeyHex)");
+    expect(validator).toContain("validateMigrationReport");
+    expect(validator).toContain("validateKeychainOnlyReport");
+    expect(validator).toContain("validateDisagreementReport");
+    expect(validator).toContain("plaintextRemnantRemoved");
+    expect(validator).toContain("keychainOnlyDecryption");
+    expect(validator).toContain("plaintext-remnant=preserved");
+    expect(probe).toContain("MODUS_SECURITY_PROBE_MIGRATION_CIPHERTEXT_HEX");
+    expect(probe).toContain("preseededCiphertextDecrypts");
+    expect(probe).not.toContain("MODUS_SECURITY_PROBE_MIGRATION_KEY");
+    expect(linuxWorkflow).toContain("keychain-only-packaged-security-probe-report.json");
+    expect(linuxWorkflow).toContain("disagreement-packaged-security-probe-report.json");
+    expect(linuxWorkflow).toContain("plaintextRemnantRemoved: true");
+    expect(linuxWorkflow).toContain("keychainOnlyDecryption !== true");
+  });
+
+  it("has an explicit exact-SHA desktop probe workflow for macOS and Windows", () => {
+    const workflow = source("../../../../.github/workflows/packaged-security-probe-desktop.yml");
+    expect(workflow).toContain("workflow_dispatch");
+    expect(workflow).toContain("RUN_PACKAGED_SECURITY_PROBE_DESKTOP");
+    expect(workflow).toContain("macos-15");
+    expect(workflow).toContain("windows-latest");
+    expect(workflow).toContain("verify-packaged-security-probe.mjs");
+    expect(workflow).toContain("keychain-only-packaged-security-probe-report.json");
+    expect(workflow).toContain("disagreement-packaged-security-probe-report.json");
+    expect(workflow).toContain("migrationEvidence?.plaintextRemnantRemoved");
+  });
 });
