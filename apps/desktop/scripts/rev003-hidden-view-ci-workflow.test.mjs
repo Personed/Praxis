@@ -54,6 +54,11 @@ test("hidden-view CI runner uses factual display environment and fails inconclus
     "GITHUB_RUN_ID",
     "GITHUB_RUN_ATTEMPT",
     "run-rev003-hidden-view-with-openbox.sh",
+    "RUNNER_TEMP",
+    "mktemp -d",
+    "rev-parse --is-inside-work-tree",
+    "not a git repository",
+    "fixture workspace is inside a git work tree",
     "xprop",
     "infrastructure_inconclusive",
     "did not emit a hidden-view probe result",
@@ -61,6 +66,7 @@ test("hidden-view CI runner uses factual display environment and fails inconclus
     expect(runner).toContain(required);
   }
   expect(runner).not.toContain("proof_pass");
+  expect(runner).not.toContain('workspace_root="$raw_root/probe-workspace"');
 });
 
 test("hidden-view CI runner preserves build-install-launch-provision-validate ordering hooks", () => {

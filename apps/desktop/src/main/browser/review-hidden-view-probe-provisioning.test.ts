@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -366,6 +367,29 @@ describe("hidden-view probe provenance provisioning", () => {
     await expect(
       provisionHiddenViewProbeProvenance({ ...base, negativeControls: [] }),
     ).rejects.toThrow(/negative-control matrix is absent/);
+  });
+
+  it("rejects a workspace inside an ancestor git repository fail-closed", async () => {
+    const dir = root();
+    const artifactRoot = join(dir, "artifacts");
+    const captureRoot = join(artifactRoot, "captures");
+    mkdirSync(captureRoot, { recursive: true });
+    const ancestor = join(dir, "ancestor-repo");
+    const workspaceRoot = join(ancestor, "workspace");
+    mkdirSync(workspaceRoot, { recursive: true });
+    execFileSync("git", ["init"], { cwd: ancestor, stdio: "ignore" });
+    const harness = deps("workspace-inside-ancestor");
+
+    await expect(
+      provisionHiddenViewProbeProvenance({
+        artifactRoot,
+        workspaceRoot,
+        outputPath: join(dir, "provenance.json"),
+        negativeControls: writeNegativeControls(captureRoot),
+        virtualWindow: { getBounds: () => ({ x: 0, y: 0, width: 800, height: 600 }) } as never,
+        deps: harness.deps as never,
+      }),
+    ).rejects.toThrow(/inside an ancestor git repository/);
   });
 
   it("is inert outside explicit provisioning mode and requires factual input paths", async () => {

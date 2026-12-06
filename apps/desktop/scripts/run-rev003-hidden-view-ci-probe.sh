@@ -18,8 +18,9 @@ output=$(realpath "$output")
 result="$output/hidden-view-ci-probe-result.json"
 raw_root="$output/raw"
 provenance="$raw_root/rev003-hidden-view-provenance.json"
-workspace_root="$raw_root/probe-workspace"
-mkdir -p "$raw_root" "$output/home" "$output/diagnostics" "$workspace_root"
+workspace_temp=${RUNNER_TEMP:-${TMPDIR:-/tmp}}
+workspace_root=$(mktemp -d "$workspace_temp/rev003-hidden-view-probe-workspace.XXXXXX")
+mkdir -p "$raw_root" "$output/home" "$output/diagnostics"
 printf 'REV-003 probe-controlled fixture workspace\n' >"$workspace_root/README.txt"
 
 write_inconclusive() {
@@ -59,13 +60,29 @@ with open(result, "w", encoding="utf8") as fh:
 PY
 }
 
-for command in xvfb-run dbus-run-session openbox xprop ffmpeg ffprobe systemctl systemd-run; do
+for command in git xvfb-run dbus-run-session openbox xprop ffmpeg ffprobe systemctl systemd-run; do
   if ! command -v "$command" >/dev/null 2>&1; then
     write_inconclusive "required display/media/process infrastructure command missing: $command"
     echo "infrastructure inconclusive: missing $command" >&2
     exit 1
   fi
 done
+
+if git_probe=$(git -C "$workspace_root" rev-parse --is-inside-work-tree 2>&1); then
+  git_probe_status=0
+else
+  git_probe_status=$?
+fi
+if [[ "$git_probe_status" -eq 0 && "$git_probe" == "true" ]]; then
+  write_inconclusive "fixture workspace is inside a git work tree and cannot provide isolated source provenance"
+  echo "infrastructure inconclusive: workspace is inside a git work tree" >&2
+  exit 1
+fi
+if [[ "$git_probe_status" -ne 0 && "$git_probe" != *"not a git repository"* ]]; then
+  write_inconclusive "fixture workspace git containment could not be verified"
+  echo "infrastructure inconclusive: workspace containment unverifiable" >&2
+  exit 1
+fi
 
 package=$(find target -path '*/bundle/deb/*.deb' -type f | sort | head -n 1)
 if [[ -z "$package" ]]; then

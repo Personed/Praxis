@@ -17,6 +17,8 @@ import { ReviewHistoryStore } from "../agent/review-history-store";
 import { ReviewLedgerStore } from "../agent/review-ledger-store";
 import { materializeReviewSource } from "../agent/review-source-snapshot";
 import { getDatabase } from "../db/database";
+import { runGit } from "../git/git-runner";
+import { isGitRepository } from "../git/git-service";
 import { removeProject } from "../workspace/workspace-service";
 import { upsertWorkspace } from "../workspace/workspace-store";
 import {
@@ -88,6 +90,25 @@ function contained(path: string, root: string): boolean {
   const relative =
     resolve(root).length === resolve(path).length ? "" : resolve(path).slice(resolve(root).length);
   return resolve(path).startsWith(resolve(root)) && (relative === "" || relative.startsWith(sep));
+}
+
+async function assertWorkspaceGitBoundary(workspaceRoot: string): Promise<void> {
+  const root = resolve(workspaceRoot);
+  if (!(await isGitRepository(root))) return;
+  let prefix: string;
+  try {
+    prefix = (await runGit(root, ["rev-parse", "--show-prefix"])).replace(/\r?\n$/, "");
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw infrastructureInconclusive(
+      `workspace git boundary cannot be verified factually: ${detail}`,
+    );
+  }
+  if (prefix !== "") {
+    throw infrastructureInconclusive(
+      "workspace is inside an ancestor git repository; probe source provenance must be isolated or rooted at the workspace",
+    );
+  }
 }
 
 function runtimeInput(): HiddenViewRuntimeInputFact {
@@ -202,6 +223,7 @@ export async function provisionHiddenViewProbeProvenance(input: {
   const admissionFacts = deriveHiddenViewProbeAdmissionFacts(runtime);
   const scenarioRunIds = states.map((state) => [state, `review-probe:${randomUUID()}`] as const);
   mkdirSync(resolve(input.workspaceRoot), { recursive: true });
+  await assertWorkspaceGitBoundary(input.workspaceRoot);
   const workspace = deps.upsertWorkspace(resolve(input.workspaceRoot), false);
   const title = "REV-003 hidden-view probe origin (no user workload)";
   const origin = deps.createAgentSessionRecord({
