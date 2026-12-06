@@ -27,6 +27,12 @@ test("hidden-view probe activation happens only after its productive boot depend
   );
 });
 
+test("Tauri explicitly forwards GitHub CI correlation identifiers", () => {
+  const source = readFileSync(join(__dirname, "../../src-tauri/src/lib.rs"), "utf8");
+  expect(source).toContain('"GITHUB_RUN_ID"');
+  expect(source).toContain('"GITHUB_RUN_ATTEMPT"');
+});
+
 test("Tauri does not forward forbidden external admission or stop-contract envs", () => {
   const source = readFileSync(join(__dirname, "../../src-tauri/src/lib.rs"), "utf8");
   expect(source).not.toContain("MODUS_REV003_HIDDEN_VIEW_PROBE_ADMISSION_FACTS");

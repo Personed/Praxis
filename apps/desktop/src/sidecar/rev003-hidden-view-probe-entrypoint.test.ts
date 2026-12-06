@@ -159,7 +159,10 @@ describe("rev003 hidden-view probe entrypoint", () => {
       };
     });
     const result = join(dir, "result.json");
-    await runRev003HiddenViewProbeEntrypoint(envFor(dir, provenance), { virtualWindow: {} });
+    await runRev003HiddenViewProbeEntrypoint(
+      { ...envFor(dir, provenance), GITHUB_RUN_ID: "123456", GITHUB_RUN_ATTEMPT: "7" },
+      { virtualWindow: {} },
+    );
     expect(composer.compose).toHaveBeenCalledOnce();
     expect(composer.compose.mock.calls[0]?.[0].fixtureUrl).toMatch(
       /^http:\/\/127\.0\.0\.1:\d+\/index\.html$/,
@@ -181,8 +184,12 @@ describe("rev003 hidden-view probe entrypoint", () => {
     expect(document.attemptId).toBeUndefined();
     expect(document.reviewRunIds).toBeUndefined();
     expect(document.captureSessionIds).toBeUndefined();
-    expect(document.externalCorrelation.observationRunId).toMatch(/^ci-/);
-    expect(document.externalCorrelation.observationAttemptId).toMatch(/^ci-/);
+    expect(document.externalCorrelation.observationRunId).toBe("ci-123456");
+    expect(document.externalCorrelation.observationAttemptId).toBe("ci-7");
+    expect(document.externalCorrelation.nonProductiveCorrelationOnly).toBe(true);
+    expect(document.externalCorrelation.provenanceSourceOfTruth).toBe(
+      "per_scenario_productive_execution_facts",
+    );
     expect(document.inconclusiveOrFailureReason).toBeUndefined();
     expect(document.supportingArtifacts.negativeControlArtifacts).toEqual([
       "supporting/negative-controls.json",

@@ -1225,6 +1225,8 @@ fn spawn_sidecar(app: &tauri::App, terminal_reverse: Option<(u16, String)>, keyc
     "MODUS_REV003_CONSUMER_PROBE",
     "MODUS_REV003_CONSUMER_PROBE_RESULT",
     "MODUS_REV003_CONSUMER_PROBE_ARTIFACT_ROOT",
+    "GITHUB_RUN_ID",
+    "GITHUB_RUN_ATTEMPT",
   ] {
     if let Ok(value) = std::env::var(key) {
       command.env(key, value);
