@@ -54,6 +54,40 @@ describe("validateRev003HiddenViewProbeEntrypointContract", () => {
     expect(result.errors.join("\n")).toContain("claims.hiddenViewHomologated");
     expect(result.errors.join("\n")).toContain("requiredStates");
   });
+
+  it("rejects external admission/stop env surfaces and circular hidden-continuation inputs", () => {
+    const value = copy();
+    value.activation.provisioningAdmissionFactsEnv =
+      "MODUS_REV003_HIDDEN_VIEW_PROBE_ADMISSION_FACTS";
+    value.activation.provisioningStopContractEnv = "MODUS_REV003_HIDDEN_VIEW_PROBE_STOP_CONTRACT";
+    value.stopContract.hiddenStateAloneStopsCaptureIsExecutionInvariantNotPreexecutionInput = false;
+    value.stopContract.preExecutionHiddenContinuationDeclarationsForbidden = false;
+    value.stopContract.externalStopContractInputForbidden = false;
+    const result = validateRev003HiddenViewProbeEntrypointContract(value);
+    expect(result.valid).toBe(false);
+    expect(result.errors.join("\n")).toContain("provisioningAdmissionFactsEnv is forbidden");
+    expect(result.errors.join("\n")).toContain("provisioningStopContractEnv is forbidden");
+    expect(result.errors.join("\n")).toContain(
+      "hiddenStateAloneStopsCaptureIsExecutionInvariantNotPreexecutionInput",
+    );
+    expect(result.errors.join("\n")).toContain(
+      "preExecutionHiddenContinuationDeclarationsForbidden",
+    );
+    expect(result.errors.join("\n")).toContain("externalStopContractInputForbidden");
+  });
+
+  it("rejects sentinel drift or presenting the no-model probe category as a real selection", () => {
+    const value = copy();
+    value.provenance.probeControlledNoModelSelection.modelId = "gpt-real-model";
+    value.provenance.probeControlledNoModelSelection.categoryIsExplicitlyNotARealModelExecutionClaim = false;
+    value.provenance.probeControlledNoModelSelection.neverPresentedAsUserModelSelection = false;
+    const result = validateRev003HiddenViewProbeEntrypointContract(value);
+    expect(result.valid).toBe(false);
+    expect(result.errors.join("\n")).toContain("probeControlledNoModelSelection sentinel category");
+    expect(result.errors.join("\n")).toContain("categoryIsExplicitlyNotARealModelExecutionClaim");
+    expect(result.errors.join("\n")).toContain("neverPresentedAsUserModelSelection");
+  });
+
   it("rejects user-selection imitation and snapshot identity-only provenance", () => {
     const value = copy();
     value.provenance.probeControlledModelOriginCategory = "origin-session-user-selection";

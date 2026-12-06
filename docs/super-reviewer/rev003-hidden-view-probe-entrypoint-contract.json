@@ -23,11 +23,12 @@
     "provisioningEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_PROVISION=1",
     "provisioningWorkspaceRootEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_WORKSPACE_ROOT",
     "provisioningOutputEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_PROVENANCE_OUTPUT",
-    "provisioningAdmissionFactsEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_ADMISSION_FACTS",
-    "provisioningStopContractEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_STOP_CONTRACT",
     "provisioningNegativeControlsEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_NEGATIVE_CONTROLS",
     "provisioningModeNeverRunsProbeEntrypointConcurrently": true,
-    "provisioningExecuteNegativeControlsEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_EXECUTE_NEGATIVE_CONTROLS"
+    "provisioningExecuteNegativeControlsEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_EXECUTE_NEGATIVE_CONTROLS",
+    "provisioningAdmissionFactsDerivedInternallyByProductiveProvisioning": true,
+    "provisioningStopContractLifecycleFactsDerivedFromMeasuredNegativeControls": true,
+    "externalAdmissionOrStopContractEnvSurfaceForbidden": true
   },
   "packaging": {
     "entrypointCompiledIntoPackagedSidecarOrExplicitlyPackagedResource": true,
@@ -60,7 +61,32 @@
     "workloadInRuntimeNotRequiredForRev003": true,
     "externallyProvisionedBeforeEntrypointExecution": true,
     "sixIndependentRunningReviewRunScopesRequired": true,
-    "provisionedManifestValidatedAgainstLiveStoresBeforePublication": true
+    "provisionedManifestValidatedAgainstLiveStoresBeforePublication": true,
+    "probeControlledNoModelSelection": {
+      "providerId": "rev003-probe-controlled-no-user-workload",
+      "modelId": "no-model-execution",
+      "effortId": "not-applicable",
+      "categoryIsExplicitlyNotARealModelExecutionClaim": true,
+      "allowedOnlyBecauseWorkloadInRuntimeNotRequired": true,
+      "neverPresentedAsUserModelSelection": true
+    },
+    "probeControlledAdmissionFactsDerivedInternally": true,
+    "probeControlledSentinelValuesAreAuditCategoriesNotPlaceholders": true,
+    "probeControlledEnvironmentProfileIdPrefix": "rev003-hidden-view-probe-environment:",
+    "probeControlledPolicySnapshotIdPrefix": "rev003-hidden-view-probe-policy:"
+  },
+  "stopContract": {
+    "lifecycleTriggerFactsMeasuredByNegativeControlsBeforeMatrix": true,
+    "closeHostingTabStopsCaptureMeasuredByCloseHostingTabNegativeControl": true,
+    "closeWorkspaceStopsCaptureMeasuredByCloseWorkspaceNegativeControl": true,
+    "cancelOrCompleteRunStopsCaptureMeasuredByCancelAndCompleteNegativeControls": true,
+    "containerRemovalStopsCaptureMeasuredByContainerRemovalNegativeControl": true,
+    "hiddenStateAloneStopsCaptureIsExecutionInvariantNotPreexecutionInput": true,
+    "conversationSwitchWithinSameRunStopsCaptureIsExecutionInvariantNotPreexecutionInput": true,
+    "hiddenContinuationInvariantsVerifiedDuringScenarioExecution": true,
+    "preExecutionHiddenContinuationDeclarationsForbidden": true,
+    "provisioningNeverHardcodesHiddenContinuationFacts": true,
+    "externalStopContractInputForbidden": true
   },
   "executionComposition": {
     "useCreateReviewRunHiddenViewDriver": true,

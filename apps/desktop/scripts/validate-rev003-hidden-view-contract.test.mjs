@@ -63,6 +63,17 @@ test("hidden state and same-run conversation switch never stop capture", () => {
   expectInvalid(discontinued, "captureContinuesWhileHidden: must remain true");
 });
 
+test("stop contract output explicitly separates measured lifecycle facts from execution invariants", () => {
+  const value = cloneContract();
+  delete value.fixtures.tabDeselectedCaptureContinues.stopContract.measurementProvenance;
+  expectInvalid(value, "measurementProvenance");
+
+  const drift = cloneContract();
+  drift.fixtures.tabDeselectedCaptureContinues.stopContract.measurementProvenance.hiddenContinuationInvariants =
+    "declared_before_execution";
+  expectInvalid(drift, "lifecycle facts and execution invariants must be explicitly separated");
+});
+
 test("required hidden-state coverage cannot be removed", () => {
   const missing = cloneContract();
   delete missing.fixtures.windowMinimizedCaptureContinues;

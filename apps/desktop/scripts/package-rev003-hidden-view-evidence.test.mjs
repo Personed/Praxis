@@ -18,8 +18,6 @@ const stopContract = {
   closeWorkspaceStopsCapture: true,
   cancelOrCompleteRunStopsCapture: true,
   containerRemovalStopsCapture: true,
-  hiddenStateAloneStopsCapture: false,
-  conversationSwitchWithinSameRunStopsCapture: false,
 };
 
 function makeCapture(root) {
@@ -198,6 +196,9 @@ test("packages owner capture frames into a structurally valid hidden-view eviden
   });
   expect(scenario.ownership.ownerActive).toBe(true);
   expect(scenario.hiddenTransition.captureContinuesWhileHidden).toBe(true);
+  expect(scenario.stopContract).toMatchObject({ hiddenStateAloneStopsCapture: false });
+  expect(scenario.stopContract.conversationSwitchWithinSameRunStopsCapture).toBeUndefined();
+  expect(scenario.stopContract.measurementProvenance).toBeUndefined();
   expect(scenario.hiddenTransition.proofOutcome).toBe("proof_pass");
   expect(scenario.evidencePackage.ffprobeDurationSeconds).toBeGreaterThan(1.8);
   expect(existsSync(join(outputDir, "video.mp4"))).toBe(true);

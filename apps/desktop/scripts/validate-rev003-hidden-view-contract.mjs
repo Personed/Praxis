@@ -325,6 +325,7 @@ function validateStopContract(name, stopContract, errors) {
       "containerRemovalStopsCapture",
       "hiddenStateAloneStopsCapture",
       "conversationSwitchWithinSameRunStopsCapture",
+      "measurementProvenance",
     ])
   )
     return;
@@ -338,6 +339,16 @@ function validateStopContract(name, stopContract, errors) {
     "hiddenStateAloneStopsCapture",
     "conversationSwitchWithinSameRunStopsCapture",
   ]);
+  const provenance = stopContract.measurementProvenance;
+  if (
+    provenance?.lifecycleTriggerFacts !== "measured_negative_control_matrix_before_scenarios" ||
+    provenance?.hiddenContinuationInvariants !==
+      "verified_by_required_scenario_matrix_during_execution"
+  )
+    fail(
+      errors,
+      `${name}.stopContract.measurementProvenance: lifecycle facts and execution invariants must be explicitly separated`,
+    );
 }
 
 function validatePositiveFixture(name, fixture, errors) {

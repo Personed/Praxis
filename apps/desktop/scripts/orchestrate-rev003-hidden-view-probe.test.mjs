@@ -10,6 +10,29 @@ import {
   rev003HiddenViewRequiredStates,
 } from "./orchestrate-rev003-hidden-view-probe.mjs";
 
+function measuredNegativeControls() {
+  const control = (trigger, index, artifactFinalized = true) => ({
+    reviewRunId: `negative-${trigger}`,
+    captureSessionId: `capture-negative-${trigger}`,
+    trigger,
+    captureStopped: true,
+    ownerStopped: true,
+    artifactFinalized,
+    mandatoryStop: true,
+    stopWasCausedByHiddenState: false,
+    proofOutcome: artifactFinalized
+      ? "negative_control_stopped_after_finalization"
+      : "fail_closed_no_hidden_view_proof",
+  });
+  return [
+    control("close_hosting_tab"),
+    control("close_workspace"),
+    control("cancel_review_run"),
+    control("complete_review_run"),
+    control("container_removed", 5, false),
+  ];
+}
+
 function input(overrides = {}) {
   return {
     evidenceRoot: mkdtempSync(join(tmpdir(), "hidden-orchestrator-evidence-")),
@@ -22,27 +45,7 @@ function input(overrides = {}) {
         attemptId: `attempt-${plan.hiddenState}`,
       })),
     },
-    stopContract: {
-      closeHostingTabStopsCapture: true,
-      closeWorkspaceStopsCapture: true,
-      cancelOrCompleteRunStopsCapture: true,
-      containerRemovalStopsCapture: true,
-      hiddenStateAloneStopsCapture: false,
-      conversationSwitchWithinSameRunStopsCapture: false,
-    },
-    negativeControls: [
-      {
-        reviewRunId: "negative-close",
-        captureSessionId: "capture-negative-close",
-        trigger: "close_hosting_tab",
-        captureStopped: true,
-        ownerStopped: true,
-        artifactFinalized: true,
-        mandatoryStop: true,
-        stopWasCausedByHiddenState: false,
-        proofOutcome: "negative_control_stopped_after_finalization",
-      },
-    ],
+    negativeControls: measuredNegativeControls(),
     testHooks: {
       packageScenario: vi.fn((input) => ({
         fixtureKind: "positive_hidden_continuity",
@@ -82,7 +85,12 @@ test("orchestrates every scenario through the runner driver then canonical packa
     hiddenState: "tab_deselected",
     runId: "review-run-tab_deselected",
     attemptId: "attempt-tab_deselected",
-    stopContract: args.stopContract,
+    stopContract: {
+      closeHostingTabStopsCapture: true,
+      closeWorkspaceStopsCapture: true,
+      cancelOrCompleteRunStopsCapture: true,
+      containerRemovalStopsCapture: true,
+    },
   });
   expect(args.testHooks.packageScenario.mock.calls[5][0]).toMatchObject({
     hiddenState: "conversation_switched",
@@ -111,6 +119,29 @@ test("scenario plans require factual transition and restore controls instead of 
   expect(plan.failureClassification.infrastructureInconclusive).toBe("infrastructure_inconclusive");
   expect(plan.failureClassification.infrastructureInconclusiveNeverCountsAsProof).toBe(true);
   expect(plan.requiredExecutionOrder).toContain("finalize_capture_before_resource_removal");
+});
+
+test("external stopContract input is forbidden; lifecycle facts are derived from controls", async () => {
+  const args = input();
+  args.stopContract = {
+    closeHostingTabStopsCapture: true,
+    closeWorkspaceStopsCapture: true,
+    cancelOrCompleteRunStopsCapture: true,
+    containerRemovalStopsCapture: true,
+  };
+  await expect(orchestrateHiddenViewProbe(args)).rejects.toThrow("stopContract input is forbidden");
+  expect(args.reviewRunBrowserDriver.runScenario).not.toHaveBeenCalled();
+});
+
+test("missing measured lifecycle negative controls fail before scenario execution", async () => {
+  const args = input();
+  args.negativeControls = args.negativeControls.filter(
+    (control) => control.trigger !== "container_removed",
+  );
+  await expect(orchestrateHiddenViewProbe(args)).rejects.toThrow(
+    "do not establish the lifecycle stopContract",
+  );
+  expect(args.reviewRunBrowserDriver.runScenario).not.toHaveBeenCalled();
 });
 
 test("driver induction failure is classified infrastructure-inconclusive before packaging", async () => {

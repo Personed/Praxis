@@ -125,6 +125,10 @@ function scenario(hiddenState, conversationSwitchOnly = false) {
       containerRemovalStopsCapture: true,
       hiddenStateAloneStopsCapture: false,
       conversationSwitchWithinSameRunStopsCapture: false,
+      measurementProvenance: {
+        lifecycleTriggerFacts: "measured_negative_control_matrix_before_scenarios",
+        hiddenContinuationInvariants: "verified_by_required_scenario_matrix_during_execution",
+      },
     },
   };
 }
