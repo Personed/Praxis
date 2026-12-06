@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+
 if [[ "$(uname -s)" != "Linux" || "$(uname -m)" != "x86_64" ]]; then
   echo "hidden-view CI probe is Linux x64 only" >&2
   exit 2
@@ -15,6 +17,7 @@ mkdir -p "$output"
 output=$(realpath "$output")
 result="$output/hidden-view-ci-probe-result.json"
 raw_root="$output/raw"
+provenance="$raw_root/rev003-hidden-view-provenance.json"
 mkdir -p "$raw_root" "$output/home" "$output/diagnostics"
 
 write_inconclusive() {
@@ -54,7 +57,7 @@ with open(result, "w", encoding="utf8") as fh:
 PY
 }
 
-for command in xvfb-run dbus-run-session ffmpeg ffprobe systemctl systemd-run; do
+for command in xvfb-run dbus-run-session openbox xprop ffmpeg ffprobe systemctl systemd-run; do
   if ! command -v "$command" >/dev/null 2>&1; then
     write_inconclusive "required display/media/process infrastructure command missing: $command"
     echo "infrastructure inconclusive: missing $command" >&2
@@ -92,7 +95,10 @@ systemd-run --user --scope --unit "$unit" --collect \
   MODUS_REV003_HIDDEN_VIEW_PROBE=1 \
   MODUS_REV003_HIDDEN_VIEW_PROBE_RESULT="$result" \
   MODUS_REV003_HIDDEN_VIEW_PROBE_ARTIFACT_ROOT="$raw_root" \
-  dbus-run-session -- xvfb-run -a "$binary" \
+  MODUS_REV003_HIDDEN_VIEW_PROBE_PROVENANCE="$provenance" \
+  GITHUB_RUN_ID="${GITHUB_RUN_ID:-}" \
+  GITHUB_RUN_ATTEMPT="${GITHUB_RUN_ATTEMPT:-}" \
+  dbus-run-session -- xvfb-run -a "$script_dir/run-rev003-hidden-view-with-openbox.sh" "$binary" \
   >"$log" 2>&1 &
 launcher=$!
 

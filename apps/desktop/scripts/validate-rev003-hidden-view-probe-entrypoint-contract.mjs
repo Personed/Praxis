@@ -113,6 +113,7 @@ export function validateRev003HiddenViewProbeEntrypointContract(document) {
     "runtimeDiagnosticsExportRequired",
     "reviewProvenanceExportRequired",
     "driverWindowDisplayDiagnosticsRequired",
+    "displayInducibilityPreflightArtifactRequired",
     "negativeControlArtifactsRequired",
     "artifactBytesMeasuredAtExecution",
     "rawArtifactRootMustStayWithinRequestedRoot",
