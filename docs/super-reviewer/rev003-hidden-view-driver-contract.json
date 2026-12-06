@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "contractKind": "rev003-hidden-view-review-run-browser-driver",
+  "status": "design_contract_not_implemented_not_evidence",
+  "platformScope": {
+    "decision": "scoped to Linux x64 by owner decision; multiplatform documented out of scope",
+    "multiplatformSupport": false
+  },
+  "requiredStates": [
+    "tab_deselected",
+    "panel_suppressed_by_overlay",
+    "window_minimized",
+    "window_hidden",
+    "native_set_visible_false",
+    "conversation_switched"
+  ],
+  "stateMechanisms": {
+    "tab_deselected": {
+      "command": "select a different hosting tab through the real tab host",
+      "confirmation": "host tab selection state plus capture event tab_deselected with hidden visibility"
+    },
+    "panel_suppressed_by_overlay": {
+      "command": "show a real overlay that suppresses the review panel in the product DOM",
+      "confirmation": "DOM overlay/panel suppression observation plus capture event panel_suppressed_by_overlay"
+    },
+    "window_minimized": {
+      "command": "minimize the real Tauri window through native window control",
+      "confirmation": "native window minimized state plus capture event window_minimized"
+    },
+    "window_hidden": {
+      "command": "hide the real Tauri window through native window control",
+      "confirmation": "native window hidden state plus capture event window_hidden"
+    },
+    "native_set_visible_false": {
+      "command": "invoke native setVisible(false) on the hosting WebContentsView",
+      "confirmation": "native/CDP visibility state plus capture event native_set_visible_false"
+    },
+    "conversation_switched": {
+      "command": "switch the active conversation while keeping the same ReviewRun active",
+      "confirmation": "validated active-conversation report with previous/next ids plus capture event conversation_switched"
+    }
+  },
+  "driverInterface": {
+    "runScenario": "async (scenarioPlan) => capture result containing captureDir and tracePath",
+    "input": "one frozen scenarioPlan from orchestrate-rev003-hidden-view-probe.mjs",
+    "outputRequired": ["captureDir", "tracePath"],
+    "runnerRequired": "ReviewRunBrowserRunner productive path"
+  },
+  "factualConfirmation": {
+    "required": true,
+    "assumedTransitionsForbidden": true,
+    "unconfirmedScenarioNeverValidates": true,
+    "confirmationMustComeFromIndependentObservable": true
+  },
+  "failureClassification": {
+    "proof_failed": "the transition was induced but capture continuity, artifacts, bytes, metadata or validation failed",
+    "infrastructure_inconclusive": "the transition or its independent confirmation could not be induced/observed for infrastructure reasons",
+    "infrastructureInconclusiveNeverCountsAsProof": true,
+    "infrastructureInconclusiveBreaksConsecutivePassCounting": true
+  },
+  "claims": {
+    "productWideReady": false,
+    "multiplatformSupport": false,
+    "rev003Homologated": false
+  }
+}

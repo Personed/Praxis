@@ -1,0 +1,36 @@
+# REV-003 hidden-view — contrato/design da interface `reviewRunBrowserDriver`
+
+Data: 2026-12-06. Estado: `design_contract_not_implemented_not_evidence`. Este documento não implementa produção, não executa probe, não produz evidência e não altera READY/homologação. A homologação final permanece **scoped to Linux x64 by owner decision; multiplatform documented out of scope**.
+
+## Interface mínima
+
+O driver probe-side é a ponte que usa obrigatoriamente o caminho produtivo `ReviewRunBrowserRunner`:
+
+```ts
+runScenario(scenarioPlan): Promise<{ captureDir: string; tracePath: string }>
+```
+
+`scenarioPlan` é o plano congelado emitido por `orchestrate-rev003-hidden-view-probe.mjs`. O driver não pode aceitar diretório pré-empacotado nem claim textual como substituto da execução produtiva.
+
+## Matriz factual obrigatória
+
+| estado | mecanismo comandável | confirmação factual independente |
+| --- | --- | --- |
+| `tab_deselected` | selecionar outra aba no host real | estado factual de seleção da tab + evento `tab_deselected` hidden |
+| `panel_suppressed_by_overlay` | mostrar overlay real que suprime o painel | observação DOM do overlay/painel + evento correspondente |
+| `window_minimized` | minimizar a janela Tauri real | estado nativo minimized + evento `window_minimized` |
+| `window_hidden` | ocultar a janela Tauri real | estado nativo hidden + evento `window_hidden` |
+| `native_set_visible_false` | chamar `setVisible(false)` na view nativa | estado nativo/CDP de visibilidade + evento `native_set_visible_false` |
+| `conversation_switched` | trocar conversa ativa na mesma ReviewRun | relatório validado de conversa anterior/nova + evento `conversation_switched` |
+
+## Invariante anti-assunção
+
+Toda transição precisa ser factualmente verificável por observável independente; nenhum cenário pode ser considerado executado apenas porque um comando foi enviado. Se a confirmação factual estiver ausente, divergente ou não correlacionada à mesma `reviewRunId`/`captureSessionId`, o cenário não valida.
+
+## Classificação fail-closed
+
+- `proof_failed`: a transição foi induzida/confirmada, mas captura, continuidade, artefatos, bytes, metadados ou validação falharam.
+- `infrastructure_inconclusive`: a transição ou sua confirmação independente não pôde ser induzida/observada por causa de infraestrutura.
+- `infrastructure_inconclusive` nunca conta como prova, nunca vira `proof_pass` e quebra contagem de passes consecutivos.
+
+A implementação dos controles produtivos fica fora desta fatia e pertence à sessão de produção após este contrato.
