@@ -222,12 +222,42 @@ function factualConfirmationErrors(event, hiddenState, ownerManifest) {
   return errors;
 }
 
+export function validateMeasuredLifecycleStopContract(stopContract) {
+  if (!stopContract || typeof stopContract !== "object" || Array.isArray(stopContract))
+    throw new Error(
+      "measured lifecycle stopContract is required; the adapter does not fabricate stop facts",
+    );
+  for (const key of [
+    "closeHostingTabStopsCapture",
+    "closeWorkspaceStopsCapture",
+    "cancelOrCompleteRunStopsCapture",
+    "containerRemovalStopsCapture",
+  ])
+    if (stopContract[key] !== true)
+      throw new Error(`${key} must be measured true by the negative-control matrix`);
+  for (const key of [
+    "hiddenStateAloneStopsCapture",
+    "conversationSwitchWithinSameRunStopsCapture",
+    "measurementProvenance",
+  ])
+    if (key in stopContract)
+      throw new Error(
+        `${key} is an execution output invariant and is forbidden as pre-execution stopContract input`,
+      );
+}
+
+function executionMeasuredStopContract(input) {
+  return {
+    ...input.stopContract,
+    hiddenStateAloneStopsCapture: false,
+  };
+}
+
 function validatePackagingInput(input) {
   for (const field of ["captureDir", "outputDir", "hiddenState", "runId", "attemptId", "tracePath"])
     if (typeof input[field] !== "string" || input[field].length === 0)
       throw new Error(`${field} is required`);
-  if (!input.stopContract || typeof input.stopContract !== "object")
-    throw new Error("measured stopContract is required; the adapter does not fabricate stop facts");
+  validateMeasuredLifecycleStopContract(input.stopContract);
 }
 
 export function packageHiddenViewScenario(input) {
@@ -388,7 +418,7 @@ function packageHiddenViewScenarioConfirmed(input) {
     },
     checkpoints,
     evidencePackage,
-    stopContract: input.stopContract,
+    stopContract: executionMeasuredStopContract(input),
   };
 }
 

@@ -29,14 +29,21 @@ export function validateRev003HiddenViewProbeEntrypointContract(document) {
     provisioningEnv: "MODUS_REV003_HIDDEN_VIEW_PROBE_PROVISION=1",
     provisioningWorkspaceRootEnv: "MODUS_REV003_HIDDEN_VIEW_PROBE_WORKSPACE_ROOT",
     provisioningOutputEnv: "MODUS_REV003_HIDDEN_VIEW_PROBE_PROVENANCE_OUTPUT",
-    provisioningAdmissionFactsEnv: "MODUS_REV003_HIDDEN_VIEW_PROBE_ADMISSION_FACTS",
-    provisioningStopContractEnv: "MODUS_REV003_HIDDEN_VIEW_PROBE_STOP_CONTRACT",
     provisioningNegativeControlsEnv: "MODUS_REV003_HIDDEN_VIEW_PROBE_NEGATIVE_CONTROLS",
     provisioningExecuteNegativeControlsEnv:
       "MODUS_REV003_HIDDEN_VIEW_PROBE_EXECUTE_NEGATIVE_CONTROLS",
   };
   for (const [key, expected] of Object.entries(expectedProvisioningEnvs))
     if (activation?.[key] !== expected) errors.push(`activation.${key} mismatch`);
+  for (const key of ["provisioningAdmissionFactsEnv", "provisioningStopContractEnv"])
+    if (key in (activation ?? {}))
+      errors.push(`activation.${key} is forbidden; admission/stop facts are derived internally`);
+  for (const key of [
+    "provisioningAdmissionFactsDerivedInternallyByProductiveProvisioning",
+    "provisioningStopContractLifecycleFactsDerivedFromMeasuredNegativeControls",
+    "externalAdmissionOrStopContractEnvSurfaceForbidden",
+  ])
+    requireTrue(errors, activation, key, "activation");
   requireTrue(
     errors,
     activation,
@@ -90,6 +97,47 @@ export function validateRev003HiddenViewProbeEntrypointContract(document) {
     requireTrue(errors, provenance, key, "provenance");
   if (provenance?.probeControlledModelOriginCategory !== "origin-session-probe-controlled")
     errors.push("probeControlledModelOriginCategory must be origin-session-probe-controlled");
+  for (const key of [
+    "probeControlledAdmissionFactsDerivedInternally",
+    "probeControlledSentinelValuesAreAuditCategoriesNotPlaceholders",
+  ])
+    requireTrue(errors, provenance, key, "provenance");
+  if (
+    provenance?.probeControlledEnvironmentProfileIdPrefix !==
+    "rev003-hidden-view-probe-environment:"
+  )
+    errors.push("probeControlledEnvironmentProfileIdPrefix mismatch");
+  if (provenance?.probeControlledPolicySnapshotIdPrefix !== "rev003-hidden-view-probe-policy:")
+    errors.push("probeControlledPolicySnapshotIdPrefix mismatch");
+  const noModel = provenance?.probeControlledNoModelSelection;
+  if (
+    noModel?.providerId !== "rev003-probe-controlled-no-user-workload" ||
+    noModel?.modelId !== "no-model-execution" ||
+    noModel?.effortId !== "not-applicable"
+  )
+    errors.push("probeControlledNoModelSelection sentinel category mismatch");
+  for (const key of [
+    "categoryIsExplicitlyNotARealModelExecutionClaim",
+    "allowedOnlyBecauseWorkloadInRuntimeNotRequired",
+    "neverPresentedAsUserModelSelection",
+  ])
+    requireTrue(errors, noModel, key, "provenance.probeControlledNoModelSelection");
+
+  const stopContract = document?.stopContract;
+  for (const key of [
+    "lifecycleTriggerFactsMeasuredByNegativeControlsBeforeMatrix",
+    "externalStopContractInputForbidden",
+    "closeHostingTabStopsCaptureMeasuredByCloseHostingTabNegativeControl",
+    "closeWorkspaceStopsCaptureMeasuredByCloseWorkspaceNegativeControl",
+    "cancelOrCompleteRunStopsCaptureMeasuredByCancelAndCompleteNegativeControls",
+    "containerRemovalStopsCaptureMeasuredByContainerRemovalNegativeControl",
+    "hiddenStateAloneStopsCaptureIsExecutionInvariantNotPreexecutionInput",
+    "conversationSwitchWithinSameRunStopsCaptureIsExecutionInvariantNotPreexecutionInput",
+    "hiddenContinuationInvariantsVerifiedDuringScenarioExecution",
+    "preExecutionHiddenContinuationDeclarationsForbidden",
+    "provisioningNeverHardcodesHiddenContinuationFacts",
+  ])
+    requireTrue(errors, stopContract, key, "stopContract");
 
   const execution = document?.executionComposition;
   for (const key of [

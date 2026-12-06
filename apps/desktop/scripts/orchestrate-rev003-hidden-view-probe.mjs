@@ -7,6 +7,7 @@ import { assembleHiddenViewEvidence } from "./assemble-rev003-hidden-view-eviden
 import {
   hiddenViewProofOutcomeError,
   packageHiddenViewScenario,
+  validateMeasuredLifecycleStopContract,
 } from "./package-rev003-hidden-view-evidence.mjs";
 import { rev003HiddenViewRequiredStates } from "./rev003-hidden-view-required-states.mjs";
 import {
@@ -23,6 +24,40 @@ const restoreControls = rev003HiddenViewRestoreControls;
 function requireNonEmpty(value, label) {
   if (typeof value !== "string" || value.length === 0) throw new Error(`${label} is required`);
   return value;
+}
+
+function measuredNegativeControlStops(control, { finalizedRequired }) {
+  return (
+    control?.captureStopped === true &&
+    control?.ownerStopped === true &&
+    control?.mandatoryStop === true &&
+    control?.stopWasCausedByHiddenState === false &&
+    (!finalizedRequired || control?.artifactFinalized === true)
+  );
+}
+
+export function deriveMeasuredLifecycleStopContract(negativeControls) {
+  const byTrigger = new Map();
+  for (const control of negativeControls) {
+    if (typeof control?.trigger !== "string" || control.trigger.length === 0)
+      throw new Error("measured negative controls require explicit triggers");
+    if (byTrigger.has(control.trigger))
+      throw new Error(`duplicate negative-control trigger ${control.trigger}`);
+    byTrigger.set(control.trigger, control);
+  }
+  const regular = (trigger) =>
+    measuredNegativeControlStops(byTrigger.get(trigger), { finalizedRequired: true });
+  const lifecycle = {
+    closeHostingTabStopsCapture: regular("close_hosting_tab"),
+    closeWorkspaceStopsCapture: regular("close_workspace"),
+    cancelOrCompleteRunStopsCapture: regular("cancel_review_run") && regular("complete_review_run"),
+    containerRemovalStopsCapture: measuredNegativeControlStops(byTrigger.get("container_removed"), {
+      finalizedRequired: false,
+    }),
+  };
+  if (!Object.values(lifecycle).every((value) => value === true))
+    throw new Error("measured negative controls do not establish the lifecycle stopContract");
+  return lifecycle;
 }
 
 export function hiddenViewScenarioPlan(hiddenState, fixtureUrl) {
@@ -91,14 +126,14 @@ export async function orchestrateHiddenViewProbe(input) {
     typeof input.reviewRunBrowserDriver.runScenario !== "function"
   )
     throw new Error("reviewRunBrowserDriver.runScenario is required");
-  if (
-    !input.stopContract ||
-    typeof input.stopContract !== "object" ||
-    Array.isArray(input.stopContract)
-  )
-    throw new Error("measured stopContract is required");
+  if ("stopContract" in input)
+    throw new Error(
+      "stopContract input is forbidden; lifecycle facts are derived from measured negative controls",
+    );
   if (!Array.isArray(input.negativeControls) || input.negativeControls.length === 0)
     throw new Error("measured negativeControls are required");
+  const lifecycleStopContract = deriveMeasuredLifecycleStopContract(input.negativeControls);
+  validateMeasuredLifecycleStopContract(lifecycleStopContract);
 
   const packageScenario = input.testHooks?.packageScenario ?? packageHiddenViewScenario;
   const assembleEvidence = input.testHooks?.assembleEvidence ?? assembleHiddenViewEvidence;
@@ -152,9 +187,20 @@ export async function orchestrateHiddenViewProbe(input) {
       runId: capture.runId,
       attemptId: capture.attemptId,
       tracePath: resolve(captureDir, capture.tracePath),
-      stopContract: input.stopContract,
+      stopContract: lifecycleStopContract,
     });
     scenarios.push({ artifactRoot: outputDir, scenario });
+  }
+
+  for (const entry of scenarios) {
+    entry.scenario.stopContract = {
+      ...entry.scenario.stopContract,
+      conversationSwitchWithinSameRunStopsCapture: false,
+      measurementProvenance: {
+        lifecycleTriggerFacts: "measured_negative_control_matrix_before_scenarios",
+        hiddenContinuationInvariants: "verified_by_required_scenario_matrix_during_execution",
+      },
+    };
   }
 
   return assembleEvidence({

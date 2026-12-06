@@ -96,7 +96,8 @@
         "cancelOrCompleteRunStopsCapture",
         "containerRemovalStopsCapture",
         "hiddenStateAloneStopsCapture",
-        "conversationSwitchWithinSameRunStopsCapture"
+        "conversationSwitchWithinSameRunStopsCapture",
+        "measurementProvenance"
       ]
     },
     "negativeControl": {
@@ -270,7 +271,11 @@
         "cancelOrCompleteRunStopsCapture": true,
         "containerRemovalStopsCapture": true,
         "hiddenStateAloneStopsCapture": false,
-        "conversationSwitchWithinSameRunStopsCapture": false
+        "conversationSwitchWithinSameRunStopsCapture": false,
+        "measurementProvenance": {
+          "lifecycleTriggerFacts": "measured_negative_control_matrix_before_scenarios",
+          "hiddenContinuationInvariants": "verified_by_required_scenario_matrix_during_execution"
+        }
       }
     },
     "windowMinimizedCaptureContinues": {
@@ -391,7 +396,11 @@
         "cancelOrCompleteRunStopsCapture": true,
         "containerRemovalStopsCapture": true,
         "hiddenStateAloneStopsCapture": false,
-        "conversationSwitchWithinSameRunStopsCapture": false
+        "conversationSwitchWithinSameRunStopsCapture": false,
+        "measurementProvenance": {
+          "lifecycleTriggerFacts": "measured_negative_control_matrix_before_scenarios",
+          "hiddenContinuationInvariants": "verified_by_required_scenario_matrix_during_execution"
+        }
       }
     },
     "conversationSwitchSameRunCaptureContinues": {
@@ -512,7 +521,11 @@
         "cancelOrCompleteRunStopsCapture": true,
         "containerRemovalStopsCapture": true,
         "hiddenStateAloneStopsCapture": false,
-        "conversationSwitchWithinSameRunStopsCapture": false
+        "conversationSwitchWithinSameRunStopsCapture": false,
+        "measurementProvenance": {
+          "lifecycleTriggerFacts": "measured_negative_control_matrix_before_scenarios",
+          "hiddenContinuationInvariants": "verified_by_required_scenario_matrix_during_execution"
+        }
       }
     },
     "mandatoryStopMatrix": {
@@ -699,7 +712,11 @@
         "cancelOrCompleteRunStopsCapture": true,
         "containerRemovalStopsCapture": true,
         "hiddenStateAloneStopsCapture": false,
-        "conversationSwitchWithinSameRunStopsCapture": false
+        "conversationSwitchWithinSameRunStopsCapture": false,
+        "measurementProvenance": {
+          "lifecycleTriggerFacts": "measured_negative_control_matrix_before_scenarios",
+          "hiddenContinuationInvariants": "verified_by_required_scenario_matrix_during_execution"
+        }
       }
     },
     "windowHiddenCaptureContinues": {
@@ -821,7 +838,11 @@
         "cancelOrCompleteRunStopsCapture": true,
         "containerRemovalStopsCapture": true,
         "hiddenStateAloneStopsCapture": false,
-        "conversationSwitchWithinSameRunStopsCapture": false
+        "conversationSwitchWithinSameRunStopsCapture": false,
+        "measurementProvenance": {
+          "lifecycleTriggerFacts": "measured_negative_control_matrix_before_scenarios",
+          "hiddenContinuationInvariants": "verified_by_required_scenario_matrix_during_execution"
+        }
       }
     },
     "nativeSetVisibleFalseCaptureContinues": {
@@ -943,7 +964,11 @@
         "cancelOrCompleteRunStopsCapture": true,
         "containerRemovalStopsCapture": true,
         "hiddenStateAloneStopsCapture": false,
-        "conversationSwitchWithinSameRunStopsCapture": false
+        "conversationSwitchWithinSameRunStopsCapture": false,
+        "measurementProvenance": {
+          "lifecycleTriggerFacts": "measured_negative_control_matrix_before_scenarios",
+          "hiddenContinuationInvariants": "verified_by_required_scenario_matrix_during_execution"
+        }
       }
     }
   }
