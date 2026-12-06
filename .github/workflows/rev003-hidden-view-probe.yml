@@ -54,7 +54,12 @@ jobs:
         run: node apps/desktop/scripts/verify-modus-package-namespace.mjs
 
       - name: Build Linux x64 Tauri package
-        run: npm --workspace @modus/desktop exec -- tauri build
+        run: |
+          mkdir -p hidden-view-probe/diagnostics
+          set +e
+          npm --workspace @modus/desktop exec -- tauri build --bundles deb --config '{"bundle":{"createUpdaterArtifacts":false}}' 2>&1 | tee hidden-view-probe/diagnostics/tauri-build.log
+          status=${PIPESTATUS[0]}
+          exit "$status"
         env:
           MODUS_REA_RUST_TARGET: x86_64-unknown-linux-gnu
 
