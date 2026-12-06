@@ -40,7 +40,7 @@ Cada cenário segue a ordem temporal fixa:
 6. checkpoint `afterHidden`;
 7. finalização controlada e exportação dos artefatos antes de qualquer remoção de recursos.
 
-A página fixture deve renderizar um marcador visual monotônico grande e determinístico, além de alterar pixels ao longo do tempo. O log de captura registra `sequence`, `videoOffsetMs`, `frameMarker` e `observedVisibility`; os três checkpoints precisam ser estritamente monotônicos. O vídeo final precisa cobrir o intervalo oculto e ser reproduzível por medição independente.
+A página fixture deve renderizar o marcador visual `hidden-view-rgba-v1`: uma faixa preto/branco no canto superior esquerdo com células de 8×8 pixels, 16 bits fixos de magic seguidos por um contador uint32 monotônico em big-endian. O marcador precisa aparecer sem escala/recorte no vídeo e a página também deve alterar pixels ao longo do tempo. O log de captura registra `sequence`, `videoOffsetMs`, `frameMarker` e `observedVisibility`; os três checkpoints precisam ser estritamente monotônicos. O vídeo final precisa cobrir o intervalo oculto e ser reproduzível por medição independente.
 
 ## Artefatos mínimos por cenário
 
@@ -75,11 +75,12 @@ O validador host-side deve falhar fechado quando:
 - o vídeo não estiver finalizado/reproduzível, não cobrir o checkpoint final ou não incluir intervalo oculto;
 - hashes/tamanhos do manifest não conferirem byte-for-byte com os artefatos exportados;
 - algum gatilho obrigatório da matriz negativa não parar captura;
+- o frame decodificado independentemente em qualquer checkpoint não contiver exatamente o `frameMarker` registrado nos metadados;
 - remoção forçada for reportada como prova finalizada em vez de fail-closed.
 
 ## Estado atual do validador
 
-`validate-rev003-hidden-view-evidence.mjs` é apenas o validador independente preparado para a futura evidência: ele verifica forma estrutural, ownership, checkpoints/monotonicidade registrada, cobertura dos estados obrigatórios, matriz negativa, hashes/tamanhos byte-for-byte e duração medida independentemente por ffprobe quando executado com `--root`. Ele ainda não executa probe, não produz evidência e não prova por si só que os marcadores visuais renderizados correspondem aos metadados; essa verificação visual/independente precisa ser fechada na implementação do probe antes de qualquer claim produtivo.
+`validate-rev003-hidden-view-evidence.mjs` é apenas o validador independente preparado para a futura evidência: ele verifica forma estrutural, ownership, checkpoints/monotonicidade registrada, cobertura dos estados obrigatórios, matriz negativa, hashes/tamanhos byte-for-byte, duração medida independentemente por ffprobe e, quando executado com `--root`, extrai frames com ffmpeg para decodificar o marcador `hidden-view-rgba-v1` e compará-lo ao `frameMarker` de cada checkpoint. Ele ainda não executa probe, não produz evidência e não prova por si só que a captura produtiva existe; o probe real continua dependente da microfatia produtiva de ownership/instrumentação.
 
 ## Escopo de claims
 

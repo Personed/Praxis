@@ -5,7 +5,12 @@ import { dirname, join } from "node:path";
 
 import { expect, test } from "vitest";
 
-import { validateRev003HiddenViewEvidence } from "./validate-rev003-hidden-view-evidence.mjs";
+import {
+  decodeHiddenViewVisualMarkerRGBA,
+  hiddenViewVisualMarkerEncoding,
+  hiddenViewVisualMarkerLayout,
+  validateRev003HiddenViewEvidence,
+} from "./validate-rev003-hidden-view-evidence.mjs";
 
 const contract = JSON.parse(
   readFileSync(
@@ -27,6 +32,7 @@ function addEvidenceFields(fixture, state) {
     artifact.sizeBytes = 128;
     artifact.measuredAtExecution = true;
   }
+  fixture.evidencePackage.video.visualMarkerEncoding = hiddenViewVisualMarkerEncoding;
   return fixture;
 }
 
@@ -70,6 +76,27 @@ function alignManifestIds(document) {
 
 function validEvidence() {
   return alignManifestIds(makeEvidence());
+}
+
+function validRootOptions(document, extra = {}) {
+  return {
+    measureDuration: (path) => {
+      const scenario = document.scenarios.find((item) =>
+        path.includes(item.hiddenTransition.hiddenState),
+      );
+      return scenario.evidencePackage.ffprobeDurationSeconds;
+    },
+    readVisualMarker: (path, videoOffsetMs) => {
+      const scenario = document.scenarios.find((item) =>
+        path.includes(item.hiddenTransition.hiddenState),
+      );
+      const checkpoint = Object.values(scenario.checkpoints).find(
+        (item) => item.videoOffsetMs === videoOffsetMs,
+      );
+      return checkpoint.frameMarker;
+    },
+    ...extra,
+  };
 }
 
 function expectInvalid(document, messagePart, options = {}) {
@@ -156,12 +183,7 @@ test("root validation verifies artifact bytes hashes and independent duration", 
     }
     const result = validateRev003HiddenViewEvidence(document, {
       root,
-      measureDuration: (path) => {
-        const scenario = document.scenarios.find((item) =>
-          path.includes(item.hiddenTransition.hiddenState),
-        );
-        return scenario.evidencePackage.ffprobeDurationSeconds;
-      },
+      ...validRootOptions(document),
     });
     expect(result.errors).toEqual([]);
     expect(result.valid).toBe(true);
@@ -169,7 +191,7 @@ test("root validation verifies artifact bytes hashes and independent duration", 
     document.scenarios[0].evidencePackage.video.sizeBytes += 1;
     expectInvalid(document, "video.sizeBytes: expected", {
       root,
-      measureDuration: () => document.scenarios[0].evidencePackage.ffprobeDurationSeconds,
+      ...validRootOptions(document),
     });
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -183,7 +205,7 @@ test("artifact paths cannot escape the evidence root", () => {
     document.scenarios[0].evidencePackage.video.path = "../outside.webm";
     expectInvalid(document, "must stay inside the evidence root", {
       root,
-      measureDuration: () => 5.5,
+      ...validRootOptions(document),
     });
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -205,10 +227,73 @@ test("independent ffprobe duration must match the reported duration", () => {
         writeFileSync(path, content);
       }
     }
-    expectInvalid(document, "independently measured", { root, measureDuration: () => 1 });
+    expectInvalid(document, "independently measured", {
+      root,
+      ...validRootOptions(document, { measureDuration: () => 1 }),
+    });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("visual marker encoding is mandatory and decoded video bits must match metadata", () => {
+  const root = mkdtempSync(join(tmpdir(), "hidden-view-evidence-"));
+  try {
+    const document = validEvidence();
+    for (const scenario of document.scenarios) {
+      for (const key of artifactKeys) {
+        const artifact = scenario.evidencePackage[key];
+        const content = Buffer.from(`${scenario.hiddenTransition.hiddenState}:${key}:bytes`);
+        artifact.sizeBytes = content.length;
+        artifact.sha256 = createHash("sha256").update(content).digest("hex");
+        const path = join(root, artifact.path);
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, content);
+      }
+    }
+
+    const missingEncoding = validEvidence();
+    delete missingEncoding.scenarios[0].evidencePackage.video.visualMarkerEncoding;
+    expectInvalid(missingEncoding, `must be ${hiddenViewVisualMarkerEncoding}`);
+
+    expectInvalid(document, "metadata", {
+      root,
+      ...validRootOptions(document, { readVisualMarker: () => 999999 }),
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("hidden-view RGBA visual marker decoder reads a uint32 marker", () => {
+  const layout = hiddenViewVisualMarkerLayout;
+  const marker = 0xdecafbad;
+  const cells = layout.magicBits.length + layout.markerBits;
+  const width = cells * layout.cellWidth;
+  const height = layout.cellHeight;
+  const frame = Buffer.alloc(width * height * 4, 255);
+  const markerBits = marker.toString(2).padStart(layout.markerBits, "0");
+  const bits = layout.magicBits + markerBits;
+  for (const [index, bit] of [...bits].entries()) {
+    const value = bit === "1" ? 255 : 0;
+    for (let y = 0; y < layout.cellHeight; y++) {
+      for (let x = 0; x < layout.cellWidth; x++) {
+        const px = index * layout.cellWidth + x;
+        const offset = (y * width + px) * 4;
+        frame[offset] = value;
+        frame[offset + 1] = value;
+        frame[offset + 2] = value;
+        frame[offset + 3] = 255;
+      }
+    }
+  }
+  expect(decodeHiddenViewVisualMarkerRGBA(frame, width, height)).toBe(marker);
+  const firstCenterOffset =
+    (Math.floor(layout.cellHeight / 2) * width + Math.floor(layout.cellWidth / 2)) * 4;
+  frame[firstCenterOffset] = 0;
+  frame[firstCenterOffset + 1] = 0;
+  frame[firstCenterOffset + 2] = 0;
+  expect(() => decodeHiddenViewVisualMarkerRGBA(frame, width, height)).toThrow("magic bits");
 });
 
 test("negative controls remain mandatory and forced container removal stays fail-closed", () => {
