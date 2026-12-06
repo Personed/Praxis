@@ -66,6 +66,53 @@ jobs:
           # evidence. Failure here fails the job closed exactly as before.
           cargo test --locked -p plugin-sandbox-probe --all-targets
 
+      - name: Build and run production admission probe
+        shell: pwsh
+        run: |
+          cargo build --locked --release -p plugin-sandbox-probe
+          New-Item -ItemType Directory -Force evidence | Out-Null
+          target/release/modus-plugin-admission-probe.exe --mode seed --output evidence/admission-report.json *> evidence/admission-output.txt
+          "admission_exit=$LASTEXITCODE" | Out-File -Encoding utf8 evidence/admission-exit.txt
+
+      - name: Gate admission structural deny exact reasons
+        shell: bash
+        run: |
+          # On non-Linux the production surface rejects EVERY entry with the
+          # platform-incomplete rejection regardless of config validity — the
+          # exact full missing-control list. An admit here is proof_failed.
+          python3 - <<'PY'
+          import json, sys
+          from pathlib import Path
+          path = Path("evidence/admission-report.json")
+          if not path.exists():
+              print("admission windows FAILED: report missing — crash is inconclusive, never proof", file=sys.stderr)
+              sys.exit(1)
+          report = json.loads(path.read_text())
+          scenarios = report.get("scenarios") or {}
+          EXPECTED_REASON = "platform-missing-x86-64,delegated-cgroup-v2,unprivileged-userns,landlock-abi>=3,seccomp-kill-process"
+          # symlinkConfig is absent on Windows (symlink creation needs privilege);
+          # the remaining 7 scenarios must all be present.
+          required = {"positiveValid", "missingConfig", "malformedConfig", "worldWritableConfig", "disabledGate", "invalidSignature", "testTrustRoot"}
+          missing = required - set(scenarios.keys())
+          if missing:
+              print(f"admission windows FAILED: required scenarios missing: {sorted(missing)}", file=sys.stderr)
+              sys.exit(1)
+          failed = []
+          for name, record in sorted(scenarios.items()):
+              if record.get("decision") != "deny":
+                  failed.append(f"{name}: decision={record.get('decision')} — ADMIT ON WINDOWS IS PROOF_FAILED")
+              elif record.get("reason") != EXPECTED_REASON:
+                  failed.append(f"{name}: reason={record.get('reason')!r} != {EXPECTED_REASON!r}")
+              elif record.get("before_spawn") is not True:
+                  failed.append(f"{name}: before_spawn not true")
+          if failed:
+              for line in failed:
+                  print(f"admission windows FAILED: {line}", file=sys.stderr)
+              sys.exit(1)
+          print(f"admission windows passed: all {len(scenarios)} scenarios deny with exact structural platform-missing reason, before_spawn true")
+          sys.exit(0)
+          PY
+
       - name: Upload diagnostic evidence
         if: always()
         uses: actions/upload-artifact@v4
