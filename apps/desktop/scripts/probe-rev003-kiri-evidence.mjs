@@ -15,6 +15,7 @@ const profilePath = new URL(
   import.meta.url,
 );
 const proofTimeoutMs = 600_000;
+const containerCreateTimeoutMs = 180_000;
 
 export function parseArgs(argv) {
   const args = {
@@ -46,7 +47,7 @@ function clip(value, limit = 8000) {
   return text.length > limit ? `${text.slice(0, limit)}…[truncated]` : text;
 }
 
-async function command(executable, args, timeout = 30_000) {
+export async function command(executable, args, timeout = 30_000) {
   try {
     const result = await execFileAsync(executable, args, {
       timeout,
@@ -60,6 +61,10 @@ async function command(executable, args, timeout = 30_000) {
       status: 0,
       stdout: result.stdout,
       stderr: result.stderr,
+      timeoutMs: timeout,
+      timedOut: false,
+      killed: false,
+      signal: null,
     };
   } catch (error) {
     return {
@@ -69,6 +74,10 @@ async function command(executable, args, timeout = 30_000) {
       status: typeof error.code === "number" ? error.code : null,
       stdout: error.stdout ?? "",
       stderr: error.stderr ?? String(error),
+      timeoutMs: timeout,
+      timedOut: error.killed === true && error.signal === "SIGTERM",
+      killed: error.killed === true,
+      signal: typeof error.signal === "string" ? error.signal : null,
     };
   }
 }
@@ -79,6 +88,10 @@ function recordCommand(commands, result) {
     args: result.args,
     ok: result.ok,
     status: result.status,
+    timeoutMs: result.timeoutMs,
+    timedOut: result.timedOut,
+    killed: result.killed,
+    signal: result.signal,
     stdout: clip(result.stdout),
     stderr: clip(result.stderr),
   });
@@ -194,6 +207,16 @@ async function main() {
       browserMediaProof: false,
       cleanup: false,
     },
+    requestedEvidenceContainerIsolation: {
+      network: "none",
+      readOnlyRootFilesystem: true,
+      capDrop: ["ALL"],
+      securityOpt: ["no-new-privileges:true"],
+      user: "1000:1000",
+      tmpfs: ["/tmp:rw,nosuid,nodev,size=128m,mode=1777"],
+      evidenceMount: "type=volume,source=<run-volume>,target=/evidence",
+      containerCreateTimeoutMs,
+    },
     commands,
     cleanup,
     errors,
@@ -274,6 +297,7 @@ async function main() {
 
     containerName = resourceName(args.runId, "container");
     volumeName = resourceName(args.runId, "volume");
+    report.requestedEvidenceContainerIsolation.evidenceMount = `type=volume,source=${volumeName},target=/evidence`;
 
     await kiri(["rm", "-f", containerName], 15_000);
     await kiri(["volume", "rm", volumeName], 15_000);
@@ -317,9 +341,12 @@ async function main() {
           kiriVersion,
         }),
       ],
-      30_000,
+      containerCreateTimeoutMs,
     );
-    if (!create.ok) throw new Error(`evidence container create failed: ${create.stderr}`);
+    if (!create.ok)
+      throw new Error(
+        `evidence container create failed: ${create.stderr || `empty stderr (status=${create.status}, signal=${create.signal}, timedOut=${create.timedOut})`}`,
+      );
     report.capabilities.containerCreate = true;
 
     const start = await kiri(["start", containerName], 30_000);
@@ -422,6 +449,10 @@ async function main() {
       cleanup.push({
         resource: "container",
         ok: removeContainer.ok,
+        timeoutMs: removeContainer.timeoutMs,
+        timedOut: removeContainer.timedOut,
+        killed: removeContainer.killed,
+        signal: removeContainer.signal,
         stdout: clip(removeContainer.stdout, 1000),
         stderr: clip(removeContainer.stderr, 1000),
       });
@@ -431,6 +462,10 @@ async function main() {
       cleanup.push({
         resource: "volume",
         ok: removeVolume.ok,
+        timeoutMs: removeVolume.timeoutMs,
+        timedOut: removeVolume.timedOut,
+        killed: removeVolume.killed,
+        signal: removeVolume.signal,
         stdout: clip(removeVolume.stdout, 1000),
         stderr: clip(removeVolume.stderr, 1000),
       });
