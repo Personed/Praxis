@@ -708,10 +708,70 @@ fn wasm_probe_load_with_limits(
     ))
 }
 
+/// Read adapter that bounds every blocking pipe read with a deadline: each
+/// underlying read is preceded by poll(2) with the remaining time budget, so
+/// a worker that stays alive but mute (pipe open, response never arrives)
+/// becomes a classified TimedOut error instead of an eternal block.
 #[cfg(target_os = "linux")]
-fn wasm_probe_invoke(
+struct DeadlineReader<'a> {
+    file: &'a mut File,
+    deadline: Instant,
+}
+
+#[cfg(target_os = "linux")]
+impl<'a> DeadlineReader<'a> {
+    fn new(file: &'a mut File, timeout: Duration) -> Self {
+        Self {
+            file,
+            deadline: Instant::now() + timeout,
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl Read for DeadlineReader<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        use std::os::unix::io::AsRawFd;
+        loop {
+            let remaining = self
+                .deadline
+                .checked_duration_since(Instant::now())
+                .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "worker frame deadline"))?;
+            let millis = remaining.as_millis().clamp(1, i32::MAX as u128) as i32;
+            let mut pfd = libc::pollfd {
+                fd: self.file.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            let ready = unsafe { libc::poll(&mut pfd, 1, millis) };
+            if ready < 0 {
+                let err = io::Error::last_os_error();
+                if err.kind() == io::ErrorKind::Interrupted {
+                    continue;
+                }
+                return Err(err);
+            }
+            if ready == 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "worker frame deadline",
+                ));
+            }
+            return self.file.read(buf);
+        }
+    }
+}
+
+/// Generous bound for any single frame exchange in the harness: real worker
+/// responses arrive in milliseconds even under CI contention; a minute of
+/// silence means the worker is wedged and the exchange must fail closed.
+#[cfg(target_os = "linux")]
+const HARNESS_FRAME_TIMEOUT: Duration = Duration::from_secs(60);
+
+#[cfg(target_os = "linux")]
+fn wasm_probe_invoke<O: Read>(
     input: &mut File,
-    output: &mut File,
+    output: &mut O,
     function: &str,
     broker: Option<&mut FsReadBroker>,
 ) -> Result<modus_plugin_execution_protocol::WasmInvokeResult, WorkerBootstrapFailure> {
@@ -1678,8 +1738,11 @@ impl LinuxWorkerHarness {
         let frame = encode_wasm_load(artifact, fuel_limit, memory_limit_bytes, capability_mask)
             .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
         write_probe_frame(&mut self.input, &frame)?;
-        let response = read_bounded_worker_frame(&mut self.output)
-            .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+        let response = {
+            let mut reader = DeadlineReader::new(&mut self.output, HARNESS_FRAME_TIMEOUT);
+            read_bounded_worker_frame(&mut reader)
+                .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?
+        };
         let result = decode_wasm_load_result(&response)
             .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
         Ok(matches!(
@@ -1692,7 +1755,8 @@ impl LinuxWorkerHarness {
         &mut self,
         function: &str,
     ) -> Result<modus_plugin_execution_protocol::WasmInvokeResult, WorkerBootstrapFailure> {
-        wasm_probe_invoke(&mut self.input, &mut self.output, function, None)
+        let mut reader = DeadlineReader::new(&mut self.output, HARNESS_FRAME_TIMEOUT);
+        wasm_probe_invoke(&mut self.input, &mut reader, function, None)
     }
 
     fn invoke_with_broker(
@@ -1700,7 +1764,8 @@ impl LinuxWorkerHarness {
         function: &str,
         broker: &mut FsReadBroker,
     ) -> Result<modus_plugin_execution_protocol::WasmInvokeResult, WorkerBootstrapFailure> {
-        wasm_probe_invoke(&mut self.input, &mut self.output, function, Some(broker))
+        let mut reader = DeadlineReader::new(&mut self.output, HARNESS_FRAME_TIMEOUT);
+        wasm_probe_invoke(&mut self.input, &mut reader, function, Some(broker))
     }
 
     fn process_id(&self) -> u32 {
@@ -2469,18 +2534,32 @@ fn linux_lifecycle_concurrent_teardown_smoke() -> Result<(), WorkerBootstrapFail
             let spin = spin.clone();
             let generation = 700 + u64::from(iteration) * 10 + index;
             handles.push(thread::spawn(move || {
-                let setup = (|| {
+                // Two-phase setup: the worker is created first, then every
+                // fallible step runs inside a closure borrowing it. Any failure
+                // after creation terminates the worker through the production
+                // sequence before the error propagates — no exit path can leak
+                // the process or its cgroup, and cleanup failure itself is
+                // fail-closed evidence.
+                let spawned = (|| {
                     let cgroup_manager =
                         LinuxCgroupV2::discover().map_err(map_cgroup_failure)?;
-                    let mut worker = start_single_quota_worker(
-                        &cgroup_manager,
-                        &worker_path,
-                        generation,
-                        None,
-                    )?;
-                    eprintln!(
-                        "telemetry: lifecycle-concurrent-stage iteration={iteration} worker-index={index} stage=spawned"
-                    );
+                    start_single_quota_worker(&cgroup_manager, &worker_path, generation, None)
+                })();
+                let mut worker = match spawned {
+                    Ok(worker) => worker,
+                    Err(err) => {
+                        abort.store(true, std::sync::atomic::Ordering::SeqCst);
+                        return Err(err);
+                    }
+                };
+                eprintln!(
+                    "telemetry: lifecycle-concurrent-stage iteration={iteration} worker-index={index} stage=spawned"
+                );
+                let terminate_owned = |worker: &mut LinuxWorkerHarness| {
+                    let deadline = Instant::now() + Duration::from_millis(2000);
+                    terminate_worker_with_evidence(&mut worker.child, &mut worker.cgroup, deadline)
+                };
+                let setup = (|worker: &mut LinuxWorkerHarness| {
                     if !worker.load_artifact(&spin, 5_000_000_000, 8 * 1024 * 1024)? {
                         return Err(WorkerBootstrapFailure::HandshakeFailed);
                     }
@@ -2495,15 +2574,24 @@ fn linux_lifecycle_concurrent_teardown_smoke() -> Result<(), WorkerBootstrapFail
                     eprintln!(
                         "telemetry: lifecycle-concurrent-stage iteration={iteration} worker-index={index} stage=invoked"
                     );
-                    Ok::<_, WorkerBootstrapFailure>(worker)
-                })();
-                let mut worker = match setup {
-                    Ok(worker) => worker,
-                    Err(err) => {
-                        abort.store(true, std::sync::atomic::Ordering::SeqCst);
-                        return Err(err);
+                    Ok::<_, WorkerBootstrapFailure>(())
+                })(&mut worker);
+                if let Err(err) = setup {
+                    abort.store(true, std::sync::atomic::Ordering::SeqCst);
+                    match terminate_owned(&mut worker) {
+                        Ok(evidence) => eprintln!(
+                            "telemetry: lifecycle-concurrent-stage iteration={iteration} worker-index={index} stage=setup-error-cleanup-ok rmdir={}",
+                            evidence.rmdir_ok
+                        ),
+                        Err(cleanup_err) => {
+                            eprintln!(
+                                "telemetry: lifecycle-concurrent-stage iteration={iteration} worker-index={index} stage=setup-error-cleanup-failed"
+                            );
+                            return Err(cleanup_err);
+                        }
                     }
-                };
+                    return Err(err);
+                }
                 arrived.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 let gate_open = Instant::now();
                 let gate = loop {
@@ -2526,12 +2614,18 @@ fn linux_lifecycle_concurrent_teardown_smoke() -> Result<(), WorkerBootstrapFail
                 // it through the production sequence before propagating so a
                 // peer failure never leaves residual cgroups behind.
                 if gate.is_err() {
-                    let cleanup_deadline = Instant::now() + Duration::from_millis(2000);
-                    let _ = terminate_worker_with_evidence(
-                        &mut worker.child,
-                        &mut worker.cgroup,
-                        cleanup_deadline,
-                    );
+                    match terminate_owned(&mut worker) {
+                        Ok(evidence) => eprintln!(
+                            "telemetry: lifecycle-concurrent-stage iteration={iteration} worker-index={index} stage=gate-error-cleanup-ok rmdir={}",
+                            evidence.rmdir_ok
+                        ),
+                        Err(cleanup_err) => {
+                            eprintln!(
+                                "telemetry: lifecycle-concurrent-stage iteration={iteration} worker-index={index} stage=gate-error-cleanup-failed"
+                            );
+                            return Err(cleanup_err);
+                        }
+                    }
                     return Err(WorkerBootstrapFailure::HandshakeFailed);
                 }
                 let cancel_start = std::time::SystemTime::now()
@@ -2554,12 +2648,30 @@ fn linux_lifecycle_concurrent_teardown_smoke() -> Result<(), WorkerBootstrapFail
                 Ok::<_, WorkerBootstrapFailure>((index, cancel_start, cancel_end, evidence))
             }));
         }
+        // Bounded join: a thread stuck in an unanticipated blocking path must
+        // classify as an explicit hang instead of blocking the test forever.
+        // Threads are time-bounded by construction (frame deadlines, gate
+        // deadline, reap deadlines), so 120s is generous headroom; the poll
+        // loop converts any residual block into fail-closed evidence.
+        let join_deadline = Instant::now() + Duration::from_secs(120);
         let mut windows = Vec::new();
         for handle in handles {
-            let joined = handle
-                .join()
-                .map_err(|_| WorkerBootstrapFailure::CleanupFailed)??;
-            windows.push(joined);
+            loop {
+                if handle.is_finished() {
+                    let joined = handle
+                        .join()
+                        .map_err(|_| WorkerBootstrapFailure::CleanupFailed)??;
+                    windows.push(joined);
+                    break;
+                }
+                if Instant::now() >= join_deadline {
+                    eprintln!(
+                        "telemetry: lifecycle-concurrent iteration={iteration} stage=join-timeout-hang-diagnostic"
+                    );
+                    return Err(WorkerBootstrapFailure::CleanupFailed);
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
         }
         let max_start = windows.iter().map(|w| w.1).max().unwrap_or(0);
         let min_end = windows.iter().map(|w| w.2).min().unwrap_or(0);
