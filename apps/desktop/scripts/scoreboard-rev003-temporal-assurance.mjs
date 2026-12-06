@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
 import { rev003LinuxX64OwnerScope } from "./rev003-linux-x64-owner-scope.mjs";
 import { validateTemporalObservation } from "./validate-rev003-temporal-assurance-contract.mjs";
@@ -21,26 +23,70 @@ function argValue(args, name, fallback) {
   return index >= 0 ? args[index + 1] : fallback;
 }
 
+function sha256File(path) {
+  return createHash("sha256").update(readFileSync(path)).digest("hex");
+}
+
+function recursiveFiles(inputDir) {
+  if (!existsSync(inputDir)) return [];
+  return readdirSync(inputDir, { recursive: true }).map((entry) =>
+    join(inputDir, entry.toString()),
+  );
+}
+
 function observationFiles(inputDir) {
   if (!existsSync(inputDir)) return [];
-  const files = [];
-  for (const entry of readdirSync(inputDir, { recursive: true })) {
-    const path = join(inputDir, entry.toString());
-    if (entry.toString().endsWith("temporal-observation.json")) files.push(path);
+  return recursiveFiles(inputDir).filter((path) => path.endsWith("temporal-observation.json"));
+}
+
+export function revalidateDownloadedTemporalArtifacts(
+  directory,
+  expectedManifestSha256,
+  validateEvidence = (manifestPath, artifactRoot) => {
+    execFileSync(
+      process.execPath,
+      ["apps/desktop/scripts/validate-rev003-evidence.mjs", manifestPath, "--root", artifactRoot],
+      { stdio: "pipe" },
+    );
+  },
+) {
+  try {
+    const manifests = recursiveFiles(directory).filter((path) => path.endsWith("manifest.json"));
+    if (manifests.length !== 1) return false;
+    const rootRealPath = realpathSync(directory);
+    const manifestRealPath = realpathSync(manifests[0]);
+    const relativeManifestPath = relative(rootRealPath, manifestRealPath);
+    if (
+      relativeManifestPath === ".." ||
+      relativeManifestPath.startsWith(`..${sep}`) ||
+      isAbsolute(relativeManifestPath)
+    )
+      return false;
+    if (sha256File(manifestRealPath) !== expectedManifestSha256) return false;
+    validateEvidence(manifestRealPath, dirname(manifestRealPath));
+    return true;
+  } catch {
+    return false;
   }
-  return files;
 }
 
 export function computeTemporalScoreboard(observations) {
   const errors = [];
   const validObservations = [];
   const seenRunIds = new Set();
-  for (const [index, observation] of observations.entries()) {
+  for (const [index, input] of observations.entries()) {
+    const observation = input?.observation ?? input;
+    const artifactBytesRevalidated = input?.artifactBytesRevalidated === true;
     validateTemporalObservation(observation, errors, `observation-${index}`);
+    if (observation?.classification === "proof_pass" && !artifactBytesRevalidated)
+      errors.push(
+        `observation-${index}: proof_pass artifact bytes were not revalidated before scoreboard`,
+      );
     if (seenRunIds.has(observation?.workflowRunId))
       errors.push(`observation-${index}: duplicate workflowRunId ${observation.workflowRunId}`);
     seenRunIds.add(observation?.workflowRunId);
-    if (observation && typeof observation === "object") validObservations.push(observation);
+    if (observation && typeof observation === "object")
+      validObservations.push({ ...observation, artifactBytesRevalidated });
   }
   validObservations.sort(
     (left, right) => Date.parse(left.finishedAtUtc) - Date.parse(right.finishedAtUtc),
@@ -60,7 +106,10 @@ export function computeTemporalScoreboard(observations) {
     consecutive.length > 0 &&
     consecutive.every((item) => item.imageDigest === consecutive[0]?.imageDigest);
   const artifactRevalidationValid =
-    consecutive.length > 0 && consecutive.every((item) => item.validatorResult === "valid");
+    consecutive.length > 0 &&
+    consecutive.every(
+      (item) => item.validatorResult === "valid" && item.artifactBytesRevalidated === true,
+    );
   const separatedInTime =
     new Set(consecutive.map((item) => item.finishedAtUtc.slice(0, 10))).size === consecutive.length;
   const candidate =
@@ -149,8 +198,16 @@ function collectGitHubObservations(repo, workflow) {
       } catch {
         continue;
       }
-      for (const file of observationFiles(directory))
-        observations.push(JSON.parse(readFileSync(file, "utf8")));
+      for (const file of observationFiles(directory)) {
+        const observation = JSON.parse(readFileSync(file, "utf8"));
+        observations.push({
+          observation,
+          artifactBytesRevalidated: revalidateDownloadedTemporalArtifacts(
+            directory,
+            observation.artifactManifestSha256,
+          ),
+        });
+      }
     }
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -166,9 +223,16 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         argValue(args, "--repo"),
         argValue(args, "--workflow", "kiri-rev003-temporal-assurance.yml"),
       )
-    : observationFiles(argValue(args, "--input-dir", ".")).map((file) =>
-        JSON.parse(readFileSync(file, "utf8")),
-      );
+    : observationFiles(argValue(args, "--input-dir", ".")).map((file) => {
+        const observation = JSON.parse(readFileSync(file, "utf8"));
+        return {
+          observation,
+          artifactBytesRevalidated: revalidateDownloadedTemporalArtifacts(
+            argValue(args, "--input-dir", "."),
+            observation.artifactManifestSha256,
+          ),
+        };
+      });
   const scoreboard = computeTemporalScoreboard(observations);
   mkdirSync(dirname(output), { recursive: true });
   writeFileSync(output, `${JSON.stringify(scoreboard, null, 2)}\n`);
