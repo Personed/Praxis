@@ -7,8 +7,6 @@ import { afterEach, expect, test } from "vitest";
 
 import { hiddenViewMarkerBits } from "../rev003-hidden-view-fixture/marker-renderer.js";
 import { packageHiddenViewScenario } from "./package-rev003-hidden-view-evidence.mjs";
-import { rev003LinuxX64OwnerScope } from "./rev003-linux-x64-owner-scope.mjs";
-import { validateRev003HiddenViewEvidence } from "./validate-rev003-hidden-view-evidence.mjs";
 
 const cleanup = [];
 afterEach(() => {
@@ -23,29 +21,6 @@ const stopContract = {
   hiddenStateAloneStopsCapture: false,
   conversationSwitchWithinSameRunStopsCapture: false,
 };
-
-function negativeControls() {
-  return [
-    "close_hosting_tab",
-    "close_workspace",
-    "cancel_review_run",
-    "complete_review_run",
-    "container_removed",
-  ].map((trigger) => ({
-    reviewRunId: `negative-${trigger}`,
-    captureSessionId: `capture-${trigger}`,
-    trigger,
-    captureStopped: true,
-    ownerStopped: true,
-    artifactFinalized: trigger !== "container_removed",
-    mandatoryStop: true,
-    stopWasCausedByHiddenState: false,
-    proofOutcome:
-      trigger === "container_removed"
-        ? "fail_closed_no_hidden_view_proof"
-        : "negative_control_stopped_after_finalization",
-  }));
-}
 
 function makeCapture(root) {
   const captureDir = join(root, "capture");
@@ -117,6 +92,19 @@ function makeCapture(root) {
       conversationId: "conversation-a",
       videoOffsetMs: 1000,
       hiddenState: "tab_deselected",
+      factualConfirmation: {
+        schemaVersion: 1,
+        mechanism: "deselect_hosting_tab_factually",
+        evidence: {
+          observable: "host_tab_selection",
+          observation:
+            "selected tab changed away from the review tab and hidden transition was emitted",
+        },
+        independentObservable: true,
+        confirmed: true,
+        reviewRunId: "review-run-real",
+        captureSessionId: "capture-real",
+      },
     },
     {
       sequence: 3,
@@ -198,6 +186,7 @@ test("packages owner capture frames into a structurally valid hidden-view eviden
   });
   expect(scenario.ownership.ownerActive).toBe(true);
   expect(scenario.hiddenTransition.captureContinuesWhileHidden).toBe(true);
+  expect(scenario.hiddenTransition.proofOutcome).toBe("proof_pass");
   expect(scenario.evidencePackage.ffprobeDurationSeconds).toBeGreaterThan(1.8);
   expect(existsSync(join(outputDir, "video.mp4"))).toBe(true);
   expect(existsSync(join(outputDir, "screenshot.png"))).toBe(true);
@@ -245,5 +234,69 @@ test("fails closed when the capture lacks the factual hidden transition being pa
       tracePath: trace,
       stopContract,
     }),
-  ).toThrow("factual window_minimized hidden transition");
+  ).toThrow("exactly one matching factual hidden transition");
+});
+
+test("missing factual confirmation is infrastructure-inconclusive, never proof failure or pass", () => {
+  const root = mkdtempSync(join(tmpdir(), "rev003-hidden-package-unconfirmed-"));
+  cleanup.push(root);
+  const captureDir = makeCapture(root);
+  const events = readFileSync(join(captureDir, "events.jsonl"), "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  delete events[1].factualConfirmation;
+  writeFileSync(
+    join(captureDir, "events.jsonl"),
+    `${events.map((row) => JSON.stringify(row)).join("\n")}\n`,
+  );
+  const trace = join(root, "trace.jsonl");
+  writeFileSync(trace, '{"action":"probe-controlled-transition"}\n');
+  try {
+    packageHiddenViewScenario({
+      captureDir,
+      outputDir: join(root, "packaged"),
+      hiddenState: "tab_deselected",
+      runId: "run-real",
+      attemptId: "attempt-1",
+      tracePath: trace,
+      stopContract,
+    });
+    expect.unreachable("unconfirmed transition must not package");
+  } catch (error) {
+    expect(error.proofOutcome).toBe("infrastructure_inconclusive");
+    expect(error.message).toContain("lacks factual confirmation");
+  }
+});
+
+test("measured discontinuity after confirmed transition is proof_failed", () => {
+  const root = mkdtempSync(join(tmpdir(), "rev003-hidden-package-discontinuity-"));
+  cleanup.push(root);
+  const captureDir = makeCapture(root);
+  const frames = readFileSync(join(captureDir, "frames", "index.jsonl"), "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line))
+    .filter((frame) => frame.videoOffsetMs < 1000 || frame.videoOffsetMs > 1700);
+  writeFileSync(
+    join(captureDir, "frames", "index.jsonl"),
+    `${frames.map((row) => JSON.stringify(row)).join("\n")}\n`,
+  );
+  const trace = join(root, "trace.jsonl");
+  writeFileSync(trace, '{"action":"probe-controlled-transition"}\n');
+  try {
+    packageHiddenViewScenario({
+      captureDir,
+      outputDir: join(root, "packaged"),
+      hiddenState: "tab_deselected",
+      runId: "run-real",
+      attemptId: "attempt-1",
+      tracePath: trace,
+      stopContract,
+    });
+    expect.unreachable("discontinuous capture must not package");
+  } catch (error) {
+    expect(error.proofOutcome).toBe("proof_failed");
+    expect(error.message).toContain("capture continuity while hidden");
+  }
 });

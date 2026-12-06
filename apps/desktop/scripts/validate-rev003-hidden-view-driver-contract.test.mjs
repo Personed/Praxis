@@ -25,3 +25,16 @@ test("driver contract cannot omit factual confirmation or inflate claims", () =>
   expect(result.errors.join("\n")).toContain("unconfirmedScenarioNeverValidates");
   expect(result.errors.join("\n")).toContain("rev003Homologated");
 });
+
+test("driver contract requires exact factual confirmation capture-event schema", () => {
+  const copy = structuredClone(contract);
+  copy.stateMechanisms.window_minimized.control = "assume_window_minimized";
+  copy.captureEventConfirmation.requiredFields =
+    copy.captureEventConfirmation.requiredFields.filter((field) => field !== "captureSessionId");
+  copy.captureEventConfirmation.identityCorrelationRequired = false;
+  const result = validateRev003HiddenViewDriverContract(copy);
+  expect(result.valid).toBe(false);
+  expect(result.errors.join("\n")).toContain("window_minimized.control");
+  expect(result.errors.join("\n")).toContain("captureSessionId");
+  expect(result.errors.join("\n")).toContain("identityCorrelationRequired");
+});

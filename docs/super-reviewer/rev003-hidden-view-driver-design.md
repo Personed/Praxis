@@ -27,8 +27,29 @@ runScenario(scenarioPlan): Promise<{ captureDir: string; tracePath: string }>
 
 Toda transição precisa ser factualmente verificável por observável independente; nenhum cenário pode ser considerado executado apenas porque um comando foi enviado. Se a confirmação factual estiver ausente, divergente ou não correlacionada à mesma `reviewRunId`/`captureSessionId`, o cenário não valida.
 
+O evento hidden no log factual de captura precisa carregar:
+
+```json
+{
+  "factualConfirmation": {
+    "mechanism": "<transitionControl exato do scenarioPlan>",
+    "evidence": {
+      "observable": "<observável independente usado>",
+      "observation": "<fato medido que confirmou a transição>"
+    },
+    "independentObservable": true,
+    "confirmed": true,
+    "reviewRunId": "<mesma review run>",
+    "captureSessionId": "<mesma capture session>"
+  }
+}
+```
+
+O validador/empacotador probe-side não aceita ausência, divergência de mecanismo, confirmação não independente, `confirmed !== true` ou quebra de correlação de identidade. Esses casos não entram no documento de evidência e nunca podem ser reinterpretados como passe.
+
 ## Classificação fail-closed
 
+- `proof_pass`: somente o outcome de cenário positivo depois de transição factualmente confirmada e de continuidade/artefatos/bytes/metadados/validação passarem; não é READY nem homologação.
 - `proof_failed`: a transição foi induzida/confirmada, mas captura, continuidade, artefatos, bytes, metadados ou validação falharam.
 - `infrastructure_inconclusive`: a transição ou sua confirmação independente não pôde ser induzida/observada por causa de infraestrutura.
 - `infrastructure_inconclusive` nunca conta como prova, nunca vira `proof_pass` e quebra contagem de passes consecutivos.

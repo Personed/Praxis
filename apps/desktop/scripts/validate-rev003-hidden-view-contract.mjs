@@ -1,6 +1,10 @@
 #!/usr/bin/env node
 
 import { readFileSync } from "node:fs";
+import {
+  rev003HiddenViewProofOutcomes,
+  rev003HiddenViewTransitionControls,
+} from "./rev003-hidden-view-transition-controls.mjs";
 import { validateRev003LinuxX64OwnerScope } from "./rev003-linux-x64-owner-scope.mjs";
 
 function fail(errors, message) {
@@ -55,6 +59,47 @@ function validateOwnership(name, ownership, errors) {
   requireTrue(errors, `${name}.ownership`, ownership, ["viewIsConsumerOnly", "ownerActive"]);
 }
 
+function validateFactualConfirmation(name, ownership, transition, event, errors) {
+  const label = `${name}.factualConfirmation`;
+  const confirmation = event?.factualConfirmation;
+  if (!confirmation || typeof confirmation !== "object" || Array.isArray(confirmation)) {
+    fail(errors, `${label}: hidden transitions require factual confirmation`);
+    return;
+  }
+  if (
+    !requireFields(errors, label, confirmation, [
+      "mechanism",
+      "evidence",
+      "independentObservable",
+      "confirmed",
+      "reviewRunId",
+      "captureSessionId",
+    ])
+  )
+    return;
+  const expectedMechanism = rev003HiddenViewTransitionControls[transition.hiddenState];
+  if (confirmation.mechanism !== expectedMechanism)
+    fail(errors, `${label}.mechanism: must be ${expectedMechanism}`);
+  if (
+    !confirmation.evidence ||
+    typeof confirmation.evidence !== "object" ||
+    Array.isArray(confirmation.evidence)
+  ) {
+    fail(errors, `${label}.evidence: object missing`);
+  } else {
+    nonEmpty(errors, `${label}.evidence.observable`, confirmation.evidence.observable);
+    nonEmpty(errors, `${label}.evidence.observation`, confirmation.evidence.observation);
+  }
+  requireTrue(errors, label, confirmation, ["independentObservable", "confirmed"]);
+  if (
+    confirmation.reviewRunId !== event.reviewRunId ||
+    confirmation.reviewRunId !== ownership?.reviewRunId
+  )
+    fail(errors, `${label}.reviewRunId: must correlate to the same review run`);
+  if (confirmation.captureSessionId !== ownership?.captureSessionId)
+    fail(errors, `${label}.captureSessionId: must correlate to the same capture session`);
+}
+
 function validateTransition(name, ownership, transition, errors) {
   if (
     !requireFields(errors, `${name}.hiddenTransition`, transition, [
@@ -62,11 +107,17 @@ function validateTransition(name, ownership, transition, errors) {
       "sameReviewRun",
       "conversationSwitchOnly",
       "captureContinuesWhileHidden",
+      "proofOutcome",
       "transitionEvents",
     ])
   )
     return;
   nonEmpty(errors, `${name}.hiddenTransition.hiddenState`, transition.hiddenState);
+  if (transition.proofOutcome !== rev003HiddenViewProofOutcomes.proofPass)
+    fail(
+      errors,
+      `${name}.hiddenTransition.proofOutcome: positive evidence scenarios must be proof_pass`,
+    );
   requireTrue(errors, `${name}.hiddenTransition`, transition, [
     "sameReviewRun",
     "captureContinuesWhileHidden",
@@ -80,6 +131,7 @@ function validateTransition(name, ownership, transition, errors) {
   let sawStart = false;
   let sawHidden = false;
   let sawVisibleAfterHidden = false;
+  let hiddenEventCount = 0;
   for (const [index, event] of events.entries()) {
     const label = `${name}.hiddenTransition.transitionEvents[${index}]`;
     if (
@@ -102,8 +154,13 @@ function validateTransition(name, ownership, transition, errors) {
       fail(errors, `${label}.reviewRunId: must match the owning review run`);
     nonEmpty(errors, `${label}.conversationId`, event.conversationId);
     if (event.type === "capture_started") sawStart = true;
-    if (event.visibility === "hidden") sawHidden = true;
-    else if (sawHidden) sawVisibleAfterHidden = true;
+    if (event.visibility === "hidden") {
+      sawHidden = true;
+      hiddenEventCount += 1;
+      if ((event.hiddenState ?? event.type) !== transition.hiddenState)
+        fail(errors, `${label}: hidden event must match hiddenState ${transition.hiddenState}`);
+      validateFactualConfirmation(label, ownership, transition, event, errors);
+    } else if (sawHidden) sawVisibleAfterHidden = true;
   }
   if (!sawStart)
     fail(errors, `${name}.hiddenTransition.transitionEvents: capture_started is required`);
@@ -113,6 +170,11 @@ function validateTransition(name, ownership, transition, errors) {
     fail(
       errors,
       `${name}.hiddenTransition.transitionEvents: visible state after hidden is required`,
+    );
+  if (hiddenEventCount !== 1)
+    fail(
+      errors,
+      `${name}.hiddenTransition.transitionEvents: exactly one factual hidden transition is required`,
     );
   if (transition.conversationSwitchOnly === true) {
     const ids = new Set(events.map((event) => event.conversationId));
@@ -400,7 +462,14 @@ export function validateRev003HiddenViewContract(document) {
     if (!document?.designDecisions?.mandatoryStopConditions?.includes(trigger))
       fail(errors, `designDecisions.mandatoryStopConditions must include ${trigger}`);
   }
-  for (const state of ["tab_deselected", "window_minimized"]) {
+  for (const state of [
+    "tab_deselected",
+    "panel_suppressed_by_overlay",
+    "window_minimized",
+    "window_hidden",
+    "native_set_visible_false",
+    "conversation_switched",
+  ]) {
     if (!document?.designDecisions?.requiredHiddenStates?.includes(state))
       fail(errors, `designDecisions.requiredHiddenStates must include ${state}`);
   }
@@ -421,6 +490,9 @@ export function validateRev003HiddenViewContract(document) {
     "beforeDuringAfterCheckpointsAreRequired",
     "frameMarkersAndOffsetsAreMonotonic",
     "transitionEventsAreCorrelatedToSameExecution",
+    "hiddenTransitionsRequireIndependentFactualConfirmation",
+    "unconfirmedHiddenScenariosNeverValidate",
+    "hiddenViewOutcomesAreTripartiteFailClosed",
     "artifactsAreFinalizedHashedAndIndependentlyMeasurable",
     "noReadyOrHomologationClaimFromContract",
   ]) {

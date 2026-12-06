@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import { rev003HiddenViewRequiredStates } from "./rev003-hidden-view-required-states.mjs";
+import { rev003HiddenViewTransitionControls } from "./rev003-hidden-view-transition-controls.mjs";
 
 export function validateRev003HiddenViewDriverContract(document) {
   const errors = [];
@@ -23,7 +24,34 @@ export function validateRev003HiddenViewDriverContract(document) {
     const mechanism = document?.stateMechanisms?.[state];
     if (!mechanism?.command || !mechanism?.confirmation)
       fail(`stateMechanisms.${state} requires command and confirmation`);
+    if (mechanism?.control !== rev003HiddenViewTransitionControls[state])
+      fail(`stateMechanisms.${state}.control must be ${rev003HiddenViewTransitionControls[state]}`);
   }
+  const captureConfirmation = document?.captureEventConfirmation;
+  if (captureConfirmation?.field !== "factualConfirmation")
+    fail("captureEventConfirmation.field must be factualConfirmation");
+  for (const field of [
+    "mechanism",
+    "evidence",
+    "independentObservable",
+    "confirmed",
+    "reviewRunId",
+    "captureSessionId",
+  ])
+    if (!captureConfirmation?.requiredFields?.includes(field))
+      fail(`captureEventConfirmation.requiredFields must include ${field}`);
+  for (const field of ["observable", "observation"])
+    if (!captureConfirmation?.evidenceRequiredFields?.includes(field))
+      fail(`captureEventConfirmation.evidenceRequiredFields must include ${field}`);
+  for (const key of [
+    "mechanismMustMatchScenarioTransitionControl",
+    "independentObservableMustBeTrue",
+    "confirmedMustBeTrue",
+    "identityCorrelationRequired",
+    "unconfirmedScenarioNeverValidates",
+  ])
+    if (captureConfirmation?.[key] !== true)
+      fail(`captureEventConfirmation.${key} must remain true`);
   const factual = document?.factualConfirmation;
   for (const key of [
     "required",

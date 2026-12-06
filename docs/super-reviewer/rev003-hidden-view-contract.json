@@ -59,6 +59,7 @@
         "sameReviewRun",
         "conversationSwitchOnly",
         "captureContinuesWhileHidden",
+        "proofOutcome",
         "transitionEvents"
       ]
     },
@@ -111,6 +112,18 @@
         "stopWasCausedByHiddenState",
         "proofOutcome"
       ]
+    },
+    "factualConfirmation": {
+      "schemaVersion": 1,
+      "required": [
+        "mechanism",
+        "evidence",
+        "independentObservable",
+        "confirmed",
+        "reviewRunId",
+        "captureSessionId"
+      ],
+      "appliesTo": "transition events whose visibility is hidden"
     }
   },
   "integrity": {
@@ -123,7 +136,10 @@
     "frameMarkersAndOffsetsAreMonotonic": true,
     "transitionEventsAreCorrelatedToSameExecution": true,
     "artifactsAreFinalizedHashedAndIndependentlyMeasurable": true,
-    "noReadyOrHomologationClaimFromContract": true
+    "noReadyOrHomologationClaimFromContract": true,
+    "hiddenTransitionsRequireIndependentFactualConfirmation": true,
+    "unconfirmedHiddenScenariosNeverValidate": true,
+    "hiddenViewOutcomesAreTripartiteFailClosed": true
   },
   "composition": {
     "rev003": [
@@ -166,7 +182,19 @@
             "type": "tab_deselected",
             "visibility": "hidden",
             "reviewRunId": "review-run-hv-001",
-            "conversationId": "conversation-hv-001"
+            "conversationId": "conversation-hv-001",
+            "factualConfirmation": {
+              "schemaVersion": 1,
+              "mechanism": "deselect_hosting_tab_factually",
+              "evidence": {
+                "observable": "host_tab_selection",
+                "observation": "selected hosting tab changed away from the review tab and the hidden event was observed"
+              },
+              "independentObservable": true,
+              "confirmed": true,
+              "reviewRunId": "review-run-hv-001",
+              "captureSessionId": "capture-hv-001"
+            }
           },
           {
             "sequence": 3,
@@ -175,7 +203,8 @@
             "reviewRunId": "review-run-hv-001",
             "conversationId": "conversation-hv-001"
           }
-        ]
+        ],
+        "proofOutcome": "proof_pass"
       },
       "checkpoints": {
         "beforeHidden": {
@@ -274,7 +303,19 @@
             "type": "window_minimized",
             "visibility": "hidden",
             "reviewRunId": "review-run-hv-002",
-            "conversationId": "conversation-hv-002"
+            "conversationId": "conversation-hv-002",
+            "factualConfirmation": {
+              "schemaVersion": 1,
+              "mechanism": "minimize_host_window_factually",
+              "evidence": {
+                "observable": "native_window_state",
+                "observation": "native host window minimized state was observed and the hidden event was observed"
+              },
+              "independentObservable": true,
+              "confirmed": true,
+              "reviewRunId": "review-run-hv-002",
+              "captureSessionId": "capture-hv-002"
+            }
           },
           {
             "sequence": 3,
@@ -283,7 +324,8 @@
             "reviewRunId": "review-run-hv-002",
             "conversationId": "conversation-hv-002"
           }
-        ]
+        ],
+        "proofOutcome": "proof_pass"
       },
       "checkpoints": {
         "beforeHidden": {
@@ -382,7 +424,19 @@
             "type": "conversation_switched",
             "visibility": "hidden",
             "reviewRunId": "review-run-hv-003",
-            "conversationId": "conversation-hv-003-b"
+            "conversationId": "conversation-hv-003-b",
+            "factualConfirmation": {
+              "schemaVersion": 1,
+              "mechanism": "switch_active_conversation_within_same_run_factually",
+              "evidence": {
+                "observable": "active_conversation_report",
+                "observation": "validated previous/next active-conversation report was observed within the same review run"
+              },
+              "independentObservable": true,
+              "confirmed": true,
+              "reviewRunId": "review-run-hv-003",
+              "captureSessionId": "capture-hv-003"
+            }
           },
           {
             "sequence": 3,
@@ -391,7 +445,8 @@
             "reviewRunId": "review-run-hv-003",
             "conversationId": "conversation-hv-003-a"
           }
-        ]
+        ],
+        "proofOutcome": "proof_pass"
       },
       "checkpoints": {
         "beforeHidden": {
@@ -556,7 +611,19 @@
             "visibility": "hidden",
             "reviewRunId": "review-run-hv-004",
             "conversationId": "conversation-hv-004",
-            "hiddenState": "panel_suppressed_by_overlay"
+            "hiddenState": "panel_suppressed_by_overlay",
+            "factualConfirmation": {
+              "schemaVersion": 1,
+              "mechanism": "suppress_panel_with_overlay_factually",
+              "evidence": {
+                "observable": "product_dom_overlay",
+                "observation": "real overlay suppressed the review panel in the product DOM and the hidden event was observed"
+              },
+              "independentObservable": true,
+              "confirmed": true,
+              "reviewRunId": "review-run-hv-004",
+              "captureSessionId": "capture-hv-004"
+            }
           },
           {
             "sequence": 3,
@@ -565,7 +632,8 @@
             "reviewRunId": "review-run-hv-004",
             "conversationId": "conversation-hv-004"
           }
-        ]
+        ],
+        "proofOutcome": "proof_pass"
       },
       "checkpoints": {
         "beforeHidden": {
@@ -665,7 +733,19 @@
             "visibility": "hidden",
             "reviewRunId": "review-run-hv-005",
             "conversationId": "conversation-hv-005",
-            "hiddenState": "window_hidden"
+            "hiddenState": "window_hidden",
+            "factualConfirmation": {
+              "schemaVersion": 1,
+              "mechanism": "hide_host_window_factually",
+              "evidence": {
+                "observable": "native_window_state",
+                "observation": "native host window hidden state was observed and the hidden event was observed"
+              },
+              "independentObservable": true,
+              "confirmed": true,
+              "reviewRunId": "review-run-hv-005",
+              "captureSessionId": "capture-hv-005"
+            }
           },
           {
             "sequence": 3,
@@ -674,7 +754,8 @@
             "reviewRunId": "review-run-hv-005",
             "conversationId": "conversation-hv-005"
           }
-        ]
+        ],
+        "proofOutcome": "proof_pass"
       },
       "checkpoints": {
         "beforeHidden": {
@@ -774,7 +855,19 @@
             "visibility": "hidden",
             "reviewRunId": "review-run-hv-006",
             "conversationId": "conversation-hv-006",
-            "hiddenState": "native_set_visible_false"
+            "hiddenState": "native_set_visible_false",
+            "factualConfirmation": {
+              "schemaVersion": 1,
+              "mechanism": "set_native_view_invisible_factually",
+              "evidence": {
+                "observable": "native_cdp_visibility",
+                "observation": "native/CDP visibility false state was observed and the hidden event was observed"
+              },
+              "independentObservable": true,
+              "confirmed": true,
+              "reviewRunId": "review-run-hv-006",
+              "captureSessionId": "capture-hv-006"
+            }
           },
           {
             "sequence": 3,
@@ -783,7 +876,8 @@
             "reviewRunId": "review-run-hv-006",
             "conversationId": "conversation-hv-006"
           }
-        ]
+        ],
+        "proofOutcome": "proof_pass"
       },
       "checkpoints": {
         "beforeHidden": {

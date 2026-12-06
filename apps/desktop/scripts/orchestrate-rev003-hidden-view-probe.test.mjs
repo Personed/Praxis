@@ -96,7 +96,62 @@ test("scenario plans require factual transition and restore controls instead of 
   expect(plan.runner).toBe("ReviewRunBrowserRunner");
   expect(plan.transitionControl).toBe("minimize_host_window_factually");
   expect(plan.restoreControl).toBe("restore_host_window_factually");
+  expect(plan.factualConfirmationRequirements).toEqual({
+    mechanism: "minimize_host_window_factually",
+    evidenceRequired: true,
+    independentObservable: true,
+    confirmed: true,
+    correlatedReviewRunAndCaptureSession: true,
+  });
+  expect(plan.failureClassification.infrastructureInconclusive).toBe("infrastructure_inconclusive");
+  expect(plan.failureClassification.infrastructureInconclusiveNeverCountsAsProof).toBe(true);
   expect(plan.requiredExecutionOrder).toContain("finalize_capture_before_resource_removal");
+});
+
+test("driver induction failure is classified infrastructure-inconclusive before packaging", async () => {
+  const args = input();
+  args.reviewRunBrowserDriver.runScenario.mockRejectedValueOnce(
+    new Error("window control unavailable"),
+  );
+  try {
+    await orchestrateHiddenViewProbe(args);
+    expect.unreachable("driver failure must fail closed");
+  } catch (error) {
+    expect(error.proofOutcome).toBe("infrastructure_inconclusive");
+    expect(error.message).toContain("could not induce or confirm");
+  }
+  expect(args.testHooks.packageScenario).not.toHaveBeenCalled();
+  expect(args.testHooks.assembleEvidence).not.toHaveBeenCalled();
+});
+
+test("driver proof_failed classification is preserved instead of becoming inconclusive", async () => {
+  const args = input();
+  const failure = new Error("capture continuity failed after confirmed transition");
+  failure.proofOutcome = "proof_failed";
+  args.reviewRunBrowserDriver.runScenario.mockRejectedValueOnce(failure);
+  try {
+    await orchestrateHiddenViewProbe(args);
+    expect.unreachable("proof failure must fail closed");
+  } catch (error) {
+    expect(error.proofOutcome).toBe("proof_failed");
+    expect(error.message).toContain("capture continuity failed");
+  }
+  expect(args.testHooks.packageScenario).not.toHaveBeenCalled();
+  expect(args.testHooks.assembleEvidence).not.toHaveBeenCalled();
+});
+
+test("capture result without measurable artifact path is infrastructure-inconclusive", async () => {
+  const args = input();
+  args.reviewRunBrowserDriver.runScenario.mockResolvedValueOnce({ captureDir: "/capture" });
+  try {
+    await orchestrateHiddenViewProbe(args);
+    expect.unreachable("unmeasurable capture must fail closed");
+  } catch (error) {
+    expect(error.proofOutcome).toBe("infrastructure_inconclusive");
+    expect(error.message).toContain("measurable capture");
+  }
+  expect(args.testHooks.packageScenario).not.toHaveBeenCalled();
+  expect(args.testHooks.assembleEvidence).not.toHaveBeenCalled();
 });
 
 test("fails closed before driving scenarios without measured negative controls", async () => {

@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { expect, test } from "vitest";
 
 import { assembleHiddenViewEvidence } from "./assemble-rev003-hidden-view-evidence.mjs";
+import { rev003HiddenViewTransitionControls } from "./rev003-hidden-view-transition-controls.mjs";
 
 const artifact = (ref, letter) => ({
   artifactRef: ref,
@@ -30,6 +31,18 @@ function scenario(hiddenState, conversationSwitchOnly = false) {
       visibility: "hidden",
       reviewRunId: "run-hidden",
       conversationId: conversationSwitchOnly ? "conversation-b" : "conversation-a",
+      factualConfirmation: {
+        schemaVersion: 1,
+        mechanism: rev003HiddenViewTransitionControls[hiddenState],
+        evidence: {
+          observable: "synthetic-independent-observable",
+          observation: "hidden transition independently confirmed",
+        },
+        independentObservable: true,
+        confirmed: true,
+        reviewRunId: "run-hidden",
+        captureSessionId: `capture-${hiddenState}`,
+      },
     },
     {
       sequence: 3,
@@ -56,6 +69,7 @@ function scenario(hiddenState, conversationSwitchOnly = false) {
       sameReviewRun: true,
       conversationSwitchOnly,
       captureContinuesWhileHidden: true,
+      proofOutcome: "proof_pass",
       transitionEvents: events,
     },
     checkpoints: {

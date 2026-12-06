@@ -73,6 +73,15 @@ test("required hidden-state coverage cannot be removed", () => {
   expectInvalid(noConversation, "fixtures must cover conversation_switched");
 });
 
+test("all six states are mandatory in the required-state matrix", () => {
+  const missingOverlay = cloneContract();
+  missingOverlay.designDecisions.requiredHiddenStates =
+    missingOverlay.designDecisions.requiredHiddenStates.filter(
+      (state) => state !== "panel_suppressed_by_overlay",
+    );
+  expectInvalid(missingOverlay, "requiredHiddenStates must include panel_suppressed_by_overlay");
+});
+
 test("transition events stay in the same execution and expose visible-hidden-visible ordering", () => {
   const run = cloneContract();
   run.fixtures.tabDeselectedCaptureContinues.hiddenTransition.transitionEvents[1].reviewRunId =
@@ -87,6 +96,55 @@ test("transition events stay in the same execution and expose visible-hidden-vis
   const order = cloneContract();
   order.fixtures.tabDeselectedCaptureContinues.hiddenTransition.transitionEvents[2].sequence = 2;
   expectInvalid(order, "sequence: must increase monotonically");
+
+  const repeatedHidden = cloneContract();
+  repeatedHidden.fixtures.tabDeselectedCaptureContinues.hiddenTransition.transitionEvents[2].visibility =
+    "hidden";
+  expectInvalid(repeatedHidden, "exactly one factual hidden transition is required");
+});
+
+test("hidden transitions require independent factual confirmation correlated to the same capture", () => {
+  const missing = cloneContract();
+  delete missing.fixtures.tabDeselectedCaptureContinues.hiddenTransition.transitionEvents[1]
+    .factualConfirmation;
+  expectInvalid(missing, "hidden transitions require factual confirmation");
+
+  const mechanism = cloneContract();
+  mechanism.fixtures.tabDeselectedCaptureContinues.hiddenTransition.transitionEvents[1].factualConfirmation.mechanism =
+    "assume_tab_hidden";
+  expectInvalid(mechanism, "mechanism: must be deselect_hosting_tab_factually");
+
+  const correlation = cloneContract();
+  correlation.fixtures.tabDeselectedCaptureContinues.hiddenTransition.transitionEvents[1].factualConfirmation.captureSessionId =
+    "other-capture";
+  expectInvalid(correlation, "captureSessionId: must correlate to the same capture session");
+
+  const wrongState = cloneContract();
+  wrongState.fixtures.tabDeselectedCaptureContinues.hiddenTransition.transitionEvents[1].type =
+    "window_minimized";
+  wrongState.fixtures.tabDeselectedCaptureContinues.hiddenTransition.transitionEvents[1].hiddenState =
+    "window_minimized";
+  expectInvalid(wrongState, "hidden event must match hiddenState tab_deselected");
+
+  const contradictoryState = cloneContract();
+  contradictoryState.fixtures.tabDeselectedCaptureContinues.hiddenTransition.transitionEvents[1].hiddenState =
+    "window_hidden";
+  expectInvalid(contradictoryState, "hidden event must match hiddenState tab_deselected");
+
+  const independence = cloneContract();
+  independence.fixtures.tabDeselectedCaptureContinues.hiddenTransition.transitionEvents[1].factualConfirmation.independentObservable = false;
+  expectInvalid(independence, "independentObservable: must remain true");
+});
+
+test("positive hidden-view scenarios use the tripartite proof_pass outcome only after confirmation", () => {
+  const failed = cloneContract();
+  failed.fixtures.tabDeselectedCaptureContinues.hiddenTransition.proofOutcome = "proof_failed";
+  expectInvalid(failed, "positive evidence scenarios must be proof_pass");
+
+  const inconclusive = cloneContract();
+  inconclusive.fixtures.tabDeselectedCaptureContinues.hiddenTransition.proofOutcome =
+    "infrastructure_inconclusive";
+  expectInvalid(inconclusive, "positive evidence scenarios must be proof_pass");
 });
 
 test("conversation switch evidence must observe different conversations", () => {

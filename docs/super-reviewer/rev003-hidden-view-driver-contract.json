@@ -17,27 +17,33 @@
   "stateMechanisms": {
     "tab_deselected": {
       "command": "select a different hosting tab through the real tab host",
-      "confirmation": "host tab selection state plus capture event tab_deselected with hidden visibility"
+      "confirmation": "host tab selection state plus capture event tab_deselected with hidden visibility",
+      "control": "deselect_hosting_tab_factually"
     },
     "panel_suppressed_by_overlay": {
       "command": "show a real overlay that suppresses the review panel in the product DOM",
-      "confirmation": "DOM overlay/panel suppression observation plus capture event panel_suppressed_by_overlay"
+      "confirmation": "DOM overlay/panel suppression observation plus capture event panel_suppressed_by_overlay",
+      "control": "suppress_panel_with_overlay_factually"
     },
     "window_minimized": {
       "command": "minimize the real Tauri window through native window control",
-      "confirmation": "native window minimized state plus capture event window_minimized"
+      "confirmation": "native window minimized state plus capture event window_minimized",
+      "control": "minimize_host_window_factually"
     },
     "window_hidden": {
       "command": "hide the real Tauri window through native window control",
-      "confirmation": "native window hidden state plus capture event window_hidden"
+      "confirmation": "native window hidden state plus capture event window_hidden",
+      "control": "hide_host_window_factually"
     },
     "native_set_visible_false": {
       "command": "invoke native setVisible(false) on the hosting WebContentsView",
-      "confirmation": "native/CDP visibility state plus capture event native_set_visible_false"
+      "confirmation": "native/CDP visibility state plus capture event native_set_visible_false",
+      "control": "set_native_view_invisible_factually"
     },
     "conversation_switched": {
       "command": "switch the active conversation while keeping the same ReviewRun active",
-      "confirmation": "validated active-conversation report with previous/next ids plus capture event conversation_switched"
+      "confirmation": "validated active-conversation report with previous/next ids plus capture event conversation_switched",
+      "control": "switch_active_conversation_within_same_run_factually"
     }
   },
   "driverInterface": {
@@ -62,5 +68,22 @@
     "productWideReady": false,
     "multiplatformSupport": false,
     "rev003Homologated": false
+  },
+  "captureEventConfirmation": {
+    "field": "factualConfirmation",
+    "requiredFields": [
+      "mechanism",
+      "evidence",
+      "independentObservable",
+      "confirmed",
+      "reviewRunId",
+      "captureSessionId"
+    ],
+    "evidenceRequiredFields": ["observable", "observation"],
+    "mechanismMustMatchScenarioTransitionControl": true,
+    "independentObservableMustBeTrue": true,
+    "confirmedMustBeTrue": true,
+    "identityCorrelationRequired": true,
+    "unconfirmedScenarioNeverValidates": true
   }
 }

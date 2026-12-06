@@ -4,28 +4,21 @@ import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { assembleHiddenViewEvidence } from "./assemble-rev003-hidden-view-evidence.mjs";
-import { packageHiddenViewScenario } from "./package-rev003-hidden-view-evidence.mjs";
+import {
+  hiddenViewProofOutcomeError,
+  packageHiddenViewScenario,
+} from "./package-rev003-hidden-view-evidence.mjs";
 import { rev003HiddenViewRequiredStates } from "./rev003-hidden-view-required-states.mjs";
+import {
+  rev003HiddenViewProofOutcomes,
+  rev003HiddenViewRestoreControls,
+  rev003HiddenViewTransitionControls,
+} from "./rev003-hidden-view-transition-controls.mjs";
 
 export { rev003HiddenViewRequiredStates };
 
-const transitionControls = Object.freeze({
-  tab_deselected: "deselect_hosting_tab_factually",
-  panel_suppressed_by_overlay: "suppress_panel_with_overlay_factually",
-  window_minimized: "minimize_host_window_factually",
-  window_hidden: "hide_host_window_factually",
-  native_set_visible_false: "set_native_view_invisible_factually",
-  conversation_switched: "switch_active_conversation_within_same_run_factually",
-});
-
-const restoreControls = Object.freeze({
-  tab_deselected: "reselect_hosting_tab_factually",
-  panel_suppressed_by_overlay: "remove_overlay_factually",
-  window_minimized: "restore_host_window_factually",
-  window_hidden: "show_host_window_factually",
-  native_set_visible_false: "set_native_view_visible_factually",
-  conversation_switched: "return_to_original_conversation_factually",
-});
+const transitionControls = rev003HiddenViewTransitionControls;
+const restoreControls = rev003HiddenViewRestoreControls;
 
 function requireNonEmpty(value, label) {
   if (typeof value !== "string" || value.length === 0) throw new Error(`${label} is required`);
@@ -52,6 +45,20 @@ export function hiddenViewScenarioPlan(hiddenState, fixtureUrl) {
     ]),
     transitionControl: transitionControls[hiddenState],
     restoreControl: restoreControls[hiddenState],
+    factualConfirmationRequirements: Object.freeze({
+      mechanism: transitionControls[hiddenState],
+      evidenceRequired: true,
+      independentObservable: true,
+      confirmed: true,
+      correlatedReviewRunAndCaptureSession: true,
+    }),
+    failureClassification: Object.freeze({
+      proofPass: rev003HiddenViewProofOutcomes.proofPass,
+      proofFailed: rev003HiddenViewProofOutcomes.proofFailed,
+      infrastructureInconclusive: rev003HiddenViewProofOutcomes.infrastructureInconclusive,
+      infrastructureInconclusiveNeverCountsAsProof: true,
+      infrastructureInconclusiveBreaksConsecutivePassCounting: true,
+    }),
     requiredCheckpoints: Object.freeze(["beforeHidden", "duringHidden", "afterHidden"]),
   });
 }
@@ -101,10 +108,31 @@ export async function orchestrateHiddenViewProbe(input) {
   const scenarios = [];
   for (const hiddenState of rev003HiddenViewRequiredStates) {
     const plan = hiddenViewScenarioPlan(hiddenState, fixtureUrl);
-    const capture = validateCaptureResult(
-      await input.reviewRunBrowserDriver.runScenario(plan),
-      hiddenState,
-    );
+    let rawCapture;
+    try {
+      rawCapture = await input.reviewRunBrowserDriver.runScenario(plan);
+    } catch (error) {
+      if (
+        error?.proofOutcome === rev003HiddenViewProofOutcomes.proofFailed ||
+        error?.proofOutcome === rev003HiddenViewProofOutcomes.infrastructureInconclusive
+      )
+        throw error;
+      throw hiddenViewProofOutcomeError(
+        rev003HiddenViewProofOutcomes.infrastructureInconclusive,
+        `${hiddenState}: driver could not induce or confirm the factual hidden transition`,
+        error,
+      );
+    }
+    let capture;
+    try {
+      capture = validateCaptureResult(rawCapture, hiddenState);
+    } catch (error) {
+      throw hiddenViewProofOutcomeError(
+        rev003HiddenViewProofOutcomes.infrastructureInconclusive,
+        `${hiddenState}: driver did not return a measurable capture for factual validation`,
+        error,
+      );
+    }
     const outputDir = join(packagingRoot, hiddenState);
     const captureDir = resolve(capture.captureDir);
     const scenario = packageScenario({
