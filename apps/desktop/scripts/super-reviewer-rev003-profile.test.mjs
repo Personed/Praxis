@@ -15,9 +15,11 @@ const assessment = readFileSync(
 
 test("REV-003 profile is inventory-only and never claims proof", () => {
   expect(profile.personaSourceRevision).toBe("f0753e8b152ba6ea91cf12246134c0b7df171574");
-  expect(profile.status).toBe("linux_x64_browser_media_passed_once_not_homologated");
+  expect(profile.status).toBe(
+    "linux_x64_browser_media_schema_v1_passed_once_schema_v2_not_executed_not_homologated",
+  );
   expect(profile.scope).toContain("no cross-platform, hidden-view, multi-run");
-  expect(profile.requiredFixture.status).toBe("executed_once_linux_x64_not_homologated");
+  expect(profile.requiredFixture.status).toBe("executed_once_linux_x64_schema_v1_not_homologated");
   expect(profile.requiredFixture.defectiveVariantRequiredEveryRun).toBe(true);
   expect(profile.requiredFixture.executionPolicy).toContain(
     "never observed the defective variant fail",
