@@ -586,7 +586,7 @@ describe("reviewStart preserves the session model", () => {
     await handler(
       trustedEvent as never,
       {
-        cwd: "C:/workspace",
+        cwd: "/fixture",
         sessionId: "session-1",
       } as never,
     );
@@ -610,7 +610,7 @@ describe("reviewStart preserves the session model", () => {
     await handler(
       trustedEvent as never,
       {
-        cwd: "C:/workspace",
+        cwd: "/fixture",
         sessionId: "session-1",
       } as never,
     );
@@ -631,7 +631,7 @@ describe("reviewStart preserves the session model", () => {
     await handler(
       trustedEvent as never,
       {
-        cwd: "C:/workspace",
+        cwd: "/fixture",
         sessionId: "session-1",
       } as never,
     );
@@ -641,6 +641,32 @@ describe("reviewStart preserves the session model", () => {
       expect.objectContaining({ modelId: "byok/legacy-model" }),
     );
     expect(mocks.getDefaultModelId).not.toHaveBeenCalled();
+  });
+
+  it("closes probe preparation timeout control outside probe mode and forwards it inside the boundary", async () => {
+    const handler = mocks.handlers.get(IPC_CHANNELS.reviewStart);
+    if (!handler) throw new Error("Review start IPC handler was not registered.");
+    const input = {
+      cwd: "/fixture",
+      rev003ProbePreparationTimeoutMs: 500,
+    };
+
+    await expect(handler(trustedEvent as never, input as never)).rejects.toThrow(
+      /outside probe mode/,
+    );
+    expect(mocks.startAgentReview).not.toHaveBeenCalled();
+
+    const previous = process.env.MODUS_REV003_CONSUMER_PROBE;
+    process.env.MODUS_REV003_CONSUMER_PROBE = "1";
+    try {
+      await handler(trustedEvent as never, input as never);
+      expect(mocks.startAgentReview).toHaveBeenCalledWith(
+        expect.objectContaining({ rev003ProbePreparationTimeoutMs: 500 }),
+      );
+    } finally {
+      if (previous === undefined) delete process.env.MODUS_REV003_CONSUMER_PROBE;
+      else process.env.MODUS_REV003_CONSUMER_PROBE = previous;
+    }
   });
 
   it("does not start a review on the default when the stored model is unavailable", async () => {
@@ -656,7 +682,7 @@ describe("reviewStart preserves the session model", () => {
       handler(
         trustedEvent as never,
         {
-          cwd: "C:/workspace",
+          cwd: "/fixture",
           sessionId: "session-1",
         } as never,
       ),

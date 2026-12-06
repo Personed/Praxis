@@ -436,7 +436,14 @@ export async function startAgentReview(input: {
   workspaceId?: string;
   depth?: AgentReviewDepth;
   modelId?: string | null;
+  rev003ProbePreparationTimeoutMs?: number;
 }): Promise<AgentReviewResult> {
+  if (
+    input.rev003ProbePreparationTimeoutMs !== undefined &&
+    process.env.MODUS_REV003_CONSUMER_PROBE !== "1"
+  ) {
+    throw new Error("REV-003 probe preparation timeout control is unavailable outside probe mode");
+  }
   const unstaged = await readDiff(input.cwd, undefined, "unstaged");
   const staged = await readDiff(input.cwd, undefined, "staged");
   const diff = `${staged.diff}\n${unstaged.diff}`.trim();
@@ -501,16 +508,38 @@ export async function startAgentReview(input: {
   );
 
   try {
-    runtime = await waitForKiriRuntimeReady({
-      requestId: `agent-review-ready-${baseReview.id}`,
-      consumerId,
-      installationId: "praxis-kiri-runtime",
-      compatibleProfileKey: `${platform}/reviewer-profile-v1`,
-      platform,
-      ownership: "managed",
-    });
+    runtime = await waitForKiriRuntimeReady(
+      {
+        requestId: `agent-review-ready-${baseReview.id}`,
+        consumerId,
+        installationId: "praxis-kiri-runtime",
+        compatibleProfileKey: `${platform}/reviewer-profile-v1`,
+        platform,
+        ownership: "managed",
+      },
+      undefined,
+      input.rev003ProbePreparationTimeoutMs,
+    );
     if (runtime.state !== "ready") {
-      throw new Error(`Kiri runtime is not ready (state ${runtime.state}, stage ${runtime.stage})`);
+      const failureEvents = await readKiriRuntimeEvents(runtime.operationId).catch(() => []);
+      runtimeEventRefs = failureEvents.map((event) => ({
+        sequence: event.sequence,
+        type: event.type,
+      }));
+      const failureEvent = [...failureEvents]
+        .reverse()
+        .find((event) => event.type === "operation.failed");
+      const failureCode =
+        failureEvent?.payload && typeof failureEvent.payload === "object"
+          ? (failureEvent.payload as { code?: unknown }).code
+          : undefined;
+      const preparationBlocked =
+        runtime.state === "needs_system_action" || failureCode === "PRX_ENV_PERMISSION_REQUIRED";
+      throw new Error(
+        preparationBlocked
+          ? `Kiri preparation is blocked and requires system action (state ${runtime.state}, stage ${runtime.stage})`
+          : `Kiri runtime is not ready (state ${runtime.state}, stage ${runtime.stage})`,
+      );
     }
     runtimeReadyObserved = true;
     const runtimeEvents = await readKiriRuntimeEvents(runtime.operationId);
@@ -534,11 +563,13 @@ export async function startAgentReview(input: {
     const message = error instanceof Error ? error.message : String(error);
     preparationFailureKind = runtimeReadyObserved
       ? null
-      : /timeout|deadline/i.test(message)
-        ? "preparation_timeout"
-        : /unavailable|malformed|bridge/i.test(message)
-          ? "runtime_bridge_failure"
-          : "runtime_not_ready";
+      : /blocked|needs_system_action/i.test(message)
+        ? "preparation_blocked"
+        : /timeout|deadline/i.test(message)
+          ? "preparation_timeout"
+          : /unavailable|malformed|bridge/i.test(message)
+            ? "runtime_bridge_failure"
+            : "runtime_not_ready";
     localExecutionFallbackObserved = true;
     review = {
       ...reviewIdentity,

@@ -15,6 +15,40 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProbePreparationStall {
+    pub control_id: String,
+    pub installation_id: String,
+    pub compatible_profile_key: String,
+    pub stall_ms: u64,
+}
+
+impl ProbePreparationStall {
+    pub fn new(
+        control_id: &str,
+        installation_id: &str,
+        compatible_profile_key: &str,
+        stall_ms: u64,
+    ) -> Result<Self, crate::RuntimeManagerError> {
+        if control_id.trim().is_empty()
+            || installation_id.trim().is_empty()
+            || compatible_profile_key.trim().is_empty()
+            || !(1..=120_000).contains(&stall_ms)
+        {
+            return Err(crate::RuntimeManagerError::conflict(
+                "probe preparation stall requires identity, profile and a bounded 1..120000ms duration",
+            ));
+        }
+        Ok(Self {
+            control_id: control_id.to_string(),
+            installation_id: installation_id.to_string(),
+            compatible_profile_key: compatible_profile_key.to_string(),
+            stall_ms,
+        })
+    }
+}
 
 /// Single-flight acquisition worker owned by the Rust host. The reverse-RPC
 /// request only admits durable intent; actual external mutation happens here.
@@ -24,6 +58,7 @@ pub struct KiriRuntimePreparationRunner {
     executor: Arc<dyn CommandExecutor>,
     active_installations: Arc<Mutex<HashSet<String>>>,
     cancellation_tokens: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
+    probe_preparation_stalls: Arc<Mutex<HashMap<String, ProbePreparationStall>>>,
     autostart: bool,
 }
 
@@ -80,6 +115,7 @@ impl KiriRuntimePreparationRunner {
             executor: Arc::new(SystemCommandExecutor),
             active_installations: Arc::new(Mutex::new(HashSet::new())),
             cancellation_tokens: Arc::new(Mutex::new(HashMap::new())),
+            probe_preparation_stalls: Arc::new(Mutex::new(HashMap::new())),
             autostart: true,
         }
     }
@@ -92,6 +128,7 @@ impl KiriRuntimePreparationRunner {
             executor: Arc::new(SystemCommandExecutor),
             active_installations: Arc::new(Mutex::new(HashSet::new())),
             cancellation_tokens: Arc::new(Mutex::new(HashMap::new())),
+            probe_preparation_stalls: Arc::new(Mutex::new(HashMap::new())),
             autostart: false,
         }
     }
@@ -108,6 +145,7 @@ impl KiriRuntimePreparationRunner {
             executor,
             active_installations: Arc::new(Mutex::new(HashSet::new())),
             cancellation_tokens: Arc::new(Mutex::new(HashMap::new())),
+            probe_preparation_stalls: Arc::new(Mutex::new(HashMap::new())),
             autostart: true,
         }
     }
@@ -151,6 +189,45 @@ impl KiriRuntimePreparationRunner {
         }
     }
 
+    pub fn configure_probe_preparation_stall(
+        &self,
+        stall: ProbePreparationStall,
+    ) -> Result<serde_json::Value, crate::RuntimeManagerError> {
+        let key = format!("{}:{}", stall.installation_id, stall.compatible_profile_key);
+        self.probe_preparation_stalls
+            .lock()
+            .expect("worker mutex poisoned")
+            .insert(key, stall.clone());
+        Ok(serde_json::json!({
+            "mode": "stall_before_acquire",
+            "controlId": stall.control_id,
+            "installationId": stall.installation_id,
+            "compatibleProfileKey": stall.compatible_profile_key,
+            "stallMs": stall.stall_ms,
+            "oneShot": true,
+        }))
+    }
+
+    pub fn clear_probe_preparation_stall(
+        &self,
+        installation_id: &str,
+        compatible_profile_key: &str,
+    ) -> serde_json::Value {
+        let key = format!("{installation_id}:{compatible_profile_key}");
+        let removed = self
+            .probe_preparation_stalls
+            .lock()
+            .expect("worker mutex poisoned")
+            .remove(&key)
+            .is_some();
+        serde_json::json!({
+            "mode": "clear",
+            "installationId": installation_id,
+            "compatibleProfileKey": compatible_profile_key,
+            "removed": removed,
+        })
+    }
+
     /// Starts or resumes acquisition once per installation. Retry chooses the
     /// durable checkpoint; reconciliation must clear uncertainty before this
     /// worker may dispatch further external mutation.
@@ -191,6 +268,7 @@ impl KiriRuntimePreparationRunner {
             .insert(operation_id.clone(), Arc::clone(&cancellation));
         let active_installations = Arc::clone(&self.active_installations);
         let cancellation_tokens = Arc::clone(&self.cancellation_tokens);
+        let probe_preparation_stalls = Arc::clone(&self.probe_preparation_stalls);
         let operation_id_for_guard = operation_id.clone();
         let spawned = std::thread::Builder::new()
             .name(format!("kiri-runtime-{installation_id}"))
@@ -207,6 +285,35 @@ impl KiriRuntimePreparationRunner {
                         return;
                     }
                 };
+                let stall_key = format!(
+                    "{}:{}",
+                    operation.installation_id, operation.compatible_profile_key
+                );
+                let probe_stall = probe_preparation_stalls
+                    .lock()
+                    .expect("worker mutex poisoned")
+                    .remove(&stall_key);
+                if let Some(stall) = probe_stall {
+                    let stall_ms = stall.stall_ms;
+                    if let Err(error) = store.record_preparation_stall(
+                        &operation_id,
+                        &stall.control_id,
+                        stall_ms,
+                    ) {
+                        let _ = record_failure(&store, &operation_id, "detect", error);
+                        return;
+                    }
+                    let started = Instant::now();
+                    let duration = Duration::from_millis(stall_ms);
+                    while started.elapsed() < duration && !cancellation.load(Ordering::SeqCst) {
+                        let remaining = duration.saturating_sub(started.elapsed());
+                        std::thread::sleep(remaining.min(Duration::from_millis(25)));
+                    }
+                    if cancellation.load(Ordering::SeqCst) {
+                        let _ = store.confirm_cancellation(&operation_id);
+                        return;
+                    }
+                }
                 let host_platform = host_platform_token();
                 let selection = if platform_matches_host(&operation.platform, &host_platform) {
                     artifact_for_platform(&host_platform)
@@ -314,12 +421,56 @@ impl Drop for KiriRuntimePreparationRunner {
             .lock()
             .expect("worker mutex poisoned")
             .clear();
+        self.probe_preparation_stalls
+            .lock()
+            .expect("worker mutex poisoned")
+            .clear();
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{host_platform_token, platform_matches_host};
+    use super::{
+        host_platform_token, platform_matches_host, KiriRuntimePreparationRunner,
+        ProbePreparationStall,
+    };
+    use crate::adapters::{CommandExecutor, CommandOutcome};
+    use crate::{EnsureReadyRequest, KiriRuntimeStore};
+    use std::path::Path;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    struct RecordingExecutor {
+        first_call: Mutex<Option<Instant>>,
+    }
+
+    impl CommandExecutor for RecordingExecutor {
+        fn execute(
+            &self,
+            _program: &Path,
+            args: &[String],
+            _timeout: Duration,
+            _cancellation: Option<&AtomicBool>,
+        ) -> Result<CommandOutcome, String> {
+            let mut first = self.first_call.lock().unwrap();
+            if first.is_none() {
+                *first = Some(Instant::now());
+            }
+            if let Some(index) = args.iter().position(|arg| arg == "--output") {
+                std::fs::write(&args[index + 1], b"probe-not-the-pinned-artifact")
+                    .map_err(|error| error.to_string())?;
+            }
+            Ok(CommandOutcome {
+                exit_code: Some(0),
+                stdout: String::new(),
+                stderr: String::new(),
+                timed_out: false,
+                cancelled: false,
+                kill_uncertain: false,
+            })
+        }
+    }
 
     #[test]
     fn normalizes_consumer_and_host_platform_spellings() {
@@ -328,5 +479,73 @@ mod tests {
         assert!(platform_matches_host("macos-arm64", "macos-aarch64"));
         assert!(!platform_matches_host("linux-x64", "windows-x86_64"));
         assert!(!host_platform_token().is_empty());
+    }
+
+    #[test]
+    fn probe_control_stalls_the_real_worker_once_and_journals_the_fact() {
+        let store = Arc::new(KiriRuntimeStore::open_in_memory().unwrap());
+        let cache_dir = std::env::temp_dir().join(format!(
+            "kiri-stall-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let executor = Arc::new(RecordingExecutor {
+            first_call: Mutex::new(None),
+        });
+        let executor_trait: Arc<dyn CommandExecutor> = executor.clone();
+        let runner = KiriRuntimePreparationRunner::test_with_executor(
+            Arc::clone(&store),
+            cache_dir,
+            executor_trait,
+        );
+        let host_platform = host_platform_token();
+        let profile = format!("{host_platform}/reviewer-profile-v1");
+        runner
+            .configure_probe_preparation_stall(
+                ProbePreparationStall::new("control-stall-test", "installation-stall", &profile, 100)
+                    .unwrap(),
+            )
+            .unwrap();
+        let operation = store
+            .ensure_ready(&EnsureReadyRequest {
+                request_id: "request-stall".into(),
+                consumer_id: "consumer-stall".into(),
+                installation_id: "installation-stall".into(),
+                compatible_profile_key: profile,
+                platform: host_platform,
+                artifact_version: String::new(),
+                artifact_digest: String::new(),
+                manifest_selected: String::new(),
+                ownership: "managed".into(),
+            })
+            .unwrap();
+
+        let started = Instant::now();
+        assert!(runner.spawn_preparation(&operation));
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while executor.first_call.lock().unwrap().is_none() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let first_call = *executor.first_call.lock().unwrap();
+        assert!(first_call.is_some(), "worker never reached the real executor");
+        assert!(
+            first_call.unwrap().duration_since(started) >= Duration::from_millis(80),
+            "probe-controlled stall did not factually delay preparation"
+        );
+        let deadline = Instant::now() + Duration::from_secs(3);
+        loop {
+            let events = store.read_events(&operation.operation_id, 0).unwrap();
+            if events
+                .iter()
+                .any(|event| event["type"] == "preparation.stall_induced")
+            {
+                break;
+            }
+            assert!(Instant::now() < deadline, "stall journal event was not persisted");
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 }

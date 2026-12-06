@@ -763,7 +763,13 @@ impl KiriRuntimeStore {
         Ok(operation)
     }
 
-    pub fn fail_operation(&self, operation_id: &str, report: &RuntimeErrorReport) -> Result<()> {
+    fn persist_failure_report(
+        &self,
+        operation_id: &str,
+        report: &RuntimeErrorReport,
+        terminal_state: &str,
+        event_type: &str,
+    ) -> Result<()> {
         if !report.sanitized {
             return Err(RuntimeManagerError::conflict(
                 "error report must be marked sanitized before persistence",
@@ -783,7 +789,7 @@ impl KiriRuntimeStore {
             operation.state.as_str(),
             "cancelling" | "cancelled" | "outcome_unknown" | "ready"
         ) {
-            operation.state = "failed".to_string();
+            operation.state = terminal_state.to_string();
         }
         operation.stage = report.stage.clone();
         if !operation.diagnostic_refs.contains(&report.diagnostic_id) {
@@ -792,8 +798,70 @@ impl KiriRuntimeStore {
         append_event_locked(
             &transaction,
             &mut operation,
-            "operation.failed",
+            event_type,
             json!({"code":report.code,"diagnosticId":report.diagnostic_id}),
+        )?;
+        update_operation_row(&transaction, &operation)?;
+        transaction.commit().map_err(RuntimeManagerError::store)?;
+        Ok(())
+    }
+
+    pub fn fail_operation(&self, operation_id: &str, report: &RuntimeErrorReport) -> Result<()> {
+        self.persist_failure_report(operation_id, report, "failed", "operation.failed")
+    }
+
+    /// Records a preparation blocker that requires user/system action rather
+    /// than an automatic retry decision. The operation remains inspectable and
+    /// explicitly retryable after the environment blocker is resolved.
+    pub fn fail_operation_needs_system_action(
+        &self,
+        operation_id: &str,
+        report: &RuntimeErrorReport,
+    ) -> Result<()> {
+        self.persist_failure_report(
+            operation_id,
+            report,
+            "needs_system_action",
+            "operation.needs_system_action",
+        )
+    }
+
+    /// Records a probe-induced stall that occurred inside the real preparation
+    /// worker before any external mutation. This is an observational journal
+    /// event, not evidence text or a fabricated readiness fact.
+    pub fn record_preparation_stall(
+        &self,
+        operation_id: &str,
+        control_id: &str,
+        stall_ms: u64,
+    ) -> Result<()> {
+        if control_id.trim().is_empty() || !(1..=120_000).contains(&stall_ms) {
+            return Err(RuntimeManagerError::conflict(
+                "preparation stall journal requires a control id and bounded duration",
+            ));
+        }
+        let mut connection = self
+            .connection
+            .lock()
+            .expect("runtime store mutex poisoned");
+        let transaction = transaction(&mut connection)?;
+        let mut operation = require_operation(&transaction, operation_id)?;
+        if operation.state != "preparing" {
+            return Err(RuntimeManagerError::conflict(format!(
+                "operation state {} cannot record a preparation stall",
+                operation.state
+            )));
+        }
+        append_event_locked(
+            &transaction,
+            &mut operation,
+            "preparation.stall_induced",
+            json!({
+                "controlId": control_id,
+                "stallMs": stall_ms,
+                "beforeExternalMutation": true,
+                "probeControlled": true,
+            }),
         )?;
         update_operation_row(&transaction, &operation)?;
         transaction.commit().map_err(RuntimeManagerError::store)?;

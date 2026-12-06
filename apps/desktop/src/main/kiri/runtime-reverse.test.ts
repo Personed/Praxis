@@ -27,6 +27,7 @@ vi.mock("../../sidecar/reverse-rpc", () => ({
 import {
   cancelKiriRuntimeConsumer,
   closeKiriRuntimeReverseClient,
+  configureKiriRuntimePreparationProbeControl,
   ensureKiriRuntimeReady,
   exportKiriRuntimeDiagnostics,
   getKiriRuntimeOperation,
@@ -135,6 +136,17 @@ describe("Kiri RuntimeManager reverse-RPC consumer", () => {
     );
   });
 
+  it("uses the probe-bounded override through the same internal preparation deadline", async () => {
+    mocks.invoke.mockResolvedValueOnce(detecting);
+    const started = Date.now();
+    await expect(waitForKiriRuntimeReady(admission, undefined, 100)).rejects.toThrow(
+      /did not settle before the deadline/,
+    );
+    expect(Date.now() - started).toBeGreaterThanOrEqual(90);
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+  });
+
   it("stops polling when the waiting consumer aborts", async () => {
     const abort = new AbortController();
     mocks.invoke.mockImplementationOnce(async () => {
@@ -144,6 +156,29 @@ describe("Kiri RuntimeManager reverse-RPC consumer", () => {
     await expect(waitForKiriRuntimeReady(admission, abort.signal)).rejects.toMatchObject({
       name: "AbortError",
     });
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends the bounded preparation stall control over the real reverse-RPC contract", async () => {
+    const input = {
+      mode: "stall_before_acquire" as const,
+      controlId: "control-timeout-1",
+      installationId: "installation-1",
+      compatibleProfileKey: "linux-x64/reviewer-profile-v1",
+      stallMs: 1_500,
+    };
+    const outcome = { ...input, oneShot: true as const };
+    mocks.invoke.mockResolvedValueOnce(outcome);
+    await expect(configureKiriRuntimePreparationProbeControl(input)).resolves.toEqual(outcome);
+    expect(mocks.invoke).toHaveBeenLastCalledWith(
+      "configurePreparationProbeControl",
+      input,
+      undefined,
+    );
+
+    await expect(
+      configureKiriRuntimePreparationProbeControl({ ...input, stallMs: 120_001 }),
+    ).rejects.toThrow();
     expect(mocks.invoke).toHaveBeenCalledTimes(1);
   });
 

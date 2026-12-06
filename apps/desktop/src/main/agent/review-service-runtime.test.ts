@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   getCustomToolDefinitions: vi.fn(),
   reload: vi.fn(),
   userDataPath: "",
+  sqlRuns: [] as Array<{ sql: string; params: unknown[] }>,
 }));
 
 vi.mock("@earendil-works/pi-coding-agent", () => ({
@@ -72,11 +73,14 @@ describe("review-service Pi SDK runtime wiring", () => {
     vi.clearAllMocks();
     mocks.loaderOptions = undefined;
     mocks.userDataPath = "";
+    mocks.sqlRuns.length = 0;
     mocks.readDiff.mockImplementation(async (_cwd: string, _ref: unknown, mode: string) => ({
       diff: `${mode} change`,
     }));
     mocks.getDatabase.mockReturnValue({
-      prepare: () => ({ run: vi.fn() }),
+      prepare: (sql: string) => ({
+        run: (...params: unknown[]) => mocks.sqlRuns.push({ sql, params }),
+      }),
       exec: vi.fn(),
       isTransaction: false,
     });
@@ -191,5 +195,76 @@ describe("review-service Pi SDK runtime wiring", () => {
       `agent-review:${result.id}`,
       expect.any(AbortSignal),
     );
+  });
+
+  it("classifies an observed permission blocker as preparation_blocked with durable event refs", async () => {
+    mocks.waitForKiriRuntimeReady.mockResolvedValueOnce({
+      state: "needs_system_action",
+      stage: "install",
+      operationId: "operation-blocked",
+      artifactVersion: "0.3.0",
+      artifactDigest: "a".repeat(64),
+      manifestSelected: "matrix#linux-x64",
+      diagnosticRefs: ["diag-permission"],
+    });
+    mocks.readKiriRuntimeEvents.mockResolvedValueOnce([
+      {
+        sequence: 4,
+        type: "operation.needs_system_action",
+        payload: { code: "PRX_ENV_PERMISSION_REQUIRED", diagnosticId: "diag-permission" },
+        createdAt: "now",
+      },
+    ]);
+
+    const result = await startAgentReview({ cwd: "/fixture", modelId: "chosen-model" });
+
+    expect(result.status).toBe("failed");
+    expect(result.summary).toContain("preparation is blocked");
+    expect(mocks.createAgentSession).not.toHaveBeenCalled();
+    const update = mocks.sqlRuns.find((row) =>
+      row.sql.includes("update agent_review_runtime_provenance"),
+    );
+    expect(update?.params[10]).toBe("preparation_blocked");
+    expect(JSON.parse(String(update?.params[4]))).toEqual([
+      { sequence: 4, type: "operation.needs_system_action" },
+    ]);
+  });
+
+  it("uses a bounded probe-controlled consumer wait as preparation_timeout", async () => {
+    const previous = process.env.MODUS_REV003_CONSUMER_PROBE;
+    process.env.MODUS_REV003_CONSUMER_PROBE = "1";
+    mocks.waitForKiriRuntimeReady.mockImplementationOnce(
+      (_input: unknown, _signal: unknown, waitOverrideMs?: number) => {
+        expect(waitOverrideMs).toBe(100);
+        return Promise.reject(new Error("Kiri preparation did not settle before the deadline."));
+      },
+    );
+    try {
+      const result = await startAgentReview({
+        cwd: "/fixture",
+        modelId: "chosen-model",
+        rev003ProbePreparationTimeoutMs: 100,
+      });
+      expect(result.status).toBe("failed");
+      expect(result.summary).toContain("did not settle before the deadline");
+      const update = mocks.sqlRuns.find((row) =>
+        row.sql.includes("update agent_review_runtime_provenance"),
+      );
+      expect(update?.params[10]).toBe("preparation_timeout");
+    } finally {
+      if (previous === undefined) delete process.env.MODUS_REV003_CONSUMER_PROBE;
+      else process.env.MODUS_REV003_CONSUMER_PROBE = previous;
+    }
+  });
+
+  it("rejects probe timeout control outside the probe boundary before reading the workspace", async () => {
+    await expect(
+      startAgentReview({
+        cwd: "/fixture",
+        modelId: "chosen-model",
+        rev003ProbePreparationTimeoutMs: 100,
+      }),
+    ).rejects.toThrow(/outside probe mode/);
+    expect(mocks.readDiff).not.toHaveBeenCalled();
   });
 });

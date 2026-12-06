@@ -425,22 +425,24 @@ pub fn record_failure(
                 false,
             ),
         };
-        let _ = store.fail_operation(
-            operation_id,
-            &RuntimeErrorReport {
-                schema_version: 1,
-                code: failure.code.to_string(),
-                operation_id: operation_id.to_string(),
-                stage: stage.to_string(),
-                summary: summary.to_string(),
-                observed_cause: failure.message.clone(),
-                impact: "A revisão aguarda a preparação do ambiente.".to_string(),
-                retryable,
-                user_action: user_action.to_string(),
-                diagnostic_id,
-                sanitized: true,
-            },
-        );
+        let report = RuntimeErrorReport {
+            schema_version: 1,
+            code: failure.code.to_string(),
+            operation_id: operation_id.to_string(),
+            stage: stage.to_string(),
+            summary: summary.to_string(),
+            observed_cause: failure.message.clone(),
+            impact: "A revisão aguarda a preparação do ambiente.".to_string(),
+            retryable,
+            user_action: user_action.to_string(),
+            diagnostic_id,
+            sanitized: true,
+        };
+        if failure.code == "PRX_ENV_PERMISSION_REQUIRED" {
+            let _ = store.fail_operation_needs_system_action(operation_id, &report);
+        } else {
+            let _ = store.fail_operation(operation_id, &report);
+        }
     }
     failure
 }
@@ -450,6 +452,7 @@ mod tests {
     use super::*;
     use crate::EnsureReadyRequest;
     use crate::adapters::CommandOutcome;
+    use crate::RuntimeManagerError;
     use sha2::Digest;
     use std::sync::Mutex;
     use std::time::Duration;
@@ -584,6 +587,35 @@ mod tests {
             .unwrap();
         assert_eq!(current.stage, "install");
         assert_eq!(current.state, "failed");
+    }
+
+    #[test]
+    fn permission_required_becomes_a_system_action_preparation_blocker() {
+        let store = KiriRuntimeStore::open_in_memory().unwrap();
+        let operation = operation(&store);
+        let error = record_failure(
+            &store,
+            &operation.operation_id,
+            "install",
+            RuntimeManagerError {
+                code: "PRX_ENV_PERMISSION_REQUIRED",
+                message: "non-interactive sudo is unavailable".into(),
+            },
+        );
+        assert_eq!(error.code, "PRX_ENV_PERMISSION_REQUIRED");
+        let current = store
+            .get_operation(&operation.operation_id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(current.state, "needs_system_action");
+        assert_eq!(current.stage, "install");
+        let events = store.read_events(&operation.operation_id, 0).unwrap();
+        assert!(
+            events
+                .iter()
+                .any(|event| event["type"] == "operation.needs_system_action"),
+            "system-action blocker must be durably journaled"
+        );
     }
 
     #[test]

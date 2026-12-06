@@ -774,6 +774,7 @@ export const reviewStartSchema = z.object({
   sessionId: optionalNonEmptyString,
   workspaceId: optionalNonEmptyString,
   depth: z.enum(["fast", "standard", "deep"]).optional(),
+  rev003ProbePreparationTimeoutMs: z.number().int().min(100).max(60_000).optional(),
 });
 
 export const configureProviderSchema = z.object({

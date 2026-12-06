@@ -76,6 +76,38 @@ const diagnosticsOutcomeSchema = z.object({
   externalSharing: z.literal(false),
 });
 
+const preparationProbeControlInputSchema = z.discriminatedUnion("mode", [
+  z.object({
+    mode: z.literal("stall_before_acquire"),
+    controlId: requiredString,
+    installationId: requiredString,
+    compatibleProfileKey: requiredString,
+    stallMs: z.number().int().min(1).max(120_000),
+  }),
+  z.object({
+    mode: z.literal("clear"),
+    installationId: requiredString,
+    compatibleProfileKey: requiredString,
+  }),
+]);
+
+const preparationProbeControlOutcomeSchema = z.discriminatedUnion("mode", [
+  z.object({
+    mode: z.literal("stall_before_acquire"),
+    controlId: requiredString,
+    installationId: requiredString,
+    compatibleProfileKey: requiredString,
+    stallMs: z.number().int().min(1).max(120_000),
+    oneShot: z.literal(true),
+  }),
+  z.object({
+    mode: z.literal("clear"),
+    installationId: requiredString,
+    compatibleProfileKey: requiredString,
+    removed: z.boolean(),
+  }),
+]);
+
 export const ensureReadyInputSchema = z.object({
   requestId: requiredString,
   consumerId: requiredString,
@@ -89,6 +121,7 @@ export type KiriRuntimeOperation = z.infer<typeof runtimeOperationSchema>;
 export type KiriRuntimeEvent = z.infer<typeof runtimeEventSchema>;
 export type KiriRuntimeCancelOutcome = z.infer<typeof cancelOutcomeSchema>;
 export type KiriEnsureReadyInput = z.infer<typeof ensureReadyInputSchema>;
+export type KiriPreparationProbeControlInput = z.infer<typeof preparationProbeControlInputSchema>;
 
 let cachedKey: string | undefined;
 let cachedClient: ReverseRpcClient | undefined;
@@ -173,9 +206,14 @@ export async function getKiriRuntimeOperation(
 export async function waitForKiriRuntimeReady(
   input: KiriEnsureReadyInput,
   signal?: AbortSignal,
+  preparationWaitOverrideMs?: number,
 ): Promise<KiriRuntimeOperation> {
   const request = ensureReadyInputSchema.parse(input);
-  const deadline = AbortSignal.timeout(preparationWaitMs);
+  const boundedOverride =
+    preparationWaitOverrideMs === undefined
+      ? undefined
+      : z.number().int().min(100).max(60_000).parse(preparationWaitOverrideMs);
+  const deadline = AbortSignal.timeout(boundedOverride ?? preparationWaitMs);
   const waitSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
   const matchesProfile = (operation: KiriRuntimeOperation): boolean =>
     operation.installationId === request.installationId &&
@@ -246,6 +284,21 @@ export async function exportKiriRuntimeDiagnostics(
     "exportDiagnostics",
     { operationId, directory },
     diagnosticsOutcomeSchema,
+    signal,
+  );
+}
+
+/** Configures a one-shot probe-controlled stall inside the real preparation worker.
+ * The Rust boundary rejects this operation unless the packaged host was launched
+ * with MODUS_REV003_CONSUMER_PROBE=1; normal production has no control surface. */
+export async function configureKiriRuntimePreparationProbeControl(
+  input: KiriPreparationProbeControlInput,
+  signal?: AbortSignal,
+): Promise<z.infer<typeof preparationProbeControlOutcomeSchema>> {
+  return await invokeContract(
+    "configurePreparationProbeControl",
+    preparationProbeControlInputSchema.parse(input),
+    preparationProbeControlOutcomeSchema,
     signal,
   );
 }

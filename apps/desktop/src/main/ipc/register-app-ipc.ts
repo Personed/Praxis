@@ -747,6 +747,14 @@ export function registerAppIpc({
   ipcMain.handle(IPC_CHANNELS.reviewStart, async (event, input) => {
     assertTrustedSender(event);
     const parsed = parseIpcInput(reviewStartSchema, input, IPC_CHANNELS.reviewStart);
+    if (
+      parsed.rev003ProbePreparationTimeoutMs !== undefined &&
+      process.env.MODUS_REV003_CONSUMER_PROBE !== "1"
+    ) {
+      throw new Error(
+        "REV-003 probe preparation timeout control is unavailable outside probe mode",
+      );
+    }
     const session = parsed.sessionId ? getAgentSession(parsed.sessionId) : undefined;
     if (parsed.sessionId) {
       const startedEvent = {
@@ -776,6 +784,9 @@ export function registerAppIpc({
         ...(parsed.sessionId !== undefined ? { sessionId: parsed.sessionId } : {}),
         ...(parsed.workspaceId !== undefined ? { workspaceId: parsed.workspaceId } : {}),
         ...(parsed.depth !== undefined ? { depth: parsed.depth } : {}),
+        ...(parsed.rev003ProbePreparationTimeoutMs !== undefined
+          ? { rev003ProbePreparationTimeoutMs: parsed.rev003ProbePreparationTimeoutMs }
+          : {}),
         ...(reviewModelId !== undefined ? { modelId: reviewModelId } : {}),
       });
       if (parsed.sessionId) {

@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use modus_kiri_runtime::preparation::KiriRuntimePreparationRunner;
+use modus_kiri_runtime::preparation::{KiriRuntimePreparationRunner, ProbePreparationStall};
 
 fn invalid_params(error: serde_json::Error) -> ReverseRpcError {
     ReverseRpcError::named(
@@ -36,6 +36,85 @@ fn operation_payload(
 ) -> Result<Value, ReverseRpcError> {
     serde_json::to_value(operation)
         .map_err(|error| ReverseRpcError::named("Serialization", error.to_string()))
+}
+
+fn consumer_probe_activated() -> bool {
+    std::env::var("MODUS_REV003_CONSUMER_PROBE").is_ok_and(|value| value == "1")
+}
+
+fn reject_unknown_probe_control_keys(
+    params: &Value,
+    allowed: &[&str],
+) -> Result<(), ReverseRpcError> {
+    let Some(object) = params.as_object() else {
+        return Err(ReverseRpcError::named(
+            "InvalidParams",
+            "preparation probe control params must be an object",
+        ));
+    };
+    if let Some(key) = object
+        .keys()
+        .find(|key| !allowed.iter().any(|allowed| key == allowed))
+    {
+        return Err(ReverseRpcError::named(
+            "InvalidParams",
+            format!("unknown preparation probe control field {key}"),
+        ));
+    }
+    Ok(())
+}
+
+fn probe_control_operation(
+    runner: &KiriRuntimePreparationRunner,
+    params: Value,
+) -> Result<Value, ReverseRpcError> {
+    if !consumer_probe_activated() {
+        return Err(ReverseRpcError::named(
+            "ProbeControlUnavailable",
+            "preparation probe control is unavailable outside MODUS_REV003_CONSUMER_PROBE=1",
+        ));
+    }
+    let mode = required_string(&params, "mode")?;
+    let installation_id = required_string(&params, "installationId")?;
+    let compatible_profile_key = required_string(&params, "compatibleProfileKey")?;
+    if mode == "clear" {
+        reject_unknown_probe_control_keys(
+            &params,
+            &["mode", "installationId", "compatibleProfileKey"],
+        )?;
+        return Ok(runner.clear_probe_preparation_stall(installation_id, compatible_profile_key));
+    }
+    if mode != "stall_before_acquire" {
+        return Err(ReverseRpcError::named(
+            "InvalidParams",
+            format!("unsupported preparation probe control mode {mode}"),
+        ));
+    }
+    reject_unknown_probe_control_keys(
+        &params,
+        &[
+            "mode",
+            "controlId",
+            "installationId",
+            "compatibleProfileKey",
+            "stallMs",
+        ],
+    )?;
+    let control_id = required_string(&params, "controlId")?;
+    let stall_ms = params
+        .get("stallMs")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| ReverseRpcError::named("InvalidParams", "missing bounded stallMs"))?;
+    let stall = ProbePreparationStall::new(
+        control_id,
+        installation_id,
+        compatible_profile_key,
+        stall_ms,
+    )
+    .map_err(store_error)?;
+    runner
+        .configure_probe_preparation_stall(stall)
+        .map_err(store_error)
 }
 
 pub fn handle_kiri_runtime_operation(
@@ -123,6 +202,7 @@ pub fn handle_kiri_runtime_operation(
             serde_json::to_value(operation)
                 .map_err(|error| ReverseRpcError::named("Serialization", error.to_string()))
         }
+        "configurePreparationProbeControl" => probe_control_operation(runner, params),
         "exportDiagnostics" => {
             let operation_id = required_string(&params, "operationId")?;
             let directory = required_string(&params, "directory")?;
@@ -209,6 +289,25 @@ mod tests {
         )
         .unwrap();
         assert_eq!(events.as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn preparation_probe_control_is_closed_outside_probe_mode() {
+        let store = Arc::new(KiriRuntimeStore::open_in_memory().unwrap());
+        let runner = KiriRuntimePreparationRunner::passive(store);
+        let error = handle_kiri_runtime_operation(
+            &runner,
+            "configurePreparationProbeControl",
+            json!({
+                "mode":"stall_before_acquire",
+                "controlId":"control-disabled",
+                "installationId":"installation-test",
+                "compatibleProfileKey":"linux-x64/reviewer-profile-v1",
+                "stallMs":100
+            }),
+        )
+        .unwrap_err();
+        assert_eq!(error.name.as_deref(), Some("ProbeControlUnavailable"));
     }
 
     #[test]
