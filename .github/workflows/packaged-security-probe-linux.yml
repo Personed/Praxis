@@ -41,7 +41,7 @@ jobs:
       - name: Preflight required probe commands
         run: |
           missing=0
-          for command in dbus-run-session gnome-keyring-daemon xvfb-run xauth dpkg apt-get systemctl; do
+          for command in dbus-run-session dbus-send gnome-keyring-daemon xvfb-run xauth dpkg apt-get systemctl; do
             if ! command -v "$command" >/dev/null 2>&1; then
               echo "preflight missing required command: $command" >&2
               missing=1

@@ -90,7 +90,10 @@ const witness = spawnSync(
   ["--session", "--print-reply", "--dest=org.freedesktop.DBus", "/", "org.freedesktop.DBus.ListNames"],
   { env, timeout: 10_000, encoding: "utf8" },
 );
-const witnessConnected = witness.status === 0 && !witness.error;
+if (witness.error) {
+  fail(`witness inconclusive: dbus-send could not execute (${witness.error.message}) — no evidence either way`);
+}
+const witnessConnected = witness.status === 0;
 console.log(
   `negative witness: dbus-send ListNames with child env => ${witnessConnected ? "CONNECTED (premise broken)" : "refused/failed as required"}${witness.stderr ? ` (${witness.stderr.trim().split("\n")[0]})` : ""}`,
 );
@@ -162,8 +165,9 @@ try {
   // (probe writes `failure` on the error path) matching keychain/secret-service,
   // or the child log must carry the keychain-unavailable error line.
   const reportFailure = typeof report.failure === "string" ? report.failure : "";
-  const reportKeychain = /keychain|secret.?service|org\.freedesktop\.secrets|unavailable/i.test(reportFailure);
-  const logKeychain = /keychain|secret.?service|org\.freedesktop\.secrets|KeychainUnavailable|encryption is not available/i.test(output);
+  const keychainPattern = /keychain|secret.?service|org\.freedesktop\.secrets|reverse-RPC backend/i;
+  const reportKeychain = keychainPattern.test(reportFailure);
+  const logKeychain = keychainPattern.test(output);
   if (!reportKeychain && !logKeychain) {
     fail(
       `outcome=failed but no keychain/secret-service failure reason — report.failure=${JSON.stringify(reportFailure)} — the failure cause is not proven keychain-specific`,
