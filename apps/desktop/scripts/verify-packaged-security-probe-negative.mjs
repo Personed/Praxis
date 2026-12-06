@@ -16,7 +16,15 @@
  * crash for unrelated reasons is not evidence of a keychain refusal.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -80,25 +88,37 @@ env.XDG_CONFIG_HOME = home;
 env.XDG_DATA_HOME = join(home, ".local", "share");
 env.XDG_CACHE_HOME = join(home, ".cache");
 env.HOME = home;
-console.log("negative control premise: DBUS_SESSION_BUS_ADDRESS=disabled: and XDG_RUNTIME_DIR=<empty 0700>; org.freedesktop.secrets unreachable and not activatable");
+console.log(
+  "negative control premise: DBUS_SESSION_BUS_ADDRESS=disabled: and XDG_RUNTIME_DIR=<empty 0700>; org.freedesktop.secrets unreachable and not activatable",
+);
 
 // Factual negative witness BEFORE the launch: with the exact child env, a
 // session-bus connection attempt MUST fail. If dbus-send manages to connect,
 // the premise is broken and the control cannot prove anything.
 const witness = spawnSync(
   "dbus-send",
-  ["--session", "--print-reply", "--dest=org.freedesktop.DBus", "/", "org.freedesktop.DBus.ListNames"],
+  [
+    "--session",
+    "--print-reply",
+    "--dest=org.freedesktop.DBus",
+    "/",
+    "org.freedesktop.DBus.ListNames",
+  ],
   { env, timeout: 10_000, encoding: "utf8" },
 );
 if (witness.error) {
-  fail(`witness inconclusive: dbus-send could not execute (${witness.error.message}) — no evidence either way`);
+  fail(
+    `witness inconclusive: dbus-send could not execute (${witness.error.message}) — no evidence either way`,
+  );
 }
 const witnessConnected = witness.status === 0;
 console.log(
   `negative witness: dbus-send ListNames with child env => ${witnessConnected ? "CONNECTED (premise broken)" : "refused/failed as required"}${witness.stderr ? ` (${witness.stderr.trim().split("\n")[0]})` : ""}`,
 );
 if (witnessConnected) {
-  fail("premise broken: session bus is reachable with the child environment; the control cannot prove keychain unavailability");
+  fail(
+    "premise broken: session bus is reachable with the child environment; the control cannot prove keychain unavailability",
+  );
 }
 
 const child = spawn(exe, [], { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
@@ -138,17 +158,26 @@ while (Date.now() < deadline) {
 if (!existsSync(reportPath) && !sawExit) timedOut = true;
 try {
   if (timedOut) {
-    fail("timeout: app neither exited nor wrote a report within 90s — no evidence of keychain refusal", output);
+    fail(
+      "timeout: app neither exited nor wrote a report within 90s — no evidence of keychain refusal",
+      output,
+    );
   }
   if (!existsSync(reportPath)) {
-    fail("app exited without writing a probe report — no positive evidence of keychain fail-closed refusal", output);
+    fail(
+      "app exited without writing a probe report — no positive evidence of keychain fail-closed refusal",
+      output,
+    );
   }
   const report = JSON.parse(readFileSync(reportPath, "utf8"));
   if (report.outcome === "pass") {
     fail("probe PASSED without any reachable secret-service — keychain boundary broken", output);
   }
   if (report.outcome !== "failed") {
-    fail(`unexpected report outcome ${String(report.outcome)} (expected explicit "failed")`, output);
+    fail(
+      `unexpected report outcome ${String(report.outcome)} (expected explicit "failed")`,
+      output,
+    );
   }
   if (report.encryptionAvailable === true) {
     fail("encryption reported available without a secret service", output);
@@ -158,7 +187,10 @@ try {
   }
   const plaintextKeys = findPlaintextKeys(home);
   if (report.plaintextKeyAbsent !== true || plaintextKeys.length > 0) {
-    fail(`plaintext .storage-key remnant found: report=${String(report.plaintextKeyAbsent)} sweep=[${plaintextKeys.join(", ")}]`, output);
+    fail(
+      `plaintext .storage-key remnant found: report=${String(report.plaintextKeyAbsent)} sweep=[${plaintextKeys.join(", ")}]`,
+      output,
+    );
   }
   // N2b: outcome=failed for ANY reason (CSP, display, whatever) is not proof of
   // a keychain refusal — the report must carry the classified failure reason

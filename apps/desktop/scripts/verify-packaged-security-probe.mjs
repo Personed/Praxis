@@ -80,13 +80,19 @@ function packagedExecutable() {
       exe,
       installCleanup: () => {
         if (process.env.MODUS_SECURITY_PROBE_SKIP_PURGE === "1") {
-          console.log("probe cleanup: purge skipped (MODUS_SECURITY_PROBE_SKIP_PURGE=1; CI owns the lifecycle)");
+          console.log(
+            "probe cleanup: purge skipped (MODUS_SECURITY_PROBE_SKIP_PURGE=1; CI owns the lifecycle)",
+          );
           return;
         }
-        spawnSync("sudo", ["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "purge", "-y", "modus"], {
-          stdio: "ignore",
-          timeout: 120_000,
-        });
+        spawnSync(
+          "sudo",
+          ["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "purge", "-y", "modus"],
+          {
+            stdio: "ignore",
+            timeout: 120_000,
+          },
+        );
       },
     };
   }
@@ -205,7 +211,9 @@ try {
     const { dirname } = await import("node:path");
     mkdirSync(dirname(process.env.MODUS_SECURITY_PROBE_REPORT_OUT), { recursive: true });
     copyFileSync(reportPath, process.env.MODUS_SECURITY_PROBE_REPORT_OUT);
-    console.log(`packaged security probe report copied to ${process.env.MODUS_SECURITY_PROBE_REPORT_OUT}`);
+    console.log(
+      `packaged security probe report copied to ${process.env.MODUS_SECURITY_PROBE_REPORT_OUT}`,
+    );
   }
 } finally {
   terminate();
