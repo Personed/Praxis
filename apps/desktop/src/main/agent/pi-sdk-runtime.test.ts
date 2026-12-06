@@ -752,16 +752,18 @@ async function createReviewContextFixture(): Promise<{
   };
 }
 
-function setTaskToolContext(workspaceId: string, sessionId: string, window: unknown): void {
+function setTaskToolContext(workspaceId: string, sessionId: string, window: unknown) {
   createAgentRun({ sessionId, prompt: "Direct task-tool invocation test" });
+  const emit = vi.fn();
   setAgentToolContext({
     workspaceId,
     cwd,
     sessionId,
     profile: "chat",
     window: window as never,
-    emit: vi.fn(),
+    emit,
   });
+  return { emit };
 }
 
 function proposeMemoryForRun(input: {
@@ -6596,13 +6598,13 @@ describe("PiSdkRuntime", () => {
     expect(waited.content[0]?.text).toContain("audit complete");
   });
 
-  it("fails closed unknown subagent names without spawning or persisting a child", async () => {
+  it("fails closed unknown subagent names without routing, dispatch, or persistence", async () => {
     const parentSessionId = `session-${crypto.randomUUID()}`;
     const workspaceId = `workspace-${crypto.randomUUID()}`;
     insertSession(parentSessionId, workspaceId, join(userData, "missing.jsonl"), "Parent chat");
     new PiSdkRuntime();
     const window = createWindowStub();
-    setTaskToolContext(workspaceId, parentSessionId, window);
+    const toolContext = setTaskToolContext(workspaceId, parentSessionId, window);
     const taskTool = toolRegistry
       .getCustomToolDefinitions("chat")
       .find((definition) => definition.name === "task") as {
@@ -6625,10 +6627,16 @@ describe("PiSdkRuntime", () => {
       ),
     ).rejects.toThrow(/Unknown subagent: general-purpose/);
 
+    expect(toolContext.emit).not.toHaveBeenCalled();
     expect(mocks.createAgentSession).not.toHaveBeenCalled();
     expect(
       getDatabase()
         .prepare("select subagent_type from agent_sessions where parent_session_id = ?")
+        .get(parentSessionId),
+    ).toBeUndefined();
+    expect(
+      getDatabase()
+        .prepare("select type from agent_events where session_id = ? and type = 'harness.route'")
         .get(parentSessionId),
     ).toBeUndefined();
   });

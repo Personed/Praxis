@@ -40,7 +40,7 @@ Estados permitidos: **Validado**, **Parcial**, **Implementado sem evidência**, 
 | S5 keychain nativo e CSP | Não iniciado | remover `.storage-key` plano; restaurar CSP compatível |
 | S6 SSRF e limites de streaming | Não iniciado | recorte em implementação; bloquear destinos proibidos e limitar stream antes de materializar corpo |
 | S7 REA opt-in e trust MCP | Não iniciado | REA opt-in/perigoso; invalidar trust quando schemas/descrições mudarem |
-| S8 subagente desconhecido fail-safe | Parcial | #857 mergeado; falta reexecução diferencial do fixture SEC-10 em main |
+| S8 subagente desconhecido fail-safe | Parcial | #857 mergeado; reexecução diferencial já presente em main `fc7b76ce` (`subagent-admission-parity.test.ts` verde no exact-main run 47702902978, job 146250780036); vetores typos/case/whitespace/unicode e evidência no callsite ampliados, com validação independente pendente |
 
 ### P1 — Confiabilidade do runtime
 

@@ -27,6 +27,55 @@
       "available": false,
       "allowed": false,
       "explicitDecision": true
+    },
+    {
+      "name": "typo-explor",
+      "explicit": "explor",
+      "available": false,
+      "allowed": false,
+      "explicitDecision": true
+    },
+    {
+      "name": "near-name-missing-letter",
+      "explicit": "review",
+      "available": false,
+      "allowed": false,
+      "explicitDecision": true
+    },
+    {
+      "name": "case-explicit-available",
+      "explicit": "Reviewer",
+      "available": true,
+      "allowed": true,
+      "explicitDecision": true
+    },
+    {
+      "name": "whitespace-explicit-available",
+      "explicit": " reviewer ",
+      "available": true,
+      "allowed": true,
+      "explicitDecision": true
+    },
+    {
+      "name": "interior-whitespace-not-exact",
+      "explicit": "re viewer",
+      "available": false,
+      "allowed": false,
+      "explicitDecision": true
+    },
+    {
+      "name": "unicode-accent-not-exact",
+      "explicit": "réviewer",
+      "available": false,
+      "allowed": false,
+      "explicitDecision": true
+    },
+    {
+      "name": "unicode-confusable-not-exact",
+      "explicit": "rеviewer",
+      "available": false,
+      "allowed": false,
+      "explicitDecision": true
     }
   ]
 }
