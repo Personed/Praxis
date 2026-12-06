@@ -48,3 +48,9 @@ O contrato executável está em [`rev004-runtime-manager-contract.json`](rev004-
 ## Verificação futura necessária
 
 Para sair de `contract_only`, a implementação real precisa executar protocolo, idempotência, concorrência, checkpoints, transições e resultado incerto com fixtures controladas; integração real de aquisição/prontidão na matriz aprovada; interrupção/reabertura em cada fronteira mutante; cache, cancelamento, artefato inválido e engine existente. A evidência deve separar mocks/contrato, Kiri real, pacote Tauri real e avaliação com modelo real. Sem ambiente representativo, a capacidade fica bloqueada, nunca aprovada.
+
+## Espera pela preparação na revisão de diff
+
+O cliente TypeScript aceita a admissão `preparing` antes da seleção do artefato e acompanha a operação persistida por `operationId`. A resposta `ready` exige a etapa de verificação de capacidades, a versão, o manifesto e o SHA-256 do artefato. Uma operação que precisa de ação do sistema ou reinício devolve o checkpoint observado para a revisão.
+
+Cada revisão de diff mantém uma identidade de consumidor própria até encerrar e libera sua reserva ao terminar. As provas deste fluxo usam respostas controladas de reverse-RPC para simular a primeira preparação, a operação compartilhada, o bloqueio e a interrupção da espera. A homologação de instalador, engine e pacote continua nas provas das plataformas correspondentes.

@@ -32,6 +32,7 @@ import {
   getKiriRuntimeOperation,
   readKiriRuntimeEvents,
   retryKiriRuntimeOperation,
+  waitForKiriRuntimeReady,
 } from "./runtime-reverse";
 
 const operation = {
@@ -56,6 +57,25 @@ const operation = {
   updatedAt: "2026-12-05T00:00:01Z",
 };
 
+const admission = {
+  requestId: "request-1",
+  consumerId: "review:1",
+  installationId: "installation-1",
+  compatibleProfileKey: "linux-x64/reviewer-profile-v1",
+  platform: "linux-x64",
+  ownership: "managed" as const,
+};
+
+const detecting = {
+  ...operation,
+  stage: "detect",
+  artifactVersion: "",
+  artifactDigest: "",
+  manifestSelected: "",
+};
+
+const ready = { ...operation, state: "ready", stage: "verify_capabilities" };
+
 describe("Kiri RuntimeManager reverse-RPC consumer", () => {
   beforeEach(() => {
     closeKiriRuntimeReverseClient();
@@ -67,18 +87,64 @@ describe("Kiri RuntimeManager reverse-RPC consumer", () => {
 
   it("invokes ensureReady with the complete camelCase contract", async () => {
     mocks.invoke.mockResolvedValue(operation);
-    const input = {
-      requestId: "request-1",
-      consumerId: "review:1",
-      installationId: "installation-1",
-      compatibleProfileKey: "linux-x64/reviewer-profile-v1",
-      platform: "linux-x64",
-      ownership: "managed" as const,
-    };
-
-    await expect(ensureKiriRuntimeReady(input)).resolves.toEqual(operation);
+    await expect(ensureKiriRuntimeReady(admission)).resolves.toEqual(operation);
     expect(mocks.endpoints).toEqual([{ port: 12345, token: "secret" }]);
-    expect(mocks.invoke).toHaveBeenCalledWith("ensureReady", input, undefined);
+    expect(mocks.invoke).toHaveBeenCalledWith("ensureReady", admission, undefined);
+  });
+
+  it("accepts admission before artifact selection and waits on the shared operation", async () => {
+    mocks.invoke
+      .mockResolvedValueOnce({ ...detecting, requestId: "shared-original" })
+      .mockResolvedValueOnce(ready);
+    await expect(waitForKiriRuntimeReady(admission)).resolves.toEqual(ready);
+    expect(mocks.invoke).toHaveBeenCalledTimes(2);
+    expect(mocks.invoke).toHaveBeenNthCalledWith(
+      1,
+      "ensureReady",
+      admission,
+      expect.any(AbortSignal),
+    );
+    expect(mocks.invoke).toHaveBeenNthCalledWith(
+      2,
+      "getOperation",
+      { operationId: operation.operationId },
+      expect.any(AbortSignal),
+    );
+  });
+
+  it("returns the persisted blocker and rejects readiness with incomplete provenance", async () => {
+    const blocked = { ...detecting, state: "needs_system_action" };
+    mocks.invoke.mockResolvedValueOnce(blocked);
+    await expect(waitForKiriRuntimeReady(admission)).resolves.toEqual(blocked);
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+
+    mocks.invoke.mockResolvedValueOnce({ ...ready, artifactDigest: "" });
+    await expect(waitForKiriRuntimeReady(admission)).rejects.toThrow(/malformed ensureReady/);
+  });
+
+  it("refuses to follow an operation from another profile or identity", async () => {
+    mocks.invoke.mockResolvedValueOnce({ ...detecting, compatibleProfileKey: "other-profile" });
+    await expect(waitForKiriRuntimeReady(admission)).rejects.toThrow(
+      /different preparation profile/,
+    );
+    mocks.invoke
+      .mockResolvedValueOnce(detecting)
+      .mockResolvedValueOnce({ ...ready, operationId: "other-operation" });
+    await expect(waitForKiriRuntimeReady(admission)).rejects.toThrow(
+      /admitted preparation operation/,
+    );
+  });
+
+  it("stops polling when the waiting consumer aborts", async () => {
+    const abort = new AbortController();
+    mocks.invoke.mockImplementationOnce(async () => {
+      abort.abort();
+      return detecting;
+    });
+    await expect(waitForKiriRuntimeReady(admission, abort.signal)).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
   });
 
   it("validates every contract response and preserves null absence", async () => {

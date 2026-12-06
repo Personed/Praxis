@@ -1,5 +1,6 @@
 /** Node consumer of the REV-004 RuntimeManager reverse-RPC contract. */
 
+import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { capturedKiriRuntimeReverseEnv } from "../../sidecar/electron-shim";
 import { ReverseRpcClient } from "../../sidecar/reverse-rpc";
@@ -12,28 +13,41 @@ export class KiriRuntimeReverseUnavailableError extends Error {
 }
 
 const requiredString = z.string().trim().min(1);
+const preparationPollIntervalMs = 1_000;
+const preparationWaitMs = 60 * 60_000;
+const runtimeOwnership = z.enum(["managed", "external_compatible", "external_incompatible"]);
 
-const runtimeOperationSchema = z.object({
-  schemaVersion: z.number().int().positive(),
-  requestId: requiredString,
-  operationId: requiredString,
-  installationId: requiredString,
-  consumerId: requiredString,
-  contractRevision: requiredString,
-  state: requiredString,
-  stage: requiredString,
-  platform: requiredString,
-  artifactVersion: requiredString,
-  artifactDigest: requiredString,
-  manifestSelected: requiredString,
-  ownership: requiredString,
-  checkpointId: requiredString,
-  eventSequence: z.number().int().nonnegative(),
-  diagnosticRefs: z.array(z.string()),
-  compatibleProfileKey: requiredString,
-  createdAt: requiredString,
-  updatedAt: requiredString,
-});
+const runtimeOperationSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    requestId: requiredString,
+    operationId: requiredString,
+    installationId: requiredString,
+    consumerId: requiredString,
+    contractRevision: requiredString,
+    state: requiredString,
+    stage: requiredString,
+    platform: requiredString,
+    artifactVersion: z.string(),
+    artifactDigest: z.string(),
+    manifestSelected: z.string(),
+    ownership: runtimeOwnership,
+    checkpointId: requiredString,
+    eventSequence: z.number().int().nonnegative(),
+    diagnosticRefs: z.array(z.string()),
+    compatibleProfileKey: requiredString,
+    createdAt: requiredString,
+    updatedAt: requiredString,
+  })
+  .refine(
+    (operation) =>
+      operation.state !== "ready" ||
+      (operation.stage === "verify_capabilities" &&
+        operation.artifactVersion.trim().length > 0 &&
+        /^[a-f0-9]{64}$/.test(operation.artifactDigest) &&
+        operation.manifestSelected.trim().length > 0),
+    "Kiri readiness requires verified capabilities and selected artifact provenance",
+  );
 
 const runtimeEventSchema = z.object({
   sequence: z.number().int().positive(),
@@ -68,7 +82,7 @@ export const ensureReadyInputSchema = z.object({
   installationId: requiredString,
   compatibleProfileKey: requiredString,
   platform: requiredString,
-  ownership: z.enum(["managed", "external"]),
+  ownership: runtimeOwnership,
 });
 
 export type KiriRuntimeOperation = z.infer<typeof runtimeOperationSchema>;
@@ -153,6 +167,47 @@ export async function getKiriRuntimeOperation(
     runtimeOperationSchema.nullable(),
     signal,
   );
+}
+
+/** Waits on the persisted operation returned by admission, including shared preparation. */
+export async function waitForKiriRuntimeReady(
+  input: KiriEnsureReadyInput,
+  signal?: AbortSignal,
+): Promise<KiriRuntimeOperation> {
+  const request = ensureReadyInputSchema.parse(input);
+  const deadline = AbortSignal.timeout(preparationWaitMs);
+  const waitSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  const matchesProfile = (operation: KiriRuntimeOperation): boolean =>
+    operation.installationId === request.installationId &&
+    operation.compatibleProfileKey === request.compatibleProfileKey &&
+    operation.platform === request.platform;
+
+  try {
+    let operation = await ensureKiriRuntimeReady(request, waitSignal);
+    if (!matchesProfile(operation)) {
+      throw new KiriRuntimeReverseUnavailableError(
+        "Kiri RuntimeManager returned a different preparation profile.",
+      );
+    }
+    while (operation.state === "preparing") {
+      await delay(preparationPollIntervalMs, undefined, { signal: waitSignal });
+      const next = await getKiriRuntimeOperation(operation.operationId, waitSignal);
+      if (!next || next.operationId !== operation.operationId || !matchesProfile(next)) {
+        throw new KiriRuntimeReverseUnavailableError(
+          "Kiri RuntimeManager lost the admitted preparation operation.",
+        );
+      }
+      operation = next;
+    }
+    return operation;
+  } catch (error) {
+    if (deadline.aborted && !signal?.aborted) {
+      throw new KiriRuntimeReverseUnavailableError(
+        "Kiri preparation did not settle before the deadline.",
+      );
+    }
+    throw error;
+  }
 }
 
 export async function readKiriRuntimeEvents(

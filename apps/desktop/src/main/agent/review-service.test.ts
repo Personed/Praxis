@@ -49,7 +49,8 @@ vi.mock("./tools/registry", () => ({
 }));
 
 vi.mock("../kiri/runtime-reverse", () => ({
-  ensureKiriRuntimeReady: vi.fn(async () => ({
+  cancelKiriRuntimeConsumer: vi.fn(async () => ({})),
+  waitForKiriRuntimeReady: vi.fn(async () => ({
     schemaVersion: 1,
     requestId: "request-ready",
     operationId: "operation-ready",
