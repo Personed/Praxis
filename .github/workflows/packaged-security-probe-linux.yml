@@ -80,6 +80,9 @@ jobs:
         env:
           MODUS_REA_RUST_TARGET: x86_64-unknown-linux-gnu
 
+      - name: Build Linux keychain HOME diagnostic
+        run: cargo build --manifest-path apps/desktop/src-tauri/Cargo.toml --example keychain-home-probe
+
       - name: Execute packaged keychain and CSP probe under fixture keyring
         id: execute
         continue-on-error: true
@@ -89,7 +92,18 @@ jobs:
         run: |
           set +e
           xvfb-run -a apps/desktop/scripts/setup-linux-test-keyring.sh \
-            node apps/desktop/scripts/verify-packaged-security-probe.mjs 2>&1 | tee packaged-security-probe/diagnostics/probe-run.log
+            bash -c '
+              set +e
+              probe_bin=target/debug/examples/keychain-home-probe
+              "$probe_bin" inherited-home > packaged-security-probe/diagnostics/keychain-home-inherited.log 2>&1
+              echo "inherited_exit=$?" > packaged-security-probe/diagnostics/keychain-home-summary.txt
+              isolated_home=$(mktemp -d)
+              HOME="$isolated_home" XDG_DATA_HOME="$isolated_home/.local/share" XDG_CACHE_HOME="$isolated_home/.cache" \
+                "$probe_bin" isolated-home > packaged-security-probe/diagnostics/keychain-home-isolated.log 2>&1
+              echo "isolated_exit=$?" >> packaged-security-probe/diagnostics/keychain-home-summary.txt
+              cat packaged-security-probe/diagnostics/keychain-home-summary.txt
+              exec node apps/desktop/scripts/verify-packaged-security-probe.mjs
+            ' 2>&1 | tee packaged-security-probe/diagnostics/probe-run.log
           status=${PIPESTATUS[0]}
           echo "probe_exit=$status" >> "$GITHUB_OUTPUT"
           exit 0

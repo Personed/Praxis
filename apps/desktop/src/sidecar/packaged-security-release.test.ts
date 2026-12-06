@@ -74,6 +74,13 @@ describe("packaged keychain/CSP release evidence", () => {
     expect(linuxWorkflow).toContain("disagreement-packaged-security-probe-report.json");
     expect(linuxWorkflow).toContain("plaintextRemnantRemoved: true");
     expect(linuxWorkflow).toContain("keychainOnlyDecryption !== true");
+
+    const keyringFixture = source("../../scripts/setup-linux-test-keyring.sh");
+    expect(keyringFixture).toContain("gnome-keyring-daemon --unlock --components=secrets");
+    expect(keyringFixture).toContain('eval "$keyring_environment"');
+    expect(keyringFixture).toContain("org.freedesktop.DBus.NameHasOwner");
+    expect(keyringFixture).toContain("org.freedesktop.DBus.Peer.Ping");
+    expect(keyringFixture).toContain("mktemp -d");
   });
 
   it("has explicit exact-SHA desktop probe lanes for macOS and Windows", () => {
