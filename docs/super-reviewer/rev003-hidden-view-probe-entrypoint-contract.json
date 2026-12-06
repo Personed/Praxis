@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "contractKind": "rev003-hidden-view-probe-entrypoint",
-  "status": "design_contract_not_implemented_not_evidence",
+  "status": "implemented_probe_only_not_executed_not_evidence",
   "platformScope": {
     "decision": "scoped to Linux x64 by owner decision; multiplatform documented out of scope",
     "multiplatformSupport": false,
@@ -105,6 +105,8 @@
     "multiplatformSupport": false,
     "rev003Homologated": false,
     "hiddenViewHomologated": false,
-    "temporalStability": false
+    "temporalStability": false,
+    "probeExecuted": false,
+    "hiddenViewEvidence": false
   }
 }

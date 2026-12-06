@@ -9,8 +9,13 @@ export function validateRev003HiddenViewProbeCiContract(document) {
   if (document?.schemaVersion !== 1) fail("schemaVersion must be 1");
   if (document?.contractKind !== "rev003-hidden-view-probe-ci-execution")
     fail("contractKind mismatch");
-  if (document?.status !== "workflow_implemented_productive_probe_entrypoint_missing_not_evidence")
-    fail("status must remain workflow implemented/probe entrypoint missing/not evidence");
+  if (
+    document?.status !==
+    "workflow_implemented_entrypoint_implemented_provisioning_missing_not_executed_not_evidence"
+  )
+    fail(
+      "status must remain workflow/entrypoint implemented, provisioning missing, not executed, not evidence",
+    );
   validateRev003LinuxX64OwnerScope(document?.platformScope, errors);
 
   const workflow = document?.workflow;
@@ -89,8 +94,8 @@ export function validateRev003HiddenViewProbeCiContract(document) {
   ])
     if (!probeInterface?.proofPassSupportingArtifacts?.includes(artifact))
       fail(`probeInterface.proofPassSupportingArtifacts must include ${artifact}`);
-  if (probeInterface?.productiveProbeEntrypointCurrentlyImplemented !== false)
-    fail("productive probe entrypoint must remain documented as missing");
+  if (probeInterface?.productiveProbeEntrypointCurrentlyImplemented !== true)
+    fail("productive probe entrypoint must be documented as implemented but not executed evidence");
 
   const execution = document?.executionContract;
   if (
@@ -178,6 +183,8 @@ export function validateRev003HiddenViewProbeCiContract(document) {
     "rev003Homologated",
     "hiddenViewHomologated",
     "temporalStability",
+    "probeExecuted",
+    "hiddenViewEvidence",
   ])
     if (document?.claims?.[key] !== false) fail(`claims.${key} must remain false`);
   for (const key of [

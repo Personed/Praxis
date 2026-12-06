@@ -12,7 +12,7 @@ const contract = JSON.parse(
   ),
 );
 
-test("hidden-view CI execution contract is valid and remains design-only", () => {
+test("hidden-view CI execution contract is valid and remains implemented probe-only without execution or evidence", () => {
   expect(validateRev003HiddenViewProbeCiContract(contract)).toEqual({ valid: true, errors: [] });
 });
 
@@ -47,11 +47,11 @@ test("contract requires complete six-state execution, raw artifacts and publicat
     (artifact) => artifact !== "runtime diagnostics export",
   );
   copy.publication.zeroClaimUntilCompleteValidationPasses = false;
-  copy.probeInterface.productiveProbeEntrypointCurrentlyImplemented = true;
+  copy.probeInterface.productiveProbeEntrypointCurrentlyImplemented = false;
   const result = validateRev003HiddenViewProbeCiContract(copy);
   expect(result.valid).toBe(false);
   expect(result.errors.join("\n")).toContain("six-state matrix");
   expect(result.errors.join("\n")).toContain("runtime diagnostics export");
   expect(result.errors.join("\n")).toContain("zeroClaimUntilCompleteValidationPasses");
-  expect(result.errors.join("\n")).toContain("entrypoint must remain documented as missing");
+  expect(result.errors.join("\n")).toContain("documented as implemented but not executed evidence");
 });
