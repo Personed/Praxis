@@ -58,10 +58,10 @@ test("REV-003 evidence image records scoped Linux repeatability without homologa
   expect(entrypoint).toContain("await mkdir(process.env.HOME");
   expect(dockerfile).not.toMatch(/sudo|cap-add|privileged/);
   expect(profile.praxisEvidenceImage.status).toBe(
-    "linux_x64_browser_media_schema_v2_three_sequential_job_passes_not_homologated",
+    "linux_x64_browser_media_schema_v2_runtime_manager_productive_pass_not_homologated",
   );
   expect(profile.praxisEvidenceImage.proofStatus).toBe(
-    "linux_x64_browser_media_schema_v2_three_sequential_job_passes_not_homologated",
+    "linux_x64_browser_media_schema_v2_runtime_manager_productive_pass_not_homologated",
   );
   expect(profile.praxisEvidenceImage.proofEvidence.outcome).toBe("rev003-browser-media-pass");
   expect(profile.praxisEvidenceImage.proofEvidence.scope).toContain("not cross-platform");
