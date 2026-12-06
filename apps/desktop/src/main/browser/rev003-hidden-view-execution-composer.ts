@@ -11,10 +11,15 @@ import {
   type KiriRuntimeOperation,
   waitForKiriRuntimeReady,
 } from "../kiri/runtime-reverse";
+import { closeBrowserTab, createBrowserTab } from "./browser-service";
 import {
   infrastructureInconclusive,
   ReviewHiddenControlError,
 } from "./review-hidden-control-error";
+import {
+  measureHiddenViewBrowserSurfaceBounds,
+  sameMeasuredBrowserBounds,
+} from "./review-hidden-view-bounds-measurement";
 import { createReviewRunHiddenViewScenarioDriver } from "./review-hidden-view-driver";
 import type { HiddenViewRuntimeInputFact } from "./review-hidden-view-execution-facts";
 import { validateMeasuredHiddenViewNegativeControls } from "./review-hidden-view-negative-controls";
@@ -41,21 +46,37 @@ function proofOutcome(error: unknown): "proof_failed" | "infrastructure_inconclu
   return outcome === "proof_failed" ? "proof_failed" : "infrastructure_inconclusive";
 }
 
-function validateMeasuredWindowBounds(
+type MeasureInitialBounds = (input: {
+  window: BrowserWindowType;
+  workspaceId: string;
+}) => Promise<{ x: number; y: number; width: number; height: number }>;
+
+function productionMeasureInitialBounds(input: { window: BrowserWindowType; workspaceId: string }) {
+  return measureHiddenViewBrowserSurfaceBounds({
+    window: input.window,
+    workspaceId: input.workspaceId,
+    createTab: createBrowserTab,
+    closeTab: closeBrowserTab,
+  });
+}
+
+async function validateMeasuredWindowBounds(
   expected: { x: number; y: number; width: number; height: number },
-  virtualWindow: BrowserWindowType,
-): void {
+  input: {
+    window: BrowserWindowType;
+    workspaceId: string;
+    measureInitialBounds: MeasureInitialBounds;
+  },
+): Promise<void> {
   try {
-    if (typeof virtualWindow.getBounds !== "function") {
-      throw new Error("virtual window does not expose measurable bounds");
-    }
-    const measured = virtualWindow.getBounds();
-    for (const key of ["x", "y", "width", "height"] as const) {
-      if (measured[key] !== expected[key]) {
-        throw new Error(
-          `initialBounds.${key}=${expected[key]} does not match measured window bounds ${measured[key]}`,
-        );
-      }
+    const measured = await input.measureInitialBounds({
+      window: input.window,
+      workspaceId: input.workspaceId,
+    });
+    if (!sameMeasuredBrowserBounds(measured, expected)) {
+      throw new Error(
+        `provisioned initialBounds ${JSON.stringify(expected)} do not match renderer-measured browser bounds ${JSON.stringify(measured)}`,
+      );
     }
   } catch (error) {
     if (error instanceof ReviewHiddenControlError) throw error;
@@ -139,6 +160,7 @@ export async function composeRev003HiddenViewExecution(input: {
     provenanceSourceOfTruth: "per_scenario_productive_execution_facts";
   };
   orchestrate?: typeof orchestrateHiddenViewProbe;
+  measureInitialBounds?: MeasureInitialBounds;
   runtimeReadiness?: {
     waitForRuntime?: (input: KiriEnsureReadyInput) => Promise<KiriRuntimeOperation>;
     cancelRuntimeConsumer?: typeof cancelKiriRuntimeConsumer;
@@ -167,7 +189,15 @@ export async function composeRev003HiddenViewExecution(input: {
     stores: input.stores,
   });
 
-  validateMeasuredWindowBounds(input.manifest.initialBounds, input.virtualWindow);
+  const workspaceId = input.manifest.scenarios[0]?.provenance.workspaceId;
+  if (!workspaceId) {
+    throw infrastructureInconclusive("provenance manifest does not carry a factual workspace");
+  }
+  await validateMeasuredWindowBounds(input.manifest.initialBounds, {
+    window: input.virtualWindow,
+    workspaceId,
+    measureInitialBounds: input.measureInitialBounds ?? productionMeasureInitialBounds,
+  });
   const measuredNegativeControls = await validateMeasuredHiddenViewNegativeControls({
     captureRoot: input.manifest.captureRoot,
     negativeControls: input.manifest.negativeControls,

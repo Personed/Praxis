@@ -21,11 +21,17 @@ O contrato estrutural está em [`rev003-hidden-view-probe-entrypoint-contract.js
 
 A fronteira probe-only está ligada ao execution composer: com ativação explícita, fixture loopback real, proveniência externa e janela virtual real, ela valida os fatos contra stores vivos e compõe a matriz pelo driver produtivo/orquestrador canônico. Sem esses fatos ela termina em `infrastructure_inconclusive`; presença do arquivo de proveniência nunca autoriza execução. A correlação `runId`/`attemptId` do resultado CI é externa/não-produtiva; a proveniência factual fica nos seis pares por cenário.
 
+A medição de `initialBounds` não usa `virtualWindow.getBounds()` do shim: essa superfície é estática e circular. O provisionamento e o composer medem a superfície real do browser após layout criando uma tab measurement-only (`about:blank#rev003-layout-measurement`), aguardando o bounds report pós-layout que chega somente pelo IPC confiável do renderer, comparando exatamente com o fato provisionado e fechando a tab. A tab não executa workload; se o painel/surface do browser não estiver aberto e mensurável, o resultado é `infrastructure_inconclusive`, sem fallback. O runner repete a verificação na tab factual de cada cenário antes de `showTab`/captura. Essa espera explícita elimina dependência de boot ordering sobre serviços posteriores: RPC, banco, IPC e monitor nativo já estão prontos antes da ativação, e a ausência do renderer/layout vira falha honesta em vez de corrida.
+
 O provisionamento factual existe como modo separado `MODUS_REV003_HIDDEN_VIEW_PROBE_PROVISION=1`, externo ao entrypoint e nunca concorrente com ele. Ele cria workspace real e cadeia `agent_sessions`/`agent_runs`/mensagem somente por portas produtivas, rotula explicitamente a probe-origin como sem workload, encerra factualmente o run de admissão sem executar modelo, materializa snapshot de fonte real, admite seis ReviewRuns independentes pelo `ReviewLedgerStore.admit` e aplica as transições factuais `admitted` → `snapshot_persisted` → `environment_ready` com `childSessionId` persistente por cenário. Antes de publicar o manifest atomicamente, o provisionamento revalida contra os stores vivos; controles negativos, contrato de parada, seleção de modelo/ambiente/política e bounds/runtime precisam vir medidos/externos ou a composição falha como `infrastructure_inconclusive`. O provisionamento não executa probe.
 
 ## Lacuna atual
 
 A superfície de resultado CI reconciliada em main é respeitada pela fronteira: `externalCorrelation` usa somente identidade externa `ci-*`, top-level `runId`/`attemptId` são omitidos e `proof_pass` carrega `scenarioFacts` por cenário. Nenhum probe real foi executado; a implementação probe-only da boundary/composer existe, mas execução e evidência permanecem false.
+
+## Análise pendente: snapshots canônicos
+
+`sourceSnapshotId` já sai do materializador produtivo de conteúdo, mas o manifest ainda não prova existência/recuperabilidade canônica do diretório materializado; `contextSnapshotId` é digest factual do histórico capturado, mas ainda não é um artefato canônico persistido/recuperável. O contrato probe-side deve definir a superfície canônica antes de enforcement adicional; até lá nenhum claim de completude REV-005/REV-003 é válido.
 
 ## Anti-inflação
 

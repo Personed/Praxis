@@ -14,7 +14,9 @@ import { ReviewLedgerStore } from "../agent/review-ledger-store";
 import { materializeReviewSource } from "../agent/review-source-snapshot";
 import { getDatabase } from "../db/database";
 import { upsertWorkspace } from "../workspace/workspace-store";
+import { closeBrowserTab, createBrowserTab } from "./browser-service";
 import { infrastructureInconclusive } from "./review-hidden-control-error";
+import { measureHiddenViewBrowserSurfaceBounds } from "./review-hidden-view-bounds-measurement";
 import type { HiddenViewRuntimeInputFact } from "./review-hidden-view-execution-facts";
 import { validateMeasuredHiddenViewNegativeControls } from "./review-hidden-view-negative-controls";
 import {
@@ -45,6 +47,10 @@ type ProvisionDeps = {
   history: ReviewHistoryStore;
   execution: ReviewExecutionStore;
   conversationExists(sessionId: string): boolean;
+  measureInitialBounds(input: {
+    window: BrowserWindowType;
+    workspaceId: string;
+  }): Promise<BrowserBounds>;
   runtimeInput?: () => HiddenViewRuntimeInputFact;
 };
 
@@ -87,23 +93,6 @@ export function readHiddenViewProbeAdmissionFacts(value: unknown): HiddenViewPro
     environmentProfileId: value.environmentProfileId,
     policySnapshotId: value.policySnapshotId,
   };
-}
-
-function measuredBounds(virtualWindow: BrowserWindowType): BrowserBounds {
-  if (typeof virtualWindow.getBounds !== "function") {
-    throw infrastructureInconclusive("virtual window does not expose measurable initial bounds");
-  }
-  const bounds = virtualWindow.getBounds();
-  if (
-    ![bounds.x, bounds.y, bounds.width, bounds.height].every(
-      (value) => Number.isInteger(value) && Number.isFinite(value),
-    ) ||
-    bounds.width <= 0 ||
-    bounds.height <= 0
-  ) {
-    throw infrastructureInconclusive("virtual window initial bounds are not factually measurable");
-  }
-  return bounds;
 }
 
 function contained(path: string, root: string): boolean {
@@ -159,6 +148,13 @@ function productionDeps(): ProvisionDeps {
     history: new ReviewHistoryStore(db),
     execution: new ReviewExecutionStore(db),
     conversationExists: (sessionId) => getAgentSession(sessionId) !== undefined,
+    measureInitialBounds: ({ window, workspaceId }) =>
+      measureHiddenViewBrowserSurfaceBounds({
+        window,
+        workspaceId,
+        createTab: createBrowserTab,
+        closeTab: closeBrowserTab,
+      }),
   };
 }
 
@@ -251,7 +247,10 @@ export async function provisionHiddenViewProbeProvenance(input: {
   const snapshotParent = join(artifactRoot, "source-snapshots");
   mkdirSync(snapshotParent, { recursive: true });
   const source = await deps.materializeReviewSource(workspace.rootPath, snapshotParent);
-  const initialBounds = measuredBounds(input.virtualWindow);
+  const initialBounds = await deps.measureInitialBounds({
+    window: input.virtualWindow,
+    workspaceId: workspace.id,
+  });
   const runtime = deps.runtimeInput?.() ?? runtimeInput();
   const scenarios = [];
 

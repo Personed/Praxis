@@ -33,6 +33,7 @@ import {
 } from "./review-capture-runtime";
 import { infrastructureInconclusive } from "./review-hidden-control-error";
 import { setReviewHiddenOverlayActive } from "./review-hidden-overlay-control";
+import { waitForRendererMeasuredBrowserBounds } from "./review-hidden-view-bounds-measurement";
 import { ReviewRunHiddenViewRawFinalizer } from "./review-hidden-view-raw-finalizer";
 import { getTab, workspaceActiveTab } from "./tab-store";
 
@@ -118,6 +119,7 @@ type RunnerDeps = {
   getActiveTabId?(workspaceId: string): string | undefined;
   windowControl?(action: "minimize" | "restore" | "hide" | "show"): Promise<void>;
   getWindowState?(): Promise<NativeWindowState>;
+  waitForMeasuredBounds?(tabId: string, timeoutMs?: number): Promise<BrowserBounds>;
   setPanelOverlay?(window: BrowserWindowType, controlId: string, active: boolean): Promise<void>;
   focusConversation?(window: BrowserWindowType, conversationId: string): void;
 };
@@ -210,6 +212,24 @@ export class ReviewRunBrowserRunner {
         select: true,
       });
       tabId = tab.id;
+      if (this.deps.waitForMeasuredBounds) {
+        let measured: BrowserBounds;
+        try {
+          measured = await this.deps.waitForMeasuredBounds(tabId);
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error);
+          throw infrastructureInconclusive(
+            `initial browser bounds could not be measured after renderer layout: ${detail}`,
+          );
+        }
+        for (const key of ["x", "y", "width", "height"] as const) {
+          if (measured[key] !== input.initialBounds[key]) {
+            throw infrastructureInconclusive(
+              `initialBounds.${key}=${input.initialBounds[key]} does not match renderer-measured browser bounds ${measured[key]}`,
+            );
+          }
+        }
+      }
       this.deps.showTab(input.window, tabId, input.initialBounds);
       const finalizer =
         input.finalizer ??
@@ -611,6 +631,8 @@ export function createReviewRunBrowserRunner(input: {
       else await showNativeWindow();
     },
     getWindowState: () => getNativeWindowState(),
+    waitForMeasuredBounds: (tabId, timeoutMs) =>
+      waitForRendererMeasuredBrowserBounds(tabId, timeoutMs),
     setPanelOverlay: (window, controlId, active) =>
       setReviewHiddenOverlayActive({ window, controlId, active }),
     focusConversation: (window, conversationId) => {

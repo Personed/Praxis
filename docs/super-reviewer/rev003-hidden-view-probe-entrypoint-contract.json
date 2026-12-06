@@ -76,7 +76,11 @@
       "window_hidden",
       "native_set_visible_false",
       "conversation_switched"
-    ]
+    ],
+    "initialBoundsRendererPostLayoutMeasurementRequired": true,
+    "directVirtualWindowOrShimBoundsAreNotMeasurement": true,
+    "initialBoundsMismatchBeforeCaptureFailsClosed": true,
+    "measurementOnlyTabPerformsNoUserWorkload": true
   },
   "supportingArtifacts": {
     "runtimeDiagnosticsExportRequired": true,

@@ -8,6 +8,7 @@ import { captureScreenshot } from "./cdp/screenshot";
 import { captureSnapshot } from "./cdp/snapshot";
 import type { DesignThemeTokens } from "./design-overlay";
 import { captureDirectory, reviewRunCaptureRegistry } from "./review-capture-owner";
+import { clearRendererMeasuredBrowserBounds } from "./review-hidden-view-bounds-measurement";
 import { normalizeBrowserUrl } from "./security";
 import {
   closeTab,
@@ -65,6 +66,7 @@ export function selectBrowserTab(
 }
 
 export function closeBrowserTab(tabId: string, workspaceId?: string): void {
+  clearRendererMeasuredBrowserBounds(tabId);
   if (workspaceId !== undefined) {
     resolveTab({ tabId, workspaceId });
   }

@@ -188,6 +188,7 @@ function deps(workspaceId: string) {
         }),
       },
       conversationExists: (sessionId: string) => sessions.has(sessionId),
+      measureInitialBounds: vi.fn(async () => ({ x: 0, y: 0, width: 800, height: 600 })),
       runtimeInput: () => ({
         installationId: "installation",
         compatibleProfileKey: "profile",
@@ -286,6 +287,7 @@ describe("hidden-view probe provenance provisioning", () => {
         history: new ReviewHistoryStore(db),
         execution: new ReviewExecutionStore(db),
         conversationExists: (sessionId) => getAgentSession(sessionId) !== undefined,
+        measureInitialBounds: vi.fn(async () => ({ x: 0, y: 0, width: 800, height: 600 })),
         runtimeInput: () => ({
           installationId: "installation",
           compatibleProfileKey: "profile",

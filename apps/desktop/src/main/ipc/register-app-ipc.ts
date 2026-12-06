@@ -91,6 +91,7 @@ import {
 } from "../browser/browser-service";
 import { reviewRunCaptureRegistry } from "../browser/review-capture-owner";
 import { recordReviewHiddenOverlayReport } from "../browser/review-hidden-overlay-control";
+import { recordRendererMeasuredBrowserBounds } from "../browser/review-hidden-view-bounds-measurement";
 import { getComposioService } from "../composio/composio-service-instance";
 import { resolveContext } from "../context/context-service";
 import { resolveQuestionRequest } from "../interaction/question-broker";
@@ -643,16 +644,20 @@ export function registerAppIpc({
   ipcMain.handle(IPC_CHANNELS.browserSetBounds, (event, input) => {
     assertTrustedSender(event);
     const parsed = parseIpcInput(browserBoundsSchema, input, IPC_CHANNELS.browserSetBounds);
-    setBrowserBounds(parsed.tabId, scaleBoundsToWindow(event, parsed.bounds));
+    const scaled = scaleBoundsToWindow(event, parsed.bounds);
+    recordRendererMeasuredBrowserBounds(parsed.tabId, scaled);
+    setBrowserBounds(parsed.tabId, scaled);
   });
 
   ipcMain.handle(IPC_CHANNELS.browserShow, (event, input) => {
     assertTrustedSender(event);
     const parsed = parseIpcInput(browserShowSchema, input, IPC_CHANNELS.browserShow);
+    const scaled = scaleBoundsToWindow(event, parsed.bounds);
+    recordRendererMeasuredBrowserBounds(parsed.tabId, scaled);
     showBrowserTab(
       getSenderWindow(event),
       parsed.tabId,
-      scaleBoundsToWindow(event, parsed.bounds),
+      scaled,
       parsed.overlayRemoved ? { overlayRemoved: true } : {},
     );
   });

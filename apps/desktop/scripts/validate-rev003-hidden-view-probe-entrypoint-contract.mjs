@@ -97,6 +97,10 @@ export function validateRev003HiddenViewProbeEntrypointContract(document) {
     "allSixStatesRequired",
     "runtimeManagerLeaseRequired",
     "initialBoundsMeasuredFromRealSurface",
+    "initialBoundsRendererPostLayoutMeasurementRequired",
+    "directVirtualWindowOrShimBoundsAreNotMeasurement",
+    "initialBoundsMismatchBeforeCaptureFailsClosed",
+    "measurementOnlyTabPerformsNoUserWorkload",
   ])
     requireTrue(errors, execution, key, "executionComposition");
   if (execution?.captureOwner !== "ReviewRun/RuntimeManager, never visual view ownership")

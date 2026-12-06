@@ -381,6 +381,34 @@ describe("ReviewRunBrowserRunner", () => {
     ).rejects.toMatchObject({ classification: "infrastructure_inconclusive" });
   });
 
+  it("uses renderer-measured layout bounds before showing the capture tab or starting capture", async () => {
+    const { deps, events, runner } = harness();
+    deps.waitForMeasuredBounds = async () => ({ x: 0, y: 0, width: 800, height: 600 });
+
+    await runner.run({
+      ...input,
+      window: {} as BrowserWindowType,
+      initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+    });
+
+    expect(events.slice(0, 3)).toEqual(["createTab", "show", "begin"]);
+  });
+
+  it("fails closed before capture when renderer-measured bounds diverge from provisioned facts", async () => {
+    const { deps, events, runner } = harness();
+    deps.waitForMeasuredBounds = async () => ({ x: 0, y: 0, width: 801, height: 600 });
+
+    await expect(
+      runner.run({
+        ...input,
+        window: {} as BrowserWindowType,
+        initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+    expect(events).not.toContain("show");
+    expect(events).not.toContain("begin");
+  });
+
   it("refuses a non-running ReviewRun before creating browser resources", async () => {
     const { deps, events, runner } = harness();
     deps.lifecycle.getRun = () => ({
