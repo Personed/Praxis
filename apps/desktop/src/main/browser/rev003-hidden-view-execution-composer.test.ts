@@ -3,6 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
+import {
+  canonicalizeReviewSourceSnapshot,
+  persistCanonicalContextSnapshot,
+} from "../agent/review-canonical-snapshots";
+import { materializeReviewSource } from "../agent/review-source-snapshot";
+
 const mocks = vi.hoisted(() => ({
   driverRunScenario: vi.fn(),
   driverFactory: vi.fn(),
@@ -125,10 +131,39 @@ function runtimeReadiness() {
   };
 }
 
-function fixture() {
+async function fixture() {
   const artifactRoot = mkdtempSync(join(tmpdir(), "hidden-composer-"));
   const captureRoot = join(artifactRoot, "captures");
   mkdirSync(captureRoot, { recursive: true });
+  const workspace = join(artifactRoot, "workspace");
+  const staging = join(artifactRoot, "staging");
+  mkdirSync(workspace, { recursive: true });
+  mkdirSync(staging, { recursive: true });
+  writeFileSync(join(workspace, "fixture.txt"), "canonical composer fixture\n");
+  const source = await canonicalizeReviewSourceSnapshot(
+    await materializeReviewSource(workspace, staging),
+    artifactRoot,
+  );
+  const contextSnapshotIds = new Map<string, string>();
+  for (const [index] of states.entries()) {
+    const scope = {
+      runId: `review-run-${index}`,
+      originSessionId: "origin-session",
+      originAgentRunId: "origin-run",
+    };
+    const snapshot = {
+      ...scope,
+      originMessageId: "origin-message",
+      eventCursor: 0,
+      entryCount: 0,
+    };
+    const persisted = await persistCanonicalContextSnapshot(
+      { readPage: () => ({ snapshot, entries: [], nextCursor: null }) },
+      scope,
+      artifactRoot,
+    );
+    contextSnapshotIds.set(scope.runId, persisted.contextSnapshotId);
+  }
   const manifest: HiddenViewProbeProvenanceManifest = {
     schemaVersion: 1 as const,
     kind: rev003HiddenViewProbeProvenanceKind,
@@ -150,7 +185,7 @@ function fixture() {
         runId: `review-run-${index}`,
         originSessionId: "origin-session",
         originAgentRunId: "origin-run",
-        sourceSnapshotId: `source-snapshot-${index}`,
+        sourceSnapshotId: source.sourceSnapshotId,
         sessionScope: `child-session-${index}`,
       },
       attemptId: `attempt-${index}`,
@@ -181,6 +216,7 @@ function fixture() {
           fallback: "forbidden",
         },
         sourceSnapshotId: scope.sourceSnapshotId,
+        contextSnapshotId: contextSnapshotIds.get(scope.runId),
         childSessionId: scope.sessionScope,
         executionStatus: "running",
       })),
@@ -214,7 +250,7 @@ function arrangeDriver(captureRoot: string, corruptFirstRun = false) {
 
 describe("composeRev003HiddenViewExecution", () => {
   it("passes per-scenario provenance to the canonical orchestrator without global productive identity", async () => {
-    const { artifactRoot, captureRoot, manifest, stores } = fixture();
+    const { artifactRoot, captureRoot, manifest, stores } = await fixture();
     arrangeDriver(captureRoot);
     const orchestrate = vi.fn(async (input) => {
       for (const hiddenState of states) {
@@ -269,7 +305,7 @@ describe("composeRev003HiddenViewExecution", () => {
   });
 
   it("rejects bounds that do not match the measured virtual window surface", async () => {
-    const { artifactRoot, captureRoot, manifest, stores } = fixture();
+    const { artifactRoot, captureRoot, manifest, stores } = await fixture();
     arrangeDriver(captureRoot);
     await expect(
       composeRev003HiddenViewExecution({
@@ -290,7 +326,7 @@ describe("composeRev003HiddenViewExecution", () => {
   });
 
   it("rejects a negative-control matrix without productive owner corroboration", async () => {
-    const { artifactRoot, captureRoot, manifest, stores } = fixture();
+    const { artifactRoot, captureRoot, manifest, stores } = await fixture();
     arrangeDriver(captureRoot);
     writeFileSync(
       join(captureRoot, "negative-close_hosting_tab", "manifest.json"),
@@ -313,7 +349,7 @@ describe("composeRev003HiddenViewExecution", () => {
   });
 
   it("rejects runtime input when live readiness or lease cancellation is unconfirmed", async () => {
-    const { artifactRoot, captureRoot, manifest, stores } = fixture();
+    const { artifactRoot, captureRoot, manifest, stores } = await fixture();
     arrangeDriver(captureRoot);
     const readiness = runtimeReadiness();
     readiness.cancelRuntimeConsumer.mockResolvedValue({ outcome: "outcome_unknown" });
@@ -334,7 +370,7 @@ describe("composeRev003HiddenViewExecution", () => {
   });
 
   it("runs the display preflight before the matrix and fails closed when it is inconclusive", async () => {
-    const { artifactRoot, captureRoot, manifest, stores } = fixture();
+    const { artifactRoot, captureRoot, manifest, stores } = await fixture();
     arrangeDriver(captureRoot);
     const orchestrate = vi.fn(async () => ({}));
     const executeDisplayPreflight = vi.fn(async () => {
@@ -361,7 +397,7 @@ describe("composeRev003HiddenViewExecution", () => {
   });
 
   it("rejects driver provenance that diverges from the validated scenario facts", async () => {
-    const { artifactRoot, captureRoot, manifest, stores } = fixture();
+    const { artifactRoot, captureRoot, manifest, stores } = await fixture();
     arrangeDriver(captureRoot, true);
     const orchestrate = vi.fn(async (input) => {
       await input.reviewRunBrowserDriver.runScenario({
