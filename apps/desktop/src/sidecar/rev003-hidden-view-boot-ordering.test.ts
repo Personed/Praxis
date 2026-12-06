@@ -21,7 +21,7 @@ test("hidden-view probe activation happens only after its productive boot depend
       firstActivation,
     );
   }
-  expect(source.indexOf("startLocalModels(app.getPath")).toBeGreaterThan(firstActivation);
+  expect(source.indexOf("startLocalModels(app.getPath")).toBeLessThan(firstActivation);
   expect(source.indexOf("runRev003HiddenViewProbeEntrypoint(process.env")).toBeGreaterThan(
     source.indexOf("startLocalModels(app.getPath"),
   );

@@ -19,27 +19,8 @@ result="$output/hidden-view-ci-probe-result.json"
 raw_root="$output/raw"
 provenance="$raw_root/rev003-hidden-view-provenance.json"
 workspace_root="$raw_root/probe-workspace"
-admission_facts="$raw_root/admission-facts.json"
-stop_contract="$raw_root/stop-contract.json"
 mkdir -p "$raw_root" "$output/home" "$output/diagnostics" "$workspace_root"
 printf 'REV-003 probe-controlled fixture workspace\n' >"$workspace_root/README.txt"
-cat >"$admission_facts" <<'JSON'
-{
-  "modelSelection": {"providerId": "probe", "modelId": "probe-controlled", "effortId": "probe-controlled"},
-  "environmentProfileId": "rev003-hidden-view-probe-linux-x64",
-  "policySnapshotId": "rev003-hidden-view-probe-policy"
-}
-JSON
-cat >"$stop_contract" <<'JSON'
-{
-  "hiddenStateAloneStopsCapture": false,
-  "conversationSwitchWithinSameRunStopsCapture": false,
-  "closeHostingTabStopsCapture": true,
-  "closeWorkspaceStopsCapture": true,
-  "cancelOrCompleteRunStopsCapture": true,
-  "containerRemovalStopsCapture": true
-}
-JSON
 
 write_inconclusive() {
   local reason="$1"
@@ -120,8 +101,6 @@ systemd-run --user --scope --unit "$unit" --collect \
   MODUS_REV003_HIDDEN_VIEW_PROBE_PROVISION=1 \
   MODUS_REV003_HIDDEN_VIEW_PROBE_WORKSPACE_ROOT="$workspace_root" \
   MODUS_REV003_HIDDEN_VIEW_PROBE_PROVENANCE_OUTPUT="$provenance" \
-  MODUS_REV003_HIDDEN_VIEW_PROBE_ADMISSION_FACTS="$admission_facts" \
-  MODUS_REV003_HIDDEN_VIEW_PROBE_STOP_CONTRACT="$stop_contract" \
   MODUS_REV003_HIDDEN_VIEW_PROBE_EXECUTE_NEGATIVE_CONTROLS=1 \
   GITHUB_RUN_ID="${GITHUB_RUN_ID:-}" \
   GITHUB_RUN_ATTEMPT="${GITHUB_RUN_ATTEMPT:-}" \

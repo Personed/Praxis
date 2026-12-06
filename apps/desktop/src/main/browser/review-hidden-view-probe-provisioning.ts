@@ -194,6 +194,31 @@ function productionDeps(): ProvisionDeps {
   return deps;
 }
 
+export function productiveHiddenViewStopContract(): Record<string, unknown> {
+  return {
+    hiddenStateAloneStopsCapture: false,
+    conversationSwitchWithinSameRunStopsCapture: false,
+    closeHostingTabStopsCapture: true,
+    closeWorkspaceStopsCapture: true,
+    cancelOrCompleteRunStopsCapture: true,
+    containerRemovalStopsCapture: true,
+  };
+}
+
+export function deriveHiddenViewProbeAdmissionFacts(
+  runtime: HiddenViewRuntimeInputFact,
+): HiddenViewProbeAdmissionFacts {
+  return {
+    modelSelection: {
+      providerId: "rev003-probe-controlled-no-user-workload",
+      modelId: "no-model-execution",
+      effortId: "not-applicable",
+    },
+    environmentProfileId: `rev003-hidden-view-probe-environment:${runtime.platform}`,
+    policySnapshotId: `rev003-hidden-view-probe-policy:${runtime.compatibleProfileKey}`,
+  };
+}
+
 /** Establishes the externally admitted provenance consumed by the packaged
  * probe entrypoint. It creates only real product rows through productive
  * stores; the probe-origin message is explicitly non-workload, model/policy
@@ -203,8 +228,8 @@ export async function provisionHiddenViewProbeProvenance(input: {
   artifactRoot: string;
   workspaceRoot: string;
   outputPath: string;
-  admissionFacts: HiddenViewProbeAdmissionFacts;
-  stopContract: Record<string, unknown>;
+  admissionFacts?: HiddenViewProbeAdmissionFacts;
+  stopContract?: Record<string, unknown>;
   negativeControls?: unknown[];
   executeNegativeControls?: boolean;
   virtualWindow: BrowserWindowType;
@@ -217,6 +242,9 @@ export async function provisionHiddenViewProbeProvenance(input: {
   if (!contained(captureRoot, artifactRoot)) {
     throw infrastructureInconclusive("capture root is not contained in the probe artifact root");
   }
+  const runtime = deps.runtimeInput?.() ?? runtimeInput();
+  const admissionFacts = input.admissionFacts ?? deriveHiddenViewProbeAdmissionFacts(runtime);
+  const stopContract = input.stopContract ?? productiveHiddenViewStopContract();
   const scenarioRunIds = states.map((state) => [state, `review-probe:${randomUUID()}`] as const);
   mkdirSync(resolve(input.workspaceRoot), { recursive: true });
   const workspace = deps.upsertWorkspace(resolve(input.workspaceRoot), false);
@@ -225,7 +253,7 @@ export async function provisionHiddenViewProbeProvenance(input: {
     workspaceId: workspace.id,
     title,
     cwd: workspace.rootPath,
-    model: input.admissionFacts.modelSelection.modelId,
+    model: admissionFacts.modelSelection.modelId,
   });
   const primary = deps.createAgentSessionRecord({
     workspaceId: workspace.id,
@@ -263,7 +291,7 @@ export async function provisionHiddenViewProbeProvenance(input: {
     sessionId: origin.id,
     prompt,
     userMessageId: originMessageId,
-    model: input.admissionFacts.modelSelection.modelId,
+    model: admissionFacts.modelSelection.modelId,
   });
   deps.recordAgentEvent({
     type: "run.started",
@@ -282,7 +310,6 @@ export async function provisionHiddenViewProbeProvenance(input: {
     window: input.virtualWindow,
     workspaceId: workspace.id,
   });
-  const runtime = deps.runtimeInput?.() ?? runtimeInput();
   const negativeControls = input.executeNegativeControls
     ? await (async () => {
         if (!deps.executeNegativeControls) {
@@ -295,7 +322,7 @@ export async function provisionHiddenViewProbeProvenance(input: {
           captureRoot,
           workspaceParent: join(artifactRoot, "negative-control-workspaces"),
           runtime,
-          admissionFacts: input.admissionFacts,
+          admissionFacts: admissionFacts,
           window: input.virtualWindow,
         });
       })()
@@ -322,11 +349,11 @@ export async function provisionHiddenViewProbeProvenance(input: {
       workspaceId: workspace.id,
       mode: "review",
       modelSelection: {
-        ...input.admissionFacts.modelSelection,
+        ...admissionFacts.modelSelection,
         source: "origin-session-probe-controlled" as const,
       },
-      environmentProfileId: input.admissionFacts.environmentProfileId,
-      policySnapshotId: input.admissionFacts.policySnapshotId,
+      environmentProfileId: admissionFacts.environmentProfileId,
+      policySnapshotId: admissionFacts.policySnapshotId,
     };
     deps.ledger.admit(admission);
     let ledgerRun = deps.ledger.getRun(admission);
@@ -373,9 +400,9 @@ export async function provisionHiddenViewProbeProvenance(input: {
         originMessageId,
         workspaceId: workspace.id,
         mode: "review",
-        modelSelection: input.admissionFacts.modelSelection,
-        environmentProfileId: input.admissionFacts.environmentProfileId,
-        policySnapshotId: input.admissionFacts.policySnapshotId,
+        modelSelection: admissionFacts.modelSelection,
+        environmentProfileId: admissionFacts.environmentProfileId,
+        policySnapshotId: admissionFacts.policySnapshotId,
       },
     });
   }
@@ -389,7 +416,7 @@ export async function provisionHiddenViewProbeProvenance(input: {
     captureRoot,
     initialBounds,
     runtime,
-    stopContract: measuredStopContract(input.stopContract),
+    stopContract: measuredStopContract(stopContract),
     negativeControls: measuredNegativeControls,
     scenarios,
   });
@@ -436,8 +463,6 @@ export async function runRev003HiddenViewProbeProvisioning(
   const artifactRoot = env.MODUS_REV003_HIDDEN_VIEW_PROBE_ARTIFACT_ROOT;
   const workspaceRoot = env.MODUS_REV003_HIDDEN_VIEW_PROBE_WORKSPACE_ROOT;
   const outputPath = env.MODUS_REV003_HIDDEN_VIEW_PROBE_PROVENANCE_OUTPUT;
-  const factsPath = env.MODUS_REV003_HIDDEN_VIEW_PROBE_ADMISSION_FACTS;
-  const stopPath = env.MODUS_REV003_HIDDEN_VIEW_PROBE_STOP_CONTRACT;
   const negativePath = env.MODUS_REV003_HIDDEN_VIEW_PROBE_NEGATIVE_CONTROLS;
   const executeNegativeControls =
     env.MODUS_REV003_HIDDEN_VIEW_PROBE_EXECUTE_NEGATIVE_CONTROLS === "1";
@@ -445,20 +470,16 @@ export async function runRev003HiddenViewProbeProvisioning(
     !artifactRoot ||
     !workspaceRoot ||
     !outputPath ||
-    !factsPath ||
-    !stopPath ||
     (!negativePath && !executeNegativeControls)
   ) {
     throw infrastructureInconclusive(
-      "probe provisioning requires artifact/workspace/output/admission/stop inputs and either measured negative controls or executor activation",
+      "probe provisioning requires artifact/workspace/output inputs and either measured negative controls or executor activation",
     );
   }
   await provisionHiddenViewProbeProvenance({
     artifactRoot,
     workspaceRoot,
     outputPath,
-    admissionFacts: readHiddenViewProbeAdmissionFacts(readJsonFile(factsPath, "admission facts")),
-    stopContract: readJsonFile(stopPath, "measured stop contract") as Record<string, unknown>,
     ...(negativePath
       ? { negativeControls: readJsonFile(negativePath, "measured negative controls") as unknown[] }
       : {}),

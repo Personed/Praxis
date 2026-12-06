@@ -136,15 +136,15 @@ async function main(): Promise<void> {
     );
   }
   startAutomationService(virtualWindow as unknown as import("electron").BrowserWindow);
-  // Hidden-view probe mode uses one same-process sequence: provisioning first,
-  // then normal service startup, then entrypoint validation/execution.
-  const probeProvisioning = hiddenViewProbeProvisioningActivated(process.env);
-  if (probeProvisioning) {
-    await runRev003HiddenViewProbeProvisioning(process.env, { virtualWindow });
-  }
+  // Hidden-view probe mode uses one same-process sequence: normal service startup,
+  // then provisioning, then entrypoint validation/execution.
   startLocalModels(app.getPath("userData"));
+  const probeProvisioning = hiddenViewProbeProvisioningActivated(process.env);
   if (probeProvisioning || process.env.MODUS_REV003_HIDDEN_VIEW_PROBE === "1") {
     await initializeComposioService().catch(() => undefined);
+    if (probeProvisioning) {
+      await runRev003HiddenViewProbeProvisioning(process.env, { virtualWindow });
+    }
     void runRev003HiddenViewProbeEntrypoint(process.env, { virtualWindow }).catch(
       (error: unknown) => {
         console.error("[rev003-hidden-view-probe] unhandled failure", error);
