@@ -7,6 +7,7 @@ import { afterEach, expect, test } from "vitest";
 
 import { hiddenViewMarkerBits } from "../rev003-hidden-view-fixture/marker-renderer.js";
 import { packageHiddenViewScenario } from "./package-rev003-hidden-view-evidence.mjs";
+import { rev003LinuxX64OwnerScope } from "./rev003-linux-x64-owner-scope.mjs";
 import { validateRev003HiddenViewEvidence } from "./validate-rev003-hidden-view-evidence.mjs";
 
 const cleanup = [];
@@ -207,6 +208,7 @@ test("packages owner capture frames into a structurally valid hidden-view eviden
     status: "linux_x64_probe_evidence_not_homologated",
     scope: "Linux x64 scoped hidden-view evidence only",
     platform: { os: "linux", arch: "x64" },
+    platformScope: rev003LinuxX64OwnerScope,
     runId: "run-real",
     attemptId: "attempt-1",
     artifactsMeasuredAtExecution: true,
