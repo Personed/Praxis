@@ -15,8 +15,28 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { materializeReviewSource } from "./review-source-snapshot";
+
+const fsHooks = vi.hoisted(() => ({
+  beforeOpen: undefined as undefined | ((path: string) => void),
+  beforeRealpath: undefined as undefined | ((path: string) => void),
+}));
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return {
+    ...actual,
+    open: async (...args: unknown[]) => {
+      if (typeof args[0] === "string") fsHooks.beforeOpen?.(args[0]);
+      return (actual.open as unknown as (...input: unknown[]) => Promise<unknown>)(...args);
+    },
+    realpath: async (...args: unknown[]) => {
+      if (typeof args[0] === "string") fsHooks.beforeRealpath?.(args[0]);
+      return (actual.realpath as unknown as (...input: unknown[]) => Promise<unknown>)(...args);
+    },
+  };
+});
 
 const execFileAsync = promisify(execFile);
 let fixture: string;
@@ -270,23 +290,43 @@ it("rejects an escaping symlink before copying when the caller opts in", async (
   expect(await readdir(snapshots)).toEqual([]);
 });
 
-it("discards a snapshot when a source file is replaced by a link during copying", async () => {
+it("discards a snapshot when a source file is replaced by a link before copying metadata", async () => {
   if (process.platform === "win32") return;
   const changing = join(project, "linked.txt");
   await writeFile(changing, "regular file\n");
   const external = join(fixture, "outside.txt");
   await writeFile(external, "outside\n");
-  const watcher = watch(snapshots, (_event, path) => {
-    if (!path?.startsWith("review-source-")) return;
-    watcher.close();
+  fsHooks.beforeRealpath = (path) => {
+    if (path !== changing) return;
+    fsHooks.beforeRealpath = undefined;
     rmSync(changing);
     symlinkSync(external, changing);
-  });
+  };
   try {
     await expect(materializeReviewSource(project, snapshots)).rejects.toThrow(/traverses a link/);
     expect(await readdir(snapshots)).toEqual([]);
   } finally {
-    watcher.close();
+    fsHooks.beforeRealpath = undefined;
+  }
+});
+
+it("normalizes ELOOP when a source file is replaced by a link before O_NOFOLLOW open", async () => {
+  if (process.platform === "win32") return;
+  const changing = join(project, "linked.txt");
+  await writeFile(changing, "regular file\n");
+  const external = join(fixture, "outside.txt");
+  await writeFile(external, "outside\n");
+  fsHooks.beforeOpen = (path) => {
+    if (path !== changing) return;
+    fsHooks.beforeOpen = undefined;
+    rmSync(changing);
+    symlinkSync(external, changing);
+  };
+  try {
+    await expect(materializeReviewSource(project, snapshots)).rejects.toThrow(/traverses a link/);
+    expect(await readdir(snapshots)).toEqual([]);
+  } finally {
+    fsHooks.beforeOpen = undefined;
   }
 });
 
