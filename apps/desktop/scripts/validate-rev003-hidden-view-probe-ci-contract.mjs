@@ -9,8 +9,8 @@ export function validateRev003HiddenViewProbeCiContract(document) {
   if (document?.schemaVersion !== 1) fail("schemaVersion must be 1");
   if (document?.contractKind !== "rev003-hidden-view-probe-ci-execution")
     fail("contractKind mismatch");
-  if (document?.status !== "design_contract_not_implemented_not_evidence")
-    fail("status must remain design/not evidence");
+  if (document?.status !== "workflow_implemented_productive_probe_entrypoint_missing_not_evidence")
+    fail("status must remain workflow implemented/probe entrypoint missing/not evidence");
   validateRev003LinuxX64OwnerScope(document?.platformScope, errors);
 
   const workflow = document?.workflow;
@@ -62,6 +62,31 @@ export function validateRev003HiddenViewProbeCiContract(document) {
     "inconclusiveBreaksConsecutivePassCounting",
   ])
     if (gate?.[key] !== true) fail(`inducibilityGate.${key} must remain true`);
+
+  const probeInterface = document?.probeInterface;
+  if (probeInterface?.activationEnv !== "MODUS_REV003_HIDDEN_VIEW_PROBE=1")
+    fail("probeInterface.activationEnv mismatch");
+  if (probeInterface?.resultPathEnv !== "MODUS_REV003_HIDDEN_VIEW_PROBE_RESULT")
+    fail("probeInterface.resultPathEnv mismatch");
+  if (probeInterface?.artifactRootEnv !== "MODUS_REV003_HIDDEN_VIEW_PROBE_ARTIFACT_ROOT")
+    fail("probeInterface.artifactRootEnv mismatch");
+  if (probeInterface?.resultKind !== "rev003-hidden-view-ci-probe-result")
+    fail("probeInterface.resultKind mismatch");
+  for (const key of [
+    "resultWrittenOnlyAfterTerminalOutcome",
+    "noResultIsInfrastructureInconclusive",
+  ])
+    if (probeInterface?.[key] !== true) fail(`probeInterface.${key} must remain true`);
+  for (const artifact of [
+    "runtimeDiagnosticsExport",
+    "reviewProvenanceExport",
+    "driverWindowDisplayDiagnostics",
+    "negativeControlArtifacts",
+  ])
+    if (!probeInterface?.proofPassSupportingArtifacts?.includes(artifact))
+      fail(`probeInterface.proofPassSupportingArtifacts must include ${artifact}`);
+  if (probeInterface?.productiveProbeEntrypointCurrentlyImplemented !== false)
+    fail("productive probe entrypoint must remain documented as missing");
 
   const execution = document?.executionContract;
   if (

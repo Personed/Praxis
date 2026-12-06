@@ -1,6 +1,6 @@
 # REV-003 hidden-view — design do workflow de execução em CI Linux x64
 
-Data: 2026-12-06. Estado: `design_contract_not_implemented_not_evidence`. Este documento define o contrato de execução do probe hidden-view real em CI Linux x64. Ele não implementa workflow, não executa probe, não produz evidência e não altera READY/homologação.
+Data: 2026-12-06. Estado: `workflow_implemented_productive_probe_entrypoint_missing_not_evidence`. Este documento define o contrato de execução do probe hidden-view real em CI Linux x64. Ele não implementa workflow, não executa probe, não produz evidência e não altera READY/homologação.
 
 ## Escopo de plataforma decidido pelo owner
 
@@ -35,6 +35,10 @@ CI pode usar Xvfb ou compositor aninhado somente se a janela Tauri real responde
 A ordem por cenário é fixa: iniciar captura owner-separated, checkpoint `beforeHidden`, induzir transição factual hidden, checkpoint `duringHidden`, restauração factual visible, checkpoint `afterHidden`, finalizar artefatos antes de remover recursos. A matriz negativa continua obrigatória: fechar tab, fechar workspace, cancelar run, concluir run e remover container/recurso. Remoção forçada nunca é prova finalizada.
 
 Os artefatos brutos são enviados independentemente do resultado: diretórios de captura, vídeos finalizados, screenshots, traces CDP/browser, event logs, manifests, diagnósticos RuntimeManager, proveniência da review, diagnósticos de driver/window/display e artefatos dos controles negativos. O documento final montado só é incluído quando o validador canônico aceita o conjunto.
+
+## Interface probe-only do pacote
+
+O workflow ativa o pacote com `MODUS_REV003_HIDDEN_VIEW_PROBE=1` e fornece `MODUS_REV003_HIDDEN_VIEW_PROBE_RESULT`/`MODUS_REV003_HIDDEN_VIEW_PROBE_ARTIFACT_ROOT`. O resultado terminal precisa ser `rev003-hidden-view-ci-probe-result`, escrito somente depois de `proof_pass`, `proof_failed` ou `infrastructure_inconclusive` ser determinado. Um `proof_pass` também precisa referenciar runtime diagnostics, proveniência da review, diagnósticos driver/window/display e artefatos dos controles negativos; o workflow verifica a existência desses artefatos brutos antes da validação canônica. Ausência de resultado é infra-inconclusive honesta. Essa entrada produtiva probe-only ainda não está implementada no pacote; o workflow é structuralmente fail-closed até essa dependência existir e nunca conta ausência como passe.
 
 ## Gate de validação
 
