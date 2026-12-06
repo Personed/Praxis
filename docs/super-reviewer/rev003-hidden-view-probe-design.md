@@ -77,6 +77,10 @@ O validador host-side deve falhar fechado quando:
 - algum gatilho obrigatório da matriz negativa não parar captura;
 - remoção forçada for reportada como prova finalizada em vez de fail-closed.
 
+## Estado atual do validador
+
+`validate-rev003-hidden-view-evidence.mjs` é apenas o validador independente preparado para a futura evidência: ele verifica forma estrutural, ownership, checkpoints/monotonicidade registrada, cobertura dos estados obrigatórios, matriz negativa, hashes/tamanhos byte-for-byte e duração medida independentemente por ffprobe quando executado com `--root`. Ele ainda não executa probe, não produz evidência e não prova por si só que os marcadores visuais renderizados correspondem aos metadados; essa verificação visual/independente precisa ser fechada na implementação do probe antes de qualquer claim produtivo.
+
 ## Escopo de claims
 
 Mesmo um passe completo desse probe será inicialmente evidência Linux x64 hidden-view em uma revisão/run específica. Ele não é automaticamente READY produto-wide, não é suporte multiplataforma, não é estabilidade temporal entre workflow runs e não homologa REV-003 sem a consolidação adversarial correspondente.
