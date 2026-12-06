@@ -60,6 +60,13 @@ test("candidate scoreboard requires five consecutive validated passes and same p
   }, "valid artifact revalidation");
 });
 
+test("candidate rule explicitly requires the twenty-hour real separation threshold", () => {
+  invalid((document) => {
+    document.scoreboardContract.candidateRule =
+      "five consecutive proof_pass observations in distinct scheduled workflow runs separated in time";
+  }, "at least 20 hours");
+});
+
 test("candidate scoreboard remains non-homologated and never product-ready", () => {
   invalid((document) => {
     document.fixtures.validCandidateScoreboard.reviewerHomologated = true;

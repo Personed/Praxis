@@ -125,6 +125,11 @@ export function validateRev003TemporalAssuranceContract(document) {
     fail(errors, "observation classifications must remain tripartite");
   if (document?.scoreboardContract?.proposedConsecutivePasses !== 5)
     fail(errors, "proposed consecutive passes must be 5 pending reviewer homologation");
+  if (!document?.scoreboardContract?.candidateRule?.includes("at least 20 hours"))
+    fail(
+      errors,
+      "candidateRule must explicitly require at least 20 hours of real temporal separation",
+    );
   validateTemporalObservation(
     document?.fixtures?.validObservation,
     errors,

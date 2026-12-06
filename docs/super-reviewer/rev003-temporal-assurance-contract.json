@@ -46,7 +46,7 @@
     ],
     "proposedConsecutivePasses": 5,
     "subjectToReviewerHomologation": true,
-    "candidateRule": "five consecutive proof_pass observations in distinct scheduled workflow runs separated in time, with identical proof schema/image digest and valid independent artifact revalidation",
+    "candidateRule": "five consecutive proof_pass observations in distinct scheduled workflow runs separated by at least 20 hours between finishedAtUtc timestamps, with identical proof schema/image digest and valid independent artifact revalidation",
     "regressionRule": "any proof_failed observation makes the current state regressed",
     "inconclusiveRule": "infrastructure_inconclusive breaks consecutive pass counting honestly and is never counted as pass"
   },

@@ -12,7 +12,7 @@ A homologação final REV-003 é **scoped to Linux x64 by owner decision; multip
 2. Cada run exporta `temporal-observation.json` com run id/attempt, janela UTC, commit SHA, schema da prova, digest da imagem, versão Kiri, classificação, resultado do validador e SHA-256 do manifest de artefatos.
 3. A classificação é tripartite e fail-closed: `proof_pass`, `proof_failed` ou `infrastructure_inconclusive`. Infraestrutura inconclusiva nunca conta como passe e quebra consecutividade.
 4. O scoreboard consulta workflow runs separados, baixa artefatos e só usa observações com revalidação independente válida. A conclusão do GitHub sozinha não é evidência.
-5. O estado inicial proposto para candidatura é 5 passes consecutivos em runs distintos, em dias UTC distintos na cadência diária, com mesmo schema/imagem. Esse N é proposta inicial sujeita à homologação do revisor.
+5. O estado inicial proposto para candidatura é 5 passes consecutivos em runs distintos, com mesmo schema/imagem e intervalo real mínimo de pelo menos 20h entre `finishedAtUtc` de passes consecutivos. O threshold é 20h, não 24h estrito, porque o cron diário pode sofrer jitter/atraso de scheduler já observado em outras rotinas; ainda assim 20h bloqueia o exploit de passes separados apenas pela virada da meia-noite UTC. Esse N é proposta inicial sujeita à homologação do revisor.
 6. O scoreboard é exportado como artifact e refletido no repositório somente por PR normal exact-SHA. Não há push direto em main, auto-certificação, READY produto-wide ou homologação automática de REV-003.
 
 ## Estados do scoreboard
