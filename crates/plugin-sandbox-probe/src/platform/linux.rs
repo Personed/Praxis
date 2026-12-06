@@ -35,7 +35,7 @@ pub fn run_probe() -> Result<ProbeReport, String> {
         inspect_security_features()
     ));
     report.evidence.push(
-        "RLIMIT_NOFILE=64 not installed; seccomp/Landlock/no_new_privs policy not installed or verified; quotas not tested; no worker or policy enforcement claimed".into(),
+        "productive worker pre-exec installs and reads back RLIMIT_NOFILE=64; this read-only feasibility adapter does not launch a worker or re-run that enforcement; seccomp/Landlock/no_new_privs and quotas are not installed or tested here".into(),
     );
     report.evidence.push(
         "worker not launched: no complete confinement policy was installed and directly verified; all canaries remain not_run".into(),
