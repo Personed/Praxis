@@ -1,0 +1,146 @@
+name: REV-003 Kiri stability proof
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorization:
+        description: "Explicitly authorize repeated Kiri installation and isolated browser/media proofs on ephemeral runners by entering RUN_KIRI_REV002_PROOF."
+        required: true
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/kiri-rev003-stability.yml
+      - apps/desktop/scripts/probe-kiri-bootstrap.mjs
+      - apps/desktop/scripts/probe-rev003-kiri-evidence.mjs
+      - apps/desktop/scripts/rev003-runner.mjs
+      - apps/desktop/scripts/validate-rev003-evidence.mjs
+      - apps/desktop/rev003-image/**
+      - docs/super-reviewer/kiri-compatibility-matrix.json
+      - docs/super-reviewer/rev003-evidence-profile.json
+
+permissions:
+  contents: read
+
+jobs:
+  linux-x64-deb-run-1:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+
+      - name: Run REV-002 Kiri bootstrap proof
+        run: node apps/desktop/scripts/probe-kiri-bootstrap.mjs --output kiri-rev002-stability-linux-x64-run-1.json --run-id gh-${{ github.run_id }}-stability-run-1 --expect-arch x86_64
+
+      - name: Upload REV-002 bootstrap report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kiri-rev002-stability-linux-x64-run-1
+          path: kiri-rev002-stability-linux-x64-run-1.json
+          if-no-files-found: error
+
+      - name: Install host-side ffprobe for independent media validation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Run REV-003 browser/media proof on Kiri
+        run: node apps/desktop/scripts/probe-rev003-kiri-evidence.mjs --output kiri-rev003-stability-linux-x64-run-1.json --evidence-dir rev003-evidence-stability-run-1 --run-id gh-${{ github.run_id }}-stability-run-1 --attempt-id attempt-${{ github.run_attempt }} --expect-arch x86_64
+
+      - name: Upload REV-003 browser/media evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kiri-rev003-stability-linux-x64-run-1
+          path: |
+            kiri-rev003-stability-linux-x64-run-1.json
+            rev003-evidence-stability-run-1/**
+          if-no-files-found: warn
+
+  linux-x64-deb-run-2:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF')
+    needs: linux-x64-deb-run-1
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+
+      - name: Run REV-002 Kiri bootstrap proof
+        run: node apps/desktop/scripts/probe-kiri-bootstrap.mjs --output kiri-rev002-stability-linux-x64-run-2.json --run-id gh-${{ github.run_id }}-stability-run-2 --expect-arch x86_64
+
+      - name: Upload REV-002 bootstrap report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kiri-rev002-stability-linux-x64-run-2
+          path: kiri-rev002-stability-linux-x64-run-2.json
+          if-no-files-found: error
+
+      - name: Install host-side ffprobe for independent media validation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Run REV-003 browser/media proof on Kiri
+        run: node apps/desktop/scripts/probe-rev003-kiri-evidence.mjs --output kiri-rev003-stability-linux-x64-run-2.json --evidence-dir rev003-evidence-stability-run-2 --run-id gh-${{ github.run_id }}-stability-run-2 --attempt-id attempt-${{ github.run_attempt }} --expect-arch x86_64
+
+      - name: Upload REV-003 browser/media evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kiri-rev003-stability-linux-x64-run-2
+          path: |
+            kiri-rev003-stability-linux-x64-run-2.json
+            rev003-evidence-stability-run-2/**
+          if-no-files-found: warn
+
+  linux-x64-deb-run-3:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF')
+    needs: linux-x64-deb-run-2
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+
+      - name: Run REV-002 Kiri bootstrap proof
+        run: node apps/desktop/scripts/probe-kiri-bootstrap.mjs --output kiri-rev002-stability-linux-x64-run-3.json --run-id gh-${{ github.run_id }}-stability-run-3 --expect-arch x86_64
+
+      - name: Upload REV-002 bootstrap report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kiri-rev002-stability-linux-x64-run-3
+          path: kiri-rev002-stability-linux-x64-run-3.json
+          if-no-files-found: error
+
+      - name: Install host-side ffprobe for independent media validation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Run REV-003 browser/media proof on Kiri
+        run: node apps/desktop/scripts/probe-rev003-kiri-evidence.mjs --output kiri-rev003-stability-linux-x64-run-3.json --evidence-dir rev003-evidence-stability-run-3 --run-id gh-${{ github.run_id }}-stability-run-3 --attempt-id attempt-${{ github.run_attempt }} --expect-arch x86_64
+
+      - name: Upload REV-003 browser/media evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kiri-rev003-stability-linux-x64-run-3
+          path: |
+            kiri-rev003-stability-linux-x64-run-3.json
+            rev003-evidence-stability-run-3/**
+          if-no-files-found: warn
