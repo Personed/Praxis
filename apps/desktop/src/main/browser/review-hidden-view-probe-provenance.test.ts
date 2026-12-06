@@ -1,7 +1,13 @@
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+
+import {
+  canonicalizeReviewSourceSnapshot,
+  persistCanonicalContextSnapshot,
+} from "../agent/review-canonical-snapshots";
+import { materializeReviewSource } from "../agent/review-source-snapshot";
 
 import {
   readHiddenViewProbeProvenanceManifest,
@@ -19,10 +25,39 @@ const states = [
   "conversation_switched",
 ];
 
-function fixture() {
+async function fixture() {
   const artifactRoot = mkdtempSync(join(tmpdir(), "probe-provenance-"));
   const captureRoot = join(artifactRoot, "captures");
   mkdirSync(captureRoot, { recursive: true });
+  const workspace = join(artifactRoot, "workspace");
+  const staging = join(artifactRoot, "staging");
+  mkdirSync(workspace, { recursive: true });
+  mkdirSync(staging, { recursive: true });
+  writeFileSync(join(workspace, "fixture.txt"), "canonical provenance fixture\n");
+  const source = await canonicalizeReviewSourceSnapshot(
+    await materializeReviewSource(workspace, staging),
+    artifactRoot,
+  );
+  const contextSnapshotIds = new Map<string, string>();
+  for (const [index] of states.entries()) {
+    const scope = {
+      runId: `review-run-${index}`,
+      originSessionId: "origin-session",
+      originAgentRunId: "origin-run",
+    };
+    const snapshot = {
+      ...scope,
+      originMessageId: "origin-message",
+      eventCursor: 0,
+      entryCount: 0,
+    };
+    const persisted = await persistCanonicalContextSnapshot(
+      { readPage: () => ({ snapshot, entries: [], nextCursor: null }) },
+      scope,
+      artifactRoot,
+    );
+    contextSnapshotIds.set(scope.runId, persisted.contextSnapshotId);
+  }
   const manifest = {
     schemaVersion: 1,
     kind: rev003HiddenViewProbeProvenanceKind,
@@ -44,7 +79,7 @@ function fixture() {
         runId: `review-run-${index}`,
         originSessionId: "origin-session",
         originAgentRunId: "origin-run",
-        sourceSnapshotId: `source-snapshot-${index}`,
+        sourceSnapshotId: source.sourceSnapshotId,
         sessionScope: `child-session-${index}`,
       },
       attemptId: `attempt-${index}`,
@@ -78,6 +113,7 @@ function fixture() {
           fallback: "forbidden",
         },
         sourceSnapshotId: scope.sourceSnapshotId,
+        contextSnapshotId: contextSnapshotIds.get(scope.runId),
         childSessionId: scope.sessionScope,
         executionStatus: "running",
       })),
@@ -90,7 +126,7 @@ function fixture() {
 
 describe("hidden-view probe provenance manifest", () => {
   it("requires exact six independent scenario scopes and validates them against live stores", async () => {
-    const { artifactRoot, manifest, stores } = fixture();
+    const { artifactRoot, manifest, stores } = await fixture();
     const read = readHiddenViewProbeProvenanceManifest(structuredClone(manifest));
     await expect(
       validateHiddenViewProbeProvenanceManifest({
@@ -103,8 +139,8 @@ describe("hidden-view probe provenance manifest", () => {
     expect(stores.execution.getAttempt).toHaveBeenCalledTimes(6);
   });
 
-  it("rejects stopContract as forbidden pre-execution input", () => {
-    const { manifest } = fixture();
+  it("rejects stopContract as forbidden pre-execution input", async () => {
+    const { manifest } = await fixture();
     expect(() =>
       readHiddenViewProbeProvenanceManifest({
         ...structuredClone(manifest),
@@ -114,7 +150,7 @@ describe("hidden-view probe provenance manifest", () => {
   });
 
   it("rejects a probe-controlled run that imitates origin-session user selection", async () => {
-    const { artifactRoot, manifest, stores } = fixture();
+    const { artifactRoot, manifest, stores } = await fixture();
     stores.ledger.getRun.mockImplementationOnce((scope) => ({
       ...scope,
       originMessageId: "origin-message",
@@ -145,7 +181,7 @@ describe("hidden-view probe provenance manifest", () => {
   });
 
   it("rejects a stale manifest that does not match the persisted ReviewRun scope", async () => {
-    const { artifactRoot, manifest, stores } = fixture();
+    const { artifactRoot, manifest, stores } = await fixture();
     manifest.scenarios[0]!.provenance.modelSelection.modelId = "stale-model";
     const read = readHiddenViewProbeProvenanceManifest(structuredClone(manifest));
     await expect(
@@ -158,11 +194,46 @@ describe("hidden-view probe provenance manifest", () => {
   });
 
   it("rejects reused ReviewRun scope across scenarios before execution", async () => {
-    const { artifactRoot, manifest } = fixture();
+    const { artifactRoot, manifest } = await fixture();
     manifest.scenarios[1]!.scope = structuredClone(manifest.scenarios[0]!.scope);
     expect(() => readHiddenViewProbeProvenanceManifest(structuredClone(manifest))).not.toThrow();
     const read = readHiddenViewProbeProvenanceManifest(structuredClone(manifest));
-    const stores = fixture().stores;
+    const stores = (await fixture()).stores;
+    await expect(
+      validateHiddenViewProbeProvenanceManifest({
+        artifactRoot,
+        manifest: read,
+        stores: stores as never,
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+  });
+
+  it("rejects snapshot ids that do not resolve to canonical persisted artifacts by default", async () => {
+    const { artifactRoot, manifest, stores } = await fixture();
+    const digestSource = `sha256:${"a".repeat(64)}`;
+    const digestContext = `sha256:${"c".repeat(64)}`;
+    for (const scenario of manifest.scenarios) scenario.scope.sourceSnapshotId = digestSource;
+    stores.ledger.getRun.mockImplementation((scope) => ({
+      ...scope,
+      originMessageId: "origin-message",
+      workspaceId: "workspace",
+      mode: "review",
+      environmentProfileId: "environment",
+      policySnapshotId: "policy",
+      modelSelection: {
+        providerId: "provider",
+        modelId: "model",
+        effortId: "effort",
+        source: "origin-session-probe-controlled",
+        fallback: "forbidden",
+      },
+      sourceSnapshotId: scope.sourceSnapshotId,
+      contextSnapshotId: digestContext,
+      childSessionId: scope.sessionScope,
+      executionStatus: "running",
+    }));
+    const read = readHiddenViewProbeProvenanceManifest(structuredClone(manifest));
+
     await expect(
       validateHiddenViewProbeProvenanceManifest({
         artifactRoot,

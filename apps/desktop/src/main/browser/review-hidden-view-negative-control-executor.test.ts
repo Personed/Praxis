@@ -117,6 +117,11 @@ describe("executeHiddenViewNegativeControls", () => {
       materializeReviewSource: vi.fn(async () => ({
         sourceSnapshotId: `sha256:${"a".repeat(64)}`,
       })),
+      canonicalizeSourceSnapshot: vi.fn(async (source: { sourceSnapshotId: string }) => source),
+      persistContextSnapshot: vi.fn(async () => ({
+        contextSnapshotId: `sha256:${"c".repeat(64)}`,
+        artifactPath: "context-artifact",
+      })),
       ledger,
       history: { getSnapshot: vi.fn(() => ({ entries: [] })) },
       execution: {},
@@ -210,6 +215,11 @@ describe("executeHiddenViewNegativeControls", () => {
       recordAgentEvent: vi.fn(),
       materializeReviewSource: vi.fn(async () => ({
         sourceSnapshotId: `sha256:${"a".repeat(64)}`,
+      })),
+      canonicalizeSourceSnapshot: vi.fn(async (source: { sourceSnapshotId: string }) => source),
+      persistContextSnapshot: vi.fn(async () => ({
+        contextSnapshotId: `sha256:${"c".repeat(64)}`,
+        artifactPath: "context-artifact",
       })),
       ledger: {
         admit: (scope: Record<string, unknown>) => Object.assign(state, scope),

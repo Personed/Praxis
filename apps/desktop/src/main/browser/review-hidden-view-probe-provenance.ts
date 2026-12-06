@@ -1,4 +1,8 @@
 import type { BrowserBounds } from "../../shared/contracts";
+import {
+  validateCanonicalContextSnapshot,
+  validateCanonicalSourceSnapshot,
+} from "../agent/review-canonical-snapshots";
 import type { ReviewExecutionScope, ReviewExecutionStore } from "../agent/review-execution-store";
 import { type ReviewLedgerStore, requireReviewLedgerIdentity } from "../agent/review-ledger-store";
 import {
@@ -215,6 +219,23 @@ export async function validateHiddenViewProbeProvenanceManifest(input: {
       const run = input.stores.ledger.getRun(scenario.scope);
       if (!sameRunProvenance(scenario, run)) {
         throw new Error("manifest provenance does not match the persisted ReviewRun scope");
+      }
+      if (!run.contextSnapshotId) {
+        throw new Error("persisted ReviewRun lacks a context snapshot fact");
+      }
+      await validateCanonicalSourceSnapshot(scenario.scope.sourceSnapshotId, input.artifactRoot);
+      const contextArtifact = await validateCanonicalContextSnapshot(
+        run.contextSnapshotId,
+        input.artifactRoot,
+      );
+      if (
+        contextArtifact.snapshot.runId !== run.runId ||
+        contextArtifact.snapshot.originSessionId !== run.originSessionId ||
+        contextArtifact.snapshot.originAgentRunId !== run.originAgentRunId
+      ) {
+        throw new Error(
+          "canonical context snapshot does not belong to the persisted ReviewRun scope",
+        );
       }
       await validateHiddenViewScenarioExecutionFact(
         input.artifactRoot,

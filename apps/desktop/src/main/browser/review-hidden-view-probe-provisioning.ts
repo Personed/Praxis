@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { rename } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
@@ -8,6 +8,10 @@ import type { BrowserBounds } from "../../shared/contracts";
 import { recordAgentEvent } from "../agent/agent-event-store";
 import { createAgentRun, updateAgentRunStatus } from "../agent/agent-run-store";
 import { createAgentSessionRecord, getAgentSession } from "../agent/agent-store";
+import {
+  canonicalizeReviewSourceSnapshot,
+  persistCanonicalContextSnapshot,
+} from "../agent/review-canonical-snapshots";
 import { ReviewExecutionStore } from "../agent/review-execution-store";
 import { ReviewHistoryStore } from "../agent/review-history-store";
 import { ReviewLedgerStore } from "../agent/review-ledger-store";
@@ -50,6 +54,11 @@ type ProvisionDeps = {
   updateAgentRunStatus: typeof updateAgentRunStatus;
   recordAgentEvent: typeof recordAgentEvent;
   materializeReviewSource: typeof materializeReviewSource;
+  canonicalizeSourceSnapshot: typeof canonicalizeReviewSourceSnapshot;
+  persistContextSnapshot(
+    scope: { runId: string; originSessionId: string; originAgentRunId: string },
+    artifactRoot: string,
+  ): Promise<{ contextSnapshotId: string; artifactPath: string }>;
   ledger: ReviewLedgerStore;
   history: ReviewHistoryStore;
   execution: ReviewExecutionStore;
@@ -102,6 +111,9 @@ function productionDeps(): ProvisionDeps {
     updateAgentRunStatus,
     recordAgentEvent,
     materializeReviewSource,
+    canonicalizeSourceSnapshot: canonicalizeReviewSourceSnapshot,
+    persistContextSnapshot: (scope, artifactRoot) =>
+      persistCanonicalContextSnapshot(deps.history, scope, artifactRoot),
     ledger: new ReviewLedgerStore(db),
     history: new ReviewHistoryStore(db),
     execution: new ReviewExecutionStore(db),
@@ -123,6 +135,9 @@ function productionDeps(): ProvisionDeps {
           updateAgentRunStatus,
           recordAgentEvent,
           materializeReviewSource,
+          canonicalizeSourceSnapshot: canonicalizeReviewSourceSnapshot,
+          persistContextSnapshot: (scope, artifactRoot) =>
+            persistCanonicalContextSnapshot(deps.history, scope, artifactRoot),
           ledger: deps.ledger,
           history: deps.history,
           execution: deps.execution,
@@ -245,7 +260,8 @@ export async function provisionHiddenViewProbeProvenance(input: {
 
   const snapshotParent = join(artifactRoot, "source-snapshots");
   mkdirSync(snapshotParent, { recursive: true });
-  const source = await deps.materializeReviewSource(workspace.rootPath, snapshotParent);
+  const materializedSource = await deps.materializeReviewSource(workspace.rootPath, snapshotParent);
+  const source = await deps.canonicalizeSourceSnapshot(materializedSource, artifactRoot);
   const initialBounds = await deps.measureInitialBounds({
     window: input.virtualWindow,
     workspaceId: workspace.id,
@@ -303,16 +319,13 @@ export async function provisionHiddenViewProbeProvenance(input: {
       change: { type: "admitted" },
     });
     ledgerRun = deps.ledger.getRun(admission);
-    const history = deps.history.getSnapshot(admission);
-    const contextSnapshotId = `sha256:${createHash("sha256")
-      .update(JSON.stringify(history))
-      .digest("hex")}`;
+    const contextSnapshot = await deps.persistContextSnapshot(admission, artifactRoot);
     deps.ledger.transition(admission, {
       id: `transition:${randomUUID()}`,
       afterSequence: ledgerRun.lifecycleSequence,
       change: {
         type: "snapshot_persisted",
-        contextSnapshotId,
+        contextSnapshotId: contextSnapshot.contextSnapshotId,
         sourceSnapshotId: source.sourceSnapshotId,
       },
     });

@@ -20,6 +20,9 @@ const { ReviewExecutionStore } = await import("../agent/review-execution-store")
 const { ReviewHistoryStore } = await import("../agent/review-history-store");
 const { ReviewLedgerStore } = await import("../agent/review-ledger-store");
 const { materializeReviewSource } = await import("../agent/review-source-snapshot");
+const { canonicalizeReviewSourceSnapshot, persistCanonicalContextSnapshot } = await import(
+  "../agent/review-canonical-snapshots"
+);
 const { upsertWorkspace } = await import("../workspace/workspace-store");
 const {
   hiddenViewProbeProvisioningActivated,
@@ -141,6 +144,24 @@ function deps(workspaceId: string) {
       run.lifecycleSequence = (run.lifecycleSequence as number) + 1;
     },
   };
+  const historyStore = {
+    getSnapshot: vi.fn((scope: Record<string, unknown>) => ({
+      ...scope,
+      originMessageId: "origin-message",
+      eventCursor: events.length,
+      entryCount: 0,
+    })),
+    readPage: vi.fn((scope: Record<string, unknown>) => ({
+      snapshot: {
+        ...scope,
+        originMessageId: "origin-message",
+        eventCursor: events.length,
+        entryCount: 0,
+      },
+      entries: [],
+      nextCursor: null,
+    })),
+  };
   return {
     events,
     statusUpdates,
@@ -174,13 +195,12 @@ function deps(workspaceId: string) {
         events.push(event);
         return events.length;
       }),
-      materializeReviewSource: vi.fn(async () => ({
-        sourceSnapshotId: "sha256:source",
-      })),
+      materializeReviewSource,
+      canonicalizeSourceSnapshot: canonicalizeReviewSourceSnapshot,
+      persistContextSnapshot: (scope: never, artifactRoot: string) =>
+        persistCanonicalContextSnapshot(historyStore as never, scope, artifactRoot),
       ledger,
-      history: {
-        getSnapshot: vi.fn(() => ({ eventCursor: events.length, entryCount: events.length })),
-      },
+      history: historyStore,
       execution: {
         getAttempt: vi.fn(() => {
           throw new Error("Review attempt is unavailable in the requested scope");
@@ -276,6 +296,9 @@ describe("hidden-view probe provenance provisioning", () => {
         updateAgentRunStatus,
         recordAgentEvent,
         materializeReviewSource,
+        canonicalizeSourceSnapshot: canonicalizeReviewSourceSnapshot,
+        persistContextSnapshot: (scope, artifactRoot) =>
+          persistCanonicalContextSnapshot(new ReviewHistoryStore(db), scope, artifactRoot),
         ledger: new ReviewLedgerStore(db),
         history: new ReviewHistoryStore(db),
         execution: new ReviewExecutionStore(db),

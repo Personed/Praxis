@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -6,6 +6,7 @@ import type { BrowserWindow as BrowserWindowType } from "electron";
 import type { recordAgentEvent } from "../agent/agent-event-store";
 import type { createAgentRun, updateAgentRunStatus } from "../agent/agent-run-store";
 import type { createAgentSessionRecord } from "../agent/agent-store";
+import type { canonicalizeReviewSourceSnapshot } from "../agent/review-canonical-snapshots";
 import type { ReviewExecutionStore } from "../agent/review-execution-store";
 import type { ReviewHistoryStore } from "../agent/review-history-store";
 import type { ReviewLedgerStore } from "../agent/review-ledger-store";
@@ -53,6 +54,11 @@ export type HiddenViewNegativeControlExecutorDeps = {
   updateAgentRunStatus: typeof updateAgentRunStatus;
   recordAgentEvent: typeof recordAgentEvent;
   materializeReviewSource: typeof materializeReviewSource;
+  canonicalizeSourceSnapshot: typeof canonicalizeReviewSourceSnapshot;
+  persistContextSnapshot(
+    scope: { runId: string; originSessionId: string; originAgentRunId: string },
+    artifactRoot: string,
+  ): Promise<{ contextSnapshotId: string; artifactPath: string }>;
   ledger: ReviewLedgerStore;
   history: ReviewHistoryStore;
   execution: ReviewExecutionStore;
@@ -106,10 +112,11 @@ async function waitForStop(captureDirectory: string, trigger: Trigger): Promise<
   });
 }
 
-function admitControlRun(
+async function admitControlRun(
   deps: HiddenViewNegativeControlExecutorDeps,
   input: {
     runId: string;
+    artifactRoot: string;
     workspaceId: string;
     sourceSnapshotId: string;
     childSessionId: string;
@@ -122,7 +129,7 @@ function admitControlRun(
       policySnapshotId: string;
     };
   },
-): void {
+): Promise<void> {
   const admission = {
     runId: input.runId,
     originSessionId: input.originSessionId,
@@ -145,13 +152,13 @@ function admitControlRun(
     change: { type: "admitted" },
   });
   run = deps.ledger.getRun(admission);
-  const history = deps.history.getSnapshot(admission);
+  const contextSnapshot = await deps.persistContextSnapshot(admission, input.artifactRoot);
   deps.ledger.transition(admission, {
     id: `transition:${randomUUID()}`,
     afterSequence: run.lifecycleSequence,
     change: {
       type: "snapshot_persisted",
-      contextSnapshotId: `sha256:${createHash("sha256").update(JSON.stringify(history)).digest("hex")}`,
+      contextSnapshotId: contextSnapshot.contextSnapshotId,
       sourceSnapshotId: input.sourceSnapshotId,
     },
   });
@@ -192,7 +199,14 @@ export async function executeHiddenViewNegativeControls(input: {
     const workspace = input.deps.upsertWorkspace(workspaceRoot, false);
     const snapshotParent = join(input.artifactRoot, "negative-source-snapshots", trigger);
     mkdirSync(snapshotParent, { recursive: true });
-    const source = await input.deps.materializeReviewSource(workspace.rootPath, snapshotParent);
+    const materializedSource = await input.deps.materializeReviewSource(
+      workspace.rootPath,
+      snapshotParent,
+    );
+    const source = await input.deps.canonicalizeSourceSnapshot(
+      materializedSource,
+      input.artifactRoot,
+    );
     const origin = input.deps.createAgentSessionRecord({
       workspaceId: workspace.id,
       title: `REV-003 negative-control origin (${trigger}; no user workload)`,
@@ -245,8 +259,9 @@ export async function executeHiddenViewNegativeControls(input: {
 
     const runId = `negative-control:${randomUUID()}`;
     const attemptId = `attempt:${randomUUID()}`;
-    admitControlRun(input.deps, {
+    await admitControlRun(input.deps, {
       runId,
+      artifactRoot: input.artifactRoot,
       workspaceId: workspace.id,
       sourceSnapshotId: source.sourceSnapshotId,
       childSessionId: child.id,
