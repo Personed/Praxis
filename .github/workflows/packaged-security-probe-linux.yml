@@ -89,6 +89,17 @@ jobs:
           echo "probe_exit=$status" >> "$GITHUB_OUTPUT"
           exit 0
 
+      - name: Execute negative control without secret-service
+        id: negative
+        continue-on-error: true
+        run: |
+          set +e
+          xvfb-run -a dbus-run-session -- \
+            node apps/desktop/scripts/verify-packaged-security-probe-negative.mjs 2>&1 | tee packaged-security-probe/diagnostics/negative-run.log
+          status=${PIPESTATUS[0]}
+          echo "negative_exit=$status" >> "$GITHUB_OUTPUT"
+          exit 0
+
       - name: Upload probe diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -124,3 +135,7 @@ jobs:
             }
             console.log("probe report gate passed: round-trip keychain, plaintext absent, CSP valid");
           ' "$report"
+          if [ "${{ steps.negative.outputs.negative_exit }}" != "0" ]; then
+            echo "negative control failed: the product did not fail closed without secret-service" >&2
+            exit 1
+          fi
