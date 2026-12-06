@@ -1212,6 +1212,17 @@ fn spawn_sidecar(app: &tauri::App, terminal_reverse: Option<(u16, String)>, keyc
       .env("MODUS_WINDOW_CONTROLS_REVERSE_TOKEN", window_controls_token);
   }
 
+  for key in [
+    "MODUS_REV003_HIDDEN_VIEW_PROBE",
+    "MODUS_REV003_HIDDEN_VIEW_PROBE_RESULT",
+    "MODUS_REV003_HIDDEN_VIEW_PROBE_ARTIFACT_ROOT",
+    "MODUS_REV003_HIDDEN_VIEW_PROBE_PROVENANCE",
+  ] {
+    if let Ok(value) = std::env::var(key) {
+      command.env(key, value);
+    }
+  }
+
   let mut child = command
     .env("MODUS_RPC_TOKEN", &token)
     .env("MODUS_RPC_PORT", "0")

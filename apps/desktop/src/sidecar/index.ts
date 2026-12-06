@@ -42,6 +42,7 @@ import { terminalReverseOperationsFromEnv } from "../main/terminal/terminal-reve
 import { shutdownTerminals } from "../main/terminal/terminal-service";
 import { app, BrowserWindow, mainWebContents, powerMonitor } from "./electron-shim";
 import { runPackagedSecurityProbe } from "./packaged-security-probe";
+import { runRev003HiddenViewProbeEntrypoint } from "./rev003-hidden-view-probe-entrypoint";
 import { startRpcServer } from "./rpc";
 import {
   nativeWindowControlsAvailable,
@@ -130,6 +131,9 @@ async function main(): Promise<void> {
     );
   }
   startAutomationService(virtualWindow as unknown as import("electron").BrowserWindow);
+  void runRev003HiddenViewProbeEntrypoint().catch((error: unknown) => {
+    console.error("[rev003-hidden-view-probe] unhandled failure", error);
+  });
   startLocalModels(app.getPath("userData"));
   void initializeComposioService().catch(() => undefined);
 

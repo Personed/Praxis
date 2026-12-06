@@ -27,6 +27,7 @@
       "../out/sidecar": "sidecar",
       "../out/renderer-web": "renderer",
       "../out/bundle-bin": "bin",
+      "../rev003-hidden-view-fixture": "rev003-hidden-view-fixture",
       "../resources/skills": "skills",
       "../resources/licenses": "licenses",
       "../../../LICENSE": "LICENSE",
