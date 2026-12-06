@@ -54,4 +54,19 @@ describe("validateRev003HiddenViewProbeEntrypointContract", () => {
     expect(result.errors.join("\n")).toContain("claims.hiddenViewHomologated");
     expect(result.errors.join("\n")).toContain("requiredStates");
   });
+  it("rejects user-selection imitation and snapshot identity-only provenance", () => {
+    const value = copy();
+    value.provenance.probeControlledModelOriginCategory = "origin-session-user-selection";
+    value.provenance.originSessionUserSelectionImitationForbidden = false;
+    value.provenance.snapshotIdConsistencyAloneInsufficient = false;
+    value.provenance.snapshotCanonicalArtifactValidationRequiredBeforeAdmission = false;
+    const result = validateRev003HiddenViewProbeEntrypointContract(value);
+    expect(result.valid).toBe(false);
+    expect(result.errors.join("\n")).toContain("probeControlledModelOriginCategory");
+    expect(result.errors.join("\n")).toContain("originSessionUserSelectionImitationForbidden");
+    expect(result.errors.join("\n")).toContain("snapshotIdConsistencyAloneInsufficient");
+    expect(result.errors.join("\n")).toContain(
+      "snapshotCanonicalArtifactValidationRequiredBeforeAdmission",
+    );
+  });
 });
