@@ -43,6 +43,7 @@ export function writeTemporalObservation(options) {
     ? JSON.parse(readFileSync(options.reportPath, "utf8"))
     : null;
   const manifestPath = findManifest(options.evidenceDir);
+  const manifest = manifestPath ? JSON.parse(readFileSync(manifestPath, "utf8")) : null;
   const classification = classifyTemporalObservation({
     harnessExitCode: options.harnessExitCode,
     validatorExitCode: options.validatorExitCode,
@@ -55,8 +56,16 @@ export function writeTemporalObservation(options) {
     finishedAtUtc: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
     commitSha: options.commitSha,
     proofSchema: options.proofSchema,
-    imageDigest: report?.operation?.image_digest ?? options.imageDigest,
-    kiriVersion: report?.operation?.artifact_version ?? options.kiriVersion,
+    imageDigest:
+      manifest?.imageDigest ??
+      report?.operation?.imageDigest ??
+      report?.operation?.image_digest ??
+      options.imageDigest,
+    kiriVersion:
+      manifest?.kiriVersion ??
+      report?.operation?.artifactVersion ??
+      report?.operation?.artifact_version ??
+      options.kiriVersion,
     classification,
     validatorResult: options.validatorExitCode === 0 ? "valid" : "failed",
     artifactManifestSha256: manifestPath ? sha256File(manifestPath) : "0".repeat(64),

@@ -32,7 +32,10 @@ test("writer measures manifest hash and preserves fail-closed classification", (
   const root = mkdtempSync(join(tmpdir(), "temporal-observation-"));
   try {
     mkdirSync(join(root, "evidence/nested"), { recursive: true });
-    writeFileSync(join(root, "evidence/nested/manifest.json"), '{"ok":true}');
+    writeFileSync(
+      join(root, "evidence/nested/manifest.json"),
+      JSON.stringify({ imageDigest: "sha256:" + "c".repeat(64), kiriVersion: "9.9.9" }),
+    );
     writeFileSync(
       join(root, "report.json"),
       JSON.stringify({ operation: { artifact_version: "0.3.0" } }),
@@ -53,6 +56,8 @@ test("writer measures manifest hash and preserves fail-closed classification", (
     });
     expect(observation.classification).toBe("proof_pass");
     expect(observation.artifactManifestSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(observation.imageDigest).toBe(`sha256:${"c".repeat(64)}`);
+    expect(observation.kiriVersion).toBe("9.9.9");
     expect(observation.workflowConclusionOnly).toBe(false);
   } finally {
     rmSync(root, { recursive: true, force: true });
