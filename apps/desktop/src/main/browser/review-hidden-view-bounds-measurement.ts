@@ -10,7 +10,93 @@ type Waiter = {
 };
 
 const measuredByTab = new Map<string, BrowserBounds>();
+const measurementWorkspaceByTab = new Map<string, string>();
 const waiters = new Set<Waiter>();
+
+type DiagnosticWindow = Pick<
+  BrowserWindowType,
+  "getBounds" | "isFocused" | "isMinimized" | "isVisible"
+>;
+
+function hiddenViewProbeDiagnosticsEnabled(): boolean {
+  return process.env.MODUS_REV003_HIDDEN_VIEW_PROBE === "1";
+}
+
+function diagnosticNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function diagnosticBounds(value: unknown): {
+  x: number | null;
+  y: number | null;
+  width: number | null;
+  height: number | null;
+} {
+  const bounds = value && typeof value === "object" ? (value as Partial<BrowserBounds>) : {};
+  return {
+    x: diagnosticNumber(bounds.x),
+    y: diagnosticNumber(bounds.y),
+    width: diagnosticNumber(bounds.width),
+    height: diagnosticNumber(bounds.height),
+  };
+}
+
+function diagnosticWindowFacts(window: DiagnosticWindow | undefined): {
+  visible: boolean | null;
+  minimized: boolean | null;
+  focused: boolean | null;
+  bounds: ReturnType<typeof diagnosticBounds>;
+} {
+  const empty = {
+    visible: null,
+    minimized: null,
+    focused: null,
+    bounds: diagnosticBounds(undefined),
+  };
+  if (!window) return empty;
+  try {
+    return {
+      visible: typeof window.isVisible === "function" ? window.isVisible() : null,
+      minimized: typeof window.isMinimized === "function" ? window.isMinimized() : null,
+      focused: typeof window.isFocused === "function" ? window.isFocused() : null,
+      bounds: diagnosticBounds(
+        typeof window.getBounds === "function" ? window.getBounds() : undefined,
+      ),
+    };
+  } catch {
+    return empty;
+  }
+}
+
+function logRev003HiddenViewBoundsDiagnostic(input: {
+  phase: string;
+  channel?: string | null;
+  tabId?: string | null;
+  workspaceId?: string | null;
+  outcome?: string | null;
+  elapsedMs?: number | null;
+  bounds?: unknown;
+  window?: DiagnosticWindow;
+}): void {
+  if (!hiddenViewProbeDiagnosticsEnabled()) return;
+  const windowFacts = diagnosticWindowFacts(input.window);
+  console.log(
+    `[rev003-bounds-diag] ${JSON.stringify({
+      schemaVersion: 1,
+      phase: input.phase,
+      channel: input.channel ?? null,
+      tabId: input.tabId ?? null,
+      workspaceId: input.workspaceId ?? null,
+      outcome: input.outcome ?? null,
+      elapsedMs: diagnosticNumber(input.elapsedMs),
+      bounds: diagnosticBounds(input.bounds),
+      windowVisible: windowFacts.visible,
+      windowMinimized: windowFacts.minimized,
+      windowFocused: windowFacts.focused,
+      windowBounds: windowFacts.bounds,
+    })}`,
+  );
+}
 
 function validMeasuredBounds(value: BrowserBounds): boolean {
   return (
@@ -31,9 +117,30 @@ function copy(bounds: BrowserBounds): BrowserBounds {
  * back through the trusted browser IPC channel. Direct main-process writes are
  * commands and are never measurement. */
 export function recordRendererMeasuredBrowserBounds(tabId: string, bounds: BrowserBounds): void {
-  if (!validMeasuredBounds(bounds)) return;
+  const workspaceId = measurementWorkspaceByTab.get(tabId);
+  if (!validMeasuredBounds(bounds)) {
+    if (workspaceId !== undefined) {
+      logRev003HiddenViewBoundsDiagnostic({
+        phase: "measurement-rejected",
+        tabId,
+        workspaceId,
+        outcome: "invalid_bounds",
+        bounds,
+      });
+    }
+    return;
+  }
   const measured = copy(bounds);
   measuredByTab.set(tabId, measured);
+  if (workspaceId !== undefined) {
+    logRev003HiddenViewBoundsDiagnostic({
+      phase: "measurement-recorded",
+      tabId,
+      workspaceId,
+      outcome: "recorded",
+      bounds: measured,
+    });
+  }
   for (const waiter of [...waiters]) {
     if (waiter.tabId !== tabId) continue;
     clearTimeout(waiter.timeout);
@@ -84,19 +191,53 @@ export async function measureHiddenViewBrowserSurfaceBounds(input: {
   waitForMeasuredBounds?(tabId: string, timeoutMs?: number): Promise<BrowserBounds>;
 }): Promise<BrowserBounds> {
   const waitForMeasuredBounds = input.waitForMeasuredBounds ?? waitForRendererMeasuredBrowserBounds;
+  const startedAt = hiddenViewProbeDiagnosticsEnabled() ? Date.now() : 0;
+  logRev003HiddenViewBoundsDiagnostic({
+    phase: "measurement-start",
+    workspaceId: input.workspaceId,
+    outcome: "started",
+    window: input.window,
+  });
   const tab = input.createTab(input.window, {
     workspaceId: input.workspaceId,
     url: "about:blank#rev003-layout-measurement",
     select: true,
   });
+  measurementWorkspaceByTab.set(tab.id, input.workspaceId);
+  logRev003HiddenViewBoundsDiagnostic({
+    phase: "measurement-tab-created",
+    tabId: tab.id,
+    workspaceId: input.workspaceId,
+    outcome: "created",
+    window: input.window,
+  });
   try {
-    return await waitForMeasuredBounds(tab.id, input.timeoutMs ?? 3_000);
+    const measured = await waitForMeasuredBounds(tab.id, input.timeoutMs ?? 3_000);
+    logRev003HiddenViewBoundsDiagnostic({
+      phase: "measurement-wait-finished",
+      tabId: tab.id,
+      workspaceId: input.workspaceId,
+      outcome: "measured",
+      elapsedMs: Date.now() - startedAt,
+      bounds: measured,
+      window: input.window,
+    });
+    return measured;
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
+    logRev003HiddenViewBoundsDiagnostic({
+      phase: "measurement-wait-finished",
+      tabId: tab.id,
+      workspaceId: input.workspaceId,
+      outcome: detail.includes("timed out") ? "timeout" : "wait_error",
+      elapsedMs: Date.now() - startedAt,
+      window: input.window,
+    });
     throw infrastructureInconclusive(
       `initial browser-surface bounds are not factually measured after layout: ${detail}`,
     );
   } finally {
+    measurementWorkspaceByTab.delete(tab.id);
     try {
       input.closeTab(tab.id);
     } catch {
@@ -116,6 +257,7 @@ export function sameMeasuredBrowserBounds(left: BrowserBounds, right: BrowserBou
 
 export function resetRendererMeasuredBrowserBoundsForTests(): void {
   measuredByTab.clear();
+  measurementWorkspaceByTab.clear();
   for (const waiter of [...waiters]) {
     clearTimeout(waiter.timeout);
     waiter.reject(new Error("measurement reset"));

@@ -474,11 +474,81 @@ export function setTrustedRendererUrl(url: string): void {
   mainWebContents.mainFrame = { url };
 }
 
+const rev003BrowserDiagnosticChannels = new Set([
+  "browser:list-tabs",
+  "browser:set-bounds",
+  "browser:show",
+]);
+
+function rev003DiagnosticNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function rev003DiagnosticString(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function rev003DiagnosticBounds(value: unknown): {
+  x: number | null;
+  y: number | null;
+  width: number | null;
+  height: number | null;
+} {
+  const bounds =
+    value && typeof value === "object"
+      ? (value as { x?: unknown; y?: unknown; width?: unknown; height?: unknown })
+      : {};
+  return {
+    x: rev003DiagnosticNumber(bounds.x),
+    y: rev003DiagnosticNumber(bounds.y),
+    width: rev003DiagnosticNumber(bounds.width),
+    height: rev003DiagnosticNumber(bounds.height),
+  };
+}
+
+function logRev003BrowserIpcDiagnostic(
+  channel: string,
+  args: unknown[],
+  outcome: "error" | "received" | "success",
+): void {
+  if (process.env.MODUS_REV003_HIDDEN_VIEW_PROBE !== "1") return;
+  if (!rev003BrowserDiagnosticChannels.has(channel)) return;
+  const input = args[0] && typeof args[0] === "object" ? (args[0] as Record<string, unknown>) : {};
+  console.log(
+    `[rev003-bounds-diag] ${JSON.stringify({
+      schemaVersion: 1,
+      phase: "ipc-invoke",
+      channel,
+      tabId: rev003DiagnosticString(input.tabId),
+      workspaceId: rev003DiagnosticString(input.workspaceId),
+      outcome,
+      elapsedMs: null,
+      bounds: rev003DiagnosticBounds(input.bounds),
+      windowVisible: null,
+      windowMinimized: null,
+      windowFocused: null,
+      windowBounds: rev003DiagnosticBounds(undefined),
+    })}`,
+  );
+}
+
 export async function __invokeIpc(channel: string, args: unknown[]): Promise<unknown> {
   const handler = handlers.get(channel);
   if (!handler) throw new Error(`No IPC handler for channel "${channel}"`);
   const event = { sender: mainWebContents, senderFrame: mainWebContents.mainFrame };
-  return await handler(event, ...args);
+  const diagnose =
+    process.env.MODUS_REV003_HIDDEN_VIEW_PROBE === "1" &&
+    rev003BrowserDiagnosticChannels.has(channel);
+  if (!diagnose) return await handler(event, ...args);
+  logRev003BrowserIpcDiagnostic(channel, args, "received");
+  try {
+    const result = await handler(event, ...args);
+    logRev003BrowserIpcDiagnostic(channel, args, "success");
+    return result;
+  } catch (error) {
+    logRev003BrowserIpcDiagnostic(channel, args, "error");
+    throw error;
+  }
 }
 
 export function __ipcHas(channel: string): boolean {

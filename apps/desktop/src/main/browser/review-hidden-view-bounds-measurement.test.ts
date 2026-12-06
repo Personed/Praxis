@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { __invokeIpc, ipcMain } from "../../sidecar/electron-shim";
 import {
   getRendererMeasuredBrowserBounds,
   measureHiddenViewBrowserSurfaceBounds,
@@ -7,6 +8,27 @@ import {
   resetRendererMeasuredBrowserBoundsForTests,
   waitForRendererMeasuredBrowserBounds,
 } from "./review-hidden-view-bounds-measurement";
+
+function diagnosticLines(log: { mock: { calls: unknown[][] } }): Record<string, unknown>[] {
+  return log.mock.calls
+    .map((call) => String(call[0]))
+    .filter((line) => line.startsWith("[rev003-bounds-diag] "))
+    .map(
+      (line) => JSON.parse(line.slice("[rev003-bounds-diag] ".length)) as Record<string, unknown>,
+    );
+}
+
+async function withHiddenViewProbeEnv<T>(enabled: boolean, run: () => Promise<T> | T): Promise<T> {
+  const previous = process.env.MODUS_REV003_HIDDEN_VIEW_PROBE;
+  if (enabled) process.env.MODUS_REV003_HIDDEN_VIEW_PROBE = "1";
+  else delete process.env.MODUS_REV003_HIDDEN_VIEW_PROBE;
+  try {
+    return await run();
+  } finally {
+    if (previous === undefined) delete process.env.MODUS_REV003_HIDDEN_VIEW_PROBE;
+    else process.env.MODUS_REV003_HIDDEN_VIEW_PROBE = previous;
+  }
+}
 
 describe("hidden-view browser bounds measurement", () => {
   it("accepts only renderer-reported post-layout integer bounds", async () => {
@@ -68,5 +90,136 @@ describe("hidden-view browser bounds measurement", () => {
       }),
     ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
     resetRendererMeasuredBrowserBoundsForTests();
+  });
+
+  it("emits fixed-shape probe diagnostics with window flags and numeric bounds", async () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    await withHiddenViewProbeEnv(true, async () => {
+      const measurement = measureHiddenViewBrowserSurfaceBounds({
+        window: {
+          getBounds: () => ({ x: 4, y: 5, width: 1440, height: 900 }),
+          isFocused: () => true,
+          isMinimized: () => false,
+          isVisible: () => true,
+        } as never,
+        workspaceId: "workspace-1",
+        createTab: () => ({ id: "measurement-tab" }),
+        closeTab: () => undefined,
+      });
+      recordRendererMeasuredBrowserBounds("measurement-tab", {
+        x: 10,
+        y: 20,
+        width: 700,
+        height: 500,
+      });
+      await expect(measurement).resolves.toEqual({ x: 10, y: 20, width: 700, height: 500 });
+    });
+
+    const entries = diagnosticLines(log);
+    expect(entries.map((entry) => entry.phase)).toEqual([
+      "measurement-start",
+      "measurement-tab-created",
+      "measurement-recorded",
+      "measurement-wait-finished",
+    ]);
+    expect(entries[0]).toMatchObject({
+      schemaVersion: 1,
+      channel: null,
+      tabId: null,
+      workspaceId: "workspace-1",
+      outcome: "started",
+      windowVisible: true,
+      windowMinimized: false,
+      windowFocused: true,
+      windowBounds: { x: 4, y: 5, width: 1440, height: 900 },
+    });
+    expect(entries.at(-1)).toMatchObject({
+      tabId: "measurement-tab",
+      workspaceId: "workspace-1",
+      outcome: "measured",
+      bounds: { x: 10, y: 20, width: 700, height: 500 },
+    });
+    expect(String(log.mock.calls[0]?.[0])).not.toContain("about:blank");
+    log.mockRestore();
+    resetRendererMeasuredBrowserBoundsForTests();
+  });
+
+  it("does not emit measurement diagnostics outside probe mode", async () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    await withHiddenViewProbeEnv(false, async () => {
+      const measurement = measureHiddenViewBrowserSurfaceBounds({
+        window: {} as never,
+        workspaceId: "workspace-1",
+        createTab: () => ({ id: "measurement-tab" }),
+        closeTab: () => undefined,
+      });
+      recordRendererMeasuredBrowserBounds("measurement-tab", {
+        x: 10,
+        y: 20,
+        width: 700,
+        height: 500,
+      });
+      await measurement;
+    });
+    expect(diagnosticLines(log)).toEqual([]);
+    log.mockRestore();
+    resetRendererMeasuredBrowserBoundsForTests();
+  });
+
+  it("logs only the three browser measurement IPC channels in probe mode", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    ipcMain.handle("browser:show", () => "show-ok");
+    ipcMain.handle("browser:hide", () => "hide-ok");
+    try {
+      await withHiddenViewProbeEnv(true, async () => {
+        await expect(
+          __invokeIpc("browser:show", [
+            { tabId: "measurement-tab", bounds: { x: 1, y: 2, width: 300, height: 200 } },
+          ]),
+        ).resolves.toBe("show-ok");
+        await expect(__invokeIpc("browser:hide", [{ tabId: "measurement-tab" }])).resolves.toBe(
+          "hide-ok",
+        );
+      });
+    } finally {
+      ipcMain.removeHandler("browser:show");
+      ipcMain.removeHandler("browser:hide");
+    }
+
+    const entries = diagnosticLines(log);
+    expect(entries).toHaveLength(2);
+    expect(entries.map((entry) => entry.outcome)).toEqual(["received", "success"]);
+    expect(entries[0]).toMatchObject({
+      phase: "ipc-invoke",
+      channel: "browser:show",
+      tabId: "measurement-tab",
+      workspaceId: null,
+      bounds: { x: 1, y: 2, width: 300, height: 200 },
+      windowVisible: null,
+      windowMinimized: null,
+      windowFocused: null,
+    });
+    expect(String(log.mock.calls[0]?.[0])).not.toContain("about:blank");
+    log.mockRestore();
+  });
+
+  it("does not emit browser IPC diagnostics outside probe mode", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    ipcMain.handle("browser:show", () => "show-ok");
+    try {
+      await withHiddenViewProbeEnv(false, async () => {
+        await expect(
+          __invokeIpc("browser:show", [
+            { tabId: "measurement-tab", bounds: { x: 1, y: 2, width: 300, height: 200 } },
+          ]),
+        ).resolves.toBe("show-ok");
+      });
+    } finally {
+      ipcMain.removeHandler("browser:show");
+    }
+    expect(diagnosticLines(log)).toEqual([]);
+    log.mockRestore();
   });
 });
