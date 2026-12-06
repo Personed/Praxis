@@ -2435,6 +2435,16 @@ fn query_job_pids(job: HANDLE) -> Result<Vec<u32>, u32> {
 }
 
 fn resolve_worker_executable() -> Result<PathBuf, std::io::Error> {
+    if let Some(fixed) = std::env::var_os("MODUS_PROBE_FIXED_WORKER_BIN") {
+        let fixed = PathBuf::from(fixed);
+        if fixed.is_file() {
+            return Ok(fixed);
+        }
+        return Err(std::io::Error::other(format!(
+            "MODUS_PROBE_FIXED_WORKER_BIN is set but not a file: {}",
+            fixed.display()
+        )));
+    }
     let current = std::env::current_exe()?;
     if current
         .parent()

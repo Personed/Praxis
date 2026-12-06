@@ -629,19 +629,30 @@ pub(super) fn run_child_tree_case() -> Result<ScenarioResult, String> {
         return Err(last_error("SetInformationJobObject failed"));
     }
 
-    let executable = std::env::current_exe().map_err(|error| error.to_string())?;
-    let executable = if executable
-        .parent()
-        .and_then(|parent| parent.file_name())
-        .is_some_and(|name| name == "deps")
-    {
-        executable
-            .parent()
-            .and_then(|parent| parent.parent())
-            .ok_or("test executable has no target directory")?
-            .join("plugin-sandbox-probe.exe")
+    let executable = if let Some(fixed) = std::env::var_os("MODUS_PROBE_FIXED_WORKER_BIN") {
+        let fixed = std::path::PathBuf::from(fixed);
+        if !fixed.is_file() {
+            return Err(format!(
+                "MODUS_PROBE_FIXED_WORKER_BIN is set but not a file: {}",
+                fixed.display()
+            ));
+        }
+        fixed
     } else {
-        executable
+        let current = std::env::current_exe().map_err(|error| error.to_string())?;
+        if current
+            .parent()
+            .and_then(|parent| parent.file_name())
+            .is_some_and(|name| name == "deps")
+        {
+            current
+                .parent()
+                .and_then(|parent| parent.parent())
+                .ok_or("test executable has no target directory")?
+                .join("plugin-sandbox-probe.exe")
+        } else {
+            current
+        }
     };
     if !executable.is_file() {
         return Err(format!(
@@ -871,6 +882,7 @@ pub(super) fn run_child_tree_case() -> Result<ScenarioResult, String> {
                 job_handle_closed: cleanup.job_closed,
             });
             result.worker_output_tail = cleanup.worker_output_tail.clone();
+            result.worker_executable = Some(executable.display().to_string());
             result.reason = format!(
                 "child-tree setup failed: {error}; termination_requested={} termination_error={:?} root_wait={} child_wait={} active_after={:?} job_empty={} handles_closed={} elapsed_ms={}",
                 cleanup.terminated,
@@ -887,6 +899,7 @@ pub(super) fn run_child_tree_case() -> Result<ScenarioResult, String> {
     };
 
     let mut result = ScenarioResult::not_tested(ProbeScenario::ChildProcessTree);
+    result.worker_executable = Some(executable.display().to_string());
     result.launch = Some(LaunchEvidence {
         created_suspended: true,
         job_assigned_before_resume: true,

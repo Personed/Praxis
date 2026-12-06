@@ -21,6 +21,16 @@ jobs:
         shell: pwsh
         run: |
           cargo test --locked -p plugin-sandbox-probe --all-targets --no-run
+          # Structural fix (F-DIAG-3): copy the real worker binary to a fixed
+          # controlled path outside target/. In-process resolution of the worker
+          # executable is ambiguous on Windows runners (the libtest-harness
+          # binary ends up spawned instead — proven by byte-identical
+          # "Unrecognized option" + exit 101 evidence), so the harness pins an
+          # unambiguous copy. Probe-only harness concern; production code never
+          # reads this path.
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/probe-bin" | Out-Null
+          Copy-Item target/debug/plugin-sandbox-probe.exe "$env:RUNNER_TEMP/probe-bin/plugin-sandbox-probe.exe" -Force
+          if (!(Test-Path "$env:RUNNER_TEMP/probe-bin/plugin-sandbox-probe.exe")) { throw 'fixed worker binary copy failed' }
 
       - name: Capture diagnostic evidence
         if: always()
@@ -33,6 +43,10 @@ jobs:
           $binaryPath = 'target/debug/plugin-sandbox-probe.exe'
           if (Test-Path $binaryPath) {
             Get-FileHash -Algorithm SHA256 $binaryPath | Format-List | Out-File -Encoding utf8 evidence/binary-sha256.txt
+          }
+          $fixedPath = "$env:RUNNER_TEMP/probe-bin/plugin-sandbox-probe.exe"
+          if (Test-Path $fixedPath) {
+            Get-FileHash -Algorithm SHA256 $fixedPath | Format-List | Out-File -Encoding utf8 evidence/fixed-worker-binary-sha256.txt
           }
 
       - name: Run and validate live diagnostic probe
@@ -60,6 +74,8 @@ jobs:
 
       - name: Run diagnostic test gate
         shell: pwsh
+        env:
+          MODUS_PROBE_FIXED_WORKER_BIN: ${{ runner.temp }}/probe-bin/plugin-sandbox-probe.exe
         run: |
           # The test assertions are unchanged — this step only moved after the
           # live probe run so every failing run already carries probe.json as
