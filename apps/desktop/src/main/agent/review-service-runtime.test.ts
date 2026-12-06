@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  waitForKiriRuntimeReady: vi.fn(),
+  cancelKiriRuntimeConsumer: vi.fn(),
   createAgentSession: vi.fn(),
   getDatabase: vi.fn(),
   getModelRegistry: vi.fn(),
@@ -57,27 +59,8 @@ vi.mock("./tools/registry", () => ({
 }));
 
 vi.mock("../kiri/runtime-reverse", () => ({
-  ensureKiriRuntimeReady: vi.fn(async () => ({
-    schemaVersion: 1,
-    requestId: "request-ready",
-    operationId: "operation-ready",
-    installationId: "praxis-kiri-runtime",
-    consumerId: "consumer",
-    contractRevision: "2026-12-05-rev004-runtime-manager-contract",
-    state: "ready",
-    stage: "verify_capabilities",
-    platform: "linux-x64",
-    artifactVersion: "0.3.0",
-    artifactDigest: "a".repeat(64),
-    manifestSelected: "matrix#linux-x64",
-    ownership: "managed",
-    checkpointId: "checkpoint",
-    eventSequence: 1,
-    diagnosticRefs: [],
-    compatibleProfileKey: "linux-x64/reviewer-profile-v1",
-    createdAt: "now",
-    updatedAt: "now",
-  })),
+  waitForKiriRuntimeReady: mocks.waitForKiriRuntimeReady,
+  cancelKiriRuntimeConsumer: mocks.cancelKiriRuntimeConsumer,
 }));
 
 import { startAgentReview } from "./review-service";
@@ -94,6 +77,10 @@ describe("review-service Pi SDK runtime wiring", () => {
       prepare: () => ({ run: vi.fn() }),
     });
     mocks.getModelRegistry.mockReturnValue({ authStorage: {} });
+    mocks.waitForKiriRuntimeReady
+      .mockReset()
+      .mockResolvedValue({ state: "ready", stage: "verify_capabilities" });
+    mocks.cancelKiriRuntimeConsumer.mockReset().mockResolvedValue({});
     mocks.resolveActiveTools.mockReturnValue(["review-tool"]);
     mocks.getCustomToolDefinitions.mockReturnValue(["review-custom-tool"]);
     mocks.createAgentSession.mockResolvedValue({
@@ -130,5 +117,61 @@ describe("review-service Pi SDK runtime wiring", () => {
     } finally {
       await rm(userDataPath, { recursive: true, force: true });
     }
+  });
+
+  it("keeps Pi behind readiness and releases only this review's lease on completion", async () => {
+    const userDataPath = await mkdtemp(join(tmpdir(), "modus-review-runtime-"));
+    mocks.userDataPath = userDataPath;
+    const preparation = Promise.withResolvers<{ state: string; stage: string }>();
+    mocks.waitForKiriRuntimeReady.mockReturnValueOnce(preparation.promise);
+
+    try {
+      const first = startAgentReview({
+        cwd: userDataPath,
+        sessionId: "session",
+        modelId: "chosen-model",
+      });
+      await vi.waitFor(() => expect(mocks.waitForKiriRuntimeReady).toHaveBeenCalledTimes(1));
+      expect(mocks.createAgentSession).not.toHaveBeenCalled();
+      const second = await startAgentReview({
+        cwd: userDataPath,
+        sessionId: "session",
+        modelId: "chosen-model",
+      });
+      expect(mocks.cancelKiriRuntimeConsumer).toHaveBeenCalledExactlyOnceWith(
+        `agent-review:${second.id}`,
+        expect.any(AbortSignal),
+      );
+
+      preparation.resolve({ state: "ready", stage: "verify_capabilities" });
+      const completed = await first;
+      expect(completed.status).toBe("completed");
+      expect(completed.id).not.toBe(second.id);
+      expect(mocks.cancelKiriRuntimeConsumer).toHaveBeenLastCalledWith(
+        `agent-review:${completed.id}`,
+        expect.any(AbortSignal),
+      );
+    } finally {
+      preparation.resolve({ state: "ready", stage: "verify_capabilities" });
+      await rm(userDataPath, { recursive: true, force: true });
+    }
+  });
+
+  it("reports a system-action checkpoint before starting Pi and drops the waiting lease", async () => {
+    mocks.waitForKiriRuntimeReady.mockResolvedValueOnce({
+      state: "reboot_required",
+      stage: "configure_os_engine",
+    });
+    const result = await startAgentReview({ cwd: "/fixture", modelId: "chosen-model" });
+
+    expect(result).toMatchObject({
+      status: "failed",
+      summary: expect.stringContaining("reboot_required"),
+    });
+    expect(mocks.createAgentSession).not.toHaveBeenCalled();
+    expect(mocks.cancelKiriRuntimeConsumer).toHaveBeenCalledExactlyOnceWith(
+      `agent-review:${result.id}`,
+      expect.any(AbortSignal),
+    );
   });
 });

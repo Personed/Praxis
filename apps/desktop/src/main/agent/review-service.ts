@@ -12,7 +12,7 @@ import { z } from "zod";
 import type { AgentReviewDepth, AgentReviewIssue, AgentReviewResult } from "../../shared/contracts";
 import { getDatabase } from "../db/database";
 import { readDiff } from "../git/git-service";
-import { ensureKiriRuntimeReady } from "../kiri/runtime-reverse";
+import { cancelKiriRuntimeConsumer, waitForKiriRuntimeReady } from "../kiri/runtime-reverse";
 import { findModel, getDefaultModel, getModelRegistry, isUsableModelId } from "./model-service";
 import { toolRegistry } from "./tools/registry";
 
@@ -219,13 +219,15 @@ export async function startAgentReview(input: {
     });
   }
 
+  const consumerId = `agent-review:${baseReview.id}`;
+  const platform = kiriPlatformToken();
   try {
-    const runtime = await ensureKiriRuntimeReady({
+    const runtime = await waitForKiriRuntimeReady({
       requestId: `agent-review-ready-${baseReview.id}`,
-      consumerId: `agent-review:${input.sessionId ?? input.workspaceId ?? input.cwd}`,
+      consumerId,
       installationId: "praxis-kiri-runtime",
-      compatibleProfileKey: `${kiriPlatformToken()}/reviewer-profile-v1`,
-      platform: kiriPlatformToken(),
+      compatibleProfileKey: `${platform}/reviewer-profile-v1`,
+      platform,
       ownership: "managed",
     });
     if (runtime.state !== "ready") {
@@ -250,6 +252,10 @@ export async function startAgentReview(input: {
       status: "failed",
       summary: `Agent review failed: ${error instanceof Error ? error.message : String(error)}`,
       issues,
+    });
+  } finally {
+    await cancelKiriRuntimeConsumer(consumerId, AbortSignal.timeout(5_000)).catch(() => {
+      console.warn("[modus] Could not release the review's Kiri preparation lease.");
     });
   }
 }
