@@ -45,6 +45,12 @@ test("persistence oracle passes the correct reload and fails corrupted persisten
     value: "rev003-ok-corrupted",
   });
   expect(corrupted.find((item) => item.id === "persistence-after-reload")?.outcome).toBe("fail");
+  const complete = evaluatePersistenceAssertions(correctFirst, correctReload, {
+    interactionCount: "2",
+    note: "rev003-video-interaction",
+    confirmed: "true",
+  });
+  expect(complete.find((item) => item.id === "interaction-checkpoint")?.outcome).toBe("pass");
 });
 
 test("runner requires outer Kiri identity instead of fabricating environment evidence", () => {
@@ -80,4 +86,8 @@ test("runner structurally finalizes video after final checkpoint and before cont
   expect(source).toContain("unexpected Chromium sandbox policy");
   expect(source).toContain("DISPLAY is required for the headed Xvfb browser profile");
   expect(source).toContain("not independent reviewer homologation");
+  expect(source).toContain('["fill", "#note", "rev003-video-interaction"]');
+  expect(source).toContain('["scroll", "down", "320"]');
+  expect(source).toContain("schemaVersion: 2");
+  expect(source).toContain("minimumVideoSeconds: 2");
 });

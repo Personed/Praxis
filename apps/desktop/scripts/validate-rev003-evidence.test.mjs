@@ -1,5 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -25,7 +26,11 @@ function validManifest() {
     name,
     expectedOutcome: outcome,
     observedOutcome: outcome,
-    assertions: [{ id: "persistence", outcome }],
+    assertions: [
+      { id: "initial-write", outcome: "pass" },
+      { id: "persistence-after-reload", outcome: name === "baseline" ? "pass" : "fail" },
+      { id: "interaction-checkpoint", outcome: "pass" },
+    ],
     ...(name === "defective" ? { defectDetection: { detected: true } } : {}),
     artifacts: [
       artifact(runId, attemptId, { kind: "screenshot", path: `${name}/final.png` }),
@@ -35,16 +40,27 @@ function validManifest() {
         finalized: true,
         includesFinalCheckpoint: true,
         playableVerified: true,
+        playbackProbe: { ok: true, duration: 2.2 },
       }),
       artifact(runId, attemptId, { kind: "trace", path: `${name}/trace.zip`, sameExecution: true }),
       artifact(runId, attemptId, { kind: "report", path: `${name}/report.json` }),
     ],
   });
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     runId,
     attemptId,
     fixture: "persistence-after-reload",
+    assertionContract: {
+      persistenceKey: "rev003.persistence",
+      persistenceValue: "rev003-ok",
+      interaction: {
+        expectedCount: "2",
+        expectedNote: "rev003-video-interaction",
+        expectedConfirmed: "true",
+        minimumVideoSeconds: 2,
+      },
+    },
     export: { completedBeforeContainerRemoval: true },
     environment: {
       os: "linux",
@@ -62,15 +78,79 @@ function validManifest() {
   };
 }
 
+function testVideoBuffer(path) {
+  execFileSync(
+    "ffmpeg",
+    [
+      "-y",
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=white:s=320x180:d=2.2:r=10",
+      "-c:v",
+      "libvpx",
+      "-pix_fmt",
+      "yuv420p",
+      "-an",
+      path,
+    ],
+    { stdio: ["ignore", "ignore", "pipe"] },
+  );
+}
+
+function reportFor(name, outcome) {
+  const mode = name === "baseline" ? "normal" : "corrupt-on-read";
+  const correctValue = "rev003-ok";
+  const reloadValue = name === "baseline" ? correctValue : `${correctValue}-corrupted`;
+  const firstLoad = { state: "written", value: correctValue, mode };
+  const afterReload = { state: "reloaded", value: reloadValue, mode };
+  const finalCheckpoint = {
+    state: "reloaded",
+    value: reloadValue,
+    mode,
+    interactionCount: "2",
+    note: "rev003-video-interaction",
+    confirmed: "true",
+  };
+  const pass = (value) => (value ? "pass" : "fail");
+  const assertions = [
+    { id: "initial-write", outcome: pass(true) },
+    { id: "persistence-after-reload", outcome: pass(reloadValue === correctValue) },
+    { id: "interaction-checkpoint", outcome: pass(true) },
+  ];
+  return {
+    schemaVersion: 2,
+    runId: "run-1",
+    attemptId: "attempt-1",
+    variant: name,
+    mode,
+    expectedOutcome: outcome,
+    observedOutcome: outcome,
+    assertions,
+    observations: { firstLoad, afterReload, finalCheckpoint },
+  };
+}
+
 function writeManifestArtifacts(root, manifest) {
   for (const variant of manifest.variants) {
     for (const item of variant.artifacts) {
-      const content = Buffer.from(`${variant.name}/${item.kind}\n`);
-      item.sha256 = createHash("sha256").update(content).digest("hex");
-      item.bytes = content.length;
+      let content = Buffer.from(`${variant.name}/${item.kind}\n`);
+      if (item.kind === "report")
+        content = Buffer.from(JSON.stringify(reportFor(variant.name, variant.observedOutcome)));
+      if (item.kind === "trace")
+        content = Buffer.from(JSON.stringify({ traceEvents: [{ name: "test" }] }));
       const fullPath = join(root, item.path);
       mkdirSync(dirname(fullPath), { recursive: true });
-      writeFileSync(fullPath, content);
+      if (item.kind === "video") {
+        testVideoBuffer(fullPath);
+        content = readFileSync(fullPath);
+      } else {
+        writeFileSync(fullPath, content);
+      }
+      item.sha256 = createHash("sha256").update(content).digest("hex");
+      item.bytes = content.length;
     }
   }
 }
@@ -128,6 +208,25 @@ test("re-measures artifact hashes and sizes when an evidence root is supplied", 
   expect(
     validateRev003EvidenceManifest(manifest, { artifactRoot: root }).errors.join("\n"),
   ).toContain("measured hash/size do not match manifest");
+});
+
+test("host-side validation recomputes assertions from report observations", () => {
+  const root = mkdtempSync(join(tmpdir(), "rev003-evidence-"));
+  const manifest = validManifest();
+  writeManifestArtifacts(root, manifest);
+  const reportPath = join(root, "baseline", "report.json");
+  const report = JSON.parse(readFileSync(reportPath, "utf8"));
+  report.assertions.find((assertion) => assertion.id === "persistence-after-reload").outcome =
+    "fail";
+  writeFileSync(reportPath, JSON.stringify(report));
+  const artifact = manifest.variants[0].artifacts.find((item) => item.kind === "report");
+  const content = readFileSync(reportPath);
+  artifact.sha256 = createHash("sha256").update(content).digest("hex");
+  artifact.bytes = content.length;
+
+  expect(
+    validateRev003EvidenceManifest(manifest, { artifactRoot: root }).errors.join("\n"),
+  ).toContain("host recomputation is pass");
 });
 
 test("rejects evidence paths outside the artifact root", () => {
