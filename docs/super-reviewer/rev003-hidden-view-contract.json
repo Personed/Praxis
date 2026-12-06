@@ -256,8 +256,8 @@
         "manifest": {
           "artifactRef": "artifact-manifest-hv-001",
           "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
-          "runId": "run-hv-001",
-          "attemptId": "attempt-1"
+          "runId": "review-run-hv-001",
+          "attemptId": "attempt-hv-001"
         },
         "finalizedBeforeRemoval": true,
         "sha256Verified": true,
@@ -377,8 +377,8 @@
         "manifest": {
           "artifactRef": "artifact-manifest-hv-002",
           "sha256": "5555555555555555555555555555555555555555555555555555555555555555",
-          "runId": "run-hv-002",
-          "attemptId": "attempt-1"
+          "runId": "review-run-hv-002",
+          "attemptId": "attempt-hv-002"
         },
         "finalizedBeforeRemoval": true,
         "sha256Verified": true,
@@ -498,8 +498,8 @@
         "manifest": {
           "artifactRef": "artifact-manifest-hv-003",
           "sha256": "abababababababababababababababababababababababababababababababab",
-          "runId": "run-hv-003",
-          "attemptId": "attempt-1"
+          "runId": "review-run-hv-003",
+          "attemptId": "attempt-hv-003"
         },
         "finalizedBeforeRemoval": true,
         "sha256Verified": true,
@@ -685,8 +685,8 @@
         "manifest": {
           "artifactRef": "artifact-manifest-hv-004",
           "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
-          "runId": "run-hv-004",
-          "attemptId": "attempt-1"
+          "runId": "review-run-hv-004",
+          "attemptId": "attempt-hv-004"
         },
         "finalizedBeforeRemoval": true,
         "sha256Verified": true,
@@ -807,8 +807,8 @@
         "manifest": {
           "artifactRef": "artifact-manifest-hv-005",
           "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
-          "runId": "run-hv-005",
-          "attemptId": "attempt-1"
+          "runId": "review-run-hv-005",
+          "attemptId": "attempt-hv-005"
         },
         "finalizedBeforeRemoval": true,
         "sha256Verified": true,
@@ -929,8 +929,8 @@
         "manifest": {
           "artifactRef": "artifact-manifest-hv-006",
           "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
-          "runId": "run-hv-006",
-          "attemptId": "attempt-1"
+          "runId": "review-run-hv-006",
+          "attemptId": "attempt-hv-006"
         },
         "finalizedBeforeRemoval": true,
         "sha256Verified": true,

@@ -63,8 +63,6 @@ function makeEvidence() {
       "one Linux x64 hidden-view probe execution in one workflow run/revision; no product-wide READY, multiplatform, temporal-stability or REV-003 homologation claim",
     platform: { os: "linux", arch: "x64" },
     platformScope: rev003LinuxX64OwnerScope,
-    runId: "run-hidden-view-001",
-    attemptId: "attempt-1",
     artifactsMeasuredAtExecution: true,
     scenarios,
     negativeControls: clone(contract.fixtures.mandatoryStopMatrix.negativeControls),
@@ -78,9 +76,9 @@ function makeEvidence() {
 }
 
 function alignManifestIds(document) {
-  for (const scenario of document.scenarios) {
-    scenario.evidencePackage.manifest.runId = document.runId;
-    scenario.evidencePackage.manifest.attemptId = document.attemptId;
+  for (const [index, scenario] of document.scenarios.entries()) {
+    scenario.evidencePackage.manifest.runId = scenario.ownership.reviewRunId;
+    scenario.evidencePackage.manifest.attemptId = `attempt-scenario-${index + 1}`;
   }
   return document;
 }
@@ -149,8 +147,8 @@ function materializeArtifactContents(root, document) {
     };
     const executionManifest = {
       schemaVersion: 1,
-      runId: document.runId,
-      attemptId: document.attemptId,
+      runId: scenario.evidencePackage.manifest.runId,
+      attemptId: scenario.evidencePackage.manifest.attemptId,
       hiddenState: scenario.hiddenTransition.hiddenState,
       ownerManifest,
       generatedBy: "synthetic-validator-test",
@@ -232,14 +230,49 @@ test("top-level evidence remains scoped to Linux x64 and not homologated", () =>
   expectInvalid(homologated, "explicitly not_homologated");
 });
 
-test("scenario manifest identity must match top-level run identity", () => {
-  const run = validEvidence();
-  run.scenarios[0].evidencePackage.manifest.runId = "other-run";
-  expectInvalid(run, "manifest.runId: must match top-level runId");
+test("scenario manifest identity is factual and independent per scenario", () => {
+  const mismatchedOwner = validEvidence();
+  mismatchedOwner.scenarios[0].evidencePackage.manifest.runId = "other-run";
+  expectInvalid(mismatchedOwner, "manifest.runId: must match scenario ownership reviewRunId");
 
-  const attempt = validEvidence();
-  attempt.scenarios[1].evidencePackage.manifest.attemptId = "attempt-2";
-  expectInvalid(attempt, "manifest.attemptId: must match top-level attemptId");
+  const reusedRun = validEvidence();
+  reusedRun.scenarios[1].evidencePackage.manifest.runId =
+    reusedRun.scenarios[0].evidencePackage.manifest.runId;
+  expectInvalid(reusedRun, "productive runId must be independent per scenario");
+
+  const reusedAttempt = validEvidence();
+  reusedAttempt.scenarios[1].evidencePackage.manifest.attemptId =
+    reusedAttempt.scenarios[0].evidencePackage.manifest.attemptId;
+  expectInvalid(reusedAttempt, "productive attemptId must be independent per scenario");
+});
+
+test("external observation correlation is explicitly non-productive when present", () => {
+  const valid = validEvidence();
+  valid.externalCorrelation = {
+    observationRunId: "gh-run-1",
+    observationAttemptId: "gh-attempt-1",
+    nonProductiveCorrelationOnly: true,
+    provenanceSourceOfTruth: "per_scenario_productive_execution_facts",
+  };
+  expect(validateRev003HiddenViewEvidence(valid).valid).toBe(true);
+
+  const productive = validEvidence();
+  productive.externalCorrelation = {
+    observationRunId: "gh-run-1",
+    observationAttemptId: "gh-attempt-1",
+    nonProductiveCorrelationOnly: false,
+    provenanceSourceOfTruth: "per_scenario_productive_execution_facts",
+  };
+  expectInvalid(productive, "nonProductiveCorrelationOnly: must remain true");
+
+  const wrongSource = validEvidence();
+  wrongSource.externalCorrelation = {
+    observationRunId: "gh-run-1",
+    observationAttemptId: "gh-attempt-1",
+    nonProductiveCorrelationOnly: true,
+    provenanceSourceOfTruth: "external_ci_identity",
+  };
+  expectInvalid(wrongSource, "provenanceSourceOfTruth");
 });
 
 test("artifact size hash and execution-time measurement metadata are mandatory", () => {

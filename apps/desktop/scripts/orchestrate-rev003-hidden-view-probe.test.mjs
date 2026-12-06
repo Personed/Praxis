@@ -12,14 +12,14 @@ import {
 
 function input(overrides = {}) {
   return {
-    runId: "probe-run-1",
-    attemptId: "probe-attempt-1",
     evidenceRoot: mkdtempSync(join(tmpdir(), "hidden-orchestrator-evidence-")),
     fixtureUrl: "http://127.0.0.1:8123/rev003-hidden-view-fixture/",
     reviewRunBrowserDriver: {
       runScenario: vi.fn(async (plan) => ({
         captureDir: `/captures/${plan.hiddenState}`,
         tracePath: `/traces/${plan.hiddenState}.jsonl`,
+        runId: `review-run-${plan.hiddenState}`,
+        attemptId: `attempt-${plan.hiddenState}`,
       })),
     },
     stopContract: {
@@ -80,9 +80,14 @@ test("orchestrates every scenario through the runner driver then canonical packa
   expect(args.testHooks.packageScenario).toHaveBeenCalledTimes(6);
   expect(args.testHooks.packageScenario.mock.calls[0][0]).toMatchObject({
     hiddenState: "tab_deselected",
-    runId: "probe-run-1",
-    attemptId: "probe-attempt-1",
+    runId: "review-run-tab_deselected",
+    attemptId: "attempt-tab_deselected",
     stopContract: args.stopContract,
+  });
+  expect(args.testHooks.packageScenario.mock.calls[5][0]).toMatchObject({
+    hiddenState: "conversation_switched",
+    runId: "review-run-conversation_switched",
+    attemptId: "attempt-conversation_switched",
   });
   expect(args.testHooks.assembleEvidence).toHaveBeenCalledTimes(1);
   expect(args.testHooks.assembleEvidence.mock.calls[0][0].scenarios).toHaveLength(6);
@@ -151,6 +156,41 @@ test("capture result without measurable artifact path is infrastructure-inconclu
     expect(error.message).toContain("measurable capture");
   }
   expect(args.testHooks.packageScenario).not.toHaveBeenCalled();
+  expect(args.testHooks.assembleEvidence).not.toHaveBeenCalled();
+});
+
+test("driver result without per-scenario run or attempt provenance is infrastructure-inconclusive", async () => {
+  const args = input();
+  args.reviewRunBrowserDriver.runScenario.mockResolvedValueOnce({
+    captureDir: "/capture",
+    tracePath: "/trace.jsonl",
+  });
+  try {
+    await orchestrateHiddenViewProbe(args);
+    expect.unreachable("missing provenance must fail closed");
+  } catch (error) {
+    expect(error.proofOutcome).toBe("infrastructure_inconclusive");
+    expect(error.message).toContain("measurable capture");
+  }
+  expect(args.testHooks.packageScenario).not.toHaveBeenCalled();
+});
+
+test("reusing a run or attempt across scenarios is infrastructure-inconclusive", async () => {
+  const args = input();
+  args.reviewRunBrowserDriver.runScenario.mockImplementation(async (plan) => ({
+    captureDir: `/captures/${plan.hiddenState}`,
+    tracePath: `/traces/${plan.hiddenState}.jsonl`,
+    runId: "same-review-run",
+    attemptId: "same-attempt",
+  }));
+  try {
+    await orchestrateHiddenViewProbe(args);
+    expect.unreachable("reused provenance must fail closed");
+  } catch (error) {
+    expect(error.proofOutcome).toBe("infrastructure_inconclusive");
+    expect(error.message).toContain("provenance was reused");
+  }
+  expect(args.testHooks.packageScenario).toHaveBeenCalledTimes(1);
   expect(args.testHooks.assembleEvidence).not.toHaveBeenCalled();
 });
 
