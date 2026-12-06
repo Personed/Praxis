@@ -1,5 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  watch,
+  writeFileSync,
+} from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,7 +28,7 @@ const contract = JSON.parse(
 function root() {
   return mkdtempSync(join(tmpdir(), "rev005-context-bundle-"));
 }
-function history(entries = 2) {
+function history(entries = 2, pageSize = 1) {
   const scope = { runId: "run", originSessionId: "session", originAgentRunId: "agent-run" };
   const snapshot = {
     ...scope,
@@ -39,7 +47,7 @@ function history(entries = 2) {
   return {
     readPage: (_scope: unknown, options?: { cursor?: { afterSequence: number } }) => {
       const after = options?.cursor?.afterSequence ?? 0;
-      const pageEntries = all.slice(after, after + 1);
+      const pageEntries = all.slice(after, after + pageSize);
       const last = pageEntries.at(-1);
       return {
         snapshot,
@@ -142,6 +150,56 @@ describe("review context bundle", () => {
       validateReviewContextBundle(built.contextSnapshotId, join(dir, "artifacts")),
     ).rejects.toThrow(/canonical source|manifest|bytes/);
   });
+
+  it("exaure múltiplas páginas de histórico sem truncamento", async () => {
+    const dir = root();
+    const workspace = join(dir, "workspace");
+    mkdirSync(workspace, { recursive: true });
+    writeFileSync(join(workspace, "plain.txt"), "plain\n");
+    const fixture = input(dir, workspace);
+    fixture.history = history(5, 2);
+    const built = await buildReviewContextBundle(fixture);
+    expect((built.document.historyPages as unknown[]).length).toBe(3);
+    expect(
+      (built.document.historyPages as Array<{ eventIds: string[] }>).flatMap(
+        (page) => page.eventIds,
+      ),
+    ).toEqual(["event-1", "event-2", "event-3", "event-4", "event-5"]);
+  });
+
+  it("rejeita mutação durante a materialização antes de publicar o bundle", async () => {
+    const dir = root();
+    const workspace = join(dir, "workspace");
+    mkdirSync(workspace, { recursive: true });
+    const changing = join(workspace, "changing.txt");
+    writeFileSync(changing, "original\n");
+    const staging = join(dir, "staging");
+    mkdirSync(staging, { recursive: true });
+    const watcher = watch(staging, (_event, path) => {
+      if (!path?.startsWith("review-source-")) return;
+      watcher.close();
+      writeFileSync(changing, "edited during capture\n");
+    });
+    try {
+      await expect(buildReviewContextBundle(input(dir, workspace))).rejects.toThrow(/changed/);
+    } finally {
+      watcher.close();
+    }
+    expect(existsSync(join(dir, "artifacts", "canonical-snapshots", "context-bundle"))).toBe(false);
+  });
+
+  it("rejeita symlink que escapa do workspace antes de publicar o bundle", async () => {
+    const dir = root();
+    const workspace = join(dir, "workspace");
+    mkdirSync(workspace, { recursive: true });
+    writeFileSync(join(dir, "outside.txt"), "outside\n");
+    symlinkSync(join(dir, "outside.txt"), join(workspace, "outside-link.txt"));
+    await expect(buildReviewContextBundle(input(dir, workspace))).rejects.toThrow(
+      /symlink escapes|symlink target is unavailable/,
+    );
+    expect(existsSync(join(dir, "artifacts", "canonical-snapshots", "context-bundle"))).toBe(false);
+  });
+
   it("supports a real non-Git fixture and fails closed on artifact tampering", async () => {
     const dir = root();
     const workspace = join(dir, "workspace");

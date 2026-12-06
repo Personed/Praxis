@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { link, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { link, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import {
   canonicalizeReviewSourceSnapshot,
@@ -83,6 +83,25 @@ async function collectHistory(
   return { snapshot, entries, pages };
 }
 
+async function rejectExternalSymlinks(
+  workspaceRoot: string,
+  exclusions: readonly { path: string; reason: string }[],
+): Promise<void> {
+  const root = await realpath(workspaceRoot);
+  for (const exclusion of exclusions) {
+    if (exclusion.reason !== "symlink") continue;
+    let target: string;
+    try {
+      target = await realpath(join(workspaceRoot, exclusion.path));
+    } catch {
+      throw new Error("review source symlink target is unavailable");
+    }
+    const contained = relative(root, target);
+    if (contained === ".." || contained.startsWith(`..${sep}`) || isAbsolute(contained))
+      throw new Error("review source symlink escapes the workspace");
+  }
+}
+
 /** Builds and persists the immutable REV-005 context bundle artifact.
  * This slice is deliberately scoped to saved files on disk: editor buffers are
  * an explicit omission, secrets/isolation are declared but not runtime-enforced,
@@ -113,6 +132,7 @@ export async function buildReviewContextBundle(input: {
     ...(input.excludePaths ? { excludePaths: input.excludePaths } : {}),
     ...(input.requiredIgnoredPaths ? { requiredIgnoredPaths: input.requiredIgnoredPaths } : {}),
   });
+  await rejectExternalSymlinks(input.workspaceRoot, materialized.exclusions);
   const source = await canonicalizeReviewSourceSnapshot(materialized, artifactRoot);
   await validateCanonicalSourceSnapshot(source.sourceSnapshotId, artifactRoot);
   const replay = await collectHistory(input.history, input.scope);
