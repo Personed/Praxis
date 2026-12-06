@@ -246,9 +246,15 @@ describe("review context bundle", () => {
       (built.document.canonicalHistorySnapshotId as string).slice(7),
       "artifact.json",
     );
-    await writeFile(historyArtifact, "{corrupted");
+    const canonicalHistory = JSON.parse(readFileSync(historyArtifact, "utf8")) as {
+      entries: Array<{ recordId: string }>;
+    };
+    const firstEntry = canonicalHistory.entries.at(0);
+    if (!firstEntry) throw new Error("canonical history fixture is empty");
+    firstEntry.recordId = "semantically-altered-event";
+    await writeFile(historyArtifact, JSON.stringify(canonicalHistory));
     await expect(
       validateReviewContextBundle(built.contextSnapshotId, join(dir, "artifacts")),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/content digest/);
   });
 });
