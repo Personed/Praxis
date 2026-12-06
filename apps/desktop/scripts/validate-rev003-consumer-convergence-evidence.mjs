@@ -19,6 +19,12 @@ function sha256File(path) {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
+function timestampMs(value) {
+  if (typeof value !== "string" || value.length === 0) return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : null;
+}
+
 function containedArtifactPath(root, artifactPath) {
   if (typeof artifactPath !== "string" || artifactPath.length === 0) return null;
   if (artifactPath.startsWith("/") || artifactPath.includes("..")) return null;
@@ -402,15 +408,38 @@ function verifyRuntimeDiagnostics(document, root, errors) {
     fail(errors, "runtime diagnostics events must be a non-empty array");
   } else {
     let previousSequence = 0;
+    let previousTimestamp = -1;
     for (const [index, event] of events.entries()) {
       if (!Number.isInteger(event?.sequence) || event.sequence <= previousSequence)
         fail(errors, `runtime diagnostics events[${index}].sequence: must increase monotonically`);
       previousSequence = event?.sequence ?? previousSequence;
+      const ms = timestampMs(event?.createdAt);
+      if (ms === null)
+        fail(errors, `runtime diagnostics events[${index}].createdAt: must be a valid timestamp`);
+      else {
+        if (ms < previousTimestamp)
+          fail(errors, "runtime diagnostics event timestamps must increase monotonically");
+        previousTimestamp = ms;
+      }
     }
+    const admission = events.find((event) => event?.type === "ensure_ready.started");
+    if (!admission) fail(errors, "runtime diagnostics missing consumer lease admission event");
+    else if (admission.payload?.consumerId !== provenance.consumerId)
+      fail(
+        errors,
+        "runtime diagnostics consumer lease admission does not match provenance consumerId",
+      );
     const ready = events.find((event) => event?.type === "operation.ready");
     if (!ready) fail(errors, "runtime diagnostics missing operation.ready event");
-    else if (ready.payload?.artifactDigest !== provenance.artifactDigest)
-      fail(errors, "runtime diagnostics operation.ready artifactDigest does not match provenance");
+    else {
+      if (ready.payload?.artifactDigest !== provenance.artifactDigest)
+        fail(
+          errors,
+          "runtime diagnostics operation.ready artifactDigest does not match provenance",
+        );
+      if (admission && ready.sequence <= admission.sequence)
+        fail(errors, "runtime diagnostics lease admission must precede readiness");
+    }
   }
   const intents = diagnostics.mutationIntents;
   if (!Array.isArray(intents)) fail(errors, "runtime diagnostics mutationIntents must be an array");
@@ -469,11 +498,20 @@ function verifyReviewTrace(document, root, errors) {
     return;
   }
   let previousSequence = 0;
+  let previousTimestamp = -1;
   const positions = new Map();
   for (const [index, event] of events.entries()) {
     if (!Number.isInteger(event?.sequence) || event.sequence <= previousSequence)
       fail(errors, `product review trace events[${index}].sequence: must increase monotonically`);
     previousSequence = event?.sequence ?? previousSequence;
+    const ms = timestampMs(event?.createdAt);
+    if (ms === null)
+      fail(errors, `product review trace events[${index}].createdAt: must be a valid timestamp`);
+    else {
+      if (ms < previousTimestamp)
+        fail(errors, "product review trace timestamps must increase monotonically");
+      previousTimestamp = ms;
+    }
     if (typeof event?.type === "string" && !positions.has(event.type))
       positions.set(event.type, index);
     if (typeof event?.type === "string" && event.type.includes("fallback"))
@@ -494,6 +532,25 @@ function verifyReviewTrace(document, root, errors) {
     )
   )
     fail(errors, "product review trace ordering must be ready, review start, review finish");
+  if (
+    positions.has("runtime_ready_observed") &&
+    positions.has("review_start_requested") &&
+    positions.has("review_finished")
+  ) {
+    const readyMs = timestampMs(events[positions.get("runtime_ready_observed")]?.createdAt);
+    const startMs = timestampMs(events[positions.get("review_start_requested")]?.createdAt);
+    const finishMs = timestampMs(events[positions.get("review_finished")]?.createdAt);
+    if (
+      readyMs !== null &&
+      startMs !== null &&
+      finishMs !== null &&
+      !(readyMs <= startMs && startMs <= finishMs)
+    )
+      fail(
+        errors,
+        "product review trace timestamps must be compatible with ready <= review start <= review finish",
+      );
+  }
   const start = events[positions.get("review_start_requested")];
   const ready = events[positions.get("runtime_ready_observed")];
   const mechanism = document.positiveEvidence?.productIpcOrUiReviewStart?.mechanism;
@@ -501,8 +558,14 @@ function verifyReviewTrace(document, root, errors) {
     fail(errors, "product review trace review start does not match provenance reviewId");
   if (start?.payload?.surface !== mechanism)
     fail(errors, "product review trace surface does not match declared product mechanism");
+  if (start?.payload?.operationId !== document.provenance?.operationId)
+    fail(errors, "product review trace review start does not match provenance operationId");
+  if (start?.payload?.consumerId !== document.provenance?.consumerId)
+    fail(errors, "product review trace review start does not match provenance consumerId");
   if (ready?.payload?.operationId !== document.provenance?.operationId)
     fail(errors, "product review trace ready event does not match provenance operationId");
+  if (ready?.payload?.consumerId !== document.provenance?.consumerId)
+    fail(errors, "product review trace ready event does not match provenance consumerId");
 }
 
 function verifyControlledModelTranscript(document, root, errors) {
