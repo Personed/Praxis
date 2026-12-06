@@ -89,11 +89,12 @@ export function validateTemporalScoreboard(scoreboard, errors, label = "scoreboa
     if (
       scoreboard.sameProofSchema !== true ||
       scoreboard.sameImageDigest !== true ||
-      scoreboard.artifactRevalidationValid !== true
+      scoreboard.artifactRevalidationValid !== true ||
+      scoreboard.separatedInTime !== true
     )
       fail(
         errors,
-        `${label}: candidate state requires same schema/image and valid artifact revalidation`,
+        `${label}: candidate state requires same schema/image, valid artifact revalidation and temporal separation`,
       );
   }
   for (const field of ["reviewerHomologated", "productWideReady", "rev003Homologated"])
@@ -106,8 +107,8 @@ export function validateRev003TemporalAssuranceContract(document) {
   if (document?.schemaVersion !== 1) fail(errors, "schemaVersion must be 1");
   if (document?.contractKind !== "rev003-temporal-assurance-contract")
     fail(errors, "contractKind must be rev003-temporal-assurance-contract");
-  if (document?.status !== "contract_only_not_implemented")
-    fail(errors, "status must remain contract_only_not_implemented");
+  if (document?.status !== "implementation_initial_no_temporal_evidence")
+    fail(errors, "status must remain implementation_initial_no_temporal_evidence");
   if (!document?.scope?.includes("no READY"))
     fail(errors, "scope must explicitly reject READY/homologation inflation");
   if (
