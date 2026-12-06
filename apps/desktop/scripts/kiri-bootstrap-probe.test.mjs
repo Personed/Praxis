@@ -7,7 +7,9 @@ import { expect, test } from "vitest";
 
 import {
   hostArchitecture,
+  parseWindowsPackageSignature,
   platformKey,
+  recordProbeCommand,
   selectArtifact,
   validatesMeasuredArtifactEvidence,
 } from "./probe-kiri-bootstrap.mjs";
@@ -81,6 +83,37 @@ test("probe records platform signature evidence and does not overwrite an existi
   expect(source).toContain("sha256-pinned-rpm-signature-not-required-by-persona");
 });
 
+test("the probe journal preserves observed command results instead of promises", async () => {
+  const commands = [];
+  const result = { command: "powershell.exe", ok: false, status: 1, stderr: "inspection failed" };
+  const pending = Promise.withResolvers();
+  const recorded = recordProbeCommand(commands, pending.promise);
+  expect(commands).toEqual([]);
+  pending.resolve(result);
+  await expect(recorded).resolves.toEqual(result);
+  expect(JSON.parse(JSON.stringify(commands))).toEqual([result]);
+});
+
+test("Windows signature evidence distinguishes a valid or unsigned MSI from unavailable inspection", () => {
+  expect(
+    parseWindowsPackageSignature({ ok: true, stdout: '{"status":"Valid","signer":"CN=Signer"}' }),
+  ).toEqual({
+    status: "Valid",
+    signer: "CN=Signer",
+  });
+  expect(
+    parseWindowsPackageSignature({ ok: true, stdout: '{"status":"NotSigned","signer":null}' }),
+  ).toEqual({
+    status: "NotSigned",
+    signer: null,
+  });
+  const unknown = { status: "unknown", signer: null };
+  expect(parseWindowsPackageSignature({ ok: true, stdout: "" })).toEqual(unknown);
+  expect(
+    parseWindowsPackageSignature({ ok: false, stdout: '{"status":"Valid","signer":"CN=Signer"}' }),
+  ).toEqual(unknown);
+});
+
 test("manual Kiri proof workflow covers initial hosted platforms and always uploads reports", () => {
   const workflow = readFileSync(
     new URL("../../../.github/workflows/kiri-reviewer-proof.yml", import.meta.url),
@@ -90,6 +123,8 @@ test("manual Kiri proof workflow covers initial hosted platforms and always uplo
   for (const job of ["linux-x64-deb", "windows-x64", "macos-x64", "macos-arm64"]) {
     expect(workflow).toContain(`${job}:`);
   }
+  expect(workflow).toContain("runs-on: macos-15-intel");
+  expect(workflow).toContain("runs-on: macos-15\n");
   expect(workflow.match(/if: always\(\)/g)?.length).toBe(5);
   expect(workflow).toContain("name: kiri-rev003-linux-x64-evidence");
   expect(workflow).toContain("probe-kiri-bootstrap.mjs --output");
