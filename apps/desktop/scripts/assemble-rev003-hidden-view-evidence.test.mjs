@@ -126,9 +126,56 @@ function materializeScenario(scenario) {
   const artifactRoot = mkdtempSync(
     join(tmpdir(), `hidden-source-${scenario.hiddenTransition.hiddenState}-`),
   );
+  const ownership = scenario.ownership;
+  const transitions = scenario.hiddenTransition.transitionEvents.map((event, index) => ({
+    ...event,
+    captureSessionId: ownership.captureSessionId,
+    videoOffsetMs: event.videoOffsetMs ?? 250 + index * 250,
+  }));
+  const events = [
+    ...transitions,
+    {
+      sequence: transitions.length + 1,
+      type: "frame_captured",
+      visibility: "visible",
+      reviewRunId: ownership.reviewRunId,
+      captureSessionId: ownership.captureSessionId,
+      conversationId: transitions[0]?.conversationId ?? "conversation-a",
+      videoOffsetMs: 5000,
+    },
+  ];
+  const ownerManifest = {
+    schemaVersion: 1,
+    reviewRunId: ownership.reviewRunId,
+    captureSessionId: ownership.captureSessionId,
+    ownerType: "review_run_execution",
+    visualComponentOwnsCapture: false,
+    viewIsConsumerOnly: true,
+    ownerActive: false,
+    stopReason: "complete_review_run",
+    finalizedBeforeRemoval: true,
+    frameCount: 1,
+    events: events.length,
+    checkpoints: scenario.checkpoints,
+  };
+  const manifest = {
+    schemaVersion: 1,
+    runId: "run-real",
+    attemptId: "attempt-1",
+    hiddenState: scenario.hiddenTransition.hiddenState,
+    ownerManifest,
+  };
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const contents = {
+    video: Buffer.from("video"),
+    trace: Buffer.from('{"action":"synthetic"}\n'),
+    screenshot: png,
+    eventLog: Buffer.from(`${events.map((event) => JSON.stringify(event)).join("\n")}\n`),
+    manifest: Buffer.from(JSON.stringify(manifest)),
+  };
   for (const key of artifactKeys) {
     const artifact = scenario.evidencePackage[key];
-    const content = Buffer.from(`${scenario.hiddenTransition.hiddenState}:${key}:bytes`);
+    const content = contents[key];
     const path = join(artifactRoot, artifact.path);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, content);
