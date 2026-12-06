@@ -49,3 +49,7 @@ Contrato ≠ prova. Um documento aceito pelo validador é apenas uma estrutura c
 - `rev005-context-snapshot-contract.json`: contrato canônico estrutural e fixtures válidos estruturalmente.
 - `apps/desktop/scripts/validate-rev005-context-contract.mjs`: validador estrutural executável.
 - `apps/desktop/scripts/validate-rev005-context-contract.test.mjs`: testes de aceitação estrutural e falhas obrigatórias.
+
+## Fidelidade de arquivos rastreados na árvore Git
+
+`captureCheckoutTree` incorpora os arquivos que continuam no índice real e passaram a corresponder às regras de ignore. O índice temporário recebe essas entradas filtradas pela chamada. Em seguida, o Git registra o estado atual do checkout, incluindo as remoções e a normalização configurada no repositório. Os testes cobrem exclusão por glob, arquivo ignorado sem rastreamento, subdiretório, nomes citados pelo Git e preservação do HEAD e do índice real. A materialização isolada e o manifesto de conteúdo seguem na [REV-005](https://github.com/Personed/Praxis/issues/926).

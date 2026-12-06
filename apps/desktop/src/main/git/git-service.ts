@@ -1484,13 +1484,27 @@ export async function captureCheckoutTree(
   const indexDir = await mkdtemp(join(tmpdir(), "modus-snapshot-"));
   const indexFile = join(indexDir, "index");
   const env = { GIT_INDEX_FILE: indexFile };
+  const pathspecs = [".", ...(options.excludePathspecs ?? [])];
 
   try {
-    await git(
-      cwd,
-      ["-c", "core.autocrlf=false", "add", "-A", "--", ".", ...(options.excludePathspecs ?? [])],
-      env,
-    );
+    // Seed tracked paths that Git would otherwise ignore when staging into an empty index.
+    // Git's quoted stage format preserves path bytes and can be read directly by update-index.
+    const trackedIgnored = await git(cwd, [
+      "-c",
+      "core.quotePath=true",
+      "ls-files",
+      "--cached",
+      "--ignored",
+      "--exclude-standard",
+      "--stage",
+      "--full-name",
+      "--",
+      ...pathspecs,
+    ]);
+    if (trackedIgnored) {
+      await runGit(cwd, ["update-index", "--index-info"], { env, input: trackedIgnored });
+    }
+    await git(cwd, ["-c", "core.autocrlf=false", "add", "-A", "--", ...pathspecs], env);
     return (await git(cwd, ["write-tree"], env)).trim();
   } finally {
     await rm(indexDir, { recursive: true, force: true }).catch(() => {});

@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, realpathSync, writeFileSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -10,6 +10,7 @@ import { runGitSafe } from "./git-runner";
 import {
   abortSubagentWorktreeApply,
   applySubagentWorktree,
+  captureCheckoutTree,
   checkoutBranch,
   cleanupSubagentWorktree,
   createGitMemoryContextReader,
@@ -112,6 +113,59 @@ afterEach(async () => {
 });
 
 describe("git-service", () => {
+  it("snapshots tracked paths that became ignored while preserving the real index", async () => {
+    await writeFile(join(repo, "deleted.txt"), "delete me\n");
+    await writeFile(join(repo, "tracked [literal].txt"), "original\n");
+    const quotedPath = "tracked \uFFFD.txt";
+    await writeFile(join(repo, quotedPath), "original\n");
+    await writeFile(join(repo, "tracked-dir.txt"), "original file\n");
+    await git(["add", "deleted.txt", "tracked [literal].txt", quotedPath, "tracked-dir.txt"]);
+    await git(["commit", "-m", "track fixtures"]);
+    await writeFile(join(repo, ".gitignore"), "tracked*.txt\ndeleted.txt\n");
+    await writeFile(join(repo, "tracked.txt"), "staged\n");
+    await git(["add", "tracked.txt"]);
+    await writeFile(join(repo, "tracked.txt"), "disk\n");
+    await writeFile(join(repo, "tracked [literal].txt"), "current\n");
+    await writeFile(join(repo, quotedPath), "unicode\n");
+    await writeFile(join(repo, "tracked-new.txt"), "ignored and untracked\n");
+    await rm(join(repo, "deleted.txt"));
+    await rm(join(repo, "tracked-dir.txt"));
+    await mkdir(join(repo, "tracked-dir.txt"));
+    await writeFile(join(repo, "tracked-dir.txt", "new.txt"), "ignored descendant\n");
+    const realIndex = await readFile(join(repo, ".git", "index"));
+    const head = await git(["rev-parse", "HEAD"]);
+
+    const tree = await captureCheckoutTree(repo);
+    expect(await git(["-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", tree])).toBe(
+      `.gitignore\ntracked [literal].txt\n${quotedPath}\ntracked.txt\n`,
+    );
+    expect(await git(["show", `${tree}:tracked.txt`])).toBe("disk\n");
+    expect(await git(["show", `${tree}:tracked [literal].txt`])).toBe("current\n");
+    expect(await git(["show", `${tree}:${quotedPath}`])).toBe("unicode\n");
+    const filteredTree = await captureCheckoutTree(repo, {
+      excludePathspecs: [":(exclude,glob)tracked[.]txt"],
+    });
+    expect(
+      await git(["-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", filteredTree]),
+    ).toBe(`.gitignore\ntracked [literal].txt\n${quotedPath}\n`);
+    expect(await readFile(join(repo, ".git", "index"))).toEqual(realIndex);
+    expect(await git(["rev-parse", "HEAD"])).toBe(head);
+  });
+
+  it("seeds ignored paths at their repository location when capturing a subdirectory", async () => {
+    const child = join(repo, "child");
+    await mkdir(child);
+    await writeFile(join(child, "tracked.txt"), "original\n");
+    await git(["add", "child/tracked.txt"]);
+    await git(["commit", "-m", "track nested fixture"]);
+    await writeFile(join(repo, ".gitignore"), "*.txt\n");
+    await writeFile(join(child, "tracked.txt"), "nested checkout\n");
+
+    const tree = await captureCheckoutTree(child);
+    expect(await git(["ls-tree", "-r", "--name-only", tree])).toBe("child/tracked.txt\n");
+    expect(await git(["show", `${tree}:child/tracked.txt`])).toBe("nested checkout\n");
+  });
+
   it("collects branch, full HEAD, and all porcelain-v2 path forms in one Git invocation", async () => {
     const fullHead = "0123456789abcdef0123456789abcdef01234567";
     const output = `${[
