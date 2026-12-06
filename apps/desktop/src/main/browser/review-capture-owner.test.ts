@@ -54,7 +54,7 @@ describe("ReviewRunCaptureOwner", () => {
       hiddenState: "tab_deselected",
       visibility: "hidden",
     });
-    owner.checkpoint("duringHidden", "hidden", 42);
+    owner.checkpoint("duringHidden", 42);
     await new Promise((resolve) => setTimeout(resolve, 130));
     const result = await owner.finalize("complete_review_run");
 
@@ -87,6 +87,38 @@ describe("ReviewRunCaptureOwner", () => {
     );
     expect(new Set(events.map((event) => event.captureSessionId))).toEqual(
       new Set(["capture-test-1"]),
+    );
+  });
+
+  it("records run-scoped checkpoints through the registry and rejects inactive runs", async () => {
+    const directory = await captureRoot();
+    const registry = new ReviewRunCaptureRegistry();
+    registry.start({
+      reviewRunId: "review-run-checkpoint-1",
+      captureSessionId: "capture-checkpoint-1",
+      tabId: "tab-checkpoint-1",
+      conversationId: "conversation-1",
+      directory,
+      intervalMs: 100,
+      frameSource: { captureFrame: async () => Buffer.from("frame") },
+    });
+
+    registry.recordTabTransition(
+      "tab-checkpoint-1",
+      "view_hidden",
+      "native_set_visible_false",
+      "hidden",
+    );
+    registry.checkpointForRun("review-run-checkpoint-1", "duringHidden", 42);
+    await registry.stopForRun("review-run-checkpoint-1", "complete_review_run");
+
+    const manifest = JSON.parse(readFileSync(join(directory, "manifest.json"), "utf8"));
+    expect(manifest.checkpoints.duringHidden).toMatchObject({
+      observedVisibility: "hidden",
+      frameMarker: 42,
+    });
+    expect(() => registry.checkpointForRun("review-run-checkpoint-1", "afterHidden", 43)).toThrow(
+      "ReviewRun capture is not active",
     );
   });
 

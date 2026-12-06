@@ -198,17 +198,13 @@ export class ReviewRunCaptureOwner {
     });
   }
 
-  checkpoint(
-    kind: "beforeHidden" | "duringHidden" | "afterHidden",
-    observedVisibility: CaptureVisibility,
-    frameMarker: number,
-  ): void {
+  checkpoint(kind: "beforeHidden" | "duringHidden" | "afterHidden", frameMarker: number): void {
     if (this.state !== "running") throw new Error("Capture owner is not running");
     this.checkpoints[kind] = {
       sequence: this.sequence,
       videoOffsetMs: Date.now() - this.startedAt,
       frameMarker,
-      observedVisibility,
+      observedVisibility: this.currentVisibility(),
       artifactRefs: ["frames/index.jsonl", "events.jsonl"],
     };
   }
@@ -335,6 +331,16 @@ export class ReviewRunCaptureRegistry {
     for (const owner of this.active.values()) {
       owner.recordConversationSwitch(nextConversationId);
     }
+  }
+
+  checkpointForRun(
+    reviewRunId: string,
+    kind: "beforeHidden" | "duringHidden" | "afterHidden",
+    frameMarker: number,
+  ): void {
+    const owners = [...this.active.values()].filter((owner) => owner.reviewRunId === reviewRunId);
+    if (owners.length === 0) throw new Error("ReviewRun capture is not active");
+    for (const owner of owners) owner.checkpoint(kind, frameMarker);
   }
 
   private async settle(

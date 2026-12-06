@@ -1,6 +1,6 @@
 # REV-003 hidden-view — design de integração ReviewRun/RuntimeManager
 
-Data: 2026-12-06. Estado: `coordinator_primitive_package_import_and_conversation_wiring_implemented_end_to_end_runner_not_implemented`. Este documento não executa probe, não produz evidência hidden-view, não altera READY e não homologa REV-003.
+Data: 2026-12-06. Estado: `coordinator_package_import_conversation_wiring_window_invariant_and_browser_runner_spine_implemented_probe_not_executed`. Este documento não executa probe, não produz evidência hidden-view, não altera READY e não homologa REV-003.
 
 ## Restrição arquitetural observada
 
@@ -30,9 +30,9 @@ O owner da captura é a execução ReviewRun (`review_run_execution`), materiali
 1. a ReviewRun deve estar admitida e ligada no ledger com `sourceSnapshotId` e `sessionScope` válidos;
 2. a execução cria uma attempt pelo `ReviewExecutionStore`; IDs `reviewRunId`, `attemptId` e `captureSessionId` são únicos e estáveis;
 3. o coordenador adquire lease RuntimeManager com `consumerId` derivado da run e espera readiness real; proveniência de manifesto/digest continua saída do RuntimeManager, nunca input do consumidor;
-4. somente depois do ambiente/lease e antes da primeira navegação/mutação browser da run, o coordenador chama `startReviewRunBrowserCapture` para o `tabId` pertencente à run;
+4. a criação/exposição inicial da tab alvo é setup de target e não navegação/mutação de página; somente depois do ambiente/lease e antes da primeira navegação/mutação browser da run, o coordenador chama `startReviewRunBrowserCapture` para o `tabId` pertencente à run;
 5. o runner executa a investigação. As transições factuais já instrumentadas (`tab_deselected`, `view_hidden`, `window_minimized`) alimentam o mesmo capture owner; `conversation_switched` precisa ser ligado ao fato real de troca de conversa sem encerrar a capture session;
-6. checkpoints `beforeHidden`, `duringHidden` e `afterHidden` são gravados pelo owner com marcadores e offsets monotônicos;
+6. checkpoints `beforeHidden`, `duringHidden` e `afterHidden` são gravados pelo owner com marcadores, offsets monotônicos e visibilidade derivada do log factual de transições, nunca fornecida como claim pelo runner;
 7. em conclusão, o coordenador para o owner com `complete_review_run`, espera flush/finalização e só então libera lease RuntimeManager/remove recursos;
 8. em cancelamento, falha de infraestrutura, fechamento da tab/workspace ou remoção do recurso, o coordenador aplica a parada obrigatória correspondente. Remoção forçada permanece fail-closed e nunca vira prova finalizada;
 9. o resultado da attempt e da ReviewRun só pode avançar para coleta/conclusão depois que os artefatos obrigatórios foram finalizados e importados ou depois que a falha foi registrada honestamente.
@@ -58,14 +58,14 @@ O escopo da captura pressupõe como invariante uma única janela Tauri e uma ún
 
 ## Atualização de implementação parcial
 
-A invariante single-window/single-active-conversation está documentada e coberta por assertion estrutural do shell. O `ReviewRunCaptureCoordinator` já existe como primitivo produtivo e exige/importa artefatos empacotados pelo finalizador no `ReviewArtifactStore` antes de settle da attempt e release do lease. A conversa ativa do renderer agora é reportada por IPC validado ao `ReviewRunCaptureRegistry`; o owner registra `conversation_switched`/`conversation_resumed` com conversa anterior/nova e não para a captura. Isso continua sem runner REV-008 end-to-end, sem callsite produtivo do coordenador, sem probe, sem vídeo real executado e sem evidência/homologação.
+A invariante single-window/single-active-conversation está documentada e coberta por assertion estrutural do shell. O `ReviewRunCaptureCoordinator` já existe como primitivo produtivo e exige/importa artefatos empacotados pelo finalizador no `ReviewArtifactStore` antes de settle da attempt e release do lease. A conversa ativa do renderer agora é reportada por IPC validado ao `ReviewRunCaptureRegistry`; o owner registra `conversation_switched`/`conversation_resumed` com conversa anterior/nova e não para a captura. A espinha produtiva `ReviewRunBrowserRunner` já consome uma ReviewRun admitida/running no ledger real: cria uma tab browser real, a torna visível como setup do alvo antes da captura, inicia o coordenador/lease antes da primeira mutação de página, executa passos explícitos (`navigate`, `hide`, `show`, checkpoints) e só avança o lifecycle para collection depois da finalização/importação. Isso continua sem runner REV-008 completo, sem adapter finalizador produtivo ligado, sem probe executado, sem vídeo real executado e sem evidência/homologação.
 
 ## Implementação mínima subsequente
 
-1. usar o coordenador no primeiro runner/probe produtivo, nunca em um harness que conte como prova;
-2. integrar o adapter real de finalização/encoding nesse runner;
+1. ligar o adapter real de finalização/encoding à espinha `ReviewRunBrowserRunner`;
+2. usar essa espinha no primeiro probe produtivo, nunca em um harness que conte como prova;
 3. somente depois executar os cenários Linux x64 e validar independentemente com o validador de evidência.
 
 ## Estado de honestidade
 
-Mesmo com o coordenador, importação e wiring factual de conversa implementados, esta fatia não integra um runner REV-008 real, não produz vídeo/trace/screenshot/evidencePackage executado e não resolve a ausência desse runner. Ela existe para impedir uma integração falsa no review legado ou uma prova de harness rotulada como produtiva.
+Mesmo com coordenador, importação, wiring factual de conversa, invariante single-window e espinha `ReviewRunBrowserRunner` implementados, esta fatia não completa REV-008, não executa probe, não produz vídeo/trace/screenshot/evidencePackage real e não resolve sozinha a ausência de prova. Ela existe para estabelecer o caminho produtivo ledger→lease/captura→browser→finalização/importação sem integração falsa no review legado ou prova de harness rotulada como produtiva.
