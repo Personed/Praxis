@@ -11,7 +11,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, relative, resolve } from "node:path";
-
+import {
+  rev003HiddenViewProofOutcomes,
+  rev003HiddenViewTransitionControls,
+} from "./rev003-hidden-view-transition-controls.mjs";
 import {
   measureFfprobeDuration,
   readVideoFrameMarker,
@@ -139,6 +142,60 @@ function frameAtOrBefore(frames, videoOffsetMs) {
   return [...frames].reverse().find((frame) => frame.videoOffsetMs <= videoOffsetMs) ?? frames[0];
 }
 
+export function hiddenViewProofOutcomeError(outcome, message, cause) {
+  const error = new Error(`[${outcome}] ${message}`);
+  error.name = "HiddenViewProofOutcomeError";
+  error.proofOutcome = outcome;
+  if (cause) error.cause = cause;
+  return error;
+}
+
+function hiddenTransitionMatches(event, hiddenState) {
+  return event?.visibility === "hidden" && (event?.hiddenState ?? event?.type) === hiddenState;
+}
+
+function factualConfirmationErrors(event, hiddenState, ownerManifest) {
+  const errors = [];
+  const confirmation = event?.factualConfirmation;
+  const label = `${hiddenState}.factualConfirmation`;
+  if (!confirmation || typeof confirmation !== "object" || Array.isArray(confirmation))
+    return [`${label} is required for the factual hidden transition`];
+  if (confirmation.mechanism !== rev003HiddenViewTransitionControls[hiddenState])
+    errors.push(`${label}.mechanism must be ${rev003HiddenViewTransitionControls[hiddenState]}`);
+  if (
+    !confirmation.evidence ||
+    typeof confirmation.evidence !== "object" ||
+    Array.isArray(confirmation.evidence)
+  )
+    errors.push(`${label}.evidence is required`);
+  else {
+    if (
+      typeof confirmation.evidence.observable !== "string" ||
+      confirmation.evidence.observable.length === 0
+    )
+      errors.push(`${label}.evidence.observable must be a non-empty independent observable`);
+    if (
+      typeof confirmation.evidence.observation !== "string" ||
+      confirmation.evidence.observation.length === 0
+    )
+      errors.push(`${label}.evidence.observation must contain the measured confirmation fact`);
+  }
+  if (confirmation.independentObservable !== true)
+    errors.push(`${label}.independentObservable must remain true`);
+  if (confirmation.confirmed !== true) errors.push(`${label}.confirmed must remain true`);
+  if (
+    confirmation.reviewRunId !== event.reviewRunId ||
+    confirmation.reviewRunId !== ownerManifest.reviewRunId
+  )
+    errors.push(`${label}.reviewRunId must correlate to the same review run`);
+  if (
+    confirmation.captureSessionId !== ownerManifest.captureSessionId ||
+    event.captureSessionId !== ownerManifest.captureSessionId
+  )
+    errors.push(`${label}.captureSessionId must correlate to the same capture session`);
+  return errors;
+}
+
 function validatePackagingInput(input) {
   for (const field of ["captureDir", "outputDir", "hiddenState", "runId", "attemptId", "tracePath"])
     if (typeof input[field] !== "string" || input[field].length === 0)
@@ -148,6 +205,46 @@ function validatePackagingInput(input) {
 }
 
 export function packageHiddenViewScenario(input) {
+  let transitionConfirmed = false;
+  try {
+    validatePackagingInput(input);
+    const captureDir = resolve(input.captureDir);
+    const ownerManifest = readJson(join(captureDir, "manifest.json"));
+    const events = readJsonLines(join(captureDir, "events.jsonl"));
+    const hiddenEvents = events.filter((event) =>
+      hiddenTransitionMatches(event, input.hiddenState),
+    );
+    if (hiddenEvents.length !== 1)
+      throw hiddenViewProofOutcomeError(
+        rev003HiddenViewProofOutcomes.infrastructureInconclusive,
+        `${input.hiddenState}: exactly one matching factual hidden transition is required; observed ${hiddenEvents.length}`,
+      );
+    const confirmationErrors = factualConfirmationErrors(
+      hiddenEvents[0],
+      input.hiddenState,
+      ownerManifest,
+    );
+    if (confirmationErrors.length > 0)
+      throw hiddenViewProofOutcomeError(
+        rev003HiddenViewProofOutcomes.infrastructureInconclusive,
+        `${input.hiddenState}: hidden transition lacks factual confirmation: ${confirmationErrors.join("; ")}`,
+      );
+    transitionConfirmed = true;
+    return packageHiddenViewScenarioConfirmed(input);
+  } catch (error) {
+    if (error?.proofOutcome) throw error;
+    const outcome = transitionConfirmed
+      ? rev003HiddenViewProofOutcomes.proofFailed
+      : rev003HiddenViewProofOutcomes.infrastructureInconclusive;
+    throw hiddenViewProofOutcomeError(
+      outcome,
+      `${input?.hiddenState ?? "unknown_hidden_state"}: packaging failed fail-closed: ${error instanceof Error ? error.message : String(error)}`,
+      error,
+    );
+  }
+}
+
+function packageHiddenViewScenarioConfirmed(input) {
   validatePackagingInput(input);
   const captureDir = resolve(input.captureDir);
   const outputDir = resolve(input.outputDir);
@@ -161,10 +258,8 @@ export function packageHiddenViewScenario(input) {
   const frames = parseFrameIndex(captureDir);
   const transitions = transitionEvents(events);
   if (transitions.length < 3) throw new Error("capture has insufficient transition events");
-  const factualHiddenTransition = transitions.some(
-    (event) =>
-      event.visibility === "hidden" &&
-      (event.type === input.hiddenState || event.hiddenState === input.hiddenState),
+  const factualHiddenTransition = transitions.some((event) =>
+    hiddenTransitionMatches(event, input.hiddenState),
   );
   if (!factualHiddenTransition)
     throw new Error(`capture does not contain a factual ${input.hiddenState} hidden transition`);
@@ -173,6 +268,7 @@ export function packageHiddenViewScenario(input) {
     if (!checkpoints?.[key]) throw new Error(`capture checkpoint ${key} missing`);
   }
   const continuation = captureContinuesWhileHidden(events, frames);
+  if (!continuation) throw new Error("capture continuity while hidden was not measured");
   const videoPath = join(outputDir, "video.mp4");
   const duration = encodeFramesToVideo({
     captureDir,
@@ -260,6 +356,7 @@ export function packageHiddenViewScenario(input) {
       sameReviewRun,
       conversationSwitchOnly: input.hiddenState === "conversation_switched",
       captureContinuesWhileHidden: continuation,
+      proofOutcome: rev003HiddenViewProofOutcomes.proofPass,
       transitionEvents: transitions,
     },
     checkpoints,

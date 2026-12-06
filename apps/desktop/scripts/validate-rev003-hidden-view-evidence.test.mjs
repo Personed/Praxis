@@ -203,6 +203,21 @@ test("required positive hidden states cannot be omitted", () => {
   expectInvalid(missingConversation, "missing required hidden state conversation_switched");
 });
 
+test("evidence validation rejects scenarios without factual confirmation or with non-pass outcome", () => {
+  const missing = validEvidence();
+  delete missing.scenarios[0].hiddenTransition.transitionEvents[1].factualConfirmation;
+  expectInvalid(missing, "hidden transitions require factual confirmation");
+
+  const wrongCapture = validEvidence();
+  wrongCapture.scenarios[0].hiddenTransition.transitionEvents[1].factualConfirmation.captureSessionId =
+    "other-capture";
+  expectInvalid(wrongCapture, "captureSessionId: must correlate to the same capture session");
+
+  const inconclusive = validEvidence();
+  inconclusive.scenarios[0].hiddenTransition.proofOutcome = "infrastructure_inconclusive";
+  expectInvalid(inconclusive, "positive evidence scenarios must be proof_pass");
+});
+
 test("top-level evidence remains scoped to Linux x64 and not homologated", () => {
   const platform = validEvidence();
   platform.platform.os = "darwin";
