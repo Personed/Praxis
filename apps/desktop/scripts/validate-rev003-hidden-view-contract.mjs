@@ -358,7 +358,10 @@ export function validateRev003HiddenViewContract(document) {
   const errors = [];
   if (document?.schemaVersion !== 1) fail(errors, "schemaVersion must be 1");
   if (document?.status !== "production_infrastructure_partial_not_probe_ready")
-    fail(errors, "status must remain production_infrastructure_partial_not_probe_ready in this slice");
+    fail(
+      errors,
+      "status must remain production_infrastructure_partial_not_probe_ready in this slice",
+    );
   if (
     typeof document?.scope !== "string" ||
     !document.scope.includes("hidden-view probe execution") ||
@@ -366,7 +369,10 @@ export function validateRev003HiddenViewContract(document) {
     !document.scope.includes("product-wide READY") ||
     !document.scope.includes("REV-003 homologation")
   )
-    fail(errors, "scope must explicitly deny hidden-view probe/proof, READY and REV-003 homologation claims");
+    fail(
+      errors,
+      "scope must explicitly deny hidden-view probe/proof, READY and REV-003 homologation claims",
+    );
   if (document?.designDecisions?.captureOwner !== "review_run_execution")
     fail(errors, "designDecisions.captureOwner must be review_run_execution");
   if (document?.designDecisions?.visualComponentRole !== "consumer_only")
