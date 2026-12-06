@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { ReviewRunCaptureOwner, ReviewRunCaptureRegistry } from "./review-capture-owner";
 
@@ -17,6 +18,22 @@ async function captureRoot(): Promise<string> {
 }
 
 describe("ReviewRunCaptureOwner", () => {
+  it("structurally preserves the single-window/single-active-conversation premise", () => {
+    const shellSource = readFileSync(
+      fileURLToPath(new URL("../../../src-tauri/src/lib.rs", import.meta.url)),
+      "utf8",
+    );
+    const shellConfig = JSON.parse(
+      readFileSync(
+        fileURLToPath(new URL("../../../src-tauri/tauri.conf.json", import.meta.url)),
+        "utf8",
+      ),
+    ) as { app: { windows: unknown[] } };
+    expect(shellSource.match(/WebviewWindowBuilder::new/g)).toHaveLength(1);
+    expect(shellSource).toContain('WebviewWindowBuilder::new(app, "main", webview_url)');
+    expect(shellConfig.app.windows).toEqual([]);
+  });
+
   it("captures and finalizes artifacts under review-run ownership without visual ownership", async () => {
     const directory = await captureRoot();
     let frames = 0;

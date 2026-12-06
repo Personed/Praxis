@@ -52,11 +52,13 @@ O adapter de encoding/packaging em preparação paralela pelo worker será injet
 
 ## Integração factual de conversa
 
+O escopo da captura pressupõe como invariante uma única janela Tauri e uma única conversa ativa por vez. Essa premissa é estrutural hoje: o shell cria apenas a janela `main` e `tauri.conf.json` não declara janelas adicionais. O broadcast factual de conversa para capturas ativas depende dessa invariante; qualquer evolução multi-window/multi-conversation-ativa exige redesign explícito do roteamento antes de probe ou evidência.
+
 `conversation_switched` deve ser registrado quando a conversa ativa muda no host enquanto a mesma ReviewRun continua. O evento precisa conter a conversa anterior/nova ou uma identidade factual equivalente, sem parar captura. Trocar de conversa não atravessa cancelamento/conclusão da run, fechamento da tab hospedeira/workspace nem remoção do container/recurso.
 
 ## Atualização de implementação parcial
 
-O `ReviewRunCaptureCoordinator` já existe como primitivo produtivo e exige/importa artefatos empacotados pelo finalizador no `ReviewArtifactStore` antes de settle da attempt e release do lease. A conversa ativa do renderer agora é reportada por IPC validado ao `ReviewRunCaptureRegistry`; o owner registra `conversation_switched`/`conversation_resumed` com conversa anterior/nova e não para a captura. Isso continua sem runner REV-008 end-to-end, sem callsite produtivo do coordenador, sem probe, sem vídeo real executado e sem evidência/homologação.
+A invariante single-window/single-active-conversation está documentada e coberta por assertion estrutural do shell. O `ReviewRunCaptureCoordinator` já existe como primitivo produtivo e exige/importa artefatos empacotados pelo finalizador no `ReviewArtifactStore` antes de settle da attempt e release do lease. A conversa ativa do renderer agora é reportada por IPC validado ao `ReviewRunCaptureRegistry`; o owner registra `conversation_switched`/`conversation_resumed` com conversa anterior/nova e não para a captura. Isso continua sem runner REV-008 end-to-end, sem callsite produtivo do coordenador, sem probe, sem vídeo real executado e sem evidência/homologação.
 
 ## Implementação mínima subsequente
 
