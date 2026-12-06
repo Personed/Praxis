@@ -1,0 +1,373 @@
+import { createHash, randomUUID } from "node:crypto";
+import { link, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+
+import {
+  canonicalizeReviewSourceSnapshot,
+  persistCanonicalContextSnapshot,
+  validateCanonicalContextSnapshot,
+  validateCanonicalSourceSnapshot,
+} from "./review-canonical-snapshots";
+import type { ReviewHistorySnapshot, ReviewHistoryStore } from "./review-history-store";
+import type { ReviewLedgerScope } from "./review-ledger-store";
+import { materializeReviewSource } from "./review-source-snapshot";
+
+const kind = "rev005-context-bundle-canonical-artifact";
+
+type Scope = ReviewLedgerScope & { originMessageId: string };
+type Refs = readonly string[];
+
+function stable(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stable);
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, entry]) => [key, stable(entry)]),
+    );
+  return value;
+}
+
+function digest(value: unknown): string {
+  return `sha256:${createHash("sha256")
+    .update(JSON.stringify(stable(value)))
+    .digest("hex")}`;
+}
+
+function identity(value: string, label: string): void {
+  if (typeof value !== "string" || value.trim().length === 0 || value.includes("\0"))
+    throw new Error(`invalid ${label}`);
+}
+
+function refs(values: Refs, label: string): string[] {
+  if (!Array.isArray(values)) throw new Error(`${label} must be an array`);
+  for (const value of values) identity(value, label);
+  return [...values];
+}
+
+function artifactPath(artifactRoot: string, id: string): string {
+  return join(
+    resolve(artifactRoot),
+    "canonical-snapshots",
+    "context-bundle",
+    id.slice(7),
+    "artifact.json",
+  );
+}
+
+async function collectHistory(
+  history: Pick<ReviewHistoryStore, "readPage">,
+  scope: ReviewLedgerScope,
+) {
+  const entries = [];
+  const pages = [];
+  let snapshot: ReviewHistorySnapshot | undefined;
+  let cursor:
+    | {
+        runId: string;
+        originSessionId: string;
+        originAgentRunId: string;
+        eventCursor: number;
+        afterSequence: number;
+      }
+    | undefined;
+  do {
+    const page = history.readPage(scope, cursor ? { limit: 128, cursor } : { limit: 128 });
+    if (snapshot === undefined) snapshot = page.snapshot;
+    entries.push(...page.entries);
+    pages.push(page.entries);
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor !== undefined);
+  if (typeof snapshot !== "object" || snapshot === null)
+    throw new Error("frozen history is unavailable");
+  return { snapshot, entries, pages };
+}
+
+async function rejectExternalSymlinks(
+  workspaceRoot: string,
+  exclusions: readonly { path: string; reason: string }[],
+): Promise<void> {
+  const root = await realpath(workspaceRoot);
+  for (const exclusion of exclusions) {
+    if (exclusion.reason !== "symlink") continue;
+    let target: string;
+    try {
+      target = await realpath(join(workspaceRoot, exclusion.path));
+    } catch {
+      throw new Error("review source symlink target is unavailable");
+    }
+    const contained = relative(root, target);
+    if (contained === ".." || contained.startsWith(`..${sep}`) || isAbsolute(contained))
+      throw new Error("review source symlink escapes the workspace");
+  }
+}
+
+/** Builds and persists the immutable REV-005 context bundle artifact.
+ * This slice is deliberately scoped to saved files on disk: editor buffers are
+ * an explicit omission, secrets/isolation are declared but not runtime-enforced,
+ * and dispatch integration is outside the artifact. */
+export async function buildReviewContextBundle(input: {
+  artifactRoot: string;
+  workspaceRoot: string;
+  snapshotParent: string;
+  scope: Scope;
+  objective: string;
+  acceptanceCriteria: Refs;
+  instructionRefs: Refs;
+  decisionRefs: Refs;
+  attachmentRefs: Refs;
+  history: Pick<ReviewHistoryStore, "readPage">;
+  excludePaths?: readonly string[];
+  requiredIgnoredPaths?: readonly string[];
+  createdAt?: string;
+}): Promise<{
+  contextSnapshotId: string;
+  artifactPath: string;
+  document: Record<string, unknown>;
+}> {
+  identity(input.objective, "objective");
+  for (const [key, value] of Object.entries(input.scope)) identity(value as string, `scope.${key}`);
+  const artifactRoot = resolve(input.artifactRoot);
+  const materialized = await materializeReviewSource(input.workspaceRoot, input.snapshotParent, {
+    ...(input.excludePaths ? { excludePaths: input.excludePaths } : {}),
+    ...(input.requiredIgnoredPaths ? { requiredIgnoredPaths: input.requiredIgnoredPaths } : {}),
+  });
+  await rejectExternalSymlinks(input.workspaceRoot, materialized.exclusions);
+  const source = await canonicalizeReviewSourceSnapshot(materialized, artifactRoot);
+  await validateCanonicalSourceSnapshot(source.sourceSnapshotId, artifactRoot);
+  const replay = await collectHistory(input.history, input.scope);
+  const frozenHistoryReplay = {
+    readPage: (
+      _scope: ReviewLedgerScope,
+      _options?: {
+        limit?: number;
+        cursor?: ReviewLedgerScope & { eventCursor: number; afterSequence: number };
+      },
+    ) => ({
+      snapshot: replay.snapshot,
+      entries: replay.entries,
+      nextCursor: null,
+    }),
+  };
+  const historySnapshot = await persistCanonicalContextSnapshot(
+    frozenHistoryReplay,
+    input.scope,
+    artifactRoot,
+  );
+  await validateCanonicalContextSnapshot(historySnapshot.contextSnapshotId, artifactRoot);
+
+  const frozenCursor = replay.snapshot.eventCursor;
+  if (!Number.isSafeInteger(frozenCursor) || (frozenCursor as number) < 1)
+    throw new Error("frozen review history cursor is invalid");
+  const historyPages = replay.pages.map((pageEntries, index) => {
+    const cursors = pageEntries
+      .map((entry) => entry.originEventCursor)
+      .filter((v) => typeof v === "number");
+    if (pageEntries.length === 0 || cursors.length !== pageEntries.length)
+      throw new Error("frozen history page lacks factual origin cursors");
+    return {
+      page: index + 1,
+      startCursor: Math.min(...cursors),
+      endCursor: Math.max(...cursors),
+      eventIds: pageEntries.map((entry) => entry.recordId),
+      completeThroughCursor: Math.max(...cursors) === frozenCursor,
+    };
+  });
+  const omissions = [
+    {
+      kind: "editor_buffer",
+      reason: "editor overlay capture is unavailable; saved files on disk only",
+    },
+    {
+      kind: "secret_isolation",
+      reason: "secret and cross-session runtime enforcement are not implemented in this slice",
+    },
+    {
+      kind: "dispatch_integration",
+      reason: "bundle is not wired into subagent or reviewer dispatch",
+    },
+  ];
+  const exclusions = source.exclusions.map((entry) => ({ ...entry, omitted: true }));
+  const core = {
+    canonicalHistorySnapshotId: historySnapshot.contextSnapshotId,
+    contextBundle: {
+      schemaVersion: 1,
+      runId: input.scope.runId,
+      originSessionId: input.scope.originSessionId,
+      originAgentRunId: input.scope.originAgentRunId,
+      originMessageId: input.scope.originMessageId,
+      objective: input.objective,
+      acceptanceCriteria: refs(input.acceptanceCriteria, "acceptanceCriteria"),
+      instructionRefs: refs(input.instructionRefs, "instructionRefs"),
+      decisionRefs: refs(input.decisionRefs, "decisionRefs"),
+      attachmentRefs: refs(input.attachmentRefs, "attachmentRefs"),
+      historyCursor: frozenCursor,
+      historyCursorMeaning: "origin_event_rowid_frozen_at_capture",
+      summaryProvided: false,
+      integralHistoryAuthoritative: true,
+      omissions,
+      createdAt: input.createdAt ?? new Date().toISOString(),
+    },
+    historyPages,
+    // materializeReviewSource resolves only after its before/after inventory and
+    // per-file stat validation; a mutation during copy throws before this point.
+    sourceSnapshot: {
+      schemaVersion: 1,
+      sourceSnapshotId: source.sourceSnapshotId,
+      identityDerivedFrom: "materialized_content",
+      headSha: source.headSha,
+      baseline: source.baseline,
+      gitChanges: source.gitChanges,
+      captureConsistent: true,
+      mutationDuringCapture: "none_detected",
+      materialization: {
+        rootScope: "private_canonical_copy",
+        writableBindMountOfOriginal: false,
+        copyValidatedAfterCapture: true, // derivado do await validateCanonicalSourceSnapshot acima
+        // Escapes fail closed before publication rather than being counted after the fact.
+        pathEscapeCount: 0,
+        symlinkEscapeCount: 0,
+        crossSessionAccess: "not_enforced_in_this_slice",
+      },
+    },
+    manifestEntries: source.files.map(({ status: fileStatus, ...file }) => ({
+      ...file,
+      status: fileStatus,
+    })),
+    editorOverlay: {
+      schemaVersion: 1,
+      capable: false,
+      reliableRevision: false,
+      overlayApplied: false,
+      buffers: [],
+      diskFallbackDeclared: true,
+      originalFilesMutated: false,
+    },
+    secretBoundary: {
+      modelContextContainsSecrets: "not_enforced_in_this_slice",
+      temporaryTestSecrets: "not_present_in_bundle_but_isolation_not_enforced",
+      crossSessionAccess: "not_enforced_in_this_slice",
+    },
+    exclusions,
+    unavailabilities: omissions,
+  };
+  const contextSnapshotId = digest(core);
+  const document = {
+    schemaVersion: 1,
+    kind,
+    contextSnapshotId,
+    ...core,
+    contextBundle: { ...core.contextBundle, contextSnapshotId },
+  };
+  const target = artifactPath(artifactRoot, contextSnapshotId);
+  await mkdir(join(target, ".."), { recursive: true });
+  const bytes = Buffer.from(`${JSON.stringify(document, null, 2)}\n`);
+  const temporary = `${target}.tmp-${process.pid}-${randomUUID()}`;
+  try {
+    await writeFile(temporary, bytes, { flag: "wx", mode: 0o600 });
+    await link(temporary, target);
+    await rm(temporary, { force: true });
+  } catch {
+    await rm(temporary, { force: true }).catch(() => undefined);
+    const existing = await readFile(target).catch(() => undefined);
+    if (!existing?.equals(bytes))
+      throw new Error("canonical context bundle digest collision or corrupted existing artifact");
+  }
+  await validateReviewContextBundle(contextSnapshotId, artifactRoot);
+  return { contextSnapshotId, artifactPath: target, document };
+}
+
+export async function validateReviewContextBundle(
+  contextSnapshotId: string,
+  artifactRoot: string,
+): Promise<Record<string, unknown>> {
+  if (!/^sha256:[0-9a-f]{64}$/.test(contextSnapshotId))
+    throw new Error("invalid context bundle digest");
+  const path = artifactPath(artifactRoot, contextSnapshotId);
+  const parsed = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown> & {
+    contextBundle?: Record<string, unknown>;
+  };
+  if (
+    parsed.schemaVersion !== 1 ||
+    parsed.kind !== kind ||
+    parsed.contextSnapshotId !== contextSnapshotId
+  )
+    throw new Error("canonical context bundle identity mismatch");
+  const clone = { ...parsed } as Record<string, unknown>;
+  const bundle = { ...(parsed.contextBundle ?? {}) } as Record<string, unknown>;
+  delete bundle.contextSnapshotId;
+  delete clone.contextSnapshotId;
+  delete clone.kind;
+  delete clone.schemaVersion;
+  delete clone.contextBundle;
+  const core = { ...clone, contextBundle: bundle };
+  if (digest(core) !== contextSnapshotId)
+    throw new Error("canonical context bundle bytes do not match its digest");
+  if (typeof parsed.canonicalHistorySnapshotId !== "string")
+    throw new Error("canonical context bundle lacks its history snapshot reference");
+  const sourceSnapshot = parsed.sourceSnapshot as { sourceSnapshotId?: unknown } | undefined;
+  if (typeof sourceSnapshot?.sourceSnapshotId !== "string")
+    throw new Error("canonical context bundle lacks its source snapshot reference");
+  const historyReference = await validateCanonicalContextSnapshot(
+    parsed.canonicalHistorySnapshotId,
+    artifactRoot,
+  );
+  const sourceReference = await validateCanonicalSourceSnapshot(
+    sourceSnapshot.sourceSnapshotId,
+    artifactRoot,
+  );
+  const historyArtifact = JSON.parse(
+    await readFile(
+      join(
+        resolve(artifactRoot),
+        "canonical-snapshots",
+        "context",
+        parsed.canonicalHistorySnapshotId.slice(7),
+        "artifact.json",
+      ),
+      "utf8",
+    ),
+  ) as {
+    entries?: Array<{ recordId?: unknown }>;
+  };
+  const bundleHistoryIds = Array.isArray(parsed.historyPages)
+    ? parsed.historyPages.flatMap((page) =>
+        Array.isArray((page as { eventIds?: unknown }).eventIds)
+          ? ((page as { eventIds: unknown[] }).eventIds as unknown[])
+          : [],
+      )
+    : [];
+  if (
+    JSON.stringify((historyArtifact.entries ?? []).map((entry) => entry.recordId)) !==
+    JSON.stringify(bundleHistoryIds)
+  ) {
+    throw new Error("canonical history entries do not match the context bundle pages");
+  }
+  const bundleScope = parsed.contextBundle as Record<string, unknown> | undefined;
+  if (
+    !bundleScope ||
+    historyReference.snapshot.runId !== bundleScope.runId ||
+    historyReference.snapshot.originSessionId !== bundleScope.originSessionId ||
+    historyReference.snapshot.originAgentRunId !== bundleScope.originAgentRunId ||
+    historyReference.snapshot.originMessageId !== bundleScope.originMessageId ||
+    historyReference.snapshot.eventCursor !== bundleScope.historyCursor
+  ) {
+    throw new Error("canonical history snapshot scope does not match the context bundle");
+  }
+  const sourceArtifact = JSON.parse(await readFile(sourceReference.artifactPath, "utf8")) as {
+    snapshot?: Record<string, unknown>;
+  };
+  const bundleSource = parsed.sourceSnapshot as Record<string, unknown>;
+  if (
+    JSON.stringify(stable(sourceArtifact.snapshot?.files)) !==
+      JSON.stringify(stable(parsed.manifestEntries)) ||
+    JSON.stringify(stable(sourceArtifact.snapshot?.gitChanges)) !==
+      JSON.stringify(stable(bundleSource.gitChanges)) ||
+    JSON.stringify(stable(sourceArtifact.snapshot?.baseline)) !==
+      JSON.stringify(stable(bundleSource.baseline)) ||
+    sourceArtifact.snapshot?.headSha !== bundleSource.headSha
+  ) {
+    throw new Error("canonical source snapshot content does not match the context bundle");
+  }
+  return parsed;
+}

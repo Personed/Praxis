@@ -50,6 +50,15 @@ Contrato ≠ prova. Um documento aceito pelo validador é apenas uma estrutura c
 - `apps/desktop/scripts/validate-rev005-context-contract.mjs`: validador estrutural executável.
 - `apps/desktop/scripts/validate-rev005-context-contract.test.mjs`: testes de aceitação estrutural e falhas obrigatórias.
 
+
+## F1 — artefato `ReviewContextBundle` implementado, não integrado
+
+`apps/desktop/src/main/agent/review-context-bundle.ts` monta e persiste um artefato imutável content-addressed de contexto em escopo explícito `saved_files_on_disk`, reutilizando o histórico congelado, a materialização de arquivos salvos e os snapshots canônicos já existentes. O artefato é exercitado contra o contrato estrutural desta issue em fixtures reais temporárias Git e não Git. Como segredos/isolamento ainda não são enforced em runtime, o artefato honestamente usa `not_enforced_in_this_slice`; portanto o validador estrutural reporta exatamente as não conformidades conhecidas de `secretBoundary` e `materialization.crossSessionAccess`. Esses campos não foram preenchidos como `denied` apenas para passar no contrato. `captureConsistent`/`mutationDuringCapture` só são emitidos porque `materializeReviewSource` falha fechado quando inventário ou stat mudam durante a cópia; `copyValidatedAfterCapture` é verdadeiro somente após `validateCanonicalSourceSnapshot` revalidar bytes/manifesto persistidos. A postcondition de consistência é a validação antes/depois em `materializeReviewSource` e o teste existente "discards a snapshot when a source file changes after the initial inventory" em `review-source-snapshot.test.ts`. `historyCursor` é explicitamente o `origin_event_rowid` congelado na captura, não `entries.length`; páginas preservam os cursores reais paginados.
+
+Dívida explícita F2+: o veredito de materialização (`captureConsistent`, `mutationDuringCapture`, `pathEscapeCount`, `symlinkEscapeCount`, `copyValidatedAfterCapture`) deve ser retornado por `materializeReviewSource` e copiado verbatim pelo bundle, em vez de representado por literais/pós-condições de controle de fluxo.
+
+Esta fatia é **implementada como contrato/artefato produtivo, mas não integrada ao dispatch e não homologada**. O artefato declara omissões explícitas: overlay de editor indisponível, segredos/isolamento não enforced em runtime e ausência de wiring no dispatch de subagente/revisor. Ele não deve ser apresentado como contexto completo nem como prova Kiri/pacote real.
+
 ## Fidelidade de arquivos rastreados na árvore Git
 
 `captureCheckoutTree` incorpora os arquivos que continuam no índice real e passaram a corresponder às regras de ignore. O índice temporário recebe essas entradas filtradas pela chamada. Em seguida, o Git registra o estado atual do checkout, incluindo as remoções e a normalização configurada no repositório. Os testes cobrem exclusão por glob, arquivo ignorado sem rastreamento, subdiretório, nomes citados pelo Git e preservação do HEAD e do índice real. A materialização isolada e o manifesto de conteúdo seguem na [REV-005](https://github.com/Personed/Praxis/issues/926).
