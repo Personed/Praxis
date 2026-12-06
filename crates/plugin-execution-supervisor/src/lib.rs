@@ -2453,26 +2453,87 @@ fn linux_lifecycle_concurrent_teardown_smoke() -> Result<(), WorkerBootstrapFail
 
     for iteration in 1..=3_u32 {
         let before = residual_worker_dirs(&delegated_root);
-        let barrier = std::sync::Arc::new(std::sync::Barrier::new(3));
+        // Cancelable time-boxed rendezvous replacing a raw Barrier: a blind
+        // barrier deadlocks the whole harness when any thread errors before
+        // reaching it (the rest wait forever on an unsatisfiable count). Here
+        // every setup failure flips `abort`, which unblocks the peers with an
+        // explicit diagnostic, and a hard gate deadline converts a genuine
+        // hang into a fail-closed error instead of an eternal block.
+        let arrived = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let abort = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let mut handles = Vec::new();
         for index in 0..3_u64 {
-            let barrier = std::sync::Arc::clone(&barrier);
+            let arrived = std::sync::Arc::clone(&arrived);
+            let abort = std::sync::Arc::clone(&abort);
             let worker_path = worker_path.clone();
             let spin = spin.clone();
             let generation = 700 + u64::from(iteration) * 10 + index;
             handles.push(thread::spawn(move || {
-                let cgroup_manager = LinuxCgroupV2::discover().map_err(map_cgroup_failure)?;
-                let mut worker =
-                    start_single_quota_worker(&cgroup_manager, &worker_path, generation, None)?;
-                if !worker.load_artifact(&spin, 5_000_000_000, 8 * 1024 * 1024)? {
+                let setup = (|| {
+                    let cgroup_manager =
+                        LinuxCgroupV2::discover().map_err(map_cgroup_failure)?;
+                    let mut worker = start_single_quota_worker(
+                        &cgroup_manager,
+                        &worker_path,
+                        generation,
+                        None,
+                    )?;
+                    eprintln!(
+                        "telemetry: lifecycle-concurrent-stage iteration={iteration} worker-index={index} stage=spawned"
+                    );
+                    if !worker.load_artifact(&spin, 5_000_000_000, 8 * 1024 * 1024)? {
+                        return Err(WorkerBootstrapFailure::HandshakeFailed);
+                    }
+                    eprintln!(
+                        "telemetry: lifecycle-concurrent-stage iteration={iteration} worker-index={index} stage=loaded"
+                    );
+                    let procs = worker.cgroup.procs_pids().map_err(map_cgroup_failure)?;
+                    if procs != [worker.process_id()] {
+                        return Err(WorkerBootstrapFailure::HandshakeFailed);
+                    }
+                    write_invoke_only(&mut worker.input, "spin")?;
+                    eprintln!(
+                        "telemetry: lifecycle-concurrent-stage iteration={iteration} worker-index={index} stage=invoked"
+                    );
+                    Ok::<_, WorkerBootstrapFailure>(worker)
+                })();
+                let mut worker = match setup {
+                    Ok(worker) => worker,
+                    Err(err) => {
+                        abort.store(true, std::sync::atomic::Ordering::SeqCst);
+                        return Err(err);
+                    }
+                };
+                arrived.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let gate_open = Instant::now();
+                let gate = loop {
+                    if abort.load(std::sync::atomic::Ordering::SeqCst) {
+                        break Err(WorkerBootstrapFailure::HandshakeFailed);
+                    }
+                    if arrived.load(std::sync::atomic::Ordering::SeqCst) >= 3 {
+                        break Ok(());
+                    }
+                    if gate_open.elapsed() > Duration::from_secs(60) {
+                        abort.store(true, std::sync::atomic::Ordering::SeqCst);
+                        eprintln!(
+                            "telemetry: lifecycle-concurrent-stage iteration={iteration} worker-index={index} stage=gate-timeout-hang-diagnostic"
+                        );
+                        break Err(WorkerBootstrapFailure::HandshakeFailed);
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                };
+                // Gate failure must not leak the thread's own worker: terminate
+                // it through the production sequence before propagating so a
+                // peer failure never leaves residual cgroups behind.
+                if gate.is_err() {
+                    let cleanup_deadline = Instant::now() + Duration::from_millis(2000);
+                    let _ = terminate_worker_with_evidence(
+                        &mut worker.child,
+                        &mut worker.cgroup,
+                        cleanup_deadline,
+                    );
                     return Err(WorkerBootstrapFailure::HandshakeFailed);
                 }
-                let procs = worker.cgroup.procs_pids().map_err(map_cgroup_failure)?;
-                if procs != [worker.process_id()] {
-                    return Err(WorkerBootstrapFailure::HandshakeFailed);
-                }
-                write_invoke_only(&mut worker.input, "spin")?;
-                barrier.wait();
                 let cancel_start = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map(|d| d.as_millis())
