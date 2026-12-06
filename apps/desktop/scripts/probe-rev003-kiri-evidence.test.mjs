@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
 import {
+  command,
   parseArgs,
   parseContainerState,
   runnerShellCommand,
@@ -96,6 +97,39 @@ test("harness uses pinned profile image, isolation, export-before-removal and fa
   expect(source.indexOf("} finally {")).toBeLessThan(
     source.indexOf('["rm", "-f", containerName], 30_000'),
   );
+});
+
+test("command records timeout, signal and empty output explicitly", async () => {
+  const result = await command(process.execPath, ["-e", "setTimeout(() => {}, 2000)"], 50);
+  expect(result).toMatchObject({
+    ok: false,
+    status: null,
+    timeoutMs: 50,
+    timedOut: true,
+    killed: true,
+    signal: "SIGTERM",
+    stdout: "",
+    stderr: "",
+  });
+});
+
+test("REV-003 report records the requested isolation profile and command observability", () => {
+  for (const required of [
+    "requestedEvidenceContainerIsolation",
+    'network: "none"',
+    "readOnlyRootFilesystem: true",
+    'capDrop: ["ALL"]',
+    'securityOpt: ["no-new-privileges:true"]',
+    'user: "1000:1000"',
+    "containerCreateTimeoutMs",
+    "timeoutMs: result.timeoutMs",
+    "timedOut: result.timedOut",
+    "signal: result.signal",
+    "timedOut: removeVolume.timedOut",
+    "signal: removeVolume.signal",
+  ]) {
+    expect(source).toContain(required);
+  }
 });
 
 test("workflow executes REV-003 only after runtime pass and uploads per-platform evidence", () => {
