@@ -88,4 +88,12 @@ O `ReviewExecutionStore` usa o mesmo banco do sidecar e valida run, origem, snap
 
 A intenção grava o SHA-256 dos bytes dos argumentos e o hash da identidade do comando. Antes de despachar, o consumidor precisa obter uma reserva que só é concedida uma vez para essa identidade. A observação do despacho e a gravação do resultado são eventos separados. Se houver reserva sem resultado, a consulta retorna `uncertain` e outra tentativa de reserva é recusada. A intenção sem reserva fica `pending` e aparece no histórico mesmo depois de uma interrupção.
 
-Os testes usam SQLite em disco, conexões distintas, um processo descartável que termina após gravar um efeito de teste e falhas de gravação injetadas. O registro de um resultado de comando fica separado do veredicto agregado de testes. A integração com o executor de revisão, fatos de testes, achados e referências a artefatos e patches seguem na [REV-007](https://github.com/Personed/Praxis/issues/927).
+Os testes usam SQLite em disco, conexões distintas, um processo descartável que termina após gravar um efeito de teste e falhas de gravação injetadas. O registro de um resultado de comando fica separado do veredicto agregado de testes.
+
+## Observações de testes e referências de artefatos
+
+O `ReviewExecutionStore` registra cada observação de teste com ID próprio e vincula a tentativa ao comando no banco. Resultados `passed` e `failed` exigem despacho observado. Planejamento, descoberta, interrupção e falha de infraestrutura são observações explícitas. Um retry acrescenta fatos ao histórico da revisão e preserva a falha anterior.
+
+A importação de um artefato completo ou parcial fornece tamanho, SHA-256 e chave de armazenamento ao ledger. O teste só pode referenciar artefatos da mesma tentativa. O banco guarda esses metadados e o importador é responsável pelos bytes. IDs repetidos retornam o registro original quando o conteúdo coincide. Cada consulta paginada fixa sua sequência final e valida origem, snapshot e sessão filha.
+
+Fixtures SQLite em disco exercitam migração, reabertura, paginação com novas gravações, referência a evidência parcial e isolamento entre sessões e tentativas. A coleta pelo executor, a publicação dos bytes, os veredictos agregados e a persistência de achados e patches seguem na [REV-007](https://github.com/Personed/Praxis/issues/927).

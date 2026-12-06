@@ -45,6 +45,34 @@ const command = {
   argumentsBytes: Buffer.from('["fixture-check", "private-argument"]'),
 };
 
+const plannedTest = {
+  testId: "test-planned",
+  attemptId: command.attemptId,
+  commandId: command.commandId,
+  phase: "before",
+  origin: "existing_suite",
+  framework: "vitest",
+  status: "planned",
+  criterionIds: ["AC-13"],
+  artifactIds: [],
+  durationMs: null,
+  assertionSummary: null,
+  startedAt: null,
+  endedAt: null,
+} as const;
+
+const trace = Buffer.from("partial trace bytes");
+const artifactInput = {
+  artifactId: "trace-one",
+  attemptId: command.attemptId,
+  kind: "trace",
+  mediaType: "application/zip",
+  sizeBytes: trace.length,
+  sha256: createHash("sha256").update(trace).digest("hex"),
+  completeness: "partial",
+  storageKey: "reviews/review-one/trace-one.zip",
+} as const;
+
 let dir: string;
 let path: string;
 let db: DatabaseSync;
@@ -101,6 +129,8 @@ describe("review execution journal", () => {
   it("adds execution tables while preserving reviews from the lifecycle-only schema", () => {
     const before = ledger.getRun(scope);
     db.exec(`
+      drop table review_tests;
+      drop table review_artifacts;
       drop table review_command_events;
       drop table review_commands;
       drop table review_attempt_settlements;
@@ -114,6 +144,186 @@ describe("review execution journal", () => {
     const attempt = execution.startAttempt(scope, { attemptId: command.attemptId });
     expect(attempt.state).toBe("running");
     expect(execution.recordIntent(scope, command).attemptId).toBe(attempt.attemptId);
+    expect(execution.recordTest(scope, plannedTest).status).toBe("planned");
+  });
+
+  it("migrates command journals without changing recorded execution or agent history", () => {
+    execution.startAttempt(scope, { attemptId: command.attemptId });
+    const intent = execution.recordIntent(scope, command);
+    expect(execution.claimDispatch(scope, command)).toBe(true);
+    const dispatched = execution.observeDispatch(scope, intent);
+    db.exec(`
+      drop table review_tests;
+      drop table review_artifacts;
+      drop index idx_review_commands_scope_id;
+    `);
+    db.close();
+    open();
+
+    expect(execution.getCommand(scope, command.commandId)).toEqual(dispatched);
+    expect(execution.listTests(scope)).toEqual({ tests: [], nextCursor: null });
+    expect(execution.recordTest(scope, plannedTest).commandId).toBe(command.commandId);
+    expect(
+      db.prepare("select status from agent_runs where id = ?").get(origin.originAgentRunId),
+    ).toMatchObject({ status: "running" });
+    expect(db.prepare("pragma foreign_key_check").all()).toEqual([]);
+  });
+
+  it("retains test observations and partial evidence across reopen and retry", () => {
+    execution.startAttempt(scope, { attemptId: command.attemptId });
+    const intent = execution.recordIntent(scope, command);
+    const planned = execution.recordTest(scope, plannedTest);
+    const skipped = execution.recordTest(scope, {
+      ...plannedTest,
+      testId: "test-skipped",
+      status: "skipped",
+    });
+    expect(execution.recordTest(scope, plannedTest)).toEqual(planned);
+    expect(execution.listTests(scope).tests.map(({ status }) => status)).toEqual([
+      "planned",
+      "skipped",
+    ]);
+    expect(execution.getCommand(scope, command.commandId).resultState).toBe("pending");
+    expect(() =>
+      execution.recordTest(scope, { ...plannedTest, testId: "test-unobserved", status: "passed" }),
+    ).toThrow(/requires observed/);
+    expect(() => execution.recordTest(scope, { ...plannedTest, status: "skipped" })).toThrow(
+      /conflicting/i,
+    );
+
+    expect(execution.claimDispatch(scope, command)).toBe(true);
+    execution.observeDispatch(scope, intent);
+    execution.settleCommand(scope, intent, { state: "observed_failed", exitCode: 1 });
+    const artifact = execution.recordArtifactReference(scope, artifactInput);
+    expect(execution.recordArtifactReference(scope, artifactInput)).toEqual(artifact);
+    const failed = execution.recordTest(scope, {
+      ...plannedTest,
+      testId: "test-first-failure",
+      status: "failed",
+      artifactIds: [artifact.artifactId],
+      durationMs: 14,
+      assertionSummary: "fixture value did not persist",
+    });
+    execution.finishAttempt(scope, command.attemptId, "failed");
+    const firstPage = execution.listTests(scope, { limit: 1 });
+    expect(firstPage.tests).toEqual([planned]);
+    const cursor = firstPage.nextCursor;
+    if (!cursor) throw new Error("Expected more observations in the first page");
+
+    db.close();
+    open();
+    const retry = { ...command, attemptId: "attempt-retry", commandId: "command-retry" };
+    execution.startAttempt(scope, {
+      attemptId: retry.attemptId,
+      retryOfAttemptId: command.attemptId,
+    });
+    const retryIntent = execution.recordIntent(scope, retry);
+    expect(execution.claimDispatch(scope, retry)).toBe(true);
+    execution.observeDispatch(scope, retryIntent);
+    execution.settleCommand(scope, retryIntent, { state: "observed_success", exitCode: 0 });
+    const passed = execution.recordTest(scope, {
+      ...plannedTest,
+      testId: "test-retry-pass",
+      attemptId: retry.attemptId,
+      commandId: retry.commandId,
+      phase: "after",
+      status: "passed",
+    });
+    execution.finishAttempt(scope, retry.attemptId, "completed");
+
+    expect(execution.getTest(scope, failed.testId)).toEqual(failed);
+    expect(execution.getArtifactReference(scope, artifact.artifactId)).toEqual(artifact);
+    expect(execution.listArtifactReferences(scope).artifacts).toEqual([artifact]);
+    expect(execution.listTests(scope, { cursor })).toEqual({
+      tests: [skipped, failed],
+      nextCursor: null,
+    });
+    expect(execution.listTests(scope).tests).toEqual([planned, skipped, failed, passed]);
+    expect(db.prepare("pragma foreign_key_check").all()).toEqual([]);
+  });
+
+  it("rejects cross-scope and cross-attempt test and artifact references", () => {
+    startReview(secondScope);
+    execution.startAttempt(scope, { attemptId: command.attemptId });
+    execution.recordIntent(scope, command);
+    execution.recordTest(scope, plannedTest);
+    expect(() =>
+      execution.recordArtifactReference(scope, { ...artifactInput, sha256: "0".repeat(64) }),
+    ).toThrow(/measured/);
+    expect(() =>
+      execution.recordArtifactReference(scope, {
+        ...artifactInput,
+        storageKey: "reviews/../external",
+      }),
+    ).toThrow(/storage key/);
+    const artifact = execution.recordArtifactReference(scope, artifactInput);
+    expect(() =>
+      execution.recordArtifactReference(scope, { ...artifactInput, completeness: "complete" }),
+    ).toThrow(/conflicting/i);
+    expect(() => execution.getArtifactReference(secondScope, artifact.artifactId)).toThrow(/scope/);
+    expect(() => execution.getTest(secondScope, plannedTest.testId)).toThrow(/scope/);
+
+    const secondAttempt = execution.startAttempt(secondScope, {
+      attemptId: "second-review-attempt",
+    });
+    const secondCommand = execution.recordIntent(secondScope, {
+      ...command,
+      commandId: "second-review-command",
+      attemptId: secondAttempt.attemptId,
+    });
+    expect(() =>
+      execution.recordArtifactReference(secondScope, {
+        ...artifactInput,
+        attemptId: secondAttempt.attemptId,
+      }),
+    ).toThrow(/scope/);
+    const blockedTest = {
+      ...plannedTest,
+      testId: "other-blocked",
+      status: "blocked",
+      attemptId: secondAttempt.attemptId,
+      commandId: secondCommand.commandId,
+    } as const;
+    expect(() =>
+      execution.recordTest(secondScope, { ...blockedTest, artifactIds: [artifact.artifactId] }),
+    ).toThrow(/scope/);
+    expect(() =>
+      execution.recordTest(secondScope, { ...blockedTest, commandId: command.commandId }),
+    ).toThrow(/scope/);
+    expect(() =>
+      execution.recordTest(secondScope, { ...blockedTest, testId: plannedTest.testId }),
+    ).toThrow(/scope/);
+    expect(execution.listTests(secondScope).tests).toEqual([]);
+
+    execution.finishAttempt(scope, command.attemptId, "interrupted");
+    const newAttempt = execution.startAttempt(scope, {
+      attemptId: "new-attempt",
+      retryOfAttemptId: command.attemptId,
+    });
+    const newCommand = execution.recordIntent(scope, {
+      ...command,
+      commandId: "new-command",
+      attemptId: newAttempt.attemptId,
+    });
+    expect(() =>
+      execution.recordTest(scope, { ...blockedTest, commandId: newCommand.commandId }),
+    ).toThrow(/another attempt/);
+    expect(() =>
+      execution.recordTest(scope, {
+        ...blockedTest,
+        commandId: newCommand.commandId,
+        attemptId: newAttempt.attemptId,
+        artifactIds: [artifact.artifactId],
+      }),
+    ).toThrow(/another attempt/);
+    expect(
+      execution.recordTest(scope, {
+        ...blockedTest,
+        commandId: newCommand.commandId,
+        attemptId: newAttempt.attemptId,
+        status: "infrastructure_failed",
+      }).status,
+    ).toBe("infrastructure_failed");
   });
 
   it("persists intent, one dispatch reservation, observed dispatch and settlement separately", () => {

@@ -64,8 +64,64 @@ export type ReviewCommand = CommandReference & {
   automaticReplayAllowed: false;
 };
 
+const testStatuses = [
+  "planned",
+  "discovered",
+  "skipped",
+  "ignored",
+  "blocked",
+  "interrupted",
+  "infrastructure_failed",
+  "failed",
+  "passed",
+  "incomplete",
+] as const;
+
+type TestObservation = {
+  phase: "before" | "after";
+  origin: string;
+  framework: string;
+  status: (typeof testStatuses)[number];
+  criterionIds: readonly string[];
+  artifactIds: readonly string[];
+  durationMs: number | null;
+  assertionSummary: string | null;
+  startedAt: string | null;
+  endedAt: string | null;
+};
+
+type TestInput = TestObservation & { testId: string; attemptId: string; commandId: string };
+
+export type ReviewTest = TestInput & {
+  schemaVersion: 1;
+  runId: string;
+  sourceSnapshotId: string;
+  sequence: number;
+  recordedAt: string;
+};
+
+type ArtifactInput = {
+  artifactId: string;
+  attemptId: string;
+  kind: string;
+  mediaType: string;
+  sizeBytes: number;
+  sha256: string;
+  completeness: "complete" | "partial";
+  storageKey: string;
+};
+
+export type ReviewArtifactReference = ArtifactInput & {
+  schemaVersion: 1;
+  runId: string;
+  sourceSnapshotId: string;
+  sequence: number;
+  importedAt: string;
+};
+
 type CommandRow = Omit<ReviewCommand, "automaticReplayAllowed">;
-type PageTable = "review_attempts" | "review_commands";
+type TestRow = Omit<ReviewTest, keyof TestObservation> & { observationJson: string };
+type PageTable = "review_attempts" | "review_commands" | "review_artifacts" | "review_tests";
 type ExecutionCursor = Pick<ReviewExecutionScope, "runId" | "sourceSnapshotId" | "sessionScope"> & {
   table: PageTable;
   after: number;
@@ -108,8 +164,107 @@ const selectCommands = `
   left join review_command_events result on result.command_id = c.id and result.phase = 'settled'
   where ${executionScope}`;
 
+const selectArtifacts = `
+  select 1 as schemaVersion, r.id as runId, r.source_snapshot_id as sourceSnapshotId,
+    a.id as artifactId, a.attempt_id as attemptId, a.sequence,
+    a.kind, a.media_type as mediaType, a.size_bytes as sizeBytes, a.sha256,
+    a.completeness, a.storage_key as storageKey, a.imported_at as importedAt
+  from review_artifacts a join review_runs r on r.id = a.review_id
+  where ${executionScope}`;
+
+const selectTests = `
+  select 1 as schemaVersion, r.id as runId, r.source_snapshot_id as sourceSnapshotId,
+    t.id as testId, t.attempt_id as attemptId, t.command_id as commandId, t.sequence,
+    t.observation_json as observationJson, t.recorded_at as recordedAt
+  from review_tests t join review_runs r on r.id = t.review_id
+  where ${executionScope}`;
+
 function toCommand(row: CommandRow): ReviewCommand {
   return { ...row, automaticReplayAllowed: false };
+}
+
+function toTest({ observationJson, ...row }: TestRow): ReviewTest {
+  return { ...row, ...(JSON.parse(observationJson) as TestObservation) };
+}
+
+function encodeTestObservation(input: TestInput): string {
+  const {
+    phase,
+    origin,
+    framework,
+    status,
+    criterionIds,
+    artifactIds,
+    durationMs,
+    assertionSummary,
+    startedAt,
+    endedAt,
+  } = input;
+  for (const id of [input.testId, input.attemptId, input.commandId, origin, framework]) {
+    requireReviewLedgerIdentity(id);
+  }
+  if (!testStatuses.includes(status) || (phase !== "before" && phase !== "after")) {
+    throw new Error("Invalid review test observation");
+  }
+  if (!Array.isArray(criterionIds) || !Array.isArray(artifactIds)) {
+    throw new Error("Review test requires lists of criteria and artifacts");
+  }
+  for (const id of [...criterionIds, ...artifactIds]) requireReviewLedgerIdentity(id);
+  if (
+    (durationMs !== null && (!Number.isFinite(durationMs) || durationMs < 0)) ||
+    (assertionSummary !== null && typeof assertionSummary !== "string")
+  ) {
+    throw new Error("Invalid review test result details");
+  }
+  for (const time of [startedAt, endedAt]) {
+    if (time !== null && (typeof time !== "string" || !Number.isFinite(Date.parse(time)))) {
+      throw new Error("Invalid review test timestamp");
+    }
+  }
+  if (startedAt !== null && endedAt !== null && Date.parse(startedAt) > Date.parse(endedAt)) {
+    throw new Error("Review test ended before it started");
+  }
+  const observation: TestObservation = {
+    phase,
+    origin,
+    framework,
+    status,
+    criterionIds,
+    artifactIds,
+    durationMs,
+    assertionSummary,
+    startedAt,
+    endedAt,
+  };
+  return JSON.stringify(observation);
+}
+
+function validateArtifact(input: ArtifactInput): void {
+  for (const value of [
+    input.artifactId,
+    input.attemptId,
+    input.kind,
+    input.mediaType,
+    input.storageKey,
+  ]) {
+    requireReviewLedgerIdentity(value);
+  }
+  if (
+    !Number.isSafeInteger(input.sizeBytes) ||
+    input.sizeBytes < 0 ||
+    typeof input.sha256 !== "string" ||
+    !/^[0-9a-f]{64}$/.test(input.sha256) ||
+    /^0{64}$/.test(input.sha256) ||
+    (input.completeness !== "complete" && input.completeness !== "partial")
+  ) {
+    throw new Error("Invalid measured review artifact metadata");
+  }
+  if (
+    /[\\:]/.test(input.storageKey) ||
+    input.storageKey.split("/").some((part) => !part || part === "." || part === "..")
+  ) {
+    throw new Error("Invalid review artifact storage key");
+  }
 }
 
 function hashIntent(scope: ReviewExecutionScope, input: CommandIntent) {
@@ -335,6 +490,122 @@ export class ReviewExecutionStore {
     return command;
   }
 
+  /** The artifact importer supplies metadata measured after storing the bytes. */
+  recordArtifactReference(
+    scope: ReviewExecutionScope,
+    input: ArtifactInput,
+  ): ReviewArtifactReference {
+    validateArtifact(input);
+    return withReviewLedgerWrite(this.db, () => {
+      this.requireScope(scope);
+      const previous = this.findArtifact(scope, input.artifactId);
+      if (previous) {
+        if (
+          previous.attemptId !== input.attemptId ||
+          previous.kind !== input.kind ||
+          previous.mediaType !== input.mediaType ||
+          previous.sizeBytes !== input.sizeBytes ||
+          previous.sha256 !== input.sha256 ||
+          previous.completeness !== input.completeness ||
+          previous.storageKey !== input.storageKey
+        ) {
+          throw new Error("Conflicting review artifact ID");
+        }
+        return previous;
+      }
+
+      this.getAttempt(scope, input.attemptId);
+      const inserted = this.db
+        .prepare(`
+        insert into review_artifacts (id, review_id, attempt_id, sequence, kind, media_type,
+          size_bytes, sha256, completeness, storage_key, imported_at)
+        values (?, ?, ?, (select coalesce(max(sequence), 0) + 1 from review_artifacts where review_id = ?),
+          ?, ?, ?, ?, ?, ?, ?) on conflict(id) do nothing
+      `)
+        .run(
+          input.artifactId,
+          scope.runId,
+          input.attemptId,
+          scope.runId,
+          input.kind,
+          input.mediaType,
+          input.sizeBytes,
+          input.sha256,
+          input.completeness,
+          input.storageKey,
+          new Date().toISOString(),
+        );
+      if (inserted.changes !== 1)
+        throw new Error("Review artifact is unavailable in the requested scope");
+      return this.getArtifactReference(scope, input.artifactId);
+    });
+  }
+
+  getArtifactReference(scope: ReviewExecutionScope, artifactId: string): ReviewArtifactReference {
+    const artifact = this.findArtifact(scope, artifactId);
+    if (!artifact) throw new Error("Review artifact is unavailable in the requested scope");
+    return artifact;
+  }
+
+  /** A fact ID addresses one observation, including a planned test or the result of a retry. */
+  recordTest(scope: ReviewExecutionScope, input: TestInput): ReviewTest {
+    const observationJson = encodeTestObservation(input);
+    return withReviewLedgerWrite(this.db, () => {
+      this.requireScope(scope);
+      const previous = this.findTest(scope, input.testId);
+      if (previous) {
+        if (
+          previous.attemptId !== input.attemptId ||
+          previous.commandId !== input.commandId ||
+          previous.observationJson !== observationJson
+        ) {
+          throw new Error("Conflicting review test observation ID");
+        }
+        return toTest(previous);
+      }
+
+      const command = this.getCommand(scope, input.commandId);
+      if (command.attemptId !== input.attemptId)
+        throw new Error("Review test command belongs to another attempt");
+      if (
+        (input.status === "passed" || input.status === "failed") &&
+        command.dispatchedAt === null
+      ) {
+        throw new Error("Review test result requires observed command dispatch");
+      }
+      for (const artifactId of input.artifactIds) {
+        if (this.getArtifactReference(scope, artifactId).attemptId !== input.attemptId) {
+          throw new Error("Review test artifact belongs to another attempt");
+        }
+      }
+
+      const inserted = this.db
+        .prepare(`
+        insert into review_tests (id, review_id, attempt_id, command_id, sequence, observation_json, recorded_at)
+        values (?, ?, ?, ?, (select coalesce(max(sequence), 0) + 1 from review_tests where review_id = ?), ?, ?)
+        on conflict(id) do nothing
+      `)
+        .run(
+          input.testId,
+          scope.runId,
+          input.attemptId,
+          input.commandId,
+          scope.runId,
+          observationJson,
+          new Date().toISOString(),
+        );
+      if (inserted.changes !== 1)
+        throw new Error("Review test is unavailable in the requested scope");
+      return this.getTest(scope, input.testId);
+    });
+  }
+
+  getTest(scope: ReviewExecutionScope, testId: string): ReviewTest {
+    const row = this.findTest(scope, testId);
+    if (!row) throw new Error("Review test is unavailable in the requested scope");
+    return toTest(row);
+  }
+
   listAttempts(scope: ReviewExecutionScope, options: PageOptions = {}) {
     const page = this.page<ReviewAttempt>(
       scope,
@@ -355,6 +626,22 @@ export class ReviewExecutionStore {
       "c.sequence",
     );
     return { commands: page.rows.map(toCommand), nextCursor: page.nextCursor };
+  }
+
+  listArtifactReferences(scope: ReviewExecutionScope, options: PageOptions = {}) {
+    const page = this.page<ReviewArtifactReference>(
+      scope,
+      options,
+      "review_artifacts",
+      selectArtifacts,
+      "a.sequence",
+    );
+    return { artifacts: page.rows, nextCursor: page.nextCursor };
+  }
+
+  listTests(scope: ReviewExecutionScope, options: PageOptions = {}) {
+    const page = this.page<TestRow>(scope, options, "review_tests", selectTests, "t.sequence");
+    return { tests: page.rows.map(toTest), nextCursor: page.nextCursor };
   }
 
   private requireScope(scope: ReviewExecutionScope): ReviewRun {
@@ -407,6 +694,21 @@ export class ReviewExecutionStore {
     return row ? toCommand(row) : undefined;
   }
 
+  private findArtifact(
+    scope: ReviewExecutionScope,
+    artifactId: string,
+  ): ReviewArtifactReference | undefined {
+    return this.db
+      .prepare(`${selectArtifacts} and a.id = ?`)
+      .get(...scopeParams(scope), artifactId) as ReviewArtifactReference | undefined;
+  }
+
+  private findTest(scope: ReviewExecutionScope, testId: string): TestRow | undefined {
+    return this.db.prepare(`${selectTests} and t.id = ?`).get(...scopeParams(scope), testId) as
+      | TestRow
+      | undefined;
+  }
+
   private appendDispatchEvent(commandId: string, phase: "dispatch_claimed" | "dispatched"): void {
     this.db
       .prepare("insert into review_command_events (command_id, phase, created_at) values (?, ?, ?)")
@@ -430,7 +732,7 @@ export class ReviewExecutionStore {
     { limit = 100, cursor }: PageOptions,
     table: PageTable,
     query: string,
-    sequenceColumn: "a.sequence" | "c.sequence",
+    sequenceColumn: "a.sequence" | "c.sequence" | "t.sequence",
   ): { rows: Row[]; nextCursor: ExecutionCursor | null } {
     this.requireScope(scope);
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200)
