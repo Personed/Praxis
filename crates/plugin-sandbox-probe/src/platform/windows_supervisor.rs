@@ -211,6 +211,57 @@ fn query_active_processes(job: HANDLE) -> Result<u32, String> {
     Ok(accounting.ActiveProcesses)
 }
 
+/// Drains bytes already written to the worker output pipe without blocking.
+/// The root worker's stdout/stderr share this pipe, so panic or error text
+/// emitted before an early exit is preserved here as diagnostic evidence.
+/// Output is whitespace-collapsed, ASCII-lossy, and truncated to 240 chars.
+fn drain_pipe_tail(pipe: HANDLE, limit: usize) -> Option<String> {
+    let mut collected = Vec::new();
+    loop {
+        let mut available = 0u32;
+        if unsafe { PeekNamedPipe(pipe, null_mut(), 0, null_mut(), &mut available, null_mut()) }
+            == 0
+            || available == 0
+        {
+            break;
+        }
+        let remaining = limit.saturating_sub(collected.len());
+        if remaining == 0 {
+            break;
+        }
+        let mut buf = [0u8; 512];
+        let want = (available as usize).min(remaining).min(buf.len()) as u32;
+        let mut read = 0u32;
+        if unsafe {
+            ReadFile(pipe, buf.as_mut_ptr().cast(), want, &mut read, null_mut())
+        } == 0
+            || read == 0
+        {
+            break;
+        }
+        collected.extend_from_slice(&buf[..read as usize]);
+    }
+    if collected.is_empty() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&collected);
+    let sanitized: String = text
+        .chars()
+        .map(|ch| if ch.is_control() { ' ' } else { ch })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(240)
+        .collect();
+    if sanitized.is_empty() {
+        None
+    } else {
+        Some(sanitized)
+    }
+}
+
 fn read_pipe_exact(
     pipe: HANDLE,
     root_process: HANDLE,
@@ -389,6 +440,7 @@ struct SetupCleanup {
     child_exit: Option<u32>,
     job_closed: bool,
     all_handles_closed: bool,
+    worker_output_tail: Option<String>,
     elapsed_ms: u64,
 }
 
@@ -479,6 +531,11 @@ fn terminate_failed_setup(
     let root_closed = root.close_checked();
     let child_closed = child.close_checked();
     let thread_closed = thread.close_checked();
+    let worker_output_tail = if output_pipe.0.is_valid() {
+        drain_pipe_tail(output_pipe.0.raw(), 512)
+    } else {
+        None
+    };
     let input_read_closed = input_pipe.0.close_checked();
     let input_write_closed = input_pipe.1.close_checked();
     let output_read_closed = output_pipe.0.close_checked();
@@ -502,6 +559,7 @@ fn terminate_failed_setup(
             && output_read_closed
             && output_write_closed
             && job_closed,
+        worker_output_tail,
         elapsed_ms: started.elapsed().as_millis().min(u64::MAX as u128) as u64,
     }
 }
@@ -814,6 +872,7 @@ pub(super) fn run_child_tree_case() -> Result<ScenarioResult, String> {
                 all_handles_closed: cleanup.all_handles_closed,
                 job_handle_closed: cleanup.job_closed,
             });
+            result.worker_output_tail = cleanup.worker_output_tail.clone();
             result.reason = format!(
                 "child-tree setup failed: {error}; termination_requested={} termination_error={:?} root_wait={} child_wait={} active_after={:?} job_empty={} handles_closed={} elapsed_ms={}",
                 cleanup.terminated,
