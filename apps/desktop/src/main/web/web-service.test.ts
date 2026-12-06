@@ -360,3 +360,70 @@ describe("web_fetch streaming cap enforcement", () => {
     ).rejects.toThrow(/aborted by caller/);
   });
 });
+
+describe("web_fetch error classification", () => {
+  it("gzip source error mid-stream rejects without uncaught exception or hang", async () => {
+    const { gzipSync } = await import("node:zlib");
+    const compressed = gzipSync(Buffer.alloc(2 * 1024 * 1024, "e"));
+    const half = compressed.subarray(0, Math.floor(compressed.length / 2));
+    const stream = new Readable({
+      read() {
+        if (half) {
+          this.push(half);
+        }
+        process.nextTick(() => this.destroy(new Error("simulated connection reset")));
+      },
+    });
+    const uncaught: unknown[] = [];
+    const onUncaught = (error: unknown) => uncaught.push(error);
+    process.on("uncaughtException", onUncaught);
+    try {
+      await expect(
+        fetchWeb("https://public.example/gziperror", "text", undefined, {
+          transport: transportReturning([
+            response("", {
+              headers: { "content-type": "text/plain", "content-encoding": "gzip" },
+              stream,
+            }),
+          ]),
+        }),
+      ).rejects.toThrow(/connection reset/);
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      expect(uncaught).toEqual([]);
+    } finally {
+      process.off("uncaughtException", onUncaught);
+    }
+  }, 5000);
+
+  it("timeout during body read is distinguished from caller cancellation", async () => {
+    let pushedOnce = false;
+    const neverEnding = new Readable({
+      read() {
+        if (!pushedOnce) {
+          pushedOnce = true;
+          this.push(Buffer.alloc(1024, "t"));
+        }
+      },
+    });
+    await expect(
+      fetchWeb("https://public.example/slow", "text", 30, {
+        transport: transportReturning([response("", { stream: neverEnding })]),
+      }),
+    ).rejects.toThrow(/timed out/);
+    expect(neverEnding.destroyed).toBe(true);
+
+    const controller = new AbortController();
+    const cancellable = new Readable({
+      read() {
+        controller.abort();
+        this.push(Buffer.alloc(64 * 1024, "c"));
+      },
+    });
+    await expect(
+      fetchWeb("https://public.example/canceldistinct", "text", undefined, {
+        transport: transportReturning([response("", { stream: cancellable })]),
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow(/aborted by caller/);
+  }, 5000);
+});

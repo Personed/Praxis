@@ -468,33 +468,56 @@ function decodedStream(stream: Readable, contentEncoding: string | undefined): R
  * adversarial source can never push the whole body into memory before the cap
  * is enforced. Bytes consumed stay within limit + one chunk.
  */
+const CALLER_ABORT_MESSAGE = "web_fetch aborted by caller";
+const TIMEOUT_MESSAGE = "web_fetch timed out while reading the response body";
+
+function abortError(callerSignal: AbortSignal | undefined, timeoutSignal: AbortSignal): Error {
+  if (callerSignal?.aborted) {
+    return new Error(CALLER_ABORT_MESSAGE);
+  }
+  return new Error(TIMEOUT_MESSAGE);
+}
+
 async function readCapped(
   stream: Readable,
   source: Readable,
   limit: number,
-  signal?: AbortSignal,
+  callerSignal: AbortSignal | undefined,
+  timeoutSignal: AbortSignal,
 ): Promise<{ buffer: Buffer; truncated: boolean }> {
   const chunks: Buffer[] = [];
   let size = 0;
   let truncated = false;
+  const combined = callerSignal
+    ? AbortSignal.any([callerSignal, timeoutSignal])
+    : timeoutSignal;
+
+  // `.pipe()` never forwards source errors into the decoder, so an error on the
+  // raw response (connection reset, aborted request) would otherwise crash the
+  // process or hang the iteration; re-destroy the decoded stream with it.
+  const onSourceError = (error: Error) => {
+    if (stream !== source) {
+      stream.destroy(error);
+    }
+  };
+  source.on("error", onSourceError);
 
   const onAbort = () => {
     stream.destroy();
     source.destroy();
   };
-  if (signal) {
-    if (signal.aborted) {
-      stream.destroy();
-      source.destroy();
-      throw new Error("web_fetch aborted by caller");
-    }
-    signal.addEventListener("abort", onAbort, { once: true });
+  if (combined.aborted) {
+    stream.destroy();
+    source.destroy();
+    source.off("error", onSourceError);
+    throw abortError(callerSignal, timeoutSignal);
   }
+  combined.addEventListener("abort", onAbort, { once: true });
 
   try {
     for await (const chunk of stream) {
-      if (signal?.aborted) {
-        throw new Error("web_fetch aborted by caller");
+      if (combined.aborted) {
+        throw abortError(callerSignal, timeoutSignal);
       }
       const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string);
       const remaining = limit - size;
@@ -512,16 +535,17 @@ async function readCapped(
     }
   } catch (error) {
     source.destroy();
-    if (signal?.aborted) {
-      throw new Error("web_fetch aborted by caller");
+    if (combined.aborted) {
+      throw abortError(callerSignal, timeoutSignal);
     }
     throw error;
   } finally {
-    signal?.removeEventListener("abort", onAbort);
+    combined.removeEventListener("abort", onAbort);
+    source.off("error", onSourceError);
   }
 
-  if (signal?.aborted) {
-    throw new Error("web_fetch aborted by caller");
+  if (combined.aborted) {
+    throw abortError(callerSignal, timeoutSignal);
   }
   return { buffer: Buffer.concat(chunks), truncated };
 }
@@ -595,7 +619,13 @@ export async function fetchWeb(
 
   const contentType = headerValue(response.headers, "content-type") ?? "";
   const decoded = decodedStream(response.stream, headerValue(response.headers, "content-encoding"));
-  const { buffer, truncated } = await readCapped(decoded, response.stream, FETCH_MAX_BYTES, signal);
+  const { buffer, truncated } = await readCapped(
+    decoded,
+    response.stream,
+    FETCH_MAX_BYTES,
+    callerSignal,
+    timeoutSignal,
+  );
   const body = buffer.toString("utf8");
   const isHtml = /text\/html|application\/xhtml/i.test(contentType);
 
