@@ -85,5 +85,37 @@ export function migrateReviewLedger(db: DatabaseSync): void {
       primary key (command_id, phase),
       check ((phase = 'settled') = (result_state is not null))
     );
+
+    create unique index if not exists idx_review_commands_scope_id
+      on review_commands(review_id, attempt_id, id);
+
+    create table if not exists review_artifacts (
+      id text primary key not null,
+      review_id text not null,
+      attempt_id text not null,
+      sequence integer not null check (sequence >= 1),
+      kind text not null,
+      media_type text not null,
+      size_bytes integer not null check (size_bytes >= 0),
+      sha256 text not null check (length(sha256) = 64 and sha256 not glob '*[^0-9a-f]*'),
+      completeness text not null check (completeness in ('complete', 'partial')),
+      storage_key text not null,
+      imported_at text not null,
+      unique (review_id, sequence),
+      foreign key (review_id, attempt_id) references review_attempts(review_id, id) on delete cascade
+    );
+
+    create table if not exists review_tests (
+      id text primary key not null,
+      review_id text not null,
+      attempt_id text not null,
+      command_id text not null,
+      sequence integer not null check (sequence >= 1),
+      observation_json text not null check (json_valid(observation_json)),
+      recorded_at text not null,
+      unique (review_id, sequence),
+      foreign key (review_id, attempt_id, command_id)
+        references review_commands(review_id, attempt_id, id) on delete cascade
+    );
   `);
 }
