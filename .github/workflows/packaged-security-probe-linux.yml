@@ -1,0 +1,104 @@
+name: packaged security probe (Linux)
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorization:
+        description: "Explicitly authorize one packaged security probe execution by entering RUN_PACKAGED_SECURITY_PROBE_LINUX."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  execute-linux-x64:
+    if: inputs.authorization == 'RUN_PACKAGED_SECURITY_PROBE_LINUX'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+
+      - uses: swatinem/rust-cache@v2
+
+      - name: Install Linux display, keyring and packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            xvfb xauth dbus-user-session gnome-keyring \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            patchelf libxdo-dev libssl-dev
+
+      - name: Preflight required probe commands
+        run: |
+          missing=0
+          for command in dbus-run-session gnome-keyring-daemon xvfb-run dpkg apt-get systemctl; do
+            if ! command -v "$command" >/dev/null 2>&1; then
+              echo "preflight missing required command: $command" >&2
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "preflight failed: install the missing commands before building" >&2
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build sidecar, renderer and service binaries
+        run: npm --workspace @modus/desktop run build
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+
+      - name: Stage bundled binaries
+        run: node apps/desktop/scripts/stage-bundle-bin.mjs
+
+      - name: Validate Linux modus package namespace
+        run: node apps/desktop/scripts/verify-modus-package-namespace.mjs
+
+      - name: Build Linux x64 Tauri package
+        run: |
+          mkdir -p packaged-security-probe/diagnostics
+          set +e
+          npm --workspace @modus/desktop exec -- tauri build --bundles deb --config '{"bundle":{"createUpdaterArtifacts":false}}' 2>&1 | tee packaged-security-probe/diagnostics/tauri-build.log
+          status=${PIPESTATUS[0]}
+          exit "$status"
+        env:
+          MODUS_REA_RUST_TARGET: x86_64-unknown-linux-gnu
+
+      - name: Execute packaged keychain and CSP probe under fixture keyring
+        id: execute
+        continue-on-error: true
+        run: |
+          set +e
+          xvfb-run -a apps/desktop/scripts/setup-linux-test-keyring.sh \
+            node apps/desktop/scripts/verify-packaged-security-probe.mjs 2>&1 | tee packaged-security-probe/diagnostics/probe-run.log
+          status=${PIPESTATUS[0]}
+          echo "probe_exit=$status" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Upload probe diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: packaged-security-probe-linux-diagnostics
+          path: packaged-security-probe/diagnostics/
+          if-no-files-found: warn
+
+      - name: Fail closed on probe outcome
+        if: always()
+        run: |
+          if [ "${{ steps.execute.outputs.probe_exit }}" != "0" ]; then
+            echo "packaged security probe failed or was inconclusive; see diagnostics artifact" >&2
+            exit 1
+          fi

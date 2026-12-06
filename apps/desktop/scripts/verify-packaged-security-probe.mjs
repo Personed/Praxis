@@ -12,8 +12,8 @@ import { join } from "node:path";
 import process from "node:process";
 
 const platform = process.platform;
-if (platform !== "darwin" && platform !== "win32") {
-  console.error("packaged security probe validation supports macOS and Windows");
+if (platform !== "darwin" && platform !== "win32" && platform !== "linux") {
+  console.error("packaged security probe validation supports macOS, Windows and Linux");
   process.exit(1);
 }
 
@@ -61,6 +61,30 @@ function packagedExecutable() {
       if (existsSync(exe)) return { exe, installCleanup: undefined };
     }
     fail("macOS bundle executable not found");
+  }
+  if (platform === "linux") {
+    const deb = entries.find(
+      (path) => path.includes(join("release", "bundle", "deb")) && path.endsWith(".deb"),
+    );
+    if (!deb) fail("Linux .deb package not found");
+    const installed = spawnSync(
+      "sudo",
+      ["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", deb],
+      { stdio: "inherit", timeout: 180_000 },
+    );
+    if (installed.error) fail(`Linux .deb install failed: ${installed.error.message}`);
+    if (installed.status !== 0) fail(`Linux .deb install exited ${installed.status}`);
+    const exe = "/usr/bin/modus";
+    if (!existsSync(exe)) fail(`installed executable missing at ${exe}`);
+    return {
+      exe,
+      installCleanup: () => {
+        spawnSync("sudo", ["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "purge", "-y", "modus"], {
+          stdio: "ignore",
+          timeout: 120_000,
+        });
+      },
+    };
   }
   const installer = entries.find(
     (path) =>
