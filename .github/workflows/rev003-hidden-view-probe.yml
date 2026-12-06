@@ -35,9 +35,28 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ffmpeg xvfb xauth openbox x11-xserver-utils dbus-user-session \
+            ffmpeg xvfb xauth openbox x11-utils x11-xserver-utils dbus-user-session \
             libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
             patchelf libxdo-dev libssl-dev
+
+      - name: Preflight display, media and process commands
+        run: |
+          mkdir -p hidden-view-probe/diagnostics
+          log=hidden-view-probe/diagnostics/environment-preflight.log
+          : >"$log"
+          missing=()
+          for command in xvfb-run dbus-run-session openbox xprop ffmpeg ffprobe systemctl systemd-run; do
+            if command -v "$command" >/dev/null 2>&1; then
+              printf '%s=%s\n' "$command" "$(command -v "$command")" | tee -a "$log"
+            else
+              printf '%s=missing\n' "$command" | tee -a "$log"
+              missing+=("$command")
+            fi
+          done
+          if ((${#missing[@]})); then
+            printf 'missing required display/media/process commands: %s\n' "${missing[*]}" | tee -a "$log"
+            exit 1
+          fi
 
       - name: Install dependencies
         run: npm ci
