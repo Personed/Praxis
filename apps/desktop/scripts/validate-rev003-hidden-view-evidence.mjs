@@ -25,6 +25,103 @@ function sha256File(path) {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
+export const hiddenViewVisualMarkerEncoding = "hidden-view-rgba-v1";
+export const hiddenViewVisualMarkerLayout = Object.freeze({
+  x: 0,
+  y: 0,
+  cellWidth: 8,
+  cellHeight: 8,
+  magicBits: "1010011110001100",
+  markerBits: 32,
+});
+
+function markerCellCount() {
+  return hiddenViewVisualMarkerLayout.magicBits.length + hiddenViewVisualMarkerLayout.markerBits;
+}
+
+export function decodeHiddenViewVisualMarkerRGBA(frame, width, height) {
+  const layout = hiddenViewVisualMarkerLayout;
+  const cells = markerCellCount();
+  const requiredWidth = layout.x + cells * layout.cellWidth;
+  const requiredHeight = layout.y + layout.cellHeight;
+  if (
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width < requiredWidth ||
+    height < requiredHeight
+  )
+    throw new Error(
+      `video frame is smaller than the ${requiredWidth}x${requiredHeight} marker area`,
+    );
+  if (!Buffer.isBuffer(frame) || frame.length < width * height * 4)
+    throw new Error("RGBA frame bytes are incomplete");
+  let bits = "";
+  for (let index = 0; index < cells; index++) {
+    const x = layout.x + index * layout.cellWidth + Math.floor(layout.cellWidth / 2);
+    const y = layout.y + Math.floor(layout.cellHeight / 2);
+    const offset = (y * width + x) * 4;
+    const red = frame[offset];
+    const green = frame[offset + 1];
+    const blue = frame[offset + 2];
+    const luma = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    bits += luma >= 128 ? "1" : "0";
+  }
+  const magic = bits.slice(0, layout.magicBits.length);
+  if (magic !== layout.magicBits)
+    throw new Error("visual marker magic bits do not match hidden-view-rgba-v1");
+  return Number.parseInt(bits.slice(layout.magicBits.length), 2);
+}
+
+export function measureFfprobeVideoGeometry(path) {
+  const output = execFileSync(
+    "ffprobe",
+    [
+      "-v",
+      "error",
+      "-select_streams",
+      "v:0",
+      "-show_entries",
+      "stream=width,height",
+      "-of",
+      "json",
+      path,
+    ],
+    { encoding: "utf8", timeout: 30_000 },
+  );
+  const stream = JSON.parse(output).streams?.[0];
+  if (!Number.isInteger(stream?.width) || !Number.isInteger(stream?.height))
+    throw new Error(`ffprobe returned invalid video geometry for ${path}`);
+  return { width: stream.width, height: stream.height };
+}
+
+export function readVideoFrameMarker(path, videoOffsetMs) {
+  const { width, height } = measureFfprobeVideoGeometry(path);
+  const frame = execFileSync(
+    "ffmpeg",
+    [
+      "-v",
+      "error",
+      "-ss",
+      (videoOffsetMs / 1000).toFixed(3),
+      "-i",
+      path,
+      "-frames:v",
+      "1",
+      "-f",
+      "rawvideo",
+      "-pix_fmt",
+      "rgba",
+      "-",
+    ],
+    {
+      encoding: "buffer",
+      timeout: 30_000,
+      maxBuffer: width * height * 4 + 1024,
+    },
+  );
+  return decodeHiddenViewVisualMarkerRGBA(frame, width, height);
+}
+
 export function measureFfprobeDuration(path) {
   const output = execFileSync(
     "ffprobe",
@@ -66,6 +163,12 @@ function validateArtifactEvidenceFields(name, scenario, errors) {
     if (artifact.measuredAtExecution !== true)
       fail(errors, `${label}.measuredAtExecution: hashes/sizes must be measured at execution time`);
   }
+  const video = scenario?.evidencePackage?.video;
+  if (video?.visualMarkerEncoding !== hiddenViewVisualMarkerEncoding)
+    fail(
+      errors,
+      `${name}.evidencePackage.video.visualMarkerEncoding: must be ${hiddenViewVisualMarkerEncoding}`,
+    );
 }
 
 function containedArtifactPath(root, artifactPath) {
@@ -121,6 +224,34 @@ function verifyVideoDuration(name, scenario, root, measureDuration, errors) {
       errors,
       `${name}.evidencePackage.ffprobeDurationSeconds: reported ${reported}, independently measured ${measured}`,
     );
+}
+
+function verifyVisualFrameMarkers(name, scenario, root, readMarker, errors) {
+  const video = scenario?.evidencePackage?.video;
+  const fullPath = containedArtifactPath(root, video?.path);
+  if (!fullPath || !existsSync(fullPath)) return;
+  for (const checkpointName of ["beforeHidden", "duringHidden", "afterHidden"]) {
+    const checkpoint = scenario?.checkpoints?.[checkpointName];
+    const label = `${name}.checkpoints.${checkpointName}`;
+    if (
+      !Number.isInteger(checkpoint?.frameMarker) ||
+      checkpoint.frameMarker < 0 ||
+      checkpoint.frameMarker > 0xffffffff
+    ) {
+      fail(errors, `${label}.frameMarker: visual evidence requires a uint32 frame marker`);
+      continue;
+    }
+    try {
+      const observed = readMarker(fullPath, checkpoint.videoOffsetMs);
+      if (observed !== checkpoint.frameMarker)
+        fail(
+          errors,
+          `${label}.frameMarker: metadata ${checkpoint.frameMarker}, decoded video marker ${observed}`,
+        );
+    } catch (error) {
+      fail(errors, `${label}.frameMarker: independent visual decode failed: ${error.message}`);
+    }
+  }
 }
 
 function validateEvidenceScenario(scenario, index, document, errors) {
@@ -211,6 +342,13 @@ export function validateRev003HiddenViewEvidence(document, options = {}) {
         scenario,
         options.root,
         options.measureDuration ?? measureFfprobeDuration,
+        errors,
+      );
+      verifyVisualFrameMarkers(
+        name,
+        scenario,
+        options.root,
+        options.readVisualMarker ?? readVideoFrameMarker,
         errors,
       );
     }
