@@ -55,6 +55,10 @@ A página fixture deve renderizar o marcador visual `hidden-view-rgba-v1`: uma f
 - manifest com `runId`, `attemptId`, plataforma/arquitetura, hashes SHA-256, tamanhos e referências de artefatos;
 - medição independente `ffprobe` de duração, suficiente para cobrir o último checkpoint.
 
+## Consolidação final dos artefatos
+
+O assembler probe-side não confia apenas nos metadados dos pacotes por cenário. Para cada cenário ele recebe o `artifactRoot` correspondente, verifica primeiro que os bytes de origem batem com SHA-256/tamanho declarados, copia os artefatos para um root único de evidência sob `scenarios/<índice>/`, reescreve os paths relativos sem usar dados não validados como componente de path e só então monta o documento final. A escrita do documento acontece somente depois do validador canônico passar com `--root`, incluindo bytes/hash, duração `ffprobe` e marcador visual independente. Se qualquer etapa falhar, nenhuma evidência final é escrita.
+
 ## Controles negativos obrigatórios
 
 A matriz negativa precisa demonstrar parada obrigatória em:

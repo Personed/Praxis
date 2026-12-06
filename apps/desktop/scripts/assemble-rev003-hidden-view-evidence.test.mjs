@@ -1,3 +1,8 @@
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
 import { expect, test } from "vitest";
 
 import { assembleHiddenViewEvidence } from "./assemble-rev003-hidden-view-evidence.mjs";
@@ -108,6 +113,43 @@ function scenario(hiddenState, conversationSwitchOnly = false) {
   };
 }
 
+const artifactKeys = ["video", "trace", "screenshot", "eventLog", "manifest"];
+
+function validationOptions() {
+  return {
+    measureDuration: () => 5,
+    readVisualMarker: (_path, offsetMs) => (offsetMs < 2000 ? 10 : offsetMs < 3500 ? 40 : 70),
+  };
+}
+
+function materializeScenario(scenario) {
+  const artifactRoot = mkdtempSync(
+    join(tmpdir(), `hidden-source-${scenario.hiddenTransition.hiddenState}-`),
+  );
+  for (const key of artifactKeys) {
+    const artifact = scenario.evidencePackage[key];
+    const content = Buffer.from(`${scenario.hiddenTransition.hiddenState}:${key}:bytes`);
+    const path = join(artifactRoot, artifact.path);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+    artifact.sha256 = createHash("sha256").update(content).digest("hex");
+    artifact.sizeBytes = content.length;
+  }
+  return { artifactRoot, scenario };
+}
+
+function evidenceRoot() {
+  return mkdtempSync(join(tmpdir(), "hidden-evidence-root-"));
+}
+
+function scenarioEntries() {
+  return [
+    scenario("tab_deselected"),
+    scenario("window_minimized"),
+    scenario("conversation_switched", true),
+  ].map(materializeScenario);
+}
+
 const negativeControls = [
   "close_hosting_tab",
   "close_workspace",
@@ -133,11 +175,9 @@ test("assembles a valid scoped evidence document without upgrading claims", () =
   const document = assembleHiddenViewEvidence({
     runId: "run-real",
     attemptId: "attempt-1",
-    scenarios: [
-      scenario("tab_deselected"),
-      scenario("window_minimized"),
-      scenario("conversation_switched", true),
-    ],
+    evidenceRoot: evidenceRoot(),
+    validationOptions: validationOptions(),
+    scenarios: scenarioEntries(),
     negativeControls,
   });
   expect(document.claims).toEqual({
@@ -147,6 +187,8 @@ test("assembles a valid scoped evidence document without upgrading claims", () =
     rev003Homologated: false,
   });
   expect(document.scenarios).toHaveLength(3);
+  expect(document.scenarios[0].evidencePackage.video.path).toMatch(/^scenarios\//);
+  expect(new Set(document.scenarios.map((entry) => entry.evidencePackage.video.path)).size).toBe(3);
 });
 
 test("fails closed when a required hidden scenario is absent", () => {
@@ -154,8 +196,45 @@ test("fails closed when a required hidden scenario is absent", () => {
     assembleHiddenViewEvidence({
       runId: "run-real",
       attemptId: "attempt-1",
-      scenarios: [scenario("tab_deselected")],
+      evidenceRoot: evidenceRoot(),
+      validationOptions: validationOptions(),
+      scenarios: [materializeScenario(scenario("tab_deselected"))],
       negativeControls,
     }),
   ).toThrow("missing required hidden state");
+});
+
+test("fails closed when source bytes do not match packaged metadata", () => {
+  const entries = scenarioEntries();
+  const video = entries[0].scenario.evidencePackage.video;
+  writeFileSync(join(entries[0].artifactRoot, video.path), "tampered");
+  expect(() =>
+    assembleHiddenViewEvidence({
+      runId: "run-real",
+      attemptId: "attempt-1",
+      evidenceRoot: evidenceRoot(),
+      validationOptions: validationOptions(),
+      scenarios: entries,
+      negativeControls,
+    }),
+  ).toThrow("source bytes do not match packaged metadata");
+});
+
+test("does not use hiddenState as a path component before validation", () => {
+  const entries = scenarioEntries();
+  const escapeName = `rev003-hidden-escape-${process.pid}`;
+  entries[0].scenario.hiddenTransition.hiddenState = `../../../${escapeName}`;
+  const root = evidenceRoot();
+  expect(() =>
+    assembleHiddenViewEvidence({
+      runId: "run-real",
+      attemptId: "attempt-1",
+      evidenceRoot: root,
+      validationOptions: validationOptions(),
+      scenarios: entries,
+      negativeControls,
+    }),
+  ).toThrow("assembled hidden-view evidence is invalid");
+  expect(existsSync(join(tmpdir(), escapeName))).toBe(false);
+  rmSync(join(tmpdir(), escapeName), { recursive: true, force: true });
 });
