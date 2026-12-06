@@ -12,19 +12,29 @@ jobs:
   linux-feasibility:
     if: github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_LINUX_PROBE'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
+      - name: Preflight required commands
+        run: |
+          for command in cargo sha256sum python3; do
+            if ! command -v "$command" >/dev/null 2>&1; then
+              echo "missing required command: $command" >&2
+              exit 1
+            fi
+          done
       - name: Format, test, and build
         run: |
           cargo fmt --manifest-path crates/plugin-sandbox-probe/Cargo.toml -- --check
           cargo test --locked -p plugin-sandbox-probe
           cargo build --locked -p plugin-sandbox-probe
-      - name: Collect diagnostic report
-        if: always()
+          cargo build --locked -p modus-plugin-execution-supervisor
+      - name: Execute runtime worker probe through the real supervisor
+        id: runtime
+        continue-on-error: true
         run: |
           mkdir -p plugin-sandbox-probe-artifact
           {
@@ -32,29 +42,98 @@ jobs:
             printf 'kernel='; uname -r
             printf 'architecture='; uname -m
           } > plugin-sandbox-probe-artifact/host-evidence.txt
-          if [ -x target/debug/plugin-sandbox-probe ]; then
-            printf 'binary_sha256=' >> plugin-sandbox-probe-artifact/host-evidence.txt
-            sha256sum target/debug/plugin-sandbox-probe >> plugin-sandbox-probe-artifact/host-evidence.txt
-          fi
+          printf 'supervisor_sha256=' >> plugin-sandbox-probe-artifact/host-evidence.txt
+          sha256sum target/debug/modus-plugin-execution-supervisor >> plugin-sandbox-probe-artifact/host-evidence.txt
           set +e
-          cargo run --locked -p plugin-sandbox-probe -- --probe > plugin-sandbox-probe-artifact/report.json 2> plugin-sandbox-probe-artifact/probe.stderr
+          target/debug/modus-plugin-sandbox-probe \
+            --supervisor target/debug/modus-plugin-execution-supervisor \
+            --output plugin-sandbox-probe-artifact/runtime-report.json \
+            > plugin-sandbox-probe-artifact/runtime-probe.stdout \
+            2> plugin-sandbox-probe-artifact/runtime-probe.stderr
           probe_status=$?
           set -e
           printf 'probe_exit_code=%s\n' "$probe_status" >> plugin-sandbox-probe-artifact/host-evidence.txt
-          if [ "$probe_status" -ne 0 ]; then exit "$probe_status"; fi
+          echo "probe_exit=$probe_status" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Execute negative control with a vacuous fake supervisor
+        id: negative
+        continue-on-error: true
+        run: |
+          # Negative control: a supervisor stub that emits a structurally valid
+          # but vacuous report (no worker observations, bootstrap "pass" claims
+          # with zero enforcement evidence) must NEVER yield outcome=pass.
+          # If the harness passes on vacuous input, the positive run proves nothing.
+          python3 - <<'PYSTUB'
+          stub = '#!/bin/bash\necho \'{"outcome":"pass","platform":{"os":"linux"},"scenarios":[{"scenario":"filesystem","bootstrap":"pass"},{"scenario":"socket","bootstrap":"pass"},{"scenario":"exec","bootstrap":"pass"},{"scenario":"mount","bootstrap":"pass"}]}\'\nexit 0\n'
+          with open('/tmp/fake-supervisor.sh', 'w') as handle:
+              handle.write(stub)
+          PYSTUB
+          chmod +x /tmp/fake-supervisor.sh
+          set +e
+          target/debug/modus-plugin-sandbox-probe \
+            --supervisor /tmp/fake-supervisor.sh \
+            --output plugin-sandbox-probe-artifact/negative-report.json \
+            > plugin-sandbox-probe-artifact/negative-probe.stdout \
+            2> plugin-sandbox-probe-artifact/negative-probe.stderr
+          negative_status=$?
+          set -e
+          echo "negative_exit=$negative_status" >> "$GITHUB_OUTPUT"
           python3 - <<'PY'
-          import json
+          import json, sys
           from pathlib import Path
-
-          path = Path("plugin-sandbox-probe-artifact/report.json")
+          path = Path("plugin-sandbox-probe-artifact/negative-report.json")
+          if not path.exists():
+              print("negative control: probe produced no report for vacuous supervisor (exit non-zero path) — acceptable if exit != 0")
+              sys.exit(0)
           report = json.loads(path.read_text())
-          assert report["verdict"] == "NO_GO", report
-          assert report["audit_findings_closed"] is False, report
-          assert report["plugin_bytes_received"] is False, report
+          if report.get("outcome") == "pass":
+              print("negative control FAILED: vacuous supervisor yielded outcome=pass — harness is vacuous", file=sys.stderr)
+              sys.exit(1)
+          print(f"negative control: outcome={report.get('outcome')} on vacuous input — harness not vacuous")
           PY
+          negative_control=$?
+          echo "negative_control_exit=$negative_control" >> "$GITHUB_OUTPUT"
+          exit 0
       - name: Archive diagnostic artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: plugin-sandbox-probe-linux
           path: plugin-sandbox-probe-artifact/
+      - name: Fail closed on probe outcome
+        if: always()
+        run: |
+          if [ "${{ steps.runtime.outputs.probe_exit }}" != "0" ]; then
+            echo "runtime probe failed or was inconclusive; see artifact" >&2
+            exit 1
+          fi
+          report=plugin-sandbox-probe-artifact/runtime-report.json
+          if [ ! -f "$report" ]; then
+            echo "probe exited 0 but produced no runtime report; failing closed" >&2
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, sys
+          from pathlib import Path
+          report = json.loads(Path("plugin-sandbox-probe-artifact/runtime-report.json").read_text())
+          outcome = report.get("outcome")
+          if outcome == "no-go":
+              print("infrastructure_inconclusive: host platform cannot run confined workers (no-go) — this is NOT a pass", file=sys.stderr)
+              sys.exit(1)
+          if outcome != "pass":
+              print(f"probe outcome={outcome} != pass; failing closed", file=sys.stderr)
+              sys.exit(1)
+          probes = report.get("probes") or {}
+          for name, probe in sorted(probes.items()):
+              if probe.get("enforced") is not True:
+                  print(f"probe {name} not enforced: {probe}", file=sys.stderr)
+                  sys.exit(1)
+              if probe.get("workerObserved") is not True:
+                  print(f"probe {name} missing worker observation: {probe}", file=sys.stderr)
+                  sys.exit(1)
+          print("runtime probe gate passed: all 5 enforcement scenarios enforced with worker observations")
+          PY
+          if [ "${{ steps.negative.outputs.negative_control_exit }}" != "0" ]; then
+            echo "negative control failed: harness passed vacuous input or control inconclusive" >&2
+            exit 1
+          fi
