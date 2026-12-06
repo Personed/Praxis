@@ -10,6 +10,7 @@ const authorizedWorkflows = new Map([
   ["plugin-security-scenarios.yml", "RUN_PLUGIN_SECURITY_SCENARIOS"],
   ["kiri-reviewer-proof.yml", "RUN_KIRI_REV002_PROOF"],
   ["kiri-rev003-stability.yml", "RUN_KIRI_REV002_PROOF"],
+  ["kiri-rev003-productive-stability.yml", "RUN_KIRI_PRODUCTIVE_PROOF"],
 ]);
 
 function topLevelSection(source, sectionName) {
@@ -94,6 +95,30 @@ test("REV-003 stability workflow chains three independent Linux executions", () 
   assert.ok(source.includes("needs: linux-x64-deb-run-3"));
   assert.ok(source.includes("--bin kiri-runtime-proof"));
   assert.ok(source.includes("validate-rev003-evidence.mjs"));
+});
+
+test("productive RuntimeManager stability workflow chains three isolated Linux executions", () => {
+  const source = readFileSync(`${workflowDirectory}/kiri-rev003-productive-stability.yml`, "utf8");
+  assert.ok(!source.includes("kiri-rev003-stability.yml"));
+  assert.ok(!source.includes("probe-kiri-bootstrap.mjs"));
+  assert.ok(!source.includes("probe-rev003-kiri-evidence.mjs"));
+  for (const runNumber of [1, 2, 3]) {
+    assert.match(source, new RegExp(`linux-x64-runtime-manager-run-${runNumber}:`));
+    assert.ok(source.includes(`runtime-manager-state-run-${runNumber}`));
+    assert.ok(source.includes(`runtime-manager-proof-run-${runNumber}`));
+    assert.ok(
+      source.includes(`kiri-runtime-manager-productive-stability-linux-x64-run-${runNumber}`),
+    );
+  }
+  assert.ok(source.includes("needs: linux-x64-runtime-manager-run-1"));
+  assert.ok(source.includes("needs: linux-x64-runtime-manager-run-2"));
+  assert.equal((source.match(/manifest_count=/g) ?? []).length, 3);
+  assert.equal((source.match(/test "\$manifest_count" -eq 1/g) ?? []).length, 3);
+  assert.equal((source.match(/--bin kiri-runtime-proof/g) ?? []).length, 3);
+  assert.equal(
+    (source.match(/node apps\/desktop\/scripts\/validate-rev003-evidence\.mjs/g) ?? []).length,
+    3,
+  );
 });
 
 test("probe and worker commands stay inside the manually authorized workflows", () => {

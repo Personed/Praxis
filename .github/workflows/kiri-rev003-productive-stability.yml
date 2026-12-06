@@ -1,0 +1,142 @@
+name: REV-003 productive RuntimeManager stability proof
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorization:
+        description: "Explicitly authorize repeated productive Kiri RuntimeManager installation and isolated browser/media proofs on ephemeral runners by entering RUN_KIRI_PRODUCTIVE_PROOF."
+        required: true
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/kiri-rev003-productive-stability.yml
+      - apps/desktop/rev003-image/**
+      - apps/desktop/scripts/rev003-runner.mjs
+      - apps/desktop/scripts/validate-rev003-evidence.mjs
+      - crates/modus-kiri-runtime/**
+      - docs/super-reviewer/kiri-compatibility-matrix.json
+      - docs/super-reviewer/rev003-evidence-profile.json
+
+permissions:
+  contents: read
+
+jobs:
+  linux-x64-runtime-manager-run-1:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_PRODUCTIVE_PROOF')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+
+      - name: Install host-side ffprobe for independent media validation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Build the productive RuntimeManager proof harness
+        run: cargo build --locked -p modus-kiri-runtime --bin kiri-runtime-proof
+
+      - name: Execute the productive RuntimeManager preparation path
+        run: ./target/debug/kiri-runtime-proof --state-dir runtime-manager-state-run-1 --output runtime-manager-proof-run-1/report.json --run-id gh-${{ github.run_id }}-productive-run-1 --timeout-secs 1800
+
+      - name: Independently validate the RuntimeManager host evidence export
+        run: |
+          manifest_count="$(find runtime-manager-state-run-1/cache/rev003-evidence -type f -name manifest.json | wc -l | tr -d ' ')"
+          test "$manifest_count" -eq 1
+          manifest="$(find runtime-manager-state-run-1/cache/rev003-evidence -type f -name manifest.json | sort | head -n 1)"
+          node apps/desktop/scripts/validate-rev003-evidence.mjs "$manifest" --root "$(dirname "$manifest")"
+
+      - name: Upload RuntimeManager productive proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kiri-runtime-manager-productive-stability-linux-x64-run-1
+          path: |
+            runtime-manager-proof-run-1/**
+            runtime-manager-state-run-1/cache/rev003-evidence/**
+          if-no-files-found: warn
+
+  linux-x64-runtime-manager-run-2:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_PRODUCTIVE_PROOF')
+    needs: linux-x64-runtime-manager-run-1
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+
+      - name: Install host-side ffprobe for independent media validation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Build the productive RuntimeManager proof harness
+        run: cargo build --locked -p modus-kiri-runtime --bin kiri-runtime-proof
+
+      - name: Execute the productive RuntimeManager preparation path
+        run: ./target/debug/kiri-runtime-proof --state-dir runtime-manager-state-run-2 --output runtime-manager-proof-run-2/report.json --run-id gh-${{ github.run_id }}-productive-run-2 --timeout-secs 1800
+
+      - name: Independently validate the RuntimeManager host evidence export
+        run: |
+          manifest_count="$(find runtime-manager-state-run-2/cache/rev003-evidence -type f -name manifest.json | wc -l | tr -d ' ')"
+          test "$manifest_count" -eq 1
+          manifest="$(find runtime-manager-state-run-2/cache/rev003-evidence -type f -name manifest.json | sort | head -n 1)"
+          node apps/desktop/scripts/validate-rev003-evidence.mjs "$manifest" --root "$(dirname "$manifest")"
+
+      - name: Upload RuntimeManager productive proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kiri-runtime-manager-productive-stability-linux-x64-run-2
+          path: |
+            runtime-manager-proof-run-2/**
+            runtime-manager-state-run-2/cache/rev003-evidence/**
+          if-no-files-found: warn
+
+  linux-x64-runtime-manager-run-3:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_PRODUCTIVE_PROOF')
+    needs: linux-x64-runtime-manager-run-2
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+
+      - name: Install host-side ffprobe for independent media validation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Build the productive RuntimeManager proof harness
+        run: cargo build --locked -p modus-kiri-runtime --bin kiri-runtime-proof
+
+      - name: Execute the productive RuntimeManager preparation path
+        run: ./target/debug/kiri-runtime-proof --state-dir runtime-manager-state-run-3 --output runtime-manager-proof-run-3/report.json --run-id gh-${{ github.run_id }}-productive-run-3 --timeout-secs 1800
+
+      - name: Independently validate the RuntimeManager host evidence export
+        run: |
+          manifest_count="$(find runtime-manager-state-run-3/cache/rev003-evidence -type f -name manifest.json | wc -l | tr -d ' ')"
+          test "$manifest_count" -eq 1
+          manifest="$(find runtime-manager-state-run-3/cache/rev003-evidence -type f -name manifest.json | sort | head -n 1)"
+          node apps/desktop/scripts/validate-rev003-evidence.mjs "$manifest" --root "$(dirname "$manifest")"
+
+      - name: Upload RuntimeManager productive proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kiri-runtime-manager-productive-stability-linux-x64-run-3
+          path: |
+            runtime-manager-proof-run-3/**
+            runtime-manager-state-run-3/cache/rev003-evidence/**
+          if-no-files-found: warn
