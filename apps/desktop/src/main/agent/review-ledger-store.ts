@@ -70,25 +70,39 @@ export type ReviewAdmission = ReviewLedgerScope & {
   policySnapshotId: string;
 };
 
-export type ReviewRun = Omit<ReviewAdmission, "modelSelection"> & {
-  schemaVersion: 1;
-  modelSelection: ReviewModelSelection & {
-    source: "origin-session-user-selection";
-    fallback: "forbidden";
-  };
-  contextSnapshotId: string | null;
-  sourceSnapshotId: string | null;
-  childSessionId: string | null;
-  executionStatus: ReviewExecutionStatus;
-  reviewVerdict: "pending";
-  coverageStatus: "planned";
-  testVerdict: "not_run";
-  evidenceStatus: "pending";
-  patchStatus: "not_requested";
-  createdAt: string;
-  updatedAt: string;
-  lifecycleSequence: number;
+export const reviewAssessmentValues = {
+  reviewVerdict: [
+    "pending",
+    "no_defects_confirmed",
+    "defects_confirmed",
+    "hypotheses_only",
+    "inconclusive",
+  ],
+  coverageStatus: ["planned", "partial", "complete", "blocked"],
+  testVerdict: ["not_run", "running", "passed", "failed", "infrastructure_failed", "incomplete"],
+  evidenceStatus: ["pending", "partial", "incomplete", "complete"],
+} as const;
+
+export type ReviewAssessment = {
+  [Key in keyof typeof reviewAssessmentValues]: (typeof reviewAssessmentValues)[Key][number];
 };
+
+export type ReviewRun = Omit<ReviewAdmission, "modelSelection"> &
+  ReviewAssessment & {
+    schemaVersion: 1;
+    modelSelection: ReviewModelSelection & {
+      source: "origin-session-user-selection";
+      fallback: "forbidden";
+    };
+    contextSnapshotId: string | null;
+    sourceSnapshotId: string | null;
+    childSessionId: string | null;
+    executionStatus: ReviewExecutionStatus;
+    patchStatus: "not_requested" | "proposed" | "applied" | "rejected" | "failed";
+    createdAt: string;
+    updatedAt: string;
+    lifecycleSequence: number;
+  };
 
 export type ReviewLifecycleEvent = {
   schemaVersion: 1;

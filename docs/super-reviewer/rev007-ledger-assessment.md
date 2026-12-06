@@ -104,4 +104,14 @@ O coletor pode gravar um achado com localização no snapshot, impacto, condiç�
 
 A atribuição à mudança usa testes do mesmo cenário, framework e critério. Um teste que passa em um snapshot de baseline distinto e falha no snapshot revisado sustenta atribuição positiva. Uma falha com o mesmo resultado no baseline sustenta a atribuição de defeito preexistente. Atribuição sem uma comparação suficiente fica `unknown`.
 
-Os testes verificam a reabertura do banco com achados persistidos, retenção de mais de 500 registros de teste e de 21 referências de artefato e leitura de observações anteriores aos campos de baseline. A coleta pelo executor, a publicação dos bytes, os veredictos agregados e o journal de patches seguem na [REV-007](https://github.com/Personed/Praxis/issues/927).
+Os testes verificam a reabertura do banco com achados persistidos, retenção de mais de 500 registros de teste e de 21 referências de artefato e leitura de observações anteriores aos campos de baseline.
+
+## Despacho, avaliação e referências de patch
+
+O `dispatchCommand` grava intenção e reserva em SQLite antes de chamar o dispatcher. O dispatcher registra a observação de início quando o ambiente aceita o comando. Se houver desconexão depois da reserva, a consulta mantém `uncertain` e o journal conserva a reserva original.
+
+O coletor grava revisões de parecer, cobertura, testes e evidência em transação com a projeção atual do `ReviewRun`. A API valida os fatos disponíveis para cada dimensão. Testes vazios ou apenas ignorados ficam sem veredicto aprovado. Evidência parcial pode coexistir com um teste aprovado, e cobertura parcial pode coexistir com um achado confirmado. O lifecycle da revisão e o status do run de agente continuam independentes desse registro.
+
+A projeção compacta declara `projectionTruncated` quando alguma categoria excede o limite. Os leitores paginados enumeram o histórico integral. O journal do patch vincula proposta, achado, snapshot de base, resultado testado e hash das precondições. Um resultado aplicado com bytes diferentes do snapshot testado traz `requiresRevalidation` e preserva as duas identidades.
+
+Fixtures em SQLite persistido cobrem esses contratos, inclusive falha na gravação do parecer e desconexão após despacho. O roteamento do agente e dos comandos usa os componentes do ledger nas entregas [REV-006](https://github.com/Personed/Praxis/issues/931) e [REV-008](https://github.com/Personed/Praxis/issues/932). O importador de bytes e a aplicação no editor pertencem à [REV-009](https://github.com/Personed/Praxis/issues/928) e à [REV-013](https://github.com/Personed/Praxis/issues/936).
