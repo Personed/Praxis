@@ -18,6 +18,7 @@ import {
   type HiddenViewArtifactFinalizer,
   ReviewRunCaptureCoordinator,
 } from "./review-capture-runtime";
+import { ReviewRunHiddenViewRawFinalizer } from "./review-hidden-view-raw-finalizer";
 
 export type ReviewRunBrowserStep =
   | { type: "navigate"; url: string }
@@ -99,6 +100,10 @@ export class ReviewRunBrowserRunner {
     window: BrowserWindowType;
     initialBounds: BrowserBounds;
     finalizer?: HiddenViewArtifactFinalizer;
+    hiddenView?: {
+      hiddenState: string;
+      tracePath: string;
+    };
   }): Promise<{
     tabId: string;
     captureSessionId: string;
@@ -124,6 +129,9 @@ export class ReviewRunBrowserRunner {
       });
       tabId = tab.id;
       this.deps.showTab(input.window, tabId, input.initialBounds);
+      const finalizer =
+        input.finalizer ??
+        (input.hiddenView ? new ReviewRunHiddenViewRawFinalizer(input.hiddenView) : undefined);
       const capture = await this.deps.coordinator.begin({
         scope: input.scope,
         attemptId: input.attemptId,
@@ -131,7 +139,7 @@ export class ReviewRunBrowserRunner {
         conversationId: input.conversationId,
         captureRoot: input.captureRoot,
         runtime: input.runtime,
-        ...(input.finalizer ? { finalizer: input.finalizer } : {}),
+        ...(finalizer ? { finalizer } : {}),
       });
       captureActive = true;
 

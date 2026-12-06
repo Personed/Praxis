@@ -2,6 +2,7 @@ import type { BrowserWindow as BrowserWindowType } from "electron";
 import { describe, expect, it } from "vitest";
 import type { ReviewExecutionScope } from "../agent/review-execution-store";
 import type { ReviewExecutionStatus, ReviewLifecycleChange } from "../agent/review-ledger-store";
+import { ReviewRunHiddenViewRawFinalizer } from "./review-hidden-view-raw-finalizer";
 import { ReviewRunBrowserRunner } from "./review-run-browser-runner";
 
 const scope: ReviewExecutionScope = {
@@ -37,8 +38,10 @@ function harness() {
       if (input.change.type.endsWith("failed")) executionStatus = "failed";
     },
   };
+  const beginInputs: unknown[] = [];
   const coordinator = {
-    begin: async () => {
+    begin: async (input: unknown) => {
+      beginInputs.push(input);
       events.push("begin");
       return { captureSessionId: "capture-1", captureDirectory: "capture-dir" };
     },
@@ -77,7 +80,7 @@ function harness() {
       events.push("checkpoint");
     },
   };
-  return { events, coordinator, deps, runner: new ReviewRunBrowserRunner(deps) };
+  return { beginInputs, events, coordinator, deps, runner: new ReviewRunBrowserRunner(deps) };
 }
 
 const input = {
@@ -205,6 +208,28 @@ describe("ReviewRunBrowserRunner", () => {
     expect(events).not.toContain("navigate");
     expect(events).not.toContain("cancel");
   });
+  it("links the raw hidden-view finalizer when measured hidden-view input is supplied", async () => {
+    const { beginInputs, runner } = harness();
+    const tracePath = "/tmp/trace.jsonl";
+
+    await runner.run({
+      ...input,
+      window: {} as BrowserWindowType,
+      initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+      hiddenView: {
+        hiddenState: "window_minimized",
+        tracePath,
+      },
+    });
+
+    expect(beginInputs[0]).toMatchObject({
+      finalizer: expect.any(Object),
+    });
+    expect((beginInputs[0] as { finalizer?: object }).finalizer).toBeInstanceOf(
+      ReviewRunHiddenViewRawFinalizer,
+    );
+  });
+
   it("refuses a non-running ReviewRun before creating browser resources", async () => {
     const { deps, events, runner } = harness();
     deps.lifecycle.getRun = () => ({

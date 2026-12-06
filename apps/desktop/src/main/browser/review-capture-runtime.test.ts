@@ -443,6 +443,111 @@ describe("ReviewRunCaptureCoordinator", () => {
     expect(artifactStore.importArtifact).toHaveBeenCalledTimes(2);
   });
 
+  it("imports raw measured hidden-view artifacts without requiring production video encoding", async () => {
+    const root = mkdtempSync(join(tmpdir(), "review-capture-raw-"));
+    const events: string[] = [];
+    const artifactStore = {
+      importArtifact: vi.fn(async (_scope, input) => {
+        events.push(`import:${input.kind}`);
+        return input;
+      }),
+    };
+    const coordinator = new ReviewRunCaptureCoordinator({
+      execution: execution(events),
+      waitForRuntime: vi.fn(async () => readyOperation()),
+      cancelRuntimeConsumer: vi.fn(async () => events.push("cancel-runtime")),
+      artifactStore,
+    });
+    const finalizer = {
+      finalize: vi.fn(async ({ outputDirectory }: { outputDirectory: string }) => {
+        mkdirSync(outputDirectory, { recursive: true });
+        const artifact = (name: string, content: string, artifactRef: string, kind: string) => {
+          writeFileSync(join(outputDirectory, name), content);
+          return {
+            artifactRef,
+            kind,
+            mediaType:
+              kind === "frame"
+                ? "image/png"
+                : kind.includes("manifest")
+                  ? "application/json"
+                  : "application/x-ndjson",
+            path: name,
+            sha256: createHash("sha256").update(content).digest("hex"),
+            sizeBytes: Buffer.byteLength(content),
+            measuredAtExecution: true,
+          };
+        };
+        return {
+          rawEvidencePackage: {
+            artifacts: [
+              artifact("index.jsonl", "index", "raw-frame-index", "frame-index"),
+              artifact("events.jsonl", "events", "raw-event-log", "event-log"),
+              artifact("owner-manifest.json", "{}", "raw-owner-manifest", "owner-manifest"),
+              artifact("trace.jsonl", "trace", "raw-cdp-trace", "trace"),
+              artifact("000001.png", "frame-one", "raw-frame-000001", "frame"),
+              artifact("production-manifest.json", "{}", "raw-production-manifest", "manifest"),
+            ],
+          },
+        };
+      }),
+    };
+    await beginWithFinalizer(coordinator, root, finalizer);
+    events.length = 0;
+
+    await coordinator.complete(scope.runId);
+
+    expect(events).toEqual([
+      "import:frame-index",
+      "import:event-log",
+      "import:owner-manifest",
+      "import:trace",
+      "import:frame",
+      "import:manifest",
+      "finish-attempt",
+      "cancel-runtime",
+    ]);
+    expect(artifactStore.importArtifact).toHaveBeenCalledTimes(6);
+  });
+
+  it("rejects a raw package missing required artifact kinds before the first import", async () => {
+    const root = mkdtempSync(join(tmpdir(), "review-capture-raw-missing-"));
+    const artifactStore = { importArtifact: vi.fn(async (_scope, input) => input) };
+    const coordinator = new ReviewRunCaptureCoordinator({
+      execution: execution([]),
+      waitForRuntime: vi.fn(async () => readyOperation()),
+      artifactStore,
+    });
+    const finalizer = {
+      finalize: vi.fn(async ({ outputDirectory }: { outputDirectory: string }) => {
+        mkdirSync(outputDirectory, { recursive: true });
+        const artifact = (name: string, artifactRef: string, kind: string) => {
+          writeFileSync(join(outputDirectory, name), kind);
+          return {
+            artifactRef,
+            kind,
+            mediaType: "application/x-ndjson",
+            path: name,
+            sha256: createHash("sha256").update(kind).digest("hex"),
+            sizeBytes: Buffer.byteLength(kind),
+          };
+        };
+        return {
+          rawEvidencePackage: {
+            artifacts: [
+              artifact("index.jsonl", "raw-frame-index", "frame-index"),
+              artifact("events.jsonl", "raw-event-log", "event-log"),
+            ],
+          },
+        };
+      }),
+    };
+    await beginWithFinalizer(coordinator, root, finalizer);
+
+    await expect(coordinator.complete(scope.runId)).rejects.toThrow("missing owner-manifest");
+    expect(artifactStore.importArtifact).not.toHaveBeenCalled();
+  });
+
   it("records conversation switching as hidden without stopping the capture session", async () => {
     const events: string[] = [];
     const coordinator = new ReviewRunCaptureCoordinator({

@@ -81,10 +81,34 @@ function readPackagedArtifact(value: unknown, role: string): PackagedArtifact {
   ) {
     throw new Error(`hidden-view package has invalid ${role} metadata`);
   }
-  if (artifact.path.startsWith("/") || artifact.path.split(/[/]+/).includes("..")) {
+  if (
+    artifact.path.startsWith("/") ||
+    artifact.path.includes("\\") ||
+    artifact.path.split(/[/]+/).includes("..")
+  ) {
     throw new Error(`hidden-view package ${role} path escapes its output directory`);
   }
   return artifact as PackagedArtifact;
+}
+
+function readRawPackagedArtifact(
+  value: unknown,
+  index: number,
+): PackagedArtifact & {
+  kind: string;
+  mediaType: string;
+} {
+  const artifact = readPackagedArtifact(value, `raw artifacts[${index}]`);
+  const record = value as Record<string, unknown>;
+  if (
+    typeof record.kind !== "string" ||
+    record.kind.length === 0 ||
+    typeof record.mediaType !== "string" ||
+    record.mediaType.length === 0
+  ) {
+    throw new Error(`hidden-view raw artifact ${index} has invalid kind/mediaType metadata`);
+  }
+  return { ...artifact, kind: record.kind, mediaType: record.mediaType };
 }
 
 async function containedPackageFile(
@@ -281,9 +305,45 @@ export class ReviewRunCaptureCoordinator {
     }
     const evidencePackage = (packageResult as { evidencePackage?: unknown } | null)
       ?.evidencePackage;
-    if (!evidencePackage || typeof evidencePackage !== "object" || Array.isArray(evidencePackage)) {
+    const hasRawArtifacts =
+      (packageResult as { rawEvidencePackage?: { artifacts?: unknown } } | null)?.rawEvidencePackage
+        ?.artifacts !== undefined;
+    if (
+      !hasRawArtifacts &&
+      (!evidencePackage || typeof evidencePackage !== "object" || Array.isArray(evidencePackage))
+    ) {
       throw new Error("hidden-view finalizer did not produce an evidencePackage");
     }
+    const candidates: Array<{ artifact: PackagedArtifact; kind: string; mediaType: string }> = [];
+    const rawArtifacts = (packageResult as { rawEvidencePackage?: { artifacts?: unknown } } | null)
+      ?.rawEvidencePackage?.artifacts;
+    if (rawArtifacts !== undefined) {
+      if (!Array.isArray(rawArtifacts) || rawArtifacts.length === 0) {
+        throw new Error("hidden-view raw finalizer did not produce raw artifacts");
+      }
+      for (const [index, value] of rawArtifacts.entries()) {
+        const artifact = readRawPackagedArtifact(value, index);
+        candidates.push({ artifact, kind: artifact.kind, mediaType: artifact.mediaType });
+      }
+      const rawKinds = new Set(candidates.map((candidate) => candidate.kind));
+      for (const required of ["frame-index", "event-log", "owner-manifest", "trace", "manifest"]) {
+        if (!rawKinds.has(required)) {
+          throw new Error(`hidden-view raw package is missing ${required}`);
+        }
+      }
+      if (!rawKinds.has("frame")) {
+        throw new Error("hidden-view raw package is missing frame artifacts");
+      }
+    } else {
+      for (const [role, kind, mediaType] of packagedArtifactRoles) {
+        candidates.push({
+          artifact: readPackagedArtifact((evidencePackage as Record<string, unknown>)[role], role),
+          kind,
+          mediaType,
+        });
+      }
+    }
+
     const prepared: Array<{
       artifact: PackagedArtifact;
       path: string;
@@ -291,15 +351,17 @@ export class ReviewRunCaptureCoordinator {
       mediaType: string;
     }> = [];
     const seen = new Set<string>();
-    for (const [role, kind, mediaType] of packagedArtifactRoles) {
-      const artifact = readPackagedArtifact(
-        (evidencePackage as Record<string, unknown>)[role],
-        role,
-      );
+    const seenPaths = new Set<string>();
+    for (const candidate of candidates) {
+      const { artifact, kind, mediaType } = candidate;
       if (seen.has(artifact.artifactRef)) {
         throw new Error(`duplicate hidden-view artifact ref ${artifact.artifactRef}`);
       }
+      if (seenPaths.has(artifact.path)) {
+        throw new Error(`duplicate hidden-view artifact path ${artifact.path}`);
+      }
       seen.add(artifact.artifactRef);
+      seenPaths.add(artifact.path);
       prepared.push({
         artifact,
         path: await containedPackageFile(outputDirectory, artifact.path),
