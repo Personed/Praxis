@@ -488,9 +488,7 @@ async function readCapped(
   const chunks: Buffer[] = [];
   let size = 0;
   let truncated = false;
-  const combined = callerSignal
-    ? AbortSignal.any([callerSignal, timeoutSignal])
-    : timeoutSignal;
+  const combined = callerSignal ? AbortSignal.any([callerSignal, timeoutSignal]) : timeoutSignal;
 
   // `.pipe()` never forwards source errors into the decoder, so an error on the
   // raw response (connection reset, aborted request) would otherwise crash the
