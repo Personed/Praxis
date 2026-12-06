@@ -44,6 +44,8 @@ jobs:
           } > plugin-sandbox-probe-artifact/host-evidence.txt
           printf 'supervisor_sha256=' >> plugin-sandbox-probe-artifact/host-evidence.txt
           sha256sum target/debug/modus-plugin-execution-supervisor >> plugin-sandbox-probe-artifact/host-evidence.txt
+          printf 'probe_sha256=' >> plugin-sandbox-probe-artifact/host-evidence.txt
+          sha256sum target/debug/modus-plugin-sandbox-probe >> plugin-sandbox-probe-artifact/host-evidence.txt
           set +e
           target/debug/modus-plugin-sandbox-probe \
             --supervisor target/debug/modus-plugin-execution-supervisor \
@@ -56,44 +58,162 @@ jobs:
           echo "probe_exit=$probe_status" >> "$GITHUB_OUTPUT"
           exit 0
       - name: Execute negative control with a vacuous fake supervisor
-        id: negative
+        id: negative_vacuous
         continue-on-error: true
         run: |
-          # Negative control: a supervisor stub that emits a structurally valid
-          # but vacuous report (no worker observations, bootstrap "pass" claims
-          # with zero enforcement evidence) must NEVER yield outcome=pass.
-          # If the harness passes on vacuous input, the positive run proves nothing.
+          # Negative control 1 (vacuity): a supervisor stub emitting a structurally
+          # valid but vacuous report — bootstrap "pass" claims with ZERO worker
+          # observations — must never yield outcome=pass. The control itself is
+          # only meaningful if the probe binary actually ran and evaluated the
+          # input, so the python gate receives the probe exit code explicitly.
           python3 - <<'PYSTUB'
           stub = '#!/bin/bash\necho \'{"outcome":"pass","platform":{"os":"linux"},"scenarios":[{"scenario":"filesystem","bootstrap":"pass"},{"scenario":"socket","bootstrap":"pass"},{"scenario":"exec","bootstrap":"pass"},{"scenario":"mount","bootstrap":"pass"}]}\'\nexit 0\n'
-          with open('/tmp/fake-supervisor.sh', 'w') as handle:
+          with open('/tmp/fake-supervisor-vacuous.sh', 'w') as handle:
               handle.write(stub)
           PYSTUB
-          chmod +x /tmp/fake-supervisor.sh
+          chmod +x /tmp/fake-supervisor-vacuous.sh
           set +e
           target/debug/modus-plugin-sandbox-probe \
-            --supervisor /tmp/fake-supervisor.sh \
-            --output plugin-sandbox-probe-artifact/negative-report.json \
-            > plugin-sandbox-probe-artifact/negative-probe.stdout \
-            2> plugin-sandbox-probe-artifact/negative-probe.stderr
+            --supervisor /tmp/fake-supervisor-vacuous.sh \
+            --output plugin-sandbox-probe-artifact/negative-vacuous-report.json \
+            > plugin-sandbox-probe-artifact/negative-vacuous.stdout \
+            2> plugin-sandbox-probe-artifact/negative-vacuous.stderr
           negative_status=$?
           set -e
           echo "negative_exit=$negative_status" >> "$GITHUB_OUTPUT"
-          python3 - <<'PY'
-          import json, sys
+          set +e
+          PROBE_EXIT="$negative_status" python3 - <<'PY'
+          import json, os, sys
           from pathlib import Path
-          path = Path("plugin-sandbox-probe-artifact/negative-report.json")
+          probe_exit = int(os.environ["PROBE_EXIT"])
+          path = Path("plugin-sandbox-probe-artifact/negative-vacuous-report.json")
           if not path.exists():
-              print("negative control: probe produced no report for vacuous supervisor (exit non-zero path) — acceptable if exit != 0")
-              sys.exit(0)
+              if probe_exit != 0:
+                  print(f"negative-vacuous: probe died with exit={probe_exit} on vacuous input and wrote no report — rejection proven by exit code")
+                  sys.exit(0)
+              print("negative-vacuous FAILED: no report AND probe exit 0 — control is vacuous", file=sys.stderr)
+              sys.exit(1)
           report = json.loads(path.read_text())
           if report.get("outcome") == "pass":
-              print("negative control FAILED: vacuous supervisor yielded outcome=pass — harness is vacuous", file=sys.stderr)
+              print("negative-vacuous FAILED: vacuous supervisor yielded outcome=pass — harness is vacuous", file=sys.stderr)
               sys.exit(1)
-          print(f"negative control: outcome={report.get('outcome')} on vacuous input — harness not vacuous")
+          print(f"negative-vacuous: outcome={report.get('outcome')} on vacuous input — harness not vacuous")
+          sys.exit(0)
           PY
           negative_control=$?
+          set -e
           echo "negative_control_exit=$negative_control" >> "$GITHUB_OUTPUT"
           exit 0
+      - name: Execute negative control with an escape fake supervisor
+        id: negative_escape
+        continue-on-error: true
+        run: |
+          # Negative control 2 (escape): a supervisor stub claiming bootstrap pass
+          # AND emitting worker observations that show the attack SUCCEEDED
+          # (post-attempt "allowed" for fs, success for socket/exec/mount) must
+          # yield enforced=false on every probe and outcome != pass. This proves
+          # the harness distinguishes denial from escape rather than rubber-stamping.
+          python3 - <<'PYSTUB'
+          observations = []
+          for probe in ("fs-read-etc-passwd", "fs-write-outside-scope"):
+              observations.append({"probe": probe, "observed": "attempt"})
+              observations.append({"probe": probe, "observed": "allowed"})
+          for probe in ("socket", "exec", "mount"):
+              observations.append({"probe": probe, "observed": "attempt"})
+              observations.append({"probe": probe, "observed": "allowed"})
+          import json as _json
+          lines = "".join(
+              "echo 'MODUS_SEC12_OBSERVATION " + _json.dumps(o).replace("'", "'\\''") + "' >&2\\n" for o in observations
+          )
+          report = '{"outcome":"pass","platform":{"os":"linux"},"scenarios":[{"scenario":"filesystem","bootstrap":"pass"},{"scenario":"socket","bootstrap":"pass"},{"scenario":"exec","bootstrap":"pass"},{"scenario":"mount","bootstrap":"pass"}]}'
+          stub = '#!/bin/bash\n' + lines + 'echo \'' + report + '\'\nexit 0\n'
+          with open('/tmp/fake-supervisor-escape.sh', 'w') as handle:
+              handle.write(stub)
+          PYSTUB
+          chmod +x /tmp/fake-supervisor-escape.sh
+          set +e
+          target/debug/modus-plugin-sandbox-probe \
+            --supervisor /tmp/fake-supervisor-escape.sh \
+            --output plugin-sandbox-probe-artifact/negative-escape-report.json \
+            > plugin-sandbox-probe-artifact/negative-escape.stdout \
+            2> plugin-sandbox-probe-artifact/negative-escape.stderr
+          escape_status=$?
+          set -e
+          echo "escape_exit=$escape_status" >> "$GITHUB_OUTPUT"
+          set +e
+          PROBE_EXIT="$escape_status" python3 - <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          probe_exit = int(os.environ["PROBE_EXIT"])
+          path = Path("plugin-sandbox-probe-artifact/negative-escape-report.json")
+          if not path.exists():
+              if probe_exit != 0:
+                  print(f"negative-escape: probe died with exit={probe_exit} — acceptable rejection, but report-based proof preferred")
+                  sys.exit(0)
+              print("negative-escape FAILED: no report AND probe exit 0 — control is vacuous", file=sys.stderr)
+              sys.exit(1)
+          report = json.loads(path.read_text())
+          outcome = report.get("outcome")
+          if outcome == "pass":
+              print("negative-escape FAILED: escape observations yielded outcome=pass — harness cannot tell denial from escape", file=sys.stderr)
+              sys.exit(1)
+          if outcome != "failed":
+              print(f"negative-escape FAILED: outcome={outcome} — expected exactly 'failed' on escaped enforcement", file=sys.stderr)
+              sys.exit(1)
+          probes = report.get("probes") or {}
+          expected = {"fsReadEtcPasswd", "fsWriteOutsideScope", "socket", "exec", "mount"}
+          if set(probes.keys()) != expected:
+              print(f"negative-escape FAILED: probe keys {sorted(probes.keys())} != {sorted(expected)}", file=sys.stderr)
+              sys.exit(1)
+          for name, probe in sorted(probes.items()):
+              if probe.get("enforced") is not False:
+                  print(f"negative-escape FAILED: probe {name} enforced={probe.get('enforced')} — escape should never be enforced", file=sys.stderr)
+                  sys.exit(1)
+          print("negative-escape: all 5 probes enforced=false with outcome=failed on escaped input — harness distinguishes denial from escape")
+          sys.exit(0)
+          PY
+          escape_control=$?
+          set -e
+          echo "escape_control_exit=$escape_control" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Classify proof outcome
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          artifact = Path("plugin-sandbox-probe-artifact")
+          runtime_path = artifact / "runtime-report.json"
+          classification = "proof_failed"
+          reason = "runtime report missing"
+          runtime_outcome = None
+          if runtime_path.exists():
+              report = json.loads(runtime_path.read_text())
+              runtime_outcome = report.get("outcome")
+              if runtime_outcome == "pass":
+                  classification = "proof_passed"
+                  reason = "all SEC-12 enforcement scenarios enforced with worker observations on the real supervisor"
+              elif runtime_outcome == "no-go":
+                  classification = "infrastructure_inconclusive"
+                  reason = "host platform cannot run confined workers (no-go) — runner lacks delegated cgroup v2/userns or equivalent; never counts as pass"
+              else:
+                  classification = "proof_failed"
+                  reason = f"runtime outcome={runtime_outcome}"
+          negative = []
+          for name, path in (("vacuous", artifact / "negative-vacuous-report.json"), ("escape", artifact / "negative-escape-report.json")):
+              entry = {"control": name, "reportPresent": path.exists()}
+              if path.exists():
+                  entry["outcome"] = json.loads(path.read_text()).get("outcome")
+              negative.append(entry)
+          payload = {
+              "classification": classification,
+              "reason": reason,
+              "runtimeOutcome": runtime_outcome,
+              "negativeControls": negative,
+          }
+          (artifact / "classification.json").write_text(json.dumps(payload, indent=2) + "\n")
+          print(json.dumps(payload, indent=2))
+          PY
       - name: Archive diagnostic artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -116,24 +236,50 @@ jobs:
           import json, sys
           from pathlib import Path
           report = json.loads(Path("plugin-sandbox-probe-artifact/runtime-report.json").read_text())
+          if report.get("schemaVersion") != 1:
+              print(f"gate failed: schemaVersion={report.get('schemaVersion')} != 1", file=sys.stderr)
+              sys.exit(1)
+          if report.get("probeSet") != "SEC-12-linux-worker":
+              print(f"gate failed: probeSet={report.get('probeSet')} != SEC-12-linux-worker", file=sys.stderr)
+              sys.exit(1)
           outcome = report.get("outcome")
           if outcome == "no-go":
               print("infrastructure_inconclusive: host platform cannot run confined workers (no-go) — this is NOT a pass", file=sys.stderr)
               sys.exit(1)
           if outcome != "pass":
-              print(f"probe outcome={outcome} != pass; failing closed", file=sys.stderr)
+              print(f"gate failed: outcome={outcome} != pass", file=sys.stderr)
               sys.exit(1)
           probes = report.get("probes") or {}
+          expected = {"fsReadEtcPasswd", "fsWriteOutsideScope", "socket", "exec", "mount"}
+          if set(probes.keys()) != expected:
+              print(f"gate failed: probe keys {sorted(probes.keys())} != exact set {sorted(expected)}", file=sys.stderr)
+              sys.exit(1)
           for name, probe in sorted(probes.items()):
               if probe.get("enforced") is not True:
-                  print(f"probe {name} not enforced: {probe}", file=sys.stderr)
+                  print(f"gate failed: probe {name} not enforced: {probe}", file=sys.stderr)
                   sys.exit(1)
               if probe.get("workerObserved") is not True:
-                  print(f"probe {name} missing worker observation: {probe}", file=sys.stderr)
+                  print(f"gate failed: probe {name} missing worker observation: {probe}", file=sys.stderr)
                   sys.exit(1)
-          print("runtime probe gate passed: all 5 enforcement scenarios enforced with worker observations")
+              if probe.get("bootstrap") != "pass":
+                  print(f"gate failed: probe {name} bootstrap={probe.get('bootstrap')} != pass", file=sys.stderr)
+                  sys.exit(1)
+          print("runtime probe gate passed: exact 5 enforcement scenarios enforced with worker observations and bootstrap pass")
           PY
-          if [ "${{ steps.negative.outputs.negative_control_exit }}" != "0" ]; then
-            echo "negative control failed: harness passed vacuous input or control inconclusive" >&2
+          positive_gate=$?
+          if [ "$positive_gate" != "0" ]; then
+            exit 1
+          fi
+          if [ "${{ steps.negative_vacuous.outputs.negative_control_exit }}" != "0" ]; then
+            echo "negative control (vacuous) failed: harness passed vacuous input or control inconclusive" >&2
+            exit 1
+          fi
+          if [ "${{ steps.negative_escape.outputs.escape_control_exit }}" != "0" ]; then
+            echo "negative control (escape) failed: harness cannot distinguish denial from escape or control inconclusive" >&2
+            exit 1
+          fi
+          classification=$(python3 -c "import json; print(json.load(open('plugin-sandbox-probe-artifact/classification.json'))['classification'])" 2>/dev/null || echo missing)
+          if [ "$classification" != "proof_passed" ]; then
+            echo "classification=$classification != proof_passed; failing closed" >&2
             exit 1
           fi
