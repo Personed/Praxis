@@ -1,0 +1,66 @@
+import { readFileSync } from "node:fs";
+
+import { expect, test } from "vitest";
+
+import { validateRev003HiddenViewExecutionComposerContract } from "./validate-rev003-hidden-view-execution-composer-contract.mjs";
+
+const contract = JSON.parse(
+  readFileSync(
+    new URL(
+      "../../../docs/super-reviewer/rev003-hidden-view-execution-composer-contract.json",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
+);
+
+function invalid(mutate, message) {
+  const document = structuredClone(contract);
+  mutate(document);
+  const result = validateRev003HiddenViewExecutionComposerContract(document);
+  expect(result.valid).toBe(false);
+  expect(result.errors.join("\n")).toContain(message);
+}
+
+test("execution composer contract is structurally valid without evidence or homologation", () => {
+  const result = validateRev003HiddenViewExecutionComposerContract(contract);
+  expect(result.errors).toEqual([]);
+  expect(result.valid).toBe(true);
+  expect(contract.claims.rev003Homologated).toBe(false);
+});
+
+test("fabricated or unverifiable execution inputs are rejected", () => {
+  invalid((document) => {
+    document.productiveFacts.zeroFabricationOfAnyExecutionInput = false;
+  }, "zeroFabricationOfAnyExecutionInput");
+  invalid((document) => {
+    document.productiveFacts.initialBoundsMeasuredFromRealSurface = false;
+  }, "initialBoundsMeasuredFromRealSurface");
+  invalid((document) => {
+    document.productiveFacts.anyMissingOrUnverifiableFactIsInfrastructureInconclusive = false;
+  }, "anyMissingOrUnverifiableFactIsInfrastructureInconclusive");
+});
+
+test("static or settled execution reuse across scenarios is forbidden", () => {
+  invalid((document) => {
+    document.composition.executionForScenarioResolvedImmediatelyBeforeDispatch = false;
+  }, "executionForScenarioResolvedImmediatelyBeforeDispatch");
+  invalid((document) => {
+    document.composition.staticExecutionReuseAcrossScenariosForbidden = false;
+  }, "staticExecutionReuseAcrossScenariosForbidden");
+  invalid((document) => {
+    document.composition.settledAttemptReuseForbidden = false;
+  }, "settledAttemptReuseForbidden");
+});
+
+test("weakened outcome mapping, canonical validation or anti-inflation claims are rejected", () => {
+  invalid((document) => {
+    document.evidenceAndOutcome.canonicalValidatorRequired = false;
+  }, "canonicalValidatorRequired");
+  invalid((document) => {
+    document.evidenceAndOutcome.zeroClaimUntilCompleteValidationPasses = false;
+  }, "zeroClaimUntilCompleteValidationPasses");
+  invalid((document) => {
+    document.claims.hiddenViewHomologated = true;
+  }, "claims.hiddenViewHomologated");
+});

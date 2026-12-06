@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "contractKind": "rev003-hidden-view-execution-composer",
+  "status": "design_contract_not_implemented_not_evidence",
+  "platformScope": {
+    "decision": "scoped to Linux x64 by owner decision; multiplatform documented out of scope",
+    "multiplatformSupport": false,
+    "debts": {
+      "windows": "Windows upstream first-run support remains a documented debt",
+      "macos": "macOS hosted runner insufficiency remains a documented debt"
+    },
+    "expansionRule": "future multiplatform expansion requires new full-profile proof"
+  },
+  "integrationBoundary": {
+    "usesPackagedProbeBoundaryFrom1083": true,
+    "doesNotModifyProductionInThisContract": true,
+    "activationEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE=1",
+    "resultPathEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_RESULT",
+    "artifactRootEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_ARTIFACT_ROOT",
+    "fixtureServedByPackagedBoundary": true
+  },
+  "productiveFacts": {
+    "reviewRunAdmittedThroughRealLedger": true,
+    "runningLifecycleReachedThroughRealLedgerTransitions": true,
+    "scopeMustMatchPersistedReviewRun": true,
+    "attemptIdMustComeFromRealExecutionAttempt": true,
+    "artifactRootMustBeRealRequestedProbeArtifactRoot": true,
+    "captureRootMustBeRealProductCaptureRoot": true,
+    "runtimeInputMustBeRealRuntimeManagerInput": true,
+    "runtimeManagerLeaseRequired": true,
+    "realAndVirtualWindowRequired": true,
+    "initialBoundsMeasuredFromRealSurface": true,
+    "conversationIdsMustReferenceRealProductConversations": true,
+    "fixtureUrlMustBeServedLoopbackFact": true,
+    "zeroFabricationOfAnyExecutionInput": true,
+    "directSqlFabricationForbidden": true,
+    "randomOrPlaceholderIdsForbidden": true,
+    "syntheticUserWorkloadOrModelSelectionForbidden": true,
+    "anyMissingOrUnverifiableFactIsInfrastructureInconclusive": true
+  },
+  "composition": {
+    "useCreateReviewRunHiddenViewScenarioDriver": true,
+    "useProductiveReviewRunBrowserRunner": true,
+    "useOrchestrateHiddenViewProbe": true,
+    "executionForScenarioResolvedImmediatelyBeforeDispatch": true,
+    "staticExecutionReuseAcrossScenariosForbidden": true,
+    "settledAttemptReuseForbidden": true,
+    "allSixStatesRequired": true,
+    "captureStartsBeforeFirstPageMutation": true,
+    "artifactAndCaptureRootsContainedInProbeArtifactRoot": true,
+    "requiredStates": [
+      "tab_deselected",
+      "panel_suppressed_by_overlay",
+      "window_minimized",
+      "window_hidden",
+      "native_set_visible_false",
+      "conversation_switched"
+    ]
+  },
+  "evidenceAndOutcome": {
+    "negativeControlMatrixMeasured": true,
+    "canonicalPackagingAndAssemblerRequired": true,
+    "canonicalValidatorRequired": true,
+    "driverProofOutcomePreserved": true,
+    "unclassifiedComposerFailureIsInfrastructureInconclusive": true,
+    "infrastructureInconclusiveNeverCountsAsProof": true,
+    "proofPassRequiresCompleteCanonicalValidation": true,
+    "artifactReferencesResolveRelativeToRawArtifactRoot": true,
+    "artifactReferenceEscapeForbidden": true,
+    "zeroClaimUntilCompleteValidationPasses": true
+  },
+  "cleanup": {
+    "restoreWindowAndConversationBestEffortRequired": true,
+    "closeProbeTabsBestEffortRequired": true,
+    "releaseRuntimeLeaseRequired": true,
+    "cleanupFailureBeforeConfirmationIsInfrastructureInconclusive": true,
+    "cleanupFailureAfterConfirmedTransitionIsProofFailedWhenItInvalidatesArtifacts": true
+  },
+  "claims": {
+    "productWideReady": false,
+    "multiplatformSupport": false,
+    "rev003Homologated": false,
+    "hiddenViewHomologated": false,
+    "temporalStability": false
+  }
+}
