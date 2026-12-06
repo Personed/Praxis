@@ -1488,12 +1488,41 @@ struct LinuxWorkerHarness {
 
 #[cfg(target_os = "linux")]
 fn start_linux_worker_in_lease(
-    mut cgroup: WorkerCgroupLease,
+    cgroup: WorkerCgroupLease,
     worker_path: &Path,
     challenge: &str,
 ) -> Result<LinuxWorkerHarness, WorkerBootstrapFailure> {
+    start_linux_worker_in_lease_inner(cgroup, worker_path, challenge, None)
+}
+
+#[cfg(target_os = "linux")]
+fn start_linux_worker_in_lease_with_quota_probe(
+    cgroup: WorkerCgroupLease,
+    worker_path: &Path,
+    challenge: &str,
+    quota_probe_scenario: &str,
+) -> Result<LinuxWorkerHarness, WorkerBootstrapFailure> {
+    start_linux_worker_in_lease_inner(cgroup, worker_path, challenge, Some(quota_probe_scenario))
+}
+
+#[cfg(target_os = "linux")]
+fn start_linux_worker_in_lease_inner(
+    mut cgroup: WorkerCgroupLease,
+    worker_path: &Path,
+    challenge: &str,
+    quota_probe_scenario: Option<&str>,
+) -> Result<LinuxWorkerHarness, WorkerBootstrapFailure> {
     let identity = cgroup.identity().clone();
-    let mut child = match launch_worker_in_cgroup(&cgroup, worker_path, challenge) {
+    let launch_result = match quota_probe_scenario {
+        Some(scenario) => linux_cgroup::launch_worker_in_cgroup_with_quota_probe(
+            &cgroup,
+            worker_path,
+            challenge,
+            scenario,
+        ),
+        None => launch_worker_in_cgroup(&cgroup, worker_path, challenge),
+    };
+    let mut child = match launch_result {
         Ok(child) => child,
         Err(_) => {
             return Err(cleanup_unstarted_cgroup(
@@ -1872,6 +1901,7 @@ fn start_single_quota_worker(
     manager: &LinuxCgroupV2,
     worker_path: &Path,
     generation: u64,
+    quota_probe_scenario: Option<&str>,
 ) -> Result<LinuxWorkerHarness, WorkerBootstrapFailure> {
     let identity = WorkerCgroupIdentity::new(
         "fixture/plugin-quota",
@@ -1884,7 +1914,12 @@ fn start_single_quota_worker(
     let cgroup = manager
         .prepare_worker(identity, REQUIRED_POLICY)
         .map_err(map_cgroup_failure)?;
-    start_linux_worker_in_lease(cgroup, worker_path, &challenge)
+    match quota_probe_scenario {
+        Some(scenario) => {
+            start_linux_worker_in_lease_with_quota_probe(cgroup, worker_path, &challenge, scenario)
+        }
+        None => start_linux_worker_in_lease(cgroup, worker_path, &challenge),
+    }
 }
 
 /// Per-worker memory.max dynamic enforcement: a control worker holding 64 MiB
@@ -1902,14 +1937,11 @@ fn linux_quota_memory_enforcement_smoke() -> Result<(), WorkerBootstrapFailure> 
         "0061736d010000000105016000017e03020100070a0106616e7377657200000a06010400422a0b",
     );
 
-    // SAFETY: the CI lane runs this single smoke test in one process; the probe
-    // variable is set only around the launch so it is inherited exclusively by
-    // the intended worker and removed before any other worker starts.
-    unsafe { std::env::set_var("MODUS_WORKER_QUOTA_PROBE", "memory-control") };
-    let control_start = start_single_quota_worker(&cgroup_manager, &worker_path, 401);
-    // SAFETY: see the set_var comment above.
-    unsafe { std::env::remove_var("MODUS_WORKER_QUOTA_PROBE") };
-    let mut control = control_start?;
+    // The probe scenario is injected explicitly into this child's envp by the
+    // test-only launch path; production launches always pass None and can never
+    // carry it, regardless of the supervisor process environment.
+    let mut control =
+        start_single_quota_worker(&cgroup_manager, &worker_path, 401, Some("memory-control"))?;
     if !control.load_artifact(&answer, 1_000_000, 8 * 1024 * 1024)? {
         return Err(WorkerBootstrapFailure::HandshakeFailed);
     }
@@ -1934,12 +1966,8 @@ fn linux_quota_memory_enforcement_smoke() -> Result<(), WorkerBootstrapFailure> 
         return Err(WorkerBootstrapFailure::HandshakeFailed);
     }
 
-    // SAFETY: same single-purpose env discipline as the control case above.
-    unsafe { std::env::set_var("MODUS_WORKER_QUOTA_PROBE", "memory-exceed") };
-    let pressure_start = start_single_quota_worker(&cgroup_manager, &worker_path, 402);
-    // SAFETY: see the set_var comment above.
-    unsafe { std::env::remove_var("MODUS_WORKER_QUOTA_PROBE") };
-    let mut pressured = pressure_start?;
+    let mut pressured =
+        start_single_quota_worker(&cgroup_manager, &worker_path, 402, Some("memory-exceed"))?;
     if !pressured.load_artifact(&answer, 1_000_000, 8 * 1024 * 1024)? {
         return Err(WorkerBootstrapFailure::HandshakeFailed);
     }
@@ -1987,7 +2015,7 @@ fn linux_quota_cpu_throttling_smoke() -> Result<(), WorkerBootstrapFailure> {
         "0061736d0100000001040160000003020100070801047370696e00000a0901070003400c000b0b000d046e616d65030601000100016c",
     );
 
-    let mut worker = start_single_quota_worker(&cgroup_manager, &worker_path, 403)?;
+    let mut worker = start_single_quota_worker(&cgroup_manager, &worker_path, 403, None)?;
     if !worker.load_artifact(&spin, 50_000_000, 8 * 1024 * 1024)? {
         return Err(WorkerBootstrapFailure::HandshakeFailed);
     }
@@ -2033,7 +2061,7 @@ fn linux_quota_pids_enforcement_smoke() -> Result<(), WorkerBootstrapFailure> {
     let worker_path = resolve_bundled_worker_path(&supervisor_path)?;
     let cgroup_manager = LinuxCgroupV2::discover().map_err(map_cgroup_failure)?;
 
-    let mut worker = start_single_quota_worker(&cgroup_manager, &worker_path, 404)?;
+    let mut worker = start_single_quota_worker(&cgroup_manager, &worker_path, 404, None)?;
     let denial = linux_cgroup::probe_bare_cgroup_task_placement(&worker.cgroup);
     let events = worker.cgroup.pids_events().map_err(map_cgroup_failure)?;
     let max_events = cgroup_memory_value(&events, "max").unwrap_or(0);

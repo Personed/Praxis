@@ -1741,6 +1741,37 @@ pub(super) fn launch_worker_in_cgroup(
         identity,
         &mut SystemClone3Invoker,
         &mut SystemParentIdentitySynchronizer,
+        None,
+    )
+}
+
+/// Test-only launch variant that injects the quota probe scenario explicitly
+/// into this child's envp. Production launches go through
+/// `launch_worker_in_cgroup`, which always passes `None`, so the probe variable
+/// can never reach a production worker — including when the supervisor process
+/// environment itself carries it. Unknown values are rejected fail-closed.
+#[cfg(target_os = "linux")]
+pub(super) fn launch_worker_in_cgroup_with_quota_probe(
+    group: &WorkerCgroupLease,
+    executable: &Path,
+    challenge: &str,
+    quota_probe_scenario: &str,
+) -> io::Result<LinuxWorkerProcess> {
+    if !matches!(quota_probe_scenario, "memory-exceed" | "memory-control") {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "unknown quota probe scenario",
+        ));
+    }
+    let identity = current_host_worker_identity()?;
+    launch_worker_in_cgroup_with(
+        group,
+        executable,
+        challenge,
+        identity,
+        &mut SystemClone3Invoker,
+        &mut SystemParentIdentitySynchronizer,
+        Some(quota_probe_scenario),
     )
 }
 
@@ -1751,6 +1782,7 @@ fn launch_worker_in_cgroup_with(
     identity: HostWorkerIdentity,
     invoker: &mut impl Clone3Invoker,
     synchronizer: &mut impl ParentIdentitySynchronizer,
+    quota_probe_scenario: Option<&str>,
 ) -> io::Result<LinuxWorkerProcess> {
     let executable = std::ffi::CString::new(executable.as_os_str().as_bytes())
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid worker path"))?;
@@ -1777,12 +1809,9 @@ fn launch_worker_in_cgroup_with(
         .map(|scenario| {
             std::ffi::CString::new(format!("MODUS_WORKER_SEC12_SCENARIO={scenario}")).unwrap()
         });
-    let quota_probe = std::env::var("MODUS_WORKER_QUOTA_PROBE")
-        .ok()
-        .filter(|scenario| matches!(scenario.as_str(), "memory-exceed" | "memory-control"))
-        .map(|scenario| {
-            std::ffi::CString::new(format!("MODUS_WORKER_QUOTA_PROBE={scenario}")).unwrap()
-        });
+    let quota_probe = quota_probe_scenario.map(|scenario| {
+        std::ffi::CString::new(format!("MODUS_WORKER_QUOTA_PROBE={scenario}")).unwrap()
+    });
     let argv = [executable.as_ptr(), std::ptr::null()];
     let mut envp_storage = vec![challenge.as_ptr()];
     if let Some(probe) = &probe {
@@ -3232,6 +3261,7 @@ mod tests {
             host_identity(),
             &mut invoker,
             &mut FakeParentIdentitySynchronizer::default(),
+            None,
         );
 
         assert_eq!(result.err().unwrap().raw_os_error(), Some(libc::ENOSYS));
@@ -3274,6 +3304,7 @@ mod tests {
             host_identity(),
             &mut invoker,
             &mut synchronizer,
+            None,
         )
         .unwrap();
         group
