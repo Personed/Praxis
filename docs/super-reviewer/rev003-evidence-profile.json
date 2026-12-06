@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "profileVersion": "2026-12-05-rev003-inventory",
   "personaSourceRevision": "f0753e8b152ba6ea91cf12246134c0b7df171574",
-  "status": "linux_x64_browser_media_schema_v2_passed_once_not_homologated",
-  "scope": "single Linux x64 Kiri browser/media execution observed; no cross-platform, hidden-view, multi-run, RuntimeManager productive READY, or REV-003 homologation claim",
+  "status": "linux_x64_browser_media_schema_v2_three_sequential_job_passes_not_homologated",
+  "scope": "three sequential independent Linux x64 GitHub Actions job executions in one workflow run/revision; no separate workflow-run temporal stability, cross-platform, hidden-view, RuntimeManager productive READY, or REV-003 homologation claim",
   "workImage": {
     "source": "Persona deploy/workspace.Dockerfile",
     "baseReferences": ["node:24-bookworm-slim"],
@@ -91,12 +91,12 @@
       "structured report",
       "artifact hashes and sizes"
     ],
-    "status": "executed_once_linux_x64_schema_v2_not_homologated",
+    "status": "executed_three_sequential_linux_x64_schema_v2_jobs_not_homologated",
     "executionPolicy": "Every proof execution must run both the baseline and the defective variant in the same proof matrix. A runner that has never observed the defective variant fail has not proven defect detection.",
     "defectiveVariantRequiredEveryRun": true
   },
   "praxisEvidenceImage": {
-    "status": "linux_x64_kiri_browser_media_schema_v2_passed_once_not_homologated",
+    "status": "linux_x64_browser_media_schema_v2_three_sequential_job_passes_not_homologated",
     "dockerfile": "apps/desktop/rev003-image/Dockerfile",
     "entrypoint": "apps/desktop/rev003-image/entrypoint.mjs",
     "baseImage": "node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f",
@@ -110,7 +110,7 @@
     "networkPolicyCandidates": ["none", "web"],
     "evidenceOutput": "/evidence",
     "ociImageDigest": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
-    "proofStatus": "linux_x64_browser_media_schema_v2_passed_once_not_homologated",
+    "proofStatus": "linux_x64_browser_media_schema_v2_three_sequential_job_passes_not_homologated",
     "home": "/tmp/rev003-home (tmpfs-writable because Kiri root filesystem is read-only)",
     "buildContext": "repository root; Dockerfile path apps/desktop/rev003-image/Dockerfile",
     "debianSuites": ["bookworm", "bookworm-updates", "bookworm-security"],
@@ -140,7 +140,7 @@
       "publishedFromRevision": "c2ec9d1ecb62ffef0ac377752600575cf52e56f8",
       "anonymousManifestObserved": true,
       "registryDigestHeader": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
-      "runtimeSmoke": "schema v2 published digest pulled and offline agent-browser/chromium/ffmpeg/ffprobe smoke passed in CI; one Linux x64 Kiri browser/media schema v2 execution passed in run 47593222060 without completing REV-003 homologation"
+      "runtimeSmoke": "schema v2 published digest pulled and offline agent-browser/chromium/ffmpeg/ffprobe smoke passed in CI; three sequential Linux x64 Kiri browser/media schema v2 job executions passed in stability workflow run 47594967269 without completing REV-003 homologation"
     },
     "previousSchemaV1ProofEvidence": {
       "workflowRun": "https://github.com/Personed/Praxis/actions/runs/47587751860",
@@ -161,6 +161,50 @@
       "artifactZipSha256": "758902b79679c4491a05b57a21d951e12b66a3c5f316741cadb01c1066fad1ac",
       "outcome": "rev003-browser-media-pass",
       "scope": "one Linux x64 Kiri 0.3.0 schema v2 execution; not cross-platform, hidden-view, multi-run, RuntimeManager productive READY, or REV-003 homologation"
+    },
+    "stabilityEvidence": {
+      "workflowRun": "https://github.com/Personed/Praxis/actions/runs/47594967269",
+      "workflowRevision": "aa8887c577ae709cebaf3973ac8d22810f77f90c",
+      "workflow": ".github/workflows/kiri-rev003-stability.yml",
+      "outcome": "three_sequential_independent_ubuntu_jobs_passed_not_homologated",
+      "executions": [
+        {
+          "job": "linux-x64-deb-run-1",
+          "runId": "gh-47594967269-stability-run-1",
+          "rev002BootstrapArtifactId": 15964406796,
+          "rev003ArtifactId": 15964436891,
+          "artifactZipSha256": "fa62a12c1561556ccf258e64bece55b86b3880c0c02c28a6e6bd7bbe1d554b91",
+          "outerReport": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-schema-v2-stability-linux-x64-run-1-outer-gh47594967269.json",
+          "outcome": "rev003-browser-media-pass"
+        },
+        {
+          "job": "linux-x64-deb-run-2",
+          "runId": "gh-47594967269-stability-run-2",
+          "rev002BootstrapArtifactId": 15964935435,
+          "rev003ArtifactId": 15963634246,
+          "artifactZipSha256": "68502da598f6a7c30a95163cdfc72778ef6273ed24543710dc3ef5f9e6599b19",
+          "outerReport": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-schema-v2-stability-linux-x64-run-2-outer-gh47594967269.json",
+          "outcome": "rev003-browser-media-pass"
+        },
+        {
+          "job": "linux-x64-deb-run-3",
+          "runId": "gh-47594967269-stability-run-3",
+          "rev002BootstrapArtifactId": 15963999375,
+          "rev003ArtifactId": 15964079258,
+          "artifactZipSha256": "fb93534e9a695ee098d66fbd6527b868234a8facbfa4edb6883cb2aea62dd89c",
+          "outerReport": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-schema-v2-stability-linux-x64-run-3-outer-gh47594967269.json",
+          "outcome": "rev003-browser-media-pass"
+        }
+      ],
+      "independentPostVerification": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-schema-v2-stability-linux-x64-post-verification-gh47594967269.json",
+      "scope": "three sequential separate GitHub Actions Ubuntu jobs in one workflow run/revision; each job used a fresh runner/bootstrap/container, but they are not separate workflow runs or revisions and do not prove long-term temporal stability",
+      "remainingGaps": [
+        "separate workflow-run temporal stability",
+        "hidden-view independence",
+        "multiplatform support",
+        "RuntimeManager productive convergence",
+        "REV-003 homologation"
+      ]
     }
   }
 }
