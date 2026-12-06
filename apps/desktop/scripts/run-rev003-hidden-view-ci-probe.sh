@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ "$(uname -s)" != "Linux" || "$(uname -m)" != "x86_64" ]]; then
+  echo "hidden-view CI probe is Linux x64 only" >&2
+  exit 2
+fi
+
+output=${1:-}
+if [[ -z "$output" ]]; then
+  echo "usage: run-rev003-hidden-view-ci-probe.sh OUTPUT_DIR" >&2
+  exit 2
+fi
+mkdir -p "$output"
+output=$(realpath "$output")
+result="$output/hidden-view-ci-probe-result.json"
+raw_root="$output/raw"
+mkdir -p "$raw_root" "$output/home" "$output/diagnostics"
+
+write_inconclusive() {
+  local reason="$1"
+  local probe_run_id="ci-${GITHUB_RUN_ID:-local}"
+  local probe_attempt_id="ci-${GITHUB_RUN_ATTEMPT:-local}"
+  python3 - "$result" "$raw_root" "$reason" "$probe_run_id" "$probe_attempt_id" <<'PY'
+import json, sys
+result, raw_root, reason, run_id, attempt_id = sys.argv[1:6]
+document = {
+  "schemaVersion": 1,
+  "kind": "rev003-hidden-view-ci-probe-result",
+  "proofOutcome": "infrastructure_inconclusive",
+  "runId": run_id,
+  "attemptId": attempt_id,
+  "rawArtifactRoot": raw_root,
+  "artifactsMeasuredAtExecution": True,
+  "platform": {"os": "linux", "arch": "x64"},
+  "inconclusiveOrFailureReason": reason,
+  "infrastructureInconclusiveNeverCountsAsProof": True,
+  "infrastructureInconclusiveBreaksConsecutivePassCounting": True,
+  "claims": {
+    "productWideReady": False,
+    "multiplatformSupport": False,
+    "rev003Homologated": False,
+    "hiddenViewHomologated": False,
+    "temporalStability": False,
+  },
+}
+with open(result, "w", encoding="utf8") as fh:
+  json.dump(document, fh, indent=2)
+  fh.write("\n")
+PY
+}
+
+for command in xvfb-run dbus-run-session ffmpeg ffprobe systemctl systemd-run; do
+  if ! command -v "$command" >/dev/null 2>&1; then
+    write_inconclusive "required display/media/process infrastructure command missing: $command"
+    echo "infrastructure inconclusive: missing $command" >&2
+    exit 1
+  fi
+done
+
+package=$(find target -path '*/bundle/deb/*.deb' -type f | sort | head -n 1)
+if [[ -z "$package" ]]; then
+  write_inconclusive "packaged real Tauri Linux x64 .deb is absent"
+  echo "infrastructure inconclusive: no .deb package" >&2
+  exit 1
+fi
+package=$(realpath "$package")
+sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y "$package"
+binary=/usr/bin/modus
+if [[ ! -x "$binary" ]]; then
+  write_inconclusive "installed packaged app did not provide /usr/bin/modus"
+  echo "infrastructure inconclusive: installed binary missing" >&2
+  exit 1
+fi
+
+uid=$(id -u)
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$uid}"
+if ! systemctl --user show-environment >/dev/null 2>&1; then
+  sudo loginctl enable-linger "$USER"
+  sudo systemctl start "user@$uid.service"
+fi
+systemctl --user daemon-reload
+
+unit="modus-hidden-view-probe-$PPID.scope"
+log="$output/diagnostics/packaged-app.log"
+systemd-run --user --scope --unit "$unit" --collect \
+  env HOME="$output/home" XDG_CONFIG_HOME="$output/home/.config" \
+  MODUS_REV003_HIDDEN_VIEW_PROBE=1 \
+  MODUS_REV003_HIDDEN_VIEW_PROBE_RESULT="$result" \
+  MODUS_REV003_HIDDEN_VIEW_PROBE_ARTIFACT_ROOT="$raw_root" \
+  dbus-run-session -- xvfb-run -a "$binary" \
+  >"$log" 2>&1 &
+launcher=$!
+
+seen=0
+for _ in $(seq 1 900); do
+  if [[ -f "$result" ]]; then
+    seen=1
+    break
+  fi
+  if ! kill -0 "$launcher" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 1
+done
+systemctl --user stop "$unit" >/dev/null 2>&1 || true
+wait "$launcher" >/dev/null 2>&1 || true
+
+if [[ "$seen" != 1 ]]; then
+  write_inconclusive "packaged application did not emit a hidden-view probe result; productive probe entrypoint is absent, failed before reporting, or could not induce/confirm required states in this display environment"
+  echo "infrastructure inconclusive: no probe result emitted" >&2
+  exit 1
+fi
+
+node apps/desktop/scripts/validate-rev003-hidden-view-ci-result.mjs "$result"

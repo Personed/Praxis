@@ -47,9 +47,11 @@ test("contract requires complete six-state execution, raw artifacts and publicat
     (artifact) => artifact !== "runtime diagnostics export",
   );
   copy.publication.zeroClaimUntilCompleteValidationPasses = false;
+  copy.probeInterface.productiveProbeEntrypointCurrentlyImplemented = true;
   const result = validateRev003HiddenViewProbeCiContract(copy);
   expect(result.valid).toBe(false);
   expect(result.errors.join("\n")).toContain("six-state matrix");
   expect(result.errors.join("\n")).toContain("runtime diagnostics export");
   expect(result.errors.join("\n")).toContain("zeroClaimUntilCompleteValidationPasses");
+  expect(result.errors.join("\n")).toContain("entrypoint must remain documented as missing");
 });

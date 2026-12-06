@@ -1,0 +1,130 @@
+name: REV-003 hidden-view probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorization:
+        description: "Explicitly authorize one hidden-view probe execution by entering RUN_REV003_HIDDEN_VIEW_PROBE."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  execute-linux-x64:
+    if: inputs.authorization == 'RUN_REV003_HIDDEN_VIEW_PROBE'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+
+      - uses: swatinem/rust-cache@v2
+
+      - name: Install Linux display, media and packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ffmpeg xvfb xauth dbus-user-session \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            patchelf libxdo-dev libssl-dev
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build sidecar, renderer and service binaries
+        run: npm --workspace @modus/desktop run build
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+
+      - name: Stage bundled binaries
+        run: node apps/desktop/scripts/stage-bundle-bin.mjs
+
+      - name: Validate Linux modus package namespace
+        run: node apps/desktop/scripts/verify-modus-package-namespace.mjs
+
+      - name: Build Linux x64 Tauri package
+        run: npm --workspace @modus/desktop exec -- tauri build
+        env:
+          MODUS_REA_RUST_TARGET: x86_64-unknown-linux-gnu
+
+      - name: Execute hidden-view probe in packaged product
+        id: execute
+        continue-on-error: true
+        run: apps/desktop/scripts/run-rev003-hidden-view-ci-probe.sh hidden-view-probe
+
+      - name: Validate hidden-view probe result structure
+        id: result
+        continue-on-error: true
+        if: always()
+        run: node apps/desktop/scripts/validate-rev003-hidden-view-ci-result.mjs hidden-view-probe/hidden-view-ci-probe-result.json
+
+      - name: Validate assembled hidden-view evidence when present
+        id: evidence
+        continue-on-error: true
+        if: always()
+        run: |
+          node - <<'NODE'
+          const { readFileSync } = require('node:fs');
+          const result = JSON.parse(readFileSync('hidden-view-probe/hidden-view-ci-probe-result.json', 'utf8'));
+          if (result.proofOutcome !== 'proof_pass') process.exit(2);
+          if (!result.evidenceDocumentPath || !result.rawArtifactRoot) process.exit(2);
+          console.log(`${result.evidenceDocumentPath}\n${result.rawArtifactRoot}`);
+          NODE
+          if [ "$?" -ne 0 ]; then exit 1; fi
+          evidence=$(node -p "JSON.parse(require('node:fs').readFileSync('hidden-view-probe/hidden-view-ci-probe-result.json','utf8')).evidenceDocumentPath")
+          root=$(node -p "JSON.parse(require('node:fs').readFileSync('hidden-view-probe/hidden-view-ci-probe-result.json','utf8')).rawArtifactRoot")
+          test -f "$evidence"
+          node - <<'NODE'
+          const { existsSync, readFileSync } = require('node:fs');
+          const result = JSON.parse(readFileSync('hidden-view-probe/hidden-view-ci-probe-result.json', 'utf8'));
+          const supporting = result.supportingArtifacts ?? {};
+          const paths = [
+            supporting.runtimeDiagnosticsExport,
+            supporting.reviewProvenanceExport,
+            supporting.driverWindowDisplayDiagnostics,
+            ...(supporting.negativeControlArtifacts ?? []),
+          ];
+          const missing = paths.filter((path) => typeof path !== 'string' || !existsSync(path));
+          if (missing.length > 0) {
+            console.error(`missing supporting raw artifacts: ${missing.join(', ')}`);
+            process.exit(1);
+          }
+          NODE
+          node apps/desktop/scripts/validate-rev003-hidden-view-evidence.mjs "$evidence" --root "$root"
+
+      - name: Enforce tripartite execution outcome
+        if: always()
+        run: |
+          outcome=missing
+          if [ -f hidden-view-probe/hidden-view-ci-probe-result.json ]; then
+            outcome=$(node -p "JSON.parse(require('node:fs').readFileSync('hidden-view-probe/hidden-view-ci-probe-result.json','utf8')).proofOutcome || 'missing'")
+          fi
+          echo "hidden-view-probe-outcome=$outcome"
+          if [ "$outcome" = "proof_pass" ] && \
+             [ "${{ steps.execute.outcome }}" = "success" ] && \
+             [ "${{ steps.result.outcome }}" = "success" ] && \
+             [ "${{ steps.evidence.outcome }}" = "success" ]; then
+            exit 0
+          fi
+          echo "hidden-view probe did not produce complete validated proof_pass evidence; outcome is $outcome" >&2
+          exit 1
+
+      - name: Upload raw hidden-view probe artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rev003-hidden-view-probe-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            hidden-view-probe/**
+          if-no-files-found: warn
