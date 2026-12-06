@@ -183,3 +183,31 @@ export function createReviewRunHiddenViewDriver(
   const runner = (input.runnerFactory ?? createReviewRunBrowserRunner)(input);
   return new ReviewRunHiddenViewDriver(runner, input.driverExecution);
 }
+
+type ScenarioRunnerInput = Omit<CreateRunnerInput, "artifactRoot"> & { artifactRoot: string };
+
+/** Orchestrator-facing driver factory for the six-scenario probe matrix. Each
+ * scenario resolves its own execution facts (attempt/run binding) immediately
+ * before dispatch; reusing one static execution across scenarios would reuse
+ * settled attempts and cannot execute the matrix. Admission of each ReviewRun
+ * remains outside this boundary. */
+export function createReviewRunHiddenViewScenarioDriver(
+  input: ScenarioRunnerInput & {
+    executionForScenario(hiddenState: HiddenViewDriverState): ReviewRunHiddenViewDriverExecution;
+    runnerFactory?(input: ScenarioRunnerInput): ReviewRunBrowserRunner;
+  },
+): {
+  runScenario(plan: HiddenViewScenarioPlan): Promise<{ captureDir: string; tracePath: string }>;
+} {
+  const { executionForScenario, runnerFactory, ...runnerInput } = input;
+  return {
+    async runScenario(plan) {
+      const driver = createReviewRunHiddenViewDriver({
+        ...runnerInput,
+        driverExecution: executionForScenario(plan.hiddenState),
+        ...(runnerFactory ? { runnerFactory } : {}),
+      });
+      return driver.runScenario(plan);
+    },
+  };
+}

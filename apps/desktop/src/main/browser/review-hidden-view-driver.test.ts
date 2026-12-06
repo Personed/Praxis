@@ -4,6 +4,7 @@ import type { ReviewExecutionScope } from "../agent/review-execution-store";
 import { ReviewHiddenControlError } from "./review-hidden-control-error";
 import {
   createReviewRunHiddenViewDriver,
+  createReviewRunHiddenViewScenarioDriver,
   type hiddenViewDriverStates,
   ReviewRunHiddenViewDriver,
 } from "./review-hidden-view-driver";
@@ -62,6 +63,24 @@ function runnerHarness(result = { captureDirectory: "capture-dir" }) {
 }
 
 describe("ReviewRunHiddenViewDriver", () => {
+  it("creates a fresh scenario execution for each orchestrator scenario", async () => {
+    const executions: string[] = [];
+    const { runner } = runnerHarness();
+    const driver = createReviewRunHiddenViewScenarioDriver({
+      artifactRoot: "artifact-root",
+      runnerFactory: () => runner,
+      executionForScenario: (hiddenState) => {
+        executions.push(hiddenState);
+        return { ...execution(), attemptId: `attempt-${hiddenState}` };
+      },
+    });
+
+    await driver.runScenario(plan("window_hidden"));
+    await driver.runScenario(plan("window_minimized"));
+
+    expect(executions).toEqual(["window_hidden", "window_minimized"]);
+  });
+
   it("composes the orchestrator-facing driver with the productive runner boundary", () => {
     const { runner } = runnerHarness();
     const driver = createReviewRunHiddenViewDriver({
