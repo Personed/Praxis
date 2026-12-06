@@ -46,6 +46,7 @@ import { terminalReverseOperationsFromEnv } from "../main/terminal/terminal-reve
 import { shutdownTerminals } from "../main/terminal/terminal-service";
 import { app, BrowserWindow, mainWebContents, powerMonitor } from "./electron-shim";
 import { runPackagedSecurityProbe } from "./packaged-security-probe";
+import { runRev003ConsumerProbeEntrypoint } from "./rev003-consumer-probe-entrypoint";
 import { runRev003HiddenViewProbeEntrypoint } from "./rev003-hidden-view-probe-entrypoint";
 import "./rev003-hidden-view-orchestration";
 import { startRpcServer } from "./rpc";
@@ -152,6 +153,11 @@ async function main(): Promise<void> {
     );
   } else {
     void initializeComposioService().catch(() => undefined);
+  }
+  if (process.env.MODUS_REV003_CONSUMER_PROBE === "1") {
+    void runRev003ConsumerProbeEntrypoint(process.env).catch((error: unknown) => {
+      console.error("[rev003-consumer-probe] unhandled failure", error);
+    });
   }
 
   let shutdownStarted = false;
