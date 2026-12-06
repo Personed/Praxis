@@ -289,7 +289,11 @@ async function copyRegularFile(
 export async function materializeReviewSource(
   workspaceDirectory: string,
   snapshotParent: string,
-  options: { excludePaths?: readonly string[]; requiredIgnoredPaths?: readonly string[] } = {},
+  options: {
+    excludePaths?: readonly string[];
+    requiredIgnoredPaths?: readonly string[];
+    rejectEscapingSymlinks?: boolean;
+  } = {},
 ): Promise<ReviewSourceSnapshot> {
   const root = await realpath(workspaceDirectory);
   const parent = await realpath(snapshotParent);
@@ -355,7 +359,7 @@ export async function materializeReviewSource(
     if (!stat.isFile()) throw new Error("Review snapshot source is no longer a regular file");
     inputFiles.set(path, stat);
   }
-  if (symlinkEscapeCount > 0)
+  if (options.rejectEscapingSymlinks === true && symlinkEscapeCount > 0)
     throw new Error("Review snapshot symlink target escapes the workspace or is unavailable");
   const directory = await mkdtemp(join(parent, "review-source-"));
   try {

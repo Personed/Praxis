@@ -235,16 +235,38 @@ it("rejects snapshot storage inside the source and paths that escape the project
   expect(await readdir(snapshots)).toEqual([]);
 });
 
-it("rejects a symlink whose target escapes the workspace before copying", async () => {
+it("counts but does not reject escaping or dangling symlinks by default", async () => {
+  if (process.platform === "win32") return;
+  await writeFile(join(project, "inside.txt"), "inside\n");
+  const external = join(fixture, "outside.txt");
+  await writeFile(external, "outside\n");
+  await symlink(external, join(project, "link.txt"));
+  await symlink(join(fixture, "missing.txt"), join(project, "dangling.txt"));
+
+  const captured = await materializeReviewSource(project, snapshots);
+  expect(captured.materialization.symlinkEscapeCount).toBe(2);
+  expect(captured.files.map(({ path }) => path)).toEqual(["inside.txt"]);
+  expect(captured.exclusions).toEqual(
+    expect.arrayContaining([
+      { path: "link.txt", reason: "symlink" },
+      { path: "dangling.txt", reason: "symlink" },
+    ]),
+  );
+  await expect(stat(join(captured.directory, "link.txt"))).rejects.toMatchObject({
+    code: "ENOENT",
+  });
+});
+
+it("rejects an escaping symlink before copying when the caller opts in", async () => {
   if (process.platform === "win32") return;
   await writeFile(join(project, "inside.txt"), "inside\n");
   const external = join(fixture, "outside.txt");
   await writeFile(external, "outside\n");
   await symlink(external, join(project, "link.txt"));
 
-  await expect(materializeReviewSource(project, snapshots)).rejects.toThrow(
-    /symlink target escapes the workspace/,
-  );
+  await expect(
+    materializeReviewSource(project, snapshots, { rejectEscapingSymlinks: true }),
+  ).rejects.toThrow(/symlink target escapes the workspace/);
   expect(await readdir(snapshots)).toEqual([]);
 });
 

@@ -112,6 +112,7 @@ export async function buildReviewContextBundle(input: {
   const materialized = await materializeReviewSource(input.workspaceRoot, input.snapshotParent, {
     ...(input.excludePaths ? { excludePaths: input.excludePaths } : {}),
     ...(input.requiredIgnoredPaths ? { requiredIgnoredPaths: input.requiredIgnoredPaths } : {}),
+    rejectEscapingSymlinks: true,
   });
   const source = await canonicalizeReviewSourceSnapshot(materialized, artifactRoot);
   await validateCanonicalSourceSnapshot(source.sourceSnapshotId, artifactRoot);
