@@ -15,7 +15,7 @@ Estes contratos são a fronteira serializável proposta para o Super Agente Revi
 
 ## Entidades
 
-`ReviewRun` é a raiz de ownership lógico. `executionStatus` cobre a máquina de execução (`queued`, `preparing`, `running`, `blocked`, `cancelling`, `cancelled`, `completed`, `failed`); `reviewVerdict` cobre o parecer (`pending`, `no_defects_confirmed`, `defects_confirmed`, `hypotheses_only`, `inconclusive`); `coverageStatus`, `testVerdict`, `patchStatus` e `evidenceStatus` permanecem separados.
+`ReviewRun` é a raiz de ownership lógico. A máquina de execução começa em `queued` e passa por `snapshotting`, `preparing`, `running` e `collecting`. O ledger também registra `blocked`, `cancelling` e os estados terminais `cancelled`, `completed` e `failed`. O parecer em `reviewVerdict` e as dimensões de cobertura, testes, patches e evidências têm estados próprios. O contrato de transições está na [REV-007](./rev007-ledger-contract.json).
 
 `ReviewContextBundle` congela objetivo, critérios, instruções/decisões por referência, anexos autorizados, cursor de histórico e manifesto do snapshot. O modelo recebe índice/resumo; o pacote continua consultável. Omissões são explícitas.
 
@@ -32,10 +32,10 @@ Estes contratos são a fronteira serializável proposta para o Super Agente Revi
 `contracts/review-contracts.json` cobre:
 
 1. sucesso com evidência completa;
-2. bloqueio de infraestrutura sem parecer de defeito;
-3. cancelamento com recursos ainda sob lease;
-4. evidência incompleta/parcial;
-5. hipótese não comprovada;
+2. bloqueio de infraestrutura com parecer inconclusivo e ausência explícita de achado e mídia;
+3. cancelamento confirmado enquanto os recursos ainda estão sob lease;
+4. cobertura parcial e evidência incompleta em uma revisão com achado confirmado;
+5. hipótese sem reprodução conclusiva;
 6. retomada da mesma revisão com journal.
 
-As fixtures são exemplos de forma e invariáveis, não evidência de execução real.
+As fixtures usam dados sintéticos para exercitar forma, escopo de identidade, retomada e vínculo entre execução e evidência. A qualificação real segue a [matriz de aceite](./acceptance.md).

@@ -29,8 +29,10 @@
       "enums": {
         "executionStatus": [
           "queued",
+          "snapshotting",
           "preparing",
           "running",
+          "collecting",
           "blocked",
           "cancelling",
           "cancelled",
@@ -274,7 +276,7 @@
         "criterionIds": ["criterion-1"],
         "status": "failed",
         "durationMs": 1350,
-        "assertionSummary": "esperado=observado",
+        "assertionSummary": "Após recarregar a página, o valor salvo desapareceu; o critério exige persistência.",
         "artifactIds": ["artifact-001"],
         "startedAt": "2026-12-05T00:00:10Z",
         "endedAt": "2026-12-05T00:00:11Z"
@@ -319,7 +321,7 @@
         "coverageStatus": "blocked",
         "testVerdict": "infrastructure_failed",
         "patchStatus": "not_requested",
-        "evidenceStatus": "partial",
+        "evidenceStatus": "pending",
         "createdAt": "2026-12-05T00:00:00Z",
         "updatedAt": "2026-12-05T00:01:00Z",
         "modelSelection": {
@@ -361,7 +363,7 @@
           "version": "0.0.0-contract-example",
           "imageDigest": "sha256:image"
         },
-        "state": "running",
+        "state": "failed",
         "resources": {
           "computerLogicalId": "computer-run-review-001",
           "volumeId": "volume-run-review-001",
@@ -369,7 +371,7 @@
           "browserProfileId": "browser-profile-run-review-001",
           "cacheRefs": []
         },
-        "capabilities": ["exec", "browser", "capture"],
+        "capabilities": [],
         "transport": {
           "protocolVersion": 1,
           "authentication": "host-issued-run-scoped-credential",
@@ -381,24 +383,7 @@
           "resumableWithinRun": true
         }
       },
-      "finding": {
-        "schemaVersion": 1,
-        "findingId": "finding-001",
-        "runId": "run-review-001",
-        "sourceSnapshotId": "sha256:source",
-        "title": "Exemplo de achado",
-        "location": {
-          "path": "apps/example.ts",
-          "line": 1
-        },
-        "impact": "impacto observado",
-        "condition": "condição necessária",
-        "severity": "medium",
-        "confidence": "confirmed",
-        "evidenceArtifactIds": ["artifact-001"],
-        "reproductionTestIds": ["test-001"],
-        "createdAt": "2026-12-05T00:02:00Z"
-      },
+      "finding": null,
       "testResult": {
         "schemaVersion": 1,
         "testId": "test-001",
@@ -412,31 +397,12 @@
         "criterionIds": ["criterion-1"],
         "status": "infrastructure_failed",
         "durationMs": 1350,
-        "assertionSummary": "esperado=observado",
-        "artifactIds": ["artifact-001"],
+        "assertionSummary": "A inicialização do browser falhou antes da assertiva.",
+        "artifactIds": [],
         "startedAt": "2026-12-05T00:00:10Z",
         "endedAt": "2026-12-05T00:00:11Z"
       },
-      "artifact": {
-        "schemaVersion": 1,
-        "artifactId": "artifact-001",
-        "runId": "run-review-001",
-        "testId": "test-001",
-        "attemptId": "attempt-001",
-        "sourceSnapshotId": "sha256:source",
-        "kind": "screenshot",
-        "mediaType": "image/png",
-        "sizeBytes": 12345,
-        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-        "completeness": "complete",
-        "capturePolicyId": "synthetic-test-data",
-        "storageKey": "reviews/run-review-001/artifact-001.png",
-        "retention": {
-          "policy": "review-default",
-          "pinned": false
-        },
-        "importedAt": "2026-12-05T00:00:12Z"
-      }
+      "artifact": null
     },
     "cancelled": {
       "reviewRun": {
@@ -499,7 +465,7 @@
           "version": "0.0.0-contract-example",
           "imageDigest": "sha256:image"
         },
-        "state": "running",
+        "state": "stopping",
         "resources": {
           "computerLogicalId": "computer-run-review-001",
           "volumeId": "volume-run-review-001",
@@ -519,24 +485,7 @@
           "resumableWithinRun": true
         }
       },
-      "finding": {
-        "schemaVersion": 1,
-        "findingId": "finding-001",
-        "runId": "run-review-001",
-        "sourceSnapshotId": "sha256:source",
-        "title": "Exemplo de achado",
-        "location": {
-          "path": "apps/example.ts",
-          "line": 1
-        },
-        "impact": "impacto observado",
-        "condition": "condição necessária",
-        "severity": "medium",
-        "confidence": "confirmed",
-        "evidenceArtifactIds": ["artifact-001"],
-        "reproductionTestIds": ["test-001"],
-        "createdAt": "2026-12-05T00:02:00Z"
-      },
+      "finding": null,
       "testResult": {
         "schemaVersion": 1,
         "testId": "test-001",
@@ -550,31 +499,12 @@
         "criterionIds": ["criterion-1"],
         "status": "incomplete",
         "durationMs": 1350,
-        "assertionSummary": "esperado=observado",
-        "artifactIds": ["artifact-001"],
+        "assertionSummary": "Cancelamento confirmado antes do resultado da assertiva; a limpeza dos recursos continua.",
+        "artifactIds": [],
         "startedAt": "2026-12-05T00:00:10Z",
         "endedAt": "2026-12-05T00:00:11Z"
       },
-      "artifact": {
-        "schemaVersion": 1,
-        "artifactId": "artifact-001",
-        "runId": "run-review-001",
-        "testId": "test-001",
-        "attemptId": "attempt-001",
-        "sourceSnapshotId": "sha256:source",
-        "kind": "screenshot",
-        "mediaType": "image/png",
-        "sizeBytes": 12345,
-        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-        "completeness": "complete",
-        "capturePolicyId": "synthetic-test-data",
-        "storageKey": "reviews/run-review-001/artifact-001.png",
-        "retention": {
-          "policy": "review-default",
-          "pinned": false
-        },
-        "importedAt": "2026-12-05T00:00:12Z"
-      }
+      "artifact": null
     },
     "incomplete_evidence": {
       "reviewRun": {
@@ -591,9 +521,9 @@
         "environmentProfileId": "web-chromium-approved",
         "policySnapshotId": "policy-001",
         "executionStatus": "completed",
-        "reviewVerdict": "inconclusive",
+        "reviewVerdict": "defects_confirmed",
         "coverageStatus": "partial",
-        "testVerdict": "incomplete",
+        "testVerdict": "failed",
         "patchStatus": "not_requested",
         "evidenceStatus": "incomplete",
         "createdAt": "2026-12-05T00:00:00Z",
@@ -686,9 +616,9 @@
         "framework": "playwright",
         "commandId": "command-001",
         "criterionIds": ["criterion-1"],
-        "status": "incomplete",
+        "status": "failed",
         "durationMs": 1350,
-        "assertionSummary": "esperado=observado",
+        "assertionSummary": "O estado salvo desapareceu. A assertiva falhou e a mídia exportada ficou incompleta.",
         "artifactIds": ["artifact-001"],
         "startedAt": "2026-12-05T00:00:10Z",
         "endedAt": "2026-12-05T00:00:11Z"
@@ -810,7 +740,7 @@
         "severity": "medium",
         "confidence": "hypothesis",
         "evidenceArtifactIds": ["artifact-001"],
-        "reproductionTestIds": ["test-001"],
+        "reproductionTestIds": [],
         "createdAt": "2026-12-05T00:02:00Z"
       },
       "testResult": {
@@ -826,7 +756,7 @@
         "criterionIds": ["criterion-1"],
         "status": "incomplete",
         "durationMs": 1350,
-        "assertionSummary": "esperado=observado",
+        "assertionSummary": "A inspeção sugeriu uma hipótese; não houve reprodução conclusiva.",
         "artifactIds": ["artifact-001"],
         "startedAt": "2026-12-05T00:00:10Z",
         "endedAt": "2026-12-05T00:00:11Z"
@@ -938,24 +868,7 @@
           "resumableWithinRun": true
         }
       },
-      "finding": {
-        "schemaVersion": 1,
-        "findingId": "finding-001",
-        "runId": "run-review-001",
-        "sourceSnapshotId": "sha256:source",
-        "title": "Exemplo de achado",
-        "location": {
-          "path": "apps/example.ts",
-          "line": 1
-        },
-        "impact": "impacto observado",
-        "condition": "condição necessária",
-        "severity": "medium",
-        "confidence": "confirmed",
-        "evidenceArtifactIds": ["artifact-001"],
-        "reproductionTestIds": ["test-001"],
-        "createdAt": "2026-12-05T00:02:00Z"
-      },
+      "finding": null,
       "testResult": {
         "schemaVersion": 1,
         "testId": "test-001",
@@ -969,7 +882,7 @@
         "criterionIds": ["criterion-1"],
         "status": "passed",
         "durationMs": 1350,
-        "assertionSummary": "esperado=observado",
+        "assertionSummary": "A tentativa registrada antes da retomada verificou persistência após reload.",
         "artifactIds": ["artifact-001"],
         "startedAt": "2026-12-05T00:00:10Z",
         "endedAt": "2026-12-05T00:00:11Z"

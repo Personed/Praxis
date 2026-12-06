@@ -1,7 +1,7 @@
 # ADR — Reaproveitamento do Persona para o Super Agente Revisor
 
 - Data: 2026-12-05.
-- Estado: decisão proposta para implementação, com provas de viabilidade em REV-001/002/003.
+- Estado: arquitetura e contratos da REV-001 reconciliados com os pontos de entrada atuais do Praxis. As provas de execução seguem nas etapas REV-002 a REV-017.
 - Iniciativa: [Super Agente Revisor](../super-reviewer/README.md).
 - Contexto completo: [SDD](../superpowers/specs/2026-12-05-super-agente-revisor-kiri-design.md).
 - Origem de referência: Praxis `81d0c112013ebbb6e72229e0a267b472e9d2d0a0`; Persona `f0753e8b152ba6ea91cf12246134c0b7df171574`.
@@ -26,6 +26,7 @@ A decisão é adaptar os componentes de execução do Persona atrás de um contr
 | Importação, autorização e retenção dos artefatos | ArtifactStore do Praxis | IDs resolvidos pelo host, bytes fora do EventStore |
 | Projeção de evidências e aceite | QA adapter + harness existente | Entrada tipada, vinculada ao snapshot |
 | Parecer, progresso, mídia e ações de patch | Renderer React do Praxis | Leitura/eventos; sem acesso direto ao socket Kiri |
+| Autorização e escrita de patches no workspace original | Aplicador Praxis sob a política de autorização existente | REV-013 valida base, buffers e hash do conteúdo revalidado |
 
 O serviço Rust escreve o estado de preparação/recursos; o sidecar escreve o estado lógico da revisão. Eventos unem os dois sem permitir que ambos escrevam a mesma transição lógica. A migração Rust futura deve transferir ownership explicitamente. Não criar um segundo scheduler de sessões na integração.
 
@@ -58,9 +59,19 @@ A primeira entrega pode adaptar o código necessário mantendo o registro de ori
 
 ### Roteamento e ferramentas
 
+#### Caminho observado no Praxis
+
+O handler `review:start` autoriza o emissor, resolve o modelo e passa a sessão informada para `startAgentReview`. Quando há diff, a revisão chama `ensureKiriRuntimeReady`. O cliente TypeScript valida a operação e chama o servidor local autenticado, inicializado no shell Rust. O handler Rust encaminha a operação para o store e o worker do RuntimeManager. [IPC](../../apps/desktop/src/main/ipc/register-app-ipc.ts) · [Revisão](../../apps/desktop/src/main/agent/review-service.ts) · [Cliente TypeScript](../../apps/desktop/src/main/kiri/runtime-reverse.ts) · [Shell](../../apps/desktop/src-tauri/src/lib.rs) · [Handler Rust](../../apps/desktop/src-tauri/src/plugins/kiri_runtime.rs)
+
+Ao receber prontidão, a revisão de diff atual abre uma sessão Pi em memória com o `cwd` local. Ela grava o resultado em `agent_reviews` e o handler emite `review.completed` para a sessão recebida quando há uma. O snapshot isolado, as ferramentas de projeto no ambiente Kiri, a propagação de effort e a entrega durável são os pontos de integração de REV-005/006/008/012. O ledger da REV-007 acrescenta a identidade e o ciclo de vida da nova revisão ao sidecar.
+
+#### Caminho do Super Agente Revisor
+
 O provider deve ser alcançado pelo caminho produtivo. A ferramenta `task` atual chama `runSubagent`; somente registrar um provider não prova roteamento. Acrescentar um perfil explícito de execução para o revisor, preservando o provider nativo padrão e a rejeição de identidades desconhecidas.
 
 A ponte mantém o modelo, provedor e nível de raciocínio escolhidos pelo usuário. Ferramentas de projeto do revisor executam no ambiente designado; indisponibilidade Kiri produz bloqueio tipado. A autorização já existente no Praxis continua sendo a fonte de política, inclusive para aplicação de patch.
+
+O super revisor resolve a origem no sidecar, grava o `ReviewRun` e o contexto congelado e usa o RuntimeManager para preparar o perfil. A sessão filha Pi recebe a seleção de modelo da origem e ferramentas ligadas ao runner daquela revisão. Ao encerrar, as evidências persistidas e a outbox usam os IDs imutáveis de origem para atualizar o cartão. A sessão pai recebe o resultado pelo `wait` existente.
 
 O perfil especializado permite os comandos necessários dentro do ambiente autorizado. Não ampliar as capacidades dos reviewers read-only existentes nem disponibilizar o terminal genérico do host como fallback.
 
