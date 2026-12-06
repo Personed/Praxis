@@ -12,6 +12,8 @@ pub fn window_controls_reverse_rpc_handler(runtime: WindowControlsRuntime) -> Re
         "get_state" => runtime.state_value().map_err(plugin_error),
         "minimize" => runtime.minimize().map_err(plugin_error),
         "restore" => runtime.restore().map_err(plugin_error),
+        "hide" => runtime.hide().map_err(plugin_error),
+        "show" => runtime.show().map_err(plugin_error),
         other => Err(ReverseRpcError::named(
             "UnsupportedOperation",
             format!("unsupported window controls operation: {other}"),

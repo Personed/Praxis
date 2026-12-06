@@ -438,12 +438,7 @@ export function selectTab(window: BrowserWindowType | undefined, tabId: string):
     );
   }
   activeTabByWorkspace.set(tab.workspaceId, tab.info.id);
-  reviewRunCaptureRegistry.recordTabTransition(
-    tab.info.id,
-    "tab_selected",
-    "tab_deselected",
-    "visible",
-  );
+  reviewRunCaptureRegistry.recordTabTransition(tab.info.id, "tab_reselected", undefined, "visible");
   emitBrowserEvent({ type: "browser.selected", workspaceId: tab.workspaceId, tabId });
   return updateTabInfo(tab);
 }

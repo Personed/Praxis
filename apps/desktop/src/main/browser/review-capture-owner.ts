@@ -297,11 +297,15 @@ export class ReviewRunCaptureRegistry {
   recordTabTransition(
     tabId: string,
     type: string,
-    hiddenState: string,
+    hiddenState: string | undefined,
     visibility: CaptureVisibility,
   ): void {
     for (const owner of this.forTab(tabId))
-      owner.recordTransition({ type, hiddenState, visibility });
+      owner.recordTransition({
+        type,
+        visibility,
+        ...(hiddenState ? { hiddenState } : {}),
+      });
   }
 
   recordWindowTransition(type: string, visibility: CaptureVisibility): void {

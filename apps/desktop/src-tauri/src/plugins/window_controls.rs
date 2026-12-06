@@ -13,12 +13,16 @@ pub const CAPABILITY_MINIMIZE: &str = "window.minimize";
 pub const CAPABILITY_TOGGLE_MAXIMIZE: &str = "window.toggle-maximize";
 pub const CAPABILITY_GET_STATE: &str = "window.get-state";
 pub const CAPABILITY_CLOSE: &str = "window.close";
+pub const CAPABILITY_HIDE: &str = "window.hide";
+pub const CAPABILITY_SHOW: &str = "window.show";
 
-const CAPABILITIES: [&str; 4] = [
+const CAPABILITIES: [&str; 6] = [
   CAPABILITY_MINIMIZE,
   CAPABILITY_TOGGLE_MAXIMIZE,
   CAPABILITY_GET_STATE,
   CAPABILITY_CLOSE,
+  CAPABILITY_HIDE,
+  CAPABILITY_SHOW,
 ];
 
 fn window_error(error: impl std::fmt::Display) -> PluginError {
@@ -135,6 +139,18 @@ impl WindowControlsRuntime {
     Ok(Value::Null)
   }
 
+  pub(crate) fn hide(&self) -> PluginResult<Value> {
+    self.window()?.hide().map_err(window_error)?;
+    self.sync_state_after_native_change();
+    Ok(Value::Null)
+  }
+
+  pub(crate) fn show(&self) -> PluginResult<Value> {
+    self.window()?.show().map_err(window_error)?;
+    self.sync_state_after_native_change();
+    Ok(Value::Null)
+  }
+
   fn close(&self) -> PluginResult<Value> {
     self.window()?.close().map_err(window_error)?;
     Ok(Value::Null)
@@ -161,6 +177,8 @@ enum WindowControlsCapabilityKind {
   ToggleMaximize,
   GetState,
   Close,
+  Hide,
+  Show,
 }
 
 struct WindowControlsCapability {
@@ -176,6 +194,8 @@ impl CapabilityImplementation for WindowControlsCapability {
         WindowControlsCapabilityKind::ToggleMaximize => self.runtime.toggle_maximize(),
         WindowControlsCapabilityKind::GetState => self.runtime.state_value(),
         WindowControlsCapabilityKind::Close => self.runtime.close(),
+        WindowControlsCapabilityKind::Hide => self.runtime.hide(),
+        WindowControlsCapabilityKind::Show => self.runtime.show(),
       }
     })
   }
@@ -236,6 +256,8 @@ impl ModusPlugin for WindowControlsPlugin {
           CAPABILITY_TOGGLE_MAXIMIZE => WindowControlsCapabilityKind::ToggleMaximize,
           CAPABILITY_GET_STATE => WindowControlsCapabilityKind::GetState,
           CAPABILITY_CLOSE => WindowControlsCapabilityKind::Close,
+          CAPABILITY_HIDE => WindowControlsCapabilityKind::Hide,
+          CAPABILITY_SHOW => WindowControlsCapabilityKind::Show,
           _ => unreachable!("unmapped window controls capability"),
         };
         PluginCapabilityProvider {

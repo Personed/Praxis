@@ -393,8 +393,15 @@ export type ModusApi = {
     forward(input: { tabId: string }): Promise<BrowserTabInfo>;
     reload(input: { tabId: string }): Promise<BrowserTabInfo>;
     setBounds(input: { tabId: string; bounds: BrowserBounds }): Promise<void>;
-    show(input: { tabId: string; bounds: BrowserBounds }): Promise<void>;
-    hide(input: { tabId: string }): Promise<void>;
+    show(input: {
+      tabId: string;
+      bounds: BrowserBounds;
+      overlayRemoved?: true;
+    }): Promise<void>;
+    hide(input: {
+      tabId: string;
+      hiddenState?: "native_set_visible_false" | "panel_suppressed_by_overlay";
+    }): Promise<void>;
     toggleDevtools(input: { tabId: string }): Promise<BrowserTabInfo>;
     openExternal(input: { tabId: string }): Promise<void>;
     /** Toggle Design Mode (point-and-select). `theme` carries Modus light/dark tokens. */

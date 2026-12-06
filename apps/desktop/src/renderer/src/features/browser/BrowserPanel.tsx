@@ -527,6 +527,7 @@ function BrowserViewport({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const leftInsetRef = useRef(leftInset);
   const syncBoundsRef = useRef<(() => void) | null>(null);
+  const overlaySuppressedRef = useRef(false);
   // A full-screen DOM overlay (e.g. the image lightbox) is on top: native views
   // paint above the DOM, so the embedded browser must hide until it closes.
   const suppressed = useNativeSurfaceSuppressed();
@@ -540,9 +541,10 @@ function BrowserViewport({
 
     if (suppressed) {
       syncBoundsRef.current = null;
+      overlaySuppressedRef.current = true;
       // Hide now; when suppression lifts this effect re-runs and re-shows the
       // view at freshly measured bounds. No observer while hidden.
-      void window.modus.browser.hide({ tabId });
+      void window.modus.browser.hide({ tabId, hiddenState: "panel_suppressed_by_overlay" });
       return undefined;
     }
 
@@ -561,10 +563,15 @@ function BrowserViewport({
 
     // Initial show: attach + make visible + force bounds, unconditionally.
     // (Stale cached bounds were one root cause of the black-border bug.)
+    const showInput = (bounds: BrowserBounds) => {
+      const overlayRemoved = overlaySuppressedRef.current;
+      overlaySuppressedRef.current = false;
+      return overlayRemoved ? { tabId, bounds, overlayRemoved: true as const } : { tabId, bounds };
+    };
     const initialBounds = boundsForHost();
     if (initialBounds.width > 0 && initialBounds.height > 0) {
       lastBounds = initialBounds;
-      void window.modus.browser.show({ tabId, bounds: initialBounds });
+      void window.modus.browser.show(showInput(initialBounds));
     }
 
     const syncBounds = (): void => {
@@ -578,7 +585,7 @@ function BrowserViewport({
       if (lastBounds === null) {
         // First non-empty measurement (host was 0-sized at mount).
         lastBounds = bounds;
-        void window.modus.browser.show({ tabId, bounds });
+        void window.modus.browser.show(showInput(bounds));
         return;
       }
       if (!sameBrowserBounds(lastBounds, bounds)) {

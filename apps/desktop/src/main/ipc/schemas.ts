@@ -419,6 +419,14 @@ export const browserBoundsSchema = z.object({
   }),
 });
 
+export const browserShowSchema = browserBoundsSchema.extend({
+  overlayRemoved: z.literal(true).optional(),
+});
+
+export const browserHideSchema = browserTabSchema.extend({
+  hiddenState: z.enum(["native_set_visible_false", "panel_suppressed_by_overlay"]).optional(),
+});
+
 export const browserFindSchema = z.object({
   tabId: nonEmptyString,
   query: nonEmptyString,

@@ -39,6 +39,14 @@ export async function restoreNativeWindow(signal?: AbortSignal): Promise<void> {
   await reverseClient().invoke("restore", {}, signal);
 }
 
+export async function hideNativeWindow(signal?: AbortSignal): Promise<void> {
+  await reverseClient().invoke("hide", {}, signal);
+}
+
+export async function showNativeWindow(signal?: AbortSignal): Promise<void> {
+  await reverseClient().invoke("show", {}, signal);
+}
+
 export type NativeWindowTransition = {
   type: "window_minimized" | "window_restored" | "window_hidden" | "window_shown";
   visibility: "visible" | "hidden";

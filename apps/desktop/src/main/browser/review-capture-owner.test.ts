@@ -105,11 +105,12 @@ describe("ReviewRunCaptureOwner", () => {
 
     registry.recordTabTransition(
       "tab-checkpoint-1",
-      "view_hidden",
+      "native_set_visible_false",
       "native_set_visible_false",
       "hidden",
     );
     registry.checkpointForRun("review-run-checkpoint-1", "duringHidden", 42);
+    registry.recordTabTransition("tab-checkpoint-1", "view_shown", undefined, "visible");
     await registry.stopForRun("review-run-checkpoint-1", "complete_review_run");
 
     const manifest = JSON.parse(readFileSync(join(directory, "manifest.json"), "utf8"));
@@ -117,6 +118,17 @@ describe("ReviewRunCaptureOwner", () => {
       observedVisibility: "hidden",
       frameMarker: 42,
     });
+    const events = readFileSync(join(directory, "events.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(events.find((event) => event.type === "native_set_visible_false")).toMatchObject({
+      visibility: "hidden",
+      hiddenState: "native_set_visible_false",
+    });
+    const shown = events.find((event) => event.type === "view_shown");
+    expect(shown).toMatchObject({ visibility: "visible" });
+    expect(shown).not.toHaveProperty("hiddenState");
     expect(() => registry.checkpointForRun("review-run-checkpoint-1", "afterHidden", 43)).toThrow(
       "ReviewRun capture is not active",
     );

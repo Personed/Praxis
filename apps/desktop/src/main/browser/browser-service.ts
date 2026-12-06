@@ -149,13 +149,14 @@ export function showBrowserTab(
   window: BrowserWindowType,
   tabId: string,
   bounds: BrowserBounds,
+  input: { overlayRemoved?: boolean } = {},
 ): void {
   const tab = resolveTab({ tabId });
   showView(tab, window, bounds);
   reviewRunCaptureRegistry.recordTabTransition(
     tabId,
-    "view_shown",
-    "native_set_visible_false",
+    input.overlayRemoved ? "overlay_removed" : "view_shown",
+    undefined,
     "visible",
   );
   updateTabInfo(tab);
@@ -166,16 +167,15 @@ export function setBrowserBounds(tabId: string, bounds: BrowserBounds): void {
   setViewBounds(tab, bounds);
 }
 
-export function hideBrowserTab(tabId: string): void {
+export function hideBrowserTab(
+  tabId: string,
+  input: { hiddenState?: "native_set_visible_false" | "panel_suppressed_by_overlay" } = {},
+): void {
   const tab = getTab(tabId);
   if (tab) {
     hideView(tab);
-    reviewRunCaptureRegistry.recordTabTransition(
-      tabId,
-      "view_hidden",
-      "native_set_visible_false",
-      "hidden",
-    );
+    const hiddenState = input.hiddenState ?? "native_set_visible_false";
+    reviewRunCaptureRegistry.recordTabTransition(tabId, hiddenState, hiddenState, "hidden");
   }
 }
 

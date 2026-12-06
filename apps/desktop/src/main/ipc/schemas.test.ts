@@ -4,6 +4,8 @@ import {
   agentPromptSchema,
   agentSetBranchSchema,
   agentStartPlanBuildSchema,
+  browserHideSchema,
+  browserShowSchema,
   limitsCodexEnabledSchema,
   mcpUpsertSchema,
   parseIpcInput,
@@ -13,6 +15,30 @@ import {
 } from "./schemas";
 
 describe("IPC schemas", () => {
+  it("accepts only factual browser visibility transition metadata", () => {
+    expect(
+      browserHideSchema.safeParse({ tabId: "tab", hiddenState: "panel_suppressed_by_overlay" })
+        .success,
+    ).toBe(true);
+    expect(browserHideSchema.safeParse({ tabId: "tab", hiddenState: "window_hidden" }).success).toBe(
+      false,
+    );
+    expect(
+      browserShowSchema.safeParse({
+        tabId: "tab",
+        bounds: { x: 0, y: 0, width: 10, height: 10 },
+        overlayRemoved: true,
+      }).success,
+    ).toBe(true);
+    expect(
+      browserShowSchema.safeParse({
+        tabId: "tab",
+        bounds: { x: 0, y: 0, width: 10, height: 10 },
+        overlayRemoved: false,
+      }).success,
+    ).toBe(false);
+  });
+
   it("accepts only host-resolvable IDs and pin state for sidebar moves", () => {
     expect(
       sessionMoveSchema.parse({ id: "session", workspaceId: "workspace", pinned: false }),

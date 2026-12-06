@@ -135,8 +135,10 @@ import {
   browserDesignModeSchema,
   browserFindSchema,
   browserFindStopSchema,
+  browserHideSchema,
   browserInputSchema,
   browserNavigateSchema,
+  browserShowSchema,
   browserTabSchema,
   browserWorkspaceSchema,
   configureProviderSchema,
@@ -634,14 +636,19 @@ export function registerAppIpc({
 
   ipcMain.handle(IPC_CHANNELS.browserShow, (event, input) => {
     assertTrustedSender(event);
-    const parsed = parseIpcInput(browserBoundsSchema, input, IPC_CHANNELS.browserShow);
-    showBrowserTab(getSenderWindow(event), parsed.tabId, scaleBoundsToWindow(event, parsed.bounds));
+    const parsed = parseIpcInput(browserShowSchema, input, IPC_CHANNELS.browserShow);
+    showBrowserTab(
+      getSenderWindow(event),
+      parsed.tabId,
+      scaleBoundsToWindow(event, parsed.bounds),
+      parsed.overlayRemoved ? { overlayRemoved: true } : {},
+    );
   });
 
   ipcMain.handle(IPC_CHANNELS.browserHide, (event, input) => {
     assertTrustedSender(event);
-    const parsed = parseIpcInput(browserTabSchema, input, IPC_CHANNELS.browserHide);
-    hideBrowserTab(parsed.tabId);
+    const parsed = parseIpcInput(browserHideSchema, input, IPC_CHANNELS.browserHide);
+    hideBrowserTab(parsed.tabId, parsed.hiddenState ? { hiddenState: parsed.hiddenState } : {});
   });
 
   ipcMain.handle(IPC_CHANNELS.browserInput, async (event, input) => {
