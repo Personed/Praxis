@@ -3,6 +3,15 @@
   "contractKind": "rev003-temporal-assurance-contract",
   "status": "implementation_initial_no_temporal_evidence",
   "scope": "Linux x64 productive REV-003 temporal assurance observations across separate GitHub workflow runs; no READY, homologation, product-wide or multiplatform claim",
+  "platformScope": {
+    "decision": "scoped to Linux x64 by owner decision; multiplatform documented out of scope",
+    "multiplatformSupport": false,
+    "debts": {
+      "windows": "Windows upstream first-run support remains a documented debt",
+      "macos": "macOS hosted runner insufficiency remains a documented debt"
+    },
+    "expansionRule": "future multiplatform expansion requires new full-profile proof"
+  },
   "observationContract": {
     "requiredFields": [
       "workflowRunId",
@@ -53,7 +62,16 @@
       "kiriVersion": "0.3.0",
       "classification": "proof_pass",
       "validatorResult": "valid",
-      "artifactManifestSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      "artifactManifestSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "platformScope": {
+        "decision": "scoped to Linux x64 by owner decision; multiplatform documented out of scope",
+        "multiplatformSupport": false,
+        "debts": {
+          "windows": "Windows upstream first-run support remains a documented debt",
+          "macos": "macOS hosted runner insufficiency remains a documented debt"
+        },
+        "expansionRule": "future multiplatform expansion requires new full-profile proof"
+      }
     },
     "validCandidateScoreboard": {
       "state": "candidate_temporal_stability",
@@ -62,6 +80,16 @@
       "sameProofSchema": true,
       "sameImageDigest": true,
       "artifactRevalidationValid": true,
+      "platformScope": {
+        "decision": "scoped to Linux x64 by owner decision; multiplatform documented out of scope",
+        "multiplatformSupport": false,
+        "debts": {
+          "windows": "Windows upstream first-run support remains a documented debt",
+          "macos": "macOS hosted runner insufficiency remains a documented debt"
+        },
+        "expansionRule": "future multiplatform expansion requires new full-profile proof"
+      },
+      "multiplatformSupport": false,
       "reviewerHomologated": false,
       "productWideReady": false,
       "rev003Homologated": false,

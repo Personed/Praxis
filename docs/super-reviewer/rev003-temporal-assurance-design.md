@@ -2,6 +2,10 @@
 
 Data: 2026-12-06. Estado: `implementation_initial_no_temporal_evidence`. Este documento acompanha `rev003-temporal-assurance-contract.json` e a implementação inicial do workflow/scoreboard; ainda não existe evidência temporal acumulada nem homologação.
 
+## Escopo de plataforma decidido pelo owner
+
+A homologação final REV-003 é **scoped to Linux x64 by owner decision; multiplatform documented out of scope**. Isso não apaga as dívidas multiplataforma: Windows continua dependente de suporte upstream de first-run, macOS hosted permanece documentado como insuficiente e a cláusula anti-inflação continua ativa. Hidden-view proof execution, temporal stability N=5 e convergência consumidor-final continuam exigidos. Qualquer expansão multiplataforma futura exige prova nova em perfil completo.
+
 ## Desenho aprovado
 
 1. O workflow agendado executa **uma** observação produtiva Linux x64 por workflow run. Jobs encadeados no mesmo run não contam como estabilidade temporal.

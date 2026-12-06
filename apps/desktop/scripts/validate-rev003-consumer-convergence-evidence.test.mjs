@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { expect, test } from "vitest";
 
+import { rev003LinuxX64OwnerScope } from "./rev003-linux-x64-owner-scope.mjs";
 import { validateRev003ConsumerConvergenceEvidence } from "./validate-rev003-consumer-convergence-evidence.mjs";
 
 const runtimeDigest = "a".repeat(64);
@@ -154,6 +155,7 @@ function canonicalFixture() {
     scope:
       "Linux x64 scoped consumer-convergence evidence only; no product-wide READY, multiplatform support, REV-003 homologation, temporal stability, or agent workload sandboxing is claimed",
     platform: { os: "linux", arch: "x64" },
+    platformScope: rev003LinuxX64OwnerScope,
     runId: "run-consumer-1",
     attemptId: "attempt-consumer-1",
     artifactsMeasuredAtExecution: true,

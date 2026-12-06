@@ -2,6 +2,8 @@
 
 import { readFileSync } from "node:fs";
 
+import { validateRev003LinuxX64OwnerScope } from "./rev003-linux-x64-owner-scope.mjs";
+
 function fail(errors, message) {
   errors.push(message);
 }
@@ -27,6 +29,7 @@ export function validateRev003ConsumerConvergenceContract(document) {
       errors,
       "status must remain partial_provenance_persistence_implemented_no_consumer_evidence",
     );
+  validateRev003LinuxX64OwnerScope(document?.platformScope, errors);
   if (
     document?.claimBoundary?.excluded !==
     "agent workload execution inside the Kiri runtime or container"

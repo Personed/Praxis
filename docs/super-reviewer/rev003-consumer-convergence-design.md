@@ -2,6 +2,10 @@
 
 Data: 2026-12-06. Estado: `partial_provenance_persistence_implemented_no_consumer_evidence`. Este documento registra a fronteira aprovada de claim; a microfatia produtiva de proveniência já existe parcialmente, mas probe/evidência de convergência consumidor-final ainda não existem.
 
+## Escopo de plataforma decidido pelo owner
+
+A homologação final REV-003 é **scoped to Linux x64 by owner decision; multiplatform documented out of scope**. Isso não apaga as dívidas multiplataforma: Windows continua dependente de suporte upstream de first-run, macOS hosted permanece documentado como insuficiente e a cláusula anti-inflação continua ativa. Hidden-view proof execution, temporal stability N=5 e convergência consumidor-final continuam exigidos. Qualquer expansão multiplataforma futura exige prova nova em perfil completo.
+
 ## Fronteira de claim
 
 Convergência consumidor-final REV-003 significa consumo real do RuntimeManager pelo produto — pacote Tauri/sidecar usando readiness e leases por reverse-RPC com proveniência auditável. Não significa executar a workload do agente dentro do runtime/container Kiri. Essa segunda questão é arquitetural separada, ligada à linhagem REV-001/REV-002, e fica fora da homologação REV-003. Nenhuma das duas direções pode ser inferida silenciosamente.

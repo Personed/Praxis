@@ -2,6 +2,10 @@
 
 Data: 2026-12-06. Estado: `design_only_not_implemented`. Este documento não executa probe, não produz evidência hidden-view e não altera READY/homologação. Ele define o desenho mínimo para implementar o probe; a microfatia produtiva inicial já existe, mas ainda não está integrada end-to-end nem validada pelo probe.
 
+## Escopo de plataforma decidido pelo owner
+
+A homologação final REV-003 é **scoped to Linux x64 by owner decision; multiplatform documented out of scope**. Isso não apaga as dívidas multiplataforma: Windows continua dependente de suporte upstream de first-run, macOS hosted permanece documentado como insuficiente e a cláusula anti-inflação continua ativa. Hidden-view proof execution, temporal stability N=5 e convergência consumidor-final continuam exigidos. Qualquer expansão multiplataforma futura exige prova nova em perfil completo.
+
 ## Fatos arquiteturais observados
 
 1. No caminho Tauri/sidecar atual, `RemoteWebContentsView.setVisible(false)` interrompe a screencast visual (`stopScreencast`). Essa screencast é consumo visual da view, não uma captura contínua independente.

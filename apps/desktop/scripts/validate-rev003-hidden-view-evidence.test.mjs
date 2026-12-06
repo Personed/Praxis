@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 
 import { expect, test } from "vitest";
 
+import { rev003LinuxX64OwnerScope } from "./rev003-linux-x64-owner-scope.mjs";
 import {
   decodeHiddenViewVisualMarkerRGBA,
   hiddenViewVisualMarkerEncoding,
@@ -52,6 +53,7 @@ function makeEvidence() {
     scope:
       "one Linux x64 hidden-view probe execution in one workflow run/revision; no product-wide READY, multiplatform, temporal-stability or REV-003 homologation claim",
     platform: { os: "linux", arch: "x64" },
+    platformScope: rev003LinuxX64OwnerScope,
     runId: "run-hidden-view-001",
     attemptId: "attempt-1",
     artifactsMeasuredAtExecution: true,

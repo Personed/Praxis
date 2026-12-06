@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 
+import { rev003LinuxX64OwnerScope } from "./rev003-linux-x64-owner-scope.mjs";
 import { computeTemporalScoreboard } from "./scoreboard-rev003-temporal-assurance.mjs";
 
 function observation(runId, classification = "proof_pass", day = runId) {
@@ -15,6 +16,7 @@ function observation(runId, classification = "proof_pass", day = runId) {
     classification,
     validatorResult: classification === "proof_pass" ? "valid" : "failed",
     artifactManifestSha256: "a".repeat(64),
+    platformScope: rev003LinuxX64OwnerScope,
   };
 }
 
@@ -23,6 +25,10 @@ test("five validated passes in distinct workflow runs become a non-homologated c
   expect(result.state).toBe("candidate_temporal_stability");
   expect(result.consecutiveProofPasses).toBe(5);
   expect(result.distinctWorkflowRunIds).toEqual([1, 2, 3, 4, 5]);
+  expect(result.platformScope.decision).toBe(
+    "scoped to Linux x64 by owner decision; multiplatform documented out of scope",
+  );
+  expect(result.multiplatformSupport).toBe(false);
   expect(result.rev003Homologated).toBe(false);
   expect(result.productWideReady).toBe(false);
   expect(result.reviewerHomologated).toBe(false);

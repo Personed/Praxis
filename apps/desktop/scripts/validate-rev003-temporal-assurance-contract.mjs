@@ -2,6 +2,8 @@
 
 import { readFileSync } from "node:fs";
 
+import { validateRev003LinuxX64OwnerScope } from "./rev003-linux-x64-owner-scope.mjs";
+
 function fail(errors, message) {
   errors.push(message);
 }
@@ -36,6 +38,7 @@ export function validateTemporalObservation(observation, errors, label = "observ
     fail(errors, `${label}.imageDigest: sha256 digest required`);
   if (!/^[0-9a-f]{64}$/.test(observation.artifactManifestSha256 ?? ""))
     fail(errors, `${label}.artifactManifestSha256: 64 lowercase hex characters required`);
+  validateRev003LinuxX64OwnerScope(observation.platformScope, errors, `${label}.platformScope`);
   if (
     !["proof_pass", "proof_failed", "infrastructure_inconclusive"].includes(
       observation.classification,
@@ -56,6 +59,9 @@ export function validateTemporalScoreboard(scoreboard, errors, label = "scoreboa
     fail(errors, `${label}: object required`);
     return;
   }
+  validateRev003LinuxX64OwnerScope(scoreboard.platformScope, errors, `${label}.platformScope`);
+  if (scoreboard.multiplatformSupport !== false)
+    fail(errors, `${label}.multiplatformSupport: must remain false`);
   if (
     ![
       "insufficient_evidence",
@@ -111,6 +117,7 @@ export function validateRev003TemporalAssuranceContract(document) {
     fail(errors, "status must remain implementation_initial_no_temporal_evidence");
   if (!document?.scope?.includes("no READY"))
     fail(errors, "scope must explicitly reject READY/homologation inflation");
+  validateRev003LinuxX64OwnerScope(document?.platformScope, errors);
   if (
     document?.observationContract?.classifications?.join(",") !==
     "proof_pass,proof_failed,infrastructure_inconclusive"

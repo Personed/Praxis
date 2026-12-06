@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { rev003LinuxX64OwnerScope } from "./rev003-linux-x64-owner-scope.mjs";
 import { validateTemporalObservation } from "./validate-rev003-temporal-assurance-contract.mjs";
 
 function argValue(args, name, fallback) {
@@ -91,6 +92,8 @@ export function computeTemporalScoreboard(observations) {
     sameImageDigest,
     artifactRevalidationValid,
     separatedInTime,
+    platformScope: rev003LinuxX64OwnerScope,
+    multiplatformSupport: false,
     reviewerHomologated: false,
     productWideReady: false,
     rev003Homologated: false,
