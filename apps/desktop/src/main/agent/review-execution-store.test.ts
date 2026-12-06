@@ -6,9 +6,11 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrateDatabase } from "../db/database";
+import { ReviewAssessmentStore } from "./review-assessment-store";
 import { type ReviewExecutionScope, ReviewExecutionStore } from "./review-execution-store";
 import { ReviewFindingStore } from "./review-finding-store";
 import { ReviewLedgerStore, type ReviewLifecycleChange } from "./review-ledger-store";
+import { ReviewPatchStore } from "./review-patch-store";
 
 vi.mock("electron", () => ({ app: {} }));
 
@@ -367,6 +369,10 @@ describe("review execution journal", () => {
         artifactIds: [`artifact-${index % artifactCount}`],
       });
     }
+    const projection = new ReviewAssessmentStore(db).getProjection(scope);
+    expect(projection.tests).toHaveLength(20);
+    expect(projection.artifacts).toHaveLength(20);
+    expect(projection.projectionTruncated).toBe(true);
     const artifactPage = execution.listArtifactReferences(scope, { limit: 20 });
     const artifactCursor = artifactPage.nextCursor;
     if (!artifactCursor) throw new Error("Expected another artifact page");
@@ -510,6 +516,147 @@ describe("review execution journal", () => {
     expect(execution.recordTest(scope, plannedTest)).toEqual(observation);
   });
 
+  it("rejects empty or skipped-only passing verdicts and preserves partial evidence", () => {
+    const assessments = new ReviewAssessmentStore(db);
+    const requested = {
+      id: "assessment-1",
+      afterSequence: 0,
+      assessment: {
+        reviewVerdict: "no_defects_confirmed",
+        coverageStatus: "partial",
+        testVerdict: "passed",
+        evidenceStatus: "incomplete",
+      },
+    } as const;
+    expect(() => assessments.recordAssessment(scope, requested)).toThrow(/passing tests/);
+    execution.startAttempt(scope, { attemptId: command.attemptId });
+    execution.recordIntent(scope, command);
+    execution.recordTest(scope, { ...plannedTest, status: "skipped" });
+    expect(() => assessments.recordAssessment(scope, requested)).toThrow(/passing tests/);
+
+    startObservedTestCommand(scope, command);
+    execution.recordTest(scope, { ...plannedTest, testId: "observed-pass", status: "passed" });
+    execution.recordArtifactReference(scope, artifactInput);
+    expect(() =>
+      assessments.recordAssessment(scope, {
+        ...requested,
+        assessment: { ...requested.assessment, evidenceStatus: "complete" },
+      }),
+    ).toThrow(/complete artifact/);
+    const recorded = assessments.recordAssessment(scope, requested);
+    expect(assessments.recordAssessment(scope, requested)).toEqual(recorded);
+    expect(ledger.getRun(scope)).toMatchObject({
+      ...requested.assessment,
+      executionStatus: "running",
+      patchStatus: "not_requested",
+    });
+    expect(() => assessments.recordAssessment(scope, { ...requested, id: "stale" })).toThrow(
+      /stale/i,
+    );
+    expect(() =>
+      assessments.recordAssessment({ ...scope, sessionScope: "wrong" }, requested),
+    ).toThrow(/scope/);
+    db.close();
+    open();
+    expect(new ReviewAssessmentStore(db).getLatestAssessment(scope)).toEqual(recorded);
+  });
+
+  it("records partially covered confirmed defects independently of execution and rolls back failed writes", () => {
+    execution.startAttempt(scope, { attemptId: command.attemptId });
+    execution.recordIntent(scope, command);
+    execution.recordTest(scope, {
+      ...plannedTest,
+      testId: "infra",
+      status: "infrastructure_failed",
+    });
+    const assessments = new ReviewAssessmentStore(db);
+    const partial = {
+      id: "assessment-infrastructure",
+      afterSequence: 0,
+      assessment: {
+        reviewVerdict: "inconclusive",
+        coverageStatus: "partial",
+        testVerdict: "infrastructure_failed",
+        evidenceStatus: "partial",
+      },
+    } as const;
+    expect(() =>
+      assessments.recordAssessment(scope, {
+        ...partial,
+        assessment: { ...partial.assessment, testVerdict: "failed" },
+      }),
+    ).toThrow(/product test failure/);
+    const first = assessments.recordAssessment(scope, partial);
+    startObservedTestCommand(scope, command);
+    execution.recordTest(scope, { ...plannedTest, testId: "reproduction", status: "failed" });
+    new ReviewFindingStore(db).recordFinding(scope, findingInput);
+    const later = {
+      id: "assessment-finding",
+      afterSequence: first.sequence,
+      assessment: {
+        ...partial.assessment,
+        reviewVerdict: "defects_confirmed",
+        testVerdict: "failed",
+      },
+    } as const;
+    db.exec(`create trigger reject_assessment before update of review_verdict on review_runs
+      begin select raise(abort, 'injected assessment failure'); end`);
+    expect(() => assessments.recordAssessment(scope, later)).toThrow(/injected assessment failure/);
+    expect(assessments.getLatestAssessment(scope)).toEqual(first);
+    db.exec("drop trigger reject_assessment");
+    expect(assessments.recordAssessment(scope, later).sequence).toBe(2);
+    expect(assessments.recordAssessment(scope, partial)).toEqual(first);
+    expect(ledger.getRun(scope)).toMatchObject({ ...later.assessment, executionStatus: "running" });
+    expect(
+      db.prepare("select status from agent_runs where id = ?").get(scope.originAgentRunId),
+    ).toEqual({ status: "running" });
+  });
+
+  it("preserves patch provenance and flags integrated bytes that differ from the tested result", () => {
+    startReview(secondScope);
+    execution.startAttempt(scope, { attemptId: command.attemptId });
+    startObservedTestCommand(scope, command);
+    execution.recordTest(scope, { ...plannedTest, testId: "reproduction", status: "failed" });
+    const finding = new ReviewFindingStore(db).recordFinding(scope, findingInput);
+    const patches = new ReviewPatchStore(db);
+    const input = {
+      patchId: "patch-one",
+      findingId: finding.findingId,
+      baseSnapshotId: scope.sourceSnapshotId,
+      resultSnapshotId: "tested-patch-snapshot",
+      preconditionHash: createHash("sha256").update("patch conditions").digest("hex"),
+    };
+    expect(() => patches.recordProposal(scope, { ...input, baseSnapshotId: "wrong-base" })).toThrow(
+      /base/,
+    );
+    const proposed = patches.recordProposal(scope, input);
+    expect(ledger.getRun(scope).patchStatus).toBe("proposed");
+    expect(patches.recordProposal(scope, input)).toEqual(proposed);
+    expect(() =>
+      patches.recordProposal(scope, { ...input, resultSnapshotId: "another-result" }),
+    ).toThrow(/conflicting/i);
+    expect(() => patches.getPatch(secondScope, input.patchId)).toThrow(/scope/);
+    const outcome = { status: "applied", observedSnapshotId: "merged-with-user-edits" } as const;
+    expect(() =>
+      patches.recordOutcome(scope, { ...input, preconditionHash: "wrong-precondition" }, outcome),
+    ).toThrow(/precondition/);
+    const applied = patches.recordOutcome(scope, input, outcome);
+    expect(applied).toMatchObject({
+      status: "applied",
+      requiresRevalidation: true,
+      resultSnapshotId: input.resultSnapshotId,
+      observedSnapshotId: outcome.observedSnapshotId,
+    });
+    expect(patches.recordOutcome(scope, input, outcome)).toEqual(applied);
+    expect(() => patches.recordOutcome(scope, input, { status: "rejected" })).toThrow(
+      /another outcome/,
+    );
+    expect(ledger.getRun(scope)).toMatchObject({ patchStatus: "applied", testVerdict: "not_run" });
+    db.close();
+    open();
+    expect(new ReviewPatchStore(db).listPatches(scope).patches).toEqual([applied]);
+  });
+
   it("persists intent, one dispatch reservation, observed dispatch and settlement separately", () => {
     const attempt = execution.startAttempt(scope, { attemptId: command.attemptId });
     expect(execution.startAttempt(scope, { attemptId: command.attemptId })).toEqual(attempt);
@@ -577,6 +724,60 @@ describe("review execution journal", () => {
         .all()
         .map((e) => e.phase),
     ).toEqual(["dispatch_claimed", "dispatched", "settled"]);
+  });
+
+  it("dispatches through the committed journal and never reruns an uncertain command", async () => {
+    execution.startAttempt(scope, { attemptId: command.attemptId });
+    const sideEffect = vi.fn();
+    await expect(
+      execution.dispatchCommand(scope, command, async (observeStart) => {
+        const reader = new DatabaseSync(path);
+        try {
+          expect(
+            new ReviewExecutionStore(reader).getCommand(scope, command.commandId),
+          ).toMatchObject({
+            resultState: "uncertain",
+            dispatchedAt: null,
+          });
+        } finally {
+          reader.close();
+        }
+        sideEffect();
+        observeStart();
+        throw new Error("runner disconnected after start");
+      }),
+    ).rejects.toThrow("runner disconnected after start");
+
+    db.close();
+    open();
+    const unresolved = await execution.dispatchCommand(scope, command, async () => {
+      sideEffect();
+      return { state: "observed_success", exitCode: 0 };
+    });
+    expect(unresolved).toMatchObject({
+      resultState: "uncertain",
+      dispatchedAt: expect.any(String),
+    });
+    expect(sideEffect).toHaveBeenCalledTimes(1);
+
+    execution.finishAttempt(scope, command.attemptId, "interrupted");
+    const retry = {
+      ...command,
+      attemptId: "new-attempt-after-crash",
+      commandId: "new-command-after-crash",
+    };
+    execution.startAttempt(scope, {
+      attemptId: retry.attemptId,
+      retryOfAttemptId: command.attemptId,
+    });
+    const settled = await execution.dispatchCommand(scope, retry, async (observeStart) => {
+      sideEffect();
+      observeStart();
+      return { state: "observed_success", exitCode: 0 };
+    });
+    expect(settled.resultState).toBe("observed_success");
+    expect(execution.getCommand(scope, command.commandId)).toEqual(unresolved);
+    expect(sideEffect).toHaveBeenCalledTimes(2);
   });
 
   it("rejects changed arguments and identities when recording or claiming a command", () => {

@@ -445,6 +445,20 @@ export class ReviewExecutionStore {
     });
   }
 
+  /** The dispatcher observes start only once the assigned review environment accepts the command. */
+  async dispatchCommand(
+    scope: ReviewExecutionScope,
+    input: CommandIntent,
+    dispatch: (observeStart: () => void) => Promise<CommandSettlement>,
+  ): Promise<ReviewCommand> {
+    const intent = this.recordIntent(scope, input);
+    if (!this.claimDispatch(scope, input)) return this.getCommand(scope, input.commandId);
+    const outcome = await dispatch(() => {
+      this.observeDispatch(scope, intent);
+    });
+    return this.settleCommand(scope, intent, outcome);
+  }
+
   /** A true result commits the only dispatch reservation for this intent. */
   claimDispatch(scope: ReviewExecutionScope, input: CommandIntent): boolean {
     const { intentHash } = hashIntent(scope, input);

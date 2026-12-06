@@ -144,5 +144,38 @@ export function migrateReviewLedger(db: DatabaseSync): void {
       created_at text not null,
       unique (review_id, sequence)
     );
+
+    create table if not exists review_assessments (
+      review_id text not null references review_runs(id) on delete cascade,
+      sequence integer not null check (sequence >= 1),
+      id text not null,
+      assessment_json text not null check (json_valid(assessment_json)),
+      created_at text not null,
+      primary key (review_id, sequence),
+      unique (review_id, id)
+    );
+
+    create unique index if not exists idx_review_findings_scope_id on review_findings(review_id, id);
+
+    create table if not exists review_patches (
+      id text primary key not null,
+      review_id text not null,
+      finding_id text not null,
+      sequence integer not null check (sequence >= 1),
+      base_snapshot_id text not null,
+      result_snapshot_id text not null,
+      precondition_hash text not null check (length(precondition_hash) = 64 and precondition_hash not glob '*[^0-9a-f]*'),
+      created_at text not null,
+      unique (review_id, sequence),
+      foreign key (review_id, finding_id) references review_findings(review_id, id) on delete cascade
+    );
+
+    create table if not exists review_patch_outcomes (
+      patch_id text primary key not null references review_patches(id) on delete cascade,
+      status text not null check (status in ('applied', 'rejected', 'failed')),
+      observed_snapshot_id text,
+      settled_at text not null,
+      check ((status = 'applied') = (observed_snapshot_id is not null))
+    );
   `);
 }
