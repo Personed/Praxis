@@ -139,6 +139,7 @@ function independentAssertions(report, contract) {
 function validateReportArtifact(
   errors,
   variantName,
+  manifestVariant,
   artifact,
   manifest,
   artifactRoot,
@@ -171,6 +172,17 @@ function validateReportArtifact(
         `${variantName}/report: assertion ${expected.id} is ${actual.outcome} but host recomputation is ${expected.outcome}`,
       );
     }
+    const manifestAssertion = (manifestVariant.assertions ?? []).find(
+      (assertion) => assertion.id === expected.id,
+    );
+    if (!manifestAssertion) {
+      fail(errors, `${variantName}: manifest assertion ${expected.id} missing`);
+    } else if (manifestAssertion.outcome !== expected.outcome) {
+      fail(
+        errors,
+        `${variantName}: manifest assertion ${expected.id} is ${manifestAssertion.outcome} but host recomputation is ${expected.outcome}`,
+      );
+    }
   }
   const recomputedOutcome = recomputed.every((assertion) => assertion.outcome === "pass")
     ? "pass"
@@ -179,6 +191,11 @@ function validateReportArtifact(
     fail(
       errors,
       `${variantName}/report: observedOutcome ${report.observedOutcome} does not match host recomputation ${recomputedOutcome}`,
+    );
+  if (manifestVariant.observedOutcome !== recomputedOutcome)
+    fail(
+      errors,
+      `${variantName}: manifest observedOutcome ${manifestVariant.observedOutcome} does not match host recomputation ${recomputedOutcome}`,
     );
 }
 
@@ -289,6 +306,7 @@ export function validateRev003EvidenceManifest(manifest, options = {}) {
       validateReportArtifact(
         errors,
         name,
+        variant,
         artifacts.get("report"),
         manifest,
         artifactRoot,

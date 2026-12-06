@@ -26,7 +26,11 @@ function validManifest() {
     name,
     expectedOutcome: outcome,
     observedOutcome: outcome,
-    assertions: [{ id: "persistence", outcome }],
+    assertions: [
+      { id: "initial-write", outcome: "pass" },
+      { id: "persistence-after-reload", outcome: name === "baseline" ? "pass" : "fail" },
+      { id: "interaction-checkpoint", outcome: "pass" },
+    ],
     ...(name === "defective" ? { defectDetection: { detected: true } } : {}),
     artifacts: [
       artifact(runId, attemptId, { kind: "screenshot", path: `${name}/final.png` }),
