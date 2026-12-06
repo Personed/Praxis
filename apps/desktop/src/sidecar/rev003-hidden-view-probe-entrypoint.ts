@@ -106,8 +106,13 @@ export function rev003HiddenViewProbeActivated(env: ProbeEnv): boolean {
  * established factual admission manifest it terminates as
  * infrastructure_inconclusive. Execution composition is intentionally not
  * started from partial inputs. */
+export type Rev003HiddenViewProbeEntrypointOptions = {
+  virtualWindow?: unknown;
+};
+
 export async function runRev003HiddenViewProbeEntrypoint(
   env: ProbeEnv = process.env,
+  options: Rev003HiddenViewProbeEntrypointOptions = {},
 ): Promise<void> {
   if (!rev003HiddenViewProbeActivated(env)) return;
   const resultPath = env[resultPathEnv];
@@ -182,6 +187,7 @@ export async function runRev003HiddenViewProbeEntrypoint(
           pid: process.pid,
           probeOnlyActivation: true,
           packagedEntrypointBoundary: true,
+          realVirtualWindowAvailable: options.virtualWindow !== undefined,
           fixtureUrl,
         },
       );
