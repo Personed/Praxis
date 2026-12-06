@@ -35,6 +35,8 @@ fn main() {
 fn run() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let state_dir = PathBuf::from(arg_value(&args, "--state-dir")?);
+    std::fs::create_dir_all(&state_dir).map_err(|error| error.to_string())?;
+    let state_dir = std::fs::canonicalize(state_dir).map_err(|error| error.to_string())?;
     let output = PathBuf::from(arg_value(&args, "--output")?);
     let run_id = arg_value(&args, "--run-id")?;
     let timeout_secs = arg_value(&args, "--timeout-secs")
@@ -83,12 +85,20 @@ fn run() -> Result<(), String> {
     let unresolved = store
         .unresolved_mutation_intents(&operation.operation_id)
         .map_err(|error| error.to_string())?;
+    let diagnostics_dir = output
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."))
+        .join("diagnostics");
+    let diagnostics_path = store
+        .export_diagnostics(&operation.operation_id, &diagnostics_dir)
+        .ok();
     let report = json!({
         "schemaVersion": 1,
         "kind": "kiri-runtime-manager-productive-proof",
         "runId": run_id,
         "operation": operation,
         "events": events,
+        "diagnosticsPath": diagnostics_path,
         "unresolvedMutationCount": unresolved.len(),
         "uncertainMutationCount": unresolved.iter().filter(|intent| intent.uncertain).count(),
         "evidenceRoot": evidence_dir,
