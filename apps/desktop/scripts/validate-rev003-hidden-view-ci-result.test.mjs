@@ -13,14 +13,14 @@ function canonical(outcome = "proof_pass") {
     platform: { os: "linux", arch: "x64" },
     ...(outcome === "proof_pass"
       ? {
-          evidenceDocumentPath: "hidden-view-probe/raw/evidence.json",
+          evidenceDocumentPath: "evidence.json",
           reviewRunId: "review-1",
           captureSessionId: "capture-1",
           supportingArtifacts: {
-            runtimeDiagnosticsExport: "raw/runtime-diagnostics.json",
-            reviewProvenanceExport: "raw/review-provenance.json",
-            driverWindowDisplayDiagnostics: "raw/driver-window-display-diagnostics.json",
-            negativeControlArtifacts: ["raw/negative-controls/close-tab.json"],
+            runtimeDiagnosticsExport: "runtime-diagnostics.json",
+            reviewProvenanceExport: "review-provenance.json",
+            driverWindowDisplayDiagnostics: "driver-window-display-diagnostics.json",
+            negativeControlArtifacts: ["negative-controls/close-tab.json"],
           },
         }
       : {
@@ -75,4 +75,33 @@ test("hidden-view CI result rejects inflated claims and non-Linux scope", () => 
   expect(result.valid).toBe(false);
   expect(result.errors.join("\n")).toContain("hiddenViewHomologated");
   expect(result.errors.join("\n")).toContain("linux/x64");
+});
+
+test("hidden-view CI result rejects artifact references escaping rawArtifactRoot", () => {
+  const copy = canonical();
+  copy.evidenceDocumentPath = "../evidence.json";
+  copy.supportingArtifacts.runtimeDiagnosticsExport = "/tmp/runtime-diagnostics.json";
+  copy.supportingArtifacts.negativeControlArtifacts = ["negative-controls/../../escape.json"];
+  const result = validateRev003HiddenViewCiResult(copy);
+  expect(result.valid).toBe(false);
+  expect(result.errors.join("\n")).toContain(
+    "evidenceDocumentPath must stay inside rawArtifactRoot",
+  );
+  expect(result.errors.join("\n")).toContain(
+    "runtimeDiagnosticsExport must stay inside rawArtifactRoot",
+  );
+  expect(result.errors.join("\n")).toContain(
+    "negativeControlArtifacts[0] must stay inside rawArtifactRoot",
+  );
+});
+
+test("hidden-view CI result accepts root-relative and absolute contained artifact references", () => {
+  const copy = canonical();
+  const absoluteRoot = "/tmp/hidden-view-probe/raw";
+  copy.rawArtifactRoot = absoluteRoot;
+  copy.supportingArtifacts.reviewProvenanceExport = `${absoluteRoot}/review-provenance.json`;
+  copy.supportingArtifacts.negativeControlArtifacts = [
+    `${absoluteRoot}/negative-controls/close-tab.json`,
+  ];
+  expect(validateRev003HiddenViewCiResult(copy)).toEqual({ valid: true, errors: [] });
 });

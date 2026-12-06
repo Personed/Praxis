@@ -14,7 +14,7 @@ O contrato estrutural está em [`rev003-hidden-view-probe-entrypoint-contract.js
 4. A ReviewRun precisa de proveniência real: workspace, conversa primária, conversa alternativa factual, agent session/run/message e admissão via `ReviewLedgerStore`. Chegar a `running` exige transições reais do ledger. IDs aleatórios, placeholders ou SQL direto para fingir origem são proibidos.
 5. REV-003 não exige workload-do-agente dentro do runtime. Se a implementação usar uma probe-origin persistente sem workload, isso precisa estar rotulado exatamente assim; nunca pode ser apresentado como workload de usuário.
 6. O outcome terminal precisa preservar `proof_failed`/`infrastructure_inconclusive` do driver. Qualquer falha não classificada do entrypoint é infra-inconclusive. Resultado é escrito atomicamente por arquivo temporário + rename somente após outcome terminal.
-7. `proof_pass` exige evidência canônica e artefatos brutos de suporte: runtime diagnostics, review provenance, driver/window/display diagnostics e negative controls. Ausência deles impede passe no workflow.
+7. `proof_pass` exige evidência canônica e artefatos brutos de suporte: runtime diagnostics, review provenance, driver/window/display diagnostics e negative controls. Ausência deles impede passe no workflow. Referências relativas são interpretadas a partir de `rawArtifactRoot`; referência absoluta ou relativa que escape desse root invalida o resultado.
 8. Cleanup restaura janela/conversa, fecha tabs e libera lease em best effort sem reescrever a classificação factual. Cleanup que invalida artefato depois de transição confirmada é proof_failed; antes da confirmação é infra-inconclusive.
 
 ## Anti-inflação

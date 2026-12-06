@@ -63,7 +63,9 @@
     "driverWindowDisplayDiagnosticsRequired": true,
     "negativeControlArtifactsRequired": true,
     "artifactBytesMeasuredAtExecution": true,
-    "rawArtifactRootMustStayWithinRequestedRoot": true
+    "rawArtifactRootMustStayWithinRequestedRoot": true,
+    "artifactReferencesResolveRelativeToRawArtifactRoot": true,
+    "artifactReferenceEscapeForbidden": true
   },
   "outcomeMapping": {
     "resultKind": "rev003-hidden-view-ci-probe-result",

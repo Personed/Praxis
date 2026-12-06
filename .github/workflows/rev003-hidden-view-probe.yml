@@ -74,34 +74,36 @@ jobs:
         continue-on-error: true
         if: always()
         run: |
-          node - <<'NODE'
-          const { readFileSync } = require('node:fs');
+          node --input-type=module - <<'NODE'
+          import { existsSync, readFileSync } from 'node:fs';
+          import { resolve } from 'node:path';
+          import { validateRev003HiddenViewEvidence } from './apps/desktop/scripts/validate-rev003-hidden-view-evidence.mjs';
+          import { resolveRev003HiddenViewCiArtifactPath } from './apps/desktop/scripts/validate-rev003-hidden-view-ci-result.mjs';
+
           const result = JSON.parse(readFileSync('hidden-view-probe/hidden-view-ci-probe-result.json', 'utf8'));
-          if (result.proofOutcome !== 'proof_pass') process.exit(2);
-          if (!result.evidenceDocumentPath || !result.rawArtifactRoot) process.exit(2);
-          console.log(`${result.evidenceDocumentPath}\n${result.rawArtifactRoot}`);
-          NODE
-          if [ "$?" -ne 0 ]; then exit 1; fi
-          evidence=$(node -p "JSON.parse(require('node:fs').readFileSync('hidden-view-probe/hidden-view-ci-probe-result.json','utf8')).evidenceDocumentPath")
-          root=$(node -p "JSON.parse(require('node:fs').readFileSync('hidden-view-probe/hidden-view-ci-probe-result.json','utf8')).rawArtifactRoot")
-          test -f "$evidence"
-          node - <<'NODE'
-          const { existsSync, readFileSync } = require('node:fs');
-          const result = JSON.parse(readFileSync('hidden-view-probe/hidden-view-ci-probe-result.json', 'utf8'));
+          if (result.proofOutcome !== 'proof_pass') {
+            console.error('hidden-view proof outcome is not proof_pass');
+            process.exit(1);
+          }
+          const root = resolve(result.rawArtifactRoot);
+          const evidence = resolveRev003HiddenViewCiArtifactPath(result.rawArtifactRoot, result.evidenceDocumentPath);
           const supporting = result.supportingArtifacts ?? {};
           const paths = [
+            evidence,
             supporting.runtimeDiagnosticsExport,
             supporting.reviewProvenanceExport,
             supporting.driverWindowDisplayDiagnostics,
             ...(supporting.negativeControlArtifacts ?? []),
-          ];
-          const missing = paths.filter((path) => typeof path !== 'string' || !existsSync(path));
+          ].map((path) => resolveRev003HiddenViewCiArtifactPath(result.rawArtifactRoot, path));
+          const missing = paths.filter((path) => !existsSync(path));
           if (missing.length > 0) {
             console.error(`missing supporting raw artifacts: ${missing.join(', ')}`);
             process.exit(1);
           }
+          const validation = validateRev003HiddenViewEvidence(JSON.parse(readFileSync(evidence, 'utf8')), { root });
+          console.log(JSON.stringify(validation, null, 2));
+          if (!validation.valid) process.exit(1);
           NODE
-          node apps/desktop/scripts/validate-rev003-hidden-view-evidence.mjs "$evidence" --root "$root"
 
       - name: Enforce tripartite execution outcome
         if: always()

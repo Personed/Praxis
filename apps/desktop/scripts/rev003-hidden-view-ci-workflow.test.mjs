@@ -26,6 +26,7 @@ test("hidden-view CI workflow builds the real package and validates proof before
     "validate-rev003-hidden-view-ci-result.mjs",
     "validate-rev003-hidden-view-evidence.mjs",
     "missing supporting raw artifacts",
+    "resolveRev003HiddenViewCiArtifactPath",
     "hidden-view probe did not produce complete validated proof_pass evidence",
     "actions/upload-artifact@v4",
   ]) {
