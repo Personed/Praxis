@@ -206,11 +206,18 @@ try {
   const keychainPattern = /keychain|secret.?service|org\.freedesktop\.secrets|reverse-RPC backend/i;
   const secureStorageDbusPattern = /platform secure storage failure/i;
   const dbusTransportPattern = /dbus|secret.?service|org\.freedesktop/i;
+  // report.failure is a single probe-authored string: both patterns anywhere
+  // in it is correct. The log is multi-line, so the composite shape must
+  // match within ONE line — otherwise an unrelated boot-time dbus line and a
+  // secure-storage line from a different cause would vacuously satisfy it.
   const isKeychainSpecific = (text) =>
     keychainPattern.test(text) ||
     (secureStorageDbusPattern.test(text) && dbusTransportPattern.test(text));
+  const isKeychainLogLine = (line) =>
+    keychainPattern.test(line) ||
+    (secureStorageDbusPattern.test(line) && dbusTransportPattern.test(line));
   const reportKeychain = isKeychainSpecific(reportFailure);
-  const logKeychain = isKeychainSpecific(output);
+  const logKeychain = output.split("\n").some(isKeychainLogLine);
   if (!reportKeychain && !logKeychain) {
     fail(
       `outcome=failed but no keychain/secret-service failure reason — report.failure=${JSON.stringify(reportFailure)} — the failure cause is not proven keychain-specific`,
