@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { link, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import {
@@ -8,7 +8,7 @@ import {
   validateCanonicalContextSnapshot,
   validateCanonicalSourceSnapshot,
 } from "./review-canonical-snapshots";
-import type { ReviewHistoryStore } from "./review-history-store";
+import type { ReviewHistorySnapshot, ReviewHistoryStore } from "./review-history-store";
 import type { ReviewLedgerScope } from "./review-ledger-store";
 import { materializeReviewSource } from "./review-source-snapshot";
 
@@ -60,7 +60,8 @@ async function collectHistory(
   scope: ReviewLedgerScope,
 ) {
   const entries = [];
-  let snapshot: unknown;
+  const pages = [];
+  let snapshot: ReviewHistorySnapshot | undefined;
   let cursor:
     | {
         runId: string;
@@ -74,11 +75,12 @@ async function collectHistory(
     const page = history.readPage(scope, cursor ? { limit: 128, cursor } : { limit: 128 });
     if (snapshot === undefined) snapshot = page.snapshot;
     entries.push(...page.entries);
+    pages.push(page.entries);
     cursor = page.nextCursor ?? undefined;
   } while (cursor !== undefined);
   if (typeof snapshot !== "object" || snapshot === null)
     throw new Error("frozen history is unavailable");
-  return { snapshot: snapshot as Record<string, unknown>, entries };
+  return { snapshot, entries, pages };
 }
 
 /** Builds and persists the immutable REV-005 context bundle artifact.
@@ -112,22 +114,48 @@ export async function buildReviewContextBundle(input: {
     ...(input.requiredIgnoredPaths ? { requiredIgnoredPaths: input.requiredIgnoredPaths } : {}),
   });
   const source = await canonicalizeReviewSourceSnapshot(materialized, artifactRoot);
-  await validateCanonicalSourceSnapshot(source.sourceSnapshotId, artifactRoot);
+  const persistedSource = await validateCanonicalSourceSnapshot(
+    source.sourceSnapshotId,
+    artifactRoot,
+  );
   const replay = await collectHistory(input.history, input.scope);
+  const frozenHistoryReplay = {
+    readPage: (
+      _scope: ReviewLedgerScope,
+      _options?: {
+        limit?: number;
+        cursor?: ReviewLedgerScope & { eventCursor: number; afterSequence: number };
+      },
+    ) => ({
+      snapshot: replay.snapshot,
+      entries: replay.entries,
+      nextCursor: null,
+    }),
+  };
   const historySnapshot = await persistCanonicalContextSnapshot(
-    input.history,
+    frozenHistoryReplay,
     input.scope,
     artifactRoot,
   );
   await validateCanonicalContextSnapshot(historySnapshot.contextSnapshotId, artifactRoot);
 
-  const pages = replay.entries.map((entry, index) => ({
-    page: index + 1,
-    startCursor: index + 1,
-    endCursor: index + 1,
-    eventIds: [entry.recordId],
-    completeThroughCursor: index + 1 === replay.entries.length,
-  }));
+  const frozenCursor = replay.snapshot.eventCursor;
+  if (!Number.isSafeInteger(frozenCursor) || (frozenCursor as number) < 1)
+    throw new Error("frozen review history cursor is invalid");
+  const historyPages = replay.pages.map((pageEntries, index) => {
+    const cursors = pageEntries
+      .map((entry) => entry.originEventCursor)
+      .filter((v) => typeof v === "number");
+    if (pageEntries.length === 0 || cursors.length !== pageEntries.length)
+      throw new Error("frozen history page lacks factual origin cursors");
+    return {
+      page: index + 1,
+      startCursor: Math.min(...cursors),
+      endCursor: Math.max(...cursors),
+      eventIds: pageEntries.map((entry) => entry.recordId),
+      completeThroughCursor: Math.max(...cursors) === frozenCursor,
+    };
+  });
   const omissions = [
     {
       kind: "editor_buffer",
@@ -144,6 +172,7 @@ export async function buildReviewContextBundle(input: {
   ];
   const exclusions = source.exclusions.map((entry) => ({ ...entry, omitted: true }));
   const core = {
+    canonicalHistorySnapshotId: historySnapshot.contextSnapshotId,
     contextBundle: {
       schemaVersion: 1,
       runId: input.scope.runId,
@@ -155,33 +184,38 @@ export async function buildReviewContextBundle(input: {
       instructionRefs: refs(input.instructionRefs, "instructionRefs"),
       decisionRefs: refs(input.decisionRefs, "decisionRefs"),
       attachmentRefs: refs(input.attachmentRefs, "attachmentRefs"),
-      historyCursor: replay.entries.length,
+      historyCursor: frozenCursor,
+      historyCursorMeaning: "origin_event_rowid_frozen_at_capture",
       summaryProvided: false,
       integralHistoryAuthoritative: true,
       omissions,
       createdAt: input.createdAt ?? new Date().toISOString(),
     },
-    historyPages: pages,
+    historyPages,
+    // materializeReviewSource resolves only after its before/after inventory and
+    // per-file stat validation; a mutation during copy throws before this point.
     sourceSnapshot: {
       schemaVersion: 1,
       sourceSnapshotId: source.sourceSnapshotId,
       identityDerivedFrom: "materialized_content",
       headSha: source.headSha,
       baseline: source.baseline,
+      gitChanges: source.gitChanges,
       captureConsistent: true,
       mutationDuringCapture: "none_detected",
       materialization: {
         rootScope: "private_canonical_copy",
         writableBindMountOfOriginal: false,
-        copyValidatedAfterCapture: true,
+        copyValidatedAfterCapture: persistedSource.artifactPath.length > 0,
+        // Escapes fail closed before publication rather than being counted after the fact.
         pathEscapeCount: 0,
         symlinkEscapeCount: 0,
-        crossSessionAccess: "denied",
+        crossSessionAccess: "not_enforced_in_this_slice",
       },
     },
     manifestEntries: source.files.map(({ status: fileStatus, ...file }) => ({
       ...file,
-      status: fileStatus === "renamed" && file.binary ? "binary" : fileStatus,
+      status: fileStatus,
     })),
     editorOverlay: {
       schemaVersion: 1,
@@ -193,9 +227,9 @@ export async function buildReviewContextBundle(input: {
       originalFilesMutated: false,
     },
     secretBoundary: {
-      modelContextContainsSecrets: false,
-      temporaryTestSecrets: "not_present_in_bundle",
-      crossSessionAccess: "denied",
+      modelContextContainsSecrets: "not_enforced_in_this_slice",
+      temporaryTestSecrets: "not_present_in_bundle_but_isolation_not_enforced",
+      crossSessionAccess: "not_enforced_in_this_slice",
     },
     exclusions,
     unavailabilities: omissions,
@@ -205,17 +239,17 @@ export async function buildReviewContextBundle(input: {
     schemaVersion: 1,
     kind,
     contextSnapshotId,
-    canonicalHistorySnapshotId: historySnapshot.contextSnapshotId,
     ...core,
     contextBundle: { ...core.contextBundle, contextSnapshotId },
   };
   const target = artifactPath(artifactRoot, contextSnapshotId);
   await mkdir(join(target, ".."), { recursive: true });
   const bytes = Buffer.from(`${JSON.stringify(document, null, 2)}\n`);
-  const temporary = `${target}.tmp-${process.pid}`;
+  const temporary = `${target}.tmp-${process.pid}-${randomUUID()}`;
   try {
     await writeFile(temporary, bytes, { flag: "wx", mode: 0o600 });
-    await rename(temporary, target);
+    await link(temporary, target);
+    await rm(temporary, { force: true });
   } catch (error) {
     await rm(temporary, { force: true }).catch(() => undefined);
     const existing = await readFile(target).catch(() => undefined);
@@ -245,12 +279,77 @@ export async function validateReviewContextBundle(
   const bundle = { ...(parsed.contextBundle ?? {}) } as Record<string, unknown>;
   delete bundle.contextSnapshotId;
   delete clone.contextSnapshotId;
-  delete clone.canonicalHistorySnapshotId;
   delete clone.kind;
   delete clone.schemaVersion;
   delete clone.contextBundle;
   const core = { ...clone, contextBundle: bundle };
   if (digest(core) !== contextSnapshotId)
     throw new Error("canonical context bundle bytes do not match its digest");
+  if (typeof parsed.canonicalHistorySnapshotId !== "string")
+    throw new Error("canonical context bundle lacks its history snapshot reference");
+  const sourceSnapshot = parsed.sourceSnapshot as { sourceSnapshotId?: unknown } | undefined;
+  if (typeof sourceSnapshot?.sourceSnapshotId !== "string")
+    throw new Error("canonical context bundle lacks its source snapshot reference");
+  const historyReference = await validateCanonicalContextSnapshot(
+    parsed.canonicalHistorySnapshotId,
+    artifactRoot,
+  );
+  const sourceReference = await validateCanonicalSourceSnapshot(
+    sourceSnapshot.sourceSnapshotId,
+    artifactRoot,
+  );
+  const historyArtifact = JSON.parse(
+    await readFile(
+      join(
+        resolve(artifactRoot),
+        "canonical-snapshots",
+        "context",
+        parsed.canonicalHistorySnapshotId.slice(7),
+        "artifact.json",
+      ),
+      "utf8",
+    ),
+  ) as {
+    entries?: Array<{ recordId?: unknown }>;
+  };
+  const bundleHistoryIds = Array.isArray(parsed.historyPages)
+    ? parsed.historyPages.flatMap((page) =>
+        Array.isArray((page as { eventIds?: unknown }).eventIds)
+          ? ((page as { eventIds: unknown[] }).eventIds as unknown[])
+          : [],
+      )
+    : [];
+  if (
+    JSON.stringify((historyArtifact.entries ?? []).map((entry) => entry.recordId)) !==
+    JSON.stringify(bundleHistoryIds)
+  ) {
+    throw new Error("canonical history entries do not match the context bundle pages");
+  }
+  const bundleScope = parsed.contextBundle as Record<string, unknown> | undefined;
+  if (
+    !bundleScope ||
+    historyReference.snapshot.runId !== bundleScope.runId ||
+    historyReference.snapshot.originSessionId !== bundleScope.originSessionId ||
+    historyReference.snapshot.originAgentRunId !== bundleScope.originAgentRunId ||
+    historyReference.snapshot.originMessageId !== bundleScope.originMessageId ||
+    historyReference.snapshot.eventCursor !== bundleScope.historyCursor
+  ) {
+    throw new Error("canonical history snapshot scope does not match the context bundle");
+  }
+  const sourceArtifact = JSON.parse(await readFile(sourceReference.artifactPath, "utf8")) as {
+    snapshot?: Record<string, unknown>;
+  };
+  const bundleSource = parsed.sourceSnapshot as Record<string, unknown>;
+  if (
+    JSON.stringify(stable(sourceArtifact.snapshot?.files)) !==
+      JSON.stringify(stable(parsed.manifestEntries)) ||
+    JSON.stringify(stable(sourceArtifact.snapshot?.gitChanges)) !==
+      JSON.stringify(stable(bundleSource.gitChanges)) ||
+    JSON.stringify(stable(sourceArtifact.snapshot?.baseline)) !==
+      JSON.stringify(stable(bundleSource.baseline)) ||
+    sourceArtifact.snapshot?.headSha !== bundleSource.headSha
+  ) {
+    throw new Error("canonical source snapshot content does not match the context bundle");
+  }
   return parsed;
 }

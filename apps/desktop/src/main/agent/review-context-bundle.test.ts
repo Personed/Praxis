@@ -20,28 +20,36 @@ const contract = JSON.parse(
 function root() {
   return mkdtempSync(join(tmpdir(), "rev005-context-bundle-"));
 }
-function history(entries = 1) {
+function history(entries = 2) {
+  const scope = { runId: "run", originSessionId: "session", originAgentRunId: "agent-run" };
   const snapshot = {
-    runId: "run",
-    originSessionId: "session",
-    originAgentRunId: "agent-run",
+    ...scope,
     originMessageId: "message",
     eventCursor: entries,
     entryCount: entries,
   };
+  const all = Array.from({ length: entries }, (_, index) => ({
+    sequence: index + 1,
+    kind: "event" as const,
+    recordId: `event-${index + 1}`,
+    originEventCursor: index + 1,
+    payloadJson: "{}",
+    createdAt: "2026-01-01T00:00:00.000Z",
+  }));
   return {
-    readPage: () => ({
-      snapshot,
-      entries: Array.from({ length: entries }, (_, index) => ({
-        sequence: index + 1,
-        kind: "event" as const,
-        recordId: `event-${index + 1}`,
-        originEventCursor: index + 1,
-        payloadJson: "{}",
-        createdAt: "2026-01-01T00:00:00.000Z",
-      })),
-      nextCursor: null,
-    }),
+    readPage: (_scope: unknown, options?: { cursor?: { afterSequence: number } }) => {
+      const after = options?.cursor?.afterSequence ?? 0;
+      const pageEntries = all.slice(after, after + 1);
+      const last = pageEntries.at(-1);
+      return {
+        snapshot,
+        entries: pageEntries,
+        nextCursor:
+          last && last.sequence < entries
+            ? { ...scope, eventCursor: entries, afterSequence: last.sequence }
+            : null,
+      };
+    },
   };
 }
 function input(dir: string, workspace: string) {
@@ -66,7 +74,7 @@ function input(dir: string, workspace: string) {
   };
 }
 describe("review context bundle", () => {
-  it("builds a contract-valid immutable bundle from a real temporary Git fixture", async () => {
+  it("builds an immutable bundle from a real Git fixture and reports only known contract nonconformities", async () => {
     const dir = root();
     const workspace = join(dir, "workspace");
     mkdirSync(workspace, { recursive: true });
@@ -74,21 +82,65 @@ describe("review context bundle", () => {
     execFileSync("git", ["config", "user.email", "fixture@example.test"], { cwd: workspace });
     execFileSync("git", ["config", "user.name", "fixture"], { cwd: workspace });
     writeFileSync(join(workspace, "base.txt"), "base\n");
+    writeFileSync(join(workspace, "removed.txt"), "removed\n");
+    writeFileSync(join(workspace, "old.txt"), "rename\n");
     execFileSync("git", ["add", "."], { cwd: workspace });
     execFileSync("git", ["commit", "-m", "base"], { cwd: workspace });
     writeFileSync(join(workspace, "base.txt"), "dirty\n");
+    writeFileSync(join(workspace, "staged.txt"), "staged\n");
+    execFileSync("git", ["add", "staged.txt"], { cwd: workspace });
+    execFileSync("git", ["rm", "removed.txt"], { cwd: workspace });
+    execFileSync("git", ["mv", "old.txt", "new.txt"], { cwd: workspace });
     writeFileSync(join(workspace, "new.bin"), Buffer.from([0, 255]));
     const built = await buildReviewContextBundle(input(dir, workspace));
-    expect(validateRev005Fixture("real-git", built.document, contract)).toEqual([]);
+    expect(validateRev005Fixture("real-git", built.document, contract)).toEqual([
+      'real-git.sourceSnapshot.materialization.crossSessionAccess: invalid value "not_enforced_in_this_slice"',
+      "real-git.secretBoundary: secrets must stay outside model context",
+      "real-git.secretBoundary: cross-session access must be denied",
+    ]);
     expect((built.document.contextBundle as Record<string, unknown>).omissions).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ kind: "editor_buffer" }),
         expect.objectContaining({ kind: "dispatch_integration" }),
       ]),
     );
+    const manifest = built.document.manifestEntries as Array<{
+      path: string;
+      status: string;
+      binary: boolean;
+    }>;
+    expect(manifest).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: "base.txt", status: "modified_unstaged" }),
+        expect.objectContaining({ path: "staged.txt", status: "staged" }),
+        expect.objectContaining({ path: "new.txt", status: "renamed" }),
+        expect.objectContaining({ path: "new.bin", status: "untracked", binary: true }),
+      ]),
+    );
+    expect((built.document.sourceSnapshot as Record<string, unknown>).gitChanges).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: "removed.txt", status: "D" }),
+        expect.objectContaining({ path: "new.txt", renamedFrom: "old.txt" }),
+      ]),
+    );
     await expect(
       validateReviewContextBundle(built.contextSnapshotId, join(dir, "artifacts")),
     ).resolves.toMatchObject({ contextSnapshotId: built.contextSnapshotId });
+    const sourceId = (built.document.sourceSnapshot as { sourceSnapshotId: string })
+      .sourceSnapshotId;
+    const sourceFile = join(
+      dir,
+      "artifacts",
+      "canonical-snapshots",
+      "source",
+      sourceId.slice(7),
+      "content",
+      "base.txt",
+    );
+    writeFileSync(sourceFile, "drifted\n");
+    await expect(
+      validateReviewContextBundle(built.contextSnapshotId, join(dir, "artifacts")),
+    ).rejects.toThrow(/canonical source|manifest|bytes/);
   });
   it("supports a real non-Git fixture and fails closed on artifact tampering", async () => {
     const dir = root();
@@ -100,12 +152,19 @@ describe("review context bundle", () => {
       status: "unavailable",
       reason: "not_git",
     });
-    expect(validateRev005Fixture("real-non-git", built.document, contract)).toEqual([]);
-    const bytes = readFileSync(built.artifactPath);
-    bytes[20] = (bytes[20] ?? 0) ^ 1;
-    await writeFile(built.artifactPath, bytes);
+    expect(validateRev005Fixture("real-non-git", built.document, contract)).toEqual([
+      'real-non-git.sourceSnapshot.materialization.crossSessionAccess: invalid value "not_enforced_in_this_slice"',
+      "real-non-git.secretBoundary: secrets must stay outside model context",
+      "real-non-git.secretBoundary: cross-session access must be denied",
+    ]);
+    const tampered = JSON.parse(readFileSync(built.artifactPath, "utf8")) as {
+      contextBundle: { objective: string };
+    };
+    tampered.contextBundle.objective = "semantically altered";
+    await writeFile(built.artifactPath, `${JSON.stringify(tampered, null, 2)}\n`);
     await expect(
       validateReviewContextBundle(built.contextSnapshotId, join(dir, "artifacts")),
-    ).rejects.toThrow(/mismatch|digest|JSON/);
+    ).rejects.toThrow(/digest/);
+    await expect(buildReviewContextBundle(input(dir, workspace))).rejects.toThrow();
   });
 });
