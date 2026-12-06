@@ -80,7 +80,14 @@ afterEach(() => {
 
 describe("review ledger lifecycle", () => {
   it("migrates a database with existing sessions, runs and events, and survives reopening", () => {
-    db.exec("drop table review_lifecycle_events; drop table review_runs");
+    db.exec(`
+      drop table review_command_events;
+      drop table review_commands;
+      drop table review_attempt_settlements;
+      drop table review_attempts;
+      drop table review_lifecycle_events;
+      drop table review_runs;
+    `);
     db.prepare(`
       insert into agent_events (id, session_id, type, payload_json, created_at)
       values ('event', 'origin', 'message.started', ?, ?)

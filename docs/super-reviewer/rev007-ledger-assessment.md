@@ -82,4 +82,10 @@ Os IDs de contexto e de snapshot começam vazios e são fixados juntos na transi
 
 Cada transição exige a sequência esperada e um ID de operação. Repetir a mesma operação retorna o evento gravado. A leitura paginada fixa a sequência máxima ao abrir a primeira página, de modo que eventos novos ficam disponíveis na próxima consulta. Os testes usam SQLite em disco, reabertura e falhas injetadas durante a escrita.
 
-As próximas etapas da [REV-007](https://github.com/Personed/Praxis/issues/927) incluem o journal de comandos e tentativas, fatos de teste, achados e referências a artefatos e patches. A integração com o revisor depende dos serviços das frentes correspondentes.
+## Journal de tentativas e comandos
+
+O `ReviewExecutionStore` usa o mesmo banco do sidecar e valida run, origem, snapshot e sessão filha em cada leitura e gravação. Cada nova tentativa recebe uma sequência e pode apontar para a tentativa que motivou o retry. A paginação conserva os registros anteriores e fixa a última sequência incluída na primeira página.
+
+A intenção grava o SHA-256 dos bytes dos argumentos e o hash da identidade do comando. Antes de despachar, o consumidor precisa obter uma reserva que só é concedida uma vez para essa identidade. A observação do despacho e a gravação do resultado são eventos separados. Se houver reserva sem resultado, a consulta retorna `uncertain` e outra tentativa de reserva é recusada. A intenção sem reserva fica `pending` e aparece no histórico mesmo depois de uma interrupção.
+
+Os testes usam SQLite em disco, conexões distintas, um processo descartável que termina após gravar um efeito de teste e falhas de gravação injetadas. O registro de um resultado de comando fica separado do veredicto agregado de testes. A integração com o executor de revisão, fatos de testes, achados e referências a artefatos e patches seguem na [REV-007](https://github.com/Personed/Praxis/issues/927).

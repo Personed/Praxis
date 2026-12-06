@@ -111,24 +111,36 @@ function readEvent({ eventJson, ...row }: LifecycleRow): ReviewLifecycleEvent {
   return { schemaVersion: 1, ...row, change: JSON.parse(eventJson) };
 }
 
-function requireIdentity(value: string): void {
+export function requireReviewLedgerIdentity(value: string): void {
   if (typeof value !== "string" || value.trim().length === 0 || value.includes("\0")) {
     throw new Error("Missing or invalid review ledger identity");
+  }
+}
+
+export function withReviewLedgerWrite<T>(db: DatabaseSync, operation: () => T): T {
+  db.exec("begin immediate");
+  try {
+    const result = operation();
+    db.exec("commit");
+    return result;
+  } catch (error) {
+    if (db.isTransaction) db.exec("rollback");
+    throw error;
   }
 }
 
 function encodeChange(change: ReviewLifecycleChange): string {
   switch (change.type) {
     case "snapshot_persisted":
-      requireIdentity(change.contextSnapshotId);
-      requireIdentity(change.sourceSnapshotId);
+      requireReviewLedgerIdentity(change.contextSnapshotId);
+      requireReviewLedgerIdentity(change.sourceSnapshotId);
       return JSON.stringify({
         type: change.type,
         contextSnapshotId: change.contextSnapshotId,
         sourceSnapshotId: change.sourceSnapshotId,
       });
     case "environment_ready":
-      requireIdentity(change.childSessionId);
+      requireReviewLedgerIdentity(change.childSessionId);
       return JSON.stringify({ type: change.type, childSessionId: change.childSessionId });
     case "snapshot_failed":
     case "preparation_blocked":
@@ -167,10 +179,10 @@ export class ReviewLedgerStore {
       input.environmentProfileId,
       input.policySnapshotId,
     ]) {
-      requireIdentity(value);
+      requireReviewLedgerIdentity(value);
     }
 
-    return this.write(() => {
+    return withReviewLedgerWrite(this.db, () => {
       const existing = this.findRun(input);
       if (existing) {
         if (
@@ -247,12 +259,12 @@ export class ReviewLedgerStore {
     scope: ReviewLedgerScope,
     input: { id: string; afterSequence: number; change: ReviewLifecycleChange },
   ): ReviewLifecycleEvent {
-    requireIdentity(input.id);
+    requireReviewLedgerIdentity(input.id);
     if (!Object.hasOwn(transitions, input.change.type))
       throw new Error("Unknown review transition");
     const eventJson = encodeChange(input.change);
 
-    return this.write(() => {
+    return withReviewLedgerWrite(this.db, () => {
       const run = this.getRun(scope);
       const prior = this.db
         .prepare(`${selectEvent} where review_id = ? and id = ?`)
@@ -413,17 +425,5 @@ export class ReviewLedgerStore {
     `)
       .run(runId, sequence, id, from, to, eventJson, createdAt);
     return readEvent({ runId, sequence, id, from, to, eventJson, createdAt });
-  }
-
-  private write<T>(operation: () => T): T {
-    this.db.exec("begin immediate");
-    try {
-      const result = operation();
-      this.db.exec("commit");
-      return result;
-    } catch (error) {
-      this.db.exec("rollback");
-      throw error;
-    }
   }
 }

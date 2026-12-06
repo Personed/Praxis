@@ -41,5 +41,49 @@ export function migrateReviewLedger(db: DatabaseSync): void {
       primary key (review_id, sequence),
       unique (review_id, id)
     );
+
+    create table if not exists review_attempts (
+      id text primary key not null,
+      review_id text not null references review_runs(id) on delete cascade,
+      sequence integer not null check (sequence >= 1),
+      retry_of_attempt_id text,
+      started_at text not null,
+      unique (review_id, id),
+      unique (review_id, sequence),
+      foreign key (review_id, retry_of_attempt_id) references review_attempts(review_id, id)
+    );
+
+    create table if not exists review_attempt_settlements (
+      attempt_id text primary key not null references review_attempts(id) on delete cascade,
+      state text not null check (state in ('completed', 'failed', 'interrupted', 'cancelled')),
+      ended_at text not null
+    );
+
+    create table if not exists review_commands (
+      id text primary key not null,
+      review_id text not null,
+      attempt_id text not null,
+      sequence integer not null check (sequence >= 1),
+      tool text not null,
+      cwd text not null,
+      arguments_hash text not null check (length(arguments_hash) = 64 and arguments_hash not glob '*[^0-9a-f]*'),
+      intent_hash text not null check (length(intent_hash) = 64 and intent_hash not glob '*[^0-9a-f]*'),
+      intended_at text not null,
+      unique (review_id, sequence),
+      foreign key (review_id, attempt_id) references review_attempts(review_id, id) on delete cascade
+    );
+
+    create index if not exists idx_review_commands_attempt on review_commands(review_id, attempt_id);
+
+    create table if not exists review_command_events (
+      command_id text not null references review_commands(id) on delete cascade,
+      phase text not null check (phase in ('dispatch_claimed', 'dispatched', 'settled')),
+      created_at text not null,
+      result_state text check (result_state in ('observed_success', 'observed_failed', 'blocked', 'cancelled')),
+      exit_code integer,
+      reason_code text,
+      primary key (command_id, phase),
+      check ((phase = 'settled') = (result_state is not null))
+    );
   `);
 }
