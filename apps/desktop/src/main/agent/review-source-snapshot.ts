@@ -237,10 +237,18 @@ async function copyRegularFile(
   stat: BigIntStats,
 ): Promise<FileContent> {
   await verifyCanonicalPath(source);
-  const input = await open(
-    source,
-    constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
-  );
+  let input: Awaited<ReturnType<typeof open>>;
+  try {
+    input = await open(
+      source,
+      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
+    );
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | undefined)?.code === "ELOOP") {
+      throw new Error("Review snapshot path changed or traverses a link", { cause: error });
+    }
+    throw error;
+  }
   try {
     await verifyCanonicalPath(source);
     if (!sameStat(stat, await input.stat({ bigint: true })))
