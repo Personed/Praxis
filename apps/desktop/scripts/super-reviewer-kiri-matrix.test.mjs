@@ -112,13 +112,32 @@ test("RuntimeManager productive verification keeps narrow scope", () => {
     "not product-wide READY",
   );
   expect(linux.proofEvidence.unprovenRequiredCapabilities).toContain(
-    "full browser/REV-003 product readiness beyond one ephemeral RuntimeManager execution",
+    "full browser/REV-003 product readiness beyond narrow repeated RuntimeManager executions in one workflow run on ephemeral Linux x64 runners",
   );
   const run = matrix.verificationRuns.find(
     (item) => item.id === "gh-47601991362-runtime-manager-productive-proof",
   );
   expect(run.status).toBe("verified");
   expect(run.scope).toBe("runtime-manager-rev003-browser-media-single-run");
+  expect(run.conclusion).toContain("not product-wide READY");
+  expect(run.conclusion).toContain("REV-003 homologation");
+});
+
+test("RuntimeManager productive stability verification keeps narrow scope", () => {
+  const linux = matrix.combinations.find((item) => item.id === "linux-x64-systemd-deb");
+  const stability = linux.proofEvidence.runtimeManagerProductiveStabilityEvidence;
+  expect(stability.workflowRun).toBe("https://github.com/Personed/Praxis/actions/runs/47606964060");
+  expect(stability.outcome).toBe(
+    "runtime_manager_productive_stability_three_sequential_jobs_pass_not_homologated",
+  );
+  expect(stability.scope).toContain("one workflow run/revision");
+  expect(stability.scope).toContain("not product-wide READY");
+  const run = matrix.verificationRuns.find(
+    (item) => item.id === "2026-12-06-linux-x64-runtime-manager-productive-stability-gh47606964060",
+  );
+  expect(run.status).toBe("partially_verified");
+  expect(run.scope).toBe("runtime-manager-rev003-browser-media-productive-stability-narrow");
+  expect(run.conclusion).toContain("narrow productive repeatability");
   expect(run.conclusion).toContain("not product-wide READY");
   expect(run.conclusion).toContain("REV-003 homologation");
 });

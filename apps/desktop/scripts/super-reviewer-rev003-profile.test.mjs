@@ -16,11 +16,11 @@ const assessment = readFileSync(
 test("REV-003 profile is inventory-only and never claims proof", () => {
   expect(profile.personaSourceRevision).toBe("f0753e8b152ba6ea91cf12246134c0b7df171574");
   expect(profile.status).toBe(
-    "linux_x64_browser_media_schema_v2_runtime_manager_productive_pass_not_homologated",
+    "linux_x64_browser_media_schema_v2_runtime_manager_productive_stability_pass_not_homologated",
   );
   expect(profile.scope).toContain("no separate workflow-run temporal stability");
   expect(profile.requiredFixture.status).toBe(
-    "executed_in_real_runtimemanager_productive_linux_x64_once_not_homologated",
+    "executed_in_real_runtimemanager_productive_linux_x64_three_sequential_jobs_not_homologated",
   );
   expect(profile.requiredFixture.defectiveVariantRequiredEveryRun).toBe(true);
   expect(profile.requiredFixture.executionPolicy).toContain(
@@ -85,5 +85,42 @@ test("RuntimeManager productive evidence keeps one-run scope", () => {
   expect(productive.remainingGaps).toContain("REV-003 homologation");
   expect(productive.failClosedIterations).toHaveLength(2);
   expect(assessment).toContain("Convergência produtiva RuntimeManager observada uma vez");
+  expect(assessment).toContain("não homologa REV-003");
+});
+
+test("RuntimeManager productive stability evidence keeps narrow scope", () => {
+  const stability = profile.praxisEvidenceImage.runtimeManagerProductiveStabilityEvidence;
+  expect(stability.workflowRun).toBe("https://github.com/Personed/Praxis/actions/runs/47606964060");
+  expect(stability.imageDigest).toBe(profile.praxisEvidenceImage.ociImageDigest);
+  expect(stability.executions).toHaveLength(3);
+  expect(new Set(stability.executions.map((item) => item.outcome))).toEqual(
+    new Set(["runtime_manager_operation_ready_after_observed_browser_media_proof"]),
+  );
+  for (const execution of stability.executions) {
+    expect(execution.artifactZipSha256).toMatch(/^[a-f0-9]{64}$/);
+  }
+  const evidence = JSON.parse(
+    readFileSync(
+      new URL(`../../../${stability.independentPostVerification}`, import.meta.url),
+      "utf8",
+    ),
+  );
+  expect(evidence.overall.artifactFilesChecked).toBe(24);
+  expect(evidence.overall.artifactHashMismatches).toBe(0);
+  expect(evidence.overall.artifactSizeMismatches).toBe(0);
+  expect(evidence.overall.assertionsChecked).toBe(18);
+  expect(evidence.overall.baselinePasses).toBe(3);
+  expect(evidence.overall.defectiveDetections).toBe(3);
+  expect(evidence.overall.minimumFinalFrameSsim).toBeGreaterThan(0.999);
+  expect(evidence.executions).toHaveLength(3);
+  expect(stability.outcome).toContain("not_homologated");
+  expect(stability.scope).toContain("one workflow run/revision");
+  expect(stability.scope).toContain("not product-wide READY");
+  expect(stability.remainingGaps).toContain("hidden-view independence");
+  expect(stability.remainingGaps).toContain("multiplatform support");
+  expect(stability.remainingGaps).toContain("separate workflow-run temporal stability");
+  expect(stability.remainingGaps).toContain("REV-003 homologation");
+  expect(assessment).toContain("Estabilidade produtiva estreita RuntimeManager observada");
+  expect(assessment).toContain("24/24 artefatos conferiram hash/tamanho");
   expect(assessment).toContain("não homologa REV-003");
 });

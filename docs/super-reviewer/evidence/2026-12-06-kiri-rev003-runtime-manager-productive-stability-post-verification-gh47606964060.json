@@ -1,0 +1,1004 @@
+{
+  "schemaVersion": 1,
+  "kind": "kiri-rev003-runtime-manager-productive-stability-post-verification",
+  "generatedAt": "2026-12-06T04:20:21.120468Z",
+  "subject": "REV-003 productive RuntimeManager Linux x64 multi-job stability verification",
+  "workflowRun": "https://github.com/Personed/Praxis/actions/runs/47606964060",
+  "workflowRunId": 47606964060,
+  "workflowRevision": "292290ac3a41cd291d4895ab4dfe5011a319e34f",
+  "workflow": "https://github.com/Personed/Praxis/blob/292290ac3a41cd291d4895ab4dfe5011a319e34f/.github/workflows/kiri-rev003-productive-stability.yml",
+  "imageDigest": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
+  "kiriArtifact": {
+    "version": "0.3.0",
+    "package": "kiri_0.3.0_amd64.deb",
+    "sha256": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+    "manifestSelected": "rev002-gh47595447237#kiri_0.3.0_amd64.deb"
+  },
+  "verificationHost": "local macOS review host using ffprobe/ffmpeg and validate-rev003-evidence.mjs; no Kiri execution performed locally",
+  "independentChecks": [
+    "each RuntimeManager proof report required operation state ready, stage verify_capabilities, terminal operation.ready, zero unresolved mutations and zero uncertain mutations",
+    "Kiri artifact version/digest/manifest selection and REV-003 image digest compared with the pinned productive inputs",
+    "validator rerun locally against each extracted artifact bundle with --root",
+    "exactly one exported manifest.json required per fresh job",
+    "artifact sha256 and byte sizes recomputed from extracted files",
+    "assertion ids/outcomes recomputed from raw report observations and compared with report outcomes",
+    "video duration measured independently with ffprobe",
+    "final video frame compared with final screenshot by SSIM after cropping to the screenshot dimensions",
+    "Chrome trace JSON parsed and traceEvents counted"
+  ],
+  "overall": {
+    "sequentialJobsSucceeded": 3,
+    "allRuntimeManagerOperationsReady": true,
+    "allTerminalEventsOperationReady": true,
+    "allRev003ValidationValid": true,
+    "artifactFilesChecked": 24,
+    "artifactHashMismatches": 0,
+    "artifactSizeMismatches": 0,
+    "assertionsChecked": 18,
+    "allAssertionOutcomesRecomputedConsistently": true,
+    "baselinePasses": 3,
+    "defectiveDetections": 3,
+    "videoDurationSecondsRange": [
+      2.9,
+      3.333
+    ],
+    "minimumFinalFrameSsim": 0.999889,
+    "traceEventCountRange": [
+      118195,
+      128681
+    ],
+    "result": "linux_x64_runtime_manager_productive_three_sequential_job_passes_observed_not_homologated",
+    "scope": "three sequential, separate ephemeral GitHub Actions Ubuntu jobs in one workflow run and one revision; each job had a fresh runner, state directory, Kiri installation and container proof, but these are not three separate workflow runs or revisions"
+  },
+  "executions": [
+    {
+      "job": "linux-x64-runtime-manager-run-1",
+      "jobId": 145947659786,
+      "jobStartedAt": "2026-12-06T04:11:28Z",
+      "jobCompletedAt": "2026-12-06T04:14:02Z",
+      "artifact": {
+        "name": "kiri-runtime-manager-productive-stability-linux-x64-run-1",
+        "id": 15968853807,
+        "zipSha256": "44fa59d31b8db4d58959e1cc73e8f5e2249f1cf54441b04d3c4fe7d094b718f8",
+        "zipBytes": 4475487
+      },
+      "runId": "gh-47606964060-productive-run-1",
+      "requestId": "runtime-manager-proof-gh-47606964060-productive-run-1",
+      "operation": {
+        "operationId": "operation-399d0434-df34-4a5a-b316-ec01c430a392",
+        "consumerId": "runtime-manager-proof:gh-47606964060-productive-run-1",
+        "state": "ready",
+        "stage": "verify_capabilities",
+        "eventSequence": 11,
+        "createdAt": "2026-12-06T04:12:57.222Z",
+        "updatedAt": "2026-12-06T04:13:56.018Z"
+      },
+      "unresolvedMutationCount": 0,
+      "uncertainMutationCount": 0,
+      "matrixArtifact": {
+        "version": "0.3.0",
+        "sha256": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+        "manifestSelected": "rev002-gh47595447237#kiri_0.3.0_amd64.deb"
+      },
+      "imageDigest": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
+      "evidenceRefs": [
+        "kiri-volume:praxis-ready-operation399-evidence",
+        "rev003-run:runtime-readiness-operation399d043/attempt-10",
+        "host-export:/home/runner/work/Praxis/Praxis/runtime-manager-state-run-1/cache/rev003-evidence/runtime-readiness-operation399d043-attempt-10"
+      ],
+      "rawReports": {
+        "outer": {
+          "path": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-runtime-manager-productive-stability-run-1-outer-gh47606964060.json",
+          "sha256": "df7041a2fe52b8bd96ad5ad4bce02dce849ef3cddc994edc2305cdcfc7e51252"
+        },
+        "diagnostics": {
+          "path": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-runtime-manager-productive-stability-run-1-diagnostics-gh47606964060.json",
+          "sha256": "c0778424bb280a2ee7a70ff3b2865bb2c51664e55839abe526c716f864e7881a"
+        },
+        "manifest": {
+          "path": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-runtime-manager-productive-stability-run-1-manifest-gh47606964060.json",
+          "sha256": "16fdff11de898455cafa01658cd272c00c590ff378677c521928d3f6da7b0f44"
+        },
+        "validation": {
+          "path": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-runtime-manager-productive-stability-run-1-validation-gh47606964060.json",
+          "sha256": "655823ac7f996b259837b1279f4757264aac1ab82808d9b562c06a9f640f36af"
+        }
+      },
+      "evidenceEnvironment": {
+        "os": "linux",
+        "arch": "x86_64",
+        "kiriVersion": "0.3.0",
+        "imageDigest": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
+        "chromium": "Chromium 156.0.8078.114 built on Debian GNU/Linux 12 (bookworm)",
+        "agentBrowser": "agent-browser 0.39.4",
+        "ffmpeg": "ffmpeg version 5.1.9-0+deb12u1 Copyright (c) 2000-2026 the FFmpeg developers",
+        "networkPolicy": "none",
+        "browserArgs": "--no-sandbox,--disable-dev-shm-usage",
+        "display": ":99",
+        "effectiveUser": "1000:1000",
+        "sharedMemory": "shm                   64     0        64   0% /dev/shm"
+      },
+      "independentValidation": {
+        "valid": true,
+        "errors": []
+      },
+      "variants": [
+        {
+          "name": "baseline",
+          "expectedOutcome": "pass",
+          "observedOutcome": "pass",
+          "artifacts": [
+            {
+              "kind": "screenshot",
+              "path": "baseline/final.png",
+              "sha256": "82ba88a4054e3958cee12a0d0d5cfe9e000cecdd2f7ae20c8ffa8e7edf594874",
+              "bytes": 13533,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            },
+            {
+              "kind": "video",
+              "path": "baseline/video.webm",
+              "sha256": "219a19037aa6536c1f096001db06e176f4a7ef66ad78448976c055e8ae2e1d3d",
+              "bytes": 33487,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            },
+            {
+              "kind": "trace",
+              "path": "baseline/trace.json",
+              "sha256": "a88b129ce14184b8ae0445a175e0b7e2320a55d592393318455182152dffe2d5",
+              "bytes": 21076942,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            },
+            {
+              "kind": "report",
+              "path": "baseline/report.json",
+              "sha256": "0e46a469f0d210b23dbf264fbb8204179e023d58383344d8ead9c02fd143ce48",
+              "bytes": 12217,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            }
+          ],
+          "assertions": {
+            "recomputed": [
+              {
+                "id": "initial-write",
+                "outcome": "pass"
+              },
+              {
+                "id": "persistence-after-reload",
+                "outcome": "pass"
+              },
+              {
+                "id": "interaction-checkpoint",
+                "outcome": "pass"
+              }
+            ],
+            "reported": [
+              {
+                "id": "initial-write",
+                "outcome": "pass"
+              },
+              {
+                "id": "persistence-after-reload",
+                "outcome": "pass"
+              },
+              {
+                "id": "interaction-checkpoint",
+                "outcome": "pass"
+              }
+            ],
+            "allConsistent": true
+          },
+          "videoDurationSeconds": 2.9,
+          "videoDimensions": [
+            1042,
+            790
+          ],
+          "screenshotDimensions": [
+            1042,
+            789
+          ],
+          "finalFrameScreenshotSsim": 0.999894,
+          "traceBytes": 21076942,
+          "traceEventCount": 118195,
+          "observations": {
+            "firstLoad": {
+              "state": "written",
+              "value": "rev003-ok",
+              "mode": "normal",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "afterReload": {
+              "state": "reloaded",
+              "value": "rev003-ok",
+              "mode": "normal",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "finalCheckpoint": {
+              "state": "reloaded",
+              "value": "rev003-ok",
+              "mode": "normal",
+              "interactionCount": "2",
+              "note": "rev003-video-interaction",
+              "confirmed": "true"
+            }
+          }
+        },
+        {
+          "name": "defective",
+          "expectedOutcome": "fail",
+          "observedOutcome": "fail",
+          "artifacts": [
+            {
+              "kind": "screenshot",
+              "path": "defective/final.png",
+              "sha256": "056fd90dd45748a2f251bc1fa876900e0c6aab9870af448726cdc4b09b035fdc",
+              "bytes": 14413,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            },
+            {
+              "kind": "video",
+              "path": "defective/video.webm",
+              "sha256": "4d94a17b2b98de586f9dff18fc32986c77275dcb8cddda079b401824282c40fa",
+              "bytes": 35177,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            },
+            {
+              "kind": "trace",
+              "path": "defective/trace.json",
+              "sha256": "8871de67501580687bb5390e157e9f8249ebdac62c5ba23441192f5103eda0c5",
+              "bytes": 23141132,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            },
+            {
+              "kind": "report",
+              "path": "defective/report.json",
+              "sha256": "14dfbbd3f1cd3159b57d83ea9853b2475ba349149dc18699573c35a0e3e67f0c",
+              "bytes": 12419,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            }
+          ],
+          "assertions": {
+            "recomputed": [
+              {
+                "id": "initial-write",
+                "outcome": "pass"
+              },
+              {
+                "id": "persistence-after-reload",
+                "outcome": "fail"
+              },
+              {
+                "id": "interaction-checkpoint",
+                "outcome": "pass"
+              }
+            ],
+            "reported": [
+              {
+                "id": "initial-write",
+                "outcome": "pass"
+              },
+              {
+                "id": "persistence-after-reload",
+                "outcome": "fail"
+              },
+              {
+                "id": "interaction-checkpoint",
+                "outcome": "pass"
+              }
+            ],
+            "allConsistent": true
+          },
+          "videoDurationSeconds": 2.9,
+          "videoDimensions": [
+            1042,
+            790
+          ],
+          "screenshotDimensions": [
+            1042,
+            789
+          ],
+          "finalFrameScreenshotSsim": 0.999896,
+          "traceBytes": 23141132,
+          "traceEventCount": 126266,
+          "observations": {
+            "firstLoad": {
+              "state": "written",
+              "value": "rev003-ok",
+              "mode": "corrupt-on-read",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "afterReload": {
+              "state": "reloaded",
+              "value": "rev003-ok-corrupted",
+              "mode": "corrupt-on-read",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "finalCheckpoint": {
+              "state": "reloaded",
+              "value": "rev003-ok-corrupted",
+              "mode": "corrupt-on-read",
+              "interactionCount": "2",
+              "note": "rev003-video-interaction",
+              "confirmed": "true"
+            }
+          }
+        }
+      ],
+      "artifactChecks": {
+        "checked": 8,
+        "hashMismatches": 0,
+        "sizeMismatches": 0
+      },
+      "productiveChecks": {
+        "stateReady": true,
+        "stageVerifyCapabilities": true,
+        "platformLinuxX64": true,
+        "artifactVersionPinned": true,
+        "artifactDigestPinned": true,
+        "manifestSelectedPinned": true,
+        "unresolvedZero": true,
+        "uncertainZero": true,
+        "terminalOperationReady": true,
+        "imageDigestPinned": true,
+        "exactlyOneManifest": true,
+        "hostValidatorValid": true,
+        "allArtifactHashesMatch": true,
+        "allArtifactSizesMatch": true,
+        "allAssertionsConsistent": true,
+        "baselinePass": true,
+        "defectiveFail": true
+      }
+    },
+    {
+      "job": "linux-x64-runtime-manager-run-2",
+      "jobId": 145948353927,
+      "jobStartedAt": "2026-12-06T04:14:04Z",
+      "jobCompletedAt": "2026-12-06T04:15:56Z",
+      "artifact": {
+        "name": "kiri-runtime-manager-productive-stability-linux-x64-run-2",
+        "id": 15969279688,
+        "zipSha256": "c5650ffa117c9c057ac8a0e35a65a5847ca1c643214f2b58418fd36356d0df74",
+        "zipBytes": 4776605
+      },
+      "runId": "gh-47606964060-productive-run-2",
+      "requestId": "runtime-manager-proof-gh-47606964060-productive-run-2",
+      "operation": {
+        "operationId": "operation-3d56a7c3-d8fc-453a-a1ec-cfaa0585f023",
+        "consumerId": "runtime-manager-proof:gh-47606964060-productive-run-2",
+        "state": "ready",
+        "stage": "verify_capabilities",
+        "eventSequence": 11,
+        "createdAt": "2026-12-06T04:14:50.640Z",
+        "updatedAt": "2026-12-06T04:15:51.150Z"
+      },
+      "unresolvedMutationCount": 0,
+      "uncertainMutationCount": 0,
+      "matrixArtifact": {
+        "version": "0.3.0",
+        "sha256": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+        "manifestSelected": "rev002-gh47595447237#kiri_0.3.0_amd64.deb"
+      },
+      "imageDigest": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
+      "evidenceRefs": [
+        "kiri-volume:praxis-ready-operation3d5-evidence",
+        "rev003-run:runtime-readiness-operation3d56a7c/attempt-10",
+        "host-export:/home/runner/work/Praxis/Praxis/runtime-manager-state-run-2/cache/rev003-evidence/runtime-readiness-operation3d56a7c-attempt-10"
+      ],
+      "rawReports": {
+        "outer": {
+          "path": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-runtime-manager-productive-stability-run-2-outer-gh47606964060.json",
+          "sha256": "673cd5a3bb5c4f055282756b3524179f82b635d714d278dcc64bbc2bd56055c5"
+        },
+        "diagnostics": {
+          "path": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-runtime-manager-productive-stability-run-2-diagnostics-gh47606964060.json",
+          "sha256": "03658973221d7b11bc45a5df18896ed2e53acbfe69c8bc12c7d05b0c2496da72"
+        },
+        "manifest": {
+          "path": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-runtime-manager-productive-stability-run-2-manifest-gh47606964060.json",
+          "sha256": "350dbaaa48f4e4fbebc9d3270684dd8f31b8513ce2661e614f4e6a9eb9fc21cd"
+        },
+        "validation": {
+          "path": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-runtime-manager-productive-stability-run-2-validation-gh47606964060.json",
+          "sha256": "655823ac7f996b259837b1279f4757264aac1ab82808d9b562c06a9f640f36af"
+        }
+      },
+      "evidenceEnvironment": {
+        "os": "linux",
+        "arch": "x86_64",
+        "kiriVersion": "0.3.0",
+        "imageDigest": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
+        "chromium": "Chromium 156.0.8078.114 built on Debian GNU/Linux 12 (bookworm)",
+        "agentBrowser": "agent-browser 0.39.4",
+        "ffmpeg": "ffmpeg version 5.1.9-0+deb12u1 Copyright (c) 2000-2026 the FFmpeg developers",
+        "networkPolicy": "none",
+        "browserArgs": "--no-sandbox,--disable-dev-shm-usage",
+        "display": ":99",
+        "effectiveUser": "1000:1000",
+        "sharedMemory": "shm                   64     0        64   0% /dev/shm"
+      },
+      "independentValidation": {
+        "valid": true,
+        "errors": []
+      },
+      "variants": [
+        {
+          "name": "baseline",
+          "expectedOutcome": "pass",
+          "observedOutcome": "pass",
+          "artifacts": [
+            {
+              "kind": "screenshot",
+              "path": "baseline/final.png",
+              "sha256": "82ba88a4054e3958cee12a0d0d5cfe9e000cecdd2f7ae20c8ffa8e7edf594874",
+              "bytes": 13533,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            },
+            {
+              "kind": "video",
+              "path": "baseline/video.webm",
+              "sha256": "2b2e455d45ed633f69e9700f5fc64bdd1931a667d98b76cce4ad5c1575422b3f",
+              "bytes": 39511,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            },
+            {
+              "kind": "trace",
+              "path": "baseline/trace.json",
+              "sha256": "71446b8ab26f3c4060516a7e6296d8f664cf114dcc2924a90f4f3935545ba60f",
+              "bytes": 22691246,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            },
+            {
+              "kind": "report",
+              "path": "baseline/report.json",
+              "sha256": "af0dbba4b6f5f355c26d132b2c32d1b4a4d721eae966982011eb23a3f5f8aa02",
+              "bytes": 12217,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            }
+          ],
+          "assertions": {
+            "recomputed": [
+              {
+                "id": "initial-write",
+                "outcome": "pass"
+              },
+              {
+                "id": "persistence-after-reload",
+                "outcome": "pass"
+              },
+              {
+                "id": "interaction-checkpoint",
+                "outcome": "pass"
+              }
+            ],
+            "reported": [
+              {
+                "id": "initial-write",
+                "outcome": "pass"
+              },
+              {
+                "id": "persistence-after-reload",
+                "outcome": "pass"
+              },
+              {
+                "id": "interaction-checkpoint",
+                "outcome": "pass"
+              }
+            ],
+            "allConsistent": true
+          },
+          "videoDurationSeconds": 3.0,
+          "videoDimensions": [
+            1042,
+            790
+          ],
+          "screenshotDimensions": [
+            1042,
+            789
+          ],
+          "finalFrameScreenshotSsim": 0.999907,
+          "traceBytes": 22691246,
+          "traceEventCount": 122994,
+          "observations": {
+            "firstLoad": {
+              "state": "written",
+              "value": "rev003-ok",
+              "mode": "normal",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "afterReload": {
+              "state": "reloaded",
+              "value": "rev003-ok",
+              "mode": "normal",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "finalCheckpoint": {
+              "state": "reloaded",
+              "value": "rev003-ok",
+              "mode": "normal",
+              "interactionCount": "2",
+              "note": "rev003-video-interaction",
+              "confirmed": "true"
+            }
+          }
+        },
+        {
+          "name": "defective",
+          "expectedOutcome": "fail",
+          "observedOutcome": "fail",
+          "artifacts": [
+            {
+              "kind": "screenshot",
+              "path": "defective/final.png",
+              "sha256": "056fd90dd45748a2f251bc1fa876900e0c6aab9870af448726cdc4b09b035fdc",
+              "bytes": 14413,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            },
+            {
+              "kind": "video",
+              "path": "defective/video.webm",
+              "sha256": "dfc0d026203f9ebb49eaa08b0df4776c409a49f2ba09e8f098b6e700e0f12fc1",
+              "bytes": 42080,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            },
+            {
+              "kind": "trace",
+              "path": "defective/trace.json",
+              "sha256": "df00b81ebf1be93550780ce330e45c6d3f4ff07d5942f9d2d8ee0cfd0a71ed36",
+              "bytes": 22978479,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            },
+            {
+              "kind": "report",
+              "path": "defective/report.json",
+              "sha256": "3523fbde8112fea6f325d5b1688d19b55a148c13face12261544959bdd79436a",
+              "bytes": 12419,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            }
+          ],
+          "assertions": {
+            "recomputed": [
+              {
+                "id": "initial-write",
+                "outcome": "pass"
+              },
+              {
+                "id": "persistence-after-reload",
+                "outcome": "fail"
+              },
+              {
+                "id": "interaction-checkpoint",
+                "outcome": "pass"
+              }
+            ],
+            "reported": [
+              {
+                "id": "initial-write",
+                "outcome": "pass"
+              },
+              {
+                "id": "persistence-after-reload",
+                "outcome": "fail"
+              },
+              {
+                "id": "interaction-checkpoint",
+                "outcome": "pass"
+              }
+            ],
+            "allConsistent": true
+          },
+          "videoDurationSeconds": 3.033,
+          "videoDimensions": [
+            1042,
+            790
+          ],
+          "screenshotDimensions": [
+            1042,
+            789
+          ],
+          "finalFrameScreenshotSsim": 0.999908,
+          "traceBytes": 22978479,
+          "traceEventCount": 124159,
+          "observations": {
+            "firstLoad": {
+              "state": "written",
+              "value": "rev003-ok",
+              "mode": "corrupt-on-read",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "afterReload": {
+              "state": "reloaded",
+              "value": "rev003-ok-corrupted",
+              "mode": "corrupt-on-read",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "finalCheckpoint": {
+              "state": "reloaded",
+              "value": "rev003-ok-corrupted",
+              "mode": "corrupt-on-read",
+              "interactionCount": "2",
+              "note": "rev003-video-interaction",
+              "confirmed": "true"
+            }
+          }
+        }
+      ],
+      "artifactChecks": {
+        "checked": 8,
+        "hashMismatches": 0,
+        "sizeMismatches": 0
+      },
+      "productiveChecks": {
+        "stateReady": true,
+        "stageVerifyCapabilities": true,
+        "platformLinuxX64": true,
+        "artifactVersionPinned": true,
+        "artifactDigestPinned": true,
+        "manifestSelectedPinned": true,
+        "unresolvedZero": true,
+        "uncertainZero": true,
+        "terminalOperationReady": true,
+        "imageDigestPinned": true,
+        "exactlyOneManifest": true,
+        "hostValidatorValid": true,
+        "allArtifactHashesMatch": true,
+        "allArtifactSizesMatch": true,
+        "allAssertionsConsistent": true,
+        "baselinePass": true,
+        "defectiveFail": true
+      }
+    },
+    {
+      "job": "linux-x64-runtime-manager-run-3",
+      "jobId": 145948859930,
+      "jobStartedAt": "2026-12-06T04:15:58Z",
+      "jobCompletedAt": "2026-12-06T04:17:43Z",
+      "artifact": {
+        "name": "kiri-runtime-manager-productive-stability-linux-x64-run-3",
+        "id": 15970090444,
+        "zipSha256": "73a4356315576a9ab0787021efe507f20d8b3b169e3a864d3dba965e4dc8b9c1",
+        "zipBytes": 4960918
+      },
+      "runId": "gh-47606964060-productive-run-3",
+      "requestId": "runtime-manager-proof-gh-47606964060-productive-run-3",
+      "operation": {
+        "operationId": "operation-df24e223-08f8-418e-aaeb-7eaa14d465cf",
+        "consumerId": "runtime-manager-proof:gh-47606964060-productive-run-3",
+        "state": "ready",
+        "stage": "verify_capabilities",
+        "eventSequence": 11,
+        "createdAt": "2026-12-06T04:16:39.187Z",
+        "updatedAt": "2026-12-06T04:17:36.244Z"
+      },
+      "unresolvedMutationCount": 0,
+      "uncertainMutationCount": 0,
+      "matrixArtifact": {
+        "version": "0.3.0",
+        "sha256": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+        "manifestSelected": "rev002-gh47595447237#kiri_0.3.0_amd64.deb"
+      },
+      "imageDigest": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
+      "evidenceRefs": [
+        "kiri-volume:praxis-ready-operationdf2-evidence",
+        "rev003-run:runtime-readiness-operationdf24e22/attempt-10",
+        "host-export:/home/runner/work/Praxis/Praxis/runtime-manager-state-run-3/cache/rev003-evidence/runtime-readiness-operationdf24e22-attempt-10"
+      ],
+      "rawReports": {
+        "outer": {
+          "path": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-runtime-manager-productive-stability-run-3-outer-gh47606964060.json",
+          "sha256": "84b7ed28122e8d4c1582fd77c5e890464e6489a19977ece28756aca2d8dfe4e4"
+        },
+        "diagnostics": {
+          "path": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-runtime-manager-productive-stability-run-3-diagnostics-gh47606964060.json",
+          "sha256": "2b00d5d5f186b6a2ab4c81b3406d3d1f0d44cc2b5ec89d9117e7ea9a91a4d2e2"
+        },
+        "manifest": {
+          "path": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-runtime-manager-productive-stability-run-3-manifest-gh47606964060.json",
+          "sha256": "f8f92746f87a6dc4083de8015d77ce072b18c466a1a6d1f17fc4ac3d22a813de"
+        },
+        "validation": {
+          "path": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-runtime-manager-productive-stability-run-3-validation-gh47606964060.json",
+          "sha256": "655823ac7f996b259837b1279f4757264aac1ab82808d9b562c06a9f640f36af"
+        }
+      },
+      "evidenceEnvironment": {
+        "os": "linux",
+        "arch": "x86_64",
+        "kiriVersion": "0.3.0",
+        "imageDigest": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
+        "chromium": "Chromium 156.0.8078.114 built on Debian GNU/Linux 12 (bookworm)",
+        "agentBrowser": "agent-browser 0.39.4",
+        "ffmpeg": "ffmpeg version 5.1.9-0+deb12u1 Copyright (c) 2000-2026 the FFmpeg developers",
+        "networkPolicy": "none",
+        "browserArgs": "--no-sandbox,--disable-dev-shm-usage",
+        "display": ":99",
+        "effectiveUser": "1000:1000",
+        "sharedMemory": "shm                   64     0        64   0% /dev/shm"
+      },
+      "independentValidation": {
+        "valid": true,
+        "errors": []
+      },
+      "variants": [
+        {
+          "name": "baseline",
+          "expectedOutcome": "pass",
+          "observedOutcome": "pass",
+          "artifacts": [
+            {
+              "kind": "screenshot",
+              "path": "baseline/final.png",
+              "sha256": "82ba88a4054e3958cee12a0d0d5cfe9e000cecdd2f7ae20c8ffa8e7edf594874",
+              "bytes": 13533,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            },
+            {
+              "kind": "video",
+              "path": "baseline/video.webm",
+              "sha256": "7dc6de3dce818e149738abdfe0ff942f842f882d6ec8b0b0ffa141f249106268",
+              "bytes": 36069,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            },
+            {
+              "kind": "trace",
+              "path": "baseline/trace.json",
+              "sha256": "e903763d5dab09873bbc94cc3da59cfb6aab457d341d1179661d7af70cb8fa03",
+              "bytes": 23606378,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            },
+            {
+              "kind": "report",
+              "path": "baseline/report.json",
+              "sha256": "d8014820fa8e038cb9cf6a83d04389a382fe9b6f17736a72c073d648cf1e4287",
+              "bytes": 12217,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            }
+          ],
+          "assertions": {
+            "recomputed": [
+              {
+                "id": "initial-write",
+                "outcome": "pass"
+              },
+              {
+                "id": "persistence-after-reload",
+                "outcome": "pass"
+              },
+              {
+                "id": "interaction-checkpoint",
+                "outcome": "pass"
+              }
+            ],
+            "reported": [
+              {
+                "id": "initial-write",
+                "outcome": "pass"
+              },
+              {
+                "id": "persistence-after-reload",
+                "outcome": "pass"
+              },
+              {
+                "id": "interaction-checkpoint",
+                "outcome": "pass"
+              }
+            ],
+            "allConsistent": true
+          },
+          "videoDurationSeconds": 3.2,
+          "videoDimensions": [
+            1042,
+            790
+          ],
+          "screenshotDimensions": [
+            1042,
+            789
+          ],
+          "finalFrameScreenshotSsim": 0.999889,
+          "traceBytes": 23606378,
+          "traceEventCount": 128681,
+          "observations": {
+            "firstLoad": {
+              "state": "written",
+              "value": "rev003-ok",
+              "mode": "normal",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "afterReload": {
+              "state": "reloaded",
+              "value": "rev003-ok",
+              "mode": "normal",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "finalCheckpoint": {
+              "state": "reloaded",
+              "value": "rev003-ok",
+              "mode": "normal",
+              "interactionCount": "2",
+              "note": "rev003-video-interaction",
+              "confirmed": "true"
+            }
+          }
+        },
+        {
+          "name": "defective",
+          "expectedOutcome": "fail",
+          "observedOutcome": "fail",
+          "artifacts": [
+            {
+              "kind": "screenshot",
+              "path": "defective/final.png",
+              "sha256": "056fd90dd45748a2f251bc1fa876900e0c6aab9870af448726cdc4b09b035fdc",
+              "bytes": 14413,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            },
+            {
+              "kind": "video",
+              "path": "defective/video.webm",
+              "sha256": "038b716108543eee1cfc55e91cb9ce1941bb8f2f8f91597cac0da6134ea3f820",
+              "bytes": 37359,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            },
+            {
+              "kind": "trace",
+              "path": "defective/trace.json",
+              "sha256": "0ad9c20859d717f098989b269d7e415233bf2180820c16a062dda4799e451235",
+              "bytes": 23357316,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            },
+            {
+              "kind": "report",
+              "path": "defective/report.json",
+              "sha256": "aa17d6e9f0debf118eee3942b5d0d94a1a09a22134f14256b5eb35799e5789b5",
+              "bytes": 12419,
+              "sha256MatchesManifest": true,
+              "sizeMatchesManifest": true
+            }
+          ],
+          "assertions": {
+            "recomputed": [
+              {
+                "id": "initial-write",
+                "outcome": "pass"
+              },
+              {
+                "id": "persistence-after-reload",
+                "outcome": "fail"
+              },
+              {
+                "id": "interaction-checkpoint",
+                "outcome": "pass"
+              }
+            ],
+            "reported": [
+              {
+                "id": "initial-write",
+                "outcome": "pass"
+              },
+              {
+                "id": "persistence-after-reload",
+                "outcome": "fail"
+              },
+              {
+                "id": "interaction-checkpoint",
+                "outcome": "pass"
+              }
+            ],
+            "allConsistent": true
+          },
+          "videoDurationSeconds": 3.333,
+          "videoDimensions": [
+            1042,
+            790
+          ],
+          "screenshotDimensions": [
+            1042,
+            789
+          ],
+          "finalFrameScreenshotSsim": 0.999894,
+          "traceBytes": 23357316,
+          "traceEventCount": 125661,
+          "observations": {
+            "firstLoad": {
+              "state": "written",
+              "value": "rev003-ok",
+              "mode": "corrupt-on-read",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "afterReload": {
+              "state": "reloaded",
+              "value": "rev003-ok-corrupted",
+              "mode": "corrupt-on-read",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "finalCheckpoint": {
+              "state": "reloaded",
+              "value": "rev003-ok-corrupted",
+              "mode": "corrupt-on-read",
+              "interactionCount": "2",
+              "note": "rev003-video-interaction",
+              "confirmed": "true"
+            }
+          }
+        }
+      ],
+      "artifactChecks": {
+        "checked": 8,
+        "hashMismatches": 0,
+        "sizeMismatches": 0
+      },
+      "productiveChecks": {
+        "stateReady": true,
+        "stageVerifyCapabilities": true,
+        "platformLinuxX64": true,
+        "artifactVersionPinned": true,
+        "artifactDigestPinned": true,
+        "manifestSelectedPinned": true,
+        "unresolvedZero": true,
+        "uncertainZero": true,
+        "terminalOperationReady": true,
+        "imageDigestPinned": true,
+        "exactlyOneManifest": true,
+        "hostValidatorValid": true,
+        "allArtifactHashesMatch": true,
+        "allArtifactSizesMatch": true,
+        "allAssertionsConsistent": true,
+        "baselinePass": true,
+        "defectiveFail": true
+      }
+    }
+  ],
+  "limitations": [
+    "narrow repeatability evidence only within one workflow run/revision",
+    "no separate workflow-run temporal stability, Windows, macOS, Linux arm64 or non-CI host coverage",
+    "hidden-view independence remains unproven",
+    "includesFinalCheckpoint and sameExecution remain runner-generated metadata fields, although final-frame SSIM, trace non-emptiness, assertions, durations, hashes and sizes were independently re-measured",
+    "this is not product-wide READY, end-user installation support, final consumer homologation or REV-003 homologation"
+  ]
+}

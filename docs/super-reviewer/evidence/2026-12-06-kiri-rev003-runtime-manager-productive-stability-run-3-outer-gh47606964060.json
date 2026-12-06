@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "kind": "kiri-runtime-manager-productive-proof",
+  "runId": "gh-47606964060-productive-run-3",
+  "operation": {
+    "schemaVersion": 1,
+    "requestId": "runtime-manager-proof-gh-47606964060-productive-run-3",
+    "operationId": "operation-df24e223-08f8-418e-aaeb-7eaa14d465cf",
+    "installationId": "praxis-kiri-runtime",
+    "consumerId": "runtime-manager-proof:gh-47606964060-productive-run-3",
+    "contractRevision": "2026-12-05-rev004-runtime-manager-contract",
+    "state": "ready",
+    "stage": "verify_capabilities",
+    "platform": "linux-x64",
+    "artifactVersion": "0.3.0",
+    "artifactDigest": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+    "manifestSelected": "rev002-gh47595447237#kiri_0.3.0_amd64.deb",
+    "ownership": "managed",
+    "checkpointId": "checkpoint-70254e94-c74a-46a4-8928-6446f668ef50",
+    "eventSequence": 11,
+    "diagnosticRefs": [],
+    "compatibleProfileKey": "linux-x64/reviewer-profile-v1",
+    "createdAt": "2026-12-06T04:16:39.187Z",
+    "updatedAt": "2026-12-06T04:17:36.244Z"
+  },
+  "events": [
+    {
+      "sequence": 1,
+      "type": "ensure_ready.started",
+      "payload": {
+        "consumerId": "runtime-manager-proof:gh-47606964060-productive-run-3",
+        "requestId": "runtime-manager-proof-gh-47606964060-productive-run-3"
+      },
+      "createdAt": "2026-12-06T04:16:39.187Z"
+    },
+    {
+      "sequence": 2,
+      "type": "manifest.selected",
+      "payload": {
+        "matrixVersion": "rev002-gh47595447237",
+        "artifactVersion": "0.3.0",
+        "artifactDigest": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+        "package": "kiri_0.3.0_amd64.deb"
+      },
+      "createdAt": "2026-12-06T04:16:39.192Z"
+    },
+    {
+      "sequence": 3,
+      "type": "stage.advanced",
+      "payload": {
+        "from": "detect",
+        "to": "preflight"
+      },
+      "createdAt": "2026-12-06T04:16:39.193Z"
+    },
+    {
+      "sequence": 4,
+      "type": "stage.advanced",
+      "payload": {
+        "from": "preflight",
+        "to": "download"
+      },
+      "createdAt": "2026-12-06T04:16:39.195Z"
+    },
+    {
+      "sequence": 5,
+      "type": "stage.advanced",
+      "payload": {
+        "from": "download",
+        "to": "verify"
+      },
+      "createdAt": "2026-12-06T04:16:39.725Z"
+    },
+    {
+      "sequence": 6,
+      "type": "stage.advanced",
+      "payload": {
+        "from": "verify",
+        "to": "install"
+      },
+      "createdAt": "2026-12-06T04:16:40.493Z"
+    },
+    {
+      "sequence": 7,
+      "type": "stage.advanced",
+      "payload": {
+        "from": "install",
+        "to": "configure_os_engine"
+      },
+      "createdAt": "2026-12-06T04:16:49.148Z"
+    },
+    {
+      "sequence": 8,
+      "type": "stage.advanced",
+      "payload": {
+        "from": "configure_os_engine",
+        "to": "start"
+      },
+      "createdAt": "2026-12-06T04:16:49.554Z"
+    },
+    {
+      "sequence": 9,
+      "type": "stage.advanced",
+      "payload": {
+        "from": "start",
+        "to": "prepare_images"
+      },
+      "createdAt": "2026-12-06T04:16:51.988Z"
+    },
+    {
+      "sequence": 10,
+      "type": "stage.advanced",
+      "payload": {
+        "from": "prepare_images",
+        "to": "verify_capabilities"
+      },
+      "createdAt": "2026-12-06T04:17:04.888Z"
+    },
+    {
+      "sequence": 11,
+      "type": "operation.ready",
+      "payload": {
+        "capabilities": {
+          "networkAttach": true,
+          "volumeCreate": true,
+          "containerCreateObserved": true,
+          "containerStart": true,
+          "volumeFileRoundTrip": true,
+          "networkAttachObserved": true,
+          "containerCreateStartExec": true,
+          "browserCapture": true,
+          "mediaExport": true
+        },
+        "artifactDigest": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+        "imageDigest": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
+        "evidenceRefs": [
+          "kiri-volume:praxis-ready-operationdf2-evidence",
+          "rev003-run:runtime-readiness-operationdf24e22/attempt-10",
+          "host-export:/home/runner/work/Praxis/Praxis/runtime-manager-state-run-3/cache/rev003-evidence/runtime-readiness-operationdf24e22-attempt-10"
+        ]
+      },
+      "createdAt": "2026-12-06T04:17:36.244Z"
+    }
+  ],
+  "diagnosticsPath": "runtime-manager-proof-run-3/diagnostics/kiri-runtime-diagnostics-operation-df24e223-08f8-418e-aaeb-7eaa14d465cf.json",
+  "unresolvedMutationCount": 0,
+  "uncertainMutationCount": 0,
+  "evidenceRoot": "/home/runner/work/Praxis/Praxis/runtime-manager-state-run-3/cache/rev003-evidence",
+  "scope": "one real RuntimeManager preparation worker execution on the current host; not multiplatform evidence or homologation"
+}
