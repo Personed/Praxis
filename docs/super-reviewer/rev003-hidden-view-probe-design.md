@@ -1,22 +1,22 @@
 # REV-003 hidden-view — design do probe e do validador
 
-Data: 2026-12-06. Estado: `design_only_not_implemented`. Este documento não executa probe, não implementa captura produtiva e não altera READY/homologação. Ele define o desenho mínimo para implementar o probe depois que a microfatia produtiva existir.
+Data: 2026-12-06. Estado: `design_only_not_implemented`. Este documento não executa probe, não produz evidência hidden-view e não altera READY/homologação. Ele define o desenho mínimo para implementar o probe; a microfatia produtiva inicial já existe, mas ainda não está integrada end-to-end nem validada pelo probe.
 
 ## Fatos arquiteturais observados
 
 1. No caminho Tauri/sidecar atual, `RemoteWebContentsView.setVisible(false)` interrompe a screencast visual (`stopScreencast`). Essa screencast é consumo visual da view, não uma captura contínua independente.
-2. Não existe hoje um owner de captura contínua separado, identificado por `reviewRunId`/`captureSessionId` e controlado pelo ciclo de vida da ReviewRun/RuntimeManager.
-3. O `BrowserWindow` do shim Node/sidecar não é uma janela Tauri real: `isMinimized()` retorna `false` e `minimize()` é no-op. Portanto um probe puramente Node/sidecar não consegue representar honestamente `window_minimized`.
+2. A microfatia produtiva inicial criou `ReviewRunCaptureOwner`/`ReviewRunCaptureRegistry`, com polling CDP independente, identidade `reviewRunId`/`captureSessionId`, eventos incrementais duráveis, frames hash-indexados e finalização controlada/fail-closed. A integração dessa infraestrutura ao ciclo de vida completo de uma ReviewRun/RuntimeManager real ainda precisa ser exercitada pelo probe/produto.
+3. O `BrowserWindow` do shim Node/sidecar não é a janela Tauri real. A microfatia adicionou reverse-RPC nativo para `get_state`/`minimize`/`restore` e um monitor factual de transições; o cache síncrono do shim é projeção eventual dessa fonte. O probe precisa usar essa instrumentação nativa, nunca o antigo default mockado.
 4. `capturePage(..., { stayHidden: true })` e CDP screenshot podem apoiar captura sem alterar visibilidade, mas isso sozinho não demonstra continuidade temporal nem ownership produtivo.
 
 ## Pré-requisitos produtivos antes do probe
 
 O probe só pode ser produtivo depois que a implementação real fornecer:
 
-- uma captura contínua cujo owner é a execução ReviewRun/RuntimeManager, nunca o componente visual;
+- uma captura contínua cujo owner é a execução ReviewRun/RuntimeManager, nunca o componente visual — infraestrutura inicial implementada, ainda sem integração produtiva end-to-end comprovada;
 - identidade estável `reviewRunId` + `captureSessionId` em todos os eventos, checkpoints e artefatos;
 - eventos factuais de transição para `tab_deselected`, `window_minimized` e `conversation_switched`;
-- instrumentação real de minimização da janela Tauri, não o mock do shim;
+- instrumentação real de minimização da janela Tauri — reverse-RPC nativo e monitor factual implementados, ainda a exercitar no probe real;
 - finalização controlada de artefatos nas paradas de owner e comportamento fail-closed quando o container for removido forçadamente;
 - nenhuma dependência da visibilidade da view para continuar capturando dentro da mesma ReviewRun.
 

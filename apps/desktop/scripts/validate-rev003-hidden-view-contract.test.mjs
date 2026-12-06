@@ -29,9 +29,9 @@ test("REV-003 hidden-view structural fixtures are valid without claiming impleme
   const result = validateRev003HiddenViewContract(contract);
   expect(result.errors).toEqual([]);
   expect(result.valid).toBe(true);
-  expect(contract.status).toBe("contract_only_not_implemented");
-  expect(contract.scope).toContain("no production");
-  expect(contract.scope).toContain("no production capture implementation");
+  expect(contract.status).toBe("production_infrastructure_partial_not_probe_ready");
+  expect(contract.scope).toContain("partial production infrastructure only");
+  expect(contract.scope).toContain("end-to-end ReviewRun integration");
   expect(contract.scope).toContain("REV-003 homologation");
 });
 
@@ -167,7 +167,7 @@ test("mandatory stop matrix covers every required trigger and is not caused by h
 });
 
 test("assessment preserves design decisions and honest contract-only accounting", () => {
-  expect(assessment).toContain("não** implementa captura de produção");
+  expect(assessment).toContain("não** implementava captura de produção");
   expect(assessment).toContain("ReviewRun/RuntimeManager é a dona");
   expect(assessment).toContain("aba deselecionada e janela minimizada");
   expect(assessment).toContain(

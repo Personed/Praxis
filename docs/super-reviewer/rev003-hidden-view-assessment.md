@@ -1,6 +1,6 @@
 # REV-003 hidden-view — avaliação estrutural do contrato
 
-Data: 2026-12-06. Esta fatia **não** implementa captura de produção, não executa probe hidden-view e não altera homologação. Ela registra apenas o contrato estrutural aprovado para uma futura prova.
+Data: 2026-12-06. A fatia original de contrato **não** implementava captura de produção, não executava probe hidden-view e não alterava homologação. Ela registrou o contrato estrutural aprovado para uma futura prova.
 
 ## Decisões de design registradas
 
@@ -12,6 +12,16 @@ Data: 2026-12-06. Esta fatia **não** implementa captura de produção, não exe
 O desenho probe/validador posterior está em [`rev003-hidden-view-probe-design.md`](rev003-hidden-view-probe-design.md); ele permanece `design_only_not_implemented` e depende da microfatia produtiva.
 
 `validate-rev003-hidden-view-evidence.mjs` existe como validador independente preparado, mas nenhuma evidência real foi executada com ele.
+
+## Atualização de implementação produtiva parcial
+
+A microfatia produtiva inicial implementou dois pré-requisitos, sem executar probe e sem evidência hidden-view:
+
+1. `ReviewRunCaptureOwner`/`ReviewRunCaptureRegistry` criam captura contínua por polling CDP independente da visibilidade visual, com identidade `reviewRunId`/`captureSessionId`, eventos incrementais duráveis, frames hash-indexados e finalização/fail-closed sob ownership `review_run_execution`; o componente visual permanece consumidor e nunca owner;
+2. a janela Tauri real expõe `minimized`, `visible`, `focused` e `maximized` por reverse-RPC ao sidecar, com monitor factual de transições e operações reais de minimizar/restaurar. O cache síncrono do shim é apenas projeção eventual dessa fonte nativa, não mais a fonte de verdade.
+
+Escopo obrigatório: ainda falta integrar essa captura ao ciclo de vida de uma ReviewRun/RuntimeManager real, produzir vídeo/artefatos completos do probe, cobrir transições reais e validar independentemente. Esta atualização não é prova hidden-view, não é READY e não homologa REV-003.
+
 
 ## O que o contrato exigirá da evidência real
 

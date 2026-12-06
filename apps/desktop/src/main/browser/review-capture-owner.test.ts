@@ -1,0 +1,99 @@
+import { readFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { ReviewRunCaptureOwner } from "./review-capture-owner";
+
+const cleanups: string[] = [];
+afterEach(async () => {
+  await Promise.all(cleanups.splice(0).map((path) => rm(path, { recursive: true, force: true })));
+});
+
+async function captureRoot(): Promise<string> {
+  const path = await mkdtemp(join(tmpdir(), "modus-review-capture-"));
+  cleanups.push(path);
+  return path;
+}
+
+describe("ReviewRunCaptureOwner", () => {
+  it("captures and finalizes artifacts under review-run ownership without visual ownership", async () => {
+    const directory = await captureRoot();
+    let frames = 0;
+    const owner = new ReviewRunCaptureOwner({
+      reviewRunId: "review-run-test-1",
+      captureSessionId: "capture-test-1",
+      tabId: "tab-test-1",
+      conversationId: "conversation-1",
+      directory,
+      intervalMs: 100,
+      frameSource: {
+        captureFrame: async () => Buffer.from(`frame-${++frames}`),
+      },
+    });
+    owner.start();
+    owner.recordTransition({
+      type: "tab_deselected",
+      hiddenState: "tab_deselected",
+      visibility: "hidden",
+    });
+    owner.checkpoint("duringHidden", "hidden", 42);
+    await new Promise((resolve) => setTimeout(resolve, 130));
+    const result = await owner.finalize("complete_review_run");
+
+    const manifest = JSON.parse(readFileSync(result.manifestPath, "utf8"));
+    expect(manifest).toMatchObject({
+      reviewRunId: "review-run-test-1",
+      captureSessionId: "capture-test-1",
+      ownerType: "review_run_execution",
+      visualComponentOwnsCapture: false,
+      viewIsConsumerOnly: true,
+      finalizedBeforeRemoval: true,
+      stopReason: "complete_review_run",
+    });
+    expect(manifest.frameCount).toBeGreaterThan(0);
+    expect(manifest.checkpoints.duringHidden).toMatchObject({
+      observedVisibility: "hidden",
+      frameMarker: 42,
+    });
+    const events = readFileSync(join(directory, "events.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(events[0]).toMatchObject({ type: "capture_started", visibility: "visible" });
+    expect(
+      events.some((event) => event.type === "tab_deselected" && event.visibility === "hidden"),
+    ).toBe(true);
+    expect(events.at(-1)).toMatchObject({ type: "capture_stopped" });
+    expect(new Set(events.map((event) => event.reviewRunId))).toEqual(
+      new Set(["review-run-test-1"]),
+    );
+    expect(new Set(events.map((event) => event.captureSessionId))).toEqual(
+      new Set(["capture-test-1"]),
+    );
+  });
+
+  it("fails closed instead of finalizing proof after capture failure", async () => {
+    const directory = await captureRoot();
+    const owner = new ReviewRunCaptureOwner({
+      reviewRunId: "review-run-test-2",
+      captureSessionId: "capture-test-2",
+      tabId: "tab-test-2",
+      conversationId: "conversation-1",
+      directory,
+      intervalMs: 100,
+      frameSource: {
+        captureFrame: async () => {
+          throw new Error("cdp detached");
+        },
+      },
+    });
+    owner.start();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await expect(owner.finalize("complete_review_run")).rejects.toThrow(
+      "Cannot finalize failed capture",
+    );
+    const manifest = JSON.parse(readFileSync(join(directory, "manifest.json"), "utf8"));
+    expect(manifest.finalizedBeforeRemoval).toBe(false);
+  });
+});

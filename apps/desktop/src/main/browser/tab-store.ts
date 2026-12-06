@@ -14,6 +14,7 @@ import { NetworkRecorder } from "./cdp/network";
 import { CdpSession } from "./cdp/session";
 import { SnapshotStore } from "./cdp/snapshot";
 import { DesignModeController } from "./design-mode";
+import { reviewRunCaptureRegistry } from "./review-capture-owner";
 import {
   applySessionSecurity,
   DEFAULT_URL,
@@ -427,7 +428,22 @@ export function selectTab(window: BrowserWindowType | undefined, tabId: string):
   if (window) {
     tab.ownerWindow = window;
   }
+  const previousId = activeTabByWorkspace.get(tab.workspaceId);
+  if (previousId && previousId !== tab.info.id) {
+    reviewRunCaptureRegistry.recordTabTransition(
+      previousId,
+      "tab_deselected",
+      "tab_deselected",
+      "hidden",
+    );
+  }
   activeTabByWorkspace.set(tab.workspaceId, tab.info.id);
+  reviewRunCaptureRegistry.recordTabTransition(
+    tab.info.id,
+    "tab_selected",
+    "tab_deselected",
+    "visible",
+  );
   emitBrowserEvent({ type: "browser.selected", workspaceId: tab.workspaceId, tabId });
   return updateTabInfo(tab);
 }
@@ -436,6 +452,7 @@ export function closeTab(tabId: string): void {
   const tab = resolveTab({ tabId });
 
   tab.agentControlOwners.clear();
+  void reviewRunCaptureRegistry.stopForTab(tabId, "close_hosting_tab");
   detachView(tab);
   tabs.delete(tabId);
   const nextIds = tabIdsForWorkspace(tab.workspaceId).filter((id) => id !== tabId);

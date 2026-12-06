@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "contractVersion": "2026-12-06-rev003-hidden-view-contract",
-  "status": "contract_only_not_implemented",
-  "scope": "structural contract only; no production capture implementation, hidden-view probe execution, hidden-view proof, product-wide READY or REV-003 homologation is claimed",
+  "status": "production_infrastructure_partial_not_probe_ready",
+  "scope": "partial production infrastructure only; owner-separated capture primitives and real native window-state instrumentation exist, but end-to-end ReviewRun integration, hidden-view probe execution, hidden-view proof, product-wide READY and REV-003 homologation are not claimed",
   "designDecisions": {
     "captureOwner": "review_run_execution",
     "visualComponentRole": "consumer_only",

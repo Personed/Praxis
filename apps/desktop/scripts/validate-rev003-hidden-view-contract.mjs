@@ -357,10 +357,16 @@ export function validateRev003HiddenViewFixture(name, fixture, contract, errors 
 export function validateRev003HiddenViewContract(document) {
   const errors = [];
   if (document?.schemaVersion !== 1) fail(errors, "schemaVersion must be 1");
-  if (document?.status !== "contract_only_not_implemented")
-    fail(errors, "status must remain contract_only_not_implemented in this slice");
-  if (typeof document?.scope !== "string" || !document.scope.includes("no production"))
-    fail(errors, "scope must explicitly deny production implementation or execution proof");
+  if (document?.status !== "production_infrastructure_partial_not_probe_ready")
+    fail(errors, "status must remain production_infrastructure_partial_not_probe_ready in this slice");
+  if (
+    typeof document?.scope !== "string" ||
+    !document.scope.includes("hidden-view probe execution") ||
+    !document.scope.includes("hidden-view proof") ||
+    !document.scope.includes("product-wide READY") ||
+    !document.scope.includes("REV-003 homologation")
+  )
+    fail(errors, "scope must explicitly deny hidden-view probe/proof, READY and REV-003 homologation claims");
   if (document?.designDecisions?.captureOwner !== "review_run_execution")
     fail(errors, "designDecisions.captureOwner must be review_run_execution");
   if (document?.designDecisions?.visualComponentRole !== "consumer_only")

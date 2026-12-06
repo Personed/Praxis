@@ -295,6 +295,7 @@ export class BrowserWindow extends EventEmitter {
   constructor(_o?: unknown) {
     super();
     BrowserWindow.instances.add(this);
+    void this.refreshNativeWindowState().catch(() => undefined);
   }
   static getAllWindows(): BrowserWindow[] {
     return [...BrowserWindow.instances];
@@ -312,22 +313,59 @@ export class BrowserWindow extends EventEmitter {
   isDestroyed() {
     return false;
   }
+  private nativeWindowStateCache = {
+    maximized: false,
+    minimized: false,
+    visible: true,
+    focused: true,
+  };
+
+  async refreshNativeWindowState() {
+    const { getNativeWindowState } = await import("./window-controls-reverse");
+    this.applyNativeWindowState(await getNativeWindowState());
+    return this.nativeWindowStateCache;
+  }
+
+  applyNativeWindowState(state: {
+    maximized: boolean;
+    minimized: boolean;
+    visible: boolean;
+    focused: boolean;
+  }): void {
+    const previous = this.nativeWindowStateCache;
+    this.nativeWindowStateCache = { ...state };
+    if (state.minimized !== previous.minimized) {
+      this.emit(state.minimized ? "minimize" : "restore");
+    }
+    if (state.visible !== previous.visible) {
+      this.emit(state.visible ? "show" : "hide");
+    }
+    if (state.focused !== previous.focused) {
+      this.emit(state.focused ? "focus" : "blur");
+    }
+  }
+
   isMinimized() {
-    return false;
+    return this.nativeWindowStateCache.minimized;
   }
   isMaximized() {
-    return false;
+    return this.nativeWindowStateCache.maximized;
   }
   isFocused() {
-    return true;
+    return this.nativeWindowStateCache.focused;
   }
   isVisible() {
-    return true;
+    return this.nativeWindowStateCache.visible;
   }
   isFullScreen() {
     return false;
   }
-  restore() {}
+  restore() {
+    void import("./window-controls-reverse")
+      .then(({ restoreNativeWindow }) => restoreNativeWindow())
+      .then(() => this.refreshNativeWindowState())
+      .catch(() => undefined);
+  }
   focus() {}
   blur() {}
   show() {}
@@ -339,7 +377,12 @@ export class BrowserWindow extends EventEmitter {
   destroy() {
     this.close();
   }
-  minimize() {}
+  minimize() {
+    void import("./window-controls-reverse")
+      .then(({ minimizeNativeWindow }) => minimizeNativeWindow())
+      .then(() => this.refreshNativeWindowState())
+      .catch(() => undefined);
+  }
   maximize() {}
   unmaximize() {}
   setBounds(_b: unknown) {}
@@ -701,6 +744,8 @@ const CAPTURED_CDP_POLICY_REVERSE_PORT = process.env.MODUS_CDP_POLICY_REVERSE_PO
 const CAPTURED_CDP_POLICY_REVERSE_TOKEN = process.env.MODUS_CDP_POLICY_REVERSE_TOKEN;
 const CAPTURED_KIRI_RUNTIME_REVERSE_PORT = process.env.MODUS_KIRI_RUNTIME_REVERSE_PORT;
 const CAPTURED_KIRI_RUNTIME_REVERSE_TOKEN = process.env.MODUS_KIRI_RUNTIME_REVERSE_TOKEN;
+const CAPTURED_WINDOW_CONTROLS_REVERSE_PORT = process.env.MODUS_WINDOW_CONTROLS_REVERSE_PORT;
+const CAPTURED_WINDOW_CONTROLS_REVERSE_TOKEN = process.env.MODUS_WINDOW_CONTROLS_REVERSE_TOKEN;
 delete process.env.MODUS_KEYCHAIN_REVERSE_PORT;
 delete process.env.MODUS_KEYCHAIN_REVERSE_TOKEN;
 delete process.env.MODUS_TERMINAL_REVERSE_PORT;
@@ -709,6 +754,8 @@ delete process.env.MODUS_CDP_POLICY_REVERSE_PORT;
 delete process.env.MODUS_CDP_POLICY_REVERSE_TOKEN;
 delete process.env.MODUS_KIRI_RUNTIME_REVERSE_PORT;
 delete process.env.MODUS_KIRI_RUNTIME_REVERSE_TOKEN;
+delete process.env.MODUS_WINDOW_CONTROLS_REVERSE_PORT;
+delete process.env.MODUS_WINDOW_CONTROLS_REVERSE_TOKEN;
 
 /** Terminal reverse coordinates captured before the module-level scrub. */
 export function capturedTerminalReverseEnv(): {
@@ -734,6 +781,17 @@ export function capturedKiriRuntimeReverseEnv(): {
   return { port: CAPTURED_KIRI_RUNTIME_REVERSE_PORT, token: CAPTURED_KIRI_RUNTIME_REVERSE_TOKEN };
 }
 
+/** Native Tauri window controls reverse coordinates captured before the module-level scrub. */
+export function capturedWindowControlsReverseEnv(): {
+  port: string | undefined;
+  token: string | undefined;
+} {
+  return {
+    port: CAPTURED_WINDOW_CONTROLS_REVERSE_PORT,
+    token: CAPTURED_WINDOW_CONTROLS_REVERSE_TOKEN,
+  };
+}
+
 /** Env for child processes with reverse credentials stripped, even if some
  * code re-sets them later — belt and braces on top of the import-time scrub. */
 export function scrubbedChildEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
@@ -746,6 +804,8 @@ export function scrubbedChildEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.
   delete env.MODUS_CDP_POLICY_REVERSE_TOKEN;
   delete env.MODUS_KIRI_RUNTIME_REVERSE_PORT;
   delete env.MODUS_KIRI_RUNTIME_REVERSE_TOKEN;
+  delete env.MODUS_WINDOW_CONTROLS_REVERSE_PORT;
+  delete env.MODUS_WINDOW_CONTROLS_REVERSE_TOKEN;
   return env;
 }
 

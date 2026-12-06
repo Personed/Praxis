@@ -7,6 +7,7 @@ import { loadUrlBounded } from "./cdp/lifecycle";
 import { captureScreenshot } from "./cdp/screenshot";
 import { captureSnapshot } from "./cdp/snapshot";
 import type { DesignThemeTokens } from "./design-overlay";
+import { captureDirectory, reviewRunCaptureRegistry } from "./review-capture-owner";
 import { normalizeBrowserUrl } from "./security";
 import {
   closeTab,
@@ -151,6 +152,12 @@ export function showBrowserTab(
 ): void {
   const tab = resolveTab({ tabId });
   showView(tab, window, bounds);
+  reviewRunCaptureRegistry.recordTabTransition(
+    tabId,
+    "view_shown",
+    "native_set_visible_false",
+    "visible",
+  );
   updateTabInfo(tab);
 }
 
@@ -163,6 +170,12 @@ export function hideBrowserTab(tabId: string): void {
   const tab = getTab(tabId);
   if (tab) {
     hideView(tab);
+    reviewRunCaptureRegistry.recordTabTransition(
+      tabId,
+      "view_hidden",
+      "native_set_visible_false",
+      "hidden",
+    );
   }
 }
 
@@ -199,6 +212,42 @@ export async function openBrowserExternal(tabId: string): Promise<void> {
     throw new Error("Only http(s) browser pages can be opened externally.");
   }
   await shell.openExternal(url);
+}
+
+/**
+ * Starts owner-separated continuous capture for a review execution. The
+ * explicit reviewRunId/captureSessionId are the ownership identity; browser
+ * visibility is only instrumentation input and never owns the capture.
+ */
+export function startReviewRunBrowserCapture(input: {
+  tabId: string;
+  reviewRunId: string;
+  captureSessionId: string;
+  conversationId: string;
+  captureRoot: string;
+}): void {
+  const tab = resolveTab({ tabId: input.tabId });
+  reviewRunCaptureRegistry.start({
+    reviewRunId: input.reviewRunId,
+    captureSessionId: input.captureSessionId,
+    tabId: input.tabId,
+    conversationId: input.conversationId,
+    directory: captureDirectory(input.captureRoot, input.reviewRunId, input.captureSessionId),
+    frameSource: {
+      captureFrame: async () => {
+        const image = await tab.view.webContents.capturePage(undefined, { stayHidden: true });
+        return image.toPNG();
+      },
+    },
+  });
+}
+
+export async function completeReviewRunBrowserCapture(reviewRunId: string): Promise<void> {
+  await reviewRunCaptureRegistry.stopForRun(reviewRunId, "complete_review_run");
+}
+
+export async function cancelReviewRunBrowserCapture(reviewRunId: string): Promise<void> {
+  await reviewRunCaptureRegistry.stopForRun(reviewRunId, "cancel_review_run");
 }
 
 /* ── Find in page (UI find bar) ───────────────────────────────────────── */

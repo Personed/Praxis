@@ -20,6 +20,7 @@ import {
   stopAutomationService,
   wakeAutomationService,
 } from "../main/automations/automation-service-instance";
+import { reviewRunCaptureRegistry } from "../main/browser/review-capture-owner";
 import {
   initializeComposioService,
   shutdownComposioService,
@@ -42,6 +43,10 @@ import { shutdownTerminals } from "../main/terminal/terminal-service";
 import { app, BrowserWindow, mainWebContents, powerMonitor } from "./electron-shim";
 import { runPackagedSecurityProbe } from "./packaged-security-probe";
 import { startRpcServer } from "./rpc";
+import {
+  nativeWindowControlsAvailable,
+  startNativeWindowStateMonitor,
+} from "./window-controls-reverse";
 
 const startupTimeline = createStartupTimeline();
 const SHUTDOWN_DRAIN_TIMEOUT_MS = 5_000;
@@ -115,6 +120,15 @@ async function main(): Promise<void> {
   // A virtual window object exists so services that fan events out through
   // BrowserWindow.getAllWindows() keep working; send() broadcasts over RPC.
   const virtualWindow = new BrowserWindow();
+  if (nativeWindowControlsAvailable()) {
+    startNativeWindowStateMonitor(
+      (transition) => {
+        reviewRunCaptureRegistry.recordWindowTransition(transition.type, transition.visibility);
+      },
+      200,
+      (state) => virtualWindow.applyNativeWindowState(state),
+    );
+  }
   startAutomationService(virtualWindow as unknown as import("electron").BrowserWindow);
   startLocalModels(app.getPath("userData"));
   void initializeComposioService().catch(() => undefined);

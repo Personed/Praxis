@@ -12,6 +12,8 @@ describe("keychain credential scrubbing", () => {
     expect(process.env.MODUS_CDP_POLICY_REVERSE_TOKEN).toBeUndefined();
     expect(process.env.MODUS_KIRI_RUNTIME_REVERSE_PORT).toBeUndefined();
     expect(process.env.MODUS_KIRI_RUNTIME_REVERSE_TOKEN).toBeUndefined();
+    expect(process.env.MODUS_WINDOW_CONTROLS_REVERSE_PORT).toBeUndefined();
+    expect(process.env.MODUS_WINDOW_CONTROLS_REVERSE_TOKEN).toBeUndefined();
   });
 
   it("child env strips keychain credentials even if they are re-set later", () => {
@@ -25,6 +27,8 @@ describe("keychain credential scrubbing", () => {
       MODUS_CDP_POLICY_REVERSE_TOKEN: "cdp-policy-secret",
       MODUS_KIRI_RUNTIME_REVERSE_PORT: "12348",
       MODUS_KIRI_RUNTIME_REVERSE_TOKEN: "kiri-runtime-secret",
+      MODUS_WINDOW_CONTROLS_REVERSE_PORT: "12349",
+      MODUS_WINDOW_CONTROLS_REVERSE_TOKEN: "window-controls-secret",
       MODUS_UNRELATED: "kept",
     };
     const env = scrubbedChildEnv(inherited);
@@ -36,6 +40,8 @@ describe("keychain credential scrubbing", () => {
     expect(env.MODUS_CDP_POLICY_REVERSE_TOKEN).toBeUndefined();
     expect(env.MODUS_KIRI_RUNTIME_REVERSE_PORT).toBeUndefined();
     expect(env.MODUS_KIRI_RUNTIME_REVERSE_TOKEN).toBeUndefined();
+    expect(env.MODUS_WINDOW_CONTROLS_REVERSE_PORT).toBeUndefined();
+    expect(env.MODUS_WINDOW_CONTROLS_REVERSE_TOKEN).toBeUndefined();
     expect(env.MODUS_UNRELATED).toBe("kept");
   });
 
@@ -44,18 +50,23 @@ describe("keychain credential scrubbing", () => {
     process.env.MODUS_TERMINAL_REVERSE_TOKEN = "terminal-re-set-after-import";
     process.env.MODUS_CDP_POLICY_REVERSE_TOKEN = "cdp-re-set-after-import";
     process.env.MODUS_KIRI_RUNTIME_REVERSE_TOKEN = "kiri-re-set-after-import";
+    process.env.MODUS_WINDOW_CONTROLS_REVERSE_TOKEN = "window-re-set-after-import";
     try {
       const env = scrubbedChildEnv();
       expect(env.MODUS_KEYCHAIN_REVERSE_TOKEN).toBeUndefined();
       expect(env.MODUS_TERMINAL_REVERSE_TOKEN).toBeUndefined();
       expect(env.MODUS_CDP_POLICY_REVERSE_TOKEN).toBeUndefined();
       expect(env.MODUS_KIRI_RUNTIME_REVERSE_TOKEN).toBeUndefined();
+      expect(env.MODUS_WINDOW_CONTROLS_REVERSE_TOKEN).toBeUndefined();
+      expect(env.MODUS_WINDOW_CONTROLS_REVERSE_PORT).toBeUndefined();
+      expect(env.MODUS_WINDOW_CONTROLS_REVERSE_TOKEN).toBeUndefined();
       expect(env.PATH ?? env.Path ?? true).toBeTruthy();
     } finally {
       delete process.env.MODUS_KEYCHAIN_REVERSE_TOKEN;
       delete process.env.MODUS_TERMINAL_REVERSE_TOKEN;
       delete process.env.MODUS_CDP_POLICY_REVERSE_TOKEN;
       delete process.env.MODUS_KIRI_RUNTIME_REVERSE_TOKEN;
+      delete process.env.MODUS_WINDOW_CONTROLS_REVERSE_TOKEN;
     }
   });
 });

@@ -4,6 +4,7 @@ use modus_plugin_core::{
 };
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, WebviewWindow};
 
 pub const WINDOW_CONTROLS_PLUGIN_ID: &str = "@modus/window-controls";
@@ -24,11 +25,30 @@ fn window_error(error: impl std::fmt::Display) -> PluginError {
   PluginError::execution(format!("main window operation failed: {error}"))
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct WindowStateSnapshot {
+  maximized: bool,
+  minimized: bool,
+  visible: bool,
+  focused: bool,
+}
+
+impl WindowStateSnapshot {
+  fn as_json(self) -> Value {
+    serde_json::json!({
+      "maximized": self.maximized,
+      "minimized": self.minimized,
+      "visible": self.visible,
+      "focused": self.focused,
+    })
+  }
+}
+
 #[derive(Clone)]
 pub struct WindowControlsRuntime {
   app: AppHandle,
   window: Arc<Mutex<Option<WebviewWindow>>>,
-  last_maximized: Arc<Mutex<bool>>,
+  last_state: Arc<Mutex<Option<WindowStateSnapshot>>>,
 }
 
 impl WindowControlsRuntime {
@@ -36,19 +56,37 @@ impl WindowControlsRuntime {
     Self {
       app,
       window: Arc::new(Mutex::new(None)),
-      last_maximized: Arc::new(Mutex::new(false)),
+      last_state: Arc::new(Mutex::new(None)),
     }
   }
 
   pub fn attach_window(&self, window: WebviewWindow) {
-    if let Ok(maximized) = window.is_maximized()
-      && let Ok(mut last) = self.last_maximized.lock()
-    {
-      *last = maximized;
-    }
     if let Ok(mut current) = self.window.lock() {
       *current = Some(window);
     }
+    self.start_state_monitor();
+    self.sync_state_after_native_change();
+  }
+
+  fn read_state(&self) -> PluginResult<WindowStateSnapshot> {
+    let window = self.window()?;
+    Ok(WindowStateSnapshot {
+      maximized: window.is_maximized().map_err(window_error)?,
+      minimized: window.is_minimized().map_err(window_error)?,
+      visible: window.is_visible().map_err(window_error)?,
+      focused: window.is_focused().map_err(window_error)?,
+    })
+  }
+
+  fn start_state_monitor(&self) {
+    static MONITOR_STARTED: std::sync::Once = std::sync::Once::new();
+    let runtime = self.clone();
+    MONITOR_STARTED.call_once(move || {
+      std::thread::spawn(move || loop {
+        runtime.sync_state_after_native_change();
+        std::thread::sleep(Duration::from_millis(200));
+      });
+    });
   }
 
   fn window(&self) -> PluginResult<WebviewWindow> {
@@ -60,39 +98,40 @@ impl WindowControlsRuntime {
       .ok_or_else(|| PluginError::execution("main window is not available"))
   }
 
-  fn state_value(&self) -> PluginResult<Value> {
-    let maximized = self.window()?.is_maximized().map_err(window_error)?;
-    Ok(serde_json::json!({ "maximized": maximized }))
+  pub(crate) fn state_value(&self) -> PluginResult<Value> {
+    Ok(self.read_state()?.as_json())
   }
 
-  fn emit_state(&self, maximized: bool) {
-    if let Ok(mut last) = self.last_maximized.lock() {
-      *last = maximized;
+  fn emit_state(&self, state: WindowStateSnapshot) {
+    if let Ok(mut last) = self.last_state.lock() {
+      *last = Some(state);
     }
-    let _ = self
-      .app
-      .emit(WINDOW_STATE_EVENT, serde_json::json!({ "maximized": maximized }));
+    let _ = self.app.emit(WINDOW_STATE_EVENT, state.as_json());
   }
 
   pub fn sync_state_after_native_change(&self) {
-    let Ok(window) = self.window() else {
-      return;
-    };
-    let Ok(maximized) = window.is_maximized() else {
+    let Ok(state) = self.read_state() else {
       return;
     };
     let changed = self
-      .last_maximized
+      .last_state
       .lock()
-      .map(|last| *last != maximized)
+      .map(|last| *last != Some(state))
       .unwrap_or(false);
     if changed {
-      self.emit_state(maximized);
+      self.emit_state(state);
     }
   }
 
-  fn minimize(&self) -> PluginResult<Value> {
+  pub(crate) fn minimize(&self) -> PluginResult<Value> {
     self.window()?.minimize().map_err(window_error)?;
+    self.sync_state_after_native_change();
+    Ok(Value::Null)
+  }
+
+  pub(crate) fn restore(&self) -> PluginResult<Value> {
+    self.window()?.unminimize().map_err(window_error)?;
+    self.sync_state_after_native_change();
     Ok(Value::Null)
   }
 
@@ -109,7 +148,9 @@ impl WindowControlsRuntime {
       window.maximize().map_err(window_error)?;
     }
     let maximized = window.is_maximized().map_err(window_error)?;
-    self.emit_state(maximized);
+    let mut state = self.read_state()?;
+    state.maximized = maximized;
+    self.emit_state(state);
     Ok(Value::Null)
   }
 }
