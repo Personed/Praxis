@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
@@ -69,6 +70,118 @@ function measureArtifact(root, artifact) {
   }
 }
 
+function artifactRealPath(root, artifact) {
+  if (!root || !safeArtifactPath(artifact?.path)) return null;
+  const fullPath = join(root, artifact.path);
+  if (!existsSync(fullPath)) return null;
+  const resolvedRoot = realpathOrNull(root);
+  const resolvedArtifact = realpathOrNull(fullPath);
+  if (!resolvedRoot || !resolvedArtifact) return null;
+  if (!pathInside(resolvedRoot, resolvedArtifact)) return null;
+  return resolvedArtifact;
+}
+
+function readJsonArtifact(root, artifact) {
+  const path = artifactRealPath(root, artifact);
+  if (!path) return null;
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function measureVideoDuration(path) {
+  try {
+    const stdout = execFileSync(
+      "ffprobe",
+      ["-v", "error", "-show_entries", "format=duration", "-of", "json", path],
+      { encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "pipe"] },
+    );
+    const duration = Number(JSON.parse(stdout).format?.duration ?? 0);
+    return Number.isFinite(duration) && duration > 0 ? duration : null;
+  } catch {
+    return null;
+  }
+}
+
+function independentAssertions(report, contract) {
+  const firstLoad = report?.observations?.firstLoad;
+  const afterReload = report?.observations?.afterReload;
+  const finalCheckpoint = report?.observations?.finalCheckpoint;
+  return [
+    {
+      id: "initial-write",
+      outcome:
+        firstLoad?.state === "written" && firstLoad?.value === contract.persistenceValue
+          ? "pass"
+          : "fail",
+    },
+    {
+      id: "persistence-after-reload",
+      outcome:
+        afterReload?.state === "reloaded" && afterReload?.value === contract.persistenceValue
+          ? "pass"
+          : "fail",
+    },
+    {
+      id: "interaction-checkpoint",
+      outcome:
+        finalCheckpoint?.interactionCount === contract.interaction.expectedCount &&
+        finalCheckpoint?.note === contract.interaction.expectedNote &&
+        finalCheckpoint?.confirmed === contract.interaction.expectedConfirmed
+          ? "pass"
+          : "fail",
+    },
+  ];
+}
+
+function validateReportArtifact(
+  errors,
+  variantName,
+  artifact,
+  manifest,
+  artifactRoot,
+  expectedMode,
+) {
+  const contract = manifest.assertionContract;
+  const report = readJsonArtifact(artifactRoot, artifact);
+  if (!report) {
+    fail(errors, `${variantName}/report: artifact is not parseable JSON inside the evidence root`);
+    return;
+  }
+  if (report.schemaVersion !== 2) fail(errors, `${variantName}/report: schemaVersion must be 2`);
+  if (report.runId !== manifest.runId || report.attemptId !== manifest.attemptId)
+    fail(errors, `${variantName}/report: run/attempt do not match the manifest`);
+  if (report.variant !== variantName || report.mode !== expectedMode)
+    fail(errors, `${variantName}/report: variant/mode do not match the proof matrix`);
+  for (const key of ["firstLoad", "afterReload", "finalCheckpoint"]) {
+    if (report.observations?.[key]?.mode !== expectedMode)
+      fail(errors, `${variantName}/report: observation ${key} does not pin mode ${expectedMode}`);
+  }
+
+  const recomputed = independentAssertions(report, contract);
+  for (const expected of recomputed) {
+    const actual = (report.assertions ?? []).find((assertion) => assertion.id === expected.id);
+    if (!actual) {
+      fail(errors, `${variantName}/report: assertion ${expected.id} missing`);
+    } else if (actual.outcome !== expected.outcome) {
+      fail(
+        errors,
+        `${variantName}/report: assertion ${expected.id} is ${actual.outcome} but host recomputation is ${expected.outcome}`,
+      );
+    }
+  }
+  const recomputedOutcome = recomputed.every((assertion) => assertion.outcome === "pass")
+    ? "pass"
+    : "fail";
+  if (report.observedOutcome !== recomputedOutcome)
+    fail(
+      errors,
+      `${variantName}/report: observedOutcome ${report.observedOutcome} does not match host recomputation ${recomputedOutcome}`,
+    );
+}
+
 function validateArtifact(errors, variantName, kind, artifact, runId, attemptId, artifactRoot) {
   if (!artifact) {
     fail(errors, `${variantName}: missing ${kind} artifact`);
@@ -102,7 +215,7 @@ function validateArtifact(errors, variantName, kind, artifact, runId, attemptId,
 export function validateRev003EvidenceManifest(manifest, options = {}) {
   const artifactRoot = options.artifactRoot;
   const errors = [];
-  if (manifest?.schemaVersion !== 1) fail(errors, "schemaVersion must be 1");
+  if (manifest?.schemaVersion !== 2) fail(errors, "schemaVersion must be 2");
   if (typeof manifest?.runId !== "string" || manifest.runId.length === 0)
     fail(errors, "runId missing");
   if (typeof manifest?.attemptId !== "string" || manifest.attemptId.length === 0)
@@ -111,6 +224,15 @@ export function validateRev003EvidenceManifest(manifest, options = {}) {
     fail(errors, "fixture must be persistence-after-reload");
   if (manifest?.export?.completedBeforeContainerRemoval !== true)
     fail(errors, "evidence export must complete before container removal");
+  const contract = manifest?.assertionContract;
+  const contractValid =
+    contract?.persistenceKey === "rev003.persistence" &&
+    contract?.persistenceValue === "rev003-ok" &&
+    contract?.interaction?.expectedCount === "2" &&
+    contract.interaction.expectedNote === "rev003-video-interaction" &&
+    contract.interaction.expectedConfirmed === "true" &&
+    contract.interaction.minimumVideoSeconds === 2;
+  if (!contractValid) fail(errors, "assertionContract does not match the fixed REV-003 oracle");
 
   for (const field of requiredEnvironmentFields) {
     if (
@@ -162,6 +284,42 @@ export function validateRev003EvidenceManifest(manifest, options = {}) {
     const trace = artifacts.get("trace");
     if (trace?.sameExecution !== true)
       fail(errors, `${name}/trace: must correspond to the same execution`);
+
+    if (artifactRoot && contractValid) {
+      validateReportArtifact(
+        errors,
+        name,
+        artifacts.get("report"),
+        manifest,
+        artifactRoot,
+        name === "baseline" ? "normal" : "corrupt-on-read",
+      );
+
+      const videoPath = artifactRealPath(artifactRoot, video);
+      const measuredDuration = videoPath ? measureVideoDuration(videoPath) : null;
+      if (measuredDuration === null) {
+        fail(errors, `${name}/video: playback duration could not be independently measured`);
+      } else {
+        if (measuredDuration < contract.interaction.minimumVideoSeconds)
+          fail(
+            errors,
+            `${name}/video: independently measured duration ${measuredDuration}s is below ${contract.interaction.minimumVideoSeconds}s`,
+          );
+        const declaredDuration = Number(video?.playbackProbe?.duration);
+        if (
+          !Number.isFinite(declaredDuration) ||
+          Math.abs(declaredDuration - measuredDuration) > 0.25
+        )
+          fail(
+            errors,
+            `${name}/video: runner playbackProbe does not match independent ffprobe measurement`,
+          );
+      }
+
+      const traceJson = readJsonArtifact(artifactRoot, trace);
+      if (!Array.isArray(traceJson?.traceEvents) || traceJson.traceEvents.length === 0)
+        fail(errors, `${name}/trace: artifact is not non-empty Chrome traceEvents JSON`);
+    }
   }
 
   if (variants.length !== 2)

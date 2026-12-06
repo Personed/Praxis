@@ -24,6 +24,12 @@ export function fixtureHtml() {
 <meta charset="utf-8">
 <title>REV-003 persistence fixture</title>
 <div id="state" data-state="loading" data-value=""></div>
+<section id="interaction" data-count="0" data-note="" data-confirmed="false">
+  <button id="increment" type="button">increment</button>
+  <input id="note" aria-label="note">
+  <label><input id="confirm" type="checkbox"> confirm</label>
+</section>
+<div style="height: 1200px">scroll fixture</div>
 <script>
 const params = new URLSearchParams(location.search);
 const mode = params.get("mode") ?? "normal";
@@ -43,10 +49,24 @@ element.dataset.state = state;
 element.dataset.value = value;
 element.dataset.mode = mode;
 element.textContent = state + ":" + value;
+const interaction = document.getElementById("interaction");
+let count = 0;
+function renderInteraction() {
+  interaction.dataset.count = String(count);
+  interaction.dataset.note = document.getElementById("note").value;
+  interaction.dataset.confirmed = String(document.getElementById("confirm").checked);
+}
+document.getElementById("increment").addEventListener("click", () => {
+  count += 1;
+  renderInteraction();
+});
+document.getElementById("note").addEventListener("input", renderInteraction);
+document.getElementById("confirm").addEventListener("change", renderInteraction);
+renderInteraction();
 </script>`;
 }
 
-export function evaluatePersistenceAssertions(firstLoad, afterReload) {
+export function evaluatePersistenceAssertions(firstLoad, afterReload, finalCheckpoint) {
   const assertions = [];
   const add = (id, pass, details) =>
     assertions.push({ id, outcome: pass ? "pass" : "fail", details });
@@ -59,8 +79,33 @@ export function evaluatePersistenceAssertions(firstLoad, afterReload) {
     afterReload?.state === "reloaded" && afterReload?.value === persistenceValue,
     { observed: afterReload, expected: { state: "reloaded", value: persistenceValue } },
   );
+  if (finalCheckpoint !== undefined) {
+    add(
+      "interaction-checkpoint",
+      finalCheckpoint?.interactionCount === "2" &&
+        finalCheckpoint?.note === "rev003-video-interaction" &&
+        finalCheckpoint?.confirmed === "true",
+      {
+        observed: finalCheckpoint,
+        expected: {
+          interactionCount: "2",
+          note: "rev003-video-interaction",
+          confirmed: "true",
+        },
+      },
+    );
+  }
   return assertions;
 }
+
+const datasetExpression = `JSON.stringify({
+state:document.getElementById('state')?.dataset.state,
+value:document.getElementById('state')?.dataset.value,
+mode:document.getElementById('state')?.dataset.mode,
+interactionCount:document.getElementById('interaction')?.dataset.count,
+note:document.getElementById('interaction')?.dataset.note,
+confirmed:document.getElementById('interaction')?.dataset.confirmed
+})`;
 
 export function parseRev003Args(argv) {
   const args = {
@@ -204,6 +249,7 @@ async function runVariant({ variant, args, outputRoot, fixtureUrl, environment }
   const errors = [];
   let firstLoad = null;
   let afterReload = null;
+  let finalCheckpoint = null;
   let assertions = [];
 
   const agent = async (agentArgs, timeout = 30_000, required = true) => {
@@ -224,19 +270,29 @@ async function runVariant({ variant, args, outputRoot, fixtureUrl, environment }
     await agent(["trace", "start"]);
     await agent(["record", "start", absolute.video, fixtureUrl, "--cursor", "--fps", "30"], 60_000);
     await agent(["wait", "#state"], 15_000);
-    const first = await agent([
-      "eval",
-      `JSON.stringify({state:document.getElementById('state')?.dataset.state,value:document.getElementById('state')?.dataset.value})`,
-    ]);
+    const first = await agent(["eval", datasetExpression]);
     firstLoad = parseDataset(first.stdout);
     await agent(["reload"]);
     await agent(["wait", "#state"], 15_000);
-    const second = await agent([
-      "eval",
-      `JSON.stringify({state:document.getElementById('state')?.dataset.state,value:document.getElementById('state')?.dataset.value})`,
-    ]);
+    const second = await agent(["eval", datasetExpression]);
     afterReload = parseDataset(second.stdout);
-    assertions = evaluatePersistenceAssertions(firstLoad, afterReload);
+
+    await agent(["click", "#increment"], 15_000);
+    await agent(["wait", "350"], 5_000);
+    await agent(["click", "#increment"], 15_000);
+    await agent(["wait", "350"], 5_000);
+    await agent(["fill", "#note", "rev003-video-interaction"], 15_000);
+    await agent(["wait", "350"], 5_000);
+    await agent(["check", "#confirm"], 15_000);
+    await agent(["wait", "350"], 5_000);
+    await agent(["scroll", "down", "320"], 15_000);
+    await agent(["wait", "350"], 5_000);
+    await agent(["scroll", "up", "320"], 15_000);
+    await agent(["wait", "350"], 5_000);
+
+    const final = await agent(["eval", datasetExpression]);
+    finalCheckpoint = parseDataset(final.stdout);
+    assertions = evaluatePersistenceAssertions(firstLoad, afterReload, finalCheckpoint);
     await agent(["screenshot", absolute.screenshot], 30_000);
   } catch (error) {
     errors.push({ kind: "execution", message: String(error) });
@@ -254,7 +310,7 @@ async function runVariant({ variant, args, outputRoot, fixtureUrl, environment }
       ? "pass"
       : "fail";
   const report = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     runId: args.runId,
     attemptId: args.attemptId,
     variant: variant.name,
@@ -262,8 +318,11 @@ async function runVariant({ variant, args, outputRoot, fixtureUrl, environment }
     expectedOutcome: variant.expectedOutcome,
     observedOutcome,
     assertions,
-    firstLoad,
-    afterReload,
+    observations: {
+      firstLoad,
+      afterReload,
+      finalCheckpoint,
+    },
     errors,
     commands,
     browserSession: session,
@@ -355,10 +414,20 @@ export async function runRev003Proof(args) {
       variants.push(await runVariant({ variant, args, outputRoot, fixtureUrl, environment }));
     }
     const manifest = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       runId: args.runId,
       attemptId: args.attemptId,
       fixture: "persistence-after-reload",
+      assertionContract: {
+        persistenceKey,
+        persistenceValue,
+        interaction: {
+          expectedCount: "2",
+          expectedNote: "rev003-video-interaction",
+          expectedConfirmed: "true",
+          minimumVideoSeconds: 2,
+        },
+      },
       generatedAt: new Date().toISOString(),
       export: {
         completedBeforeContainerRemoval: true,
