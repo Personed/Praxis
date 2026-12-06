@@ -1,0 +1,62 @@
+{
+  "artifactHashesAndValues": {
+    "checked": 8,
+    "mismatches": [],
+    "mismatchCount": 0
+  },
+  "variants": {
+    "baseline": {
+      "expectedOutcome": "pass",
+      "observedOutcome": "pass",
+      "videoDeclaredDuration": 3.166,
+      "traceEvents": 126587,
+      "videoMeasuredDuration": 3.166,
+      "finalFrameScreenshotSSIM": 0.999887,
+      "independentAssertionRecomputation": {
+        "initial-write": true,
+        "persistence-after-reload": true,
+        "interaction-checkpoint": true
+      },
+      "reportAssertionsMatch": {
+        "initial-write": true,
+        "persistence-after-reload": true,
+        "interaction-checkpoint": true
+      },
+      "ssimMethod": "last video frame and final screenshot cropped to common top-left 1042x789 because the exported video frame is 1042x790 while screenshot is 1042x789"
+    },
+    "defective": {
+      "expectedOutcome": "fail",
+      "observedOutcome": "fail",
+      "videoDeclaredDuration": 3.2,
+      "traceEvents": 129138,
+      "videoMeasuredDuration": 3.2,
+      "finalFrameScreenshotSSIM": 0.999886,
+      "independentAssertionRecomputation": {
+        "initial-write": true,
+        "persistence-after-reload": false,
+        "interaction-checkpoint": true
+      },
+      "reportAssertionsMatch": {
+        "initial-write": true,
+        "persistence-after-reload": true,
+        "interaction-checkpoint": true
+      },
+      "ssimMethod": "last video frame and final screenshot cropped to common top-left 1042x789 because the exported video frame is 1042x790 while screenshot is 1042x789"
+    }
+  },
+  "limitations": [
+    "single Linux x64 Kiri execution only",
+    "not hidden-view independent proof",
+    "not multi-run stability",
+    "not multiplatform",
+    "not RuntimeManager productive convergence",
+    "includesFinalCheckpoint/sameExecution remain runner-generated metadata fields, although media, trace shape, assertions, hashes and durations were independently re-measured"
+  ],
+  "source": {
+    "workflowRun": "https://github.com/Personed/Praxis/actions/runs/47593222060",
+    "artifactId": 15963946554,
+    "artifactZipSha256": "758902b79679c4491a05b57a21d951e12b66a3c5f316741cadb01c1066fad1ac",
+    "triggeringRevision": "5c794afc15fa9c44565e25ebf83cbc4684055536",
+    "imageDigest": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773"
+  }
+}

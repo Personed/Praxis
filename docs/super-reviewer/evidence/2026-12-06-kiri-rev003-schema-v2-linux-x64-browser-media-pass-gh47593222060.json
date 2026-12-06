@@ -1,0 +1,397 @@
+{
+  "schemaVersion": 1,
+  "runId": "gh-47593222060-linux-x64",
+  "attemptId": "attempt-1",
+  "outcome": "rev003-browser-media-pass",
+  "verificationScope": "linux-kiri-browser-media-execution; RuntimeManager productive READY and cross-platform support are not claimed",
+  "host": {
+    "platform": "linux",
+    "arch": "x64",
+    "ci": true,
+    "runnerOs": "Linux",
+    "runnerArch": "X64"
+  },
+  "capabilities": {
+    "imagePull": true,
+    "imageDigestPinned": true,
+    "containerCreate": true,
+    "containerStart": true,
+    "proofExitObserved": true,
+    "evidenceExportBeforeRemoval": true,
+    "hostValidation": true,
+    "browserMediaProof": true,
+    "cleanup": true
+  },
+  "commands": [
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "--version"
+      ],
+      "ok": true,
+      "status": 0,
+      "stdout": "kiri 0.3.0\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "pull",
+        "ghcr.io/personed/praxis-rev003-evidence@sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773"
+      ],
+      "ok": true,
+      "status": 0,
+      "stdout": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773: Pulling from personed/praxis-rev003-evidence\nb1dd3d113aab: Pulling fs layer\n6eea7ad2630a: Pulling fs layer\n6cf912a7a325: Pulling fs layer\nc7862c65d490: Pulling fs layer\nf9db264c01c1: Pulling fs layer\n58106dd71c3a: Pulling fs layer\n0e45de512e73: Pulling fs layer\n8bfc29c7f562: Pulling fs layer\nef36efa26e3c: Pulling fs layer\nf45c7d2c4047: Pulling fs layer\n0848c2bf6a60: Pulling fs layer\n4d68b21a4b32: Pulling fs layer\n4f4fb700ef54: Pulling fs layer\nb1dd3d113aab: Pull complete\n6cf912a7a325: Pull complete\nc7862c65d490: Pull complete\n6eea7ad2630a: Pull complete\nf45c7d2c4047: Pull complete\n0848c2bf6a60: Pull complete\n8bfc29c7f562: Pull complete\nf9db264c01c1: Pull complete\n0e45de512e73: Pull complete\n4f4fb700ef54: Pull complete\n4d68b21a4b32: Pull complete\nef36efa26e3c: Pull complete\n58106dd71c3a: Pull complete\nDigest: sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773\nStatus: Downloaded newer image for ghcr.io/personed/praxis-rev003-evidence@sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773\nghcr.io/personed/praxis-rev003-evidence@sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "image",
+        "inspect",
+        "ghcr.io/personed/praxis-rev003-evidence@sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
+        "--format",
+        "{{json .RepoDigests}}|{{.Id}}|{{.Architecture}}|{{.Os}}"
+      ],
+      "ok": true,
+      "status": 0,
+      "stdout": "[\"ghcr.io/personed/praxis-rev003-evidence@sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773\"]|sha256:1db20ad1972e429cd18eb17421e1a6e026ae4ecd41705985fb748aa5be193b57|amd64|linux\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "rm",
+        "-f",
+        "gh-47593222060-linux-x64-rev003-container"
+      ],
+      "ok": true,
+      "status": 0,
+      "stdout": "",
+      "stderr": "Error response from daemon: No such container: gh-47593222060-linux-x64-rev003-container\n"
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "volume",
+        "rm",
+        "gh-47593222060-linux-x64-rev003-volume"
+      ],
+      "ok": false,
+      "status": 1,
+      "stdout": "",
+      "stderr": "Error response from daemon: get gh-47593222060-linux-x64-rev003-volume: no such volume\n"
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "volume",
+        "create",
+        "--label",
+        "praxis.rev003=gh-47593222060-linux-x64",
+        "gh-47593222060-linux-x64-rev003-volume"
+      ],
+      "ok": true,
+      "status": 0,
+      "stdout": "gh-47593222060-linux-x64-rev003-volume\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "container",
+        "create",
+        "--name",
+        "gh-47593222060-linux-x64-rev003-container",
+        "--label",
+        "praxis.rev003=gh-47593222060-linux-x64",
+        "--network",
+        "none",
+        "--read-only",
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges:true",
+        "--user",
+        "1000:1000",
+        "--tmpfs",
+        "/tmp:rw,nosuid,nodev,size=128m,mode=1777",
+        "--mount",
+        "type=volume,source=gh-47593222060-linux-x64-rev003-volume,target=/evidence",
+        "ghcr.io/personed/praxis-rev003-evidence@sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
+        "sh",
+        "-eu",
+        "-c",
+        "node /opt/persona/rev003-runner.mjs --output /evidence --run-id 'gh-47593222060-linux-x64' --attempt-id 'attempt-1' --image-digest 'sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773' --kiri-version '0.3.0' --network-policy none && node /opt/persona/validate-rev003-evidence.mjs /evidence/manifest.json --root /evidence"
+      ],
+      "ok": true,
+      "status": 0,
+      "stdout": "90c42fdfbf9f145fdca2305474b2dcd256b94817f8ac063802ab39366f5680ec\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "start",
+        "gh-47593222060-linux-x64-rev003-container"
+      ],
+      "ok": true,
+      "status": 0,
+      "stdout": "gh-47593222060-linux-x64-rev003-container\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "wait",
+        "gh-47593222060-linux-x64-rev003-container"
+      ],
+      "ok": true,
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "container",
+        "inspect",
+        "--format",
+        "{{.State.Running}}|{{.State.ExitCode}}",
+        "gh-47593222060-linux-x64-rev003-container"
+      ],
+      "ok": true,
+      "status": 0,
+      "stdout": "false|0\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "logs",
+        "--tail",
+        "200",
+        "gh-47593222060-linux-x64-rev003-container"
+      ],
+      "ok": true,
+      "status": 0,
+      "stdout": "{\n  \"valid\": true,\n  \"errors\": []\n}\n{\n  \"valid\": true,\n  \"errors\": []\n}\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "cp",
+        "gh-47593222060-linux-x64-rev003-container:/evidence/.",
+        "/home/runner/work/Praxis/Praxis/rev003-evidence-linux-x64"
+      ],
+      "ok": true,
+      "status": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "rm",
+        "-f",
+        "gh-47593222060-linux-x64-rev003-container"
+      ],
+      "ok": true,
+      "status": 0,
+      "stdout": "gh-47593222060-linux-x64-rev003-container\n",
+      "stderr": ""
+    },
+    {
+      "executable": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "volume",
+        "rm",
+        "gh-47593222060-linux-x64-rev003-volume"
+      ],
+      "ok": true,
+      "status": 0,
+      "stdout": "gh-47593222060-linux-x64-rev003-volume\n",
+      "stderr": ""
+    }
+  ],
+  "cleanup": [
+    {
+      "resource": "container",
+      "ok": true,
+      "stdout": "gh-47593222060-linux-x64-rev003-container\n",
+      "stderr": ""
+    },
+    {
+      "resource": "volume",
+      "ok": true,
+      "stdout": "gh-47593222060-linux-x64-rev003-volume\n",
+      "stderr": ""
+    }
+  ],
+  "errors": [],
+  "image": {
+    "reference": "ghcr.io/personed/praxis-rev003-evidence@sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
+    "digest": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
+    "agentBrowser": "0.39.4",
+    "user": "1000:1000"
+  },
+  "kiriVersion": "0.3.0",
+  "imageInspection": {
+    "repoDigests": [
+      "ghcr.io/personed/praxis-rev003-evidence@sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773"
+    ],
+    "imageId": "sha256:1db20ad1972e429cd18eb17421e1a6e026ae4ecd41705985fb748aa5be193b57",
+    "architecture": "amd64",
+    "os": "linux"
+  },
+  "finalContainerState": {
+    "running": false,
+    "exitCode": 0
+  },
+  "containerLogs": {
+    "ok": true,
+    "stdout": "{\n  \"valid\": true,\n  \"errors\": []\n}\n{\n  \"valid\": true,\n  \"errors\": []\n}\n",
+    "stderr": ""
+  },
+  "hostValidation": {
+    "valid": true,
+    "errors": []
+  },
+  "exportedArtifacts": [
+    {
+      "path": "baseline/final.png",
+      "bytes": 13533,
+      "sha256": "82ba88a4054e3958cee12a0d0d5cfe9e000cecdd2f7ae20c8ffa8e7edf594874"
+    },
+    {
+      "path": "baseline/report.json",
+      "bytes": 11920,
+      "sha256": "f4fa8afed44860fc08181a3d5dcc3d4f9e77d5564135724f2c5177765f177a29"
+    },
+    {
+      "path": "baseline/trace.json",
+      "bytes": 22973232,
+      "sha256": "574c4523797f13e09c513714713f1c6605a987ab3b8f6830f09555dd138bf174"
+    },
+    {
+      "path": "baseline/video.webm",
+      "bytes": 35689,
+      "sha256": "deac42957515666727f460263bb163ff6cc74abef3d216920873341c15f32d75"
+    },
+    {
+      "path": "defective/final.png",
+      "bytes": 14413,
+      "sha256": "056fd90dd45748a2f251bc1fa876900e0c6aab9870af448726cdc4b09b035fdc"
+    },
+    {
+      "path": "defective/report.json",
+      "bytes": 12122,
+      "sha256": "66a454c3c6dcd92820f3e3edf4c3726c6b520dfc1f440defee6bda6f27779f78"
+    },
+    {
+      "path": "defective/trace.json",
+      "bytes": 23882449,
+      "sha256": "917feea1d59ad79dcaf5dc7fc9cd56b64d77850bf201ad2476148719f7908d6d"
+    },
+    {
+      "path": "defective/video.webm",
+      "bytes": 38118,
+      "sha256": "fc39406f4a18001f731304cff92a0bc4ddd7269cff4b108d31483d76f47621db"
+    },
+    {
+      "path": "host-validation.json",
+      "bytes": 36,
+      "sha256": "655823ac7f996b259837b1279f4757264aac1ab82808d9b562c06a9f640f36af"
+    },
+    {
+      "path": "manifest.json",
+      "bytes": 7641,
+      "sha256": "eb23c7c9eb86b7c65089bed10e6d7e6f9492a60b0aed4a999d93288a3f4184e6"
+    },
+    {
+      "path": "validation.json",
+      "bytes": 36,
+      "sha256": "655823ac7f996b259837b1279f4757264aac1ab82808d9b562c06a9f640f36af"
+    }
+  ],
+  "execution": {
+    "containerName": "gh-47593222060-linux-x64-rev003-container",
+    "volumeName": "gh-47593222060-linux-x64-rev003-volume",
+    "exitCode": 0,
+    "waitExit": 0,
+    "terminalStateObserved": true,
+    "exportAttempted": true,
+    "exportOk": true
+  }
+}
