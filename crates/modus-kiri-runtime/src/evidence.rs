@@ -116,7 +116,7 @@ mod tests {
         let selected = selected_rev003_evidence_image().unwrap();
         assert_eq!(
             selected.digest,
-            "sha256:69a4a54f7445bf3c15aaf604fbcb43eaa09b73f8a99ab208b40c7155640547f6"
+            "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773"
         );
         assert!(selected.reference.ends_with(&selected.digest));
         assert!(!selected.reference.contains(":latest"));

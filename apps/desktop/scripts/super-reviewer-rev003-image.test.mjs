@@ -57,14 +57,14 @@ test("REV-003 evidence image records one scoped Linux execution without homologa
   expect(entrypoint).toContain("children.add(command)");
   expect(entrypoint).toContain("await mkdir(process.env.HOME");
   expect(dockerfile).not.toMatch(/sudo|cap-add|privileged/);
-  expect(profile.praxisEvidenceImage.status).toBe(
-    "linux_x64_kiri_browser_media_passed_once_not_homologated",
+  expect(profile.praxisEvidenceImage.status).toBe("schema_v2_published_not_executed");
+  expect(profile.praxisEvidenceImage.proofStatus).toBe("not_executed");
+  expect(profile.praxisEvidenceImage.previousSchemaV1ProofEvidence.outcome).toBe(
+    "rev003-browser-media-pass",
   );
-  expect(profile.praxisEvidenceImage.proofStatus).toBe(
-    "linux_x64_browser_media_passed_once_not_homologated",
+  expect(profile.praxisEvidenceImage.previousSchemaV1ProofEvidence.scope).toContain(
+    "not evidence for the schema v2 digest",
   );
-  expect(profile.praxisEvidenceImage.proofEvidence.outcome).toBe("rev003-browser-media-pass");
-  expect(profile.praxisEvidenceImage.proofEvidence.scope).toContain("not cross-platform");
   expect(profile.praxisEvidenceImage.buildSmokeWorkflow).toBe(
     ".github/workflows/rev003-evidence-image.yml",
   );
@@ -75,10 +75,10 @@ test("REV-003 evidence image records one scoped Linux execution without homologa
     "published_build_smoke_passed_not_rev003_proof",
   );
   expect(profile.praxisEvidenceImage.ociImageDigest).toBe(
-    "sha256:69a4a54f7445bf3c15aaf604fbcb43eaa09b73f8a99ab208b40c7155640547f6",
+    "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
   );
   expect(profile.praxisEvidenceImage.ociImageReference).toBe(
-    "ghcr.io/personed/praxis-rev003-evidence@sha256:69a4a54f7445bf3c15aaf604fbcb43eaa09b73f8a99ab208b40c7155640547f6",
+    "ghcr.io/personed/praxis-rev003-evidence@sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
   );
   expect(JSON.stringify(profile.praxisEvidenceImage)).not.toContain("verified");
 });
