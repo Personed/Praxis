@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { mkdir, realpath, writeFile } from "node:fs/promises";
+import { dirname, join, relative, resolve, sep } from "node:path";
 
 import type { BrowserWindow as BrowserWindowType } from "electron";
 import { orchestrateHiddenViewProbe } from "../../sidecar/rev003-hidden-view-orchestration";
@@ -74,6 +74,7 @@ export async function composeRev003HiddenViewExecution(input: {
 
   const runtimeOperations: unknown[] = [];
   const captureSessionIds: string[] = [];
+  const captureDirectories: string[] = [];
   const scenarioByState = new Map(
     input.manifest.scenarios.map((entry) => [entry.hiddenState, entry]),
   );
@@ -102,6 +103,7 @@ export async function composeRev003HiddenViewExecution(input: {
       const result = await driver.runScenario(plan);
       if (result.runtimeOperation) runtimeOperations.push(result.runtimeOperation);
       if (result.captureSessionId) captureSessionIds.push(result.captureSessionId);
+      captureDirectories.push(result.captureDir);
       return result;
     },
   };
@@ -158,8 +160,32 @@ export async function composeRev003HiddenViewExecution(input: {
     negativeControls: input.manifest.negativeControls,
   });
 
-  if (captureSessionIds.length !== input.manifest.scenarios.length) {
-    throw infrastructureInconclusive("not every scenario returned its factual capture session");
+  if (
+    captureSessionIds.length !== input.manifest.scenarios.length ||
+    new Set(captureSessionIds).size !== input.manifest.scenarios.length
+  ) {
+    throw infrastructureInconclusive(
+      "not every scenario returned a distinct factual capture session",
+    );
+  }
+  if (
+    captureDirectories.length !== input.manifest.scenarios.length ||
+    new Set(captureDirectories.map((path) => resolve(path))).size !==
+      input.manifest.scenarios.length
+  ) {
+    throw infrastructureInconclusive(
+      "not every scenario returned a distinct factual capture directory",
+    );
+  }
+  const realCaptureRoot = await realpath(resolve(input.manifest.captureRoot));
+  for (const directory of captureDirectories) {
+    const realDirectory = await realpath(resolve(directory));
+    const rel = relative(realCaptureRoot, realDirectory);
+    if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`)) {
+      throw infrastructureInconclusive(
+        "scenario capture directory escapes the factual capture root",
+      );
+    }
   }
   return {
     runId: probeRunId,
