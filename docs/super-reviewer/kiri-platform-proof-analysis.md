@@ -1,6 +1,6 @@
 # Análise de plataforma Kiri — Windows first-run e macOS para REV-003
 
-Data: 2026-12-06. Esta análise não executa nova prova e não altera o estado de homologação. Ela formaliza limitações e caminhos de evidência para REV-002/REV-003, separando fatos observados de inferências. Os resultados medidos continuam registrados em [`kiri-bootstrap-assessment.md`](kiri-bootstrap-assessment.md) e [`rev003-evidence-assessment.md`](rev003-evidence-assessment.md).
+Data: 2026-12-06. Esta análise registra medições de plataforma e não altera o estado de homologação. Ela formaliza limitações e caminhos de evidência para REV-002/REV-003, separando fatos observados de inferências. Os resultados medidos continuam registrados em [`kiri-bootstrap-assessment.md`](kiri-bootstrap-assessment.md) e [`rev003-evidence-assessment.md`](rev003-evidence-assessment.md).
 
 ## 1. Limitação upstream do Windows first-run
 
@@ -73,6 +73,21 @@ Na arquitetura arm64, a [documentação upstream de imagens/Rosetta](https://doc
 3. registrar proxy/TLS/certificados e diferenças de path/Homebrew no relatório, sem transformar ausência de ferramenta host em pass;
 4. exigir o mesmo fixture baseline + variante defeituosa, exportação antes da remoção, hashes/tamanhos, validação host-side e limpeza;
 5. manter separado o resultado de cada combinação: macOS x64 passando não prova macOS arm64, Windows nem homologação multiplataforma completa.
+
+
+## 3. Medições macOS x64 REV-003 de 2026-12-06
+
+Depois da extensão inicial do harness, três execuções instrumentadas foram medidas sem alterar a imagem ou o fixture:
+
+| Run | Resultado macOS x64 | Interpretação limitada |
+| --- | --- | --- |
+| `47605487646` | Isolamento completo passou (`container create/start/wait/export/cleanup`); prova falhou porque `baseline/video.webm` ficou com 0 bytes. `record stop` reportou encoder mais de 500 ms atrasado. | Suporte a isolamento existe quando o guest sobe; a falha observada foi encoding de vídeo. |
+| `47606254625` | Isolamento completo passou novamente; prova falhou porque `baseline/video.webm` ficou com 0 bytes. `record stop` reportou pipe do encoder bloqueado por mais de 2 s. | Falha de mídia baseline repetida em 2/2 runs que chegaram à etapa de mídia. |
+| `47606719485` | `container create` passou, mas `container start` falhou com `guest did not connect within 10 s`; cleanup passou. | Flake adicional de infraestrutura/virtualização do runner em 1/3 medições. |
+
+Nos dois runs que produziram evidência, a variante defeituosa executada depois gerou vídeo válido (9.466 s e 10.266 s medidos por ffprobe), enquanto a baseline executada primeiro falhou a frio. Linux x64 passou REV-003 completo nos controles inspecionados. Portanto a hipótese principal é performance/instabilidade do runner macOS virtualizado, com componente frio-vs-quente ainda não separado. Isso não é homologação macOS e também não prova incapacidade permanente da plataforma.
+
+A microfatia seguinte usa `--experiment encoding-warmup` somente no job macOS como experimento diagnóstico explícito: um vídeo curto de aquecimento roda antes da ordem fixa baseline→defective e o relatório declara a não-equivalência com o perfil Linux padrão. Se o warm-up não resolver, qualquer redução de fps/carga deve ser tratada como perfil macOS reduzido e documentado como não-equivalente, nunca como substituição silenciosa da prova Linux.
 
 ## Conclusão operacional
 

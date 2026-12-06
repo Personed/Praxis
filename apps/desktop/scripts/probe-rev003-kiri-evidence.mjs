@@ -35,6 +35,8 @@ export function parseArgs(argv) {
   if (!/^[a-zA-Z0-9_.-]+$/.test(args.runId)) throw new Error("--run-id has unsafe characters");
   if (!/^[a-zA-Z0-9_.-]+$/.test(args.attemptId))
     throw new Error("--attempt-id has unsafe characters");
+  if (!["none", "encoding-warmup"].includes(args.experiment ?? "none"))
+    throw new Error("--experiment must be none or encoding-warmup");
   return args;
 }
 
@@ -123,7 +125,13 @@ function resourceName(runId, suffix) {
   return `${base}-rev003-${suffix}`.toLowerCase();
 }
 
-export function runnerShellCommand({ runId, attemptId, imageDigest, kiriVersion }) {
+export function runnerShellCommand({
+  runId,
+  attemptId,
+  imageDigest,
+  kiriVersion,
+  experiment = "none",
+}) {
   const runner = [
     "node /opt/persona/rev003-runner.mjs",
     "--output /evidence",
@@ -133,7 +141,18 @@ export function runnerShellCommand({ runId, attemptId, imageDigest, kiriVersion 
     `--kiri-version ${shellQuote(kiriVersion)}`,
     "--network-policy none",
   ].join(" ");
-  return `${runner} && node /opt/persona/validate-rev003-evidence.mjs /evidence/manifest.json --root /evidence`;
+  const proof = `${runner} && node /opt/persona/validate-rev003-evidence.mjs /evidence/manifest.json --root /evidence`;
+  if (experiment !== "encoding-warmup") return proof;
+  const warmupSession = `${runId}-${attemptId}-encoding-warmup`.replace(/[^a-zA-Z0-9_.-]/g, "-");
+  const agent = "/opt/persona/node_modules/.bin/agent-browser";
+  const warmup = [
+    `${agent} open --headed --session ${warmupSession}`,
+    `${agent} record start /tmp/rev003-encoding-warmup.webm about:blank --cursor --fps 30 --session ${warmupSession}`,
+    `${agent} wait 2000 --session ${warmupSession}`,
+    `${agent} record stop --session ${warmupSession}`,
+    `${agent} close --session ${warmupSession}`,
+  ].join(" && ");
+  return `${warmup} && ${proof}`;
 }
 
 async function sha256File(path) {
@@ -188,7 +207,7 @@ async function main() {
     runId: args.runId,
     attemptId: args.attemptId,
     outcome: "blocked",
-    verificationScope: `${process.platform === "darwin" ? "macos" : process.platform}-${args.expectArch}-kiri-browser-media-execution; RuntimeManager productive READY, REV-003 homologation and broader cross-platform support are not claimed`,
+    verificationScope: `${process.platform === "darwin" ? "macos" : process.platform}-${args.expectArch}-kiri-browser-media-execution${args.experiment === "encoding-warmup" ? "-with-encoding-warmup-diagnostic" : ""}; RuntimeManager productive READY, REV-003 homologation and broader cross-platform support are not claimed`,
     host: {
       platform: process.platform,
       arch: process.arch,
@@ -206,6 +225,15 @@ async function main() {
       hostValidation: false,
       browserMediaProof: false,
       cleanup: false,
+    },
+    diagnosticExperiment: {
+      name: args.experiment ?? "none",
+      variantOrder: ["baseline", "defective"],
+      warmupBeforeBaseline: args.experiment === "encoding-warmup",
+      note:
+        args.experiment === "encoding-warmup"
+          ? "diagnostic encoder warmup runs before the proof and makes this run non-equivalent to the standard Linux profile"
+          : "standard variant order without a diagnostic warmup",
     },
     requestedEvidenceContainerIsolation: {
       network: "none",
@@ -339,6 +367,7 @@ async function main() {
           attemptId: args.attemptId,
           imageDigest: image.ociImageDigest,
           kiriVersion,
+          experiment: args.experiment ?? "none",
         }),
       ],
       containerCreateTimeoutMs,

@@ -132,6 +132,27 @@ test("REV-003 report records the requested isolation profile and command observa
   }
 });
 
+test("encoding warmup diagnostic is explicit and precedes the pinned proof", () => {
+  const shell = runnerShellCommand({
+    runId: "run-1",
+    attemptId: "attempt-1",
+    imageDigest: `sha256:${"a".repeat(64)}`,
+    kiriVersion: "0.3.0",
+    experiment: "encoding-warmup",
+  });
+  expect(shell.indexOf("encoding-warmup")).toBeLessThan(shell.indexOf("rev003-runner.mjs"));
+  expect(shell).toContain("record start /tmp/rev003-encoding-warmup.webm about:blank");
+  expect(shell).toContain("--fps 30");
+  expect(
+    parseArgs(["--run-id", "run-1", "--attempt-id", "attempt-1", "--experiment", "encoding-warmup"])
+      .experiment,
+  ).toBe("encoding-warmup");
+  expect(source).toContain("diagnosticExperiment");
+  expect(source).toContain('variantOrder: ["baseline", "defective"]');
+  expect(source).toContain("non-equivalent to the standard Linux profile");
+  expect(workflow).toContain("--experiment encoding-warmup");
+});
+
 test("workflow executes REV-003 only after runtime pass and uploads per-platform evidence", () => {
   const bootstrapIndex = workflow.indexOf("Run REV-002 Kiri bootstrap proof");
   const rev003Index = workflow.indexOf("Run REV-003 browser/media proof on Kiri");
