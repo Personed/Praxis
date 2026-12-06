@@ -184,6 +184,23 @@ export function hideBrowserTab(
  * canvas). Remote WebContentsViews implement dispatchInput → CDP Input domain;
  * native Electron views render their own surface and ignore this.
  */
+
+/** Sets the REV-003 hidden-view fixture's factual visual marker inside the
+ * real browser target. Probe orchestration uses this before checkpoints; it is
+ * not a visibility claim and fails closed when the fixture control is absent. */
+export async function setHiddenViewFrameMarker(tabId: string, frameMarker: number): Promise<void> {
+  if (!Number.isInteger(frameMarker) || frameMarker < 0 || frameMarker > 0xffffffff) {
+    throw new Error("frameMarker must be a uint32");
+  }
+  const tab = resolveTab({ tabId });
+  const result = await tab.view.webContents.executeJavaScript(
+    `globalThis.setHiddenViewFrameMarker?.(${frameMarker})`,
+  );
+  if (result !== frameMarker) {
+    throw new Error("hidden-view fixture did not confirm the requested frame marker");
+  }
+}
+
 export async function dispatchBrowserInput(
   tabId: string,
   event: Record<string, unknown>,

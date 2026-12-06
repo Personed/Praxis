@@ -207,6 +207,15 @@ export function createModusApi(t: ModusTransport): ModusApi {
         return () => t.removeListener("agent:focus-session", listener);
       },
     },
+    reviewHiddenOverlay: {
+      report: (input) => t.invoke("review:hidden-overlay-report", input) as Promise<void>,
+      onControl: (callback) => {
+        const listener = (_event: unknown, payload: unknown) =>
+          callback(payload as Parameters<typeof callback>[0]);
+        t.on("review:hidden-overlay-control", listener);
+        return () => t.removeListener("review:hidden-overlay-control", listener);
+      },
+    },
     terminal: {
       create: (input) => t.invoke("terminal:create", input),
       write: (input) => t.invoke("terminal:write", input),

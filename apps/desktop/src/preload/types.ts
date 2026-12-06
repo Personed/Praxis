@@ -150,6 +150,18 @@ export type DesignModeTheme = {
   shadow: string;
 };
 
+export type ReviewHiddenOverlayControl = {
+  controlId: string;
+  active: boolean;
+};
+
+export type ReviewHiddenOverlayReport = {
+  controlId: string;
+  active: boolean;
+  overlayPresent: boolean;
+  suppressed: boolean;
+};
+
 export type ModusApi = {
   app: {
     /** Host OS platform (`darwin` | `win32` | `linux` …). Sync — set at preload time. */
@@ -354,6 +366,10 @@ export type ModusApi = {
     onEvent(callback: (event: AgentEvent) => void): () => void;
     /** Notification click → bring this session into the focused pane. */
     onFocusSession(callback: (sessionId: string) => void): () => void;
+  };
+  reviewHiddenOverlay: {
+    report(input: ReviewHiddenOverlayReport): Promise<void>;
+    onControl(callback: (input: ReviewHiddenOverlayControl) => void): () => void;
   };
   terminal: {
     create(input: {

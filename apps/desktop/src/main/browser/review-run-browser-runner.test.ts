@@ -57,21 +57,40 @@ function harness() {
       events.push("cancel");
     },
   };
-  const deps = {
+  let tabVisible = true;
+  const captureEvents: Array<Record<string, unknown>> = [];
+  const captureEvent = (type: string, visibility: string, hiddenState?: string) => {
+    captureEvents.push({
+      type,
+      visibility,
+      reviewRunId: scope.runId,
+      captureSessionId: "capture-1",
+      ...(hiddenState ? { hiddenState } : {}),
+    });
+  };
+  const deps: ConstructorParameters<typeof ReviewRunBrowserRunner>[0] = {
     lifecycle,
     coordinator,
-    createTab: () => {
-      events.push("createTab");
-      return { id: "tab-1" };
-    },
+    createTab: (() => {
+      let created = 0;
+      return () => {
+        events.push("createTab");
+        created += 1;
+        return { id: `tab-${created}` };
+      };
+    })(),
     navigate: async () => {
       events.push("navigate");
     },
     hideTab: () => {
       events.push("hide");
+      tabVisible = false;
+      captureEvent("native_set_visible_false", "hidden", "native_set_visible_false");
     },
     showTab: () => {
       events.push("show");
+      tabVisible = true;
+      captureEvent("view_shown", "visible");
     },
     closeTab: () => {
       events.push("close");
@@ -79,8 +98,18 @@ function harness() {
     checkpoint: () => {
       events.push("checkpoint");
     },
+    readCaptureEvents: () => captureEvents,
+    isTabVisible: () => tabVisible,
   };
-  return { beginInputs, events, coordinator, deps, runner: new ReviewRunBrowserRunner(deps) };
+  return {
+    beginInputs,
+    captureEvent,
+    captureEvents,
+    events,
+    coordinator,
+    deps,
+    runner: new ReviewRunBrowserRunner(deps),
+  };
 }
 
 const input = {
@@ -228,6 +257,128 @@ describe("ReviewRunBrowserRunner", () => {
     expect((beginInputs[0] as { finalizer?: object }).finalizer).toBeInstanceOf(
       ReviewRunHiddenViewRawFinalizer,
     );
+  });
+
+  it("confirms host tab deselection/reselection through factual host state and capture events", async () => {
+    const { captureEvent, deps, runner } = harness();
+    let activeTabId = "tab-2";
+    deps.selectTab = (_window, tabId) => {
+      activeTabId = tabId;
+      captureEvent(
+        tabId === "tab-2" ? "tab_reselected" : "tab_deselected",
+        tabId === "tab-2" ? "visible" : "hidden",
+        tabId === "tab-2" ? undefined : "tab_deselected",
+      );
+    };
+    deps.getActiveTabId = () => activeTabId;
+
+    const result = await runner.run({
+      ...input,
+      window: {} as BrowserWindowType,
+      initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+      controlTab: true,
+      steps: [{ type: "deselectTab" }, { type: "reselectTab" }],
+    });
+
+    expect(result.tabId).toBe("tab-2");
+  });
+
+  it("confirms native window minimize/restore through native state and capture events", async () => {
+    const { captureEvent, deps, runner } = harness();
+    const nativeState = { minimized: false, visible: true };
+    deps.windowControl = async (action) => {
+      nativeState.minimized = action === "minimize";
+      captureEvent(
+        action === "minimize" ? "window_minimized" : "window_restored",
+        action === "minimize" ? "hidden" : "visible",
+        action === "minimize" ? "window_minimized" : undefined,
+      );
+    };
+    deps.getWindowState = async () => nativeState;
+
+    await runner.run({
+      ...input,
+      window: {} as BrowserWindowType,
+      initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+      steps: [{ type: "minimizeWindow" }, { type: "restoreWindow" }],
+    });
+  });
+
+  it("confirms native window hide/show through native state and capture events", async () => {
+    const { captureEvent, deps, runner } = harness();
+    const nativeState = { minimized: false, visible: true };
+    deps.windowControl = async (action) => {
+      nativeState.visible = action !== "hide";
+      captureEvent(
+        action === "hide" ? "window_hidden" : "window_shown",
+        action === "hide" ? "hidden" : "visible",
+        action === "hide" ? "window_hidden" : undefined,
+      );
+    };
+    deps.getWindowState = async () => nativeState;
+
+    await runner.run({
+      ...input,
+      window: {} as BrowserWindowType,
+      initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+      steps: [{ type: "hideWindow" }, { type: "showWindow" }],
+    });
+  });
+
+  it("confirms overlay suppression/removal through capture events after factual renderer observation", async () => {
+    const { captureEvent, deps, runner } = harness();
+    deps.setPanelOverlay = async (_window, _controlId, active) => {
+      captureEvent(
+        active ? "panel_suppressed_by_overlay" : "overlay_removed",
+        active ? "hidden" : "visible",
+        active ? "panel_suppressed_by_overlay" : undefined,
+      );
+    };
+
+    await runner.run({
+      ...input,
+      window: {} as BrowserWindowType,
+      initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+      steps: [
+        { type: "suppressPanelWithOverlay", controlId: "overlay-1" },
+        { type: "removePanelOverlay", controlId: "overlay-1" },
+      ],
+    });
+  });
+
+  it("confirms conversation switch/resume through correlated capture events", async () => {
+    const { captureEvent, captureEvents, deps, runner } = harness();
+    deps.focusConversation = (_window, conversationId) => {
+      captureEvent(
+        conversationId === input.conversationId ? "conversation_resumed" : "conversation_switched",
+        conversationId === input.conversationId ? "visible" : "hidden",
+        conversationId === input.conversationId ? undefined : "conversation_switched",
+      );
+      const last = captureEvents.at(-1);
+      if (last) last.nextConversationId = conversationId;
+    };
+
+    await runner.run({
+      ...input,
+      window: {} as BrowserWindowType,
+      initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+      steps: [
+        { type: "switchConversation", conversationId: "conversation-alt" },
+        { type: "resumeConversation" },
+      ],
+    });
+  });
+
+  it("fails infrastructure-inconclusive when factual confirmation is absent", async () => {
+    const { runner } = harness();
+    await expect(
+      runner.run({
+        ...input,
+        window: {} as BrowserWindowType,
+        initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+        steps: [{ type: "minimizeWindow" }],
+      }),
+    ).rejects.toMatchObject({ classification: "infrastructure_inconclusive" });
   });
 
   it("refuses a non-running ReviewRun before creating browser resources", async () => {

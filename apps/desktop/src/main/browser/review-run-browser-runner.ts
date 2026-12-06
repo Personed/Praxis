@@ -1,16 +1,29 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import type { BrowserWindow as BrowserWindowType } from "electron";
 import type { BrowserBounds } from "../../shared/contracts";
+import {
+  getNativeWindowState,
+  hideNativeWindow,
+  minimizeNativeWindow,
+  restoreNativeWindow,
+  showNativeWindow,
+} from "../../sidecar/window-controls-reverse";
 import { ReviewArtifactStore } from "../agent/review-artifact-store";
 import type { ReviewExecutionScope, ReviewExecutionStore } from "../agent/review-execution-store";
 import { ReviewExecutionStore as ProductionReviewExecutionStore } from "../agent/review-execution-store";
 import type { ReviewLifecycleChange, ReviewRun } from "../agent/review-ledger-store";
 import { ReviewLedgerStore as ProductionReviewLedgerStore } from "../agent/review-ledger-store";
+import { IPC_CHANNELS } from "../ipc/channels";
 import type { KiriEnsureReadyInput } from "../kiri/runtime-reverse";
 import {
   closeBrowserTab,
   createBrowserTab,
   hideBrowserTab,
   navigateBrowser,
+  selectBrowserTab,
+  setHiddenViewFrameMarker,
   showBrowserTab,
 } from "./browser-service";
 import { reviewRunCaptureRegistry } from "./review-capture-owner";
@@ -18,17 +31,35 @@ import {
   type HiddenViewArtifactFinalizer,
   ReviewRunCaptureCoordinator,
 } from "./review-capture-runtime";
+import { infrastructureInconclusive } from "./review-hidden-control-error";
+import { setReviewHiddenOverlayActive } from "./review-hidden-overlay-control";
 import { ReviewRunHiddenViewRawFinalizer } from "./review-hidden-view-raw-finalizer";
+import { getTab, workspaceActiveTab } from "./tab-store";
 
 export type ReviewRunBrowserStep =
   | { type: "navigate"; url: string }
+  | { type: "setFrameMarker"; frameMarker: number }
   | { type: "hide" }
   | { type: "show"; bounds: BrowserBounds }
+  | { type: "deselectTab" }
+  | { type: "reselectTab" }
+  | { type: "minimizeWindow" }
+  | { type: "restoreWindow" }
+  | { type: "hideWindow" }
+  | { type: "showWindow" }
+  | { type: "suppressPanelWithOverlay"; controlId: string }
+  | { type: "removePanelOverlay"; controlId: string }
+  | { type: "switchConversation"; conversationId: string }
+  | { type: "resumeConversation" }
   | {
       type: "checkpoint";
       kind: "beforeHidden" | "duringHidden" | "afterHidden";
       frameMarker: number;
     };
+
+type CaptureEvent = Record<string, unknown>;
+type CaptureContext = { captureSessionId: string; captureDirectory: string };
+type NativeWindowState = { minimized: boolean; visible: boolean; focused?: boolean };
 
 type RunnerLifecycle = {
   getRun(
@@ -79,7 +110,45 @@ type RunnerDeps = {
     kind: "beforeHidden" | "duringHidden" | "afterHidden",
     frameMarker: number,
   ): void;
+  selectTab?(window: BrowserWindowType, tabId: string): void;
+  setFrameMarker?(tabId: string, frameMarker: number): Promise<void>;
+  readCaptureEvents?(captureDirectory: string): CaptureEvent[];
+  isTabVisible?(tabId: string): boolean | undefined;
+  getActiveTabId?(workspaceId: string): string | undefined;
+  windowControl?(action: "minimize" | "restore" | "hide" | "show"): Promise<void>;
+  getWindowState?(): Promise<NativeWindowState>;
+  setPanelOverlay?(window: BrowserWindowType, controlId: string, active: boolean): Promise<void>;
+  focusConversation?(window: BrowserWindowType, conversationId: string): void;
 };
+
+function readProductionCaptureEvents(captureDirectory: string): CaptureEvent[] {
+  const path = join(captureDirectory, "events.jsonl");
+  if (!existsSync(path)) return [];
+  const text = readFileSync(path, "utf8").trim();
+  if (!text) return [];
+  return text.split("\n").map((line) => JSON.parse(line) as CaptureEvent);
+}
+
+const CONTROL_CONFIRMATION_TIMEOUT_MS = 3_000;
+const CONTROL_CONFIRMATION_POLL_MS = 25;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitForFactualObservation(
+  description: string,
+  observe: () => boolean | Promise<boolean>,
+): Promise<void> {
+  const deadline = Date.now() + CONTROL_CONFIRMATION_TIMEOUT_MS;
+  for (;;) {
+    if (await observe()) return;
+    if (Date.now() >= deadline) {
+      throw infrastructureInconclusive(`${description} was not factually confirmed`);
+    }
+    await sleep(CONTROL_CONFIRMATION_POLL_MS);
+  }
+}
 
 /**
  * Productive browser-runner spine for a ReviewRun that is already admitted and
@@ -104,6 +173,8 @@ export class ReviewRunBrowserRunner {
       hiddenState: string;
       tracePath: string;
     };
+    controlTab?: boolean;
+    onStep?(step: ReviewRunBrowserStep): void;
   }): Promise<{
     tabId: string;
     captureSessionId: string;
@@ -117,12 +188,21 @@ export class ReviewRunBrowserRunner {
     }
 
     let tabId: string | undefined;
+    let controlTabId: string | undefined;
     let tabClosed = false;
+    let controlTabClosed = false;
     let captureActive = false;
     let completionAttempted = false;
     let captureCompleted = false;
     let executionSettled = false;
     try {
+      if (input.controlTab) {
+        const control = this.deps.createTab(input.window, {
+          workspaceId: initialRun.workspaceId,
+          select: false,
+        });
+        controlTabId = control.id;
+      }
       const tab = this.deps.createTab(input.window, {
         workspaceId: initialRun.workspaceId,
         select: true,
@@ -150,7 +230,11 @@ export class ReviewRunBrowserRunner {
           initialRun.workspaceId,
           tabId,
           input.scope.runId,
+          input.conversationId,
+          controlTabId,
+          capture,
         );
+        input.onStep?.(step);
       }
 
       completionAttempted = true;
@@ -161,6 +245,10 @@ export class ReviewRunBrowserRunner {
       executionSettled = true;
       this.closeTab(tabId);
       tabClosed = true;
+      if (controlTabId) {
+        this.closeTab(controlTabId);
+        controlTabClosed = true;
+      }
       this.transition(input.scope, { type: "collection_completed" });
       return {
         tabId,
@@ -203,6 +291,13 @@ export class ReviewRunBrowserRunner {
           console.warn("[modus] Could not close ReviewRun browser tab.", closeError);
         }
       }
+      if (controlTabId && !controlTabClosed) {
+        try {
+          this.closeTab(controlTabId);
+        } catch (closeError) {
+          console.warn("[modus] Could not close ReviewRun browser control tab.", closeError);
+        }
+      }
     }
   }
 
@@ -212,6 +307,9 @@ export class ReviewRunBrowserRunner {
     workspaceId: string,
     tabId: string,
     reviewRunId: string,
+    originalConversationId: string,
+    controlTabId: string | undefined,
+    capture: CaptureContext,
   ): Promise<void> {
     switch (step.type) {
       case "navigate":
@@ -221,17 +319,229 @@ export class ReviewRunBrowserRunner {
           await this.deps.navigate({ workspaceId, tabId, url: step.url });
         }
         return;
+      case "setFrameMarker":
+        await this.induceControl("hidden-view frame marker update", async () => {
+          if (!this.deps.setFrameMarker) throw new Error("frame marker control unavailable");
+          await this.deps.setFrameMarker(tabId, step.frameMarker);
+        });
+        return;
       case "hide":
-        this.deps.hideTab(tabId);
+        await this.induceControl("native view hide", () => this.deps.hideTab(tabId));
+        await this.confirmControl(capture, reviewRunId, "native_set_visible_false hidden", {
+          observe: () => this.deps.isTabVisible?.(tabId) === false,
+          event: (event) =>
+            event.type === "native_set_visible_false" &&
+            event.hiddenState === "native_set_visible_false" &&
+            event.visibility === "hidden",
+        });
         return;
       case "show":
-        if (!window) throw new Error("ReviewRun browser show step requires the host window");
-        this.deps.showTab(window, tabId, step.bounds);
+        if (!window) throw infrastructureInconclusive("native view show requires the host window");
+        await this.induceControl("native view show", () =>
+          this.deps.showTab(window, tabId, step.bounds),
+        );
+        await this.confirmControl(capture, reviewRunId, "native view visible restoration", {
+          observe: () => this.deps.isTabVisible?.(tabId) === true,
+          event: (event) =>
+            event.type === "view_shown" &&
+            event.visibility === "visible" &&
+            event.hiddenState === undefined,
+        });
+        return;
+      case "deselectTab":
+        if (!window) throw infrastructureInconclusive("tab deselection requires the host window");
+        if (!controlTabId) {
+          throw infrastructureInconclusive("tab deselection requires a factual control tab");
+        }
+        await this.induceControl("host tab deselection", () =>
+          this.deps.selectTab?.(window, controlTabId),
+        );
+        await this.confirmControl(capture, reviewRunId, "host tab deselection", {
+          observe: () => this.deps.getActiveTabId?.(workspaceId) === controlTabId,
+          event: (event) =>
+            event.type === "tab_deselected" &&
+            event.hiddenState === "tab_deselected" &&
+            event.visibility === "hidden",
+        });
+        return;
+      case "reselectTab":
+        if (!window) throw infrastructureInconclusive("tab reselection requires the host window");
+        await this.induceControl("capture tab reselection", () =>
+          this.deps.selectTab?.(window, tabId),
+        );
+        await this.confirmControl(capture, reviewRunId, "capture tab reselection", {
+          observe: () => this.deps.getActiveTabId?.(workspaceId) === tabId,
+          event: (event) =>
+            event.type === "tab_reselected" &&
+            event.visibility === "visible" &&
+            event.hiddenState === undefined,
+        });
+        return;
+      case "minimizeWindow":
+        await this.windowControl(capture, reviewRunId, step.type, "minimize", {
+          state: (native) => native.minimized === true,
+          eventType: "window_minimized",
+          hiddenState: "window_minimized",
+          visibility: "hidden",
+        });
+        return;
+      case "restoreWindow":
+        await this.windowControl(capture, reviewRunId, step.type, "restore", {
+          state: (native) => native.minimized === false,
+          eventType: "window_restored",
+          visibility: "visible",
+        });
+        return;
+      case "hideWindow":
+        await this.windowControl(capture, reviewRunId, step.type, "hide", {
+          state: (native) => native.visible === false,
+          eventType: "window_hidden",
+          hiddenState: "window_hidden",
+          visibility: "hidden",
+        });
+        return;
+      case "showWindow":
+        await this.windowControl(capture, reviewRunId, step.type, "show", {
+          state: (native) => native.visible === true,
+          eventType: "window_shown",
+          visibility: "visible",
+        });
+        return;
+      case "suppressPanelWithOverlay":
+        if (!window)
+          throw infrastructureInconclusive("overlay suppression requires the host window");
+        await this.induceControl("panel overlay suppression", async () => {
+          if (!this.deps.setPanelOverlay) throw new Error("overlay control unavailable");
+          await this.deps.setPanelOverlay(window, step.controlId, true);
+        });
+        await this.confirmControl(capture, reviewRunId, "panel overlay suppression", {
+          event: (event) =>
+            event.type === "panel_suppressed_by_overlay" &&
+            event.hiddenState === "panel_suppressed_by_overlay" &&
+            event.visibility === "hidden",
+        });
+        return;
+      case "removePanelOverlay":
+        if (!window) throw infrastructureInconclusive("overlay removal requires the host window");
+        await this.induceControl("panel overlay removal", async () => {
+          if (!this.deps.setPanelOverlay) throw new Error("overlay control unavailable");
+          await this.deps.setPanelOverlay(window, step.controlId, false);
+        });
+        await this.confirmControl(capture, reviewRunId, "panel overlay removal", {
+          event: (event) =>
+            event.type === "overlay_removed" &&
+            event.visibility === "visible" &&
+            event.hiddenState === undefined,
+        });
+        return;
+      case "switchConversation":
+        if (!window) {
+          throw infrastructureInconclusive("conversation switching requires the host window");
+        }
+        await this.induceControl("active conversation switch", () =>
+          this.deps.focusConversation?.(window, step.conversationId),
+        );
+        await this.confirmControl(capture, reviewRunId, "active conversation switch", {
+          event: (event) =>
+            event.type === "conversation_switched" &&
+            event.visibility === "hidden" &&
+            event.hiddenState === "conversation_switched" &&
+            event.nextConversationId === step.conversationId,
+        });
+        return;
+      case "resumeConversation":
+        if (!window) {
+          throw infrastructureInconclusive("conversation resumption requires the host window");
+        }
+        await this.induceControl("original conversation resumption", () =>
+          this.deps.focusConversation?.(window, originalConversationId),
+        );
+        await this.confirmControl(capture, reviewRunId, "original conversation resumption", {
+          event: (event) =>
+            event.type === "conversation_resumed" &&
+            event.visibility === "visible" &&
+            event.hiddenState === undefined &&
+            event.nextConversationId === originalConversationId,
+        });
         return;
       case "checkpoint":
         this.deps.checkpoint(reviewRunId, step.kind, step.frameMarker);
         return;
     }
+  }
+
+  private async induceControl(
+    description: string,
+    action: () => unknown | Promise<unknown>,
+  ): Promise<void> {
+    try {
+      await action();
+    } catch (error) {
+      throw infrastructureInconclusive(
+        `${description} could not be induced factually: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  }
+
+  private captureEvents(capture: CaptureContext): CaptureEvent[] {
+    if (!this.deps.readCaptureEvents) {
+      throw infrastructureInconclusive("capture event confirmation is unavailable");
+    }
+    return this.deps.readCaptureEvents(capture.captureDirectory);
+  }
+
+  private async confirmControl(
+    capture: CaptureContext,
+    reviewRunId: string,
+    description: string,
+    input: {
+      observe?: () => boolean | Promise<boolean>;
+      event: (event: CaptureEvent) => boolean;
+    },
+  ): Promise<void> {
+    if (input.observe) {
+      await waitForFactualObservation(`${description} independent observable`, input.observe);
+    }
+    await waitForFactualObservation(`${description} capture event`, () =>
+      this.captureEvents(capture).some(
+        (event) =>
+          event.reviewRunId === reviewRunId &&
+          event.captureSessionId === capture.captureSessionId &&
+          input.event(event),
+      ),
+    );
+  }
+
+  private async windowControl(
+    capture: CaptureContext,
+    reviewRunId: string,
+    description: string,
+    action: "minimize" | "restore" | "hide" | "show",
+    expected: {
+      state(native: NativeWindowState): boolean;
+      eventType: string;
+      hiddenState?: string;
+      visibility: "hidden" | "visible";
+    },
+  ): Promise<void> {
+    await this.induceControl(description, async () => {
+      if (!this.deps.windowControl) throw new Error("native window control unavailable");
+      await this.deps.windowControl(action);
+    });
+    await this.confirmControl(capture, reviewRunId, description, {
+      observe: async () => {
+        if (!this.deps.getWindowState) return false;
+        return expected.state(await this.deps.getWindowState());
+      },
+      event: (event) =>
+        event.type === expected.eventType &&
+        event.visibility === expected.visibility &&
+        (expected.hiddenState === undefined
+          ? event.hiddenState === undefined
+          : event.hiddenState === expected.hiddenState),
+    });
   }
 
   private closeTab(tabId: string): void {
@@ -281,5 +591,25 @@ export function createReviewRunBrowserRunner(input: {
     closeTab: closeBrowserTab,
     checkpoint: (reviewRunId, kind, frameMarker) =>
       reviewRunCaptureRegistry.checkpointForRun(reviewRunId, kind, frameMarker),
+    selectTab: (window, tabId) => selectBrowserTab(window, tabId),
+    setFrameMarker: (tabId, frameMarker) => setHiddenViewFrameMarker(tabId, frameMarker),
+    readCaptureEvents: readProductionCaptureEvents,
+    isTabVisible: (tabId) => {
+      const view = getTab(tabId)?.view as { isVisible?: () => boolean } | undefined;
+      return view?.isVisible?.();
+    },
+    getActiveTabId: (workspaceId) => workspaceActiveTab(workspaceId)?.info.id,
+    windowControl: async (action) => {
+      if (action === "minimize") await minimizeNativeWindow();
+      else if (action === "restore") await restoreNativeWindow();
+      else if (action === "hide") await hideNativeWindow();
+      else await showNativeWindow();
+    },
+    getWindowState: () => getNativeWindowState(),
+    setPanelOverlay: (window, controlId, active) =>
+      setReviewHiddenOverlayActive({ window, controlId, active }),
+    focusConversation: (window, conversationId) => {
+      window.webContents.send(IPC_CHANNELS.agentFocusSession, conversationId);
+    },
   });
 }

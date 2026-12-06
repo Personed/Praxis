@@ -1,0 +1,163 @@
+import {
+  infrastructureInconclusive,
+  ReviewHiddenControlError,
+} from "./review-hidden-control-error";
+import type { ReviewRunBrowserRunner, ReviewRunBrowserStep } from "./review-run-browser-runner";
+
+export const hiddenViewDriverStates = [
+  "tab_deselected",
+  "panel_suppressed_by_overlay",
+  "window_minimized",
+  "window_hidden",
+  "native_set_visible_false",
+  "conversation_switched",
+] as const;
+
+export type HiddenViewDriverState = (typeof hiddenViewDriverStates)[number];
+
+export type HiddenViewScenarioPlan = Readonly<{
+  hiddenState: HiddenViewDriverState;
+  fixtureUrl: string;
+  transitionControl: string;
+  restoreControl: string;
+}>;
+
+type RunnerRunInput = Parameters<ReviewRunBrowserRunner["run"]>[0];
+type DriverExecution = Omit<RunnerRunInput, "steps" | "hiddenView" | "controlTab" | "onStep"> & {
+  alternateConversationId?: string;
+  tracePathForScenario(hiddenState: HiddenViewDriverState): string;
+  frameMarkers?: { beforeHidden: number; duringHidden: number; afterHidden: number };
+};
+
+function hiddenSteps(state: HiddenViewDriverState, execution: DriverExecution) {
+  const bounds = execution.initialBounds;
+  switch (state) {
+    case "tab_deselected":
+      return {
+        induce: [{ type: "deselectTab" } satisfies ReviewRunBrowserStep],
+        restore: [{ type: "reselectTab" } satisfies ReviewRunBrowserStep],
+        controlTab: true,
+      };
+    case "panel_suppressed_by_overlay":
+      return {
+        induce: [
+          {
+            type: "suppressPanelWithOverlay",
+            controlId: `review-hidden-${execution.attemptId}`,
+          } satisfies ReviewRunBrowserStep,
+        ],
+        restore: [
+          {
+            type: "removePanelOverlay",
+            controlId: `review-hidden-${execution.attemptId}`,
+          } satisfies ReviewRunBrowserStep,
+        ],
+        controlTab: false,
+      };
+    case "window_minimized":
+      return {
+        induce: [{ type: "minimizeWindow" } satisfies ReviewRunBrowserStep],
+        restore: [{ type: "restoreWindow" } satisfies ReviewRunBrowserStep],
+        controlTab: false,
+      };
+    case "window_hidden":
+      return {
+        induce: [{ type: "hideWindow" } satisfies ReviewRunBrowserStep],
+        restore: [{ type: "showWindow" } satisfies ReviewRunBrowserStep],
+        controlTab: false,
+      };
+    case "native_set_visible_false":
+      return {
+        induce: [{ type: "hide" } satisfies ReviewRunBrowserStep],
+        restore: [{ type: "show", bounds } satisfies ReviewRunBrowserStep],
+        controlTab: false,
+      };
+    case "conversation_switched": {
+      if (!execution.alternateConversationId) {
+        throw infrastructureInconclusive(
+          "conversation_switched requires a factual alternate conversation",
+        );
+      }
+      return {
+        induce: [
+          {
+            type: "switchConversation",
+            conversationId: execution.alternateConversationId,
+          } satisfies ReviewRunBrowserStep,
+        ],
+        restore: [{ type: "resumeConversation" } satisfies ReviewRunBrowserStep],
+        controlTab: false,
+      };
+    }
+  }
+}
+
+function isHiddenInductionStep(step: ReviewRunBrowserStep): boolean {
+  return [
+    "deselectTab",
+    "suppressPanelWithOverlay",
+    "minimizeWindow",
+    "hideWindow",
+    "hide",
+    "switchConversation",
+  ].includes(step.type);
+}
+
+/** Probe-side driver over the productive ReviewRunBrowserRunner path. Every
+ * transition step is confirmed inside the runner against an independent
+ * observable and a capture event correlated to the same run/capture. A control
+ * or confirmation failure is infrastructure_inconclusive; failures after the
+ * confirmed hidden transition are proof_failed. */
+export class ReviewRunHiddenViewDriver {
+  constructor(
+    private readonly runner: ReviewRunBrowserRunner,
+    private readonly execution: DriverExecution,
+  ) {}
+
+  async runScenario(scenarioPlan: HiddenViewScenarioPlan): Promise<{
+    captureDir: string;
+    tracePath: string;
+  }> {
+    if (!hiddenViewDriverStates.includes(scenarioPlan.hiddenState)) {
+      throw infrastructureInconclusive(`unsupported hidden-view state ${scenarioPlan.hiddenState}`);
+    }
+    const markers = this.execution.frameMarkers ?? {
+      beforeHidden: 10,
+      duringHidden: 40,
+      afterHidden: 70,
+    };
+    const control = hiddenSteps(scenarioPlan.hiddenState, this.execution);
+    const steps: ReviewRunBrowserStep[] = [
+      { type: "navigate", url: scenarioPlan.fixtureUrl },
+      { type: "setFrameMarker", frameMarker: markers.beforeHidden },
+      { type: "checkpoint", kind: "beforeHidden", frameMarker: markers.beforeHidden },
+      { type: "setFrameMarker", frameMarker: markers.duringHidden },
+      ...control.induce,
+      { type: "checkpoint", kind: "duringHidden", frameMarker: markers.duringHidden },
+      ...control.restore,
+      { type: "setFrameMarker", frameMarker: markers.afterHidden },
+      { type: "checkpoint", kind: "afterHidden", frameMarker: markers.afterHidden },
+    ];
+    const tracePath = this.execution.tracePathForScenario(scenarioPlan.hiddenState);
+    let hiddenTransitionConfirmed = false;
+    try {
+      const result = await this.runner.run({
+        ...this.execution,
+        steps,
+        controlTab: control.controlTab,
+        hiddenView: { hiddenState: scenarioPlan.hiddenState, tracePath },
+        onStep: (step) => {
+          if (isHiddenInductionStep(step)) hiddenTransitionConfirmed = true;
+        },
+      });
+      return { captureDir: result.captureDirectory, tracePath };
+    } catch (error) {
+      if (error instanceof ReviewHiddenControlError) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      throw new ReviewHiddenControlError(
+        `${scenarioPlan.hiddenState} scenario failed: ${message}`,
+        hiddenTransitionConfirmed ? "proof_failed" : "infrastructure_inconclusive",
+      );
+    }
+  }
+}

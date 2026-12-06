@@ -1,6 +1,6 @@
 # REV-003 hidden-view — contrato/design da interface `reviewRunBrowserDriver`
 
-Data: 2026-12-06. Estado: `design_contract_not_implemented_not_evidence`. Este documento não implementa produção, não executa probe, não produz evidência e não altera READY/homologação. A homologação final permanece **scoped to Linux x64 by owner decision; multiplatform documented out of scope**.
+Data: 2026-12-06. Estado: `driver_controls_implemented_not_executed_not_evidence`. Este documento não executa probe, não produz evidência e não altera READY/homologação. A homologação final permanece **scoped to Linux x64 by owner decision; multiplatform documented out of scope**.
 
 ## Interface mínima
 
@@ -54,4 +54,4 @@ O validador/empacotador probe-side não aceita ausência, divergência de mecani
 - `infrastructure_inconclusive`: a transição ou sua confirmação independente não pôde ser induzida/observada por causa de infraestrutura.
 - `infrastructure_inconclusive` nunca conta como prova, nunca vira `proof_pass` e quebra contagem de passes consecutivos.
 
-A implementação dos controles produtivos fica fora desta fatia e pertence à sessão de produção após este contrato.
+A implementação desta linha adiciona `ReviewRunHiddenViewDriver` e passos factuais no `ReviewRunBrowserRunner` para os seis estados, incluindo controle real de aba/overlay/janela/conversa, confirmação por observável independente quando aplicável, evento correlacionado por `reviewRunId`/`captureSessionId` e classificação `proof_failed`/`infrastructure_inconclusive`. Isso é driver end-to-end instrumentado, não execução de probe, não evidência e não homologação.

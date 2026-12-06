@@ -95,6 +95,10 @@ O validador host-side deve falhar fechado quando:
 - o frame decodificado independentemente em qualquer checkpoint não contiver exatamente o `frameMarker` registrado nos metadados;
 - remoção forçada for reportada como prova finalizada em vez de fail-closed.
 
+## Implementação atual do driver
+
+`ReviewRunHiddenViewDriver` usa o caminho produtivo `ReviewRunBrowserRunner` e compõe a ordem navigate/marker/checkpoint/transição/checkpoint/restauração/checkpoint para os seis estados. O runner confirma transições por observável factual independente e por evento correlacionado à mesma captura; falta de indução/confirmação é `infrastructure_inconclusive`, e falha de captura/artefato depois da transição confirmada é `proof_failed`. O overlay de probe é um overlay real no renderer que usa o lease factual de native surface e reporta observação pós-layout validada por IPC. Isso ainda não executa probe, não produz evidência e não altera claims.
+
 ## Integração ReviewRun/RuntimeManager
 
 O design específico de integração produtiva está em [`rev003-hidden-view-runtime-integration-design.md`](rev003-hidden-view-runtime-integration-design.md). A restrição central é que o review legado de diff não é um runner web REV-008 e não pode ser usado como callsite falso; a captura precisa ser coordenada pela execução ReviewRun real, com lease RuntimeManager e finalização antes de remover recursos.

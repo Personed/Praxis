@@ -427,6 +427,15 @@ export const browserHideSchema = browserTabSchema.extend({
   hiddenState: z.enum(["native_set_visible_false", "panel_suppressed_by_overlay"]).optional(),
 });
 
+export const reviewHiddenOverlayReportSchema = z
+  .object({
+    controlId: nonEmptyString,
+    active: z.boolean(),
+    overlayPresent: z.boolean(),
+    suppressed: z.boolean(),
+  })
+  .strict();
+
 export const browserFindSchema = z.object({
   tabId: nonEmptyString,
   query: nonEmptyString,

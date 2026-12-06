@@ -98,6 +98,7 @@ import { useShellText } from "../lib/shellText";
 import { useGitBranch } from "../lib/useGitBranch";
 import { TOP_BAR_BREAKPOINTS, useWidthTier } from "../lib/useWidthTier";
 import { beginInitialAppHydration, type InitialAppHydration } from "./initial-hydration";
+import { ReviewHiddenOverlayController } from "./ReviewHiddenOverlayController";
 import { reportRendererStartup } from "./startup-report";
 
 /**
@@ -1199,6 +1200,7 @@ export function App() {
     <LazyMotion features={domMax}>
       <TooltipProvider>
         <NativeSurfaceProvider>
+          <ReviewHiddenOverlayController />
           <ImageViewerProvider>
             <AppShell className="app-root" glassMode={nativeGlass ? "native" : "solid"}>
               {isTauriShell ? <WindowControls /> : null}

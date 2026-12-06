@@ -90,6 +90,7 @@ import {
   toggleBrowserDevtools,
 } from "../browser/browser-service";
 import { reviewRunCaptureRegistry } from "../browser/review-capture-owner";
+import { recordReviewHiddenOverlayReport } from "../browser/review-hidden-overlay-control";
 import { getComposioService } from "../composio/composio-service-instance";
 import { resolveContext } from "../context/context-service";
 import { resolveQuestionRequest } from "../interaction/question-broker";
@@ -159,6 +160,7 @@ import {
   reaIntegrationStatusSchema,
   reaRetrySchema,
   reaSetEnabledSchema,
+  reviewHiddenOverlayReportSchema,
   reviewStartSchema,
   sessionIdSchema,
   sessionMoveSchema,
@@ -281,6 +283,16 @@ export function registerAppIpc({
       IPC_CHANNELS.agentConversationActive,
     );
     reviewRunCaptureRegistry.recordActiveConversationSwitch(parsed);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.reviewHiddenOverlayReport, (event, input) => {
+    assertTrustedSender(event);
+    const parsed = parseIpcInput(
+      reviewHiddenOverlayReportSchema,
+      input,
+      IPC_CHANNELS.reviewHiddenOverlayReport,
+    );
+    recordReviewHiddenOverlayReport(parsed);
   });
 
   ipcMain.handle(IPC_CHANNELS.agentSuggestFollowups, async (event, input) => {
