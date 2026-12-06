@@ -1,4 +1,5 @@
 const selections = new Map<object, string>();
+const listeners = new Set<(workspaceId: string | undefined) => void>();
 
 export function setSelectedWorkspace(sender: object, workspaceId: string | undefined): void {
   if (workspaceId) {
@@ -6,6 +7,27 @@ export function setSelectedWorkspace(sender: object, workspaceId: string | undef
   } else {
     selections.delete(sender);
   }
+  for (const listener of listeners) {
+    try {
+      listener(workspaceId);
+    } catch {
+      // Selection observers must never change workspace-selection semantics.
+    }
+  }
+}
+
+export function isWorkspaceSelected(workspaceId: string): boolean {
+  for (const selectedWorkspaceId of selections.values()) {
+    if (selectedWorkspaceId === workspaceId) return true;
+  }
+  return false;
+}
+
+export function onWorkspaceSelection(
+  listener: (workspaceId: string | undefined) => void,
+): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
 
 export function getSelectedWorkspace(sender: object): string | undefined {

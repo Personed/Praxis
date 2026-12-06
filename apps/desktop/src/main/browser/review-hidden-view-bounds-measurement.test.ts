@@ -78,6 +78,33 @@ describe("hidden-view browser bounds measurement", () => {
     resetRendererMeasuredBrowserBoundsForTests();
   });
 
+  it("runs the optional tab-created hook after creation and before waiting", async () => {
+    resetRendererMeasuredBrowserBoundsForTests();
+    const order: string[] = [];
+    const measurement = measureHiddenViewBrowserSurfaceBounds({
+      window: {} as never,
+      workspaceId: "workspace-1",
+      createTab: () => {
+        order.push("create");
+        return { id: "measurement-tab" };
+      },
+      closeTab: () => {
+        order.push("close");
+      },
+      onMeasurementTabCreated: (tabId) => {
+        order.push(`hook:${tabId}`);
+      },
+      waitForMeasuredBounds: async (tabId) => {
+        order.push(`wait:${tabId}`);
+        return { x: 1, y: 2, width: 300, height: 200 };
+      },
+    });
+
+    await expect(measurement).resolves.toEqual({ x: 1, y: 2, width: 300, height: 200 });
+    expect(order).toEqual(["create", "hook:measurement-tab", "wait:measurement-tab", "close"]);
+    resetRendererMeasuredBrowserBoundsForTests();
+  });
+
   it("fails closed instead of inventing bounds when layout measurement never arrives", async () => {
     resetRendererMeasuredBrowserBoundsForTests();
     await expect(

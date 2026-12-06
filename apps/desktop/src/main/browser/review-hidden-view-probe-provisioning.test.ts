@@ -209,6 +209,8 @@ function deps(workspaceId: string) {
       },
       conversationExists: (sessionId: string) => sessions.has(sessionId),
       measureInitialBounds: vi.fn(async () => ({ x: 0, y: 0, width: 800, height: 600 })),
+      waitForWorkspaceSelected: vi.fn(async () => undefined),
+      engageAgentBrowser: vi.fn(),
       runtimeInput: () => ({
         installationId: "installation",
         compatibleProfileKey: "profile",
@@ -270,6 +272,18 @@ describe("hidden-view probe provenance provisioning", () => {
       ]),
     );
     expect(harness.deps.createAgentSessionRecord).toHaveBeenCalledTimes(9);
+    expect(harness.deps.waitForWorkspaceSelected).toHaveBeenCalledWith("workspace-1");
+    const measurementInput = (
+      harness.deps.measureInitialBounds.mock.calls as unknown as Array<
+        [{ onMeasurementTabCreated?: (tabId: string) => void }]
+      >
+    )[0]?.[0];
+    expect(measurementInput).toBeDefined();
+    measurementInput?.onMeasurementTabCreated?.("measurement-tab");
+    expect(harness.deps.engageAgentBrowser).toHaveBeenCalledWith(
+      { tabId: "measurement-tab" },
+      "session-2",
+    );
   });
 
   it("composes through the productive stores against a real SQLite workspace chain", async () => {
@@ -305,6 +319,8 @@ describe("hidden-view probe provenance provisioning", () => {
         execution: new ReviewExecutionStore(db),
         conversationExists: (sessionId) => getAgentSession(sessionId) !== undefined,
         measureInitialBounds: vi.fn(async () => ({ x: 0, y: 0, width: 800, height: 600 })),
+        waitForWorkspaceSelected: vi.fn(async () => undefined),
+        engageAgentBrowser: vi.fn(),
         runtimeInput: () => ({
           installationId: "installation",
           compatibleProfileKey: "profile",

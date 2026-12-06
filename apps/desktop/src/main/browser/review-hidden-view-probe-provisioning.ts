@@ -19,11 +19,13 @@ import { materializeReviewSource } from "../agent/review-source-snapshot";
 import { getDatabase } from "../db/database";
 import { runGit } from "../git/git-runner";
 import { isGitRepository } from "../git/git-service";
+import { isWorkspaceSelected, onWorkspaceSelection } from "../ipc/workspace-selection";
 import { removeProject } from "../workspace/workspace-service";
 import { upsertWorkspace } from "../workspace/workspace-store";
 import {
   closeBrowserTab,
   createBrowserTab,
+  engageAgentBrowser,
   forceRemoveBrowserTabContainer,
 } from "./browser-service";
 import { ReviewRunCaptureCoordinator } from "./review-capture-runtime";
@@ -68,7 +70,10 @@ type ProvisionDeps = {
   measureInitialBounds(input: {
     window: BrowserWindowType;
     workspaceId: string;
+    onMeasurementTabCreated?(tabId: string): void | Promise<void>;
   }): Promise<BrowserBounds>;
+  waitForWorkspaceSelected(workspaceId: string): Promise<void>;
+  engageAgentBrowser(target: { tabId: string }, sessionId: string): void;
   executeNegativeControls?(input: {
     artifactRoot: string;
     captureRoot: string;
@@ -111,6 +116,26 @@ async function assertWorkspaceGitBoundary(workspaceRoot: string): Promise<void> 
   }
 }
 
+function waitForProductiveWorkspaceSelection(workspaceId: string): Promise<void> {
+  if (isWorkspaceSelected(workspaceId)) return Promise.resolve();
+  return new Promise((resolvePromise, rejectPromise) => {
+    const timeout = setTimeout(() => {
+      unsubscribe();
+      rejectPromise(
+        infrastructureInconclusive(
+          "renderer did not productively select the probe workspace before surface readiness timed out",
+        ),
+      );
+    }, 10_000);
+    const unsubscribe = onWorkspaceSelection((selectedWorkspaceId) => {
+      if (selectedWorkspaceId !== workspaceId) return;
+      clearTimeout(timeout);
+      unsubscribe();
+      resolvePromise();
+    });
+  });
+}
+
 function runtimeInput(): HiddenViewRuntimeInputFact {
   if (process.platform !== "linux" || process.arch !== "x64") {
     throw infrastructureInconclusive("probe provisioning is scoped to Linux x64");
@@ -139,13 +164,16 @@ function productionDeps(): ProvisionDeps {
     history: new ReviewHistoryStore(db),
     execution: new ReviewExecutionStore(db),
     conversationExists: (sessionId) => getAgentSession(sessionId) !== undefined,
-    measureInitialBounds: ({ window, workspaceId }) =>
+    measureInitialBounds: ({ window, workspaceId, onMeasurementTabCreated }) =>
       measureHiddenViewBrowserSurfaceBounds({
         window,
         workspaceId,
         createTab: createBrowserTab,
         closeTab: closeBrowserTab,
+        ...(onMeasurementTabCreated ? { onMeasurementTabCreated } : {}),
       }),
+    waitForWorkspaceSelected: waitForProductiveWorkspaceSelection,
+    engageAgentBrowser,
     executeNegativeControls: (controlInput) =>
       executeHiddenViewNegativeControls({
         ...controlInput,
@@ -284,9 +312,11 @@ export async function provisionHiddenViewProbeProvenance(input: {
   mkdirSync(snapshotParent, { recursive: true });
   const materializedSource = await deps.materializeReviewSource(workspace.rootPath, snapshotParent);
   const source = await deps.canonicalizeSourceSnapshot(materializedSource, artifactRoot);
+  await deps.waitForWorkspaceSelected(workspace.id);
   const initialBounds = await deps.measureInitialBounds({
     window: input.virtualWindow,
     workspaceId: workspace.id,
+    onMeasurementTabCreated: (tabId) => deps.engageAgentBrowser({ tabId }, primary.id),
   });
   const negativeControls = input.executeNegativeControls
     ? await (async () => {

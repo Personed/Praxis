@@ -189,6 +189,7 @@ export async function measureHiddenViewBrowserSurfaceBounds(input: {
   ): { id: string };
   closeTab(tabId: string): void;
   waitForMeasuredBounds?(tabId: string, timeoutMs?: number): Promise<BrowserBounds>;
+  onMeasurementTabCreated?(tabId: string): void | Promise<void>;
 }): Promise<BrowserBounds> {
   const waitForMeasuredBounds = input.waitForMeasuredBounds ?? waitForRendererMeasuredBrowserBounds;
   const startedAt = hiddenViewProbeDiagnosticsEnabled() ? Date.now() : 0;
@@ -212,6 +213,7 @@ export async function measureHiddenViewBrowserSurfaceBounds(input: {
     window: input.window,
   });
   try {
+    await input.onMeasurementTabCreated?.(tab.id);
     const measured = await waitForMeasuredBounds(tab.id, input.timeoutMs ?? 3_000);
     logRev003HiddenViewBoundsDiagnostic({
       phase: "measurement-wait-finished",
