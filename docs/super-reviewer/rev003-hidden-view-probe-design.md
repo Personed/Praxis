@@ -78,6 +78,10 @@ O validador host-side deve falhar fechado quando:
 - o frame decodificado independentemente em qualquer checkpoint não contiver exatamente o `frameMarker` registrado nos metadados;
 - remoção forçada for reportada como prova finalizada em vez de fail-closed.
 
+## Integração ReviewRun/RuntimeManager
+
+O design específico de integração produtiva está em [`rev003-hidden-view-runtime-integration-design.md`](rev003-hidden-view-runtime-integration-design.md). A restrição central é que o review legado de diff não é um runner web REV-008 e não pode ser usado como callsite falso; a captura precisa ser coordenada pela execução ReviewRun real, com lease RuntimeManager e finalização antes de remover recursos.
+
 ## Estado atual do validador
 
 `validate-rev003-hidden-view-evidence.mjs` é apenas o validador independente preparado para a futura evidência: ele verifica forma estrutural, ownership, checkpoints/monotonicidade registrada, cobertura dos estados obrigatórios, matriz negativa, hashes/tamanhos byte-for-byte, duração medida independentemente por ffprobe e, quando executado com `--root`, extrai frames com ffmpeg para decodificar o marcador `hidden-view-rgba-v1` e compará-lo ao `frameMarker` de cada checkpoint. Ele ainda não executa probe, não produz evidência e não prova por si só que a captura produtiva existe; o probe real continua dependente da microfatia produtiva de ownership/instrumentação.
