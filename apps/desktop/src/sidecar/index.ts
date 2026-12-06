@@ -43,6 +43,7 @@ import { shutdownTerminals } from "../main/terminal/terminal-service";
 import { app, BrowserWindow, mainWebContents, powerMonitor } from "./electron-shim";
 import { runPackagedSecurityProbe } from "./packaged-security-probe";
 import { runRev003HiddenViewProbeEntrypoint } from "./rev003-hidden-view-probe-entrypoint";
+import "./rev003-hidden-view-orchestration";
 import { startRpcServer } from "./rpc";
 import {
   nativeWindowControlsAvailable,
