@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "contractKind": "rev003-temporal-assurance-contract",
+  "status": "contract_only_not_implemented",
+  "scope": "Linux x64 productive REV-003 temporal assurance observations across separate GitHub workflow runs; no READY, homologation, product-wide or multiplatform claim",
+  "observationContract": {
+    "requiredFields": [
+      "workflowRunId",
+      "workflowRunAttempt",
+      "startedAtUtc",
+      "finishedAtUtc",
+      "commitSha",
+      "proofSchema",
+      "imageDigest",
+      "kiriVersion",
+      "classification",
+      "validatorResult",
+      "artifactManifestSha256"
+    ],
+    "classifications": [
+      "proof_pass",
+      "proof_failed",
+      "infrastructure_inconclusive"
+    ],
+    "invariants": [
+      "one_observation_per_workflow_run",
+      "separate_workflow_runs_required_for_temporal_evidence",
+      "artifact_bytes_revalidated_before_scoreboard",
+      "infrastructure_inconclusive_breaks_consecutive_passes",
+      "workflow_conclusion_alone_is_not_evidence",
+      "no_direct_push_or_self_certification"
+    ]
+  },
+  "scoreboardContract": {
+    "states": [
+      "insufficient_evidence",
+      "observing",
+      "candidate_temporal_stability",
+      "regressed",
+      "inconclusive"
+    ],
+    "proposedConsecutivePasses": 5,
+    "subjectToReviewerHomologation": true,
+    "candidateRule": "five consecutive proof_pass observations in distinct scheduled workflow runs separated in time, with identical proof schema/image digest and valid independent artifact revalidation",
+    "regressionRule": "any proof_failed observation makes the current state regressed",
+    "inconclusiveRule": "infrastructure_inconclusive breaks consecutive pass counting honestly and is never counted as pass"
+  },
+  "fixtures": {
+    "validObservation": {
+      "workflowRunId": 5001,
+      "workflowRunAttempt": 1,
+      "startedAtUtc": "2026-12-06T05:00:00Z",
+      "finishedAtUtc": "2026-12-06T05:12:00Z",
+      "commitSha": "4aaf504437c4415073dd76f6a500ee3835a3f0f5",
+      "proofSchema": "rev003-runtime-manager-productive-v1",
+      "imageDigest": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
+      "kiriVersion": "0.3.0",
+      "classification": "proof_pass",
+      "validatorResult": "valid",
+      "artifactManifestSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "validCandidateScoreboard": {
+      "state": "candidate_temporal_stability",
+      "consecutiveProofPasses": 5,
+      "distinctWorkflowRunIds": [
+        5001,
+        5002,
+        5003,
+        5004,
+        5005
+      ],
+      "sameProofSchema": true,
+      "sameImageDigest": true,
+      "artifactRevalidationValid": true,
+      "reviewerHomologated": false,
+      "productWideReady": false,
+      "rev003Homologated": false
+    }
+  }
+}
