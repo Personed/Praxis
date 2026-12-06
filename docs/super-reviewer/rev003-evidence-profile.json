@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "profileVersion": "2026-12-05-rev003-inventory",
   "personaSourceRevision": "f0753e8b152ba6ea91cf12246134c0b7df171574",
-  "status": "not_executed",
-  "scope": "inventory-only; no Kiri/browser/media proof is claimed",
+  "status": "linux_x64_browser_media_passed_once_not_homologated",
+  "scope": "single Linux x64 Kiri browser/media execution observed; no cross-platform, hidden-view, multi-run, RuntimeManager productive READY, or REV-003 homologation claim",
   "workImage": {
     "source": "Persona deploy/workspace.Dockerfile",
     "baseReferences": ["node:24-bookworm-slim"],
@@ -91,12 +91,12 @@
       "structured report",
       "artifact hashes and sizes"
     ],
-    "status": "not_created",
+    "status": "executed_once_linux_x64_not_homologated",
     "executionPolicy": "Every proof execution must run both the baseline and the defective variant in the same proof matrix. A runner that has never observed the defective variant fail has not proven defect detection.",
     "defectiveVariantRequiredEveryRun": true
   },
   "praxisEvidenceImage": {
-    "status": "profile_defined_build_smoke_configured_not_homologated",
+    "status": "linux_x64_kiri_browser_media_passed_once_not_homologated",
     "dockerfile": "apps/desktop/rev003-image/Dockerfile",
     "entrypoint": "apps/desktop/rev003-image/entrypoint.mjs",
     "baseImage": "node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f",
@@ -110,7 +110,7 @@
     "networkPolicyCandidates": ["none", "web"],
     "evidenceOutput": "/evidence",
     "ociImageDigest": "sha256:69a4a54f7445bf3c15aaf604fbcb43eaa09b73f8a99ab208b40c7155640547f6",
-    "proofStatus": "not_executed",
+    "proofStatus": "linux_x64_browser_media_passed_once_not_homologated",
     "home": "/tmp/rev003-home (tmpfs-writable because Kiri root filesystem is read-only)",
     "buildContext": "repository root; Dockerfile path apps/desktop/rev003-image/Dockerfile",
     "debianSuites": ["bookworm", "bookworm-updates", "bookworm-security"],
@@ -140,7 +140,17 @@
       "publishedFromRevision": "cf42249a164634a67d386e286c03f5c1cf193940",
       "anonymousManifestObserved": true,
       "registryDigestHeader": "sha256:69a4a54f7445bf3c15aaf604fbcb43eaa09b73f8a99ab208b40c7155640547f6",
-      "runtimeSmoke": "published digest pulled and offline agent-browser/chromium/ffmpeg/ffprobe smoke passed in CI; browser scenario and Kiri execution remain unexecuted"
+      "runtimeSmoke": "published digest pulled and offline agent-browser/chromium/ffmpeg/ffprobe smoke passed in CI; one later Linux x64 Kiri browser/media execution passed in run 47587751860 without completing REV-003 homologation"
+    },
+    "proofEvidence": {
+      "workflowRun": "https://github.com/Personed/Praxis/actions/runs/47587751860",
+      "runId": "gh-47587751860-linux-x64",
+      "artifactId": 15961276810,
+      "outerReport": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-linux-x64-browser-media-pass-gh47587751860.json",
+      "independentPostVerification": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-linux-x64-post-verification-gh47587751860.json",
+      "artifactZipSha256": "29093ec2a79d9817835efd7aa8225487f2620b4aeeefa69c25908331cc56a16a",
+      "outcome": "rev003-browser-media-pass",
+      "scope": "one Linux x64 Kiri 0.3.0 execution; not cross-platform, hidden-view, multi-run, RuntimeManager productive READY, or REV-003 homologation"
     }
   }
 }

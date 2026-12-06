@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "kind": "rev003-post-execution-independent-verification",
+  "verifiedAt": "2026-12-06T00:29:00Z",
+  "source": {
+    "workflowRun": "https://github.com/Personed/Praxis/actions/runs/47587751860",
+    "runId": "gh-47587751860-linux-x64",
+    "attemptId": "attempt-1",
+    "artifactId": 15961276810,
+    "artifactName": "kiri-rev003-linux-x64-evidence",
+    "artifactZipSha256": "29093ec2a79d9817835efd7aa8225487f2620b4aeeefa69c25908331cc56a16a",
+    "artifactZipBytes": 2354785,
+    "triggeringRevision": "653104bfe526f0d35ed11fdf7aa1d069180c80f7"
+  },
+  "verificationScope": "Downloaded CI artifact checked independently on the coordinator machine. This is evidence for one Linux x64 Kiri 0.3.0 execution only; it is not cross-platform homologation, not hidden-view independence proof, and not RuntimeManager productive READY.",
+  "outerHarness": {
+    "outcome": "rev003-browser-media-pass",
+    "imageDigestPinned": true,
+    "proofExitObserved": true,
+    "terminalStateObserved": true,
+    "exitCode": 0,
+    "evidenceExportBeforeRemoval": true,
+    "hostValidationValid": true,
+    "cleanup": true,
+    "errors": []
+  },
+  "independentChecks": {
+    "artifactHashesAndSizes": {
+      "checked": 8,
+      "mismatches": 0
+    },
+    "variantOutcomes": {
+      "baseline": "pass",
+      "defective": "fail"
+    },
+    "traceJson": {
+      "baselineEvents": 58339,
+      "defectiveEvents": 72098,
+      "format": "Chrome traceEvents JSON"
+    },
+    "videoPlayback": {
+      "baseline": {
+        "codec": "vp8",
+        "width": 1042,
+        "height": 790,
+        "durationSeconds": 0.4,
+        "bytes": 6412
+      },
+      "defective": {
+        "codec": "vp8",
+        "width": 1042,
+        "height": 790,
+        "durationSeconds": 0.433,
+        "bytes": 7218
+      }
+    },
+    "finalFrameAgainstScreenshot": {
+      "method": "ffmpeg extracted the final video frame; both images were cropped to their common 1042x789 top-left region and compared with ffmpeg SSIM",
+      "baselineSsimAll": 0.999946,
+      "defectiveSsimAll": 0.99994,
+      "baselineLastFrameSha256": "ecb0f92ee89048d10ff3fd1443215ec095edb2c9c1198fd7df54a7d5ad881060",
+      "defectiveLastFrameSha256": "88d93330a1b77e46593a22cad5c200603061024ccb2aaf42b22c25a7fc915b4e"
+    }
+  },
+  "limitations": [
+    "The runner-generated includesFinalCheckpoint/sameExecution booleans are assertions produced by the same runner; the SSIM comparison above is independent post-hoc evidence for final-frame/screenshot agreement.",
+    "The manifest export.completedBeforeContainerRemoval field is runner-generated; the independent ordering evidence is the outer harness terminal-state observation followed by successful cp before rm.",
+    "Videos are short because the deterministic fixture completes quickly; duration alone does not prove hidden-view independence or product capture behavior.",
+    "No Windows, macOS, arm64, RuntimeManager productive consumer, hidden-view, or multi-run stability claim is made."
+  ]
+}

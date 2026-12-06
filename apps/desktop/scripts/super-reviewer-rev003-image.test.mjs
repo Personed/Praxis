@@ -39,7 +39,7 @@ test("REV-003 evidence image profile is pinned and reproducibility-oriented", ()
   expect(dockerfile).toContain("HOME=/tmp/rev003-home");
 });
 
-test("REV-003 evidence image contains runner/browser/media but claims no execution", () => {
+test("REV-003 evidence image records one scoped Linux execution without homologation", () => {
   for (const required of [
     "chromium=156.0.8078.114-1~deb12u1",
     "chromium-common=156.0.8078.114-1~deb12u1",
@@ -58,9 +58,13 @@ test("REV-003 evidence image contains runner/browser/media but claims no executi
   expect(entrypoint).toContain("await mkdir(process.env.HOME");
   expect(dockerfile).not.toMatch(/sudo|cap-add|privileged/);
   expect(profile.praxisEvidenceImage.status).toBe(
-    "profile_defined_build_smoke_configured_not_homologated",
+    "linux_x64_kiri_browser_media_passed_once_not_homologated",
   );
-  expect(profile.praxisEvidenceImage.proofStatus).toBe("not_executed");
+  expect(profile.praxisEvidenceImage.proofStatus).toBe(
+    "linux_x64_browser_media_passed_once_not_homologated",
+  );
+  expect(profile.praxisEvidenceImage.proofEvidence.outcome).toBe("rev003-browser-media-pass");
+  expect(profile.praxisEvidenceImage.proofEvidence.scope).toContain("not cross-platform");
   expect(profile.praxisEvidenceImage.buildSmokeWorkflow).toBe(
     ".github/workflows/rev003-evidence-image.yml",
   );
