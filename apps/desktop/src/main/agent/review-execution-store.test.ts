@@ -1,0 +1,437 @@
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { migrateDatabase } from "../db/database";
+import { type ReviewExecutionScope, ReviewExecutionStore } from "./review-execution-store";
+import { ReviewLedgerStore, type ReviewLifecycleChange } from "./review-ledger-store";
+
+vi.mock("electron", () => ({ app: {} }));
+
+const origin = {
+  originSessionId: "parent",
+  originAgentRunId: "parent-run",
+  originMessageId: "origin-message",
+  workspaceId: "workspace",
+  mode: "review",
+  modelSelection: { providerId: "provider", modelId: "model", effortId: "high" },
+  environmentProfileId: "kiri-profile",
+  policySnapshotId: "policy",
+};
+
+const scope: ReviewExecutionScope = {
+  runId: "review-one",
+  originSessionId: origin.originSessionId,
+  originAgentRunId: origin.originAgentRunId,
+  sourceSnapshotId: "source-one",
+  sessionScope: "child-one",
+};
+
+const secondScope: ReviewExecutionScope = {
+  ...scope,
+  runId: "review-two",
+  sourceSnapshotId: "source-two",
+  sessionScope: "child-two",
+};
+
+const command = {
+  commandId: "command-one",
+  attemptId: "attempt-one",
+  tool: "review.exec",
+  cwd: "/snapshot",
+  argumentsBytes: Buffer.from('["fixture-check", "private-argument"]'),
+};
+
+let dir: string;
+let path: string;
+let db: DatabaseSync;
+let ledger: ReviewLedgerStore;
+let execution: ReviewExecutionStore;
+
+function open(): void {
+  db = new DatabaseSync(path);
+  db.exec("pragma journal_mode = WAL");
+  migrateDatabase(db);
+  ledger = new ReviewLedgerStore(db);
+  execution = new ReviewExecutionStore(db);
+}
+
+function transition(inScope: ReviewExecutionScope, change: ReviewLifecycleChange): void {
+  const afterSequence = ledger.getRun(inScope).lifecycleSequence;
+  ledger.transition(inScope, { id: `lifecycle-${afterSequence}`, afterSequence, change });
+}
+
+function startReview(inScope: ReviewExecutionScope): void {
+  ledger.admit({ ...origin, ...inScope });
+  transition(inScope, { type: "admitted" });
+  transition(inScope, {
+    type: "snapshot_persisted",
+    sourceSnapshotId: inScope.sourceSnapshotId,
+    contextSnapshotId: `context-${inScope.runId}`,
+  });
+  transition(inScope, { type: "environment_ready", childSessionId: inScope.sessionScope });
+}
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "praxis-review-execution-"));
+  path = join(dir, "desktop.sqlite");
+  open();
+  db.exec(`
+    insert into workspaces (id, root_path, display_name, last_opened_at, created_at)
+    values ('workspace', '/workspace', 'Workspace', 'now', 'now');
+    insert into agent_sessions (id, workspace_id, title, cwd, status, parent_session_id, created_at, updated_at)
+    values ('parent', 'workspace', 'Parent', '/workspace', 'idle', null, 'now', 'now'),
+           ('child-one', 'workspace', 'Child one', '/workspace', 'idle', 'parent', 'now', 'now'),
+           ('child-two', 'workspace', 'Child two', '/workspace', 'idle', 'parent', 'now', 'now');
+    insert into agent_runs (id, session_id, user_message_id, prompt, status, started_at)
+    values ('parent-run', 'parent', 'origin-message', 'prompt', 'running', 'now');
+  `);
+  startReview(scope);
+});
+
+afterEach(() => {
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe("review execution journal", () => {
+  it("adds execution tables while preserving reviews from the lifecycle-only schema", () => {
+    const before = ledger.getRun(scope);
+    db.exec(`
+      drop table review_command_events;
+      drop table review_commands;
+      drop table review_attempt_settlements;
+      drop table review_attempts;
+    `);
+    db.close();
+    open();
+
+    expect(ledger.getRun(scope)).toEqual(before);
+    expect(ledger.listLifecycle(scope).events).toHaveLength(4);
+    const attempt = execution.startAttempt(scope, { attemptId: command.attemptId });
+    expect(attempt.state).toBe("running");
+    expect(execution.recordIntent(scope, command).attemptId).toBe(attempt.attemptId);
+  });
+
+  it("persists intent, one dispatch reservation, observed dispatch and settlement separately", () => {
+    const attempt = execution.startAttempt(scope, { attemptId: command.attemptId });
+    expect(execution.startAttempt(scope, { attemptId: command.attemptId })).toEqual(attempt);
+    expect(() => execution.startAttempt(scope, { attemptId: "still-running" })).toThrow(
+      /already running/,
+    );
+
+    const intent = execution.recordIntent(scope, command);
+    expect(intent).toMatchObject({
+      resultState: "pending",
+      dispatchClaimedAt: null,
+      dispatchedAt: null,
+      automaticReplayAllowed: false,
+      argumentsHash: createHash("sha256").update(command.argumentsBytes).digest("hex"),
+    });
+    expect(JSON.stringify(db.prepare("select * from review_commands").all())).not.toContain(
+      "private-argument",
+    );
+    expect(execution.recordIntent(scope, command)).toEqual(intent);
+    expect(() => execution.finishAttempt(scope, command.attemptId, "completed")).toThrow(
+      /unsettled/,
+    );
+    expect(() => execution.observeDispatch(scope, intent)).toThrow(/reservation/);
+    expect(() =>
+      execution.settleCommand(scope, intent, { state: "observed_success", exitCode: 0 }),
+    ).toThrow(/dispatch must be observed/);
+
+    const independent = new DatabaseSync(path);
+    try {
+      const otherStore = new ReviewExecutionStore(independent);
+      expect(otherStore.getCommand(scope, command.commandId)).toEqual(intent);
+      expect(execution.claimDispatch(scope, command)).toBe(true);
+      expect(otherStore.claimDispatch(scope, command)).toBe(false);
+      expect(otherStore.getCommand(scope, command.commandId)).toMatchObject({
+        resultState: "uncertain",
+        dispatchClaimedAt: expect.any(String),
+        dispatchedAt: null,
+      });
+    } finally {
+      independent.close();
+    }
+
+    expect(execution.observeDispatch(scope, intent).dispatchedAt).toEqual(expect.any(String));
+    const outcome = { state: "observed_failed", exitCode: 2 } as const;
+    const settled = execution.settleCommand(scope, intent, outcome);
+    expect(settled).toMatchObject({
+      resultState: "observed_failed",
+      exitCode: 2,
+      settledAt: expect.any(String),
+    });
+    expect(execution.settleCommand(scope, intent, outcome)).toEqual(settled);
+    expect(execution.observeDispatch(scope, intent)).toEqual(settled);
+    expect(() => execution.settleCommand(scope, intent, { ...outcome, exitCode: 3 })).toThrow(
+      /another outcome/,
+    );
+    expect(execution.claimDispatch(scope, command)).toBe(false);
+    expect(execution.finishAttempt(scope, attempt.attemptId, "failed").state).toBe("failed");
+    expect(() => execution.finishAttempt(scope, attempt.attemptId, "completed")).toThrow(
+      /another outcome/,
+    );
+    expect(ledger.getRun(scope).testVerdict).toBe("not_run");
+    expect(
+      db
+        .prepare("select phase from review_command_events order by rowid")
+        .all()
+        .map((e) => e.phase),
+    ).toEqual(["dispatch_claimed", "dispatched", "settled"]);
+  });
+
+  it("rejects changed arguments and identities when recording or claiming a command", () => {
+    execution.startAttempt(scope, { attemptId: command.attemptId });
+    const intent = execution.recordIntent(scope, command);
+    for (const altered of [
+      { ...command, cwd: "/other" },
+      { ...command, tool: "review.browser" },
+      { ...command, attemptId: "different-attempt" },
+      { ...command, argumentsBytes: Buffer.from('["other"]') },
+    ]) {
+      expect(() => execution.recordIntent(scope, altered)).toThrow(/different intent/);
+      expect(() => execution.claimDispatch(scope, altered)).toThrow(/identity does not match/);
+    }
+    expect(() => execution.observeDispatch(scope, { ...intent, intentHash: "wrong" })).toThrow(
+      /identity does not match/,
+    );
+    expect(execution.getCommand(scope, command.commandId)).toEqual(intent);
+  });
+
+  it("requires the originating session, run, snapshot and child for each execution record", () => {
+    startReview(secondScope);
+    execution.startAttempt(scope, { attemptId: command.attemptId });
+    const intent = execution.recordIntent(scope, command);
+
+    for (const wrong of [
+      { ...scope, originSessionId: "wrong" },
+      { ...scope, originAgentRunId: "wrong" },
+      { ...scope, sourceSnapshotId: secondScope.sourceSnapshotId },
+      { ...scope, sessionScope: secondScope.sessionScope },
+      secondScope,
+    ]) {
+      expect(() => execution.getAttempt(wrong, command.attemptId)).toThrow(/scope/);
+      expect(() => execution.getCommand(wrong, command.commandId)).toThrow(/scope/);
+      expect(() => execution.claimDispatch(wrong, command)).toThrow(/scope/);
+      expect(() =>
+        execution.settleCommand(wrong, intent, { state: "blocked", reasonCode: "denied" }),
+      ).toThrow(/scope/);
+    }
+
+    expect(() => execution.startAttempt(secondScope, { attemptId: command.attemptId })).toThrow(
+      /scope/,
+    );
+    expect(() =>
+      execution.startAttempt(secondScope, {
+        attemptId: "retry",
+        retryOfAttemptId: command.attemptId,
+      }),
+    ).toThrow(/scope/);
+    execution.startAttempt(secondScope, { attemptId: "second-scope-attempt" });
+    expect(() =>
+      execution.recordIntent(secondScope, { ...command, attemptId: "second-scope-attempt" }),
+    ).toThrow(/scope/);
+    expect(execution.listCommands(secondScope).commands).toEqual([]);
+    expect(db.prepare("pragma foreign_key_check").all()).toEqual([]);
+  });
+
+  it("retains an unclaimed intent as pending after reopening and blocks new dispatch on cancellation", () => {
+    execution.startAttempt(scope, { attemptId: command.attemptId });
+    const intent = execution.recordIntent(scope, command);
+    db.close();
+    open();
+    expect(execution.getCommand(scope, command.commandId)).toEqual(intent);
+
+    transition(scope, { type: "cancel_requested" });
+    expect(() => execution.claimDispatch(scope, command)).toThrow(/no longer running/);
+    expect(() =>
+      execution.recordIntent(scope, { ...command, commandId: "cancelled-review-new-command" }),
+    ).toThrow(/no longer running/);
+    expect(() => execution.settleCommand(scope, intent, { state: "cancelled" })).toThrow(
+      /reason code/,
+    );
+    expect(
+      execution.settleCommand(scope, intent, {
+        state: "cancelled",
+        reasonCode: "cancelled_before_dispatch",
+      }),
+    ).toMatchObject({
+      resultState: "cancelled",
+      dispatchClaimedAt: null,
+      dispatchedAt: null,
+    });
+    expect(execution.claimDispatch(scope, command)).toBe(false);
+    expect(execution.finishAttempt(scope, command.attemptId, "cancelled").state).toBe("cancelled");
+    transition(scope, { type: "cancel_confirmed" });
+  });
+
+  it("keeps a command uncertain when the dispatcher exits after a side effect and before observation", () => {
+    execution.startAttempt(scope, { attemptId: command.attemptId });
+    const intent = execution.recordIntent(scope, command);
+    const marker = join(dir, "fixture-effect.txt");
+    expect(execution.claimDispatch(scope, command)).toBe(true);
+
+    // The disposable process observes the committed reservation, then exits before reporting its effect.
+    const child = spawnSync(
+      process.execPath,
+      [
+        "-e",
+        `
+      const { appendFileSync } = require('node:fs');
+      const { DatabaseSync } = require('node:sqlite');
+      const [path, id, marker] = process.argv.slice(1);
+      const db = new DatabaseSync(path, { readOnly: true });
+      const claim = db.prepare("select 1 from review_command_events where command_id = ? and phase = 'dispatch_claimed'").get(id);
+      if (!claim) process.exit(1);
+      appendFileSync(marker, 'effect\\n');
+      process.exit(73);
+    `,
+        path,
+        command.commandId,
+        marker,
+      ],
+      { timeout: 10_000 },
+    );
+    expect(child.status, child.stderr.toString()).toBe(73);
+    db.close();
+    open();
+
+    expect(execution.getCommand(scope, command.commandId)).toMatchObject({
+      resultState: "uncertain",
+      dispatchedAt: null,
+      settledAt: null,
+      automaticReplayAllowed: false,
+    });
+    expect(execution.claimDispatch(scope, command)).toBe(false);
+    expect(readFileSync(marker, "utf8")).toBe("effect\n");
+    execution.finishAttempt(scope, command.attemptId, "interrupted");
+    const retry = execution.startAttempt(scope, {
+      attemptId: "attempt-two",
+      retryOfAttemptId: command.attemptId,
+    });
+    const retryIntent = execution.recordIntent(scope, {
+      ...command,
+      commandId: "command-two",
+      attemptId: retry.attemptId,
+    });
+
+    expect(retry).toMatchObject({
+      retryOfAttemptId: command.attemptId,
+      sequence: 2,
+      state: "running",
+    });
+    expect(retryIntent).toMatchObject({ resultState: "pending", sequence: 2 });
+    expect(execution.getAttempt(scope, command.attemptId).state).toBe("interrupted");
+    expect(execution.getCommand(scope, command.commandId).intentHash).toBe(intent.intentHash);
+    expect(execution.getCommand(scope, command.commandId).resultState).toBe("uncertain");
+  });
+
+  it("retains the observed dispatch if settlement persistence fails and accepts a later observed result", () => {
+    execution.startAttempt(scope, { attemptId: command.attemptId });
+    const intent = execution.recordIntent(scope, command);
+    execution.claimDispatch(scope, command);
+    execution.observeDispatch(scope, intent);
+    db.exec(`create trigger fail_result before insert on review_command_events
+      when new.phase = 'settled' begin select raise(abort, 'injected write failure'); end;`);
+    const outcome = { state: "observed_success", exitCode: 0 } as const;
+    expect(() => execution.settleCommand(scope, intent, outcome)).toThrow(/injected write failure/);
+    db.close();
+    open();
+
+    expect(execution.getCommand(scope, command.commandId)).toMatchObject({
+      resultState: "uncertain",
+      dispatchedAt: expect.any(String),
+      settledAt: null,
+    });
+    expect(execution.claimDispatch(scope, command)).toBe(false);
+    db.exec("drop trigger fail_result");
+    expect(execution.settleCommand(scope, intent, outcome).resultState).toBe("observed_success");
+    expect(execution.finishAttempt(scope, command.attemptId, "completed").state).toBe("completed");
+  });
+
+  it("pages every attempt and command once within the initial sequence range", () => {
+    execution.startAttempt(scope, { attemptId: command.attemptId });
+    execution.recordIntent(scope, command);
+    execution.finishAttempt(scope, command.attemptId, "interrupted");
+    execution.startAttempt(scope, {
+      attemptId: "attempt-two",
+      retryOfAttemptId: command.attemptId,
+    });
+    execution.recordIntent(scope, {
+      ...command,
+      commandId: "command-two",
+      attemptId: "attempt-two",
+    });
+    execution.recordIntent(scope, {
+      ...command,
+      commandId: "command-three",
+      attemptId: "attempt-two",
+    });
+
+    const firstCommand = execution.listCommands(scope, { limit: 1 });
+    const firstAttempt = execution.listAttempts(scope, { limit: 1 });
+    expect(firstCommand.commands.map((c) => c.commandId)).toEqual([command.commandId]);
+    expect(firstAttempt.attempts.map((a) => a.attemptId)).toEqual([command.attemptId]);
+    const commandCursor = firstCommand.nextCursor;
+    const attemptCursor = firstAttempt.nextCursor;
+    if (!commandCursor || !attemptCursor) throw new Error("Expected a continuation for both pages");
+
+    execution.finishAttempt(scope, "attempt-two", "interrupted");
+    execution.startAttempt(scope, { attemptId: "attempt-three", retryOfAttemptId: "attempt-two" });
+    execution.recordIntent(scope, {
+      ...command,
+      commandId: "command-four",
+      attemptId: "attempt-three",
+    });
+
+    const rest = execution.listCommands(scope, { cursor: commandCursor });
+    expect(rest.commands.map((c) => c.commandId)).toEqual(["command-two", "command-three"]);
+    expect(rest.nextCursor).toBeNull();
+    expect(execution.listAttempts(scope, { cursor: attemptCursor })).toMatchObject({
+      attempts: [{ attemptId: "attempt-two" }],
+      nextCursor: null,
+    });
+    expect(execution.listCommands(scope).commands).toHaveLength(4);
+    expect(execution.listAttempts(scope).attempts).toHaveLength(3);
+    expect(() => execution.listCommands(scope, { cursor: attemptCursor })).toThrow(/cursor/);
+    expect(() => execution.listCommands(scope, { limit: 201 })).toThrow(/page size/);
+  });
+
+  it("keeps execution history through child cleanup and deletes it with the originating session", () => {
+    execution.startAttempt(scope, { attemptId: command.attemptId });
+    execution.recordIntent(scope, command);
+    execution.claimDispatch(scope, command);
+    execution.finishAttempt(scope, command.attemptId, "interrupted");
+    execution.startAttempt(scope, {
+      attemptId: "attempt-two",
+      retryOfAttemptId: command.attemptId,
+    });
+    execution.recordIntent(scope, {
+      ...command,
+      commandId: "command-two",
+      attemptId: "attempt-two",
+    });
+
+    db.prepare("delete from agent_sessions where id = ?").run(scope.sessionScope);
+    expect(execution.listCommands(scope).commands).toHaveLength(2);
+    expect(() =>
+      execution.claimDispatch(scope, {
+        ...command,
+        commandId: "command-two",
+        attemptId: "attempt-two",
+      }),
+    ).toThrow(/child session is no longer available/);
+    db.prepare("delete from agent_sessions where id = ?").run(scope.originSessionId);
+
+    expect(db.prepare("select id from review_attempts").all()).toEqual([]);
+    expect(db.prepare("select attempt_id from review_attempt_settlements").all()).toEqual([]);
+    expect(db.prepare("select id from review_commands").all()).toEqual([]);
+    expect(db.prepare("select command_id from review_command_events").all()).toEqual([]);
+    expect(db.prepare("pragma foreign_key_check").all()).toEqual([]);
+  });
+});
