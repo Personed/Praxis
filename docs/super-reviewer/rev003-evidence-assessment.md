@@ -1,6 +1,6 @@
 # Avaliação REV-003 — inventário de browser, vídeo, trace e exportação
 
-Data: 2026-12-05, atualizada em 2026-12-06. Fonte Persona reconciliada: `f0753e8b152ba6ea91cf12246134c0b7df171574`. Estado: **três execuções browser/mídia schema v2 passaram sequencialmente em jobs Linux x64 independentes dentro de um workflow run, além da execução inicial isolada; o escopo continua estreito e sem homologação REV-003, READY produtivo ou suporte multiplataforma reivindicado**. O manifesto estrutural está em [`rev003-evidence-profile.json`](rev003-evidence-profile.json).
+Data: 2026-12-05, atualizada em 2026-12-06. Fonte Persona reconciliada: `f0753e8b152ba6ea91cf12246134c0b7df171574`. Estado: **três execuções browser/mídia schema v2 passaram sequencialmente em jobs Linux x64 independentes dentro de um workflow run, além da execução inicial isolada; o escopo continua estreito e sem homologação REV-003, READY produto-wide ou suporte multiplataforma reivindicado**. O manifesto estrutural está em [`rev003-evidence-profile.json`](rev003-evidence-profile.json).
 
 ## Achados centrais
 

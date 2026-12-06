@@ -30,7 +30,7 @@ A matriz fixa URLs e SHA-256 esperados dos artefatos MSI, deb, rpm e DMG conheci
 
 ## Estado por plataforma
 
-Os artefatos deb x64 e arm64 e o DMG Intel têm `verified` para integridade, instalação e smoke do Kiri. A combinação `linux-x64-systemd-deb` está `partially_verified`, assim como Linux arm64 e macOS Intel, enquanto faltam as provas de coexistência e do RuntimeManager do produto. O bloqueio do macOS arm64 corresponde ao runner hospedado que não oferece virtualização. As combinações Windows com WSL ausente ou incompleto estão bloqueadas no primeiro uso. A matriz de lançamento permanece vazia.
+Os artefatos deb x64 e arm64 e o DMG Intel têm `verified` para integridade, instalação e smoke do Kiri. A combinação `linux-x64-systemd-deb` está `partially_verified`, assim como Linux arm64 e macOS Intel. O RuntimeManager produtivo já teve uma execução REV-003 positiva estreita nessa combinação, mas continuam faltando coexistência em host não efêmero, repetição temporal/produtiva, multiplataforma e homologação do consumidor final. O bloqueio do macOS arm64 corresponde ao runner hospedado que não oferece virtualização. As combinações Windows com WSL ausente ou incompleto estão bloqueadas no primeiro uso. A matriz de lançamento permanece vazia.
 
 - Windows: prova obrigatória em WSL pronto sem janela Kiri, e prova separada de WSL ausente com autorização, checkpoint, reinício escolhido e retomada. Se a versão homologada não tiver entrada headless suficiente, o bloqueador upstream/contrato deve ser registrado; flags inexistentes e escrita não homologada em `setup.json` são proibidas.
 - Linux: provar pacote/serviço/socket/permissões nos mecanismos declarados, com systemd, sem presumir que `kiri` group é seguro para usuários comuns.
@@ -39,7 +39,7 @@ Os artefatos deb x64 e arm64 e o DMG Intel têm `verified` para integridade, ins
 
 ## Inventário REV-003 acoplado
 
-O perfil `deploy/workspace.Dockerfile` usa Chromium, Xvfb/openbox e `AGENT_BROWSER_ARGS=--no-sandbox,--disable-dev-shm-usage`. O browser service Persona usa `agent-browser` com profile e downloads por workspace. `harness/evidence.ts` persiste screenshots e a configuração Playwright retém trace em falha. O fixture da REV-003 comprovou captura e exportação de vídeo e trace em Linux x64 após o bootstrap. A prova pelo RuntimeManager do produto permanece pendente. [Avaliação de evidências REV-003](rev003-evidence-assessment.md)
+O perfil `deploy/workspace.Dockerfile` usa Chromium, Xvfb/openbox e `AGENT_BROWSER_ARGS=--no-sandbox,--disable-dev-shm-usage`. O browser service Persona usa `agent-browser` com profile e downloads por workspace. `harness/evidence.ts` persiste screenshots e a configuração Playwright retém trace em falha. O fixture da REV-003 comprovou captura e exportação de vídeo e trace em Linux x64 após o bootstrap. A prova pelo RuntimeManager produtivo executou uma vez com sucesso nessa combinação no run `47601991362`; ela continua evidência estreita de convergência operacional, não READY produto-wide nem homologação REV-003. [Avaliação de evidências REV-003](rev003-evidence-assessment.md)
 
 ## Harness executável REV-002
 
@@ -88,4 +88,5 @@ No Windows x64, o WSL estava disponível sem distribuição registrada. No Windo
 3. executar Linux x64/arm64 em distro/systemd declarada;
 4. executar macOS arm64/x64 em hosts com virtualização funcional;
 5. executar o workflow manual autorizado `.github/workflows/kiri-reviewer-proof.yml` nas combinações disponíveis e anexar os relatórios sanitizados;
-6. somente depois executar REV-003 no primeiro perfil verificado, com fixture aprovado/reprovado e artefatos reais.
+6. repetir o caminho produtivo RuntimeManager em execuções separadas para estabilidade temporal/produtiva, sem editar a fatia macOS alocada a outro worker;
+7. manter REV-003 multiplataforma/hidden-view/consumidor final como lacunas explícitas antes de qualquer homologação.

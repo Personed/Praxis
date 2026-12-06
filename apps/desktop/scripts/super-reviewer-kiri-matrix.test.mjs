@@ -69,7 +69,7 @@ test("assessment remains consistent with the machine matrix and REV-003 boundary
   );
   expect(assessment).toContain("`linux-x64-systemd-deb` está `partially_verified`");
   expect(assessment).toContain("--no-sandbox,--disable-dev-shm-usage");
-  expect(assessment).toContain("A prova pelo RuntimeManager do produto permanece pendente");
+  expect(assessment).toContain("A prova pelo RuntimeManager produtivo executou uma vez com sucesso");
   expect(assessment).not.toContain("macOS está homologado");
   expect(assessment).not.toContain("Windows está homologado");
 });
@@ -99,4 +99,24 @@ test("records the scoped native results against the measured package hashes", ()
       expect(packagePin.signature).toContain("Authenticode NotSigned");
     }
   }
+});
+
+test("RuntimeManager productive verification keeps narrow scope", () => {
+  const linux = matrix.combinations.find((item) => item.id === "linux-x64-systemd-deb");
+  expect(linux.proofEvidence.runtimeManagerProductiveEvidence.workflowRun).toBe(
+    "https://github.com/Personed/Praxis/actions/runs/47601991362",
+  );
+  expect(linux.proofEvidence.runtimeManagerProductiveEvidence.scope).toContain(
+    "not product-wide READY",
+  );
+  expect(linux.proofEvidence.unprovenRequiredCapabilities).toContain(
+    "full browser/REV-003 product readiness beyond one ephemeral RuntimeManager execution",
+  );
+  const run = matrix.verificationRuns.find(
+    (item) => item.id === "gh-47601991362-runtime-manager-productive-proof",
+  );
+  expect(run.status).toBe("verified");
+  expect(run.scope).toBe("runtime-manager-rev003-browser-media-single-run");
+  expect(run.conclusion).toContain("not product-wide READY");
+  expect(run.conclusion).toContain("REV-003 homologation");
 });
