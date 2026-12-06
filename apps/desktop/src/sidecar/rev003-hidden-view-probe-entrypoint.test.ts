@@ -1,11 +1,14 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   rev003HiddenViewProbeActivated,
   runRev003HiddenViewProbeEntrypoint,
 } from "./rev003-hidden-view-probe-entrypoint";
+
+const desktopRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
 const roots: string[] = [];
 function root() {
@@ -63,7 +66,7 @@ describe("rev003 hidden-view probe entrypoint", () => {
       MODUS_REV003_HIDDEN_VIEW_PROBE: "1",
       MODUS_REV003_HIDDEN_VIEW_PROBE_RESULT: result,
       MODUS_REV003_HIDDEN_VIEW_PROBE_ARTIFACT_ROOT: artifacts,
-      MODUS_RESOURCES_PATH: join(process.cwd(), "apps/desktop"),
+      MODUS_RESOURCES_PATH: desktopRoot,
     });
     const document = JSON.parse(readFileSync(result, "utf8"));
     const diagnostics = JSON.parse(
@@ -81,7 +84,7 @@ describe("rev003 hidden-view probe entrypoint", () => {
       MODUS_REV003_HIDDEN_VIEW_PROBE: "1",
       MODUS_REV003_HIDDEN_VIEW_PROBE_RESULT: result,
       MODUS_REV003_HIDDEN_VIEW_PROBE_ARTIFACT_ROOT: artifactFile,
-      MODUS_RESOURCES_PATH: join(process.cwd(), "apps/desktop"),
+      MODUS_RESOURCES_PATH: desktopRoot,
     });
     const document = JSON.parse(readFileSync(result, "utf8"));
     expect(document.proofOutcome).toBe("infrastructure_inconclusive");
