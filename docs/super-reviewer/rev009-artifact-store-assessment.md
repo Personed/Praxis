@@ -4,7 +4,7 @@ Data: 2026-12-05. Fonte normativa: issue [#928](https://github.com/Personed/Prax
 
 ## Limite anti-fabricação
 
-Esta fatia entrega somente inventário, reconciliação contratual e validador estrutural executável. Ela **não** implementa ArtifactStore, streaming/chunks, Range, ACL, quota, retenção, recuperação de importação, player, integração Kiri nem persistência após remoção de container. O status permanece `contract_only_not_implemented`; zero itens são `verified` ou `homologated`.
+A fatia original de contrato entregou inventário, reconciliação contratual e validador estrutural executável. Naquela fatia, ela **não** implementava ArtifactStore, streaming/chunks, Range, ACL, quota, retenção, recuperação de importação, player, integração Kiri nem persistência após remoção de container. A implementação posterior é separada abaixo; zero itens são `verified` ou `homologated` de ponta a ponta.
 
 Contrato ≠ prova. Um documento aceito pelo validador é apenas estruturalmente compatível; não evidência de importação real, digest medido, leitura parcial ou durabilidade após reinício/remoção.
 
@@ -33,7 +33,7 @@ Contrato ≠ prova. Um documento aceito pelo validador é apenas estruturalmente
 
 ## Cobertura estrutural nesta fatia
 
-| Pedido da #928 | Estado nesta fatia |
+| Pedido da #928 | Estado na fatia original de contrato |
 | --- | --- |
 | Metadados com run/finding/cenário/attempt/snapshot/tipo/tamanho/digest/completude/captura | Contrato e validador estrutural. |
 | Stream/chunks para mídia longa | Contrato de importação e invariantes; sem implementação. |
@@ -46,7 +46,18 @@ Contrato ≠ prova. Um documento aceito pelo validador é apenas estruturalmente
 | AC-09 quota/falha parcial sem sucesso falso | Fixture estrutural incompleta; não executado. |
 | AC-25 traversal/symlink/digest/ACL negados | Coberto por testes do validador estrutural. |
 
-## Artefatos desta fatia
+
+## Atualização de implementação parcial no host
+
+A implementação posterior de `ReviewArtifactStore` passou a existir em main. Ela é uma implementação parcial do contrato, não uma prova REV-009 completa:
+
+- implementado: importação por stream/chunks em staging privado, medição incremental de tamanho/SHA-256, publicação por hard link somente após os bytes, recuperação idempotente quando o blob verificado já existe, rejeição de quota máxima por import, leitura integral ou por intervalo por stream, confinamento do storage key host-controlled, reabertura com verificação de arquivo regular/digest e recusa de substituição por link/conteúdo alterado;
+- executado localmente: ensaio real com WebM VP8 de 58.853.719 bytes, leitura de intervalo após reabrir SQLite e download integral com SHA-256 conferido;
+- não implementado/não provado: integração com exportação Kiri, servidor/viewer Range, ACL produtiva, retenção completa, retomada por offset, prova de persistência após remoção de container/reinício, retenção/limpeza operacional, quota agregada e homologação REV-009.
+
+Portanto o status machine-readable passa a ser `partial_host_store_implemented_not_homologated`. O contrato original continua normativo; a implementação parcial não reduz nenhuma invariante e não é evidência de ponta a ponta.
+
+## Artefatos da fatia original de contrato
 
 - `rev009-artifact-store-contract.json`: contrato canônico estrutural e fixtures válidos estruturalmente.
 - `apps/desktop/scripts/validate-rev009-artifact-contract.mjs`: validador estrutural executável.

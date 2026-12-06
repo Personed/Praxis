@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "contractVersion": "2026-12-05-rev009-artifact-store-contract",
-  "status": "contract_only_not_implemented",
-  "scope": "structural contract only; no production artifact store, streaming import, range server, ACL, quota enforcement, container-removal proof or real media verification is claimed",
+  "status": "partial_host_store_implemented_not_homologated",
+  "scope": "partial host artifact-store implementation only; streamed import, digest verification and scoped range reads exist, but Kiri-export integration, long-media end-to-end proof, ACL/range server, retention policy, container-removal durability proof and REV-009 homologation are not claimed",
   "issue": {
     "id": "REV-009",
     "number": 928,

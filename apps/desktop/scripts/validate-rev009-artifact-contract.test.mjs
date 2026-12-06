@@ -29,8 +29,8 @@ test("REV-009 structural fixtures are valid without claiming production executio
   const result = validateRev009ArtifactContract(contract);
   expect(result.errors).toEqual([]);
   expect(result.valid).toBe(true);
-  expect(contract.status).toBe("contract_only_not_implemented");
-  expect(contract.scope).toContain("no production");
+  expect(contract.status).toBe("partial_host_store_implemented_not_homologated");
+  expect(contract.scope).toContain("partial host artifact-store implementation only");
   expect(contract.fixtures.longVideoComplete.artifact.sizeBytes).toBeGreaterThan(10 * 1024 * 1024);
 });
 
@@ -127,8 +127,9 @@ test("composition with REV-003 and REV-007 cannot be silently removed", () => {
   expectInvalid(noRun, "must preserve run provenance");
 });
 
-test("assessment states contract-only accounting and composition boundaries", () => {
-  expect(assessment).toContain("não** implementa ArtifactStore");
+test("assessment separates original contract accounting from partial implementation", () => {
+  expect(assessment).toContain("não** implementava ArtifactStore");
+  expect(assessment).toContain("implementação parcial do contrato");
   expect(assessment).toContain("Contrato ≠ prova");
   expect(assessment).toContain("zero itens são `verified` ou `homologated`");
   expect(assessment).toContain("REV-009 compõe essas invariantes");

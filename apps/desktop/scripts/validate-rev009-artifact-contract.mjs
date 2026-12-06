@@ -177,10 +177,18 @@ export function validateRev009Fixture(name, fixture, contract, errors = []) {
 export function validateRev009ArtifactContract(document) {
   const errors = [];
   if (document?.schemaVersion !== 1) fail(errors, "schemaVersion must be 1");
-  if (document?.status !== "contract_only_not_implemented")
-    fail(errors, "status must remain contract_only_not_implemented in this slice");
-  if (typeof document?.scope !== "string" || !document.scope.includes("no production"))
-    fail(errors, "scope must explicitly deny production implementation or execution proof");
+  if (document?.status !== "partial_host_store_implemented_not_homologated")
+    fail(errors, "status must remain partial_host_store_implemented_not_homologated in this slice");
+  if (
+    typeof document?.scope !== "string" ||
+    !document.scope.includes("Kiri-export integration") ||
+    !document.scope.includes("container-removal durability proof") ||
+    !document.scope.includes("REV-009 homologation")
+  )
+    fail(
+      errors,
+      "scope must explicitly deny end-to-end proof, durability proof and REV-009 homologation claims",
+    );
   for (const key of [
     "legacy10MiBLimitDoesNotApply",
     "largeBlobsStayOutOfEventStore",
