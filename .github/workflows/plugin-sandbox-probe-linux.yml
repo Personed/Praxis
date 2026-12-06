@@ -46,6 +46,25 @@ jobs:
           echo +cpu +memory +pids | sudo tee /sys/fs/cgroup/modus-plugin-execution/cgroup.subtree_control >/dev/null
           mkdir -p plugin-sandbox-probe-artifact
           cp plugin-sandbox-probe-artifact-hostprep.log plugin-sandbox-probe-artifact/hostprep.log
+      - name: Execute admission probe outside the seed cgroup
+        id: admission_outside
+        continue-on-error: true
+        run: |
+          # This step never enters the seed cgroup: the process runs wherever the
+          # runner put it, so production admission must deny platform-missing even
+          # with a perfectly valid enabled config. The exact reason is gated below.
+          mkdir -p plugin-sandbox-probe-artifact
+          set +e
+          target/release/modus-plugin-admission-probe \
+            --mode outside-seed \
+            --cgroup-root /sys/fs/cgroup/modus-plugin-execution \
+            --output plugin-sandbox-probe-artifact/admission-outside-report.json \
+            > plugin-sandbox-probe-artifact/admission-outside.stdout \
+            2> plugin-sandbox-probe-artifact/admission-outside.stderr
+          outside_status=$?
+          set -e
+          echo "admission_outside_exit=$outside_status" >> "$GITHUB_OUTPUT"
+          exit 0
       - name: Execute runtime worker probe through the real supervisor
         id: runtime
         continue-on-error: true
@@ -92,6 +111,21 @@ jobs:
           set -e
           printf 'probe_exit_code=%s\n' "$probe_status" >> plugin-sandbox-probe-artifact/host-evidence.txt
           echo "probe_exit=$probe_status" >> "$GITHUB_OUTPUT"
+          # Admission probe seed mode runs in THIS SAME placed shell: positive
+          # control must admit, and every negative scenario must deny with the
+          # exact pre-spawn reason while spawning zero workers.
+          printf 'admission_probe_sha256=' >> plugin-sandbox-probe-artifact/host-evidence.txt
+          sha256sum target/release/modus-plugin-admission-probe >> plugin-sandbox-probe-artifact/host-evidence.txt
+          set +e
+          target/release/modus-plugin-admission-probe \
+            --mode seed \
+            --cgroup-root /sys/fs/cgroup/modus-plugin-execution \
+            --output plugin-sandbox-probe-artifact/admission-seed-report.json \
+            > plugin-sandbox-probe-artifact/admission-seed.stdout \
+            2> plugin-sandbox-probe-artifact/admission-seed.stderr
+          admission_status=$?
+          set -e
+          echo "admission_seed_exit=$admission_status" >> "$GITHUB_OUTPUT"
           exit 0
       - name: Execute negative control with a vacuous fake supervisor
         id: negative_vacuous
@@ -218,6 +252,76 @@ jobs:
           escape_control=$?
           set -e
           echo "escape_control_exit=$escape_control" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Gate admission probe exact reason table
+        id: admission_gate
+        continue-on-error: true
+        run: |
+          set +e
+          python3 - <<'PY'
+          import json, sys
+          from pathlib import Path
+          artifact = Path("plugin-sandbox-probe-artifact")
+
+          # Exact expectation table — enum-exact reason comparison, never substring.
+          SEED_EXPECTED = {
+              "positiveValid": ("admit", None),
+              "missingConfig": ("deny", "config-MissingInstallConfig"),
+              "malformedConfig": ("deny", "config-MalformedInstallConfig"),
+              "symlinkConfig": ("deny", "config-UnprotectedInstallConfig"),
+              "worldWritableConfig": ("deny", "config-UnprotectedInstallConfig"),
+              "disabledGate": ("deny", "production-disabled"),
+              "invalidSignature": ("deny", "manifest-InvalidSignature"),
+              "testTrustRoot": ("deny", "config-TestTrustRootRejected"),
+          }
+          failed = []
+
+          seed_path = artifact / "admission-seed-report.json"
+          if not seed_path.exists():
+              print("admission-seed FAILED: report missing — probe crash is inconclusive, never proof", file=sys.stderr)
+              sys.exit(1)
+          seed = json.loads(seed_path.read_text())
+          scenarios = seed.get("scenarios") or {}
+          if set(scenarios.keys()) != set(SEED_EXPECTED.keys()):
+              print(f"admission-seed FAILED: scenario keys {sorted(scenarios.keys())} != {sorted(SEED_EXPECTED.keys())}", file=sys.stderr)
+              sys.exit(1)
+          for name, (decision, reason) in sorted(SEED_EXPECTED.items()):
+              record = scenarios[name]
+              if record.get("decision") != decision:
+                  failed.append(f"{name}: decision={record.get('decision')} != {decision}")
+                  continue
+              if record.get("reason") != reason:
+                  failed.append(f"{name}: reason={record.get('reason')!r} != {reason!r}")
+                  continue
+              if decision == "deny" and record.get("before_spawn") is not True:
+                  failed.append(f"{name}: before_spawn={record.get('before_spawn')} — deny must be pre-spawn with zero new worker cgroups")
+              if decision == "deny" and record.get("worker_dirs_after") != record.get("worker_dirs_before"):
+                  failed.append(f"{name}: worker dirs delta {record.get('worker_dirs_before')}->{record.get('worker_dirs_after')} — a denied admission spawned a worker")
+
+          outside_path = artifact / "admission-outside-report.json"
+          if not outside_path.exists():
+              print("admission-outside FAILED: report missing", file=sys.stderr)
+              sys.exit(1)
+          outside = json.loads(outside_path.read_text())
+          outside_scenarios = outside.get("scenarios") or {}
+          platform_missing = outside_scenarios.get("platformMissing") or {}
+          if platform_missing.get("decision") != "deny":
+              failed.append(f"platformMissing(outside-seed): decision={platform_missing.get('decision')} != deny")
+          elif platform_missing.get("reason") != "platform-missing-delegated-cgroup-v2":
+              failed.append(f"platformMissing(outside-seed): reason={platform_missing.get('reason')!r} != 'platform-missing-delegated-cgroup-v2'")
+          elif platform_missing.get("before_spawn") is not True:
+              failed.append("platformMissing(outside-seed): before_spawn not true")
+
+          if failed:
+              for line in failed:
+                  print(f"admission gate FAILED: {line}", file=sys.stderr)
+              sys.exit(1)
+          print("admission gate passed: positive admits, 7 negative scenarios deny with exact pre-spawn reasons, outside-seed denies platform-missing exactly")
+          sys.exit(0)
+          PY
+          admission_gate=$?
+          set -e
+          echo "admission_gate_exit=$admission_gate" >> "$GITHUB_OUTPUT"
           exit 0
       - name: Clean up cgroup v2 root
         if: always()
@@ -373,6 +477,10 @@ jobs:
           fi
           if [ "${{ steps.negative_escape.outputs.escape_control_exit }}" != "0" ]; then
             echo "negative control (escape) failed: harness cannot distinguish denial from escape or control inconclusive" >&2
+            exit 1
+          fi
+          if [ "${{ steps.admission_gate.outputs.admission_gate_exit }}" != "0" ]; then
+            echo "admission probe gate failed: positive did not admit or a negative denied with wrong/absent reason" >&2
             exit 1
           fi
           classification=$(python3 -c "import json; print(json.load(open('plugin-sandbox-probe-artifact/classification.json'))['classification'])" 2>/dev/null || echo missing)
