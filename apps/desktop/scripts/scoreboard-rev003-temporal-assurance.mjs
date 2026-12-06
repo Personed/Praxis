@@ -70,6 +70,20 @@ export function revalidateDownloadedTemporalArtifacts(
   }
 }
 
+export const rev003TemporalMinimumSeparationMs = 20 * 60 * 60 * 1000;
+
+export function temporalPassSeparationSatisfied(observations) {
+  for (let index = 1; index < observations.length; index += 1) {
+    if (
+      Date.parse(observations[index].finishedAtUtc) -
+        Date.parse(observations[index - 1].finishedAtUtc) <
+      rev003TemporalMinimumSeparationMs
+    )
+      return false;
+  }
+  return true;
+}
+
 export function computeTemporalScoreboard(observations) {
   const errors = [];
   const validObservations = [];
@@ -110,8 +124,7 @@ export function computeTemporalScoreboard(observations) {
     consecutive.every(
       (item) => item.validatorResult === "valid" && item.artifactBytesRevalidated === true,
     );
-  const separatedInTime =
-    new Set(consecutive.map((item) => item.finishedAtUtc.slice(0, 10))).size === consecutive.length;
+  const separatedInTime = temporalPassSeparationSatisfied(consecutive);
   const candidate =
     consecutiveProofPasses >= 5 &&
     sameProofSchema &&

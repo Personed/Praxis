@@ -8,7 +8,9 @@ import { expect, test } from "vitest";
 import { rev003LinuxX64OwnerScope } from "./rev003-linux-x64-owner-scope.mjs";
 import {
   computeTemporalScoreboard,
+  rev003TemporalMinimumSeparationMs,
   revalidateDownloadedTemporalArtifacts,
+  temporalPassSeparationSatisfied,
 } from "./scoreboard-rev003-temporal-assurance.mjs";
 
 function observation(runId, classification = "proof_pass", day = runId) {
@@ -95,6 +97,31 @@ test("passes clustered on the same calendar day are not temporal stability", () 
   for (const item of observations) {
     item.startedAtUtc = "2026-12-06T06:00:00Z";
     item.finishedAtUtc = "2026-12-06T06:12:00Z";
+  }
+  const result = computeTemporalScoreboard(observations);
+  expect(result.state).toBe("observing");
+  expect(result.separatedInTime).toBe(false);
+});
+
+test("temporal separation requires a real minimum interval of at least twenty hours", () => {
+  expect(rev003TemporalMinimumSeparationMs).toBe(20 * 60 * 60 * 1000);
+  const observations = [1, 2].map((run) => observation(run));
+  observations[0].finishedAtUtc = "2026-12-01T23:59:00Z";
+  observations[1].finishedAtUtc = "2026-12-02T00:01:00Z";
+  expect(temporalPassSeparationSatisfied(observations)).toBe(false);
+  observations[1].finishedAtUtc = "2026-12-02T19:58:59Z";
+  expect(temporalPassSeparationSatisfied(observations)).toBe(false);
+  observations[1].finishedAtUtc = "2026-12-02T19:59:00Z";
+  expect(temporalPassSeparationSatisfied(observations)).toBe(true);
+});
+
+test("passes clustered across the UTC midnight boundary are not temporal stability", () => {
+  const observations = [1, 2, 3, 4, 5].map((run) => observation(run));
+  for (const [index, item] of observations.entries()) {
+    const finished = new Date(Date.parse("2026-12-01T23:59:00Z") + index * 60_000);
+    const started = new Date(finished.getTime() - 30_000);
+    item.startedAtUtc = started.toISOString().replace(/\.\d{3}Z$/, "Z");
+    item.finishedAtUtc = finished.toISOString().replace(/\.\d{3}Z$/, "Z");
   }
   const result = computeTemporalScoreboard(observations);
   expect(result.state).toBe("observing");
