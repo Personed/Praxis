@@ -50,6 +50,13 @@ Contrato ≠ prova. Um documento aceito pelo validador é apenas uma estrutura c
 - `apps/desktop/scripts/validate-rev005-context-contract.mjs`: validador estrutural executável.
 - `apps/desktop/scripts/validate-rev005-context-contract.test.mjs`: testes de aceitação estrutural e falhas obrigatórias.
 
+
+## F1 — artefato `ReviewContextBundle` implementado, não integrado
+
+`apps/desktop/src/main/agent/review-context-bundle.ts` monta e persiste um artefato imutável content-addressed de contexto em escopo explícito `saved_files_on_disk`, reutilizando o histórico congelado, a materialização de arquivos salvos e os snapshots canônicos já existentes. O artefato é validado contra o contrato estrutural desta issue em fixtures reais temporárias Git e não Git.
+
+Esta fatia é **implementada como contrato/artefato produtivo, mas não integrada ao dispatch e não homologada**. O artefato declara omissões explícitas: overlay de editor indisponível, segredos/isolamento não enforced em runtime e ausência de wiring no dispatch de subagente/revisor. Ele não deve ser apresentado como contexto completo nem como prova Kiri/pacote real.
+
 ## Fidelidade de arquivos rastreados na árvore Git
 
 `captureCheckoutTree` incorpora os arquivos que continuam no índice real e passaram a corresponder às regras de ignore. O índice temporário recebe essas entradas filtradas pela chamada. Em seguida, o Git registra o estado atual do checkout, incluindo as remoções e a normalização configurada no repositório. Os testes cobrem exclusão por glob, arquivo ignorado sem rastreamento, subdiretório, nomes citados pelo Git e preservação do HEAD e do índice real. A materialização isolada e o manifesto de conteúdo seguem na [REV-005](https://github.com/Personed/Praxis/issues/926).
