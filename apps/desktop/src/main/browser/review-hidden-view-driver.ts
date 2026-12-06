@@ -124,6 +124,8 @@ export class ReviewRunHiddenViewDriver {
   async runScenario(scenarioPlan: HiddenViewScenarioPlan): Promise<{
     captureDir: string;
     tracePath: string;
+    runId: string;
+    attemptId: string;
     runtimeOperation?: unknown;
     captureSessionId?: string;
   }> {
@@ -162,6 +164,8 @@ export class ReviewRunHiddenViewDriver {
       return {
         captureDir: result.captureDirectory,
         tracePath,
+        runId: this.execution.scope.runId,
+        attemptId: this.execution.attemptId,
         ...(result.runtimeOperation !== undefined
           ? { runtimeOperation: result.runtimeOperation }
           : {}),
@@ -209,6 +213,8 @@ export function createReviewRunHiddenViewScenarioDriver(
   runScenario(plan: HiddenViewScenarioPlan): Promise<{
     captureDir: string;
     tracePath: string;
+    runId: string;
+    attemptId: string;
     runtimeOperation?: unknown;
     captureSessionId?: string;
   }>;

@@ -105,6 +105,9 @@ describe("ReviewRunHiddenViewDriver", () => {
     await expect(driver.runScenario(plan(hiddenState))).resolves.toEqual({
       captureDir: "capture-dir",
       tracePath: `traces/${hiddenState}.jsonl`,
+      runId: scope.runId,
+      attemptId: execution().attemptId,
+      captureSessionId: "capture",
     });
 
     const input = calls[0];
