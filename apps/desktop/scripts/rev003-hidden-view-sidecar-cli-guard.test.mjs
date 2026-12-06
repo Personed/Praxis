@@ -96,11 +96,7 @@ describe("hidden-view sidecar CLI guards", () => {
       1,
       'The "paths[0]" argument must be of type string. Received undefined',
     ],
-    [
-      "package-rev003-hidden-view-evidence.mjs",
-      1,
-      "captureDir is required",
-    ],
+    ["package-rev003-hidden-view-evidence.mjs", 1, "captureDir is required"],
   ])("%s still executes as a direct CLI", (scriptName, code, stderrText) => {
     const result = runDirectCli(scriptName);
     expect(result.code).toBe(code);
