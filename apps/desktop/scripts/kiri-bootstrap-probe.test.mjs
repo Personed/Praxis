@@ -6,12 +6,14 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 
 import {
+  findDmgMountPoint,
   hostArchitecture,
   parseWindowsPackageSignature,
   platformKey,
   recordProbeCommand,
   selectArtifact,
   validatesMeasuredArtifactEvidence,
+  windowsFirstRunRequired,
 } from "./probe-kiri-bootstrap.mjs";
 
 const matrix = JSON.parse(
@@ -83,6 +85,20 @@ test("probe records platform signature evidence and does not overwrite an existi
   expect(source).toContain("sha256-pinned-rpm-signature-not-required-by-persona");
 });
 
+test("finds the mount point for the Intel DMG whose volume name contains spaces", () => {
+  const partition = "/dev/disk2          \tGUID_partition_scheme          \t";
+  const volume = "/dev/disk2s1        \tApple_HFS                      \t/Volumes/Kiri for Intel";
+  expect(findDmgMountPoint(`${partition}\n${volume}\n`)).toBe("/Volumes/Kiri for Intel");
+  expect(findDmgMountPoint(`${partition}\n`)).toBeUndefined();
+});
+
+test("recognizes the Windows first-run blocker from the failed engine start", () => {
+  const stderr = "kiri: Kiri isn't set up yet. Open Kiri from the Start menu first\n";
+  expect(windowsFirstRunRequired({ ok: false, stderr })).toBe(true);
+  expect(windowsFirstRunRequired({ ok: true, stderr })).toBe(false);
+  expect(windowsFirstRunRequired({ ok: false, stderr: "Kiri pipe is not available" })).toBe(false);
+});
+
 test("the probe journal preserves observed command results instead of promises", async () => {
   const commands = [];
   const result = { command: "powershell.exe", ok: false, status: 1, stderr: "inspection failed" };
@@ -120,9 +136,11 @@ test("manual Kiri proof workflow covers initial hosted platforms and always uplo
     "utf8",
   );
   expect(workflow).toContain("inputs.authorization == 'RUN_KIRI_REV002_PROOF'");
-  for (const job of ["linux-x64-deb", "windows-x64", "macos-x64", "macos-arm64"]) {
+  for (const job of ["linux-deb", "windows", "macos-x64", "macos-arm64"]) {
     expect(workflow).toContain(`${job}:`);
   }
+  expect(workflow).toContain("runner: ubuntu-24.04-arm");
+  expect(workflow).toContain("runner: windows-11-arm");
   expect(workflow).toContain("runs-on: macos-15-intel");
   expect(workflow).toContain("runs-on: macos-15\n");
   expect(workflow.match(/if: always\(\)/g)?.length).toBe(5);

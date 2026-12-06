@@ -61,6 +61,20 @@ O job Linux x64 aprovou bootstrap e o fixture REV-003 schema v2. Em Windows x64,
 
 O probe agora grava a saída e o código de saída de cada comando concluído. A inspeção Authenticode registra o status e o assinante em JSON e usa `unknown` quando a inspeção não produz um resultado. Os jobs macOS usam as imagens `macos-15-intel` e `macos-15` para manter os testes x64 e arm64 com imagens hospedadas disponíveis. [Imagens de runners do GitHub](https://github.com/actions/runner-images#available-images)
 
+### Resultados do run `47594460439`
+
+O workflow executou na revisão `81bc1714b3eb74cd856aef0772a72bb960fc3f96`. O job Linux x64 aprovou o bootstrap e o fixture REV-003. As três provas nativas produziram relatórios com SHA-256 do pacote igual ao pin e com os resultados dos comandos no journal. [Execução do workflow](https://github.com/Personed/Praxis/actions/runs/47594460439)
+
+| Host | Resultado observado | Relatório |
+| --- | --- | --- |
+| Windows Server 2025 x64 | O MSI instalou. O WSL estava disponível sem distribuição registrada. O comando `engine start` exigiu o assistente de primeiro uso e o pipe nunca ficou disponível. A carga de `Microsoft.PowerShell.Security` falhou durante a inspeção Authenticode, que permanece `unknown`. | [Windows x64](https://github.com/Personed/Praxis/actions/runs/47594460439/artifacts/15964141954) |
+| macOS 15 arm64 | `codesign` e Gatekeeper aceitaram o app notarizado. `container create` falhou com `this Mac does not support virtualization`, embora `doctor` e `info` respondessem. | [macOS arm64](https://github.com/Personed/Praxis/actions/runs/47594460439/artifacts/15963639919) |
+| macOS 15 Intel | `hdiutil` montou `/Volumes/Kiri for Intel`, mas o parser rejeitou o nome com espaços. A execução terminou antes da cópia do app e do smoke. | [macOS x64](https://github.com/Personed/Praxis/actions/runs/47594460439/artifacts/15963548503) |
+
+O código oficial de Kiri v0.3.0 usa `kiri setup` para preparar o contexto Docker no Windows. A inicialização da distribuição no primeiro uso pertence ao assistente de `kiri-win`, inclusive quando o binário é iniciado com `--background`. A prova Windows permanece bloqueada nessa versão até haver uma entrada upstream headless qualificável. [CLI Windows](https://github.com/libracoder/kiri/blob/v0.3.0/crates/kiri/src/setup_win.rs) [Inicialização do Kiri Windows](https://github.com/libracoder/kiri/blob/v0.3.0/crates/kiri-win/src/main.rs)
+
+A matriz CI inclui Ubuntu 24.04 arm64 e Windows 11 arm64 para medir os pacotes oficiais nessas arquiteturas. A prova REV-003 continua no job Linux x64. [Imagens de runners do GitHub](https://github.com/actions/runner-images#available-images)
+
 ## Próximas provas mínimas
 
 1. usar o harness `apps/desktop/scripts/probe-kiri-bootstrap.mjs`, que exige container-create efêmero real, round-trip de volume, rede anexada, limpeza e `sha256Measured` antes de qualquer `verified`;

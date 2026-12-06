@@ -140,6 +140,17 @@ export function parseWindowsPackageSignature(result) {
   return { status: "unknown", signer: null };
 }
 
+export function findDmgMountPoint(output) {
+  return output
+    .split(/\r?\n/)
+    .map((line) => line.split("\t").at(-1)?.trimEnd())
+    .findLast((field) => field?.startsWith("/Volumes/"));
+}
+
+export function windowsFirstRunRequired(result) {
+  return result?.ok === false && /Kiri isn't set up yet[.].*Start menu/i.test(result.stderr ?? "");
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const output = resolve(args.output);
@@ -355,31 +366,30 @@ async function main() {
           }),
         );
         if (!attach.ok) throw new Error(`DMG attach failed: ${attach.stderr || attach.error}`);
-        const mount = attach.stdout
-          .split(/\r?\n/)
-          .map((line) => line.match(/(\/Volumes\/\S+)\s*$/)?.[1])
-          .filter(Boolean)
-          .at(-1);
+        const mount = findDmgMountPoint(attach.stdout);
         if (!mount) throw new Error("DMG attach did not report a /Volumes mount point");
         const target = join(os.homedir(), "Applications", "Kiri.app");
-        await mkdir(join(os.homedir(), "Applications"), { recursive: true });
-        if (await pathExists(target)) {
-          report.install.mode = "preexisting-app";
-          report.install.steps.push({
-            step: "copy-app",
-            ok: false,
-            reason: "target already exists; not overwritten",
-          });
-        } else {
-          const copy = await record(
-            command("ditto", [join(mount, "Kiri.app"), target], { timeout: 120_000 }),
-          );
-          if (!copy.ok) throw new Error(`Kiri.app copy failed: ${copy.stderr || copy.error}`);
-          report.capabilities.packageInstall = true;
-          report.capabilities.platformSetup = true;
+        try {
+          await mkdir(join(os.homedir(), "Applications"), { recursive: true });
+          if (await pathExists(target)) {
+            report.install.mode = "preexisting-app";
+            report.install.steps.push({
+              step: "copy-app",
+              ok: false,
+              reason: "target already exists; not overwritten",
+            });
+          } else {
+            const copy = await record(
+              command("ditto", [join(mount, "Kiri.app"), target], { timeout: 120_000 }),
+            );
+            if (!copy.ok) throw new Error(`Kiri.app copy failed: ${copy.stderr || copy.error}`);
+            report.capabilities.packageInstall = true;
+            report.capabilities.platformSetup = true;
+          }
+        } finally {
+          const detach = await record(command("hdiutil", ["detach", mount], { timeout: 30_000 }));
+          report.install.steps.push({ step: "detach-dmg", ok: detach.ok, stderr: detach.stderr });
         }
-        const detach = await record(command("hdiutil", ["detach", mount], { timeout: 30_000 }));
-        report.install.steps.push({ step: "detach-dmg", ok: detach.ok, stderr: detach.stderr });
         const appPath = join(target, "Contents", "MacOS", "..", "..");
         const codesign = await record(
           command("codesign", ["--verify", "--deep", "--strict", "--verbose=2", appPath], {
@@ -396,15 +406,17 @@ async function main() {
         kiriCli = join(target, "Contents", "MacOS", "kiri");
       } else if (platform === "windows") {
         const escapedPackagePath = packagePath.replaceAll("'", "''");
+        const signatureScript = [
+          "$ErrorActionPreference = 'Stop'",
+          "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)",
+          "Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Security')",
+          `$s = Get-AuthenticodeSignature -LiteralPath '${escapedPackagePath}'`,
+          "[pscustomobject]@{status = [string]$s.Status; signer = $s.SignerCertificate.Subject} | ConvertTo-Json -Compress",
+        ].join("; ");
         const signature = await record(
           command(
             "powershell.exe",
-            [
-              "-NoProfile",
-              "-NonInteractive",
-              "-Command",
-              `$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $s = Get-AuthenticodeSignature -LiteralPath '${escapedPackagePath}'; [pscustomobject]@{status = [string]$s.Status; signer = $s.SignerCertificate.Subject} | ConvertTo-Json -Compress`,
-            ],
+            ["-NoProfile", "-NonInteractive", "-Command", signatureScript],
             { timeout: 30_000 },
           ),
         );
@@ -526,6 +538,18 @@ async function main() {
     const markSmokeFailure = (step, result) => {
       const text = `${result.stdout}\n${result.stderr}\n${result.error ?? ""}`;
       report.outcome = "blocked";
+      if (
+        platform === "windows" &&
+        step === "image-pull" &&
+        windowsFirstRunRequired(report.readiness.engineStart)
+      ) {
+        report.blockerClass = "windows-first-run-setup-required";
+        report.errors.push({
+          kind: report.blockerClass,
+          message: report.readiness.engineStart.stderr,
+        });
+        return;
+      }
       report.blockerClass = /virtualization/i.test(text)
         ? "host-virtualization-unavailable"
         : `${step}-failed`;
