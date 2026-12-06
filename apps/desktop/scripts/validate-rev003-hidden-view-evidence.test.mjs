@@ -110,6 +110,70 @@ function validRootOptions(document, extra = {}) {
   };
 }
 
+function materializeArtifactContents(root, document) {
+  const pngMagic = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  for (const scenario of document.scenarios) {
+    const ownership = scenario.ownership;
+    const embeddedTransitions = scenario.hiddenTransition.transitionEvents.map((event, index) => ({
+      ...event,
+      captureSessionId: event.captureSessionId ?? ownership.captureSessionId,
+      videoOffsetMs: event.videoOffsetMs ?? 250 + index * 250,
+    }));
+    const artifactEvents = [
+      ...embeddedTransitions,
+      {
+        sequence: embeddedTransitions.length + 1,
+        type: "frame_captured",
+        visibility: "visible",
+        reviewRunId: ownership.reviewRunId,
+        captureSessionId: ownership.captureSessionId,
+        conversationId: embeddedTransitions[0]?.conversationId ?? "conversation-synthetic",
+        videoOffsetMs: 5000,
+        detail: "frames/000001.png",
+      },
+    ];
+    const ownerManifest = {
+      schemaVersion: 1,
+      reviewRunId: ownership.reviewRunId,
+      captureSessionId: ownership.captureSessionId,
+      tabId: "tab-synthetic",
+      ownerType: "review_run_execution",
+      visualComponentOwnsCapture: false,
+      viewIsConsumerOnly: true,
+      ownerActive: false,
+      stopReason: "complete_review_run",
+      finalizedBeforeRemoval: true,
+      frameCount: 1,
+      events: artifactEvents.length,
+      checkpoints: scenario.checkpoints,
+    };
+    const executionManifest = {
+      schemaVersion: 1,
+      runId: document.runId,
+      attemptId: document.attemptId,
+      hiddenState: scenario.hiddenTransition.hiddenState,
+      ownerManifest,
+      generatedBy: "synthetic-validator-test",
+    };
+    const contents = {
+      video: Buffer.from(`${scenario.hiddenTransition.hiddenState}:video`),
+      trace: Buffer.from('{"action":"synthetic-transition"}\n'),
+      screenshot: Buffer.concat([pngMagic, Buffer.from("synthetic-png")]),
+      eventLog: Buffer.from(`${artifactEvents.map((event) => JSON.stringify(event)).join("\n")}\n`),
+      manifest: Buffer.from(`${JSON.stringify(executionManifest, null, 2)}\n`),
+    };
+    for (const key of artifactKeys) {
+      const artifact = scenario.evidencePackage[key];
+      const content = contents[key];
+      artifact.sizeBytes = content.length;
+      artifact.sha256 = createHash("sha256").update(content).digest("hex");
+      const path = join(root, artifact.path);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, content);
+    }
+  }
+}
+
 function expectInvalid(document, messagePart, options = {}) {
   const result = validateRev003HiddenViewEvidence(document, options);
   expect(result.valid).toBe(false);
@@ -181,17 +245,7 @@ test("root validation verifies artifact bytes hashes and independent duration", 
   const root = mkdtempSync(join(tmpdir(), "hidden-view-evidence-"));
   try {
     const document = validEvidence();
-    for (const scenario of document.scenarios) {
-      for (const key of artifactKeys) {
-        const artifact = scenario.evidencePackage[key];
-        const content = Buffer.from(`${scenario.hiddenTransition.hiddenState}:${key}:bytes`);
-        artifact.sizeBytes = content.length;
-        artifact.sha256 = createHash("sha256").update(content).digest("hex");
-        const path = join(root, artifact.path);
-        mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(path, content);
-      }
-    }
+    materializeArtifactContents(root, document);
     const result = validateRev003HiddenViewEvidence(document, {
       root,
       ...validRootOptions(document),
@@ -334,4 +388,45 @@ test("negative controls remain mandatory and forced container removal stays fail
     (control) => control.trigger === "container_removed",
   ).proofOutcome = "negative_control_stopped_after_finalization";
   expectInvalid(inflated, "forced container removal must fail closed");
+});
+
+test("root validation rejects embedded metadata inconsistent with artifact bytes", () => {
+  const root = mkdtempSync(join(tmpdir(), "hidden-view-evidence-"));
+  try {
+    const document = validEvidence();
+    materializeArtifactContents(root, document);
+    document.scenarios[0].hiddenTransition.transitionEvents[1].visibility = "visible";
+    expectInvalid(
+      document,
+      "artifact transition events do not match embedded transition metadata",
+      {
+        root,
+        ...validRootOptions(document),
+      },
+    );
+
+    const manifestDrift = validEvidence();
+    materializeArtifactContents(root, manifestDrift);
+    manifestDrift.scenarios[0].checkpoints.beforeHidden.frameMarker = 999;
+    expectInvalid(
+      manifestDrift,
+      "ownerManifest.checkpoints: must match embedded checkpoint metadata",
+      {
+        root,
+        ...validRootOptions(manifestDrift),
+      },
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("artifact refs and paths must be unique inside a scenario", () => {
+  const duplicated = validEvidence();
+  duplicated.scenarios[0].evidencePackage.trace.artifactRef =
+    duplicated.scenarios[0].evidencePackage.video.artifactRef;
+  expectInvalid(duplicated, "artifactRef: must be unique inside the scenario");
+  duplicated.scenarios[0].evidencePackage.trace.path =
+    duplicated.scenarios[0].evidencePackage.video.path;
+  expectInvalid(duplicated, "path: must be unique inside the scenario");
 });

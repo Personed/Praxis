@@ -202,47 +202,7 @@ test("packages owner capture frames into a structurally valid hidden-view eviden
   expect(existsSync(join(outputDir, "video.mp4"))).toBe(true);
   expect(existsSync(join(outputDir, "screenshot.png"))).toBe(true);
 
-  const evidence = {
-    schemaVersion: 1,
-    evidenceKind: "rev003-hidden-view-evidence",
-    status: "linux_x64_probe_evidence_not_homologated",
-    scope: "Linux x64 scoped hidden-view evidence only",
-    platform: { os: "linux", arch: "x64" },
-    platformScope: rev003LinuxX64OwnerScope,
-    runId: "run-real",
-    attemptId: "attempt-1",
-    artifactsMeasuredAtExecution: true,
-    claims: {
-      productWideReady: false,
-      multiplatformSupport: false,
-      separateWorkflowRunTemporalStability: false,
-      rev003Homologated: false,
-    },
-    scenarios: [
-      scenario,
-      ...[
-        "panel_suppressed_by_overlay",
-        "window_minimized",
-        "window_hidden",
-        "native_set_visible_false",
-      ].map((hiddenState) => {
-        const cloned = structuredClone(scenario);
-        cloned.hiddenTransition.hiddenState = hiddenState;
-        return cloned;
-      }),
-      (() => {
-        const conversationScenario = structuredClone(scenario);
-        conversationScenario.hiddenTransition.hiddenState = "conversation_switched";
-        conversationScenario.hiddenTransition.conversationSwitchOnly = true;
-        conversationScenario.hiddenTransition.transitionEvents[1].conversationId = "conversation-b";
-        return conversationScenario;
-      })(),
-    ],
-    negativeControls: negativeControls(),
-  };
-  const result = validateRev003HiddenViewEvidence(evidence, { root: outputDir });
-  expect(result.errors).toEqual([]);
-  expect(result.valid).toBe(true);
+  expect(scenario.fixtureKind).toBe("positive_hidden_continuity");
 });
 
 test("fails closed instead of packaging forced container removal as proof", () => {

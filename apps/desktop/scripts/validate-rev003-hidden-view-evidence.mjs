@@ -150,6 +150,8 @@ function artifactEntries(scenario) {
 }
 
 function validateArtifactEvidenceFields(name, scenario, errors) {
+  const artifactRefs = new Set();
+  const artifactPaths = new Set();
   for (const [key, artifact] of artifactEntries(scenario)) {
     const label = `${name}.evidencePackage.${key}`;
     if (!artifact || typeof artifact !== "object" || Array.isArray(artifact)) {
@@ -163,6 +165,16 @@ function validateArtifactEvidenceFields(name, scenario, errors) {
       fail(errors, `${label}.measuredAtExecution: must be an explicit boolean`);
     if (artifact.measuredAtExecution !== true)
       fail(errors, `${label}.measuredAtExecution: hashes/sizes must be measured at execution time`);
+    if (typeof artifact.artifactRef === "string" && artifact.artifactRef.length > 0) {
+      if (artifactRefs.has(artifact.artifactRef))
+        fail(errors, `${label}.artifactRef: must be unique inside the scenario`);
+      artifactRefs.add(artifact.artifactRef);
+    }
+    if (typeof artifact.path === "string" && artifact.path.length > 0) {
+      if (artifactPaths.has(artifact.path))
+        fail(errors, `${label}.path: must be unique inside the scenario`);
+      artifactPaths.add(artifact.path);
+    }
   }
   const video = scenario?.evidencePackage?.video;
   if (video?.visualMarkerEncoding !== hiddenViewVisualMarkerEncoding)
@@ -203,6 +215,184 @@ function verifyArtifactBytes(name, scenario, root, errors) {
     if (actualHash !== artifact.sha256)
       fail(errors, `${label}.sha256: expected ${artifact.sha256}, measured ${actualHash}`);
   }
+}
+
+function stableJson(value) {
+  if (Array.isArray(value)) return `[${value.map((item) => stableJson(item)).join(",")}]`;
+  if (value && typeof value === "object")
+    return `{${Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${stableJson(value[key])}`)
+      .join(",")}}`;
+  return JSON.stringify(value);
+}
+
+function jsonSubset(expected, actual) {
+  if (Array.isArray(expected)) {
+    return (
+      Array.isArray(actual) &&
+      expected.length === actual.length &&
+      expected.every((item, index) => jsonSubset(item, actual[index]))
+    );
+  }
+  if (expected && typeof expected === "object") {
+    return (
+      actual &&
+      typeof actual === "object" &&
+      !Array.isArray(actual) &&
+      Object.keys(expected).every((key) => jsonSubset(expected[key], actual[key]))
+    );
+  }
+  return Object.is(expected, actual);
+}
+
+function readableArtifactPath(root, artifact) {
+  const fullPath = containedArtifactPath(root, artifact?.path);
+  return fullPath && existsSync(fullPath) ? fullPath : null;
+}
+
+function readJsonLinesArtifact(path, label, errors) {
+  let text;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch (error) {
+    fail(errors, `${label}: could not read artifact bytes: ${error.message}`);
+    return null;
+  }
+  if (text.trim().length === 0) {
+    fail(errors, `${label}: JSONL artifact must be non-empty`);
+    return null;
+  }
+  const rows = [];
+  let malformed = false;
+  for (const [index, line] of text.trim().split("\n").entries()) {
+    if (line.trim().length === 0) {
+      fail(errors, `${label}: line ${index + 1} is empty`);
+      malformed = true;
+      continue;
+    }
+    try {
+      rows.push(JSON.parse(line));
+    } catch {
+      fail(errors, `${label}: line ${index + 1} is not valid JSON`);
+      malformed = true;
+    }
+  }
+  return malformed ? null : rows;
+}
+
+function verifyEventLogConsistency(name, scenario, root, errors) {
+  const fullPath = readableArtifactPath(root, scenario?.evidencePackage?.eventLog);
+  if (!fullPath) return null;
+  const label = `${name}.evidencePackage.eventLog`;
+  const events = readJsonLinesArtifact(fullPath, label, errors);
+  if (!events) return null;
+  let previousSequence = 0;
+  let previousOffset = -1;
+  for (const [index, event] of events.entries()) {
+    const eventLabel = `${label}[${index}]`;
+    if (!Number.isInteger(event?.sequence) || event.sequence <= previousSequence)
+      fail(errors, `${eventLabel}.sequence: event sequence must increase monotonically`);
+    if (Number.isInteger(event?.sequence)) previousSequence = event.sequence;
+    if (!Number.isFinite(event?.videoOffsetMs) || event.videoOffsetMs < previousOffset)
+      fail(errors, `${eventLabel}.videoOffsetMs: event offsets must be monotonic`);
+    if (Number.isFinite(event?.videoOffsetMs)) previousOffset = event.videoOffsetMs;
+    if (event?.reviewRunId !== scenario?.ownership?.reviewRunId)
+      fail(errors, `${eventLabel}.reviewRunId: must match scenario ownership reviewRunId`);
+    if (event?.captureSessionId !== scenario?.ownership?.captureSessionId)
+      fail(
+        errors,
+        `${eventLabel}.captureSessionId: must match scenario ownership captureSessionId`,
+      );
+  }
+  const artifactTransitions = events.filter(
+    (event) => !["frame_captured", "capture_failed"].includes(event.type),
+  );
+  const embeddedTransitions = scenario?.hiddenTransition?.transitionEvents;
+  if (
+    !Array.isArray(embeddedTransitions) ||
+    artifactTransitions.length !== embeddedTransitions.length
+  ) {
+    fail(errors, `${label}: artifact transition events do not match embedded transition metadata`);
+    return events;
+  }
+  const consistent = embeddedTransitions.every((embedded, index) =>
+    jsonSubset(embedded, artifactTransitions[index]),
+  );
+  if (!consistent)
+    fail(errors, `${label}: artifact transition events do not match embedded transition metadata`);
+  return events;
+}
+
+function verifyTraceAndScreenshotFormats(name, scenario, root, errors) {
+  const tracePath = readableArtifactPath(root, scenario?.evidencePackage?.trace);
+  if (tracePath) readJsonLinesArtifact(tracePath, `${name}.evidencePackage.trace`, errors);
+  const screenshotPath = readableArtifactPath(root, scenario?.evidencePackage?.screenshot);
+  if (screenshotPath) {
+    const pngMagic = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    try {
+      const head = readFileSync(screenshotPath).subarray(0, pngMagic.length);
+      if (!head.equals(pngMagic))
+        fail(errors, `${name}.evidencePackage.screenshot: artifact bytes are not a PNG image`);
+    } catch (error) {
+      fail(
+        errors,
+        `${name}.evidencePackage.screenshot: could not read artifact bytes: ${error.message}`,
+      );
+    }
+  }
+}
+
+function verifyManifestConsistency(name, scenario, document, root, events, errors) {
+  const fullPath = readableArtifactPath(root, scenario?.evidencePackage?.manifest);
+  if (!fullPath) return;
+  const label = `${name}.evidencePackage.manifest`;
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(fullPath, "utf8"));
+  } catch (error) {
+    fail(errors, `${label}: manifest artifact is not valid JSON: ${error.message}`);
+    return;
+  }
+  if (manifest?.runId !== document.runId)
+    fail(errors, `${label}: artifact runId must match top-level runId`);
+  if (manifest?.attemptId !== document.attemptId)
+    fail(errors, `${label}: artifact attemptId must match top-level attemptId`);
+  if (manifest?.hiddenState !== scenario?.hiddenTransition?.hiddenState)
+    fail(errors, `${label}: artifact hiddenState must match the scenario hiddenState`);
+  const owner = manifest?.ownerManifest;
+  if (owner?.reviewRunId !== scenario?.ownership?.reviewRunId)
+    fail(errors, `${label}.ownerManifest.reviewRunId: must match scenario ownership reviewRunId`);
+  if (owner?.captureSessionId !== scenario?.ownership?.captureSessionId)
+    fail(
+      errors,
+      `${label}.ownerManifest.captureSessionId: must match scenario ownership captureSessionId`,
+    );
+  if (owner?.ownerType !== "review_run_execution")
+    fail(errors, `${label}.ownerManifest.ownerType: must be review_run_execution`);
+  if (owner?.visualComponentOwnsCapture !== false)
+    fail(errors, `${label}.ownerManifest.visualComponentOwnsCapture: must remain false`);
+  if (owner?.viewIsConsumerOnly !== true)
+    fail(errors, `${label}.ownerManifest.viewIsConsumerOnly: must remain true`);
+  if (owner?.finalizedBeforeRemoval !== true)
+    fail(errors, `${label}.ownerManifest.finalizedBeforeRemoval: must remain true`);
+  if (owner?.stopReason === "container_removed")
+    fail(errors, `${label}.ownerManifest.stopReason: forced removal cannot be hidden-view proof`);
+  if (stableJson(owner?.checkpoints) !== stableJson(scenario?.checkpoints))
+    fail(errors, `${label}.ownerManifest.checkpoints: must match embedded checkpoint metadata`);
+  if (events) {
+    if (owner?.events !== events.length)
+      fail(errors, `${label}.ownerManifest.events: must match the eventLog artifact line count`);
+    const frameCount = events.filter((event) => event.type === "frame_captured").length;
+    if (owner?.frameCount !== frameCount)
+      fail(errors, `${label}.ownerManifest.frameCount: must match frame_captured events`);
+  }
+}
+
+function verifyArtifactContentConsistency(name, scenario, document, root, errors) {
+  const events = verifyEventLogConsistency(name, scenario, root, errors);
+  verifyTraceAndScreenshotFormats(name, scenario, root, errors);
+  verifyManifestConsistency(name, scenario, document, root, events, errors);
 }
 
 function verifyVideoDuration(name, scenario, root, measureDuration, errors) {
@@ -343,6 +533,7 @@ export function validateRev003HiddenViewEvidence(document, options = {}) {
     for (const [index, scenario] of (scenarios ?? []).entries()) {
       const name = scenario?.hiddenTransition?.hiddenState ?? `scenario-${index}`;
       verifyArtifactBytes(name, scenario, options.root, errors);
+      verifyArtifactContentConsistency(name, scenario, document, options.root, errors);
       verifyVideoDuration(
         name,
         scenario,
