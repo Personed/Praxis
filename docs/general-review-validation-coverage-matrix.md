@@ -280,16 +280,16 @@ Baseline de status em 2026-12-03 pós-#857 (`fca9810a` em main):
 
 | Unidade | Subcritérios desta matriz | Estado | Evidência/nota |
 |---|---|---|---|
-| S1 classificação segura shell | SEC-01, SEC-02 | Parcial | #856 mergeado: lexer/allowlist fail-closed TS+Rust com paridade/fixture compartilhada e testes adversariais (`rg --pre`, `git diff --output` bloqueados); falta consumo produtivo confirmado + probes de enforcement |
+| S1 classificação segura shell | SEC-01, SEC-02 | Validado | #856 (lexer/allowlist fail-closed) + **#1115 mergeado em `6d19b2aa` (2026-12-06, CI 19/19 exact-SHA, revisão adversarial+coordenação)**: deletes (`rm`/`rmdir`/`unlink`/`shred`, `find -delete`, `dd of=`, devices por allowlist) → `file.delete` high; git writes atrás de flags globais + `rebase/apply/merge/cherry-pick/revert` → `git.write` high; paridade TS↔Rust no fixture compartilhado de 128 casos adversariais verde nos dois lados; consumo produtivo confirmado no caller bash/terminal_run (`pi-permission-extension`); benignos PT-BR/EN sem regressão; residuais documentados na PR (aliases, `python/node -e` por decisão do owner, homoglyphs, `r\m` obfuscado cai em medium). **Re-execução diferencial em `6d19b2aa` (2026-12-06) das 11 evasões reproduzidas no baseline** — observado por caso: `curl\|bash`/`python -c`/`node -e`/`sh -c`/`sed -i`/`cp`/`tee`/`redireção sem espaço` = shell.execute dangerous=true (medium, por decisão do owner/edição); `dd`/`find -delete` = **file.delete high**; `git push/rebase/apply` = **git.write high** — zero casos non-dangerous, falha fechada comprovada (vitest, 11/11) |
 | S2 isolamento real execução/fs | SEC-12 | Não iniciado | sandbox probe compile-only em CI não é enforcement; pendente validação dinâmica |
 | S3 segurança CDP/URLs/abas | SEC-03, SEC-04 | Parcial | SEC-04 corrigido (#816, não reproduzido em `0176356d`); SEC-03 reproduzido aberto |
 | S4 autorização/posse terminais | SEC-05 | Não iniciado | reproduzido estaticamente; nenhuma remediação mergeada |
-| S5 keychain nativo + CSP | SEC-06 | Não iniciado | `.storage-key` plano + CSP null reproduzidos |
-| S6 SSRF + limites streaming | SEC-07 | Não iniciado | reproduzido dinamicamente (loopback, materialização 7MiB antes do corte) |
+| S5 keychain nativo + CSP | SEC-06 | Parcial | **#864 mergeado em `840e86df` (2026-12-03)**: chave no OS keychain via reverse-RPC com migração byte-compared fail-closed; **#865 mergeado em `ae9a77d6`**: CSP explícita restritiva no `tauri.conf.json`; probe empacotado valida round-trip+ausência de plaintext+CSP em macOS/Windows no release.yml. **Lacuna aberta: validação Linux (libsecret) — probe skipada no runner Linux**; nota factual: CSP inclui `script-src 'unsafe-eval'`, provavelmente exigido pelo bundle Emscripten do DOOM (`gzdoom.js`) — remoção não validada, dívida registrada |
+| S6 SSRF + limites streaming | SEC-07 | Validado | **#1111 mergeado em `13dc6311` (2026-12-06, CI 19/19 exact-SHA, revisão adversarial+coordenação)**: backpressure estrito one-chunk via async iteration (repro 7MiB/5MiB com bytes consumidos ≤ limite+1 chunk medido por contador), cancelamento do chamador propagado com liberação do stream, distinção timeout-vs-abort, erro de origem gzip propagado sem crash/hang, casos chunked/Content-Length falso/gzip bomb/exato no limite; truncamento explícito preservado; guarda SSRF/redirects sem regressão. **Re-execução diferencial em `6d19b2aa` (2026-12-06)**: guarda SSRF introduzida por `67f602e2` (#859, em main) — 61/61 `web-service.test.ts` verdes incluindo loopback `127.0.0.1`/`2130706433`/`0x7f.1`/localhost/IPv6 mapeado, private ranges, metadata `169.254`, redirect-para-privado bloqueado antes de seguir, esquemas não-http(s) rejeitados, cap de streaming 5MiB antes de materializar o restante e gzip enforcement — o fixture original de reprodução (loopback livre + materialização 7MiB) não reproduz mais (vitest, 61/61) |
 | S7 REA opt-in + invalidação trust MCP | SEC-08, SEC-09 | Não iniciado | ambos reproduzidos estaticamente |
 | S8 nomes desconhecidos subagente fail-safe | SEC-10 | Parcial | #857 mergeado em `fca9810a`: explícito desconhecido falha antes de rota/dispatch/persistência, fallback `task` só por omissão; falta re-execução diferencial do fixture SEC-10 em main |
 
-**P0: 0/8 validadas.**
+**P0: 2/8 validadas.**
 
 ### P1 — Confiabilidade do runtime (R1-R7)
 
@@ -372,13 +372,13 @@ Baseline de status em 2026-12-03 pós-#857 (`fca9810a` em main):
 
 **P7: 0/2 validadas.**
 
-### Resumo da contagem (2026-12-03)
+### Resumo da contagem (2026-12-06)
 
 | Estado | Unidades | Total |
 |---|---|---|
-| Validado | R4, R5, R6, Q4 | **4/40** |
-| Parcial | S1, S3, S8, R1, R3, R7, C1-C5, Q2, Q5, X1-X4, A1, A3, P1, M2, E1 | 22/40 |
-| Não iniciado | S2, S4-S7, R2, C6, C7, Q1, Q3, A2, M1 | 12/40 |
+| Validado | S1, S6, R4, R5, R6, Q4 | **6/40** |
+| Parcial | S3, S5, S8, R1, R3, R7, C1-C5, Q2, Q5, X1-X4, A1, A3, P1, M2, E1 | 21/40 |
+| Não iniciado | S2, S4, S7, R2, C6, C7, Q1, Q3, A2, M1 | 11/40 |
 | Bloqueado | P2, E2 | 2/40 |
 | Implementado sem evidência / Regressão | — | 0 |
 
