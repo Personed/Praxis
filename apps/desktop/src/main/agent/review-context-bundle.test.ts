@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -10,7 +11,7 @@ import {
 } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error structural .mjs validator has no TypeScript declarations
 import { validateRev005Fixture } from "../../../scripts/validate-rev005-context-contract.mjs";
@@ -25,6 +26,23 @@ const contract = JSON.parse(
     "utf8",
   ),
 );
+
+function stable(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stable);
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, entry]) => [key, stable(entry)]),
+    );
+  return value;
+}
+function digest(value: unknown): string {
+  return `sha256:${createHash("sha256")
+    .update(JSON.stringify(stable(value)))
+    .digest("hex")}`;
+}
+
 function root() {
   return mkdtempSync(join(tmpdir(), "rev005-context-bundle-"));
 }
@@ -125,6 +143,23 @@ describe("review context bundle", () => {
         expect.objectContaining({ path: "new.bin", status: "untracked", binary: true }),
       ]),
     );
+    const sourceSnapshot = built.document.sourceSnapshot as Record<string, unknown>;
+    const verdict = sourceSnapshot.materialization as Record<string, unknown>;
+    expect(sourceSnapshot.captureConsistent).toBe(true);
+    expect(sourceSnapshot.mutationDuringCapture).toBe("none_detected");
+    expect(verdict).toMatchObject({
+      captureConsistent: true,
+      mutationDuringCapture: "none_detected",
+      pathEscapeCount: 0,
+      symlinkEscapeCount: 0,
+      copyValidatedAfterCapture: true,
+      crossSessionAccess: "not_enforced_in_this_slice",
+      checks: {
+        inventoryCompared: true,
+        filesStatCompared: manifest.length,
+        filesCopiedNofollow: manifest.length,
+      },
+    });
     expect((built.document.sourceSnapshot as Record<string, unknown>).gitChanges).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ path: "removed.txt", status: "D" }),
@@ -195,9 +230,46 @@ describe("review context bundle", () => {
     writeFileSync(join(dir, "outside.txt"), "outside\n");
     symlinkSync(join(dir, "outside.txt"), join(workspace, "outside-link.txt"));
     await expect(buildReviewContextBundle(input(dir, workspace))).rejects.toThrow(
-      /symlink escapes|symlink target is unavailable/,
+      /symlink target escapes|symlink target is unavailable/,
     );
     expect(existsSync(join(dir, "artifacts", "canonical-snapshots", "context-bundle"))).toBe(false);
+  });
+
+  it("rejeita explicitamente um bundle no shape pré-F2a sem proveniência de materialização", async () => {
+    const dir = root();
+    const workspace = join(dir, "workspace");
+    mkdirSync(workspace, { recursive: true });
+    writeFileSync(join(workspace, "plain.txt"), "plain\n");
+    const built = await buildReviewContextBundle(input(dir, workspace));
+    const legacy = JSON.parse(JSON.stringify(built.document));
+    delete legacy.sourceSnapshot.materialization.checks;
+    delete legacy.sourceSnapshot.materialization.captureConsistent;
+    delete legacy.sourceSnapshot.materialization.mutationDuringCapture;
+
+    const coreInput = { ...legacy };
+    const contextBundle = { ...coreInput.contextBundle };
+    delete contextBundle.contextSnapshotId;
+    delete coreInput.contextSnapshotId;
+    delete coreInput.kind;
+    delete coreInput.schemaVersion;
+    delete coreInput.contextBundle;
+    const legacyId = digest({ ...coreInput, contextBundle });
+    legacy.contextSnapshotId = legacyId;
+    legacy.contextBundle.contextSnapshotId = legacyId;
+    const artifactRoot = join(dir, "artifacts");
+    const legacyPath = join(
+      artifactRoot,
+      "canonical-snapshots",
+      "context-bundle",
+      legacyId.slice(7),
+      "artifact.json",
+    );
+    mkdirSync(dirname(legacyPath), { recursive: true });
+    writeFileSync(legacyPath, `${JSON.stringify(legacy, null, 2)}\n`);
+
+    await expect(validateReviewContextBundle(legacyId, artifactRoot)).rejects.toThrow(
+      /materialization verdict is inconsistent/,
+    );
   });
 
   it("supports a real non-Git fixture and fails closed on artifact tampering", async () => {

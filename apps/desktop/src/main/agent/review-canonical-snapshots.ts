@@ -245,7 +245,7 @@ export async function canonicalizeReviewSourceSnapshot(
   source: ReviewSourceSnapshot,
   artifactRoot: string,
 ): Promise<ReviewSourceSnapshot> {
-  const { directory, sourceSnapshotId: _stagedSnapshotId, ...snapshot } = source;
+  const { directory, sourceSnapshotId: _stagedSnapshotId, materialization, ...snapshot } = source;
   validateSourceArtifactShape(snapshot);
   const bytes = Buffer.from(JSON.stringify({ schemaVersion: 1, kind: sourceKind, snapshot }));
   const hex = sha256Bytes(bytes);
@@ -254,7 +254,16 @@ export async function canonicalizeReviewSourceSnapshot(
   if (await exists(target)) {
     const canonical = await validateCanonicalSourceSnapshot(snapshotId, artifactRoot);
     await rm(directory, { recursive: true, force: true });
-    return { ...source, sourceSnapshotId: snapshotId, directory: canonical.directory };
+    return {
+      ...source,
+      sourceSnapshotId: snapshotId,
+      directory: canonical.directory,
+      materialization: {
+        ...materialization,
+        copyValidatedAfterCapture: true,
+        checks: { ...materialization.checks },
+      },
+    };
   }
 
   const published = await publishArtifactBytes(artifactRoot, "source", bytes, async (temporary) => {
@@ -263,10 +272,28 @@ export async function canonicalizeReviewSourceSnapshot(
   if (published.alreadyExisted) {
     const canonical = await validateCanonicalSourceSnapshot(snapshotId, artifactRoot);
     await rm(directory, { recursive: true, force: true });
-    return { ...source, sourceSnapshotId: snapshotId, directory: canonical.directory };
+    return {
+      ...source,
+      sourceSnapshotId: snapshotId,
+      directory: canonical.directory,
+      materialization: {
+        ...materialization,
+        copyValidatedAfterCapture: true,
+        checks: { ...materialization.checks },
+      },
+    };
   }
   const canonical = await validateCanonicalSourceSnapshot(snapshotId, artifactRoot);
-  return { ...source, sourceSnapshotId: snapshotId, directory: canonical.directory };
+  return {
+    ...source,
+    sourceSnapshotId: snapshotId,
+    directory: canonical.directory,
+    materialization: {
+      ...materialization,
+      copyValidatedAfterCapture: true,
+      checks: { ...materialization.checks },
+    },
+  };
 }
 
 async function hashFile(path: string): Promise<string> {
