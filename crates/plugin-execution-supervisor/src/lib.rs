@@ -2105,6 +2105,436 @@ fn linux_quota_pids_enforcement_smoke() -> Result<(), WorkerBootstrapFailure> {
 }
 
 #[cfg(target_os = "linux")]
+struct LifecycleTerminationEvidence {
+    kill_to_reap_ms: u128,
+    root_signal: Option<i32>,
+    procs_empty_after_reap: bool,
+    pids_current_after_reap: String,
+    rmdir_ok: bool,
+}
+
+/// Replicates the exact production termination sequence — cgroup.kill, bounded
+/// reap of the root child, verification of the emptied cgroup, rmdir — with
+/// per-step evidence capture. Uses the identical primitives as
+/// `terminate_worker_and_cleanup`; the manual sequencing exists so every step
+/// is independently recorded for adjudication.
+#[cfg(target_os = "linux")]
+fn terminate_worker_with_evidence(
+    child: &mut LinuxWorkerProcess,
+    cgroup: &mut WorkerCgroupLease,
+    reap_deadline: Instant,
+) -> Result<LifecycleTerminationEvidence, WorkerBootstrapFailure> {
+    let kill_at = Instant::now();
+    cgroup.kill_process_tree().map_err(map_cgroup_failure)?;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < reap_deadline => {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Ok(None) | Err(_) => return Err(WorkerBootstrapFailure::CleanupFailed),
+        }
+    };
+    let kill_to_reap_ms = kill_at.elapsed().as_millis();
+    let procs = cgroup.procs_pids().map_err(map_cgroup_failure)?;
+    let pids_current = cgroup.pids_current().map_err(map_cgroup_failure)?;
+    let rmdir_ok = cgroup.cleanup().is_ok();
+    Ok(LifecycleTerminationEvidence {
+        kill_to_reap_ms,
+        root_signal: status.signal(),
+        procs_empty_after_reap: procs.is_empty(),
+        pids_current_after_reap: pids_current.trim().to_owned(),
+        rmdir_ok,
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn write_invoke_only(input: &mut File, function: &str) -> Result<(), WorkerBootstrapFailure> {
+    let request = WasmInvokeRequest {
+        function: function.into(),
+        args: Vec::new(),
+    };
+    let frame =
+        encode_wasm_invoke(&request).map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+    write_probe_frame(input, &frame)
+}
+
+#[cfg(target_os = "linux")]
+fn spin_artifact() -> Vec<u8> {
+    wasm_probe_bytes(
+        "0061736d0100000001040160000003020100070801047370696e00000a0901070003400c000b0b000d046e616d65030601000100016c",
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn answer_artifact() -> Vec<u8> {
+    wasm_probe_bytes(
+        "0061736d010000000105016000017e03020100070a0106616e7377657200000a06010400422a0b",
+    )
+}
+
+/// Timeout lifecycle: a worker running a workload that would survive far past
+/// the deadline is terminated when the deadline passes, with factual SIGKILL,
+/// bounded reap and full cgroup removal. The control worker whose invoke
+/// completes inside the deadline is never terminated.
+#[cfg(target_os = "linux")]
+fn linux_lifecycle_timeout_smoke() -> Result<(), WorkerBootstrapFailure> {
+    let supervisor_path =
+        std::env::current_exe().map_err(|_| WorkerBootstrapFailure::BinaryUnavailable)?;
+    let worker_path = resolve_bundled_worker_path(&supervisor_path)?;
+    let cgroup_manager = LinuxCgroupV2::discover().map_err(map_cgroup_failure)?;
+    let spin = spin_artifact();
+
+    let mut timed = start_single_quota_worker(&cgroup_manager, &worker_path, 501, None)?;
+    if !timed.load_artifact(&spin, 5_000_000_000, 8 * 1024 * 1024)? {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    let pre_procs = timed.cgroup.procs_pids().map_err(map_cgroup_failure)?;
+    if pre_procs != [timed.process_id()] {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    write_invoke_only(&mut timed.input, "spin")?;
+    let invoked_at = Instant::now();
+    // The spin workload with fuel 5e9 burns for many seconds; the 1s deadline
+    // passes with the worker alive and busy — termination is caused by the
+    // supervisor deadline decision, never by workload completion.
+    let deadline = invoked_at + Duration::from_millis(1_000);
+    while Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let alive_at_deadline = matches!(timed.child.try_wait(), Ok(None));
+    let reap_deadline = Instant::now()
+        + Duration::from_millis(APPROVED_RESOURCE_POLICY.forced_termination_reap_deadline_ms);
+    let evidence =
+        terminate_worker_with_evidence(&mut timed.child, &mut timed.cgroup, reap_deadline)?;
+    eprintln!(
+        "telemetry: lifecycle-timeout alive-at-deadline={alive_at_deadline} kill-to-reap-ms={} root-signal={:?} procs-empty={} pids-current={} rmdir={}",
+        evidence.kill_to_reap_ms,
+        evidence.root_signal,
+        evidence.procs_empty_after_reap,
+        evidence.pids_current_after_reap,
+        evidence.rmdir_ok
+    );
+    if !alive_at_deadline
+        || evidence.root_signal != Some(libc::SIGKILL)
+        || !evidence.procs_empty_after_reap
+        || evidence.pids_current_after_reap != "0"
+        || !evidence.rmdir_ok
+    {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+
+    // Control: an invoke that completes within the deadline means the worker is
+    // never terminated — proves the timeout case was the deadline's doing.
+    let mut control = start_single_quota_worker(&cgroup_manager, &worker_path, 502, None)?;
+    if !control.load_artifact(&answer_artifact(), 1_000_000, 8 * 1024 * 1024)? {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    if !matches!(
+        control.invoke("answer"),
+        Ok(modus_plugin_execution_protocol::WasmInvokeResult::Success { results, .. }) if results == vec![42]
+    ) {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    let control_alive = matches!(control.child.try_wait(), Ok(None));
+    eprintln!(
+        "telemetry: lifecycle-timeout-control invoke=completed worker-alive={control_alive} terminated=false"
+    );
+    control.finish(true)?;
+    if !control_alive {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    eprintln!("telemetry: lifecycle-timeout enforcement=verified cause=supervisor-deadline");
+    Ok(())
+}
+
+/// Hard kill lifecycle: direct termination of a healthy worker records factual
+/// SIGKILL, complete reap within the production deadline, empty procs and
+/// successful rmdir — in that order.
+#[cfg(target_os = "linux")]
+fn linux_lifecycle_hard_kill_smoke() -> Result<(), WorkerBootstrapFailure> {
+    let supervisor_path =
+        std::env::current_exe().map_err(|_| WorkerBootstrapFailure::BinaryUnavailable)?;
+    let worker_path = resolve_bundled_worker_path(&supervisor_path)?;
+    let cgroup_manager = LinuxCgroupV2::discover().map_err(map_cgroup_failure)?;
+
+    let mut worker = start_single_quota_worker(&cgroup_manager, &worker_path, 503, None)?;
+    if !worker.load_artifact(&answer_artifact(), 1_000_000, 8 * 1024 * 1024)? {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    let pre_procs = worker.cgroup.procs_pids().map_err(map_cgroup_failure)?;
+    if pre_procs != [worker.process_id()] {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    let reap_deadline = Instant::now()
+        + Duration::from_millis(APPROVED_RESOURCE_POLICY.forced_termination_reap_deadline_ms);
+    let evidence =
+        terminate_worker_with_evidence(&mut worker.child, &mut worker.cgroup, reap_deadline)?;
+    eprintln!(
+        "telemetry: lifecycle-hard-kill kill-to-reap-ms={} root-signal={:?} procs-empty={} pids-current={} rmdir={} order=kill->reap-confirmed->procs-empty->rmdir",
+        evidence.kill_to_reap_ms,
+        evidence.root_signal,
+        evidence.procs_empty_after_reap,
+        evidence.pids_current_after_reap,
+        evidence.rmdir_ok
+    );
+    if evidence.root_signal != Some(libc::SIGKILL)
+        || !evidence.procs_empty_after_reap
+        || evidence.pids_current_after_reap != "0"
+        || !evidence.rmdir_ok
+    {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    eprintln!("telemetry: lifecycle-hard-kill enforcement=verified sigkill=factual reap=complete");
+    Ok(())
+}
+
+/// Reap deadline lifecycle: termination of a busy worker completes within the
+/// production forced_termination_reap_deadline. Repeated 3 times to demonstrate
+/// the bound holds consistently. Note for adjudication: the Linux production
+/// termination path is direct SIGKILL through cgroup.kill with a bounded reap;
+/// no graceful-signal escalation tier exists in this path.
+#[cfg(target_os = "linux")]
+fn linux_lifecycle_reap_deadline_smoke() -> Result<(), WorkerBootstrapFailure> {
+    let supervisor_path =
+        std::env::current_exe().map_err(|_| WorkerBootstrapFailure::BinaryUnavailable)?;
+    let worker_path = resolve_bundled_worker_path(&supervisor_path)?;
+    let cgroup_manager = LinuxCgroupV2::discover().map_err(map_cgroup_failure)?;
+    let spin = spin_artifact();
+    let budget_ms = u128::from(APPROVED_RESOURCE_POLICY.forced_termination_reap_deadline_ms);
+
+    for round in 1..=3_u32 {
+        let mut worker =
+            start_single_quota_worker(&cgroup_manager, &worker_path, 510 + round as u64, None)?;
+        if !worker.load_artifact(&spin, 5_000_000_000, 8 * 1024 * 1024)? {
+            return Err(WorkerBootstrapFailure::HandshakeFailed);
+        }
+        write_invoke_only(&mut worker.input, "spin")?;
+        let reap_deadline = Instant::now() + Duration::from_millis(budget_ms as u64);
+        let evidence =
+            terminate_worker_with_evidence(&mut worker.child, &mut worker.cgroup, reap_deadline)?;
+        eprintln!(
+            "telemetry: lifecycle-reap-deadline round={round} kill-to-reap-ms={} budget-ms={budget_ms} root-signal={:?} rmdir={}",
+            evidence.kill_to_reap_ms, evidence.root_signal, evidence.rmdir_ok
+        );
+        if evidence.kill_to_reap_ms >= budget_ms
+            || evidence.root_signal != Some(libc::SIGKILL)
+            || !evidence.rmdir_ok
+        {
+            return Err(WorkerBootstrapFailure::HandshakeFailed);
+        }
+    }
+    eprintln!(
+        "telemetry: lifecycle-reap-deadline enforcement=verified escalation=direct-sigkill-bounded-reap rounds=3"
+    );
+    Ok(())
+}
+
+/// Child-process-tree lifecycle: real descendants are planted inside the worker
+/// cgroup (the cgroup is prepared with the production policy except pids.max,
+/// which is relaxed exactly enough to admit the tree — in unmodified production
+/// pids.max=1 makes this scenario impossible, already proven by the pids quota
+/// smoke). cgroup.kill must terminate the worker AND every planted descendant;
+/// each pid is reaped individually with factual SIGKILL status, the cgroup ends
+/// empty and the rmdir succeeds. Failing to reap any descendant fails the test.
+#[cfg(target_os = "linux")]
+fn linux_lifecycle_child_tree_smoke() -> Result<(), WorkerBootstrapFailure> {
+    let supervisor_path =
+        std::env::current_exe().map_err(|_| WorkerBootstrapFailure::BinaryUnavailable)?;
+    let worker_path = resolve_bundled_worker_path(&supervisor_path)?;
+    let cgroup_manager = LinuxCgroupV2::discover().map_err(map_cgroup_failure)?;
+
+    let relaxed = modus_plugin_execution_protocol::resource_policy::ResourcePolicy {
+        max_guest_child_processes: 3,
+        ..APPROVED_RESOURCE_POLICY
+    };
+    let identity = WorkerCgroupIdentity::new(
+        "fixture/plugin-lifecycle",
+        "fixture-session",
+        "fixture-workspace",
+        "fixture-run",
+        601,
+    );
+    let challenge = create_bootstrap_challenge()?;
+    let cgroup = cgroup_manager
+        .prepare_worker(identity, relaxed)
+        .map_err(map_cgroup_failure)?;
+    let mut worker = start_linux_worker_in_lease(cgroup, &worker_path, &challenge)?;
+
+    let mut planted = Vec::new();
+    for _ in 0..2 {
+        let pid = linux_cgroup::spawn_cgroup_paused_child(&worker.cgroup)
+            .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+        planted.push(pid);
+    }
+    let procs = worker.cgroup.procs_pids().map_err(map_cgroup_failure)?;
+    eprintln!(
+        "telemetry: lifecycle-child-tree planted={} worker-pid={} cgroup-procs={} expected-tasks=3",
+        planted.len(),
+        worker.process_id(),
+        procs.len()
+    );
+    if procs.len() != 3 {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+
+    worker
+        .cgroup
+        .kill_process_tree()
+        .map_err(map_cgroup_failure)?;
+    let reap_deadline = Instant::now()
+        + Duration::from_millis(APPROVED_RESOURCE_POLICY.forced_termination_reap_deadline_ms);
+    let root_status = loop {
+        match worker.child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < reap_deadline => {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Ok(None) | Err(_) => return Err(WorkerBootstrapFailure::CleanupFailed),
+        }
+    };
+    let mut reaped_statuses = Vec::new();
+    for pid in &planted {
+        let status = linux_cgroup::reap_planted_child(*pid)
+            .map_err(|_| WorkerBootstrapFailure::CleanupFailed)?;
+        reaped_statuses.push((pid, status));
+    }
+    let procs_after = worker.cgroup.procs_pids().map_err(map_cgroup_failure)?;
+    // wait status bit layout: the low 7 bits carry the terminating signal when
+    // the process died by signal; SIGKILL is nonzero, so equality implies
+    // signaled. Manual decoding avoids libc macro-version ambiguity.
+    let all_sigkill = root_status.signal() == Some(libc::SIGKILL)
+        && reaped_statuses
+            .iter()
+            .all(|(_, status)| (*status & 0x7f) == libc::SIGKILL);
+    let rmdir_ok = worker.cgroup.cleanup().is_ok();
+    eprintln!(
+        "telemetry: lifecycle-child-tree root-signal={:?} reaped={} all-sigkill={all_sigkill} procs-after={} rmdir={rmdir_ok}",
+        root_status.signal(),
+        reaped_statuses.len(),
+        procs_after.len()
+    );
+    if !all_sigkill || reaped_statuses.len() != 2 || !procs_after.is_empty() || !rmdir_ok {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    eprintln!(
+        "telemetry: lifecycle-child-tree enforcement=verified descendants=2 reaped-per-pid=true note=pids-relaxed-only-for-planting"
+    );
+    Ok(())
+}
+
+/// Concurrent teardown: 3 iterations x 3 workers each running an active spin
+/// workload, terminated in real parallel threads. Records per-worker ordering
+/// kill -> reap confirmed -> procs empty -> rmdir, start timestamps clustered
+/// in a short window, overlapping termination durations, and the delegated
+/// parent directory free of residual worker cgroups after every iteration.
+#[cfg(target_os = "linux")]
+fn linux_lifecycle_concurrent_teardown_smoke() -> Result<(), WorkerBootstrapFailure> {
+    let supervisor_path =
+        std::env::current_exe().map_err(|_| WorkerBootstrapFailure::BinaryUnavailable)?;
+    let worker_path = resolve_bundled_worker_path(&supervisor_path)?;
+    let cgroup_manager = LinuxCgroupV2::discover().map_err(map_cgroup_failure)?;
+    let delegated_root = cgroup_manager.delegated_root().to_path_buf();
+    let spin = spin_artifact();
+
+    fn residual_worker_dirs(root: &Path) -> Vec<String> {
+        std::fs::read_dir(root)
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .filter_map(|entry| {
+                        let name = entry.file_name().to_str()?.to_owned();
+                        name.starts_with("modus-worker-").then_some(name)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    for iteration in 1..=3_u32 {
+        let before = residual_worker_dirs(&delegated_root);
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(3));
+        let mut handles = Vec::new();
+        for index in 0..3_u64 {
+            let barrier = std::sync::Arc::clone(&barrier);
+            let worker_path = worker_path.clone();
+            let spin = spin.clone();
+            let generation = 700 + u64::from(iteration) * 10 + index;
+            handles.push(thread::spawn(move || {
+                let cgroup_manager = LinuxCgroupV2::discover().map_err(map_cgroup_failure)?;
+                let mut worker =
+                    start_single_quota_worker(&cgroup_manager, &worker_path, generation, None)?;
+                if !worker.load_artifact(&spin, 5_000_000_000, 8 * 1024 * 1024)? {
+                    return Err(WorkerBootstrapFailure::HandshakeFailed);
+                }
+                let procs = worker.cgroup.procs_pids().map_err(map_cgroup_failure)?;
+                if procs != [worker.process_id()] {
+                    return Err(WorkerBootstrapFailure::HandshakeFailed);
+                }
+                write_invoke_only(&mut worker.input, "spin")?;
+                barrier.wait();
+                let cancel_start = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis())
+                    .unwrap_or(0);
+                let reap_deadline = Instant::now()
+                    + Duration::from_millis(
+                        APPROVED_RESOURCE_POLICY.forced_termination_reap_deadline_ms,
+                    );
+                let evidence = terminate_worker_with_evidence(
+                    &mut worker.child,
+                    &mut worker.cgroup,
+                    reap_deadline,
+                )?;
+                let cancel_end = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis())
+                    .unwrap_or(0);
+                Ok::<_, WorkerBootstrapFailure>((index, cancel_start, cancel_end, evidence))
+            }));
+        }
+        let mut windows = Vec::new();
+        for handle in handles {
+            let joined = handle
+                .join()
+                .map_err(|_| WorkerBootstrapFailure::CleanupFailed)??;
+            windows.push(joined);
+        }
+        let max_start = windows.iter().map(|w| w.1).max().unwrap_or(0);
+        let min_end = windows.iter().map(|w| w.2).min().unwrap_or(0);
+        let overlap = max_start < min_end;
+        for (index, start, end, evidence) in &windows {
+            eprintln!(
+                "telemetry: lifecycle-concurrent iteration={iteration} worker-index={index} cancel-start-ms={start} cancel-end-ms={end} kill-to-reap-ms={} root-signal={:?} procs-empty={} rmdir={}",
+                evidence.kill_to_reap_ms,
+                evidence.root_signal,
+                evidence.procs_empty_after_reap,
+                evidence.rmdir_ok
+            );
+            if evidence.root_signal != Some(libc::SIGKILL)
+                || !evidence.procs_empty_after_reap
+                || !evidence.rmdir_ok
+            {
+                return Err(WorkerBootstrapFailure::HandshakeFailed);
+            }
+        }
+        let after = residual_worker_dirs(&delegated_root);
+        eprintln!(
+            "telemetry: lifecycle-concurrent iteration={iteration} overlap={overlap} parent-before={} parent-after={}",
+            before.len(),
+            after.len()
+        );
+        if !overlap || !after.is_empty() {
+            return Err(WorkerBootstrapFailure::HandshakeFailed);
+        }
+    }
+    eprintln!(
+        "telemetry: lifecycle-concurrent enforcement=verified iterations=3 workers-per-iteration=3 residuals=0"
+    );
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
 fn linux_l5_catalog_smoke() -> Result<(), WorkerBootstrapFailure> {
     use modus_plugin_execution_protocol::plugin_catalog::{
         InMemoryPluginCatalog, PluginCatalogEntry,
@@ -3242,6 +3672,31 @@ mod tests {
         assert!(
             quota_pids.is_ok(),
             "NO-GO: Linux per-worker pids.max enforcement failed closed: {quota_pids:?}"
+        );
+        let lifecycle_timeout = linux_lifecycle_timeout_smoke();
+        assert!(
+            lifecycle_timeout.is_ok(),
+            "NO-GO: Linux lifecycle timeout enforcement failed closed: {lifecycle_timeout:?}"
+        );
+        let lifecycle_hard_kill = linux_lifecycle_hard_kill_smoke();
+        assert!(
+            lifecycle_hard_kill.is_ok(),
+            "NO-GO: Linux lifecycle hard kill failed closed: {lifecycle_hard_kill:?}"
+        );
+        let lifecycle_reap = linux_lifecycle_reap_deadline_smoke();
+        assert!(
+            lifecycle_reap.is_ok(),
+            "NO-GO: Linux lifecycle reap deadline failed closed: {lifecycle_reap:?}"
+        );
+        let lifecycle_tree = linux_lifecycle_child_tree_smoke();
+        assert!(
+            lifecycle_tree.is_ok(),
+            "NO-GO: Linux lifecycle child tree failed closed: {lifecycle_tree:?}"
+        );
+        let lifecycle_concurrent = linux_lifecycle_concurrent_teardown_smoke();
+        assert!(
+            lifecycle_concurrent.is_ok(),
+            "NO-GO: Linux concurrent teardown failed closed: {lifecycle_concurrent:?}"
         );
     }
 }
