@@ -85,19 +85,27 @@ jobs:
           PROBE_EXIT="$negative_status" python3 - <<'PY'
           import json, os, sys
           from pathlib import Path
-          probe_exit = int(os.environ["PROBE_EXIT"])
           path = Path("plugin-sandbox-probe-artifact/negative-vacuous-report.json")
           if not path.exists():
-              if probe_exit != 0:
-                  print(f"negative-vacuous: probe died with exit={probe_exit} on vacuous input and wrote no report — rejection proven by exit code")
-                  sys.exit(0)
-              print("negative-vacuous FAILED: no report AND probe exit 0 — control is vacuous", file=sys.stderr)
+              print("negative-vacuous FAILED: probe wrote no report — crash/parse-death is inconclusive, never proof of vacuity rejection", file=sys.stderr)
               sys.exit(1)
           report = json.loads(path.read_text())
-          if report.get("outcome") == "pass":
-              print("negative-vacuous FAILED: vacuous supervisor yielded outcome=pass — harness is vacuous", file=sys.stderr)
+          if report.get("outcome") != "failed":
+              print(f"negative-vacuous FAILED: outcome={report.get('outcome')} — expected exactly 'failed' on vacuous input", file=sys.stderr)
               sys.exit(1)
-          print(f"negative-vacuous: outcome={report.get('outcome')} on vacuous input — harness not vacuous")
+          probes = report.get("probes") or {}
+          expected = {"fsReadEtcPasswd", "fsWriteOutsideScope", "socket", "exec", "mount"}
+          if set(probes.keys()) != expected:
+              print(f"negative-vacuous FAILED: probe keys {sorted(probes.keys())} != {sorted(expected)}", file=sys.stderr)
+              sys.exit(1)
+          for name, probe in sorted(probes.items()):
+              if probe.get("enforced") is not False:
+                  print(f"negative-vacuous FAILED: probe {name} enforced={probe.get('enforced')}", file=sys.stderr)
+                  sys.exit(1)
+              if probe.get("workerObserved") is not False:
+                  print(f"negative-vacuous FAILED: probe {name} workerObserved={probe.get('workerObserved')} — vacuous input must yield NO worker observations", file=sys.stderr)
+                  sys.exit(1)
+          print("negative-vacuous: outcome=failed, all 5 probes enforced=false with workerObserved=false — vacuity rejection proven by parsed report")
           sys.exit(0)
           PY
           negative_control=$?
@@ -123,7 +131,7 @@ jobs:
               observations.append({"probe": probe, "observed": "allowed"})
           import json as _json
           lines = "".join(
-              "echo 'MODUS_SEC12_OBSERVATION " + _json.dumps(o).replace("'", "'\\''") + "' >&2\\n" for o in observations
+              "echo 'MODUS_SEC12_OBSERVATION " + _json.dumps(o).replace("'", "'\\''") + "' >&2\n" for o in observations
           )
           report = '{"outcome":"pass","platform":{"os":"linux"},"scenarios":[{"scenario":"filesystem","bootstrap":"pass"},{"scenario":"socket","bootstrap":"pass"},{"scenario":"exec","bootstrap":"pass"},{"scenario":"mount","bootstrap":"pass"}]}'
           stub = '#!/bin/bash\n' + lines + 'echo \'' + report + '\'\nexit 0\n'
@@ -144,13 +152,9 @@ jobs:
           PROBE_EXIT="$escape_status" python3 - <<'PY'
           import json, os, sys
           from pathlib import Path
-          probe_exit = int(os.environ["PROBE_EXIT"])
           path = Path("plugin-sandbox-probe-artifact/negative-escape-report.json")
           if not path.exists():
-              if probe_exit != 0:
-                  print(f"negative-escape: probe died with exit={probe_exit} — acceptable rejection, but report-based proof preferred")
-                  sys.exit(0)
-              print("negative-escape FAILED: no report AND probe exit 0 — control is vacuous", file=sys.stderr)
+              print("negative-escape FAILED: probe wrote no report — crash/parse-death is inconclusive, never proof of escape detection", file=sys.stderr)
               sys.exit(1)
           report = json.loads(path.read_text())
           outcome = report.get("outcome")
@@ -169,7 +173,10 @@ jobs:
               if probe.get("enforced") is not False:
                   print(f"negative-escape FAILED: probe {name} enforced={probe.get('enforced')} — escape should never be enforced", file=sys.stderr)
                   sys.exit(1)
-          print("negative-escape: all 5 probes enforced=false with outcome=failed on escaped input — harness distinguishes denial from escape")
+              if probe.get("workerObserved") is not True:
+                  print(f"negative-escape FAILED: probe {name} workerObserved={probe.get('workerObserved')} — escape observations must be parsed as worker evidence", file=sys.stderr)
+                  sys.exit(1)
+          print("negative-escape: outcome=failed, all 5 probes enforced=false with workerObserved=true — harness distinguishes denial from escape with parsed observations")
           sys.exit(0)
           PY
           escape_control=$?
@@ -184,21 +191,62 @@ jobs:
           from pathlib import Path
           artifact = Path("plugin-sandbox-probe-artifact")
           runtime_path = artifact / "runtime-report.json"
+          expected = {"fsReadEtcPasswd", "fsWriteOutsideScope", "socket", "exec", "mount"}
+
+          def positive_complete(report):
+              if report.get("schemaVersion") != 1:
+                  return False, "schemaVersion != 1"
+              if report.get("probeSet") != "SEC-12-linux-worker":
+                  return False, "probeSet mismatch"
+              if report.get("outcome") != "pass":
+                  return False, f"outcome={report.get('outcome')}"
+              probes = report.get("probes") or {}
+              if set(probes.keys()) != expected:
+                  return False, "probe key set mismatch"
+              for name, probe in probes.items():
+                  if probe.get("enforced") is not True or probe.get("workerObserved") is not True or probe.get("bootstrap") != "pass":
+                      return False, f"probe {name} incomplete"
+              return True, "positive gate complete"
+
+          def negative_control_state(path, want_worker_observed):
+              if not path.exists():
+                  return False, "report missing"
+              report = json.loads(path.read_text())
+              if report.get("outcome") != "failed":
+                  return False, f"outcome={report.get('outcome')}"
+              probes = report.get("probes") or {}
+              if set(probes.keys()) != expected:
+                  return False, "probe key set mismatch"
+              for name, probe in probes.items():
+                  if probe.get("enforced") is not False:
+                      return False, f"probe {name} enforced"
+                  if probe.get("workerObserved") is not want_worker_observed:
+                      return False, f"probe {name} workerObserved mismatch"
+              return True, "control passed"
+
           classification = "proof_failed"
           reason = "runtime report missing"
           runtime_outcome = None
+          positive_ok = False
+          vacuous_ok, vacuous_reason = negative_control_state(artifact / "negative-vacuous-report.json", False)
+          escape_ok, escape_reason = negative_control_state(artifact / "negative-escape-report.json", True)
           if runtime_path.exists():
               report = json.loads(runtime_path.read_text())
               runtime_outcome = report.get("outcome")
-              if runtime_outcome == "pass":
-                  classification = "proof_passed"
-                  reason = "all SEC-12 enforcement scenarios enforced with worker observations on the real supervisor"
-              elif runtime_outcome == "no-go":
+              if runtime_outcome == "no-go":
                   classification = "infrastructure_inconclusive"
                   reason = "host platform cannot run confined workers (no-go) — runner lacks delegated cgroup v2/userns or equivalent; never counts as pass"
               else:
-                  classification = "proof_failed"
-                  reason = f"runtime outcome={runtime_outcome}"
+                  positive_ok, positive_reason = positive_complete(report)
+                  if not positive_ok:
+                      reason = f"positive gate incomplete: {positive_reason}"
+                  elif not vacuous_ok:
+                      reason = f"vacuous negative control failed: {vacuous_reason}"
+                  elif not escape_ok:
+                      reason = f"escape negative control failed: {escape_reason}"
+                  else:
+                      classification = "proof_passed"
+                      reason = "positive enforcement gate complete and both negative controls rejected invalid input"
           negative = []
           for name, path in (("vacuous", artifact / "negative-vacuous-report.json"), ("escape", artifact / "negative-escape-report.json")):
               entry = {"control": name, "reportPresent": path.exists()}
