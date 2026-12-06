@@ -9,10 +9,7 @@ export function validateRev003HiddenViewProbeCiContract(document) {
   if (document?.schemaVersion !== 1) fail("schemaVersion must be 1");
   if (document?.contractKind !== "rev003-hidden-view-probe-ci-execution")
     fail("contractKind mismatch");
-  if (
-    document?.status !==
-    "workflow_entrypoint_provisioning_implemented_not_executed_not_evidence"
-  )
+  if (document?.status !== "workflow_entrypoint_provisioning_implemented_not_executed_not_evidence")
     fail(
       "status must remain workflow/entrypoint/provisioning implemented, not executed, not evidence",
     );
