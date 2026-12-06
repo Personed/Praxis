@@ -96,6 +96,13 @@ function measuredNegativeControls(captureRoot: string) {
   });
 }
 
+function displayPreflight() {
+  return vi.fn(async () => ({
+    artifactPath: "supporting/display-inducibility-preflight.json",
+    document: { operations: [] },
+  }));
+}
+
 function runtimeReadiness() {
   return {
     waitForRuntime: vi.fn(async (input) => ({
@@ -227,6 +234,7 @@ describe("composeRev003HiddenViewExecution", () => {
       measureInitialBounds: vi.fn(async () => manifest.initialBounds),
       stores: stores as never,
       runtimeReadiness: runtimeReadiness() as never,
+      executeDisplayPreflight: displayPreflight() as never,
       externalCorrelation: {
         observationRunId: "ci-1",
         observationAttemptId: "ci-attempt-1",
@@ -252,6 +260,9 @@ describe("composeRev003HiddenViewExecution", () => {
       attemptId: "attempt-0",
       captureSessionId: "capture-0",
     });
+    expect(result.supportingArtifacts.displayInducibilityPreflight).toBe(
+      "supporting/display-inducibility-preflight.json",
+    );
     expect(result.supportingArtifacts.negativeControlArtifacts).toEqual([
       "supporting/negative-controls.json",
     ]);
@@ -271,6 +282,7 @@ describe("composeRev003HiddenViewExecution", () => {
         measureInitialBounds: vi.fn(async () => ({ x: 0, y: 0, width: 801, height: 600 })),
         stores: stores as never,
         runtimeReadiness: runtimeReadiness() as never,
+        executeDisplayPreflight: displayPreflight() as never,
         orchestrate: vi.fn() as never,
       }),
     ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
@@ -293,6 +305,7 @@ describe("composeRev003HiddenViewExecution", () => {
         measureInitialBounds: vi.fn(async () => manifest.initialBounds),
         stores: stores as never,
         runtimeReadiness: runtimeReadiness() as never,
+        executeDisplayPreflight: displayPreflight() as never,
         orchestrate: vi.fn() as never,
       }),
     ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
@@ -313,10 +326,38 @@ describe("composeRev003HiddenViewExecution", () => {
         measureInitialBounds: vi.fn(async () => manifest.initialBounds),
         stores: stores as never,
         runtimeReadiness: readiness as never,
+        executeDisplayPreflight: displayPreflight() as never,
         orchestrate: vi.fn() as never,
       }),
     ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
     expect(mocks.driverRunScenario).not.toHaveBeenCalled();
+  });
+
+  it("runs the display preflight before the matrix and fails closed when it is inconclusive", async () => {
+    const { artifactRoot, captureRoot, manifest, stores } = fixture();
+    arrangeDriver(captureRoot);
+    const orchestrate = vi.fn(async () => ({}));
+    const executeDisplayPreflight = vi.fn(async () => {
+      throw Object.assign(new Error("display transition unconfirmed"), {
+        proofOutcome: "infrastructure_inconclusive",
+      });
+    });
+    await expect(
+      composeRev003HiddenViewExecution({
+        artifactRoot,
+        fixtureUrl: "http://127.0.0.1/fixture/index.html",
+        manifest,
+        virtualWindow: { getBounds: () => manifest.initialBounds } as never,
+        measureInitialBounds: vi.fn(async () => manifest.initialBounds),
+        stores: stores as never,
+        runtimeReadiness: runtimeReadiness() as never,
+        executeDisplayPreflight: executeDisplayPreflight as never,
+        orchestrate: orchestrate as never,
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+    expect(executeDisplayPreflight).toHaveBeenCalledOnce();
+    expect(mocks.driverRunScenario).not.toHaveBeenCalled();
+    expect(orchestrate).not.toHaveBeenCalled();
   });
 
   it("rejects driver provenance that diverges from the validated scenario facts", async () => {
@@ -338,6 +379,7 @@ describe("composeRev003HiddenViewExecution", () => {
         measureInitialBounds: vi.fn(async () => manifest.initialBounds),
         stores: stores as never,
         runtimeReadiness: runtimeReadiness() as never,
+        executeDisplayPreflight: displayPreflight() as never,
         orchestrate: orchestrate as never,
       }),
     ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });

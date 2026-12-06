@@ -20,6 +20,7 @@ import {
   measureHiddenViewBrowserSurfaceBounds,
   sameMeasuredBrowserBounds,
 } from "./review-hidden-view-bounds-measurement";
+import { executeHiddenViewDisplayInducibilityPreflight } from "./review-hidden-view-display-preflight";
 import { createReviewRunHiddenViewScenarioDriver } from "./review-hidden-view-driver";
 import type { HiddenViewRuntimeInputFact } from "./review-hidden-view-execution-facts";
 import { validateMeasuredHiddenViewNegativeControls } from "./review-hidden-view-negative-controls";
@@ -161,6 +162,7 @@ export async function composeRev003HiddenViewExecution(input: {
   };
   orchestrate?: typeof orchestrateHiddenViewProbe;
   measureInitialBounds?: MeasureInitialBounds;
+  executeDisplayPreflight?: typeof executeHiddenViewDisplayInducibilityPreflight;
   runtimeReadiness?: {
     waitForRuntime?: (input: KiriEnsureReadyInput) => Promise<KiriRuntimeOperation>;
     cancelRuntimeConsumer?: typeof cancelKiriRuntimeConsumer;
@@ -179,6 +181,7 @@ export async function composeRev003HiddenViewExecution(input: {
     runtimeDiagnosticsExport: string;
     reviewProvenanceExport: string;
     driverWindowDisplayDiagnostics: string;
+    displayInducibilityPreflight: string;
     negativeControlArtifacts: string[];
   };
 }> {
@@ -211,6 +214,10 @@ export async function composeRev003HiddenViewExecution(input: {
     waitForRuntime,
     cancelRuntimeConsumer,
   });
+
+  const displayPreflight = await (
+    input.executeDisplayPreflight ?? executeHiddenViewDisplayInducibilityPreflight
+  )({ artifactRoot });
 
   const runtimeOperations: unknown[] = [runtimeVerification];
   const scenarioFacts: Array<{
@@ -361,6 +368,7 @@ export async function composeRev003HiddenViewExecution(input: {
       runtimeDiagnosticsExport,
       reviewProvenanceExport,
       driverWindowDisplayDiagnostics,
+      displayInducibilityPreflight: displayPreflight.artifactPath,
       negativeControlArtifacts,
     },
   };
