@@ -8,7 +8,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import process from "node:process";
 
 const platform = process.platform;
@@ -67,9 +67,13 @@ function packagedExecutable() {
       (path) => path.includes(join("release", "bundle", "deb")) && path.endsWith(".deb"),
     );
     if (!deb) fail("Linux .deb package not found");
+    // apt-get treats an argument without a leading `/` or `./` as a package
+    // NAME, not a file path — a relative `target/...` path fails with
+    // "Unable to locate package". Resolve to an absolute path first.
+    const debAbsolute = resolve(deb);
     const installed = spawnSync(
       "sudo",
-      ["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", deb],
+      ["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", debAbsolute],
       { stdio: "inherit", timeout: 180_000 },
     );
     if (installed.error) fail(`Linux .deb install failed: ${installed.error.message}`);
