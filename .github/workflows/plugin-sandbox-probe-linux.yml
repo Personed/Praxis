@@ -30,8 +30,28 @@ jobs:
         run: |
           cargo fmt --manifest-path crates/plugin-sandbox-probe/Cargo.toml -- --check
           cargo test --locked -p plugin-sandbox-probe
-          cargo build --locked -p plugin-sandbox-probe
-          cargo build --locked -p modus-plugin-execution-supervisor
+          cargo build --locked --release -p plugin-sandbox-probe
+          cargo build --locked --release -p modus-plugin-execution-supervisor -p modus-plugin-execution-worker
+      - name: Prepare delegated cgroup v2 root
+        run: |
+          set -euo pipefail
+          test -f /sys/fs/cgroup/cgroup.controllers
+          echo "apparmor_restrict_unprivileged_userns before: $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo unavailable)" | tee -a plugin-sandbox-probe-artifact-hostprep.log
+          sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
+          echo "apparmor_restrict_unprivileged_userns after: $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo unavailable)" | tee -a plugin-sandbox-probe-artifact-hostprep.log
+          echo +cpu +memory +pids | sudo tee /sys/fs/cgroup/cgroup.subtree_control >/dev/null
+          sudo mkdir -p /sys/fs/cgroup/modus-plugin-execution/seed
+          # Directory ownership allows worker creation; cgroup.procs ownership is the kernel-required delegation boundary.
+          sudo chown "$USER:$USER" /sys/fs/cgroup/modus-plugin-execution /sys/fs/cgroup/modus-plugin-execution/cgroup.procs /sys/fs/cgroup/modus-plugin-execution/cgroup.threads /sys/fs/cgroup/modus-plugin-execution/cgroup.subtree_control
+          echo +cpu +memory +pids | sudo tee /sys/fs/cgroup/modus-plugin-execution/cgroup.subtree_control >/dev/null
+          mkdir -p plugin-sandbox-probe-artifact
+          cp plugin-sandbox-probe-artifact-hostprep.log plugin-sandbox-probe-artifact/hostprep.log
+      - name: Clean up cgroup v2 root
+        if: always()
+        run: |
+          sudo find /sys/fs/cgroup/modus-plugin-execution -mindepth 1 -maxdepth 1 -type d -exec sh -c 'echo 1 > "$1/cgroup.kill" 2>/dev/null || true' _ {} \; || true
+          sudo find /sys/fs/cgroup/modus-plugin-execution -depth -mindepth 1 -type d -delete 2>/dev/null || true
+          sudo rmdir /sys/fs/cgroup/modus-plugin-execution 2>/dev/null || true
       - name: Execute runtime worker probe through the real supervisor
         id: runtime
         continue-on-error: true
@@ -43,12 +63,31 @@ jobs:
             printf 'architecture='; uname -m
           } > plugin-sandbox-probe-artifact/host-evidence.txt
           printf 'supervisor_sha256=' >> plugin-sandbox-probe-artifact/host-evidence.txt
-          sha256sum target/debug/modus-plugin-execution-supervisor >> plugin-sandbox-probe-artifact/host-evidence.txt
+          sha256sum target/release/modus-plugin-execution-supervisor >> plugin-sandbox-probe-artifact/host-evidence.txt
+          printf 'worker_sha256=' >> plugin-sandbox-probe-artifact/host-evidence.txt
+          sha256sum target/release/modus-plugin-worker >> plugin-sandbox-probe-artifact/host-evidence.txt
           printf 'probe_sha256=' >> plugin-sandbox-probe-artifact/host-evidence.txt
-          sha256sum target/debug/modus-plugin-sandbox-probe >> plugin-sandbox-probe-artifact/host-evidence.txt
+          sha256sum target/release/modus-plugin-sandbox-probe >> plugin-sandbox-probe-artifact/host-evidence.txt
+          {
+            printf 'root_controllers='; cat /sys/fs/cgroup/modus-plugin-execution/cgroup.controllers
+            printf 'root_subtree_control='; cat /sys/fs/cgroup/modus-plugin-execution/cgroup.subtree_control
+            ls -ld /sys/fs/cgroup/modus-plugin-execution /sys/fs/cgroup/modus-plugin-execution/cgroup.procs
+          } >> plugin-sandbox-probe-artifact/host-evidence.txt 2>&1 || true
+          # Seed placement: move THIS shell into the delegated seed cgroup so the
+          # probe, the supervisor and every confined worker inherit it. This is
+          # the production discovery path — no test-only environment variables.
+          echo $$ | sudo tee /sys/fs/cgroup/modus-plugin-execution/seed/cgroup.procs >/dev/null
+          self_cgroup=$(cat /proc/self/cgroup)
+          printf 'self_cgroup_after_seed=%s\n' "$self_cgroup" >> plugin-sandbox-probe-artifact/host-evidence.txt
+          if [ "$self_cgroup" = "0::/modus-plugin-execution/seed" ]; then
+            echo "placement=ok" > plugin-sandbox-probe-artifact/placement.txt
+          else
+            echo "placement=failed" > plugin-sandbox-probe-artifact/placement.txt
+            echo "seed placement mismatch — infrastructure_inconclusive regardless of probe outcome" >&2
+          fi
           set +e
-          target/debug/modus-plugin-sandbox-probe \
-            --supervisor target/debug/modus-plugin-execution-supervisor \
+          target/release/modus-plugin-sandbox-probe \
+            --supervisor target/release/modus-plugin-execution-supervisor \
             --output plugin-sandbox-probe-artifact/runtime-report.json \
             > plugin-sandbox-probe-artifact/runtime-probe.stdout \
             2> plugin-sandbox-probe-artifact/runtime-probe.stderr
@@ -73,7 +112,7 @@ jobs:
           PYSTUB
           chmod +x /tmp/fake-supervisor-vacuous.sh
           set +e
-          target/debug/modus-plugin-sandbox-probe \
+          target/release/modus-plugin-sandbox-probe \
             --supervisor /tmp/fake-supervisor-vacuous.sh \
             --output plugin-sandbox-probe-artifact/negative-vacuous-report.json \
             > plugin-sandbox-probe-artifact/negative-vacuous.stdout \
@@ -140,7 +179,7 @@ jobs:
           PYSTUB
           chmod +x /tmp/fake-supervisor-escape.sh
           set +e
-          target/debug/modus-plugin-sandbox-probe \
+          target/release/modus-plugin-sandbox-probe \
             --supervisor /tmp/fake-supervisor-escape.sh \
             --output plugin-sandbox-probe-artifact/negative-escape-report.json \
             > plugin-sandbox-probe-artifact/negative-escape.stdout \
@@ -228,9 +267,15 @@ jobs:
           reason = "runtime report missing"
           runtime_outcome = None
           positive_ok = False
+          placement_path = artifact / "placement.txt"
+          placement = placement_path.read_text().strip() if placement_path.exists() else "placement=unknown"
+          host_preconditions = ["apparmor_restrict_unprivileged_userns=0", "delegated cgroup v2 root"]
           vacuous_ok, vacuous_reason = negative_control_state(artifact / "negative-vacuous-report.json", False)
           escape_ok, escape_reason = negative_control_state(artifact / "negative-escape-report.json", True)
-          if runtime_path.exists():
+          if placement != "placement=ok":
+              classification = "infrastructure_inconclusive"
+              reason = f"seed cgroup placement not confirmed ({placement}) — runner could not host confined workers regardless of product behavior"
+          elif runtime_path.exists():
               report = json.loads(runtime_path.read_text())
               runtime_outcome = report.get("outcome")
               if runtime_outcome == "no-go":
@@ -258,6 +303,7 @@ jobs:
               "reason": reason,
               "runtimeOutcome": runtime_outcome,
               "negativeControls": negative,
+              "hostPreconditions": host_preconditions,
           }
           (artifact / "classification.json").write_text(json.dumps(payload, indent=2) + "\n")
           print(json.dumps(payload, indent=2))
