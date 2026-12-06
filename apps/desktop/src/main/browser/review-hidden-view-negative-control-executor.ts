@@ -130,7 +130,10 @@ function admitControlRun(
     originMessageId: input.originMessageId,
     workspaceId: input.workspaceId,
     mode: "review" as const,
-    modelSelection: input.admissionFacts.modelSelection,
+    modelSelection: {
+      ...input.admissionFacts.modelSelection,
+      source: "origin-session-probe-controlled" as const,
+    },
     environmentProfileId: input.admissionFacts.environmentProfileId,
     policySnapshotId: input.admissionFacts.policySnapshotId,
   };

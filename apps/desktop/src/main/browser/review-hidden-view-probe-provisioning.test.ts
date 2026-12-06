@@ -110,7 +110,7 @@ function deps(workspaceId: string) {
         lifecycleSequence: 1,
         modelSelection: {
           ...(input.modelSelection as object),
-          source: "origin-session-user-selection",
+          source: "origin-session-probe-controlled",
           fallback: "forbidden",
         },
         contextSnapshotId: null,

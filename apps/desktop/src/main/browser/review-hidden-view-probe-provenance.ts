@@ -186,7 +186,7 @@ function sameRunProvenance(
     run.modelSelection.providerId === expected.modelSelection.providerId &&
     run.modelSelection.modelId === expected.modelSelection.modelId &&
     run.modelSelection.effortId === expected.modelSelection.effortId &&
-    run.modelSelection.source === "origin-session-user-selection" &&
+    run.modelSelection.source === "origin-session-probe-controlled" &&
     run.modelSelection.fallback === "forbidden" &&
     run.sourceSnapshotId === scenario.scope.sourceSnapshotId &&
     run.childSessionId === scenario.scope.sessionScope

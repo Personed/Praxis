@@ -55,10 +55,20 @@ export type ReviewLedgerScope = {
   originAgentRunId: string;
 };
 
+export const reviewModelSelectionSources = [
+  "origin-session-user-selection",
+  "origin-session-probe-controlled",
+] as const;
+export type ReviewAdmissionModelSelectionSource = (typeof reviewModelSelectionSources)[number];
+export type ReviewModelSelectionSource =
+  | ReviewAdmissionModelSelectionSource
+  | "origin-session-legacy-unclassified";
+
 type ReviewModelSelection = {
   providerId: string;
   modelId: string;
   effortId: string;
+  source: ReviewAdmissionModelSelectionSource;
 };
 
 export type ReviewAdmission = ReviewLedgerScope & {
@@ -90,8 +100,8 @@ export type ReviewAssessment = {
 export type ReviewRun = Omit<ReviewAdmission, "modelSelection"> &
   ReviewAssessment & {
     schemaVersion: 1;
-    modelSelection: ReviewModelSelection & {
-      source: "origin-session-user-selection";
+    modelSelection: Omit<ReviewModelSelection, "source"> & {
+      source: ReviewModelSelectionSource;
       fallback: "forbidden";
     };
     contextSnapshotId: string | null;
@@ -116,7 +126,8 @@ export type ReviewLifecycleEvent = {
 };
 
 type LifecycleRow = Omit<ReviewLifecycleEvent, "change" | "schemaVersion"> & { eventJson: string };
-type RunRow = Omit<ReviewRun, "modelSelection"> & ReviewModelSelection;
+type RunRow = Omit<ReviewRun, "modelSelection"> &
+  Omit<ReviewModelSelection, "source"> & { modelSelectionSource: ReviewModelSelectionSource };
 type LifecycleCursor = ReviewLedgerScope & { after: number; through: number };
 
 const selectEvent = `select review_id as runId, sequence, id, from_status as "from",
@@ -180,7 +191,10 @@ export class ReviewLedgerStore {
   constructor(private readonly db: DatabaseSync = getDatabase()) {}
 
   admit(input: ReviewAdmission): ReviewRun {
-    const { providerId, modelId, effortId } = input.modelSelection;
+    const { providerId, modelId, effortId, source } = input.modelSelection;
+    if (!reviewModelSelectionSources.includes(source)) {
+      throw new Error("Review model selection requires an explicit auditable origin category");
+    }
     for (const value of [
       input.runId,
       input.originSessionId,
@@ -207,6 +221,7 @@ export class ReviewLedgerStore {
           existing.modelSelection.providerId !== providerId ||
           existing.modelSelection.modelId !== modelId ||
           existing.modelSelection.effortId !== effortId ||
+          existing.modelSelection.source !== source ||
           existing.environmentProfileId !== input.environmentProfileId ||
           existing.policySnapshotId !== input.policySnapshotId
         ) {
@@ -238,8 +253,9 @@ export class ReviewLedgerStore {
         .prepare(`
         insert into review_runs (
           id, origin_session_id, origin_agent_run_id, origin_message_id, workspace_id, mode,
-          provider_id, model_id, effort_id, environment_profile_id, policy_snapshot_id, created_at
-        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          provider_id, model_id, effort_id, model_selection_source,
+          environment_profile_id, policy_snapshot_id, created_at
+        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         on conflict(id) do nothing
       `)
         .run(
@@ -252,6 +268,7 @@ export class ReviewLedgerStore {
           providerId,
           modelId,
           effortId,
+          source,
           input.environmentProfileId,
           input.policySnapshotId,
           at,
@@ -375,6 +392,7 @@ export class ReviewLedgerStore {
         r.origin_session_id as originSessionId, r.origin_agent_run_id as originAgentRunId,
         r.origin_message_id as originMessageId, r.workspace_id as workspaceId, r.mode,
         r.provider_id as providerId, r.model_id as modelId, r.effort_id as effortId,
+        r.model_selection_source as modelSelectionSource,
         r.environment_profile_id as environmentProfileId, r.policy_snapshot_id as policySnapshotId,
         r.context_snapshot_id as contextSnapshotId, r.source_snapshot_id as sourceSnapshotId,
         r.child_session_id as childSessionId, r.review_verdict as reviewVerdict,
@@ -388,14 +406,14 @@ export class ReviewLedgerStore {
     `)
       .get(scope.runId, scope.originSessionId, scope.originAgentRunId) as RunRow | undefined;
     if (!row) return undefined;
-    const { providerId, modelId, effortId, ...run } = row;
+    const { providerId, modelId, effortId, modelSelectionSource, ...run } = row;
     return {
       ...run,
       modelSelection: {
         providerId,
         modelId,
         effortId,
-        source: "origin-session-user-selection",
+        source: modelSelectionSource,
         fallback: "forbidden",
       },
     };

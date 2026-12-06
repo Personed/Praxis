@@ -56,7 +56,12 @@ beforeEach(async () => {
     originMessageId: "origin-message",
     workspaceId: "workspace",
     mode: "review",
-    modelSelection: { providerId: "provider", modelId: "model", effortId: "high" },
+    modelSelection: {
+      providerId: "provider",
+      modelId: "model",
+      effortId: "high",
+      source: "origin-session-user-selection" as const,
+    },
     environmentProfileId: "profile",
     policySnapshotId: "policy",
   });

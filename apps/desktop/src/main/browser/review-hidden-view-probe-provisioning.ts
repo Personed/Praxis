@@ -321,7 +321,10 @@ export async function provisionHiddenViewProbeProvenance(input: {
       originMessageId,
       workspaceId: workspace.id,
       mode: "review",
-      modelSelection: input.admissionFacts.modelSelection,
+      modelSelection: {
+        ...input.admissionFacts.modelSelection,
+        source: "origin-session-probe-controlled" as const,
+      },
       environmentProfileId: input.admissionFacts.environmentProfileId,
       policySnapshotId: input.admissionFacts.policySnapshotId,
     };

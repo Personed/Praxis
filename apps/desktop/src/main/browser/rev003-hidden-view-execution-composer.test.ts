@@ -171,7 +171,7 @@ function fixture() {
           providerId: "provider",
           modelId: "model",
           effortId: "effort",
-          source: "origin-session-user-selection",
+          source: "origin-session-probe-controlled",
           fallback: "forbidden",
         },
         sourceSnapshotId: scope.sourceSnapshotId,

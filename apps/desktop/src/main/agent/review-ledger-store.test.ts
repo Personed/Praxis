@@ -22,7 +22,12 @@ const origin: ReviewAdmission = {
   originMessageId: "user-message",
   workspaceId: "workspace",
   mode: "review",
-  modelSelection: { providerId: "provider", modelId: "model", effortId: "high" },
+  modelSelection: {
+    providerId: "provider",
+    modelId: "model",
+    effortId: "high",
+    source: "origin-session-user-selection" as const,
+  },
   environmentProfileId: "profile",
   policySnapshotId: "policy",
 };
@@ -139,6 +144,98 @@ describe("review ledger lifecycle", () => {
       "snapshotting",
       "preparing",
     ]);
+  });
+
+  it("persists the explicit probe-controlled model origin category without user-selection imitation", () => {
+    const probeOrigin: ReviewAdmission = {
+      ...origin,
+      runId: "probe-review",
+      modelSelection: {
+        providerId: "provider",
+        modelId: "model",
+        effortId: "high",
+        source: "origin-session-probe-controlled" as const,
+      },
+    };
+
+    const admitted = ledger.admit(probeOrigin);
+
+    expect(admitted.modelSelection).toMatchObject({
+      source: "origin-session-probe-controlled",
+      fallback: "forbidden",
+    });
+    expect(
+      db
+        .prepare("select model_selection_source as source from review_runs where id = ?")
+        .get("probe-review"),
+    ).toEqual({ source: "origin-session-probe-controlled" });
+    expect(() =>
+      ledger.admit({
+        ...probeOrigin,
+        modelSelection: { ...probeOrigin.modelSelection, source: "origin-session-user-selection" },
+      }),
+    ).toThrow(/conflicts/);
+  });
+
+  it("marks pre-categorization rows as legacy-unclassified instead of rewriting their provenance", () => {
+    db.exec(`
+      drop table review_history_entries;
+      drop table review_history_snapshots;
+      drop table review_tests;
+      drop table review_artifacts;
+      drop table review_command_events;
+      drop table review_commands;
+      drop table review_attempt_settlements;
+      drop table review_attempts;
+      drop table review_lifecycle_events;
+      drop table review_runs;
+      create table review_runs (
+        id text primary key not null,
+        schema_version integer not null default 1,
+        origin_session_id text not null references agent_sessions(id) on delete cascade,
+        origin_agent_run_id text not null,
+        origin_message_id text not null,
+        workspace_id text not null,
+        mode text not null,
+        provider_id text not null,
+        model_id text not null,
+        effort_id text not null,
+        context_snapshot_id text,
+        source_snapshot_id text,
+        child_session_id text unique,
+        environment_profile_id text not null,
+        policy_snapshot_id text not null,
+        review_verdict text not null default 'pending',
+        coverage_status text not null default 'planned',
+        test_verdict text not null default 'not_run',
+        evidence_status text not null default 'pending',
+        patch_status text not null default 'not_requested',
+        created_at text not null
+      );
+      insert into review_runs (
+        id, origin_session_id, origin_agent_run_id, origin_message_id, workspace_id, mode,
+        provider_id, model_id, effort_id, environment_profile_id, policy_snapshot_id, created_at
+      ) values (
+        'legacy-review', 'origin', 'agent-run', 'user-message', 'workspace', 'review',
+        'provider', 'model', 'high', 'profile', 'policy', 'now'
+      );
+    `);
+
+    migrateDatabase(db);
+    db.prepare(`
+      insert into review_lifecycle_events (review_id, sequence, id, from_status, to_status, event_json, created_at)
+      values ('legacy-review', 1, 'legacy-queued', null, 'queued', '{"type":"queued"}', 'now')
+    `).run();
+    ledger = new ReviewLedgerStore(db);
+
+    expect(
+      db
+        .prepare("select model_selection_source as source from review_runs where id = ?")
+        .get("legacy-review"),
+    ).toEqual({ source: "origin-session-legacy-unclassified" });
+    expect(ledger.getRun({ ...origin, runId: "legacy-review" }).modelSelection.source).toBe(
+      "origin-session-legacy-unclassified",
+    );
   });
 
   it("atomically records queued admission and snapshot binding with their journal rows", () => {

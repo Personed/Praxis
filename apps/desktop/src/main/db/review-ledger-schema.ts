@@ -1,5 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
 
+function hasColumn(db: DatabaseSync, table: string, column: string): boolean {
+  const rows = db.prepare(`PRAGMA table_xinfo(${table})`).all() as Array<{ name: string }>;
+  return rows.some((row) => row.name === column);
+}
+
 export function migrateReviewLedger(db: DatabaseSync): void {
   db.exec(`
     create table if not exists review_runs (
@@ -13,6 +18,7 @@ export function migrateReviewLedger(db: DatabaseSync): void {
       provider_id text not null,
       model_id text not null,
       effort_id text not null,
+      model_selection_source text not null check (model_selection_source in ('origin-session-user-selection', 'origin-session-probe-controlled', 'origin-session-legacy-unclassified')),
       context_snapshot_id text,
       source_snapshot_id text,
       child_session_id text unique,
@@ -178,4 +184,13 @@ export function migrateReviewLedger(db: DatabaseSync): void {
       check ((status = 'applied') = (observed_snapshot_id is not null))
     );
   `);
+
+  if (!hasColumn(db, "review_runs", "model_selection_source")) {
+    db.exec(`
+      alter table review_runs
+      add column model_selection_source text not null
+        default 'origin-session-legacy-unclassified'
+        check (model_selection_source in ('origin-session-user-selection', 'origin-session-probe-controlled', 'origin-session-legacy-unclassified'))
+    `);
+  }
 }

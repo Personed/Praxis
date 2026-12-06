@@ -75,7 +75,7 @@ function fixture() {
           providerId: "provider",
           modelId: "model",
           effortId: "effort",
-          source: "origin-session-user-selection",
+          source: "origin-session-probe-controlled",
           fallback: "forbidden",
         },
         sourceSnapshotId: scope.sourceSnapshotId,
@@ -102,6 +102,37 @@ describe("hidden-view probe provenance manifest", () => {
     ).resolves.toBeUndefined();
     expect(stores.ledger.getRun).toHaveBeenCalledTimes(12);
     expect(stores.execution.getAttempt).toHaveBeenCalledTimes(6);
+  });
+
+  it("rejects a probe-controlled run that imitates origin-session user selection", async () => {
+    const { artifactRoot, manifest, stores } = fixture();
+    stores.ledger.getRun.mockImplementationOnce((scope) => ({
+      ...scope,
+      originMessageId: "origin-message",
+      workspaceId: "workspace",
+      mode: "review",
+      environmentProfileId: "environment",
+      policySnapshotId: "policy",
+      modelSelection: {
+        providerId: "provider",
+        modelId: "model",
+        effortId: "effort",
+        source: "origin-session-user-selection",
+        fallback: "forbidden",
+      },
+      sourceSnapshotId: scope.sourceSnapshotId,
+      childSessionId: scope.sessionScope,
+      executionStatus: "running",
+    }));
+    const read = readHiddenViewProbeProvenanceManifest(structuredClone(manifest));
+
+    await expect(
+      validateHiddenViewProbeProvenanceManifest({
+        artifactRoot,
+        manifest: read,
+        stores: stores as never,
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
   });
 
   it("rejects a stale manifest that does not match the persisted ReviewRun scope", async () => {
