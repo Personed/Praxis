@@ -35,11 +35,11 @@ O probe pode incluir artefatos adicionais, mas o validador reconhece estes papé
 - `lease_release_evidence`: resultado observado de release/cancelamento do lease;
 - `negative_control_evidence`: artefatos da matriz negativa.
 
-O export RuntimeManager deve ser JSON no formato real de `exportDiagnostics`. O validador verifica que `operationId`, `consumerId`, `artifactVersion`, `artifactDigest` e `manifestSelected` batem com a proveniência declarada; que a operação positiva terminou `ready` em `verify_capabilities`; que existe evento `operation.ready` com digest correspondente; e que mutation intents não ficaram incertas/não observadas.
+O export RuntimeManager deve ser JSON no formato real de `exportDiagnostics`. O validador verifica que `operationId`, `consumerId`, `artifactVersion`, `artifactDigest` e `manifestSelected` batem com a proveniência declarada; que a operação positiva terminou `ready` em `verify_capabilities`; que existe evento de admissão/lease `ensure_ready.started` correlacionado ao `consumerId` antes de `operation.ready`; que `operation.ready` carrega digest correspondente; que timestamps são válidos/monotônicos; e que mutation intents não ficaram incertas/não observadas.
 
 O export de proveniência deve ser JSON canônico `rev003-consumer-provenance-export`, produzido a partir dos fatos persistidos pelo produto. O validador verifica os mesmos campos de correlação, `runtimeReadyObservedBeforeReviewStart: true`, `localExecutionFallbackObserved: false` e aplicação do rótulo `local-analysis-not-review` quando análise local for apresentada.
 
-O traço de início deve ser JSON canônico `rev003-consumer-review-trace`, com sequência monotônica e eventos `runtime_ready_observed`, `review_start_requested` e `review_finished` nesta ordem. O evento de início precisa carregar `reviewId` e surface `product_ipc` ou `product_ui`; qualquer evento de fallback local invalida a evidência positiva.
+O traço de início deve ser JSON canônico `rev003-consumer-review-trace`, com sequência e timestamps monotônicos e eventos `runtime_ready_observed`, `review_start_requested` e `review_finished` nesta ordem. Readiness e início precisam carregar `operationId`/`consumerId` correlacionados à proveniência; o evento de início também precisa carregar `reviewId` e surface `product_ipc` ou `product_ui`. Consumo sem esse gate de lease/readiness, ids descorrelacionados ou timestamps incompatíveis falham validação; qualquer evento de fallback local invalida a evidência positiva.
 
 ## Matriz negativa
 
@@ -56,6 +56,10 @@ Cada controle precisa de artefato próprio e status esperado:
 | `lease_release_observed` | `expected_lease_release_observed` |
 
 `infrastructure_inconclusive` é classificação honesta permitida no campo, mas nunca completa a matriz nem conta como passe. O validador falha fechado se ela aparecer em um documento apresentado como evidência positiva validável.
+
+## Matriz negativa do validador
+
+O validador possui regressões negativas específicas para proveniência ausente/forjada, readiness sem admissão/lease do consumidor, consumo sem gate de readiness/lease, timestamps incompatíveis e ids descorrelacionados. Cada caso precisa produzir erro de validação específico; crash genérico, ausência de erro ou passe silencioso são falhas do validador.
 
 ## Assembler probe-side
 

@@ -93,13 +93,18 @@ export function canonicalFixture() {
       {
         sequence: 1,
         type: "runtime_ready_observed",
-        payload: { operationId: provenance.operationId },
+        payload: { operationId: provenance.operationId, consumerId: provenance.consumerId },
         createdAt: "2026-12-06T06:01:01.000Z",
       },
       {
         sequence: 2,
         type: "review_start_requested",
-        payload: { reviewId: provenance.reviewId, surface: "product_ipc" },
+        payload: {
+          reviewId: provenance.reviewId,
+          surface: "product_ipc",
+          operationId: provenance.operationId,
+          consumerId: provenance.consumerId,
+        },
         createdAt: "2026-12-06T06:01:02.000Z",
       },
       {
