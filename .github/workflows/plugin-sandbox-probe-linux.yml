@@ -46,12 +46,6 @@ jobs:
           echo +cpu +memory +pids | sudo tee /sys/fs/cgroup/modus-plugin-execution/cgroup.subtree_control >/dev/null
           mkdir -p plugin-sandbox-probe-artifact
           cp plugin-sandbox-probe-artifact-hostprep.log plugin-sandbox-probe-artifact/hostprep.log
-      - name: Clean up cgroup v2 root
-        if: always()
-        run: |
-          sudo find /sys/fs/cgroup/modus-plugin-execution -mindepth 1 -maxdepth 1 -type d -exec sh -c 'echo 1 > "$1/cgroup.kill" 2>/dev/null || true' _ {} \; || true
-          sudo find /sys/fs/cgroup/modus-plugin-execution -depth -mindepth 1 -type d -delete 2>/dev/null || true
-          sudo rmdir /sys/fs/cgroup/modus-plugin-execution 2>/dev/null || true
       - name: Execute runtime worker probe through the real supervisor
         id: runtime
         continue-on-error: true
@@ -76,7 +70,10 @@ jobs:
           # Seed placement: move THIS shell into the delegated seed cgroup so the
           # probe, the supervisor and every confined worker inherit it. This is
           # the production discovery path — no test-only environment variables.
-          echo $$ | sudo tee /sys/fs/cgroup/modus-plugin-execution/seed/cgroup.procs >/dev/null
+          if ! echo $$ | sudo tee /sys/fs/cgroup/modus-plugin-execution/seed/cgroup.procs >/dev/null 2>&1; then
+            echo "placement=failed" > plugin-sandbox-probe-artifact/placement.txt
+            echo "seed cgroup.procs write failed — infrastructure_inconclusive regardless of probe outcome" >&2
+          fi
           self_cgroup=$(cat /proc/self/cgroup)
           printf 'self_cgroup_after_seed=%s\n' "$self_cgroup" >> plugin-sandbox-probe-artifact/host-evidence.txt
           if [ "$self_cgroup" = "0::/modus-plugin-execution/seed" ]; then
@@ -222,6 +219,12 @@ jobs:
           set -e
           echo "escape_control_exit=$escape_control" >> "$GITHUB_OUTPUT"
           exit 0
+      - name: Clean up cgroup v2 root
+        if: always()
+        run: |
+          sudo find /sys/fs/cgroup/modus-plugin-execution -mindepth 1 -maxdepth 1 -type d -exec sh -c 'echo 1 > "$1/cgroup.kill" 2>/dev/null || true' _ {} \; || true
+          sudo find /sys/fs/cgroup/modus-plugin-execution -depth -mindepth 1 -type d -delete 2>/dev/null || true
+          sudo rmdir /sys/fs/cgroup/modus-plugin-execution 2>/dev/null || true
       - name: Classify proof outcome
         if: always()
         run: |
