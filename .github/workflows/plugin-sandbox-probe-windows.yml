@@ -39,7 +39,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && success()
         shell: pwsh
         run: |
-          cargo run --locked -p plugin-sandbox-probe -- --probe > evidence/probe.json 2> evidence/probe.stderr
+          cargo run --locked -p plugin-sandbox-probe --bin plugin-sandbox-probe -- --probe > evidence/probe.json 2> evidence/probe.stderr
           $probeStatus = $LASTEXITCODE
           "probe_exit_code=$probeStatus" | Out-File -Encoding utf8 evidence/probe-exit.txt
           if ($probeStatus -ne 0) { throw "Probe executable failed with exit code $probeStatus" }
