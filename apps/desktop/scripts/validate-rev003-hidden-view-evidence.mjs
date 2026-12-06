@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { resolve, sep } from "node:path";
-
+import { rev003HiddenViewRequiredStates } from "./rev003-hidden-view-required-states.mjs";
 import { validateRev003LinuxX64OwnerScope } from "./rev003-linux-x64-owner-scope.mjs";
 import { validateRev003HiddenViewFixture } from "./validate-rev003-hidden-view-contract.mjs";
 
@@ -311,7 +311,7 @@ export function validateRev003HiddenViewEvidence(document, options = {}) {
     for (const [index, scenario] of scenarios.entries())
       validateEvidenceScenario(scenario, index, document, errors);
     const states = new Set(scenarios.map((scenario) => scenario?.hiddenTransition?.hiddenState));
-    for (const state of ["tab_deselected", "window_minimized", "conversation_switched"]) {
+    for (const state of rev003HiddenViewRequiredStates) {
       if (!states.has(state)) fail(errors, `scenarios: missing required hidden state ${state}`);
     }
   }

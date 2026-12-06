@@ -40,7 +40,16 @@ function addEvidenceFields(fixture, state) {
 function makeEvidence() {
   const scenarios = [
     addEvidenceFields(clone(contract.fixtures.tabDeselectedCaptureContinues), "tab_deselected"),
+    addEvidenceFields(
+      clone(contract.fixtures.panelSuppressedByOverlayCaptureContinues),
+      "panel_suppressed_by_overlay",
+    ),
     addEvidenceFields(clone(contract.fixtures.windowMinimizedCaptureContinues), "window_minimized"),
+    addEvidenceFields(clone(contract.fixtures.windowHiddenCaptureContinues), "window_hidden"),
+    addEvidenceFields(
+      clone(contract.fixtures.nativeSetVisibleFalseCaptureContinues),
+      "native_set_visible_false",
+    ),
     addEvidenceFields(
       clone(contract.fixtures.conversationSwitchSameRunCaptureContinues),
       "conversation_switched",

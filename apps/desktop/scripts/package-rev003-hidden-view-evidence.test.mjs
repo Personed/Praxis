@@ -220,11 +220,16 @@ test("packages owner capture frames into a structurally valid hidden-view eviden
     },
     scenarios: [
       scenario,
-      (() => {
-        const windowScenario = structuredClone(scenario);
-        windowScenario.hiddenTransition.hiddenState = "window_minimized";
-        return windowScenario;
-      })(),
+      ...[
+        "panel_suppressed_by_overlay",
+        "window_minimized",
+        "window_hidden",
+        "native_set_visible_false",
+      ].map((hiddenState) => {
+        const cloned = structuredClone(scenario);
+        cloned.hiddenTransition.hiddenState = hiddenState;
+        return cloned;
+      }),
       (() => {
         const conversationScenario = structuredClone(scenario);
         conversationScenario.hiddenTransition.hiddenState = "conversation_switched";
@@ -261,4 +266,24 @@ test("fails closed instead of packaging forced container removal as proof", () =
       stopContract,
     }),
   ).toThrow("did not finalize");
+});
+
+test("fails closed when the capture lacks the factual hidden transition being packaged", () => {
+  const root = mkdtempSync(join(tmpdir(), "rev003-hidden-package-wrong-state-"));
+  cleanup.push(root);
+  const captureDir = makeCapture(root);
+  const outputDir = join(root, "packaged");
+  const trace = join(root, "trace.jsonl");
+  writeFileSync(trace, '{"action":"probe-controlled-transition"}\n');
+  expect(() =>
+    packageHiddenViewScenario({
+      captureDir,
+      outputDir,
+      hiddenState: "window_minimized",
+      runId: "run-real",
+      attemptId: "attempt-1",
+      tracePath: trace,
+      stopContract,
+    }),
+  ).toThrow("factual window_minimized hidden transition");
 });
