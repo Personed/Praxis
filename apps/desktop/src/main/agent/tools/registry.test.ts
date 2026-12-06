@@ -256,8 +256,16 @@ describe("ToolRegistry classify", () => {
 
   it("treats bash mutating commands as dangerous shell.execute", () => {
     const registry = new ToolRegistry();
-    expect(registry.classify(toolEvent("bash", { command: "rm -rf build" }))).toEqual({
+    expect(registry.classify(toolEvent("bash", { command: "mv a b" }))).toEqual({
       action: "shell.execute",
+      dangerous: true,
+    });
+  });
+
+  it("treats bash delete commands as high-risk file.delete", () => {
+    const registry = new ToolRegistry();
+    expect(registry.classify(toolEvent("bash", { command: "rm -rf build" }))).toEqual({
+      action: "file.delete",
       dangerous: true,
     });
   });
@@ -333,6 +341,120 @@ describe("Browser tool permissions", () => {
     });
     expect(toolRegistry.classify(toolEvent("browser_tabs", { action: "new" }))).toEqual({
       action: "browser.control",
+      dangerous: true,
+    });
+  });
+});
+
+describe("SEC-01/02 destructive classification", () => {
+  it.each([
+    "rm -rf /tmp/x",
+    "rm arquivo.txt",
+    "rmdir pasta",
+    "unlink alvo",
+    "shred -u segredo",
+    "/bin/rm -rf build",
+    "'rm' x",
+    "ls; rm -rf x",
+    "ls && rm x",
+    "rm x; ls",
+    "ls | xargs rm",
+    "echo ok && rm alvo",
+    "command rm x",
+    "env X=1 rm x",
+    "env rm x",
+    "nice rm x",
+    "timeout 5 rm x",
+    "stdbuf -o0 rm x",
+    'bash -c "rm -rf x"',
+    'sh -c "rm x"',
+    'eval "rm x"',
+    "find . -name '*.tmp' -delete",
+    "find /var/log -delete",
+    "find . -exec rm {} +",
+    "dd if=/dev/zero of=disco.img bs=1M",
+    "echo rm",
+    'echo "rm -rf /"',
+    "cat rm",
+    "cp rm backup/",
+    "grep -r rm src/",
+  ])("classifies %s as file.delete high-risk", (command) => {
+    expect(classifyShellCommand(command)).toEqual({ action: "file.delete", dangerous: true });
+  });
+
+  it.each([
+    "> /dev/sda",
+    "cat img.iso > /dev/sda",
+    "dd of=/dev/sda if=x",
+  ])("classifies device write %s as file.delete high-risk", (command) => {
+    expect(classifyShellCommand(command)).toEqual({ action: "file.delete", dangerous: true });
+  });
+
+  it.each([
+    "git rebase main",
+    "git apply patch.diff",
+    "git merge feature",
+    "git cherry-pick abc123",
+    "git revert HEAD",
+    "git -C repo push",
+    "git -c k=v push",
+    "git --git-dir=x push",
+    "git -C repo -c k=v rebase main",
+    "git --work-tree=x apply patch.diff",
+  ])("classifies %s as git.write high-risk", (command) => {
+    expect(classifyShellCommand(command)).toEqual({ action: "git.write", dangerous: true });
+  });
+
+  it.each([
+    "sed -i 's/a/b/' arquivo.txt",
+    "echo x >> log.txt",
+    "cat entrada > saida.txt",
+    "tee resultado.txt",
+  ])("keeps in-place edit %s as medium shell.execute", (command) => {
+    expect(classifyShellCommand(command)).toEqual({ action: "shell.execute", dangerous: true });
+  });
+
+  it.each([
+    "ls",
+    "cat relatorio_final.txt",
+    "echo remover arquivo temporario",
+    'echo "remover arquivos é perigoso"',
+    'grep -r "remover" .',
+    "pwd",
+    "git status",
+    "git log --oneline",
+  ])("keeps benign read-only command %s free of delete classification", (command) => {
+    const verdict = classifyShellCommand(command);
+    expect(verdict.action).not.toBe("file.delete");
+    expect(verdict).toEqual({ action: "shell.execute", dangerous: false });
+  });
+
+  it.each([
+    'bash -c "echo oi"',
+    'sh -c "ls"',
+  ])("keeps arbitrary execution %s without deletes as medium shell.execute", (command) => {
+    expect(classifyShellCommand(command)).toEqual({ action: "shell.execute", dangerous: true });
+  });
+
+  it("bash and terminal_run share the delete classification", () => {
+    registerTerminalTools();
+    const registry = new ToolRegistry();
+    registry.registerTool({
+      entry: {
+        name: "terminal_run",
+        profiles: ["chat"],
+        permission: { danger: "dynamic" },
+        ui: { verb: "Terminal" },
+      },
+      definition: { name: "terminal_run" } as never,
+      classify: (event) => classifyShellCommand(getToolTarget(event)),
+    });
+    expect(registry.classify(toolEvent("bash", { command: "rm -rf x" }))).toEqual({
+      action: "file.delete",
+      dangerous: true,
+    });
+    expect(registry.classify(toolEvent("terminal_run", { command: "rm -rf x" }))).toEqual({
+      action: "file.delete",
       dangerous: true,
     });
   });

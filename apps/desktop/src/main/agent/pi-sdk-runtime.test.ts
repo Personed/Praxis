@@ -1079,7 +1079,7 @@ describe("PiSdkRuntime", () => {
       .prepare("update agent_sessions set cwd = ? where id = ?")
       .run(worktreeCwd, sessionId);
     const command = "rm -rf build-output";
-    permissionStore.recordPermissionDecision("shell.execute", command, "allow-workspace", {
+    permissionStore.recordPermissionDecision("file.delete", command, "allow-workspace", {
       workspaceId,
       toolName: "bash",
     });

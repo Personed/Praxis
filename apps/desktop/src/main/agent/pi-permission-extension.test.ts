@@ -73,7 +73,7 @@ describe("Modus permission extension", () => {
     } as ToolCallEvent);
 
     expect(permissionMocks.findWorkspaceAllowDecision).toHaveBeenCalledWith(
-      "shell.execute",
+      "file.delete",
       command,
       "workspace-a",
       "bash",
@@ -117,6 +117,10 @@ describe("Modus permission extension", () => {
       },
     } as never);
 
+    const expectedActions: Record<string, string> = {
+      "rm -rf build-output": "file.delete",
+      "sh -c 'echo hi'": "shell.execute",
+    };
     for (const toolName of ["bash", "terminal_run"] as const) {
       for (const command of ["rm -rf build-output", "sh -c 'echo hi'"] as const) {
         await toolCallHandler?.({
@@ -126,7 +130,7 @@ describe("Modus permission extension", () => {
           input: { command },
         } as ToolCallEvent);
         expect(permissionMocks.requestPermission).toHaveBeenLastCalledWith(
-          expect.objectContaining({ action: "shell.execute", target: command, toolName }),
+          expect.objectContaining({ action: expectedActions[command], target: command, toolName }),
         );
       }
     }

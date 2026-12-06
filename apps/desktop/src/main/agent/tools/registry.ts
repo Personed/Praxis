@@ -57,10 +57,39 @@ export function getToolTarget(event: ToolCallEvent): string {
   return JSON.stringify(event.input);
 }
 
+/**
+ * Write-mutating git subcommands behind optional global flags (`-C`, `-c`,
+ * `--git-dir`, `--work-tree` in both spaced and `=` forms). `rebase`/`apply`/
+ * `merge`/`cherry-pick`/`revert` are writes exactly like `commit`/`push`.
+ */
 function isGitWriteCommand(command: string): boolean {
-  return /\bgit\s+(commit|push|reset|clean|checkout\s+--|restore\b|branch\s+-D|worktree\s+remove|stash\s+(drop|clear))\b/i.test(
+  return /\bgit\s+(?:(?:-C|-c|--git-dir(?:=|-)|--work-tree(?:=|-))\s*\S+\s+)*(commit|push|reset|clean|checkout\s+--|restore\b|branch\s+-D|worktree\s+remove|stash\s+(drop|clear)|rebase|apply|merge|cherry-pick|revert)\b/i.test(
     command,
   );
+}
+
+/**
+ * Raw-string destructive-delete scan, mapped to the high-risk `file.delete`
+ * action so the `auto` approval mode prompts exactly as its UI contract
+ * promises ("deletes and git pushes"). Scanning the raw string — like the git
+ * scan above — covers deletes hidden inside compounds (`ls && rm x`), wrappers
+ * (`bash -c "rm -rf x"`, `env X=1 rm`, `nice rm`), quoted invocations and
+ * absolute paths, because a miss stays silent in `auto` while a false positive
+ * only prompts. Accepted over-prompts, documented: `echo "rm -rf"` and
+ * `grep "rm x"` classify as file.delete even though nothing is deleted;
+ * `grep -r "remover" .` never matches because `\b` boundaries are required.
+ */
+function isFileDeleteCommand(command: string): boolean {
+  return (
+    /\b(?:rm|rmdir|unlink|shred)\b/.test(command) ||
+    /(?:^|\s)-delete\b/.test(command) ||
+    /\bdd\s[^;|&]*\bof=\S/.test(command)
+  );
+}
+
+/** Redirecting output straight into a device is destruction, not an edit. */
+function isDeviceWriteCommand(command: string): boolean {
+  return /(?:^|\s)>+\s*\/dev\//.test(command);
 }
 
 function isMutatingShellCommand(command: string): boolean {
@@ -296,6 +325,13 @@ export function classifyShellCommand(command: string): ToolClassification {
   if (isGitWriteCommand(command)) {
     return { action: "git.write", dangerous: true };
   }
+  if (isDeviceWriteCommand(command)) {
+    return { action: "file.delete", dangerous: true };
+  }
+  if (isFileDeleteCommand(command)) {
+    return { action: "file.delete", dangerous: true };
+  }
+  const lexed = lexShellCommand(command);
   if (
     isCheckExecutionCommand(command) ||
     isUnresolvedPackageManagerCheckCommand(command) ||
@@ -303,7 +339,6 @@ export function classifyShellCommand(command: string): ToolClassification {
   ) {
     return { action: "shell.execute", dangerous: true };
   }
-  const lexed = lexShellCommand(command);
   if (
     lexed.malformed ||
     lexed.controlSyntax ||
