@@ -189,6 +189,13 @@ function wireTabEvents(tab: BrowserTab): void {
     });
   };
 
+  webContents.on("render-process-gone", () => {
+    void reviewRunCaptureRegistry.stopForTab(tab.info.id, "container_removed");
+  });
+  webContents.on("destroyed", () => {
+    void reviewRunCaptureRegistry.stopForTab(tab.info.id, "container_removed");
+  });
+
   webContents.on("console-message", (event) => {
     pushCapped(tab.consoleMessages, {
       id: randomUUID(),

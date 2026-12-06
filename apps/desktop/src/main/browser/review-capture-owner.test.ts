@@ -90,6 +90,31 @@ describe("ReviewRunCaptureOwner", () => {
     );
   });
 
+  it("marks forced container removal as not finalized before removal", async () => {
+    const directory = await captureRoot();
+    const owner = new ReviewRunCaptureOwner({
+      reviewRunId: "review-run-container-1",
+      captureSessionId: "capture-container-1",
+      tabId: "tab-container-1",
+      conversationId: "conversation-1",
+      directory,
+      frameSource: { captureFrame: async () => Buffer.from("frame") },
+    });
+    owner.start();
+
+    const result = await owner.finalize("container_removed");
+
+    const manifest = JSON.parse(readFileSync(result.manifestPath, "utf8"));
+    expect(manifest).toMatchObject({
+      stopReason: "container_removed",
+      finalizedBeforeRemoval: false,
+      ownerActive: false,
+    });
+    const events = readFileSync(join(directory, "events.jsonl"), "utf8");
+    expect(events).toContain('"type":"capture_stopped"');
+    expect(events).toContain('"detail":"container_removed"');
+  });
+
   it("records run-scoped checkpoints through the registry and rejects inactive runs", async () => {
     const directory = await captureRoot();
     const registry = new ReviewRunCaptureRegistry();

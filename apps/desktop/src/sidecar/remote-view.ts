@@ -319,10 +319,16 @@ export class RemoteWebContents extends EventEmitter {
   close(): void {
     this.destroy();
   }
+  forcefullyCrashRenderer(): void {
+    this.destroy();
+  }
   destroy(): void {
     if (this.destroyedFlag) return;
     this.destroyedFlag = true;
-    void this.view.destroy();
+    void this.view.destroy().then(
+      () => this.emit("destroyed"),
+      () => this.emit("destroyed"),
+    );
   }
   focus(): void {
     void this.view.command("Page.bringToFront").catch(() => undefined);

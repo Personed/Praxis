@@ -26,7 +26,8 @@
     "provisioningAdmissionFactsEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_ADMISSION_FACTS",
     "provisioningStopContractEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_STOP_CONTRACT",
     "provisioningNegativeControlsEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_NEGATIVE_CONTROLS",
-    "provisioningModeNeverRunsProbeEntrypointConcurrently": true
+    "provisioningModeNeverRunsProbeEntrypointConcurrently": true,
+    "provisioningExecuteNegativeControlsEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_EXECUTE_NEGATIVE_CONTROLS"
   },
   "packaging": {
     "entrypointCompiledIntoPackagedSidecarOrExplicitlyPackagedResource": true,
@@ -91,7 +92,11 @@
     "rawArtifactRootMustStayWithinRequestedRoot": true,
     "artifactReferencesResolveRelativeToRawArtifactRoot": true,
     "artifactReferenceEscapeForbidden": true,
-    "displayInducibilityPreflightArtifactRequired": true
+    "displayInducibilityPreflightArtifactRequired": true,
+    "negativeControlExecutorAvailable": true,
+    "negativeControlExecutorUsesIndependentWorkspaceRunAttemptTabCapturePerTrigger": true,
+    "closeWorkspaceProductiveTriggerImplemented": true,
+    "containerRemovalProductiveTriggerImplemented": true
   },
   "outcomeMapping": {
     "resultKind": "rev003-hidden-view-ci-probe-result",

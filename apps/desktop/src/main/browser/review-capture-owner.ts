@@ -217,7 +217,7 @@ export class ReviewRunCaptureOwner {
     this.stopTimer();
     this.recordEvent("capture_stopped", this.currentVisibility(), { detail: reason });
     await this.captureChain.catch(() => undefined);
-    return { manifestPath: this.writeArtifacts(reason, true) };
+    return { manifestPath: this.writeArtifacts(reason, reason !== "container_removed") };
   }
 
   async fail(reason: string, stopReason: CaptureStopReason = "capture_error"): Promise<void> {

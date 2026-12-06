@@ -1223,6 +1223,7 @@ fn spawn_sidecar(app: &tauri::App, terminal_reverse: Option<(u16, String)>, keyc
     "MODUS_REV003_HIDDEN_VIEW_PROBE_ADMISSION_FACTS",
     "MODUS_REV003_HIDDEN_VIEW_PROBE_STOP_CONTRACT",
     "MODUS_REV003_HIDDEN_VIEW_PROBE_NEGATIVE_CONTROLS",
+    "MODUS_REV003_HIDDEN_VIEW_PROBE_EXECUTE_NEGATIVE_CONTROLS",
   ] {
     if let Ok(value) = std::env::var(key) {
       command.env(key, value);

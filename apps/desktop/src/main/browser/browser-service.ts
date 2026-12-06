@@ -261,6 +261,36 @@ export function startReviewRunBrowserCapture(input: {
   });
 }
 
+/** Closes every browser surface of a workspace as part of the productive
+ * workspace-removal path. Captures are settled with the workspace trigger
+ * before the hosting tabs receive their ordinary close trigger. */
+export async function closeBrowserWorkspace(workspaceId: string): Promise<void> {
+  const workspaceTabs = tabsForWorkspace(workspaceId);
+  await Promise.all(
+    workspaceTabs.map((tab) => reviewRunCaptureRegistry.stopForTab(tab.info.id, "close_workspace")),
+  );
+  for (const tab of workspaceTabs) {
+    closeBrowserTab(tab.info.id, workspaceId);
+  }
+}
+
+/** Force-removes the renderer/container behind a tab without the orderly tab
+ * close path. Negative-control infrastructure uses this only to measure the
+ * mandatory fail-closed container-removal stop. */
+export function forceRemoveBrowserTabContainer(tabId: string): void {
+  const tab = resolveTab({ tabId });
+  const webContents = tab.view.webContents as typeof tab.view.webContents & {
+    forcefullyCrashRenderer?: () => void;
+    destroy?: () => void;
+  };
+  if (webContents.forcefullyCrashRenderer) {
+    webContents.forcefullyCrashRenderer();
+    return;
+  }
+  if (!webContents.destroy) throw new Error("browser container cannot be force-removed factually");
+  webContents.destroy();
+}
+
 export async function completeReviewRunBrowserCapture(reviewRunId: string): Promise<void> {
   await reviewRunCaptureRegistry.stopForRun(reviewRunId, "complete_review_run");
 }

@@ -29,6 +29,10 @@ O provisionamento factual existe como modo separado `MODUS_REV003_HIDDEN_VIEW_PR
 
 A superfície de resultado CI reconciliada em main é respeitada pela fronteira: `externalCorrelation` usa somente identidade externa `ci-*`, top-level `runId`/`attemptId` são omitidos e `proof_pass` carrega `scenarioFacts` por cenário. Nenhum probe real foi executado; a implementação probe-only da boundary/composer existe, mas execução e evidência permanecem false.
 
+## Executor factual de negative controls
+
+O modo de provisionamento pode ativar `MODUS_REV003_HIDDEN_VIEW_PROBE_EXECUTE_NEGATIVE_CONTROLS=1`; nesse caso os artefatos não são self-declared nem importados de JSON externo. O executor probe-only cria, para cada um dos cinco triggers, workspace, origem explicitamente sem workload, ReviewRun admitted/running, attempt, tab, capture session e diretório independentes. A captura é iniciada pelo `ReviewRunCaptureCoordinator` produtivo, com lease RuntimeManager e attempt na execution store, e o executor aguarda frame factual antes de induzir o trigger. `close_hosting_tab` usa o close produtivo da tab; `close_workspace` usa `removeProject`, que agora settle as capturas do workspace com `close_workspace` antes de fechar tabs/remover sessões; `cancel_review_run` e `complete_review_run` usam o coordinator produtivo; `container_removed` force-crash/remove o container/renderer real, com `finalizedBeforeRemoval=false` fail-closed. A matriz resultante é revalidada byte-level contra manifest/events do owner antes do manifest de proveniência ser publicado. Nenhum cenário hidden-view é executado nesse modo.
+
 ## Análise pendente: snapshots canônicos
 
 `sourceSnapshotId` já sai do materializador produtivo de conteúdo, mas o manifest ainda não prova existência/recuperabilidade canônica do diretório materializado; `contextSnapshotId` é digest factual do histórico capturado, mas ainda não é um artefato canônico persistido/recuperável. O contrato probe-side deve definir a superfície canônica antes de enforcement adicional; até lá nenhum claim de completude REV-005/REV-003 é válido.

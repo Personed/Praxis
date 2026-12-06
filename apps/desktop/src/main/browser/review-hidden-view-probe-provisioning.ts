@@ -13,11 +13,18 @@ import { ReviewHistoryStore } from "../agent/review-history-store";
 import { ReviewLedgerStore } from "../agent/review-ledger-store";
 import { materializeReviewSource } from "../agent/review-source-snapshot";
 import { getDatabase } from "../db/database";
+import { removeProject } from "../workspace/workspace-service";
 import { upsertWorkspace } from "../workspace/workspace-store";
-import { closeBrowserTab, createBrowserTab } from "./browser-service";
+import {
+  closeBrowserTab,
+  createBrowserTab,
+  forceRemoveBrowserTabContainer,
+} from "./browser-service";
+import { ReviewRunCaptureCoordinator } from "./review-capture-runtime";
 import { infrastructureInconclusive } from "./review-hidden-control-error";
 import { measureHiddenViewBrowserSurfaceBounds } from "./review-hidden-view-bounds-measurement";
 import type { HiddenViewRuntimeInputFact } from "./review-hidden-view-execution-facts";
+import { executeHiddenViewNegativeControls } from "./review-hidden-view-negative-control-executor";
 import { validateMeasuredHiddenViewNegativeControls } from "./review-hidden-view-negative-controls";
 import {
   type HiddenViewProbeProvenanceManifest,
@@ -51,6 +58,14 @@ type ProvisionDeps = {
     window: BrowserWindowType;
     workspaceId: string;
   }): Promise<BrowserBounds>;
+  executeNegativeControls?(input: {
+    artifactRoot: string;
+    captureRoot: string;
+    workspaceParent: string;
+    runtime: HiddenViewRuntimeInputFact;
+    admissionFacts: HiddenViewProbeAdmissionFacts;
+    window: BrowserWindowType;
+  }): Promise<unknown[]>;
   runtimeInput?: () => HiddenViewRuntimeInputFact;
 };
 
@@ -137,7 +152,7 @@ function runtimeInput(): HiddenViewRuntimeInputFact {
 
 function productionDeps(): ProvisionDeps {
   const db = getDatabase();
-  return {
+  const deps: ProvisionDeps = {
     upsertWorkspace,
     createAgentSessionRecord,
     createAgentRun,
@@ -155,7 +170,28 @@ function productionDeps(): ProvisionDeps {
         createTab: createBrowserTab,
         closeTab: closeBrowserTab,
       }),
+    executeNegativeControls: (controlInput) =>
+      executeHiddenViewNegativeControls({
+        ...controlInput,
+        deps: {
+          upsertWorkspace,
+          createAgentSessionRecord,
+          createAgentRun,
+          updateAgentRunStatus,
+          recordAgentEvent,
+          materializeReviewSource,
+          ledger: deps.ledger,
+          history: deps.history,
+          execution: deps.execution,
+          createTab: createBrowserTab,
+          closeTab: closeBrowserTab,
+          removeProject,
+          forceRemoveContainer: forceRemoveBrowserTabContainer,
+          coordinator: () => new ReviewRunCaptureCoordinator({ execution: deps.execution }),
+        },
+      }),
   };
+  return deps;
 }
 
 /** Establishes the externally admitted provenance consumed by the packaged
@@ -169,7 +205,8 @@ export async function provisionHiddenViewProbeProvenance(input: {
   outputPath: string;
   admissionFacts: HiddenViewProbeAdmissionFacts;
   stopContract: Record<string, unknown>;
-  negativeControls: unknown[];
+  negativeControls?: unknown[];
+  executeNegativeControls?: boolean;
   virtualWindow: BrowserWindowType;
   deps?: ProvisionDeps;
 }): Promise<HiddenViewProbeProvenanceManifest> {
@@ -181,12 +218,6 @@ export async function provisionHiddenViewProbeProvenance(input: {
     throw infrastructureInconclusive("capture root is not contained in the probe artifact root");
   }
   const scenarioRunIds = states.map((state) => [state, `review-probe:${randomUUID()}`] as const);
-  const measuredNegativeControls = await validateMeasuredHiddenViewNegativeControls({
-    captureRoot,
-    negativeControls: input.negativeControls,
-    scenarioRunIds: new Set(scenarioRunIds.map(([, runId]) => runId)),
-  });
-
   mkdirSync(resolve(input.workspaceRoot), { recursive: true });
   const workspace = deps.upsertWorkspace(resolve(input.workspaceRoot), false);
   const title = "REV-003 hidden-view probe origin (no user workload)";
@@ -252,6 +283,28 @@ export async function provisionHiddenViewProbeProvenance(input: {
     workspaceId: workspace.id,
   });
   const runtime = deps.runtimeInput?.() ?? runtimeInput();
+  const negativeControls = input.executeNegativeControls
+    ? await (async () => {
+        if (!deps.executeNegativeControls) {
+          throw infrastructureInconclusive(
+            "negative-control executor is unavailable in the productive composition",
+          );
+        }
+        return await deps.executeNegativeControls({
+          artifactRoot,
+          captureRoot,
+          workspaceParent: join(artifactRoot, "negative-control-workspaces"),
+          runtime,
+          admissionFacts: input.admissionFacts,
+          window: input.virtualWindow,
+        });
+      })()
+    : input.negativeControls;
+  const measuredNegativeControls = await validateMeasuredHiddenViewNegativeControls({
+    captureRoot,
+    negativeControls: negativeControls ?? [],
+    scenarioRunIds: new Set(scenarioRunIds.map(([, runId]) => runId)),
+  });
   const scenarios = [];
 
   for (const [hiddenState, provisionedRunId] of scenarioRunIds) {
@@ -383,9 +436,18 @@ export async function runRev003HiddenViewProbeProvisioning(
   const factsPath = env.MODUS_REV003_HIDDEN_VIEW_PROBE_ADMISSION_FACTS;
   const stopPath = env.MODUS_REV003_HIDDEN_VIEW_PROBE_STOP_CONTRACT;
   const negativePath = env.MODUS_REV003_HIDDEN_VIEW_PROBE_NEGATIVE_CONTROLS;
-  if (!artifactRoot || !workspaceRoot || !outputPath || !factsPath || !stopPath || !negativePath) {
+  const executeNegativeControls =
+    env.MODUS_REV003_HIDDEN_VIEW_PROBE_EXECUTE_NEGATIVE_CONTROLS === "1";
+  if (
+    !artifactRoot ||
+    !workspaceRoot ||
+    !outputPath ||
+    !factsPath ||
+    !stopPath ||
+    (!negativePath && !executeNegativeControls)
+  ) {
     throw infrastructureInconclusive(
-      "probe provisioning requires artifact/workspace/output/admission/stop/negative-control factual inputs",
+      "probe provisioning requires artifact/workspace/output/admission/stop inputs and either measured negative controls or executor activation",
     );
   }
   await provisionHiddenViewProbeProvenance({
@@ -394,7 +456,10 @@ export async function runRev003HiddenViewProbeProvisioning(
     outputPath,
     admissionFacts: readHiddenViewProbeAdmissionFacts(readJsonFile(factsPath, "admission facts")),
     stopContract: readJsonFile(stopPath, "measured stop contract") as Record<string, unknown>,
-    negativeControls: readJsonFile(negativePath, "measured negative controls") as unknown[],
+    ...(negativePath
+      ? { negativeControls: readJsonFile(negativePath, "measured negative controls") as unknown[] }
+      : {}),
+    executeNegativeControls,
     virtualWindow: input.virtualWindow,
   });
 }

@@ -32,6 +32,8 @@ export function validateRev003HiddenViewProbeEntrypointContract(document) {
     provisioningAdmissionFactsEnv: "MODUS_REV003_HIDDEN_VIEW_PROBE_ADMISSION_FACTS",
     provisioningStopContractEnv: "MODUS_REV003_HIDDEN_VIEW_PROBE_STOP_CONTRACT",
     provisioningNegativeControlsEnv: "MODUS_REV003_HIDDEN_VIEW_PROBE_NEGATIVE_CONTROLS",
+    provisioningExecuteNegativeControlsEnv:
+      "MODUS_REV003_HIDDEN_VIEW_PROBE_EXECUTE_NEGATIVE_CONTROLS",
   };
   for (const [key, expected] of Object.entries(expectedProvisioningEnvs))
     if (activation?.[key] !== expected) errors.push(`activation.${key} mismatch`);
@@ -119,6 +121,10 @@ export function validateRev003HiddenViewProbeEntrypointContract(document) {
     "rawArtifactRootMustStayWithinRequestedRoot",
     "artifactReferencesResolveRelativeToRawArtifactRoot",
     "artifactReferenceEscapeForbidden",
+    "negativeControlExecutorAvailable",
+    "negativeControlExecutorUsesIndependentWorkspaceRunAttemptTabCapturePerTrigger",
+    "closeWorkspaceProductiveTriggerImplemented",
+    "containerRemovalProductiveTriggerImplemented",
   ])
     requireTrue(errors, artifacts, key, "supportingArtifacts");
 
