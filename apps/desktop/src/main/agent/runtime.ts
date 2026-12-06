@@ -19,6 +19,7 @@ import type {
   ThinkingLevel,
 } from "../../shared/contracts";
 import type { PlanBuildOwnerEpoch } from "./harness/plan-build-store";
+import type { ReviewContextBundleReference } from "./review-context-dispatch";
 
 export type CreateAgentRuntimeInput = {
   id?: string;
@@ -144,6 +145,8 @@ export type AgentRuntime = {
         disallowedTools?: string[];
         isolation?: "shared" | "worktree";
       };
+      /** Explicit REV-005 transport; omitted preserves the current dispatch behavior. */
+      reviewContextBundle?: ReviewContextBundleReference;
     },
   ): Promise<{ session: AgentSessionInfo }>;
   /**

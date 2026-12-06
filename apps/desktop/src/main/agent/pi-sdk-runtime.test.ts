@@ -31,6 +31,9 @@ import type {
   TurnSettleOutput,
 } from "./harness/kernel/harness-hooks";
 import type { HarnessKernel } from "./harness/kernel/harness-kernel";
+import { canonicalSourceSnapshotContentDirectory } from "./review-canonical-snapshots";
+import { buildReviewContextBundle } from "./review-context-bundle";
+import * as reviewContextDispatch from "./review-context-dispatch";
 
 let userData: string;
 let cwd: string;
@@ -695,6 +698,58 @@ function insertSession(
       now,
       now,
     );
+}
+
+async function createReviewContextFixture(): Promise<{
+  artifactRoot: string;
+  artifactPath: string;
+  contextSnapshotId: string;
+  sourceSnapshotId: string;
+  sourceContentDirectory: string;
+}> {
+  const artifactRoot = join(fixtureRoot, "review-artifacts");
+  const snapshotParent = join(fixtureRoot, "review-staging");
+  await mkdir(snapshotParent, { recursive: true });
+  const scope = { runId: "run", originSessionId: "session", originAgentRunId: "agent-run" };
+  const built = await buildReviewContextBundle({
+    artifactRoot,
+    workspaceRoot: cwd,
+    snapshotParent,
+    scope: { ...scope, originMessageId: "message" },
+    objective: "review objective",
+    acceptanceCriteria: ["criterion"],
+    instructionRefs: ["instruction"],
+    decisionRefs: ["decision"],
+    attachmentRefs: ["attachment"],
+    history: {
+      readPage: () => ({
+        snapshot: { ...scope, originMessageId: "message", eventCursor: 1, entryCount: 1 },
+        entries: [
+          {
+            sequence: 1,
+            kind: "event" as const,
+            recordId: "event-1",
+            originEventCursor: 1,
+            payloadJson: "{}",
+            createdAt: "2026-01-01T00:00:00.000Z",
+          },
+        ],
+        nextCursor: null,
+      }),
+    },
+    createdAt: "2026-01-01T00:00:00.000Z",
+  });
+  const sourceSnapshot = built.document.sourceSnapshot as { sourceSnapshotId: string };
+  return {
+    artifactRoot,
+    artifactPath: built.artifactPath,
+    contextSnapshotId: built.contextSnapshotId,
+    sourceSnapshotId: sourceSnapshot.sourceSnapshotId,
+    sourceContentDirectory: canonicalSourceSnapshotContentDirectory(
+      artifactRoot,
+      sourceSnapshot.sourceSnapshotId,
+    ),
+  };
 }
 
 function setTaskToolContext(workspaceId: string, sessionId: string, window: unknown): void {
@@ -8369,6 +8424,242 @@ describe("PiSdkRuntime", () => {
     } finally {
       toolRegistry.unregisterTool("synthetic_mutator");
     }
+  });
+
+  it("transports an explicit review context bundle into a read-only child and revalidates it", async () => {
+    const bundle = await createReviewContextFixture();
+    const parentSessionId = `session-${crypto.randomUUID()}`;
+    const workspaceId = `workspace-${crypto.randomUUID()}`;
+    insertSession(parentSessionId, workspaceId, join(userData, "missing.jsonl"), "Parent chat");
+    const prompt = vi.fn(async (_message: string) => {
+      mocks.emitPiEvent({ type: "message_start", message: { role: "assistant" } });
+      mocks.emitPiEvent({
+        type: "message_update",
+        message: { role: "assistant" },
+        assistantMessageEvent: { type: "text_delta", delta: "review done" },
+      });
+      mocks.emitPiEvent({ type: "message_end", message: { role: "assistant" } });
+    });
+    mocks.createAgentSession.mockImplementationOnce(async () => ({
+      session: createMockPiSession({ prompt }),
+    }));
+    const runtime = new PiSdkRuntime();
+    const started = await runtime.runSubagent(createWindowStub(), {
+      parentSessionId,
+      task: "Review frozen snapshot",
+      prompt: "Review the frozen tree.",
+      subagentType: "reviewer",
+      subagent: {
+        name: "reviewer",
+        body: "Review only.",
+        model: "inherit",
+        readOnly: true,
+      },
+      reviewContextBundle: {
+        artifactRoot: bundle.artifactRoot,
+        contextSnapshotId: bundle.contextSnapshotId,
+      },
+    });
+
+    expect(started.session.cwd).toBe(bundle.sourceContentDirectory);
+    await vi.waitFor(() => expect(prompt).toHaveBeenCalled());
+    const message = prompt.mock.calls[0]?.[0] as string;
+    expect(message).toContain("<review_context_bundle>");
+    expect(message).toContain(`contextSnapshotId=${bundle.contextSnapshotId}`);
+    expect(message).toContain(`sourceSnapshotId=${bundle.sourceSnapshotId}`);
+    expect(message).toContain("sourceContentScope=saved_files_on_disk");
+    expect(message).toContain("Review the frozen tree.");
+    expect(message).not.toContain("review objective");
+    expect(message).not.toContain("package.json");
+
+    const waited = await runtime.waitBackground({
+      sessionId: parentSessionId,
+      timeoutMs: 5_000,
+      subagentIds: [started.session.id],
+    });
+    expect(waited.subagents).toEqual([
+      expect.objectContaining({ status: "completed", output: "review done" }),
+    ]);
+  });
+
+  it("marks a review-context child failed when canonical content is mutated during execution", async () => {
+    const bundle = await createReviewContextFixture();
+    const parentSessionId = `session-${crypto.randomUUID()}`;
+    insertSession(
+      parentSessionId,
+      `workspace-${crypto.randomUUID()}`,
+      join(userData, "missing.jsonl"),
+      "Parent chat",
+    );
+    const prompt = vi.fn(async (_message: string) => {
+      writeFileSync(join(bundle.sourceContentDirectory, "package.json"), "mutated\n");
+      mocks.emitPiEvent({ type: "message_start", message: { role: "assistant" } });
+      mocks.emitPiEvent({
+        type: "message_update",
+        message: { role: "assistant" },
+        assistantMessageEvent: { type: "text_delta", delta: "must not be trusted" },
+      });
+      mocks.emitPiEvent({ type: "message_end", message: { role: "assistant" } });
+    });
+    mocks.createAgentSession.mockImplementationOnce(async () => ({
+      session: createMockPiSession({ prompt }),
+    }));
+    const runtime = new PiSdkRuntime();
+    const started = await runtime.runSubagent(createWindowStub(), {
+      parentSessionId,
+      task: "Review frozen snapshot",
+      prompt: "Review the frozen tree.",
+      subagentType: "reviewer",
+      subagent: { name: "reviewer", body: "", model: "inherit", readOnly: true },
+      reviewContextBundle: {
+        artifactRoot: bundle.artifactRoot,
+        contextSnapshotId: bundle.contextSnapshotId,
+      },
+    });
+
+    const waited = await runtime.waitBackground({
+      sessionId: parentSessionId,
+      timeoutMs: 5_000,
+      subagentIds: [started.session.id],
+    });
+    expect(waited.subagents).toEqual([
+      expect.objectContaining({
+        status: "error",
+        output: expect.stringMatching(/Review context snapshot was adulterated/),
+      }),
+    ]);
+    expect(waited.subagents[0]?.output).not.toContain("must not be trusted");
+  });
+
+  it.each([
+    ["missing readOnly", undefined, undefined, /requires a read-only subagent/],
+    ["false readOnly", false, undefined, /requires a read-only subagent/],
+    ["worktree isolation", true, "worktree" as const, /incompatible with worktree isolation/],
+  ])("rejects review-context dispatch with %s before child creation", async (_name, readOnly, isolation, matcher) => {
+    const bundle = await createReviewContextFixture();
+    const parentSessionId = `session-${crypto.randomUUID()}`;
+    insertSession(
+      parentSessionId,
+      `workspace-${crypto.randomUUID()}`,
+      join(userData, "missing.jsonl"),
+      "Parent chat",
+    );
+    const runtime = new PiSdkRuntime();
+    const window = createWindowStub();
+    await expect(
+      runtime.runSubagent(window, {
+        parentSessionId,
+        task: "Review frozen snapshot",
+        prompt: "Review the frozen tree.",
+        subagentType: "reviewer",
+        subagent: {
+          name: "reviewer",
+          body: "",
+          model: "inherit",
+          readOnly: readOnly as boolean,
+          ...(isolation ? { isolation } : {}),
+        },
+        reviewContextBundle: {
+          artifactRoot: bundle.artifactRoot,
+          contextSnapshotId: bundle.contextSnapshotId,
+        },
+      }),
+    ).rejects.toThrow(matcher);
+    expect(mocks.createAgentSession).not.toHaveBeenCalled();
+    expect(window.webContents.send).not.toHaveBeenCalledWith(
+      "agent:event",
+      expect.objectContaining({ type: "subagent.started" }),
+    );
+  });
+
+  it("rejects an inconsistent review bundle before child creation", async () => {
+    const bundle = await createReviewContextFixture();
+    writeFileSync(bundle.artifactPath, JSON.stringify({ schemaVersion: 1, kind: "wrong" }));
+    const parentSessionId = `session-${crypto.randomUUID()}`;
+    insertSession(
+      parentSessionId,
+      `workspace-${crypto.randomUUID()}`,
+      join(userData, "missing.jsonl"),
+      "Parent chat",
+    );
+    const runtime = new PiSdkRuntime();
+    const window = createWindowStub();
+    await expect(
+      runtime.runSubagent(window, {
+        parentSessionId,
+        task: "Review frozen snapshot",
+        prompt: "Review the frozen tree.",
+        subagentType: "reviewer",
+        subagent: { name: "reviewer", body: "", model: "inherit", readOnly: true },
+        reviewContextBundle: {
+          artifactRoot: bundle.artifactRoot,
+          contextSnapshotId: bundle.contextSnapshotId,
+        },
+      }),
+    ).rejects.toThrow(/digest|kind|context bundle/);
+    expect(mocks.createAgentSession).not.toHaveBeenCalled();
+    expect(window.webContents.send).not.toHaveBeenCalledWith(
+      "agent:event",
+      expect.objectContaining({ type: "subagent.started" }),
+    );
+  });
+
+  it("rejects a review artifact root inside the origin workspace before child creation", async () => {
+    const bundle = await createReviewContextFixture();
+    const inside = join(cwd, "review-artifacts");
+    mkdirSync(inside, { recursive: true });
+    const parentSessionId = `session-${crypto.randomUUID()}`;
+    insertSession(
+      parentSessionId,
+      `workspace-${crypto.randomUUID()}`,
+      join(userData, "missing.jsonl"),
+      "Parent chat",
+    );
+    const runtime = new PiSdkRuntime();
+    await expect(
+      runtime.runSubagent(createWindowStub(), {
+        parentSessionId,
+        task: "Review frozen snapshot",
+        prompt: "Review the frozen tree.",
+        subagentType: "reviewer",
+        subagent: { name: "reviewer", body: "", model: "inherit", readOnly: true },
+        reviewContextBundle: {
+          artifactRoot: inside,
+          contextSnapshotId: bundle.contextSnapshotId,
+        },
+      }),
+    ).rejects.toThrow(/artifact root must be outside/);
+    expect(mocks.createAgentSession).not.toHaveBeenCalled();
+  });
+
+  it("preserves the default dispatch cwd and prompt without review-context resolution", async () => {
+    const resolver = vi.spyOn(reviewContextDispatch, "resolveReviewContextDispatch");
+    const parentSessionId = `session-${crypto.randomUUID()}`;
+    insertSession(
+      parentSessionId,
+      `workspace-${crypto.randomUUID()}`,
+      join(userData, "missing.jsonl"),
+      "Parent chat",
+    );
+    const prompt = vi.fn(async (_message: string) => {});
+    mocks.createAgentSession.mockImplementationOnce(async () => ({
+      session: createMockPiSession({ prompt }),
+    }));
+    const runtime = new PiSdkRuntime();
+    const started = await runtime.runSubagent(createWindowStub(), {
+      parentSessionId,
+      task: "Audit auth",
+      prompt: "Check login changes.",
+      subagentType: "reviewer",
+      subagent: { name: "reviewer", body: "Review only.", model: "inherit", readOnly: true },
+    });
+
+    expect(started.session.cwd).toBe(cwd);
+    await vi.waitFor(() => expect(prompt).toHaveBeenCalled());
+    const message = prompt.mock.calls[0]?.[0] as string;
+    expect(message).toContain("<task>\nCheck login changes.\n</task>");
+    expect(message).not.toContain("<review_context_bundle>");
+    expect(resolver).not.toHaveBeenCalled();
   });
 
   it("does not substitute an unavailable explicit subagent model", async () => {

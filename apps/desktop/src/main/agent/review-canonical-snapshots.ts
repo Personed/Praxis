@@ -31,6 +31,13 @@ function canonicalDirectory(artifactRoot: string, kind: "source" | "context", he
   return join(resolve(artifactRoot), "canonical-snapshots", kind, hex);
 }
 
+export function canonicalSourceSnapshotContentDirectory(
+  artifactRoot: string,
+  sourceSnapshotId: string,
+): string {
+  return join(canonicalDirectory(artifactRoot, "source", digestHex(sourceSnapshotId)), "content");
+}
+
 async function exists(path: string): Promise<boolean> {
   return await lstat(path).then(
     () => true,
