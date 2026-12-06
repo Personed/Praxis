@@ -73,3 +73,13 @@ Durabilidade e proveniência ficam declaradas separadamente no contrato: o journ
 ## Lacunas que permanecem abertas
 
 Nenhum critério de aceite de produção da issue #927 é declarado satisfeito. Permanecem para fatias posteriores: schema/migrações reais, ownership/writer do runtime, integração com sessões e runs existentes, testes de isolamento, paginação real contra banco, crash injection entre intenção/dispatch/resultado, cenários de retry/zero-test/skipped-only em execução real e prova adversarial end-to-end.
+
+## Implementação do ciclo de vida no sidecar
+
+O `ReviewLedgerStore` grava a admissão e o primeiro evento na mesma transação SQLite. A admissão verifica se sessão, run, mensagem e workspace pertencem à mesma origem. O ledger mantém as referências de origem após rollback do run de agente. A exclusão explícita da sessão original remove seus registros em cascata.
+
+Os IDs de contexto e de snapshot começam vazios e são fixados juntos na transição `snapshot_persisted`. A transição `environment_ready` vincula uma sessão filha do mesmo workspace e da mesma sessão de origem. Uma retomada usa a filha já vinculada. O histórico registra bloqueios com código de causa e distingue pedido de cancelamento de confirmação.
+
+Cada transição exige a sequência esperada e um ID de operação. Repetir a mesma operação retorna o evento gravado. A leitura paginada fixa a sequência máxima ao abrir a primeira página, de modo que eventos novos ficam disponíveis na próxima consulta. Os testes usam SQLite em disco, reabertura e falhas injetadas durante a escrita.
+
+As próximas etapas da [REV-007](https://github.com/Personed/Praxis/issues/927) incluem o journal de comandos e tentativas, fatos de teste, achados e referências a artefatos e patches. A integração com o revisor depende dos serviços das frentes correspondentes.
