@@ -35,7 +35,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ffmpeg xvfb xauth dbus-user-session \
+            ffmpeg xvfb xauth openbox x11-xserver-utils dbus-user-session \
             libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
             patchelf libxdo-dev libssl-dev
 
@@ -58,6 +58,9 @@ jobs:
         env:
           MODUS_REA_RUST_TARGET: x86_64-unknown-linux-gnu
 
+      # Probe-side wiring only: live provenance provisioning, factual preflight,
+      # negative-control execution and boot ordering remain production dependencies.
+      # Missing production implementation must fail closed as infrastructure_inconclusive.
       - name: Execute hidden-view probe in packaged product
         id: execute
         continue-on-error: true
@@ -78,6 +81,7 @@ jobs:
           import { existsSync, readFileSync } from 'node:fs';
           import { resolve } from 'node:path';
           import { validateRev003HiddenViewEvidence } from './apps/desktop/scripts/validate-rev003-hidden-view-evidence.mjs';
+          import { validateRev003HiddenViewDisplayPreflight } from './apps/desktop/scripts/validate-rev003-hidden-view-display-preflight.mjs';
           import { resolveRev003HiddenViewCiArtifactPath, validateRev003HiddenViewCiResult } from './apps/desktop/scripts/validate-rev003-hidden-view-ci-result.mjs';
 
           const result = JSON.parse(readFileSync('hidden-view-probe/hidden-view-ci-probe-result.json', 'utf8'));
@@ -93,6 +97,7 @@ jobs:
             supporting.runtimeDiagnosticsExport,
             supporting.reviewProvenanceExport,
             supporting.driverWindowDisplayDiagnostics,
+            supporting.displayInducibilityPreflight,
             ...(supporting.negativeControlArtifacts ?? []),
           ].map((path) => resolveRev003HiddenViewCiArtifactPath(result.rawArtifactRoot, path));
           const missing = paths.filter((path) => !existsSync(path));
@@ -100,7 +105,16 @@ jobs:
             console.error(`missing supporting raw artifacts: ${missing.join(', ')}`);
             process.exit(1);
           }
+          const supportingPath = resolveRev003HiddenViewCiArtifactPath(
+            result.rawArtifactRoot,
+            supporting.displayInducibilityPreflight,
+          );
           const evidenceDocument = JSON.parse(readFileSync(evidence, 'utf8'));
+          const preflightValidation = validateRev003HiddenViewDisplayPreflight(
+            JSON.parse(readFileSync(supportingPath, 'utf8')),
+          );
+          console.log(JSON.stringify(preflightValidation, null, 2));
+          if (!preflightValidation.valid) process.exit(1);
           const validation = validateRev003HiddenViewEvidence(evidenceDocument, { root });
           console.log(JSON.stringify(validation, null, 2));
           if (!validation.valid) process.exit(1);

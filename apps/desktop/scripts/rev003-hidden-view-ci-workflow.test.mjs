@@ -25,6 +25,10 @@ test("hidden-view CI workflow builds the real package and validates proof before
     "run-rev003-hidden-view-ci-probe.sh",
     "validate-rev003-hidden-view-ci-result.mjs",
     "validate-rev003-hidden-view-evidence.mjs",
+    "validate-rev003-hidden-view-display-preflight.mjs",
+    "openbox",
+    "x11-xserver-utils",
+    "supporting.displayInducibilityPreflight",
     "missing supporting raw artifacts",
     "resolveRev003HiddenViewCiArtifactPath",
     "hidden-view probe did not produce complete validated proof_pass evidence",
@@ -42,10 +46,34 @@ test("hidden-view CI runner uses factual display environment and fails inconclus
     "MODUS_REV003_HIDDEN_VIEW_PROBE=1",
     "MODUS_REV003_HIDDEN_VIEW_PROBE_RESULT",
     "MODUS_REV003_HIDDEN_VIEW_PROBE_ARTIFACT_ROOT",
+    "MODUS_REV003_HIDDEN_VIEW_PROBE_PROVENANCE",
+    "GITHUB_RUN_ID",
+    "GITHUB_RUN_ATTEMPT",
+    "run-rev003-hidden-view-with-openbox.sh",
+    "xprop",
     "infrastructure_inconclusive",
     "did not emit a hidden-view probe result",
   ]) {
     expect(runner).toContain(required);
   }
   expect(runner).not.toContain("proof_pass");
+});
+
+test("hidden-view CI runner preserves build-install-launch-provision-validate ordering hooks", () => {
+  expect(workflow.indexOf("Build Linux x64 Tauri package")).toBeLessThan(
+    workflow.indexOf("Execute hidden-view probe in packaged product"),
+  );
+  expect(runner.indexOf('apt-get install -y "$package"')).toBeLessThan(
+    runner.indexOf("systemd-run --user"),
+  );
+  expect(runner.indexOf("systemd-run --user")).toBeLessThan(
+    runner.indexOf("  MODUS_REV003_HIDDEN_VIEW_PROBE_PROVENANCE"),
+  );
+  expect(runner.indexOf("  MODUS_REV003_HIDDEN_VIEW_PROBE_PROVENANCE")).toBeLessThan(
+    runner.indexOf("  dbus-run-session -- xvfb-run"),
+  );
+  expect(runner.indexOf("systemd-run --user")).toBeLessThan(
+    runner.indexOf("validate-rev003-hidden-view-ci-result.mjs"),
+  );
+  expect(workflow).toContain("production dependencies");
 });

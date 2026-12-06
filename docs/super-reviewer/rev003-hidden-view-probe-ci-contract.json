@@ -98,6 +98,7 @@
       "review provenance export",
       "driver/window/display diagnostics",
       "negative control artifacts",
+      "display inducibility preflight artifact",
       "assembled evidence document when validation accepts it"
     ],
     "artifactBytesMeasuredAtExecution": true,
@@ -149,6 +150,7 @@
       "runtimeDiagnosticsExport",
       "reviewProvenanceExport",
       "driverWindowDisplayDiagnostics",
+      "displayInducibilityPreflight",
       "negativeControlArtifacts"
     ],
     "externalCiCorrelationSeparatedFromProductiveProvenance": true,
@@ -158,5 +160,13 @@
     "githubRunIdAndAttemptMustBePropagatedToPackagedAppAsNonProductiveCorrelation": true,
     "ciLocalFallbackForbiddenInGitHubActions": true,
     "externalCorrelationNeverProvenanceSourceOfTruth": true
+  },
+  "productionDependencies": {
+    "provenanceProvisioningImplementationRequired": true,
+    "displayInducibilityPreflightImplementationRequired": true,
+    "negativeControlsExecutorImplementationRequired": true,
+    "bootOrderingBeforeProvisioningImplementationRequired": true,
+    "workflowMustRemainInconclusiveUntilDependenciesExist": true,
+    "probeSideWorkflowAdaptationIsNotProductionImplementation": true
   }
 }

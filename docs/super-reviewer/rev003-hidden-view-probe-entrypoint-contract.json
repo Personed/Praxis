@@ -86,7 +86,8 @@
     "artifactBytesMeasuredAtExecution": true,
     "rawArtifactRootMustStayWithinRequestedRoot": true,
     "artifactReferencesResolveRelativeToRawArtifactRoot": true,
-    "artifactReferenceEscapeForbidden": true
+    "artifactReferenceEscapeForbidden": true,
+    "displayInducibilityPreflightArtifactRequired": true
   },
   "outcomeMapping": {
     "resultKind": "rev003-hidden-view-ci-probe-result",

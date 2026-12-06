@@ -69,3 +69,20 @@ test("contract enforces real window-manager preflight and non-productive CI corr
   expect(result.errors.join("\n")).toContain("ciLocalFallbackForbiddenInGitHubActions");
   expect(result.errors.join("\n")).toContain("externalCorrelationNeverProvenanceSourceOfTruth");
 });
+
+test("contract keeps production dependencies explicit and requires preflight supporting artifact", () => {
+  const copy = structuredClone(contract);
+  copy.productionDependencies.displayInducibilityPreflightImplementationRequired = false;
+  copy.productionDependencies.probeSideWorkflowAdaptationIsNotProductionImplementation = false;
+  copy.probeInterface.proofPassSupportingArtifacts =
+    copy.probeInterface.proofPassSupportingArtifacts.filter(
+      (artifact) => artifact !== "displayInducibilityPreflight",
+    );
+  const result = validateRev003HiddenViewProbeCiContract(copy);
+  expect(result.valid).toBe(false);
+  expect(result.errors.join("\n")).toContain("displayInducibilityPreflightImplementationRequired");
+  expect(result.errors.join("\n")).toContain(
+    "probeSideWorkflowAdaptationIsNotProductionImplementation",
+  );
+  expect(result.errors.join("\n")).toContain("displayInducibilityPreflight");
+});

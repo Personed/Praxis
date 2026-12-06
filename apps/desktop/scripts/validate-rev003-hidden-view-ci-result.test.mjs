@@ -35,6 +35,7 @@ function canonical(outcome = "proof_pass") {
             runtimeDiagnosticsExport: "runtime-diagnostics.json",
             reviewProvenanceExport: "review-provenance.json",
             driverWindowDisplayDiagnostics: "driver-window-display-diagnostics.json",
+            displayInducibilityPreflight: "display-inducibility-preflight.json",
             negativeControlArtifacts: ["negative-controls/close-tab.json"],
           },
         }
@@ -181,4 +182,12 @@ test("hidden-view CI result accepts root-relative and absolute contained artifac
     `${absoluteRoot}/negative-controls/close-tab.json`,
   ];
   expect(validateRev003HiddenViewCiResult(copy)).toEqual({ valid: true, errors: [] });
+});
+
+test("hidden-view CI result requires the factual display preflight artifact reference", () => {
+  const copy = canonical();
+  copy.supportingArtifacts.displayInducibilityPreflight = "preflight.txt";
+  const result = validateRev003HiddenViewCiResult(copy);
+  expect(result.valid).toBe(false);
+  expect(result.errors.join("\n")).toContain("display-inducibility-preflight.json");
 });

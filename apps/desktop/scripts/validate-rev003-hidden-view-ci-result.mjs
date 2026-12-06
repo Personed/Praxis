@@ -187,12 +187,23 @@ export function validateRev003HiddenViewCiResult(document, options = {}) {
       "runtimeDiagnosticsExport",
       "reviewProvenanceExport",
       "driverWindowDisplayDiagnostics",
+      "displayInducibilityPreflight",
     ])
       containedArtifact(
         errors,
         `supportingArtifacts.${key}`,
         document?.rawArtifactRoot,
         document?.supportingArtifacts?.[key],
+      );
+    if (
+      typeof document?.supportingArtifacts?.displayInducibilityPreflight === "string" &&
+      !document.supportingArtifacts.displayInducibilityPreflight.endsWith(
+        "display-inducibility-preflight.json",
+      )
+    )
+      fail(
+        errors,
+        "supportingArtifacts.displayInducibilityPreflight must resolve to display-inducibility-preflight.json",
       );
     if (
       !Array.isArray(document?.supportingArtifacts?.negativeControlArtifacts) ||

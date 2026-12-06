@@ -98,6 +98,7 @@ export function validateRev003HiddenViewProbeCiContract(document) {
     "runtimeDiagnosticsExport",
     "reviewProvenanceExport",
     "driverWindowDisplayDiagnostics",
+    "displayInducibilityPreflight",
     "negativeControlArtifacts",
   ])
     if (!probeInterface?.proofPassSupportingArtifacts?.includes(artifact))
@@ -191,6 +192,17 @@ export function validateRev003HiddenViewProbeCiContract(document) {
   for (const key of ["proof_pass", "proof_failed", "infrastructure_inconclusive"])
     if (typeof failure?.[key] !== "string" || failure[key].length === 0)
       fail(`failureClassification.${key} definition required`);
+
+  const dependencies = document?.productionDependencies;
+  for (const key of [
+    "provenanceProvisioningImplementationRequired",
+    "displayInducibilityPreflightImplementationRequired",
+    "negativeControlsExecutorImplementationRequired",
+    "bootOrderingBeforeProvisioningImplementationRequired",
+    "workflowMustRemainInconclusiveUntilDependenciesExist",
+    "probeSideWorkflowAdaptationIsNotProductionImplementation",
+  ])
+    if (dependencies?.[key] !== true) fail(`productionDependencies.${key} must remain true`);
 
   for (const key of [
     "productWideReady",
