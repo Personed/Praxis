@@ -8,6 +8,15 @@ fn windows_diagnostic_emits_eight_cases_and_only_passes_verified_child_supervisi
     let report = run_probe().expect("Windows feasibility probe should produce a report");
     report.validate().expect("report invariants should hold");
 
+    // Diagnostic evidence (F-DIAG): the full report goes to stderr unconditionally
+    // so a failing assertion run carries the exact factual fields (error strings,
+    // tree_wait_completed, handle closure) instead of a bare left/right pair.
+    // Assertions below are unchanged.
+    eprintln!(
+        "windows-probe-report={}",
+        serde_json::to_string(&report).expect("report serialization")
+    );
+
     assert_eq!(report.verdict, Verdict::NoGo);
     assert_eq!(report.scenarios.len(), 8);
     assert!(report.process_tree_empty);

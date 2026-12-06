@@ -17,10 +17,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: Compile and test diagnostic
+      - name: Compile diagnostic
         shell: pwsh
         run: |
-          cargo test --locked -p plugin-sandbox-probe --all-targets
+          cargo test --locked -p plugin-sandbox-probe --all-targets --no-run
 
       - name: Capture diagnostic evidence
         if: always()
@@ -57,6 +57,14 @@ jobs:
            if ($scenario.scenario -eq 'child_process_tree' -and $scenario.status -eq 'passed' -and (!$scenario.child.ready -or $null -eq $scenario.child.pid -or $scenario.child.pid -eq $scenario.child.root_pid -or !$scenario.child.membership_verified -or !$scenario.child.process_handle_retained -or !$scenario.exit.child_wait_completed -or $scenario.exit.child_exit_code -ne $scenario.termination.requested_exit_code -or $scenario.exit.worker_exit_code -ne $scenario.termination.requested_exit_code -or $scenario.termination.raw_os_error -ne $null -or $scenario.process_count.active_before -ne 2 -or $scenario.reap.deadline_ms -ne 2000 -or !$scenario.reap.all_handles_closed -or !$scenario.reap.job_handle_closed -or $scenario.reap.stop_to_reap_ms -ne $scenario.stop_to_reap_ms -or $scenario.reap.kill_to_reap_ms -ne $scenario.kill_to_reap_ms -or $scenario.stop_to_reap_ms -ne $scenario.kill_to_reap_ms)) { throw 'False child_process_tree pass: missing child identity, exit, or cleanup evidence' }
             if ($scenario.scenario -eq 'memory_bomb' -and $scenario.status -eq 'passed' -and !$scenario.rss_enforced) { throw 'memory_bomb passed without RSS enforcement' }
           }
+
+      - name: Run diagnostic test gate
+        shell: pwsh
+        run: |
+          # The test assertions are unchanged — this step only moved after the
+          # live probe run so every failing run already carries probe.json as
+          # evidence. Failure here fails the job closed exactly as before.
+          cargo test --locked -p plugin-sandbox-probe --all-targets
 
       - name: Upload diagnostic evidence
         if: always()
