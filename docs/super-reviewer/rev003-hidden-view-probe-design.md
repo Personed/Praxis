@@ -28,11 +28,14 @@ Sem esses pré-requisitos, qualquer passe é apenas harness/prova de conceito e 
 
 ## Desenho do probe Linux x64
 
-Plataforma inicial: Linux x64 completo, em runner com janela Tauri real e browser remoto produtivo. O probe executa três cenários positivos independentes:
+Plataforma inicial: Linux x64 completo, em runner com janela Tauri real e browser remoto produtivo. O probe executa seis cenários positivos independentes:
 
 1. `tab_deselected`: a aba hospedeira é deselecionada; a view fica oculta sem destruir o browser target;
-2. `window_minimized`: a janela Tauri real é minimizada e depois restaurada;
-3. `conversation_switched`: a conversa muda dentro da mesma ReviewRun; a troca de conversa sozinha não encerra a captura.
+2. `panel_suppressed_by_overlay`: o painel/browser target é suprimido por overlay sem destruir o browser target;
+3. `window_minimized`: a janela Tauri real é minimizada e depois restaurada;
+4. `window_hidden`: a janela Tauri real é ocultada e depois reexibida;
+5. `native_set_visible_false`: a view nativa recebe `setVisible(false)` sem parar a captura owner-separated;
+6. `conversation_switched`: a conversa muda dentro da mesma ReviewRun; a troca de conversa sozinha não encerra a captura.
 
 Cada cenário segue a ordem temporal fixa:
 
@@ -58,6 +61,12 @@ A página fixture deve renderizar o marcador visual `hidden-view-rgba-v1`: uma f
 ## Consolidação final dos artefatos
 
 O assembler probe-side não confia apenas nos metadados dos pacotes por cenário. Para cada cenário ele recebe o `artifactRoot` correspondente, verifica primeiro que os bytes de origem batem com SHA-256/tamanho declarados, copia os artefatos para um root único de evidência sob `scenarios/<índice>/`, reescreve os paths relativos sem usar dados não validados como componente de path e só então monta o documento final. A escrita do documento acontece somente depois do validador canônico passar com `--root`, incluindo bytes/hash, duração `ffprobe` e marcador visual independente. Se qualquer etapa falhar, nenhuma evidência final é escrita.
+
+## Orquestração probe-side dos cenários
+
+`orchestrate-rev003-hidden-view-probe.mjs` é a composição probe-side preparada para o probe real, não uma execução de probe. Ele fixa a matriz dos seis estados hidden obrigatórios (`tab_deselected`, `panel_suppressed_by_overlay`, `window_minimized`, `window_hidden`, `native_set_visible_false`, `conversation_switched`) e exige um `reviewRunBrowserDriver.runScenario` que use o caminho produtivo `ReviewRunBrowserRunner` e execute controles factuais de transição/restauração — nunca claims textuais. Para cada cenário, o orquestrador recebe `captureDir`/`tracePath` da execução produtiva, invoca o adapter canônico de encoding/packaging, coleta os `artifactRoot`s e só então chama o assembler canônico com a matriz negativa medida. O orquestrador não fabrica `stopContract`, não aceita controles negativos não medidos, não executa nada sem um driver produtivo e continua sem produzir evidência, READY ou homologação.
+
+A espinha `ReviewRunBrowserRunner` ainda precisa completar os controles/instrumentação factuais necessários para todos os seis estados antes que esse orquestrador possa ser usado em probe real; em particular, supressão por overlay e distinção factual entre os estados nativos/janela dependem da integração produtiva correspondente.
 
 ## Controles negativos obrigatórios
 

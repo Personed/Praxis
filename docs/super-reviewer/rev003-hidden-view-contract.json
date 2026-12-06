@@ -23,7 +23,14 @@
       "native_set_visible_false",
       "conversation_switched"
     ],
-    "requiredHiddenStates": ["tab_deselected", "window_minimized"],
+    "requiredHiddenStates": [
+      "tab_deselected",
+      "panel_suppressed_by_overlay",
+      "window_minimized",
+      "window_hidden",
+      "native_set_visible_false",
+      "conversation_switched"
+    ],
     "conversationPolicy": "capture continues within the same ReviewRun even when the user switches conversation; switching conversation alone never stops capture",
     "mandatoryStopConditions": [
       "close_hosting_tab",
@@ -517,6 +524,333 @@
           "proofOutcome": "fail_closed_no_hidden_view_proof"
         }
       ]
+    },
+    "panelSuppressedByOverlayCaptureContinues": {
+      "fixtureKind": "positive_hidden_continuity",
+      "ownership": {
+        "schemaVersion": 1,
+        "reviewRunId": "review-run-hv-004",
+        "captureSessionId": "capture-hv-004",
+        "ownerType": "review_run_execution",
+        "visualComponentOwnsCapture": false,
+        "viewIsConsumerOnly": true,
+        "ownerActive": true
+      },
+      "hiddenTransition": {
+        "schemaVersion": 1,
+        "hiddenState": "panel_suppressed_by_overlay",
+        "sameReviewRun": true,
+        "conversationSwitchOnly": false,
+        "captureContinuesWhileHidden": true,
+        "transitionEvents": [
+          {
+            "sequence": 1,
+            "type": "capture_started",
+            "visibility": "visible",
+            "reviewRunId": "review-run-hv-004",
+            "conversationId": "conversation-hv-004"
+          },
+          {
+            "sequence": 2,
+            "type": "panel_suppressed_by_overlay",
+            "visibility": "hidden",
+            "reviewRunId": "review-run-hv-004",
+            "conversationId": "conversation-hv-004",
+            "hiddenState": "panel_suppressed_by_overlay"
+          },
+          {
+            "sequence": 3,
+            "type": "overlay_removed",
+            "visibility": "visible",
+            "reviewRunId": "review-run-hv-004",
+            "conversationId": "conversation-hv-004"
+          }
+        ]
+      },
+      "checkpoints": {
+        "beforeHidden": {
+          "sequence": 1,
+          "videoOffsetMs": 1000,
+          "frameMarker": 10,
+          "observedVisibility": "visible",
+          "artifactRefs": ["artifact-video-hv-004"]
+        },
+        "duringHidden": {
+          "sequence": 2,
+          "videoOffsetMs": 2500,
+          "frameMarker": 40,
+          "observedVisibility": "hidden",
+          "artifactRefs": ["artifact-video-hv-004", "artifact-event-log-hv-004"]
+        },
+        "afterHidden": {
+          "sequence": 3,
+          "videoOffsetMs": 4000,
+          "frameMarker": 70,
+          "observedVisibility": "visible",
+          "artifactRefs": ["artifact-video-hv-004", "artifact-screenshot-hv-004"]
+        }
+      },
+      "evidencePackage": {
+        "schemaVersion": 1,
+        "video": {
+          "artifactRef": "artifact-video-hv-004",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "finalized": true,
+          "includesHiddenInterval": true,
+          "playableVerified": true
+        },
+        "trace": {
+          "artifactRef": "artifact-trace-hv-004",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "sameExecution": true
+        },
+        "screenshot": {
+          "artifactRef": "artifact-screenshot-hv-004",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "finalCheckpoint": true
+        },
+        "eventLog": {
+          "artifactRef": "artifact-event-log-hv-004",
+          "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "captureTransitionEvents": true
+        },
+        "manifest": {
+          "artifactRef": "artifact-manifest-hv-004",
+          "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "runId": "run-hv-004",
+          "attemptId": "attempt-1"
+        },
+        "finalizedBeforeRemoval": true,
+        "sha256Verified": true,
+        "ffprobeDurationSeconds": 5.5
+      },
+      "stopContract": {
+        "schemaVersion": 1,
+        "closeHostingTabStopsCapture": true,
+        "closeWorkspaceStopsCapture": true,
+        "cancelOrCompleteRunStopsCapture": true,
+        "containerRemovalStopsCapture": true,
+        "hiddenStateAloneStopsCapture": false,
+        "conversationSwitchWithinSameRunStopsCapture": false
+      }
+    },
+    "windowHiddenCaptureContinues": {
+      "fixtureKind": "positive_hidden_continuity",
+      "ownership": {
+        "schemaVersion": 1,
+        "reviewRunId": "review-run-hv-005",
+        "captureSessionId": "capture-hv-005",
+        "ownerType": "review_run_execution",
+        "visualComponentOwnsCapture": false,
+        "viewIsConsumerOnly": true,
+        "ownerActive": true
+      },
+      "hiddenTransition": {
+        "schemaVersion": 1,
+        "hiddenState": "window_hidden",
+        "sameReviewRun": true,
+        "conversationSwitchOnly": false,
+        "captureContinuesWhileHidden": true,
+        "transitionEvents": [
+          {
+            "sequence": 1,
+            "type": "capture_started",
+            "visibility": "visible",
+            "reviewRunId": "review-run-hv-005",
+            "conversationId": "conversation-hv-005"
+          },
+          {
+            "sequence": 2,
+            "type": "window_hidden",
+            "visibility": "hidden",
+            "reviewRunId": "review-run-hv-005",
+            "conversationId": "conversation-hv-005",
+            "hiddenState": "window_hidden"
+          },
+          {
+            "sequence": 3,
+            "type": "window_shown",
+            "visibility": "visible",
+            "reviewRunId": "review-run-hv-005",
+            "conversationId": "conversation-hv-005"
+          }
+        ]
+      },
+      "checkpoints": {
+        "beforeHidden": {
+          "sequence": 1,
+          "videoOffsetMs": 1000,
+          "frameMarker": 10,
+          "observedVisibility": "visible",
+          "artifactRefs": ["artifact-video-hv-005"]
+        },
+        "duringHidden": {
+          "sequence": 2,
+          "videoOffsetMs": 2500,
+          "frameMarker": 40,
+          "observedVisibility": "hidden",
+          "artifactRefs": ["artifact-video-hv-005", "artifact-event-log-hv-005"]
+        },
+        "afterHidden": {
+          "sequence": 3,
+          "videoOffsetMs": 4000,
+          "frameMarker": 70,
+          "observedVisibility": "visible",
+          "artifactRefs": ["artifact-video-hv-005", "artifact-screenshot-hv-005"]
+        }
+      },
+      "evidencePackage": {
+        "schemaVersion": 1,
+        "video": {
+          "artifactRef": "artifact-video-hv-005",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "finalized": true,
+          "includesHiddenInterval": true,
+          "playableVerified": true
+        },
+        "trace": {
+          "artifactRef": "artifact-trace-hv-005",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "sameExecution": true
+        },
+        "screenshot": {
+          "artifactRef": "artifact-screenshot-hv-005",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "finalCheckpoint": true
+        },
+        "eventLog": {
+          "artifactRef": "artifact-event-log-hv-005",
+          "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "captureTransitionEvents": true
+        },
+        "manifest": {
+          "artifactRef": "artifact-manifest-hv-005",
+          "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "runId": "run-hv-005",
+          "attemptId": "attempt-1"
+        },
+        "finalizedBeforeRemoval": true,
+        "sha256Verified": true,
+        "ffprobeDurationSeconds": 5.5
+      },
+      "stopContract": {
+        "schemaVersion": 1,
+        "closeHostingTabStopsCapture": true,
+        "closeWorkspaceStopsCapture": true,
+        "cancelOrCompleteRunStopsCapture": true,
+        "containerRemovalStopsCapture": true,
+        "hiddenStateAloneStopsCapture": false,
+        "conversationSwitchWithinSameRunStopsCapture": false
+      }
+    },
+    "nativeSetVisibleFalseCaptureContinues": {
+      "fixtureKind": "positive_hidden_continuity",
+      "ownership": {
+        "schemaVersion": 1,
+        "reviewRunId": "review-run-hv-006",
+        "captureSessionId": "capture-hv-006",
+        "ownerType": "review_run_execution",
+        "visualComponentOwnsCapture": false,
+        "viewIsConsumerOnly": true,
+        "ownerActive": true
+      },
+      "hiddenTransition": {
+        "schemaVersion": 1,
+        "hiddenState": "native_set_visible_false",
+        "sameReviewRun": true,
+        "conversationSwitchOnly": false,
+        "captureContinuesWhileHidden": true,
+        "transitionEvents": [
+          {
+            "sequence": 1,
+            "type": "capture_started",
+            "visibility": "visible",
+            "reviewRunId": "review-run-hv-006",
+            "conversationId": "conversation-hv-006"
+          },
+          {
+            "sequence": 2,
+            "type": "native_set_visible_false",
+            "visibility": "hidden",
+            "reviewRunId": "review-run-hv-006",
+            "conversationId": "conversation-hv-006",
+            "hiddenState": "native_set_visible_false"
+          },
+          {
+            "sequence": 3,
+            "type": "view_shown",
+            "visibility": "visible",
+            "reviewRunId": "review-run-hv-006",
+            "conversationId": "conversation-hv-006"
+          }
+        ]
+      },
+      "checkpoints": {
+        "beforeHidden": {
+          "sequence": 1,
+          "videoOffsetMs": 1000,
+          "frameMarker": 10,
+          "observedVisibility": "visible",
+          "artifactRefs": ["artifact-video-hv-006"]
+        },
+        "duringHidden": {
+          "sequence": 2,
+          "videoOffsetMs": 2500,
+          "frameMarker": 40,
+          "observedVisibility": "hidden",
+          "artifactRefs": ["artifact-video-hv-006", "artifact-event-log-hv-006"]
+        },
+        "afterHidden": {
+          "sequence": 3,
+          "videoOffsetMs": 4000,
+          "frameMarker": 70,
+          "observedVisibility": "visible",
+          "artifactRefs": ["artifact-video-hv-006", "artifact-screenshot-hv-006"]
+        }
+      },
+      "evidencePackage": {
+        "schemaVersion": 1,
+        "video": {
+          "artifactRef": "artifact-video-hv-006",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "finalized": true,
+          "includesHiddenInterval": true,
+          "playableVerified": true
+        },
+        "trace": {
+          "artifactRef": "artifact-trace-hv-006",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "sameExecution": true
+        },
+        "screenshot": {
+          "artifactRef": "artifact-screenshot-hv-006",
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "finalCheckpoint": true
+        },
+        "eventLog": {
+          "artifactRef": "artifact-event-log-hv-006",
+          "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "captureTransitionEvents": true
+        },
+        "manifest": {
+          "artifactRef": "artifact-manifest-hv-006",
+          "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "runId": "run-hv-006",
+          "attemptId": "attempt-1"
+        },
+        "finalizedBeforeRemoval": true,
+        "sha256Verified": true,
+        "ffprobeDurationSeconds": 5.5
+      },
+      "stopContract": {
+        "schemaVersion": 1,
+        "closeHostingTabStopsCapture": true,
+        "closeWorkspaceStopsCapture": true,
+        "cancelOrCompleteRunStopsCapture": true,
+        "containerRemovalStopsCapture": true,
+        "hiddenStateAloneStopsCapture": false,
+        "conversationSwitchWithinSameRunStopsCapture": false
+      }
     }
   }
 }

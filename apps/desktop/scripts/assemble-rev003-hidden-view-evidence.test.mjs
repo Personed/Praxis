@@ -145,7 +145,10 @@ function evidenceRoot() {
 function scenarioEntries() {
   return [
     scenario("tab_deselected"),
+    scenario("panel_suppressed_by_overlay"),
     scenario("window_minimized"),
+    scenario("window_hidden"),
+    scenario("native_set_visible_false"),
     scenario("conversation_switched", true),
   ].map(materializeScenario);
 }
@@ -186,9 +189,9 @@ test("assembles a valid scoped evidence document without upgrading claims", () =
     separateWorkflowRunTemporalStability: false,
     rev003Homologated: false,
   });
-  expect(document.scenarios).toHaveLength(3);
+  expect(document.scenarios).toHaveLength(6);
   expect(document.scenarios[0].evidencePackage.video.path).toMatch(/^scenarios\//);
-  expect(new Set(document.scenarios.map((entry) => entry.evidencePackage.video.path)).size).toBe(3);
+  expect(new Set(document.scenarios.map((entry) => entry.evidencePackage.video.path)).size).toBe(6);
 });
 
 test("fails closed when a required hidden scenario is absent", () => {

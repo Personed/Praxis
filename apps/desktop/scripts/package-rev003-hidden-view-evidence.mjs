@@ -161,6 +161,13 @@ export function packageHiddenViewScenario(input) {
   const frames = parseFrameIndex(captureDir);
   const transitions = transitionEvents(events);
   if (transitions.length < 3) throw new Error("capture has insufficient transition events");
+  const factualHiddenTransition = transitions.some(
+    (event) =>
+      event.visibility === "hidden" &&
+      (event.type === input.hiddenState || event.hiddenState === input.hiddenState),
+  );
+  if (!factualHiddenTransition)
+    throw new Error(`capture does not contain a factual ${input.hiddenState} hidden transition`);
   const checkpoints = ownerManifest.checkpoints;
   for (const key of ["beforeHidden", "duringHidden", "afterHidden"]) {
     if (!checkpoints?.[key]) throw new Error(`capture checkpoint ${key} missing`);
