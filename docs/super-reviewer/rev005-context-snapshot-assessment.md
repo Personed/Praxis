@@ -60,4 +60,10 @@ O ledger fixa o cursor da sessão de origem e copia os eventos para o arquivo lo
 
 O `ReviewHistoryStore` lê o histórico por páginas ou pela identidade da entrada. O cursor e as consultas são vinculados à revisão e à sessão e execução de origem. A paginação conserva uma entrada que excede o orçamento de bytes e permite lê-la sozinha. Os testes cobrem mais de 500 eventos, duas sessões, um anexo recuperado pela identidade da mensagem e a reabertura do SQLite depois de apagar as linhas originais da fixture.
 
-A montagem do contexto entregue ao modelo, a seleção de referências autorizadas e a materialização do projeto ainda pertencem à [REV-005](https://github.com/Personed/Praxis/issues/926).
+## Materialização dos arquivos salvos
+
+O materializador cria um diretório privado fora do projeto. Para Git, usa a árvore temporária para identificar os arquivos do checkout e lê seus bytes da versão salva em disco. Para diretórios sem Git, inventaria os arquivos e preserva diretórios vazios. O identificador `sourceSnapshotId` combina caminhos, modos e hashes dos arquivos copiados e diretórios materializados. O SHA de HEAD identifica o baseline quando existe.
+
+O relatório registra exclusões solicitadas, arquivos ignorados, submódulos e links. Um arquivo ignorado necessário pode ser incluído por caminho explícito. A presença de um ponteiro LFS é registrada no manifesto. Alterações de inventário ou do arquivo de origem durante a cópia invalidam a captura e descartam o diretório temporário.
+
+Os testes cobrem Git e diretórios sem Git, conteúdo staged e unstaged, renomeação, remoção, arquivos binários e executáveis, nomes Unicode e mudanças concorrentes durante a cópia. A montagem do contexto entregue ao modelo, a seleção de referências autorizadas e o overlay dos buffers do editor seguem na [REV-005](https://github.com/Personed/Praxis/issues/926).

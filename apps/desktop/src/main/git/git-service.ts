@@ -84,8 +84,13 @@ function parsePorcelainStatus(output: string, maxChanges = Number.POSITIVE_INFIN
   return changes;
 }
 
-export async function listChanges(cwd: string): Promise<FileChange[]> {
-  const output = await git(cwd, ["status", "--porcelain=v1", "-z"]);
+export async function listChanges(
+  cwd: string,
+  options: { includeUntrackedFiles?: boolean } = {},
+): Promise<FileChange[]> {
+  const args = ["status", "--porcelain=v1", "-z"];
+  if (options.includeUntrackedFiles) args.push("--untracked-files=all");
+  const output = await git(cwd, args);
   return parsePorcelainStatus(output);
 }
 
