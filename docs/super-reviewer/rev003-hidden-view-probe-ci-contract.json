@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "contractKind": "rev003-hidden-view-probe-ci-execution",
+  "status": "design_contract_not_implemented_not_evidence",
+  "platformScope": {
+    "decision": "scoped to Linux x64 by owner decision; multiplatform documented out of scope",
+    "multiplatformSupport": false,
+    "debts": {
+      "windows": "Windows upstream first-run support remains a documented debt",
+      "macos": "macOS hosted runner insufficiency remains a documented debt"
+    },
+    "expansionRule": "future multiplatform expansion requires new full-profile proof"
+  },
+  "workflow": {
+    "candidatePath": ".github/workflows/rev003-hidden-view-probe.yml",
+    "initialTrigger": "workflow_dispatch_only_with_explicit_authorization",
+    "authorizationInput": "RUN_REV003_HIDDEN_VIEW_PROBE",
+    "scheduledExecutionAllowedBeforeInitialPass": false,
+    "runner": "ubuntu-latest",
+    "permissions": {
+      "contents": "read",
+      "actions": "read"
+    },
+    "timeoutMinutes": 90
+  },
+  "preconditions": {
+    "packagedRealTauriAppRequired": true,
+    "productiveRuntimeManagerLeaseRequired": true,
+    "reviewRunBrowserDriverRequired": true,
+    "allSixScenarioPlansRequired": true,
+    "displayServerRequired": true,
+    "ffmpegAndFfprobeRequired": true,
+    "artifactExportRootRequired": true,
+    "runtimeDiagnosticsExportRequired": true
+  },
+  "displayEnvironment": {
+    "realWindowingSemanticsRequired": true,
+    "xvfbOrNestedCompositorAllowedOnlyIfStatesAreFactuallyInducible": true,
+    "headlessBrowserOnlyForbidden": true,
+    "windowMinimizeHideMustBeObservedThroughIndependentObservable": true,
+    "unsupportedStateMeansInfrastructureInconclusive": true,
+    "simulatedOrAssumedWindowStateForbidden": true
+  },
+  "inducibilityGate": {
+    "evaluateBeforeScenarioExecution": true,
+    "confirmEachTransitionWithIndependentObservable": true,
+    "stateNotInducibleOrNotConfirmableIsInfrastructureInconclusive": true,
+    "stateInducedButProofArtifactInvalidIsProofFailed": true,
+    "inconclusiveNeverCountsAsPass": true,
+    "inconclusiveBreaksConsecutivePassCounting": true
+  },
+  "executionContract": {
+    "scenarioRunner": "orchestrate-rev003-hidden-view-probe.mjs with productive reviewRunBrowserDriver",
+    "requiredStates": [
+      "tab_deselected",
+      "panel_suppressed_by_overlay",
+      "window_minimized",
+      "window_hidden",
+      "native_set_visible_false",
+      "conversation_switched"
+    ],
+    "captureOwner": "ReviewRun/RuntimeManager, never visual view ownership",
+    "order": [
+      "start runtime and capture owner",
+      "beforeHidden checkpoint",
+      "induce factual hidden transition",
+      "duringHidden checkpoint",
+      "restore factual visible transition",
+      "afterHidden checkpoint",
+      "finalize artifacts before resource removal"
+    ],
+    "negativeControlsRequired": [
+      "close hosting tab",
+      "close workspace",
+      "cancel review run",
+      "finish review run",
+      "remove execution container/resource"
+    ],
+    "forcedContainerRemovalNeverFinalizedProof": true
+  },
+  "rawArtifacts": {
+    "uploadBeforeValidationResultKnown": true,
+    "required": [
+      "scenario capture directories",
+      "finalized videos",
+      "afterHidden screenshots",
+      "CDP/browser traces",
+      "capture event logs",
+      "scenario manifests",
+      "runtime diagnostics export",
+      "review provenance export",
+      "driver/window/display diagnostics",
+      "negative control artifacts",
+      "assembled evidence document when validation accepts it"
+    ],
+    "artifactBytesMeasuredAtExecution": true,
+    "hashesMeasuredAfterCopyAtDestination": true,
+    "noArtifactContentMayBeFabricatedByAssembler": true
+  },
+  "validationGate": {
+    "canonicalValidator": "validate-rev003-hidden-view-evidence.mjs --root",
+    "validateArtifactBytesAndMetadataConsistency": true,
+    "validateFfprobeDurationIndependently": true,
+    "decodeHiddenViewRgbaMarkerIndependently": true,
+    "allSixStatesRequiredForPositiveEvidence": true,
+    "negativeMatrixMustBeMeasured": true,
+    "tripartitionEnforced": true,
+    "assembledObjectValidatedBeforeWrite": true,
+    "canonicalPostWriteValidationRequired": true
+  },
+  "failureClassification": {
+    "proof_pass": "all six factual hidden scenarios and negative controls validate byte-for-byte and pixel-for-marker",
+    "proof_failed": "a transition was factually induced/confirmed but capture continuity, artifacts, bytes, metadata, marker decoding or validation failed",
+    "infrastructure_inconclusive": "the environment could not launch required infrastructure, induce a state, or independently confirm a transition",
+    "infrastructureInconclusiveNeverCountsAsProof": true,
+    "infrastructureInconclusiveBreaksConsecutivePassCounting": true
+  },
+  "claims": {
+    "productWideReady": false,
+    "multiplatformSupport": false,
+    "rev003Homologated": false,
+    "hiddenViewHomologated": false,
+    "temporalStability": false
+  },
+  "publication": {
+    "directPushToMainForbidden": true,
+    "scoreboardReflectionRequiresNormalExactShaPr": true,
+    "passIsLinuxX64ProbeEvidenceOnly": true,
+    "zeroClaimUntilCompleteValidationPasses": true
+  }
+}

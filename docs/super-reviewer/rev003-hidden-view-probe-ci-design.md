@@ -1,0 +1,45 @@
+# REV-003 hidden-view — design do workflow de execução em CI Linux x64
+
+Data: 2026-12-06. Estado: `design_contract_not_implemented_not_evidence`. Este documento define o contrato de execução do probe hidden-view real em CI Linux x64. Ele não implementa workflow, não executa probe, não produz evidência e não altera READY/homologação.
+
+## Escopo de plataforma decidido pelo owner
+
+A homologação final REV-003 é **scoped to Linux x64 by owner decision; multiplatform documented out of scope**. Windows upstream first-run e insuficiência de macOS hosted permanecem dívidas documentadas; expansão multiplataforma futura exige prova nova em perfil completo.
+
+## Forma de execução
+
+O workflow candidato `.github/workflows/rev003-hidden-view-probe.yml` começa somente como `workflow_dispatch` com autorização textual explícita `RUN_REV003_HIDDEN_VIEW_PROBE`. Nenhuma execução agendada é permitida antes de um passe inicial real e da revisão adversarial correspondente. Permissões ficam limitadas a leitura de conteúdo/actions; artefatos são publicados como artifacts do workflow, nunca por push direto em main.
+
+## Precondições obrigatórias
+
+1. pacote Tauri Linux x64 real instalado/executável;
+2. RuntimeManager Kiri produtivo com readiness/lease da operação consumidora;
+3. `reviewRunBrowserDriver` produtivo usando `ReviewRunBrowserRunner` e os seis `scenarioPlan`s canônicos;
+4. display server com semântica real de janela;
+5. ffmpeg/ffprobe host-side para validação independente;
+6. root de exportação local contido, com bytes medidos no momento da execução;
+7. exportação de diagnósticos RuntimeManager/proveniência da review.
+
+Se a infraestrutura necessária não puder ser criada, a execução é `infrastructure_inconclusive`, nunca `proof_failed` nem passe.
+
+## Display e induzibilidade factual
+
+CI pode usar Xvfb ou compositor aninhado somente se a janela Tauri real responder factualmente a minimize/hide/show e os observáveis independentes confirmarem essas transições. Browser headless sozinho não satisfaz os estados de janela. Antes de cada cenário, o gate de induzibilidade verifica que o controle factual existe; durante o cenário, a transição precisa ser confirmada por observável independente correlacionado à mesma `reviewRunId`/`captureSessionId`.
+
+- estado não induzível ou não confirmado: `infrastructure_inconclusive`;
+- estado induzido/confirmado, mas captura/artefato/bytes/metadados/marcador inválidos: `proof_failed`;
+- validação completa dos seis estados e controles negativos: `proof_pass` de cenário/evidência, ainda não homologação.
+
+## Execução e artefatos brutos
+
+A ordem por cenário é fixa: iniciar captura owner-separated, checkpoint `beforeHidden`, induzir transição factual hidden, checkpoint `duringHidden`, restauração factual visible, checkpoint `afterHidden`, finalizar artefatos antes de remover recursos. A matriz negativa continua obrigatória: fechar tab, fechar workspace, cancelar run, concluir run e remover container/recurso. Remoção forçada nunca é prova finalizada.
+
+Os artefatos brutos são enviados independentemente do resultado: diretórios de captura, vídeos finalizados, screenshots, traces CDP/browser, event logs, manifests, diagnósticos RuntimeManager, proveniência da review, diagnósticos de driver/window/display e artefatos dos controles negativos. O documento final montado só é incluído quando o validador canônico aceita o conjunto.
+
+## Gate de validação
+
+O assembler deve validar o objeto final antes de escrevê-lo; depois da escrita, o workflow invoca `validate-rev003-hidden-view-evidence.mjs --root` como verificação canônica pós-escrita. O gate exige consistência bytes↔metadados, hashes medidos no destino copiado, duração `ffprobe` independente, decodificação independente do marcador `hidden-view-rgba-v1`, cobertura dos seis estados e matriz negativa medida. A tripartição é enforced na execução e no empacotamento.
+
+## Limite de claim
+
+Mesmo um passe completo é inicialmente evidência Linux x64 de probe hidden-view, `not_homologated`. Não é READY produto-wide, suporte multiplataforma, estabilidade temporal ou homologação REV-003. Qualquer reflexão em scoreboard/documentação ocorre somente por PR normal exact-SHA; push direto e auto-certificação são proibidos.

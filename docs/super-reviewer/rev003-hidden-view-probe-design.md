@@ -66,7 +66,11 @@ O assembler probe-side não confia apenas nos metadados dos pacotes por cenário
 
 `orchestrate-rev003-hidden-view-probe.mjs` é a composição probe-side preparada para o probe real, não uma execução de probe. Ele fixa a matriz dos seis estados hidden obrigatórios (`tab_deselected`, `panel_suppressed_by_overlay`, `window_minimized`, `window_hidden`, `native_set_visible_false`, `conversation_switched`) e exige um `reviewRunBrowserDriver.runScenario` que use o caminho produtivo `ReviewRunBrowserRunner` e execute controles factuais de transição/restauração — nunca claims textuais. Para cada cenário, o orquestrador recebe `captureDir`/`tracePath` da execução produtiva, invoca o adapter canônico de encoding/packaging, coleta os `artifactRoot`s e só então chama o assembler canônico com a matriz negativa medida. O orquestrador não fabrica `stopContract`, não aceita controles negativos não medidos, não executa nada sem um driver produtivo e continua sem produzir evidência, READY ou homologação.
 
-A espinha `ReviewRunBrowserRunner` ainda precisa completar os controles/confirmações factuais end-to-end para todos os seis estados antes que esse orquestrador possa ser usado em probe real. A instrumentação produtiva já distingue `tab_reselected`/`view_shown`/`overlay_removed` visíveis sem `hiddenState` de `native_set_visible_false`/`panel_suppressed_by_overlay` hidden com `hiddenState`; o renderer informa supressão por overlay somente a partir da supressão real de native surface, e o shell Rust expõe `window.hide`/`window.show` além de minimize/restore. Isso é mecanismo/instrumentação parcial, não driver completo, não confirmação end-to-end dos seis estados, não probe e não evidência.
+O driver produtivo `ReviewRunHiddenViewDriver` já existe em main e compõe controles/confirmações factuais para os seis estados, mas o orquestrador ainda não foi executado como probe real em CI Linux x64. Isso é mecanismo/instrumentação implementado, não execução do probe, não evidência e não homologação.
+
+## Execução em CI Linux x64
+
+O contrato/design específico do workflow de execução está em [`rev003-hidden-view-probe-ci-design.md`](rev003-hidden-view-probe-ci-design.md) e [`rev003-hidden-view-probe-ci-contract.json`](rev003-hidden-view-probe-ci-contract.json). A execução real continua proibida até revisão/aprovação desse contrato e implementação posterior do workflow.
 
 ## Controles negativos obrigatórios
 
