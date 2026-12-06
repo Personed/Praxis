@@ -89,6 +89,7 @@ import {
   stopFindInBrowserPage,
   toggleBrowserDevtools,
 } from "../browser/browser-service";
+import { reviewRunCaptureRegistry } from "../browser/review-capture-owner";
 import { getComposioService } from "../composio/composio-service-instance";
 import { resolveContext } from "../context/context-service";
 import { resolveQuestionRequest } from "../interaction/question-broker";
@@ -268,6 +269,16 @@ export function registerAppIpc({
     await getAgentRuntime().releaseRuntime(
       parseIpcInput(sessionIdSchema, sessionId, IPC_CHANNELS.agentReleaseRuntime),
     );
+  });
+
+  ipcMain.handle(IPC_CHANNELS.agentConversationActive, (event, conversationId) => {
+    assertTrustedSender(event);
+    const parsed = parseIpcInput(
+      sessionIdSchema,
+      conversationId,
+      IPC_CHANNELS.agentConversationActive,
+    );
+    reviewRunCaptureRegistry.recordActiveConversationSwitch(parsed);
   });
 
   ipcMain.handle(IPC_CHANNELS.agentSuggestFollowups, async (event, input) => {

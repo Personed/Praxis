@@ -178,6 +178,8 @@ export function createModusApi(t: ModusTransport): ModusApi {
       compact: (sessionId) => t.invoke("agent:compact", sessionId),
       abort: (sessionId) => t.invoke("agent:abort", sessionId),
       suggestFollowups: (input) => t.invoke("agent:suggest-followups", input),
+      reportActiveConversation: (conversationId) =>
+        t.invoke("agent:conversation-active", conversationId) as Promise<void>,
       listQueue: (sessionId) => t.invoke("agent:queue-list", sessionId),
       removeQueued: (input) => t.invoke("agent:queue-remove", input),
       rollback: (input) => t.invoke("agent:rollback", input),

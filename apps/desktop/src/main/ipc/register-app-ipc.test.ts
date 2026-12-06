@@ -89,6 +89,7 @@ vi.mock("../mcp/mcp-service", async (importOriginal) => ({
   approveMcpServer: mocks.approveMcpServer,
 }));
 
+import { reviewRunCaptureRegistry } from "../browser/review-capture-owner";
 import { IPC_CHANNELS } from "./channels";
 import { registerAppIpc } from "./register-app-ipc";
 import { registerTrustedSender } from "./trusted-sender";
@@ -778,5 +779,45 @@ describe("agent abort IPC", () => {
     ).resolves.toBeUndefined();
 
     expect(abort).toHaveBeenCalledWith("session-1", mocks.senderWindow);
+  });
+});
+
+describe("active conversation capture IPC", () => {
+  const sender = { mainFrame: { url: "file:///app/index.html" } };
+  const trustedEvent = { sender, senderFrame: sender.mainFrame };
+
+  beforeEach(() => {
+    mocks.handlers.clear();
+    registerTrustedSender(sender, "file:///app/index.html");
+    registerAppIpc();
+  });
+
+  it("forwards a validated active conversation to the capture registry", () => {
+    const spy = vi
+      .spyOn(reviewRunCaptureRegistry, "recordActiveConversationSwitch")
+      .mockImplementation(() => undefined);
+    const handler = mocks.handlers.get(IPC_CHANNELS.agentConversationActive);
+    if (!handler) throw new Error("Active conversation IPC handler was not registered.");
+
+    handler(trustedEvent as never, "conversation-2" as never);
+
+    expect(spy).toHaveBeenCalledWith("conversation-2");
+    spy.mockRestore();
+  });
+
+  it("rejects foreign senders and empty conversation identities", () => {
+    const spy = vi.spyOn(reviewRunCaptureRegistry, "recordActiveConversationSwitch");
+    const handler = mocks.handlers.get(IPC_CHANNELS.agentConversationActive);
+    if (!handler) throw new Error("Active conversation IPC handler was not registered.");
+
+    expect(() =>
+      handler(
+        { senderFrame: { url: "https://foreign.invalid" } } as never,
+        "conversation-2" as never,
+      ),
+    ).toThrow();
+    expect(() => handler(trustedEvent as never, "" as never)).toThrow("Invalid IPC payload");
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
   });
 });

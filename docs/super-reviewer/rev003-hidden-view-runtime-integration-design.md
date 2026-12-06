@@ -1,6 +1,6 @@
 # REV-003 hidden-view — design de integração ReviewRun/RuntimeManager
 
-Data: 2026-12-06. Estado: `coordinator_primitive_and_package_import_implemented_end_to_end_runner_not_implemented`. Este documento não executa probe, não produz evidência hidden-view, não altera READY e não homologa REV-003.
+Data: 2026-12-06. Estado: `coordinator_primitive_package_import_and_conversation_wiring_implemented_end_to_end_runner_not_implemented`. Este documento não executa probe, não produz evidência hidden-view, não altera READY e não homologa REV-003.
 
 ## Restrição arquitetural observada
 
@@ -56,16 +56,14 @@ O adapter de encoding/packaging em preparação paralela pelo worker será injet
 
 ## Atualização de implementação parcial
 
-O `ReviewRunCaptureCoordinator` já existe como primitivo produtivo e agora também exige/importa artefatos empacotados pelo finalizador no `ReviewArtifactStore` antes de settle da attempt e release do lease. Isso continua sem runner REV-008 end-to-end, sem probe, sem vídeo real executado e sem evidência/homologação.
+O `ReviewRunCaptureCoordinator` já existe como primitivo produtivo e exige/importa artefatos empacotados pelo finalizador no `ReviewArtifactStore` antes de settle da attempt e release do lease. A conversa ativa do renderer agora é reportada por IPC validado ao `ReviewRunCaptureRegistry`; o owner registra `conversation_switched`/`conversation_resumed` com conversa anterior/nova e não para a captura. Isso continua sem runner REV-008 end-to-end, sem callsite produtivo do coordenador, sem probe, sem vídeo real executado e sem evidência/homologação.
 
 ## Implementação mínima subsequente
 
-1. criar `ReviewRunCaptureCoordinator` interno com testes de lifecycle, ordering e fail-closed;
-2. ligar conversation switching factual ao registry;
-3. definir interface do adapter de finalização/encoding e importação REV-009;
-4. usar o coordenador no primeiro runner/probe produtivo, nunca em um harness que conte como prova;
-5. somente depois executar os cenários Linux x64 e validar independentemente com o validador de evidência.
+1. usar o coordenador no primeiro runner/probe produtivo, nunca em um harness que conte como prova;
+2. integrar o adapter real de finalização/encoding nesse runner;
+3. somente depois executar os cenários Linux x64 e validar independentemente com o validador de evidência.
 
 ## Estado de honestidade
 
-Este design não implementa o coordenador, não integra RuntimeManager, não produz vídeo/trace/screenshot/evidencePackage e não resolve a ausência do runner REV-008. Ele existe para impedir uma integração falsa no review legado ou uma prova de harness rotulada como produtiva.
+Mesmo com o coordenador, importação e wiring factual de conversa implementados, esta fatia não integra um runner REV-008 real, não produz vídeo/trace/screenshot/evidencePackage executado e não resolve a ausência desse runner. Ela existe para impedir uma integração falsa no review legado ou uma prova de harness rotulada como produtiva.

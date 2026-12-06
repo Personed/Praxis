@@ -57,6 +57,7 @@ export const IPC_CHANNELS = {
   agentSetModel: "agent:set-model",
   agentCycleModel: "agent:cycle-model",
   agentSuggestFollowups: "agent:suggest-followups",
+  agentConversationActive: "agent:conversation-active",
   agentEvent: "agent:event",
   automationList: "automation:list",
   automationGet: "automation:get",

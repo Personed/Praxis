@@ -324,12 +324,10 @@ describe("ReviewRunCaptureCoordinator", () => {
     coordinator.recordConversationSwitch(scope.runId, "conversation-2");
     expect(spy).toHaveBeenCalledWith(scope.runId, {
       nextConversationId: "conversation-2",
-      hidden: true,
     });
     coordinator.recordConversationSwitch(scope.runId, "conversation-1");
     expect(spy).toHaveBeenLastCalledWith(scope.runId, {
       nextConversationId: "conversation-1",
-      hidden: false,
     });
   });
 });

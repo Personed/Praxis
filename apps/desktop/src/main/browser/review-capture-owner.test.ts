@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ReviewRunCaptureOwner } from "./review-capture-owner";
+import { ReviewRunCaptureOwner, ReviewRunCaptureRegistry } from "./review-capture-owner";
 
 const cleanups: string[] = [];
 afterEach(async () => {
@@ -71,6 +71,51 @@ describe("ReviewRunCaptureOwner", () => {
     expect(new Set(events.map((event) => event.captureSessionId))).toEqual(
       new Set(["capture-test-1"]),
     );
+  });
+
+  it("records factual active-conversation switches and resumes without stopping capture", async () => {
+    const directory = await captureRoot();
+    const registry = new ReviewRunCaptureRegistry();
+    registry.start({
+      reviewRunId: "review-run-conversation-1",
+      captureSessionId: "capture-conversation-1",
+      tabId: "tab-conversation-1",
+      conversationId: "conversation-1",
+      directory,
+      intervalMs: 100,
+      frameSource: { captureFrame: async () => Buffer.from("frame") },
+    });
+
+    registry.recordActiveConversationSwitch("conversation-2");
+    registry.recordActiveConversationSwitch("conversation-2");
+    registry.recordActiveConversationSwitch("conversation-1");
+    await registry.stopForRun("review-run-conversation-1", "complete_review_run");
+
+    const events = readFileSync(join(directory, "events.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    const transitions = events.filter(
+      (event) => event.type === "conversation_switched" || event.type === "conversation_resumed",
+    );
+    expect(transitions).toHaveLength(2);
+    expect(transitions[0]).toMatchObject({
+      type: "conversation_switched",
+      visibility: "hidden",
+      hiddenState: "conversation_switched",
+      previousConversationId: "conversation-1",
+      nextConversationId: "conversation-2",
+      conversationId: "conversation-2",
+    });
+    expect(transitions[1]).toMatchObject({
+      type: "conversation_resumed",
+      visibility: "visible",
+      previousConversationId: "conversation-2",
+      nextConversationId: "conversation-1",
+      conversationId: "conversation-1",
+    });
+    const stopIndex = events.findIndex((event) => event.type === "capture_stopped");
+    expect(stopIndex).toBeGreaterThan(events.indexOf(transitions[1]));
   });
 
   it("fails closed instead of finalizing proof after capture failure", async () => {

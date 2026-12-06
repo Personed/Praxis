@@ -316,6 +316,8 @@ export type ModusApi = {
       runId: string;
       snapshotCursor: number;
     }): Promise<ConversationSuggestion[]>;
+    /** Reports the renderer's active conversation for factual ReviewRun capture transitions. */
+    reportActiveConversation(conversationId: string): Promise<void>;
     /** Prompts waiting for the running turn, in arrival order. */
     listQueue(sessionId: string): Promise<QueuedPromptItem[]>;
     /**

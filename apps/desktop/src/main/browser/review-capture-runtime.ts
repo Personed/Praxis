@@ -105,8 +105,6 @@ type ActiveCapture = {
   attemptId: string;
   captureSessionId: string;
   consumerId: string;
-  owningConversationId: string;
-  currentConversationId: string;
   captureDirectory: string;
   finalizer?: HiddenViewArtifactFinalizer;
 };
@@ -180,8 +178,6 @@ export class ReviewRunCaptureCoordinator {
         attemptId: input.attemptId,
         captureSessionId,
         consumerId,
-        owningConversationId: input.conversationId,
-        currentConversationId: input.conversationId,
         captureDirectory: directory,
         ...(input.finalizer ? { finalizer: input.finalizer } : {}),
       });
@@ -219,13 +215,8 @@ export class ReviewRunCaptureCoordinator {
   }
 
   recordConversationSwitch(reviewRunId: string, nextConversationId: string): void {
-    const capture = this.requireActive(reviewRunId);
-    if (!nextConversationId || nextConversationId === capture.currentConversationId) return;
-    capture.currentConversationId = nextConversationId;
-    reviewRunCaptureRegistry.recordConversationSwitch(reviewRunId, {
-      nextConversationId,
-      hidden: nextConversationId !== capture.owningConversationId,
-    });
+    this.requireActive(reviewRunId);
+    reviewRunCaptureRegistry.recordConversationSwitch(reviewRunId, { nextConversationId });
   }
 
   async complete(reviewRunId: string): Promise<{

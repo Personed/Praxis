@@ -23,6 +23,8 @@ type CaptureEvent = {
   reviewRunId: string;
   captureSessionId: string;
   conversationId: string;
+  previousConversationId?: string;
+  nextConversationId?: string;
   videoOffsetMs: number;
   hiddenState?: string;
   detail?: string;
@@ -57,6 +59,7 @@ export class ReviewRunCaptureOwner {
   private timer: NodeJS.Timeout | undefined;
   private captureChain: Promise<void> = Promise.resolve();
   private state: "running" | "finalized" | "failed" = "running";
+  private currentConversationId: string;
 
   constructor(
     private readonly input: {
@@ -72,6 +75,7 @@ export class ReviewRunCaptureOwner {
     requireId(input.reviewRunId, "reviewRunId");
     requireId(input.captureSessionId, "captureSessionId");
     requireId(input.tabId, "tabId");
+    this.currentConversationId = input.conversationId;
     mkdirSync(join(input.directory, "frames"), { recursive: true });
   }
 
@@ -132,7 +136,13 @@ export class ReviewRunCaptureOwner {
   private recordEvent(
     type: string,
     visibility: CaptureVisibility,
-    extra: { hiddenState?: string; detail?: string; conversationId?: string } = {},
+    extra: {
+      hiddenState?: string;
+      detail?: string;
+      conversationId?: string;
+      previousConversationId?: string;
+      nextConversationId?: string;
+    } = {},
   ): CaptureEvent {
     const event: CaptureEvent = {
       sequence: ++this.sequence,
@@ -140,10 +150,14 @@ export class ReviewRunCaptureOwner {
       visibility,
       reviewRunId: this.input.reviewRunId,
       captureSessionId: this.input.captureSessionId,
-      conversationId: extra.conversationId ?? this.input.conversationId,
+      conversationId: extra.conversationId ?? this.currentConversationId,
       videoOffsetMs: Date.now() - this.startedAt,
       ...(extra.hiddenState ? { hiddenState: extra.hiddenState } : {}),
       ...(extra.detail ? { detail: extra.detail } : {}),
+      ...(extra.previousConversationId
+        ? { previousConversationId: extra.previousConversationId }
+        : {}),
+      ...(extra.nextConversationId ? { nextConversationId: extra.nextConversationId } : {}),
     };
     this.events.push(event);
     appendFileSync(join(this.input.directory, "events.jsonl"), `${JSON.stringify(event)}\n`);
@@ -155,11 +169,32 @@ export class ReviewRunCaptureOwner {
     hiddenState?: string;
     visibility: CaptureVisibility;
     conversationId?: string;
+    previousConversationId?: string;
+    nextConversationId?: string;
   }): void {
     if (this.state !== "running") return;
     this.recordEvent(input.type, input.visibility, {
       ...(input.hiddenState ? { hiddenState: input.hiddenState } : {}),
       ...(input.conversationId ? { conversationId: input.conversationId } : {}),
+      ...(input.previousConversationId
+        ? { previousConversationId: input.previousConversationId }
+        : {}),
+      ...(input.nextConversationId ? { nextConversationId: input.nextConversationId } : {}),
+    });
+  }
+
+  recordConversationSwitch(nextConversationId: string): void {
+    if (!nextConversationId || nextConversationId === this.currentConversationId) return;
+    const previousConversationId = this.currentConversationId;
+    this.currentConversationId = nextConversationId;
+    const hidden = nextConversationId !== this.input.conversationId;
+    this.recordTransition({
+      type: hidden ? "conversation_switched" : "conversation_resumed",
+      visibility: hidden ? "hidden" : "visible",
+      ...(hidden ? { hiddenState: "conversation_switched" } : {}),
+      conversationId: nextConversationId,
+      previousConversationId,
+      nextConversationId,
     });
   }
 
@@ -289,18 +324,16 @@ export class ReviewRunCaptureRegistry {
     }
   }
 
-  recordConversationSwitch(
-    reviewRunId: string,
-    input: { nextConversationId: string; hidden: boolean },
-  ): void {
+  recordConversationSwitch(reviewRunId: string, input: { nextConversationId: string }): void {
     for (const owner of this.active.values()) {
       if (owner.reviewRunId !== reviewRunId) continue;
-      owner.recordTransition({
-        type: input.hidden ? "conversation_switched" : "conversation_resumed",
-        visibility: input.hidden ? "hidden" : "visible",
-        ...(input.hidden ? { hiddenState: "conversation_switched" } : {}),
-        conversationId: input.nextConversationId,
-      });
+      owner.recordConversationSwitch(input.nextConversationId);
+    }
+  }
+
+  recordActiveConversationSwitch(nextConversationId: string): void {
+    for (const owner of this.active.values()) {
+      owner.recordConversationSwitch(nextConversationId);
     }
   }
 

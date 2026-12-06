@@ -89,6 +89,7 @@ import {
   type UiStatePusher,
 } from "../features/update/restoreUiState";
 import { UpdateToast } from "../features/update/UpdateToast";
+import { useActiveConversationReport } from "../hooks/useActiveConversationReport";
 import { useSidebarToggleShortcut } from "../hooks/useSidebarToggleShortcut";
 import { describeAgentError } from "../lib/agentErrors";
 import { cn } from "../lib/cn";
@@ -154,6 +155,7 @@ export function App() {
   // L3c: the 1:1 top bar collapses by its own width (same cut-offs as the group header).
   const [topBarRef, topBarTier] = useWidthTier<HTMLElement>(TOP_BAR_BREAKPOINTS);
   const [activeSessionId, setActiveSessionId] = useState<string | undefined>();
+  useActiveConversationReport(activeSessionId);
   /** The profile dialog: create or edit an agent profile. */
   const [agentDialog, setAgentDialogState] = useState<{
     profile: true;
