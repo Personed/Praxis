@@ -13,7 +13,7 @@ import {
   runRev003ConsumerProbeEntrypoint,
 } from "./rev003-consumer-probe-entrypoint";
 import { invokeProductIpcOverWebsocket } from "./rev003-consumer-probe-transport";
-import { startRpcServer, type RpcServer } from "./rpc";
+import { type RpcServer, startRpcServer } from "./rpc";
 
 let server: RpcServer | undefined;
 afterEach(() => {
