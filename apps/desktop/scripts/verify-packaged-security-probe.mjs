@@ -146,6 +146,14 @@ const env = {
   MODUS_PACKAGED_SECURITY_PROBE: "1",
   XDG_CONFIG_HOME: configHome,
 };
+if (platform === "linux") {
+  // Isolate the whole home directory, not only XDG_CONFIG_HOME: the secret
+  // service itself lives in the D-Bus session, but every storage path of the
+  // packaged app must stay inside the disposable directory.
+  env.HOME = configHome;
+  env.XDG_DATA_HOME = join(configHome, ".local", "share");
+  env.XDG_CACHE_HOME = join(configHome, ".cache");
+}
 const child = spawn(exe, [], {
   env,
   stdio: ["ignore", "pipe", "pipe"],
@@ -188,6 +196,13 @@ while (Date.now() < deadline) {
 try {
   if (!existsSync(reportPath)) fail("timed out waiting for packaged security probe report", output);
   validateReport(reportPath);
+  if (process.env.MODUS_SECURITY_PROBE_REPORT_OUT) {
+    const { copyFileSync, mkdirSync } = await import("node:fs");
+    const { dirname } = await import("node:path");
+    mkdirSync(dirname(process.env.MODUS_SECURITY_PROBE_REPORT_OUT), { recursive: true });
+    copyFileSync(reportPath, process.env.MODUS_SECURITY_PROBE_REPORT_OUT);
+    console.log(`packaged security probe report copied to ${process.env.MODUS_SECURITY_PROBE_REPORT_OUT}`);
+  }
 } finally {
   terminate();
   installCleanup?.();

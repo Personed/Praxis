@@ -41,7 +41,7 @@ jobs:
       - name: Preflight required probe commands
         run: |
           missing=0
-          for command in dbus-run-session gnome-keyring-daemon xvfb-run dpkg apt-get systemctl; do
+          for command in dbus-run-session gnome-keyring-daemon xvfb-run xauth dpkg apt-get systemctl; do
             if ! command -v "$command" >/dev/null 2>&1; then
               echo "preflight missing required command: $command" >&2
               missing=1
@@ -79,6 +79,8 @@ jobs:
       - name: Execute packaged keychain and CSP probe under fixture keyring
         id: execute
         continue-on-error: true
+        env:
+          MODUS_SECURITY_PROBE_REPORT_OUT: packaged-security-probe/diagnostics/packaged-security-probe-report.json
         run: |
           set +e
           xvfb-run -a apps/desktop/scripts/setup-linux-test-keyring.sh \
@@ -102,3 +104,23 @@ jobs:
             echo "packaged security probe failed or was inconclusive; see diagnostics artifact" >&2
             exit 1
           fi
+          report=packaged-security-probe/diagnostics/packaged-security-probe-report.json
+          if [ ! -f "$report" ]; then
+            echo "probe exited 0 but produced no report artifact; failing closed" >&2
+            exit 1
+          fi
+          node -e '
+            const report = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+            const required = { outcome: "pass", roundTrip: true, plaintextKeyAbsent: true, encryptionAvailable: true };
+            for (const [key, value] of Object.entries(required)) {
+              if (report[key] !== value) {
+                console.error(`report gate failed: ${key}=${String(report[key])}, expected ${String(value)}`);
+                process.exit(1);
+              }
+            }
+            if (report.csp?.valid !== true || report.csp?.present !== true) {
+              console.error("report gate failed: packaged CSP invalid or absent");
+              process.exit(1);
+            }
+            console.log("probe report gate passed: round-trip keychain, plaintext absent, CSP valid");
+          ' "$report"
