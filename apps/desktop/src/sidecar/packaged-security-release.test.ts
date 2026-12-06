@@ -76,10 +76,11 @@ describe("packaged keychain/CSP release evidence", () => {
     expect(linuxWorkflow).toContain("keychainOnlyDecryption !== true");
   });
 
-  it("has an explicit exact-SHA desktop probe workflow for macOS and Windows", () => {
-    const workflow = source("../../../../.github/workflows/packaged-security-probe-desktop.yml");
-    expect(workflow).toContain("workflow_dispatch");
+  it("has explicit exact-SHA desktop probe lanes for macOS and Windows", () => {
+    const workflow = source("../../../../.github/workflows/packaged-security-probe-linux.yml");
+    expect(workflow).toContain("desktopAuthorization");
     expect(workflow).toContain("RUN_PACKAGED_SECURITY_PROBE_DESKTOP");
+    expect(workflow).toContain("execute-desktop");
     expect(workflow).toContain("macos-15");
     expect(workflow).toContain("windows-latest");
     expect(workflow).toContain("verify-packaged-security-probe.mjs");
