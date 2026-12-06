@@ -50,6 +50,10 @@ export async function composeRev003HiddenViewExecution(input: {
   stores: Stores;
   orchestrate?: typeof orchestrateHiddenViewProbe;
 }): Promise<{
+  runId: string;
+  attemptId: string;
+  reviewRunId: string;
+  captureSessionId: string;
   evidenceDocumentPath: string;
   evidenceDocument: unknown;
   reviewRunIds: string[];
@@ -69,6 +73,7 @@ export async function composeRev003HiddenViewExecution(input: {
   });
 
   const runtimeOperations: unknown[] = [];
+  const captureSessionIds: string[] = [];
   const scenarioByState = new Map(
     input.manifest.scenarios.map((entry) => [entry.hiddenState, entry]),
   );
@@ -96,18 +101,21 @@ export async function composeRev003HiddenViewExecution(input: {
     runScenario: async (plan: Parameters<typeof driver.runScenario>[0]) => {
       const result = await driver.runScenario(plan);
       if (result.runtimeOperation) runtimeOperations.push(result.runtimeOperation);
+      if (result.captureSessionId) captureSessionIds.push(result.captureSessionId);
       return result;
     },
   };
 
   const probeIdentity = digest({ artifactRoot, manifest: input.manifest });
+  const probeRunId = `probe-${probeIdentity}`;
+  const probeAttemptId = `attempt-${probeIdentity}`;
   const evidenceRoot = join(artifactRoot, "evidence");
   const evidenceDocumentPath = join(artifactRoot, "rev003-hidden-view-evidence.json");
   let evidenceDocument: unknown;
   try {
     evidenceDocument = await (input.orchestrate ?? orchestrateHiddenViewProbe)({
-      runId: `probe-${probeIdentity}`,
-      attemptId: `attempt-${probeIdentity}`,
+      runId: probeRunId,
+      attemptId: probeAttemptId,
       evidenceRoot,
       outputPath: evidenceDocumentPath,
       fixtureUrl: input.fixtureUrl,
@@ -150,7 +158,14 @@ export async function composeRev003HiddenViewExecution(input: {
     negativeControls: input.manifest.negativeControls,
   });
 
+  if (captureSessionIds.length !== input.manifest.scenarios.length) {
+    throw infrastructureInconclusive("not every scenario returned its factual capture session");
+  }
   return {
+    runId: probeRunId,
+    attemptId: probeAttemptId,
+    reviewRunId: input.manifest.scenarios[0]?.scope.runId ?? "",
+    captureSessionId: captureSessionIds[0] ?? "",
     evidenceDocumentPath,
     evidenceDocument,
     reviewRunIds: input.manifest.scenarios.map((scenario) => scenario.scope.runId),

@@ -124,6 +124,8 @@ export class ReviewRunHiddenViewDriver {
   async runScenario(scenarioPlan: HiddenViewScenarioPlan): Promise<{
     captureDir: string;
     tracePath: string;
+    runtimeOperation?: unknown;
+    captureSessionId?: string;
   }> {
     if (!hiddenViewDriverStates.includes(scenarioPlan.hiddenState)) {
       throw infrastructureInconclusive(`unsupported hidden-view state ${scenarioPlan.hiddenState}`);
@@ -163,6 +165,7 @@ export class ReviewRunHiddenViewDriver {
         ...(result.runtimeOperation !== undefined
           ? { runtimeOperation: result.runtimeOperation }
           : {}),
+        captureSessionId: result.captureSessionId,
       };
     } catch (error) {
       if (error instanceof ReviewHiddenControlError) throw error;
@@ -207,6 +210,7 @@ export function createReviewRunHiddenViewScenarioDriver(
     captureDir: string;
     tracePath: string;
     runtimeOperation?: unknown;
+    captureSessionId?: string;
   }>;
 } {
   const { executionForScenario, runnerFactory, ...runnerInput } = input;
