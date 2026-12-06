@@ -22,8 +22,11 @@ function requireArray(value, expected, label, errors) {
 export function validateRev003ConsumerConvergenceContract(document) {
   const errors = [];
   if (document?.schemaVersion !== 1) fail(errors, "schemaVersion must be 1");
-  if (document?.status !== "design_only_not_implemented_no_consumer_evidence")
-    fail(errors, "status must remain design_only_not_implemented_no_consumer_evidence");
+  if (document?.status !== "partial_provenance_persistence_implemented_no_consumer_evidence")
+    fail(
+      errors,
+      "status must remain partial_provenance_persistence_implemented_no_consumer_evidence",
+    );
   if (
     document?.claimBoundary?.excluded !==
     "agent workload execution inside the Kiri runtime or container"
@@ -95,6 +98,14 @@ export function validateRev003ConsumerConvergenceContract(document) {
   ])
     if (document?.reviewResultIntegrity?.[key] !== true)
       fail(errors, `reviewResultIntegrity.${key}: must remain true`);
+  if (
+    document?.homologationScope?.finalRev003Homologation !== "linux_x64_only_by_owner_decision" ||
+    document?.homologationScope?.multiplatform !==
+      "documented_out_of_scope_debt_not_homologation_blocker" ||
+    document?.homologationScope?.hiddenViewTemporalAndConsumerConvergenceStillRequired !== true ||
+    document?.homologationScope?.futureMultiplatformExpansionRequiresNewFullProfileProof !== true
+  )
+    fail(errors, "homologationScope must preserve the explicit Linux x64 owner decision");
   for (const key of [
     "productWideReady",
     "multiplatformSupport",

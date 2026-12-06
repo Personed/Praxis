@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "contractVersion": "2026-12-06-rev003-consumer-convergence",
-  "status": "design_only_not_implemented_no_consumer_evidence",
+  "status": "partial_provenance_persistence_implemented_no_consumer_evidence",
   "scope": "REV-003 final-product consumer convergence means real product consumption of RuntimeManager readiness and leases with auditable provenance; it does not mean agent workload execution inside the runtime",
   "claimBoundary": {
     "included": "real product consumption of RuntimeManager readiness and consumer leases through the packaged Tauri/sidecar boundary, with auditable provenance",
@@ -56,5 +56,18 @@
     "rev003Homologated": false,
     "agentWorkloadSandboxedInRuntime": false,
     "consumerConvergenceHomologated": false
+  },
+  "homologationScope": {
+    "finalRev003Homologation": "linux_x64_only_by_owner_decision",
+    "multiplatform": "documented_out_of_scope_debt_not_homologation_blocker",
+    "windowsDebt": "upstream first-run limitation remains documented out of scope",
+    "macosDebt": "hosted runner insufficiency remains documented out of scope",
+    "hiddenViewTemporalAndConsumerConvergenceStillRequired": true,
+    "futureMultiplatformExpansionRequiresNewFullProfileProof": true
+  },
+  "implementationStatus": {
+    "runtimeProvenancePersistence": "partial_productive_implementation",
+    "packagedTauriProbeEvidence": false,
+    "endToEndConsumerConvergence": false
   }
 }

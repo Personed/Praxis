@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   waitForKiriRuntimeReady: vi.fn(),
+  readKiriRuntimeEvents: vi.fn(),
   cancelKiriRuntimeConsumer: vi.fn(),
   createAgentSession: vi.fn(),
   getDatabase: vi.fn(),
@@ -60,6 +61,7 @@ vi.mock("./tools/registry", () => ({
 
 vi.mock("../kiri/runtime-reverse", () => ({
   waitForKiriRuntimeReady: mocks.waitForKiriRuntimeReady,
+  readKiriRuntimeEvents: mocks.readKiriRuntimeEvents,
   cancelKiriRuntimeConsumer: mocks.cancelKiriRuntimeConsumer,
 }));
 
@@ -75,11 +77,22 @@ describe("review-service Pi SDK runtime wiring", () => {
     }));
     mocks.getDatabase.mockReturnValue({
       prepare: () => ({ run: vi.fn() }),
+      exec: vi.fn(),
+      isTransaction: false,
     });
     mocks.getModelRegistry.mockReturnValue({ authStorage: {} });
-    mocks.waitForKiriRuntimeReady
+    mocks.waitForKiriRuntimeReady.mockReset().mockResolvedValue({
+      state: "ready",
+      stage: "verify_capabilities",
+      operationId: "operation-ready",
+      artifactVersion: "0.3.0",
+      artifactDigest: "a".repeat(64),
+      manifestSelected: "matrix#linux-x64",
+      diagnosticRefs: [],
+    });
+    mocks.readKiriRuntimeEvents
       .mockReset()
-      .mockResolvedValue({ state: "ready", stage: "verify_capabilities" });
+      .mockResolvedValue([{ sequence: 1, type: "operation.ready", payload: {}, createdAt: "now" }]);
     mocks.cancelKiriRuntimeConsumer.mockReset().mockResolvedValue({});
     mocks.resolveActiveTools.mockReturnValue(["review-tool"]);
     mocks.getCustomToolDefinitions.mockReturnValue(["review-custom-tool"]);
@@ -161,6 +174,11 @@ describe("review-service Pi SDK runtime wiring", () => {
     mocks.waitForKiriRuntimeReady.mockResolvedValueOnce({
       state: "reboot_required",
       stage: "configure_os_engine",
+      operationId: "operation-reboot",
+      artifactVersion: "0.3.0",
+      artifactDigest: "a".repeat(64),
+      manifestSelected: "matrix#linux-x64",
+      diagnosticRefs: [],
     });
     const result = await startAgentReview({ cwd: "/fixture", modelId: "chosen-model" });
 

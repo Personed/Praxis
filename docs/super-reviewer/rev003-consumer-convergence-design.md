@@ -1,6 +1,6 @@
 # REV-003 consumer convergence — design do consumidor produto-final
 
-Data: 2026-12-06. Estado: `design_only_not_implemented_no_consumer_evidence`. Este documento não implementa produção, não executa probe e não produz evidência. Ele registra a fronteira aprovada de claim antes das microfatias de implementação/prova.
+Data: 2026-12-06. Estado: `partial_provenance_persistence_implemented_no_consumer_evidence`. Este documento registra a fronteira aprovada de claim; a microfatia produtiva de proveniência já existe parcialmente, mas probe/evidência de convergência consumidor-final ainda não existem.
 
 ## Fronteira de claim
 
@@ -28,6 +28,14 @@ A primeira prova precisa executar em Linux x64 com pacote Tauri real, reverse-RP
 ## Matriz negativa mínima
 
 A matriz precisa cobrir bridge indisponível, payload runtime malformado, preparação bloqueada, cancelamento do consumidor, crash/restart de processo, timeout de preparação e observação de release do lease. Falha de infraestrutura não é passe nem refutação funcional da review; é classificação separada e fail-closed.
+
+## Reescopo de homologação decidido pelo owner
+
+Em 2026-12-06 o owner decidiu explicitamente que a homologação final REV-003 será **scoped to Linux x64 by owner decision; multiplatform documented out of scope**. Esta decisão não apaga dívidas: a limitação upstream de first-run no Windows e a insuficiência do hosted runner macOS permanecem registradas como dívida multiplataforma fora de escopo. Hidden-view proof execution, temporal stability N=5 e convergência consumidor-final continuam obrigatórios. Qualquer expansão futura para macOS/Windows exigirá prova nova no perfil completo, nunca perfil reduzido.
+
+## Atualização de implementação parcial
+
+A microfatia produtiva de proveniência passa a persistir, no caminho real `startAgentReview`, a correlação `reviewId`/consumer/operation, versão/digest/manifesto, referências de eventos/diagnósticos e outcome de release do lease, com rótulo enforced `local-analysis-not-review` para heurísticas locais. Isso é apenas persistência produtiva parcial: ainda não é pacote Tauri/probe/end-to-end, não é evidência de convergência consumidor-final e não altera homologação.
 
 ## Escopo de claims
 

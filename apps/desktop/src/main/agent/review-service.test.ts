@@ -14,7 +14,12 @@ const reviewMocks = vi.hoisted(() => {
     getPath: vi.fn(() => "/tmp"),
     selectedModel,
     defaultModel,
-    database: { prepare: vi.fn(() => ({ run: vi.fn() })) },
+    database: {
+      prepare: vi.fn(),
+      exec: vi.fn(),
+      isTransaction: false,
+      runs: [] as Array<{ sql: string; params: unknown[] }>,
+    },
   };
 });
 
@@ -49,7 +54,18 @@ vi.mock("./tools/registry", () => ({
 }));
 
 vi.mock("../kiri/runtime-reverse", () => ({
-  cancelKiriRuntimeConsumer: vi.fn(async () => ({})),
+  cancelKiriRuntimeConsumer: vi.fn(async () => ({
+    outcome: "confirmed_cancelled",
+    consumerId: "consumer",
+    operationId: "operation-ready",
+    cancelIntentPersisted: true,
+    stopSharedInstallation: false,
+    observedCancellation: true,
+    automaticCleanupReplayAllowed: false,
+  })),
+  readKiriRuntimeEvents: vi.fn(async () => [
+    { sequence: 1, type: "operation.ready", payload: {}, createdAt: "now" },
+  ]),
   waitForKiriRuntimeReady: vi.fn(async () => ({
     schemaVersion: 1,
     requestId: "request-ready",
@@ -84,7 +100,13 @@ describe("review-service", () => {
     reviewMocks.loaderOptions.length = 0;
     reviewMocks.loaderReload.mockReset().mockResolvedValue(undefined);
     reviewMocks.readDiff.mockReset().mockResolvedValue({ diff: "+synthetic review change" });
-    reviewMocks.database.prepare.mockClear();
+    reviewMocks.database.prepare.mockReset().mockImplementation((sql: string) => ({
+      run: (...params: unknown[]) => {
+        reviewMocks.database.runs.push({ sql, params });
+      },
+    }));
+    reviewMocks.database.exec.mockClear();
+    reviewMocks.database.runs.length = 0;
     const session = {
       subscribe: vi.fn((listener: (event: unknown) => void) => {
         listener({
@@ -119,6 +141,28 @@ describe("review-service", () => {
     expect(reviewMocks.createAgentSession).toHaveBeenCalledWith(
       expect.objectContaining({ model: reviewMocks.selectedModel }),
     );
+    const provenanceInsert = reviewMocks.database.runs.find((row) =>
+      row.sql.includes("insert into agent_review_runtime_provenance"),
+    );
+    expect(provenanceInsert?.params[2]).toBeNull();
+    expect(JSON.parse(String(provenanceInsert?.params[8]))).toMatchObject({
+      outcome: "preparation_pending",
+    });
+    const provenanceUpdate = reviewMocks.database.runs.find((row) =>
+      row.sql.includes("update agent_review_runtime_provenance"),
+    );
+    expect(provenanceUpdate?.params).toEqual(
+      expect.arrayContaining(["operation-ready", "0.3.0", "a".repeat(64), "matrix#linux-x64"]),
+    );
+    expect(JSON.parse(String(provenanceUpdate?.params[4]))).toEqual([
+      { sequence: 1, type: "operation.ready" },
+    ]);
+    expect(JSON.parse(String(provenanceUpdate?.params[6]))).toMatchObject({
+      outcome: "confirmed_cancelled",
+      observedCancellation: true,
+    });
+    expect(provenanceUpdate?.params[12]).toBe(result.id);
+    expect(provenanceUpdate?.params[13]).toBe(`agent-review:${result.id}`);
   });
 
   it("parses strict JSON review output", () => {
@@ -147,7 +191,10 @@ describe("review-service", () => {
     const result = parseReviewOutput("not json", diff);
 
     expect(result.summary).toBe("not json");
-    expect(result.issues[0]?.title).toBe("Possible secret in added code");
+    expect(result.issues[0]?.title).toBe(
+      "local-analysis-not-review: Possible secret in added code",
+    );
+    expect(result.usedLocalAnalysis).toBe(true);
   });
 
   it("detects heuristic TODO and secrets", () => {
@@ -161,5 +208,75 @@ describe("review-service", () => {
       "Possible secret in added code",
       "Unresolved TODO in diff",
     ]);
+  });
+});
+
+describe("review runtime provenance export", () => {
+  it("reads the canonical persisted provenance shape with release outcome mapping", async () => {
+    const { DatabaseSync } = await import("node:sqlite");
+    const db = new DatabaseSync(":memory:");
+    db.exec(`
+      create table agent_review_runtime_provenance (
+        review_id text primary key,
+        consumer_id text not null,
+        operation_id text,
+        artifact_version text,
+        artifact_digest text,
+        manifest_selected text,
+        runtime_event_refs_json text not null,
+        diagnostic_refs_json text not null,
+        lease_cancel_outcome_json text not null,
+        runtime_ready_observed_before_review_start integer not null,
+        local_execution_fallback_observed integer not null,
+        local_analysis_label text,
+        preparation_failure_kind text,
+        created_at text not null,
+        updated_at text not null
+      );
+    `);
+    db.prepare(
+      `insert into agent_review_runtime_provenance values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      "review-1",
+      "agent-review:review-1",
+      "operation-1",
+      "0.3.0",
+      "a".repeat(64),
+      "matrix#linux-x64",
+      JSON.stringify([{ sequence: 1, type: "operation.ready" }]),
+      JSON.stringify(["diag-1"]),
+      JSON.stringify({
+        outcome: "confirmed_cancelled",
+        consumerId: "agent-review:review-1",
+        operationId: "operation-1",
+        cancelIntentPersisted: true,
+        stopSharedInstallation: false,
+        observedCancellation: true,
+        automaticCleanupReplayAllowed: false,
+      }),
+      1,
+      0,
+      null,
+      null,
+      "now",
+      "now",
+    );
+
+    const { readAgentReviewRuntimeProvenance } = await import("./review-service");
+    expect(readAgentReviewRuntimeProvenance("review-1", db as never)).toMatchObject({
+      schemaVersion: 1,
+      kind: "rev003-consumer-provenance-export",
+      reviewId: "review-1",
+      consumerId: "agent-review:review-1",
+      operationId: "operation-1",
+      artifactDigest: "a".repeat(64),
+      runtimeEventRefs: [{ sequence: 1, type: "operation.ready" }],
+      diagnosticRefs: ["diag-1"],
+      leaseCancelOutcome: "release_observed",
+      runtimeReadyObservedBeforeReviewStart: true,
+      localExecutionFallbackObserved: false,
+      localAnalysisPresented: false,
+    });
+    db.close();
   });
 });

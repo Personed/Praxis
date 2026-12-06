@@ -2,6 +2,10 @@
 
 Data: 2026-12-06. Estado: `design_only_not_implemented_no_consumer_evidence`. Este documento prepara a validação independente da futura evidência de convergência consumidor-final. Ele não implementa produção, não executa probe, não produz evidência e não altera READY/homologação.
 
+## Reescopo de homologação
+
+A homologação final REV-003 é **scoped to Linux x64 by owner decision; multiplatform documented out of scope**. As lacunas Windows/macOS permanecem dívida documentada fora de escopo e qualquer expansão futura exige prova nova no perfil completo. Este probe continua obrigatório dentro do escopo Linux x64.
+
 ## Dependência produtiva
 
 A execução real depende primeiro da microfatia produtiva que persiste proveniência de consumo RuntimeManager no caminho de review/ledger. Este probe-side não substitui essa implementação e não transforma harness em prova produtiva.

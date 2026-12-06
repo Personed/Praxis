@@ -281,5 +281,12 @@
         "REV-003 homologation"
       ]
     }
+  },
+  "homologationScope": {
+    "finalRev003Homologation": "linux_x64_only_by_owner_decision",
+    "multiplatform": "documented_out_of_scope_debt_not_homologation_blocker",
+    "windowsDebt": "upstream first-run limitation remains documented out of scope",
+    "macosDebt": "hosted runner insufficiency remains documented out of scope",
+    "futureMultiplatformExpansionRequiresNewFullProfileProof": true
   }
 }

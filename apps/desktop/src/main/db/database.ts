@@ -224,6 +224,24 @@ export function migrateDatabase(db: DatabaseSync): void {
       created_at text not null
     );
 
+    create table if not exists agent_review_runtime_provenance (
+      review_id text primary key references agent_reviews(id) on delete cascade,
+      consumer_id text not null,
+      operation_id text,
+      artifact_version text,
+      artifact_digest text,
+      manifest_selected text,
+      runtime_event_refs_json text not null,
+      diagnostic_refs_json text not null,
+      lease_cancel_outcome_json text not null,
+      runtime_ready_observed_before_review_start integer not null,
+      local_execution_fallback_observed integer not null,
+      local_analysis_label text,
+      preparation_failure_kind text,
+      created_at text not null,
+      updated_at text not null
+    );
+
     create table if not exists app_settings (
       key text primary key,
       value text,

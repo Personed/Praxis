@@ -12,7 +12,13 @@ import { z } from "zod";
 import type { AgentReviewDepth, AgentReviewIssue, AgentReviewResult } from "../../shared/contracts";
 import { getDatabase } from "../db/database";
 import { readDiff } from "../git/git-service";
-import { cancelKiriRuntimeConsumer, waitForKiriRuntimeReady } from "../kiri/runtime-reverse";
+import {
+  cancelKiriRuntimeConsumer,
+  type KiriRuntimeCancelOutcome,
+  type KiriRuntimeOperation,
+  readKiriRuntimeEvents,
+  waitForKiriRuntimeReady,
+} from "../kiri/runtime-reverse";
 import { findModel, getDefaultModel, getModelRegistry, isUsableModelId } from "./model-service";
 import { toolRegistry } from "./tools/registry";
 
@@ -42,26 +48,258 @@ function toReviewIssue(
   };
 }
 
+const LOCAL_ANALYSIS_LABEL = "local-analysis-not-review";
+
+type StoredLeaseCancelOutcome = Partial<
+  Omit<KiriRuntimeCancelOutcome, "outcome" | "consumerId">
+> & {
+  outcome: string;
+  consumerId: string;
+  cancelCallError?: string;
+};
+
+type ReviewRuntimeProvenance = {
+  consumerId: string;
+  operationId: string | null;
+  artifactVersion: string | null;
+  artifactDigest: string | null;
+  manifestSelected: string | null;
+  runtimeEventRefs: Array<{ sequence: number; type: string }>;
+  diagnosticRefs: string[];
+  leaseCancelOutcome: StoredLeaseCancelOutcome;
+  runtimeReadyObservedBeforeReviewStart: boolean;
+  localExecutionFallbackObserved: boolean;
+  preparationFailureKind: string | null;
+};
+
+function markLocalAnalysisNotReview(issues: AgentReviewIssue[]): AgentReviewIssue[] {
+  return issues.map((issue) => ({
+    ...issue,
+    title: `${LOCAL_ANALYSIS_LABEL}: ${issue.title}`,
+    detail: `${LOCAL_ANALYSIS_LABEL}. ${issue.detail}`,
+  }));
+}
+
+function insertReview(db: ReturnType<typeof getDatabase>, review: AgentReviewResult): void {
+  db.prepare(
+    `insert into agent_reviews (
+      id, session_id, workspace_id, cwd, depth, status, summary, issues_json, created_at
+     )
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    review.id,
+    review.sessionId ?? null,
+    review.workspaceId ?? null,
+    review.cwd,
+    review.depth,
+    review.status,
+    review.summary,
+    JSON.stringify(review.issues),
+    review.createdAt,
+  );
+}
+
+function updateReview(db: ReturnType<typeof getDatabase>, review: AgentReviewResult): void {
+  db.prepare(
+    `update agent_reviews set
+      session_id = ?, workspace_id = ?, cwd = ?, depth = ?, status = ?, summary = ?, issues_json = ?
+     where id = ?`,
+  ).run(
+    review.sessionId ?? null,
+    review.workspaceId ?? null,
+    review.cwd,
+    review.depth,
+    review.status,
+    review.summary,
+    JSON.stringify(review.issues),
+    review.id,
+  );
+}
+
+function writeRuntimeProvenance(
+  db: ReturnType<typeof getDatabase>,
+  review: AgentReviewResult,
+  provenance: ReviewRuntimeProvenance,
+  now: string,
+  mode: "insert" | "update",
+): void {
+  const values = [
+    provenance.consumerId,
+    provenance.operationId,
+    provenance.artifactVersion,
+    provenance.artifactDigest,
+    provenance.manifestSelected,
+    JSON.stringify(provenance.runtimeEventRefs),
+    JSON.stringify(provenance.diagnosticRefs),
+    JSON.stringify(provenance.leaseCancelOutcome),
+    provenance.runtimeReadyObservedBeforeReviewStart ? 1 : 0,
+    provenance.localExecutionFallbackObserved ? 1 : 0,
+    provenance.localExecutionFallbackObserved ? LOCAL_ANALYSIS_LABEL : null,
+    provenance.preparationFailureKind,
+  ];
+  if (mode === "insert") {
+    db.prepare(
+      `insert into agent_review_runtime_provenance (
+        review_id, consumer_id, operation_id, artifact_version, artifact_digest, manifest_selected,
+        runtime_event_refs_json, diagnostic_refs_json, lease_cancel_outcome_json,
+        runtime_ready_observed_before_review_start, local_execution_fallback_observed,
+        local_analysis_label, preparation_failure_kind, created_at, updated_at
+       ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(review.id, ...values, now, now);
+    return;
+  }
+  db.prepare(
+    `update agent_review_runtime_provenance set
+      operation_id = ?, artifact_version = ?, artifact_digest = ?, manifest_selected = ?,
+      runtime_event_refs_json = ?, diagnostic_refs_json = ?, lease_cancel_outcome_json = ?,
+      runtime_ready_observed_before_review_start = ?, local_execution_fallback_observed = ?,
+      local_analysis_label = ?, preparation_failure_kind = ?, updated_at = ?
+     where review_id = ? and consumer_id = ?`,
+  ).run(
+    provenance.operationId,
+    provenance.artifactVersion,
+    provenance.artifactDigest,
+    provenance.manifestSelected,
+    JSON.stringify(provenance.runtimeEventRefs),
+    JSON.stringify(provenance.diagnosticRefs),
+    JSON.stringify(provenance.leaseCancelOutcome),
+    provenance.runtimeReadyObservedBeforeReviewStart ? 1 : 0,
+    provenance.localExecutionFallbackObserved ? 1 : 0,
+    provenance.localExecutionFallbackObserved ? LOCAL_ANALYSIS_LABEL : null,
+    provenance.preparationFailureKind,
+    now,
+    review.id,
+    provenance.consumerId,
+  );
+}
+
 function persistReview(review: AgentReviewResult): AgentReviewResult {
-  getDatabase()
-    .prepare(
-      `insert into agent_reviews (
-        id, session_id, workspace_id, cwd, depth, status, summary, issues_json, created_at
-       )
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(
-      review.id,
-      review.sessionId ?? null,
-      review.workspaceId ?? null,
-      review.cwd,
-      review.depth,
-      review.status,
-      review.summary,
-      JSON.stringify(review.issues),
-      review.createdAt,
-    );
+  insertReview(getDatabase(), review);
   return review;
+}
+
+function persistInitialReviewWithRuntimeProvenance(
+  review: AgentReviewResult,
+  provenance: ReviewRuntimeProvenance,
+): void {
+  const db = getDatabase();
+  const now = new Date().toISOString();
+  db.exec("begin immediate");
+  try {
+    insertReview(db, review);
+    writeRuntimeProvenance(db, review, provenance, now, "insert");
+    db.exec("commit");
+  } catch (error) {
+    if (db.isTransaction) db.exec("rollback");
+    throw error;
+  }
+}
+
+function settleReviewWithRuntimeProvenance(
+  review: AgentReviewResult,
+  provenance: ReviewRuntimeProvenance,
+): AgentReviewResult {
+  const db = getDatabase();
+  const now = new Date().toISOString();
+  db.exec("begin immediate");
+  try {
+    updateReview(db, review);
+    writeRuntimeProvenance(db, review, provenance, now, "update");
+    db.exec("commit");
+    return review;
+  } catch (error) {
+    if (db.isTransaction) db.exec("rollback");
+    throw error;
+  }
+}
+
+function canonicalLeaseCancelOutcome(outcome: StoredLeaseCancelOutcome): string {
+  if (
+    outcome.outcome === "confirmed_cancelled" &&
+    outcome.observedCancellation === true &&
+    outcome.automaticCleanupReplayAllowed === false
+  ) {
+    return "release_observed";
+  }
+  if (outcome.cancelCallError) return "cancel_call_failed";
+  return "outcome_unknown";
+}
+
+export type AgentReviewRuntimeProvenanceExport = {
+  schemaVersion: 1;
+  kind: "rev003-consumer-provenance-export";
+  reviewId: string;
+  consumerId: string;
+  operationId: string | null;
+  artifactVersion: string | null;
+  artifactDigest: string | null;
+  manifestSelected: string | null;
+  runtimeEventRefs: Array<{ sequence: number; type: string }>;
+  diagnosticRefs: string[];
+  leaseCancelOutcome: string;
+  leaseCancelOutcomeDetail: StoredLeaseCancelOutcome;
+  runtimeReadyObservedBeforeReviewStart: boolean;
+  localExecutionFallbackObserved: boolean;
+  localAnalysisPresented: boolean;
+  localAnalysisLabel: string | null;
+  preparationFailureKind: string | null;
+};
+
+type ProvenanceRow = {
+  consumerId: string;
+  operationId: string | null;
+  artifactVersion: string | null;
+  artifactDigest: string | null;
+  manifestSelected: string | null;
+  runtimeEventRefsJson: string;
+  diagnosticRefsJson: string;
+  leaseCancelOutcomeJson: string;
+  runtimeReadyObservedBeforeReviewStart: number;
+  localExecutionFallbackObserved: number;
+  localAnalysisLabel: string | null;
+  preparationFailureKind: string | null;
+};
+
+/** Canonical durable read/export shape for the REV-003 consumer-convergence evidence adapter. */
+export function readAgentReviewRuntimeProvenance(
+  reviewId: string,
+  db: ReturnType<typeof getDatabase> = getDatabase(),
+): AgentReviewRuntimeProvenanceExport | null {
+  const row = db
+    .prepare(
+      `select consumer_id as consumerId, operation_id as operationId,
+        artifact_version as artifactVersion, artifact_digest as artifactDigest,
+        manifest_selected as manifestSelected, runtime_event_refs_json as runtimeEventRefsJson,
+        diagnostic_refs_json as diagnosticRefsJson, lease_cancel_outcome_json as leaseCancelOutcomeJson,
+        runtime_ready_observed_before_review_start as runtimeReadyObservedBeforeReviewStart,
+        local_execution_fallback_observed as localExecutionFallbackObserved,
+        local_analysis_label as localAnalysisLabel, preparation_failure_kind as preparationFailureKind
+       from agent_review_runtime_provenance where review_id = ?`,
+    )
+    .get(reviewId) as ProvenanceRow | undefined;
+  if (!row) return null;
+  const leaseCancelOutcomeDetail = JSON.parse(
+    row.leaseCancelOutcomeJson,
+  ) as StoredLeaseCancelOutcome;
+  return {
+    schemaVersion: 1,
+    kind: "rev003-consumer-provenance-export",
+    reviewId,
+    consumerId: row.consumerId,
+    operationId: row.operationId,
+    artifactVersion: row.artifactVersion,
+    artifactDigest: row.artifactDigest,
+    manifestSelected: row.manifestSelected,
+    runtimeEventRefs: JSON.parse(row.runtimeEventRefsJson),
+    diagnosticRefs: JSON.parse(row.diagnosticRefsJson),
+    leaseCancelOutcome: canonicalLeaseCancelOutcome(leaseCancelOutcomeDetail),
+    leaseCancelOutcomeDetail,
+    runtimeReadyObservedBeforeReviewStart: row.runtimeReadyObservedBeforeReviewStart === 1,
+    localExecutionFallbackObserved: row.localExecutionFallbackObserved === 1,
+    localAnalysisPresented: row.localExecutionFallbackObserved === 1,
+    localAnalysisLabel: row.localAnalysisLabel,
+    preparationFailureKind: row.preparationFailureKind,
+  };
 }
 
 function buildReviewPrompt(diff: string, depth: AgentReviewDepth): string {
@@ -91,27 +329,29 @@ function extractJsonObject(text: string): string | undefined {
 export function parseReviewOutput(
   text: string,
   fallbackDiff: string,
-): Pick<AgentReviewResult, "summary" | "issues"> {
+): Pick<AgentReviewResult, "summary" | "issues"> & { usedLocalAnalysis: boolean } {
   const candidate = extractJsonObject(text) ?? text.trim();
   try {
     const parsed = reviewOutputSchema.parse(JSON.parse(candidate));
     return {
       summary: parsed.summary,
       issues: parsed.issues.map(toReviewIssue),
+      usedLocalAnalysis: false,
     };
   } catch {
     const summary = text
       .split("\n")
       .map((line) => line.trim())
       .find(Boolean);
-    const fallbackIssues = inspectDiff(fallbackDiff);
+    const fallbackIssues = markLocalAnalysisNotReview(inspectDiff(fallbackDiff));
     return {
       summary:
         summary ??
         (fallbackIssues.length === 0
-          ? "Review completed, but the model response was not valid JSON. No heuristic issues found."
-          : "Review completed with fallback heuristic findings."),
+          ? `${LOCAL_ANALYSIS_LABEL}: review completed, but the model response was not valid JSON; no heuristic issues found.`
+          : `${LOCAL_ANALYSIS_LABEL}: review completed with fallback heuristic findings.`),
       issues: fallbackIssues,
+      usedLocalAnalysis: true,
     };
   }
 }
@@ -221,8 +461,47 @@ export async function startAgentReview(input: {
 
   const consumerId = `agent-review:${baseReview.id}`;
   const platform = kiriPlatformToken();
+  let runtime: KiriRuntimeOperation | undefined;
+  let runtimeEventRefs: ReviewRuntimeProvenance["runtimeEventRefs"] = [];
+  let runtimeReadyObserved = false;
+  let localExecutionFallbackObserved = false;
+  let preparationFailureKind: string | null = null;
+  let review: AgentReviewResult;
+  const reviewIdentity = {
+    ...baseReview,
+    ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
+    ...(input.workspaceId !== undefined ? { workspaceId: input.workspaceId } : {}),
+  };
+  persistInitialReviewWithRuntimeProvenance(
+    {
+      ...reviewIdentity,
+      status: "failed",
+      summary:
+        "Review did not complete; runtime/review outcome remains uncertain. This durable record is not a review result.",
+      issues: [],
+    },
+    {
+      consumerId,
+      operationId: null,
+      artifactVersion: null,
+      artifactDigest: null,
+      manifestSelected: null,
+      runtimeEventRefs: [],
+      diagnosticRefs: [],
+      leaseCancelOutcome: {
+        outcome: "preparation_pending",
+        consumerId,
+        observedCancellation: false,
+        automaticCleanupReplayAllowed: false,
+      },
+      runtimeReadyObservedBeforeReviewStart: false,
+      localExecutionFallbackObserved: false,
+      preparationFailureKind: null,
+    },
+  );
+
   try {
-    const runtime = await waitForKiriRuntimeReady({
+    runtime = await waitForKiriRuntimeReady({
       requestId: `agent-review-ready-${baseReview.id}`,
       consumerId,
       installationId: "praxis-kiri-runtime",
@@ -233,31 +512,79 @@ export async function startAgentReview(input: {
     if (runtime.state !== "ready") {
       throw new Error(`Kiri runtime is not ready (state ${runtime.state}, stage ${runtime.stage})`);
     }
+    runtimeReadyObserved = true;
+    const runtimeEvents = await readKiriRuntimeEvents(runtime.operationId);
+    if (runtimeEvents.length === 0) {
+      throw new Error("Kiri RuntimeManager readiness has no durable event references");
+    }
+    runtimeEventRefs = runtimeEvents.map((event) => ({
+      sequence: event.sequence,
+      type: event.type,
+    }));
     const response = await runPiReview(input.cwd, diff, depth, input.modelId);
     const parsed = parseReviewOutput(response, diff);
-    return persistReview({
-      ...baseReview,
-      ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
-      ...(input.workspaceId !== undefined ? { workspaceId: input.workspaceId } : {}),
+    localExecutionFallbackObserved = parsed.usedLocalAnalysis;
+    review = {
+      ...reviewIdentity,
       status: "completed",
       summary: parsed.summary,
       issues: parsed.issues,
-    });
+    };
   } catch (error) {
-    const issues = inspectDiff(diff);
-    return persistReview({
-      ...baseReview,
-      ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
-      ...(input.workspaceId !== undefined ? { workspaceId: input.workspaceId } : {}),
+    const message = error instanceof Error ? error.message : String(error);
+    preparationFailureKind = runtimeReadyObserved
+      ? null
+      : /timeout|deadline/i.test(message)
+        ? "preparation_timeout"
+        : /unavailable|malformed|bridge/i.test(message)
+          ? "runtime_bridge_failure"
+          : "runtime_not_ready";
+    localExecutionFallbackObserved = true;
+    review = {
+      ...reviewIdentity,
       status: "failed",
-      summary: `Agent review failed: ${error instanceof Error ? error.message : String(error)}`,
-      issues,
-    });
-  } finally {
-    await cancelKiriRuntimeConsumer(consumerId, AbortSignal.timeout(5_000)).catch(() => {
-      console.warn("[modus] Could not release the review's Kiri preparation lease.");
-    });
+      summary: `Agent review failed: ${message}`,
+      issues: markLocalAnalysisNotReview(inspectDiff(diff)),
+    };
   }
+
+  let leaseCancelOutcome: StoredLeaseCancelOutcome;
+  try {
+    const outcome = await cancelKiriRuntimeConsumer(consumerId, AbortSignal.timeout(5_000));
+    leaseCancelOutcome =
+      outcome && typeof outcome === "object"
+        ? { ...outcome, consumerId, outcome: outcome.outcome ?? "outcome_unknown" }
+        : {
+            outcome: "outcome_unknown",
+            consumerId,
+            observedCancellation: false,
+            automaticCleanupReplayAllowed: false,
+            cancelCallError: "cancel outcome missing",
+          };
+  } catch (error) {
+    leaseCancelOutcome = {
+      outcome: "outcome_unknown",
+      consumerId,
+      observedCancellation: false,
+      automaticCleanupReplayAllowed: false,
+      cancelCallError: error instanceof Error ? error.message : String(error),
+    };
+    console.warn("[modus] Could not release the review's Kiri preparation lease.");
+  }
+
+  return settleReviewWithRuntimeProvenance(review, {
+    consumerId,
+    operationId: runtime?.operationId ?? null,
+    artifactVersion: runtime?.artifactVersion ?? null,
+    artifactDigest: runtime?.artifactDigest ?? null,
+    manifestSelected: runtime?.manifestSelected ?? null,
+    runtimeEventRefs,
+    diagnosticRefs: runtime?.diagnosticRefs ?? [],
+    leaseCancelOutcome,
+    runtimeReadyObservedBeforeReviewStart: runtimeReadyObserved,
+    localExecutionFallbackObserved,
+    preparationFailureKind,
+  });
 }
 
 export function inspectDiff(diff: string): AgentReviewIssue[] {
