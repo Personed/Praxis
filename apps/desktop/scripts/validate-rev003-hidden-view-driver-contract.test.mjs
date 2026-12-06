@@ -4,7 +4,10 @@ import { validateRev003HiddenViewDriverContract } from "./validate-rev003-hidden
 
 const contract = JSON.parse(
   readFileSync(
-    new URL("../../../docs/super-reviewer/rev003-hidden-view-driver-contract.json", import.meta.url),
+    new URL(
+      "../../../docs/super-reviewer/rev003-hidden-view-driver-contract.json",
+      import.meta.url,
+    ),
     "utf8",
   ),
 );
