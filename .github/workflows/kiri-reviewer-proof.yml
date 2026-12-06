@@ -45,6 +45,11 @@ jobs:
           path: kiri-rev002-linux-x64-deb.json
           if-no-files-found: error
 
+      - name: Install host-side ffprobe for independent media validation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
       - name: Run REV-003 browser/media proof on Kiri
         run: node apps/desktop/scripts/probe-rev003-kiri-evidence.mjs --output kiri-rev003-linux-x64.json --evidence-dir rev003-evidence-linux-x64 --run-id gh-${{ github.run_id }}-linux-x64 --attempt-id attempt-${{ github.run_attempt }} --expect-arch x86_64
 
