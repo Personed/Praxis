@@ -118,29 +118,36 @@ export async function runRev003HiddenViewProbeEntrypoint(
   const startedAt = nowIso();
   let fixtureServer: Server | undefined;
   let terminalWritten = false;
+  const observationRunId = env.GITHUB_RUN_ID
+    ? `ci-${env.GITHUB_RUN_ID}`
+    : `local-probe-${process.pid}`;
+  const observationAttemptId = env.GITHUB_RUN_ATTEMPT
+    ? `ci-${env.GITHUB_RUN_ATTEMPT}`
+    : "local-attempt-1";
+  const externalCorrelation = {
+    observationRunId,
+    observationAttemptId,
+    nonProductiveCorrelationOnly: true as const,
+    provenanceSourceOfTruth: "per_scenario_productive_execution_facts" as const,
+  };
 
   const writeTerminal = (
     outcome: Rev003HiddenViewProbeTerminalOutcome,
     reason: string | undefined,
     supporting: Record<string, string | string[]>,
     identity: {
-      runId?: string;
-      attemptId?: string;
       evidenceDocumentPath?: string;
-      reviewRunId?: string;
-      captureSessionId?: string;
+      reviewRunIds?: string[];
+      captureSessionIds?: string[];
     } = {},
   ) => {
     writeAtomicJson(resolve(resultPath), {
       schemaVersion: 1,
       kind: "rev003-hidden-view-ci-probe-result",
       proofOutcome: outcome,
-      runId:
-        identity.runId ??
-        (env.GITHUB_RUN_ID ? `ci-${env.GITHUB_RUN_ID}` : `local-probe-${process.pid}`),
-      attemptId:
-        identity.attemptId ??
-        (env.GITHUB_RUN_ATTEMPT ? `ci-${env.GITHUB_RUN_ATTEMPT}` : "local-attempt-1"),
+      runId: observationRunId,
+      attemptId: observationAttemptId,
+      externalCorrelation,
       rawArtifactRoot: artifactRoot,
       artifactsMeasuredAtExecution: true,
       platform: { os: process.platform, arch: process.arch },
@@ -153,9 +160,9 @@ export async function runRev003HiddenViewProbeEntrypoint(
       ...(identity.evidenceDocumentPath !== undefined
         ? { evidenceDocumentPath: identity.evidenceDocumentPath }
         : {}),
-      ...(identity.reviewRunId !== undefined ? { reviewRunId: identity.reviewRunId } : {}),
-      ...(identity.captureSessionId !== undefined
-        ? { captureSessionId: identity.captureSessionId }
+      ...(identity.reviewRunIds !== undefined ? { reviewRunIds: identity.reviewRunIds } : {}),
+      ...(identity.captureSessionIds !== undefined
+        ? { captureSessionIds: identity.captureSessionIds }
         : {}),
       infrastructureInconclusiveNeverCountsAsProof: true,
       infrastructureInconclusiveBreaksConsecutivePassCounting: true,
@@ -207,13 +214,12 @@ export async function runRev003HiddenViewProbeEntrypoint(
         manifest,
         virtualWindow: options.virtualWindow as never,
         stores: productionHiddenViewFactStores(ledger, execution),
+        externalCorrelation,
       });
       writeTerminal("proof_pass", undefined, composed.supportingArtifacts, {
-        runId: composed.runId,
-        attemptId: composed.attemptId,
         evidenceDocumentPath: composed.evidenceDocumentPath,
-        reviewRunId: composed.reviewRunId,
-        captureSessionId: composed.captureSessionId,
+        reviewRunIds: composed.reviewRunIds,
+        captureSessionIds: composed.captureSessionIds,
       });
     } catch (error) {
       const outcome = hiddenViewComposerProofOutcome(error);

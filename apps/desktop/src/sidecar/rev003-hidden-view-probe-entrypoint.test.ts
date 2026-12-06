@@ -134,13 +134,10 @@ describe("rev003 hidden-view probe entrypoint", () => {
     const provenance = provenanceFile(dir, join(artifacts, "captures"));
     composer.compose.mockImplementation(async () => {
       return {
-        runId: "probe-run",
-        attemptId: "probe-attempt",
-        reviewRunId: "review-run-0",
-        captureSessionId: "capture-0",
         evidenceDocumentPath: join(artifacts, "evidence.json"),
         evidenceDocument: {},
-        reviewRunIds: [],
+        reviewRunIds: ["review-run-0", "review-run-1"],
+        captureSessionIds: ["capture-0", "capture-1"],
         captureSessionArtifactPath: "supporting/negative-controls.json",
         supportingArtifacts: {
           runtimeDiagnosticsExport: "supporting/runtime-diagnostics/index.json",
@@ -156,13 +153,15 @@ describe("rev003 hidden-view probe entrypoint", () => {
     expect(composer.compose.mock.calls[0]?.[0].fixtureUrl).toMatch(
       /^http:\/\/127\.0\.0\.1:\d+\/index\.html$/,
     );
+    expect(composer.compose.mock.calls[0]?.[0].externalCorrelation).toMatchObject({
+      nonProductiveCorrelationOnly: true,
+      provenanceSourceOfTruth: "per_scenario_productive_execution_facts",
+    });
     const document = JSON.parse(readFileSync(result, "utf8"));
     expect(document).toMatchObject({
       proofOutcome: "proof_pass",
-      runId: "probe-run",
-      attemptId: "probe-attempt",
-      reviewRunId: "review-run-0",
-      captureSessionId: "capture-0",
+      reviewRunIds: ["review-run-0", "review-run-1"],
+      captureSessionIds: ["capture-0", "capture-1"],
     });
     expect(document.inconclusiveOrFailureReason).toBeUndefined();
     expect(document.supportingArtifacts.negativeControlArtifacts).toEqual([

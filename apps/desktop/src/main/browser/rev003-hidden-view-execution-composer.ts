@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
@@ -24,10 +23,6 @@ type Stores = {
   conversationExists(sessionId: string): boolean;
 };
 
-function digest(value: unknown): string {
-  return createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 24);
-}
-
 async function writeJson(path: string, value: unknown): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, `${JSON.stringify(value, null, 2)}\n`);
@@ -48,15 +43,18 @@ export async function composeRev003HiddenViewExecution(input: {
   manifest: HiddenViewProbeProvenanceManifest;
   virtualWindow: BrowserWindowType;
   stores: Stores;
+  externalCorrelation?: {
+    observationRunId: string;
+    observationAttemptId: string;
+    nonProductiveCorrelationOnly: true;
+    provenanceSourceOfTruth: "per_scenario_productive_execution_facts";
+  };
   orchestrate?: typeof orchestrateHiddenViewProbe;
 }): Promise<{
-  runId: string;
-  attemptId: string;
-  reviewRunId: string;
-  captureSessionId: string;
   evidenceDocumentPath: string;
   evidenceDocument: unknown;
   reviewRunIds: string[];
+  captureSessionIds: string[];
   captureSessionArtifactPath: string;
   supportingArtifacts: {
     runtimeDiagnosticsExport: string;
@@ -101,6 +99,16 @@ export async function composeRev003HiddenViewExecution(input: {
   const observingDriver = {
     runScenario: async (plan: Parameters<typeof driver.runScenario>[0]) => {
       const result = await driver.runScenario(plan);
+      const scenario = scenarioByState.get(plan.hiddenState);
+      if (
+        !scenario ||
+        result.runId !== scenario.scope.runId ||
+        result.attemptId !== scenario.attemptId
+      ) {
+        throw infrastructureInconclusive(
+          `${plan.hiddenState}: driver returned provenance that does not match the validated scenario facts`,
+        );
+      }
       if (result.runtimeOperation) runtimeOperations.push(result.runtimeOperation);
       if (result.captureSessionId) captureSessionIds.push(result.captureSessionId);
       captureDirectories.push(result.captureDir);
@@ -108,20 +116,16 @@ export async function composeRev003HiddenViewExecution(input: {
     },
   };
 
-  const probeIdentity = digest({ artifactRoot, manifest: input.manifest });
-  const probeRunId = `probe-${probeIdentity}`;
-  const probeAttemptId = `attempt-${probeIdentity}`;
   const evidenceRoot = join(artifactRoot, "evidence");
   const evidenceDocumentPath = join(artifactRoot, "rev003-hidden-view-evidence.json");
   let evidenceDocument: unknown;
   try {
     evidenceDocument = await (input.orchestrate ?? orchestrateHiddenViewProbe)({
-      runId: probeRunId,
-      attemptId: probeAttemptId,
       evidenceRoot,
       outputPath: evidenceDocumentPath,
       fixtureUrl: input.fixtureUrl,
       reviewRunBrowserDriver: observingDriver,
+      ...(input.externalCorrelation ? { externalCorrelation: input.externalCorrelation } : {}),
       stopContract: input.manifest.stopContract,
       negativeControls: input.manifest.negativeControls,
     });
@@ -188,13 +192,10 @@ export async function composeRev003HiddenViewExecution(input: {
     }
   }
   return {
-    runId: probeRunId,
-    attemptId: probeAttemptId,
-    reviewRunId: input.manifest.scenarios[0]?.scope.runId ?? "",
-    captureSessionId: captureSessionIds[0] ?? "",
     evidenceDocumentPath,
     evidenceDocument,
     reviewRunIds: input.manifest.scenarios.map((scenario) => scenario.scope.runId),
+    captureSessionIds,
     captureSessionArtifactPath: negativeControlArtifact,
     supportingArtifacts: {
       runtimeDiagnosticsExport,
