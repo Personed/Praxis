@@ -137,7 +137,7 @@ jobs:
           ffprobe -version
 
       - name: Run REV-003 browser/media proof on Kiri
-        run: node apps/desktop/scripts/probe-rev003-kiri-evidence.mjs --output kiri-rev003-macos-x64.json --evidence-dir rev003-evidence-macos-x64 --run-id gh-${{ github.run_id }}-macos-x64 --attempt-id attempt-${{ github.run_attempt }} --expect-arch x86_64 --kiri-path "$HOME/Applications/Kiri.app/Contents/MacOS/kiri"
+        run: node apps/desktop/scripts/probe-rev003-kiri-evidence.mjs --output kiri-rev003-macos-x64.json --evidence-dir rev003-evidence-macos-x64 --run-id gh-${{ github.run_id }}-macos-x64 --attempt-id attempt-${{ github.run_attempt }} --expect-arch x86_64 --kiri-path "$HOME/Applications/Kiri.app/Contents/MacOS/kiri" --experiment encoding-warmup
 
       - name: Upload REV-003 browser/media evidence
         if: always()
