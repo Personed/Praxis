@@ -45,6 +45,10 @@ function refs(values: Refs, label: string): string[] {
   return [...values];
 }
 
+export function reviewContextBundleArtifactPath(artifactRoot: string, id: string): string {
+  return artifactPath(artifactRoot, id);
+}
+
 function artifactPath(artifactRoot: string, id: string): string {
   return join(
     resolve(artifactRoot),

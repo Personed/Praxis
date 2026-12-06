@@ -279,6 +279,11 @@ import { planBuildStartBusyBlocked } from "./plan-build-admission";
 import { planBuildCompletionStatus, planBuildQaAcceptsBuilt } from "./plan-build-finalization";
 import { planModePreamble, profileForMode } from "./plan-prompt";
 import { PromptQueue } from "./prompt-queue";
+import {
+  type ResolvedReviewContextDispatch,
+  type ReviewContextBundleReference,
+  resolveReviewContextDispatch,
+} from "./review-context-dispatch";
 import { PI_ROOT_LEAF } from "./rollback-service";
 import {
   isRunCancellationRequested,
@@ -6034,6 +6039,8 @@ export class PiSdkRuntime implements AgentRuntime {
         disallowedTools?: string[];
         isolation?: "shared" | "worktree";
       };
+      /** Explicit REV-005 transport; omitted preserves the current dispatch behavior. */
+      reviewContextBundle?: ReviewContextBundleReference;
     },
   ): Promise<{ session: AgentSessionInfo }> {
     const parent = getAgentSession(input.parentSessionId);
@@ -6064,6 +6071,14 @@ export class PiSdkRuntime implements AgentRuntime {
         ? requestedModel
         : (inheritedModel ?? undefined);
     if (childModel !== undefined) requireUsableSelectedModel(childModel);
+    const reviewContext = input.reviewContextBundle
+      ? await resolveReviewContextDispatch({
+          reference: input.reviewContextBundle,
+          workspaceRoot: parent.cwd,
+          readOnly: input.subagent?.readOnly,
+          ...(input.subagent?.isolation ? { isolation: input.subagent.isolation } : {}),
+        })
+      : undefined;
     const childSessionId = randomUUID();
     // Publish pending creation before its first await so relocation also sees children
     // whose checkout/SDK session has not yet been persisted.
@@ -6085,7 +6100,7 @@ export class PiSdkRuntime implements AgentRuntime {
       session = await this.create(window, {
         id: childSessionId,
         workspaceId: parent.workspaceId,
-        cwd: worktree?.path ?? parent.cwd,
+        cwd: worktree?.path ?? reviewContext?.sourceContentDirectory ?? parent.cwd,
         title: input.task,
         ...(childModel ? { model: childModel } : {}),
         parentSessionId: parent.id,
@@ -6116,7 +6131,14 @@ export class PiSdkRuntime implements AgentRuntime {
     });
 
     // Always spawn: join is waitBackground / the wait tool — never block the parent turn here.
-    void this.finishBackgroundSubagent(window, session, input).catch((error) => {
+    const childInput = reviewContext
+      ? {
+          ...input,
+          prompt: `${reviewContext.promptContext}\n\n${input.prompt}`,
+          reviewContext,
+        }
+      : input;
+    void this.finishBackgroundSubagent(window, session, childInput).catch((error) => {
       console.error("[modus] background subagent failed", session.id, error);
     });
     return { session };
@@ -6133,6 +6155,7 @@ export class PiSdkRuntime implements AgentRuntime {
       task: string;
       prompt: string;
       subagent?: { name: string; body: string; model: string };
+      reviewContext?: ResolvedReviewContextDispatch;
     },
   ): Promise<void> {
     const childModel =
@@ -6151,6 +6174,15 @@ export class PiSdkRuntime implements AgentRuntime {
       });
     } catch (error) {
       promptError = error;
+    }
+
+    let reviewContextError: unknown;
+    if (input.reviewContext) {
+      try {
+        await input.reviewContext.revalidate();
+      } catch (error) {
+        reviewContextError = error;
+      }
     }
 
     if (session.subagentWorktree) {
@@ -6176,14 +6208,21 @@ export class PiSdkRuntime implements AgentRuntime {
 
     const childRun = listAgentRuns(session.id).at(-1);
     const failed =
-      Boolean(promptError) || (childRun !== undefined && childRun.status !== "completed");
-    const output =
-      lastAssistantOutput(session.id) ??
-      (promptError instanceof Error
-        ? promptError.message
-        : promptError
-          ? String(promptError)
-          : (childRun?.error ?? "Subagent finished without assistant output."));
+      Boolean(promptError) ||
+      Boolean(reviewContextError) ||
+      (childRun !== undefined && childRun.status !== "completed");
+    const output = reviewContextError
+      ? `Review context snapshot was adulterated during child execution: ${
+          reviewContextError instanceof Error
+            ? reviewContextError.message
+            : String(reviewContextError)
+        }`
+      : (lastAssistantOutput(session.id) ??
+        (promptError instanceof Error
+          ? promptError.message
+          : promptError
+            ? String(promptError)
+            : (childRun?.error ?? "Subagent finished without assistant output.")));
 
     this.backgroundChildTasks.set(session.id, {
       parentSessionId: meta.parentSessionId,
