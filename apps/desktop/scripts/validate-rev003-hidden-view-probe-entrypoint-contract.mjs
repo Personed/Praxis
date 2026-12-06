@@ -23,6 +23,8 @@ export function validateRev003HiddenViewProbeEntrypointContract(document) {
     errors.push("activation.resultPathEnv mismatch");
   if (activation?.artifactRootEnv !== "MODUS_REV003_HIDDEN_VIEW_PROBE_ARTIFACT_ROOT")
     errors.push("activation.artifactRootEnv mismatch");
+  if (activation?.provenanceEnv !== "MODUS_REV003_HIDDEN_VIEW_PROBE_PROVENANCE")
+    errors.push("activation.provenanceEnv mismatch");
   for (const key of [
     "explicitSidecarEnvPassThroughRequired",
     "activationAfterRpcDatabaseIpcAndNativeWindowMonitor",

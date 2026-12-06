@@ -118,94 +118,107 @@ export async function runRev003HiddenViewProbeEntrypoint(
   const artifactRoot = nonEmpty(env[artifactRootEnv]) ? resolve(env[artifactRootEnv]) : undefined;
   const startedAt = nowIso();
   let fixtureServer: Server | undefined;
-  let fixtureUrl: string | undefined;
+  let terminalWritten = false;
+
+  const writeTerminal = (reason: string, supporting: Record<string, string>) => {
+    writeAtomicJson(resolve(resultPath), {
+      schemaVersion: 1,
+      kind: "rev003-hidden-view-ci-probe-result",
+      proofOutcome: "infrastructure_inconclusive" satisfies Rev003HiddenViewProbeTerminalOutcome,
+      runId: env.GITHUB_RUN_ID ? `ci-${env.GITHUB_RUN_ID}` : `local-probe-${process.pid}`,
+      attemptId: env.GITHUB_RUN_ATTEMPT ? `ci-${env.GITHUB_RUN_ATTEMPT}` : "local-attempt-1",
+      rawArtifactRoot: artifactRoot,
+      artifactsMeasuredAtExecution: true,
+      platform: { os: process.platform, arch: process.arch },
+      startedAt,
+      finishedAt: nowIso(),
+      productiveProbeEntrypointBoundary: true,
+      externallyAdmittedProvenanceRequired: true,
+      syntheticOriginOrModelSelection: false,
+      inconclusiveOrFailureReason: reason,
+      infrastructureInconclusiveNeverCountsAsProof: true,
+      infrastructureInconclusiveBreaksConsecutivePassCounting: true,
+      supportingArtifacts: supporting,
+      claims: {
+        productWideReady: false,
+        multiplatformSupport: false,
+        rev003Homologated: false,
+        hiddenViewHomologated: false,
+        temporalStability: false,
+      },
+    });
+    terminalWritten = true;
+  };
+
   try {
-    const fixture = await serveProbeFixture(env);
-    fixtureServer = fixture.server;
-    fixtureUrl = fixture.fixtureUrl;
+    let fixtureUrl: string | undefined;
+    try {
+      const fixture = await serveProbeFixture(env);
+      fixtureServer = fixture.server;
+      fixtureUrl = fixture.fixtureUrl;
+    } catch (error) {
+      console.error("[rev003-hidden-view-probe] fixture server unavailable", error);
+    }
+    const missing: string[] = [];
+    if (!artifactRoot) missing.push(artifactRootEnv);
+    if (!nonEmpty(env[provenanceEnv])) missing.push(provenanceEnv);
+
+    const reason =
+      missing.length > 0
+        ? `probe-only entrypoint cannot establish factual externally admitted ReviewRun provenance; missing ${missing.join(", ")}`
+        : "factual provenance manifest is present, but the productive execution composer is not available in this packaged build slice";
+
+    const supporting: Record<string, string> = {};
+    if (artifactRoot) {
+      supporting.runtimeDiagnosticsExport = supportingArtifact(
+        artifactRoot,
+        "runtime-diagnostics.json",
+        {
+          schemaVersion: 1,
+          kind: "rev003-hidden-view-runtime-diagnostics",
+          generatedAt: nowIso(),
+          platform: process.platform,
+          arch: process.arch,
+          pid: process.pid,
+          probeOnlyActivation: true,
+          packagedEntrypointBoundary: true,
+          fixtureUrl,
+        },
+      );
+      supporting.driverWindowDisplayDiagnostics = supportingArtifact(
+        artifactRoot,
+        "driver-window-display-diagnostics.json",
+        {
+          schemaVersion: 1,
+          kind: "rev003-hidden-view-driver-window-display-diagnostics",
+          generatedAt: nowIso(),
+          displayServer: env.XDG_SESSION_TYPE ?? env.WAYLAND_DISPLAY ?? env.DISPLAY ?? "unknown",
+          nativeWindowControlsReverse: nonEmpty(env.MODUS_WINDOW_CONTROLS_REVERSE_PORT),
+        },
+      );
+      const provenance = copyIfExists(env[provenanceEnv], artifactRoot, "review-provenance.json");
+      if (provenance) supporting.reviewProvenanceExport = provenance;
+      supporting.negativeControlArtifacts = supportingArtifact(
+        artifactRoot,
+        "negative-controls.json",
+        {
+          schemaVersion: 1,
+          kind: "rev003-hidden-view-negative-control-artifacts",
+          generatedAt: nowIso(),
+          measured: false,
+          status: "not_measured",
+          reason:
+            "mandatory negative-control matrix execution is not implemented in this entrypoint slice",
+        },
+      );
+    }
+    writeTerminal(reason, supporting);
   } catch (error) {
-    console.error("[rev003-hidden-view-probe] fixture server unavailable", error);
+    if (!terminalWritten) {
+      const message = error instanceof Error ? error.message : String(error);
+      writeTerminal(`unclassified probe entrypoint failure: ${message}`, {});
+    }
+  } finally {
+    if (fixtureServer) await closeServer(fixtureServer);
   }
-  const missing: string[] = [];
-  if (!artifactRoot) missing.push(artifactRootEnv);
-  if (!nonEmpty(env[provenanceEnv])) missing.push(provenanceEnv);
-
-  const outcome: Rev003HiddenViewProbeTerminalOutcome = "infrastructure_inconclusive";
-  const reason =
-    missing.length > 0
-      ? `probe-only entrypoint cannot establish factual externally admitted ReviewRun provenance; missing ${missing.join(", ")}`
-      : "factual provenance manifest is present, but the productive execution composer is not available in this packaged build slice";
-
-  const supporting: Record<string, string> = {};
-  if (artifactRoot) {
-    supporting.runtimeDiagnosticsExport = supportingArtifact(
-      artifactRoot,
-      "runtime-diagnostics.json",
-      {
-        schemaVersion: 1,
-        kind: "rev003-hidden-view-runtime-diagnostics",
-        generatedAt: nowIso(),
-        platform: process.platform,
-        arch: process.arch,
-        pid: process.pid,
-        probeOnlyActivation: true,
-        packagedEntrypointBoundary: true,
-        fixtureUrl,
-      },
-    );
-    supporting.driverWindowDisplayDiagnostics = supportingArtifact(
-      artifactRoot,
-      "driver-window-display-diagnostics.json",
-      {
-        schemaVersion: 1,
-        kind: "rev003-hidden-view-driver-window-display-diagnostics",
-        generatedAt: nowIso(),
-        displayServer: env.XDG_SESSION_TYPE ?? env.WAYLAND_DISPLAY ?? env.DISPLAY ?? "unknown",
-        nativeWindowControlsReverse: nonEmpty(env.MODUS_WINDOW_CONTROLS_REVERSE_PORT),
-      },
-    );
-    const provenance = copyIfExists(env[provenanceEnv], artifactRoot, "review-provenance.json");
-    if (provenance) supporting.reviewProvenanceExport = provenance;
-    supporting.negativeControlArtifacts = supportingArtifact(
-      artifactRoot,
-      "negative-controls.json",
-      {
-        schemaVersion: 1,
-        kind: "rev003-hidden-view-negative-control-artifacts",
-        generatedAt: nowIso(),
-        measured: false,
-        status: "not_measured",
-        reason:
-          "mandatory negative-control matrix execution is not implemented in this entrypoint slice",
-      },
-    );
-  }
-
-  writeAtomicJson(resolve(resultPath), {
-    schemaVersion: 1,
-    kind: "rev003-hidden-view-ci-probe-result",
-    proofOutcome: outcome,
-    runId: env.GITHUB_RUN_ID ? `ci-${env.GITHUB_RUN_ID}` : `local-probe-${process.pid}`,
-    attemptId: env.GITHUB_RUN_ATTEMPT ? `ci-${env.GITHUB_RUN_ATTEMPT}` : "local-attempt-1",
-    rawArtifactRoot: artifactRoot,
-    artifactsMeasuredAtExecution: true,
-    platform: { os: process.platform, arch: process.arch },
-    startedAt,
-    finishedAt: nowIso(),
-    productiveProbeEntrypointBoundary: true,
-    externallyAdmittedProvenanceRequired: true,
-    syntheticOriginOrModelSelection: false,
-    inconclusiveOrFailureReason: reason,
-    infrastructureInconclusiveNeverCountsAsProof: true,
-    infrastructureInconclusiveBreaksConsecutivePassCounting: true,
-    supportingArtifacts: supporting,
-    claims: {
-      productWideReady: false,
-      multiplatformSupport: false,
-      rev003Homologated: false,
-      hiddenViewHomologated: false,
-      temporalStability: false,
-    },
-  });
-  if (fixtureServer) await closeServer(fixtureServer);
 }

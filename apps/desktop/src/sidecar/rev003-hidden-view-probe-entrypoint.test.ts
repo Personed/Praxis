@@ -72,6 +72,22 @@ describe("rev003 hidden-view probe entrypoint", () => {
     expect(diagnostics.fixtureUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/index\.html$/);
   });
 
+  it("still emits a terminal result and closes fixture serving when artifact export fails", async () => {
+    const dir = root();
+    const result = join(dir, "result.json");
+    const artifactFile = join(dir, "artifact-file");
+    await import("node:fs").then(({ writeFileSync }) => writeFileSync(artifactFile, "x"));
+    await runRev003HiddenViewProbeEntrypoint({
+      MODUS_REV003_HIDDEN_VIEW_PROBE: "1",
+      MODUS_REV003_HIDDEN_VIEW_PROBE_RESULT: result,
+      MODUS_REV003_HIDDEN_VIEW_PROBE_ARTIFACT_ROOT: artifactFile,
+      MODUS_RESOURCES_PATH: join(process.cwd(), "apps/desktop"),
+    });
+    const document = JSON.parse(readFileSync(result, "utf8"));
+    expect(document.proofOutcome).toBe("infrastructure_inconclusive");
+    expect(document.inconclusiveOrFailureReason).toContain("unclassified probe entrypoint failure");
+  });
+
   it("copies external factual provenance but still refuses partial execution composition", async () => {
     const dir = root();
     const result = join(dir, "result.json");

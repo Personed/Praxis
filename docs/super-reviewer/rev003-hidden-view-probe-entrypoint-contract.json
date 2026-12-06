@@ -15,6 +15,7 @@
     "activationEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE=1",
     "resultPathEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_RESULT",
     "artifactRootEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_ARTIFACT_ROOT",
+    "provenanceEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_PROVENANCE",
     "explicitSidecarEnvPassThroughRequired": true,
     "activationAfterRpcDatabaseIpcAndNativeWindowMonitor": true,
     "normalProductRuntimeServicesRequired": true,
