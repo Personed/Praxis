@@ -79,6 +79,10 @@ function packagedExecutable() {
     return {
       exe,
       installCleanup: () => {
+        if (process.env.MODUS_SECURITY_PROBE_SKIP_PURGE === "1") {
+          console.log("probe cleanup: purge skipped (MODUS_SECURITY_PROBE_SKIP_PURGE=1; CI owns the lifecycle)");
+          return;
+        }
         spawnSync("sudo", ["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "purge", "-y", "modus"], {
           stdio: "ignore",
           timeout: 120_000,
