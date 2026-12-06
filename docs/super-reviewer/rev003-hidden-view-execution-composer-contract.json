@@ -17,7 +17,8 @@
     "activationEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE=1",
     "resultPathEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_RESULT",
     "artifactRootEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_ARTIFACT_ROOT",
-    "fixtureServedByPackagedBoundary": true
+    "fixtureServedByPackagedBoundary": true,
+    "provenanceEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_PROVENANCE"
   },
   "productiveFacts": {
     "reviewRunAdmittedThroughRealLedger": true,
@@ -32,6 +33,10 @@
     "initialBoundsMeasuredFromRealSurface": true,
     "conversationIdsMustReferenceRealProductConversations": true,
     "fixtureUrlMustBeServedLoopbackFact": true,
+    "provenanceManifestValidatedAgainstLiveStores": true,
+    "provenanceManifestPresenceAloneCannotAuthorizeExecution": true,
+    "provenanceManifestMustReferenceSameReviewRunScope": true,
+    "staleOrUnsupportedProvenanceManifestIsInfrastructureInconclusive": true,
     "zeroFabricationOfAnyExecutionInput": true,
     "directSqlFabricationForbidden": true,
     "randomOrPlaceholderIdsForbidden": true,
