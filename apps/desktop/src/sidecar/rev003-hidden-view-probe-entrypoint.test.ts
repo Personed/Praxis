@@ -1,14 +1,32 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const composer = vi.hoisted(() => ({ compose: vi.fn() }));
+vi.mock("../main/browser/rev003-hidden-view-execution-composer", () => ({
+  composeRev003HiddenViewExecution: composer.compose,
+  hiddenViewComposerProofOutcome: (error: unknown) =>
+    (error as { proofOutcome?: string })?.proofOutcome === "proof_failed"
+      ? "proof_failed"
+      : "infrastructure_inconclusive",
+}));
+
 import {
   rev003HiddenViewProbeActivated,
   runRev003HiddenViewProbeEntrypoint,
 } from "./rev003-hidden-view-probe-entrypoint";
 
 const desktopRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
+const states = [
+  "tab_deselected",
+  "panel_suppressed_by_overlay",
+  "window_minimized",
+  "window_hidden",
+  "native_set_visible_false",
+  "conversation_switched",
+];
 
 const roots: string[] = [];
 function root() {
@@ -17,6 +35,65 @@ function root() {
   return path;
 }
 
+function manifest(captureRoot: string) {
+  return {
+    schemaVersion: 1,
+    kind: "rev003-hidden-view-probe-provenance",
+    probeOriginLabel: "rev003-hidden-view-probe-no-user-workload",
+    primaryConversationId: "conversation-1",
+    alternateConversationId: "conversation-2",
+    captureRoot,
+    initialBounds: { x: 0, y: 0, width: 800, height: 600 },
+    runtime: {
+      installationId: "installation",
+      compatibleProfileKey: "profile",
+      platform: "linux-x64",
+      ownership: "managed",
+    },
+    stopContract: { closeHostingTabStopsCapture: true },
+    negativeControls: [{ captureSessionId: "negative-capture" }],
+    scenarios: states.map((hiddenState, index) => ({
+      hiddenState,
+      scope: {
+        runId: `review-run-${index}`,
+        originSessionId: "origin-session",
+        originAgentRunId: "origin-run",
+        sourceSnapshotId: `source-snapshot-${index}`,
+        sessionScope: `child-session-${index}`,
+      },
+      attemptId: `attempt-${index}`,
+      provenance: {
+        originMessageId: "origin-message",
+        workspaceId: "workspace",
+        mode: "review",
+        modelSelection: { providerId: "provider", modelId: "model", effortId: "effort" },
+        environmentProfileId: "environment",
+        policySnapshotId: "policy",
+      },
+    })),
+  };
+}
+
+function provenanceFile(dir: string, captureRoot: string) {
+  mkdirSync(captureRoot, { recursive: true });
+  const path = join(dir, "provenance.json");
+  writeFileSync(path, JSON.stringify(manifest(captureRoot)));
+  return path;
+}
+
+import { mkdirSync } from "node:fs";
+
+function envFor(dir: string, provenance?: string) {
+  return {
+    MODUS_REV003_HIDDEN_VIEW_PROBE: "1",
+    MODUS_REV003_HIDDEN_VIEW_PROBE_RESULT: join(dir, "result.json"),
+    MODUS_REV003_HIDDEN_VIEW_PROBE_ARTIFACT_ROOT: join(dir, "artifacts"),
+    MODUS_RESOURCES_PATH: desktopRoot,
+    ...(provenance ? { MODUS_REV003_HIDDEN_VIEW_PROBE_PROVENANCE: provenance } : {}),
+  };
+}
+
+beforeEach(() => composer.compose.mockReset());
 afterEach(() => {
   while (roots.length) rmSync(roots.pop() as string, { recursive: true, force: true });
 });
@@ -27,17 +104,13 @@ describe("rev003 hidden-view probe entrypoint", () => {
     expect(rev003HiddenViewProbeActivated({ MODUS_REV003_HIDDEN_VIEW_PROBE: "true" })).toBe(false);
     expect(rev003HiddenViewProbeActivated({ MODUS_REV003_HIDDEN_VIEW_PROBE: "1" })).toBe(true);
     await runRev003HiddenViewProbeEntrypoint({});
+    expect(composer.compose).not.toHaveBeenCalled();
   });
 
-  it("writes an atomic terminal infrastructure_inconclusive result without fabricating provenance", async () => {
+  it("writes terminal infrastructure_inconclusive without fabricating missing provenance or window", async () => {
     const dir = root();
     const result = join(dir, "result.json");
-    const artifacts = join(dir, "artifacts");
-    await runRev003HiddenViewProbeEntrypoint({
-      MODUS_REV003_HIDDEN_VIEW_PROBE: "1",
-      MODUS_REV003_HIDDEN_VIEW_PROBE_RESULT: result,
-      MODUS_REV003_HIDDEN_VIEW_PROBE_ARTIFACT_ROOT: artifacts,
-    });
+    await runRev003HiddenViewProbeEntrypoint(envFor(dir));
     const document = JSON.parse(readFileSync(result, "utf8"));
     expect(document).toMatchObject({
       kind: "rev003-hidden-view-ci-probe-result",
@@ -46,66 +119,82 @@ describe("rev003 hidden-view probe entrypoint", () => {
       syntheticOriginOrModelSelection: false,
       productiveProbeEntrypointBoundary: true,
     });
+    expect(document.inconclusiveOrFailureReason).toContain("required factual execution inputs");
     expect(document.inconclusiveOrFailureReason).toContain(
-      "externally admitted ReviewRun provenance",
+      "MODUS_REV003_HIDDEN_VIEW_PROBE_PROVENANCE",
     );
-    expect(document.claims.rev003Homologated).toBe(false);
-    expect(document.artifactsMeasuredAtExecution).toBe(true);
-    expect(document.infrastructureInconclusiveNeverCountsAsProof).toBe(true);
-    expect(document.supportingArtifacts.runtimeDiagnosticsExport).toContain(artifacts);
-    expect(document.supportingArtifacts.driverWindowDisplayDiagnostics).toContain(artifacts);
-    expect(document.supportingArtifacts.negativeControlArtifacts).toContain(artifacts);
-    expect(document.supportingArtifacts.runtimeDiagnosticsExport).toBeTruthy();
+    expect(document.supportingArtifacts).toEqual({});
+    expect(composer.compose).not.toHaveBeenCalled();
   });
 
-  it("serves the packaged fixture factually on loopback and records its URL in diagnostics", async () => {
+  it("composes only after serving the fixture on loopback with provenance and virtual window present", async () => {
     const dir = root();
-    const result = join(dir, "result.json");
     const artifacts = join(dir, "artifacts");
-    await runRev003HiddenViewProbeEntrypoint({
-      MODUS_REV003_HIDDEN_VIEW_PROBE: "1",
-      MODUS_REV003_HIDDEN_VIEW_PROBE_RESULT: result,
-      MODUS_REV003_HIDDEN_VIEW_PROBE_ARTIFACT_ROOT: artifacts,
-      MODUS_RESOURCES_PATH: desktopRoot,
+    mkdirSync(artifacts, { recursive: true });
+    const provenance = provenanceFile(dir, join(artifacts, "captures"));
+    composer.compose.mockImplementation(async () => {
+      return {
+        runId: "probe-run",
+        attemptId: "probe-attempt",
+        reviewRunId: "review-run-0",
+        captureSessionId: "capture-0",
+        evidenceDocumentPath: join(artifacts, "evidence.json"),
+        evidenceDocument: {},
+        reviewRunIds: [],
+        captureSessionArtifactPath: "supporting/negative-controls.json",
+        supportingArtifacts: {
+          runtimeDiagnosticsExport: "supporting/runtime-diagnostics/index.json",
+          reviewProvenanceExport: "supporting/review-provenance.json",
+          driverWindowDisplayDiagnostics: "supporting/driver-window-display-diagnostics.json",
+          negativeControlArtifacts: ["supporting/negative-controls.json"],
+        },
+      };
     });
-    const document = JSON.parse(readFileSync(result, "utf8"));
-    const diagnostics = JSON.parse(
-      readFileSync(document.supportingArtifacts.runtimeDiagnosticsExport, "utf8"),
+    const result = join(dir, "result.json");
+    await runRev003HiddenViewProbeEntrypoint(envFor(dir, provenance), { virtualWindow: {} });
+    expect(composer.compose).toHaveBeenCalledOnce();
+    expect(composer.compose.mock.calls[0]?.[0].fixtureUrl).toMatch(
+      /^http:\/\/127\.0\.0\.1:\d+\/index\.html$/,
     );
-    expect(diagnostics.fixtureUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/index\.html$/);
-  });
-
-  it("still emits a terminal result and closes fixture serving when artifact export fails", async () => {
-    const dir = root();
-    const result = join(dir, "result.json");
-    const artifactFile = join(dir, "artifact-file");
-    await import("node:fs").then(({ writeFileSync }) => writeFileSync(artifactFile, "x"));
-    await runRev003HiddenViewProbeEntrypoint({
-      MODUS_REV003_HIDDEN_VIEW_PROBE: "1",
-      MODUS_REV003_HIDDEN_VIEW_PROBE_RESULT: result,
-      MODUS_REV003_HIDDEN_VIEW_PROBE_ARTIFACT_ROOT: artifactFile,
-      MODUS_RESOURCES_PATH: desktopRoot,
-    });
     const document = JSON.parse(readFileSync(result, "utf8"));
-    expect(document.proofOutcome).toBe("infrastructure_inconclusive");
-    expect(document.inconclusiveOrFailureReason).toContain("unclassified probe entrypoint failure");
+    expect(document).toMatchObject({
+      proofOutcome: "proof_pass",
+      runId: "probe-run",
+      attemptId: "probe-attempt",
+      reviewRunId: "review-run-0",
+      captureSessionId: "capture-0",
+    });
+    expect(document.inconclusiveOrFailureReason).toBeUndefined();
+    expect(document.supportingArtifacts.negativeControlArtifacts).toEqual([
+      "supporting/negative-controls.json",
+    ]);
   });
 
-  it("copies external factual provenance but still refuses partial execution composition", async () => {
+  it("preserves driver proof_failed and maps unclassified composer failure to inconclusive", async () => {
+    for (const [error, outcome] of [
+      [Object.assign(new Error("continuity"), { proofOutcome: "proof_failed" }), "proof_failed"],
+      [new Error("missing factual scope"), "infrastructure_inconclusive"],
+    ] as const) {
+      const dir = root();
+      const artifacts = join(dir, "artifacts");
+      mkdirSync(artifacts, { recursive: true });
+      const provenance = provenanceFile(dir, join(artifacts, "captures"));
+      composer.compose.mockRejectedValueOnce(error);
+      await runRev003HiddenViewProbeEntrypoint(envFor(dir, provenance), { virtualWindow: {} });
+      const document = JSON.parse(readFileSync(join(dir, "result.json"), "utf8"));
+      expect(document.proofOutcome).toBe(outcome);
+      expect(document.evidenceDocumentPath).toBeUndefined();
+    }
+  });
+
+  it("rejects unsupported provenance instead of treating file presence as authorization", async () => {
     const dir = root();
-    const result = join(dir, "result.json");
-    const artifacts = join(dir, "artifacts");
     const provenance = join(dir, "provenance.json");
-    await import("node:fs").then(({ writeFileSync }) => writeFileSync(provenance, "{}\n"));
-    await runRev003HiddenViewProbeEntrypoint({
-      MODUS_REV003_HIDDEN_VIEW_PROBE: "1",
-      MODUS_REV003_HIDDEN_VIEW_PROBE_RESULT: result,
-      MODUS_REV003_HIDDEN_VIEW_PROBE_ARTIFACT_ROOT: artifacts,
-      MODUS_REV003_HIDDEN_VIEW_PROBE_PROVENANCE: provenance,
-    });
-    const document = JSON.parse(readFileSync(result, "utf8"));
+    writeFileSync(provenance, "{}\n");
+    await runRev003HiddenViewProbeEntrypoint(envFor(dir, provenance), { virtualWindow: {} });
+    const document = JSON.parse(readFileSync(join(dir, "result.json"), "utf8"));
     expect(document.proofOutcome).toBe("infrastructure_inconclusive");
-    expect(document.supportingArtifacts.reviewProvenanceExport).toContain(artifacts);
-    expect(document.inconclusiveOrFailureReason).toContain("execution composer is not available");
+    expect(document.inconclusiveOrFailureReason).toContain("unsupported provenance manifest");
+    expect(composer.compose).not.toHaveBeenCalled();
   });
 });

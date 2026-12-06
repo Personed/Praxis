@@ -1,13 +1,15 @@
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { dirname, join, resolve } from "node:path";
+
+import { ReviewExecutionStore } from "../main/agent/review-execution-store";
+import { ReviewLedgerStore } from "../main/agent/review-ledger-store";
+import {
+  composeRev003HiddenViewExecution,
+  hiddenViewComposerProofOutcome,
+} from "../main/browser/rev003-hidden-view-execution-composer";
+import { productionHiddenViewFactStores } from "../main/browser/review-hidden-view-execution-facts";
+import { readHiddenViewProbeProvenanceManifest } from "../main/browser/review-hidden-view-probe-provenance";
 
 const activationEnv = "MODUS_REV003_HIDDEN_VIEW_PROBE";
 const resultPathEnv = "MODUS_REV003_HIDDEN_VIEW_PROBE_RESULT";
@@ -34,20 +36,6 @@ function writeAtomicJson(path: string, value: unknown): void {
   const temporary = join(dirname(path), `.${process.pid}-${Date.now()}.tmp`);
   writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`);
   renameSync(temporary, path);
-}
-
-function supportingArtifact(root: string, name: string, value: unknown): string {
-  const path = join(root, "supporting", name);
-  writeAtomicJson(path, value);
-  return path;
-}
-
-function copyIfExists(source: string | undefined, root: string, name: string): string | undefined {
-  if (!nonEmpty(source) || !existsSync(source)) return undefined;
-  mkdirSync(join(root, "supporting"), { recursive: true });
-  const target = join(root, "supporting", name);
-  copyFileSync(source, target);
-  return target;
 }
 
 function fixtureRoot(env: ProbeEnv): string {
@@ -93,7 +81,13 @@ async function serveProbeFixture(
 }
 
 function closeServer(server: Server): Promise<void> {
-  return new Promise((resolveClose) => server.close(() => resolveClose()));
+  return new Promise((resolveClose) => {
+    server.close(() => resolveClose());
+    // Browser clients can keep fixture connections alive after the final
+    // response; probe teardown must not depend on those sockets closing first.
+    server.closeAllConnections();
+    server.closeIdleConnections();
+  });
 }
 
 export function rev003HiddenViewProbeActivated(env: ProbeEnv): boolean {
@@ -125,13 +119,28 @@ export async function runRev003HiddenViewProbeEntrypoint(
   let fixtureServer: Server | undefined;
   let terminalWritten = false;
 
-  const writeTerminal = (reason: string, supporting: Record<string, string>) => {
+  const writeTerminal = (
+    outcome: Rev003HiddenViewProbeTerminalOutcome,
+    reason: string | undefined,
+    supporting: Record<string, string | string[]>,
+    identity: {
+      runId?: string;
+      attemptId?: string;
+      evidenceDocumentPath?: string;
+      reviewRunId?: string;
+      captureSessionId?: string;
+    } = {},
+  ) => {
     writeAtomicJson(resolve(resultPath), {
       schemaVersion: 1,
       kind: "rev003-hidden-view-ci-probe-result",
-      proofOutcome: "infrastructure_inconclusive" satisfies Rev003HiddenViewProbeTerminalOutcome,
-      runId: env.GITHUB_RUN_ID ? `ci-${env.GITHUB_RUN_ID}` : `local-probe-${process.pid}`,
-      attemptId: env.GITHUB_RUN_ATTEMPT ? `ci-${env.GITHUB_RUN_ATTEMPT}` : "local-attempt-1",
+      proofOutcome: outcome,
+      runId:
+        identity.runId ??
+        (env.GITHUB_RUN_ID ? `ci-${env.GITHUB_RUN_ID}` : `local-probe-${process.pid}`),
+      attemptId:
+        identity.attemptId ??
+        (env.GITHUB_RUN_ATTEMPT ? `ci-${env.GITHUB_RUN_ATTEMPT}` : "local-attempt-1"),
       rawArtifactRoot: artifactRoot,
       artifactsMeasuredAtExecution: true,
       platform: { os: process.platform, arch: process.arch },
@@ -140,7 +149,14 @@ export async function runRev003HiddenViewProbeEntrypoint(
       productiveProbeEntrypointBoundary: true,
       externallyAdmittedProvenanceRequired: true,
       syntheticOriginOrModelSelection: false,
-      inconclusiveOrFailureReason: reason,
+      ...(reason !== undefined ? { inconclusiveOrFailureReason: reason } : {}),
+      ...(identity.evidenceDocumentPath !== undefined
+        ? { evidenceDocumentPath: identity.evidenceDocumentPath }
+        : {}),
+      ...(identity.reviewRunId !== undefined ? { reviewRunId: identity.reviewRunId } : {}),
+      ...(identity.captureSessionId !== undefined
+        ? { captureSessionId: identity.captureSessionId }
+        : {}),
       infrastructureInconclusiveNeverCountsAsProof: true,
       infrastructureInconclusiveBreaksConsecutivePassCounting: true,
       supportingArtifacts: supporting,
@@ -164,65 +180,54 @@ export async function runRev003HiddenViewProbeEntrypoint(
     } catch (error) {
       console.error("[rev003-hidden-view-probe] fixture server unavailable", error);
     }
+
     const missing: string[] = [];
     if (!artifactRoot) missing.push(artifactRootEnv);
     if (!nonEmpty(env[provenanceEnv])) missing.push(provenanceEnv);
-
-    const reason =
-      missing.length > 0
-        ? `probe-only entrypoint cannot establish factual externally admitted ReviewRun provenance; missing ${missing.join(", ")}`
-        : "factual provenance manifest is present, but the productive execution composer is not available in this packaged build slice";
-
-    const supporting: Record<string, string> = {};
-    if (artifactRoot) {
-      supporting.runtimeDiagnosticsExport = supportingArtifact(
-        artifactRoot,
-        "runtime-diagnostics.json",
-        {
-          schemaVersion: 1,
-          kind: "rev003-hidden-view-runtime-diagnostics",
-          generatedAt: nowIso(),
-          platform: process.platform,
-          arch: process.arch,
-          pid: process.pid,
-          probeOnlyActivation: true,
-          packagedEntrypointBoundary: true,
-          realVirtualWindowAvailable: options.virtualWindow !== undefined,
-          fixtureUrl,
-        },
+    if (!fixtureUrl) missing.push("packaged fixture loopback URL");
+    if (!options.virtualWindow) missing.push("real virtual window");
+    if (missing.length > 0) {
+      writeTerminal(
+        "infrastructure_inconclusive",
+        `probe-only entrypoint cannot establish required factual execution inputs; missing ${missing.join(", ")}`,
+        {},
       );
-      supporting.driverWindowDisplayDiagnostics = supportingArtifact(
-        artifactRoot,
-        "driver-window-display-diagnostics.json",
-        {
-          schemaVersion: 1,
-          kind: "rev003-hidden-view-driver-window-display-diagnostics",
-          generatedAt: nowIso(),
-          displayServer: env.XDG_SESSION_TYPE ?? env.WAYLAND_DISPLAY ?? env.DISPLAY ?? "unknown",
-          nativeWindowControlsReverse: nonEmpty(env.MODUS_WINDOW_CONTROLS_REVERSE_PORT),
-        },
-      );
-      const provenance = copyIfExists(env[provenanceEnv], artifactRoot, "review-provenance.json");
-      if (provenance) supporting.reviewProvenanceExport = provenance;
-      supporting.negativeControlArtifacts = supportingArtifact(
-        artifactRoot,
-        "negative-controls.json",
-        {
-          schemaVersion: 1,
-          kind: "rev003-hidden-view-negative-control-artifacts",
-          generatedAt: nowIso(),
-          measured: false,
-          status: "not_measured",
-          reason:
-            "mandatory negative-control matrix execution is not implemented in this entrypoint slice",
-        },
-      );
+      return;
     }
-    writeTerminal(reason, supporting);
+
+    try {
+      const manifest = readHiddenViewProbeProvenanceManifest(
+        JSON.parse(readFileSync(resolve(env[provenanceEnv] as string), "utf8")),
+      );
+      const ledger = new ReviewLedgerStore();
+      const execution = new ReviewExecutionStore();
+      const composed = await composeRev003HiddenViewExecution({
+        artifactRoot: artifactRoot as string,
+        fixtureUrl: fixtureUrl as string,
+        manifest,
+        virtualWindow: options.virtualWindow as never,
+        stores: productionHiddenViewFactStores(ledger, execution),
+      });
+      writeTerminal("proof_pass", undefined, composed.supportingArtifacts, {
+        runId: composed.runId,
+        attemptId: composed.attemptId,
+        evidenceDocumentPath: composed.evidenceDocumentPath,
+        reviewRunId: composed.reviewRunId,
+        captureSessionId: composed.captureSessionId,
+      });
+    } catch (error) {
+      const outcome = hiddenViewComposerProofOutcome(error);
+      const message = error instanceof Error ? error.message : String(error);
+      writeTerminal(outcome, `${outcome}: ${message}`, {});
+    }
   } catch (error) {
     if (!terminalWritten) {
       const message = error instanceof Error ? error.message : String(error);
-      writeTerminal(`unclassified probe entrypoint failure: ${message}`, {});
+      writeTerminal(
+        "infrastructure_inconclusive",
+        `unclassified probe entrypoint failure: ${message}`,
+        {},
+      );
     }
   } finally {
     if (fixtureServer) await closeServer(fixtureServer);
