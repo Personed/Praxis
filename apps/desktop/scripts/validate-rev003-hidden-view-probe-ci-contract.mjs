@@ -75,6 +75,10 @@ export function validateRev003HiddenViewProbeCiContract(document) {
   for (const key of [
     "resultWrittenOnlyAfterTerminalOutcome",
     "noResultIsInfrastructureInconclusive",
+    "externalCiCorrelationSeparatedFromProductiveProvenance",
+    "topLevelRunAndAttemptIdentityForbidden",
+    "proofPassRequiresScenarioFactsForAllSixScenarios",
+    "scenarioRunAttemptAndCaptureMustBeIndependentPerScenario",
   ])
     if (probeInterface?.[key] !== true) fail(`probeInterface.${key} must remain true`);
   for (const artifact of [

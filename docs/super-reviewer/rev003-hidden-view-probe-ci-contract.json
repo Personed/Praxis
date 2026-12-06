@@ -141,6 +141,10 @@
       "reviewProvenanceExport",
       "driverWindowDisplayDiagnostics",
       "negativeControlArtifacts"
-    ]
+    ],
+    "externalCiCorrelationSeparatedFromProductiveProvenance": true,
+    "topLevelRunAndAttemptIdentityForbidden": true,
+    "proofPassRequiresScenarioFactsForAllSixScenarios": true,
+    "scenarioRunAttemptAndCaptureMustBeIndependentPerScenario": true
   }
 }

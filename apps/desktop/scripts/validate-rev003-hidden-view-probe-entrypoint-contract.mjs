@@ -98,6 +98,10 @@ export function validateRev003HiddenViewProbeEntrypointContract(document) {
     "infrastructureInconclusiveNeverCountsAsProof",
     "infrastructureInconclusiveBreaksConsecutivePassCounting",
     "proofPassRequiresEvidenceDocumentAndSupportingArtifacts",
+    "externalCiCorrelationSeparatedFromProductiveProvenance",
+    "topLevelRunAndAttemptIdentityForbidden",
+    "proofPassRequiresScenarioFactsForAllSixScenarios",
+    "scenarioRunAttemptAndCaptureMustBeIndependentPerScenario",
     "zeroClaimUntilCompleteValidationPasses",
   ])
     requireTrue(errors, outcome, key, "outcomeMapping");

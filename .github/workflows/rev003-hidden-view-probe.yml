@@ -78,7 +78,7 @@ jobs:
           import { existsSync, readFileSync } from 'node:fs';
           import { resolve } from 'node:path';
           import { validateRev003HiddenViewEvidence } from './apps/desktop/scripts/validate-rev003-hidden-view-evidence.mjs';
-          import { resolveRev003HiddenViewCiArtifactPath } from './apps/desktop/scripts/validate-rev003-hidden-view-ci-result.mjs';
+          import { resolveRev003HiddenViewCiArtifactPath, validateRev003HiddenViewCiResult } from './apps/desktop/scripts/validate-rev003-hidden-view-ci-result.mjs';
 
           const result = JSON.parse(readFileSync('hidden-view-probe/hidden-view-ci-probe-result.json', 'utf8'));
           if (result.proofOutcome !== 'proof_pass') {
@@ -100,9 +100,13 @@ jobs:
             console.error(`missing supporting raw artifacts: ${missing.join(', ')}`);
             process.exit(1);
           }
-          const validation = validateRev003HiddenViewEvidence(JSON.parse(readFileSync(evidence, 'utf8')), { root });
+          const evidenceDocument = JSON.parse(readFileSync(evidence, 'utf8'));
+          const validation = validateRev003HiddenViewEvidence(evidenceDocument, { root });
           console.log(JSON.stringify(validation, null, 2));
           if (!validation.valid) process.exit(1);
+          const correlated = validateRev003HiddenViewCiResult(result, { evidenceDocument });
+          console.log(JSON.stringify(correlated, null, 2));
+          if (!correlated.valid) process.exit(1);
           NODE
 
       - name: Enforce tripartite execution outcome
