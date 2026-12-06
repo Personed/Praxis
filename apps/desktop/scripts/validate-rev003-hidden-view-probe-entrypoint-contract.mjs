@@ -64,11 +64,20 @@ export function validateRev003HiddenViewProbeEntrypointContract(document) {
     "realPrimaryConversationRequired",
     "realAlternateConversationRequiredForConversationSwitch",
     "realAgentSessionRunAndMessageRequired",
+    "probeControlledModelOriginMustBeExplicitlyCategorized",
+    "originSessionUserSelectionImitationForbidden",
+    "controlledProbeSelectionNeverClaimsUserWorkload",
     "reviewRunAdmittedThroughReviewLedgerStore",
     "runningLifecycleReachedThroughLedgerTransitions",
     "snapshotIdsMustReferencePersistedProductSnapshots",
+    "snapshotIdsMustResolveToCanonicalPersistedArtifacts",
+    "snapshotCanonicalArtifactValidationRequiredBeforeAdmission",
+    "snapshotHashMustBeComputedFromPersistedArtifactBytes",
+    "snapshotIdConsistencyAloneInsufficient",
     "childSessionIdMustReferencePersistedProductSession",
     "directSqlFabricationForbidden",
+    "provisioningMustUseProductServiceOrProductIpcChain",
+    "provisioningOuterCiFabricationForbidden",
     "randomOrPlaceholderIdsForbidden",
     "probeOriginMustBeExplicitlyLabeledWithoutClaimingUserWorkload",
     "workloadInRuntimeNotRequiredForRev003",
@@ -77,6 +86,8 @@ export function validateRev003HiddenViewProbeEntrypointContract(document) {
     "provisionedManifestValidatedAgainstLiveStoresBeforePublication",
   ])
     requireTrue(errors, provenance, key, "provenance");
+  if (provenance?.probeControlledModelOriginCategory !== "origin-session-probe-controlled")
+    errors.push("probeControlledModelOriginCategory must be origin-session-probe-controlled");
 
   const execution = document?.executionComposition;
   for (const key of [
