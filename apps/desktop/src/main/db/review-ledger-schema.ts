@@ -135,5 +135,14 @@ export function migrateReviewLedger(db: DatabaseSync): void {
       foreign key (review_id, attempt_id, command_id)
         references review_commands(review_id, attempt_id, id) on delete cascade
     );
+
+    create table if not exists review_findings (
+      id text primary key not null,
+      review_id text not null references review_runs(id) on delete cascade,
+      sequence integer not null check (sequence >= 1),
+      finding_json text not null check (json_valid(finding_json)),
+      created_at text not null,
+      unique (review_id, sequence)
+    );
   `);
 }

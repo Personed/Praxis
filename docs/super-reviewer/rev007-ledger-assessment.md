@@ -96,4 +96,12 @@ O `ReviewExecutionStore` registra cada observação de teste com ID próprio e v
 
 A importação de um artefato completo ou parcial fornece tamanho, SHA-256 e chave de armazenamento ao ledger. O teste só pode referenciar artefatos da mesma tentativa. O banco guarda esses metadados e o importador é responsável pelos bytes. IDs repetidos retornam o registro original quando o conteúdo coincide. Cada consulta paginada fixa sua sequência final e valida origem, snapshot e sessão filha.
 
-Fixtures SQLite em disco exercitam migração, reabertura, paginação com novas gravações, referência a evidência parcial e isolamento entre sessões e tentativas. A coleta pelo executor, a publicação dos bytes, os veredictos agregados e a persistência de achados e patches seguem na [REV-007](https://github.com/Personed/Praxis/issues/927).
+Fixtures SQLite em disco exercitam migração, reabertura, paginação com novas gravações, referência a evidência parcial e isolamento entre sessões e tentativas.
+
+## Achados e atribuição à mudança
+
+O coletor pode gravar um achado com localização no snapshot, impacto, condição, comportamentos esperado e observado e referências às evidências da revisão. Para registrar um achado como confirmado, o ledger exige um teste de reprodução falho no snapshot revisado. Uma observação de infraestrutura pode acompanhar uma hipótese.
+
+A atribuição à mudança usa testes do mesmo cenário, framework e critério. Um teste que passa em um snapshot de baseline distinto e falha no snapshot revisado sustenta atribuição positiva. Uma falha com o mesmo resultado no baseline sustenta a atribuição de defeito preexistente. Atribuição sem uma comparação suficiente fica `unknown`.
+
+Os testes verificam a reabertura do banco com achados persistidos, retenção de mais de 500 registros de teste e de 21 referências de artefato e leitura de observações anteriores aos campos de baseline. A coleta pelo executor, a publicação dos bytes, os veredictos agregados e o journal de patches seguem na [REV-007](https://github.com/Personed/Praxis/issues/927).

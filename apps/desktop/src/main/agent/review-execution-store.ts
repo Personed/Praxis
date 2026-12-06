@@ -82,6 +82,8 @@ type TestObservation = {
   origin: string;
   framework: string;
   status: (typeof testStatuses)[number];
+  testedSnapshotId: string;
+  scenarioId: string | null;
   criterionIds: readonly string[];
   artifactIds: readonly string[];
   durationMs: number | null;
@@ -90,15 +92,22 @@ type TestObservation = {
   endedAt: string | null;
 };
 
-type TestInput = TestObservation & { testId: string; attemptId: string; commandId: string };
-
-export type ReviewTest = TestInput & {
-  schemaVersion: 1;
-  runId: string;
-  sourceSnapshotId: string;
-  sequence: number;
-  recordedAt: string;
+type TestInput = Omit<TestObservation, "testedSnapshotId" | "scenarioId"> & {
+  testId: string;
+  attemptId: string;
+  commandId: string;
+  testedSnapshotId?: string;
+  scenarioId?: string | null;
 };
+
+export type ReviewTest = TestObservation &
+  Pick<TestInput, "testId" | "attemptId" | "commandId"> & {
+    schemaVersion: 1;
+    runId: string;
+    sourceSnapshotId: string;
+    sequence: number;
+    recordedAt: string;
+  };
 
 type ArtifactInput = {
   artifactId: string;
@@ -184,10 +193,16 @@ function toCommand(row: CommandRow): ReviewCommand {
 }
 
 function toTest({ observationJson, ...row }: TestRow): ReviewTest {
-  return { ...row, ...(JSON.parse(observationJson) as TestObservation) };
+  const observation = JSON.parse(observationJson) as TestObservation;
+  return {
+    ...row,
+    ...observation,
+    testedSnapshotId: observation.testedSnapshotId ?? row.sourceSnapshotId,
+    scenarioId: observation.scenarioId ?? null,
+  };
 }
 
-function encodeTestObservation(input: TestInput): string {
+function encodeTestObservation(scope: ReviewExecutionScope, input: TestInput): string {
   const {
     phase,
     origin,
@@ -203,6 +218,10 @@ function encodeTestObservation(input: TestInput): string {
   for (const id of [input.testId, input.attemptId, input.commandId, origin, framework]) {
     requireReviewLedgerIdentity(id);
   }
+  const testedSnapshotId = input.testedSnapshotId ?? scope.sourceSnapshotId;
+  const scenarioId = input.scenarioId ?? null;
+  requireReviewLedgerIdentity(testedSnapshotId);
+  if (scenarioId !== null) requireReviewLedgerIdentity(scenarioId);
   if (!testStatuses.includes(status) || (phase !== "before" && phase !== "after")) {
     throw new Error("Invalid review test observation");
   }
@@ -229,6 +248,8 @@ function encodeTestObservation(input: TestInput): string {
     origin,
     framework,
     status,
+    testedSnapshotId,
+    scenarioId,
     criterionIds,
     artifactIds,
     durationMs,
@@ -324,7 +345,7 @@ export class ReviewExecutionStore {
   ): ReviewAttempt {
     requireReviewLedgerIdentity(input.attemptId);
     return withReviewLedgerWrite(this.db, () => {
-      const run = this.requireScope(scope);
+      const run = this.getRun(scope);
       const retryOfAttemptId = input.retryOfAttemptId ?? null;
       const previous = this.findAttempt(scope, input.attemptId);
       if (previous) {
@@ -391,7 +412,7 @@ export class ReviewExecutionStore {
   recordIntent(scope: ReviewExecutionScope, input: CommandIntent): ReviewCommand {
     const { argumentsHash, intentHash } = hashIntent(scope, input);
     return withReviewLedgerWrite(this.db, () => {
-      const run = this.requireScope(scope);
+      const run = this.getRun(scope);
       const prior = this.findCommand(scope, input.commandId);
       if (prior) {
         if (prior.intentHash !== intentHash)
@@ -430,7 +451,7 @@ export class ReviewExecutionStore {
     return withReviewLedgerWrite(this.db, () => {
       const command = this.requireIntent(scope, { commandId: input.commandId, intentHash });
       if (command.dispatchClaimedAt !== null || command.settledAt !== null) return false;
-      this.requireRunning(this.requireScope(scope));
+      this.requireRunning(this.getRun(scope));
       this.requireRunningAttempt(scope, command.attemptId);
       this.appendDispatchEvent(input.commandId, "dispatch_claimed");
       return true;
@@ -497,7 +518,7 @@ export class ReviewExecutionStore {
   ): ReviewArtifactReference {
     validateArtifact(input);
     return withReviewLedgerWrite(this.db, () => {
-      this.requireScope(scope);
+      this.getRun(scope);
       const previous = this.findArtifact(scope, input.artifactId);
       if (previous) {
         if (
@@ -549,19 +570,20 @@ export class ReviewExecutionStore {
 
   /** A fact ID addresses one observation, including a planned test or the result of a retry. */
   recordTest(scope: ReviewExecutionScope, input: TestInput): ReviewTest {
-    const observationJson = encodeTestObservation(input);
+    const observationJson = encodeTestObservation(scope, input);
     return withReviewLedgerWrite(this.db, () => {
-      this.requireScope(scope);
+      this.getRun(scope);
       const previous = this.findTest(scope, input.testId);
       if (previous) {
+        const stored = toTest(previous);
         if (
           previous.attemptId !== input.attemptId ||
           previous.commandId !== input.commandId ||
-          previous.observationJson !== observationJson
+          encodeTestObservation(scope, stored) !== observationJson
         ) {
           throw new Error("Conflicting review test observation ID");
         }
-        return toTest(previous);
+        return stored;
       }
 
       const command = this.getCommand(scope, input.commandId);
@@ -644,7 +666,7 @@ export class ReviewExecutionStore {
     return { tests: page.rows.map(toTest), nextCursor: page.nextCursor };
   }
 
-  private requireScope(scope: ReviewExecutionScope): ReviewRun {
+  getRun(scope: ReviewExecutionScope): ReviewRun {
     const run = this.lifecycle.getRun(scope);
     if (
       run.sourceSnapshotId === null ||
@@ -734,7 +756,7 @@ export class ReviewExecutionStore {
     query: string,
     sequenceColumn: "a.sequence" | "c.sequence" | "t.sequence",
   ): { rows: Row[]; nextCursor: ExecutionCursor | null } {
-    this.requireScope(scope);
+    this.getRun(scope);
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200)
       throw new Error("Invalid review ledger page size");
     if (
