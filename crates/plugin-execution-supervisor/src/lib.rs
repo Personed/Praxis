@@ -2537,6 +2537,13 @@ fn linux_lifecycle_concurrent_teardown_smoke() -> Result<(), WorkerBootstrapFail
 
     for iteration in 1..=3_u32 {
         let before = residual_worker_dirs(&delegated_root);
+        // Concurrent starts MUST share one worker pool: the standalone
+        // prepare_worker path scans sibling modus-worker-* groups and fails
+        // closed when it finds a live one — that anti-abandonment guard makes
+        // concurrent standalone starts race by design. Pool leaves carry no
+        // such scan, so parallel workers are structurally admitted.
+        let pool = prepare_memory_pool(&cgroup_manager, 900 + u64::from(iteration))?;
+        let pool = std::sync::Arc::new(pool);
         // Cancelable time-boxed rendezvous replacing a raw Barrier: a blind
         // barrier deadlocks the whole harness when any thread errors before
         // reaching it (the rest wait forever on an unsatisfiable count). Here
@@ -2549,6 +2556,7 @@ fn linux_lifecycle_concurrent_teardown_smoke() -> Result<(), WorkerBootstrapFail
         for index in 0..3_u64 {
             let arrived = std::sync::Arc::clone(&arrived);
             let abort = std::sync::Arc::clone(&abort);
+            let pool = std::sync::Arc::clone(&pool);
             let worker_path = worker_path.clone();
             let spin = spin.clone();
             let generation = 700 + u64::from(iteration) * 10 + index;
@@ -2559,14 +2567,13 @@ fn linux_lifecycle_concurrent_teardown_smoke() -> Result<(), WorkerBootstrapFail
                 // sequence before the error propagates — no exit path can leak
                 // the process or its cgroup, and cleanup failure itself is
                 // fail-closed evidence.
-                let spawned = (|| {
-                    let cgroup_manager =
-                        LinuxCgroupV2::discover().map_err(map_cgroup_failure)?;
-                    start_single_quota_worker(&cgroup_manager, &worker_path, generation, None)
-                })();
+                let spawned = start_pool_worker(&pool, &worker_path, generation);
                 let mut worker = match spawned {
                     Ok(worker) => worker,
                     Err(err) => {
+                        eprintln!(
+                            "telemetry: lifecycle-concurrent-stage iteration={iteration} worker-index={index} stage=spawn-failed variant={err:?}"
+                        );
                         abort.store(true, std::sync::atomic::Ordering::SeqCst);
                         return Err(err);
                     }
@@ -2596,6 +2603,9 @@ fn linux_lifecycle_concurrent_teardown_smoke() -> Result<(), WorkerBootstrapFail
                     Ok::<_, WorkerBootstrapFailure>(())
                 })(&mut worker);
                 if let Err(err) = setup {
+                    eprintln!(
+                        "telemetry: lifecycle-concurrent-stage iteration={iteration} worker-index={index} stage=setup-failed variant={err:?}"
+                    );
                     abort.store(true, std::sync::atomic::Ordering::SeqCst);
                     match terminate_owned(&mut worker) {
                         Ok(evidence) => eprintln!(
@@ -2722,13 +2732,18 @@ fn linux_lifecycle_concurrent_teardown_smoke() -> Result<(), WorkerBootstrapFail
                 return Err(WorkerBootstrapFailure::HandshakeFailed);
             }
         }
+        // The pool itself is teardown evidence: removal only succeeds when
+        // every leaf is already gone, and failure is fail-closed.
+        let pool_removed = std::sync::Arc::try_unwrap(pool)
+            .map(|mut lease| lease.cleanup().is_ok())
+            .unwrap_or(false);
         let after = residual_worker_dirs(&delegated_root);
         eprintln!(
-            "telemetry: lifecycle-concurrent iteration={iteration} overlap={overlap} parent-before={} parent-after={}",
+            "telemetry: lifecycle-concurrent iteration={iteration} overlap={overlap} pool-removed={pool_removed} parent-before={} parent-after={}",
             before.len(),
             after.len()
         );
-        if !overlap || !after.is_empty() {
+        if !overlap || !pool_removed || !after.is_empty() {
             return Err(WorkerBootstrapFailure::HandshakeFailed);
         }
     }
