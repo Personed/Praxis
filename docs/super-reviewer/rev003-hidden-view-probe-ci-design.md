@@ -47,3 +47,8 @@ O assembler deve validar o objeto final antes de escrevê-lo; depois da escrita,
 ## Limite de claim
 
 Mesmo um passe completo é inicialmente evidência Linux x64 de probe hidden-view, `not_homologated`. Não é READY produto-wide, suporte multiplataforma, estabilidade temporal ou homologação REV-003. Qualquer reflexão em scoreboard/documentação ocorre somente por PR normal exact-SHA; push direto e auto-certificação são proibidos.
+
+
+## Preflight e correlação CI
+
+Antes da matriz de seis cenários, o workflow precisa produzir `display-inducibility-preflight.json` a partir de exercício factual de minimize/hide/show confirmado por observável independente. Falha ou ausência desse gate é `infrastructure_inconclusive` antes de qualquer cenário; asserção textual nunca substitui o exercício. Em GitHub Actions, `GITHUB_RUN_ID` e `GITHUB_RUN_ATTEMPT` precisam ser propagados ao pacote somente como correlação externa não-produtiva; fallback `ci-local` é proibido nesse contexto e essa correlação nunca é fonte de verdade de proveniência.

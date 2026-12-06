@@ -39,7 +39,11 @@
     "headlessBrowserOnlyForbidden": true,
     "windowMinimizeHideMustBeObservedThroughIndependentObservable": true,
     "unsupportedStateMeansInfrastructureInconclusive": true,
-    "simulatedOrAssumedWindowStateForbidden": true
+    "simulatedOrAssumedWindowStateForbidden": true,
+    "windowManagerRequiredWhenXvfbUsed": true,
+    "xvfbWithoutWindowManagerForbidden": true,
+    "acceptedWindowManagers": ["openbox", "xfwm4", "equivalent_factually_verified_window_manager"],
+    "preflightMustActuallyExerciseMinimizeHideShowBeforeMatrix": true
   },
   "inducibilityGate": {
     "evaluateBeforeScenarioExecution": true,
@@ -47,7 +51,10 @@
     "stateNotInducibleOrNotConfirmableIsInfrastructureInconclusive": true,
     "stateInducedButProofArtifactInvalidIsProofFailed": true,
     "inconclusiveNeverCountsAsPass": true,
-    "inconclusiveBreaksConsecutivePassCounting": true
+    "inconclusiveBreaksConsecutivePassCounting": true,
+    "artifactRequired": "display-inducibility-preflight.json",
+    "preflightFailureMeansInfrastructureInconclusiveBeforeScenarioExecution": true,
+    "preflightTextAssertionForbidden": true
   },
   "executionContract": {
     "scenarioRunner": "orchestrate-rev003-hidden-view-probe.mjs with productive reviewRunBrowserDriver",
@@ -147,6 +154,9 @@
     "externalCiCorrelationSeparatedFromProductiveProvenance": true,
     "topLevelRunAndAttemptIdentityForbidden": true,
     "proofPassRequiresScenarioFactsForAllSixScenarios": true,
-    "scenarioRunAttemptAndCaptureMustBeIndependentPerScenario": true
+    "scenarioRunAttemptAndCaptureMustBeIndependentPerScenario": true,
+    "githubRunIdAndAttemptMustBePropagatedToPackagedAppAsNonProductiveCorrelation": true,
+    "ciLocalFallbackForbiddenInGitHubActions": true,
+    "externalCorrelationNeverProvenanceSourceOfTruth": true
   }
 }
