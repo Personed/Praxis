@@ -55,6 +55,12 @@ Na mesma execução, Windows x64 permaneceu bloqueado: [`evidence/2026-12-05-kir
 
 macOS x64 ficou enfileirado sem runner (`macos-13`) e macOS arm64 foi cancelado antes de receber runner (`macos-14`) nesse run. Nenhum resultado de execução macOS foi observado; essas combinações continuam não executadas/não homologadas. O `runtime-pass` Linux prova apenas a trilha container runtime naquela combinação exata, não homologação REV-002 completa nem qualquer capacidade browser/mídia REV-003.
 
+### Rastreabilidade do run `47593222060`
+
+O job Linux x64 aprovou bootstrap e o fixture REV-003 schema v2. Em Windows x64, o MSI fixado passou na comparação SHA-256 e a instalação terminou. O WSL reportou ausência de distribuição e `kiri engine start` pediu configuração no menu Iniciar. A inspeção Authenticode voltou com status vazio, de modo que a assinatura segue desconhecida. Pelo menos cinco entradas no journal exportado estavam vazias porque o probe persistia Promises antes de obter os resultados. [Execução do workflow](https://github.com/Personed/Praxis/actions/runs/47593222060)
+
+O probe agora grava a saída e o código de saída de cada comando concluído. A inspeção Authenticode registra o status e o assinante em JSON e usa `unknown` quando a inspeção não produz um resultado. Os jobs macOS usam as imagens `macos-15-intel` e `macos-15` para manter os testes x64 e arm64 com imagens hospedadas disponíveis. [Imagens de runners do GitHub](https://github.com/actions/runner-images#available-images)
+
 ## Próximas provas mínimas
 
 1. usar o harness `apps/desktop/scripts/probe-kiri-bootstrap.mjs`, que exige container-create efêmero real, round-trip de volume, rede anexada, limpeza e `sha256Measured` antes de qualquer `verified`;

@@ -116,6 +116,30 @@ async function pathExists(path) {
   }
 }
 
+export async function recordProbeCommand(commands, pending) {
+  const result = await pending;
+  commands.push(result);
+  return result;
+}
+
+export function parseWindowsPackageSignature(result) {
+  if (result.ok) {
+    try {
+      const signature = JSON.parse(result.stdout);
+      if (
+        typeof signature?.status === "string" &&
+        signature.status.trim() &&
+        (typeof signature.signer === "string" || signature.signer === null)
+      ) {
+        return { status: signature.status.trim(), signer: signature.signer };
+      }
+    } catch {
+      // The command journal carries the raw diagnostic when no signature was observed.
+    }
+  }
+  return { status: "unknown", signer: null };
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const output = resolve(args.output);
@@ -163,10 +187,7 @@ async function main() {
     errors: [],
     createdAt: new Date().toISOString(),
   };
-  const record = (result) => {
-    report.commands.push(result);
-    return result;
-  };
+  const record = (result) => recordProbeCommand(report.commands, result);
   const fail = (kind, message) => {
     report.outcome = "failed";
     report.blockerClass = kind;
@@ -206,7 +227,7 @@ async function main() {
       );
     }
     if (!kiriCli) throw new Error("kiri CLI path is not established");
-    return record(await command(kiriCli, kiriArgs, options));
+    return record(command(kiriCli, kiriArgs, options));
   };
 
   try {
@@ -380,18 +401,15 @@ async function main() {
             "powershell.exe",
             [
               "-NoProfile",
+              "-NonInteractive",
               "-Command",
-              `$s = Get-AuthenticodeSignature -FilePath '${escapedPackagePath}'; $c = $s.SignerCertificate; $subj = if ($c) { $c.Subject } else { '' }; [Console]::Out.Write($s.Status.ToString() + "|" + $subj)`,
+              `$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $s = Get-AuthenticodeSignature -LiteralPath '${escapedPackagePath}'; [pscustomobject]@{status = [string]$s.Status; signer = $s.SignerCertificate.Subject} | ConvertTo-Json -Compress`,
             ],
             { timeout: 30_000 },
           ),
         );
-        report.artifactSignature = {
-          status: signature.stdout.split("|")[0] ?? "unknown",
-          signer: signature.stdout.split("|")[1] ?? null,
-        };
-        report.capabilities.artifactSignature =
-          signature.ok && signature.stdout.startsWith("Valid");
+        report.artifactSignature = parseWindowsPackageSignature(signature);
+        report.capabilities.artifactSignature = report.artifactSignature.status === "Valid";
         const install = await record(
           command("msiexec.exe", ["/i", packagePath, "/qn", "/norestart"], { timeout: 180_000 }),
         );
