@@ -2,9 +2,9 @@
 
 Data: 2026-12-06. Estado: `design_only_not_implemented_no_consumer_evidence`. Este documento prepara a validação independente da futura evidência de convergência consumidor-final. Ele não implementa produção, não executa probe, não produz evidência e não altera READY/homologação.
 
-## Reescopo de homologação
+## Escopo de plataforma decidido pelo owner
 
-A homologação final REV-003 é **scoped to Linux x64 by owner decision; multiplatform documented out of scope**. As lacunas Windows/macOS permanecem dívida documentada fora de escopo e qualquer expansão futura exige prova nova no perfil completo. Este probe continua obrigatório dentro do escopo Linux x64.
+A homologação final REV-003 é **scoped to Linux x64 by owner decision; multiplatform documented out of scope**. Isso não apaga as dívidas multiplataforma: Windows continua dependente de suporte upstream de first-run, macOS hosted permanece documentado como insuficiente e a cláusula anti-inflação continua ativa. Hidden-view proof execution, temporal stability N=5 e convergência consumidor-final continuam exigidos. Qualquer expansão multiplataforma futura exige prova nova em perfil completo.
 
 ## Dependência produtiva
 

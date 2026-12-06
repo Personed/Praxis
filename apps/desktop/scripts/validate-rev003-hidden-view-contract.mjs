@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { readFileSync } from "node:fs";
+import { validateRev003LinuxX64OwnerScope } from "./rev003-linux-x64-owner-scope.mjs";
 
 function fail(errors, message) {
   errors.push(message);
@@ -373,6 +374,7 @@ export function validateRev003HiddenViewContract(document) {
       errors,
       "scope must explicitly deny hidden-view probe/proof, READY and REV-003 homologation claims",
     );
+  validateRev003LinuxX64OwnerScope(document?.platformScope, errors);
   if (document?.designDecisions?.captureOwner !== "review_run_execution")
     fail(errors, "designDecisions.captureOwner must be review_run_execution");
   if (document?.designDecisions?.visualComponentRole !== "consumer_only")

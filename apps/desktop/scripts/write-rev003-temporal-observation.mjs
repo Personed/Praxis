@@ -4,6 +4,8 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { rev003LinuxX64OwnerScope } from "./rev003-linux-x64-owner-scope.mjs";
+
 function argValue(args, name, fallback) {
   const index = args.indexOf(name);
   return index >= 0 ? args[index + 1] : fallback;
@@ -69,6 +71,7 @@ export function writeTemporalObservation(options) {
     classification,
     validatorResult: options.validatorExitCode === 0 ? "valid" : "failed",
     artifactManifestSha256: manifestPath ? sha256File(manifestPath) : "0".repeat(64),
+    platformScope: rev003LinuxX64OwnerScope,
     workflowConclusionOnly: false,
   };
   mkdirSync(dirname(options.outputPath), { recursive: true });

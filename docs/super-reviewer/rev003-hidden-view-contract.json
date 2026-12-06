@@ -3,6 +3,15 @@
   "contractVersion": "2026-12-06-rev003-hidden-view-contract",
   "status": "production_infrastructure_partial_not_probe_ready",
   "scope": "partial production infrastructure only; owner-separated capture primitives and real native window-state instrumentation exist, but end-to-end ReviewRun integration, hidden-view probe execution, hidden-view proof, product-wide READY and REV-003 homologation are not claimed",
+  "platformScope": {
+    "decision": "scoped to Linux x64 by owner decision; multiplatform documented out of scope",
+    "multiplatformSupport": false,
+    "debts": {
+      "windows": "Windows upstream first-run support remains a documented debt",
+      "macos": "macOS hosted runner insufficiency remains a documented debt"
+    },
+    "expansionRule": "future multiplatform expansion requires new full-profile proof"
+  },
   "designDecisions": {
     "captureOwner": "review_run_execution",
     "visualComponentRole": "consumer_only",

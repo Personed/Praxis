@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+import { rev003LinuxX64OwnerScope } from "./rev003-linux-x64-owner-scope.mjs";
 import { validateRev003HiddenViewEvidence } from "./validate-rev003-hidden-view-evidence.mjs";
 
 function readJson(path) {
@@ -28,6 +29,7 @@ export function assembleHiddenViewEvidence(input) {
     scope:
       "Linux x64 scoped hidden-view evidence only; no product-wide READY, multiplatform support, temporal stability, or REV-003 homologation is claimed",
     platform: { os: "linux", arch: "x64" },
+    platformScope: rev003LinuxX64OwnerScope,
     runId,
     attemptId,
     artifactsMeasuredAtExecution: true,

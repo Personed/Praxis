@@ -2,6 +2,11 @@
 
 Data: 2026-12-06. A fatia original de contrato **não** implementava captura de produção, não executava probe hidden-view e não alterava homologação. Ela registrou o contrato estrutural aprovado para uma futura prova.
 
+
+## Escopo de plataforma decidido pelo owner
+
+A homologação final REV-003 é **scoped to Linux x64 by owner decision; multiplatform documented out of scope**. Isso não apaga as dívidas multiplataforma: Windows continua dependente de suporte upstream de first-run, macOS hosted permanece documentado como insuficiente e a cláusula anti-inflação continua ativa. Hidden-view proof execution, temporal stability N=5 e convergência consumidor-final continuam exigidos. Qualquer expansão multiplataforma futura exige prova nova em perfil completo.
+
 ## Decisões de design registradas
 
 1. a execução ReviewRun/RuntimeManager é a dona da captura contínua; o componente visual é apenas consumidor e nunca pode ser o owner;

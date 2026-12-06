@@ -4,6 +4,8 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve, sep } from "node:path";
 
+import { validateRev003LinuxX64OwnerScope } from "./rev003-linux-x64-owner-scope.mjs";
+
 function fail(errors, message) {
   errors.push(message);
 }
@@ -528,6 +530,7 @@ export function validateRev003ConsumerConvergenceEvidence(document, options = {}
     fail(errors, "scope must be explicit about Linux x64");
   if (document?.platform?.os !== "linux" || document?.platform?.arch !== "x64")
     fail(errors, "platform must be linux/x64 for this evidence slice");
+  validateRev003LinuxX64OwnerScope(document?.platformScope, errors);
   nonEmpty(errors, "runId", document?.runId);
   nonEmpty(errors, "attemptId", document?.attemptId);
   if (document?.artifactsMeasuredAtExecution !== true)

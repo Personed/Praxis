@@ -1,6 +1,6 @@
 # Avaliação REV-003 — inventário de browser, vídeo, trace e exportação
 
-Data: 2026-12-05, atualizada em 2026-12-06. Fonte Persona reconciliada: `f0753e8b152ba6ea91cf12246134c0b7df171574`. Estado: **três execuções browser/mídia schema v2 passaram sequencialmente em jobs Linux x64 independentes dentro de um workflow run e três execuções produtivas RuntimeManager passaram sequencialmente em jobs Linux x64 independentes dentro de um segundo workflow run dedicado; o escopo continua estreito e sem homologação REV-003, READY produto-wide ou suporte multiplataforma reivindicado**. O manifesto estrutural está em [`rev003-evidence-profile.json`](rev003-evidence-profile.json).
+Data: 2026-12-05, atualizada em 2026-12-06. Fonte Persona reconciliada: `f0753e8b152ba6ea91cf12246134c0b7df171574`. Estado: **três execuções browser/mídia schema v2 passaram sequencialmente em jobs Linux x64 independentes dentro de um workflow run e três execuções produtivas RuntimeManager passaram sequencialmente em jobs Linux x64 independentes dentro de um segundo workflow run dedicado; o escopo final é scoped to Linux x64 by owner decision; multiplatform documented out of scope, sem homologação REV-003 ou READY produto-wide reivindicados**. O manifesto estrutural está em [`rev003-evidence-profile.json`](rev003-evidence-profile.json).
 
 ## Achados centrais
 
@@ -93,7 +93,7 @@ Nenhum AC de REV-003 está integralmente homologado no escopo final. As execuç�
 
 ## Próxima fatia segura
 
-As próximas lacunas são independência de view oculta, multiplataforma, estabilidade temporal em workflow runs separados e convergência/homologação do consumidor produto final. A convergência RuntimeManager já tem uma execução real positiva inicial e repetibilidade produtiva estreita em três jobs sequenciais, mas precisa permanecer sob observação viva. Também continua válido fortalecer a validação automatizada de frame final/correlação de trace para não depender de booleanos gerados pelo próprio runner. Nenhuma dessas lacunas pode ser compensada por repetição adicional no mesmo workflow run.
+A homologação final REV-003 é **scoped to Linux x64 by owner decision; multiplatform documented out of scope**. As dívidas multiplataforma não são apagadas: Windows continua dependente de suporte upstream de first-run, macOS hosted permanece documentado como insuficiente e a cláusula anti-inflação permanece ativa; expansão futura exige prova nova em perfil completo. Dentro do escopo Linux x64, as próximas lacunas exigidas são independência de view oculta, estabilidade temporal N=5 em workflow runs separados e convergência/homologação do consumidor produto final. A convergência RuntimeManager já tem uma execução real positiva inicial e repetibilidade produtiva estreita em três jobs sequenciais, mas precisa permanecer sob observação viva. Também continua válido fortalecer a validação automatizada de frame final/correlação de trace para não depender de booleanos gerados pelo próprio runner. Nenhuma dessas lacunas pode ser compensada por repetição adicional no mesmo workflow run.
 
 ## Perfil de imagem Praxis definido e exercitado em Linux x64
 
