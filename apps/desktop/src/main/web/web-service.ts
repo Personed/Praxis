@@ -167,6 +167,8 @@ type WebFetchTransport = (
 export type WebFetchDependencies = {
   transport?: WebFetchTransport;
   lookup?: Lookup;
+  /** Caller cancellation signal; aborting releases the response stream. */
+  signal?: AbortSignal;
 };
 
 const MAX_REDIRECTS = 5;
@@ -460,59 +462,68 @@ function decodedStream(stream: Readable, contentEncoding: string | undefined): R
   return stream;
 }
 
+/**
+ * Read at most `limit` decoded bytes with strict one-chunk-ahead backpressure:
+ * async iteration pulls exactly one chunk at a time, so a synchronous or
+ * adversarial source can never push the whole body into memory before the cap
+ * is enforced. Bytes consumed stay within limit + one chunk.
+ */
 async function readCapped(
   stream: Readable,
   source: Readable,
   limit: number,
+  signal?: AbortSignal,
 ): Promise<{ buffer: Buffer; truncated: boolean }> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    let size = 0;
-    let truncated = false;
-    let settled = false;
+  const chunks: Buffer[] = [];
+  let size = 0;
+  let truncated = false;
 
-    const finish = (error?: Error) => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      if (error) {
-        reject(error);
-      } else {
-        resolve({ buffer: Buffer.concat(chunks), truncated });
-      }
-    };
+  const onAbort = () => {
+    stream.destroy();
+    source.destroy();
+  };
+  if (signal) {
+    if (signal.aborted) {
+      stream.destroy();
+      source.destroy();
+      throw new Error("web_fetch aborted by caller");
+    }
+    signal.addEventListener("abort", onAbort, { once: true });
+  }
 
-    stream.on("data", (chunk: Buffer | string) => {
-      if (settled) {
-        return;
+  try {
+    for await (const chunk of stream) {
+      if (signal?.aborted) {
+        throw new Error("web_fetch aborted by caller");
       }
-      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as string);
       const remaining = limit - size;
       if (buffer.length > remaining) {
         if (remaining > 0) {
           chunks.push(buffer.subarray(0, remaining));
         }
-        size = limit;
         truncated = true;
         stream.destroy();
         source.destroy();
-        finish();
-        return;
+        break;
       }
       chunks.push(buffer);
       size += buffer.length;
-    });
-    stream.on("end", () => finish());
-    stream.on("error", (error) => {
-      source.destroy();
-      finish(error);
-    });
-    source.on("error", (error) => {
-      stream.destroy();
-      finish(error);
-    });
-  });
+    }
+  } catch (error) {
+    source.destroy();
+    if (signal?.aborted) {
+      throw new Error("web_fetch aborted by caller");
+    }
+    throw error;
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
+  }
+
+  if (signal?.aborted) {
+    throw new Error("web_fetch aborted by caller");
+  }
+  return { buffer: Buffer.concat(chunks), truncated };
 }
 
 export function webFetchRedirectTarget(
@@ -546,7 +557,9 @@ export async function fetchWeb(
 ): Promise<WebFetchResult> {
   let currentUrl = validateWebUrl(url);
   const timeout = Math.min(timeoutMs ?? FETCH_DEFAULT_TIMEOUT_MS, FETCH_MAX_TIMEOUT_MS);
-  const signal = AbortSignal.timeout(timeout);
+  const timeoutSignal = AbortSignal.timeout(timeout);
+  const callerSignal = dependencies.signal;
+  const signal = callerSignal ? AbortSignal.any([timeoutSignal, callerSignal]) : timeoutSignal;
   const lookup = dependencies.lookup ?? validatingWebFetchLookup;
   const transport = dependencies.transport ?? requestWebPage;
   const requestHeaders = {
@@ -582,7 +595,7 @@ export async function fetchWeb(
 
   const contentType = headerValue(response.headers, "content-type") ?? "";
   const decoded = decodedStream(response.stream, headerValue(response.headers, "content-encoding"));
-  const { buffer, truncated } = await readCapped(decoded, response.stream, FETCH_MAX_BYTES);
+  const { buffer, truncated } = await readCapped(decoded, response.stream, FETCH_MAX_BYTES, signal);
   const body = buffer.toString("utf8");
   const isHtml = /text\/html|application\/xhtml/i.test(contentType);
 

@@ -243,3 +243,120 @@ describe("validatingWebFetchLookup", () => {
     ).rejects.toThrow(/blocked non-public resolved address/);
   });
 });
+
+describe("web_fetch streaming cap enforcement", () => {
+  function countedStream(chunks: Buffer[]) {
+    let bytesConsumed = 0;
+    const stream = new Readable({
+      read() {
+        const next = chunks.shift();
+        if (!next) {
+          this.push(null);
+          return;
+        }
+        bytesConsumed += next.length;
+        this.push(next);
+      },
+    });
+    return { stream, consumed: () => bytesConsumed };
+  }
+
+  it("repro 7MiB/5MiB: bytes consumed stay within limit + one chunk", async () => {
+    const chunks = Array.from({ length: 7 }, () => Buffer.alloc(1024 * 1024, "r"));
+    const { stream, consumed } = countedStream(chunks);
+    const result = await fetchWeb("https://public.example/repro", "text", undefined, {
+      transport: transportReturning([response("", { stream })]),
+    });
+
+    expect(result.truncated).toBe(true);
+    expect(Buffer.byteLength(result.content)).toBe(5 * 1024 * 1024);
+    expect(consumed()).toBeLessThanOrEqual(6 * 1024 * 1024);
+    expect(stream.destroyed).toBe(true);
+  });
+
+  it("enforces the cap for chunked bodies without Content-Length", async () => {
+    const chunks = Array.from({ length: 8 }, () => Buffer.alloc(1024 * 1024, "c"));
+    const { stream, consumed } = countedStream(chunks);
+    const result = await fetchWeb("https://public.example/chunked", "text", undefined, {
+      transport: transportReturning([
+        response("", { headers: { "content-type": "text/plain" }, stream }),
+      ]),
+    });
+
+    expect(result.truncated).toBe(true);
+    expect(Buffer.byteLength(result.content)).toBe(5 * 1024 * 1024);
+    expect(consumed()).toBeLessThanOrEqual(6 * 1024 * 1024);
+  });
+
+  it("ignores a false small Content-Length and still caps by measured bytes", async () => {
+    const chunks = Array.from({ length: 7 }, () => Buffer.alloc(1024 * 1024, "f"));
+    const { stream, consumed } = countedStream(chunks);
+    const result = await fetchWeb("https://public.example/lying", "text", undefined, {
+      transport: transportReturning([
+        response("", {
+          headers: { "content-type": "text/plain", "content-length": "1024" },
+          stream,
+        }),
+      ]),
+    });
+
+    expect(result.truncated).toBe(true);
+    expect(Buffer.byteLength(result.content)).toBe(5 * 1024 * 1024);
+    expect(consumed()).toBeLessThanOrEqual(6 * 1024 * 1024);
+  });
+
+  it("aborts a gzip stream that expands beyond the cap without materializing it", async () => {
+    const { gzipSync } = await import("node:zlib");
+    const compressed = gzipSync(Buffer.alloc(20 * 1024 * 1024, "g"));
+    const piece = Math.ceil(compressed.length / 4);
+    const chunks = [0, 1, 2, 3].map((i) => compressed.subarray(i * piece, (i + 1) * piece));
+    const { stream } = countedStream(chunks);
+    const result = await fetchWeb("https://public.example/gzipbomb", "text", undefined, {
+      transport: transportReturning([
+        response("", {
+          headers: { "content-type": "text/plain", "content-encoding": "gzip" },
+          stream,
+        }),
+      ]),
+    });
+
+    expect(result.truncated).toBe(true);
+    expect(Buffer.byteLength(result.content)).toBe(5 * 1024 * 1024);
+    expect(stream.destroyed).toBe(true);
+  });
+
+  it("caller cancellation mid-stream propagates and releases the stream", async () => {
+    const controller = new AbortController();
+    let pushed = 0;
+    const stream = new Readable({
+      read() {
+        if (pushed === 1) {
+          controller.abort();
+        }
+        pushed += 1;
+        this.push(Buffer.alloc(1024 * 1024, "x"));
+      },
+    });
+
+    await expect(
+      fetchWeb("https://public.example/cancel", "text", undefined, {
+        transport: transportReturning([response("", { stream })]),
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow(/aborted by caller/);
+    expect(stream.destroyed).toBe(true);
+  });
+
+  it("a pre-aborted caller signal fails before consuming the body", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const stream = Readable.from([Buffer.alloc(1024, "y")]);
+
+    await expect(
+      fetchWeb("https://public.example/preabort", "text", undefined, {
+        transport: transportReturning([response("", { stream })]),
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow(/aborted by caller/);
+  });
+});
