@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -209,6 +209,21 @@ test("artifact paths cannot escape the evidence root", () => {
       root,
       ...validRootOptions(document),
     });
+
+    const outsideRoot = mkdtempSync(join(tmpdir(), "hidden-view-outside-"));
+    try {
+      const outside = join(outsideRoot, "outside.webm");
+      writeFileSync(outside, "outside");
+      symlinkSync(outside, join(root, "video-link.webm"));
+      const symlinked = validEvidence();
+      symlinked.scenarios[0].evidencePackage.video.path = "video-link.webm";
+      expectInvalid(symlinked, "must stay inside the evidence root", {
+        root,
+        ...validRootOptions(symlinked),
+      });
+    } finally {
+      rmSync(outsideRoot, { recursive: true, force: true });
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

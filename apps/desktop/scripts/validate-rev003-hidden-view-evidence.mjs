@@ -2,7 +2,7 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { resolve, sep } from "node:path";
 
 import { validateRev003LinuxX64OwnerScope } from "./rev003-linux-x64-owner-scope.mjs";
@@ -175,9 +175,13 @@ function validateArtifactEvidenceFields(name, scenario, errors) {
 function containedArtifactPath(root, artifactPath) {
   if (typeof artifactPath !== "string" || artifactPath.length === 0) return null;
   if (artifactPath.startsWith("/") || artifactPath.includes("..")) return null;
-  const rootPath = resolve(root);
-  const fullPath = resolve(rootPath, artifactPath);
-  return fullPath === rootPath || fullPath.startsWith(`${rootPath}${sep}`) ? fullPath : null;
+  try {
+    const rootPath = realpathSync(resolve(root));
+    const fullPath = realpathSync(resolve(rootPath, artifactPath));
+    return fullPath === rootPath || fullPath.startsWith(`${rootPath}${sep}`) ? fullPath : null;
+  } catch {
+    return null;
+  }
 }
 
 function verifyArtifactBytes(name, scenario, root, errors) {
