@@ -9,6 +9,7 @@ const authorizedWorkflows = new Map([
   ["plugin-sandbox-probe-windows.yml", "RUN_WINDOWS_PROBE"],
   ["plugin-security-scenarios.yml", "RUN_PLUGIN_SECURITY_SCENARIOS"],
   ["kiri-reviewer-proof.yml", "RUN_KIRI_REV002_PROOF"],
+  ["kiri-rev003-stability.yml", "RUN_KIRI_REV002_PROOF"],
 ]);
 
 function topLevelSection(source, sectionName) {
@@ -31,7 +32,7 @@ function topLevelKeys(sectionLines) {
 
 function assertManualAuthorization(source, token, fileName) {
   const triggerLines = topLevelSection(source, "on");
-  const allowsReviewedMainPush = fileName === "kiri-reviewer-proof.yml";
+  const allowsReviewedMainPush = fileName.startsWith("kiri-");
   assert.deepEqual(
     topLevelKeys(triggerLines),
     allowsReviewedMainPush ? ["workflow_dispatch", "push"] : ["workflow_dispatch"],
@@ -78,6 +79,17 @@ test("sensitive probe and scenario workflows require manual dispatch and explici
     const source = readFileSync(`${workflowDirectory}/${fileName}`, "utf8");
     assertManualAuthorization(source, token, fileName);
   }
+});
+
+test("REV-003 stability workflow chains three independent Linux executions", () => {
+  const source = readFileSync(`${workflowDirectory}/kiri-rev003-stability.yml`, "utf8");
+  for (const runNumber of [1, 2, 3]) {
+    assert.match(source, new RegExp(`linux-x64-deb-run-${runNumber}:`));
+    assert.ok(source.includes(`kiri-rev003-stability-linux-x64-run-${runNumber}`));
+    assert.ok(source.includes(`rev003-evidence-stability-run-${runNumber}`));
+  }
+  assert.ok(source.includes("needs: linux-x64-deb-run-1"));
+  assert.ok(source.includes("needs: linux-x64-deb-run-2"));
 });
 
 test("probe and worker commands stay inside the manually authorized workflows", () => {
