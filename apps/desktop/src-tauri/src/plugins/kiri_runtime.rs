@@ -10,10 +10,10 @@ use modus_kiri_runtime::orchestrator::{
     record_failure,
 };
 use modus_kiri_runtime::readiness::prepare_engine_and_verify;
-use modus_kiri_runtime::recovery::{reconcile_interrupted_operation, ReconciliationReport};
+use modus_kiri_runtime::recovery::{ReconciliationReport, reconcile_interrupted_operation};
 use modus_kiri_runtime::{EnsureReadyRequest, KiriRuntimeStore, RuntimeOperation};
 use modus_reverse_rpc::{ReverseRpcError, ReverseRpcHandler, ReverseRpcServer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -236,6 +236,7 @@ impl KiriRuntimePreparationRunner {
                                         if let Err(error) = prepare_engine_and_verify(
                                             &store,
                                             &acquired,
+                                            &cache_dir.join("rev003-evidence"),
                                             executor.as_ref(),
                                             Some(cancellation.as_ref()),
                                         ) {
