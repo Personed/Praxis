@@ -93,6 +93,7 @@ export class ReviewRunCaptureCoordinator {
       if (runtime.state !== "ready") {
         throw new Error(`Kiri runtime is not ready for ReviewRun capture (state ${runtime.state})`);
       }
+      captureStarted = true;
       startReviewRunBrowserCapture({
         tabId: input.tabId,
         reviewRunId: runId,
@@ -100,7 +101,6 @@ export class ReviewRunCaptureCoordinator {
         conversationId: input.conversationId,
         captureRoot: input.captureRoot,
       });
-      captureStarted = true;
       this.active.set(runId, {
         scope: input.scope,
         attemptId: input.attemptId,
@@ -113,9 +113,33 @@ export class ReviewRunCaptureCoordinator {
       });
       return { captureSessionId, captureDirectory: directory };
     } catch (error) {
-      if (captureStarted) await cancelReviewRunBrowserCapture(runId);
-      if (runtimeLeasePotentiallyAcquired) await this.cancelRuntime(consumerId);
-      if (attemptStarted) this.finishAttempt(input.scope, input.attemptId, "failed");
+      const cleanupErrors: unknown[] = [];
+      const attemptCleanup = async (cleanup: () => Promise<unknown> | unknown): Promise<void> => {
+        try {
+          await cleanup();
+        } catch (cleanupError) {
+          cleanupErrors.push(cleanupError);
+        }
+      };
+      if (captureStarted) {
+        await attemptCleanup(() => cancelReviewRunBrowserCapture(runId));
+      }
+      if (runtimeLeasePotentiallyAcquired) {
+        await attemptCleanup(() =>
+          (this.deps.cancelRuntimeConsumer ?? cancelKiriRuntimeConsumer)(consumerId),
+        );
+      }
+      if (attemptStarted) {
+        await attemptCleanup(() =>
+          this.deps.execution.finishAttempt(input.scope, input.attemptId, "failed"),
+        );
+      }
+      if (cleanupErrors.length > 0) {
+        console.warn(
+          "[modus] ReviewRun capture cleanup was partial after begin failure.",
+          cleanupErrors,
+        );
+      }
       throw error;
     }
   }

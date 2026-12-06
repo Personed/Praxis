@@ -59,7 +59,12 @@ function execution(events: string[]) {
   };
 }
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  browserService.startReviewRunBrowserCapture.mockReset().mockImplementation(() => undefined);
+  browserService.completeReviewRunBrowserCapture.mockReset().mockResolvedValue(undefined);
+  browserService.cancelReviewRunBrowserCapture.mockReset().mockResolvedValue(undefined);
+});
 
 describe("ReviewRunCaptureCoordinator", () => {
   it("orders attempt start, runtime readiness and capture start before activation", async () => {
@@ -150,6 +155,45 @@ describe("ReviewRunCaptureCoordinator", () => {
 
     expect(cancelRuntimeConsumer).toHaveBeenCalledOnce();
     expect(events).toContain("finish-attempt");
+  });
+
+  it("attempts lease cancellation and attempt settlement when capture cleanup also fails", async () => {
+    const events: string[] = [];
+    const cancelRuntimeConsumer = vi.fn(async () => {
+      events.push("cancel-runtime");
+    });
+    const finishAttempt = vi.fn(() => events.push("finish-attempt"));
+    const coordinator = new ReviewRunCaptureCoordinator({
+      execution: {
+        getRun: vi.fn().mockReturnValue({ executionStatus: "running" }),
+        startAttempt: vi.fn(() => events.push("start-attempt")),
+        finishAttempt,
+      },
+      waitForRuntime: vi.fn(async () => readyOperation()),
+      cancelRuntimeConsumer,
+    });
+    browserService.startReviewRunBrowserCapture.mockImplementation(() => {
+      throw new Error("capture start failed");
+    });
+    browserService.cancelReviewRunBrowserCapture.mockRejectedValueOnce(
+      new Error("capture cleanup failed"),
+    );
+
+    await expect(
+      coordinator.begin({
+        scope,
+        attemptId: "attempt-1",
+        tabId: "tab-1",
+        conversationId: "conversation-1",
+        captureRoot: "/tmp/captures",
+        runtime: runtimeInput,
+      }),
+    ).rejects.toThrow("capture start failed");
+
+    expect(browserService.cancelReviewRunBrowserCapture).toHaveBeenCalledOnce();
+    expect(cancelRuntimeConsumer).toHaveBeenCalledOnce();
+    expect(finishAttempt).toHaveBeenCalledOnce();
+    expect(events).toEqual(["start-attempt", "cancel-runtime", "finish-attempt"]);
   });
 
   it("records conversation switching as hidden without stopping the capture session", async () => {
