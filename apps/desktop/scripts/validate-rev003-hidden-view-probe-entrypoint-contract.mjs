@@ -80,6 +80,8 @@ export function validateRev003HiddenViewProbeEntrypointContract(document) {
     "negativeControlArtifactsRequired",
     "artifactBytesMeasuredAtExecution",
     "rawArtifactRootMustStayWithinRequestedRoot",
+    "artifactReferencesResolveRelativeToRawArtifactRoot",
+    "artifactReferenceEscapeForbidden",
   ])
     requireTrue(errors, artifacts, key, "supportingArtifacts");
 

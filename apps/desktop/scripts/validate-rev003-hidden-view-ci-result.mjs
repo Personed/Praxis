@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
+import { isAbsolute, resolve, sep } from "node:path";
 
 const outcomes = new Set(["proof_pass", "proof_failed", "infrastructure_inconclusive"]);
 
@@ -10,6 +11,28 @@ function fail(errors, message) {
 function nonEmpty(errors, label, value) {
   if (typeof value !== "string" || value.length === 0)
     fail(errors, `${label}: non-empty string required`);
+}
+
+export function resolveRev003HiddenViewCiArtifactPath(rawArtifactRoot, artifactPath) {
+  if (typeof rawArtifactRoot !== "string" || rawArtifactRoot.length === 0)
+    throw new Error("rawArtifactRoot is required");
+  if (typeof artifactPath !== "string" || artifactPath.length === 0)
+    throw new Error("artifactPath is required");
+  const root = resolve(rawArtifactRoot);
+  const candidate = isAbsolute(artifactPath) ? resolve(artifactPath) : resolve(root, artifactPath);
+  if (candidate !== root && !candidate.startsWith(`${root}${sep}`))
+    throw new Error("artifact path escapes rawArtifactRoot");
+  return candidate;
+}
+
+function containedArtifact(errors, label, rawArtifactRoot, artifactPath) {
+  nonEmpty(errors, label, artifactPath);
+  if (typeof artifactPath !== "string" || artifactPath.length === 0) return;
+  try {
+    resolveRev003HiddenViewCiArtifactPath(rawArtifactRoot, artifactPath);
+  } catch {
+    fail(errors, `${label} must stay inside rawArtifactRoot`);
+  }
 }
 
 export function validateRev003HiddenViewCiResult(document) {
@@ -28,7 +51,12 @@ export function validateRev003HiddenViewCiResult(document) {
     fail(errors, "platform must be linux/x64");
 
   if (document?.proofOutcome === "proof_pass") {
-    nonEmpty(errors, "evidenceDocumentPath", document?.evidenceDocumentPath);
+    containedArtifact(
+      errors,
+      "evidenceDocumentPath",
+      document?.rawArtifactRoot,
+      document?.evidenceDocumentPath,
+    );
     nonEmpty(errors, "reviewRunId", document?.reviewRunId);
     nonEmpty(errors, "captureSessionId", document?.captureSessionId);
     for (const key of [
@@ -36,7 +64,12 @@ export function validateRev003HiddenViewCiResult(document) {
       "reviewProvenanceExport",
       "driverWindowDisplayDiagnostics",
     ])
-      nonEmpty(errors, `supportingArtifacts.${key}`, document?.supportingArtifacts?.[key]);
+      containedArtifact(
+        errors,
+        `supportingArtifacts.${key}`,
+        document?.rawArtifactRoot,
+        document?.supportingArtifacts?.[key],
+      );
     if (
       !Array.isArray(document?.supportingArtifacts?.negativeControlArtifacts) ||
       document.supportingArtifacts.negativeControlArtifacts.length === 0 ||
@@ -45,6 +78,17 @@ export function validateRev003HiddenViewCiResult(document) {
       )
     )
       fail(errors, "supportingArtifacts.negativeControlArtifacts: non-empty path array required");
+    else
+      for (const [
+        index,
+        artifact,
+      ] of document.supportingArtifacts.negativeControlArtifacts.entries())
+        containedArtifact(
+          errors,
+          `supportingArtifacts.negativeControlArtifacts[${index}]`,
+          document?.rawArtifactRoot,
+          artifact,
+        );
   } else {
     nonEmpty(errors, "inconclusiveOrFailureReason", document?.inconclusiveOrFailureReason);
     if (document?.evidenceDocumentPath !== undefined)
