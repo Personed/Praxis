@@ -30,6 +30,24 @@ export function migrateReviewLedger(db: DatabaseSync): void {
     create index if not exists idx_review_runs_origin
       on review_runs(origin_session_id, origin_agent_run_id);
 
+    create table if not exists review_history_snapshots (
+      review_id text primary key not null references review_runs(id) on delete cascade,
+      event_cursor integer not null check (event_cursor >= 0),
+      entry_count integer not null default 0 check (entry_count >= 0)
+    );
+
+    create table if not exists review_history_entries (
+      review_id text not null references review_history_snapshots(review_id) on delete cascade,
+      sequence integer not null check (sequence > 0),
+      kind text not null check (kind in ('event', 'legacy_prompt')),
+      record_id text not null,
+      origin_event_cursor integer,
+      payload_json text not null,
+      created_at text not null,
+      primary key (review_id, sequence),
+      unique (review_id, kind, record_id)
+    );
+
     create table if not exists review_lifecycle_events (
       review_id text not null references review_runs(id) on delete cascade,
       sequence integer not null check (sequence >= 1),

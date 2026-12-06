@@ -30,7 +30,7 @@ A matriz fixa URLs e SHA-256 esperados dos artefatos MSI, deb, rpm e DMG conheci
 
 ## Estado por plataforma
 
-Todas as combinações Windows, Linux e macOS estão `planned`, não `verified`. A combinação de lançamento continua vazia e separada da evidência técnica.
+Os artefatos deb x64 e arm64 e o DMG Intel têm `verified` para integridade, instalação e smoke do Kiri. A combinação `linux-x64-systemd-deb` está `partially_verified`, assim como Linux arm64 e macOS Intel, enquanto faltam as provas de coexistência e do RuntimeManager do produto. O bloqueio do macOS arm64 corresponde ao runner hospedado que não oferece virtualização. As combinações Windows com WSL ausente ou incompleto estão bloqueadas no primeiro uso. A matriz de lançamento permanece vazia.
 
 - Windows: prova obrigatória em WSL pronto sem janela Kiri, e prova separada de WSL ausente com autorização, checkpoint, reinício escolhido e retomada. Se a versão homologada não tiver entrada headless suficiente, o bloqueador upstream/contrato deve ser registrado; flags inexistentes e escrita não homologada em `setup.json` são proibidas.
 - Linux: provar pacote/serviço/socket/permissões nos mecanismos declarados, com systemd, sem presumir que `kiri` group é seguro para usuários comuns.

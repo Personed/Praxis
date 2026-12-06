@@ -15,9 +15,13 @@ const assessment = readFileSync(
 
 test("REV-003 profile is inventory-only and never claims proof", () => {
   expect(profile.personaSourceRevision).toBe("f0753e8b152ba6ea91cf12246134c0b7df171574");
-  expect(profile.status).toBe("linux_x64_browser_media_schema_v2_passed_once_not_homologated");
-  expect(profile.scope).toContain("no cross-platform, hidden-view, multi-run");
-  expect(profile.requiredFixture.status).toBe("executed_once_linux_x64_schema_v2_not_homologated");
+  expect(profile.status).toBe(
+    "linux_x64_browser_media_schema_v2_three_sequential_job_passes_not_homologated",
+  );
+  expect(profile.scope).toContain("no separate workflow-run temporal stability");
+  expect(profile.requiredFixture.status).toBe(
+    "executed_three_sequential_linux_x64_schema_v2_jobs_not_homologated",
+  );
   expect(profile.requiredFixture.defectiveVariantRequiredEveryRun).toBe(true);
   expect(profile.requiredFixture.executionPolicy).toContain(
     "never observed the defective variant fail",
@@ -48,8 +52,20 @@ test("REV-003 browser sandbox and Kiri network constraints remain explicit", () 
   expect(assessment).toContain("rev003-runner.mjs");
   expect(assessment).toContain("runtime-pass` REV-002 real foi observado");
   expect(assessment).toContain("probe-rev003-kiri-evidence.mjs");
-  expect(assessment).toContain("primeira execução Linux passou");
+  expect(assessment).toContain("três jobs sequenciais passaram");
   expect(assessment).toContain("sem ser evidência de homologação");
   expect(assessment).toContain("não instala ffmpeg");
   expect(assessment).not.toContain("REV-003 está homologada");
+});
+
+test("REV-003 stability evidence is explicit about its narrow scope", () => {
+  const stability = profile.praxisEvidenceImage.stabilityEvidence;
+  expect(stability.workflowRun).toBe("https://github.com/Personed/Praxis/actions/runs/47594967269");
+  expect(stability.executions).toHaveLength(3);
+  expect(new Set(stability.executions.map((item) => item.outcome))).toEqual(
+    new Set(["rev003-browser-media-pass"]),
+  );
+  expect(stability.scope).toContain("one workflow run/revision");
+  expect(stability.remainingGaps).toContain("RuntimeManager productive convergence");
+  expect(stability.remainingGaps).toContain("REV-003 homologation");
 });

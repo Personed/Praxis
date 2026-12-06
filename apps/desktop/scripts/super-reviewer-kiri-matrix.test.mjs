@@ -27,11 +27,21 @@ test("REV-002 matrix pins every known artifact hash and never pre-selects launch
   }
 });
 
-test("REV-002 combinations are planned without claiming untested support", () => {
+test("REV-002 combinations distinguish partial Linux evidence without claiming support", () => {
   expect(matrix.combinations.length).toBeGreaterThanOrEqual(7);
   for (const combination of matrix.combinations) {
-    expect(combination.status).toBe("planned");
+    expect(["planned", "partially_verified", "blocked", "not_executed"]).toContain(
+      combination.status,
+    );
     expect(combination.requiredProof).toBeTruthy();
+  }
+  const linux = matrix.combinations.find((item) => item.id === "linux-x64-systemd-deb");
+  expect(linux.status).toBe("partially_verified");
+  expect(linux.proofEvidence.unprovenRequiredCapabilities).toContain(
+    "coexistence with a preexisting Docker engine/context on a non-ephemeral host",
+  );
+  for (const combination of matrix.combinations.filter((item) => item.id !== linux.id)) {
+    expect(combination.status).not.toBe("verified");
   }
   expect(matrix.combinations.map((item) => item.id)).toContain("windows-x64-wsl-absent");
   expect(matrix.combinations.map((item) => item.id)).toContain("macos-arm64");
@@ -57,7 +67,7 @@ test("assessment remains consistent with the machine matrix and REV-003 boundary
   expect(assessment).toContain(
     "nenhuma homologação pode aceitar `doctor`, `info`, socket ou versão",
   );
-  expect(assessment).toContain("Todas as combinações Windows, Linux e macOS estão `planned`");
+  expect(assessment).toContain("`linux-x64-systemd-deb` está `partially_verified`");
   expect(assessment).toContain("--no-sandbox,--disable-dev-shm-usage");
   expect(assessment).toContain("A prova pelo RuntimeManager do produto permanece pendente");
   expect(assessment).not.toContain("macOS está homologado");
@@ -76,10 +86,14 @@ test("records the scoped native results against the measured package hashes", ()
   for (const run of runs) {
     const platform = report.platforms.find((item) => `gh-47595447237-${item.job}` === run.id);
     const packagePin = matrix.artifacts.find((item) => item.package === run.artifact);
+    const combination = matrix.combinations.find((item) => item.id === run.combination);
     expect(run.scope).toBe("container-runtime-only");
     expect(run.artifactSha256).toBe(platform.packageSha256Measured);
     expect(run.artifactSha256).toBe(packagePin.sha256);
     expect(run.status).toBe(platform.outcome === "runtime-pass" ? "verified" : "blocked");
+    expect(combination.status).toBe(
+      platform.outcome === "runtime-pass" ? "partially_verified" : "blocked",
+    );
     if (platform.host.platform === "windows") {
       expect(platform.signature).toEqual({ status: "NotSigned", signer: null });
       expect(packagePin.signature).toContain("Authenticode NotSigned");

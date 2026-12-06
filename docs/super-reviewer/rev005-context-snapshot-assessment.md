@@ -53,3 +53,11 @@ Contrato ≠ prova. Um documento aceito pelo validador é apenas uma estrutura c
 ## Fidelidade de arquivos rastreados na árvore Git
 
 `captureCheckoutTree` incorpora os arquivos que continuam no índice real e passaram a corresponder às regras de ignore. O índice temporário recebe essas entradas filtradas pela chamada. Em seguida, o Git registra o estado atual do checkout, incluindo as remoções e a normalização configurada no repositório. Os testes cobrem exclusão por glob, arquivo ignorado sem rastreamento, subdiretório, nomes citados pelo Git e preservação do HEAD e do índice real. A materialização isolada e o manifesto de conteúdo seguem na [REV-005](https://github.com/Personed/Praxis/issues/926).
+
+## Histórico congelado na admissão
+
+O ledger fixa o cursor da sessão de origem e copia os eventos para o arquivo local da revisão na mesma transação da admissão. A cópia preserva os payloads, incluindo imagens anexadas a mensagens. Prompts legados sem delta de usuário ficam disponíveis como entradas próprias. Uma repetição da admissão reutiliza o mesmo histórico.
+
+O `ReviewHistoryStore` lê o histórico por páginas ou pela identidade da entrada. O cursor e as consultas são vinculados à revisão e à sessão e execução de origem. A paginação conserva uma entrada que excede o orçamento de bytes e permite lê-la sozinha. Os testes cobrem mais de 500 eventos, duas sessões, um anexo recuperado pela identidade da mensagem e a reabertura do SQLite depois de apagar as linhas originais da fixture.
+
+A montagem do contexto entregue ao modelo, a seleção de referências autorizadas e a materialização do projeto ainda pertencem à [REV-005](https://github.com/Personed/Praxis/issues/926).

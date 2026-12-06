@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { getDatabase } from "../db/database";
+import { captureReviewHistory } from "./review-history-store";
 
 const cancellable = [
   "queued",
@@ -244,6 +245,7 @@ export class ReviewLedgerStore {
       if (inserted.changes !== 1)
         throw new Error("Review origin is unavailable in the requested scope");
 
+      captureReviewHistory(this.db, input);
       this.insertEvent(input.runId, 1, "queued", null, "queued", '{"type":"queued"}', at);
       return this.getRun(input);
     });

@@ -3,7 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MAX_RUN_EVENT_PAYLOAD_PAGE_BYTES } from "../../shared/agent-events";
 import { migrateDatabase } from "../db/database";
+import { ReviewHistoryStore } from "./review-history-store";
 import {
   type ReviewAdmission,
   ReviewLedgerStore,
@@ -49,6 +51,21 @@ function insertAgentRun(id: string, session: string, message: string): void {
   `).run(id, session, message, at);
 }
 
+function insertEvent(
+  id: string,
+  session: string,
+  type: string,
+  payload: Record<string, unknown>,
+): number {
+  const result = db
+    .prepare(`
+    insert into agent_events (id, session_id, type, payload_json, created_at)
+    values (?, ?, ?, ?, ?)
+  `)
+    .run(id, session, type, JSON.stringify({ ...payload, sessionId: session, type }), at);
+  return Number(result.lastInsertRowid);
+}
+
 function advance(change: ReviewLifecycleChange, scope = origin): void {
   const afterSequence = ledger.getRun(scope).lifecycleSequence;
   ledger.transition(scope, { id: `event-${afterSequence}`, afterSequence, change });
@@ -81,6 +98,10 @@ afterEach(() => {
 describe("review ledger lifecycle", () => {
   it("migrates a database with existing sessions, runs and events, and survives reopening", () => {
     db.exec(`
+      drop table review_history_entries;
+      drop table review_history_snapshots;
+      drop table review_tests;
+      drop table review_artifacts;
       drop table review_command_events;
       drop table review_commands;
       drop table review_attempt_settlements;
@@ -125,6 +146,8 @@ describe("review ledger lifecycle", () => {
       begin select raise(abort, 'injected write failure'); end;`);
     expect(() => ledger.admit(origin)).toThrow("injected write failure");
     expect(db.prepare("select id from review_runs").all()).toHaveLength(0);
+    expect(db.prepare("select review_id from review_history_snapshots").all()).toEqual([]);
+    expect(db.prepare("select review_id from review_history_entries").all()).toEqual([]);
     db.exec("drop trigger fail_event");
     ledger.admit(origin);
     advance({ type: "admitted" });
@@ -283,5 +306,126 @@ describe("review ledger lifecycle", () => {
     expect(() => ledger.listLifecycle(origin, { cursor: { ...cursor, runId: "another" } })).toThrow(
       /cursor/,
     );
+  });
+});
+
+describe("frozen review history", () => {
+  it("retains more than 500 events, legacy prompts and attachments across rollback and reopening", () => {
+    const image = { type: "image", data: "aW1hZ2U=", mimeType: "image/png", name: "fixture.png" };
+    const attachmentId = "origin-message-start";
+    const attachmentCursor = insertEvent(attachmentId, "origin", "message.started", {
+      messageId: origin.originMessageId,
+      role: "user",
+      attachments: [image],
+    });
+    insertEvent("unrelated-event", "unrelated", "message.delta", { delta: "other session text" });
+    for (let index = 0; index < 520; index++) {
+      insertEvent(`delta-${index}`, "origin", "message.delta", {
+        messageId: origin.originMessageId,
+        delta: `part ${index}`,
+      });
+    }
+    const eventCursor = insertEvent("legacy-start", "origin", "run.started", {
+      runId: "other-run",
+    });
+    ledger.admit(origin);
+    const history = new ReviewHistoryStore(db);
+    const first = history.readPage(origin, { limit: 200 });
+    expect(first.snapshot).toEqual({
+      runId: origin.runId,
+      originSessionId: origin.originSessionId,
+      originAgentRunId: origin.originAgentRunId,
+      originMessageId: origin.originMessageId,
+      eventCursor,
+      entryCount: 523,
+    });
+    expect(first.entries.length).toBe(200);
+
+    insertEvent("late-message", "origin", "message.delta", {
+      delta: "it was not present at admission",
+    });
+    ledger.admit(origin);
+    expect(history.getSnapshot(origin)).toEqual(first.snapshot);
+    db.exec("delete from agent_events where session_id = 'origin'");
+    db.exec("delete from agent_runs where session_id = 'origin'");
+    db.close();
+    db = new DatabaseSync(path);
+    migrateDatabase(db);
+    const reopened = new ReviewHistoryStore(db);
+
+    const entries = [...first.entries];
+    let cursor = first.nextCursor;
+    while (cursor) {
+      const page = reopened.readPage(origin, { limit: 200, cursor });
+      entries.push(...page.entries);
+      cursor = page.nextCursor;
+    }
+    expect(entries.map((entry) => entry.sequence)).toEqual(
+      Array.from({ length: 523 }, (_, index) => index + 1),
+    );
+    expect(entries.at(-2)).toMatchObject({
+      kind: "legacy_prompt",
+      recordId: "other-run",
+      originEventCursor: eventCursor,
+    });
+    expect(JSON.parse(entries.at(-2)?.payloadJson ?? "null")).toMatchObject({
+      messageId: "other-message",
+      prompt: "prompt",
+    });
+    expect(entries.at(-1)?.recordId).toBe("legacy-start");
+    expect(
+      entries.some(({ recordId }) => recordId === "late-message" || recordId === "unrelated-event"),
+    ).toBe(false);
+    const attachment = reopened.getEntry(origin, "event", attachmentId);
+    expect(attachment.originEventCursor).toBe(attachmentCursor);
+    expect(JSON.parse(attachment.payloadJson)).toMatchObject({ attachments: [image] });
+    expect(() => reopened.getEntry(origin, "event", "unrelated-event")).toThrow(/scope/);
+  });
+
+  it("validates the review origin on page and entry reads, and scopes page cursors", () => {
+    insertEvent("other-event", "unrelated", "message.started", {
+      role: "user",
+      messageId: "unrelated-message",
+    });
+    ledger.admit(origin);
+    const unrelated = {
+      ...origin,
+      runId: "other-review",
+      originSessionId: "unrelated",
+      originAgentRunId: "unrelated-run",
+      originMessageId: "unrelated-message",
+    };
+    ledger.admit(unrelated);
+    const history = new ReviewHistoryStore(db);
+    const cursor = history.readPage(origin, { limit: 1 }).nextCursor;
+    if (!cursor) throw new Error("Expected a next page");
+    expect(() => history.readPage(unrelated, { cursor })).toThrow(/cursor/);
+    expect(() => history.readPage({ ...unrelated, runId: origin.runId })).toThrow(/scope/);
+    expect(() => history.getEntry(origin, "event", "other-event")).toThrow(/scope/);
+    expect(history.getEntry(unrelated, "event", "other-event").recordId).toBe("other-event");
+  });
+
+  it("pages oversized entries alone while preserving the rest of the history", () => {
+    insertEvent("big-event", "origin", "message.delta", {
+      messageId: origin.originMessageId,
+      delta: "x".repeat(MAX_RUN_EVENT_PAYLOAD_PAGE_BYTES),
+    });
+    insertEvent("following-event", "origin", "message.completed", {
+      messageId: origin.originMessageId,
+    });
+    ledger.admit(origin);
+    const history = new ReviewHistoryStore(db);
+    const legacy = history.readPage(origin);
+    const cursor = legacy.nextCursor;
+    if (!cursor) throw new Error("Expected a next page");
+    expect(legacy.entries.map(({ kind }) => kind)).toEqual(["legacy_prompt", "legacy_prompt"]);
+    const large = history.readPage(origin, { cursor });
+    expect(large.entries.map(({ recordId }) => recordId)).toEqual(["big-event"]);
+    if (!large.nextCursor) throw new Error("Expected a next page");
+    expect(
+      history
+        .readPage(origin, { cursor: large.nextCursor })
+        .entries.map(({ recordId }) => recordId),
+    ).toEqual(["following-event"]);
   });
 });

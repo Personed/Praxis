@@ -1,0 +1,460 @@
+{
+  "schemaVersion": 1,
+  "runId": "gh-47594967269-stability-run-3",
+  "outcome": "runtime-pass",
+  "verificationScope": "container-runtime-only; browser and REV-003 media evidence not executed",
+  "blockerClass": null,
+  "host": {
+    "platform": "linux",
+    "nodePlatform": "linux",
+    "arch": "x86_64",
+    "osType": "Linux",
+    "osRelease": "7.0.0-1020-azure",
+    "osVersion": "#21-Ubuntu SMP PREEMPT Tue Oct 27 22:34:38 UTC 2026",
+    "ci": true,
+    "runnerOs": "Linux",
+    "runnerArch": "X64",
+    "runnerName": "GitHub Actions 1000138140"
+  },
+  "artifact": {
+    "package": "kiri_0.3.0_amd64.deb",
+    "url": "https://github.com/libracoder/kiri/releases/download/v0.3.0/kiri_0.3.0_amd64.deb",
+    "sha256Expected": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+    "sha256Measured": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+    "bytes": 58099116,
+    "hashVerified": true
+  },
+  "install": {
+    "mode": "package",
+    "steps": [
+      {
+        "step": "host-access",
+        "ok": true,
+        "stdout": "runner is in the kiri group\nrunner can use Kiri now\n",
+        "stderr": "Created symlink '/etc/systemd/system/multi-user.target.wants/kiri.service' -> '/usr/lib/systemd/system/kiri.service'.\n"
+      }
+    ]
+  },
+  "readiness": {
+    "linuxUserAccess": {
+      "user": "runner",
+      "id": "uid=1001(runner) gid=1001(runner) groups=1001(runner),4(adm),100(users),112(docker),986(kiri),999(systemd-journal)\n",
+      "ok": true
+    },
+    "socketPath": "/run/kiri/docker.sock",
+    "engineStart": {
+      "mechanism": "systemd kiri.service",
+      "active": "active",
+      "ok": true
+    },
+    "doctor": {
+      "ok": true,
+      "stdout": "{\"checks\":[{\"detail\":\"Kiri 0.3.0, socket /run/kiri/docker.sock\",\"name\":\"engine\",\"status\":\"ok\"},{\"detail\":\"`docker` reaches Docker Engine - Community, not Kiri (context `default`): docker context create kiri --docker host=unix:///run/kiri/docker.sock && docker context use kiri\",\"name\":\"docker\",\"status\":\"warn\"},{\"detail\":\"port 80\",\"name\":\"http\",\"status\":\"ok\"},{\"detail\":\"port 443\",\"name\":\"https\",\"status\":\"ok\"},{\"detail\":\"writable\",\"name\":\"storage\",\"status\":\"ok\"}],\"ok\":true}\n",
+      "stderr": ""
+    },
+    "infoOSType": "linux",
+    "engineStatus": "{\"state\":\"asleep\",\"awake\":false,\"stopped\":false,\"version\":\"0.3.0\",\"api_version\":\"1.47\",\"cpus\":4,\"memory_bytes\":16759431168,\"containers_running\":0,\"containers_stopped\":0,\"socket\":\"/run/kiri/docker.sock\"}\n",
+    "imageInspect": {
+      "ok": true,
+      "stdout": "[\"alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f\"]|sha256:812e99317af7009fea987b5ad913e63f8494c2d6e596b59b6ac8b8f91f7766e8|amd64|linux\n"
+    },
+    "containerStart": {
+      "ok": true,
+      "stderr": ""
+    },
+    "containerInspect": "[{\"Type\":\"volume\",\"Name\":\"gh-47594967269-stability-run-3\",\"Source\":\"/var/lib/kiri/volumes/gh-47594967269-stability-run-3/_data\",\"Destination\":\"/probe\",\"Driver\":\"local\",\"Mode\":\"z\",\"RW\":true,\"Propagation\":\"\"}]|{\"gh-47594967269-stability-run-3\":{\"IPAMConfig\":null,\"Links\":null,\"Aliases\":null,\"DriverOpts\":null,\"GwPriority\":0,\"NetworkID\":\"64251ac048309fcc91c39945483613ad7d9b9e617c6cdf123189fd25444a9d96\",\"EndpointID\":\"3401274cbe57896d0876115405e306e8dc43d72fa7af8f540d3cceb874f6ebbc\",\"Gateway\":\"172.19.0.1\",\"IPAddress\":\"172.19.0.2\",\"MacAddress\":\"\",\"IPPrefixLen\":16,\"IPv6Gateway\":\"\",\"GlobalIPv6Address\":\"\",\"GlobalIPv6PrefixLen\":0,\"DNSNames\":null}}\n"
+  },
+  "capabilities": {
+    "artifactIntegrity": true,
+    "artifactSignature": "sha256-pinned-no-package-signature-check",
+    "packageInstall": true,
+    "platformSetup": true,
+    "engineStart": true,
+    "socketOrEndpoint": true,
+    "imagePull": true,
+    "imageDigestPinned": true,
+    "containerCreate": true,
+    "volumeFileRoundTrip": true,
+    "networkAttach": true,
+    "windowsNoAssistantWindow": "not_applicable",
+    "browser": "not_executed",
+    "cleanup": true
+  },
+  "commands": [
+    {
+      "command": "sh",
+      "args": [
+        "-c",
+        "command -v apt-get"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 6,
+      "stdout": "/usr/bin/apt-get\n",
+      "stderr": ""
+    },
+    {
+      "command": "curl",
+      "args": [
+        "--proto",
+        "=https",
+        "--proto-redir",
+        "=https",
+        "--fail",
+        "--silent",
+        "--show-error",
+        "--location",
+        "--max-time",
+        "300",
+        "https://github.com/libracoder/kiri/releases/download/v0.3.0/kiri_0.3.0_amd64.deb",
+        "-o",
+        "/tmp/modus-kiri-rev002-YjRuVy/kiri_0.3.0_amd64.deb"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 590,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "apt-get",
+        "update"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 7731,
+      "stdout": "Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]\nGet:3 https://packages.microsoft.com/ubuntu/26.04/prod resolute InRelease [3964 B]\nHit:2 http://azure.archive.ubuntu.com/ubuntu resolute InRelease\nGet:4 http://azure.archive.ubuntu.com/ubuntu resolute-updates InRelease [137 kB]\nGet:5 http://azure.archive.ubuntu.com/ubuntu resolute-backports InRelease [137 kB]\nGet:6 http://azure.archive.ubuntu.com/ubuntu resolute-security InRelease [137 kB]\nGet:7 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main amd64 Packages [199 kB]\nGet:8 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main arm64 Packages [184 kB]\nGet:9 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 Packages [961 kB]\nGet:10 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main Translation-en [213 kB]\nGet:11 http://azure.archive.ubuntu.com/ubuntu resolute-updates/universe amd64v3 Packages [440 kB]\nGet:12 http://azure.archive.ubuntu.com/ubuntu resolute-updates/universe Translation-en [142 kB]\nGet:13 http://azure.archive.ubuntu.com/ubuntu resolute-updates/restricted amd64v3 Packages [690 kB]\nGet:14 http://azure.archive.ubuntu.com/ubuntu resolute-updates/restricted Translation-en [142 kB]\nGet:15 http://azure.archive.ubuntu.com/ubuntu resolute-updates/multiverse amd64v3 Packages [29.7 kB]\nGet:16 http://azure.archive.ubuntu.com/ubuntu resolute-updates/multiverse Translation-en [4468 B]\nGet:17 http://azure.archive.ubuntu.com/ubuntu resolute-security/main amd64v3 Packages [780 kB]\nGet:18 http://azure.archive.ubuntu.com/ubuntu resolute-security/main Translation-en [170 kB]\nGet:19 http://azure.archive.ubuntu.com/ubuntu resolute-security/universe amd64v3 Packages [250 kB]\nGet:20 http://azure.archive.ubuntu.com/ubuntu resolute-security/universe Translation-en [83.9 kB]\nGet:21 http://azure.archive.ubuntu.com/ubuntu resolute-security/restricted amd64v3 Packages [647 kB]\nGet:22 http://azure.archive.ubuntu.com/ubuntu resolute-security/restricted Translation-en [134 kB]\nGet:23 http://azure.archive.ubuntu.com/ubuntu resolute-security/multiverse amd64v3 Packages [28.7 kB]\nGet:24 http://azure.archive.ubuntu.com/ubuntu resolute-security/multiverse Translation-en [4024 B]\nFetched 5518 kB in 0s (11.3 MB/s)\nReading package lists...\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "apt-get",
+        "install",
+        "-y",
+        "/tmp/modus-kiri-rev002-YjRuVy/kiri_0.3.0_amd64.deb"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 15850,
+      "stdout": "Reading package lists...\nBuilding dependency tree...\nReading state information...\nSolving dependencies...\nThe following additional packages will be installed:\n  glib-networking glib-networking-common glib-networking-services\n  gsettings-desktop-schemas gstreamer1.0-gl gstreamer1.0-plugins-base\n  gstreamer1.0-plugins-good gstreamer1.0-x libaa1 libasyncns0 libavc1394-0\n  libcaca0 libcdparanoia0 libdrm-amdgpu1 libdrm-common libdrm-intel1 libdrm2\n  libdv4t64 libegl-mesa0 libegl1 libfftw3-single3 libflac14 libgbm1\n  libgl1-mesa-dri libgles2 libglx-mesa0 libgraphene-1.0-0 libgstreamer-gl1.0-0\n  libgstreamer-plugins-base1.0-0 libharfbuzz-icu0 libhyphen0 libiec61883-0\n  libjavascriptcoregtk-4.1-0 libmp3lame0 libmpg123-0t64 libopus0\n  liborc-0.4-0t64 libpipewire-0.3-0t64 libpipewire-0.3-common libproxy1v5\n  libpulse0 libraw1394-11 librsvg2-common libsecret-1-0 libsecret-common\n  libshout3 libsndfile1 libsoup-3.0-0 libsoup-3.0-common libspa-0.2-modules\n  libspeex1 libtag2 libtheora1 libtheoradec2 libtheoraenc2 libtwolame0\n  libv4l-0t64 libv4lconvert0t64 libvisual-0.4-0 libvorbisenc2 libvpx12\n  libwavpack1 libwayland-server0 libwebkit2gtk-4.1-0\n  libwebrtc-audio-processing-1-3 libxv1 mesa-libgallium pkexec\n  user-session-migration xdg-dbus-proxy xdg-desktop-portal\n  xdg-desktop-portal-gtk\nSuggested packages:\n  gvfs libglu1-mesa | libglu1 libglut3.12 libdv-bin oss-compat libfftw3-bin\n  libfftw3-dev libvisual-0.4-plugins opus-tools pipewire pulseaudio\n  libraw1394-doc speex gstreamer1.0-libav gstreamer1.0-plugins-bad\n  gstreamer1.0-alsa accountsservice xdg-desktop-portal-gnome\nThe following NEW packages will be installed:\n  glib-networking glib-networking-common glib-networking-services\n  gsettings-desktop-schemas gstreamer1.0-gl gstreamer1.0-plugins-base\n  gstreamer1.0-plugins-good gstreamer1.0-x kiri libaa1 libasyncns0\n  libavc1394-0 libcaca0 libcdparanoia0 libdv4t64 libegl-mesa0 libegl1\n  libfftw3-single3 libflac14 libgles2 libgraphene-1.0-0 libgstreamer-gl1.0-0\n  libgstreamer-plugins-base1.0-0 libharfbuzz-icu0 libhyphen0 libiec61883-0\n  libjavascriptcoregtk-4.1-0 libmp3lame0 libmpg123-0t64 libopus0\n  liborc-0.4-0t64 libpipewire-0.3-0t64 libpipewire-0.3-common libproxy1v5\n  libpulse0 libraw1394-11 librsvg2-common libsecret-1-0 libsecret-common\n  libshout3 libsndfile1 libsoup-3.0-0 libsoup-3.0-common libspa-0.2-modules\n  libspeex1 libtag2 libtheora1 libtheoradec2 libtheoraenc2 libtwolame0\n  libv4l-0t64 libv4lconvert0t64 libvisual-0.4-0 libvorbisenc2 libvpx12\n  libwavpack1 libwayland-server0 libwebkit2gtk-4.1-0\n  libwebrtc-audio-processing-1-3 libxv1 pkexec user-session-migration\n  xdg-dbus-proxy xdg-desktop-portal xdg-desktop-portal-gtk\nThe following packages will be upgraded:\n  libdrm-amdgpu1 libdrm-common libdrm-intel1 libdrm2 libgbm1 libgl1-mesa-dri\n  libglx-mesa0 mesa-libgallium\n8 upgraded, 65 newly installed, 0 to remove and 55 not upgraded.\nNeed to get 63.4 MB/121 MB of archives.\nAfter this operation, 372 MB of additional disk space will be used.\nGet:1 /tmp/modus-kiri-rev002-YjRuVy/kiri_0.3.0_amd64.deb kiri amd64 0.3.0 [58.1 MB]\nGet:2 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]\nGet:3 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libdrm-common all 2.4.134-3~ubuntu0.26.04.1 [8438 B]\nGet:4 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libdrm2 amd64 2.4.134-3~ubuntu0.26.04.1 [41.1 kB]\nGet:5 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libproxy1v5 amd64 0.5.12-1 [28.3 kB]\nGet:6 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 glib-networking-common all 2.80.1-1build2 [6834 B]\nGet:7 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 glib-networking-services amd64 2.80.1-1build2 [13.1 kB]\nGet:8 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 user-session-migration amd64 0.5.1 [10.7 kB]\nGet:9 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 gsettings-desktop-schemas all 50.0-1ubuntu2 [37.8 kB]\nGet:10 http://azure.archive.ubuntu…<truncated>",
+      "stderr": "\nRunning kernel seems to be up-to-date.\n\nRestarting services...\n\nService restarts being deferred:\n systemctl restart hosted-compute-agent.service\n\nNo containers need to be restarted.\n\nNo user sessions are running outdated binaries.\n\nNo VM guests are running outdated hypervisor (qemu) binaries on this host.\n"
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "kiri",
+        "host-access",
+        "runner"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 405,
+      "stdout": "runner is in the kiri group\nrunner can use Kiri now\n",
+      "stderr": "Created symlink '/etc/systemd/system/multi-user.target.wants/kiri.service' -> '/usr/lib/systemd/system/kiri.service'.\n"
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "id"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 13,
+      "stdout": "uid=1001(runner) gid=1001(runner) groups=1001(runner),4(adm),100(users),112(docker),986(kiri),999(systemd-journal)\n",
+      "stderr": ""
+    },
+    {
+      "command": "systemctl",
+      "args": [
+        "is-active",
+        "kiri.service"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 7,
+      "stdout": "active\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "engine",
+        "status",
+        "--json"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 19,
+      "stdout": "{\"state\":\"asleep\",\"awake\":false,\"stopped\":false,\"version\":\"0.3.0\",\"api_version\":\"1.47\",\"cpus\":4,\"memory_bytes\":16759431168,\"containers_running\":0,\"containers_stopped\":0,\"socket\":\"/run/kiri/docker.sock\"}\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "doctor",
+        "--json"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 190,
+      "stdout": "{\"checks\":[{\"detail\":\"Kiri 0.3.0, socket /run/kiri/docker.sock\",\"name\":\"engine\",\"status\":\"ok\"},{\"detail\":\"`docker` reaches Docker Engine - Community, not Kiri (context `default`): docker context create kiri --docker host=unix:///run/kiri/docker.sock && docker context use kiri\",\"name\":\"docker\",\"status\":\"warn\"},{\"detail\":\"port 80\",\"name\":\"http\",\"status\":\"ok\"},{\"detail\":\"port 443\",\"name\":\"https\",\"status\":\"ok\"},{\"detail\":\"writable\",\"name\":\"storage\",\"status\":\"ok\"}],\"ok\":true}\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "info",
+        "--format",
+        "{{.OSType}}"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 317,
+      "stdout": "linux\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "pull",
+        "alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 1763,
+      "stdout": "sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f: Pulling from library/alpine\n710f3da1112f: Pulling fs layer\n710f3da1112f: Pull complete\nDigest: sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f\nStatus: Downloaded newer image for alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f\ndocker.io/library/alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "image",
+        "inspect",
+        "alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f",
+        "--format",
+        "{{json .RepoDigests}}|{{.Id}}|{{.Architecture}}|{{.Os}}"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 33,
+      "stdout": "[\"alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f\"]|sha256:812e99317af7009fea987b5ad913e63f8494c2d6e596b59b6ac8b8f91f7766e8|amd64|linux\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "network",
+        "create",
+        "--label",
+        "praxis.rev002=gh-47594967269-stability-run-3",
+        "gh-47594967269-stability-run-3"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 27,
+      "stdout": "64251ac048309fcc91c39945483613ad7d9b9e617c6cdf123189fd25444a9d96\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "volume",
+        "create",
+        "--label",
+        "praxis.rev002=gh-47594967269-stability-run-3",
+        "gh-47594967269-stability-run-3"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 28,
+      "stdout": "gh-47594967269-stability-run-3\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "container",
+        "create",
+        "--name",
+        "gh-47594967269-stability-run-3",
+        "--label",
+        "praxis.rev002=gh-47594967269-stability-run-3",
+        "--network",
+        "gh-47594967269-stability-run-3",
+        "--mount",
+        "type=volume,source=gh-47594967269-stability-run-3,target=/probe",
+        "alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f",
+        "sleep",
+        "45"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 28,
+      "stdout": "3401274cbe57896d0876115405e306e8dc43d72fa7af8f540d3cceb874f6ebbc\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "start",
+        "gh-47594967269-stability-run-3"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 89,
+      "stdout": "gh-47594967269-stability-run-3\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "exec",
+        "gh-47594967269-stability-run-3",
+        "sh",
+        "-c",
+        "printf rev002-ok >/probe/marker && cat /probe/marker"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 30,
+      "stdout": "rev002-ok",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "container",
+        "inspect",
+        "--format",
+        "{{json .Mounts}}|{{json .NetworkSettings.Networks}}",
+        "gh-47594967269-stability-run-3"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 27,
+      "stdout": "[{\"Type\":\"volume\",\"Name\":\"gh-47594967269-stability-run-3\",\"Source\":\"/var/lib/kiri/volumes/gh-47594967269-stability-run-3/_data\",\"Destination\":\"/probe\",\"Driver\":\"local\",\"Mode\":\"z\",\"RW\":true,\"Propagation\":\"\"}]|{\"gh-47594967269-stability-run-3\":{\"IPAMConfig\":null,\"Links\":null,\"Aliases\":null,\"DriverOpts\":null,\"GwPriority\":0,\"NetworkID\":\"64251ac048309fcc91c39945483613ad7d9b9e617c6cdf123189fd25444a9d96\",\"EndpointID\":\"3401274cbe57896d0876115405e306e8dc43d72fa7af8f540d3cceb874f6ebbc\",\"Gateway\":\"172.19.0.1\",\"IPAddress\":\"172.19.0.2\",\"MacAddress\":\"\",\"IPPrefixLen\":16,\"IPv6Gateway\":\"\",\"GlobalIPv6Address\":\"\",\"GlobalIPv6PrefixLen\":0,\"DNSNames\":null}}\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "rm",
+        "-f",
+        "gh-47594967269-stability-run-3"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 35,
+      "stdout": "gh-47594967269-stability-run-3\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "volume",
+        "rm",
+        "gh-47594967269-stability-run-3"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 26,
+      "stdout": "gh-47594967269-stability-run-3\n",
+      "stderr": ""
+    },
+    {
+      "command": "sudo",
+      "args": [
+        "-u",
+        "runner",
+        "env",
+        "KIRI_SOCKET=/run/kiri/docker.sock",
+        "kiri",
+        "network",
+        "rm",
+        "gh-47594967269-stability-run-3"
+      ],
+      "ok": true,
+      "status": 0,
+      "durationMs": 29,
+      "stdout": "gh-47594967269-stability-run-3\n",
+      "stderr": ""
+    }
+  ],
+  "errors": [],
+  "createdAt": "2026-12-06T01:52:13.529Z",
+  "artifactSignature": {
+    "status": "sha256-pinned-no-package-signature-check",
+    "mechanism": "sha256 pin in probe and matrix"
+  },
+  "finishedAt": "2026-12-06T01:52:40.704Z"
+}

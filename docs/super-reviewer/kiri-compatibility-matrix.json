@@ -8,7 +8,8 @@
     "verified": "real run passed with logged versions, hashes and capabilities",
     "blocked": "real run is blocked by an identified product, platform or host prerequisite",
     "not_selected": "technically possible candidate deliberately outside the current release selection",
-    "not_executed": "not attempted; must never be announced as supported"
+    "not_executed": "not attempted; must never be announced as supported",
+    "partially_verified": "real run passed part of the required proof with logged versions, hashes and capabilities, but at least one required capability remains unproven; never treat as verified or release support"
   },
   "artifacts": [
     {
@@ -39,7 +40,12 @@
       "sha256": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
       "hashSource": "Persona deploy/install-kiri.sh at source revision",
       "signature": "not asserted; sha256 pin is the admission control in the Persona installer",
-      "status": "planned"
+      "status": "verified",
+      "verificationEvidence": {
+        "workflowRun": "https://github.com/Personed/Praxis/actions/runs/47584601081",
+        "evidence": "evidence/2026-12-05-kiri-rev002-linux-x64-runtime-pass-gh47584601081.json",
+        "scope": "artifact download hash measurement, package installation, service/socket readiness and container-runtime smoke on one Ubuntu x64 GitHub Actions host; not a complete platform combination homologation"
+      }
     },
     {
       "platform": "linux-deb",
@@ -49,7 +55,12 @@
       "sha256": "82eec4003843ec8804df6891871cc94f48f3315d3573da58c4a31820ea95ad1a",
       "hashSource": "Persona deploy/install-kiri.sh at source revision",
       "signature": "not asserted; sha256 pin is the admission control in the Persona installer",
-      "status": "planned"
+      "status": "verified",
+      "proofEvidence": {
+        "workflowRun": "https://github.com/Personed/Praxis/actions/runs/47595447237",
+        "evidence": "evidence/kiri-rev002-platform-probe-gh47595447237.json",
+        "scope": "package integrity, installation and scoped runtime smoke"
+      }
     },
     {
       "platform": "linux-rpm",
@@ -89,7 +100,12 @@
       "sha256": "3e5edd4b944a5de487cdecf3c3900e5c072e4744a58cb121817aeb9b6953e03d",
       "hashSource": "measured from downloaded artifact on 2026-12-05",
       "signature": "spctl accepted; Notarized Developer ID; Developer ID Application: PRECIOUS CHIGOZIE OKWU (Z44N5GDT9Q); timestamp 2026-11-29",
-      "status": "planned"
+      "status": "verified",
+      "proofEvidence": {
+        "workflowRun": "https://github.com/Personed/Praxis/actions/runs/47595447237",
+        "evidence": "evidence/kiri-rev002-platform-probe-gh47595447237.json",
+        "scope": "package integrity, installation and scoped runtime smoke"
+      }
     }
   ],
   "combinations": [
@@ -114,46 +130,99 @@
       "platform": "windows",
       "arch": "x86_64",
       "prerequisite": "WSL2 absent or incomplete",
-      "status": "planned",
-      "requiredProof": "native authorization, explicit checkpoint, user-chosen restart, resume without reinstall loop"
+      "status": "blocked",
+      "requiredProof": "native authorization, explicit checkpoint, user-chosen restart, resume without reinstall loop",
+      "proofEvidence": {
+        "workflowRun": "https://github.com/Personed/Praxis/actions/runs/47595447237",
+        "evidence": "evidence/kiri-rev002-platform-probe-gh47595447237.json",
+        "scope": "hosted runner diagnostic and container-runtime-only"
+      }
     },
     {
       "id": "windows-arm64-wsl-absent",
       "platform": "windows",
       "arch": "aarch64",
       "prerequisite": "WSL2 absent or incomplete",
-      "status": "planned",
-      "requiredProof": "native authorization, explicit checkpoint, user-chosen restart, resume without reinstall loop"
+      "status": "blocked",
+      "requiredProof": "native authorization, explicit checkpoint, user-chosen restart, resume without reinstall loop",
+      "proofEvidence": {
+        "workflowRun": "https://github.com/Personed/Praxis/actions/runs/47595447237",
+        "evidence": "evidence/kiri-rev002-platform-probe-gh47595447237.json",
+        "scope": "hosted runner diagnostic and container-runtime-only"
+      }
     },
     {
       "id": "linux-x64-systemd-deb",
       "platform": "linux",
       "arch": "x86_64",
       "distribution": "deb/systemd candidate",
-      "status": "planned",
-      "requiredProof": "pinned package install, service/socket readiness, permissions, real container and coexistence proof"
+      "status": "partially_verified",
+      "requiredProof": "pinned package install, service/socket readiness, permissions, real container and coexistence proof",
+      "proofEvidence": {
+        "workflowRun": "https://github.com/Personed/Praxis/actions/runs/47584601081",
+        "evidence": "evidence/2026-12-05-kiri-rev002-linux-x64-runtime-pass-gh47584601081.json",
+        "observedCapabilities": [
+          "sha256Measured package integrity",
+          "deb package installation",
+          "systemd service/socket readiness",
+          "non-root Kiri CLI use through the probe user",
+          "digest-pinned image pull",
+          "container create/start/exec",
+          "volume file round-trip",
+          "network attach",
+          "cleanup"
+        ],
+        "unprovenRequiredCapabilities": [
+          "coexistence with a preexisting Docker engine/context on a non-ephemeral host",
+          "repeatability across distributions and non-CI hosts",
+          "browser/REV-003 product readiness"
+        ]
+      }
     },
     {
       "id": "linux-arm64-systemd-deb",
       "platform": "linux",
       "arch": "aarch64",
       "distribution": "deb/systemd candidate",
-      "status": "planned",
-      "requiredProof": "same as linux-x64-systemd-deb on ARM64"
+      "status": "partially_verified",
+      "requiredProof": "same as linux-x64-systemd-deb on ARM64",
+      "proofEvidence": {
+        "workflowRun": "https://github.com/Personed/Praxis/actions/runs/47595447237",
+        "evidence": "evidence/kiri-rev002-platform-probe-gh47595447237.json",
+        "scope": "container-runtime-only",
+        "unprovenRequiredCapabilities": [
+          "browser/REV-003 product readiness",
+          "coexistence with preexisting engines and user resources"
+        ]
+      }
     },
     {
       "id": "macos-arm64",
       "platform": "macos",
       "arch": "aarch64",
-      "status": "planned",
-      "requiredProof": "pinned DMG, notarized app, daemon/endpoint readiness and real container/file/volume/network proof on a host with working virtualization"
+      "status": "blocked",
+      "requiredProof": "pinned DMG, notarized app, daemon/endpoint readiness and real container/file/volume/network proof on a host with working virtualization",
+      "proofEvidence": {
+        "workflowRun": "https://github.com/Personed/Praxis/actions/runs/47595447237",
+        "evidence": "evidence/kiri-rev002-platform-probe-gh47595447237.json",
+        "scope": "hosted runner diagnostic and container-runtime-only"
+      }
     },
     {
       "id": "macos-x64",
       "platform": "macos",
       "arch": "x86_64",
-      "status": "planned",
-      "requiredProof": "same as macos-arm64 on Intel x86_64"
+      "status": "partially_verified",
+      "requiredProof": "same as macos-arm64 on Intel x86_64",
+      "proofEvidence": {
+        "workflowRun": "https://github.com/Personed/Praxis/actions/runs/47595447237",
+        "evidence": "evidence/kiri-rev002-platform-probe-gh47595447237.json",
+        "scope": "container-runtime-only",
+        "unprovenRequiredCapabilities": [
+          "browser/REV-003 product readiness",
+          "coexistence with preexisting engines and user resources"
+        ]
+      }
     }
   ],
   "verificationRuns": [
@@ -175,6 +244,24 @@
       "artifact": "diagnostic run with preexisting CLI; package installation not executed",
       "evidence": "evidence/2026-12-05-kiri-probe-harness-macos-arm64-nested-vm.json",
       "conclusion": "Harness validation only: it correctly refuses pass without measured artifact/package proof, records endpoint false-positive details, classifies container-create virtualization blockage and cleans up. Not a homologation run."
+    },
+    {
+      "id": "2026-12-05-linux-x64-runtime-pass-gh47584601081",
+      "combination": "linux-x64-systemd-deb",
+      "status": "partially_verified",
+      "artifact": "kiri_0.3.0_amd64.deb",
+      "artifactSha256": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+      "evidence": "evidence/2026-12-05-kiri-rev002-linux-x64-runtime-pass-gh47584601081.json",
+      "conclusion": "Real Ubuntu x64 runtime-pass for the scoped container-runtime proof. It verifies the pinned artifact and core service/container mechanics on that host, but does not complete the combination because coexistence with preexisting Docker, distribution diversity, browser readiness and product RuntimeManager convergence remain unproven."
+    },
+    {
+      "id": "2026-12-06-linux-x64-stability-gh47594967269",
+      "combination": "linux-x64-systemd-deb",
+      "status": "partially_verified",
+      "artifact": "kiri_0.3.0_amd64.deb",
+      "artifactSha256": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+      "evidence": "evidence/2026-12-06-kiri-rev003-schema-v2-stability-linux-x64-post-verification-gh47594967269.json",
+      "conclusion": "Three sequential fresh Ubuntu jobs each repeated the scoped runtime-pass and REV-003 schema v2 proof in one workflow run/revision. This is narrow repeatability evidence only; it is not separate workflow-run temporal stability, full REV-002 verification, multiplatform support or REV-003 homologation."
     },
     {
       "id": "gh-47595447237-linux-x64-deb",

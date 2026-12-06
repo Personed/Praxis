@@ -39,7 +39,7 @@ test("REV-003 evidence image profile is pinned and reproducibility-oriented", ()
   expect(dockerfile).toContain("HOME=/tmp/rev003-home");
 });
 
-test("REV-003 evidence image records one scoped Linux execution without homologation", () => {
+test("REV-003 evidence image records scoped Linux repeatability without homologation", () => {
   for (const required of [
     "chromium=156.0.8078.114-1~deb12u1",
     "chromium-common=156.0.8078.114-1~deb12u1",
@@ -58,10 +58,10 @@ test("REV-003 evidence image records one scoped Linux execution without homologa
   expect(entrypoint).toContain("await mkdir(process.env.HOME");
   expect(dockerfile).not.toMatch(/sudo|cap-add|privileged/);
   expect(profile.praxisEvidenceImage.status).toBe(
-    "linux_x64_kiri_browser_media_schema_v2_passed_once_not_homologated",
+    "linux_x64_browser_media_schema_v2_three_sequential_job_passes_not_homologated",
   );
   expect(profile.praxisEvidenceImage.proofStatus).toBe(
-    "linux_x64_browser_media_schema_v2_passed_once_not_homologated",
+    "linux_x64_browser_media_schema_v2_three_sequential_job_passes_not_homologated",
   );
   expect(profile.praxisEvidenceImage.proofEvidence.outcome).toBe("rev003-browser-media-pass");
   expect(profile.praxisEvidenceImage.proofEvidence.scope).toContain("not cross-platform");

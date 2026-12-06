@@ -1,0 +1,680 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-06T02:04:00Z",
+  "subject": "REV-003 schema v2 Linux x64 multi-job stability verification",
+  "workflowRun": "https://github.com/Personed/Praxis/actions/runs/47594967269",
+  "workflowRevision": "aa8887c577ae709cebaf3973ac8d22810f77f90c",
+  "workflow": "https://github.com/Personed/Praxis/blob/aa8887c577ae709cebaf3973ac8d22810f77f90c/.github/workflows/kiri-rev003-stability.yml",
+  "imageDigest": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
+  "verificationHost": "local macOS review host using ffprobe/ffmpeg and validate-rev003-evidence.mjs; no Kiri execution performed locally",
+  "independentChecks": [
+    "validator rerun locally against each extracted artifact bundle with --root",
+    "artifact sha256 and byte sizes recomputed from extracted files",
+    "assertion ids/outcomes recomputed from raw report observations and compared with report and manifest copies",
+    "video duration measured independently with ffprobe",
+    "final video frame compared with final screenshot by SSIM after cropping the extra bottom video row to 1042x789",
+    "Chrome trace JSON parsed and traceEvents counted",
+    "REV-002 bootstrap report outcome/capabilities inspected for each fresh job"
+  ],
+  "overall": {
+    "sequentialJobsSucceeded": 3,
+    "allRev003ValidationValid": true,
+    "scope": "three sequential, separate GitHub Actions Ubuntu jobs in one workflow run and one revision; each job had a fresh runner/bootstrap/container, but these are not three separate workflow runs or revisions",
+    "result": "linux_x64_schema_v2_three_sequential_job_passes_observed_not_homologated"
+  },
+  "executions": [
+    {
+      "job": "linux-x64-deb-run-1",
+      "jobStartedAt": "2026-12-06T01:48:32Z",
+      "jobCompletedAt": "2026-12-06T01:49:56Z",
+      "runId": "gh-47594967269-stability-run-1",
+      "attemptId": "attempt-1",
+      "rev002Bootstrap": {
+        "artifactId": 15964406796,
+        "artifactZipSha256": "212a96ebf2216da9cb2bf673f480cb9b8a5fcfe44697b4c0770e5b97f6292e15",
+        "report": "docs/super-reviewer/evidence/2026-12-06-kiri-rev002-stability-linux-x64-run-1-gh47594967269.json",
+        "reportSha256": "e320855a2d3c59a5a744b11a05b1a808e1acb2ebf7e6e2ef6f632d565c5f9a63",
+        "outcome": "runtime-pass",
+        "artifactSha256Measured": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+        "capabilities": {
+          "artifactIntegrity": true,
+          "artifactSignature": "sha256-pinned-no-package-signature-check",
+          "packageInstall": true,
+          "platformSetup": true,
+          "engineStart": true,
+          "socketOrEndpoint": true,
+          "imagePull": true,
+          "imageDigestPinned": true,
+          "containerCreate": true,
+          "volumeFileRoundTrip": true,
+          "networkAttach": true,
+          "windowsNoAssistantWindow": "not_applicable",
+          "browser": "not_executed",
+          "cleanup": true
+        }
+      },
+      "rev003Proof": {
+        "artifactId": 15964436891,
+        "artifactZipSha256": "fa62a12c1561556ccf258e64bece55b86b3880c0c02c28a6e6bd7bbe1d554b91",
+        "outerReport": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-schema-v2-stability-linux-x64-run-1-outer-gh47594967269.json",
+        "outerReportSha256": "615eb5bc7e22840fbd53cb2c167bffb53f3ffacfb6fb1a7b6e15fb71b035ea00",
+        "outcome": "rev003-browser-media-pass",
+        "imageDigest": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
+        "hostValidation": {
+          "valid": true,
+          "errors": []
+        }
+      },
+      "independentValidation": {
+        "valid": true,
+        "errors": []
+      },
+      "variants": [
+        {
+          "name": "baseline",
+          "observedOutcome": "pass",
+          "artifacts": [
+            {
+              "kind": "screenshot",
+              "path": "baseline/final.png",
+              "sha256": "82ba88a4054e3958cee12a0d0d5cfe9e000cecdd2f7ae20c8ffa8e7edf594874",
+              "bytes": 13533,
+              "matchesManifest": true
+            },
+            {
+              "kind": "video",
+              "path": "baseline/video.webm",
+              "sha256": "92dd8d360ff08de071bc479fa5449f78ff4c281831fdf37694cd085b636481ae",
+              "bytes": 33487,
+              "matchesManifest": true
+            },
+            {
+              "kind": "trace",
+              "path": "baseline/trace.json",
+              "sha256": "e283465f1709a8ad43e62e0b54499320cd29e8f68673639d00ce6a5b9d97ae08",
+              "bytes": 20547960,
+              "matchesManifest": true
+            },
+            {
+              "kind": "report",
+              "path": "baseline/report.json",
+              "sha256": "b7914ce3b69359a8d30790402459dde55c5c6d7f6cd02618985c518d5a8d6719",
+              "bytes": 12082,
+              "matchesManifest": true
+            }
+          ],
+          "assertions": {
+            "recomputed": [
+              {
+                "id": "initial-write",
+                "outcome": "pass"
+              },
+              {
+                "id": "persistence-after-reload",
+                "outcome": "pass"
+              },
+              {
+                "id": "interaction-checkpoint",
+                "outcome": "pass"
+              }
+            ],
+            "manifestIdOutcomesMatchRecomputation": true,
+            "reportIdOutcomesMatchRecomputation": true
+          },
+          "videoDurationSeconds": 2.9,
+          "finalFrameScreenshotSsim": 0.999894,
+          "traceEventCount": 114896,
+          "observations": {
+            "initialWrite": {
+              "state": "written",
+              "value": "rev003-ok",
+              "mode": "normal",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "afterReload": {
+              "state": "reloaded",
+              "value": "rev003-ok",
+              "mode": "normal",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "finalCheckpoint": {
+              "state": "reloaded",
+              "value": "rev003-ok",
+              "mode": "normal",
+              "interactionCount": "2",
+              "note": "rev003-video-interaction",
+              "confirmed": "true"
+            }
+          }
+        },
+        {
+          "name": "defective",
+          "observedOutcome": "fail",
+          "artifacts": [
+            {
+              "kind": "screenshot",
+              "path": "defective/final.png",
+              "sha256": "056fd90dd45748a2f251bc1fa876900e0c6aab9870af448726cdc4b09b035fdc",
+              "bytes": 14413,
+              "matchesManifest": true
+            },
+            {
+              "kind": "video",
+              "path": "defective/video.webm",
+              "sha256": "323b9a58ef34fd710c1babfd17d916698ed11c0d78c18c02c984bde3afc0f192",
+              "bytes": 35352,
+              "matchesManifest": true
+            },
+            {
+              "kind": "trace",
+              "path": "defective/trace.json",
+              "sha256": "4f35af150c576fd199410708e978672538e4b9a3000795343154386c3830bd4b",
+              "bytes": 20795641,
+              "matchesManifest": true
+            },
+            {
+              "kind": "report",
+              "path": "defective/report.json",
+              "sha256": "1e58a868457b2fa84dbc6406a554995317c3a1bcb457ff937e169198d0c3ea1d",
+              "bytes": 12284,
+              "matchesManifest": true
+            }
+          ],
+          "assertions": {
+            "recomputed": [
+              {
+                "id": "initial-write",
+                "outcome": "pass"
+              },
+              {
+                "id": "persistence-after-reload",
+                "outcome": "fail"
+              },
+              {
+                "id": "interaction-checkpoint",
+                "outcome": "pass"
+              }
+            ],
+            "manifestIdOutcomesMatchRecomputation": true,
+            "reportIdOutcomesMatchRecomputation": true
+          },
+          "videoDurationSeconds": 2.9,
+          "finalFrameScreenshotSsim": 0.999902,
+          "traceEventCount": 115059,
+          "observations": {
+            "initialWrite": {
+              "state": "written",
+              "value": "rev003-ok",
+              "mode": "corrupt-on-read",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "afterReload": {
+              "state": "reloaded",
+              "value": "rev003-ok-corrupted",
+              "mode": "corrupt-on-read",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "finalCheckpoint": {
+              "state": "reloaded",
+              "value": "rev003-ok-corrupted",
+              "mode": "corrupt-on-read",
+              "interactionCount": "2",
+              "note": "rev003-video-interaction",
+              "confirmed": "true"
+            }
+          }
+        }
+      ],
+      "artifactChecks": {
+        "checked": 8,
+        "mismatches": 0
+      }
+    },
+    {
+      "job": "linux-x64-deb-run-2",
+      "jobStartedAt": "2026-12-06T01:50:15Z",
+      "jobCompletedAt": "2026-12-06T01:51:50Z",
+      "runId": "gh-47594967269-stability-run-2",
+      "attemptId": "attempt-1",
+      "rev002Bootstrap": {
+        "artifactId": 15964935435,
+        "artifactZipSha256": "93fcace581bba4835a7c3825c0a6f5b2498e7513c396edc992daa4b95ebf4ec1",
+        "report": "docs/super-reviewer/evidence/2026-12-06-kiri-rev002-stability-linux-x64-run-2-gh47594967269.json",
+        "reportSha256": "4a3800132d0f3573293c87d4a119e77edeb627dee398f6ffa1c260b1c4983ba8",
+        "outcome": "runtime-pass",
+        "artifactSha256Measured": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+        "capabilities": {
+          "artifactIntegrity": true,
+          "artifactSignature": "sha256-pinned-no-package-signature-check",
+          "packageInstall": true,
+          "platformSetup": true,
+          "engineStart": true,
+          "socketOrEndpoint": true,
+          "imagePull": true,
+          "imageDigestPinned": true,
+          "containerCreate": true,
+          "volumeFileRoundTrip": true,
+          "networkAttach": true,
+          "windowsNoAssistantWindow": "not_applicable",
+          "browser": "not_executed",
+          "cleanup": true
+        }
+      },
+      "rev003Proof": {
+        "artifactId": 15963634246,
+        "artifactZipSha256": "68502da598f6a7c30a95163cdfc72778ef6273ed24543710dc3ef5f9e6599b19",
+        "outerReport": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-schema-v2-stability-linux-x64-run-2-outer-gh47594967269.json",
+        "outerReportSha256": "e84c359318f65a2c937f42ff1276b1f5be116fd8923b129e3489fe7e3f3b4521",
+        "outcome": "rev003-browser-media-pass",
+        "imageDigest": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
+        "hostValidation": {
+          "valid": true,
+          "errors": []
+        }
+      },
+      "independentValidation": {
+        "valid": true,
+        "errors": []
+      },
+      "variants": [
+        {
+          "name": "baseline",
+          "observedOutcome": "pass",
+          "artifacts": [
+            {
+              "kind": "screenshot",
+              "path": "baseline/final.png",
+              "sha256": "82ba88a4054e3958cee12a0d0d5cfe9e000cecdd2f7ae20c8ffa8e7edf594874",
+              "bytes": 13533,
+              "matchesManifest": true
+            },
+            {
+              "kind": "video",
+              "path": "baseline/video.webm",
+              "sha256": "630a03ff7cd5817fcd0d4ce8160c432508732eba636eb5e57c7991b5a4e5a4fd",
+              "bytes": 35939,
+              "matchesManifest": true
+            },
+            {
+              "kind": "trace",
+              "path": "baseline/trace.json",
+              "sha256": "72fa035213c6f96cacd140e8de8ac089aad80f0ea6d6ac2bfd2cafac16ad8c8c",
+              "bytes": 23249574,
+              "matchesManifest": true
+            },
+            {
+              "kind": "report",
+              "path": "baseline/report.json",
+              "sha256": "d934ff666f1f0cec1f7a8f4b692a1b473b132a5b35acd9d706aa23fe135d3ad6",
+              "bytes": 12082,
+              "matchesManifest": true
+            }
+          ],
+          "assertions": {
+            "recomputed": [
+              {
+                "id": "initial-write",
+                "outcome": "pass"
+              },
+              {
+                "id": "persistence-after-reload",
+                "outcome": "pass"
+              },
+              {
+                "id": "interaction-checkpoint",
+                "outcome": "pass"
+              }
+            ],
+            "manifestIdOutcomesMatchRecomputation": true,
+            "reportIdOutcomesMatchRecomputation": true
+          },
+          "videoDurationSeconds": 3.266,
+          "finalFrameScreenshotSsim": 0.999888,
+          "traceEventCount": 127508,
+          "observations": {
+            "initialWrite": {
+              "state": "written",
+              "value": "rev003-ok",
+              "mode": "normal",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "afterReload": {
+              "state": "reloaded",
+              "value": "rev003-ok",
+              "mode": "normal",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "finalCheckpoint": {
+              "state": "reloaded",
+              "value": "rev003-ok",
+              "mode": "normal",
+              "interactionCount": "2",
+              "note": "rev003-video-interaction",
+              "confirmed": "true"
+            }
+          }
+        },
+        {
+          "name": "defective",
+          "observedOutcome": "fail",
+          "artifacts": [
+            {
+              "kind": "screenshot",
+              "path": "defective/final.png",
+              "sha256": "056fd90dd45748a2f251bc1fa876900e0c6aab9870af448726cdc4b09b035fdc",
+              "bytes": 14413,
+              "matchesManifest": true
+            },
+            {
+              "kind": "video",
+              "path": "defective/video.webm",
+              "sha256": "09ec4fb3476fbdf7414e5129aa8925b5525ced0a1ae9794a85a08fc8d7b5949b",
+              "bytes": 38548,
+              "matchesManifest": true
+            },
+            {
+              "kind": "trace",
+              "path": "defective/trace.json",
+              "sha256": "9b39d472268c323feeaed9238cc0ef9b77627826a51072714b5698d523465f9d",
+              "bytes": 23569850,
+              "matchesManifest": true
+            },
+            {
+              "kind": "report",
+              "path": "defective/report.json",
+              "sha256": "6f704d113251a3123e262de5496db305f7a869af4ee6d788ccda5b0c3d96c0ea",
+              "bytes": 12284,
+              "matchesManifest": true
+            }
+          ],
+          "assertions": {
+            "recomputed": [
+              {
+                "id": "initial-write",
+                "outcome": "pass"
+              },
+              {
+                "id": "persistence-after-reload",
+                "outcome": "fail"
+              },
+              {
+                "id": "interaction-checkpoint",
+                "outcome": "pass"
+              }
+            ],
+            "manifestIdOutcomesMatchRecomputation": true,
+            "reportIdOutcomesMatchRecomputation": true
+          },
+          "videoDurationSeconds": 3.3,
+          "finalFrameScreenshotSsim": 0.999888,
+          "traceEventCount": 127845,
+          "observations": {
+            "initialWrite": {
+              "state": "written",
+              "value": "rev003-ok",
+              "mode": "corrupt-on-read",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "afterReload": {
+              "state": "reloaded",
+              "value": "rev003-ok-corrupted",
+              "mode": "corrupt-on-read",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "finalCheckpoint": {
+              "state": "reloaded",
+              "value": "rev003-ok-corrupted",
+              "mode": "corrupt-on-read",
+              "interactionCount": "2",
+              "note": "rev003-video-interaction",
+              "confirmed": "true"
+            }
+          }
+        }
+      ],
+      "artifactChecks": {
+        "checked": 8,
+        "mismatches": 0
+      }
+    },
+    {
+      "job": "linux-x64-deb-run-3",
+      "jobStartedAt": "2026-12-06T01:52:05Z",
+      "jobCompletedAt": "2026-12-06T01:53:33Z",
+      "runId": "gh-47594967269-stability-run-3",
+      "attemptId": "attempt-1",
+      "rev002Bootstrap": {
+        "artifactId": 15963999375,
+        "artifactZipSha256": "243f754cebfccef25af5e4de1bbc1e0cbe66d8f2e7de9c529adf836f08e72026",
+        "report": "docs/super-reviewer/evidence/2026-12-06-kiri-rev002-stability-linux-x64-run-3-gh47594967269.json",
+        "reportSha256": "7c57c8383177397f7a484b5807444d2e7a9c0f5cef85a913266eec973c4de498",
+        "outcome": "runtime-pass",
+        "artifactSha256Measured": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+        "capabilities": {
+          "artifactIntegrity": true,
+          "artifactSignature": "sha256-pinned-no-package-signature-check",
+          "packageInstall": true,
+          "platformSetup": true,
+          "engineStart": true,
+          "socketOrEndpoint": true,
+          "imagePull": true,
+          "imageDigestPinned": true,
+          "containerCreate": true,
+          "volumeFileRoundTrip": true,
+          "networkAttach": true,
+          "windowsNoAssistantWindow": "not_applicable",
+          "browser": "not_executed",
+          "cleanup": true
+        }
+      },
+      "rev003Proof": {
+        "artifactId": 15964079258,
+        "artifactZipSha256": "fb93534e9a695ee098d66fbd6527b868234a8facbfa4edb6883cb2aea62dd89c",
+        "outerReport": "docs/super-reviewer/evidence/2026-12-06-kiri-rev003-schema-v2-stability-linux-x64-run-3-outer-gh47594967269.json",
+        "outerReportSha256": "a948e7c01ee054acdc5da14ac085265636a752b1e350698ab53fe0a3eb3810ac",
+        "outcome": "rev003-browser-media-pass",
+        "imageDigest": "sha256:9f6699f1859c64b6b0bd1d0ea8dc2529e8e4afde169f872d31d766eb44019773",
+        "hostValidation": {
+          "valid": true,
+          "errors": []
+        }
+      },
+      "independentValidation": {
+        "valid": true,
+        "errors": []
+      },
+      "variants": [
+        {
+          "name": "baseline",
+          "observedOutcome": "pass",
+          "artifacts": [
+            {
+              "kind": "screenshot",
+              "path": "baseline/final.png",
+              "sha256": "82ba88a4054e3958cee12a0d0d5cfe9e000cecdd2f7ae20c8ffa8e7edf594874",
+              "bytes": 13533,
+              "matchesManifest": true
+            },
+            {
+              "kind": "video",
+              "path": "baseline/video.webm",
+              "sha256": "e99e060b73e2f5668d3d5e1f9f017144d9f3a51b74959418dedf8f568d9223d9",
+              "bytes": 34434,
+              "matchesManifest": true
+            },
+            {
+              "kind": "trace",
+              "path": "baseline/trace.json",
+              "sha256": "8267927dc90e5377b6aa8b11d6784049b00c6bb9745dfa79f9b1858038b1f9fa",
+              "bytes": 22099619,
+              "matchesManifest": true
+            },
+            {
+              "kind": "report",
+              "path": "baseline/report.json",
+              "sha256": "de4ac5142a72e59e5ec08da4ecc435b33543777c1dfe7480e3d66fbe20780884",
+              "bytes": 12082,
+              "matchesManifest": true
+            }
+          ],
+          "assertions": {
+            "recomputed": [
+              {
+                "id": "initial-write",
+                "outcome": "pass"
+              },
+              {
+                "id": "persistence-after-reload",
+                "outcome": "pass"
+              },
+              {
+                "id": "interaction-checkpoint",
+                "outcome": "pass"
+              }
+            ],
+            "manifestIdOutcomesMatchRecomputation": true,
+            "reportIdOutcomesMatchRecomputation": true
+          },
+          "videoDurationSeconds": 3.166,
+          "finalFrameScreenshotSsim": 0.999894,
+          "traceEventCount": 121128,
+          "observations": {
+            "initialWrite": {
+              "state": "written",
+              "value": "rev003-ok",
+              "mode": "normal",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "afterReload": {
+              "state": "reloaded",
+              "value": "rev003-ok",
+              "mode": "normal",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "finalCheckpoint": {
+              "state": "reloaded",
+              "value": "rev003-ok",
+              "mode": "normal",
+              "interactionCount": "2",
+              "note": "rev003-video-interaction",
+              "confirmed": "true"
+            }
+          }
+        },
+        {
+          "name": "defective",
+          "observedOutcome": "fail",
+          "artifacts": [
+            {
+              "kind": "screenshot",
+              "path": "defective/final.png",
+              "sha256": "056fd90dd45748a2f251bc1fa876900e0c6aab9870af448726cdc4b09b035fdc",
+              "bytes": 14413,
+              "matchesManifest": true
+            },
+            {
+              "kind": "video",
+              "path": "defective/video.webm",
+              "sha256": "8cea776677c618c21df2260a95b4f5c804332705b3f67bea1a52980490a5dfaf",
+              "bytes": 37896,
+              "matchesManifest": true
+            },
+            {
+              "kind": "trace",
+              "path": "defective/trace.json",
+              "sha256": "37e8213fd3060b0b18e653ac56a55779d06fec52024f279c5eadd5111586dd46",
+              "bytes": 22395528,
+              "matchesManifest": true
+            },
+            {
+              "kind": "report",
+              "path": "defective/report.json",
+              "sha256": "20a53836fbf6fb304e8d8ad64710e30c8a89a7c64975773228653b93293ad8de",
+              "bytes": 12284,
+              "matchesManifest": true
+            }
+          ],
+          "assertions": {
+            "recomputed": [
+              {
+                "id": "initial-write",
+                "outcome": "pass"
+              },
+              {
+                "id": "persistence-after-reload",
+                "outcome": "fail"
+              },
+              {
+                "id": "interaction-checkpoint",
+                "outcome": "pass"
+              }
+            ],
+            "manifestIdOutcomesMatchRecomputation": true,
+            "reportIdOutcomesMatchRecomputation": true
+          },
+          "videoDurationSeconds": 3.2,
+          "finalFrameScreenshotSsim": 0.999884,
+          "traceEventCount": 120887,
+          "observations": {
+            "initialWrite": {
+              "state": "written",
+              "value": "rev003-ok",
+              "mode": "corrupt-on-read",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "afterReload": {
+              "state": "reloaded",
+              "value": "rev003-ok-corrupted",
+              "mode": "corrupt-on-read",
+              "interactionCount": "0",
+              "note": "",
+              "confirmed": "false"
+            },
+            "finalCheckpoint": {
+              "state": "reloaded",
+              "value": "rev003-ok-corrupted",
+              "mode": "corrupt-on-read",
+              "interactionCount": "2",
+              "note": "rev003-video-interaction",
+              "confirmed": "true"
+            }
+          }
+        }
+      ],
+      "artifactChecks": {
+        "checked": 8,
+        "mismatches": 0
+      }
+    }
+  ],
+  "limitations": [
+    "one workflow run and one source revision only; long-term temporal stability across separate workflow runs remains unproven",
+    "Linux x64 only; no Windows, macOS, Linux arm64, RPM, or other platform evidence",
+    "browser capture independence from hidden interactive view remains unproven",
+    "RuntimeManager productive consumer did not execute or consume this proof path",
+    "includesFinalCheckpoint and sameExecution remain runner-generated metadata fields, although media duration, trace shape, assertions, hashes, sizes and final-frame similarity were independently re-measured",
+    "three passes are evidence of repeatability in this narrow setup, not REV-003 homologation or READY"
+  ]
+}
