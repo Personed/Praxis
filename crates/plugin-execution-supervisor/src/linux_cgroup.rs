@@ -583,10 +583,29 @@ impl WorkerCgroupLease {
             .map_err(|_| CgroupV2Error::DelegationUnavailable)
     }
 
-    fn kill_process_tree(&self) -> Result<(), CgroupV2Error> {
+    /// Writes cgroup.kill, terminating every task in the worker cgroup with
+    /// SIGKILL. Exposed for evidence-capturing lifecycle tests that replicate
+    /// the exact production termination sequence step by step.
+    pub(super) fn kill_process_tree(&self) -> Result<(), CgroupV2Error> {
         self.fs
             .write_text(&self.path.join("cgroup.kill"), "1")
             .map_err(|_| CgroupV2Error::CleanupFailed)
+    }
+
+    /// Reads the live task list of the worker cgroup. Diagnostic evidence only.
+    pub(super) fn procs_pids(&self) -> Result<Vec<u32>, CgroupV2Error> {
+        let contents = self
+            .fs
+            .read_text(&self.path.join("cgroup.procs"))
+            .map_err(|_| CgroupV2Error::DelegationUnavailable)?;
+        Ok(parse_pids(&contents))
+    }
+
+    /// Reads pids.current of the worker cgroup. Diagnostic evidence only.
+    pub(super) fn pids_current(&self) -> Result<String, CgroupV2Error> {
+        self.fs
+            .read_text(&self.path.join("pids.current"))
+            .map_err(|_| CgroupV2Error::DelegationUnavailable)
     }
 
     pub(super) fn cleanup(&mut self) -> Result<(), CgroupV2Error> {
@@ -850,6 +869,63 @@ pub(super) fn probe_bare_cgroup_task_placement(group: &WorkerCgroupLease) -> io:
         return Err(io::Error::last_os_error());
     }
     Ok(())
+}
+
+/// Spawns a bare paused child into the worker cgroup via clone3, without
+/// namespaces, seccomp or exec. The child sleeps in pause() until killed and
+/// exists so lifecycle tests can plant real descendants inside a cgroup and
+/// prove tree termination and per-pid reaping. The caller owns reaping with
+/// waitpid. Returns the child pid.
+#[cfg(target_os = "linux")]
+pub(super) fn spawn_cgroup_paused_child(group: &WorkerCgroupLease) -> io::Result<libc::pid_t> {
+    let args = libc::clone_args {
+        flags: CLONE_INTO_CGROUP,
+        pidfd: 0,
+        child_tid: 0,
+        parent_tid: 0,
+        exit_signal: libc::SIGCHLD as u64,
+        stack: 0,
+        stack_size: 0,
+        tls: 0,
+        set_tid: 0,
+        set_tid_size: 0,
+        cgroup: group.cgroup_fd() as u64,
+    };
+    // SAFETY: args follows the kernel clone_args ABI and remains alive for the
+    // duration of the syscall. The child branch performs no allocation, no
+    // locking and no destructor activity: it pauses until a signal arrives and
+    // exits via _exit if pause ever returns.
+    let result = unsafe {
+        libc::syscall(
+            libc::SYS_clone3,
+            &args as *const libc::clone_args,
+            std::mem::size_of::<libc::clone_args>(),
+        )
+    };
+    if result == 0 {
+        loop {
+            // SAFETY: pause has no preconditions; it sleeps until a signal.
+            unsafe { libc::pause() };
+        }
+    }
+    if result < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(result as libc::pid_t)
+}
+
+/// Reaps a child planted by `spawn_cgroup_paused_child` and returns its raw
+/// wait status. Fails if waitpid does not reap exactly that pid.
+#[cfg(target_os = "linux")]
+pub(super) fn reap_planted_child(pid: libc::pid_t) -> io::Result<libc::c_int> {
+    let mut status: libc::c_int = 0;
+    // SAFETY: status points to writable memory and pid is a live child of this
+    // process planted by the spawner above.
+    let reaped = unsafe { libc::waitpid(pid, &mut status, 0) };
+    if reaped != pid {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(status)
 }
 
 pub(super) trait Clone3Invoker {
