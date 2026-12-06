@@ -602,7 +602,7 @@ O [plano de execução](../plans/2026-12-05-super-agente-revisor-kiri.md) manté
 
 A ordem numérica dos IDs não é a ordem de implementação. Contratos e desenho podem avançar em paralelo; os gates indicam o que precisa estar demonstrado para concluir a entrega. Recuperação, orçamento, cancelamento e preparação automática fazem parte da fundação.
 
-M2 é uma fatia interna completa de revisão. M4 tem dois gates: revisão sem aplicação de patch e revisão com correções. O segundo exige M3. A entrega integral solicitada inclui ambos, sem bloquear a avaliação antecipada da revisão.
+A primeira vertical (PV, em M2) é uma fatia interna completa de revisão. Em M4, RC-R qualifica a revisão no pacote instalado e RC-C qualifica também a aplicação de correções, que depende de M3. A entrega integral inclui ambos os gates de M4. [Matriz de aceite](../../super-reviewer/acceptance.md)
 
 A expansão para outros browsers/stacks, paralelismo e execução nativa especializada entra após o aceite da base. Não há promessa de prazo ou de suporte de uma plataforma antes da homologação.
 
