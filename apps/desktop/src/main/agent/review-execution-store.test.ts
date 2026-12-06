@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrateDatabase } from "../db/database";
 import { type ReviewExecutionScope, ReviewExecutionStore } from "./review-execution-store";
+import { ReviewFindingStore } from "./review-finding-store";
 import { ReviewLedgerStore, type ReviewLifecycleChange } from "./review-ledger-store";
 
 vi.mock("electron", () => ({ app: {} }));
@@ -73,6 +74,20 @@ const artifactInput = {
   storageKey: "reviews/review-one/trace-one.zip",
 } as const;
 
+const findingInput = {
+  findingId: "settings-persistence",
+  title: "Settings are discarded after reload",
+  locations: [{ path: "src/settings.ts", startLine: 12, endLine: 17 }],
+  expectedBehavior: "Saved settings are restored",
+  observedBehavior: "Reload shows the defaults",
+  condition: "Saving a setting, then reloading",
+  impact: "The user loses the saved selection",
+  severity: "high",
+  confidence: "confirmed",
+  reproductionTestIds: ["reproduction"],
+  evidenceArtifactIds: [],
+} as const;
+
 let dir: string;
 let path: string;
 let db: DatabaseSync;
@@ -101,6 +116,12 @@ function startReview(inScope: ReviewExecutionScope): void {
     contextSnapshotId: `context-${inScope.runId}`,
   });
   transition(inScope, { type: "environment_ready", childSessionId: inScope.sessionScope });
+}
+
+function startObservedTestCommand(inScope: ReviewExecutionScope, input: typeof command): void {
+  const intent = execution.recordIntent(inScope, input);
+  expect(execution.claimDispatch(inScope, input)).toBe(true);
+  execution.observeDispatch(inScope, intent);
 }
 
 beforeEach(() => {
@@ -324,6 +345,169 @@ describe("review execution journal", () => {
         status: "infrastructure_failed",
       }).status,
     ).toBe("infrastructure_failed");
+  });
+
+  it("pages the complete journal beyond 500 tests and 20 artifact references", () => {
+    execution.startAttempt(scope, { attemptId: command.attemptId });
+    execution.recordIntent(scope, command);
+    const artifactCount = 21;
+    for (let index = 0; index < artifactCount; index++) {
+      execution.recordArtifactReference(scope, {
+        ...artifactInput,
+        artifactId: `artifact-${index}`,
+        storageKey: `review/artifact-${index}`,
+      });
+    }
+    const testCount = 501;
+    for (let index = 0; index < testCount; index++) {
+      execution.recordTest(scope, {
+        ...plannedTest,
+        testId: `test-${index}`,
+        status: "ignored",
+        artifactIds: [`artifact-${index % artifactCount}`],
+      });
+    }
+    const artifactPage = execution.listArtifactReferences(scope, { limit: 20 });
+    const artifactCursor = artifactPage.nextCursor;
+    if (!artifactCursor) throw new Error("Expected another artifact page");
+    expect(
+      [
+        ...artifactPage.artifacts,
+        ...execution.listArtifactReferences(scope, { cursor: artifactCursor }).artifacts,
+      ].map(({ artifactId }) => artifactId),
+    ).toEqual(Array.from({ length: artifactCount }, (_, index) => `artifact-${index}`));
+
+    let page = execution.listTests(scope, { limit: 200 });
+    const ids = page.tests.map(({ testId }) => testId);
+    while (page.nextCursor) {
+      page = execution.listTests(scope, { limit: 200, cursor: page.nextCursor });
+      ids.push(...page.tests.map(({ testId }) => testId));
+    }
+    expect(ids).toEqual(Array.from({ length: testCount }, (_, index) => `test-${index}`));
+    expect(ledger.getRun(scope).testVerdict).toBe("not_run");
+  });
+
+  it("keeps a hypothesis separate from infrastructure failure and rejects invalid finding links", () => {
+    startReview(secondScope);
+    execution.startAttempt(scope, { attemptId: command.attemptId });
+    execution.recordIntent(scope, command);
+    execution.recordTest(scope, {
+      ...plannedTest,
+      testId: "reproduction",
+      status: "infrastructure_failed",
+    });
+    const findings = new ReviewFindingStore(db);
+    expect(() => findings.recordFinding(scope, findingInput)).toThrow(/failed reproduction/);
+
+    const input = { ...findingInput, confidence: "hypothesis" } as const;
+    const hypothesis = findings.recordFinding(scope, input);
+    expect(hypothesis).toMatchObject({
+      confidence: "hypothesis",
+      introducedByChange: "unknown",
+      sourceSnapshotId: scope.sourceSnapshotId,
+    });
+    expect(findings.recordFinding(scope, input)).toEqual(hypothesis);
+    expect(() =>
+      findings.recordFinding(scope, { ...input, impact: "different consequence" }),
+    ).toThrow(/conflicting/i);
+    expect(() =>
+      findings.recordFinding(scope, {
+        ...input,
+        locations: [{ path: "../workspace/file", startLine: 1, endLine: 2 }],
+      }),
+    ).toThrow(/location/);
+    expect(() =>
+      findings.recordFinding(scope, { ...input, evidenceArtifactIds: ["missing-reference"] }),
+    ).toThrow(/scope/);
+    expect(() => findings.getFinding(secondScope, input.findingId)).toThrow(/scope/);
+    expect(findings.listFindings(secondScope).findings).toEqual([]);
+    expect(execution.getTest(scope, "reproduction").status).toBe("infrastructure_failed");
+  });
+
+  it("attributes a confirmed finding only when a comparable recorded baseline supports it", () => {
+    execution.startAttempt(scope, { attemptId: command.attemptId });
+    const baselineCommand = { ...command, commandId: "baseline-command" };
+    startObservedTestCommand(scope, baselineCommand);
+    startObservedTestCommand(scope, command);
+    const reproducingTest = {
+      ...plannedTest,
+      testId: "reproduction",
+      phase: "after",
+      status: "failed",
+      scenarioId: "reload-settings",
+      assertionSummary: "defaults",
+    } as const;
+    execution.recordTest(scope, reproducingTest);
+    const baseline = {
+      ...plannedTest,
+      commandId: baselineCommand.commandId,
+      testId: "baseline-pass",
+      status: "passed",
+      testedSnapshotId: "baseline-source",
+      scenarioId: "reload-settings",
+    } as const;
+    execution.recordTest(scope, baseline);
+    execution.recordTest(scope, {
+      ...baseline,
+      testId: "unrelated-baseline",
+      scenarioId: "save-settings",
+    });
+    execution.recordTest(scope, {
+      ...baseline,
+      testId: "already-failing",
+      status: "failed",
+      assertionSummary: "defaults",
+    });
+    const artifact = execution.recordArtifactReference(scope, artifactInput);
+    const findings = new ReviewFindingStore(db);
+    const input = { ...findingInput, evidenceArtifactIds: [artifact.artifactId] };
+    const confirmed = findings.recordFinding(scope, input);
+    expect(confirmed).toMatchObject({ confidence: "confirmed", introducedByChange: "unknown" });
+
+    const regression = findings.recordFinding(scope, {
+      ...input,
+      findingId: "regression",
+      comparison: { currentTestId: "reproduction", baselineTestId: "baseline-pass" },
+    });
+    expect(regression.introducedByChange).toBe("yes");
+    const page = findings.listFindings(scope, { limit: 1 });
+    expect(page.findings).toEqual([confirmed]);
+    const cursor = page.nextCursor;
+    if (!cursor) throw new Error("Expected a next page for the findings");
+
+    expect(
+      findings.recordFinding(scope, {
+        ...input,
+        findingId: "incomparable",
+        comparison: { currentTestId: "reproduction", baselineTestId: "unrelated-baseline" },
+      }).introducedByChange,
+    ).toBe("unknown");
+    expect(
+      findings.recordFinding(scope, {
+        ...input,
+        findingId: "preexisting",
+        comparison: { currentTestId: "reproduction", baselineTestId: "already-failing" },
+      }).introducedByChange,
+    ).toBe("no");
+    db.close();
+    open();
+    const reopened = new ReviewFindingStore(db);
+    expect(reopened.listFindings(scope, { cursor })).toEqual({
+      findings: [regression],
+      nextCursor: null,
+    });
+    expect(reopened.getFinding(scope, regression.findingId)).toEqual(regression);
+  });
+
+  it("continues to read and deduplicate observations written before baseline tracking", () => {
+    execution.startAttempt(scope, { attemptId: command.attemptId });
+    execution.recordIntent(scope, command);
+    const observation = execution.recordTest(scope, plannedTest);
+    db.prepare(
+      `update review_tests set observation_json = json_remove(observation_json, '$.testedSnapshotId', '$.scenarioId') where id = ?`,
+    ).run(plannedTest.testId);
+    expect(execution.getTest(scope, plannedTest.testId)).toEqual(observation);
+    expect(execution.recordTest(scope, plannedTest)).toEqual(observation);
   });
 
   it("persists intent, one dispatch reservation, observed dispatch and settlement separately", () => {
