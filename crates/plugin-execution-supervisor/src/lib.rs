@@ -2689,6 +2689,7 @@ fn linux_lifecycle_concurrent_teardown_smoke() -> Result<(), WorkerBootstrapFail
         // deadline even when a sibling already failed, so each thread finishes
         // its own cleanup and the residual-cgroup check afterwards observes
         // the final state instead of an abandoned half-teardown.
+        let mut drained_count = 0_u32;
         for handle in handles {
             loop {
                 if handle.is_finished() {
@@ -2696,23 +2697,35 @@ fn linux_lifecycle_concurrent_teardown_smoke() -> Result<(), WorkerBootstrapFail
                         Ok(Ok(joined)) => windows.push(joined),
                         Ok(Err(_)) | Err(_) => thread_failures += 1,
                     }
+                    drained_count += 1;
                     break;
                 }
                 if Instant::now() >= join_deadline {
                     abort.store(true, std::sync::atomic::Ordering::SeqCst);
+                    // Best-effort drain: threads are time-bounded by their own
+                    // frame/gate deadlines, so finished siblings are still
+                    // collected; whatever remains stuck is exposed as explicit
+                    // residual evidence instead of silent abandonment.
                     eprintln!(
-                        "telemetry: lifecycle-concurrent iteration={iteration} stage=join-timeout-hang-diagnostic"
+                        "telemetry: lifecycle-concurrent iteration={iteration} stage=join-timeout-hang-diagnostic drained-before-hang={drained_count}"
+                    );
+                    let pool_removed = std::sync::Arc::try_unwrap(pool)
+                        .map(|mut lease| lease.cleanup().is_ok())
+                        .unwrap_or(false);
+                    eprintln!(
+                        "telemetry: lifecycle-concurrent iteration={iteration} stage=hang-residual pool-removed={pool_removed}"
                     );
                     return Err(WorkerBootstrapFailure::CleanupFailed);
                 }
                 std::thread::sleep(Duration::from_millis(20));
             }
         }
+        let mut iteration_failure: Option<WorkerBootstrapFailure> = None;
         if thread_failures > 0 {
             eprintln!(
                 "telemetry: lifecycle-concurrent iteration={iteration} stage=thread-failures count={thread_failures}"
             );
-            return Err(WorkerBootstrapFailure::HandshakeFailed);
+            iteration_failure = Some(WorkerBootstrapFailure::HandshakeFailed);
         }
         let max_start = windows.iter().map(|w| w.1).max().unwrap_or(0);
         let min_end = windows.iter().map(|w| w.2).min().unwrap_or(0);
@@ -2725,26 +2738,43 @@ fn linux_lifecycle_concurrent_teardown_smoke() -> Result<(), WorkerBootstrapFail
                 evidence.procs_empty_after_reap,
                 evidence.rmdir_ok
             );
-            if evidence.root_signal != Some(libc::SIGKILL)
-                || !evidence.procs_empty_after_reap
-                || !evidence.rmdir_ok
+            if iteration_failure.is_none()
+                && (evidence.root_signal != Some(libc::SIGKILL)
+                    || !evidence.procs_empty_after_reap
+                    || !evidence.rmdir_ok)
             {
-                return Err(WorkerBootstrapFailure::HandshakeFailed);
+                iteration_failure = Some(WorkerBootstrapFailure::HandshakeFailed);
             }
         }
-        // The pool itself is teardown evidence: removal only succeeds when
-        // every leaf is already gone, and failure is fail-closed.
+        // The pool itself is teardown evidence and its cleanup runs on EVERY
+        // iteration exit — success or failure — before any error propagates,
+        // so a failed iteration never leaves modus-worker-pool-* residue that
+        // would contaminate the next iteration's before/after listings.
         let pool_removed = std::sync::Arc::try_unwrap(pool)
             .map(|mut lease| lease.cleanup().is_ok())
             .unwrap_or(false);
+        if !pool_removed {
+            eprintln!(
+                "telemetry: lifecycle-concurrent iteration={iteration} stage=pool-cleanup-failed"
+            );
+        }
         let after = residual_worker_dirs(&delegated_root);
         eprintln!(
             "telemetry: lifecycle-concurrent iteration={iteration} overlap={overlap} pool-removed={pool_removed} parent-before={} parent-after={}",
             before.len(),
             after.len()
         );
-        if !overlap || !pool_removed || !after.is_empty() {
-            return Err(WorkerBootstrapFailure::HandshakeFailed);
+        if !pool_removed && iteration_failure.is_none() {
+            iteration_failure = Some(WorkerBootstrapFailure::CleanupFailed);
+        }
+        if !after.is_empty() && iteration_failure.is_none() {
+            iteration_failure = Some(WorkerBootstrapFailure::CleanupFailed);
+        }
+        if !overlap && iteration_failure.is_none() {
+            iteration_failure = Some(WorkerBootstrapFailure::HandshakeFailed);
+        }
+        if let Some(failure) = iteration_failure {
+            return Err(failure);
         }
     }
     eprintln!(
