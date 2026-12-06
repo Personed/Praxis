@@ -122,6 +122,12 @@ function packagedExecutable() {
   };
 }
 
+function reportTelemetry(report) {
+  // Fixed-shape telemetry only — never key material, ciphertext bytes content,
+  // or variable-length secrets. Booleans and the probe's own failure string.
+  return `outcome=${String(report.outcome)} failure=${String(report.failure ?? "none")} encryptionAvailable=${String(report.encryptionAvailable)} roundTrip=${String(report.roundTrip)} plaintextKeyAbsent=${String(report.plaintextKeyAbsent)} rendererIndexPresent=${String(report.rendererIndexPresent)} csp.present=${String(report.csp?.present)} csp.valid=${String(report.csp?.valid)}`;
+}
+
 function validateReport(reportPath) {
   const report = JSON.parse(readFileSync(reportPath, "utf8"));
   const expected = [
@@ -136,11 +142,16 @@ function validateReport(reportPath) {
   ];
   for (const [key, value] of expected) {
     if (report[key] !== value)
-      fail(`report ${key}=${String(report[key])}, expected ${String(value)}`);
+      fail(
+        `report ${key}=${String(report[key])}, expected ${String(value)} — ${reportTelemetry(report)}`,
+      );
   }
-  if (report.arch !== process.arch) fail(`report arch=${report.arch}, expected ${process.arch}`);
+  if (report.arch !== process.arch)
+    fail(`report arch=${report.arch}, expected ${process.arch} — ${reportTelemetry(report)}`);
   if (report.csp?.valid !== true || report.csp?.present !== true) {
-    fail(`packaged renderer CSP invalid: ${JSON.stringify(report.csp)}`);
+    fail(
+      `packaged renderer CSP invalid: ${JSON.stringify(report.csp)} — ${reportTelemetry(report)}`,
+    );
   }
   const age = Math.floor(Date.now() / 1000) - Number(report.probeEpoch ?? 0);
   if (!Number.isFinite(age) || age < 0 || age > 600) fail("report probeEpoch is stale or invalid");
@@ -209,7 +220,9 @@ while (Date.now() < deadline) {
 }
 try {
   if (!existsSync(reportPath)) fail("timed out waiting for packaged security probe report", output);
-  validateReport(reportPath);
+  // Copy the report artifact BEFORE validating it: a failed probe is exactly
+  // the case where the diagnostics are needed, and validateReport fail()s
+  // exit the process. Without this ordering a failing probe is indiagnosable.
   if (process.env.MODUS_SECURITY_PROBE_REPORT_OUT) {
     const { copyFileSync, mkdirSync } = await import("node:fs");
     const { dirname } = await import("node:path");
@@ -219,6 +232,7 @@ try {
       `packaged security probe report copied to ${process.env.MODUS_SECURITY_PROBE_REPORT_OUT}`,
     );
   }
+  validateReport(reportPath);
 } finally {
   terminate();
   installCleanup?.();

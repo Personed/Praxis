@@ -197,9 +197,27 @@ try {
   // (probe writes `failure` on the error path) matching keychain/secret-service,
   // or the child log must carry the keychain-unavailable error line.
   const reportFailure = typeof report.failure === "string" ? report.failure : "";
+  // Accepted keychain-specific failure shapes (anything else = control fails):
+  //  - explicit keychain/secret-service naming ("OS keychain reverse-RPC backend is unavailable")
+  //  - the platform secure-storage layer failing over D-Bus, which IS the
+  //    secret-service transport on Linux ("Platform secure storage failure: DBus error...")
+  //    — but only when BOTH the secure-storage prefix AND a DBus/secret-service
+  //    transport mention are present, so a generic crash never matches.
   const keychainPattern = /keychain|secret.?service|org\.freedesktop\.secrets|reverse-RPC backend/i;
-  const reportKeychain = keychainPattern.test(reportFailure);
-  const logKeychain = keychainPattern.test(output);
+  const secureStorageDbusPattern = /platform secure storage failure/i;
+  const dbusTransportPattern = /dbus|secret.?service|org\.freedesktop/i;
+  // report.failure is a single probe-authored string: both patterns anywhere
+  // in it is correct. The log is multi-line, so the composite shape must
+  // match within ONE line — otherwise an unrelated boot-time dbus line and a
+  // secure-storage line from a different cause would vacuously satisfy it.
+  const isKeychainSpecific = (text) =>
+    keychainPattern.test(text) ||
+    (secureStorageDbusPattern.test(text) && dbusTransportPattern.test(text));
+  const isKeychainLogLine = (line) =>
+    keychainPattern.test(line) ||
+    (secureStorageDbusPattern.test(line) && dbusTransportPattern.test(line));
+  const reportKeychain = isKeychainSpecific(reportFailure);
+  const logKeychain = output.split("\n").some(isKeychainLogLine);
   if (!reportKeychain && !logKeychain) {
     fail(
       `outcome=failed but no keychain/secret-service failure reason — report.failure=${JSON.stringify(reportFailure)} — the failure cause is not proven keychain-specific`,
