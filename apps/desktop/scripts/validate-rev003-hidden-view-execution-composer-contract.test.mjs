@@ -49,6 +49,18 @@ test("fabricated or unverifiable execution inputs are rejected", () => {
     document.productiveFacts.staleOrUnsupportedProvenanceManifestIsInfrastructureInconclusive = false;
   }, "staleOrUnsupportedProvenanceManifestIsInfrastructureInconclusive");
   invalid((document) => {
+    document.productiveFacts.provenanceManifestMustProvideIndependentScopeForEachScenario = false;
+  }, "provenanceManifestMustProvideIndependentScopeForEachScenario");
+  invalid((document) => {
+    document.productiveFacts.reviewRunReuseAcrossScenariosForbidden = false;
+  }, "reviewRunReuseAcrossScenariosForbidden");
+  invalid((document) => {
+    document.productiveFacts.attemptIdMustBeCreatedThroughProductiveExecutionStore = false;
+  }, "attemptIdMustBeCreatedThroughProductiveExecutionStore");
+  invalid((document) => {
+    document.productiveFacts.preStartedAttemptFailureBeforeCaptureMustBeSettledFailed = false;
+  }, "preStartedAttemptFailureBeforeCaptureMustBeSettledFailed");
+  invalid((document) => {
     document.productiveFacts.anyMissingOrUnverifiableFactIsInfrastructureInconclusive = false;
   }, "anyMissingOrUnverifiableFactIsInfrastructureInconclusive");
 });
@@ -72,6 +84,12 @@ test("static or settled execution reuse across scenarios is forbidden", () => {
   invalid((document) => {
     document.composition.settledAttemptReuseForbidden = false;
   }, "settledAttemptReuseForbidden");
+  invalid((document) => {
+    document.composition.reviewRunPerScenarioRequired = false;
+  }, "reviewRunPerScenarioRequired");
+  invalid((document) => {
+    document.composition.settledReviewRunReuseForbidden = false;
+  }, "settledReviewRunReuseForbidden");
 });
 
 test("weakened outcome mapping, canonical validation or anti-inflation claims are rejected", () => {
