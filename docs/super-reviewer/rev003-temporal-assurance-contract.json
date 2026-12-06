@@ -17,11 +17,7 @@
       "validatorResult",
       "artifactManifestSha256"
     ],
-    "classifications": [
-      "proof_pass",
-      "proof_failed",
-      "infrastructure_inconclusive"
-    ],
+    "classifications": ["proof_pass", "proof_failed", "infrastructure_inconclusive"],
     "invariants": [
       "one_observation_per_workflow_run",
       "separate_workflow_runs_required_for_temporal_evidence",
@@ -62,13 +58,7 @@
     "validCandidateScoreboard": {
       "state": "candidate_temporal_stability",
       "consecutiveProofPasses": 5,
-      "distinctWorkflowRunIds": [
-        5001,
-        5002,
-        5003,
-        5004,
-        5005
-      ],
+      "distinctWorkflowRunIds": [5001, 5002, 5003, 5004, 5005],
       "sameProofSchema": true,
       "sameImageDigest": true,
       "artifactRevalidationValid": true,
