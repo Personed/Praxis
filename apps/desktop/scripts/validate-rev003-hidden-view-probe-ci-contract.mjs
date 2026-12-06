@@ -54,6 +54,9 @@ export function validateRev003HiddenViewProbeCiContract(document) {
     "windowMinimizeHideMustBeObservedThroughIndependentObservable",
     "unsupportedStateMeansInfrastructureInconclusive",
     "simulatedOrAssumedWindowStateForbidden",
+    "windowManagerRequiredWhenXvfbUsed",
+    "xvfbWithoutWindowManagerForbidden",
+    "preflightMustActuallyExerciseMinimizeHideShowBeforeMatrix",
   ])
     if (display?.[key] !== true) fail(`displayEnvironment.${key} must remain true`);
 
@@ -65,6 +68,8 @@ export function validateRev003HiddenViewProbeCiContract(document) {
     "stateInducedButProofArtifactInvalidIsProofFailed",
     "inconclusiveNeverCountsAsPass",
     "inconclusiveBreaksConsecutivePassCounting",
+    "preflightFailureMeansInfrastructureInconclusiveBeforeScenarioExecution",
+    "preflightTextAssertionForbidden",
   ])
     if (gate?.[key] !== true) fail(`inducibilityGate.${key} must remain true`);
 
@@ -84,6 +89,9 @@ export function validateRev003HiddenViewProbeCiContract(document) {
     "topLevelRunAndAttemptIdentityForbidden",
     "proofPassRequiresScenarioFactsForAllSixScenarios",
     "scenarioRunAttemptAndCaptureMustBeIndependentPerScenario",
+    "githubRunIdAndAttemptMustBePropagatedToPackagedAppAsNonProductiveCorrelation",
+    "ciLocalFallbackForbiddenInGitHubActions",
+    "externalCorrelationNeverProvenanceSourceOfTruth",
   ])
     if (probeInterface?.[key] !== true) fail(`probeInterface.${key} must remain true`);
   for (const artifact of [
@@ -94,6 +102,13 @@ export function validateRev003HiddenViewProbeCiContract(document) {
   ])
     if (!probeInterface?.proofPassSupportingArtifacts?.includes(artifact))
       fail(`probeInterface.proofPassSupportingArtifacts must include ${artifact}`);
+  if (
+    !display?.acceptedWindowManagers?.includes("openbox") ||
+    !display.acceptedWindowManagers.includes("xfwm4")
+  )
+    fail("acceptedWindowManagers must include openbox and xfwm4");
+  if (gate?.artifactRequired !== "display-inducibility-preflight.json")
+    fail("inducibilityGate artifactRequired mismatch");
   if (probeInterface?.productiveProbeEntrypointCurrentlyImplemented !== true)
     fail("productive probe entrypoint must be documented as implemented but not executed evidence");
 

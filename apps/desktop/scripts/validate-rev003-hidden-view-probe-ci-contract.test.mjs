@@ -55,3 +55,17 @@ test("contract requires complete six-state execution, raw artifacts and publicat
   expect(result.errors.join("\n")).toContain("zeroClaimUntilCompleteValidationPasses");
   expect(result.errors.join("\n")).toContain("documented as implemented but not executed evidence");
 });
+
+test("contract enforces real window-manager preflight and non-productive CI correlation forwarding", () => {
+  const copy = structuredClone(contract);
+  copy.displayEnvironment.xvfbWithoutWindowManagerForbidden = false;
+  copy.inducibilityGate.preflightTextAssertionForbidden = false;
+  copy.probeInterface.ciLocalFallbackForbiddenInGitHubActions = false;
+  copy.probeInterface.externalCorrelationNeverProvenanceSourceOfTruth = false;
+  const result = validateRev003HiddenViewProbeCiContract(copy);
+  expect(result.valid).toBe(false);
+  expect(result.errors.join("\n")).toContain("xvfbWithoutWindowManagerForbidden");
+  expect(result.errors.join("\n")).toContain("preflightTextAssertionForbidden");
+  expect(result.errors.join("\n")).toContain("ciLocalFallbackForbiddenInGitHubActions");
+  expect(result.errors.join("\n")).toContain("externalCorrelationNeverProvenanceSourceOfTruth");
+});
