@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { link, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { link, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 
 import {
   canonicalizeReviewSourceSnapshot,
@@ -83,25 +83,6 @@ async function collectHistory(
   return { snapshot, entries, pages };
 }
 
-async function rejectExternalSymlinks(
-  workspaceRoot: string,
-  exclusions: readonly { path: string; reason: string }[],
-): Promise<void> {
-  const root = await realpath(workspaceRoot);
-  for (const exclusion of exclusions) {
-    if (exclusion.reason !== "symlink") continue;
-    let target: string;
-    try {
-      target = await realpath(join(workspaceRoot, exclusion.path));
-    } catch {
-      throw new Error("review source symlink target is unavailable");
-    }
-    const contained = relative(root, target);
-    if (contained === ".." || contained.startsWith(`..${sep}`) || isAbsolute(contained))
-      throw new Error("review source symlink escapes the workspace");
-  }
-}
-
 /** Builds and persists the immutable REV-005 context bundle artifact.
  * This slice is deliberately scoped to saved files on disk: editor buffers are
  * an explicit omission, secrets/isolation are declared but not runtime-enforced,
@@ -132,7 +113,6 @@ export async function buildReviewContextBundle(input: {
     ...(input.excludePaths ? { excludePaths: input.excludePaths } : {}),
     ...(input.requiredIgnoredPaths ? { requiredIgnoredPaths: input.requiredIgnoredPaths } : {}),
   });
-  await rejectExternalSymlinks(input.workspaceRoot, materialized.exclusions);
   const source = await canonicalizeReviewSourceSnapshot(materialized, artifactRoot);
   await validateCanonicalSourceSnapshot(source.sourceSnapshotId, artifactRoot);
   const replay = await collectHistory(input.history, input.scope);
@@ -218,15 +198,12 @@ export async function buildReviewContextBundle(input: {
       headSha: source.headSha,
       baseline: source.baseline,
       gitChanges: source.gitChanges,
-      captureConsistent: true,
-      mutationDuringCapture: "none_detected",
+      captureConsistent: source.materialization.captureConsistent,
+      mutationDuringCapture: source.materialization.mutationDuringCapture,
       materialization: {
         rootScope: "private_canonical_copy",
         writableBindMountOfOriginal: false,
-        copyValidatedAfterCapture: true, // derivado do await validateCanonicalSourceSnapshot acima
-        // Escapes fail closed before publication rather than being counted after the fact.
-        pathEscapeCount: 0,
-        symlinkEscapeCount: 0,
+        ...source.materialization,
         crossSessionAccess: "not_enforced_in_this_slice",
       },
     },
@@ -368,6 +345,27 @@ export async function validateReviewContextBundle(
     sourceArtifact.snapshot?.headSha !== bundleSource.headSha
   ) {
     throw new Error("canonical source snapshot content does not match the context bundle");
+  }
+  const materialization = bundleSource.materialization as Record<string, unknown> | undefined;
+  const checks = materialization?.checks as Record<string, unknown> | undefined;
+  const manifestCount = Array.isArray(parsed.manifestEntries) ? parsed.manifestEntries.length : -1;
+  if (
+    !materialization ||
+    !checks ||
+    bundleSource.captureConsistent !== materialization.captureConsistent ||
+    bundleSource.mutationDuringCapture !== materialization.mutationDuringCapture ||
+    materialization.captureConsistent !== true ||
+    materialization.mutationDuringCapture !== "none_detected" ||
+    materialization.pathEscapeCount !== 0 ||
+    materialization.symlinkEscapeCount !== 0 ||
+    materialization.copyValidatedAfterCapture !== true ||
+    checks.inventoryCompared !== true ||
+    checks.filesStatCompared !== manifestCount ||
+    checks.filesCopiedNofollow !== manifestCount
+  ) {
+    throw new Error(
+      "context bundle materialization verdict is inconsistent with the source snapshot",
+    );
   }
   return parsed;
 }

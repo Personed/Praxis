@@ -36,6 +36,36 @@ describe("canonical review snapshots", () => {
     const hex = canonical.sourceSnapshotId.slice("sha256:".length);
     const artifactPath = join(artifactRoot, "canonical-snapshots", "source", hex, "artifact.json");
 
+    expect(staged.materialization).toMatchObject({
+      captureConsistent: true,
+      mutationDuringCapture: "none_detected",
+      copyValidatedAfterCapture: false,
+      checks: {
+        inventoryCompared: true,
+        filesStatCompared: 2,
+        filesCopiedNofollow: 2,
+      },
+    });
+    expect(canonical.materialization).toEqual({
+      ...staged.materialization,
+      copyValidatedAfterCapture: true,
+    });
+    const {
+      directory: _directory,
+      sourceSnapshotId: _stagedId,
+      materialization: _materialization,
+      ...legacySnapshot
+    } = staged;
+    const legacyBytes = Buffer.from(
+      JSON.stringify({
+        schemaVersion: 1,
+        kind: "rev005-source-snapshot-canonical-artifact",
+        snapshot: legacySnapshot,
+      }),
+    );
+    // This is the pre-F2a persisted shape: the verdict is memory-only and must not alter identity bytes.
+    expect(readFileSync(artifactPath)).toEqual(legacyBytes);
+    expect(JSON.parse(readFileSync(artifactPath, "utf8")).snapshot.materialization).toBeUndefined();
     expect(canonical.directory).toBe(
       join(artifactRoot, "canonical-snapshots", "source", hex, "content"),
     );
@@ -67,6 +97,12 @@ describe("canonical review snapshots", () => {
 
     await expect(
       validateCanonicalSourceSnapshot(canonical.sourceSnapshotId, artifactRoot),
+    ).rejects.toThrow(/bytes do not match/);
+    await expect(
+      canonicalizeReviewSourceSnapshot(
+        await materializeReviewSource(workspace, staging),
+        artifactRoot,
+      ),
     ).rejects.toThrow(/bytes do not match/);
   });
 

@@ -125,6 +125,23 @@ describe("review context bundle", () => {
         expect.objectContaining({ path: "new.bin", status: "untracked", binary: true }),
       ]),
     );
+    const sourceSnapshot = built.document.sourceSnapshot as Record<string, unknown>;
+    const verdict = sourceSnapshot.materialization as Record<string, unknown>;
+    expect(sourceSnapshot.captureConsistent).toBe(true);
+    expect(sourceSnapshot.mutationDuringCapture).toBe("none_detected");
+    expect(verdict).toMatchObject({
+      captureConsistent: true,
+      mutationDuringCapture: "none_detected",
+      pathEscapeCount: 0,
+      symlinkEscapeCount: 0,
+      copyValidatedAfterCapture: true,
+      crossSessionAccess: "not_enforced_in_this_slice",
+      checks: {
+        inventoryCompared: true,
+        filesStatCompared: manifest.length,
+        filesCopiedNofollow: manifest.length,
+      },
+    });
     expect((built.document.sourceSnapshot as Record<string, unknown>).gitChanges).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ path: "removed.txt", status: "D" }),
@@ -195,7 +212,7 @@ describe("review context bundle", () => {
     writeFileSync(join(dir, "outside.txt"), "outside\n");
     symlinkSync(join(dir, "outside.txt"), join(workspace, "outside-link.txt"));
     await expect(buildReviewContextBundle(input(dir, workspace))).rejects.toThrow(
-      /symlink escapes|symlink target is unavailable/,
+      /symlink target escapes|symlink target is unavailable/,
     );
     expect(existsSync(join(dir, "artifacts", "canonical-snapshots", "context-bundle"))).toBe(false);
   });

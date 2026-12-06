@@ -51,6 +51,19 @@ type Inventory = {
   gitChanges: FileChange[];
 };
 
+export type ReviewSourceMaterializationVerdict = {
+  captureConsistent: boolean;
+  mutationDuringCapture: "none_detected" | "detected";
+  pathEscapeCount: number;
+  symlinkEscapeCount: number;
+  copyValidatedAfterCapture: boolean;
+  checks: {
+    inventoryCompared: boolean;
+    filesStatCompared: number;
+    filesCopiedNofollow: number;
+  };
+};
+
 export type ReviewSourceSnapshot = {
   schemaVersion: 1;
   sourceSnapshotId: string;
@@ -64,6 +77,7 @@ export type ReviewSourceSnapshot = {
   directories: string[];
   gitChanges: FileChange[];
   exclusions: Exclusion[];
+  materialization: ReviewSourceMaterializationVerdict;
   editorScope: "saved_files_on_disk";
 };
 
@@ -101,6 +115,7 @@ async function verifyCanonicalPath(path: string): Promise<void> {
 async function inventoryDirectory(
   root: string,
   excluded: (path: string) => boolean,
+  countPathEscape: () => void = () => undefined,
 ): Promise<Inventory> {
   const candidates: Candidate[] = [];
   const metadataPaths: string[] = [];
@@ -108,7 +123,12 @@ async function inventoryDirectory(
   while (stack.length > 0) {
     const current = stack.pop();
     if (!current) break;
-    await verifyCanonicalPath(current.absolute);
+    try {
+      await verifyCanonicalPath(current.absolute);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("traverses a link")) countPathEscape();
+      throw error;
+    }
     for (const entry of await readdir(current.absolute, { withFileTypes: true })) {
       const path = current.path ? `${current.path}/${entry.name}` : entry.name;
       if (gitMetadataPath(path)) {
@@ -288,8 +308,15 @@ export async function materializeReviewSource(
   const git = await isGitRepository(root);
   if (!git && resolveRepo(root))
     throw new Error("Git status is unavailable for the review snapshot");
-  const inventory = git ? gitInventory : inventoryDirectory;
-  const before = await inventory(root, excluded);
+  let pathEscapeCount = 0;
+  let symlinkEscapeCount = 0;
+  let filesCopiedNofollow = 0;
+  const countPathEscape = () => {
+    pathEscapeCount += 1;
+  };
+  const before = git
+    ? await gitInventory(root, excluded)
+    : await inventoryDirectory(root, excluded, countPathEscape);
   const requiredIgnoredFiles: Candidate[] = [];
   for (const path of requiredIgnored) {
     if (before.candidates.some((candidate) => candidate.path === path && candidate.kind === "file"))
@@ -305,14 +332,31 @@ export async function materializeReviewSource(
     Buffer.compare(Buffer.from(a.path), Buffer.from(b.path)),
   );
   const inputFiles = new Map<string, BigIntStats>();
+  const verifyInputPath = async (path: string): Promise<void> => {
+    try {
+      await verifyCanonicalPath(path);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("traverses a link")) countPathEscape();
+      throw error;
+    }
+  };
   for (const candidate of candidates) {
+    if (candidate.kind === "symlink") {
+      try {
+        if (!contained(root, await realpath(join(root, candidate.path)))) symlinkEscapeCount += 1;
+      } catch {
+        symlinkEscapeCount += 1;
+      }
+    }
     if (candidate.kind !== "file") continue;
     const path = join(root, candidate.path);
-    await verifyCanonicalPath(path);
+    await verifyInputPath(path);
     const stat = await lstat(path, { bigint: true });
     if (!stat.isFile()) throw new Error("Review snapshot source is no longer a regular file");
     inputFiles.set(path, stat);
   }
+  if (symlinkEscapeCount > 0)
+    throw new Error("Review snapshot symlink target escapes the workspace or is unavailable");
   const directory = await mkdtemp(join(parent, "review-source-"));
   try {
     const files: MaterializedEntry[] = [];
@@ -336,7 +380,15 @@ export async function materializeReviewSource(
       } else if (candidate.kind === "file") {
         const stat = inputFiles.get(path);
         if (!stat) throw new Error("Review snapshot file is missing from the initial inventory");
-        const entry = await copyRegularFile(path, target, candidate.path, stat);
+        let entry: FileContent;
+        try {
+          entry = await copyRegularFile(path, target, candidate.path, stat);
+          filesCopiedNofollow += 1;
+        } catch (error) {
+          if (error instanceof Error && error.message.includes("traverses a link"))
+            countPathEscape();
+          throw error;
+        }
         const status = candidate.requiredIgnored
           ? "ignored_required"
           : git
@@ -354,17 +406,23 @@ export async function materializeReviewSource(
       }
     }
 
-    const after = await inventory(root, excluded);
+    const after = git
+      ? await gitInventory(root, excluded)
+      : await inventoryDirectory(root, excluded, countPathEscape);
     // The Git tree is a capture aid. Opted-out file changes are outside this snapshot's content.
     if (requested.length > 0) after.gitTree = before.gitTree;
-    if (JSON.stringify(after) !== JSON.stringify(before)) {
+    const inventoryCompared = JSON.stringify(after) === JSON.stringify(before);
+    if (!inventoryCompared) {
       throw new Error("Review snapshot inventory changed while copying");
     }
+    let filesStatCompared = 0;
     for (const [path, stat] of inputFiles) {
-      await verifyCanonicalPath(path);
+      await verifyInputPath(path);
       if (!sameStat(stat, await lstat(path, { bigint: true })))
         throw new Error("Review snapshot source changed while copying");
+      filesStatCompared += 1;
     }
+    const captureConsistent = inventoryCompared && filesStatCompared === inputFiles.size;
     const fileIdentity = files.map(({ path, sha256, sizeBytes, mode }) => [
       path,
       sha256,
@@ -388,6 +446,18 @@ export async function materializeReviewSource(
       directories: directoryPaths,
       gitChanges: before.gitChanges,
       exclusions,
+      materialization: {
+        captureConsistent,
+        mutationDuringCapture: captureConsistent ? "none_detected" : "detected",
+        pathEscapeCount,
+        symlinkEscapeCount,
+        copyValidatedAfterCapture: false,
+        checks: {
+          inventoryCompared,
+          filesStatCompared,
+          filesCopiedNofollow,
+        },
+      },
       editorScope: "saved_files_on_disk",
     };
   } catch (error) {

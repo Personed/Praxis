@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { watch, writeFileSync } from "node:fs";
+import { rmSync, symlinkSync, watch, writeFileSync } from "node:fs";
 import {
   chmod,
   mkdir,
@@ -80,6 +80,31 @@ it("copies the saved checkout, retaining binary bytes and modes without updating
   expect(first.baseline).toEqual({ status: "available", reference: head });
   expect(first.sourceSnapshotId).toMatch(/^sha256:[a-f0-9]{64}$/);
   expect(first.sourceSnapshotId).toBe(second.sourceSnapshotId);
+  const fileIdentity = first.files.map(({ path, sha256, sizeBytes, mode }) => [
+    path,
+    sha256,
+    sizeBytes,
+    mode,
+  ]);
+  expect(first.sourceSnapshotId).toBe(
+    `sha256:${createHash("sha256")
+      .update(JSON.stringify([fileIdentity, first.directories]))
+      .digest("hex")}`,
+  );
+  expect(first.materialization).toEqual({
+    captureConsistent: true,
+    mutationDuringCapture: "none_detected",
+    pathEscapeCount: 0,
+    symlinkEscapeCount: 0,
+    copyValidatedAfterCapture: false,
+    checks: {
+      inventoryCompared: true,
+      filesStatCompared: 7,
+      filesCopiedNofollow: 7,
+    },
+  });
+  expect(first.materialization.checks.filesStatCompared).toBe(first.files.length);
+  expect(first.materialization.checks.filesCopiedNofollow).toBe(first.files.length);
   expect(first.directory).not.toBe(second.directory);
   expect(first.files).toEqual(
     expect.arrayContaining([
@@ -167,10 +192,9 @@ it("captures a non-Git directory with explicit exclusions and without following 
   await writeFile(join(project, "index.html"), "<main>fixture</main>\n");
   await writeFile(join(project, "local-only.txt"), "omitted fixture\n");
   await writeFile(join(project, "nested", ".git", "config"), "repository metadata fixture\n");
+  await writeFile(join(project, "target.txt"), "inside\n");
   if (process.platform !== "win32") {
-    const external = join(fixture, "outside.txt");
-    await writeFile(external, "outside\n");
-    await symlink(external, join(project, "link.txt"));
+    await symlink(join(project, "target.txt"), join(project, "link.txt"));
   }
 
   const captured = await materializeReviewSource(project, snapshots, {
@@ -183,6 +207,7 @@ it("captures a non-Git directory with explicit exclusions and without following 
   });
   expect(captured.files.map(({ path, status }) => [path, status])).toEqual([
     ["index.html", "non_git_file"],
+    ["target.txt", "non_git_file"],
   ]);
   expect(captured.directories).toEqual(["empty", "nested"]);
   expect(captured.exclusions).toEqual(
@@ -208,6 +233,39 @@ it("rejects snapshot storage inside the source and paths that escape the project
     materializeReviewSource(project, snapshots, { requiredIgnoredPaths: ["../secret"] }),
   ).rejects.toThrow(/required/);
   expect(await readdir(snapshots)).toEqual([]);
+});
+
+it("rejects a symlink whose target escapes the workspace before copying", async () => {
+  if (process.platform === "win32") return;
+  await writeFile(join(project, "inside.txt"), "inside\n");
+  const external = join(fixture, "outside.txt");
+  await writeFile(external, "outside\n");
+  await symlink(external, join(project, "link.txt"));
+
+  await expect(materializeReviewSource(project, snapshots)).rejects.toThrow(
+    /symlink target escapes the workspace/,
+  );
+  expect(await readdir(snapshots)).toEqual([]);
+});
+
+it("discards a snapshot when a source file is replaced by a link during copying", async () => {
+  if (process.platform === "win32") return;
+  const changing = join(project, "linked.txt");
+  await writeFile(changing, "regular file\n");
+  const external = join(fixture, "outside.txt");
+  await writeFile(external, "outside\n");
+  const watcher = watch(snapshots, (_event, path) => {
+    if (!path?.startsWith("review-source-")) return;
+    watcher.close();
+    rmSync(changing);
+    symlinkSync(external, changing);
+  });
+  try {
+    await expect(materializeReviewSource(project, snapshots)).rejects.toThrow(/traverses a link/);
+    expect(await readdir(snapshots)).toEqual([]);
+  } finally {
+    watcher.close();
+  }
 });
 
 it("discards a snapshot when a source file changes after the initial inventory", async () => {
