@@ -117,6 +117,15 @@ export async function runGit(
   args: string[],
   options: RunGitOptions = {},
 ): Promise<string> {
+  return (await runGitBytes(cwd, args, options)).toString("utf8");
+}
+
+/** Use Git output as bytes when it describes paths or other binary data. */
+export async function runGitBytes(
+  cwd: string,
+  args: string[],
+  options: RunGitOptions = {},
+): Promise<Buffer> {
   options.signal?.throwIfAborted();
   try {
     const command = execFileAsync(resolveGitBinary(), [...GLOBAL_ARGS, ...args], {
@@ -125,6 +134,7 @@ export async function runGit(
       maxBuffer: options.maxBuffer ?? MAX_BUFFER,
       env: buildEnv(options),
       signal: options.signal,
+      encoding: "buffer",
     });
     let inputError: Error | undefined;
     if (options.input !== undefined && command.child.stdin) {
