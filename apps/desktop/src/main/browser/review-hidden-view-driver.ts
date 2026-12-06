@@ -157,7 +157,13 @@ export class ReviewRunHiddenViewDriver {
           if (isHiddenInductionStep(step)) hiddenTransitionConfirmed = true;
         },
       });
-      return { captureDir: result.captureDirectory, tracePath };
+      return {
+        captureDir: result.captureDirectory,
+        tracePath,
+        ...(result.runtimeOperation !== undefined
+          ? { runtimeOperation: result.runtimeOperation }
+          : {}),
+      };
     } catch (error) {
       if (error instanceof ReviewHiddenControlError) throw error;
       const message = error instanceof Error ? error.message : String(error);
@@ -197,7 +203,11 @@ export function createReviewRunHiddenViewScenarioDriver(
     runnerFactory?(input: ScenarioRunnerInput): ReviewRunBrowserRunner;
   },
 ): {
-  runScenario(plan: HiddenViewScenarioPlan): Promise<{ captureDir: string; tracePath: string }>;
+  runScenario(plan: HiddenViewScenarioPlan): Promise<{
+    captureDir: string;
+    tracePath: string;
+    runtimeOperation?: unknown;
+  }>;
 } {
   const { executionForScenario, runnerFactory, ...runnerInput } = input;
   return {

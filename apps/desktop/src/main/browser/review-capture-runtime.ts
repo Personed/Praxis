@@ -126,6 +126,7 @@ async function containedPackageFile(
 
 type ActiveCapture = {
   scope: ReviewExecutionScope;
+  runtimeOperation: KiriRuntimeOperation;
   attemptId: string;
   captureSessionId: string;
   consumerId: string;
@@ -160,7 +161,11 @@ export class ReviewRunCaptureCoordinator {
     captureRoot: string;
     runtime: Omit<KiriEnsureReadyInput, "requestId" | "consumerId">;
     finalizer?: HiddenViewArtifactFinalizer;
-  }): Promise<{ captureSessionId: string; captureDirectory: string }> {
+  }): Promise<{
+    captureSessionId: string;
+    captureDirectory: string;
+    runtimeOperation: KiriRuntimeOperation;
+  }> {
     const runId = input.scope.runId;
     if (this.active.has(runId)) throw new Error("ReviewRun capture is already active");
     if (input.finalizer && !this.deps.artifactStore) {
@@ -199,13 +204,14 @@ export class ReviewRunCaptureCoordinator {
       });
       this.active.set(runId, {
         scope: input.scope,
+        runtimeOperation: runtime,
         attemptId: input.attemptId,
         captureSessionId,
         consumerId,
         captureDirectory: directory,
         ...(input.finalizer ? { finalizer: input.finalizer } : {}),
       });
-      return { captureSessionId, captureDirectory: directory };
+      return { captureSessionId, captureDirectory: directory, runtimeOperation: runtime };
     } catch (error) {
       const cleanupErrors: unknown[] = [];
       const attemptCleanup = async (cleanup: () => Promise<unknown> | unknown): Promise<void> => {
@@ -245,6 +251,7 @@ export class ReviewRunCaptureCoordinator {
 
   async complete(reviewRunId: string): Promise<{
     captureDirectory: string;
+    runtimeOperation: KiriRuntimeOperation;
     packageResult?: unknown;
     artifactReferences?: unknown[];
   }> {
@@ -271,6 +278,7 @@ export class ReviewRunCaptureCoordinator {
       this.finishAttempt(capture.scope, capture.attemptId, "completed");
       return {
         captureDirectory: capture.captureDirectory,
+        runtimeOperation: capture.runtimeOperation,
         ...(packageResult !== undefined ? { packageResult } : {}),
         ...(artifactReferences !== undefined ? { artifactReferences } : {}),
       };

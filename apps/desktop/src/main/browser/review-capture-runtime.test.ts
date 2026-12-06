@@ -166,9 +166,10 @@ describe("ReviewRunCaptureCoordinator", () => {
     });
     events.length = 0;
 
-    await coordinator.complete(scope.runId);
+    const completed = await coordinator.complete(scope.runId);
 
     expect(events).toEqual(["capture-finalized", "finish-attempt", "cancel-runtime"]);
+    expect(completed.runtimeOperation).toMatchObject({ operationId: "operation-1", state: "ready" });
   });
 
   it("cancels a potentially acquired lease when runtime readiness fails", async () => {

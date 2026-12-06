@@ -83,6 +83,7 @@ type RunnerCoordinator = {
   }): Promise<{ captureSessionId: string; captureDirectory: string }>;
   complete(reviewRunId: string): Promise<{
     captureDirectory: string;
+    runtimeOperation?: unknown;
     packageResult?: unknown;
     artifactReferences?: unknown[];
   }>;
@@ -181,6 +182,7 @@ export class ReviewRunBrowserRunner {
     captureDirectory: string;
     packageResult?: unknown;
     artifactReferences?: unknown[];
+    runtimeOperation?: unknown;
   }> {
     const initialRun = this.deps.lifecycle.getRun(input.scope);
     if (initialRun.executionStatus !== "running") {
@@ -259,6 +261,9 @@ export class ReviewRunBrowserRunner {
           : {}),
         ...(completion.artifactReferences !== undefined
           ? { artifactReferences: completion.artifactReferences }
+          : {}),
+        ...(completion.runtimeOperation !== undefined
+          ? { runtimeOperation: completion.runtimeOperation }
           : {}),
       };
     } catch (error) {
