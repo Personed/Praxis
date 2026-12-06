@@ -94,6 +94,8 @@ pub struct ScenarioResult {
     pub hard_general_handle_enforcement: bool,
     #[serde(default)]
     pub process_limit: Option<ProcessLimitEvidence>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worker_output_tail: Option<String>,
     pub reason: String,
 }
 
@@ -296,6 +298,7 @@ impl ScenarioResult {
             resource_telemetry: None,
             hard_general_handle_enforcement: false,
             process_limit: None,
+            worker_output_tail: None,
             reason: "scenario not run; no unsandboxed fallback".into(),
         }
     }
