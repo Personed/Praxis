@@ -57,6 +57,10 @@ Cada controle precisa de artefato próprio e status esperado:
 
 `infrastructure_inconclusive` é classificação honesta permitida no campo, mas nunca completa a matriz nem conta como passe. O validador falha fechado se ela aparecer em um documento apresentado como evidência positiva validável.
 
+## Assembler probe-side
+
+O assembler probe-side recebe descritores de artefatos já produzidos por uma execução controlada, mede bytes/SHA-256 no momento do empacotamento e monta o documento `rev003-consumer-convergence-evidence`. Ele não executa o produto, não instala pacote, não inicia review, não cria transcrição/proveniência e não inferiu nenhum fato positivo ou negativo: esses fatos precisam vir da instrumentação real do probe. O assembler sempre delega ao validador canônico e falha fechado sem escrever evidência quando a validação rejeita o documento.
+
 ## Limite de validação
 
 O validador pode verificar forma, integridade de bytes, correlação estrutural e ordering declarado em artefatos estruturados. Ele não pode provar ausência absoluta de fallback nem qualidade funcional/modelo; essas conclusões continuam dependentes da inspeção adversarial dos artefatos e da implementação produtiva. Um passe inicial será somente evidência Linux x64 de convergência consumidor-final controlada, não homologação.
