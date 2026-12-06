@@ -59,7 +59,30 @@ test("assessment remains consistent with the machine matrix and REV-003 boundary
   );
   expect(assessment).toContain("Todas as combinações Windows, Linux e macOS estão `planned`");
   expect(assessment).toContain("--no-sandbox,--disable-dev-shm-usage");
-  expect(assessment).toContain("REV-003 permanece não executada");
+  expect(assessment).toContain("A prova pelo RuntimeManager do produto permanece pendente");
   expect(assessment).not.toContain("macOS está homologado");
   expect(assessment).not.toContain("Windows está homologado");
+});
+
+test("records the scoped native results against the measured package hashes", () => {
+  const runs = matrix.verificationRuns.filter((run) => run.id.startsWith("gh-47595447237-"));
+  expect(runs).toHaveLength(6);
+  const report = JSON.parse(
+    readFileSync(
+      new URL(`../../../docs/super-reviewer/${runs[0].evidence}`, import.meta.url),
+      "utf8",
+    ),
+  );
+  for (const run of runs) {
+    const platform = report.platforms.find((item) => `gh-47595447237-${item.job}` === run.id);
+    const packagePin = matrix.artifacts.find((item) => item.package === run.artifact);
+    expect(run.scope).toBe("container-runtime-only");
+    expect(run.artifactSha256).toBe(platform.packageSha256Measured);
+    expect(run.artifactSha256).toBe(packagePin.sha256);
+    expect(run.status).toBe(platform.outcome === "runtime-pass" ? "verified" : "blocked");
+    if (platform.host.platform === "windows") {
+      expect(platform.signature).toEqual({ status: "NotSigned", signer: null });
+      expect(packagePin.signature).toContain("Authenticode NotSigned");
+    }
+  }
 });

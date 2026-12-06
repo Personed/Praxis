@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "matrixVersion": "2026-12-05-rev002-initial",
+  "matrixVersion": "rev002-gh47595447237",
   "personaSourceRevision": "f0753e8b152ba6ea91cf12246134c0b7df171574",
   "kiriVersion": "0.3.0",
   "statusMeanings": {
-    "planned": "candidate identified; no real run on an equivalent host yet",
+    "planned": "full combination proof pending; observed outcomes and their scope are recorded in verificationRuns",
     "verified": "real run passed with logged versions, hashes and capabilities",
     "blocked": "real run is blocked by an identified product, platform or host prerequisite",
     "not_selected": "technically possible candidate deliberately outside the current release selection",
@@ -18,7 +18,7 @@
       "url": "https://github.com/libracoder/kiri/releases/download/v0.3.0/Kiri-0.3.0-x86_64.msi",
       "sha256": "54a4908b9d8818cf6d5c6d9d4e4574513bf67e04463794c4587c68d6a83c5de7",
       "hashSource": "Persona apps/desktop/src-tauri/src/kiri.rs at source revision",
-      "signature": "unresolved",
+      "signature": "Authenticode NotSigned observed in workflow 47595447237",
       "status": "planned"
     },
     {
@@ -28,7 +28,7 @@
       "url": "https://github.com/libracoder/kiri/releases/download/v0.3.0/Kiri-0.3.0-arm64.msi",
       "sha256": "ea0429774511c8076e73836203a08db44ea03c6a850482b2e54298b4aa4b0451",
       "hashSource": "Persona apps/desktop/src-tauri/src/kiri.rs at source revision",
-      "signature": "unresolved",
+      "signature": "Authenticode NotSigned observed in workflow 47595447237",
       "status": "planned"
     },
     {
@@ -118,6 +118,14 @@
       "requiredProof": "native authorization, explicit checkpoint, user-chosen restart, resume without reinstall loop"
     },
     {
+      "id": "windows-arm64-wsl-absent",
+      "platform": "windows",
+      "arch": "aarch64",
+      "prerequisite": "WSL2 absent or incomplete",
+      "status": "planned",
+      "requiredProof": "native authorization, explicit checkpoint, user-chosen restart, resume without reinstall loop"
+    },
+    {
       "id": "linux-x64-systemd-deb",
       "platform": "linux",
       "arch": "x86_64",
@@ -167,6 +175,72 @@
       "artifact": "diagnostic run with preexisting CLI; package installation not executed",
       "evidence": "evidence/2026-12-05-kiri-probe-harness-macos-arm64-nested-vm.json",
       "conclusion": "Harness validation only: it correctly refuses pass without measured artifact/package proof, records endpoint false-positive details, classifies container-create virtualization blockage and cleans up. Not a homologation run."
+    },
+    {
+      "id": "gh-47595447237-linux-x64-deb",
+      "combination": "linux-x64-systemd-deb",
+      "status": "verified",
+      "scope": "container-runtime-only",
+      "blockerClass": null,
+      "artifact": "kiri_0.3.0_amd64.deb",
+      "artifactSha256": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+      "evidence": "evidence/kiri-rev002-platform-probe-gh47595447237.json",
+      "conclusion": "The pinned deb installed and the systemd Kiri runtime smoke completed."
+    },
+    {
+      "id": "gh-47595447237-linux-arm64-deb",
+      "combination": "linux-arm64-systemd-deb",
+      "status": "verified",
+      "scope": "container-runtime-only",
+      "blockerClass": null,
+      "artifact": "kiri_0.3.0_arm64.deb",
+      "artifactSha256": "82eec4003843ec8804df6891871cc94f48f3315d3573da58c4a31820ea95ad1a",
+      "evidence": "evidence/kiri-rev002-platform-probe-gh47595447237.json",
+      "conclusion": "The pinned arm64 deb installed and the systemd Kiri runtime smoke completed."
+    },
+    {
+      "id": "gh-47595447237-macos-x64",
+      "combination": "macos-x64",
+      "status": "verified",
+      "scope": "container-runtime-only",
+      "blockerClass": null,
+      "artifact": "Kiri-0.3.0-x86_64.dmg",
+      "artifactSha256": "3e5edd4b944a5de487cdecf3c3900e5c072e4744a58cb121817aeb9b6953e03d",
+      "evidence": "evidence/kiri-rev002-platform-probe-gh47595447237.json",
+      "conclusion": "The pinned notarized DMG installed and the native runtime smoke completed."
+    },
+    {
+      "id": "gh-47595447237-macos-arm64",
+      "combination": "macos-arm64",
+      "status": "blocked",
+      "scope": "container-runtime-only",
+      "blockerClass": "host-virtualization-unavailable",
+      "artifact": "Kiri-0.3.0-arm64.dmg",
+      "artifactSha256": "efa89acd6fa0223b417a23d36e86eaa3f03c32f5ec348b15ab9a0ac703ef1282",
+      "evidence": "evidence/kiri-rev002-platform-probe-gh47595447237.json",
+      "conclusion": "The notarized app installed, but this hosted runner could not start a container because virtualization was unavailable."
+    },
+    {
+      "id": "gh-47595447237-windows-x64",
+      "combination": "windows-x64-wsl-absent",
+      "status": "blocked",
+      "scope": "container-runtime-only",
+      "blockerClass": "windows-first-run-setup-required",
+      "artifact": "Kiri-0.3.0-x86_64.msi",
+      "artifactSha256": "54a4908b9d8818cf6d5c6d9d4e4574513bf67e04463794c4587c68d6a83c5de7",
+      "evidence": "evidence/kiri-rev002-platform-probe-gh47595447237.json",
+      "conclusion": "Windows reported WSL2 available and no registered distributions. Engine start required the first-use assistant."
+    },
+    {
+      "id": "gh-47595447237-windows-arm64",
+      "combination": "windows-arm64-wsl-absent",
+      "status": "blocked",
+      "scope": "container-runtime-only",
+      "blockerClass": "windows-first-run-setup-required",
+      "artifact": "Kiri-0.3.0-arm64.msi",
+      "artifactSha256": "ea0429774511c8076e73836203a08db44ea03c6a850482b2e54298b4aa4b0451",
+      "evidence": "evidence/kiri-rev002-platform-probe-gh47595447237.json",
+      "conclusion": "Windows reported WSL not installed. Engine start required the first-use assistant."
     }
   ],
   "releaseSelection": {

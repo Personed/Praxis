@@ -1,0 +1,234 @@
+{
+  "schemaVersion": 1,
+  "scope": "Pinned package integrity, native installation and Kiri container, file, volume and network smoke",
+  "kiriVersion": "0.3.0",
+  "workflowUrl": "https://github.com/Personed/Praxis/actions/runs/47595447237",
+  "workflowCommit": "3e2d1ba7f7203954a64085b7c2ec918c104c36b5",
+  "workflowStartedAt": "2026-12-06T01:54:12Z",
+  "platforms": [
+    {
+      "job": "linux-x64-deb",
+      "jobUrl": "https://github.com/Personed/Praxis/actions/runs/47595447237/job/145911236237",
+      "outcome": "runtime-pass",
+      "host": {
+        "platform": "linux",
+        "arch": "x86_64",
+        "osRelease": "7.0.0-1020-azure",
+        "osVersion": "#21-Ubuntu SMP PREEMPT Tue Oct 27 22:34:38 UTC 2026"
+      },
+      "blockerClass": null,
+      "observations": "The pinned deb installed and the systemd Kiri runtime smoke completed.",
+      "package": "kiri_0.3.0_amd64.deb",
+      "packageSha256Measured": "0faaa0ed2f8af21c4bf37684061978403c97385bfd23a1515239caa210197afc",
+      "signature": {
+        "status": "sha256-pinned-no-package-signature-check",
+        "mechanism": "sha256 pin in probe and matrix"
+      },
+      "capabilities": {
+        "artifactIntegrity": true,
+        "artifactSignature": "sha256-pinned-no-package-signature-check",
+        "packageInstall": true,
+        "platformSetup": true,
+        "engineStart": true,
+        "socketOrEndpoint": true,
+        "imagePull": true,
+        "imageDigestPinned": true,
+        "containerCreate": true,
+        "volumeFileRoundTrip": true,
+        "networkAttach": true,
+        "windowsNoAssistantWindow": "not_applicable",
+        "browser": "not_executed",
+        "cleanup": true
+      },
+      "archiveUrl": "https://github.com/Personed/Praxis/actions/runs/47595447237/artifacts/15964851509",
+      "archiveSha256": "0ed1eb426b0acc02cdf18d4f6d1c4255b863e13c7653be2fb0dfd2c13158f7c7"
+    },
+    {
+      "job": "linux-arm64-deb",
+      "jobUrl": "https://github.com/Personed/Praxis/actions/runs/47595447237/job/145911236222",
+      "outcome": "runtime-pass",
+      "host": {
+        "platform": "linux",
+        "arch": "aarch64",
+        "osRelease": "7.0.0-1020-azure",
+        "osVersion": "#21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:19:17 UTC 2026"
+      },
+      "blockerClass": null,
+      "observations": "The pinned arm64 deb installed and the systemd Kiri runtime smoke completed.",
+      "package": "kiri_0.3.0_arm64.deb",
+      "packageSha256Measured": "82eec4003843ec8804df6891871cc94f48f3315d3573da58c4a31820ea95ad1a",
+      "signature": {
+        "status": "sha256-pinned-no-package-signature-check",
+        "mechanism": "sha256 pin in probe and matrix"
+      },
+      "capabilities": {
+        "artifactIntegrity": true,
+        "artifactSignature": "sha256-pinned-no-package-signature-check",
+        "packageInstall": true,
+        "platformSetup": true,
+        "engineStart": true,
+        "socketOrEndpoint": true,
+        "imagePull": true,
+        "imageDigestPinned": true,
+        "containerCreate": true,
+        "volumeFileRoundTrip": true,
+        "networkAttach": true,
+        "windowsNoAssistantWindow": "not_applicable",
+        "browser": "not_executed",
+        "cleanup": true
+      },
+      "archiveUrl": "https://github.com/Personed/Praxis/actions/runs/47595447237/artifacts/15964736704",
+      "archiveSha256": "356b055d1b0eacd4a60b702872cbc4f08ee218e8a6558a8fb8cac789a96ba78d"
+    },
+    {
+      "job": "macos-x64",
+      "jobUrl": "https://github.com/Personed/Praxis/actions/runs/47595447237/job/145911235973",
+      "outcome": "runtime-pass",
+      "host": {
+        "platform": "macos",
+        "arch": "x86_64",
+        "osRelease": "24.6.0",
+        "osVersion": "Darwin Kernel Version 24.6.0: Tue Jul 21 20:50:07 PDT 2026; root:xnu-11417.140.69.711.44~1/RELEASE_X86_64"
+      },
+      "blockerClass": null,
+      "observations": "The pinned notarized DMG installed and the native runtime smoke completed.",
+      "package": "Kiri-0.3.0-x86_64.dmg",
+      "packageSha256Measured": "3e5edd4b944a5de487cdecf3c3900e5c072e4744a58cb121817aeb9b6953e03d",
+      "signature": {
+        "status": "Notarized Developer ID",
+        "codesignOk": true,
+        "spctlOk": true
+      },
+      "capabilities": {
+        "artifactIntegrity": true,
+        "artifactSignature": true,
+        "packageInstall": true,
+        "platformSetup": true,
+        "engineStart": true,
+        "socketOrEndpoint": true,
+        "imagePull": true,
+        "imageDigestPinned": true,
+        "containerCreate": true,
+        "volumeFileRoundTrip": true,
+        "networkAttach": true,
+        "windowsNoAssistantWindow": "not_applicable",
+        "browser": "not_executed",
+        "cleanup": true
+      },
+      "archiveUrl": "https://github.com/Personed/Praxis/actions/runs/47595447237/artifacts/15964312880",
+      "archiveSha256": "69e33564c6ef3114e3211c8f5e2a0503d0f4fd8052e5005375a669b4dd58cab5"
+    },
+    {
+      "job": "macos-arm64",
+      "jobUrl": "https://github.com/Personed/Praxis/actions/runs/47595447237/job/145911236220",
+      "outcome": "blocked",
+      "host": {
+        "platform": "macos",
+        "arch": "aarch64",
+        "osRelease": "24.6.0",
+        "osVersion": "Darwin Kernel Version 24.6.0: Sun Oct 11 23:44:11 PDT 2026; root:xnu-11417.140.69.713.47~2/RELEASE_ARM64_VMAPPLE"
+      },
+      "blockerClass": "host-virtualization-unavailable",
+      "observations": "The notarized app installed, but this hosted runner could not start a container because virtualization was unavailable.",
+      "package": "Kiri-0.3.0-arm64.dmg",
+      "packageSha256Measured": "efa89acd6fa0223b417a23d36e86eaa3f03c32f5ec348b15ab9a0ac703ef1282",
+      "signature": {
+        "status": "Notarized Developer ID",
+        "codesignOk": true,
+        "spctlOk": true
+      },
+      "capabilities": {
+        "artifactIntegrity": true,
+        "artifactSignature": true,
+        "packageInstall": true,
+        "platformSetup": true,
+        "engineStart": false,
+        "socketOrEndpoint": true,
+        "imagePull": true,
+        "imageDigestPinned": true,
+        "containerCreate": false,
+        "volumeFileRoundTrip": false,
+        "networkAttach": false,
+        "windowsNoAssistantWindow": "not_applicable",
+        "browser": "not_executed",
+        "cleanup": true
+      },
+      "archiveUrl": "https://github.com/Personed/Praxis/actions/runs/47595447237/artifacts/15964781537",
+      "archiveSha256": "9fb660336ee883b3cf11cef17452bf6c7ad3ef40fd1f2f7fb92f7f22388fd087"
+    },
+    {
+      "job": "windows-x64",
+      "jobUrl": "https://github.com/Personed/Praxis/actions/runs/47595447237/job/145911236191",
+      "outcome": "blocked",
+      "host": {
+        "platform": "windows",
+        "arch": "x86_64",
+        "osRelease": "10.0.26100",
+        "osVersion": "Windows Server 2025 Datacenter"
+      },
+      "blockerClass": "windows-first-run-setup-required",
+      "observations": "Windows reported WSL2 available and no registered distributions. Engine start required the first-use assistant.",
+      "package": "Kiri-0.3.0-x86_64.msi",
+      "packageSha256Measured": "54a4908b9d8818cf6d5c6d9d4e4574513bf67e04463794c4587c68d6a83c5de7",
+      "signature": {
+        "status": "NotSigned",
+        "signer": null
+      },
+      "capabilities": {
+        "artifactIntegrity": true,
+        "artifactSignature": false,
+        "packageInstall": true,
+        "platformSetup": true,
+        "engineStart": false,
+        "socketOrEndpoint": false,
+        "imagePull": false,
+        "imageDigestPinned": false,
+        "containerCreate": false,
+        "volumeFileRoundTrip": false,
+        "networkAttach": false,
+        "windowsNoAssistantWindow": "not_applicable",
+        "browser": "not_executed",
+        "cleanup": false
+      },
+      "archiveUrl": "https://github.com/Personed/Praxis/actions/runs/47595447237/artifacts/15965105125",
+      "archiveSha256": "6c4fd45dc8130d3d35e28d91b039faa44e8cbdf7a03fe611a2471e9f56ef6930"
+    },
+    {
+      "job": "windows-arm64",
+      "jobUrl": "https://github.com/Personed/Praxis/actions/runs/47595447237/job/145911236273",
+      "outcome": "blocked",
+      "host": {
+        "platform": "windows",
+        "arch": "aarch64",
+        "osRelease": "10.0.26200",
+        "osVersion": "Windows 11 Enterprise"
+      },
+      "blockerClass": "windows-first-run-setup-required",
+      "observations": "Windows reported WSL not installed. Engine start required the first-use assistant.",
+      "package": "Kiri-0.3.0-arm64.msi",
+      "packageSha256Measured": "ea0429774511c8076e73836203a08db44ea03c6a850482b2e54298b4aa4b0451",
+      "signature": {
+        "status": "NotSigned",
+        "signer": null
+      },
+      "capabilities": {
+        "artifactIntegrity": true,
+        "artifactSignature": false,
+        "packageInstall": true,
+        "platformSetup": true,
+        "engineStart": false,
+        "socketOrEndpoint": false,
+        "imagePull": false,
+        "imageDigestPinned": false,
+        "containerCreate": false,
+        "volumeFileRoundTrip": false,
+        "networkAttach": false,
+        "windowsNoAssistantWindow": "not_applicable",
+        "browser": "not_executed",
+        "cleanup": false
+      },
+      "archiveUrl": "https://github.com/Personed/Praxis/actions/runs/47595447237/artifacts/15964910592",
+      "archiveSha256": "ad805f78b46bfb348beab6ae65222745b359cfd0cb6fabb8c988c71ba61d5026"
+    }
+  ]
+}
