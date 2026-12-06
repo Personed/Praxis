@@ -16,7 +16,8 @@ trap cleanup EXIT
 
 ready=0
 for _ in $(seq 1 100); do
-  if xprop -root _NET_SUPPORTING_WM_CHECK >/dev/null 2>&1; then
+  wm_check=$(xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null || true)
+  if [[ "$wm_check" == *"_NET_SUPPORTING_WM_CHECK(WINDOW)"* ]] && kill -0 "$wm_pid" >/dev/null 2>&1; then
     ready=1
     break
   fi

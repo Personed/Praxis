@@ -9,6 +9,10 @@ const runner = readFileSync(
   new URL("./run-rev003-hidden-view-ci-probe.sh", import.meta.url),
   "utf8",
 );
+const openboxRunner = readFileSync(
+  new URL("./run-rev003-hidden-view-with-openbox.sh", import.meta.url),
+  "utf8",
+);
 
 test("hidden-view CI workflow is manually authorized, read-only and unscheduled", () => {
   expect(workflow).toContain("workflow_dispatch:");
@@ -76,4 +80,11 @@ test("hidden-view CI runner preserves build-install-launch-provision-validate or
     runner.indexOf("validate-rev003-hidden-view-ci-result.mjs"),
   );
   expect(workflow).toContain("production dependencies");
+});
+
+test("openbox readiness requires an actual EWMH window-manager property", () => {
+  expect(openboxRunner).toContain("_NET_SUPPORTING_WM_CHECK(WINDOW)");
+  expect(openboxRunner).toContain("kill -0");
+  expect(openboxRunner).toContain("openbox did not establish a factual EWMH window manager");
+  expect(openboxRunner).not.toContain("xprop -root _NET_SUPPORTING_WM_CHECK >/dev/null");
 });
