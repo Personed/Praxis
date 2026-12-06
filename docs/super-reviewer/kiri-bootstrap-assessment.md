@@ -26,11 +26,11 @@ Conclusão obrigatória para o contrato de readiness: **nenhuma homologação po
 
 ## Artefatos e assinatura
 
-A matriz fixa URLs e SHA-256 esperados dos artefatos MSI/deb/rpm/DMG conhecidos. Os valores da tabela são pins de integridade, não evidência: cada prova real precisa baixar o artefato, medir `sha256Measured` no momento da execução e comparar com o pin. Os DMGs macOS arm64/x64 foram medidos e inspecionados nesta reconciliação; ambos são notarized Developer ID. A assinatura Authenticode dos MSIs Windows permanece **unresolved** até inspeção do pacote aprovado, conforme exigido pela REV-002. Para RPM, o caminho zypper do Persona permite pacote não assinado depois da verificação SHA-256; essa distinção precisa permanecer explícita.
+A matriz fixa URLs e SHA-256 esperados dos artefatos MSI, deb, rpm e DMG conhecidos. Cada prova real mede `sha256Measured` do pacote baixado e compara o resultado com o pin. Os dois DMGs foram aceitos como Notarized Developer ID. A inspeção Authenticode dos MSIs oficiais x64 e arm64 retornou `NotSigned` nos pacotes com SHA-256 correspondente ao pin. O caminho zypper do Persona permite RPM sem assinatura após a verificação SHA-256. [Inspeção dos pacotes em CI](evidence/kiri-rev002-platform-probe-gh47595447237.json)
 
 ## Estado por plataforma
 
-O artefato `linux-deb/x86_64` está `verified` para o escopo de integridade/instalação/runtime smoke observado, e a combinação `linux-x64-systemd-deb` está `partially_verified` porque coexistência com Docker preexistente, diversidade de distribuição e prontidão browser/produto continuam não provadas. As demais combinações Windows, Linux e macOS permanecem `planned` ou bloqueadas conforme evidência; nenhuma está `verified`. A seleção de lançamento continua vazia e separada da evidência técnica.
+Os artefatos deb x64 e arm64 e o DMG Intel têm `verified` para integridade, instalação e smoke do Kiri. A combinação `linux-x64-systemd-deb` está `partially_verified`, assim como Linux arm64 e macOS Intel, enquanto faltam as provas de coexistência e do RuntimeManager do produto. O bloqueio do macOS arm64 corresponde ao runner hospedado que não oferece virtualização. As combinações Windows com WSL ausente ou incompleto estão bloqueadas no primeiro uso. A matriz de lançamento permanece vazia.
 
 - Windows: prova obrigatória em WSL pronto sem janela Kiri, e prova separada de WSL ausente com autorização, checkpoint, reinício escolhido e retomada. Se a versão homologada não tiver entrada headless suficiente, o bloqueador upstream/contrato deve ser registrado; flags inexistentes e escrita não homologada em `setup.json` são proibidas.
 - Linux: provar pacote/serviço/socket/permissões nos mecanismos declarados, com systemd, sem presumir que `kiri` group é seguro para usuários comuns.
@@ -39,7 +39,7 @@ O artefato `linux-deb/x86_64` está `verified` para o escopo de integridade/inst
 
 ## Inventário REV-003 acoplado
 
-O perfil `deploy/workspace.Dockerfile` usa Chromium, Xvfb/openbox e `AGENT_BROWSER_ARGS=--no-sandbox,--disable-dev-shm-usage`. Essa política precisa ser registrada e não pode ser ampliada silenciosamente. O browser service Persona usa `agent-browser` com profile/downloads por workspace; `harness/evidence.ts` persiste screenshots. A configuração Playwright do produto retém trace em falha, mas não existe ainda prova de runner de revisão com vídeo finalizado, trace correspondente, exportação antes da remoção do container e reprodução do vídeo até o checkpoint final. No inventário original REV-003 permanecia não executada e dependia da prontidão REV-002; agora há execuções Linux x64 estreitas documentadas na avaliação REV-003, mas elas não alteram a ausência de homologação multiplataforma/produtiva.
+O perfil `deploy/workspace.Dockerfile` usa Chromium, Xvfb/openbox e `AGENT_BROWSER_ARGS=--no-sandbox,--disable-dev-shm-usage`. O browser service Persona usa `agent-browser` com profile e downloads por workspace. `harness/evidence.ts` persiste screenshots e a configuração Playwright retém trace em falha. O fixture da REV-003 comprovou captura e exportação de vídeo e trace em Linux x64 após o bootstrap. A prova pelo RuntimeManager do produto permanece pendente. [Avaliação de evidências REV-003](rev003-evidence-assessment.md)
 
 ## Harness executável REV-002
 
@@ -74,6 +74,12 @@ O workflow executou na revisão `81bc1714b3eb74cd856aef0772a72bb960fc3f96`. O jo
 O código oficial de Kiri v0.3.0 usa `kiri setup` para preparar o contexto Docker no Windows. A inicialização da distribuição no primeiro uso pertence ao assistente de `kiri-win`, inclusive quando o binário é iniciado com `--background`. A prova Windows permanece bloqueada nessa versão até haver uma entrada upstream headless qualificável. [CLI Windows](https://github.com/libracoder/kiri/blob/v0.3.0/crates/kiri/src/setup_win.rs) [Inicialização do Kiri Windows](https://github.com/libracoder/kiri/blob/v0.3.0/crates/kiri-win/src/main.rs)
 
 A matriz CI inclui Ubuntu 24.04 arm64 e Windows 11 arm64 para medir os pacotes oficiais nessas arquiteturas. A prova REV-003 continua no job Linux x64. [Imagens de runners do GitHub](https://github.com/actions/runner-images#available-images)
+
+### Resultados do run `47595447237`
+
+Na revisão `3e2d1ba7f7203954a64085b7c2ec918c104c36b5`, o bootstrap passou em Linux x64, Linux arm64 e macOS Intel. Os três relatórios mostram instalação, engine, container, arquivo em volume, rede e limpeza. A auditoria conferiu os seis ZIPs e verificou o volume `/probe` e a rede dedicada no JSON de `container inspect` dos jobs aprovados. [Execução do workflow](https://github.com/Personed/Praxis/actions/runs/47595447237) [Resumo auditado](evidence/kiri-rev002-platform-probe-gh47595447237.json)
+
+No Windows x64, o WSL estava disponível sem distribuição registrada. No Windows arm64, o próprio WSL reportou ausência de instalação. Os dois MSIs instalaram, a inspeção Authenticode retornou `NotSigned` e o engine pediu o assistente de primeiro uso. O runner macOS arm64 instalou o app notarizado e bloqueou na criação do container por falta de virtualização. O estado de cada prova e o escopo observado estão na [matriz de compatibilidade](kiri-compatibility-matrix.json).
 
 ## Próximas provas mínimas
 
