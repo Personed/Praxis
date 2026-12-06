@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>REV-003 hidden-view marker fixture</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        min-width: 640px;
+        min-height: 480px;
+        background: #101820;
+        color: white;
+        font: 16px/1.4 system-ui, sans-serif;
+      }
+      #hidden-view-marker {
+        display: block;
+        width: 384px;
+        height: 8px;
+        image-rendering: pixelated;
+      }
+      main {
+        padding: 32px;
+      }
+      #marker-detail {
+        display: inline-block;
+        padding: 16px 24px;
+        font-size: 32px;
+        font-weight: 700;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="hidden-view-marker" width="384" height="8"></canvas>
+    <main>
+      <div id="marker-detail">hidden-view frame marker 0</div>
+    </main>
+    <script type="module" src="./marker-renderer.js"></script>
+  </body>
+</html>
