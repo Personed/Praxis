@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import { isDirectCliEntrypoint } from "./direct-cli-entrypoint.mjs";
 import {
   rev003HiddenViewProofOutcomes,
   rev003HiddenViewTransitionControls,
@@ -429,7 +430,7 @@ function parseArgs(argv) {
   return args;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isDirectCliEntrypoint(import.meta.url, "package-rev003-hidden-view-evidence.mjs")) {
   try {
     const args = parseArgs(process.argv.slice(2));
     const stopContract = args["stop-contract"]

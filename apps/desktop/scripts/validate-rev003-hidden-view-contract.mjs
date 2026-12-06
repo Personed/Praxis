@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { readFileSync } from "node:fs";
+import { isDirectCliEntrypoint } from "./direct-cli-entrypoint.mjs";
 import {
   rev003HiddenViewProofOutcomes,
   rev003HiddenViewTransitionControls,
@@ -533,7 +534,7 @@ export function validateRev003HiddenViewContract(document) {
   return { valid: errors.length === 0, errors };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isDirectCliEntrypoint(import.meta.url, "validate-rev003-hidden-view-contract.mjs")) {
   const input = process.argv[2];
   const fixtureInput = process.argv[3];
   if (!input) {

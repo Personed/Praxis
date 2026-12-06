@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { dirname, resolve, sep } from "node:path";
 
+import { isDirectCliEntrypoint } from "./direct-cli-entrypoint.mjs";
 import { rev003LinuxX64OwnerScope } from "./rev003-linux-x64-owner-scope.mjs";
 import { validateRev003HiddenViewEvidence } from "./validate-rev003-hidden-view-evidence.mjs";
 
@@ -145,7 +146,7 @@ function parseArgs(argv) {
   return args;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isDirectCliEntrypoint(import.meta.url, "assemble-rev003-hidden-view-evidence.mjs")) {
   try {
     const args = parseArgs(process.argv.slice(2));
     assembleHiddenViewEvidence({

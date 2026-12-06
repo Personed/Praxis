@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { resolve, sep } from "node:path";
+import { isDirectCliEntrypoint } from "./direct-cli-entrypoint.mjs";
 import { rev003HiddenViewRequiredStates } from "./rev003-hidden-view-required-states.mjs";
 import { validateRev003LinuxX64OwnerScope } from "./rev003-linux-x64-owner-scope.mjs";
 import { validateRev003HiddenViewFixture } from "./validate-rev003-hidden-view-contract.mjs";
@@ -609,7 +610,7 @@ export function validateRev003HiddenViewEvidence(document, options = {}) {
   return { valid: errors.length === 0, errors };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isDirectCliEntrypoint(import.meta.url, "validate-rev003-hidden-view-evidence.mjs")) {
   const input = process.argv[2];
   if (!input) {
     console.error(
