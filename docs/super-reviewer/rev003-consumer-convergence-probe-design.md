@@ -1,0 +1,58 @@
+# REV-003 consumer convergence — design probe-side da evidência
+
+Data: 2026-12-06. Estado: `design_only_not_implemented_no_consumer_evidence`. Este documento prepara a validação independente da futura evidência de convergência consumidor-final. Ele não implementa produção, não executa probe, não produz evidência e não altera READY/homologação.
+
+## Dependência produtiva
+
+A execução real depende primeiro da microfatia produtiva que persiste proveniência de consumo RuntimeManager no caminho de review/ledger. Este probe-side não substitui essa implementação e não transforma harness em prova produtiva.
+
+## Objeto de evidência
+
+A evidência futura será um documento `rev003-consumer-convergence-evidence` Linux x64, explicitamente `not_homologated`, com um índice de artefatos medidos no momento da execução. O validador independente deve falhar fechado quando qualquer artefacto referenciado estiver ausente, fora do root, com tamanho divergente ou hash SHA-256 divergente.
+
+A validação estrutural exige:
+
+1. evidência positiva observada para pacote Tauri Linux x64, boundary reverse-RPC real, início de review por IPC/UI do produto, modelo controlado determinístico, readiness antes da review, proveniência persistida/correlacionada e ausência de fallback local silencioso;
+2. proveniência mínima `reviewId`, `consumerId`, `operationId`, `artifactVersion`, `artifactDigest`, `manifestSelected`, referências de eventos/diagnósticos e `leaseCancelOutcome`;
+3. integridade de resultado: falha de runtime nunca vira issues de review, falha de infraestrutura não é passe nem refutação, e saída de modelo controlado não é evidência de qualidade de modelo produtivo;
+4. matriz negativa completa para bridge indisponível, payload malformado, preparação bloqueada, cancelamento do consumidor, crash/restart, timeout e release de lease;
+5. claims de READY, multiplataforma, homologação REV-003, workload sandboxed e homologação de convergência permanentemente falsos nesta fatia.
+
+## Artefatos estruturados canônicos
+
+O probe pode incluir artefatos adicionais, mas o validador reconhece estes papéis mínimos:
+
+- `packaged_install_evidence`: instalação/execução do pacote Tauri Linux x64;
+- `reverse_rpc_boundary_evidence`: boundary real consumidor/sidecar, não mock unitário;
+- `product_review_start_trace`: traço estruturado do início da review pelo produto;
+- `controlled_model_transcript`: transcrição do modelo controlado/determinístico;
+- `runtime_diagnostics_export`: exportação real RuntimeManager contendo operação, eventos, erros e mutation intents;
+- `review_provenance_export`: exportação canônica da proveniência persistida no consumidor/ledger;
+- `lease_release_evidence`: resultado observado de release/cancelamento do lease;
+- `negative_control_evidence`: artefatos da matriz negativa.
+
+O export RuntimeManager deve ser JSON no formato real de `exportDiagnostics`. O validador verifica que `operationId`, `consumerId`, `artifactVersion`, `artifactDigest` e `manifestSelected` batem com a proveniência declarada; que a operação positiva terminou `ready` em `verify_capabilities`; que existe evento `operation.ready` com digest correspondente; e que mutation intents não ficaram incertas/não observadas.
+
+O export de proveniência deve ser JSON canônico `rev003-consumer-provenance-export`, produzido a partir dos fatos persistidos pelo produto. O validador verifica os mesmos campos de correlação, `runtimeReadyObservedBeforeReviewStart: true`, `localExecutionFallbackObserved: false` e aplicação do rótulo `local-analysis-not-review` quando análise local for apresentada.
+
+O traço de início deve ser JSON canônico `rev003-consumer-review-trace`, com sequência monotônica e eventos `runtime_ready_observed`, `review_start_requested` e `review_finished` nesta ordem. O evento de início precisa carregar `reviewId` e surface `product_ipc` ou `product_ui`; qualquer evento de fallback local invalida a evidência positiva.
+
+## Matriz negativa
+
+Cada controle precisa de artefato próprio e status esperado:
+
+| Controle | Status mínimo |
+| --- | --- |
+| `bridge_unavailable` | `expected_fail_closed_observed` |
+| `malformed_runtime_payload` | `expected_fail_closed_observed` |
+| `preparation_blocked` | `expected_fail_closed_observed` |
+| `consumer_cancelled` | `expected_cancellation_observed` |
+| `process_crash_and_restart` | `expected_recovery_observed` |
+| `preparation_timeout` | `expected_fail_closed_observed` |
+| `lease_release_observed` | `expected_lease_release_observed` |
+
+`infrastructure_inconclusive` é classificação honesta permitida no campo, mas nunca completa a matriz nem conta como passe. O validador falha fechado se ela aparecer em um documento apresentado como evidência positiva validável.
+
+## Limite de validação
+
+O validador pode verificar forma, integridade de bytes, correlação estrutural e ordering declarado em artefatos estruturados. Ele não pode provar ausência absoluta de fallback nem qualidade funcional/modelo; essas conclusões continuam dependentes da inspeção adversarial dos artefatos e da implementação produtiva. Um passe inicial será somente evidência Linux x64 de convergência consumidor-final controlada, não homologação.
