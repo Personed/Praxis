@@ -2,7 +2,11 @@ import {
   infrastructureInconclusive,
   ReviewHiddenControlError,
 } from "./review-hidden-control-error";
-import type { ReviewRunBrowserRunner, ReviewRunBrowserStep } from "./review-run-browser-runner";
+import {
+  createReviewRunBrowserRunner,
+  type ReviewRunBrowserRunner,
+  type ReviewRunBrowserStep,
+} from "./review-run-browser-runner";
 
 export const hiddenViewDriverStates = [
   "tab_deselected",
@@ -23,13 +27,16 @@ export type HiddenViewScenarioPlan = Readonly<{
 }>;
 
 type RunnerRunInput = Parameters<ReviewRunBrowserRunner["run"]>[0];
-type DriverExecution = Omit<RunnerRunInput, "steps" | "hiddenView" | "controlTab" | "onStep"> & {
+export type ReviewRunHiddenViewDriverExecution = Omit<
+  RunnerRunInput,
+  "steps" | "hiddenView" | "controlTab" | "onStep"
+> & {
   alternateConversationId?: string;
   tracePathForScenario(hiddenState: HiddenViewDriverState): string;
   frameMarkers?: { beforeHidden: number; duringHidden: number; afterHidden: number };
 };
 
-function hiddenSteps(state: HiddenViewDriverState, execution: DriverExecution) {
+function hiddenSteps(state: HiddenViewDriverState, execution: ReviewRunHiddenViewDriverExecution) {
   const bounds = execution.initialBounds;
   switch (state) {
     case "tab_deselected":
@@ -111,7 +118,7 @@ function isHiddenInductionStep(step: ReviewRunBrowserStep): boolean {
 export class ReviewRunHiddenViewDriver {
   constructor(
     private readonly runner: ReviewRunBrowserRunner,
-    private readonly execution: DriverExecution,
+    private readonly execution: ReviewRunHiddenViewDriverExecution,
   ) {}
 
   async runScenario(scenarioPlan: HiddenViewScenarioPlan): Promise<{
@@ -160,4 +167,19 @@ export class ReviewRunHiddenViewDriver {
       );
     }
   }
+}
+
+type CreateRunnerInput = Parameters<typeof createReviewRunBrowserRunner>[0];
+
+/** Composition boundary consumed by probe execution: the orchestrator receives
+ * a driver already bound to the productive runner/ledger path. It does not
+ * admit a ReviewRun, execute a probe or manufacture evidence. */
+export function createReviewRunHiddenViewDriver(
+  input: CreateRunnerInput & {
+    driverExecution: ReviewRunHiddenViewDriverExecution;
+    runnerFactory?(input: CreateRunnerInput): ReviewRunBrowserRunner;
+  },
+): ReviewRunHiddenViewDriver {
+  const runner = (input.runnerFactory ?? createReviewRunBrowserRunner)(input);
+  return new ReviewRunHiddenViewDriver(runner, input.driverExecution);
 }

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ReviewExecutionScope } from "../agent/review-execution-store";
 import { ReviewHiddenControlError } from "./review-hidden-control-error";
 import {
+  createReviewRunHiddenViewDriver,
   type hiddenViewDriverStates,
   ReviewRunHiddenViewDriver,
 } from "./review-hidden-view-driver";
@@ -61,6 +62,16 @@ function runnerHarness(result = { captureDirectory: "capture-dir" }) {
 }
 
 describe("ReviewRunHiddenViewDriver", () => {
+  it("composes the orchestrator-facing driver with the productive runner boundary", () => {
+    const { runner } = runnerHarness();
+    const driver = createReviewRunHiddenViewDriver({
+      artifactRoot: "artifact-root",
+      driverExecution: execution(),
+      runnerFactory: () => runner,
+    });
+    expect(driver).toBeInstanceOf(ReviewRunHiddenViewDriver);
+  });
+
   it.each([
     ["tab_deselected", "deselectTab", "reselectTab", true],
     ["panel_suppressed_by_overlay", "suppressPanelWithOverlay", "removePanelOverlay", false],
@@ -104,6 +115,20 @@ describe("ReviewRunHiddenViewDriver", () => {
     const driver = new ReviewRunHiddenViewDriver(runner, execution(""));
     await expect(driver.runScenario(plan("conversation_switched"))).rejects.toMatchObject({
       classification: "infrastructure_inconclusive",
+    });
+  });
+
+  it("exposes proofOutcome in the orchestrator contract vocabulary", async () => {
+    const runner = {
+      run: async () => {
+        throw new Error("artifact import failed");
+      },
+    } as unknown as ReviewRunBrowserRunner;
+    const driver = new ReviewRunHiddenViewDriver(runner, execution());
+    const failure = await driver.runScenario(plan("window_hidden")).catch((error) => error);
+    expect(failure).toMatchObject({
+      classification: "infrastructure_inconclusive",
+      proofOutcome: "infrastructure_inconclusive",
     });
   });
 

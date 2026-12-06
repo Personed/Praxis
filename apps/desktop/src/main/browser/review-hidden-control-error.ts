@@ -7,7 +7,10 @@ export class ReviewHiddenControlError extends Error {
   ) {
     super(message);
     this.name = "ReviewHiddenControlError";
+    this.proofOutcome = classification;
   }
+
+  readonly proofOutcome: HiddenViewFailureClassification;
 }
 
 export function infrastructureInconclusive(message: string): ReviewHiddenControlError {
