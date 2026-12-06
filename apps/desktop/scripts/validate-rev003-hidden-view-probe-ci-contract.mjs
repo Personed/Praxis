@@ -11,10 +11,10 @@ export function validateRev003HiddenViewProbeCiContract(document) {
     fail("contractKind mismatch");
   if (
     document?.status !==
-    "workflow_implemented_entrypoint_implemented_provisioning_missing_not_executed_not_evidence"
+    "workflow_entrypoint_provisioning_implemented_not_executed_not_evidence"
   )
     fail(
-      "status must remain workflow/entrypoint implemented, provisioning missing, not executed, not evidence",
+      "status must remain workflow/entrypoint/provisioning implemented, not executed, not evidence",
     );
   validateRev003LinuxX64OwnerScope(document?.platformScope, errors);
 
