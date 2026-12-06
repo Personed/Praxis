@@ -7,6 +7,7 @@ const workflowDirectory = fileURLToPath(new URL("../.github/workflows/", import.
 const authorizedWorkflows = new Map([
   ["plugin-sandbox-probe-linux.yml", "RUN_LINUX_PROBE"],
   ["plugin-sandbox-probe-windows.yml", "RUN_WINDOWS_PROBE"],
+  ["plugin-sandbox-probe-macos.yml", "RUN_MACOS_PROBE"],
   ["plugin-security-scenarios.yml", "RUN_PLUGIN_SECURITY_SCENARIOS"],
   ["kiri-reviewer-proof.yml", "RUN_KIRI_REV002_PROOF"],
   ["kiri-rev003-stability.yml", "RUN_KIRI_REV002_PROOF"],

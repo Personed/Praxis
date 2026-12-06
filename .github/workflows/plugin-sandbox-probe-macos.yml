@@ -1,0 +1,92 @@
+name: plugin-sandbox-probe-macos
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorization:
+        description: "Explicitly authorize the macOS probe by entering RUN_MACOS_PROBE."
+        required: true
+        type: string
+
+jobs:
+  macos-admission:
+    if: github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_MACOS_PROBE'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Preflight required commands
+        run: |
+          for command in cargo python3; do
+            if ! command -v "$command" >/dev/null 2>&1; then
+              echo "missing required command: $command" >&2
+              exit 1
+            fi
+          done
+      - name: Format, test, and build
+        run: |
+          cargo fmt --manifest-path crates/plugin-sandbox-probe/Cargo.toml -- --check
+          cargo test --locked -p plugin-sandbox-probe
+          cargo build --locked --release -p plugin-sandbox-probe
+      - name: Run production admission probe
+        continue-on-error: true
+        run: |
+          mkdir -p plugin-admission-probe-artifact
+          set +e
+          target/release/modus-plugin-admission-probe \
+            --mode seed \
+            --output plugin-admission-probe-artifact/admission-report.json \
+            > plugin-admission-probe-artifact/admission.stdout \
+            2> plugin-admission-probe-artifact/admission.stderr
+          probe_status=$?
+          set -e
+          echo "$probe_status" > plugin-admission-probe-artifact/admission-exit.txt
+          sha256sum target/release/modus-plugin-admission-probe > plugin-admission-probe-artifact/probe-sha256.txt 2>/dev/null || shasum -a 256 target/release/modus-plugin-admission-probe > plugin-admission-probe-artifact/probe-sha256.txt
+          exit 0
+      - name: Gate admission structural deny exact reasons
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          from pathlib import Path
+          artifact = Path("plugin-admission-probe-artifact")
+          path = artifact / "admission-report.json"
+          classification = "proof_failed"
+          reason = "report missing"
+          if not path.exists():
+              print("admission macos FAILED: report missing — crash is inconclusive, never proof", file=sys.stderr)
+              (artifact / "classification.json").write_text(json.dumps({"classification": "infrastructure_inconclusive", "reason": "probe wrote no report"}) + "\n")
+              sys.exit(1)
+          report = json.loads(path.read_text())
+          scenarios = report.get("scenarios") or {}
+          EXPECTED_REASON = "platform-missing-x86-64,delegated-cgroup-v2,unprivileged-userns,landlock-abi>=3,seccomp-kill-process"
+          required = {"positiveValid", "missingConfig", "malformedConfig", "symlinkConfig", "worldWritableConfig", "disabledGate", "invalidSignature", "testTrustRoot"}
+          missing = required - set(scenarios.keys())
+          failed = []
+          if missing:
+              failed.append(f"required scenarios missing: {sorted(missing)}")
+          for name, record in sorted(scenarios.items()):
+              if record.get("decision") != "deny":
+                  failed.append(f"{name}: decision={record.get('decision')} — ADMIT ON MACOS IS PROOF_FAILED")
+              elif record.get("reason") != EXPECTED_REASON:
+                  failed.append(f"{name}: reason={record.get('reason')!r} != {EXPECTED_REASON!r}")
+              elif record.get("before_spawn") is not True:
+                  failed.append(f"{name}: before_spawn not true")
+          if failed:
+              for line in failed:
+                  print(f"admission macos FAILED: {line}", file=sys.stderr)
+              reason = "; ".join(failed)
+          else:
+              classification = "proof_passed"
+              reason = f"all {len(scenarios)} scenarios deny with exact structural platform-missing reason and before_spawn true — macOS never admits plugin execution"
+          (artifact / "classification.json").write_text(json.dumps({"classification": classification, "reason": reason}, indent=2) + "\n")
+          if classification != "proof_passed":
+              sys.exit(1)
+          print(f"admission macos: {reason}")
+          PY
+      - name: Archive diagnostic artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-admission-probe-macos
+          path: plugin-admission-probe-artifact/
