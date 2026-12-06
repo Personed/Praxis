@@ -100,6 +100,11 @@ jobs:
         with:
           node-version: "24.21.0"
 
+      - name: Install host-side ffprobe for artifact revalidation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
       - name: Compute temporal assurance scoreboard
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,7 +1,15 @@
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { expect, test } from "vitest";
 
 import { rev003LinuxX64OwnerScope } from "./rev003-linux-x64-owner-scope.mjs";
-import { computeTemporalScoreboard } from "./scoreboard-rev003-temporal-assurance.mjs";
+import {
+  computeTemporalScoreboard,
+  revalidateDownloadedTemporalArtifacts,
+} from "./scoreboard-rev003-temporal-assurance.mjs";
 
 function observation(runId, classification = "proof_pass", day = runId) {
   return {
@@ -16,9 +24,33 @@ function observation(runId, classification = "proof_pass", day = runId) {
     classification,
     validatorResult: classification === "proof_pass" ? "valid" : "failed",
     artifactManifestSha256: "a".repeat(64),
+    artifactBytesRevalidated: true,
     platformScope: rev003LinuxX64OwnerScope,
   };
 }
+
+test("downloaded artifact revalidation requires exactly one hash-matching contained manifest", () => {
+  const root = mkdtempSync(join(tmpdir(), "temporal-revalidation-"));
+  try {
+    mkdirSync(join(root, "evidence"), { recursive: true });
+    const manifest = join(root, "evidence/manifest.json");
+    writeFileSync(manifest, "{}\n");
+    const sha256 = createHash("sha256").update(Buffer.from("{}\n")).digest("hex");
+    const calls = [];
+    expect(
+      revalidateDownloadedTemporalArtifacts(root, sha256, (manifestPath, artifactRoot) => {
+        calls.push({ manifestPath, artifactRoot });
+      }),
+    ).toBe(true);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].artifactRoot).toBe(join(root, "evidence"));
+    expect(revalidateDownloadedTemporalArtifacts(root, "0".repeat(64), () => {})).toBe(false);
+    writeFileSync(join(root, "second-manifest.json"), "");
+    expect(revalidateDownloadedTemporalArtifacts(root, sha256, () => {})).toBe(false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test("five validated passes in distinct workflow runs become a non-homologated candidate", () => {
   const result = computeTemporalScoreboard([1, 2, 3, 4, 5].map((run) => observation(run)));
@@ -67,6 +99,15 @@ test("passes clustered on the same calendar day are not temporal stability", () 
   const result = computeTemporalScoreboard(observations);
   expect(result.state).toBe("observing");
   expect(result.separatedInTime).toBe(false);
+});
+
+test("proof passes without artifact-byte revalidation cannot become temporal evidence", () => {
+  const observations = [1, 2, 3, 4, 5].map((run) => observation(run));
+  observations[3].artifactBytesRevalidated = false;
+  const result = computeTemporalScoreboard(observations);
+  expect(result.state).toBe("inconclusive");
+  expect(result.artifactRevalidationValid).toBe(false);
+  expect(result.errors.join("\n")).toContain("artifact bytes were not revalidated");
 });
 
 test("mixed schema or image identity prevents candidate inflation", () => {
