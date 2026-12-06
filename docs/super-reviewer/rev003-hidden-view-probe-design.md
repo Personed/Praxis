@@ -1,0 +1,82 @@
+# REV-003 hidden-view — design do probe e do validador
+
+Data: 2026-12-06. Estado: `design_only_not_implemented`. Este documento não executa probe, não implementa captura produtiva e não altera READY/homologação. Ele define o desenho mínimo para implementar o probe depois que a microfatia produtiva existir.
+
+## Fatos arquiteturais observados
+
+1. No caminho Tauri/sidecar atual, `RemoteWebContentsView.setVisible(false)` interrompe a screencast visual (`stopScreencast`). Essa screencast é consumo visual da view, não uma captura contínua independente.
+2. Não existe hoje um owner de captura contínua separado, identificado por `reviewRunId`/`captureSessionId` e controlado pelo ciclo de vida da ReviewRun/RuntimeManager.
+3. O `BrowserWindow` do shim Node/sidecar não é uma janela Tauri real: `isMinimized()` retorna `false` e `minimize()` é no-op. Portanto um probe puramente Node/sidecar não consegue representar honestamente `window_minimized`.
+4. `capturePage(..., { stayHidden: true })` e CDP screenshot podem apoiar captura sem alterar visibilidade, mas isso sozinho não demonstra continuidade temporal nem ownership produtivo.
+
+## Pré-requisitos produtivos antes do probe
+
+O probe só pode ser produtivo depois que a implementação real fornecer:
+
+- uma captura contínua cujo owner é a execução ReviewRun/RuntimeManager, nunca o componente visual;
+- identidade estável `reviewRunId` + `captureSessionId` em todos os eventos, checkpoints e artefatos;
+- eventos factuais de transição para `tab_deselected`, `window_minimized` e `conversation_switched`;
+- instrumentação real de minimização da janela Tauri, não o mock do shim;
+- finalização controlada de artefatos nas paradas de owner e comportamento fail-closed quando o container for removido forçadamente;
+- nenhuma dependência da visibilidade da view para continuar capturando dentro da mesma ReviewRun.
+
+Sem esses pré-requisitos, qualquer passe é apenas harness/prova de conceito e deve ser rotulado assim, nunca como evidência produtiva hidden-view.
+
+## Desenho do probe Linux x64
+
+Plataforma inicial: Linux x64 completo, em runner com janela Tauri real e browser remoto produtivo. O probe executa três cenários positivos independentes:
+
+1. `tab_deselected`: a aba hospedeira é deselecionada; a view fica oculta sem destruir o browser target;
+2. `window_minimized`: a janela Tauri real é minimizada e depois restaurada;
+3. `conversation_switched`: a conversa muda dentro da mesma ReviewRun; a troca de conversa sozinha não encerra a captura.
+
+Cada cenário segue a ordem temporal fixa:
+
+1. owner da run inicia `captureSessionId` antes da ocultação;
+2. checkpoint `beforeHidden` em estado `visible`;
+3. transição real para o estado `hidden` sob teste;
+4. checkpoint `duringHidden` em estado `hidden`;
+5. restauração/retorno para `visible`;
+6. checkpoint `afterHidden`;
+7. finalização controlada e exportação dos artefatos antes de qualquer remoção de recursos.
+
+A página fixture deve renderizar um marcador visual monotônico grande e determinístico, além de alterar pixels ao longo do tempo. O log de captura registra `sequence`, `videoOffsetMs`, `frameMarker` e `observedVisibility`; os três checkpoints precisam ser estritamente monotônicos. O vídeo final precisa cobrir o intervalo oculto e ser reproduzível por medição independente.
+
+## Artefatos mínimos por cenário
+
+- vídeo finalizado e reproduzível, cobrindo antes/durante/depois;
+- screenshot final no checkpoint `afterHidden`;
+- trace ou log CDP da mesma execução;
+- event log com transições `capture_started`, ocultação e restauração correlacionadas ao mesmo `reviewRunId`/`captureSessionId`;
+- manifest com `runId`, `attemptId`, plataforma/arquitetura, hashes SHA-256, tamanhos e referências de artefatos;
+- medição independente `ffprobe` de duração, suficiente para cobrir o último checkpoint.
+
+## Controles negativos obrigatórios
+
+A matriz negativa precisa demonstrar parada obrigatória em:
+
+- fechar a tab hospedeira;
+- fechar o workspace;
+- cancelar a ReviewRun;
+- concluir a ReviewRun;
+- remover o container/recurso de execução.
+
+Paradas controladas pelo owner precisam finalizar artefatos e registrar outcome de controle negativo. Remoção forçada do container/recurso é fail-closed: ela deve interromper captura, mas não pode ser apresentada como prova hidden-view finalizada.
+
+## Validador independente
+
+O validador host-side deve falhar fechado quando:
+
+- owner não for ReviewRun/RuntimeManager ou a view parecer dona da captura;
+- algum checkpoint antes/durante/depois estiver ausente, fora de ordem ou com visibilidade incorreta;
+- `sequence`, `videoOffsetMs` ou `frameMarker` não forem estritamente monotônicos;
+- eventos de transição não pertencerem ao mesmo `reviewRunId`/`captureSessionId`;
+- a troca de conversa não observar conversas diferentes dentro da mesma run;
+- o vídeo não estiver finalizado/reproduzível, não cobrir o checkpoint final ou não incluir intervalo oculto;
+- hashes/tamanhos do manifest não conferirem byte-for-byte com os artefatos exportados;
+- algum gatilho obrigatório da matriz negativa não parar captura;
+- remoção forçada for reportada como prova finalizada em vez de fail-closed.
+
+## Escopo de claims
+
+Mesmo um passe completo desse probe será inicialmente evidência Linux x64 hidden-view em uma revisão/run específica. Ele não é automaticamente READY produto-wide, não é suporte multiplataforma, não é estabilidade temporal entre workflow runs e não homologa REV-003 sem a consolidação adversarial correspondente.
