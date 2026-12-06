@@ -15,8 +15,8 @@
  * Absence of the report, timeout, or a passing probe = control FAILURE: a
  * crash for unrelated reasons is not evidence of a keychain refusal.
  */
-import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -66,14 +66,37 @@ function findPlaintextKeys(root) {
 
 const home = mkdtempSync(join(tmpdir(), "modus-security-probe-negative-"));
 const reportPath = join(home, "modus", "packaged-security-probe.json");
+// libdbus falls back to `$XDG_RUNTIME_DIR/bus` when DBUS_SESSION_BUS_ADDRESS is
+// absent, and the GitHub runner user owns exactly such a live session bus —
+// so the child must get BOTH an explicitly disabled bus address AND an empty
+// runtime dir (0700), otherwise the gnome-keyring service file stays activatable.
+const fakeRuntimeDir = join(home, ".runtime");
+mkdirSync(fakeRuntimeDir, { recursive: true, mode: 0o700 });
 const env = { ...process.env };
-delete env.DBUS_SESSION_BUS_ADDRESS;
+env.DBUS_SESSION_BUS_ADDRESS = "disabled:";
+env.XDG_RUNTIME_DIR = fakeRuntimeDir;
 env.MODUS_PACKAGED_SECURITY_PROBE = "1";
 env.XDG_CONFIG_HOME = home;
 env.XDG_DATA_HOME = join(home, ".local", "share");
 env.XDG_CACHE_HOME = join(home, ".cache");
 env.HOME = home;
-console.log("negative control premise: child environment has NO DBUS_SESSION_BUS_ADDRESS; org.freedesktop.secrets is unreachable and cannot be activated");
+console.log("negative control premise: DBUS_SESSION_BUS_ADDRESS=disabled: and XDG_RUNTIME_DIR=<empty 0700>; org.freedesktop.secrets unreachable and not activatable");
+
+// Factual negative witness BEFORE the launch: with the exact child env, a
+// session-bus connection attempt MUST fail. If dbus-send manages to connect,
+// the premise is broken and the control cannot prove anything.
+const witness = spawnSync(
+  "dbus-send",
+  ["--session", "--print-reply", "--dest=org.freedesktop.DBus", "/", "org.freedesktop.DBus.ListNames"],
+  { env, timeout: 10_000, encoding: "utf8" },
+);
+const witnessConnected = witness.status === 0 && !witness.error;
+console.log(
+  `negative witness: dbus-send ListNames with child env => ${witnessConnected ? "CONNECTED (premise broken)" : "refused/failed as required"}${witness.stderr ? ` (${witness.stderr.trim().split("\n")[0]})` : ""}`,
+);
+if (witnessConnected) {
+  fail("premise broken: session bus is reachable with the child environment; the control cannot prove keychain unavailability");
+}
 
 const child = spawn(exe, [], { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
 let output = "";
@@ -134,9 +157,21 @@ try {
   if (report.plaintextKeyAbsent !== true || plaintextKeys.length > 0) {
     fail(`plaintext .storage-key remnant found: report=${String(report.plaintextKeyAbsent)} sweep=[${plaintextKeys.join(", ")}]`, output);
   }
-  const keychainEvidence = output.match(/keychain|secret.?service|org\.freedesktop\.secrets|safeStorage|encryption/i);
+  // N2b: outcome=failed for ANY reason (CSP, display, whatever) is not proof of
+  // a keychain refusal — the report must carry the classified failure reason
+  // (probe writes `failure` on the error path) matching keychain/secret-service,
+  // or the child log must carry the keychain-unavailable error line.
+  const reportFailure = typeof report.failure === "string" ? report.failure : "";
+  const reportKeychain = /keychain|secret.?service|org\.freedesktop\.secrets|unavailable/i.test(reportFailure);
+  const logKeychain = /keychain|secret.?service|org\.freedesktop\.secrets|KeychainUnavailable|encryption is not available/i.test(output);
+  if (!reportKeychain && !logKeychain) {
+    fail(
+      `outcome=failed but no keychain/secret-service failure reason — report.failure=${JSON.stringify(reportFailure)} — the failure cause is not proven keychain-specific`,
+      output,
+    );
+  }
   console.log(
-    `packaged-security-probe-negative=pass outcome=failed encryptionAvailable=${String(report.encryptionAvailable)} plaintext=absent(home-sweep) roundtrip=false log-evidence=${keychainEvidence ? "present" : "none-required"} (product fails closed without a reachable secret-service)`,
+    `packaged-security-probe-negative=pass outcome=failed reason=${JSON.stringify(reportFailure) || "log-line"} encryptionAvailable=${String(report.encryptionAvailable)} plaintext=absent(home-sweep) roundtrip=false (product fails closed specifically on keychain unavailability)`,
   );
 } finally {
   terminate();
