@@ -37,7 +37,6 @@ function fixture() {
       platform: "linux-x64",
       ownership: "managed",
     },
-    stopContract: { closeHostingTabStopsCapture: true },
     negativeControls: [{ captureSessionId: "negative-capture" }],
     scenarios: states.map((hiddenState, index) => ({
       hiddenState,
@@ -102,6 +101,16 @@ describe("hidden-view probe provenance manifest", () => {
     ).resolves.toBeUndefined();
     expect(stores.ledger.getRun).toHaveBeenCalledTimes(12);
     expect(stores.execution.getAttempt).toHaveBeenCalledTimes(6);
+  });
+
+  it("rejects stopContract as forbidden pre-execution input", () => {
+    const { manifest } = fixture();
+    expect(() =>
+      readHiddenViewProbeProvenanceManifest({
+        ...structuredClone(manifest),
+        stopContract: { closeHostingTabStopsCapture: true },
+      }),
+    ).toThrow(/stopContract is forbidden/);
   });
 
   it("rejects a probe-controlled run that imitates origin-session user selection", async () => {

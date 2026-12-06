@@ -37,7 +37,6 @@ export type HiddenViewProbeProvenanceManifest = {
   captureRoot: string;
   initialBounds: BrowserBounds;
   runtime: HiddenViewRuntimeInputFact;
-  stopContract: Record<string, unknown>;
   negativeControls: unknown[];
   scenarios: HiddenViewProbeScenarioProvenance[];
 };
@@ -145,8 +144,10 @@ export function readHiddenViewProbeProvenanceManifest(
   if (!bounds(value.initialBounds) || !runtime(value.runtime)) {
     throw infrastructureInconclusive("provenance manifest bounds or runtime input are invalid");
   }
-  if (!object(value.stopContract)) {
-    throw infrastructureInconclusive("measured stopContract is absent from provenance manifest");
+  if ("stopContract" in value) {
+    throw infrastructureInconclusive(
+      "stopContract is forbidden in the pre-execution provenance manifest; lifecycle facts are measured negative-control output",
+    );
   }
   if (!Array.isArray(value.negativeControls) || value.negativeControls.length === 0) {
     throw infrastructureInconclusive(

@@ -26,3 +26,9 @@ test("hidden-view probe activation happens only after its productive boot depend
     source.indexOf("startLocalModels(app.getPath"),
   );
 });
+
+test("Tauri does not forward forbidden external admission or stop-contract envs", () => {
+  const source = readFileSync(join(__dirname, "../../src-tauri/src/lib.rs"), "utf8");
+  expect(source).not.toContain("MODUS_REV003_HIDDEN_VIEW_PROBE_ADMISSION_FACTS");
+  expect(source).not.toContain("MODUS_REV003_HIDDEN_VIEW_PROBE_STOP_CONTRACT");
+});

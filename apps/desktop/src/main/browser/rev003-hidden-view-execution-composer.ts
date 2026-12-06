@@ -290,7 +290,6 @@ export async function composeRev003HiddenViewExecution(input: {
       fixtureUrl: input.fixtureUrl,
       reviewRunBrowserDriver: observingDriver,
       ...(input.externalCorrelation ? { externalCorrelation: input.externalCorrelation } : {}),
-      stopContract: input.manifest.stopContract,
       negativeControls: measuredNegativeControls,
     });
   } catch (error) {

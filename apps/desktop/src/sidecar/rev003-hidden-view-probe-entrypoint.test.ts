@@ -50,7 +50,6 @@ function manifest(captureRoot: string) {
       platform: "linux-x64",
       ownership: "managed",
     },
-    stopContract: { closeHostingTabStopsCapture: true },
     negativeControls: [{ captureSessionId: "negative-capture" }],
     scenarios: states.map((hiddenState, index) => ({
       hiddenState,

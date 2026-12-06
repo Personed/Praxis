@@ -75,67 +75,10 @@ export type HiddenViewProbeAdmissionFacts = {
   policySnapshotId: string;
 };
 
-function identity(value: unknown): value is string {
-  return typeof value === "string" && value.trim().length > 0 && !value.includes("\0");
-}
-
-function object(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-export function readHiddenViewProbeAdmissionFacts(value: unknown): HiddenViewProbeAdmissionFacts {
-  if (!object(value) || !object(value.modelSelection)) {
-    throw infrastructureInconclusive("external admission facts are absent or malformed");
-  }
-  const model = value.modelSelection;
-  if (
-    !identity(model.providerId) ||
-    !identity(model.modelId) ||
-    !identity(model.effortId) ||
-    !identity(value.environmentProfileId) ||
-    !identity(value.policySnapshotId)
-  ) {
-    throw infrastructureInconclusive(
-      "external admission facts must carry the real model, environment and policy selection",
-    );
-  }
-  return {
-    modelSelection: {
-      providerId: model.providerId,
-      modelId: model.modelId,
-      effortId: model.effortId,
-    },
-    environmentProfileId: value.environmentProfileId,
-    policySnapshotId: value.policySnapshotId,
-  };
-}
-
 function contained(path: string, root: string): boolean {
   const relative =
     resolve(root).length === resolve(path).length ? "" : resolve(path).slice(resolve(root).length);
   return resolve(path).startsWith(resolve(root)) && (relative === "" || relative.startsWith(sep));
-}
-
-function measuredStopContract(value: Record<string, unknown>): Record<string, unknown> {
-  const requiredTrue = [
-    "closeHostingTabStopsCapture",
-    "closeWorkspaceStopsCapture",
-    "cancelOrCompleteRunStopsCapture",
-    "containerRemovalStopsCapture",
-  ];
-  const requiredFalse = [
-    "hiddenStateAloneStopsCapture",
-    "conversationSwitchWithinSameRunStopsCapture",
-  ];
-  if (
-    !requiredTrue.every((key) => value[key] === true) ||
-    !requiredFalse.every((key) => value[key] === false)
-  ) {
-    throw infrastructureInconclusive(
-      "measured stop contract does not corroborate the mandatory hidden-view stop facts",
-    );
-  }
-  return value;
 }
 
 function runtimeInput(): HiddenViewRuntimeInputFact {
@@ -194,17 +137,6 @@ function productionDeps(): ProvisionDeps {
   return deps;
 }
 
-export function productiveHiddenViewStopContract(): Record<string, unknown> {
-  return {
-    hiddenStateAloneStopsCapture: false,
-    conversationSwitchWithinSameRunStopsCapture: false,
-    closeHostingTabStopsCapture: true,
-    closeWorkspaceStopsCapture: true,
-    cancelOrCompleteRunStopsCapture: true,
-    containerRemovalStopsCapture: true,
-  };
-}
-
 export function deriveHiddenViewProbeAdmissionFacts(
   runtime: HiddenViewRuntimeInputFact,
 ): HiddenViewProbeAdmissionFacts {
@@ -222,14 +154,13 @@ export function deriveHiddenViewProbeAdmissionFacts(
 /** Establishes the externally admitted provenance consumed by the packaged
  * probe entrypoint. It creates only real product rows through productive
  * stores; the probe-origin message is explicitly non-workload, model/policy
- * facts are external inputs, and validation against live stores happens before
- * the manifest is published. It never executes the hidden-view probe. */
+ * facts are derived internally in the probe-controlled category, and validation
+ * against live stores happens before the manifest is published. It never
+ * executes the hidden-view probe. */
 export async function provisionHiddenViewProbeProvenance(input: {
   artifactRoot: string;
   workspaceRoot: string;
   outputPath: string;
-  admissionFacts?: HiddenViewProbeAdmissionFacts;
-  stopContract?: Record<string, unknown>;
   negativeControls?: unknown[];
   executeNegativeControls?: boolean;
   virtualWindow: BrowserWindowType;
@@ -242,9 +173,18 @@ export async function provisionHiddenViewProbeProvenance(input: {
   if (!contained(captureRoot, artifactRoot)) {
     throw infrastructureInconclusive("capture root is not contained in the probe artifact root");
   }
+  if ("stopContract" in input) {
+    throw infrastructureInconclusive(
+      "stopContract input is forbidden; lifecycle facts are derived from measured negative controls",
+    );
+  }
+  if ("admissionFacts" in input) {
+    throw infrastructureInconclusive(
+      "admission facts input is forbidden; probe-controlled facts are derived internally",
+    );
+  }
   const runtime = deps.runtimeInput?.() ?? runtimeInput();
-  const admissionFacts = input.admissionFacts ?? deriveHiddenViewProbeAdmissionFacts(runtime);
-  const stopContract = input.stopContract ?? productiveHiddenViewStopContract();
+  const admissionFacts = deriveHiddenViewProbeAdmissionFacts(runtime);
   const scenarioRunIds = states.map((state) => [state, `review-probe:${randomUUID()}`] as const);
   mkdirSync(resolve(input.workspaceRoot), { recursive: true });
   const workspace = deps.upsertWorkspace(resolve(input.workspaceRoot), false);
@@ -416,7 +356,6 @@ export async function provisionHiddenViewProbeProvenance(input: {
     captureRoot,
     initialBounds,
     runtime,
-    stopContract: measuredStopContract(stopContract),
     negativeControls: measuredNegativeControls,
     scenarios,
   });
@@ -451,10 +390,12 @@ export function hiddenViewProbeProvisioningActivated(env: NodeJS.ProcessEnv): bo
   return env.MODUS_REV003_HIDDEN_VIEW_PROBE_PROVISION === "1";
 }
 
-/** Probe-only provisioning mode. It is inert unless explicitly enabled and
- * requires externally measured admission/stop/negative-control facts as JSON
- * files; it writes only the provenance manifest and never composes or executes
- * the probe scenarios. */
+/** Probe-only provisioning mode. It is inert unless explicitly enabled.
+ * Admission facts are derived internally; stop lifecycle facts are never input
+ * here or written to the pre-execution manifest. Negative-control measurements
+ * may be supplied as JSON only when the in-process factual executor is not
+ * enabled. The mode writes only the provenance manifest and never composes or
+ * executes the probe scenarios. */
 export async function runRev003HiddenViewProbeProvisioning(
   env: NodeJS.ProcessEnv,
   input: { virtualWindow: BrowserWindowType },

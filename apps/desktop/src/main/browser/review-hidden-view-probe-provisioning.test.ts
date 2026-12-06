@@ -24,7 +24,6 @@ const { upsertWorkspace } = await import("../workspace/workspace-store");
 const {
   hiddenViewProbeProvisioningActivated,
   provisionHiddenViewProbeProvenance,
-  readHiddenViewProbeAdmissionFacts,
   runRev003HiddenViewProbeProvisioning,
 } = await import("./review-hidden-view-probe-provisioning");
 
@@ -199,20 +198,6 @@ function deps(workspaceId: string) {
   };
 }
 
-const admissionFacts = {
-  modelSelection: { providerId: "provider", modelId: "model", effortId: "effort" },
-  environmentProfileId: "environment",
-  policySnapshotId: "policy",
-};
-const stopContract = {
-  hiddenStateAloneStopsCapture: false,
-  conversationSwitchWithinSameRunStopsCapture: false,
-  closeHostingTabStopsCapture: true,
-  closeWorkspaceStopsCapture: true,
-  cancelOrCompleteRunStopsCapture: true,
-  containerRemovalStopsCapture: true,
-};
-
 describe("hidden-view probe provenance provisioning", () => {
   it("establishes six independent running ReviewRun scopes through productive ports", async () => {
     const dir = root();
@@ -230,8 +215,6 @@ describe("hidden-view probe provenance provisioning", () => {
       artifactRoot,
       workspaceRoot,
       outputPath,
-      admissionFacts,
-      stopContract,
       negativeControls,
       virtualWindow: { getBounds: () => ({ x: 0, y: 0, width: 800, height: 600 }) } as never,
       deps: harness.deps as never,
@@ -243,6 +226,18 @@ describe("hidden-view probe provenance provisioning", () => {
     expect(new Set(manifest.scenarios.map((scenario) => scenario.scope.sessionScope)).size).toBe(6);
     expect(manifest.scenarios.map((scenario) => scenario.hiddenState)).toEqual([...states]);
     expect(manifest.probeOriginLabel).toBe("rev003-hidden-view-probe-no-user-workload");
+    expect("stopContract" in manifest).toBe(false);
+    expect(manifest.scenarios[0]?.provenance.modelSelection).toEqual({
+      providerId: "rev003-probe-controlled-no-user-workload",
+      modelId: "no-model-execution",
+      effortId: "not-applicable",
+    });
+    expect(manifest.scenarios[0]?.provenance.environmentProfileId).toBe(
+      "rev003-hidden-view-probe-environment:linux-x64",
+    );
+    expect(manifest.scenarios[0]?.provenance.policySnapshotId).toBe(
+      "rev003-hidden-view-probe-policy:profile",
+    );
     expect(manifest.negativeControls).toHaveLength(5);
     expect(JSON.parse(readFileSync(outputPath, "utf8")).scenarios).toHaveLength(6);
     expect(harness.statusUpdates).toEqual([{ runId: "origin-agent-run", status: "cancelled" }]);
@@ -272,8 +267,6 @@ describe("hidden-view probe provenance provisioning", () => {
       artifactRoot,
       workspaceRoot,
       outputPath,
-      admissionFacts,
-      stopContract,
       negativeControls,
       virtualWindow: { getBounds: () => ({ x: 0, y: 0, width: 800, height: 600 }) } as never,
       deps: {
@@ -314,7 +307,7 @@ describe("hidden-view probe provenance provisioning", () => {
     }
   });
 
-  it("fails closed for an unmeasured stop contract or malformed negative controls", async () => {
+  it("rejects stopContract/admission inputs and malformed negative controls fail closed", async () => {
     const dir = root();
     const artifactRoot = join(dir, "artifacts");
     const captureRoot = join(artifactRoot, "captures");
@@ -322,43 +315,34 @@ describe("hidden-view probe provenance provisioning", () => {
     const workspaceRoot = join(dir, "workspace");
     mkdirSync(workspaceRoot, { recursive: true });
     const harness = deps("workspace-negative");
+    const base = {
+      artifactRoot,
+      workspaceRoot,
+      outputPath: join(dir, "provenance.json"),
+      negativeControls: writeNegativeControls(captureRoot),
+      virtualWindow: { getBounds: () => ({ x: 0, y: 0, width: 800, height: 600 }) } as never,
+      deps: harness.deps as never,
+    };
 
     await expect(
       provisionHiddenViewProbeProvenance({
-        artifactRoot,
-        workspaceRoot,
-        outputPath: join(dir, "provenance.json"),
-        admissionFacts,
-        stopContract: { ...stopContract, hiddenStateAloneStopsCapture: true },
-        negativeControls: writeNegativeControls(captureRoot),
-        virtualWindow: { getBounds: () => ({ x: 0, y: 0, width: 800, height: 600 }) } as never,
-        deps: harness.deps as never,
-      }),
-    ).rejects.toThrow(/mandatory hidden-view stop facts/);
-
+        ...base,
+        stopContract: { closeHostingTabStopsCapture: true },
+      } as never),
+    ).rejects.toThrow(/stopContract input is forbidden/);
     await expect(
       provisionHiddenViewProbeProvenance({
-        artifactRoot,
-        workspaceRoot,
-        outputPath: join(dir, "provenance.json"),
-        admissionFacts,
-        stopContract,
-        negativeControls: [],
-        virtualWindow: { getBounds: () => ({ x: 0, y: 0, width: 800, height: 600 }) } as never,
-        deps: harness.deps as never,
-      }),
+        ...base,
+        admissionFacts: {
+          modelSelection: { providerId: "provider", modelId: "model", effortId: "effort" },
+          environmentProfileId: "environment",
+          policySnapshotId: "policy",
+        },
+      } as never),
+    ).rejects.toThrow(/admission facts input is forbidden/);
+    await expect(
+      provisionHiddenViewProbeProvenance({ ...base, negativeControls: [] }),
     ).rejects.toThrow(/negative-control matrix is absent/);
-  });
-
-  it("refuses malformed external admission facts instead of fabricating selection", () => {
-    expect(() => readHiddenViewProbeAdmissionFacts({})).toThrow(/external admission facts/);
-    expect(() =>
-      readHiddenViewProbeAdmissionFacts({
-        modelSelection: { providerId: "provider", modelId: "model", effortId: "" },
-        environmentProfileId: "environment",
-        policySnapshotId: "policy",
-      }),
-    ).toThrow(/real model, environment and policy selection/);
   });
 
   it("is inert outside explicit provisioning mode and requires factual input paths", async () => {

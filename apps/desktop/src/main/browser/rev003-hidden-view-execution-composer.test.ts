@@ -143,7 +143,6 @@ function fixture() {
       platform: "linux-x64",
       ownership: "managed" as const,
     },
-    stopContract: { closeHostingTabStopsCapture: true },
     negativeControls: measuredNegativeControls(captureRoot),
     scenarios: states.map((hiddenState, index) => ({
       hiddenState,
@@ -245,6 +244,7 @@ describe("composeRev003HiddenViewExecution", () => {
     });
     expect(orchestrate).toHaveBeenCalledOnce();
     const input = orchestrate.mock.calls[0]?.[0];
+    expect("stopContract" in input).toBe(false);
     expect(input.runId).toBeUndefined();
     expect(input.attemptId).toBeUndefined();
     expect(input.externalCorrelation).toMatchObject({
