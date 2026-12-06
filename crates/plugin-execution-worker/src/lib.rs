@@ -185,6 +185,61 @@ fn probe_hostcall_step(step: &str) {
     }
 }
 
+const QUOTA_PROBE_ENV: &str = "MODUS_WORKER_QUOTA_PROBE";
+const QUOTA_PROBE_CONTROL_BYTES: usize = 64 * 1024 * 1024;
+const QUOTA_PROBE_CHUNK_BYTES: usize = 8 * 1024 * 1024;
+
+fn allocate_touching_pages(bytes: usize) -> Vec<u8> {
+    let mut chunk = vec![0u8; bytes];
+    for page in chunk.chunks_mut(4096) {
+        page[0] = 1;
+    }
+    std::hint::black_box(&chunk);
+    chunk
+}
+
+/// Quota probe hook, armed only when the supervisor deliberately passes
+/// MODUS_WORKER_QUOTA_PROBE through the launch allowlist. It never activates in
+/// a production worker because production launches never carry that variable.
+/// The hook fires on the first invoke after a fully production bootstrap, so
+/// every guarantee (namespaces, Landlock, seccomp, cgroup placement, handshake)
+/// is already enforced when the measurement starts.
+fn quota_probe_on_invoke() {
+    static ARMED: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    let Some(scenario) = ARMED.get_or_init(|| std::env::var(QUOTA_PROBE_ENV).ok()) else {
+        return;
+    };
+    match scenario.as_str() {
+        // Allocate without bound until the per-worker memory.max cgroup limit
+        // triggers the OOM killer. The worker never answers this invoke; the
+        // host observes the SIGKILL and the cgroup memory.events counter.
+        "memory-exceed" => {
+            eprintln!("quota-probe: memory-exceed allocating until OOM");
+            let mut held = Vec::new();
+            loop {
+                held.push(allocate_touching_pages(QUOTA_PROBE_CHUNK_BYTES));
+                std::hint::black_box(&held);
+            }
+        }
+        // Allocate a bounded, below-cap amount once and keep it resident, then
+        // continue the normal invoke path so the host can verify the worker is
+        // healthy while holding real memory under the same cgroup limit.
+        "memory-control" => {
+            static FIRED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            if !FIRED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                let resident = allocate_touching_pages(QUOTA_PROBE_CONTROL_BYTES);
+                eprintln!(
+                    "quota-probe: memory-control resident-bytes={} first-byte={}",
+                    resident.len(),
+                    resident[0]
+                );
+                std::hint::black_box(Box::leak(Box::new(resident)));
+            }
+        }
+        _ => {}
+    }
+}
+
 struct StdioHostcallChannel<R, W> {
     input: SharedIo<R>,
     output: SharedIo<W>,
@@ -305,6 +360,7 @@ fn run_compute_loop<R: Read + Send + 'static, W: Write + Send + 'static>(
             WASM_HOST_INVOKE_OPCODE => {
                 let request: WasmInvokeRequest =
                     serde_json::from_slice(payload).map_err(|_| ProtocolError::InvalidJson)?;
+                quota_probe_on_invoke();
                 let telemetry = operation_telemetry(&runtime);
                 let outcome = if fs_read_enabled {
                     runtime.invoke_with_hostcall(&request.function, &request.args, hostcall.clone())

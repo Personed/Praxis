@@ -552,6 +552,37 @@ impl WorkerCgroupLease {
         self.cgroup_fd.as_raw_fd()
     }
 
+    /// Reads the worker cgroup's memory.events so tests can attribute OOM kills
+    /// to the per-worker memory.max limit. Diagnostic evidence only.
+    pub(super) fn memory_events(&self) -> Result<String, CgroupV2Error> {
+        self.fs
+            .read_text(&self.path.join("memory.events"))
+            .map_err(|_| CgroupV2Error::DelegationUnavailable)
+    }
+
+    /// Reads the worker cgroup's memory.current. Diagnostic evidence only.
+    pub(super) fn memory_current(&self) -> Result<String, CgroupV2Error> {
+        self.fs
+            .read_text(&self.path.join("memory.current"))
+            .map_err(|_| CgroupV2Error::DelegationUnavailable)
+    }
+
+    /// Reads the worker cgroup's cpu.stat so tests can attribute throttling to
+    /// the per-worker cpu.max quota. Diagnostic evidence only.
+    pub(super) fn cpu_stat(&self) -> Result<String, CgroupV2Error> {
+        self.fs
+            .read_text(&self.path.join("cpu.stat"))
+            .map_err(|_| CgroupV2Error::DelegationUnavailable)
+    }
+
+    /// Reads the worker cgroup's pids.events so tests can attribute fork/task
+    /// denials to the per-worker pids.max limit. Diagnostic evidence only.
+    pub(super) fn pids_events(&self) -> Result<String, CgroupV2Error> {
+        self.fs
+            .read_text(&self.path.join("pids.events"))
+            .map_err(|_| CgroupV2Error::DelegationUnavailable)
+    }
+
     fn kill_process_tree(&self) -> Result<(), CgroupV2Error> {
         self.fs
             .write_text(&self.path.join("cgroup.kill"), "1")
@@ -768,6 +799,55 @@ pub(super) fn verify_worker_identity_after_handshake(process_id: u32) -> Result<
         eprintln!(
             "isolation verification evidence: pid={process_id} uid_map={uid_map:?} gid_map={gid_map:?} CapEff=0x{effective_caps:x}"
         );
+    }
+    Ok(())
+}
+
+/// Attempts a bare clone3 placement of an immediately-exiting child into the
+/// worker cgroup, without namespaces or exec. This isolates fork-time pids
+/// controller charging from every other mechanism: no seccomp filter exists in
+/// this probe child, so an EAGAIN denial can only come from the cgroup pids
+/// limit. Returns Ok(()) when placement succeeded and the child was reaped, or
+/// the clone3 errno when the kernel denied the fork.
+#[cfg(target_os = "linux")]
+pub(super) fn probe_bare_cgroup_task_placement(group: &WorkerCgroupLease) -> io::Result<()> {
+    let args = libc::clone_args {
+        flags: CLONE_INTO_CGROUP,
+        pidfd: 0,
+        child_tid: 0,
+        parent_tid: 0,
+        exit_signal: libc::SIGCHLD as u64,
+        stack: 0,
+        stack_size: 0,
+        tls: 0,
+        set_tid: 0,
+        set_tid_size: 0,
+        cgroup: group.cgroup_fd() as u64,
+    };
+    // SAFETY: args follows the kernel clone_args ABI and remains alive for the
+    // duration of the syscall. The child branch performs no allocation, no
+    // locking and no destructor activity: it exits immediately via _exit.
+    let result = unsafe {
+        libc::syscall(
+            libc::SYS_clone3,
+            &args as *const libc::clone_args,
+            std::mem::size_of::<libc::clone_args>(),
+        )
+    };
+    if result == 0 {
+        // SAFETY: _exit has no preconditions and terminates the probe child
+        // without running atexit handlers or destructors.
+        unsafe { libc::_exit(0) };
+    }
+    if result < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let mut status: libc::c_int = 0;
+    // SAFETY: status points to writable memory and pid is the child cloned
+    // above; waitpid reaps exactly that child.
+    let reaped = unsafe { libc::waitpid(result as libc::pid_t, &mut status, 0) };
+    if reaped != result as libc::pid_t {
+        return Err(io::Error::last_os_error());
     }
     Ok(())
 }
@@ -1661,6 +1741,37 @@ pub(super) fn launch_worker_in_cgroup(
         identity,
         &mut SystemClone3Invoker,
         &mut SystemParentIdentitySynchronizer,
+        None,
+    )
+}
+
+/// Test-only launch variant that injects the quota probe scenario explicitly
+/// into this child's envp. Production launches go through
+/// `launch_worker_in_cgroup`, which always passes `None`, so the probe variable
+/// can never reach a production worker — including when the supervisor process
+/// environment itself carries it. Unknown values are rejected fail-closed.
+#[cfg(target_os = "linux")]
+pub(super) fn launch_worker_in_cgroup_with_quota_probe(
+    group: &WorkerCgroupLease,
+    executable: &Path,
+    challenge: &str,
+    quota_probe_scenario: &str,
+) -> io::Result<LinuxWorkerProcess> {
+    if !matches!(quota_probe_scenario, "memory-exceed" | "memory-control") {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "unknown quota probe scenario",
+        ));
+    }
+    let identity = current_host_worker_identity()?;
+    launch_worker_in_cgroup_with(
+        group,
+        executable,
+        challenge,
+        identity,
+        &mut SystemClone3Invoker,
+        &mut SystemParentIdentitySynchronizer,
+        Some(quota_probe_scenario),
     )
 }
 
@@ -1671,6 +1782,7 @@ fn launch_worker_in_cgroup_with(
     identity: HostWorkerIdentity,
     invoker: &mut impl Clone3Invoker,
     synchronizer: &mut impl ParentIdentitySynchronizer,
+    quota_probe_scenario: Option<&str>,
 ) -> io::Result<LinuxWorkerProcess> {
     let executable = std::ffi::CString::new(executable.as_os_str().as_bytes())
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid worker path"))?;
@@ -1697,6 +1809,9 @@ fn launch_worker_in_cgroup_with(
         .map(|scenario| {
             std::ffi::CString::new(format!("MODUS_WORKER_SEC12_SCENARIO={scenario}")).unwrap()
         });
+    let quota_probe = quota_probe_scenario.map(|scenario| {
+        std::ffi::CString::new(format!("MODUS_WORKER_QUOTA_PROBE={scenario}")).unwrap()
+    });
     let argv = [executable.as_ptr(), std::ptr::null()];
     let mut envp_storage = vec![challenge.as_ptr()];
     if let Some(probe) = &probe {
@@ -1707,6 +1822,9 @@ fn launch_worker_in_cgroup_with(
     }
     if let Some(sec12_scenario) = &sec12_scenario {
         envp_storage.push(sec12_scenario.as_ptr());
+    }
+    if let Some(quota_probe) = &quota_probe {
+        envp_storage.push(quota_probe.as_ptr());
     }
     envp_storage.push(std::ptr::null());
     let envp = envp_storage.as_ptr();
@@ -3143,6 +3261,7 @@ mod tests {
             host_identity(),
             &mut invoker,
             &mut FakeParentIdentitySynchronizer::default(),
+            None,
         );
 
         assert_eq!(result.err().unwrap().raw_os_error(), Some(libc::ENOSYS));
@@ -3185,6 +3304,7 @@ mod tests {
             host_identity(),
             &mut invoker,
             &mut synchronizer,
+            None,
         )
         .unwrap();
         group

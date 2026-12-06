@@ -1488,12 +1488,41 @@ struct LinuxWorkerHarness {
 
 #[cfg(target_os = "linux")]
 fn start_linux_worker_in_lease(
-    mut cgroup: WorkerCgroupLease,
+    cgroup: WorkerCgroupLease,
     worker_path: &Path,
     challenge: &str,
 ) -> Result<LinuxWorkerHarness, WorkerBootstrapFailure> {
+    start_linux_worker_in_lease_inner(cgroup, worker_path, challenge, None)
+}
+
+#[cfg(target_os = "linux")]
+fn start_linux_worker_in_lease_with_quota_probe(
+    cgroup: WorkerCgroupLease,
+    worker_path: &Path,
+    challenge: &str,
+    quota_probe_scenario: &str,
+) -> Result<LinuxWorkerHarness, WorkerBootstrapFailure> {
+    start_linux_worker_in_lease_inner(cgroup, worker_path, challenge, Some(quota_probe_scenario))
+}
+
+#[cfg(target_os = "linux")]
+fn start_linux_worker_in_lease_inner(
+    mut cgroup: WorkerCgroupLease,
+    worker_path: &Path,
+    challenge: &str,
+    quota_probe_scenario: Option<&str>,
+) -> Result<LinuxWorkerHarness, WorkerBootstrapFailure> {
     let identity = cgroup.identity().clone();
-    let mut child = match launch_worker_in_cgroup(&cgroup, worker_path, challenge) {
+    let launch_result = match quota_probe_scenario {
+        Some(scenario) => linux_cgroup::launch_worker_in_cgroup_with_quota_probe(
+            &cgroup,
+            worker_path,
+            challenge,
+            scenario,
+        ),
+        None => launch_worker_in_cgroup(&cgroup, worker_path, challenge),
+    };
+    let mut child = match launch_result {
         Ok(child) => child,
         Err(_) => {
             return Err(cleanup_unstarted_cgroup(
@@ -1865,6 +1894,214 @@ fn linux_l4_aggregate_memory_smoke() -> Result<(), WorkerBootstrapFailure> {
         return Err(WorkerBootstrapFailure::HandshakeFailed);
     }
     pool.cleanup().map_err(map_cgroup_failure)
+}
+
+#[cfg(target_os = "linux")]
+fn start_single_quota_worker(
+    manager: &LinuxCgroupV2,
+    worker_path: &Path,
+    generation: u64,
+    quota_probe_scenario: Option<&str>,
+) -> Result<LinuxWorkerHarness, WorkerBootstrapFailure> {
+    let identity = WorkerCgroupIdentity::new(
+        "fixture/plugin-quota",
+        "fixture-session",
+        "fixture-workspace",
+        "fixture-run",
+        generation,
+    );
+    let challenge = create_bootstrap_challenge()?;
+    let cgroup = manager
+        .prepare_worker(identity, REQUIRED_POLICY)
+        .map_err(map_cgroup_failure)?;
+    match quota_probe_scenario {
+        Some(scenario) => {
+            start_linux_worker_in_lease_with_quota_probe(cgroup, worker_path, &challenge, scenario)
+        }
+        None => start_linux_worker_in_lease(cgroup, worker_path, &challenge),
+    }
+}
+
+/// Per-worker memory.max dynamic enforcement: a control worker holding 64 MiB
+/// resident stays healthy under the same limit, while a pressure worker whose
+/// allocation exceeds the 256 MiB per-worker cap is OOM-killed with the kill
+/// recorded in that worker cgroup's memory.events. The single worker cgroup is
+/// not part of any aggregate pool, so the binding limit is the per-worker one.
+#[cfg(target_os = "linux")]
+fn linux_quota_memory_enforcement_smoke() -> Result<(), WorkerBootstrapFailure> {
+    let supervisor_path =
+        std::env::current_exe().map_err(|_| WorkerBootstrapFailure::BinaryUnavailable)?;
+    let worker_path = resolve_bundled_worker_path(&supervisor_path)?;
+    let cgroup_manager = LinuxCgroupV2::discover().map_err(map_cgroup_failure)?;
+    let answer = wasm_probe_bytes(
+        "0061736d010000000105016000017e03020100070a0106616e7377657200000a06010400422a0b",
+    );
+
+    // The probe scenario is injected explicitly into this child's envp by the
+    // test-only launch path; production launches always pass None and can never
+    // carry it, regardless of the supervisor process environment.
+    let mut control =
+        start_single_quota_worker(&cgroup_manager, &worker_path, 401, Some("memory-control"))?;
+    if !control.load_artifact(&answer, 1_000_000, 8 * 1024 * 1024)? {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    if !matches!(
+        control.invoke("answer"),
+        Ok(modus_plugin_execution_protocol::WasmInvokeResult::Success { results, .. }) if results == vec![42]
+    ) {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    let control_current = control
+        .cgroup
+        .memory_current()
+        .map_err(map_cgroup_failure)?;
+    let control_bytes = control_current.trim().parse::<u64>().unwrap_or(0);
+    eprintln!(
+        "telemetry: quota-memory-control worker=healthy invoke=correct memory-current-bytes={control_bytes}"
+    );
+    control.finish(true)?;
+    if control_bytes < 64 * 1024 * 1024 {
+        // The control must prove the 64 MiB probe allocation is really resident;
+        // otherwise the comparison against the pressure case is vacuous.
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+
+    let mut pressured =
+        start_single_quota_worker(&cgroup_manager, &worker_path, 402, Some("memory-exceed"))?;
+    if !pressured.load_artifact(&answer, 1_000_000, 8 * 1024 * 1024)? {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    let invoke_outcome = pressured.invoke("answer");
+    if invoke_outcome.is_ok() {
+        // A worker in unbounded allocation must never answer the invoke.
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    drop(pressured.input);
+    let status = wait_for_worker_exit(
+        &mut pressured.child,
+        Instant::now() + Duration::from_secs(10),
+    )?;
+    let signal = status.signal();
+    let events = pressured
+        .cgroup
+        .memory_events()
+        .map_err(map_cgroup_failure)?;
+    let oom_kills = cgroup_memory_value(&events, "oom_kill").unwrap_or(0);
+    eprintln!(
+        "telemetry: quota-memory-pressure per-worker-cgroup exit-signal={signal:?} oom-kills={oom_kills} events={}",
+        events.replace('\n', ";")
+    );
+    pressured.cgroup.cleanup().map_err(map_cgroup_failure)?;
+    if signal != Some(libc::SIGKILL) || oom_kills == 0 {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    eprintln!(
+        "telemetry: quota-memory per-worker memory.max enforcement=verified control=healthy pressure=oom-killed scope=single-worker-cgroup-not-pool"
+    );
+    Ok(())
+}
+
+/// Per-worker cpu.max dynamic enforcement: repeated fuel-capped spin invokes
+/// saturate the worker's CPU for several seconds through the real wasm
+/// execution path; the cgroup cpu.stat throttling counters must increase,
+/// which can only happen when the 25000/100000 quota constrains execution.
+#[cfg(target_os = "linux")]
+fn linux_quota_cpu_throttling_smoke() -> Result<(), WorkerBootstrapFailure> {
+    let supervisor_path =
+        std::env::current_exe().map_err(|_| WorkerBootstrapFailure::BinaryUnavailable)?;
+    let worker_path = resolve_bundled_worker_path(&supervisor_path)?;
+    let cgroup_manager = LinuxCgroupV2::discover().map_err(map_cgroup_failure)?;
+    let spin = wasm_probe_bytes(
+        "0061736d0100000001040160000003020100070801047370696e00000a0901070003400c000b0b000d046e616d65030601000100016c",
+    );
+
+    let mut worker = start_single_quota_worker(&cgroup_manager, &worker_path, 403, None)?;
+    if !worker.load_artifact(&spin, 50_000_000, 8 * 1024 * 1024)? {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    let baseline = worker.cgroup.cpu_stat().map_err(map_cgroup_failure)?;
+    let base_periods = cgroup_memory_value(&baseline, "nr_throttled").unwrap_or(0);
+    let base_usec = cgroup_memory_value(&baseline, "throttled_usec").unwrap_or(0);
+    let deadline = Instant::now() + Duration::from_secs(4);
+    let mut invokes = 0_u32;
+    while Instant::now() < deadline {
+        match worker.invoke("spin") {
+            Ok(modus_plugin_execution_protocol::WasmInvokeResult::Trap { .. }) => {
+                invokes += 1;
+            }
+            _ => return Err(WorkerBootstrapFailure::HandshakeFailed),
+        }
+    }
+    let after = worker.cgroup.cpu_stat().map_err(map_cgroup_failure)?;
+    let after_periods = cgroup_memory_value(&after, "nr_throttled").unwrap_or(0);
+    let after_usec = cgroup_memory_value(&after, "throttled_usec").unwrap_or(0);
+    eprintln!(
+        "telemetry: quota-cpu invokes={invokes} nr-throttled {base_periods}->{after_periods} throttled-usec {base_usec}->{after_usec} quota=25000/100000"
+    );
+    worker.finish(true)?;
+    if invokes == 0 || after_periods <= base_periods || after_usec <= base_usec {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    eprintln!(
+        "telemetry: quota-cpu cpu.max enforcement=verified attribution=nr_throttled-only-increments-under-quota"
+    );
+    Ok(())
+}
+
+/// Per-worker pids.max dynamic enforcement: with the worker occupying the single
+/// task slot, a bare clone3 placement probe (no namespaces, no seccomp, child
+/// exits immediately) must fail with EAGAIN and increment pids.events max. After
+/// the worker exits and is reaped, the same probe against the same cgroup must
+/// succeed, proving the denial was binding task-count enforcement and not an
+/// artifact of the probe itself.
+#[cfg(target_os = "linux")]
+fn linux_quota_pids_enforcement_smoke() -> Result<(), WorkerBootstrapFailure> {
+    let supervisor_path =
+        std::env::current_exe().map_err(|_| WorkerBootstrapFailure::BinaryUnavailable)?;
+    let worker_path = resolve_bundled_worker_path(&supervisor_path)?;
+    let cgroup_manager = LinuxCgroupV2::discover().map_err(map_cgroup_failure)?;
+
+    let mut worker = start_single_quota_worker(&cgroup_manager, &worker_path, 404, None)?;
+    let denial = linux_cgroup::probe_bare_cgroup_task_placement(&worker.cgroup);
+    let events = worker.cgroup.pids_events().map_err(map_cgroup_failure)?;
+    let max_events = cgroup_memory_value(&events, "max").unwrap_or(0);
+    let errno = denial.as_ref().err().and_then(|error| error.raw_os_error());
+    eprintln!(
+        "telemetry: quota-pids occupied-probe-errno={errno:?} pids-events-max={max_events} events={}",
+        events.replace('\n', ";")
+    );
+    if denial.is_ok() || errno != Some(libc::EAGAIN) || max_events == 0 {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+
+    // Control: once the worker is reaped the task slot frees, so the identical
+    // probe against the identical cgroup must succeed. This excludes probe
+    // defects, permission problems, or delegation breakage as explanations for
+    // the EAGAIN above.
+    drop(worker.input);
+    let status =
+        wait_for_worker_exit(&mut worker.child, Instant::now() + WORKER_BOOTSTRAP_TIMEOUT)?;
+    if !expected_worker_exit_status(&status) {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    let retry = linux_cgroup::probe_bare_cgroup_task_placement(&worker.cgroup);
+    eprintln!(
+        "telemetry: quota-pids vacated-probe-result={} control={}",
+        if retry.is_ok() { "success" } else { "failed" },
+        if retry.is_ok() {
+            "denial-was-task-count-binding"
+        } else {
+            "inconclusive"
+        }
+    );
+    worker.cgroup.cleanup().map_err(map_cgroup_failure)?;
+    if retry.is_err() {
+        return Err(WorkerBootstrapFailure::HandshakeFailed);
+    }
+    eprintln!(
+        "telemetry: quota-pids pids.max enforcement=verified attribution=cgroup-fork-time-charging-not-seccomp"
+    );
+    Ok(())
 }
 
 #[cfg(target_os = "linux")]
@@ -2990,6 +3227,21 @@ mod tests {
         assert!(
             catalog.is_ok(),
             "NO-GO: Linux L5 catalog admission plumbing failed closed: {catalog:?}"
+        );
+        let quota_memory = linux_quota_memory_enforcement_smoke();
+        assert!(
+            quota_memory.is_ok(),
+            "NO-GO: Linux per-worker memory.max enforcement failed closed: {quota_memory:?}"
+        );
+        let quota_cpu = linux_quota_cpu_throttling_smoke();
+        assert!(
+            quota_cpu.is_ok(),
+            "NO-GO: Linux per-worker cpu.max throttling enforcement failed closed: {quota_cpu:?}"
+        );
+        let quota_pids = linux_quota_pids_enforcement_smoke();
+        assert!(
+            quota_pids.is_ok(),
+            "NO-GO: Linux per-worker pids.max enforcement failed closed: {quota_pids:?}"
         );
     }
 }
