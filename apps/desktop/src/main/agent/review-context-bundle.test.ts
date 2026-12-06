@@ -161,10 +161,36 @@ describe("review context bundle", () => {
       contextBundle: { objective: string };
     };
     tampered.contextBundle.objective = "semantically altered";
-    await writeFile(built.artifactPath, `${JSON.stringify(tampered, null, 2)}\n`);
+    const tamperedBytes = `${JSON.stringify(tampered, null, 2)}\n`;
+    await writeFile(built.artifactPath, tamperedBytes);
     await expect(
       validateReviewContextBundle(built.contextSnapshotId, join(dir, "artifacts")),
     ).rejects.toThrow(/digest/);
-    await expect(buildReviewContextBundle(input(dir, workspace))).rejects.toThrow();
+    await expect(buildReviewContextBundle(input(dir, workspace))).rejects.toThrow(
+      /collision|corrupted existing artifact/,
+    );
+    expect(readFileSync(built.artifactPath, "utf8")).toBe(tamperedBytes);
+
+    const validBytes = `${JSON.stringify({ ...tampered, contextBundle: { ...tampered.contextBundle, objective: "review exactly" } }, null, 2)}\n`;
+    const historyIdTampered = JSON.parse(validBytes) as { canonicalHistorySnapshotId: string };
+    historyIdTampered.canonicalHistorySnapshotId = `sha256:${"0".repeat(64)}`;
+    await writeFile(built.artifactPath, `${JSON.stringify(historyIdTampered, null, 2)}\n`);
+    await expect(
+      validateReviewContextBundle(built.contextSnapshotId, join(dir, "artifacts")),
+    ).rejects.toThrow(/digest/);
+
+    await writeFile(built.artifactPath, validBytes);
+    const historyArtifact = join(
+      dir,
+      "artifacts",
+      "canonical-snapshots",
+      "context",
+      (built.document.canonicalHistorySnapshotId as string).slice(7),
+      "artifact.json",
+    );
+    await writeFile(historyArtifact, "{corrupted");
+    await expect(
+      validateReviewContextBundle(built.contextSnapshotId, join(dir, "artifacts")),
+    ).rejects.toThrow();
   });
 });

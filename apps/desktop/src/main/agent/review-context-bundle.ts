@@ -114,10 +114,7 @@ export async function buildReviewContextBundle(input: {
     ...(input.requiredIgnoredPaths ? { requiredIgnoredPaths: input.requiredIgnoredPaths } : {}),
   });
   const source = await canonicalizeReviewSourceSnapshot(materialized, artifactRoot);
-  const persistedSource = await validateCanonicalSourceSnapshot(
-    source.sourceSnapshotId,
-    artifactRoot,
-  );
+  await validateCanonicalSourceSnapshot(source.sourceSnapshotId, artifactRoot);
   const replay = await collectHistory(input.history, input.scope);
   const frozenHistoryReplay = {
     readPage: (
@@ -206,7 +203,7 @@ export async function buildReviewContextBundle(input: {
       materialization: {
         rootScope: "private_canonical_copy",
         writableBindMountOfOriginal: false,
-        copyValidatedAfterCapture: persistedSource.artifactPath.length > 0,
+        copyValidatedAfterCapture: true, // derivado do await validateCanonicalSourceSnapshot acima
         // Escapes fail closed before publication rather than being counted after the fact.
         pathEscapeCount: 0,
         symlinkEscapeCount: 0,
@@ -250,10 +247,11 @@ export async function buildReviewContextBundle(input: {
     await writeFile(temporary, bytes, { flag: "wx", mode: 0o600 });
     await link(temporary, target);
     await rm(temporary, { force: true });
-  } catch (error) {
+  } catch {
     await rm(temporary, { force: true }).catch(() => undefined);
     const existing = await readFile(target).catch(() => undefined);
-    if (!existing?.equals(bytes)) throw error;
+    if (!existing?.equals(bytes))
+      throw new Error("canonical context bundle digest collision or corrupted existing artifact");
   }
   await validateReviewContextBundle(contextSnapshotId, artifactRoot);
   return { contextSnapshotId, artifactPath: target, document };
