@@ -189,4 +189,81 @@ describe("executeHiddenViewNegativeControls", () => {
       }),
     ).resolves.toHaveLength(5);
   });
+
+  it("cancels the capture and closes the tab when frame measurement fails", async () => {
+    const artifactRoot = mkdtempSync(join(tmpdir(), "negative-controls-frame-failure-"));
+    const captureRoot = join(artifactRoot, "captures");
+    const state: Record<string, unknown> = {
+      lifecycleSequence: 0,
+      executionStatus: "admitted",
+    };
+    let runId = "";
+    const cancel = vi.fn(async () => {});
+    const closeTab = vi.fn();
+    const deps = {
+      upsertWorkspace: vi.fn((rootPath: string) => ({ id: "workspace-1", rootPath })),
+      createAgentSessionRecord: vi.fn((input: { parentSessionId?: string }) => ({
+        id: input.parentSessionId ? "child-1" : "origin-1",
+      })),
+      createAgentRun: vi.fn(() => ({ id: "agent-run-1" })),
+      updateAgentRunStatus: vi.fn(),
+      recordAgentEvent: vi.fn(),
+      materializeReviewSource: vi.fn(async () => ({
+        sourceSnapshotId: `sha256:${"a".repeat(64)}`,
+      })),
+      ledger: {
+        admit: (scope: Record<string, unknown>) => Object.assign(state, scope),
+        getRun: () => state,
+        transition: (_scope: unknown, input: { change: { type: string } }) => {
+          state.lifecycleSequence = (state.lifecycleSequence as number) + 1;
+          if (input.change.type === "environment_ready") state.executionStatus = "running";
+        },
+      },
+      history: { getSnapshot: vi.fn(() => ({ entries: [] })) },
+      execution: {},
+      createTab: vi.fn(() => ({ id: "tab-1" })),
+      closeTab,
+      removeProject: vi.fn(async () => []),
+      forceRemoveContainer: vi.fn(),
+      coordinator: () => ({
+        begin: vi.fn(async (input: { scope: { runId: string }; captureRoot: string }) => {
+          runId = input.scope.runId;
+          return {
+            captureDirectory: join(input.captureRoot, "capture-1"),
+            captureSessionId: "capture-1",
+          };
+        }),
+        cancel,
+        complete: vi.fn(async () => {}),
+      }),
+      waitForCaptureFrame: vi.fn(async () => {
+        throw new Error("frame measurement timed out");
+      }),
+    };
+
+    await expect(
+      executeHiddenViewNegativeControls({
+        artifactRoot,
+        captureRoot,
+        workspaceParent: join(artifactRoot, "workspaces"),
+        runtime: {
+          installationId: "installation",
+          compatibleProfileKey: "profile",
+          platform: "linux-x64",
+          ownership: "managed",
+        },
+        admissionFacts: {
+          modelSelection: { providerId: "provider", modelId: "model", effortId: "effort" },
+          environmentProfileId: "environment",
+          policySnapshotId: "policy",
+        },
+        window: {} as never,
+        deps: deps as never,
+      }),
+    ).rejects.toThrow("frame measurement timed out");
+
+    expect(runId).not.toBe("");
+    expect(cancel).toHaveBeenCalledWith(runId);
+    expect(closeTab).toHaveBeenCalledWith("tab-1", "workspace-1");
+  });
 });

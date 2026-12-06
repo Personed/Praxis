@@ -273,10 +273,10 @@ export async function executeHiddenViewNegativeControls(input: {
       captureRoot: input.captureRoot,
       runtime: input.runtime,
     });
-    await (input.deps.waitForCaptureFrame ?? waitForFrame)(capture.captureDirectory);
 
     let cleanupCapture = true;
     try {
+      await (input.deps.waitForCaptureFrame ?? waitForFrame)(capture.captureDirectory);
       if (trigger === "close_hosting_tab") {
         input.deps.closeTab(tab.id, workspace.id);
       } else if (trigger === "close_workspace") {

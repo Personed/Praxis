@@ -321,9 +321,33 @@ export class ChromiumManager {
 
   async closeTarget(targetId: string): Promise<void> {
     if (!this.conn || this.conn.isClosed) {
-      return;
+      throw new Error(
+        "browser container removal cannot be confirmed without a live CDP connection",
+      );
     }
-    await this.conn.send("Target.closeTarget", { targetId }).catch(() => undefined);
+    const conn = this.conn;
+    const result = await conn.send<{ success?: boolean }>("Target.closeTarget", { targetId });
+    if (result.success !== true) {
+      throw new Error("browser container removal was not acknowledged factually by Chromium");
+    }
+    const deadline = Date.now() + 3_000;
+    while (Date.now() < deadline) {
+      const { targetInfos } = await conn.send<{
+        targetInfos?: Array<{ targetId?: string }>;
+      }>("Target.getTargets");
+      if (!Array.isArray(targetInfos)) {
+        throw new Error(
+          "browser target inventory was malformed while confirming container removal",
+        );
+      }
+      if (!targetInfos.some((info) => info.targetId === targetId)) {
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error(
+      "browser container removal remained ambiguous after Chromium close acknowledgement",
+    );
   }
 
   connection(): CdpConnection | null {

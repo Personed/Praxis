@@ -324,10 +324,12 @@ export class RemoteWebContents extends EventEmitter {
   }
   destroy(): void {
     if (this.destroyedFlag) return;
-    this.destroyedFlag = true;
     void this.view.destroy().then(
-      () => this.emit("destroyed"),
-      () => this.emit("destroyed"),
+      () => {
+        this.destroyedFlag = true;
+        this.emit("destroyed");
+      },
+      () => undefined,
     );
   }
   focus(): void {
@@ -857,13 +859,13 @@ export class RemoteWebContentsView extends EventEmitter {
 
   async destroy(): Promise<void> {
     if (this.destroyedFlag) return;
-    this.destroyedFlag = true;
     await this.stopScreencast();
     if (this.targetId) {
       const targetId = this.targetId;
-      this.targetId = null;
       await chromiumManager.closeTarget(targetId);
+      this.targetId = null;
     }
+    this.destroyedFlag = true;
   }
 
   isDestroyed(): boolean {
