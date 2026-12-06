@@ -34,7 +34,7 @@ O fixture `persistence-after-reload` precisa nascer fora da lógica de produto, 
 
 `apps/desktop/scripts/rev003-runner.mjs` é o harness estrutural completo da fatia: sobe fixture loopback `persistence-after-reload`, executa baseline e variante defeituosa em sessões separadas de `agent-browser` 0.39.4, usa Chromium real, inicia vídeo antes das ações, captura screenshot do checkpoint final antes de parar a gravação, finaliza vídeo e trace, re-mede artefatos, grava `manifest.json`/`validation.json` e falha fechado sem digest OCI, versão Kiri ou ffmpeg/ffprobe. O runner exige executar dentro do container Linux Kiri; ele não fabrica identidade de ambiente e exige que o orquestrador externo forneça `imageDigest`/`kiriVersion`. A imagem Persona inventariada não instala ffmpeg; portanto o perfil mínimo precisa adicioná-lo ou a prova ficará bloqueada antes do browser.
 
-A execução de prova permanece **pendente**: a credencial GitHub disponível não tem `actions:write`, então o workflow REV-002 não pôde ser disparado e ainda não existe `runtime-pass` real. Este harness é artefato de engenharia pronto para execução, não evidência de homologação.
+Este harness é artefato de engenharia pronto para execução, não evidência de homologação. O primeiro `runtime-pass` REV-002 real já foi observado separadamente em Linux x64 no run `47584601081`, mas nenhuma execução browser/mídia REV-003 ocorreu ainda.
 
 
 ## Integração RuntimeManager implementada, ainda não executada em Kiri real
@@ -43,13 +43,19 @@ O RuntimeManager REV-004 agora executa o runner acima a partir do digest OCI pin
 
 A mutação longa fica journalada enquanto o container executa. Cancelamento, timeout sem saída observada ou perda de observação marcam `outcome_unknown`; reconciliação pode observar `Running/ExitCode` do container sem replay automático. Testes unitários usam executor fake e provam apenas fluxo/estado/comandos esperados. **Nenhuma execução Kiri/browser/mídia real ocorreu nesta integração; ela não satisfaz nenhum AC REV-003 e não é homologação.** READY tornou-se estruturalmente alcançável somente quando uma execução Kiri real produzir e validar o pacote completo; qualquer falha ou ausência de observação continua fail-closed.
 
+## Harness CI de execução real implementado, ainda não executado
+
+`apps/desktop/scripts/probe-rev003-kiri-evidence.mjs` agora é o orquestrador externo da primeira prova REV-003 em Linux x64. Ele é executado no workflow REV-002 somente depois do `runtime-pass` de bootstrap na mesma máquina Ubuntu, lê a imagem/digest exclusivamente de `rev003-evidence-profile.json`, verifica `RepoDigests` e plataforma após o pull, cria volume/container com rede `none`, root filesystem read-only, capabilities removidas, `no-new-privileges`, usuário `1000:1000` e `/tmp` tmpfs, aguarda saída terminal com observação cruzada de `wait`/`inspect`, copia `/evidence` antes da remoção e valida o pacote exportado no host. O resultado `rev003-browser-media-pass` exige exit zero, exportação comprovadamente após estado terminal, validação host completa e limpeza; qualquer lacuna vira falha ou bloqueio, nunca READY.
+
+Esse harness ainda **não executou** em Kiri real. Ele também não substitui a convergência RuntimeManager/produto nem homologa REV-003: uma execução bem-sucedida será evidência browser/mídia na combinação Linux x64 observada, não homologação multiplataforma nem prova de UX/produto.
+
 ## Estado de aceite
 
 Nenhum AC de REV-003 está satisfeito. Em particular, AC-06 (ocultar view/trocar conversa não interrompe captura) permanece **unproven**: o stream interativo pode ser independente da execução, mas não há evidência de captura durável contínua quando não há viewer.
 
 ## Próxima fatia segura
 
-Executar a imagem pinada em um host Kiri real e representativo, usando o RuntimeManager/prova descritos acima. Antes dessa execução, não existe prova de browser/mídia e nenhum AC está satisfeito.
+Executar a imagem pinada em um host Kiri real e representativo pelo harness CI acima e, depois, convergir a mesma prova com o RuntimeManager/produto. Antes dessa execução, não existe prova de browser/mídia e nenhum AC está satisfeito.
 
 ## Perfil de imagem Praxis definido, ainda não executado
 

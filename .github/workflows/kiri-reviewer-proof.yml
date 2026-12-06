@@ -12,7 +12,12 @@ on:
     paths:
       - .github/workflows/kiri-reviewer-proof.yml
       - apps/desktop/scripts/probe-kiri-bootstrap.mjs
+      - apps/desktop/scripts/probe-rev003-kiri-evidence.mjs
+      - apps/desktop/scripts/rev003-runner.mjs
+      - apps/desktop/scripts/validate-rev003-evidence.mjs
+      - apps/desktop/rev003-image/**
       - docs/super-reviewer/kiri-compatibility-matrix.json
+      - docs/super-reviewer/rev003-evidence-profile.json
 
 permissions:
   contents: read
@@ -39,6 +44,19 @@ jobs:
           name: kiri-rev002-linux-x64-deb
           path: kiri-rev002-linux-x64-deb.json
           if-no-files-found: error
+
+      - name: Run REV-003 browser/media proof on Kiri
+        run: node apps/desktop/scripts/probe-rev003-kiri-evidence.mjs --output kiri-rev003-linux-x64.json --evidence-dir rev003-evidence-linux-x64 --run-id gh-${{ github.run_id }}-linux-x64 --attempt-id attempt-${{ github.run_attempt }} --expect-arch x86_64
+
+      - name: Upload REV-003 browser/media evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kiri-rev003-linux-x64-evidence
+          path: |
+            kiri-rev003-linux-x64.json
+            rev003-evidence-linux-x64/**
+          if-no-files-found: warn
 
   windows-x64:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF')
