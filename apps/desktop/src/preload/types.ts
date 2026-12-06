@@ -393,11 +393,7 @@ export type ModusApi = {
     forward(input: { tabId: string }): Promise<BrowserTabInfo>;
     reload(input: { tabId: string }): Promise<BrowserTabInfo>;
     setBounds(input: { tabId: string; bounds: BrowserBounds }): Promise<void>;
-    show(input: {
-      tabId: string;
-      bounds: BrowserBounds;
-      overlayRemoved?: true;
-    }): Promise<void>;
+    show(input: { tabId: string; bounds: BrowserBounds; overlayRemoved?: true }): Promise<void>;
     hide(input: {
       tabId: string;
       hiddenState?: "native_set_visible_false" | "panel_suppressed_by_overlay";

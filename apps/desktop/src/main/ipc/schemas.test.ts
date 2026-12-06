@@ -20,9 +20,9 @@ describe("IPC schemas", () => {
       browserHideSchema.safeParse({ tabId: "tab", hiddenState: "panel_suppressed_by_overlay" })
         .success,
     ).toBe(true);
-    expect(browserHideSchema.safeParse({ tabId: "tab", hiddenState: "window_hidden" }).success).toBe(
-      false,
-    );
+    expect(
+      browserHideSchema.safeParse({ tabId: "tab", hiddenState: "window_hidden" }).success,
+    ).toBe(false);
     expect(
       browserShowSchema.safeParse({
         tabId: "tab",
