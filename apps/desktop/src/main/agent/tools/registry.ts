@@ -63,7 +63,7 @@ export function getToolTarget(event: ToolCallEvent): string {
  * `merge`/`cherry-pick`/`revert` are writes exactly like `commit`/`push`.
  */
 function isGitWriteCommand(command: string): boolean {
-  return /\bgit\s+(?:(?:-C|-c|--git-dir(?:=|-)|--work-tree(?:=|-))\s*\S+\s+)*(commit|push|reset|clean|checkout\s+--|restore\b|branch\s+-D|worktree\s+remove|stash\s+(drop|clear)|rebase|apply|merge|cherry-pick|revert)\b/i.test(
+  return /\bgit\s+(?:(?:-C|-c|--git-dir|--work-tree)(?:\s+|=)\S+\s+)*(commit|push|reset|clean|checkout\s+--|restore\b|branch\s+-D|worktree\s+remove|stash\s+(?:drop|clear)|rebase|apply|merge|cherry-pick|revert)(?![\w-])/i.test(
     command,
   );
 }
@@ -81,15 +81,22 @@ function isGitWriteCommand(command: string): boolean {
  */
 function isFileDeleteCommand(command: string): boolean {
   return (
-    /\b(?:rm|rmdir|unlink|shred)\b/.test(command) ||
-    /(?:^|\s)-delete\b/.test(command) ||
-    /\bdd\s[^;|&]*\bof=\S/.test(command)
+    // Case-insensitive: APFS is case-insensitive by default on macOS, so
+    // `RM -rf x` executes rm there.
+    /\b(?:rm|rmdir|unlink|shred)\b/i.test(command) ||
+    /(?:^|\s)-delete\b/i.test(command) ||
+    /\bdd\s[^;|&]*\bof=\S/i.test(command)
   );
 }
 
-/** Redirecting output straight into a device is destruction, not an edit. */
+/**
+ * Redirecting output straight into a raw storage device is destruction, not
+ * an edit. Positive allowlist of destructive device families; pseudo-devices
+ * that discard or forward bytes (null, zero, stdout, stderr, tty, fd/N, full,
+ * random, pts/N...) stay out regardless of not being enumerated.
+ */
 function isDeviceWriteCommand(command: string): boolean {
-  return /(?:^|\s)>+\s*\/dev\//.test(command);
+  return /(?:^|\s)>+\s*\/dev\/(?:sd|hd|vd|xvd|nvme|mmcblk|mapper\/|disk|rdisk|loop)/i.test(command);
 }
 
 function isMutatingShellCommand(command: string): boolean {

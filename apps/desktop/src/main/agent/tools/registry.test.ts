@@ -369,6 +369,8 @@ describe("SEC-01/02 destructive classification", () => {
     'bash -c "rm -rf x"',
     'sh -c "rm x"',
     'eval "rm x"',
+    "RM -rf x",
+    "Rm arquivo.txt",
     "find . -name '*.tmp' -delete",
     "find /var/log -delete",
     "find . -exec rm {} +",
@@ -386,6 +388,15 @@ describe("SEC-01/02 destructive classification", () => {
     "> /dev/sda",
     "cat img.iso > /dev/sda",
     "dd of=/dev/sda if=x",
+    "cat x > /dev/nvme0n1",
+    "dd of=/dev/disk2 if=x",
+    "cat x > /dev/rdisk2",
+    "> /dev/mmcblk0",
+    "cat x > /dev/mapper/vg-lv",
+    "> /dev/loop0",
+    "> /dev/vda",
+    "> /dev/xvda",
+    "> /dev/hda",
   ])("classifies device write %s as file.delete high-risk", (command) => {
     expect(classifyShellCommand(command)).toEqual({ action: "file.delete", dangerous: true });
   });
@@ -401,6 +412,9 @@ describe("SEC-01/02 destructive classification", () => {
     "git --git-dir=x push",
     "git -C repo -c k=v rebase main",
     "git --work-tree=x apply patch.diff",
+    "git --git-dir x push",
+    "git --work-tree x push",
+    "git -C repo merge feature",
   ])("classifies %s as git.write high-risk", (command) => {
     expect(classifyShellCommand(command)).toEqual({ action: "git.write", dangerous: true });
   });
@@ -412,6 +426,18 @@ describe("SEC-01/02 destructive classification", () => {
     "tee resultado.txt",
   ])("keeps in-place edit %s as medium shell.execute", (command) => {
     expect(classifyShellCommand(command)).toEqual({ action: "shell.execute", dangerous: true });
+  });
+
+  it.each([
+    "echo hi > /dev/null",
+    "echo hi >/dev/null 2>&1",
+    "echo hi > /dev/stdout",
+    "echo hi > /dev/stderr",
+    "echo hi > /dev/tty",
+    "echo hi > /dev/fd/1",
+    "echo hi > /dev/zero",
+  ])("keeps pseudo-device redirect %s free of file.delete classification", (command) => {
+    expect(classifyShellCommand(command).action).not.toBe("file.delete");
   });
 
   it.each([
@@ -427,6 +453,13 @@ describe("SEC-01/02 destructive classification", () => {
     const verdict = classifyShellCommand(command);
     expect(verdict.action).not.toBe("file.delete");
     expect(verdict).toEqual({ action: "shell.execute", dangerous: false });
+  });
+
+  it("keeps read-only git merge-base out of git.write", () => {
+    // merge-base was already medium shell.execute before this slice (generic
+    // git heuristics); the regression guard is only that it must not be
+    // promoted to the git.write high-risk action.
+    expect(classifyShellCommand("git merge-base main HEAD").action).toBe("shell.execute");
   });
 
   it.each([
