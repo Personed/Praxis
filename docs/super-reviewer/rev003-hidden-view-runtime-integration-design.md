@@ -1,6 +1,6 @@
 # REV-003 hidden-view — design de integração ReviewRun/RuntimeManager
 
-Data: 2026-12-06. Estado: `design_only_not_implemented`. Este documento não executa probe, não produz evidência hidden-view, não altera READY e não homologa REV-003.
+Data: 2026-12-06. Estado: `coordinator_primitive_and_package_import_implemented_end_to_end_runner_not_implemented`. Este documento não executa probe, não produz evidência hidden-view, não altera READY e não homologa REV-003.
 
 ## Restrição arquitetural observada
 
@@ -53,6 +53,10 @@ O adapter de encoding/packaging em preparação paralela pelo worker será injet
 ## Integração factual de conversa
 
 `conversation_switched` deve ser registrado quando a conversa ativa muda no host enquanto a mesma ReviewRun continua. O evento precisa conter a conversa anterior/nova ou uma identidade factual equivalente, sem parar captura. Trocar de conversa não atravessa cancelamento/conclusão da run, fechamento da tab hospedeira/workspace nem remoção do container/recurso.
+
+## Atualização de implementação parcial
+
+O `ReviewRunCaptureCoordinator` já existe como primitivo produtivo e agora também exige/importa artefatos empacotados pelo finalizador no `ReviewArtifactStore` antes de settle da attempt e release do lease. Isso continua sem runner REV-008 end-to-end, sem probe, sem vídeo real executado e sem evidência/homologação.
 
 ## Implementação mínima subsequente
 

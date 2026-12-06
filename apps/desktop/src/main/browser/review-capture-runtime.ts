@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
+import { createReadStream } from "node:fs";
+import { realpath } from "node:fs/promises";
+import { join, relative, resolve, sep } from "node:path";
 import type { ReviewExecutionScope } from "../agent/review-execution-store";
 import {
   cancelKiriRuntimeConsumer,
@@ -30,6 +32,74 @@ export type HiddenViewArtifactFinalizer = {
   }): Promise<unknown>;
 };
 
+export type ReviewArtifactImporter = {
+  importArtifact(
+    scope: ReviewExecutionScope,
+    input: {
+      artifactId: string;
+      attemptId: string;
+      kind: string;
+      mediaType: string;
+      sizeBytes: number;
+      sha256: string;
+      completeness: "complete" | "partial";
+    },
+    source: AsyncIterable<Uint8Array>,
+    options: { maxBytes: number },
+  ): Promise<unknown>;
+};
+
+type PackagedArtifact = {
+  artifactRef: string;
+  path: string;
+  sha256: string;
+  sizeBytes: number;
+};
+
+const packagedArtifactRoles = [
+  ["video", "video", "video/mp4"],
+  ["trace", "trace", "application/x-ndjson"],
+  ["screenshot", "screenshot", "image/png"],
+  ["eventLog", "event-log", "application/x-ndjson"],
+  ["manifest", "manifest", "application/json"],
+] as const;
+
+function readPackagedArtifact(value: unknown, role: string): PackagedArtifact {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`hidden-view package is missing ${role}`);
+  }
+  const artifact = value as Record<string, unknown>;
+  if (
+    typeof artifact.artifactRef !== "string" ||
+    artifact.artifactRef.length === 0 ||
+    typeof artifact.path !== "string" ||
+    artifact.path.length === 0 ||
+    typeof artifact.sha256 !== "string" ||
+    !/^[a-f0-9]{64}$/.test(artifact.sha256) ||
+    !Number.isSafeInteger(artifact.sizeBytes) ||
+    (artifact.sizeBytes as number) <= 0
+  ) {
+    throw new Error(`hidden-view package has invalid ${role} metadata`);
+  }
+  if (artifact.path.startsWith("/") || artifact.path.split(/[/]+/).includes("..")) {
+    throw new Error(`hidden-view package ${role} path escapes its output directory`);
+  }
+  return artifact as PackagedArtifact;
+}
+
+async function containedPackageFile(
+  outputDirectory: string,
+  artifactPath: string,
+): Promise<string> {
+  const outputRoot = await realpath(outputDirectory);
+  const candidate = await realpath(resolve(outputRoot, artifactPath));
+  const rel = relative(outputRoot, candidate);
+  if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`)) {
+    throw new Error("hidden-view package artifact escapes its output directory");
+  }
+  return candidate;
+}
+
 type ActiveCapture = {
   scope: ReviewExecutionScope;
   attemptId: string;
@@ -56,6 +126,7 @@ export class ReviewRunCaptureCoordinator {
       execution: ReviewCaptureExecution;
       waitForRuntime?: (input: KiriEnsureReadyInput) => Promise<KiriRuntimeOperation>;
       cancelRuntimeConsumer?: (consumerId: string) => Promise<unknown>;
+      artifactStore?: ReviewArtifactImporter;
     },
   ) {}
 
@@ -70,6 +141,9 @@ export class ReviewRunCaptureCoordinator {
   }): Promise<{ captureSessionId: string; captureDirectory: string }> {
     const runId = input.scope.runId;
     if (this.active.has(runId)) throw new Error("ReviewRun capture is already active");
+    if (input.finalizer && !this.deps.artifactStore) {
+      throw new Error("hidden-view artifact finalization requires a ReviewArtifactStore");
+    }
     if (this.deps.execution.getRun(input.scope).executionStatus !== "running") {
       throw new Error("ReviewRun capture requires a running ReviewRun");
     }
@@ -154,25 +228,36 @@ export class ReviewRunCaptureCoordinator {
     });
   }
 
-  async complete(
-    reviewRunId: string,
-  ): Promise<{ captureDirectory: string; packageResult?: unknown }> {
+  async complete(reviewRunId: string): Promise<{
+    captureDirectory: string;
+    packageResult?: unknown;
+    artifactReferences?: unknown[];
+  }> {
     const capture = this.requireActive(reviewRunId);
     let packageResult: unknown;
+    let artifactReferences: unknown[] | undefined;
     try {
       await completeReviewRunBrowserCapture(reviewRunId);
       if (capture.finalizer) {
+        const outputDirectory = join(capture.captureDirectory, "packaged");
         packageResult = await capture.finalizer.finalize({
           captureDirectory: capture.captureDirectory,
-          outputDirectory: join(capture.captureDirectory, "packaged"),
+          outputDirectory,
           runId: reviewRunId,
           attemptId: capture.attemptId,
         });
+        artifactReferences = await this.importPackagedArtifacts(
+          capture.scope,
+          capture.attemptId,
+          outputDirectory,
+          packageResult,
+        );
       }
       this.finishAttempt(capture.scope, capture.attemptId, "completed");
       return {
         captureDirectory: capture.captureDirectory,
         ...(packageResult !== undefined ? { packageResult } : {}),
+        ...(artifactReferences !== undefined ? { artifactReferences } : {}),
       };
     } catch (error) {
       this.finishAttempt(capture.scope, capture.attemptId, "failed");
@@ -192,6 +277,52 @@ export class ReviewRunCaptureCoordinator {
       await this.cancelRuntime(capture.consumerId);
       this.active.delete(reviewRunId);
     }
+  }
+
+  private async importPackagedArtifacts(
+    scope: ReviewExecutionScope,
+    attemptId: string,
+    outputDirectory: string,
+    packageResult: unknown,
+  ): Promise<unknown[]> {
+    if (!this.deps.artifactStore) {
+      throw new Error("hidden-view artifact import requires a ReviewArtifactStore");
+    }
+    const evidencePackage = (packageResult as { evidencePackage?: unknown } | null)
+      ?.evidencePackage;
+    if (!evidencePackage || typeof evidencePackage !== "object" || Array.isArray(evidencePackage)) {
+      throw new Error("hidden-view finalizer did not produce an evidencePackage");
+    }
+    const refs: unknown[] = [];
+    const seen = new Set<string>();
+    for (const [role, kind, mediaType] of packagedArtifactRoles) {
+      const artifact = readPackagedArtifact(
+        (evidencePackage as Record<string, unknown>)[role],
+        role,
+      );
+      if (seen.has(artifact.artifactRef)) {
+        throw new Error(`duplicate hidden-view artifact ref ${artifact.artifactRef}`);
+      }
+      seen.add(artifact.artifactRef);
+      const path = await containedPackageFile(outputDirectory, artifact.path);
+      refs.push(
+        await this.deps.artifactStore.importArtifact(
+          scope,
+          {
+            artifactId: artifact.artifactRef,
+            attemptId,
+            kind,
+            mediaType,
+            sizeBytes: artifact.sizeBytes,
+            sha256: artifact.sha256,
+            completeness: "complete",
+          },
+          createReadStream(path),
+          { maxBytes: artifact.sizeBytes },
+        ),
+      );
+    }
+    return refs;
   }
 
   private requireActive(reviewRunId: string): ActiveCapture {

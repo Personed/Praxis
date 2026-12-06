@@ -1,3 +1,8 @@
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const browserService = vi.hoisted(() => ({
@@ -194,6 +199,110 @@ describe("ReviewRunCaptureCoordinator", () => {
     expect(cancelRuntimeConsumer).toHaveBeenCalledOnce();
     expect(finishAttempt).toHaveBeenCalledOnce();
     expect(events).toEqual(["start-attempt", "cancel-runtime", "finish-attempt"]);
+  });
+
+  it("requires artifact storage before activating a finalizer-backed capture", async () => {
+    const events: string[] = [];
+    const coordinator = new ReviewRunCaptureCoordinator({
+      execution: execution(events),
+      waitForRuntime: vi.fn(async () => readyOperation()),
+    });
+
+    await expect(
+      coordinator.begin({
+        scope,
+        attemptId: "attempt-1",
+        tabId: "tab-1",
+        conversationId: "conversation-1",
+        captureRoot: "/tmp/captures",
+        runtime: runtimeInput,
+        finalizer: { finalize: vi.fn(async () => ({})) },
+      }),
+    ).rejects.toThrow("requires a ReviewArtifactStore");
+    expect(events).toEqual([]);
+  });
+
+  it("imports packaged hidden-view artifacts before settling the attempt", async () => {
+    const events: string[] = [];
+    const root = mkdtempSync(join(tmpdir(), "review-capture-package-"));
+    const artifactStore = {
+      importArtifact: vi.fn(async (_scope, input) => {
+        events.push(`import:${input.kind}`);
+        return input;
+      }),
+    };
+    const coordinator = new ReviewRunCaptureCoordinator({
+      execution: execution(events),
+      waitForRuntime: vi.fn(async () => readyOperation()),
+      cancelRuntimeConsumer: vi.fn(async () => {
+        events.push("cancel-runtime");
+      }),
+      artifactStore,
+    });
+    const finalizer = {
+      finalize: vi.fn(async ({ outputDirectory }: { outputDirectory: string }) => {
+        events.push("finalize-package");
+        mkdirSync(outputDirectory, { recursive: true });
+        const artifact = (name: string, content: string) => {
+          writeFileSync(join(outputDirectory, name), content);
+          return {
+            artifactRef: `artifact-${name.replaceAll(".", "-")}`,
+            path: name,
+            sha256: createHash("sha256").update(content).digest("hex"),
+            sizeBytes: Buffer.byteLength(content),
+            measuredAtExecution: true,
+          };
+        };
+        return {
+          evidencePackage: {
+            video: artifact("video.mp4", "video"),
+            trace: artifact("trace.jsonl", "trace"),
+            screenshot: artifact("screenshot.png", "screenshot"),
+            eventLog: artifact("events.jsonl", "events"),
+            manifest: artifact("execution-manifest.json", "{}"),
+          },
+        };
+      }),
+    };
+    browserService.completeReviewRunBrowserCapture.mockImplementation(async () => {
+      events.push("capture-finalized");
+    });
+    await coordinator.begin({
+      scope,
+      attemptId: "attempt-1",
+      tabId: "tab-1",
+      conversationId: "conversation-1",
+      captureRoot: root,
+      runtime: runtimeInput,
+      finalizer,
+    });
+    events.length = 0;
+
+    const completed = await coordinator.complete(scope.runId);
+
+    expect(events).toEqual([
+      "capture-finalized",
+      "finalize-package",
+      "import:video",
+      "import:trace",
+      "import:screenshot",
+      "import:event-log",
+      "import:manifest",
+      "finish-attempt",
+      "cancel-runtime",
+    ]);
+    expect(completed.artifactReferences).toHaveLength(5);
+    expect(artifactStore.importArtifact).toHaveBeenCalledWith(
+      scope,
+      expect.objectContaining({
+        attemptId: "attempt-1",
+        kind: "video",
+        mediaType: "video/mp4",
+        completeness: "complete",
+      }),
+      expect.anything(),
+      expect.objectContaining({ maxBytes: expect.any(Number) }),
+    );
   });
 
   it("records conversation switching as hidden without stopping the capture session", async () => {
