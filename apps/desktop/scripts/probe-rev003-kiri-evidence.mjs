@@ -175,8 +175,7 @@ async function main() {
     runId: args.runId,
     attemptId: args.attemptId,
     outcome: "blocked",
-    verificationScope:
-      "linux-kiri-browser-media-execution; RuntimeManager productive READY and cross-platform support are not claimed",
+    verificationScope: `${process.platform === "darwin" ? "macos" : process.platform}-${args.expectArch}-kiri-browser-media-execution; RuntimeManager productive READY, REV-003 homologation and broader cross-platform support are not claimed`,
     host: {
       platform: process.platform,
       arch: process.arch,
@@ -211,12 +210,22 @@ async function main() {
   let hostValidation = null;
 
   async function kiri(argsForKiri, timeout = 30_000) {
+    if (process.platform === "darwin") {
+      return recordCommand(commands, await command(args.kiriPath, argsForKiri, timeout));
+    }
     return kiriCommand(user, commands, argsForKiri, timeout);
   }
 
   try {
-    if (process.platform !== "linux")
-      throw new Error("REV-003 Kiri evidence harness currently runs only on Linux runners");
+    if (process.platform !== "linux" && process.platform !== "darwin")
+      throw new Error(
+        "REV-003 Kiri evidence harness currently runs only on Linux and macOS runners",
+      );
+    if (process.platform === "darwin") {
+      if (!args.kiriPath) throw new Error("missing required --kiri-path on macOS runners");
+      if (!existsSync(args.kiriPath))
+        throw new Error(`macOS Kiri CLI does not exist at ${args.kiriPath}`);
+    }
 
     const profile = JSON.parse(await readFile(profilePath, "utf8"));
     const image = loadEvidenceImageSelection(profile);

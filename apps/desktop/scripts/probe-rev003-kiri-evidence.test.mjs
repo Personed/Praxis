@@ -22,11 +22,21 @@ const profile = JSON.parse(
 
 test("REV-003 Kiri harness requires a safe outer run identity", () => {
   expect(
-    parseArgs(["--run-id", "gh-1-linux", "--attempt-id", "attempt-1", "--output", "out.json"]),
+    parseArgs([
+      "--run-id",
+      "gh-1-linux",
+      "--attempt-id",
+      "attempt-1",
+      "--output",
+      "out.json",
+      "--kiri-path",
+      "/Users/runner/Applications/Kiri.app/Contents/MacOS/kiri",
+    ]),
   ).toMatchObject({
     runId: "gh-1-linux",
     attemptId: "attempt-1",
     output: "out.json",
+    kiriPath: "/Users/runner/Applications/Kiri.app/Contents/MacOS/kiri",
   });
   expect(() => parseArgs([])).toThrow("missing required --run-id");
   expect(() => parseArgs(["--run-id", "bad name"])).toThrow("unsafe characters");
@@ -88,7 +98,7 @@ test("harness uses pinned profile image, isolation, export-before-removal and fa
   );
 });
 
-test("workflow executes REV-003 only after Linux runtime pass and uploads the evidence package", () => {
+test("workflow executes REV-003 only after runtime pass and uploads per-platform evidence", () => {
   const bootstrapIndex = workflow.indexOf("Run REV-002 Kiri bootstrap proof");
   const rev003Index = workflow.indexOf("Run REV-003 browser/media proof on Kiri");
   const uploadIndex = workflow.indexOf("Upload REV-003 browser/media evidence");
@@ -99,5 +109,32 @@ test("workflow executes REV-003 only after Linux runtime pass and uploads the ev
   expect(workflow).toContain("docs/super-reviewer/rev003-evidence-profile.json");
   expect(workflow).toContain("rev003-evidence-linux-x64/**");
   expect(workflow).toContain("kiri-rev003-linux-x64-evidence");
+
+  const macosJobIndex = workflow.indexOf("macos-x64:");
+  const macosBootstrapIndex = workflow.indexOf(
+    "--output kiri-rev002-macos-x64.json",
+    macosJobIndex,
+  );
+  const macosFfprobeIndex = workflow.indexOf("brew install ffmpeg", macosJobIndex);
+  const macosRev003Index = workflow.indexOf("--output kiri-rev003-macos-x64.json", macosJobIndex);
+  const macosUploadIndex = workflow.indexOf("kiri-rev003-macos-x64-evidence", macosJobIndex);
+  expect(macosBootstrapIndex).toBeGreaterThan(macosJobIndex);
+  expect(macosFfprobeIndex).toBeGreaterThan(macosBootstrapIndex);
+  expect(macosRev003Index).toBeGreaterThan(macosFfprobeIndex);
+  expect(macosUploadIndex).toBeGreaterThan(macosRev003Index);
+  expect(workflow).toContain("rev003-evidence-macos-x64/**");
+  expect(workflow).toContain('--kiri-path "$HOME/Applications/Kiri.app/Contents/MacOS/kiri"');
   expect(workflow).not.toContain("REV-003 está homologada");
+});
+
+test("macOS REV-003 harness path is explicit and other platforms stay fail-closed", () => {
+  expect(source).toContain('process.platform !== "linux" && process.platform !== "darwin"');
+  expect(source).toContain("missing required --kiri-path on macOS runners");
+  expect(source).toContain("command(args.kiriPath, argsForKiri, timeout)");
+  expect(source).toContain('"KIRI_SOCKET=/run/kiri/docker.sock"');
+  expect(source).toContain("macos");
+  expect(source).toContain("broader cross-platform support are not claimed");
+  expect(source).not.toContain(
+    "REV-003 Kiri evidence harness currently runs only on Linux runners",
+  );
 });

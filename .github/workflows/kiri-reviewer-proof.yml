@@ -131,6 +131,24 @@ jobs:
           path: kiri-rev002-macos-x64.json
           if-no-files-found: error
 
+      - name: Install host-side ffprobe for independent media validation
+        run: |
+          brew install ffmpeg
+          ffprobe -version
+
+      - name: Run REV-003 browser/media proof on Kiri
+        run: node apps/desktop/scripts/probe-rev003-kiri-evidence.mjs --output kiri-rev003-macos-x64.json --evidence-dir rev003-evidence-macos-x64 --run-id gh-${{ github.run_id }}-macos-x64 --attempt-id attempt-${{ github.run_attempt }} --expect-arch x86_64 --kiri-path "$HOME/Applications/Kiri.app/Contents/MacOS/kiri"
+
+      - name: Upload REV-003 browser/media evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kiri-rev003-macos-x64-evidence
+          path: |
+            kiri-rev003-macos-x64.json
+            rev003-evidence-macos-x64/**
+          if-no-files-found: warn
+
   macos-arm64:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF')
     runs-on: macos-15
