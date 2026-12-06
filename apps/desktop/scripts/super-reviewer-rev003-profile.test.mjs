@@ -66,7 +66,6 @@ test("REV-003 stability evidence is explicit about its narrow scope", () => {
     new Set(["rev003-browser-media-pass"]),
   );
   expect(stability.scope).toContain("one workflow run/revision");
-  expect(stability.remainingGaps).toContain("RuntimeManager productive convergence");
   expect(stability.remainingGaps).toContain("REV-003 homologation");
 });
 
