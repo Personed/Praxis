@@ -768,6 +768,21 @@ impl Read for DeadlineReader<'_> {
 #[cfg(target_os = "linux")]
 const HARNESS_FRAME_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// Frame read failures keep their timeout classification instead of collapsing
+/// into a generic handshake failure: a wedged mute worker must surface as
+/// TimedOut evidence, distinct from protocol corruption.
+#[cfg(target_os = "linux")]
+fn classify_frame_error(
+    err: modus_plugin_execution_protocol::ProtocolError,
+) -> WorkerBootstrapFailure {
+    match err {
+        modus_plugin_execution_protocol::ProtocolError::IoFailure(io::ErrorKind::TimedOut) => {
+            WorkerBootstrapFailure::TimedOut
+        }
+        _ => WorkerBootstrapFailure::HandshakeFailed,
+    }
+}
+
 #[cfg(target_os = "linux")]
 fn wasm_probe_invoke<O: Read>(
     input: &mut File,
@@ -784,8 +799,7 @@ fn wasm_probe_invoke<O: Read>(
         encode_wasm_invoke(&request).map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
     write_probe_frame(input, &frame)?;
     loop {
-        let response = read_bounded_worker_frame(&mut *output)
-            .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
+        let response = read_bounded_worker_frame(&mut *output).map_err(classify_frame_error)?;
         if let Ok(result) = decode_wasm_invoke_result(&response) {
             return Ok(result);
         }
@@ -1740,8 +1754,7 @@ impl LinuxWorkerHarness {
         write_probe_frame(&mut self.input, &frame)?;
         let response = {
             let mut reader = DeadlineReader::new(&mut self.output, HARNESS_FRAME_TIMEOUT);
-            read_bounded_worker_frame(&mut reader)
-                .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?
+            read_bounded_worker_frame(&mut reader).map_err(classify_frame_error)?
         };
         let result = decode_wasm_load_result(&response)
             .map_err(|_| WorkerBootstrapFailure::HandshakeFailed)?;
@@ -2204,6 +2217,12 @@ fn terminate_worker_with_evidence(
     let procs = cgroup.procs_pids().map_err(map_cgroup_failure)?;
     let pids_current = cgroup.pids_current().map_err(map_cgroup_failure)?;
     let rmdir_ok = cgroup.cleanup().is_ok();
+    // A failed rmdir leaves a residual cgroup behind: that is cleanup failure
+    // evidence by itself, never a successful termination with a false flag
+    // for callers to ignore.
+    if !rmdir_ok {
+        return Err(WorkerBootstrapFailure::CleanupFailed);
+    }
     Ok(LifecycleTerminationEvidence {
         kill_to_reap_ms,
         root_signal: status.signal(),
@@ -2655,16 +2674,22 @@ fn linux_lifecycle_concurrent_teardown_smoke() -> Result<(), WorkerBootstrapFail
         // loop converts any residual block into fail-closed evidence.
         let join_deadline = Instant::now() + Duration::from_secs(120);
         let mut windows = Vec::new();
+        let mut thread_failures = 0_u32;
+        // Aggregate rather than fail-fast: every handle is joined up to the
+        // deadline even when a sibling already failed, so each thread finishes
+        // its own cleanup and the residual-cgroup check afterwards observes
+        // the final state instead of an abandoned half-teardown.
         for handle in handles {
             loop {
                 if handle.is_finished() {
-                    let joined = handle
-                        .join()
-                        .map_err(|_| WorkerBootstrapFailure::CleanupFailed)??;
-                    windows.push(joined);
+                    match handle.join() {
+                        Ok(Ok(joined)) => windows.push(joined),
+                        Ok(Err(_)) | Err(_) => thread_failures += 1,
+                    }
                     break;
                 }
                 if Instant::now() >= join_deadline {
+                    abort.store(true, std::sync::atomic::Ordering::SeqCst);
                     eprintln!(
                         "telemetry: lifecycle-concurrent iteration={iteration} stage=join-timeout-hang-diagnostic"
                     );
@@ -2672,6 +2697,12 @@ fn linux_lifecycle_concurrent_teardown_smoke() -> Result<(), WorkerBootstrapFail
                 }
                 std::thread::sleep(Duration::from_millis(20));
             }
+        }
+        if thread_failures > 0 {
+            eprintln!(
+                "telemetry: lifecycle-concurrent iteration={iteration} stage=thread-failures count={thread_failures}"
+            );
+            return Err(WorkerBootstrapFailure::HandshakeFailed);
         }
         let max_start = windows.iter().map(|w| w.1).max().unwrap_or(0);
         let min_end = windows.iter().map(|w| w.2).min().unwrap_or(0);
