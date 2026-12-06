@@ -12,8 +12,14 @@ import type {
 import type { ToolProfileName } from "../../../shared/tools";
 import { SUBAGENT_TOOL_UI } from "../../../shared/tools";
 import { getActiveAgentRun } from "../agent-run-store";
+import { getAgentSession } from "../agent-store";
+import { isFeatureFlagEnabled } from "../harness/feature-flags";
 import { classifyHarnessTask } from "../harness/task-classifier";
 import { listModels } from "../model-service";
+import {
+  defaultReviewContextArtifactRoot,
+  prepareReviewContextInvocation,
+} from "../review-context-invocation";
 import type { AgentRuntime } from "../runtime";
 import { resolveAvailableSubagent } from "../subagents-config";
 import { toolRegistry } from "./registry";
@@ -193,27 +199,70 @@ const taskTool: ToolDefinition = defineTool({
       reasonCodes,
     };
     context.emit(routeEvent);
-    const result = await currentOps().runSubagent(context.window, {
-      parentSessionId: ownerId,
-      task: params.description.trim(),
-      prompt: params.prompt,
-      subagentType: configured?.name ?? "task",
-      ...(configured || modelId
+    const subagentConfig =
+      configured || modelId
         ? {
-            subagent: {
-              name: configured?.name ?? "task",
-              body: configured?.body ?? "",
-              model,
-              readOnly: configured?.readOnly ?? false,
-              ...(configured?.tools ? { tools: configured.tools } : {}),
-              ...(configured?.disallowedTools
-                ? { disallowedTools: configured.disallowedTools }
-                : {}),
-              isolation: configured?.isolation ?? "shared",
-            },
+            name: configured?.name ?? "task",
+            body: configured?.body ?? "",
+            model,
+            readOnly: configured?.readOnly ?? false,
+            ...(configured?.tools ? { tools: configured.tools } : {}),
+            ...(configured?.disallowedTools ? { disallowedTools: configured.disallowedTools } : {}),
+            isolation: configured?.isolation ?? "shared",
           }
-        : {}),
-    });
+        : undefined;
+    let reviewContextInvocation:
+      | Awaited<ReturnType<typeof prepareReviewContextInvocation>>
+      | undefined;
+    if (isFeatureFlagEnabled("MODUS_REVIEW_CONTEXT_BUNDLE") && configured?.name === "reviewer") {
+      const parent = getAgentSession(ownerId);
+      if (!parent) throw new Error("Review context requires the persisted origin session");
+      const explicitChildModelId =
+        modelId ?? (configured.model !== "inherit" ? configured.model : undefined);
+      const childModelId = explicitChildModelId ?? context.modelId;
+      if (!childModelId) {
+        throw new Error("Review context requires the factual child model selection");
+      }
+      reviewContextInvocation = await prepareReviewContextInvocation({
+        artifactRoot: defaultReviewContextArtifactRoot(),
+        workspaceRoot: parent.cwd,
+        workspaceId: parent.workspaceId,
+        originSessionId: ownerId,
+        originAgentRunId: activeRun.id,
+        originMessageId: activeRun.userMessageId,
+        mode: taskMode,
+        objective: params.prompt,
+        childModelId,
+        reviewerPolicy: {
+          name: configured.name,
+          readOnly: configured.readOnly,
+          ...(configured.tools ? { tools: configured.tools } : {}),
+          ...(configured.disallowedTools ? { disallowedTools: configured.disallowedTools } : {}),
+          isolation: configured.isolation,
+        },
+      });
+    }
+    let result: Awaited<ReturnType<SubagentToolOps["runSubagent"]>>;
+    try {
+      result = await currentOps().runSubagent(context.window, {
+        parentSessionId: ownerId,
+        task: params.description.trim(),
+        prompt: params.prompt,
+        subagentType: configured?.name ?? "task",
+        ...(subagentConfig ? { subagent: subagentConfig } : {}),
+        ...(reviewContextInvocation
+          ? { reviewContextBundle: reviewContextInvocation.reference }
+          : {}),
+      });
+    } catch (error) {
+      try {
+        reviewContextInvocation?.markPreparationFailed();
+      } catch {
+        // Preserve the dispatch rejection as the tool failure.
+      }
+      throw error;
+    }
+    reviewContextInvocation?.markEnvironmentReady(result.session.id);
     return toResult(
       [
         `Background task started (id=${result.session.id}): ${params.description.trim()}`,

@@ -1,4 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { getActiveAgentRun } from "../agent-run-store";
+import { getAgentSession } from "../agent-store";
+import { resetFeatureFlagOverrides, setFeatureFlagOverrides } from "../harness/feature-flags";
+import { prepareReviewContextInvocation } from "../review-context-invocation";
 import { toolRegistry } from "./registry";
 import {
   registerSubagentTools,
@@ -10,9 +14,30 @@ import { setAgentToolContext } from "./tool-context";
 
 vi.mock("../model-service", () => ({ listModels: () => [] }));
 
+const reviewContextMocks = vi.hoisted(() => ({
+  prepare: vi.fn(),
+}));
+
+vi.mock("../review-context-invocation", () => ({
+  defaultReviewContextArtifactRoot: () => "/review-artifacts",
+  prepareReviewContextInvocation: reviewContextMocks.prepare,
+}));
+
+vi.mock("../agent-store", () => ({
+  getAgentSession: vi.fn(),
+}));
+
 vi.mock("../agent-run-store", () => ({
   getActiveAgentRun: vi.fn(() => ({ id: "run-current" })),
 }));
+
+afterEach(() => {
+  resetFeatureFlagOverrides();
+  reviewContextMocks.prepare.mockReset();
+  vi.mocked(getAgentSession).mockReset();
+  vi.mocked(getActiveAgentRun).mockReset();
+  vi.mocked(getActiveAgentRun).mockReturnValue({ id: "run-current" } as never);
+});
 
 describe("resolveTaskModelId", () => {
   const available = [{ id: "openai/gpt-5.5" }, { id: "minimax/m3" }];
@@ -114,6 +139,134 @@ describe("task routing event and explicit roles", () => {
       reasonCodes: ["explicit_subagent"],
     });
     expect(JSON.stringify(event)).not.toContain("PRIVATE TASK PROMPT");
+    expect(prepareReviewContextInvocation).not.toHaveBeenCalled();
+    expect((dispatch.mock.calls[0] as unknown[] | undefined)?.[1]).not.toHaveProperty(
+      "reviewContextBundle",
+    );
+  });
+
+  it("passes a factual review context reference only for reviewer when the flag is enabled", async () => {
+    setFeatureFlagOverrides({ MODUS_REVIEW_CONTEXT_BUNDLE: true });
+    vi.mocked(getActiveAgentRun).mockReturnValue({
+      id: "run-current",
+      userMessageId: "user-message",
+    } as never);
+    vi.mocked(getAgentSession).mockReturnValue({
+      id: "parent-session",
+      workspaceId: "workspace",
+      cwd: process.cwd(),
+    } as never);
+    const markEnvironmentReady = vi.fn();
+    const markPreparationFailed = vi.fn();
+    reviewContextMocks.prepare.mockResolvedValue({
+      reference: {
+        artifactRoot: "/review-artifacts",
+        contextSnapshotId: `sha256:${"a".repeat(64)}`,
+      },
+      runId: "review-run",
+      markEnvironmentReady,
+      markPreparationFailed,
+      markSnapshotFailed: vi.fn(),
+    });
+    const dispatch = vi.fn(async () => ({ session: { id: "child-session" } }));
+    registerSubagentTools({ runSubagent: dispatch } as never);
+    setAgentToolContext({
+      workspaceId: "workspace",
+      cwd: process.cwd(),
+      sessionId: "parent-session",
+      profile: "chat",
+      mode: "build",
+      modelId: "openai/gpt-5.5",
+      window: {} as never,
+      emit: () => {},
+    });
+    const taskTool = toolRegistry
+      .getCustomToolDefinitions("chat")
+      .find((item) => item.name === "task");
+    const call = taskTool?.execute as (...args: unknown[]) => Promise<unknown>;
+
+    await call(
+      "task-context",
+      { description: "Review auth", prompt: "Review current changes", subagent: "reviewer" },
+      new AbortController().signal,
+      undefined,
+      { cwd: process.cwd() },
+    );
+
+    expect(reviewContextMocks.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({
+        artifactRoot: "/review-artifacts",
+        workspaceRoot: process.cwd(),
+        workspaceId: "workspace",
+        originSessionId: "parent-session",
+        originAgentRunId: "run-current",
+        originMessageId: "user-message",
+        mode: "build",
+        objective: "Review current changes",
+        childModelId: "openai/gpt-5.5",
+      }),
+    );
+    const input = (dispatch.mock.calls[0] as unknown[] | undefined)?.[1] as Record<string, unknown>;
+    expect(input.reviewContextBundle).toEqual({
+      artifactRoot: "/review-artifacts",
+      contextSnapshotId: `sha256:${"a".repeat(64)}`,
+    });
+    expect(markEnvironmentReady).toHaveBeenCalledWith("child-session");
+    expect(markPreparationFailed).not.toHaveBeenCalled();
+  });
+
+  it("marks preparation failed when a context-enabled reviewer dispatch is rejected", async () => {
+    setFeatureFlagOverrides({ MODUS_REVIEW_CONTEXT_BUNDLE: true });
+    vi.mocked(getActiveAgentRun).mockReturnValue({
+      id: "run-current",
+      userMessageId: "user-message",
+    } as never);
+    vi.mocked(getAgentSession).mockReturnValue({
+      id: "parent-session",
+      workspaceId: "workspace",
+      cwd: process.cwd(),
+    } as never);
+    const markPreparationFailed = vi.fn();
+    reviewContextMocks.prepare.mockResolvedValue({
+      reference: {
+        artifactRoot: "/review-artifacts",
+        contextSnapshotId: `sha256:${"a".repeat(64)}`,
+      },
+      runId: "review-run",
+      markEnvironmentReady: vi.fn(),
+      markPreparationFailed,
+      markSnapshotFailed: vi.fn(),
+    });
+    const rejection = new Error("invalid bundle");
+    const dispatch = vi.fn(async () => {
+      throw rejection;
+    });
+    registerSubagentTools({ runSubagent: dispatch } as never);
+    setAgentToolContext({
+      workspaceId: "workspace",
+      cwd: process.cwd(),
+      sessionId: "parent-session",
+      profile: "chat",
+      mode: "build",
+      modelId: "openai/gpt-5.5",
+      window: {} as never,
+      emit: () => {},
+    });
+    const taskTool = toolRegistry
+      .getCustomToolDefinitions("chat")
+      .find((item) => item.name === "task");
+    const call = taskTool?.execute as (...args: unknown[]) => Promise<unknown>;
+
+    await expect(
+      call(
+        "task-context-failure",
+        { description: "Review auth", prompt: "Review current changes", subagent: "reviewer" },
+        new AbortController().signal,
+        undefined,
+        { cwd: process.cwd() },
+      ),
+    ).rejects.toBe(rejection);
+    expect(markPreparationFailed).toHaveBeenCalledOnce();
   });
 
   it("fails closed for unknown explicit names without dispatching or emitting a route", async () => {
@@ -152,6 +305,7 @@ describe("task routing event and explicit roles", () => {
   });
 
   it("preserves the contractual generic fallback only when subagent is omitted", async () => {
+    setFeatureFlagOverrides({ MODUS_REVIEW_CONTEXT_BUNDLE: true });
     const dispatch = vi.fn(async () => ({ session: { id: "child-session" } }));
     registerSubagentTools({ runSubagent: dispatch } as never);
     setAgentToolContext({
@@ -180,6 +334,10 @@ describe("task routing event and explicit roles", () => {
       expect.objectContaining({ subagentType: "task" }),
     );
     expect((dispatch.mock.calls[0] as unknown[] | undefined)?.[1]).not.toHaveProperty("subagent");
+    expect((dispatch.mock.calls[0] as unknown[] | undefined)?.[1]).not.toHaveProperty(
+      "reviewContextBundle",
+    );
+    expect(prepareReviewContextInvocation).not.toHaveBeenCalled();
   });
 
   it.each([
