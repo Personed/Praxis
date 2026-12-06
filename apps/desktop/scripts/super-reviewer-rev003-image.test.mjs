@@ -57,14 +57,14 @@ test("REV-003 evidence image records one scoped Linux execution without homologa
   expect(entrypoint).toContain("children.add(command)");
   expect(entrypoint).toContain("await mkdir(process.env.HOME");
   expect(dockerfile).not.toMatch(/sudo|cap-add|privileged/);
-  expect(profile.praxisEvidenceImage.status).toBe("schema_v2_published_not_executed");
-  expect(profile.praxisEvidenceImage.proofStatus).toBe("not_executed");
-  expect(profile.praxisEvidenceImage.previousSchemaV1ProofEvidence.outcome).toBe(
-    "rev003-browser-media-pass",
+  expect(profile.praxisEvidenceImage.status).toBe(
+    "linux_x64_kiri_browser_media_schema_v2_passed_once_not_homologated",
   );
-  expect(profile.praxisEvidenceImage.previousSchemaV1ProofEvidence.scope).toContain(
-    "not evidence for the schema v2 digest",
+  expect(profile.praxisEvidenceImage.proofStatus).toBe(
+    "linux_x64_browser_media_schema_v2_passed_once_not_homologated",
   );
+  expect(profile.praxisEvidenceImage.proofEvidence.outcome).toBe("rev003-browser-media-pass");
+  expect(profile.praxisEvidenceImage.proofEvidence.scope).toContain("not cross-platform");
   expect(profile.praxisEvidenceImage.buildSmokeWorkflow).toBe(
     ".github/workflows/rev003-evidence-image.yml",
   );
