@@ -289,6 +289,21 @@ export class ReviewRunCaptureRegistry {
     }
   }
 
+  recordConversationSwitch(
+    reviewRunId: string,
+    input: { nextConversationId: string; hidden: boolean },
+  ): void {
+    for (const owner of this.active.values()) {
+      if (owner.reviewRunId !== reviewRunId) continue;
+      owner.recordTransition({
+        type: input.hidden ? "conversation_switched" : "conversation_resumed",
+        visibility: input.hidden ? "hidden" : "visible",
+        ...(input.hidden ? { hiddenState: "conversation_switched" } : {}),
+        conversationId: input.nextConversationId,
+      });
+    }
+  }
+
   private async settle(
     owner: ReviewRunCaptureOwner,
     captureSessionId: string,
