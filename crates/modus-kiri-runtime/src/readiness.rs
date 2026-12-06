@@ -9,7 +9,7 @@ use crate::adapters::{CommandExecutor, CommandOutcome};
 use crate::evidence::selected_rev003_evidence_image;
 use crate::{KiriRuntimeStore, ReadinessVerification, RuntimeManagerError, RuntimeOperation};
 use serde_json::{Map, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -316,6 +316,53 @@ fn rev003_run_identity(operation: &RuntimeOperation) -> (String, String) {
     )
 }
 
+#[derive(Debug)]
+struct Rev003ProofOutcome {
+    passed: bool,
+    export_dir: Option<PathBuf>,
+}
+
+fn export_rev003_evidence(
+    store: &KiriRuntimeStore,
+    operation: &RuntimeOperation,
+    resource_name: &str,
+    export_root: &Path,
+    run_id: &str,
+    attempt_id: &str,
+    executor: &dyn CommandExecutor,
+    cancellation: Option<&AtomicBool>,
+) -> Result<PathBuf, RuntimeManagerError> {
+    let export_dir = export_root.join(format!("{run_id}-{attempt_id}"));
+    std::fs::create_dir_all(&export_dir).map_err(|io_error| {
+        error(
+            "PRX_ENV_CAPABILITY_FAILED",
+            format!("could not create REV-003 host evidence directory: {io_error}"),
+        )
+    })?;
+    execute_mutation(
+        store,
+        &operation.operation_id,
+        "verify_capabilities",
+        "export_rev003_evidence_before_removal",
+        kiri_program(operation),
+        strings(&[
+            "cp",
+            &format!("{resource_name}:/evidence/."),
+            &export_dir.to_string_lossy(),
+        ]),
+        Duration::from_secs(120),
+        executor,
+        cancellation,
+    )?;
+    if !export_dir.join("manifest.json").is_file() {
+        return Err(error(
+            "PRX_ENV_CAPABILITY_FAILED",
+            "exported REV-003 evidence does not contain manifest.json on the host",
+        ));
+    }
+    Ok(export_dir)
+}
+
 /// Executes the REV-003 runner in the pinned evidence container and validates
 /// the exported package before the container is removed. The long-running
 /// mutation intent remains open while the container is polled; interruption or
@@ -325,9 +372,10 @@ fn execute_rev003_browser_media_proof(
     operation: &RuntimeOperation,
     evidence_image: &crate::evidence::EvidenceImageSelection,
     base_name: &str,
+    export_root: &Path,
     executor: &dyn CommandExecutor,
     cancellation: Option<&AtomicBool>,
-) -> Result<bool, RuntimeManagerError> {
+) -> Result<Rev003ProofOutcome, RuntimeManagerError> {
     let resource_name = format!("{base_name}-evidence");
     let cli = kiri_program(operation);
     execute_mutation(
@@ -491,8 +539,22 @@ fn execute_rev003_browser_media_proof(
         };
         if let Some(exit_code) = container_exit_code(&inspect.stdout) {
             store.complete_mutation(&intent.intent_id)?;
+            let outcome = export_rev003_evidence(
+                store,
+                operation,
+                &resource_name,
+                export_root,
+                &run_id,
+                &attempt_id,
+                executor,
+                cancellation,
+            )
+            .map(|export_dir| Rev003ProofOutcome {
+                passed: exit_code == 0,
+                export_dir: Some(export_dir),
+            });
             cleanup_evidence_container(store, operation, &resource_name, executor, cancellation);
-            return Ok(exit_code == 0);
+            return outcome;
         }
         std::thread::sleep(Duration::from_secs(1));
     }
@@ -505,6 +567,7 @@ fn execute_rev003_browser_media_proof(
 pub fn prepare_engine_and_verify(
     store: &KiriRuntimeStore,
     operation: &RuntimeOperation,
+    evidence_export_root: &Path,
     executor: &dyn CommandExecutor,
     cancellation: Option<&AtomicBool>,
 ) -> Result<ReadinessVerification, RuntimeManagerError> {
@@ -756,6 +819,7 @@ pub fn prepare_engine_and_verify(
             &operation,
             &evidence_image,
             &name,
+            evidence_export_root,
             executor,
             cancellation,
         ))
@@ -763,11 +827,12 @@ pub fn prepare_engine_and_verify(
         None
     };
     cleanup_probe_resources(store, &operation, &name, executor, cancellation);
-    let (browser_media, browser_media_observed, browser_media_error) = match browser_media_result {
-        Some(Ok(pass)) => (pass, true, None),
-        Some(Err(proof_error)) => (false, false, Some(proof_error)),
-        None => (false, false, None),
-    };
+    let (browser_media, browser_media_observed, browser_media_error, export_dir) =
+        match browser_media_result {
+            Some(Ok(outcome)) => (outcome.passed, true, None, outcome.export_dir),
+            Some(Err(proof_error)) => (false, false, Some(proof_error), None),
+            None => (false, false, None, None),
+        };
     capabilities.insert("browserCapture".into(), Value::Bool(browser_media));
     capabilities.insert("mediaExport".into(), Value::Bool(browser_media));
 
@@ -781,10 +846,14 @@ pub fn prepare_engine_and_verify(
         capability_probes_observed: browser_media_observed,
         evidence_refs: {
             let (run_id, attempt_id) = rev003_run_identity(&operation);
-            vec![
+            let mut refs = vec![
                 format!("kiri-volume:{name}-evidence"),
                 format!("rev003-run:{run_id}/{attempt_id}"),
-            ]
+            ];
+            if let Some(export_dir) = export_dir {
+                refs.push(format!("host-export:{}", export_dir.display()));
+            }
+            refs
         },
     };
     if let Some(proof_error) = browser_media_error {
@@ -847,6 +916,14 @@ mod tests {
         ) -> Result<CommandOutcome, String> {
             let joined = args.join(" ");
             self.commands.lock().unwrap().push(joined.clone());
+            if args.first().is_some_and(|arg| arg == "cp") {
+                if let Some(destination) = args.last() {
+                    let destination = Path::new(destination);
+                    std::fs::create_dir_all(destination).map_err(|error| error.to_string())?;
+                    std::fs::write(destination.join("manifest.json"), "{}")
+                        .map_err(|error| error.to_string())?;
+                }
+            }
             let stdout = if joined == "info --format {{.OSType}}" && self.endpoint {
                 "linux".to_string()
             } else if joined.contains("image inspect") {
@@ -942,7 +1019,14 @@ mod tests {
             evidence_exit_code: 0,
             commands: Mutex::new(Vec::new()),
         };
-        let readiness = prepare_engine_and_verify(&store, &operation, &executor, None).unwrap();
+        let readiness = prepare_engine_and_verify(
+            &store,
+            &operation,
+            &std::env::temp_dir().join(format!("rev003-test-{}", operation.operation_id)),
+            &executor,
+            None,
+        )
+        .unwrap();
         assert_eq!(
             readiness.capabilities.get("browserCapture"),
             Some(&Value::Bool(true))
@@ -952,6 +1036,12 @@ mod tests {
             Some(&Value::Bool(true))
         );
         assert!(readiness.capability_probes_observed);
+        assert!(
+            readiness
+                .evidence_refs
+                .iter()
+                .any(|reference| reference.starts_with("host-export:"))
+        );
         let selected = selected_rev003_evidence_image().unwrap();
         assert_eq!(readiness.image_digest, selected.digest);
         let current = store
@@ -974,6 +1064,8 @@ mod tests {
         assert!(commands.contains(&format!("image inspect {}", selected.reference)));
         assert!(commands.contains("rev003-runner.mjs"));
         assert!(commands.contains("validate-rev003-evidence.mjs"));
+        assert!(commands.contains("cp "));
+        assert!(commands.contains(":/evidence/."));
         assert!(commands.contains("--network none --read-only --cap-drop ALL"));
         assert!(commands.contains("{{.State.Running}}|{{.State.ExitCode}}"));
     }
@@ -987,7 +1079,14 @@ mod tests {
             evidence_exit_code: 1,
             commands: Mutex::new(Vec::new()),
         };
-        let error = prepare_engine_and_verify(&store, &operation, &executor, None).unwrap_err();
+        let error = prepare_engine_and_verify(
+            &store,
+            &operation,
+            &std::env::temp_dir().join(format!("rev003-test-{}", operation.operation_id)),
+            &executor,
+            None,
+        )
+        .unwrap_err();
         assert_eq!(error.code, "PRX_ENV_CAPABILITY_FAILED");
         assert!(error.message.contains("validated evidence package"));
         let current = store
@@ -1016,9 +1115,14 @@ mod tests {
             },
             cancellation: cancellation.clone(),
         };
-        let error =
-            prepare_engine_and_verify(&store, &operation, &executor, Some(cancellation.as_ref()))
-                .unwrap_err();
+        let error = prepare_engine_and_verify(
+            &store,
+            &operation,
+            &std::env::temp_dir().join(format!("rev003-test-{}", operation.operation_id)),
+            &executor,
+            Some(cancellation.as_ref()),
+        )
+        .unwrap_err();
         assert_eq!(error.code, "PRX_ENV_CANCELLED");
         let unresolved = store
             .unresolved_mutation_intents(&operation.operation_id)
@@ -1040,7 +1144,14 @@ mod tests {
             evidence_exit_code: 0,
             commands: Mutex::new(Vec::new()),
         };
-        let error = prepare_engine_and_verify(&store, &operation, &executor, None).unwrap_err();
+        let error = prepare_engine_and_verify(
+            &store,
+            &operation,
+            &std::env::temp_dir().join(format!("rev003-test-{}", operation.operation_id)),
+            &executor,
+            None,
+        )
+        .unwrap_err();
         assert_eq!(error.code, "PRX_ENV_ENGINE_UNREACHABLE");
         let commands = executor.commands.lock().unwrap().join("\n");
         assert!(!commands.contains("pull alpine@"));
