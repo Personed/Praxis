@@ -232,9 +232,7 @@ fn drain_pipe_tail(pipe: HANDLE, limit: usize) -> Option<String> {
         let mut buf = [0u8; 512];
         let want = (available as usize).min(remaining).min(buf.len()) as u32;
         let mut read = 0u32;
-        if unsafe {
-            ReadFile(pipe, buf.as_mut_ptr().cast(), want, &mut read, null_mut())
-        } == 0
+        if unsafe { ReadFile(pipe, buf.as_mut_ptr().cast(), want, &mut read, null_mut()) } == 0
             || read == 0
         {
             break;
