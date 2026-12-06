@@ -63,8 +63,20 @@ export function getToolTarget(event: ToolCallEvent): string {
  * `merge`/`cherry-pick`/`revert` are writes exactly like `commit`/`push`.
  */
 function isGitWriteCommand(command: string): boolean {
-  return /\bgit\s+(?:(?:-C|-c|--git-dir|--work-tree)(?:\s+|=)\S+\s+)*(commit|push|reset|clean|checkout\s+--|restore\b|branch\s+-D|worktree\s+remove|stash\s+(?:drop|clear)|rebase|apply|merge|cherry-pick|revert)(?![\w-])/i.test(
-    command,
+  const flags = "(?:-C|-c|--git-dir|--work-tree)(?:\\s+|=)\\S+\\s+";
+  // Legacy subcommands keep the exact original trailing-`\\b` semantics
+  // (including its dead `checkout\\s+--` edge, which the Rust-parity fixture
+  // encodes as shell.execute); newly added write subcommands use a lookahead
+  // so dashed read-only subcommands like `merge-base` never match.
+  return (
+    new RegExp(
+      `\\bgit\\s+(?:${flags})*(commit|push|reset|clean|checkout\\s+--|restore\\b|branch\\s+-D|worktree\\s+remove|stash\\s+(?:drop|clear))\\b`,
+      "i",
+    ).test(command) ||
+    new RegExp(
+      `\\bgit\\s+(?:${flags})*(rebase|apply|merge|cherry-pick|revert)(?![\\w-])`,
+      "i",
+    ).test(command)
   );
 }
 

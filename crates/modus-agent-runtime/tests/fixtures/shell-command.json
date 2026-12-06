@@ -108,7 +108,7 @@
       "name": "rm prompts",
       "command": "rm -rf dist",
       "expected": {
-        "action": "shell.execute",
+        "action": "file.delete",
         "dangerous": true
       }
     },
@@ -694,6 +694,334 @@
       "expected": {
         "action": "shell.execute",
         "dangerous": true
+      }
+    },
+    {
+      "name": "rmdir prompts as file delete",
+      "command": "rmdir pasta",
+      "expected": {
+        "action": "file.delete",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "unlink prompts as file delete",
+      "command": "unlink alvo",
+      "expected": {
+        "action": "file.delete",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "shred prompts as file delete",
+      "command": "shred -u segredo",
+      "expected": {
+        "action": "file.delete",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "uppercase rm prompts on case-insensitive filesystems",
+      "command": "RM -rf x",
+      "expected": {
+        "action": "file.delete",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "delete in compound prompts as file delete",
+      "command": "ls && rm x",
+      "expected": {
+        "action": "file.delete",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "delete leading compound prompts as file delete",
+      "command": "rm x; ls",
+      "expected": {
+        "action": "file.delete",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "delete wrapped in bash -c prompts as file delete",
+      "command": "bash -c \"rm -rf x\"",
+      "expected": {
+        "action": "file.delete",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "delete wrapped in env prompts as file delete",
+      "command": "env X=1 rm x",
+      "expected": {
+        "action": "file.delete",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "delete through absolute path prompts as file delete",
+      "command": "/bin/rm -rf build",
+      "expected": {
+        "action": "file.delete",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "find delete prompts as file delete",
+      "command": "find . -name '*.tmp' -delete",
+      "expected": {
+        "action": "file.delete",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "find exec rm prompts as file delete",
+      "command": "find . -exec rm {} +",
+      "expected": {
+        "action": "file.delete",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "dd output file prompts as file delete",
+      "command": "dd if=/dev/zero of=disco.img bs=1M",
+      "expected": {
+        "action": "file.delete",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "dd to null over-prompts documented",
+      "command": "dd if=x of=/dev/null",
+      "expected": {
+        "action": "file.delete",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "device write sda prompts as file delete",
+      "command": "cat x > /dev/sda",
+      "expected": {
+        "action": "file.delete",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "device write nvme prompts as file delete",
+      "command": "cat x > /dev/nvme0n1",
+      "expected": {
+        "action": "file.delete",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "device write rdisk prompts as file delete",
+      "command": "cat x > /dev/rdisk2",
+      "expected": {
+        "action": "file.delete",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "device write mapper prompts as file delete",
+      "command": "cat x > /dev/mapper/vg-lv",
+      "expected": {
+        "action": "file.delete",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "device write loop prompts as file delete",
+      "command": "> /dev/loop0",
+      "expected": {
+        "action": "file.delete",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "null redirect never prompts as file delete",
+      "command": "echo hi > /dev/null",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "compact null redirect never prompts as file delete",
+      "command": "echo hi >/dev/null 2>&1",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "stdout device redirect never prompts as file delete",
+      "command": "echo hi > /dev/stdout",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "stderr device redirect never prompts as file delete",
+      "command": "echo hi > /dev/stderr",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "tty device redirect never prompts as file delete",
+      "command": "echo hi > /dev/tty",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "fd device redirect never prompts as file delete",
+      "command": "echo hi > /dev/fd/1",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "zero device redirect never prompts as file delete",
+      "command": "echo hi > /dev/zero",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "echoed rm literal over-prompts documented",
+      "command": "echo \"rm -rf /\"",
+      "expected": {
+        "action": "file.delete",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "git rebase prompts as git write",
+      "command": "git rebase main",
+      "expected": {
+        "action": "git.write",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "git apply prompts as git write",
+      "command": "git apply patch.diff",
+      "expected": {
+        "action": "git.write",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "git merge prompts as git write",
+      "command": "git merge feature",
+      "expected": {
+        "action": "git.write",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "git cherry-pick prompts as git write",
+      "command": "git cherry-pick abc123",
+      "expected": {
+        "action": "git.write",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "git revert prompts as git write",
+      "command": "git revert HEAD",
+      "expected": {
+        "action": "git.write",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "git merge-base stays out of git write",
+      "command": "git merge-base main HEAD",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "git -C push prompts as git write",
+      "command": "git -C repo push",
+      "expected": {
+        "action": "git.write",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "git -c push prompts as git write",
+      "command": "git -c k=v push",
+      "expected": {
+        "action": "git.write",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "git git-dir equals push prompts as git write",
+      "command": "git --git-dir=x push",
+      "expected": {
+        "action": "git.write",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "git git-dir spaced push prompts as git write",
+      "command": "git --git-dir x push",
+      "expected": {
+        "action": "git.write",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "git work-tree spaced push prompts as git write",
+      "command": "git --work-tree x push",
+      "expected": {
+        "action": "git.write",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "git work-tree equals apply prompts as git write",
+      "command": "git --work-tree=x apply patch.diff",
+      "expected": {
+        "action": "git.write",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "arbitrary execution without delete stays medium",
+      "command": "bash -c \"echo oi\"",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": true
+      }
+    },
+    {
+      "name": "grep remover never prompts",
+      "command": "grep -r \"remover\" .",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": false
+      }
+    },
+    {
+      "name": "echo remover benign never prompts",
+      "command": "echo \"remover arquivos é perigoso\"",
+      "expected": {
+        "action": "shell.execute",
+        "dangerous": false
       }
     }
   ]

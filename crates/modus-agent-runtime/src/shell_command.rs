@@ -15,11 +15,21 @@ pub struct ShellCommandClassification {
 
 fn regex(pattern: &str) -> &'static Regex {
     static GIT: OnceLock<Regex> = OnceLock::new();
+    static GIT_NEW_WRITES: OnceLock<Regex> = OnceLock::new();
+    static DELETE_VERB: OnceLock<Regex> = OnceLock::new();
+    static FIND_DELETE: OnceLock<Regex> = OnceLock::new();
+    static DD_OF: OnceLock<Regex> = OnceLock::new();
+    static DEVICE_WRITE: OnceLock<Regex> = OnceLock::new();
     static MUTATING: OnceLock<Regex> = OnceLock::new();
     static EXPANDED_CHECK: OnceLock<Regex> = OnceLock::new();
     static CHECK: OnceLock<Regex> = OnceLock::new();
     let cell = match pattern {
         "git" => &GIT,
+        "git_new_writes" => &GIT_NEW_WRITES,
+        "delete_verb" => &DELETE_VERB,
+        "find_delete" => &FIND_DELETE,
+        "dd_of" => &DD_OF,
+        "device_write" => &DEVICE_WRITE,
         "mutating" => &MUTATING,
         "expanded" => &EXPANDED_CHECK,
         "check" => &CHECK,
@@ -27,7 +37,12 @@ fn regex(pattern: &str) -> &'static Regex {
     };
     cell.get_or_init(|| {
         let source = match pattern {
-            "git" => r"(?i)(?-u:\b)git\s+(?:commit|push|reset|clean|checkout\s+--|restore(?-u:\b)|branch\s+-D|worktree\s+remove|stash\s+(?:drop|clear))(?-u:\b)",
+            "git" => r"(?i)(?-u:\b)git\s+(?:(?:-C|-c|--git-dir|--work-tree)(?:\s+|=)\S+\s+)*(?:commit|push|reset|clean|checkout\s+--|restore(?-u:\b)|branch\s+-D|worktree\s+remove|stash\s+(?:drop|clear))(?-u:\b)",
+            "git_new_writes" => r"(?i)(?-u:\b)git\s+(?:(?:-C|-c|--git-dir|--work-tree)(?:\s+|=)\S+\s+)*(?:rebase|apply|merge|cherry-pick|revert)",
+            "delete_verb" => r"(?i)(?-u:\b)(?:rm|rmdir|unlink|shred)(?-u:\b)",
+            "find_delete" => r"(?i)(?:^|\s)-delete(?-u:\b)",
+            "dd_of" => r"(?i)(?-u:\b)dd\s[^;|&]*(?-u:\b)of=\S",
+            "device_write" => r"(?i)(?:^|\s)>+\s*/dev/(?:sd|hd|vd|xvd|nvme|mmcblk|mapper/|disk|rdisk|loop)",
             "mutating" => r"(?i)(?-u:\b)(?:rm|mv|touch|chmod|chown)(?-u:\b)|(?:^|\s)(?:>|>>|<<)\s*|(?-u:\b)(?:npm|pnpm|yarn)\s+(?:i|install|add)(?-u:\b)",
             "expanded" => r"(?i)^(?:npx\s+)?(?:vitest|jest|mocha|tsc|eslint|biome|vite)(?-u:\b)",
             "check" => r"(?i)^(?:npx\s+)?(?:(?:vitest\s+run|biome\s+check|vite\s+build)(?:\s|$)|(?:jest|mocha|tsc|eslint)(?:\s|$))",
@@ -38,7 +53,38 @@ fn regex(pattern: &str) -> &'static Regex {
 }
 
 fn is_git_write_command(command: &str) -> bool {
-    regex("git").is_match(command)
+    if regex("git").is_match(command) {
+        return true;
+    }
+    // Newly added write subcommands replicate the JavaScript `(?![\w-])`
+    // negative lookahead manually (the regex crate has no lookahead): a match
+    // only counts when the byte after it is not an ASCII word char or `-`, so
+    // dashed read-only subcommands like `merge-base` never classify as writes.
+    for found in regex("git_new_writes").find_iter(command) {
+        let after = command.as_bytes().get(found.end()).copied();
+        let blocked =
+            after.is_some_and(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-');
+        if !blocked {
+            return true;
+        }
+    }
+    false
+}
+
+/// Raw-string destructive-delete scan mirroring `isFileDeleteCommand` in
+/// `agent/tools/registry.ts`: scanning the raw string covers deletes hidden
+/// inside compounds, wrappers, quoting and absolute paths, because a miss
+/// stays silent in `auto` while a false positive only prompts.
+fn is_file_delete_command(command: &str) -> bool {
+    regex("delete_verb").is_match(command)
+        || regex("find_delete").is_match(command)
+        || regex("dd_of").is_match(command)
+}
+
+/// Positive allowlist of destructive device families mirroring
+/// `isDeviceWriteCommand` in `agent/tools/registry.ts`.
+fn is_device_write_command(command: &str) -> bool {
+    regex("device_write").is_match(command)
 }
 
 fn is_mutating_shell_command(command: &str) -> bool {
@@ -396,6 +442,12 @@ pub fn classify_shell_command(command: &str) -> ShellCommandClassification {
     if is_git_write_command(command) {
         return ShellCommandClassification {
             action: "git.write",
+            dangerous: true,
+        };
+    }
+    if is_device_write_command(command) || is_file_delete_command(command) {
+        return ShellCommandClassification {
+            action: "file.delete",
             dangerous: true,
         };
     }
