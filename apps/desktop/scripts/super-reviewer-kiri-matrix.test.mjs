@@ -69,7 +69,9 @@ test("assessment remains consistent with the machine matrix and REV-003 boundary
   );
   expect(assessment).toContain("`linux-x64-systemd-deb` está `partially_verified`");
   expect(assessment).toContain("--no-sandbox,--disable-dev-shm-usage");
-  expect(assessment).toContain("A prova pelo RuntimeManager produtivo executou uma vez com sucesso");
+  expect(assessment).toContain(
+    "A prova pelo RuntimeManager produtivo executou uma vez com sucesso",
+  );
   expect(assessment).not.toContain("macOS está homologado");
   expect(assessment).not.toContain("Windows está homologado");
 });
