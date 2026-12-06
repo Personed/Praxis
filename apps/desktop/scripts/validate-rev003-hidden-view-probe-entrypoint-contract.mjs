@@ -25,6 +25,22 @@ export function validateRev003HiddenViewProbeEntrypointContract(document) {
     errors.push("activation.artifactRootEnv mismatch");
   if (activation?.provenanceEnv !== "MODUS_REV003_HIDDEN_VIEW_PROBE_PROVENANCE")
     errors.push("activation.provenanceEnv mismatch");
+  const expectedProvisioningEnvs = {
+    provisioningEnv: "MODUS_REV003_HIDDEN_VIEW_PROBE_PROVISION=1",
+    provisioningWorkspaceRootEnv: "MODUS_REV003_HIDDEN_VIEW_PROBE_WORKSPACE_ROOT",
+    provisioningOutputEnv: "MODUS_REV003_HIDDEN_VIEW_PROBE_PROVENANCE_OUTPUT",
+    provisioningAdmissionFactsEnv: "MODUS_REV003_HIDDEN_VIEW_PROBE_ADMISSION_FACTS",
+    provisioningStopContractEnv: "MODUS_REV003_HIDDEN_VIEW_PROBE_STOP_CONTRACT",
+    provisioningNegativeControlsEnv: "MODUS_REV003_HIDDEN_VIEW_PROBE_NEGATIVE_CONTROLS",
+  };
+  for (const [key, expected] of Object.entries(expectedProvisioningEnvs))
+    if (activation?.[key] !== expected) errors.push(`activation.${key} mismatch`);
+  requireTrue(
+    errors,
+    activation,
+    "provisioningModeNeverRunsProbeEntrypointConcurrently",
+    "activation",
+  );
   for (const key of [
     "explicitSidecarEnvPassThroughRequired",
     "activationAfterRpcDatabaseIpcAndNativeWindowMonitor",
@@ -56,6 +72,9 @@ export function validateRev003HiddenViewProbeEntrypointContract(document) {
     "randomOrPlaceholderIdsForbidden",
     "probeOriginMustBeExplicitlyLabeledWithoutClaimingUserWorkload",
     "workloadInRuntimeNotRequiredForRev003",
+    "externallyProvisionedBeforeEntrypointExecution",
+    "sixIndependentRunningReviewRunScopesRequired",
+    "provisionedManifestValidatedAgainstLiveStoresBeforePublication",
   ])
     requireTrue(errors, provenance, key, "provenance");
 

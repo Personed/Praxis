@@ -19,7 +19,14 @@
     "explicitSidecarEnvPassThroughRequired": true,
     "activationAfterRpcDatabaseIpcAndNativeWindowMonitor": true,
     "normalProductRuntimeServicesRequired": true,
-    "probeMustTerminateAfterTerminalResult": true
+    "probeMustTerminateAfterTerminalResult": true,
+    "provisioningEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_PROVISION=1",
+    "provisioningWorkspaceRootEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_WORKSPACE_ROOT",
+    "provisioningOutputEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_PROVENANCE_OUTPUT",
+    "provisioningAdmissionFactsEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_ADMISSION_FACTS",
+    "provisioningStopContractEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_STOP_CONTRACT",
+    "provisioningNegativeControlsEnv": "MODUS_REV003_HIDDEN_VIEW_PROBE_NEGATIVE_CONTROLS",
+    "provisioningModeNeverRunsProbeEntrypointConcurrently": true
   },
   "packaging": {
     "entrypointCompiledIntoPackagedSidecarOrExplicitlyPackagedResource": true,
@@ -39,7 +46,10 @@
     "directSqlFabricationForbidden": true,
     "randomOrPlaceholderIdsForbidden": true,
     "probeOriginMustBeExplicitlyLabeledWithoutClaimingUserWorkload": true,
-    "workloadInRuntimeNotRequiredForRev003": true
+    "workloadInRuntimeNotRequiredForRev003": true,
+    "externallyProvisionedBeforeEntrypointExecution": true,
+    "sixIndependentRunningReviewRunScopesRequired": true,
+    "provisionedManifestValidatedAgainstLiveStoresBeforePublication": true
   },
   "executionComposition": {
     "useCreateReviewRunHiddenViewDriver": true,

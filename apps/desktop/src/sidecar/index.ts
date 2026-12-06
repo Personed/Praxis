@@ -22,6 +22,10 @@ import {
 } from "../main/automations/automation-service-instance";
 import { reviewRunCaptureRegistry } from "../main/browser/review-capture-owner";
 import {
+  hiddenViewProbeProvisioningActivated,
+  runRev003HiddenViewProbeProvisioning,
+} from "../main/browser/review-hidden-view-probe-provisioning";
+import {
   initializeComposioService,
   shutdownComposioService,
 } from "../main/composio/composio-service-instance";
@@ -132,11 +136,19 @@ async function main(): Promise<void> {
     );
   }
   startAutomationService(virtualWindow as unknown as import("electron").BrowserWindow);
-  void runRev003HiddenViewProbeEntrypoint(process.env, { virtualWindow }).catch(
-    (error: unknown) => {
-      console.error("[rev003-hidden-view-probe] unhandled failure", error);
-    },
-  );
+  if (hiddenViewProbeProvisioningActivated(process.env)) {
+    void runRev003HiddenViewProbeProvisioning(process.env, { virtualWindow }).catch(
+      (error: unknown) => {
+        console.error("[rev003-hidden-view-probe-provisioning] unhandled failure", error);
+      },
+    );
+  } else {
+    void runRev003HiddenViewProbeEntrypoint(process.env, { virtualWindow }).catch(
+      (error: unknown) => {
+        console.error("[rev003-hidden-view-probe] unhandled failure", error);
+      },
+    );
+  }
   startLocalModels(app.getPath("userData"));
   void initializeComposioService().catch(() => undefined);
 
