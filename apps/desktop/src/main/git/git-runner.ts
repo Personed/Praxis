@@ -81,6 +81,7 @@ export type RunGitOptions = {
   hookPath?: string | undefined;
   signal?: AbortSignal | undefined;
   maxBuffer?: number | undefined;
+  input?: string | undefined;
 };
 
 function buildEnv(options: RunGitOptions): NodeJS.ProcessEnv {
@@ -118,13 +119,22 @@ export async function runGit(
 ): Promise<string> {
   options.signal?.throwIfAborted();
   try {
-    const { stdout } = await execFileAsync(resolveGitBinary(), [...GLOBAL_ARGS, ...args], {
+    const command = execFileAsync(resolveGitBinary(), [...GLOBAL_ARGS, ...args], {
       cwd,
       windowsHide: true,
       maxBuffer: options.maxBuffer ?? MAX_BUFFER,
       env: buildEnv(options),
       signal: options.signal,
     });
+    let inputError: Error | undefined;
+    if (options.input !== undefined && command.child.stdin) {
+      command.child.stdin.once("error", (error) => {
+        inputError = error;
+      });
+      command.child.stdin.end(options.input);
+    }
+    const { stdout } = await command;
+    if (inputError) throw inputError;
     return stdout;
   } catch (error) {
     throw toGitError(error);
