@@ -78,12 +78,13 @@ export class ReviewRunCaptureCoordinator {
     const consumerId = `review-run-capture:${runId}:${input.attemptId}`;
     const directory = captureDirectory(input.captureRoot, runId, captureSessionId);
     let attemptStarted = false;
-    let runtimeReady = false;
+    let runtimeLeasePotentiallyAcquired = false;
     let captureStarted = false;
 
     try {
       this.deps.execution.startAttempt(input.scope, { attemptId: input.attemptId });
       attemptStarted = true;
+      runtimeLeasePotentiallyAcquired = true;
       const runtime = await (this.deps.waitForRuntime ?? waitForKiriRuntimeReady)({
         ...input.runtime,
         requestId: `review-capture-ready-${runId}-${input.attemptId}`,
@@ -92,7 +93,6 @@ export class ReviewRunCaptureCoordinator {
       if (runtime.state !== "ready") {
         throw new Error(`Kiri runtime is not ready for ReviewRun capture (state ${runtime.state})`);
       }
-      runtimeReady = true;
       startReviewRunBrowserCapture({
         tabId: input.tabId,
         reviewRunId: runId,
@@ -114,7 +114,7 @@ export class ReviewRunCaptureCoordinator {
       return { captureSessionId, captureDirectory: directory };
     } catch (error) {
       if (captureStarted) await cancelReviewRunBrowserCapture(runId);
-      if (runtimeReady) await this.cancelRuntime(consumerId);
+      if (runtimeLeasePotentiallyAcquired) await this.cancelRuntime(consumerId);
       if (attemptStarted) this.finishAttempt(input.scope, input.attemptId, "failed");
       throw error;
     }

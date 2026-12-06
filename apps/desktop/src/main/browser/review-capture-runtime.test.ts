@@ -124,6 +124,34 @@ describe("ReviewRunCaptureCoordinator", () => {
     expect(events).toEqual(["capture-finalized", "finish-attempt", "cancel-runtime"]);
   });
 
+  it("cancels a potentially acquired lease when runtime readiness fails", async () => {
+    const events: string[] = [];
+    const cancelRuntimeConsumer = vi.fn(async () => {
+      events.push("cancel-runtime");
+    });
+    const coordinator = new ReviewRunCaptureCoordinator({
+      execution: execution(events),
+      waitForRuntime: vi.fn(async () => {
+        throw new Error("readiness timeout");
+      }),
+      cancelRuntimeConsumer,
+    });
+
+    await expect(
+      coordinator.begin({
+        scope,
+        attemptId: "attempt-1",
+        tabId: "tab-1",
+        conversationId: "conversation-1",
+        captureRoot: "/tmp/captures",
+        runtime: runtimeInput,
+      }),
+    ).rejects.toThrow("readiness timeout");
+
+    expect(cancelRuntimeConsumer).toHaveBeenCalledOnce();
+    expect(events).toContain("finish-attempt");
+  });
+
   it("records conversation switching as hidden without stopping the capture session", async () => {
     const events: string[] = [];
     const coordinator = new ReviewRunCaptureCoordinator({
