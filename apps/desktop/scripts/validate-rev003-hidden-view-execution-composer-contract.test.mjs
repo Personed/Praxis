@@ -37,8 +37,29 @@ test("fabricated or unverifiable execution inputs are rejected", () => {
     document.productiveFacts.initialBoundsMeasuredFromRealSurface = false;
   }, "initialBoundsMeasuredFromRealSurface");
   invalid((document) => {
+    document.productiveFacts.provenanceManifestValidatedAgainstLiveStores = false;
+  }, "provenanceManifestValidatedAgainstLiveStores");
+  invalid((document) => {
+    document.productiveFacts.provenanceManifestPresenceAloneCannotAuthorizeExecution = false;
+  }, "provenanceManifestPresenceAloneCannotAuthorizeExecution");
+  invalid((document) => {
+    document.productiveFacts.provenanceManifestMustReferenceSameReviewRunScope = false;
+  }, "provenanceManifestMustReferenceSameReviewRunScope");
+  invalid((document) => {
+    document.productiveFacts.staleOrUnsupportedProvenanceManifestIsInfrastructureInconclusive = false;
+  }, "staleOrUnsupportedProvenanceManifestIsInfrastructureInconclusive");
+  invalid((document) => {
     document.productiveFacts.anyMissingOrUnverifiableFactIsInfrastructureInconclusive = false;
   }, "anyMissingOrUnverifiableFactIsInfrastructureInconclusive");
+});
+
+test("integration boundary exposes the provenance env without treating file presence as proof", () => {
+  expect(contract.integrationBoundary.provenanceEnv).toBe(
+    "MODUS_REV003_HIDDEN_VIEW_PROBE_PROVENANCE",
+  );
+  expect(contract.productiveFacts.provenanceManifestPresenceAloneCannotAuthorizeExecution).toBe(
+    true,
+  );
 });
 
 test("static or settled execution reuse across scenarios is forbidden", () => {
