@@ -77,7 +77,11 @@
     "infrastructureInconclusiveNeverCountsAsProof": true,
     "infrastructureInconclusiveBreaksConsecutivePassCounting": true,
     "proofPassRequiresEvidenceDocumentAndSupportingArtifacts": true,
-    "zeroClaimUntilCompleteValidationPasses": true
+    "zeroClaimUntilCompleteValidationPasses": true,
+    "externalCiCorrelationSeparatedFromProductiveProvenance": true,
+    "topLevelRunAndAttemptIdentityForbidden": true,
+    "proofPassRequiresScenarioFactsForAllSixScenarios": true,
+    "scenarioRunAttemptAndCaptureMustBeIndependentPerScenario": true
   },
   "cleanup": {
     "restoreWindowAndConversationBestEffortRequired": true,
