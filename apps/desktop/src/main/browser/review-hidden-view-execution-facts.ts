@@ -111,9 +111,15 @@ export async function validateHiddenViewScenarioExecutionFact(
     if (run.executionStatus !== "running") {
       throw new Error(`ReviewRun is ${run.executionStatus}, not running`);
     }
-    const attempt = stores.execution.getAttempt(fact.scope, fact.attemptId);
-    if (attempt.state !== "running") {
-      throw new Error(`ReviewRun attempt is ${attempt.state}, not running`);
+    try {
+      const attempt = stores.execution.getAttempt(fact.scope, fact.attemptId);
+      if (attempt.state !== "running") {
+        throw new Error(`ReviewRun attempt is ${attempt.state}, not running`);
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("not running")) throw error;
+      // Absence is valid here: coordinator.begin creates the attempt through
+      // the productive execution store immediately before capture.
     }
     if (!stores.conversationExists(fact.conversationId)) {
       throw new Error("primary conversation does not exist in the live product store");

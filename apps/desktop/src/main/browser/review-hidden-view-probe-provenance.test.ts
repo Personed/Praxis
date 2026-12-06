@@ -106,7 +106,7 @@ describe("hidden-view probe provenance manifest", () => {
 
   it("rejects a stale manifest that does not match the persisted ReviewRun scope", async () => {
     const { artifactRoot, manifest, stores } = fixture();
-    manifest.scenarios[0].provenance.modelSelection.modelId = "stale-model";
+    manifest.scenarios[0]!.provenance.modelSelection.modelId = "stale-model";
     const read = readHiddenViewProbeProvenanceManifest(structuredClone(manifest));
     await expect(
       validateHiddenViewProbeProvenanceManifest({
@@ -119,7 +119,7 @@ describe("hidden-view probe provenance manifest", () => {
 
   it("rejects reused ReviewRun scope across scenarios before execution", async () => {
     const { artifactRoot, manifest } = fixture();
-    manifest.scenarios[1].scope = structuredClone(manifest.scenarios[0].scope);
+    manifest.scenarios[1]!.scope = structuredClone(manifest.scenarios[0]!.scope);
     expect(() => readHiddenViewProbeProvenanceManifest(structuredClone(manifest))).not.toThrow();
     const read = readHiddenViewProbeProvenanceManifest(structuredClone(manifest));
     const stores = fixture().stores;

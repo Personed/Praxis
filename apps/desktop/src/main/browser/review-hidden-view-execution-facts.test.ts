@@ -55,11 +55,19 @@ describe("validateHiddenViewScenarioExecutionFact", () => {
     ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
   });
 
-  it("fails closed when the attempt is absent or settled", async () => {
+  it("allows an absent attempt because the productive execution chain creates it", async () => {
     const { artifactRoot, fact, stores } = fixture();
     stores.execution.getAttempt.mockImplementation(() => {
       throw new Error("missing");
     });
+    await expect(
+      validateHiddenViewScenarioExecutionFact(artifactRoot, fact, stores as never),
+    ).resolves.toBeUndefined();
+  });
+
+  it("fails closed when the attempt already exists settled", async () => {
+    const { artifactRoot, fact, stores } = fixture();
+    stores.execution.getAttempt.mockReturnValue({ state: "completed" } as never);
     await expect(
       validateHiddenViewScenarioExecutionFact(artifactRoot, fact, stores as never),
     ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });

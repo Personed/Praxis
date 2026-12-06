@@ -714,6 +714,9 @@ describe("review execution journal", () => {
     );
     expect(execution.claimDispatch(scope, command)).toBe(false);
     expect(execution.finishAttempt(scope, attempt.attemptId, "failed").state).toBe("failed");
+    expect(() => execution.startAttempt(scope, { attemptId: attempt.attemptId })).toThrow(
+      /already settled/,
+    );
     expect(() => execution.finishAttempt(scope, attempt.attemptId, "completed")).toThrow(
       /another outcome/,
     );

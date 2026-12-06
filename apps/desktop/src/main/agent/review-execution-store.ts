@@ -351,6 +351,7 @@ export class ReviewExecutionStore {
       if (previous) {
         if (previous.retryOfAttemptId !== retryOfAttemptId)
           throw new Error("Conflicting review attempt ID");
+        if (previous.state !== "running") throw new Error("Review attempt is already settled");
         return previous;
       }
       this.requireRunning(run);
