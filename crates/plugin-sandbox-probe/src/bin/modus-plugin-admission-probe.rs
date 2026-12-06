@@ -14,7 +14,7 @@ use std::process::ExitCode;
 
 use modus_plugin_execution_protocol::plugin_catalog::{InMemoryPluginCatalog, PluginCatalogEntry};
 use modus_plugin_execution_protocol::plugin_manifest::{
-    PluginCapabilityDeclaration, PluginDeclaredLimits, PluginManifestPayload,
+    FS_READ_CAPABILITY, PluginCapabilityDeclaration, PluginDeclaredLimits, PluginManifestPayload,
     TEST_VERIFYING_KEY_BYTES, sign_payload_with_key, verifying_key_bytes_for_signing_key,
 };
 use modus_plugin_execution_supervisor::production_admission::{
@@ -78,7 +78,7 @@ fn manifest_json(artifact: &[u8], signing_key: &[u8; 32], plugin_id: &str) -> St
         plugin_id: plugin_id.into(),
         version: "1.0.0".into(),
         capabilities_declaradas: vec![PluginCapabilityDeclaration {
-            capability: ENTRYPOINT.into(),
+            capability: FS_READ_CAPABILITY.into(),
             scope: Some("/tmp/modus-admission-probe-scope".into()),
         }],
         limits: PluginDeclaredLimits {
