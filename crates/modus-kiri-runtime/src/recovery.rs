@@ -421,7 +421,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn cli_version_parser_accepts_only_real_exact_kiri_version_line() {
         assert_eq!(parse_cli_version("kiri 0.3.0\n"), Some("0.3.0"));
         assert_eq!(parse_cli_version("kiri 0.3.0-beta\n"), None);
@@ -442,7 +441,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn rev003_container_exit_parser_distinguishes_running_and_exit_codes() {
         assert_eq!(rev003_container_exit("true|0"), Some(None));
         assert_eq!(rev003_container_exit("false|0"), Some(Some(true)));
@@ -450,6 +448,7 @@ mod tests {
         assert_eq!(rev003_container_exit("created|0"), None);
     }
 
+    #[test]
     fn reconciling_after_cancel_request_confirms_cancellation_instead_of_resuming() {
         let store = KiriRuntimeStore::open_in_memory().unwrap();
         let operation = operation(&store);
@@ -486,6 +485,7 @@ mod tests {
         assert!(store.retry(&operation.operation_id).is_ok());
     }
 
+    #[test]
     fn unresolved_mutations_are_classified_uncertain_at_service_restart() {
         let store = KiriRuntimeStore::open_in_memory().unwrap();
         let operation = operation(&store);

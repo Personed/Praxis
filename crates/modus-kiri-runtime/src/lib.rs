@@ -155,29 +155,37 @@ impl KiriRuntimeStore {
         if let Some(parent) = path.as_ref().parent() {
             std::fs::create_dir_all(parent).map_err(RuntimeManagerError::store)?;
         }
-        let connection = Connection::open(path).map_err(RuntimeManagerError::store)?;
+        Self::initialize(Connection::open(path).map_err(RuntimeManagerError::store)?)
+    }
+
+    pub fn open_in_memory() -> Result<Self> {
+        Self::initialize(Connection::open_in_memory().map_err(RuntimeManagerError::store)?)
+    }
+
+    fn initialize(mut connection: Connection) -> Result<Self> {
         connection
             .busy_timeout(std::time::Duration::from_secs(2))
             .map_err(RuntimeManagerError::store)?;
         connection
             .pragma_update(None, "foreign_keys", true)
             .map_err(RuntimeManagerError::store)?;
-        connection
+        let transaction = transaction(&mut connection)?;
+        let bindings_exist: bool = transaction
+            .query_row(
+                "select exists(select 1 from sqlite_schema where type = 'table' and name = 'kiri_runtime_requests')",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(RuntimeManagerError::store)?;
+        transaction
             .execute_batch(SCHEMA)
             .map_err(RuntimeManagerError::store)?;
-        Ok(Self {
-            connection: Mutex::new(connection),
-        })
-    }
-
-    pub fn open_in_memory() -> Result<Self> {
-        let connection = Connection::open_in_memory().map_err(RuntimeManagerError::store)?;
-        connection
-            .pragma_update(None, "foreign_keys", true)
-            .map_err(RuntimeManagerError::store)?;
-        connection
-            .execute_batch(SCHEMA)
-            .map_err(RuntimeManagerError::store)?;
+        if !bindings_exist {
+            transaction
+                .execute_batch(BACKFILL_REQUEST_BINDINGS)
+                .map_err(RuntimeManagerError::store)?;
+        }
+        transaction.commit().map_err(RuntimeManagerError::store)?;
         Ok(Self {
             connection: Mutex::new(connection),
         })
@@ -192,14 +200,7 @@ impl KiriRuntimeStore {
             .lock()
             .expect("runtime store mutex poisoned");
         let transaction = transaction(&mut connection)?;
-        let now = timestamp();
-        if let Some(operation) = operation_by_request(&transaction, &request.request_id)? {
-            upsert_lease(
-                &transaction,
-                &operation,
-                &request.consumer_id,
-                &request.compatible_profile_key,
-            )?;
+        if let Some(operation) = operation_for_request(&transaction, request)? {
             transaction.commit().map_err(RuntimeManagerError::store)?;
             return Ok(operation);
         }
@@ -210,6 +211,11 @@ impl KiriRuntimeStore {
             &request.compatible_profile_key,
         )?;
         let operation = if let Some(mut existing) = joinable {
+            if !operation_matches_scope(&existing, request) {
+                return Err(RuntimeManagerError::conflict(
+                    "shared preparation has a different platform or installation ownership",
+                ));
+            }
             append_event_locked(
                 &transaction,
                 &mut existing,
@@ -221,6 +227,7 @@ impl KiriRuntimeStore {
             )?;
             existing
         } else {
+            let now = timestamp();
             let operation = RuntimeOperation {
                 schema_version: SCHEMA_VERSION,
                 request_id: request.request_id.clone(),
@@ -255,6 +262,12 @@ impl KiriRuntimeStore {
             )?;
             operation
         };
+        transaction
+            .execute(
+                "insert into kiri_runtime_requests (request_id, operation_id, consumer_id) values (?1, ?2, ?3)",
+                params![request.request_id, operation.operation_id, request.consumer_id],
+            )
+            .map_err(RuntimeManagerError::store)?;
         upsert_lease(
             &transaction,
             &operation,
@@ -967,6 +980,11 @@ create table if not exists kiri_runtime_operations (
   updated_at text not null
 );
 create index if not exists kiri_runtime_operations_join_idx on kiri_runtime_operations(installation_id, compatible_profile_key, state);
+create table if not exists kiri_runtime_requests (
+  request_id text primary key not null,
+  operation_id text not null references kiri_runtime_operations(operation_id) on delete cascade,
+  consumer_id text not null
+);
 create table if not exists kiri_runtime_leases (
   lease_id text primary key,
   consumer_id text not null,
@@ -1009,6 +1027,19 @@ create table if not exists kiri_runtime_errors (
   sanitized integer not null,
   created_at text not null
 );
+"#;
+
+// Existing journals include both original admissions and requests that joined another operation.
+// Keep their first recorded binding if an older build reused a request after that operation ended.
+const BACKFILL_REQUEST_BINDINGS: &str = r#"
+insert or ignore into kiri_runtime_requests (request_id, operation_id, consumer_id)
+select json_extract(payload_json, '$.requestId'), operation_id, json_extract(payload_json, '$.consumerId')
+from kiri_runtime_events
+where event_type in ('ensure_ready.started', 'ensure_ready.joined') and json_valid(payload_json)
+order by rowid;
+
+insert or ignore into kiri_runtime_requests (request_id, operation_id, consumer_id)
+select request_id, operation_id, consumer_id from kiri_runtime_operations;
 "#;
 
 fn transaction(connection: &mut Connection) -> Result<rusqlite::Transaction<'_>> {
@@ -1078,15 +1109,35 @@ fn update_operation_row(
     Ok(())
 }
 
-fn operation_by_request(
+fn operation_matches_scope(operation: &RuntimeOperation, request: &EnsureReadyRequest) -> bool {
+    operation.installation_id == request.installation_id
+        && operation.compatible_profile_key == request.compatible_profile_key
+        && operation.platform == request.platform
+        && operation.ownership == request.ownership
+}
+
+fn operation_for_request(
     connection: &Connection,
-    request_id: &str,
+    request: &EnsureReadyRequest,
 ) -> Result<Option<RuntimeOperation>> {
-    operation_query(
-        connection,
-        "select * from kiri_runtime_operations where request_id = ?1",
-        [request_id],
-    )
+    let binding: Option<(String, String)> = connection
+        .query_row(
+            "select operation_id, consumer_id from kiri_runtime_requests where request_id = ?1",
+            [&request.request_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(RuntimeManagerError::store)?;
+    let Some((operation_id, consumer_id)) = binding else {
+        return Ok(None);
+    };
+    let operation = require_operation(connection, &operation_id)?;
+    if consumer_id != request.consumer_id || !operation_matches_scope(&operation, request) {
+        return Err(RuntimeManagerError::conflict(
+            "requestId is already bound to a different preparation or consumer",
+        ));
+    }
+    Ok(Some(operation))
 }
 
 fn operation_by_id(
@@ -1315,9 +1366,177 @@ mod tests {
         let joined = store
             .ensure_ready(&request("request-2", "consumer-b"))
             .unwrap();
+        let joined_replay = store
+            .ensure_ready(&request("request-2", "consumer-b"))
+            .unwrap();
         assert_eq!(first.operation_id, replay.operation_id);
         assert_eq!(first.operation_id, joined.operation_id);
+        assert_eq!(joined.operation_id, joined_replay.operation_id);
         assert_eq!(store.read_events(&first.operation_id, 0).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn request_replay_requires_the_same_consumer_and_preparation_scope() {
+        let store = KiriRuntimeStore::open_in_memory().unwrap();
+        let original = request("request-1", "consumer-a");
+        let operation = store.ensure_ready(&original).unwrap();
+        for changed in [
+            EnsureReadyRequest {
+                consumer_id: "consumer-b".into(),
+                ..original.clone()
+            },
+            EnsureReadyRequest {
+                installation_id: "other-installation".into(),
+                ..original.clone()
+            },
+            EnsureReadyRequest {
+                compatible_profile_key: "other-profile".into(),
+                ..original.clone()
+            },
+            EnsureReadyRequest {
+                platform: "linux-arm64".into(),
+                ..original.clone()
+            },
+            EnsureReadyRequest {
+                ownership: "external_compatible".into(),
+                ..original.clone()
+            },
+        ] {
+            assert_eq!(
+                store.ensure_ready(&changed).unwrap_err().code,
+                "PRX_ENV_CONFLICT"
+            );
+        }
+        let incompatible_join = EnsureReadyRequest {
+            ownership: "external_compatible".into(),
+            ..request("request-2", "consumer-b")
+        };
+        assert_eq!(
+            store.ensure_ready(&incompatible_join).unwrap_err().code,
+            "PRX_ENV_CONFLICT"
+        );
+        assert_eq!(
+            store.read_events(&operation.operation_id, 0).unwrap().len(),
+            1
+        );
+    }
+
+    #[test]
+    fn two_connections_admit_compatible_consumers_into_one_operation() {
+        let directory =
+            std::env::temp_dir().join(format!("kiri-request-concurrent-{}", Uuid::new_v4()));
+        let path = directory.join("runtime.sqlite");
+        let first_store = KiriRuntimeStore::open(&path).unwrap();
+        let second_store = KiriRuntimeStore::open(&path).unwrap();
+        let ready = std::sync::Barrier::new(2);
+        let (first, second) = std::thread::scope(|threads| {
+            let first = threads.spawn(|| {
+                ready.wait();
+                first_store
+                    .ensure_ready(&request("request-1", "consumer-a"))
+                    .unwrap()
+            });
+            ready.wait();
+            let second = second_store
+                .ensure_ready(&request("request-2", "consumer-b"))
+                .unwrap();
+            (first.join().unwrap(), second)
+        });
+        assert_eq!(first.operation_id, second.operation_id);
+        assert_eq!(
+            first_store
+                .read_events(&first.operation_id, 0)
+                .unwrap()
+                .len(),
+            2
+        );
+        drop(first_store);
+        drop(second_store);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn shared_request_replays_after_reopen_without_reactivating_a_cancelled_lease() {
+        let directory =
+            std::env::temp_dir().join(format!("kiri-request-reopen-{}", Uuid::new_v4()));
+        let path = directory.join("runtime.sqlite");
+        let store = KiriRuntimeStore::open(&path).unwrap();
+        let operation = store
+            .ensure_ready(&request("request-1", "consumer-a"))
+            .unwrap();
+        let joined = request("request-2", "consumer-b");
+        store.ensure_ready(&joined).unwrap();
+        store.cancel_consumer("consumer-a").unwrap();
+        store.cancel_consumer("consumer-b").unwrap();
+        let previous_events = store.read_events(&operation.operation_id, 0).unwrap();
+        drop(store);
+
+        let reopened = KiriRuntimeStore::open(&path).unwrap();
+        let restored = reopened.ensure_ready(&joined).unwrap();
+        assert_eq!(restored.operation_id, operation.operation_id);
+        assert_eq!(restored.state, "cancelling");
+        assert_eq!(
+            reopened.cancel_consumer("consumer-b").unwrap()["cancelIntentPersisted"],
+            false
+        );
+        assert_eq!(
+            reopened.read_events(&operation.operation_id, 0).unwrap(),
+            previous_events
+        );
+        drop(reopened);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn migration_recovers_the_first_binding_for_a_previously_joined_request() {
+        let directory =
+            std::env::temp_dir().join(format!("kiri-request-migrate-{}", Uuid::new_v4()));
+        let path = directory.join("runtime.sqlite");
+        let store = KiriRuntimeStore::open(&path).unwrap();
+        let original = request("request-1", "consumer-a");
+        let joined = request("request-2", "consumer-b");
+        let first = store.ensure_ready(&original).unwrap();
+        store.ensure_ready(&joined).unwrap();
+        store.cancel_consumer("consumer-a").unwrap();
+        store.cancel_consumer("consumer-b").unwrap();
+
+        // Before the migration, a joined request could be admitted again as an independent operation.
+        store
+            .connection
+            .lock()
+            .unwrap()
+            .execute(
+                "delete from kiri_runtime_requests where request_id = ?1",
+                [&joined.request_id],
+            )
+            .unwrap();
+        let duplicate = store.ensure_ready(&joined).unwrap();
+        assert_ne!(duplicate.operation_id, first.operation_id);
+        store
+            .connection
+            .lock()
+            .unwrap()
+            .execute_batch("drop table kiri_runtime_requests")
+            .unwrap();
+        drop(store);
+
+        let migrated = KiriRuntimeStore::open(&path).unwrap();
+        assert_eq!(
+            migrated.ensure_ready(&original).unwrap().operation_id,
+            first.operation_id
+        );
+        assert_eq!(
+            migrated.ensure_ready(&joined).unwrap().operation_id,
+            first.operation_id
+        );
+        assert!(
+            migrated
+                .get_operation(&duplicate.operation_id)
+                .unwrap()
+                .is_some()
+        );
+        drop(migrated);
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]

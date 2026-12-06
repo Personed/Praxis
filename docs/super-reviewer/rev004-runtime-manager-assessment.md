@@ -36,7 +36,7 @@ A issue pede uma camada única de ownership e protocolo persistente para prepara
 
 O contrato executável está em [`rev004-runtime-manager-contract.json`](rev004-runtime-manager-contract.json) e o validador em `apps/desktop/scripts/validate-rev004-runtime-contract.mjs`. Invariantes principais:
 
-- mesmo `requestId` resolve a mesma operação/resultado; chaves concorrentes compatíveis não abrem instaladores paralelos;
+- O store registra cada `requestId`, inclusive os pedidos que aderem a uma preparação compartilhada. A repetição recupera a operação original com a mesma identidade, e um consumidor cancelado mantém seu lease encerrado. A migração reconstrói os vínculos a partir do journal anterior.
 - cada consumidor tem lease próprio; cancelar um consumidor não interrompe preparação necessária a outro;
 - intenção mutante é persistida antes do despacho e nunca é repetida automaticamente quando o resultado ficou incerto;
 - `ready` exige probes de capacidade explícitos e pins/digests do perfil; `binaryPresent` ou `endpointResponding` isoladamente não provam prontidão;
