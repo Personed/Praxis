@@ -90,6 +90,10 @@ test("REV-003 stability workflow chains three independent Linux executions", () 
   }
   assert.ok(source.includes("needs: linux-x64-deb-run-1"));
   assert.ok(source.includes("needs: linux-x64-deb-run-2"));
+  assert.ok(source.includes("linux-x64-runtime-manager-proof:"));
+  assert.ok(source.includes("needs: linux-x64-deb-run-3"));
+  assert.ok(source.includes("--bin kiri-runtime-proof"));
+  assert.ok(source.includes("validate-rev003-evidence.mjs"));
 });
 
 test("probe and worker commands stay inside the manually authorized workflows", () => {

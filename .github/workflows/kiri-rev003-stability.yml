@@ -18,6 +18,7 @@ on:
       - apps/desktop/rev003-image/**
       - docs/super-reviewer/kiri-compatibility-matrix.json
       - docs/super-reviewer/rev003-evidence-profile.json
+      - crates/modus-kiri-runtime/**
 
 permissions:
   contents: read
@@ -143,4 +144,43 @@ jobs:
           path: |
             kiri-rev003-stability-linux-x64-run-3.json
             rev003-evidence-stability-run-3/**
+          if-no-files-found: warn
+
+  linux-x64-runtime-manager-proof:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.authorization == 'RUN_KIRI_REV002_PROOF')
+    needs: linux-x64-deb-run-3
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+
+      - name: Install host-side ffprobe for independent media validation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Build the productive RuntimeManager proof harness
+        run: cargo build --locked -p modus-kiri-runtime --bin kiri-runtime-proof
+
+      - name: Execute the productive RuntimeManager preparation path
+        run: ./target/debug/kiri-runtime-proof --state-dir runtime-manager-state --output runtime-manager-proof/report.json --run-id gh-${{ github.run_id }}-runtime-manager --timeout-secs 1800
+
+      - name: Independently validate the RuntimeManager host evidence export
+        run: |
+          manifest="$(find runtime-manager-state/cache/rev003-evidence -type f -name manifest.json | sort | head -n 1)"
+          test -n "$manifest"
+          node apps/desktop/scripts/validate-rev003-evidence.mjs "$manifest" --root "$(dirname "$manifest")"
+
+      - name: Upload RuntimeManager productive proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kiri-runtime-manager-productive-proof-linux-x64
+          path: |
+            runtime-manager-proof/**
+            runtime-manager-state/cache/rev003-evidence/**
           if-no-files-found: warn
