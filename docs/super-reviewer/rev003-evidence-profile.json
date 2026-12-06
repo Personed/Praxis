@@ -75,7 +75,7 @@
     },
     "hiddenViewIndependence": {
       "status": "unproven",
-      "observation": "The interactive viewer can close without owning browser execution, but no proof shows capture continues when the view is hidden or the conversation changes."
+      "observation": "The interactive viewer can close without owning browser execution, and rev003-hidden-view-contract.json now defines the approved evidence contract, but no execution proof shows capture continues when the view is hidden or the conversation changes."
     }
   },
   "requiredFixture": {
