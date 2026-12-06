@@ -136,8 +136,20 @@ describe("rev003 hidden-view probe entrypoint", () => {
       return {
         evidenceDocumentPath: join(artifacts, "evidence.json"),
         evidenceDocument: {},
-        reviewRunIds: ["review-run-0", "review-run-1"],
-        captureSessionIds: ["capture-0", "capture-1"],
+        scenarioFacts: [
+          {
+            hiddenState: "tab_deselected",
+            runId: "review-run-0",
+            attemptId: "attempt-0",
+            captureSessionId: "capture-0",
+          },
+          {
+            hiddenState: "panel_suppressed_by_overlay",
+            runId: "review-run-1",
+            attemptId: "attempt-1",
+            captureSessionId: "capture-1",
+          },
+        ],
         captureSessionArtifactPath: "supporting/negative-controls.json",
         supportingArtifacts: {
           runtimeDiagnosticsExport: "supporting/runtime-diagnostics/index.json",
@@ -158,11 +170,20 @@ describe("rev003 hidden-view probe entrypoint", () => {
       provenanceSourceOfTruth: "per_scenario_productive_execution_facts",
     });
     const document = JSON.parse(readFileSync(result, "utf8"));
-    expect(document).toMatchObject({
-      proofOutcome: "proof_pass",
-      reviewRunIds: ["review-run-0", "review-run-1"],
-      captureSessionIds: ["capture-0", "capture-1"],
+    expect(document).toMatchObject({ proofOutcome: "proof_pass" });
+    expect(document.scenarioFacts).toHaveLength(2);
+    expect(document.scenarioFacts[0]).toMatchObject({
+      hiddenState: "tab_deselected",
+      runId: "review-run-0",
+      attemptId: "attempt-0",
+      captureSessionId: "capture-0",
     });
+    expect(document.runId).toBeUndefined();
+    expect(document.attemptId).toBeUndefined();
+    expect(document.reviewRunIds).toBeUndefined();
+    expect(document.captureSessionIds).toBeUndefined();
+    expect(document.externalCorrelation.observationRunId).toMatch(/^ci-/);
+    expect(document.externalCorrelation.observationAttemptId).toMatch(/^ci-/);
     expect(document.inconclusiveOrFailureReason).toBeUndefined();
     expect(document.supportingArtifacts.negativeControlArtifacts).toEqual([
       "supporting/negative-controls.json",

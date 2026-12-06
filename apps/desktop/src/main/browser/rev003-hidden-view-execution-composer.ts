@@ -6,10 +6,18 @@ import { orchestrateHiddenViewProbe } from "../../sidecar/rev003-hidden-view-orc
 import type { ReviewExecutionStore } from "../agent/review-execution-store";
 import type { ReviewLedgerStore } from "../agent/review-ledger-store";
 import {
+  cancelKiriRuntimeConsumer,
+  type KiriEnsureReadyInput,
+  type KiriRuntimeOperation,
+  waitForKiriRuntimeReady,
+} from "../kiri/runtime-reverse";
+import {
   infrastructureInconclusive,
   ReviewHiddenControlError,
 } from "./review-hidden-control-error";
 import { createReviewRunHiddenViewScenarioDriver } from "./review-hidden-view-driver";
+import type { HiddenViewRuntimeInputFact } from "./review-hidden-view-execution-facts";
+import { validateMeasuredHiddenViewNegativeControls } from "./review-hidden-view-negative-controls";
 import {
   type HiddenViewProbeProvenanceManifest,
   validateHiddenViewProbeProvenanceManifest,
@@ -33,6 +41,87 @@ function proofOutcome(error: unknown): "proof_failed" | "infrastructure_inconclu
   return outcome === "proof_failed" ? "proof_failed" : "infrastructure_inconclusive";
 }
 
+function validateMeasuredWindowBounds(
+  expected: { x: number; y: number; width: number; height: number },
+  virtualWindow: BrowserWindowType,
+): void {
+  try {
+    if (typeof virtualWindow.getBounds !== "function") {
+      throw new Error("virtual window does not expose measurable bounds");
+    }
+    const measured = virtualWindow.getBounds();
+    for (const key of ["x", "y", "width", "height"] as const) {
+      if (measured[key] !== expected[key]) {
+        throw new Error(
+          `initialBounds.${key}=${expected[key]} does not match measured window bounds ${measured[key]}`,
+        );
+      }
+    }
+  } catch (error) {
+    if (error instanceof ReviewHiddenControlError) throw error;
+    const detail = error instanceof Error ? error.message : String(error);
+    throw infrastructureInconclusive(`initial bounds are not factually measured: ${detail}`);
+  }
+}
+
+async function verifyRuntimeInputFact(input: {
+  runtime: HiddenViewRuntimeInputFact;
+  waitForRuntime: (input: KiriEnsureReadyInput) => Promise<KiriRuntimeOperation>;
+  cancelRuntimeConsumer: typeof cancelKiriRuntimeConsumer;
+}): Promise<KiriRuntimeOperation> {
+  const suffix = `${process.pid}-${Date.now()}`;
+  const consumerId = `rev003-hidden-view-composer-${suffix}`;
+  const requestId = `rev003-hidden-view-composer-ready-${suffix}`;
+  let operation: KiriRuntimeOperation | undefined;
+  let waitFailure: unknown;
+  try {
+    operation = await input.waitForRuntime({ ...input.runtime, requestId, consumerId });
+  } catch (error) {
+    waitFailure = error;
+  }
+
+  let cancellation: Awaited<ReturnType<typeof cancelKiriRuntimeConsumer>> | undefined;
+  let cancellationFailure: unknown;
+  try {
+    cancellation = await input.cancelRuntimeConsumer(consumerId);
+  } catch (error) {
+    cancellationFailure = error;
+  }
+
+  if (waitFailure) {
+    const detail = waitFailure instanceof Error ? waitFailure.message : String(waitFailure);
+    throw infrastructureInconclusive(
+      `RuntimeManager readiness/lease could not be verified from the live bridge: ${detail}`,
+    );
+  }
+  if (!operation || operation.state !== "ready" || operation.stage !== "verify_capabilities") {
+    throw infrastructureInconclusive(
+      "RuntimeManager readiness verification did not return a live ready operation",
+    );
+  }
+  if (
+    operation.installationId !== input.runtime.installationId ||
+    operation.compatibleProfileKey !== input.runtime.compatibleProfileKey ||
+    operation.platform !== input.runtime.platform ||
+    operation.ownership !== input.runtime.ownership ||
+    operation.consumerId !== consumerId
+  ) {
+    throw infrastructureInconclusive(
+      "RuntimeManager readiness operation does not match the provenance runtime input fact",
+    );
+  }
+  if (cancellationFailure || cancellation?.outcome !== "confirmed_cancelled") {
+    const detail =
+      cancellationFailure instanceof Error
+        ? cancellationFailure.message
+        : String(cancellationFailure);
+    throw infrastructureInconclusive(
+      `RuntimeManager verification lease cancellation was not confirmed${detail ? `: ${detail}` : ""}`,
+    );
+  }
+  return operation;
+}
+
 /** Productive execution composer for the probe-only hidden-view matrix. It
  * does not admit ReviewRuns or fabricate provenance; it validates externally
  * established provenance against live stores, composes the productive runner
@@ -50,11 +139,19 @@ export async function composeRev003HiddenViewExecution(input: {
     provenanceSourceOfTruth: "per_scenario_productive_execution_facts";
   };
   orchestrate?: typeof orchestrateHiddenViewProbe;
+  runtimeReadiness?: {
+    waitForRuntime?: (input: KiriEnsureReadyInput) => Promise<KiriRuntimeOperation>;
+    cancelRuntimeConsumer?: typeof cancelKiriRuntimeConsumer;
+  };
 }): Promise<{
   evidenceDocumentPath: string;
   evidenceDocument: unknown;
-  reviewRunIds: string[];
-  captureSessionIds: string[];
+  scenarioFacts: Array<{
+    hiddenState: string;
+    runId: string;
+    attemptId: string;
+    captureSessionId: string;
+  }>;
   captureSessionArtifactPath: string;
   supportingArtifacts: {
     runtimeDiagnosticsExport: string;
@@ -70,8 +167,28 @@ export async function composeRev003HiddenViewExecution(input: {
     stores: input.stores,
   });
 
-  const runtimeOperations: unknown[] = [];
-  const captureSessionIds: string[] = [];
+  validateMeasuredWindowBounds(input.manifest.initialBounds, input.virtualWindow);
+  const measuredNegativeControls = await validateMeasuredHiddenViewNegativeControls({
+    captureRoot: input.manifest.captureRoot,
+    negativeControls: input.manifest.negativeControls,
+    scenarioRunIds: new Set(input.manifest.scenarios.map((scenario) => scenario.scope.runId)),
+  });
+  const waitForRuntime = input.runtimeReadiness?.waitForRuntime ?? waitForKiriRuntimeReady;
+  const cancelRuntimeConsumer =
+    input.runtimeReadiness?.cancelRuntimeConsumer ?? cancelKiriRuntimeConsumer;
+  const runtimeVerification = await verifyRuntimeInputFact({
+    runtime: input.manifest.runtime,
+    waitForRuntime,
+    cancelRuntimeConsumer,
+  });
+
+  const runtimeOperations: unknown[] = [runtimeVerification];
+  const scenarioFacts: Array<{
+    hiddenState: string;
+    runId: string;
+    attemptId: string;
+    captureSessionId: string;
+  }> = [];
   const captureDirectories: string[] = [];
   const scenarioByState = new Map(
     input.manifest.scenarios.map((entry) => [entry.hiddenState, entry]),
@@ -109,8 +226,18 @@ export async function composeRev003HiddenViewExecution(input: {
           `${plan.hiddenState}: driver returned provenance that does not match the validated scenario facts`,
         );
       }
+      if (!result.captureSessionId) {
+        throw infrastructureInconclusive(
+          `${plan.hiddenState}: driver did not return a factual capture session`,
+        );
+      }
       if (result.runtimeOperation) runtimeOperations.push(result.runtimeOperation);
-      if (result.captureSessionId) captureSessionIds.push(result.captureSessionId);
+      scenarioFacts.push({
+        hiddenState: plan.hiddenState,
+        runId: result.runId,
+        attemptId: result.attemptId,
+        captureSessionId: result.captureSessionId,
+      });
       captureDirectories.push(result.captureDir);
       return result;
     },
@@ -127,7 +254,7 @@ export async function composeRev003HiddenViewExecution(input: {
       reviewRunBrowserDriver: observingDriver,
       ...(input.externalCorrelation ? { externalCorrelation: input.externalCorrelation } : {}),
       stopContract: input.manifest.stopContract,
-      negativeControls: input.manifest.negativeControls,
+      negativeControls: measuredNegativeControls,
     });
   } catch (error) {
     if (error instanceof ReviewHiddenControlError) throw error;
@@ -161,9 +288,13 @@ export async function composeRev003HiddenViewExecution(input: {
     schemaVersion: 1,
     kind: "rev003-hidden-view-negative-control-artifacts",
     measured: true,
-    negativeControls: input.manifest.negativeControls,
+    productiveCaptureOwnerCorroborated: true,
+    canonicalEvidenceValidatorAcceptedMeasuredMatrix: true,
+    matrixCopiedWithoutCorroboration: false,
+    negativeControls: measuredNegativeControls,
   });
 
+  const captureSessionIds = scenarioFacts.map((fact) => fact.captureSessionId);
   if (
     captureSessionIds.length !== input.manifest.scenarios.length ||
     new Set(captureSessionIds).size !== input.manifest.scenarios.length
@@ -194,8 +325,7 @@ export async function composeRev003HiddenViewExecution(input: {
   return {
     evidenceDocumentPath,
     evidenceDocument,
-    reviewRunIds: input.manifest.scenarios.map((scenario) => scenario.scope.runId),
-    captureSessionIds,
+    scenarioFacts,
     captureSessionArtifactPath: negativeControlArtifact,
     supportingArtifacts: {
       runtimeDiagnosticsExport,

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -36,6 +36,88 @@ const states = [
   "conversation_switched",
 ];
 
+const negativeTriggers = [
+  "close_hosting_tab",
+  "close_workspace",
+  "cancel_review_run",
+  "complete_review_run",
+  "container_removed",
+] as const;
+
+function measuredNegativeControls(captureRoot: string) {
+  return negativeTriggers.map((trigger) => {
+    const directory = join(captureRoot, `negative-${trigger}`);
+    mkdirSync(directory, { recursive: true });
+    const artifactFinalized = trigger !== "container_removed";
+    const reviewRunId = `negative-run-${trigger}`;
+    const captureSessionId = `negative-capture-${trigger}`;
+    const captureOwnerManifestPath = join(directory, "manifest.json");
+    const captureEventsPath = join(directory, "events.jsonl");
+    writeFileSync(
+      captureOwnerManifestPath,
+      JSON.stringify({
+        reviewRunId,
+        captureSessionId,
+        ownerType: "review_run_execution",
+        visualComponentOwnsCapture: false,
+        viewIsConsumerOnly: true,
+        ownerActive: false,
+        stopReason: trigger,
+        finalizedBeforeRemoval: artifactFinalized,
+      }),
+    );
+    writeFileSync(
+      captureEventsPath,
+      `${JSON.stringify({
+        type: "capture_stopped",
+        reviewRunId,
+        captureSessionId,
+        detail: trigger,
+      })}\n`,
+    );
+    return {
+      reviewRunId,
+      captureSessionId,
+      trigger,
+      captureStopped: true as const,
+      ownerStopped: true as const,
+      artifactFinalized,
+      mandatoryStop: true as const,
+      stopWasCausedByHiddenState: false as const,
+      proofOutcome: artifactFinalized
+        ? "negative_control_stopped_after_finalization"
+        : "fail_closed_no_hidden_view_proof",
+      productiveEvidence: {
+        measuredAtExecution: true as const,
+        captureOwnerManifestPath,
+        captureEventsPath,
+      },
+    };
+  });
+}
+
+function runtimeReadiness() {
+  return {
+    waitForRuntime: vi.fn(async (input) => ({
+      ...input,
+      schemaVersion: 1,
+      operationId: "composer-readiness-operation",
+      contractRevision: "rev004-runtime",
+      state: "ready",
+      stage: "verify_capabilities",
+      artifactVersion: "artifact",
+      artifactDigest: "a".repeat(64),
+      manifestSelected: "manifest",
+      checkpointId: "checkpoint",
+      eventSequence: 1,
+      diagnosticRefs: [],
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    })),
+    cancelRuntimeConsumer: vi.fn(async () => ({ outcome: "confirmed_cancelled" })),
+  };
+}
+
 function fixture() {
   const artifactRoot = mkdtempSync(join(tmpdir(), "hidden-composer-"));
   const captureRoot = join(artifactRoot, "captures");
@@ -55,7 +137,7 @@ function fixture() {
       ownership: "managed" as const,
     },
     stopContract: { closeHostingTabStopsCapture: true },
-    negativeControls: [{ captureSessionId: "negative-capture" }],
+    negativeControls: measuredNegativeControls(captureRoot),
     scenarios: states.map((hiddenState, index) => ({
       hiddenState,
       scope: {
@@ -105,6 +187,8 @@ function fixture() {
 
 function arrangeDriver(captureRoot: string, corruptFirstRun = false) {
   const indices = new Map(states.map((state, index) => [state, index]));
+  mocks.driverRunScenario.mockReset();
+  mocks.driverFactory.mockReset();
   mocks.driverFactory.mockReturnValue({
     runScenario: mocks.driverRunScenario.mockImplementation(async (plan) => {
       const index = indices.get(plan.hiddenState) ?? 0;
@@ -139,8 +223,9 @@ describe("composeRev003HiddenViewExecution", () => {
       artifactRoot,
       fixtureUrl: "http://127.0.0.1/fixture/index.html",
       manifest,
-      virtualWindow: {} as never,
+      virtualWindow: { getBounds: () => manifest.initialBounds } as never,
       stores: stores as never,
+      runtimeReadiness: runtimeReadiness() as never,
       externalCorrelation: {
         observationRunId: "ci-1",
         observationAttemptId: "ci-attempt-1",
@@ -158,12 +243,76 @@ describe("composeRev003HiddenViewExecution", () => {
       nonProductiveCorrelationOnly: true,
       provenanceSourceOfTruth: "per_scenario_productive_execution_facts",
     });
-    expect(result.reviewRunIds).toHaveLength(6);
-    expect(result.captureSessionIds).toHaveLength(6);
-    expect(new Set(result.captureSessionIds).size).toBe(6);
+    expect(result.scenarioFacts).toHaveLength(6);
+    expect(new Set(result.scenarioFacts.map((fact) => fact.captureSessionId)).size).toBe(6);
+    expect(result.scenarioFacts[0]).toMatchObject({
+      hiddenState: "tab_deselected",
+      runId: "review-run-0",
+      attemptId: "attempt-0",
+      captureSessionId: "capture-0",
+    });
     expect(result.supportingArtifacts.negativeControlArtifacts).toEqual([
       "supporting/negative-controls.json",
     ]);
+  });
+
+  it("rejects bounds that do not match the measured virtual window surface", async () => {
+    const { artifactRoot, captureRoot, manifest, stores } = fixture();
+    arrangeDriver(captureRoot);
+    await expect(
+      composeRev003HiddenViewExecution({
+        artifactRoot,
+        fixtureUrl: "http://127.0.0.1/fixture/index.html",
+        manifest,
+        virtualWindow: {
+          getBounds: () => ({ x: 0, y: 0, width: 801, height: 600 }),
+        } as never,
+        stores: stores as never,
+        runtimeReadiness: runtimeReadiness() as never,
+        orchestrate: vi.fn() as never,
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+    expect(mocks.driverRunScenario).not.toHaveBeenCalled();
+  });
+
+  it("rejects a negative-control matrix without productive owner corroboration", async () => {
+    const { artifactRoot, captureRoot, manifest, stores } = fixture();
+    arrangeDriver(captureRoot);
+    writeFileSync(
+      join(captureRoot, "negative-close_hosting_tab", "manifest.json"),
+      JSON.stringify({ reviewRunId: "fabricated" }),
+    );
+    await expect(
+      composeRev003HiddenViewExecution({
+        artifactRoot,
+        fixtureUrl: "http://127.0.0.1/fixture/index.html",
+        manifest,
+        virtualWindow: { getBounds: () => manifest.initialBounds } as never,
+        stores: stores as never,
+        runtimeReadiness: runtimeReadiness() as never,
+        orchestrate: vi.fn() as never,
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+    expect(mocks.driverRunScenario).not.toHaveBeenCalled();
+  });
+
+  it("rejects runtime input when live readiness or lease cancellation is unconfirmed", async () => {
+    const { artifactRoot, captureRoot, manifest, stores } = fixture();
+    arrangeDriver(captureRoot);
+    const readiness = runtimeReadiness();
+    readiness.cancelRuntimeConsumer.mockResolvedValue({ outcome: "outcome_unknown" });
+    await expect(
+      composeRev003HiddenViewExecution({
+        artifactRoot,
+        fixtureUrl: "http://127.0.0.1/fixture/index.html",
+        manifest,
+        virtualWindow: { getBounds: () => manifest.initialBounds } as never,
+        stores: stores as never,
+        runtimeReadiness: readiness as never,
+        orchestrate: vi.fn() as never,
+      }),
+    ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });
+    expect(mocks.driverRunScenario).not.toHaveBeenCalled();
   });
 
   it("rejects driver provenance that diverges from the validated scenario facts", async () => {
@@ -181,8 +330,9 @@ describe("composeRev003HiddenViewExecution", () => {
         artifactRoot,
         fixtureUrl: "http://127.0.0.1/fixture/index.html",
         manifest,
-        virtualWindow: {} as never,
+        virtualWindow: { getBounds: () => manifest.initialBounds } as never,
         stores: stores as never,
+        runtimeReadiness: runtimeReadiness() as never,
         orchestrate: orchestrate as never,
       }),
     ).rejects.toMatchObject({ proofOutcome: "infrastructure_inconclusive" });

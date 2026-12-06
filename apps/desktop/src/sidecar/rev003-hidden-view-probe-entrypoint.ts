@@ -118,12 +118,8 @@ export async function runRev003HiddenViewProbeEntrypoint(
   const startedAt = nowIso();
   let fixtureServer: Server | undefined;
   let terminalWritten = false;
-  const observationRunId = env.GITHUB_RUN_ID
-    ? `ci-${env.GITHUB_RUN_ID}`
-    : `local-probe-${process.pid}`;
-  const observationAttemptId = env.GITHUB_RUN_ATTEMPT
-    ? `ci-${env.GITHUB_RUN_ATTEMPT}`
-    : "local-attempt-1";
+  const observationRunId = env.GITHUB_RUN_ID ? `ci-${env.GITHUB_RUN_ID}` : "ci-local";
+  const observationAttemptId = env.GITHUB_RUN_ATTEMPT ? `ci-${env.GITHUB_RUN_ATTEMPT}` : "ci-local";
   const externalCorrelation = {
     observationRunId,
     observationAttemptId,
@@ -137,16 +133,18 @@ export async function runRev003HiddenViewProbeEntrypoint(
     supporting: Record<string, string | string[]>,
     identity: {
       evidenceDocumentPath?: string;
-      reviewRunIds?: string[];
-      captureSessionIds?: string[];
+      scenarioFacts?: Array<{
+        hiddenState: string;
+        runId: string;
+        attemptId: string;
+        captureSessionId: string;
+      }>;
     } = {},
   ) => {
     writeAtomicJson(resolve(resultPath), {
       schemaVersion: 1,
       kind: "rev003-hidden-view-ci-probe-result",
       proofOutcome: outcome,
-      runId: observationRunId,
-      attemptId: observationAttemptId,
       externalCorrelation,
       rawArtifactRoot: artifactRoot,
       artifactsMeasuredAtExecution: true,
@@ -160,10 +158,7 @@ export async function runRev003HiddenViewProbeEntrypoint(
       ...(identity.evidenceDocumentPath !== undefined
         ? { evidenceDocumentPath: identity.evidenceDocumentPath }
         : {}),
-      ...(identity.reviewRunIds !== undefined ? { reviewRunIds: identity.reviewRunIds } : {}),
-      ...(identity.captureSessionIds !== undefined
-        ? { captureSessionIds: identity.captureSessionIds }
-        : {}),
+      ...(identity.scenarioFacts !== undefined ? { scenarioFacts: identity.scenarioFacts } : {}),
       infrastructureInconclusiveNeverCountsAsProof: true,
       infrastructureInconclusiveBreaksConsecutivePassCounting: true,
       supportingArtifacts: supporting,
@@ -218,8 +213,7 @@ export async function runRev003HiddenViewProbeEntrypoint(
       });
       writeTerminal("proof_pass", undefined, composed.supportingArtifacts, {
         evidenceDocumentPath: composed.evidenceDocumentPath,
-        reviewRunIds: composed.reviewRunIds,
-        captureSessionIds: composed.captureSessionIds,
+        scenarioFacts: composed.scenarioFacts,
       });
     } catch (error) {
       const outcome = hiddenViewComposerProofOutcome(error);

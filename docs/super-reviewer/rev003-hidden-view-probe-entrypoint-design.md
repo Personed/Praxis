@@ -23,7 +23,7 @@ A fronteira probe-only está ligada ao execution composer: com ativação explí
 
 ## Lacuna atual
 
-A superfície de resultado CI ainda precisa da reconciliação probe-side alocada separadamente: remover singularidade produtiva, formalizar correlação externa e arrays fato-por-cenário no validador/workflow. Nenhum probe real foi executado e `productiveProbeEntrypointCurrentlyImplemented` permanece uma alteração consciente dessa reconciliação/workflow-side, não um claim desta implementação.
+A superfície de resultado CI reconciliada em main é respeitada pela fronteira: `externalCorrelation` usa somente identidade externa `ci-*`, top-level `runId`/`attemptId` são omitidos e `proof_pass` carrega `scenarioFacts` por cenário. Nenhum probe real foi executado; `productiveProbeEntrypointCurrentlyImplemented` permanece uma alteração consciente workflow-side fora deste claim de implementação.
 
 ## Anti-inflação
 
