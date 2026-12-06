@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 import { validateRev003HiddenViewProbeEntrypointContract } from "./validate-rev003-hidden-view-probe-entrypoint-contract.mjs";
 
 const contract = JSON.parse(
-  readFileSync("docs/super-reviewer/rev003-hidden-view-probe-entrypoint-contract.json", "utf8"),
+  readFileSync(
+    new URL(
+      "../../../docs/super-reviewer/rev003-hidden-view-probe-entrypoint-contract.json",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
 );
 const copy = () => JSON.parse(JSON.stringify(contract));
 
