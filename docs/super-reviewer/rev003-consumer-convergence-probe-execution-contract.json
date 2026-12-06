@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "contractKind": "rev003-consumer-convergence-probe-execution",
+  "status": "design_contract_not_implemented_not_evidence",
+  "platformScope": {
+    "decision": "scoped to Linux x64 by owner decision; multiplatform documented out of scope",
+    "multiplatformSupport": false,
+    "debts": {
+      "windows": "Windows upstream first-run support remains a documented debt",
+      "macos": "macOS hosted runner insufficiency remains a documented debt"
+    },
+    "expansionRule": "future multiplatform expansion requires new full-profile proof"
+  },
+  "probeBoundary": {
+    "activationEnv": "MODUS_REV003_CONSUMER_PROBE=1",
+    "resultPathEnv": "MODUS_REV003_CONSUMER_PROBE_RESULT",
+    "artifactRootEnv": "MODUS_REV003_CONSUMER_PROBE_ARTIFACT_ROOT",
+    "separateFromHiddenViewBoundary": true,
+    "inertOutsideProbeMode": true,
+    "tauriMustForwardOnlyExplicitProbeEnvs": true,
+    "reverseRpcTokenNeverWrittenToArtifacts": true
+  },
+  "productIpcBoundary": {
+    "realTransportRequired": true,
+    "acceptedTransports": [
+      "renderer_or_host_to_sidecar_websocket_rpc_dispatch",
+      "productive_tauri_command_forwarded_to_sidecar"
+    ],
+    "internalSidecarSelfCallForbidden": true,
+    "directStartAgentReviewCallForbidden": true,
+    "directSqlOrStoreWriteForbidden": true,
+    "productIpcSelfCallNeverEvidence": true
+  },
+  "positiveExecution": {
+    "packagedTauriLinuxX64Required": true,
+    "isolatedHomeAndUserDataRequired": true,
+    "realReverseRpcBoundaryRequired": true,
+    "realProductDatabaseRequired": true,
+    "realGitWorkspaceWithControlledDiffRequired": true,
+    "controlledDeterministicModelRequired": true,
+    "controlledModelConfiguredThroughProductSurface": true,
+    "controlledModelOutputIsNotProductModelQualityEvidence": true,
+    "reviewStartMustUseProductIpcOrUi": true,
+    "runtimeReadyBeforeReviewRequired": true,
+    "operationReadyStage": "verify_capabilities",
+    "runtimeEventsDurableRequired": true,
+    "canonicalProvenanceExportRequired": true,
+    "canonicalDiagnosticsExportRequired": true,
+    "leaseReleaseObservedRequired": true,
+    "noSilentLocalFallbackRequired": true,
+    "manualCiCorrelationNeverProductiveProvenance": true
+  },
+  "negativeControls": {
+    "required": [
+      "bridge_unavailable",
+      "malformed_runtime_payload",
+      "preparation_blocked",
+      "consumer_cancelled",
+      "process_crash_and_restart",
+      "preparation_timeout",
+      "lease_release_observed"
+    ],
+    "factualMechanismRequired": true,
+    "textualArtifactsForbidden": true,
+    "missingMechanismIsExplicitProductionDependency": true,
+    "preparationTimeoutRequiresInducibleStallNotNaturalWait": true,
+    "processCrashRestartMustPreserveRealUserDataAndObserveReconciliation": true,
+    "malformedPayloadMustUseRealReverseRpcRequest": true,
+    "uninducibleControlIsInfrastructureInconclusive": true
+  },
+  "evidenceAndOutcome": {
+    "rawArtifactsExportedBeforeValidation": true,
+    "artifactBytesMeasuredAtExecution": true,
+    "artifactRootContainmentRequired": true,
+    "canonicalAssemblerAndValidatorRequired": true,
+    "proofPassRequiresPositiveAndAllNegativeControls": true,
+    "proofFailedRequiresExecutedConsumerPathViolation": true,
+    "infrastructureInconclusiveNeverCountsAsProof": true,
+    "infrastructureInconclusiveBreaksConsecutivePassCounting": true,
+    "zeroClaimUntilCompleteValidationPasses": true,
+    "externalCorrelation": {
+      "required": true,
+      "nonProductiveCorrelationOnly": true,
+      "provenanceSourceOfTruth": "consumer_convergence_productive_execution_facts",
+      "topLevelCiIdentityForbidden": true
+    }
+  },
+  "workflow": {
+    "manualAuthorizationInput": "RUN_REV003_CONSUMER_PROBE",
+    "linuxX64Only": true,
+    "scheduledTemporalEvidenceForbiddenUntilInitialProof": true,
+    "workflowDispatchOperationalTestDoesNotCountAsEvidence": true,
+    "rawArtifactUploadRequiredRegardlessOfOutcome": true,
+    "noDirectPushOrSelfCertification": true
+  },
+  "productionDependencies": [
+    "controlled deterministic model configuration through a normal product surface",
+    "product_ipc trigger implementation over real host/renderer-to-sidecar transport",
+    "factual inducer for preparation_blocked",
+    "factual inducible stall/timeout mechanism for preparation_timeout",
+    "crash/restart harness preserving real user data and exposing reconciliation evidence"
+  ],
+  "claims": {
+    "productWideReady": false,
+    "multiplatformSupport": false,
+    "rev003Homologated": false,
+    "consumerConvergenceHomologated": false,
+    "agentWorkloadSandboxedInRuntime": false,
+    "consumerProbeExecuted": false,
+    "temporalStability": false
+  }
+}
