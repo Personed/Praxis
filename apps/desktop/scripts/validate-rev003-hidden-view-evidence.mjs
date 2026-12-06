@@ -343,7 +343,7 @@ function verifyTraceAndScreenshotFormats(name, scenario, root, errors) {
   }
 }
 
-function verifyManifestConsistency(name, scenario, document, root, events, errors) {
+function verifyManifestConsistency(name, scenario, root, events, errors) {
   const fullPath = readableArtifactPath(root, scenario?.evidencePackage?.manifest);
   if (!fullPath) return;
   const label = `${name}.evidencePackage.manifest`;
@@ -354,10 +354,10 @@ function verifyManifestConsistency(name, scenario, document, root, events, error
     fail(errors, `${label}: manifest artifact is not valid JSON: ${error.message}`);
     return;
   }
-  if (manifest?.runId !== document.runId)
-    fail(errors, `${label}: artifact runId must match top-level runId`);
-  if (manifest?.attemptId !== document.attemptId)
-    fail(errors, `${label}: artifact attemptId must match top-level attemptId`);
+  if (manifest?.runId !== scenario?.evidencePackage?.manifest?.runId)
+    fail(errors, `${label}: artifact runId must match the scenario runId metadata`);
+  if (manifest?.attemptId !== scenario?.evidencePackage?.manifest?.attemptId)
+    fail(errors, `${label}: artifact attemptId must match the scenario attemptId metadata`);
   if (manifest?.hiddenState !== scenario?.hiddenTransition?.hiddenState)
     fail(errors, `${label}: artifact hiddenState must match the scenario hiddenState`);
   const owner = manifest?.ownerManifest;
@@ -389,10 +389,10 @@ function verifyManifestConsistency(name, scenario, document, root, events, error
   }
 }
 
-function verifyArtifactContentConsistency(name, scenario, document, root, errors) {
+function verifyArtifactContentConsistency(name, scenario, root, errors) {
   const events = verifyEventLogConsistency(name, scenario, root, errors);
   verifyTraceAndScreenshotFormats(name, scenario, root, errors);
-  verifyManifestConsistency(name, scenario, document, root, events, errors);
+  verifyManifestConsistency(name, scenario, root, events, errors);
 }
 
 function verifyVideoDuration(name, scenario, root, measureDuration, errors) {
@@ -449,7 +449,7 @@ function verifyVisualFrameMarkers(name, scenario, root, readMarker, errors) {
   }
 }
 
-function validateEvidenceScenario(scenario, index, document, errors) {
+function validateEvidenceScenario(scenario, index, errors) {
   const name = scenario?.hiddenTransition?.hiddenState ?? `scenario-${index}`;
   const structuralErrors = validateRev003HiddenViewFixture(
     name,
@@ -465,10 +465,24 @@ function validateEvidenceScenario(scenario, index, document, errors) {
   if (scenario?.fixtureKind !== "positive_hidden_continuity")
     fail(errors, `${name}.fixtureKind: evidence scenarios must be positive_hidden_continuity`);
   validateArtifactEvidenceFields(name, scenario, errors);
-  if (scenario?.evidencePackage?.manifest?.runId !== document.runId)
-    fail(errors, `${name}.evidencePackage.manifest.runId: must match top-level runId`);
-  if (scenario?.evidencePackage?.manifest?.attemptId !== document.attemptId)
-    fail(errors, `${name}.evidencePackage.manifest.attemptId: must match top-level attemptId`);
+  nonEmpty(
+    errors,
+    `${name}.evidencePackage.manifest.runId`,
+    scenario?.evidencePackage?.manifest?.runId,
+  );
+  nonEmpty(
+    errors,
+    `${name}.evidencePackage.manifest.attemptId`,
+    scenario?.evidencePackage?.manifest?.attemptId,
+  );
+  if (
+    typeof scenario?.evidencePackage?.manifest?.runId === "string" &&
+    scenario.evidencePackage.manifest.runId !== scenario?.ownership?.reviewRunId
+  )
+    fail(
+      errors,
+      `${name}.evidencePackage.manifest.runId: must match scenario ownership reviewRunId`,
+    );
 }
 
 export function validateRev003HiddenViewEvidence(document, options = {}) {
@@ -483,8 +497,34 @@ export function validateRev003HiddenViewEvidence(document, options = {}) {
   if (document?.platform?.os !== "linux" || document?.platform?.arch !== "x64")
     fail(errors, "platform must be linux/x64 for this evidence slice");
   validateRev003LinuxX64OwnerScope(document?.platformScope, errors);
-  nonEmpty(errors, "runId", document?.runId);
-  nonEmpty(errors, "attemptId", document?.attemptId);
+  const externalCorrelation = document?.externalCorrelation;
+  if (externalCorrelation !== undefined) {
+    if (
+      !externalCorrelation ||
+      typeof externalCorrelation !== "object" ||
+      Array.isArray(externalCorrelation)
+    ) {
+      fail(errors, "externalCorrelation: must be an object when present");
+    } else {
+      nonEmpty(
+        errors,
+        "externalCorrelation.observationRunId",
+        externalCorrelation.observationRunId,
+      );
+      nonEmpty(
+        errors,
+        "externalCorrelation.observationAttemptId",
+        externalCorrelation.observationAttemptId,
+      );
+      if (externalCorrelation.nonProductiveCorrelationOnly !== true)
+        fail(errors, "externalCorrelation.nonProductiveCorrelationOnly: must remain true");
+      if (externalCorrelation.provenanceSourceOfTruth !== "per_scenario_productive_execution_facts")
+        fail(
+          errors,
+          "externalCorrelation.provenanceSourceOfTruth: must be per_scenario_productive_execution_facts",
+        );
+    }
+  }
   if (document?.artifactsMeasuredAtExecution !== true)
     fail(errors, "artifactsMeasuredAtExecution must remain true");
   requireFalse(errors, "claims", document?.claims, [
@@ -499,10 +539,26 @@ export function validateRev003HiddenViewEvidence(document, options = {}) {
     fail(errors, "scenarios: non-empty evidence list required");
   } else {
     for (const [index, scenario] of scenarios.entries())
-      validateEvidenceScenario(scenario, index, document, errors);
+      validateEvidenceScenario(scenario, index, errors);
     const states = new Set(scenarios.map((scenario) => scenario?.hiddenTransition?.hiddenState));
     for (const state of rev003HiddenViewRequiredStates) {
       if (!states.has(state)) fail(errors, `scenarios: missing required hidden state ${state}`);
+    }
+    const runIds = new Set();
+    const attemptIds = new Set();
+    for (const scenario of scenarios) {
+      const runId = scenario?.evidencePackage?.manifest?.runId;
+      const attemptId = scenario?.evidencePackage?.manifest?.attemptId;
+      if (typeof runId === "string" && runId.length > 0) {
+        if (runIds.has(runId))
+          fail(errors, "scenarios: productive runId must be independent per scenario");
+        runIds.add(runId);
+      }
+      if (typeof attemptId === "string" && attemptId.length > 0) {
+        if (attemptIds.has(attemptId))
+          fail(errors, "scenarios: productive attemptId must be independent per scenario");
+        attemptIds.add(attemptId);
+      }
     }
   }
 
@@ -533,7 +589,7 @@ export function validateRev003HiddenViewEvidence(document, options = {}) {
     for (const [index, scenario] of (scenarios ?? []).entries()) {
       const name = scenario?.hiddenTransition?.hiddenState ?? `scenario-${index}`;
       verifyArtifactBytes(name, scenario, options.root, errors);
-      verifyArtifactContentConsistency(name, scenario, document, options.root, errors);
+      verifyArtifactContentConsistency(name, scenario, options.root, errors);
       verifyVideoDuration(
         name,
         scenario,

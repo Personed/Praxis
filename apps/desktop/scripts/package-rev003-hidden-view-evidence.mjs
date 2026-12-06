@@ -142,6 +142,32 @@ function frameAtOrBefore(frames, videoOffsetMs) {
   return [...frames].reverse().find((frame) => frame.videoOffsetMs <= videoOffsetMs) ?? frames[0];
 }
 
+function validateProductionCaptureManifest(captureDir, input, ownerManifest) {
+  const productionManifestPath = join(captureDir, "packaged", "production-manifest.json");
+  if (!existsSync(productionManifestPath))
+    throw new Error("productive hidden-view raw export manifest is missing");
+  const productionManifest = readJson(productionManifestPath);
+  if (productionManifest?.kind !== "hidden-view-raw-capture-export")
+    throw new Error("productive hidden-view raw export manifest has the wrong kind");
+  if (productionManifest.runId !== input.runId)
+    throw new Error("scenario runId does not match the productive raw export");
+  if (productionManifest.attemptId !== input.attemptId)
+    throw new Error("scenario attemptId does not match the productive raw export");
+  if (productionManifest.hiddenState !== input.hiddenState)
+    throw new Error("scenario hiddenState does not match the productive raw export");
+  if (productionManifest.runId !== ownerManifest.reviewRunId)
+    throw new Error("scenario runId does not match the capture owner reviewRunId");
+  if (productionManifest.ownerManifest?.reviewRunId !== ownerManifest.reviewRunId)
+    throw new Error("productive raw export owner reviewRunId does not match capture owner");
+  if (productionManifest.ownerManifest?.captureSessionId !== ownerManifest.captureSessionId)
+    throw new Error("productive raw export captureSessionId does not match capture owner");
+  if (productionManifest.productionEncodesVideo !== false)
+    throw new Error("production must not encode hidden-view proof video");
+  if (productionManifest.probeSideOwnsEncoding !== true)
+    throw new Error("probe-side encoding ownership must remain explicit");
+  return productionManifest;
+}
+
 export function hiddenViewProofOutcomeError(outcome, message, cause) {
   const error = new Error(`[${outcome}] ${message}`);
   error.name = "HiddenViewProofOutcomeError";
@@ -210,6 +236,7 @@ export function packageHiddenViewScenario(input) {
     validatePackagingInput(input);
     const captureDir = resolve(input.captureDir);
     const ownerManifest = readJson(join(captureDir, "manifest.json"));
+    validateProductionCaptureManifest(captureDir, input, ownerManifest);
     const events = readJsonLines(join(captureDir, "events.jsonl"));
     const hiddenEvents = events.filter((event) =>
       hiddenTransitionMatches(event, input.hiddenState),

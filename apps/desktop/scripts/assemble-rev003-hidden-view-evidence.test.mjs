@@ -17,19 +17,21 @@ const artifact = (ref, letter) => ({
 });
 
 function scenario(hiddenState, conversationSwitchOnly = false) {
+  const reviewRunId = `run-hidden-${hiddenState}`;
+  const attemptId = `attempt-${hiddenState}`;
   const events = [
     {
       sequence: 1,
       type: "capture_started",
       visibility: "visible",
-      reviewRunId: "run-hidden",
+      reviewRunId,
       conversationId: "conversation-a",
     },
     {
       sequence: 2,
       type: hiddenState,
       visibility: "hidden",
-      reviewRunId: "run-hidden",
+      reviewRunId,
       conversationId: conversationSwitchOnly ? "conversation-b" : "conversation-a",
       factualConfirmation: {
         schemaVersion: 1,
@@ -40,7 +42,7 @@ function scenario(hiddenState, conversationSwitchOnly = false) {
         },
         independentObservable: true,
         confirmed: true,
-        reviewRunId: "run-hidden",
+        reviewRunId,
         captureSessionId: `capture-${hiddenState}`,
       },
     },
@@ -48,7 +50,7 @@ function scenario(hiddenState, conversationSwitchOnly = false) {
       sequence: 3,
       type: "restored",
       visibility: "visible",
-      reviewRunId: "run-hidden",
+      reviewRunId,
       conversationId: conversationSwitchOnly ? "conversation-b" : "conversation-a",
     },
   ];
@@ -56,7 +58,7 @@ function scenario(hiddenState, conversationSwitchOnly = false) {
     fixtureKind: "positive_hidden_continuity",
     ownership: {
       schemaVersion: 1,
-      reviewRunId: "run-hidden",
+      reviewRunId,
       captureSessionId: `capture-${hiddenState}`,
       ownerType: "review_run_execution",
       visualComponentOwnsCapture: false,
@@ -109,8 +111,8 @@ function scenario(hiddenState, conversationSwitchOnly = false) {
       eventLog: { ...artifact(`events-${hiddenState}`, "d"), captureTransitionEvents: true },
       manifest: {
         ...artifact(`manifest-${hiddenState}`, "e"),
-        runId: "run-real",
-        attemptId: "attempt-1",
+        runId: reviewRunId,
+        attemptId,
       },
       finalizedBeforeRemoval: true,
       sha256Verified: true,
@@ -174,8 +176,8 @@ function materializeScenario(scenario) {
   };
   const manifest = {
     schemaVersion: 1,
-    runId: "run-real",
-    attemptId: "attempt-1",
+    runId: scenario.evidencePackage.manifest.runId,
+    attemptId: scenario.evidencePackage.manifest.attemptId,
     hiddenState: scenario.hiddenTransition.hiddenState,
     ownerManifest,
   };
@@ -237,9 +239,13 @@ const negativeControls = [
 
 test("assembles a valid scoped evidence document without upgrading claims", () => {
   const document = assembleHiddenViewEvidence({
-    runId: "run-real",
-    attemptId: "attempt-1",
     evidenceRoot: evidenceRoot(),
+    externalCorrelation: {
+      observationRunId: "gh-run-1",
+      observationAttemptId: "gh-attempt-1",
+      nonProductiveCorrelationOnly: true,
+      provenanceSourceOfTruth: "per_scenario_productive_execution_facts",
+    },
     validationOptions: validationOptions(),
     scenarios: scenarioEntries(),
     negativeControls,
@@ -250,6 +256,9 @@ test("assembles a valid scoped evidence document without upgrading claims", () =
     separateWorkflowRunTemporalStability: false,
     rev003Homologated: false,
   });
+  expect(document.externalCorrelation.nonProductiveCorrelationOnly).toBe(true);
+  expect(document.runId).toBeUndefined();
+  expect(document.attemptId).toBeUndefined();
   expect(document.scenarios).toHaveLength(6);
   expect(document.scenarios[0].evidencePackage.video.path).toMatch(/^scenarios\//);
   expect(new Set(document.scenarios.map((entry) => entry.evidencePackage.video.path)).size).toBe(6);
@@ -258,8 +267,6 @@ test("assembles a valid scoped evidence document without upgrading claims", () =
 test("fails closed when a required hidden scenario is absent", () => {
   expect(() =>
     assembleHiddenViewEvidence({
-      runId: "run-real",
-      attemptId: "attempt-1",
       evidenceRoot: evidenceRoot(),
       validationOptions: validationOptions(),
       scenarios: [materializeScenario(scenario("tab_deselected"))],
@@ -274,8 +281,6 @@ test("fails closed when source bytes do not match packaged metadata", () => {
   writeFileSync(join(entries[0].artifactRoot, video.path), "tampered");
   expect(() =>
     assembleHiddenViewEvidence({
-      runId: "run-real",
-      attemptId: "attempt-1",
       evidenceRoot: evidenceRoot(),
       validationOptions: validationOptions(),
       scenarios: entries,
@@ -291,8 +296,6 @@ test("does not use hiddenState as a path component before validation", () => {
   const root = evidenceRoot();
   expect(() =>
     assembleHiddenViewEvidence({
-      runId: "run-real",
-      attemptId: "attempt-1",
       evidenceRoot: root,
       validationOptions: validationOptions(),
       scenarios: entries,

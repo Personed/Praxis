@@ -55,7 +55,7 @@ A página fixture deve renderizar o marcador visual `hidden-view-rgba-v1`: uma f
 - screenshot final no checkpoint `afterHidden`;
 - trace ou log CDP da mesma execução;
 - event log com transições `capture_started`, ocultação e restauração correlacionadas ao mesmo `reviewRunId`/`captureSessionId`;
-- manifest com `runId`, `attemptId`, plataforma/arquitetura, hashes SHA-256, tamanhos e referências de artefatos;
+- manifest por cenário com `runId`/`attemptId` factuais daquela execução independente, plataforma/arquitetura, hashes SHA-256, tamanhos e referências de artefatos; correlação externa de CI/observação, quando presente, fica separada em `externalCorrelation` e nunca é fonte de verdade de proveniência;
 - medição independente `ffprobe` de duração, suficiente para cobrir o último checkpoint.
 
 ## Consolidação final dos artefatos
@@ -64,7 +64,7 @@ O assembler probe-side não confia apenas nos metadados dos pacotes por cenário
 
 ## Orquestração probe-side dos cenários
 
-`orchestrate-rev003-hidden-view-probe.mjs` é a composição probe-side preparada para o probe real, não uma execução de probe. Ele fixa a matriz dos seis estados hidden obrigatórios (`tab_deselected`, `panel_suppressed_by_overlay`, `window_minimized`, `window_hidden`, `native_set_visible_false`, `conversation_switched`) e exige um `reviewRunBrowserDriver.runScenario` que use o caminho produtivo `ReviewRunBrowserRunner` e execute controles factuais de transição/restauração — nunca claims textuais. Para cada cenário, o orquestrador recebe `captureDir`/`tracePath` da execução produtiva, invoca o adapter canônico de encoding/packaging, coleta os `artifactRoot`s e só então chama o assembler canônico com a matriz negativa medida. O orquestrador não fabrica `stopContract`, não aceita controles negativos não medidos, não executa nada sem um driver produtivo e continua sem produzir evidência, READY ou homologação.
+`orchestrate-rev003-hidden-view-probe.mjs` é a composição probe-side preparada para o probe real, não uma execução de probe. Ele fixa a matriz dos seis estados hidden obrigatórios (`tab_deselected`, `panel_suppressed_by_overlay`, `window_minimized`, `window_hidden`, `native_set_visible_false`, `conversation_switched`) e exige um `reviewRunBrowserDriver.runScenario` que use o caminho produtivo `ReviewRunBrowserRunner` e execute controles factuais de transição/restauração — nunca claims textuais. Para cada cenário, o orquestrador recebe `captureDir`/`tracePath` mais o par factual `runId`/`attemptId` daquela execução independente, invoca o adapter canônico de encoding/packaging, coleta os `artifactRoot`s e só então chama o assembler canônico com a matriz negativa medida. O orquestrador não fabrica `stopContract`, não aceita controles negativos não medidos, não executa nada sem um driver produtivo e continua sem produzir evidência, READY ou homologação.
 
 O driver produtivo `ReviewRunHiddenViewDriver` já existe em main e compõe controles/confirmações factuais para os seis estados, mas o orquestrador ainda não foi executado como probe real em CI Linux x64. Isso é mecanismo/instrumentação implementado, não execução do probe, não evidência e não homologação.
 
@@ -109,7 +109,7 @@ O design específico de integração produtiva está em [`rev003-hidden-view-run
 
 ## Estado atual do validador
 
-`validate-rev003-hidden-view-evidence.mjs` é apenas o validador independente preparado para a futura evidência: ele verifica forma estrutural, ownership, checkpoints/monotonicidade registrada, cobertura dos estados obrigatórios, matriz negativa, hashes/tamanhos byte-for-byte, duração medida independentemente por ffprobe e, quando executado com `--root`, extrai frames com ffmpeg para decodificar o marcador `hidden-view-rgba-v1` e compará-lo ao `frameMarker` de cada checkpoint. Ele ainda não executa probe, não produz evidência e não prova por si só que a captura produtiva existe; o probe real continua dependente da microfatia produtiva de ownership/instrumentação.
+`validate-rev003-hidden-view-evidence.mjs` é apenas o validador independente preparado para a futura evidência: ele verifica forma estrutural, ownership, proveniência independente `runId`/`attemptId` por cenário, checkpoints/monotonicidade registrada, cobertura dos estados obrigatórios, matriz negativa, hashes/tamanhos byte-for-byte, duração medida independentemente por ffprobe e, quando executado com `--root`, extrai frames com ffmpeg para decodificar o marcador `hidden-view-rgba-v1` e compará-lo ao `frameMarker` de cada checkpoint. Ele ainda não executa probe, não produz evidência e não prova por si só que a captura produtiva existe; o probe real continua dependente da microfatia produtiva de ownership/instrumentação.
 
 ## Escopo de claims
 

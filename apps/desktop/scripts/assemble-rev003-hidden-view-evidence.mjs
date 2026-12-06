@@ -94,8 +94,6 @@ function scenarioEntry(value, index) {
 }
 
 export function assembleHiddenViewEvidence(input) {
-  const runId = requireNonEmpty(input.runId, "runId");
-  const attemptId = requireNonEmpty(input.attemptId, "attemptId");
   const evidenceRoot = requireNonEmpty(input.evidenceRoot, "evidenceRoot");
   if (!Array.isArray(input.scenarios) || input.scenarios.length === 0)
     throw new Error("at least one packaged scenario is required");
@@ -113,8 +111,7 @@ export function assembleHiddenViewEvidence(input) {
       "Linux x64 scoped hidden-view evidence only; no product-wide READY, multiplatform support, temporal stability, or REV-003 homologation is claimed",
     platform: { os: "linux", arch: "x64" },
     platformScope: rev003LinuxX64OwnerScope,
-    runId,
-    attemptId,
+    ...(input.externalCorrelation ? { externalCorrelation: input.externalCorrelation } : {}),
     artifactsMeasuredAtExecution: true,
     claims: {
       productWideReady: false,
@@ -152,8 +149,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   try {
     const args = parseArgs(process.argv.slice(2));
     assembleHiddenViewEvidence({
-      runId: args["run-id"],
-      attemptId: args["attempt-id"],
       evidenceRoot: args["evidence-root"],
       outputPath: args.output,
       scenarios: (args.scenarios ?? []).map((path) => ({

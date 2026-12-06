@@ -70,6 +70,8 @@ function validateCaptureResult(capture, hiddenState) {
     );
   requireNonEmpty(capture.captureDir, `${hiddenState}.captureDir`);
   requireNonEmpty(capture.tracePath, `${hiddenState}.tracePath`);
+  requireNonEmpty(capture.runId, `${hiddenState}.runId`);
+  requireNonEmpty(capture.attemptId, `${hiddenState}.attemptId`);
   return capture;
 }
 
@@ -82,8 +84,6 @@ function validateCaptureResult(capture, hiddenState) {
  * probe by itself and does not claim evidence or homologation.
  */
 export async function orchestrateHiddenViewProbe(input) {
-  const runId = requireNonEmpty(input.runId, "runId");
-  const attemptId = requireNonEmpty(input.attemptId, "attemptId");
   const evidenceRoot = requireNonEmpty(input.evidenceRoot, "evidenceRoot");
   const fixtureUrl = requireNonEmpty(input.fixtureUrl, "fixtureUrl");
   if (
@@ -106,6 +106,8 @@ export async function orchestrateHiddenViewProbe(input) {
   mkdirSync(packagingRoot, { recursive: true });
 
   const scenarios = [];
+  const scenarioRunIds = new Set();
+  const scenarioAttemptIds = new Set();
   for (const hiddenState of rev003HiddenViewRequiredStates) {
     const plan = hiddenViewScenarioPlan(hiddenState, fixtureUrl);
     let rawCapture;
@@ -133,14 +135,22 @@ export async function orchestrateHiddenViewProbe(input) {
         error,
       );
     }
+    if (scenarioRunIds.has(capture.runId) || scenarioAttemptIds.has(capture.attemptId)) {
+      throw hiddenViewProofOutcomeError(
+        rev003HiddenViewProofOutcomes.infrastructureInconclusive,
+        `${hiddenState}: scenario run/attempt provenance was reused across the matrix`,
+      );
+    }
+    scenarioRunIds.add(capture.runId);
+    scenarioAttemptIds.add(capture.attemptId);
     const outputDir = join(packagingRoot, hiddenState);
     const captureDir = resolve(capture.captureDir);
     const scenario = packageScenario({
       captureDir,
       outputDir,
       hiddenState,
-      runId,
-      attemptId,
+      runId: capture.runId,
+      attemptId: capture.attemptId,
       tracePath: resolve(captureDir, capture.tracePath),
       stopContract: input.stopContract,
     });
@@ -148,9 +158,8 @@ export async function orchestrateHiddenViewProbe(input) {
   }
 
   return assembleEvidence({
-    runId,
-    attemptId,
     evidenceRoot,
+    ...(input.externalCorrelation ? { externalCorrelation: input.externalCorrelation } : {}),
     ...(input.outputPath ? { outputPath: input.outputPath } : {}),
     scenarios,
     negativeControls: input.negativeControls,

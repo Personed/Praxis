@@ -61,6 +61,18 @@ test("fabricated or unverifiable execution inputs are rejected", () => {
     document.productiveFacts.preStartedAttemptFailureBeforeCaptureMustBeSettledFailed = false;
   }, "preStartedAttemptFailureBeforeCaptureMustBeSettledFailed");
   invalid((document) => {
+    document.productiveFacts.runAndAttemptIdentityIsPerScenario = false;
+  }, "runAndAttemptIdentityIsPerScenario");
+  invalid((document) => {
+    document.productiveFacts.driverScenarioResultMustCarryFactualRunAndAttempt = false;
+  }, "driverScenarioResultMustCarryFactualRunAndAttempt");
+  invalid((document) => {
+    document.productiveFacts.productionRawExportManifestMustCorroborateScenarioRunAndAttempt = false;
+  }, "productionRawExportManifestMustCorroborateScenarioRunAndAttempt");
+  invalid((document) => {
+    document.productiveFacts.externalCiCorrelationSeparatedFromProductiveProvenance = false;
+  }, "externalCiCorrelationSeparatedFromProductiveProvenance");
+  invalid((document) => {
     document.productiveFacts.anyMissingOrUnverifiableFactIsInfrastructureInconclusive = false;
   }, "anyMissingOrUnverifiableFactIsInfrastructureInconclusive");
 });

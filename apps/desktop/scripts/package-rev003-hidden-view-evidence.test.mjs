@@ -129,40 +129,52 @@ function makeCapture(root) {
     join(captureDir, "events.jsonl"),
     `${events.map((row) => JSON.stringify(row)).join("\n")}\n`,
   );
-  writeFileSync(
-    join(captureDir, "manifest.json"),
-    JSON.stringify({
-      reviewRunId: "review-run-real",
-      captureSessionId: "capture-real",
-      ownerType: "review_run_execution",
-      visualComponentOwnsCapture: false,
-      viewIsConsumerOnly: true,
-      ownerActive: false,
-      stopReason: "complete_review_run",
-      finalizedBeforeRemoval: true,
-      checkpoints: {
-        beforeHidden: {
-          sequence: 1,
-          videoOffsetMs: 500,
-          frameMarker: 10,
-          observedVisibility: "visible",
-          artifactRefs: ["frames/index.jsonl"],
-        },
-        duringHidden: {
-          sequence: 2,
-          videoOffsetMs: 1200,
-          frameMarker: 40,
-          observedVisibility: "hidden",
-          artifactRefs: ["frames/index.jsonl"],
-        },
-        afterHidden: {
-          sequence: 3,
-          videoOffsetMs: 1800,
-          frameMarker: 70,
-          observedVisibility: "visible",
-          artifactRefs: ["frames/index.jsonl"],
-        },
+  const ownerManifest = {
+    reviewRunId: "review-run-real",
+    captureSessionId: "capture-real",
+    ownerType: "review_run_execution",
+    visualComponentOwnsCapture: false,
+    viewIsConsumerOnly: true,
+    ownerActive: false,
+    stopReason: "complete_review_run",
+    finalizedBeforeRemoval: true,
+    checkpoints: {
+      beforeHidden: {
+        sequence: 1,
+        videoOffsetMs: 500,
+        frameMarker: 10,
+        observedVisibility: "visible",
+        artifactRefs: ["frames/index.jsonl"],
       },
+      duringHidden: {
+        sequence: 2,
+        videoOffsetMs: 1200,
+        frameMarker: 40,
+        observedVisibility: "hidden",
+        artifactRefs: ["frames/index.jsonl"],
+      },
+      afterHidden: {
+        sequence: 3,
+        videoOffsetMs: 1800,
+        frameMarker: 70,
+        observedVisibility: "visible",
+        artifactRefs: ["frames/index.jsonl"],
+      },
+    },
+  };
+  writeFileSync(join(captureDir, "manifest.json"), JSON.stringify(ownerManifest));
+  mkdirSync(join(captureDir, "packaged"), { recursive: true });
+  writeFileSync(
+    join(captureDir, "packaged", "production-manifest.json"),
+    JSON.stringify({
+      schemaVersion: 1,
+      kind: "hidden-view-raw-capture-export",
+      runId: "review-run-real",
+      attemptId: "attempt-1",
+      hiddenState: "tab_deselected",
+      ownerManifest,
+      productionEncodesVideo: false,
+      probeSideOwnsEncoding: true,
     }),
   );
   return captureDir;
@@ -179,7 +191,7 @@ test("packages owner capture frames into a structurally valid hidden-view eviden
     captureDir,
     outputDir,
     hiddenState: "tab_deselected",
-    runId: "run-real",
+    runId: "review-run-real",
     attemptId: "attempt-1",
     tracePath: trace,
     stopContract,
@@ -209,7 +221,7 @@ test("fails closed instead of packaging forced container removal as proof", () =
       captureDir,
       outputDir: join(root, "out"),
       hiddenState: "tab_deselected",
-      runId: "run-real",
+      runId: "review-run-real",
       attemptId: "attempt-1",
       tracePath: trace,
       stopContract,
@@ -217,11 +229,34 @@ test("fails closed instead of packaging forced container removal as proof", () =
   ).toThrow("did not finalize");
 });
 
+test("fails closed when scenario provenance does not match the productive raw export", () => {
+  const root = mkdtempSync(join(tmpdir(), "rev003-hidden-package-provenance-"));
+  cleanup.push(root);
+  const captureDir = makeCapture(root);
+  const trace = join(root, "trace.jsonl");
+  writeFileSync(trace, "{}\n");
+  expect(() =>
+    packageHiddenViewScenario({
+      captureDir,
+      outputDir: join(root, "out"),
+      hiddenState: "tab_deselected",
+      runId: "fabricated-run",
+      attemptId: "attempt-1",
+      tracePath: trace,
+      stopContract,
+    }),
+  ).toThrow("runId does not match the productive raw export");
+});
+
 test("fails closed when the capture lacks the factual hidden transition being packaged", () => {
   const root = mkdtempSync(join(tmpdir(), "rev003-hidden-package-wrong-state-"));
   cleanup.push(root);
   const captureDir = makeCapture(root);
   const outputDir = join(root, "packaged");
+  const productionPath = join(captureDir, "packaged", "production-manifest.json");
+  const production = JSON.parse(readFileSync(productionPath, "utf8"));
+  production.hiddenState = "window_minimized";
+  writeFileSync(productionPath, JSON.stringify(production));
   const trace = join(root, "trace.jsonl");
   writeFileSync(trace, '{"action":"probe-controlled-transition"}\n');
   expect(() =>
@@ -229,7 +264,7 @@ test("fails closed when the capture lacks the factual hidden transition being pa
       captureDir,
       outputDir,
       hiddenState: "window_minimized",
-      runId: "run-real",
+      runId: "review-run-real",
       attemptId: "attempt-1",
       tracePath: trace,
       stopContract,
@@ -257,7 +292,7 @@ test("missing factual confirmation is infrastructure-inconclusive, never proof f
       captureDir,
       outputDir: join(root, "packaged"),
       hiddenState: "tab_deselected",
-      runId: "run-real",
+      runId: "review-run-real",
       attemptId: "attempt-1",
       tracePath: trace,
       stopContract,
@@ -289,7 +324,7 @@ test("measured discontinuity after confirmed transition is proof_failed", () => 
       captureDir,
       outputDir: join(root, "packaged"),
       hiddenState: "tab_deselected",
-      runId: "run-real",
+      runId: "review-run-real",
       attemptId: "attempt-1",
       tracePath: trace,
       stopContract,
