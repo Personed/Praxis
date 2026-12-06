@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -62,6 +62,43 @@ function execution(events: string[]) {
     startAttempt: vi.fn(() => events.push("start-attempt")),
     finishAttempt: vi.fn(() => events.push("finish-attempt")),
   };
+}
+
+function writeEvidencePackage(outputDirectory: string) {
+  mkdirSync(outputDirectory, { recursive: true });
+  const artifact = (name: string, content: string) => {
+    writeFileSync(join(outputDirectory, name), content);
+    return {
+      artifactRef: `artifact-${name.replaceAll(".", "-")}`,
+      path: name,
+      sha256: createHash("sha256").update(content).digest("hex"),
+      sizeBytes: Buffer.byteLength(content),
+      measuredAtExecution: true,
+    };
+  };
+  return {
+    video: artifact("video.mp4", "video"),
+    trace: artifact("trace.jsonl", "trace"),
+    screenshot: artifact("screenshot.png", "screenshot"),
+    eventLog: artifact("events.jsonl", "events"),
+    manifest: artifact("execution-manifest.json", "{}"),
+  };
+}
+
+async function beginWithFinalizer(
+  coordinator: ReviewRunCaptureCoordinator,
+  captureRoot: string,
+  finalizer: { finalize: (input: { outputDirectory: string }) => Promise<unknown> },
+) {
+  await coordinator.begin({
+    scope,
+    attemptId: "attempt-1",
+    tabId: "tab-1",
+    conversationId: "conversation-1",
+    captureRoot,
+    runtime: runtimeInput,
+    finalizer,
+  });
 }
 
 beforeEach(() => {
@@ -303,6 +340,107 @@ describe("ReviewRunCaptureCoordinator", () => {
       expect.anything(),
       expect.objectContaining({ maxBytes: expect.any(Number) }),
     );
+  });
+
+  it.each([
+    [
+      "path escape",
+      (pkg: ReturnType<typeof writeEvidencePackage>) => {
+        pkg.video.path = "../outside.mp4";
+      },
+    ],
+    [
+      "invalid hash metadata",
+      (pkg: ReturnType<typeof writeEvidencePackage>) => {
+        pkg.video.sha256 = "bad";
+      },
+    ],
+    [
+      "invalid size metadata",
+      (pkg: ReturnType<typeof writeEvidencePackage>) => {
+        pkg.video.sizeBytes = 0;
+      },
+    ],
+    [
+      "duplicate artifactRef",
+      (pkg: ReturnType<typeof writeEvidencePackage>) => {
+        pkg.trace.artifactRef = pkg.video.artifactRef;
+      },
+    ],
+  ])("validates %s before the first artifact import", async (_label, mutate) => {
+    const root = mkdtempSync(join(tmpdir(), "review-capture-negative-"));
+    const artifactStore = { importArtifact: vi.fn(async (_scope, input) => input) };
+    const coordinator = new ReviewRunCaptureCoordinator({
+      execution: execution([]),
+      waitForRuntime: vi.fn(async () => readyOperation()),
+      artifactStore,
+    });
+    const finalizer = {
+      finalize: vi.fn(async ({ outputDirectory }: { outputDirectory: string }) => {
+        const evidencePackage = writeEvidencePackage(outputDirectory);
+        mutate(evidencePackage);
+        return { evidencePackage };
+      }),
+    };
+    await beginWithFinalizer(coordinator, root, finalizer);
+
+    await expect(coordinator.complete(scope.runId)).rejects.toThrow();
+    expect(artifactStore.importArtifact).not.toHaveBeenCalled();
+  });
+
+  it("rejects a symlinked artifact escape before the first import", async () => {
+    const root = mkdtempSync(join(tmpdir(), "review-capture-symlink-"));
+    const outside = join(root, "outside.bin");
+    writeFileSync(outside, "outside");
+    const artifactStore = { importArtifact: vi.fn(async (_scope, input) => input) };
+    const coordinator = new ReviewRunCaptureCoordinator({
+      execution: execution([]),
+      waitForRuntime: vi.fn(async () => readyOperation()),
+      artifactStore,
+    });
+    const finalizer = {
+      finalize: vi.fn(async ({ outputDirectory }: { outputDirectory: string }) => {
+        const evidencePackage = writeEvidencePackage(outputDirectory);
+        rmSync(join(outputDirectory, "video.mp4"));
+        symlinkSync(outside, join(outputDirectory, "video.mp4"));
+        return { evidencePackage };
+      }),
+    };
+    await beginWithFinalizer(coordinator, root, finalizer);
+
+    await expect(coordinator.complete(scope.runId)).rejects.toThrow("escapes");
+    expect(artifactStore.importArtifact).not.toHaveBeenCalled();
+  });
+
+  it("fails the attempt honestly when a mid-import failure leaves partial imports", async () => {
+    const root = mkdtempSync(join(tmpdir(), "review-capture-partial-"));
+    const events: string[] = [];
+    const executionStore = execution(events);
+    const artifactStore = {
+      importArtifact: vi.fn(async (_scope, input) => {
+        events.push(`import:${input.kind}`);
+        if (input.kind === "trace") throw new Error("artifact write failed");
+        return input;
+      }),
+    };
+    const coordinator = new ReviewRunCaptureCoordinator({
+      execution: executionStore,
+      waitForRuntime: vi.fn(async () => readyOperation()),
+      cancelRuntimeConsumer: vi.fn(async () => events.push("cancel-runtime")),
+      artifactStore,
+    });
+    const finalizer = {
+      finalize: vi.fn(async ({ outputDirectory }: { outputDirectory: string }) => ({
+        evidencePackage: writeEvidencePackage(outputDirectory),
+      })),
+    };
+    await beginWithFinalizer(coordinator, root, finalizer);
+    events.length = 0;
+
+    await expect(coordinator.complete(scope.runId)).rejects.toThrow("artifact write failed");
+    expect(events).toEqual(["import:video", "import:trace", "finish-attempt", "cancel-runtime"]);
+    expect(executionStore.finishAttempt).toHaveBeenCalledWith(scope, "attempt-1", "failed");
+    expect(artifactStore.importArtifact).toHaveBeenCalledTimes(2);
   });
 
   it("records conversation switching as hidden without stopping the capture session", async () => {

@@ -284,7 +284,12 @@ export class ReviewRunCaptureCoordinator {
     if (!evidencePackage || typeof evidencePackage !== "object" || Array.isArray(evidencePackage)) {
       throw new Error("hidden-view finalizer did not produce an evidencePackage");
     }
-    const refs: unknown[] = [];
+    const prepared: Array<{
+      artifact: PackagedArtifact;
+      path: string;
+      kind: string;
+      mediaType: string;
+    }> = [];
     const seen = new Set<string>();
     for (const [role, kind, mediaType] of packagedArtifactRoles) {
       const artifact = readPackagedArtifact(
@@ -295,7 +300,16 @@ export class ReviewRunCaptureCoordinator {
         throw new Error(`duplicate hidden-view artifact ref ${artifact.artifactRef}`);
       }
       seen.add(artifact.artifactRef);
-      const path = await containedPackageFile(outputDirectory, artifact.path);
+      prepared.push({
+        artifact,
+        path: await containedPackageFile(outputDirectory, artifact.path),
+        kind,
+        mediaType,
+      });
+    }
+
+    const refs: unknown[] = [];
+    for (const { artifact, path, kind, mediaType } of prepared) {
       refs.push(
         await this.deps.artifactStore.importArtifact(
           scope,
