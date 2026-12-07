@@ -718,16 +718,40 @@ mod linux {
                 "fixture-run",
                 4242,
             );
+            // pids.max is relaxed exactly enough to admit the planted tree —
+            // the production policy allows zero guest child processes. The
+            // relaxation is test-only planting surface, mirroring the
+            // lifecycle smoke; the enforcement under test is tree termination
+            // and bounded reap, not the pids ceiling.
+            let relaxed = modus_plugin_execution_protocol::resource_policy::ResourcePolicy {
+                max_guest_child_processes: 3,
+                ..REQUIRED_POLICY
+            };
             let mut cgroup = manager
-                .prepare_worker(identity, REQUIRED_POLICY)
+                .prepare_worker(identity, relaxed)
                 .expect("NO-GO: worker lease preparation failed");
             // Plant descendants directly in the cgroup: they model a worker
-            // tree whose grandchildren outlive the direct child.
+            // tree whose grandchildren outlive the direct child. A partial
+            // plant is cleaned up bounded — nothing is left behind on failure.
             let mut planted = Vec::new();
             for _ in 0..2 {
-                planted.push(
-                    spawn_cgroup_paused_child(&cgroup).expect("NO-GO: unable to plant child"),
-                );
+                match spawn_cgroup_paused_child(&cgroup) {
+                    Ok(pid) => planted.push(pid),
+                    Err(error) => {
+                        let _ = cgroup.kill_process_tree();
+                        for pid in &planted {
+                            let _ = super::super::super::linux_cgroup::reap_planted_child(*pid);
+                        }
+                        let deadline = Instant::now() + Duration::from_secs(5);
+                        while Instant::now() < deadline {
+                            if cgroup.cleanup().is_ok() {
+                                break;
+                            }
+                            std::thread::sleep(Duration::from_millis(5));
+                        }
+                        panic!("NO-GO: unable to plant child: {error}");
+                    }
+                }
             }
             assert_eq!(
                 cgroup.procs_pids().map(|pids| pids.len()),
