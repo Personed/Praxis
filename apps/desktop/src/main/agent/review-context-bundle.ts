@@ -288,7 +288,7 @@ export async function buildReviewContextBundle(input: {
 export async function validateReviewContextBundle(
   contextSnapshotId: string,
   artifactRoot: string,
-  origin?: ReviewContextOrigin,
+  origin?: ReviewContextOrigin & { runId?: string },
 ): Promise<Record<string, unknown>> {
   if (!/^sha256:[0-9a-f]{64}$/.test(contextSnapshotId))
     throw new Error("invalid context bundle digest");
@@ -316,7 +316,8 @@ export async function validateReviewContextBundle(
     origin &&
     (bundle.originSessionId !== origin.originSessionId ||
       bundle.originAgentRunId !== origin.originAgentRunId ||
-      bundle.originMessageId !== origin.originMessageId)
+      bundle.originMessageId !== origin.originMessageId ||
+      (origin.runId !== undefined && bundle.runId !== origin.runId))
   ) {
     throw new Error("Review context bundle belongs to a different origin session, run, or message");
   }
