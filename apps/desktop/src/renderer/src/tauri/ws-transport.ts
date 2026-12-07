@@ -8,6 +8,7 @@ declare global {
   interface Window {
     __MODUS_RPC__?: { port: number; token: string };
     __MODUS_ENV__?: { platform: string; systemVersion: string; argv: string[] };
+    __MODUS_SECURITY_RUNTIME_PROBE__?: unknown;
   }
 }
 
@@ -350,6 +351,9 @@ export function createWsTransport(): ModusTransport | null {
   }
 
   const { port, token } = rpc;
+  if (window.__MODUS_SECURITY_RUNTIME_PROBE__) {
+    void connect(port, token).catch(() => undefined);
+  }
   async function sidecarInvoke<T>(channel: string, args: unknown[]): Promise<T> {
     await connect(port, token);
     const id = ++nextId;

@@ -184,6 +184,7 @@ jobs:
             }
             console.log("probe report gate passed: exact-byte migration, keychain-only decrypt, disagreement fail-closed, CSP valid");
           ' "$report"
+          node apps/desktop/scripts/verify-security-runtime-artifacts.mjs packaged-security-probe/diagnostics
           if [ "${{ steps.negative.outputs.negative_exit }}" != "0" ]; then
             echo "negative control failed: the product did not fail closed without secret-service" >&2
             exit 1
@@ -294,3 +295,4 @@ jobs:
             }
             console.log("desktop probe gate passed: migration exact bytes, keychain-only decrypt, disagreement fail-closed, CSP valid");
           '
+          node apps/desktop/scripts/verify-security-runtime-artifacts.mjs packaged-security-probe/diagnostics

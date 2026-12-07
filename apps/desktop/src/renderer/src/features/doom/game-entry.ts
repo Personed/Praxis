@@ -1,6 +1,7 @@
 import { doomText } from "../../../../shared/doom-text";
 import { createDoomInputController } from "./input-controller";
 import { loadDoomRuntime } from "./runtime";
+import { emitDoomSecurityProbeEvent } from "./security-probe";
 import type { DoomRuntime } from "./types";
 import { DEFAULT_DOOM_VOLUME, volumeFromPercent } from "./volume";
 import "./game-frame.css";
@@ -94,7 +95,9 @@ function activate(): void {
     .catch((error: unknown) => {
       if (lifecycle.signal.aborted) return;
       input.suspend();
-      showError(error instanceof Error ? error.message : doomText("doom.startError", locale));
+      const message = error instanceof Error ? error.message : doomText("doom.startError", locale);
+      emitDoomSecurityProbeEvent("doom-runtime-error", { message });
+      showError(message);
     })
     .finally(() => {
       pending = false;
