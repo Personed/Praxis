@@ -5,6 +5,7 @@ import {
   validateCanonicalSourceSnapshot,
 } from "./review-canonical-snapshots";
 import {
+  type ReviewContextOrigin,
   reviewContextBundleArtifactPath,
   validateReviewContextBundle,
 } from "./review-context-bundle";
@@ -62,6 +63,7 @@ function omissionKinds(document: Record<string, unknown>): string[] {
  * The bundle is revalidated before use and can be revalidated after the child settles. */
 export async function resolveReviewContextDispatch(input: {
   reference: ReviewContextBundleReference;
+  origin: ReviewContextOrigin;
   workspaceRoot: string;
   readOnly: boolean | undefined;
   isolation?: "shared" | "worktree";
@@ -80,6 +82,7 @@ export async function resolveReviewContextDispatch(input: {
   const document = await validateReviewContextBundle(
     input.reference.contextSnapshotId,
     artifactRoot,
+    input.origin,
   );
   const sourceSnapshot = document.sourceSnapshot;
   if (!object(sourceSnapshot) || typeof sourceSnapshot.sourceSnapshotId !== "string") {
@@ -113,7 +116,11 @@ export async function resolveReviewContextDispatch(input: {
     sourceContentDirectory,
     promptContext,
     revalidate: async () => {
-      await validateReviewContextBundle(input.reference.contextSnapshotId, artifactRoot);
+      await validateReviewContextBundle(
+        input.reference.contextSnapshotId,
+        artifactRoot,
+        input.origin,
+      );
       await validateCanonicalSourceSnapshot(sourceSnapshotId, artifactRoot);
     },
   };

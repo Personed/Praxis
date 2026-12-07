@@ -8,6 +8,12 @@ import {
   resolveReviewContextDispatch,
 } from "./review-context-dispatch";
 
+const origin = {
+  originSessionId: "session",
+  originAgentRunId: "agent-run",
+  originMessageId: "message",
+};
+
 function history() {
   const scope = { runId: "run", originSessionId: "session", originAgentRunId: "agent-run" };
   return {
@@ -64,6 +70,7 @@ describe("review context dispatch", () => {
         contextSnapshotId: built.contextSnapshotId,
       },
       workspaceRoot: workspace,
+      origin,
       readOnly: true,
     });
     expect(resolved.contextSnapshotId).toBe(built.contextSnapshotId);
@@ -91,6 +98,7 @@ describe("review context dispatch", () => {
         contextSnapshotId: built.contextSnapshotId,
       },
       workspaceRoot: workspace,
+      origin,
       readOnly: true,
     });
     writeFileSync(join(resolved.sourceContentDirectory, "source.txt"), "mutated\n");
@@ -116,6 +124,7 @@ describe("review context dispatch", () => {
           contextSnapshotId: built.contextSnapshotId,
         },
         workspaceRoot: workspace,
+        origin,
         ...mode,
       }),
     ).rejects.toThrow(matcher);
@@ -129,6 +138,7 @@ describe("review context dispatch", () => {
       resolveReviewContextDispatch({
         reference: { artifactRoot: inside, contextSnapshotId: built.contextSnapshotId },
         workspaceRoot: workspace,
+        origin,
         readOnly: true,
       }),
     ).rejects.toThrow(/artifact root must be outside/);
@@ -138,6 +148,28 @@ describe("review context dispatch", () => {
     expect(() => assertReviewContextContentContained("/artifact-root", "/elsewhere")).toThrow(
       /escapes its artifact root/,
     );
+  });
+
+  it.each([
+    "originSessionId",
+    "originAgentRunId",
+    "originMessageId",
+  ] as const)("rejects a mismatch in %s before accessing the frozen history", async (field) => {
+    const { built, root, workspace } = await fixture();
+    const artifactRoot = join(root, "artifacts");
+    const historyId = built.document.canonicalHistorySnapshotId as string;
+    writeFileSync(
+      join(artifactRoot, "canonical-snapshots", "context", historyId.slice(7), "artifact.json"),
+      "invalid history",
+    );
+    await expect(
+      resolveReviewContextDispatch({
+        reference: { artifactRoot, contextSnapshotId: built.contextSnapshotId },
+        workspaceRoot: workspace,
+        origin: { ...origin, [field]: "another-origin" },
+        readOnly: true,
+      }),
+    ).rejects.toThrow(/different origin/);
   });
 
   it("fails closed when the referenced bundle artifact is inconsistent", async () => {
@@ -150,6 +182,7 @@ describe("review context dispatch", () => {
           contextSnapshotId: built.contextSnapshotId,
         },
         workspaceRoot: workspace,
+        origin,
         readOnly: true,
       }),
     ).rejects.toThrow(/digest|kind|context bundle/);

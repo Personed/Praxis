@@ -6084,14 +6084,26 @@ export class PiSdkRuntime implements AgentRuntime {
         ? requestedModel
         : (inheritedModel ?? undefined);
     if (childModel !== undefined) requireUsableSelectedModel(childModel);
-    const reviewContext = input.reviewContextBundle
-      ? await resolveReviewContextDispatch({
-          reference: input.reviewContextBundle,
-          workspaceRoot: parent.cwd,
-          readOnly: input.subagent?.readOnly,
-          ...(input.subagent?.isolation ? { isolation: input.subagent.isolation } : {}),
-        })
-      : undefined;
+    let reviewContext: ResolvedReviewContextDispatch | undefined;
+    if (input.reviewContextBundle) {
+      const originRun = getActiveAgentRun(parent.id);
+      if (!originRun?.userMessageId)
+        throw new Error("Review context requires an active origin turn");
+      reviewContext = await resolveReviewContextDispatch({
+        reference: input.reviewContextBundle,
+        origin: {
+          originSessionId: parent.id,
+          originAgentRunId: originRun.id,
+          originMessageId: originRun.userMessageId,
+        },
+        workspaceRoot: parent.cwd,
+        readOnly: input.subagent?.readOnly,
+        ...(input.subagent?.isolation ? { isolation: input.subagent.isolation } : {}),
+      });
+      if (getActiveAgentRun(parent.id)?.id !== originRun.id) {
+        throw new Error("Review context origin turn changed before child dispatch");
+      }
+    }
     const childSessionId = randomUUID();
     // Publish pending creation before its first await so relocation also sees children
     // whose checkout/SDK session has not yet been persisted.

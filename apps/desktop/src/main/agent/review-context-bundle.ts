@@ -14,7 +14,13 @@ import { materializeReviewSource } from "./review-source-snapshot";
 
 const kind = "rev005-context-bundle-canonical-artifact";
 
-type Scope = ReviewLedgerScope & { originMessageId: string };
+export type ReviewContextOrigin = Pick<
+  ReviewLedgerScope,
+  "originSessionId" | "originAgentRunId"
+> & {
+  originMessageId: string;
+};
+type Scope = ReviewLedgerScope & ReviewContextOrigin;
 type Refs = readonly string[];
 
 function stable(value: unknown): unknown {
@@ -262,6 +268,7 @@ export async function buildReviewContextBundle(input: {
 export async function validateReviewContextBundle(
   contextSnapshotId: string,
   artifactRoot: string,
+  origin?: ReviewContextOrigin,
 ): Promise<Record<string, unknown>> {
   if (!/^sha256:[0-9a-f]{64}$/.test(contextSnapshotId))
     throw new Error("invalid context bundle digest");
@@ -285,6 +292,14 @@ export async function validateReviewContextBundle(
   const core = { ...clone, contextBundle: bundle };
   if (digest(core) !== contextSnapshotId)
     throw new Error("canonical context bundle bytes do not match its digest");
+  if (
+    origin &&
+    (bundle.originSessionId !== origin.originSessionId ||
+      bundle.originAgentRunId !== origin.originAgentRunId ||
+      bundle.originMessageId !== origin.originMessageId)
+  ) {
+    throw new Error("Review context bundle belongs to a different origin session, run, or message");
+  }
   if (typeof parsed.canonicalHistorySnapshotId !== "string")
     throw new Error("canonical context bundle lacks its history snapshot reference");
   const sourceSnapshot = parsed.sourceSnapshot as { sourceSnapshotId?: unknown } | undefined;
