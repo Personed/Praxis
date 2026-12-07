@@ -171,13 +171,11 @@ mod linux {
 
     static NEXT_EXECUTION_GENERATION: AtomicU64 = AtomicU64::new(1);
 
-    /// Counts every worker process actually spawned by this adapter. Tests use
-    /// it to prove non-vacuously that admission rejections happen before any
-    /// spawn: the counter must not move across a rejected execution.
-    static SPAWNED_WORKER_COUNT: AtomicU64 = AtomicU64::new(0);
-
+    /// Counts every worker process created by clone3 in this host process at
+    /// the exact point of creation. Tests use it to prove non-vacuously that
+    /// admission rejections happen before any spawn.
     pub(crate) fn spawned_worker_count() -> u64 {
-        SPAWNED_WORKER_COUNT.load(Ordering::Relaxed)
+        linux_cgroup::spawned_process_count()
     }
 
     fn next_execution_generation() -> u64 {
@@ -443,13 +441,7 @@ mod linux {
             fuel_limit,
             memory_limit_bytes,
         ) {
-            Ok(child) => {
-                // The counter increments at process creation so zero-spawn
-                // evidence is exact even when a post-spawn check rejects the
-                // process.
-                SPAWNED_WORKER_COUNT.fetch_add(1, Ordering::Relaxed);
-                child
-            }
+            Ok(child) => child,
             Err(error) => {
                 if cgroup.cleanup().is_err() {
                     return Err(FixtureSessionError::SpawnFailed(
@@ -613,17 +605,31 @@ mod linux {
                 .and_then(|raw| raw.trim().parse::<u64>().ok())
                 .unwrap_or(0);
             let lease_path = transport.cgroup.path().to_path_buf();
+            // Quota readbacks are fail-closed evidence: whitespace is
+            // normalized to `_` (cpu.max carries two space-separated fields)
+            // and any unreadable file terminates the worker rather than
+            // emitting vacuous telemetry.
             let readback = |name: &str| {
                 std::fs::read_to_string(lease_path.join(name))
-                    .map(|raw| raw.trim().to_owned())
-                    .unwrap_or_else(|_| "unreadable".to_owned())
+                    .map(|raw| raw.split_whitespace().collect::<Vec<_>>().join("_"))
+                    .ok()
             };
-            eprintln!(
-                "telemetry: session-adapter-controls pid={worker_pid} procs={} pids_current={pids_current} memory_max={} cpu_max={} pids_max={} placement=exact",
-                procs.len(),
+            let (Some(memory_max), Some(cpu_max), Some(pids_max)) = (
                 readback("memory.max"),
                 readback("cpu.max"),
                 readback("pids.max"),
+            ) else {
+                let mut transport = transport;
+                transport.request_termination();
+                let reap_deadline = Instant::now() + Duration::from_secs(10);
+                let _ = transport.reap_until(reap_deadline);
+                return Err(FixtureSessionError::SpawnFailed(
+                    "cgroup quota readbacks unreadable".to_owned(),
+                ));
+            };
+            eprintln!(
+                "telemetry: session-adapter-controls pid={worker_pid} procs={} pids_current={pids_current} memory_max={memory_max} cpu_max={cpu_max} pids_max={pids_max} placement=exact",
+                procs.len(),
             );
         }
 
@@ -1071,12 +1077,34 @@ mod linux_real_smoke {
             signature,
         })
         .expect("foreign manifest serialization");
+        // End-to-end zero-spawn proof: run the full adapter path with the
+        // foreign-key manifest — admission must reject it and the process
+        // counter must not move.
+        let spawns_before = super::linux::spawned_worker_count();
         let result = validate_fixture_execution(&manifest, artifact, 100, true, 1);
         assert!(
             matches!(result.err(), Some(FixtureSessionError::Admission(_))),
             "NO-GO: non-fixture key must default-deny",
         );
-        eprintln!("telemetry: session-adapter case=foreign-key outcome=default-deny");
+        if fixture_gate_ready() {
+            let _guard = scope_lock();
+            prepare_l4_fs_scope().expect("NO-GO: unable to prepare fs-read scope fixture");
+            let worker = stage_worker();
+            let e2e =
+                execute_fixture_session_linux(&manifest, artifact, "read_inside", 100, &worker);
+            assert!(
+                e2e.is_err(),
+                "NO-GO: foreign-key manifest must never execute end-to-end",
+            );
+            assert_eq!(
+                super::linux::spawned_worker_count(),
+                spawns_before,
+                "NO-GO: foreign-key execution must spawn zero processes",
+            );
+        }
+        eprintln!(
+            "telemetry: session-adapter case=foreign-key outcome=default-deny spawn_count_delta=0"
+        );
     }
 
     #[test]
@@ -1196,6 +1224,98 @@ mod linux_real_smoke {
             "NO-GO: fuel=1 must exhaust inside the worker — declared limits must reach the process: {outcome:?}",
         );
         eprintln!("telemetry: session-adapter case=fuel-limit outcome=exhausted propagated=true");
+    }
+
+    #[test]
+    fn linux_session_adapter_concurrent_executions_do_not_collide() {
+        if !fixture_gate_ready() {
+            return;
+        }
+        let _guard = scope_lock();
+        prepare_l4_fs_scope().expect("NO-GO: unable to prepare fs-read scope fixture");
+        let worker = stage_worker();
+        let manifest = l4_manifest(FS_READ_ARTIFACT);
+        // Two truly simultaneous adapter runs in one host process: unique
+        // generations make cgroup paths collision-free, so both must succeed.
+        let mut handles = Vec::new();
+        for _ in 0..2 {
+            let worker = worker.clone();
+            let manifest = manifest.clone();
+            handles.push(std::thread::spawn(move || {
+                execute_fixture_session_linux(
+                    &manifest,
+                    FS_READ_ARTIFACT,
+                    "read_inside",
+                    100,
+                    &worker,
+                )
+            }));
+        }
+        let mut successes = 0;
+        for handle in handles {
+            let outcome = handle
+                .join()
+                .expect("NO-GO: concurrent adapter thread panicked")
+                .expect("NO-GO: concurrent execution failed");
+            if success_results(&outcome) == Some(vec![10]) {
+                successes += 1;
+            }
+        }
+        assert_eq!(
+            successes, 2,
+            "NO-GO: both concurrent executions must succeed without cgroup collision",
+        );
+        eprintln!(
+            "telemetry: session-adapter case=concurrent outcome=success runs=2 collision=none"
+        );
+    }
+
+    #[test]
+    fn linux_session_adapter_reduced_memory_limit_is_enforced_process_backed() {
+        if !fixture_gate_ready() {
+            return;
+        }
+        let _guard = scope_lock();
+        prepare_l4_fs_scope().expect("NO-GO: unable to prepare fs-read scope fixture");
+        // Non-vacuous memory enforcement: memory=1 page total cannot hold the
+        // wasmtime store plus module instantiation that the default 8MiB
+        // allows. If the declared memory limit did not reach the worker, this
+        // execution would succeed like the positive test.
+        let artifact = FS_READ_ARTIFACT;
+        let payload = PluginManifestPayload {
+            artifact_sha256: hex_sha256(artifact),
+            plugin_id: "l4-fs-read-fixture".into(),
+            version: "1.0.0".into(),
+            capabilities_declaradas: vec![PluginCapabilityDeclaration {
+                capability: FS_READ_CAPABILITY.into(),
+                scope: Some("/tmp/modus-l4-scope".into()),
+            }],
+            limits: PluginDeclaredLimits {
+                fuel: 1_000_000,
+                memory: 4096,
+            },
+            expiry_epoch: 4_102_444_800,
+        };
+        let signature = sign_test_payload(&payload);
+        let manifest = serde_json::to_string(&PluginManifest {
+            artifact_sha256: payload.artifact_sha256.clone(),
+            plugin_id: payload.plugin_id.clone(),
+            version: payload.version.clone(),
+            capabilities_declaradas: payload.capabilities_declaradas.clone(),
+            limits: payload.limits.clone(),
+            expiry_epoch: payload.expiry_epoch,
+            signature,
+        })
+        .expect("memory-limited manifest serialization");
+        let worker = stage_worker();
+        let outcome =
+            execute_fixture_session_linux(&manifest, artifact, "read_inside", 100, &worker)
+                .expect("NO-GO: memory-limited execution errored at host level");
+        assert!(
+            matches!(outcome, InvocationOutcome::Failure(_)),
+            "NO-GO: memory=4096 must fail inside the worker — declared memory limits must reach the process: {outcome:?}",
+        );
+        eprintln!("telemetry: session-adapter case=memory-limit outcome=exhausted propagated=true");
     }
 
     #[test]

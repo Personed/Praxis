@@ -1867,6 +1867,15 @@ pub(super) fn launch_worker_in_cgroup_with_quota_probe(
 /// The marker is always added by this host-side launch path; the worker
 /// environment remains otherwise minimal.
 #[cfg(target_os = "linux")]
+/// Counts every worker process created by clone3 in this host process, at the
+/// exact point of creation — including processes whose later synchronization
+/// or verification fails. Fixture evidence uses it to prove zero-spawn.
+static SPAWNED_PROCESS_COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(super) fn spawned_process_count() -> u64 {
+    SPAWNED_PROCESS_COUNT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub(super) fn launch_worker_in_cgroup_for_session(
     group: &WorkerCgroupLease,
     executable: &Path,
@@ -2029,6 +2038,11 @@ fn launch_worker_in_cgroup_impl(
             return Err(error);
         }
     };
+    if pid != 0 {
+        // Parent branch: the process now exists even if a later synchronization
+        // step fails, so zero-spawn evidence must count it at creation.
+        SPAWNED_PROCESS_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
     if pid == 0 {
         // This branch runs in the child after clone3. Avoid allocation, locks,
         // and destructors; the pre-exec path uses only descriptor operations

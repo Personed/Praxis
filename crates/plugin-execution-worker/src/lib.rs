@@ -133,6 +133,23 @@ fn run_session_loop<R: Read + Send + 'static, W: Write + Send + 'static>(
     mut input: SharedIo<R>,
     mut output: SharedIo<W>,
 ) -> Result<(), ProtocolError> {
+    // The enforcement runtime is created before the first Execute frame is
+    // read — no artifact byte is ever transferred before fuel/memory limits
+    // are active. Launch-environment limits are authoritative here (they exist
+    // from process birth); the payload values are cross-checked fail-closed at
+    // execution time.
+    let env_fuel = std::env::var("MODUS_WORKER_FUEL_LIMIT")
+        .ok()
+        .and_then(|raw| raw.parse::<u64>().ok());
+    let env_memory = std::env::var("MODUS_WORKER_MEMORY_LIMIT_BYTES")
+        .ok()
+        .and_then(|raw| raw.parse::<u64>().ok());
+    let runtime = match (env_fuel, env_memory) {
+        (Some(fuel), Some(memory)) => {
+            ComputeRuntime::new(fuel.min(DEFAULT_FUEL_LIMIT), memory as usize).ok()
+        }
+        _ => None,
+    };
     loop {
         let frame = match read_bounded_frame(&mut input) {
             Ok(frame) => frame,
@@ -152,6 +169,7 @@ fn run_session_loop<R: Read + Send + 'static, W: Write + Send + 'static>(
                     output.clone(),
                     &capability,
                     &payload,
+                    runtime,
                 );
                 let complete = encode_worker_frame(&WorkerFrame::ExecutionComplete {
                     protocol_version: PROTOCOL_VERSION,
@@ -173,6 +191,7 @@ fn execute_session_capability<R: Read + Send + 'static, W: Write + Send + 'stati
     output: SharedIo<W>,
     capability: &str,
     payload: &serde_json::Value,
+    prebuilt_runtime: Option<ComputeRuntime>,
 ) -> WorkerExecutionOutcome {
     if capability != SESSION_EXECUTE_CAPABILITY {
         return WorkerExecutionOutcome::Failure {
@@ -246,7 +265,11 @@ fn execute_session_capability<R: Read + Send + 'static, W: Write + Send + 'stati
         _ => (payload_fuel, payload_memory),
     };
     let memory_limit = memory_limit as usize;
-    let mut runtime = match ComputeRuntime::new(fuel_limit, memory_limit) {
+    let mut runtime = match prebuilt_runtime {
+        Some(runtime) => Ok(runtime),
+        None => ComputeRuntime::new(fuel_limit, memory_limit),
+    };
+    let mut runtime = match runtime {
         Ok(runtime) => runtime,
         Err(error) => {
             return WorkerExecutionOutcome::Failure {
