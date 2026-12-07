@@ -647,12 +647,22 @@ done
     );
 
     // A renderer-supplied windowLabel inside the input is overwritten at the
-    // Tauri boundary — here we prove the enforcement reads the context label,
-    // so a label pointing at the attacker's own window cannot launder ws-b.
-    let confused = serde_json::json!({ "workspaceId": "ws-b", "windowLabel": "window-create-b" });
+    // Tauri boundary: `terminal_window_context_for_label` injects the real
+    // main-owned label (`window-create-a`, bound to ws-a), replacing the
+    // renderer's `window-create-b`. The enforcement then compares ws-b against
+    // the real window's selection ws-a and rejects before create_terminal.
+    let renderer_input = serde_json::json!({ "workspaceId": "ws-b", "windowLabel": "window-create-b" });
+    let boundary_context = terminal_window_context_for_label("window-create-a", renderer_input);
+    let laundered = execute_rust_terminal(CREATE_CHANNEL, Arc::clone(&owner), boundary_context);
+    assert!(laundered.is_err(), "renderer label overwrite must not launder a foreign workspace");
+    assert!(laundered.unwrap_err().to_string().contains("not this window's selected workspace"));
+
+    // Same-workspace positive through the same boundary path.
+    let legit_input = serde_json::json!({ "workspaceId": "ws-a", "windowLabel": "window-create-b" });
+    let legit_context = terminal_window_context_for_label("window-create-a", legit_input);
     assert!(
-      execute_rust_terminal(CREATE_CHANNEL, Arc::clone(&owner), confused).is_ok(),
-      "creation in the window's actual workspace remains allowed",
+      execute_rust_terminal(CREATE_CHANNEL, Arc::clone(&owner), legit_context).is_ok(),
+      "same-workspace creation through the boundary context must be allowed even when the renderer supplies a bogus label",
     );
   }
 
