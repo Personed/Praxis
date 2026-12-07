@@ -82,7 +82,8 @@ export function extractCompactionPreservation(input: {
       preservation.taskState = taskState;
       // Resolve durable acceptance-criteria descriptions for opaque positional
       // plan-criterion ids. The plan is only trusted when its recomputed
-      // fingerprint matches the one captured in the task state.
+      // fingerprint matches the one captured in the task state. Without a
+      // fingerprint there is no verifiable provenance, so nothing resolves.
       const hasOpaque = taskState.criteria.some((criterion) =>
         criterion.criterionId.startsWith("opaque:plan-criterion:"),
       );
@@ -91,7 +92,7 @@ export function extractCompactionPreservation(input: {
           const plan = getLatestSessionPlan(input.sessionId);
           if (plan && typeof plan.id === "string" && plan.id === taskState.planId) {
             const fingerprint = taskPlanFingerprint(plan as never);
-            if (!taskState.planFingerprint || fingerprint === taskState.planFingerprint) {
+            if (taskState.planFingerprint && fingerprint === taskState.planFingerprint) {
               const spec = plan.spec as
                 | { acceptanceCriteria?: Array<{ description?: unknown }> }
                 | undefined;

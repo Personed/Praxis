@@ -587,6 +587,18 @@ describe("extraction durability and scoping", () => {
     } as never);
     const mismatched = extractCompactionPreservation({ sessionId, runId, workspaceId });
     expect(mismatched?.criterionDescriptions?.["opaque:plan-criterion:0"]).toBeUndefined();
+
+    // Absent fingerprint must also refuse resolution (no verifiable provenance).
+    const stateNoFp = { ...state, updatedAt: new Date().toISOString() } as Record<string, unknown>;
+    delete stateNoFp.planFingerprint;
+    recordAgentEvent({
+      type: "harness.task_state",
+      sessionId,
+      runId,
+      state: stateNoFp,
+    } as never);
+    const absent = extractCompactionPreservation({ sessionId, runId, workspaceId });
+    expect(absent?.criterionDescriptions?.["opaque:plan-criterion:0"]).toBeUndefined();
   });
 
   it("omits spill references when the retrieval flag is off and includes them when on", async () => {
