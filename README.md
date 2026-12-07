@@ -17,8 +17,6 @@
   <a href="./CONTRIBUTING.md">Contribute</a>
 </p>
 
-![Modus desktop workspace with project navigation and the prompt composer](./docs/media/modus-ui.png)
-
 Open a project, choose your model, and describe the result you want. Modus brings the conversation, agent tools, code, terminal, browser, and Git into one desktop workspace, with activity available when you need to inspect it.
 
 ## Download
