@@ -68,6 +68,9 @@ jobs:
       - name: Stage pinned chrome-headless-shell
         run: node apps/desktop/scripts/download-pinned-chromium.mjs out/pinned-chromium
 
+      - name: Allow Chromium user-namespace sandbox on Ubuntu CI
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Run controlled Chromium admission proof
         run: >
           npx vitest run --root . --no-file-parallelism --maxWorkers=1 --testTimeout=45000
