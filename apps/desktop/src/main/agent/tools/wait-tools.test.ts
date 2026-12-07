@@ -99,6 +99,15 @@ describe("wait memory candidate summaries", () => {
               status: "completed",
               output: "Ordinary child output excerpt.",
               runId: "child-run",
+              reviewResult: {
+                resultId: "review-result-1",
+                executionStatus: "completed",
+                sourceSnapshotId: "frozen-source",
+                reviewVerdict: "inconclusive",
+                coverageStatus: "partial",
+                testVerdict: "not_run",
+                evidenceStatus: "partial",
+              },
               qa: {
                 required: true,
                 status: "failed",
@@ -137,6 +146,9 @@ describe("wait memory candidate summaries", () => {
       () => wait.execute?.("wait-codegraph", {}, undefined, undefined, { cwd: "/repo" } as never),
     );
     const text = result?.content[0]?.type === "text" ? result.content[0].text : "";
+    expect(text).toContain("review review-result-1 [completed]");
+    expect(text).toContain("review source snapshot frozen-source");
+    expect(text).toContain("verdict inconclusive · coverage partial");
     const details = result?.details as {
       subagents: Array<{ discoveries?: Array<Record<string, unknown>>; output?: string }>;
     };

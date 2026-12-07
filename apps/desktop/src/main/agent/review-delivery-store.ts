@@ -110,6 +110,17 @@ export class ReviewDeliveryStore {
     return row ? (JSON.parse(row.resultJson) as ReviewDeliveryResult) : null;
   }
 
+  getResultForChild(parentSessionId: string, childSessionId: string): ReviewDeliveryResult | null {
+    const row = this.db
+      .prepare(`select o.result_json as resultJson
+      from review_result_outbox o join review_runs r on r.id = o.review_id
+      join agent_sessions child on child.id = r.child_session_id
+      where r.origin_session_id = ? and child.id = ? and child.parent_session_id = r.origin_session_id
+        and child.workspace_id = r.workspace_id`)
+      .get(parentSessionId, childSessionId) as { resultJson: string } | undefined;
+    return row ? (JSON.parse(row.resultJson) as ReviewDeliveryResult) : null;
+  }
+
   listPending(limit = OUTBOX_PAGE_SIZE): ReviewLedgerScope[] {
     if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError("Invalid outbox page size");
     return this.pendingPage(

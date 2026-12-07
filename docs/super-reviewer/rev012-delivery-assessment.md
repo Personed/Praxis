@@ -10,7 +10,9 @@ Uma sessão arquivada mantém a entrega no histórico e suprime a notificação 
 
 O runner de browser encerra o ciclo e grava a intenção na mesma transação. Depois do commit, publica `review.result` e notifica a sessão de origem. Ao iniciar, o sidecar recupera intenções pendentes antes de registrar o IPC. Uma falha ao publicar uma entrada conserva a intenção para nova tentativa e permite recuperar as demais.
 
-Os testes reabrem uma base SQLite, injetam falha ao gravar a intenção e ao gravar o cursor, simulam perda da notificação após o commit e exercitam duas sessões, reentrega divergente, arquivamento, exclusão e artefato parcial. Os testes do runner e do timeline conferem a ordem entre gravação e notificação e a projeção de uma entrada quando histórico e evento ao vivo se sobrepõem. A integração de `wait`, a reconciliação de processos e recursos e a prova em pacote Tauri seguem na #929. Reabrir recupera estado persistido. A execução de modelo com o aplicativo fechado exigiria um serviço independente.
+O revisor Pi que recebe o bundle opt-in vincula a sessão filha e inicia a tentativa antes do prompt do filho. O resultado terminal, a tentativa e a intenção de entrega são confirmados juntos. O `wait` lê os fatos persistidos no mesmo escopo e devolve o resultado mesmo em uma nova instância do runtime. A notificação visual reaproveita o evento gravado e segue um caminho separado da resposta do `wait`.
+
+Os testes reabrem uma base SQLite, injetam falha ao gravar a intenção e ao gravar o cursor, simulam perda da notificação após o commit e exercitam duas sessões, reentrega divergente, arquivamento, exclusão e artefato parcial. Os testes do runner e do timeline conferem a ordem entre gravação e notificação e a projeção de uma entrada quando histórico e evento ao vivo se sobrepõem. Os testes Pi usam uma sessão de modelo simulada e recuperam resultados de sucesso e falha por `wait`. A reconciliação de processos e recursos e a prova em pacote Tauri seguem na #929. Reabrir recupera estado persistido. A execução de modelo com o aplicativo fechado exigiria um serviço independente.
 
 ## Limite anti-fabricação
 
