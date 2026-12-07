@@ -109,8 +109,34 @@ systemctl --user daemon-reload
 
 unit="modus-hidden-view-probe-$PPID.scope"
 log="$output/diagnostics/packaged-app.log"
+# Controlled experiment passthrough: when the operator sets
+# MODUS_REV003_PROBE_WEBKIT_ENV_EXPERIMENT to a space-separated list of
+# VAR=value assignments (e.g. "LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1"),
+# those exact assignments are injected into the probe application environment
+# and recorded in the result for evidence comparison. The list is empty by
+# default — no workaround is retained without supporting evidence.
+experiment_env=()
+if [[ -n "${MODUS_REV003_PROBE_WEBKIT_ENV_EXPERIMENT:-}" ]]; then
+  # shellcheck disable=SC2206
+  experiment_assignments=(${MODUS_REV003_PROBE_WEBKIT_ENV_EXPERIMENT})
+  for assignment in "${experiment_assignments[@]}"; do
+    case "$assignment" in
+      LIBGL_ALWAYS_SOFTWARE=*|WEBKIT_DISABLE_DMABUF_RENDERER=*|WEBKIT_DISABLE_COMPOSITING_MODE=*|GDK_BACKEND=*|WEBKIT_FORCE_SANDBOX=*)
+        experiment_env+=("$assignment")
+        ;;
+      *)
+        echo "infrastructure inconclusive: experiment variable not in the controlled allowlist: $assignment" >&2
+        write_inconclusive "experiment variable outside the controlled allowlist: $assignment"
+        exit 1
+        ;;
+    esac
+  done
+fi
+
 systemd-run --user --scope --unit "$unit" --collect \
   env HOME="$output/home" XDG_CONFIG_HOME="$output/home/.config" \
+  MODUS_REV003_PROBE_WEBKIT_ENV_EXPERIMENT_ACTIVE="${MODUS_REV003_PROBE_WEBKIT_ENV_EXPERIMENT:-}" \
+  "${experiment_env[@]}" \
   MODUS_REV003_HIDDEN_VIEW_PROBE=1 \
   MODUS_REV003_HIDDEN_VIEW_PROBE_RESULT="$result" \
   MODUS_REV003_HIDDEN_VIEW_PROBE_ARTIFACT_ROOT="$raw_root" \

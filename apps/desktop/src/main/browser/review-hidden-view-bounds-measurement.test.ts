@@ -119,6 +119,39 @@ describe("hidden-view browser bounds measurement", () => {
     resetRendererMeasuredBrowserBoundsForTests();
   });
 
+
+  it("distinguishes a silent renderer from invalid-only reports in the timeout detail", async () => {
+    process.env.MODUS_REV003_HIDDEN_VIEW_PROBE = "1";
+    try {
+      const silentError = await measureHiddenViewBrowserSurfaceBounds({
+        window: undefined as never,
+        workspaceId: "workspace-1",
+        timeoutMs: 5,
+        createTab: () => ({ id: "tab-silent" }),
+        closeTab: () => undefined,
+      }).catch((error: unknown) => error);
+      expect(String(silentError)).toContain("never emitted any measurement report");
+
+      const invalidErrorPromise = measureHiddenViewBrowserSurfaceBounds({
+        window: undefined as never,
+        workspaceId: "workspace-1",
+        timeoutMs: 20,
+        createTab: () => ({ id: "tab-invalid" }),
+        closeTab: () => undefined,
+      }).catch((error: unknown) => error);
+      recordRendererMeasuredBrowserBounds("tab-invalid", {
+        x: Number.NaN,
+        y: 0,
+        width: 0,
+        height: 0,
+      });
+      const invalidError = await invalidErrorPromise;
+      expect(String(invalidError)).toContain("invalid or unmatched reports");
+    } finally {
+      delete process.env.MODUS_REV003_HIDDEN_VIEW_PROBE;
+    }
+  });
+
   it("emits fixed-shape probe diagnostics with window flags and numeric bounds", async () => {
     resetRendererMeasuredBrowserBoundsForTests();
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
@@ -147,6 +180,7 @@ describe("hidden-view browser bounds measurement", () => {
     expect(entries.map((entry) => entry.phase)).toEqual([
       "measurement-start",
       "measurement-tab-created",
+      "measurement-renderer-report",
       "measurement-recorded",
       "measurement-wait-finished",
     ]);
