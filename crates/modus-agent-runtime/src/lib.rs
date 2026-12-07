@@ -14,6 +14,8 @@
 //!   selection (`harness/context-engine.ts`).
 //! - [`turn_token_budget`]: aggregated per-turn token/category estimation and
 //!   bounded memory headroom (`turn-token-budget.ts`).
+//! - [`compaction_pruner`]: duplicate read-only tool-result replacement and
+//!   structural prune candidate selection (`harness/compaction/compaction-pruner.ts`).
 //! - [`event_normalizer`]: pi `AgentSessionEvent` -> Modus `AgentEvent` mapping,
 //!   including synthesized message ids (`pi-event-normalizer.ts`).
 //! - [`turn_model`]: which model a user turn runs on and the `agent:prompt`
@@ -93,6 +95,7 @@
 pub mod active_tool_resolution;
 pub mod assistant_output;
 pub mod compaction_policy;
+pub mod compaction_pruner;
 pub mod context_engine;
 pub mod conversation_suggestions;
 pub mod delivery_completion;
